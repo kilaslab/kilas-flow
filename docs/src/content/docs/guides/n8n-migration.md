@@ -919,6 +919,7 @@ that host.
 | `n8n-nodes-base.googleDocsTool` | `kilasflow.googleDocsTool` |
 | `n8n-nodes-base.telegramTool` | `pack.telegramTool` |
 | `@n8n/n8n-nodes-langchain.vectorStorePGVector` | `kilasflow.vectorStorePGVector` (modes insert, load, retrieve, retrieve-as-tool) |
+| `@n8n/n8n-nodes-langchain.vectorStorePinecone` | `kilasflow.vectorStorePinecone` (modes insert, load, retrieve, retrieve-as-tool; update is refused) |
 | `@n8n/n8n-nodes-langchain.vectorStoreSupabase` | `kilasflow.vectorStoreSupabase` (modes insert, load, retrieve, retrieve-as-tool) |
 | `@n8n/n8n-nodes-langchain.vectorStoreQdrant` | `kilasflow.vectorStoreQdrant` (modes insert, load, retrieve, retrieve-as-tool) |
 | `@n8n/n8n-nodes-langchain.vectorStoreInMemory` | `kilasflow.vectorStore` (modes insert, load, retrieve, retrieve-as-tool) |
@@ -1007,6 +1008,42 @@ and the import says so as a **lossy** diagnostic. Point such a store at a table
 that holds only that collection's rows. The node's own Collection parameter is
 a different filter, on a `metadata.collection` value, which rows n8n wrote do
 not carry.
+
+**Pinecone** stores import from every version n8n publishes (1, 1.1, 1.2 and
+1.3) onto `kilasflow.vectorStorePinecone`,
+which talks to Pinecone's REST API with a **Pinecone** credential (`pineconeApi`,
+field `apiKey`, the id n8n uses). The node looks the index up on
+`api.pinecone.io` and then reads and writes at the index's own host, which must be
+an `https` host under `pinecone.io`; an index whose description names any other
+host is refused before the key is sent there. Serverless dense indexes are
+supported; a sparse index is refused. Modes map as for PGVector: no `mode` is
+retrieve, `load` is Get Many with its prompt as the query, and retrieve-as-tool
+keeps its tool name and description. Up to version 1.2 the tool name is the
+`toolName` parameter; from 1.3 n8n calls the tool by the node's own name, and
+so does the imported store, which then has no tool name set. The **namespace**, **clearNamespace** and
+**embedding batch size** options become parameters. clearNamespace deletes every
+record in the namespace before the new documents are written, only when the
+author turned it on; set with no namespace, n8n skips it, so it is not carried
+and the import says so. The metadata filter is read as n8n reads it: the
+`options.metadata` rows when there is at least one, otherwise
+`options.searchFilterJson`. A JSON filter set beside rows, which n8n ignores,
+is **dropped** and named. A filter row written as an expression, or a filter
+that is not a JSON object, is **blocking**. Each record's metadata, the
+document's text included, must fit Pinecone's 40 KB per record; an insert with
+a larger one fails before anything is written or a namespace cleared. Inserts go to Pinecone at most 100 vectors and under 2 MB a
+request, and the document's text is kept in the `text` metadata key, as
+LangChain writes it, so an index n8n filled reads the same. Get Many returns one
+item per match (`document.pageContent`, `document.metadata`, `score`), as n8n
+does, plus a top-level `id`, the Pinecone record's id, which n8n's items do not
+have. A limit is at most 100 matches; a larger one is replaced and
+reported. The reranker (`useReranker`), `options.textField` and any other
+option without a counterpart are **dropped** and named, and **update** mode
+imports as an unsupported placeholder, since the node has no update by id.
+Export writes version 1.3, or 1.1 or 1.2 for a store imported at that
+version, with the tool name as `toolName` only where that version reads it; at
+1.3 a tool name other than the node's name is named, so rename the node to
+keep it. A filter that says more than "key equals value" is named rather than
+written, as n8n's rows cannot say it.
 
 A Qdrant Vector Store imports onto the Qdrant store, which talks to your Qdrant
 server over its REST API. The collection keeps the resource locator n8n saved,

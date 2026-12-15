@@ -1191,6 +1191,7 @@ type AgentExecutor struct {
 	vectors   VectorStore
 	embedder  *EmbeddingsExecutor
 	sqlGuard  sqlnode.Guard
+	pinecone  *pineconeAPI // nil builds one from the policy (pinecone_exec.go)
 	// forms runs tool forms (tool_form.go): the base node's own executor,
 	// found through the catalogue when the tool is built.
 	forms toolFormRuntime
@@ -3591,6 +3592,7 @@ func (executor *AgentExecutor) vectorStoreToolFrom(ir workflow.IRNode, descripto
 		embeddingColumn:  textValue(descriptor["embeddingColumn"], "embedding"),
 		credentialID:     textValue(descriptor["credentialId"], ""),
 		distanceStrategy: textValue(descriptor["distanceStrategy"], ""),
+		pinecone:         executor.pineconeToolTargetOf(descriptor),
 
 		contentPayloadKey:  textValue(descriptor["contentPayloadKey"], DefaultQdrantContentPayloadKey),
 		metadataPayloadKey: textValue(descriptor["metadataPayloadKey"], DefaultQdrantMetadataPayloadKey),
@@ -3623,6 +3625,7 @@ type vectorStoreTool struct {
 	supabase        *supabaseREST
 	// distanceStrategy is the customer PGVector store's; empty is cosine.
 	distanceStrategy string
+	pinecone         *pineconeToolTarget // the Pinecone store's index, for backend pinecone
 }
 
 func (tool *vectorStoreTool) Definition() ai.ToolDefinition {
@@ -3680,6 +3683,8 @@ func (tool *vectorStoreTool) Invoke(ctx context.Context, arguments json.RawMessa
 	switch tool.backend {
 	case "postgres":
 		matches, err = searchCustomerPGVector(ctx, tool, vector)
+	case pineconeBackend:
+		matches, err = searchPineconeTool(ctx, tool, vector)
 	case vectorBackendQdrant:
 		matches, err = searchQdrantFromTool(ctx, tool, vector)
 	default:
