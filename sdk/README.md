@@ -43,7 +43,7 @@ const session = await kilasflow.createEmbedSession({
 
 ## Operation surface
 
-One thin, typed method per API operation — all 101 under `/api/v1` that a
+One thin, typed method per API operation — all 105 under `/api/v1` that a
 backend can drive (the one exception is below), grouped here the way the
 [API contract](https://github.com/kilaslab/kilas-flow/blob/main/docs/src/content/docs/reference/api-contract.md)
 groups them. Every method takes an `AbortSignal` last, resolves `Promise<void>`
@@ -54,13 +54,13 @@ the three writes that can be retried safely, which take an
 | Group | Methods |
 | --- | --- |
 | Workflows | `listWorkflows`, `getWorkflow`, `listWorkflowWebhooks`, `getWorkflowContract`, `createWorkflow`, `updateWorkflow`, `setWorkflowMetadata`, `deleteWorkflow`, `runWorkflow`, `runWorkflowDraft`, `activateWorkflow`, `deactivateWorkflow`, `listWorkflowVersions`, `getWorkflowVersion`, `publishWorkflowVersion`, `restoreWorkflowVersion`, `listWorkflowPublishEvents`, `getWorkflowDiagnostics`, `validateWorkflowDocument`, `duplicateWorkflow` |
-| Executions | `listExecutions`, `getExecution`, `getExecutionDocument`, `cancelExecution`, `retryExecution`, `deleteExecution`, `evalExpression`, `executionEventsUrl`, `iterateExecutions` |
+| Executions | `listExecutions`, `getExecution`, `getExecutionDocument`, `cancelExecution`, `retryExecution`, `deleteExecution`, `evalExpression`, `getExecutionBinary`, `executionEventsUrl`, `iterateExecutions` |
 | Credentials | `listCredentialTypes`, `listCredentials`, `createCredential`, `getCredential`, `updateCredential`, `deleteCredential`, `testCredential`, `testCredentialPayload` |
 | Auth and keys | `login`, `logout`, `getMe`, `listApiKeys`, `createApiKey`, `revokeApiKey`, `createStreamTicket` |
 | Schedules | `listSchedules`, `createSchedule`, `updateSchedule`, `deleteSchedule`, `previewSchedule`, `listScheduleTimezones` |
 | Overview | `getOverview` |
 | Usage | `getUsage` |
-| Endpoints | `listEndpoints` |
+| Endpoints | `listEndpoints`, `listEndpointKeys`, `createEndpointKey`, `deleteEndpointKey` |
 | Variables | `listVariables`, `createVariable`, `updateVariable`, `deleteVariable` |
 | Notifications | `listNotificationDeliveries` |
 | Host events | `publishEvent` |
@@ -101,7 +101,9 @@ Two operations stream rather than answer JSON, so they are URL builders
 instead of request methods: `executionEventsUrl` for the live SSE stream
 (spend a `createStreamTicket` ticket as `?ticket=` when the caller cannot set
 an `Authorization` header) and `nodeIconUrl` for artwork served with an inert
-content policy and a long immutable cache lifetime. `importWorkflow` takes the
+content policy and a long immutable cache lifetime. `getExecutionBinary`
+resolves a file a node produced as a `Blob` rather than text, so bytes that
+are not UTF-8 arrive intact. `importWorkflow` takes the
 n8n document as `unknown` inside a typed envelope — it is untrusted input —
 while its diagnostics and minted webhook URLs are fully typed.
 

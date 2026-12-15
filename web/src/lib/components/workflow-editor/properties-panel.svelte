@@ -7,6 +7,7 @@
 	import { loadNodePropertyOptions, loadNodePropertySchema } from '#lib/api/generated/nodes/nodes.js';
 	import { testCredential } from '#lib/api/generated/credentials/credentials.js';
 	import { createListWorkflowWebhooks, getListWorkflowWebhooksQueryKey } from '#lib/api/generated/workflows/workflows.js';
+	import { missingRequiredParameters } from '#lib/workflow-editor/required-parameters.js';
 	import { propertyVisible, withDefaults } from '#lib/workflow-editor/visibility.js';
 	import type { CredentialResource, CredentialTypeResource, Definition, Node, PropertyDefinition, WebhookRouteResource } from '#lib/api/generated/models/index.js';
 	import type { PropertyScope } from '#lib/workflow-editor/document.js';
@@ -32,6 +33,7 @@
 		savedNode = null,
 		active = false,
 		upstreamNodeNames = [],
+		pinned = false,
 		onChange,
 		onRename,
 		onCredentialChange,
@@ -53,6 +55,8 @@
 		active?: boolean;
 		/** Names of the nodes that run before this one, for `$('Name')` completions. */
 		upstreamNodeNames?: string[];
+		/** Whether the node's output is pinned, which is what it emits instead of running. */
+		pinned?: boolean;
 		onChange: (scope: PropertyScope, key: string, value: unknown) => void;
 		/** Renames the node and rewrites the expressions that address it. */
 		onRename?: (name: string) => void;
@@ -273,6 +277,9 @@
 			propertyVisible(property, withDefaults(properties, values), String(node.typeVersion ?? ''))
 		)
 	);
+	// The required parameters this node shows and leaves empty, which the
+	// canvas marks with its badge; the field says so under itself.
+	const missingKeys = $derived(new Set(pinned ? [] : missingRequiredParameters(node, definition).map((property) => property.key)));
 </script>
 
 <section aria-label={m.properties_panel_aria({ name: node.name })} class="flex h-full min-h-0 flex-col bg-card">
@@ -446,7 +453,7 @@
 							</div>
 						</div>
 					{:else}
-						<PropertyField {property} value={values[property.key] ?? property.default} siblings={values} contextKey={loaderContext} ownerKey={node.id} {upstreamNodeNames} onChange={(value) => onChange(activeTab, property.key, value)} loadOptions={activeTab === 'parameters' ? loadOptions : undefined} loadSchema={activeTab === 'parameters' ? loadSchema : undefined} />
+						<PropertyField {property} value={values[property.key] ?? property.default} missing={activeTab === 'parameters' && missingKeys.has(property.key)} siblings={values} contextKey={loaderContext} ownerKey={node.id} {upstreamNodeNames} onChange={(value) => onChange(activeTab, property.key, value)} loadOptions={activeTab === 'parameters' ? loadOptions : undefined} loadSchema={activeTab === 'parameters' ? loadSchema : undefined} />
 					{/if}
 				{/each}
 			{/if}

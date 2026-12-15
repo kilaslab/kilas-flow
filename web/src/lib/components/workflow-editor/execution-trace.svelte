@@ -250,10 +250,10 @@
 						</section>
 						<details>
 							<summary class="cursor-pointer text-xs text-muted-foreground underline-offset-4 hover:underline">{m.executions_ai_node_config()}</summary>
-							<div class="mt-3 space-y-4"><NodeRunData run={selectedRun} nodeKey={selectedNodeID} /></div>
+							<div class="mt-3 space-y-4"><NodeRunData run={selectedRun} nodeKey={selectedNodeID} executionId={executionID} /></div>
 						</details>
 					{:else if !isCodeNode || activePanelTab === 'data'}
-						<NodeRunData run={selectedRun} nodeKey={selectedNodeID} />
+						<NodeRunData run={selectedRun} nodeKey={selectedNodeID} executionId={executionID} />
 					{:else if selectedStatus === 'skipped'}
 						<p class="text-sm leading-6 text-muted-foreground">{m.executions_node_unreached()}</p>
 					{:else}

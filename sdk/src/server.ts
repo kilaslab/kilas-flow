@@ -65,6 +65,9 @@ import type {
 	GetTenantUsageParams,
 	GetUsageParams,
 	UsageResource,
+	CreatedEndpointKeyResource,
+	EndpointKeyBody,
+	EndpointKeyResource,
 	EndpointListResource,
 	PreviewScheduleParams,
 	ScheduleBody,
@@ -934,6 +937,28 @@ export class KilasFlowClient {
 		});
 	}
 
+	/**
+	 * Downloads a file a node produced or received during an execution, by
+	 * the id on the item's `binary` reference. Resolves the bytes as a Blob
+	 * whose `type` is the media type the server answered with: a type that
+	 * is not safe to show inline (HTML, SVG, scripts) arrives as
+	 * `application/octet-stream`. `download: true` asks for an attachment
+	 * disposition; the bytes are the same. A file the execution never held,
+	 * or whose contents were already removed, answers 404.
+	 */
+	getExecutionBinary(
+		executionId: string,
+		binaryId: string,
+		options: { download?: boolean } = {},
+		signal?: AbortSignal
+	): Promise<Blob> {
+		return this.#transport.request(
+			'GET',
+			`/executions/${encodeURIComponent(executionId)}/binary/${encodeURIComponent(binaryId)}`,
+			{ query: { download: options.download }, accept: '*/*', blob: true, signal }
+		);
+	}
+
 	/** Absolute URL of an execution's live event stream. */
 	executionEventsUrl(executionId: string): string {
 		return this.#transport.url(`/executions/${encodeURIComponent(executionId)}/events`);
@@ -1244,6 +1269,25 @@ export class KilasFlowClient {
 	 */
 	listEndpoints(signal?: AbortSignal): Promise<EndpointListResource> {
 		return this.#transport.request('GET', '/endpoints', { signal });
+	}
+
+	/** Lists the keys the tenant's endpoints accept, newest first, without their secrets. */
+	listEndpointKeys(signal?: AbortSignal): Promise<EndpointKeyResource[]> {
+		return this.#transport.request('GET', '/endpoint-keys', { signal });
+	}
+
+	/**
+	 * Mints a key for the callers of the tenant's API endpoints. The answer's
+	 * `token` is the whole key and is returned only here: store it or hand it
+	 * on now. An endpoint key cannot call this management API.
+	 */
+	createEndpointKey(key: EndpointKeyBody, signal?: AbortSignal): Promise<CreatedEndpointKeyResource> {
+		return this.#transport.request('POST', '/endpoint-keys', { body: key, signal });
+	}
+
+	/** Revokes a key: its holder is refused from the next request on. */
+	deleteEndpointKey(keyId: string, signal?: AbortSignal): Promise<void> {
+		return this.#transport.request('DELETE', `/endpoint-keys/${encodeURIComponent(keyId)}`, { signal });
 	}
 
 	// --- Variables ---------------------------------------------------------------

@@ -308,6 +308,16 @@ func indexOf(key any) (int, bool) {
 		if typed != math.Trunc(typed) {
 			return 0, false
 		}
+		// Past 2^53 a float no longer holds every integer, and converting
+		// one beyond int's range is implementation-defined in Go: amd64 and
+		// arm64 disagree. Saturate, so a huge count reads as huge on every
+		// machine rather than as zero on some.
+		if typed >= 1<<53 {
+			return math.MaxInt, true
+		}
+		if typed <= -(1 << 53) {
+			return math.MinInt, true
+		}
 		return int(typed), true
 	case string:
 		parsed, err := strconv.Atoi(strings.TrimSpace(typed))

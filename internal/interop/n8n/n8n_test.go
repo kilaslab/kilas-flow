@@ -27,7 +27,7 @@ import (
 
 // registry is the real node catalogue, so an import is validated by exactly
 // the compiler a hand-built workflow goes through.
-func registry(t *testing.T) *node.Registry {
+func registry(t testing.TB) *node.Registry {
 	t.Helper()
 	catalogue := node.NewRegistry()
 	if err := nodes.RegisterAll(catalogue); err != nil {
@@ -724,10 +724,13 @@ func TestSupportedMappingsAreAdvertisedExplicitly(t *testing.T) {
 		"@n8n/n8n-nodes-langchain.chainSummarization ↔ kilasflow.chainSummarization",
 		"@n8n/n8n-nodes-langchain.chatTrigger ↔ kilasflow.chatTrigger",
 		"@n8n/n8n-nodes-langchain.documentDefaultDataLoader ↔ kilasflow.documentLoader",
+		"@n8n/n8n-nodes-langchain.embeddingsGoogleGemini ↔ kilasflow.embeddings",
 		"@n8n/n8n-nodes-langchain.embeddingsOllama ↔ kilasflow.embeddings",
 		"@n8n/n8n-nodes-langchain.embeddingsOpenAi ↔ kilasflow.embeddings",
 		"@n8n/n8n-nodes-langchain.googleGemini ↔ kilasflow.googleGemini",
 		"@n8n/n8n-nodes-langchain.informationExtractor ↔ kilasflow.informationExtractor",
+		"@n8n/n8n-nodes-langchain.lmChatAnthropic ↔ kilasflow.lmChatAnthropic",
+		"@n8n/n8n-nodes-langchain.lmChatAzureOpenAi ↔ kilasflow.lmChatAzureOpenAi",
 		"@n8n/n8n-nodes-langchain.lmChatDeepSeek ↔ kilasflow.chatModel",
 		"@n8n/n8n-nodes-langchain.lmChatGoogleGemini ↔ kilasflow.chatModel",
 		"@n8n/n8n-nodes-langchain.lmChatGroq ↔ kilasflow.chatModel",

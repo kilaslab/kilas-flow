@@ -36,6 +36,7 @@ What this table cannot show is what a handler adds after the gate lets a request
 | [`GET /api/v1/executions`](/reference/api/executions/) | Allow | Allow | Allow | Allow | Allow | — | — |
 | [`GET /api/v1/executions/{id}`](/reference/api/executions/) | Allow | Allow | Allow | Allow | Allow | — | — |
 | [`GET /api/v1/executions/{id}/document`](/reference/api/executions/) | Allow | Allow | Allow | Allow | Allow | — | — |
+| [`GET /api/v1/executions/{id}/binary/{binaryId}`](/reference/api/executions/) | Allow | Allow | Allow | Allow | Allow | — | — |
 | [`POST /api/v1/executions/{id}/cancel`](/reference/api/executions/) | — | — | Allow | — | — | — | — |
 | [`POST /api/v1/executions/{id}/retry`](/reference/api/executions/) | — | — | Allow | — | — | — | — |
 | [`POST /api/v1/executions/{id}/eval`](/reference/api/executions/) | Allow | Allow | Allow | Allow | Allow | — | — |
@@ -96,6 +97,9 @@ Every other operation is refused to every embed scope, with the sentence below. 
 | [`GET /api/v1/overview`](/reference/api/overview/) | 403 “This embed session cannot read the workspace overview.” |
 | [`GET /api/v1/usage`](/reference/api/usage/) | 403 “This embed session cannot read usage.” |
 | [`GET /api/v1/endpoints`](/reference/api/endpoints/) | 403 “This embed session cannot list the workspace's endpoints.” |
+| [`GET /api/v1/endpoint-keys`](/reference/api/endpoints/) | 403 “This embed session cannot manage endpoint keys.” |
+| [`POST /api/v1/endpoint-keys`](/reference/api/endpoints/) | 403 “This embed session cannot manage endpoint keys.” |
+| [`DELETE /api/v1/endpoint-keys/{id}`](/reference/api/endpoints/) | 403 “This embed session cannot manage endpoint keys.” |
 | [`GET /api/v1/variables`](/reference/api/variables/) | 403 “This embed session cannot manage variables.” |
 | [`POST /api/v1/variables`](/reference/api/variables/) | 403 “This embed session cannot manage variables.” |
 | [`PUT /api/v1/variables/{id}`](/reference/api/variables/) | 403 “This embed session cannot manage variables.” |

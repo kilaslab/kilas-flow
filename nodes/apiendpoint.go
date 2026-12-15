@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/apiroute"
+	"github.com/kilaslab/kilas-flow/internal/apischema"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -17,6 +18,11 @@ const APIEndpointNodeType = "kilasflow.apiEndpoint"
 // apiEndpointMethods are the methods an endpoint may answer. HEAD and OPTIONS
 // are answered by the router itself (HEAD from GET, OPTIONS as a preflight),
 // so neither is something a person chooses.
+// EndpointAuthAPIKey authenticates an endpoint's callers with the workspace's
+// endpoint keys (kfk1_…), managed at /api/v1/endpoint-keys. It is the one mode
+// that needs no credential attached: the keys are the workspace's.
+const EndpointAuthAPIKey = "apiKey"
+
 var apiEndpointMethods = []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete}
 
 // apiEndpointTrigger is an HTTP endpoint with a real path.
@@ -77,11 +83,13 @@ func apiEndpointTrigger() node.Definition {
 				Key: "authentication", Label: "Authentication", Kind: node.PropertyOptions, Required: true, Default: WebhookAuthNone,
 				Options: []node.PropertyOption{
 					{Label: "None", Value: WebhookAuthNone},
+					{Label: "API key", Value: EndpointAuthAPIKey},
 					{Label: "Basic auth", Value: WebhookAuthBasic},
 					{Label: "Header auth", Value: WebhookAuthHeader},
 					{Label: "JWT auth", Value: WebhookAuthJWT},
 				},
-				Description: "An authenticated endpoint needs a credential of the matching type attached before the workflow can be activated.",
+				Description: "API key accepts the workspace's endpoint keys, sent as X-API-Key or Authorization: Bearer; the workflow reads which key called as {{ $json.apiKey.name }}. " +
+					"Basic, header and JWT auth need a credential of the matching type attached before the workflow can be activated.",
 			},
 			{
 				Key: "responseMode", Label: "Respond", Kind: node.PropertyOptions, Required: true, Default: ResponseModeNode,
@@ -118,6 +126,23 @@ func apiEndpointTrigger() node.Definition {
 					{
 						Key: "ipWhitelist", Label: "IP Allow-list", Kind: node.PropertyString,
 						Description: "Comma-separated addresses or CIDR ranges allowed to call this endpoint. Empty accepts every caller.",
+					},
+					{
+						Key: "bodySchema", Label: "Body Schema", Kind: node.PropertyJSON,
+						Description: "A JSON Schema the request body must match, for POST, PUT, PATCH and DELETE. A request that does not match is answered 400, listing each failing field, before any run starts.",
+					},
+					{
+						Key: "querySchema", Label: "Query Schema", Kind: node.PropertyJSON,
+						Description: "A JSON Schema of type object for the query string. Values are converted to the declared types, so `?limit=10` reaches the workflow as the number 10.",
+					},
+					{
+						Key: "paramsSchema", Label: "Path Parameter Schema", Kind: node.PropertyJSON,
+						Description: "A JSON Schema of type object for the path parameters, such as `{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"integer\"}}}` for `/users/:id`. Values are converted like the query's.",
+					},
+					{
+						Key: "rateLimit", Label: "Rate Limit (per caller, per minute)", Kind: node.PropertyNumber,
+						Description: "How many requests a minute one caller may make to this endpoint; a caller is its API key, or its address when the endpoint takes no key. " +
+							"Further requests get 429 with Retry-After. Empty or 0 is no limit of its own.",
 					},
 				},
 			},
@@ -166,7 +191,7 @@ func validateAPIEndpointConfiguration(n workflow.Node) error {
 		return err
 	}
 	switch authentication := textParameter(n.Parameters, "authentication"); authentication {
-	case "", WebhookAuthNone:
+	case "", WebhookAuthNone, EndpointAuthAPIKey:
 	case WebhookAuthBasic, WebhookAuthHeader, WebhookAuthJWT:
 		required := credentialTypesForAuth[authentication]
 		if !hasCredential(n, required) {
@@ -175,10 +200,93 @@ func validateAPIEndpointConfiguration(n workflow.Node) error {
 	default:
 		return fmt.Errorf("authentication mode %q is not supported", authentication)
 	}
+	if options, ok := n.Parameters["options"].(map[string]any); ok {
+		if err := validateEndpointRateLimit(options["rateLimit"]); err != nil {
+			return err
+		}
+		if err := validateEndpointSchemas(method, n.Parameters, options); err != nil {
+			return err
+		}
+	}
 	switch textParameter(n.Parameters, "responseMode") {
 	case "", ResponseModeImmediate, ResponseModeLastNode, ResponseModeNode:
 	default:
 		return fmt.Errorf("responseMode is not supported")
+	}
+	return nil
+}
+
+// endpointRateLimitMax mirrors repository.EndpointKeyRateLimitMax, the
+// highest allowance either a key or an endpoint takes.
+const endpointRateLimitMax = 100_000
+
+// validateEndpointRateLimit refuses a per-caller limit the router would
+// silently ignore: a fraction, a negative number, one past the maximum, or an
+// expression — the limit is read before any run exists to evaluate one in.
+func validateEndpointRateLimit(value any) error {
+	switch limit := value.(type) {
+	case nil:
+		return nil
+	case float64:
+		if limit != float64(int64(limit)) || limit < 0 || limit > endpointRateLimitMax {
+			return fmt.Errorf("the rate limit must be a whole number of requests a minute between 0 and %d", endpointRateLimitMax)
+		}
+	case int:
+		if limit < 0 || limit > endpointRateLimitMax {
+			return fmt.Errorf("the rate limit must be a whole number of requests a minute between 0 and %d", endpointRateLimitMax)
+		}
+	case string:
+		if strings.TrimSpace(limit) != "" {
+			return fmt.Errorf("the rate limit must be a number of requests a minute")
+		}
+	default:
+		return fmt.Errorf("the rate limit must be a fixed number of requests a minute, not an expression")
+	}
+	return nil
+}
+
+// validateEndpointSchemas compiles the endpoint's request schemas the way the
+// router will, so activation refuses a schema the router would not enforce.
+func validateEndpointSchemas(method string, parameters, options map[string]any) error {
+	body, hasBody, err := apischema.Cached(options["bodySchema"])
+	if err != nil {
+		return fmt.Errorf("Body Schema: %w", err)
+	}
+	if hasBody && body != nil {
+		switch method {
+		case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
+		default:
+			return fmt.Errorf("Body Schema: a %s request has no body to check; use the Query Schema", method)
+		}
+	}
+	query, hasQuery, err := apischema.Cached(options["querySchema"])
+	if err != nil {
+		return fmt.Errorf("Query Schema: %w", err)
+	}
+	if hasQuery && !query.IsObject() {
+		return fmt.Errorf("Query Schema: %w: a query string is an object, so the schema's type is \"object\"", apischema.ErrInvalidSchema)
+	}
+	params, hasParams, err := apischema.Cached(options["paramsSchema"])
+	if err != nil {
+		return fmt.Errorf("Path Parameter Schema: %w", err)
+	}
+	if hasParams {
+		if !params.IsObject() {
+			return fmt.Errorf("Path Parameter Schema: %w: path parameters are an object, so the schema's type is \"object\"", apischema.ErrInvalidSchema)
+		}
+		pattern, err := APIEndpointPattern(parameters)
+		if err != nil {
+			return err
+		}
+		declared := map[string]bool{}
+		for _, name := range pattern.Params() {
+			declared[name] = true
+		}
+		for _, name := range params.Properties() {
+			if !declared[name] {
+				return fmt.Errorf("Path Parameter Schema: %w: it describes :%s, which the path %s does not have", apischema.ErrInvalidSchema, name, pattern.Display)
+			}
+		}
 	}
 	return nil
 }

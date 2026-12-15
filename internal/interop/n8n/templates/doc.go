@@ -10,16 +10,21 @@
 // parameters and operations, which are n8n's schema, not an author's content.
 //
 // The scoreboard (TestTemplateCoverage) imports every template with the
-// catalogue a default install serves and sorts it into one of two tiers:
+// catalogue a default install serves and sorts it into tiers:
 //
-//	clean    n8n.Import accepted it and reported no blocking issue: every
-//	         node has a KilasFlow equivalent and the graph compiles once
-//	         credentials are attached.
-//	blocked  at least one node imported as a placeholder or was refused.
+//	clean    n8n.Import accepted it and reported no blocking issue at all.
+//	ready    the only blocking issues are credentials to attach, each of a
+//	         type KilasFlow has and the imported node accepts. A template
+//	         never carries its author's credentials, so this is where every
+//	         template import ends, n8n's own included. Clean is a subset.
+//	blocked  a node imported as a placeholder, at a version or with a
+//	         setting or credential type KilasFlow cannot run, or the importer
+//	         refused the file.
 //
-// For the blocked ones it names the n8n node types responsible and ranks
-// them two ways: by templates touched, and greedily by templates unblocked,
-// which is the order gap work should be picked in. A template that was clean
-// in the committed baseline and is no longer clean fails the test; a gain
-// passes and asks for the baseline to be regenerated.
+// For the blocked ones it names the n8n node types responsible and what about
+// them blocked, and ranks them two ways: by templates touched, and greedily
+// by templates made ready, which is the order gap work should be picked in. A
+// template that was ready (or clean) in the committed baseline and no longer
+// is fails the test; a gain passes and asks for the baseline to be
+// regenerated.
 package templates

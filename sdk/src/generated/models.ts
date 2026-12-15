@@ -758,6 +758,26 @@ export interface CreatedAPIKeyResource {
   workflowId?: string;
 }
 
+export interface CreatedEndpointKeyResource {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  createdAt: string;
+  /**
+     * Endpoints the key may call, as METHOD /v1/path. Empty means every endpoint that uses API key authentication.
+     * @nullable
+     */
+  endpoints: string[] | null;
+  id: string;
+  /** A label telling keys apart, such as the client it was given to. A workflow reads it as $json.apiKey.name. */
+  name: string;
+  /** The public part of the key, shown so two keys can be told apart. Not a secret. */
+  prefix: string;
+  /** Requests a minute this key may make across every endpoint it calls; 0 is no limit of its own. */
+  rateLimitPerMinute: number;
+  /** The whole key, kfk1_…. Shown only in this answer; only a hash is stored, so a lost key is replaced, not recovered. */
+  token: string;
+}
+
 /**
  * Field values for the credential type. On create, every value is stored as sent and the redaction placeholder is refused. On update, a field left out, or sent as the redaction placeholder, keeps its stored value; send an empty string to clear one.
  */
@@ -975,6 +995,7 @@ export interface PropertyGroup {
 
 export interface OptionsLoader {
   baseUrlParameter?: string;
+  credentialOptional?: boolean;
   credentialType?: string;
   /** @nullable */
   dependsOn?: string[] | null;
@@ -1221,8 +1242,47 @@ export interface EmbedSessionResource {
   workspace?: EmbedWorkspace;
 }
 
+export interface EndpointKeyBody {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /**
+     * Endpoints the key may call, as METHOD /v1/path (parameter names do not matter). Omit for every endpoint.
+     * @maxItems 100
+     * @nullable
+     */
+  endpoints?: string[] | null;
+  /**
+     * A label telling keys apart, at most 64 characters.
+     * @minLength 1
+     * @maxLength 64
+     */
+  name: string;
+  /**
+     * Requests a minute across every endpoint the key calls; 0 or omitted is no limit of its own.
+     * @minimum 0
+     * @maximum 100000
+     */
+  rateLimitPerMinute?: number;
+}
+
+export interface EndpointKeyResource {
+  createdAt: string;
+  /**
+     * Endpoints the key may call, as METHOD /v1/path. Empty means every endpoint that uses API key authentication.
+     * @nullable
+     */
+  endpoints: string[] | null;
+  id: string;
+  /** A label telling keys apart, such as the client it was given to. A workflow reads it as $json.apiKey.name. */
+  name: string;
+  /** The public part of the key, shown so two keys can be told apart. Not a secret. */
+  prefix: string;
+  /** Requests a minute this key may make across every endpoint it calls; 0 is no limit of its own. */
+  rateLimitPerMinute: number;
+}
+
 export interface EndpointResource {
-  /** How callers authenticate: none, basicAuth, headerAuth or jwtAuth */
+  /** How callers authenticate: none, basicAuth, headerAuth, jwtAuth or apiKey */
   authentication: string;
   /** HTTP method the endpoint answers */
   method: string;
@@ -3005,6 +3065,11 @@ export type ListExecutionsParams = {
   limit?: number;
   /** Opaque cursor from a previous listing's nextCursor */
   cursor?: string;
+};
+
+export type GetExecutionBinaryParams = {
+  /** Answer as an attachment to save, whatever the file's type */
+  download?: boolean;
 };
 
 export type StreamExecutionEventsParams = {
@@ -5650,6 +5715,157 @@ export const createEmbedSession = async (embedSessionBody: NonReadonly<EmbedSess
 
 
 
+export type listEndpointKeysResponse200 = {
+  data: EndpointKeyResource[] | null
+  status: 200
+}
+
+export type listEndpointKeysResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type listEndpointKeysResponseSuccess = (listEndpointKeysResponse200) & {
+  headers: Headers;
+};
+export type listEndpointKeysResponseError = (listEndpointKeysResponseDefault) & {
+  headers: Headers;
+};
+
+export type listEndpointKeysResponse = (listEndpointKeysResponseSuccess | listEndpointKeysResponseError)
+
+export const getListEndpointKeysUrl = () => {
+
+
+
+
+  return `/api/v1/endpoint-keys`
+}
+
+/**
+ * Returns the keys this workspace's API endpoints accept, newest first, without their secrets. The list is not paged: a workspace holds at most 100 keys.
+ * @summary List endpoint keys
+ */
+export const listEndpointKeys = async ( options?: RequestInit): Promise<listEndpointKeysResponse> => {
+
+  const res = await fetch(getListEndpointKeysUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listEndpointKeysResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listEndpointKeysResponse
+}
+
+
+
+export type createEndpointKeyResponse201 = {
+  data: CreatedEndpointKeyResource
+  status: 201
+}
+
+export type createEndpointKeyResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 201>
+}
+
+export type createEndpointKeyResponseSuccess = (createEndpointKeyResponse201) & {
+  headers: Headers;
+};
+export type createEndpointKeyResponseError = (createEndpointKeyResponseDefault) & {
+  headers: Headers;
+};
+
+export type createEndpointKeyResponse = (createEndpointKeyResponseSuccess | createEndpointKeyResponseError)
+
+export const getCreateEndpointKeyUrl = () => {
+
+
+
+
+  return `/api/v1/endpoint-keys`
+}
+
+/**
+ * Mints a key for the callers of this workspace's API endpoints. The answer carries the whole key once; only a hash is kept. Callers send it as X-API-Key or Authorization: Bearer to an endpoint whose authentication is API key. An endpoint key cannot call this management API.
+ * @summary Create an endpoint key
+ */
+export const createEndpointKey = async (endpointKeyBody: NonReadonly<EndpointKeyBody>, options?: RequestInit): Promise<createEndpointKeyResponse> => {
+
+  const res = await fetch(getCreateEndpointKeyUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', endpointKeyBody, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: createEndpointKeyResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as createEndpointKeyResponse
+}
+
+
+
+export type deleteEndpointKeyResponse204 = {
+  data: void
+  status: 204
+}
+
+export type deleteEndpointKeyResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 204>
+}
+
+export type deleteEndpointKeyResponseSuccess = (deleteEndpointKeyResponse204) & {
+  headers: Headers;
+};
+export type deleteEndpointKeyResponseError = (deleteEndpointKeyResponseDefault) & {
+  headers: Headers;
+};
+
+export type deleteEndpointKeyResponse = (deleteEndpointKeyResponseSuccess | deleteEndpointKeyResponseError)
+
+export const getDeleteEndpointKeyUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/endpoint-keys/${id}`
+}
+
+/**
+ * Revokes a key: a caller holding it is refused with 401 from the next request on.
+ * @summary Delete an endpoint key
+ */
+export const deleteEndpointKey = async (id: string, options?: RequestInit): Promise<deleteEndpointKeyResponse> => {
+
+  const res = await fetch(getDeleteEndpointKeyUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: deleteEndpointKeyResponse['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as deleteEndpointKeyResponse
+}
+
+
+
 export type listEndpointsResponse200 = {
   data: EndpointListResource
   status: 200
@@ -5906,6 +6122,67 @@ export const getExecution = async (id: string, options?: RequestInit): Promise<g
 
   const data: getExecutionResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as getExecutionResponse
+}
+
+
+
+export type getExecutionBinaryResponse200 = {
+  data: Blob
+  status: 200
+}
+
+export type getExecutionBinaryResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type getExecutionBinaryResponseSuccess = (getExecutionBinaryResponse200) & {
+  headers: Headers;
+};
+export type getExecutionBinaryResponseError = (getExecutionBinaryResponseDefault) & {
+  headers: Headers;
+};
+
+export type getExecutionBinaryResponse = (getExecutionBinaryResponseSuccess | getExecutionBinaryResponseError)
+
+export const getGetExecutionBinaryUrl = (id: string,
+    binaryId: string,
+    params?: GetExecutionBinaryParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/executions/${id}/binary/${binaryId}?${stringifiedParams}` : `/api/v1/executions/${id}/binary/${binaryId}`
+}
+
+/**
+ * Streams the contents of one binary reference found on an item of the execution's node runs, held to the same tenant and workflow ownership as reading the execution. Raster images, PDF, plain text, CSV and JSON answer inline with their own type; every other type answers as application/octet-stream with an attachment disposition, and download=true asks for the attachment whatever the type. A reference the execution's items do not carry answers 404, and so does one whose contents the server no longer holds (or never held for this run: pinned data, a sub-workflow's file).
+ * @summary Read a file an execution stored
+ */
+export const getExecutionBinary = async (id: string,
+    binaryId: string,
+    params?: GetExecutionBinaryParams, options?: RequestInit): Promise<getExecutionBinaryResponse> => {
+
+  const res = await fetch(getGetExecutionBinaryUrl(id,binaryId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.blob();
+  const data: getExecutionBinaryResponse['data'] = body as getExecutionBinaryResponse['data']
+  return { data, status: res.status, headers: res.headers } as getExecutionBinaryResponse
 }
 
 

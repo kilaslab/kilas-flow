@@ -17,18 +17,18 @@ When the two disagree, compare versions: every page here states the server versi
 
 ## Operations
 
-102 operations, all under `/api/v1`, in 17 groups. Paths, HTTP methods, and operation ids are stable — see [API contract and stability](/reference/api-contract/).
+106 operations, all under `/api/v1`, in 17 groups. Paths, HTTP methods, and operation ids are stable — see [API contract and stability](/reference/api-contract/).
 
 | Group | Operations | Contents |
 | --- | --- | --- |
 | [Workflows](/reference/api/workflows/) | 20 | Create, read, update, run, activate, and version workflows. |
-| [Executions](/reference/api/executions/) | 8 | List, inspect, cancel, retry, delete, and follow executions on the event stream. |
+| [Executions](/reference/api/executions/) | 9 | List, inspect, cancel, retry, delete, and follow executions on the event stream, and download the files their nodes produced. |
 | [Credentials](/reference/api/credentials/) | 9 | Credential types and stored credentials. Reads never return values. |
 | [Authentication and keys](/reference/api/auth/) | 7 | Sessions, API keys, and stream tickets. |
 | [Schedules](/reference/api/schedules/) | 6 | Cron-style triggers owned by a workflow. |
 | [Overview](/reference/api/overview/) | 1 | One tenant’s counts in one request: workflows, schedules, credentials, and the last day of executions. |
 | [Usage](/reference/api/usage/) | 1 | Metered executions, run time, node runs, and model tokens per tenant, for billing and quotas. |
-| [Endpoints](/reference/api/endpoints/) | 1 | The API Endpoints a tenant has published and the public URLs they answer at. |
+| [Endpoints](/reference/api/endpoints/) | 4 | The API Endpoints a tenant has published, the public URLs they answer at, and the keys their callers present. |
 | [Variables](/reference/api/variables/) | 4 | The tenant’s key/value pairs every workflow reads as `$vars.KEY`. |
 | [Notifications](/reference/api/notifications/) | 1 | The signed outbound notifications a tenant receives, and their delivery log. |
 | [Host events](/reference/api/host-events/) | 1 | The recommended host → workflow path: publish one event, every active workflow listening for it runs. |

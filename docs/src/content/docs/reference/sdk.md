@@ -740,6 +740,30 @@ listEndpoints(signal?: AbortSignal): Promise<EndpointListResource>
 
 Lists every API Endpoint the caller's tenant has published, sorted by path and method, with the public URL each answers at.
 
+#### `listEndpointKeys`
+
+```ts
+listEndpointKeys(signal?: AbortSignal): Promise<EndpointKeyResource[]>
+```
+
+Lists the keys the tenant's endpoints accept, newest first, without their secrets.
+
+#### `createEndpointKey`
+
+```ts
+createEndpointKey(key: EndpointKeyBody, signal?: AbortSignal): Promise<CreatedEndpointKeyResource>
+```
+
+Mints a key for the callers of the tenant's API endpoints.
+
+#### `deleteEndpointKey`
+
+```ts
+deleteEndpointKey(keyId: string, signal?: AbortSignal): Promise<void>
+```
+
+Revokes a key: its holder is refused from the next request on.
+
 
 ### Variables
 
@@ -1157,6 +1181,54 @@ export function mountExecutions(options: MountExecutionsOptions): MountedExecuti
 ```
 
 Mounts the session workflow's run history in an iframe.
+
+#### `DatastoreRowsChange`
+
+```ts
+export type DatastoreRowsChange = 'inserted' | 'updated' | 'deleted' | 'imported'
+```
+
+How a row change in the embedded grid came about.
+
+#### `DatastoreEvent`
+
+```ts
+export type DatastoreEvent = | { type: 'ready'; datastoreId: string; protocol: number } | { type: 'rows-changed'; datastoreId: string; change: DatastoreRowsChange; count: number } | { type: 'session-expiring'; datastoreId: string; expiresAt: string } | { type: 'unauthorized'; datastoreId: string } | { type: 'error'; datastoreId: string; code: string; message?: string }
+```
+
+Messages the embedded data table grid sends to its host.
+
+#### `RefreshResult`
+
+```ts
+export type RefreshResult = { ok: true } | CommandFailure
+```
+
+What `refresh()` answers.
+
+#### `MountDatastoreOptions`
+
+```ts
+export interface MountDatastoreOptions
+```
+
+What `mountDatastore` takes.
+
+#### `MountedDatastore`
+
+```ts
+export interface MountedDatastore
+```
+
+The mounted data table grid.
+
+#### `mountDatastore`
+
+```ts
+export function mountDatastore(options: MountDatastoreOptions): MountedDatastore
+```
+
+Mounts one data table as a grid in an iframe (FEAT-9ep5pw).
 
 #### `ExecutionEvent`
 

@@ -525,6 +525,10 @@ func (env *purgeEnv) seedTenant(id string) *tenantSeed {
 	if _, err := env.workflows.EndpointHandle(ctx, tenant); err != nil {
 		env.t.Fatalf("EndpointHandle(%s) error = %v", id, err)
 	}
+	// A key the tenant's API callers hold, which goes with the handle.
+	if _, _, err := repository.NewEndpointKeyStore(env.db.DB).CreateEndpointKey(ctx, tenant, repository.EndpointKeySpec{Name: "partner"}); err != nil {
+		env.t.Fatalf("CreateEndpointKey(%s) error = %v", id, err)
+	}
 	// One outbound event, which the triggers step claims with the rest of
 	// the tenant's delivery rows.
 	if err := env.db.Exec(

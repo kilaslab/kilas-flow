@@ -75,6 +75,62 @@ node gives:
 | `body` | The decoded body: JSON, form fields, or text |
 | `headers` | The request headers. Credential headers are redacted when the run is read back |
 
+## Request validation
+
+The node's options take a JSON Schema for each part of the request: **Body
+Schema**, **Query Schema** and **Path Parameter Schema**. A request that does
+not match is answered `400` before a run is queued, with every failing field:
+
+```json
+{
+  "title": "Bad Request",
+  "status": 400,
+  "detail": "The request does not match this endpoint's schema.",
+  "code": "invalid_request",
+  "errors": [
+    { "location": "params.storeId", "message": "must be an integer, not a string" },
+    { "location": "body.quantity", "message": "must be at least 1" },
+    { "location": "body.sku", "message": "is required" }
+  ]
+}
+```
+
+Messages never repeat the value that was sent. At most 20 errors are listed.
+
+Query strings and path parameters arrive as text, so a property declared
+`integer`, `number` or `boolean` is converted before it is checked, and the
+workflow reads the converted value: with `{"storeId": {"type": "integer"}}`,
+`{{ $json.params.storeId + 1 }}` is `8` for `/stores/7`. Only plain decimal
+text converts (`42`, `-3`, and for a number also `0.5` or `1e3`); `0x10`,
+`1_000`, `+5` or ` 42 ` stay text and fail, so the workflow never reads a value
+the caller did not send. A query key declared `array` that appears once is
+read as a one-item list, and a repeated key is converted item by item. Form
+bodies are converted the same way; a JSON body is checked as sent.
+
+An `integer` is one a 64-bit float holds exactly, up to ±9007199254740991; a
+larger one may already have been rounded and fails. A list over `maxItems` or a
+string outside its length bounds reports only that, without checking each item
+or the pattern, and a string longer than 10,000 bytes is not matched against a
+`pattern` or `format` at all, so a large request costs no more than its size
+to check.
+
+The schemas are a strict part of JSON Schema 2020-12:
+
+| Keywords | |
+| --- | --- |
+| Shape | `type` (one or a list), `properties`, `required`, `additionalProperties`, `items`, `enum`, `const` |
+| Text | `minLength`, `maxLength`, `pattern` (RE2), `format`: `email`, `uuid`, `date`, `date-time`, `uri` |
+| Numbers | `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf` |
+| Lists and objects | `minItems`, `maxItems`, `uniqueItems`, `minProperties`, `maxProperties` |
+| Ignored notes | `$schema`, `$id`, `$comment`, `title`, `description`, `default`, `examples`, `deprecated`, `readOnly`, `writeOnly` |
+
+Anything else (`$ref`, `oneOf`, `if`, an unknown `format`, a misspelt `type`)
+is refused when the workflow is saved, so a schema never goes live with a rule
+that is silently skipped. So is a pattern whose compiled form is too large to
+run on every request, such as `[a-z]{1000}`. A body schema needs a method with a body; query and
+parameter schemas are `"type": "object"`, and a parameter schema may only
+describe parameters the path declares.
+
 ## The answer
 
 *Respond* defaults to **Using a Respond to Webhook node**: the request waits for
@@ -92,8 +148,62 @@ any other run.
 
 The node takes the same *Authentication* modes as a Webhook node (basic, header
 or JWT, each from a credential), the same *Allowed Origins (CORS)* list, and the
-same IP allow-list. They are checked before a run is queued, so a refused
-request costs nothing.
+same IP allow-list, plus **API key**, below. All of them are checked before a
+run is queued, so a refused request costs nothing.
+
+### API keys
+
+With *Authentication* set to **API key**, the endpoint accepts the
+workspace's endpoint keys. Mint one for each client that calls your API:
+
+```bash
+curl -X POST "$KILASFLOW/api/v1/endpoint-keys" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY" -H 'Content-Type: application/json' \
+  -d '{"name": "mobile-app", "endpoints": ["GET /v1/users/:id"], "rateLimitPerMinute": 600}'
+```
+
+The answer's `token` (`kfk1_…`) is shown only once; only its hash is stored, so
+a lost key is revoked (`DELETE /api/v1/endpoint-keys/<id>`) and replaced. The
+client sends it as `X-API-Key: kfk1_…` or `Authorization: Bearer kfk1_…`.
+
+- *endpoints* limits the key to some endpoints, as `METHOD /version/path`.
+  Parameter names do not matter: a key for `GET /v1/users/:id` still calls the
+  endpoint after its parameter is renamed `:userId`. A key for `GET` also
+  answers `HEAD`. Omit it for every endpoint that uses API keys.
+- *rateLimitPerMinute* caps the key's requests across every endpoint it calls;
+  0 or omitted is no cap of its own.
+
+| Request | Answer |
+| --- | --- |
+| No key | 401 with `WWW-Authenticate: Bearer` |
+| A key that is unknown, revoked or another workspace's | 401 |
+| A key outside its *endpoints* | 403 |
+| A key over its *rateLimitPerMinute* | 429 with `Retry-After` |
+
+The workflow reads who called as `$json.apiKey`, with `id`, `name` and
+`prefix`, so `{{ $json.apiKey.name }}` tells clients apart. The key's header is
+redacted from the stored run. Endpoint keys open only endpoints: they are
+refused everywhere under `/api/v1`, and the management keys of `/api/v1` are
+not endpoint keys. A workspace holds at most 100.
+
+### Rate limit per caller
+
+The node's *Rate Limit (per caller, per minute)* option caps how often one
+caller may call this endpoint: per key when the endpoint uses API keys,
+otherwise per client address (the connection's own address; `X-Forwarded-For`
+is not trusted). A caller over the limit gets 429 with `Retry-After`.
+
+- It is counted after authentication. A request with no key, or a bad one, is
+  refused with 401 before it is counted, and is held back only by the
+  workspace's own webhook allowance.
+- It is counted in the process that serves the request, so with several
+  instances behind a load balancer each counts its share. Each process tracks
+  up to 2,000 callers per workspace; past that, new callers are let through
+  uncounted until idle ones are forgotten, so a flood of addresses can switch
+  off this limit for its own workspace and no other.
+- A key's own *rateLimitPerMinute* applies on top. With
+  `ratelimit.store: database` it is shared by every instance, and revoking the
+  key deletes its count.
 
 ## Embedding
 
@@ -101,3 +211,10 @@ An embed session sees the endpoints of the workflows it may open through each
 workflow's address list. The workspace-wide list at `GET /api/v1/endpoints` is
 refused to embed sessions and to keys bound to one workflow, because it names
 workflows they cannot see.
+
+Endpoint keys are the workspace's, not a workflow's, so
+`/api/v1/endpoint-keys` is refused to embed sessions and to workflow-bound keys
+too. A scoped management key with read access may list them, but minting and
+revoking take the workspace's unscoped key or a signed-in user: a new endpoint
+key never expires, so an agent's short-lived key must not be able to leave one
+behind.
