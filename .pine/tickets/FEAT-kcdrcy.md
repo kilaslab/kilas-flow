@@ -1,7 +1,7 @@
 ---
 id: FEAT-kcdrcy
 title: 'NDV credentials: create inline, one Authentication selector for HTTP Request, truncate long names'
-status: todo
+status: done
 priority: medium
 labels:
     - credentials
@@ -9,7 +9,7 @@ labels:
     - ux
 parent: EPIC-8rbys7
 created: "2026-09-23T01:34:44Z"
-updated: "2026-12-15T19:30:00Z"
+updated: "2026-12-15T21:00:00Z"
 ---
 
 # Description
@@ -115,7 +115,7 @@ none
 
 # Acceptance Criteria
 - [x] "+ Create new credential" in the NDV opens the credential form over the canvas with the type preselected, and selects the new credential on save
-- [ ] HTTP Request and HTTP Tool have `authentication` + `genericAuthType` options (n8n parity), and exactly one credential select is visible
+- [x] HTTP Request and HTTP Tool have `authentication` + `genericAuthType` options (n8n parity), and exactly one credential select is visible
 - [x] Duplicate credential names are disambiguated in pickers (type or host suffix)
 - [x] Credential selects stay inside the panel with ellipsis truncation, and names are capped at about 120 characters server-side
 
@@ -131,3 +131,7 @@ See each finding's suggested fix above.
 # Related Files
 
 # Attachments
+
+## Progress (2026-12-15)
+
+PR #148 gave HTTP Request n8n's `authentication` (none, generic, predefined) with `genericAuthType` and `nodeCredentialType`, each credential select shown only for its own mode, so exactly one is visible. The HTTP Request Tool is built from the HTTP Request definition and inherits the same options. All four criteria are met.
