@@ -65,6 +65,9 @@ type datastoreColumnModel struct {
 	DefaultValue         *string `gorm:"column:default_value"`
 	AllowedValues        *string `gorm:"column:allowed_values"`
 	ReferenceDatastoreID string  `gorm:"column:reference_datastore_id;not null;size:64;default:''"`
+	// AcceptTypes is a file column's media-type allow-list as JSON text
+	// (migration 000050, FEAT-27g2za), NULL for a column that has none.
+	AcceptTypes *string `gorm:"column:accept_types"`
 }
 
 func (datastoreColumnModel) TableName(namer schema.Namer) string {

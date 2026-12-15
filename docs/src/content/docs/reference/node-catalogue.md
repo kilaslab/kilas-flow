@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **114 distinct node types** across **121 type-and-version pairs**: 110 types (115 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **117 distinct node types** across **124 type-and-version pairs**: 113 types (118 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`.
 
@@ -47,6 +47,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.executeWorkflow`](#kilasflowexecuteworkflow) | Execute Sub-workflow | 1 | Flow | builtin | — |
 | [`kilasflow.executeWorkflowTrigger`](#kilasflowexecuteworkflowtrigger) | When Executed by Another Workflow | 1 | Triggers | builtin | — |
 | [`kilasflow.extractFromFile`](#kilasflowextractfromfile) | Extract From File | 1 | Core | builtin | — |
+| [`kilasflow.facebookGraphApi`](#kilasflowfacebookgraphapi) | Facebook Graph API | 1 | Communication | builtin | `n8n-nodes-base.facebookGraphApi` |
 | [`kilasflow.filter`](#kilasflowfilter) | Filter | 1 | Flow | builtin | — |
 | [`kilasflow.foreignCode`](#kilasflowforeigncode) | Code (JavaScript or Python) | 1 | Core | builtin | — |
 | [`kilasflow.form`](#kilasflowform) | Form Page | 1 | Flow | builtin | — |
@@ -88,6 +89,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.mysql`](#kilasflowmysql) | MySQL | 1, 2 | Database | builtin | `n8n-nodes-base.mySql` |
 | [`kilasflow.noOp`](#kilasflownoop) | No Operation | 1 | Flow | builtin | — |
 | [`kilasflow.openAi`](#kilasflowopenai) | OpenAI | 1 | AI | builtin | — |
+| [`kilasflow.openWeatherMap`](#kilasflowopenweathermap) | OpenWeatherMap | 1 | Core | builtin | `n8n-nodes-base.openWeatherMap` |
 | [`kilasflow.outputParser`](#kilasflowoutputparser) | Structured Output Parser | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.outputParserStructured` |
 | [`kilasflow.postgres`](#kilasflowpostgres) | PostgreSQL | 1, 2 | Database | builtin | `n8n-nodes-base.postgres` |
 | [`kilasflow.postgresTool`](#kilasflowpostgrestool) | PostgreSQL Tool | 2 | AI | builtin | — |
@@ -125,6 +127,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.whatsApp`](#kilasflowwhatsapp) | WhatsApp Business Cloud | 1 | Communication | builtin | — |
 | [`kilasflow.whatsAppTrigger`](#kilasflowwhatsapptrigger) | WhatsApp Trigger | 1 | Triggers | builtin | — |
 | [`kilasflow.wikipediaTool`](#kilasflowwikipediatool) | Wikipedia Tool | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.toolWikipedia` |
+| [`kilasflow.wordpress`](#kilasflowwordpress) | WordPress | 1 | Communication | builtin | — |
 | [`kilasflow.workflowTool`](#kilasflowworkflowtool) | Workflow Tool | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.toolWorkflow` |
 | [`kilasflow.xml`](#kilasflowxml) | XML | 1 | Transform | builtin | — |
 | [`pack.telegram`](#packtelegram) | Telegram | 1 | Messaging | pack | — |
@@ -203,7 +206,7 @@ Parameters:
 | `path` | string | yes | `/` | The path after the version. Name a variable segment with a colon, as in /users/:id; the workflow reads it as {{ $json.params.id }}. |
 | `summary` | string | no | — | One line describing the endpoint, shown in the endpoint list and the API docs. |
 | `authentication` | options | yes | `none` | API key accepts the workspace's endpoint keys, sent as X-API-Key or Authorization: Bearer; the workflow reads which key called as {{ $json.apiKey.name }}. HMAC signature checks a signature the caller computes over the request body with a shared secret, for machine-to-machine calls such as webhooks from another service. Basic, header, JWT and HMAC need a credential of the matching type attached before the workflow can be activated. Options: `none`, `apiKey`, `basicAuth`, `headerAuth`, `jwtAuth`, `hmacAuth`. |
-| `responseMode` | options | yes | `responseNode` |  Options: `responseNode`, `lastNode`, `immediate`. |
+| `responseMode` | options | yes | `responseNode` | Streaming answers with a text/event-stream: each piece of text an AI node generates arrives as a delta event, and the run's result arrives last as a done event. Options: `responseNode`, `lastNode`, `immediate`, `streaming`. |
 | `responseData` | options | no | `firstEntryJson` |  Options: `firstEntryJson`, `allEntries`, `noData`. |
 | `options` | collection | no | — |  |
 | `options.responseCode` | number | no | — | The status the caller is answered with when the workflow does not choose one. |
@@ -213,6 +216,7 @@ Parameters:
 | `options.bodySchema` | json | no | — | A JSON Schema the request body must match, for POST, PUT, PATCH and DELETE. A request that does not match is answered 400, listing each failing field, before any run starts. |
 | `options.querySchema` | json | no | — | A JSON Schema of type object for the query string. Values are converted to the declared types, so `?limit=10` reaches the workflow as the number 10. |
 | `options.paramsSchema` | json | no | — | A JSON Schema of type object for the path parameters, such as `{"type":"object","properties":{"id":{"type":"integer"}}}` for `/users/:id`. Values are converted like the query's. |
+| `options.streamNodes` | string | no | — | Comma-separated names of the AI nodes whose text the caller sees as it is generated. Empty streams every AI node in the run; name the one that writes the answer when another, such as a classifier, should stay private. |
 | `options.rateLimit` | number | no | — | How many requests a minute one caller may make to this endpoint; a caller is its API key, or its address when the endpoint takes no key. Further requests get 429 with Retry-After. Empty or 0 is no limit of its own. |
 
 ## kilasflow.calculator
@@ -925,6 +929,36 @@ Parameters:
 | `binaryPropertyName` | string | no | `data` | The binary property on the incoming item that holds the file. |
 | `destinationKey` | string | no | `text` | JSON field the extracted text is written to. |
 | `replaceJson` | boolean | no | `false` | Make the JSON object in the file the item's whole data, in place of the data the item had, instead of writing it to the destination key. The file must hold a JSON object: an array, a string, a number, true, false or null fails the node, because an item's data is an object. A byte order mark at the start of the file is skipped. JSON operation only. |
+
+## kilasflow.facebookGraphApi
+
+Calls Meta's Graph API for each item: reads or deletes a node or one of its edges, or posts to it with query parameters and, optionally, a file from the item's binary data. Answers with the API's JSON.
+
+| | |
+| --- | --- |
+| Display name | Facebook Graph API |
+| Category | Communication (output) |
+| Versions | `1` |
+| Inputs | `main` (main) |
+| Outputs | `main` (main) |
+| Credentials | `facebookGraphApi` (required) |
+| n8n equivalent | `n8n-nodes-base.facebookGraphApi` |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `hostUrl` | options | yes | `graph.facebook.com` | Every request goes to graph.facebook.com except a video upload, which goes to graph-video.facebook.com. Options: `graph.facebook.com`, `graph-video.facebook.com`. |
+| `httpRequestMethod` | options | yes | `GET` |  Options: `GET`, `POST`, `DELETE`. |
+| `graphApiVersion` | string | no | — | A version such as v22.0. Empty sends no version, and Meta answers with the app's default API version, the one set in its App Dashboard. |
+| `node` | string | no | — | What to call, by ID or by path: me, a page or post ID, or 1234/comments. Each part between slashes is sent as one escaped path segment, a % included. Empty calls the API's root, as a batch request does. |
+| `edge` | string | no | — | One collection of the node, such as photos, comments or feed. Sent as a single path segment after the node. |
+| `sendBinaryData` | boolean | no | `false` | Upload a file from the item's binary data as multipart form data. A page's photos and videos edges take uploads; Instagram's media edge takes image_url or video_url as a query parameter instead. |
+| `binaryPropertyName` | string | no | `data` | The item's binary field holding the file. It is sent as the form field file; write source:data to send the data field under the form field source. |
+| `options` | collection | no | — |  |
+| `options.fields` | fixedCollection | no | — | The fields to return, sent as the comma-separated fields query parameter. GET only; a POST or DELETE sends none. |
+| `options.queryParameters` | fixedCollection | no | — | Sent in the query string, after the fields; a parameter of the same name replaces one set before it. |
+| `options.queryParametersJson` | json | no | `{}` | More query parameters as one JSON object, applied last. A value that is an object or a list is sent as its JSON text. |
 
 ## kilasflow.filter
 
@@ -1979,7 +2013,7 @@ Parameters:
 | `sessionIdType` | options | no | `fromInput` | Take the session key from the incoming item, or define it with an expression. Options: `fromInput`, `customKey`. |
 | `sessionKey` | string | no | `{"mode":"expression","value":"{{ $json.sessionId }}"}` | Identifies the conversation. Supports expressions, for example {{ $json.sessionId }}. |
 | `sessionId` | string | no | — | Kept for nodes saved before the session key modes existed. It is used only when no session key mode is stored; prefer Session Key instead. |
-| `maxMessages` | number | no | `40` | How many messages of the conversation are kept. A question and its answer are two messages; the window is trimmed to whole exchanges, so it never begins in the middle of one. |
+| `maxMessages` | number | no | `40` | How many messages of the conversation are kept. A question and its answer are two messages; the window is trimmed to whole exchanges, so it never begins in the middle of one. The deployment also bounds how many messages a tenant keeps across all its conversations, and past that bound forgets the least recently active conversations first. |
 | `maxAgeMinutes` | number | no | `1440` |  |
 
 ## kilasflow.memoryManager
@@ -2051,7 +2085,7 @@ Parameters:
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `sessionIdType` | options | no | `fromInput` | Take the session key from the incoming item, or define it with an expression. Options: `fromInput`, `customKey`. |
-| `sessionKey` | string | no | `{"mode":"expression","value":"{{ $json.sessionId }}"}` | Identifies the conversation. Supports expressions, for example {{ $json.sessionId }}. |
+| `sessionKey` | string | no | `{"mode":"expression","value":"{{ $json.sessionId }}"}` | Identifies the conversation, and is the Redis key itself, with no prefix added. Supports expressions. In a Redis shared with other tenants or applications, give each tenant its own credential and database, and prefix the key here, for example myapp:chat:{{ $json.sessionId }}. |
 | `sessionTTL` | number | no | `0` | How long Redis keeps a conversation after its last message. 0 keeps it until it is deleted. |
 | `contextWindowLength` | number | no | `5` | How many past interactions the agent is given. One interaction is a question and its answer, so 5 sends the last ten messages. At most 5000. Older messages stay stored. |
 
@@ -2180,6 +2214,34 @@ Parameters:
 | `options.temperature` | number | no | `0.7` |  |
 | `options.timeout` | number | no | `60000` | How long one request may wait, in milliseconds. Above this deployment's ceiling the node is refused rather than quietly given less. |
 | `options.topP` | number | no | `1` |  |
+
+## kilasflow.openWeatherMap
+
+Reads the current weather or the five-day forecast for a place from OpenWeatherMap.
+
+| | |
+| --- | --- |
+| Display name | OpenWeatherMap |
+| Category | Core (input) |
+| Versions | `1` |
+| Inputs | `main` (main) |
+| Outputs | `main` (main) |
+| Credentials | `openWeatherMapApi` (required) |
+| n8n equivalent | `n8n-nodes-base.openWeatherMap` |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `operation` | options | no | `currentWeather` | Current Weather is one reading now; 5 Day Forecast is a list of readings three hours apart. Options: `currentWeather`, `5DayForecast`. |
+| `format` | options | no | `metric` | The units temperatures and wind speeds come back in. Options: `imperial`, `metric`, `standard`. |
+| `locationSelection` | options | no | `cityName` | How the place is named. Options: `cityName`, `cityId`, `coordinates`, `zipCode`. |
+| `cityName` | string | yes | — | A city name, optionally followed by a comma and a two-letter country code, such as berlin,de. |
+| `cityId` | number | yes | `160001123` | OpenWeatherMap's numeric ID for the city, from the city list it publishes. |
+| `latitude` | string | yes | — | Decimal degrees, from -90 to 90, such as 52.52. |
+| `longitude` | string | yes | — | Decimal degrees, from -180 to 180, such as 13.39. |
+| `zipCode` | string | yes | — | A postal code, followed by a comma and a two-letter country code, such as 10115,de; without one the API assumes the United States. |
+| `language` | string | no | — | A language code for the weather descriptions, such as en, de or id. Empty leaves the API's own, English. |
 
 ## kilasflow.outputParser
 
@@ -3005,6 +3067,7 @@ Parameters:
 | `contentColumn` | string | no | `text` |  |
 | `metadataColumn` | string | no | `metadata` |  |
 | `embeddingColumn` | string | no | `embedding` |  |
+| `distanceStrategy` | options | no | `cosine` | How a search ranks rows: pgvector's <=> (cosine), <#> (negative inner product) or <-> (Euclidean). The distance reported is that operator's value, lower is closer. Match the operator class of the table's index. Options: `cosine`, `innerProduct`, `euclidean`. |
 | `toolName` | string | no | — |  |
 | `toolDescription` | string | no | — |  |
 | `topK` | number | no | `4` |  |
@@ -3184,6 +3247,89 @@ Parameters:
 | `toolName` | string | no | — | Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
 | `toolDescription` | string | yes | `A tool for interacting with and fetching data from the Wikipedia API. The input should always be a string query.` | What the tool does, written for the model. |
 | `language` | string | no | `en` | The Wikipedia edition to search, by language code: en, id, de, ja. |
+
+## kilasflow.wordpress
+
+Creates, updates, gets, lists and deletes the posts and pages of a WordPress site through its REST API, signing in with an application password. Users, media and comments are not in this node.
+
+| | |
+| --- | --- |
+| Display name | WordPress |
+| Category | Communication (output) |
+| Versions | `1` |
+| Inputs | `main` (main) |
+| Outputs | `main` (main) |
+| Credentials | `wordpressApi` (required) |
+| n8n equivalent | — |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `authType` | options | no | `basicAuth` | Basic auth with an application password; WordPress.com's OAuth2 is not supported. Options: `basicAuth`. |
+| `resource` | options | no | `post` |  Options: `post`, `page`. |
+| `operation` | options | no | `create` |  Options: `create`, `delete`, `get`, `getAll`, `update`. |
+| `title` | string | yes | — |  |
+| `postId` | string | yes | — |  |
+| `pageId` | string | yes | — |  |
+| `additionalFields` | collection | no | — |  |
+| `additionalFields.authorId` | string | no | — | The ID of the WordPress user to credit, a whole number of at least 1. |
+| `additionalFields.parent` | number | no | — | The ID of the page this one sits under, a whole number of at least 1. |
+| `additionalFields.content` | string | no | — |  |
+| `additionalFields.slug` | string | no | — | The name in its address, unique among its kind. |
+| `additionalFields.password` | string | no | — | A password readers must give to see the content. Not the credential's password. |
+| `additionalFields.status` | options | no | `draft` |  Options: `draft`, `future`, `pending`, `private`, `publish`. |
+| `additionalFields.date` | dateTime | no | — | When it is published, in the site's time zone. |
+| `additionalFields.commentStatus` | options | no | `open` |  Options: `open`, `closed`. |
+| `additionalFields.pingStatus` | options | no | `open` |  Options: `open`, `closed`. |
+| `additionalFields.format` | options | no | `standard` |  Options: `aside`, `audio`, `chat`, `gallery`, `image`, `link`, `quote`, `standard`, `status`, `video`. |
+| `additionalFields.sticky` | boolean | no | `false` | Keep the post at the top of the front page. Only true is sent, so this cannot unstick a post. |
+| `additionalFields.categories` | string | no | — | The IDs of the categories to file it under, separated by commas, or an expression that gives them as a list or as comma-separated text. |
+| `additionalFields.tags` | string | no | — | The IDs of the tags to give it, separated by commas, or an expression that gives them as a list or as comma-separated text. |
+| `additionalFields.postTemplate` | fixedCollection | no | — |  |
+| `additionalFields.pageTemplate` | fixedCollection | no | — |  |
+| `additionalFields.menuOrder` | number | no | `0` | Where the page sits among its siblings. |
+| `additionalFields.featuredMediaId` | number | no | — | The ID of the media item to feature, a whole number of at least 1. |
+| `updateFields` | collection | no | — |  |
+| `updateFields.authorId` | string | no | — | The ID of the WordPress user to credit, a whole number of at least 1. |
+| `updateFields.title` | string | no | — |  |
+| `updateFields.parent` | number | no | — | The ID of the page this one sits under, a whole number of at least 1. |
+| `updateFields.content` | string | no | — |  |
+| `updateFields.slug` | string | no | — | The name in its address, unique among its kind. |
+| `updateFields.password` | string | no | — | A password readers must give to see the content. Not the credential's password. |
+| `updateFields.status` | options | no | `draft` |  Options: `draft`, `future`, `pending`, `private`, `publish`. |
+| `updateFields.date` | dateTime | no | — | When it is published, in the site's time zone. |
+| `updateFields.commentStatus` | options | no | `open` |  Options: `open`, `closed`. |
+| `updateFields.pingStatus` | options | no | `open` |  Options: `open`, `closed`. |
+| `updateFields.format` | options | no | `standard` |  Options: `aside`, `audio`, `chat`, `gallery`, `image`, `link`, `quote`, `standard`, `status`, `video`. |
+| `updateFields.sticky` | boolean | no | `false` | Keep the post at the top of the front page. Only true is sent, so this cannot unstick a post. |
+| `updateFields.categories` | string | no | — | The IDs of the categories to file it under, separated by commas, or an expression that gives them as a list or as comma-separated text. |
+| `updateFields.tags` | string | no | — | The IDs of the tags to give it, separated by commas, or an expression that gives them as a list or as comma-separated text. |
+| `updateFields.postTemplate` | fixedCollection | no | — |  |
+| `updateFields.pageTemplate` | fixedCollection | no | — |  |
+| `updateFields.menuOrder` | number | no | `0` | Where the page sits among its siblings. |
+| `updateFields.featuredMediaId` | number | no | — | The ID of the media item to feature, a whole number of at least 1. |
+| `returnAll` | boolean | no | `false` | Read every match, a hundred to a request, instead of stopping at the limit. |
+| `limit` | number | no | `5` | The most to return. |
+| `options` | collection | no | — |  |
+| `options.password` | string | no | — | The password of a password-protected post or page. |
+| `options.context` | options | no | `view` | Which of its fields WordPress returns. Edit needs a user allowed to edit it. Options: `view`, `embed`, `edit`. |
+| `options.after` | dateTime | no | — | Only those published after this date. |
+| `options.before` | dateTime | no | — | Only those published before this date. |
+| `options.author` | string | no | — | Only those by these users: their IDs, separated by commas, or an expression that gives them. |
+| `options.categories` | string | no | — | Only posts in these categories: their IDs, separated by commas, or an expression that gives them. |
+| `options.excludedCategories` | string | no | — | Leave out posts in these categories: their IDs, separated by commas, or an expression that gives them. |
+| `options.tags` | string | no | — | Only posts with these tags: their IDs, separated by commas, or an expression that gives them. |
+| `options.excludedTags` | string | no | — | Leave out posts with these tags: their IDs, separated by commas, or an expression that gives them. |
+| `options.sticky` | boolean | no | `false` | Only sticky posts. |
+| `options.menuOrder` | number | no | `0` | Only pages with this menu order. |
+| `options.parent` | number | no | — | Only pages under this page: its ID, a whole number of at least 1. |
+| `options.page` | number | no | `1` | Which page of results to start from when not returning all. |
+| `options.order` | options | no | `desc` |  Options: `asc`, `desc`. |
+| `options.orderBy` | options | no | `id` |  Options: `author`, `date`, `id`, `include`, `include_slugs`, `modified`, `parent`, `relevance`, `slug`, `title`. |
+| `options.search` | string | no | — | Only those matching this text. |
+| `options.status` | options | no | `publish` | Only those in this state. Options: `draft`, `future`, `pending`, `private`, `publish`. |
+| `options.force` | boolean | no | `false` | Delete it for good instead of moving it to the trash. |
 
 ## kilasflow.workflowTool
 

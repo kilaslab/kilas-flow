@@ -379,6 +379,7 @@ func TestRedactedWithholdsTheChatOpsSecrets(t *testing.T) {
 	for typeID, fields := range map[string]map[string]string{
 		"slackApi":           {"accessToken": "SECRET-a", "signatureSecret": "SECRET-b"},
 		"discordBotApi":      {"botToken": "SECRET-a"},
+		"facebookGraphApi":   {"accessToken": "SECRET-a"},
 		"discordWebhookApi":  {"webhookUri": "https://discord.com/api/webhooks/1/SECRET-a"},
 		"whatsAppApi":        {"accessToken": "SECRET-a", "businessAccountId": "1029384756"},
 		"whatsAppTriggerApi": {"clientId": "44556677", "clientSecret": "SECRET-a", "verifyToken": "SECRET-b"},
@@ -547,6 +548,8 @@ func TestEveryStoredCredentialTypeStillResolves(t *testing.T) {
 	want["discordWebhookApi"] = []string{"webhookUri"}
 	want["whatsAppApi"] = []string{"accessToken", "businessAccountId"}
 	want["whatsAppTriggerApi"] = []string{"clientId", "clientSecret", "verifyToken"}
+	// The Facebook Graph API's access token, under n8n's ID and field.
+	want["facebookGraphApi"] = []string{"accessToken"}
 	// The SerpAPI tool's key (FEAT-nq1vsx), under n8n's ID and field.
 	want["serpApi"] = []string{"apiKey"}
 	// The generic OAuth2 credential (FEAT-c81kp3), under n8n's ID and keys.
@@ -554,6 +557,8 @@ func TestEveryStoredCredentialTypeStillResolves(t *testing.T) {
 		"grantType", "authUrl", "accessTokenUrl", "clientId", "clientSecret", "scope",
 		"authQueryParameters", "authentication", "access_token", "refresh_token", "expiry",
 	}
+	// The OpenWeatherMap node's key, under n8n's ID and field.
+	want["openWeatherMapApi"] = []string{"accessToken"}
 	// The Google Calendar and Google Docs types (FEAT-2m24nh), under n8n's IDs.
 	for _, id := range []string{"googleCalendarOAuth2Api", "googleDocsOAuth2Api"} {
 		want[id] = []string{"clientId", "clientSecret", "access_token", "refresh_token", "expiry", "scope", "account"}
@@ -561,6 +566,9 @@ func TestEveryStoredCredentialTypeStillResolves(t *testing.T) {
 	// The native model providers (FEAT-ppnetz), under n8n's IDs and fields.
 	want["anthropicApi"] = []string{"apiKey", "url"}
 	want["azureOpenAiApi"] = []string{"apiKey", "resourceName", "apiVersion", "endpoint"}
+	// A WordPress site and its application password, under n8n's ID and
+	// fields, without n8n's switch that skips certificate checks.
+	want["wordpressApi"] = []string{"url", "username", "password"}
 
 	registry := credentials.NewRegistry()
 	if err := credentials.RegisterAll(registry); err != nil {

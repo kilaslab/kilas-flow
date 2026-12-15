@@ -257,7 +257,7 @@ func (f *runFlags) inputJSON(ctx *Context) (json.RawMessage, error) {
 	case f.input != "" && f.inputFile != "":
 		return nil, usageError("--input and --input-file are mutually exclusive")
 	case f.inputFile != "":
-		raw, err := readDocument(f.inputFile, ctx.Env.Stdin)
+		raw, err := readDocument(ctx.Env.localFS(), f.inputFile, ctx.Env.Stdin)
 		if err != nil {
 			return nil, err
 		}
@@ -266,7 +266,7 @@ func (f *runFlags) inputJSON(ctx *Context) (json.RawMessage, error) {
 	case f.input == "":
 		return nil, nil
 	case strings.HasPrefix(f.input, "@"):
-		raw, err := readDocument(strings.TrimPrefix(f.input, "@"), ctx.Env.Stdin)
+		raw, err := readDocument(ctx.Env.localFS(), strings.TrimPrefix(f.input, "@"), ctx.Env.Stdin)
 		if err != nil {
 			return nil, err
 		}

@@ -1684,6 +1684,17 @@
             "readOnly": true,
             "type": "string"
           },
+          "accept": {
+            "description": "Media types a file column accepts, each type/subtype (application/pdf) or type/* (image/*); a range never admits HTML, SVG, XML or script, which must be named. Empty accepts any type. Only for file columns",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "default": {
             "description": "Value an inserted row takes when it gives none; it must fit the column type. Not for reference columns"
           },
@@ -1712,7 +1723,7 @@
             "type": "boolean"
           },
           "type": {
-            "description": "Column type: string, number, integer, decimal, boolean, date (an instant; datetime is an alias), dateOnly (a calendar day, YYYY-MM-DD), options, json or reference",
+            "description": "Column type: string, number, integer, decimal, boolean, date (an instant; datetime is an alias), dateOnly (a calendar day, YYYY-MM-DD), options, json, reference or file (one uploaded file per row; needs binary storage)",
             "minLength": 1,
             "type": "string"
           },
@@ -1738,6 +1749,16 @@
             "format": "uri",
             "readOnly": true,
             "type": "string"
+          },
+          "accept": {
+            "description": "Media types a file column accepts (type/subtype or type/*); empty accepts any",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "default": {
             "description": "Value an inserted row takes when it gives none"
@@ -10021,6 +10042,250 @@
           }
         },
         "summary": "Get a row",
+        "tags": [
+          "Datastore rows"
+        ]
+      }
+    },
+    "/api/v1/datastores/{id}/rows/{rowId}/files/{column}": {
+      "delete": {
+        "description": "Empties one row's file cell and deletes its file, and returns the row. Clearing an empty cell changes nothing.",
+        "operationId": "clear-datastore-file",
+        "parameters": [
+          {
+            "description": "Datastore identifier",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Datastore identifier",
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Row identifier",
+            "in": "path",
+            "name": "rowId",
+            "required": true,
+            "schema": {
+              "description": "Row identifier",
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Name of a file column",
+            "in": "path",
+            "name": "column",
+            "required": true,
+            "schema": {
+              "description": "Name of a file column",
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {},
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Clear a cell's file",
+        "tags": [
+          "Datastore rows"
+        ]
+      },
+      "get": {
+        "description": "Streams the file one row's file column holds. It is always sent as an attachment, with X-Content-Type-Options: nosniff, and a type a browser could run (HTML, SVG, XML, JavaScript) is sent as application/octet-stream. A cell that holds no file answers 404.",
+        "operationId": "download-datastore-file",
+        "parameters": [
+          {
+            "description": "Datastore identifier",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Datastore identifier",
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Row identifier",
+            "in": "path",
+            "name": "rowId",
+            "required": true,
+            "schema": {
+              "description": "Row identifier",
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Name of a file column",
+            "in": "path",
+            "name": "column",
+            "required": true,
+            "schema": {
+              "description": "Name of a file column",
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The file's bytes.",
+            "headers": {
+              "Content-Disposition": {
+                "description": "attachment, with the file's name as filename (ASCII) and filename* (UTF-8, RFC 5987)",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Content-Type-Options": {
+                "description": "nosniff",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-File-SHA256": {
+                "description": "The SHA-256 of the file's bytes in hex, as the cell's metadata names it",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Download a cell's file",
+        "tags": [
+          "Datastore rows"
+        ]
+      },
+      "put": {
+        "description": "Stores the request body as the file in one row's file column, replacing the file the cell held, and returns the row. The file's type is read from its bytes; the Content-Type header only refines what the bytes cannot tell (text/csv over text/plain, a .docx over a zip). A column with an accept list refuses any other type with 415. A file past the server's per-file bound (datastore.max_file_bytes, 10 MiB by default) is refused with 413. The row answers the cell as metadata: id, name, size, mimeType and sha256.",
+        "operationId": "upload-datastore-file",
+        "parameters": [
+          {
+            "description": "Datastore identifier",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Datastore identifier",
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Row identifier",
+            "in": "path",
+            "name": "rowId",
+            "required": true,
+            "schema": {
+              "description": "Row identifier",
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Name of a file column",
+            "in": "path",
+            "name": "column",
+            "required": true,
+            "schema": {
+              "description": "Name of a file column",
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The file's name, as it should download. A path is reduced to its last element; control characters are dropped; at most 255 bytes are kept. Defaults to \"file\"",
+            "explode": false,
+            "in": "query",
+            "name": "name",
+            "schema": {
+              "description": "The file's name, as it should download. A path is reduced to its last element; control characters are dropped; at most 255 bytes are kept. Defaults to \"file\"",
+              "maxLength": 1024,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "contentMediaType": "application/octet-stream",
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {},
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Upload a file to a cell",
         "tags": [
           "Datastore rows"
         ]

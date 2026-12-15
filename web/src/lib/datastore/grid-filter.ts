@@ -41,10 +41,11 @@ export function columnKind(column: GridColumn): string {
  * integer, decimal, dateOnly and reference columns as BIGINT, NUMERIC or DATE,
  * which LIKE does not take, so the engine refuses a pattern on them by name
  * (internal/datastore patternMatchable); options and json are text there and
- * take one.
+ * take one. A file column takes none either: its text is the file's metadata,
+ * and the engine answers only whether it holds a file (see conditionsFor).
  */
 export function patternMatchable(type: string): boolean {
-	return !['integer', 'decimal', 'dateOnly', 'reference'].includes(type);
+	return !['integer', 'decimal', 'dateOnly', 'reference', 'file'].includes(type);
 }
 
 /** The column kinds whose values have an order the range operators compare. */
@@ -53,6 +54,10 @@ const ORDERED_KINDS = ['number', 'integer', 'decimal', 'reference', 'date', 'dat
 /** The operators that make sense on a column of this kind. */
 export function conditionsFor(column: GridColumn): FilterConditionName[] {
 	const kind = columnKind(column);
+	// A file cell's text is its metadata, which no comparison matches the way
+	// a person means; the engine refuses every operator on it but these two
+	// (internal/datastore/filter.go).
+	if (kind === 'file') return ['isEmpty', 'isNotEmpty'];
 	if (kind === 'boolean') return ['eq', 'neq', 'isEmpty', 'isNotEmpty'];
 	if (ORDERED_KINDS.includes(kind)) return ['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'isEmpty', 'isNotEmpty'];
 	// text, string, options and json: equality and patterns. Two json

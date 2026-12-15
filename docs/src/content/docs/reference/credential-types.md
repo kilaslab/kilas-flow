@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the credential-type catalogue a real binary serves at `GET /api/v1/credential-types`, not hand-written.
 
-**33 credential types ship**; a directory node pack can declare more of its own ([credential types in a pack](/reference/node-packs/#credential-types)), and the server that loads it lists those too. The concepts page covers [how a credential is stored, scoped and tested](/concepts/credentials/); this page is the per-type field reference an integrator or editor renders a form from.
+**35 credential types ship**; a directory node pack can declare more of its own ([credential types in a pack](/reference/node-packs/#credential-types)), and the server that loads it lists those too. The concepts page covers [how a credential is stored, scoped and tested](/concepts/credentials/); this page is the per-type field reference an integrator or editor renders a form from.
 
 | ID | Name | Fields | Testable |
 | --- | --- | --- | --- |
@@ -17,6 +17,7 @@ sidebar:
 | [`azureOpenAiApi`](#azureopenaiapi) | Azure OpenAI | `apiKey`, `resourceName`, `apiVersion`, `endpoint` | yes |
 | [`discordBotApi`](#discordbotapi) | Discord Bot | `botToken` | yes |
 | [`discordWebhookApi`](#discordwebhookapi) | Discord Webhook | `webhookUri` | yes |
+| [`facebookGraphApi`](#facebookgraphapi) | Facebook Graph API | `accessToken` | yes |
 | [`gmailOAuth2`](#gmailoauth2) | Gmail OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope`, `account` | yes |
 | [`googleCalendarOAuth2Api`](#googlecalendaroauth2api) | Google Calendar OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope`, `account` | yes |
 | [`googleDocsOAuth2Api`](#googledocsoauth2api) | Google Docs OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope`, `account` | yes |
@@ -33,9 +34,9 @@ sidebar:
 | [`imap`](#imap) | IMAP | `user`, `password`, `host`, `port`, `secure`, `allowUnauthorizedCerts` | yes |
 | [`jwtAuth`](#jwtauth) | JWT Auth | `keyType`, `secret`, `publicKey`, `privateKey`, `algorithm` | no |
 | [`mysql`](#mysql) | MySQL | `host`, `port`, `database`, `user`, `password`, `tls` | yes |
-| [`oAuth2Api`](#oauth2api) | OAuth2 API | `grantType`, `authUrl`, `accessTokenUrl`, `clientId`, `clientSecret`, `scope`, `authQueryParameters`, `authentication`, `access_token`, `refresh_token`, `expiry` | no |
 | [`openAiApi`](#openaiapi) | OpenAI | `apiKey`, `url` | yes |
 | [`openRouterApi`](#openrouterapi) | OpenRouter | `apiKey` | yes |
+| [`openWeatherMapApi`](#openweathermapapi) | OpenWeatherMap | `accessToken` | yes |
 | [`postgres`](#postgres) | PostgreSQL | `host`, `port`, `database`, `user`, `password`, `sslMode` | yes |
 | [`redis`](#redis) | Redis | `password`, `user`, `host`, `port`, `database`, `ssl`, `disableTlsVerification` | yes |
 | [`serpApi`](#serpapi) | SerpAPI | `apiKey` | yes |
@@ -46,6 +47,7 @@ sidebar:
 | [`wahaApi`](#wahaapi) | WAHA | `baseUrl`, `apiKey` | no |
 | [`whatsAppApi`](#whatsappapi) | WhatsApp Business Cloud | `accessToken`, `businessAccountId` | yes |
 | [`whatsAppTriggerApi`](#whatsapptriggerapi) | WhatsApp Trigger | `clientId`, `clientSecret`, `verifyToken` | no |
+| [`wordpressApi`](#wordpressapi) | WordPress | `url`, `username`, `password` | yes |
 
 ## anthropicApi
 
@@ -96,6 +98,18 @@ A Discord channel webhook. The URL is the whole secret: anyone holding it can po
 | `webhookUri` | yes | yes | — | The URL Discord shows under Channel settings, Integrations, Webhooks, in the form https://discord.com/api/webhooks/ID/TOKEN. |
 
 An empty allowed-domains list means **`discord.com`, `discordapp.com`** for this type.
+
+The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
+
+## facebookGraphApi
+
+A Meta access token, sent to the Graph API as its access_token query parameter.
+
+| Field | Required | Secret | Default | Description |
+| --- | --- | --- | --- | --- |
+| `accessToken` | yes | yes | — | A user, page or system-user access token from the Meta app, with the permissions the workflow's calls need. |
+
+An empty allowed-domains list means **`graph.facebook.com`, `graph-video.facebook.com`** for this type.
 
 The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
 
@@ -348,28 +362,6 @@ An empty allowed-domains list means **any host** for this type: scope it before 
 
 The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
 
-## oAuth2Api
-
-A generic OAuth2 client for any service: authorization code (with Connect), PKCE, or client credentials. The token is refreshed by the server. Set Allowed hosts to the API it is for: the type has no default scope.
-
-| Field | Required | Secret | Default | Description |
-| --- | --- | --- | --- | --- |
-| `grantType` | no | no | `authorizationCode` | Authorization Code and PKCE sign a person in with Connect; Client Credentials fetches a token with the client alone. |
-| `authUrl` | no | no | — | Where Connect sends the browser to sign in, for example https://example.com/oauth/authorize. |
-| `accessTokenUrl` | yes | no | — | The token endpoint, for example https://example.com/oauth/token. The client secret and the refresh token are sent here and nowhere else. |
-| `clientId` | yes | no | — |  |
-| `clientSecret` | no | yes | — | Required by Authorization Code and Client Credentials; optional for a PKCE public client. |
-| `scope` | no | no | — | Space-separated scopes to ask for. Leave empty for the provider's default. |
-| `authQueryParameters` | no | no | — | Extra parameters added to the authorization URL, written as a query string, for example access_type=offline&prompt=consent. They cannot replace client_id, redirect_uri, response_type, scope, state or the PKCE challenge. |
-| `authentication` | no | no | `header` | How the client ID and secret reach the token endpoint: as a Basic Authorization header, or as form fields in the body. |
-| `access_token` | no | yes | — | Filled by Connect or fetched by the server. Do not paste tokens. |
-| `refresh_token` | no | yes | — |  |
-| `expiry` | no | no | — | RFC3339 timestamp written with the token. |
-
-An empty allowed-domains list means **any host** for this type: scope it before giving it to a caller who can choose where a request goes.
-
-This type answers `untestable` on the test endpoints — there is no probe that proves it.
-
 ## openAiApi
 
 An OpenAI API key, or the key and address of an OpenAI-compatible endpoint.
@@ -392,6 +384,18 @@ An OpenRouter API key.
 | `apiKey` | yes | yes | — | A key from openrouter.ai, in the form sk-or-… |
 
 An empty allowed-domains list means **`openrouter.ai`** for this type.
+
+The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
+
+## openWeatherMapApi
+
+An OpenWeatherMap API key, for the OpenWeatherMap node's current weather and forecast calls.
+
+| Field | Required | Secret | Default | Description |
+| --- | --- | --- | --- | --- |
+| `accessToken` | yes | yes | — | The key listed under API keys in your openweathermap.org account. A new key can take a while to start working. |
+
+An empty allowed-domains list means **`api.openweathermap.org`** for this type.
 
 The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
 
@@ -536,4 +540,18 @@ What the WhatsApp Trigger checks Meta's requests with: the app secret that signs
 An empty allowed-domains list means **any host** for this type: scope it before giving it to a caller who can choose where a request goes.
 
 This type answers `untestable` on the test endpoints — there is no probe that proves it.
+
+## wordpressApi
+
+A WordPress site's address and an application password, sent as HTTP basic auth to the site's REST API.
+
+| Field | Required | Secret | Default | Description |
+| --- | --- | --- | --- | --- |
+| `url` | yes | no | — | The address WordPress is installed at, such as https://example.com or https://example.com/blog. The REST API is read under it, at /wp-json/wp/v2. Use https://: the WordPress node refuses http://, which would send the application password unencrypted, except for a site on this machine (localhost). |
+| `username` | yes | no | — | The WordPress user the application password belongs to. |
+| `password` | yes | yes | — | An application password from that user's profile page (Users, Profile, Application Passwords), not the password used to log in. |
+
+An empty allowed-domains list means **the host of `url`** for this type — the address its owner set.
+
+The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
 

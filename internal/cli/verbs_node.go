@@ -99,7 +99,7 @@ func (f *nodeOptionsFlags) requestParameters(ctx *Context) (map[string]json.RawM
 		var raw []byte
 		switch {
 		case source == "-" || strings.HasPrefix(source, "@"):
-			document, err := readDocument(strings.TrimPrefix(source, "@"), ctx.Env.Stdin)
+			document, err := readDocument(ctx.Env.localFS(), strings.TrimPrefix(source, "@"), ctx.Env.Stdin)
 			if err != nil {
 				return nil, err
 			}

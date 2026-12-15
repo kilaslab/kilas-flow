@@ -15,6 +15,11 @@ package cli
 //     otherwise in so many words (`--http-allow-remote`). The transport is
 //     plain HTTP; a remote client belongs behind something that terminates TLS.
 //   - Tool calls are answered one at a time, as they are over stdio.
+//   - An argument that names a file on this machine is refused, and left out
+//     of the tool list, unless the operator lends one directory with
+//     `--http-allow-paths`; then every such path is confined to it
+//     (mcp_paths.go, files.go). Over stdio the caller is the operator, and a
+//     path is theirs to name; over HTTP the caller is whoever holds the token.
 
 import (
 	"context"
@@ -54,12 +59,13 @@ var mcpServeContext = func(parent context.Context) (context.Context, context.Can
 	return signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM)
 }
 
-// mcpServeFlags are `mcp serve`'s own flags. All three are about the HTTP
-// transport; without --http the server speaks stdio and refuses the other two.
+// mcpServeFlags are `mcp serve`'s own flags. All four are about the HTTP
+// transport; without --http the server speaks stdio and refuses the others.
 type mcpServeFlags struct {
 	http        string
 	tokenFile   string
 	allowRemote bool
+	allowPaths  string
 }
 
 func registerMCPServeFlags(fs *flag.FlagSet) any {
@@ -67,18 +73,78 @@ func registerMCPServeFlags(fs *flag.FlagSet) any {
 	fs.StringVar(&flags.http, "http", "", "serve the streamable HTTP transport at this address (a port, or host:port; the host defaults to 127.0.0.1) instead of stdio")
 	fs.StringVar(&flags.tokenFile, "http-token-file", "", "file holding the bearer token HTTP clients must send (default: the "+mcpTokenEnvVar+" environment variable)")
 	fs.BoolVar(&flags.allowRemote, "http-allow-remote", false, "allow --http to listen on an address other than loopback")
+	fs.StringVar(&flags.allowPaths, "http-allow-paths", "", "let tool arguments over --http read and write files, but only inside this directory "+
+		"(by default an argument that names a file on this machine is refused over HTTP)")
 
 	return flags
 }
 
 // checkStdioFlags refuses the HTTP-only flags on a stdio server, where they
-// would be ignored without a word.
-func (flags *mcpServeFlags) checkStdioFlags() error {
-	if flags.tokenFile != "" || flags.allowRemote {
-		return usageError("--http-token-file and --http-allow-remote apply only with --http")
+// would be ignored without a word. provided reports whether a flag was given,
+// so `--http-allow-paths ""` is refused too rather than read as absent.
+func (flags *mcpServeFlags) checkStdioFlags(provided func(string) bool) error {
+	if flags.tokenFile != "" || flags.allowRemote || flags.allowPaths != "" || provided("http-allow-paths") {
+		return usageError("--http-token-file, --http-allow-remote and --http-allow-paths apply only with --http")
 	}
 
 	return nil
+}
+
+// mcpOperatorFile is a file of the operator's own that a lent directory must
+// not hold: the label names it in the refusal.
+type mcpOperatorFile struct {
+	label, path string
+}
+
+// mcpOperatorFiles are the files the server and its tool calls read their
+// credentials and endpoint from. Each tool call reads the configuration file
+// again (from HOME, or --config), and --token-file and --http-token-file hold a
+// credential; inside a lent directory a caller could read them into a request
+// or a parse error, or overwrite them with a response body and redirect the
+// operator's next command.
+func mcpOperatorFiles(ctx *Context, flags *mcpServeFlags) []mcpOperatorFile {
+	files := []mcpOperatorFile{{"the CLI configuration file", defaultConfigPath(ctx.Env)}}
+	if ctx.Flags != nil && ctx.Flags.wasProvided("config") {
+		files = append(files, mcpOperatorFile{"the --config file", ctx.Flags.Config})
+	}
+	if ctx.Flags != nil && ctx.Flags.wasProvided("token-file") {
+		files = append(files, mcpOperatorFile{"the --token-file", ctx.Flags.TokenFile})
+	}
+	if flags.tokenFile != "" {
+		files = append(files, mcpOperatorFile{"the --http-token-file", flags.tokenFile})
+	}
+
+	return files
+}
+
+// mcpPathPolicy is how an HTTP server treats path arguments, and the
+// filesystem its tool calls open them through: none at all, unless
+// --http-allow-paths names a directory to confine them to, and one that does
+// not hold any of operatorFiles.
+func mcpPathPolicy(flags *mcpServeFlags, provided func(string) bool, operatorFiles []mcpOperatorFile) (mcpPaths, *rootedFiles, error) {
+	dir := strings.TrimSpace(flags.allowPaths)
+	if dir == "" {
+		if provided("http-allow-paths") {
+			return 0, nil, usageError("--http-allow-paths needs a directory: the one directory tool calls may read and write")
+		}
+
+		return mcpPathsRefused, nil, nil
+	}
+
+	rooted, err := openRootedFiles(dir)
+	if err != nil {
+		return 0, nil, usageError("--http-allow-paths %s: %s", dir, err.Error())
+	}
+	for _, file := range operatorFiles {
+		if rooted.holds(file.path) {
+			_ = rooted.root.Close()
+
+			return 0, nil, usageError("--http-allow-paths %s holds %s (%s), which a tool call could then read or "+
+				"overwrite: lend a directory that does not contain it", dir, file.label, file.path)
+		}
+	}
+
+	return mcpPathsConfined, rooted, nil
 }
 
 // runMCPServeHTTP serves handler over the streamable HTTP transport until the
@@ -92,6 +158,18 @@ func runMCPServeHTTP(ctx *Context, handler *mcpHandler, flags *mcpServeFlags) er
 	address, err := mcpListenAddress(flags.http, flags.allowRemote)
 	if err != nil {
 		return err
+	}
+
+	paths, rooted, err := mcpPathPolicy(flags, ctx.Flags.wasProvided, mcpOperatorFiles(ctx, flags))
+	if err != nil {
+		return err
+	}
+	handler.paths = paths
+	handler.catalogue = handler.catalogue.overHTTP(paths)
+	handler.files = deniedFiles{}
+	if rooted != nil {
+		defer rooted.root.Close()
+		handler.files = rooted
 	}
 
 	transport, err := mcp.NewServer(handler.info(), handler).HTTPHandler(token)
@@ -109,6 +187,9 @@ func runMCPServeHTTP(ctx *Context, handler *mcpHandler, flags *mcpServeFlags) er
 	// reads it and stdout stays empty.
 	ctx.Streamed = true
 	fmt.Fprintf(stderr(ctx.Env), "kilasflow: mcp serve listening on http://%s%s\n", listener.Addr(), mcp.HTTPPath)
+	if rooted != nil {
+		fmt.Fprint(stderr(ctx.Env), mcpAllowedPathsNotice(rooted.dir))
+	}
 
 	server := &http.Server{
 		Handler: transport,

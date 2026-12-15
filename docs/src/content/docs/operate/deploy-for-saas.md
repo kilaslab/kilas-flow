@@ -204,6 +204,18 @@ whatever worker is free. There is no tenant-to-worker pinning.
   `kilasflow_executions_running` against `kilasflow_execution_worker_capacity`
   on the [metrics endpoint](/operate/metrics/) to know when to raise
   `execution.max_concurrent`.
+- **Each tenant's stored agent conversations are capped.** Simple Memory
+  keeps conversations in the shared database under session ids an end
+  user's chat client chooses, so `ai.max_memory_messages_per_tenant`
+  (default 100,000) bounds the messages one tenant holds; past it that
+  tenant's least recently written conversations are evicted, whole, and no
+  other tenant's are counted or touched. A tenant's
+  `limits.maxChatMemoryMessages` replaces the bound for its plan. Redis Chat
+  Memory writes the session key as the raw Redis key, as n8n does: never
+  let tenants share one Redis database through it — one credential and
+  database (or ACL user) per tenant, and a prefix in the Session Key
+  expression (see
+  [Safety boundaries](/concepts/safety-boundaries/#what-is-not-defended)).
 - **The JavaScript sidecar, if enabled, runs one Node process per tenant**
   with every allowlisted package in it, and `sidecar.max_processes` (default
   16) caps how many live at once — a wait beyond the cap queues until a
@@ -221,12 +233,12 @@ whatever worker is free. There is no tenant-to-worker pinning.
   PostgreSQL majors. When the schema recipe is in play, the dump is of the
   one database; the kilasflow schema goes with it (see
   [Backup and restore: PostgreSQL](/operate/upgrades/#backup-and-restore-postgresql)).
-- **Pin the image tag and the SDK version together.** No image has been
-  published to a registry yet; the reserved coordinates are
-  `ghcr.io/kilaslab/kilasflow` and will fill once a release tag exists. Until
-  then "pinning" is building from a known commit — record it. From the first
-  tag, pin an exact version on both sides: the embed handshake and the API
-  move together, and the reference host's README shows the pairing.
+- **Pin the image tag and the SDK version together.** Releases publish the
+  image to `ghcr.io/kilaslab/kilasflow:vX.Y.Z` and the SDK to
+  `@kilaslab/flow-sdk` at the same version (`v0.1.0` with `0.1.0`). Pin an
+  exact version on both sides: the embed handshake and the API move together,
+  and the reference host's README shows the pairing. Building from a commit
+  between releases is fine too; record the commit.
 - **Upgrade every replica together, or not at all.** Boot applies pending
   migrations and the listener opens only when they succeed; a migration
   failure stops the container rather than degrading it. There is no

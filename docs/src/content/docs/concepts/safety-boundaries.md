@@ -568,6 +568,24 @@ its scope whatever URL they type. The rule does not try to predict which host a
 node will reach — an expression in a URL decides that at run time — it asks
 instead that every credential such a caller's document carries be bounded.
 
+**Redis Chat Memory keys are the session key, unprefixed.** For n8n
+compatibility the Redis Chat Memory node writes a conversation to the Redis key
+named by its Session Key exactly as it resolves, with no tenant, workflow or
+node prefix, and neither it nor n8n's node has a key-prefix option. Isolation
+comes only from the credential: the node reaches the host and database the
+executing tenant's own credential names, so tenants that share a Redis
+server must each have a separate credential pointing at a separate database
+(`database` on the credential), a separate server, or a Redis ACL user limited
+to that tenant's key pattern. Within one database the key is whatever the
+session id resolves to, and the default Session Key, and "Connected Chat
+Trigger Node", take it from the chat client: an end user who chooses it can
+read the list under any key, append to it, and with a Chat Memory Manager that
+deletes, remove it. Choose "Define below" and write a prefix into the
+expression (`acme:chat:{{ $json.sessionId }}`) whenever the database holds
+anything else. Simple Memory has none of this exposure: it is keyed by tenant,
+workflow and session in the server's own database, and bounded per tenant by
+`ai.max_memory_messages_per_tenant`.
+
 **Storage keeps what the caller sent.** Redaction is a read-surface guarantee:
 API responses, the live event feed and the inspector withhold credential keys and
 normalise header names, but a raw table dump, a database backup or a support

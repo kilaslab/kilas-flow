@@ -308,7 +308,7 @@ func installedSkills(ctx *Context) contextSkills {
 				continue
 			}
 
-			report, err := inspectSkills(destination)
+			report, err := inspectSkills(ctx.Env.localFS(), destination)
 			if err != nil {
 				section.Error = sectionError(err)
 

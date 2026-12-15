@@ -235,6 +235,58 @@
         }
       }
     },
+    "clear-datastore-file": {
+      "method": "DELETE",
+      "path": "/api/v1/datastores/{id}/rows/{rowId}/files/{column}",
+      "verdicts": {
+        "datastore:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is read-only."
+        },
+        "datastore:write": {
+          "allow": true
+        },
+        "workflow:activate": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is read-only."
+        },
+        "workflow:publish": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is read-only."
+        },
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is read-only."
+        },
+        "workflow:run": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is read-only."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is read-only."
+        }
+      },
+      "requires": "datastore:write",
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
+      }
+    },
     "convert-workflow-fragment": {
       "method": "POST",
       "path": "/api/v1/workflows/convert",
@@ -1585,6 +1637,56 @@
           "detail": "This embed session cannot use this endpoint."
         }
       },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
+      }
+    },
+    "download-datastore-file": {
+      "method": "GET",
+      "path": "/api/v1/datastores/{id}/rows/{rowId}/files/{column}",
+      "verdicts": {
+        "datastore:read": {
+          "allow": true
+        },
+        "datastore:write": {
+          "allow": true
+        },
+        "workflow:activate": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot read."
+        },
+        "workflow:publish": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot read."
+        },
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot read."
+        },
+        "workflow:run": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot read."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot read."
+        }
+      },
+      "requires": "datastore:read",
       "workspace": {
         "workflow:read": {
           "allow": false,
@@ -5525,6 +5627,58 @@
       },
       "requires": "workflow:write",
       "ownWorkflowOnly": true,
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
+      }
+    },
+    "upload-datastore-file": {
+      "method": "PUT",
+      "path": "/api/v1/datastores/{id}/rows/{rowId}/files/{column}",
+      "verdicts": {
+        "datastore:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is read-only."
+        },
+        "datastore:write": {
+          "allow": true
+        },
+        "workflow:activate": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is read-only."
+        },
+        "workflow:publish": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is read-only."
+        },
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is read-only."
+        },
+        "workflow:run": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is read-only."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is read-only."
+        }
+      },
+      "requires": "datastore:write",
       "workspace": {
         "workflow:read": {
           "allow": false,

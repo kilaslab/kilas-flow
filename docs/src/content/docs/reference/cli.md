@@ -855,7 +855,9 @@ kilasflow mcp serve   # the server comes from KILASFLOW_URL, the credential from
   them out of it.
 - **A call is a CLI invocation.** The arguments are turned back into argv and
   dispatched through the same `Verb` the CLI dispatches, so the same guard, the
-  same configuration chain and the same envelope apply. The result is that
+  same configuration chain and the same envelope apply. A positional argument
+  is always the argument, even when it starts with a dash: a `workflow_id` of
+  `--url=…` or `--yes` is looked up as an id, never parsed as a flag. The result is that
   envelope verbatim in one text block, with `isError` set when the command
   failed: a `404` arrives as `error.code = "not_found"`, not as a protocol
   error.
@@ -959,14 +961,39 @@ kilasflow mcp serve --http 8765   # serves http://127.0.0.1:8765/mcp until stopp
   notification gets `202` and no body. `GET` is `405` — there is no event
   stream — and no session id is issued, so every request stands alone. Tool
   calls are answered one at a time, as they are over stdio.
-- **The token lends this machine's files too.** Tools run as the user who
-  started the server, and the arguments that name a path — `file`, `out`,
-  `out_dir`, `input_file`, an `@file` value such as `api`'s `body`, a pack
-  directory, `skills install`'s target — name paths on *this* machine. Over
-  stdio that is the client's own machine; over `--http` it is not, so a token
-  holder can read and write what that user can. Start the server as a user
-  that holds nothing else, give the token only to clients you would give a
-  shell, and prefer `document` to `file`.
+- **Paths are not lent by default.** The arguments that name a path — `file`,
+  `dir`, `out`, `out_dir`, `body_file`, `input_file`, an `@<file>` value of
+  `api`'s `body`, `run`'s `input` or `node options`' `parameters`, a pack
+  directory, `skills install`'s and `skills check`'s target — name paths on the
+  machine the server runs on. Over stdio that is the client's own machine; over
+  `--http` the caller is whoever holds the token. So over HTTP such an argument
+  is refused before the verb runs (`error.code = "usage"`, `isError` set,
+  nothing read, sent or written) with a sentence saying what to pass instead —
+  `document` for `file`, an inline `body` or `input`, or no `out` (or `"-"`) so
+  the content comes back in the result. `tools/list` is honest about it: those
+  properties are left out of the schema (an `@<file>` property stays and says
+  `@<file>` is unavailable), and `pack_validate`, `skills_install` and
+  `skills_check`, which have no use without the server's files, are not listed
+  — a call naming one is answered with invalid params saying why. `auth_logout`
+  is never a tool over HTTP, opt-in or not: the stored token it deletes is the
+  operator's. `context` cannot look in the server's skills directories either,
+  so over HTTP it reports no installed bundle.
+- **`--http-allow-paths <dir>` lends one directory.** With it, every path a
+  tool call names is opened through `os.Root` on that directory: a relative path
+  is relative to it (not to the server's working directory), an absolute path
+  is accepted when it lies inside it, and `..` that climbs out, an absolute path
+  elsewhere and a symbolic link that leads out — absolute links included — are
+  refused (`could not read …: … outside the directory …` or `… path escapes
+  from parent`). `skills install` and `check` take the directory as their
+  project scope. The tool list says so on every path property, and the server
+  prints the directory on stderr when it starts. The directory must exist; the
+  flag is a usage error without `--http`, and so is a directory that holds the
+  CLI configuration file (`~/.config/kilasflow/config.toml`, or `--config`),
+  the `--token-file` or the `--http-token-file`, which a call could otherwise
+  read or overwrite. Tools still run as the user who
+  started the server: lend a directory that holds only what clients should
+  read and write, and give the token only to clients you would give that
+  directory.
 - **It runs until stopped.** The address it listens on is printed to stderr
   (`kilasflow: mcp serve listening on http://127.0.0.1:8765/mcp`); `SIGINT` or
   `SIGTERM` lets an in-flight call finish (up to ten seconds) and exits 0.

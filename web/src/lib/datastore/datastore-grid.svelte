@@ -7,6 +7,7 @@
 	import Plus from '@lucide/svelte/icons/plus';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import Upload from '@lucide/svelte/icons/upload';
+	import X from '@lucide/svelte/icons/x';
 	import KeyRound from '@lucide/svelte/icons/key-round';
 
 	import { fieldErrors, message } from '#lib/api/http.js';
@@ -60,13 +61,18 @@
 		columnBadges,
 		columnFormFields,
 		columnSpec,
+		fileCell,
+		formatFileSize,
 		rowInputKind,
+		sortable,
+		typedCell,
 		uniqueAllowed,
 		displayType,
 		gridColumns,
 		isSystemColumn,
 		type GridColumn
 	} from '#lib/datastore/columns.js';
+	import { clearFileCell, downloadFileCell, fileCellActions, uploadFileCell } from '#lib/datastore/files.js';
 	import {
 		downloadExport,
 		severityLabel,
@@ -83,13 +89,15 @@
 	/**
 	 * One data table as a grid: its columns and their types, rows paged by the
 	 * server's cursor, a search box and condition filters, sort by a column,
-	 * inline cell edits, adding and deleting rows, CSV import and export, and
-	 * — on the dashboard only — the column editor.
+	 * inline cell edits, file cells (download, upload, clear), adding and
+	 * deleting rows, CSV import and export, and — on the dashboard only — the
+	 * column editor.
 	 *
 	 * The dashboard's detail page and the embedded grid (FEAT-9ep5pw,
 	 * /embed/datastores/{id}) both render this one component. The embed turns
 	 * off the column editor (no embed session may change a schema) and, on a
-	 * read-only session, every row write; what it hides is a matter of what
+	 * read-only session, every row write, a file cell's upload and clear
+	 * included (its download is a read and stays); what it hides is a matter of what
 	 * is worth showing, and the server's embed confinement is what refuses.
 	 */
 	let {
@@ -103,7 +111,7 @@
 		onFailure
 	}: {
 		datastoreId: string;
-		/** Cell edits, new rows, row deletes and CSV import. */
+		/** Cell edits, new rows, row deletes, CSV import, and a file cell's upload and clear. */
 		canWriteRows?: boolean;
 		/** Add, rename, delete and make unique a column. */
 		canManageColumns?: boolean;
@@ -157,12 +165,14 @@
 	let columnDefault = $state('');
 	let columnOptions = $state('');
 	let columnReferences = $state('');
+	// A file column's accepted media types as typed; empty takes any file.
+	let columnAccept = $state('');
 	// The tables a reference column may point into: this workspace's, read
 	// when the dialog opens, this one included (a row may point at a sibling).
 	let referenceTargets = $state<DatastoreResource[]>([]);
 	const columnFields = $derived(columnFormFields(columnType));
 	// The Add column dialog's fields by their path in the request body.
-	const columnErrors = new FormErrors(['name', 'type', 'default', 'options', 'references'] as const);
+	const columnErrors = new FormErrors(['name', 'type', 'default', 'options', 'references', 'accept'] as const);
 	let columnForm = $state<HTMLFormElement | null>(null);
 	let savingColumn = $state(false);
 
@@ -185,6 +195,10 @@
 	let cellDraft = $state('');
 	let cellError = $state<string | null>(null);
 	let savingCell = $state(false);
+	// The file cell a file is being picked for, or uploaded to; one at a time.
+	let fileTarget = $state<{ rowID: string; column: string } | null>(null);
+	let fileBusy = $state<string | null>(null);
+	let fileInput = $state<HTMLInputElement | null>(null);
 	const guard = new RequestGuard();
 
 	const pagingFailure = $derived(
@@ -372,6 +386,8 @@
 
 	function startCellEdit(rowID: string, column: GridColumn, current: unknown) {
 		if (!canWriteRows || column.system || isSystemColumn(column.name)) return;
+		// A file cell is set by upload, never typed: the row endpoints refuse one.
+		if (!typedCell(column.type)) return;
 		editingCell = { rowID, column: column.name };
 		// A json cell edits as its JSON (never "[object Object]"); every other
 		// cell edits as stored, so a datetime keeps its ISO instant rather than
@@ -429,6 +445,46 @@
 		}
 	}
 
+	function fileKey(rowID: string, column: string): string {
+		return `${rowID}\u0000${column}`;
+	}
+
+	function pickFile(rowID: string, column: string) {
+		if (!canWriteRows || fileBusy !== null || !fileInput) return;
+		fileTarget = { rowID, column };
+		cellError = null;
+		fileInput.value = '';
+		fileInput.click();
+	}
+
+	/** One file action at a time. An upload or a clear changes the row, so it
+	 * rereads the page and tells the host; a download changes nothing. */
+	async function runFileAction(rowID: string, column: string, action: () => Promise<unknown>, write: boolean) {
+		if (fileBusy !== null) return;
+		fileBusy = fileKey(rowID, column);
+		cellError = null;
+		try {
+			await action();
+			if (write) {
+				onRowsChanged?.('updated', 1);
+				await load(id);
+			}
+		} catch (error) {
+			cellError = message(error);
+			if (write) onFailure?.('write-failed', cellError);
+		} finally {
+			fileBusy = null;
+		}
+	}
+
+	function uploadPicked(event: Event & { currentTarget: HTMLInputElement }) {
+		const file = event.currentTarget.files?.[0];
+		const target = fileTarget;
+		fileTarget = null;
+		if (!file || !target || !canWriteRows) return;
+		void runFileAction(target.rowID, target.column, () => uploadFileCell(id, target.rowID, target.column, file), true);
+	}
+
 	async function loadMore() {
 		if (!canLoadMore(rows) || loadingMore) return;
 		// Joins the request already in flight rather than starting a new one:
@@ -461,6 +517,8 @@
 	async function saveRow() {
 		const values: Record<string, unknown> = {};
 		for (const column of userColumns) {
+			// A file cell is filled by upload once the row exists.
+			if (!typedCell(column.type)) continue;
 			if (column.type === 'boolean') {
 				values[column.name] = boolDraft[column.name] ?? false;
 				continue;
@@ -507,7 +565,8 @@
 			required: columnRequired,
 			defaultText: columnDefault,
 			optionsText: columnOptions,
-			references: columnReferences
+			references: columnReferences,
+			acceptText: columnAccept
 		});
 		if (!spec.ok) {
 			columnErrors.set(spec.field, spec.error);
@@ -538,6 +597,7 @@
 		columnDefault = '';
 		columnOptions = '';
 		columnReferences = '';
+		columnAccept = '';
 	}
 
 	/** Every table of the workspace, for the reference picker; a failure leaves the list empty and the server names the cause. */
@@ -823,6 +883,9 @@
 					: m.datastores_rows_of_total({ count: rows.items.length, total })}
 			</p>
 			{#if cellError}<p role="alert" class="text-xs text-destructive">{cellError}</p>{/if}
+			{#if canWriteRows}
+				<input bind:this={fileInput} type="file" class="hidden" tabindex="-1" aria-hidden="true" onchange={uploadPicked} />
+			{/if}
 		</div>
 		<ListStates
 			label={m.datastores_rows()}
@@ -854,17 +917,22 @@
 							{#each headers as column (column.name)}
 								<Table.Head scope="col">
 									<span class="inline-flex items-center gap-2 normal-case">
-										<button
-											type="button"
-											class="rounded font-medium hover:underline focus-visible:outline-2 focus-visible:outline-offset-1"
-											aria-label={sortColumn === column.name && sortDirection === 'asc'
-												? m.datastores_sort_by_descending({ column: column.name })
-												: m.datastores_sort_by_ascending({ column: column.name })}
-											title={m.datastores_sort_by({ column: column.name })}
-											onclick={() => toggleSort(column.name)}
-										>
-											{column.name}{sortColumn === column.name ? (sortDirection === 'asc' ? ' ▲' : ' ▼') : ''}
-										</button>
+										{#if sortable(column.type)}
+											<button
+												type="button"
+												class="rounded font-medium hover:underline focus-visible:outline-2 focus-visible:outline-offset-1"
+												aria-label={sortColumn === column.name && sortDirection === 'asc'
+													? m.datastores_sort_by_descending({ column: column.name })
+													: m.datastores_sort_by_ascending({ column: column.name })}
+												title={m.datastores_sort_by({ column: column.name })}
+												onclick={() => toggleSort(column.name)}
+											>
+												{column.name}{sortColumn === column.name ? (sortDirection === 'asc' ? ' ▲' : ' ▼') : ''}
+											</button>
+										{:else}
+											<!-- The engine sorts neither a file nor a json column, and a refused sort fails the whole query. -->
+											<span class="font-medium">{column.name}</span>
+										{/if}
 										{#if renaming === column.name}
 											<Input
 												class="h-6 w-32 text-xs normal-case"
@@ -973,6 +1041,34 @@
 													if (editingCell?.rowID === rowID) void commitCellEdit(column);
 												}}
 											/>
+										{:else if !column.system && column.type === 'file'}
+											{@const file = fileCell(row[column.name])}
+											{@const empty = isNullCell(row, column)}
+											{@const actions = fileCellActions(canWriteRows, file !== null, empty)}
+											{@const busy = fileBusy === fileKey(rowID, column.name)}
+											<span class="flex max-w-full items-center gap-1">
+												{#if file && actions.download}
+													<button type="button" title={cellHover(row[column.name], column)} aria-label={m.datastores_file_download_aria({ name: file.name, column: column.name, row: rowID })} class="flex min-w-0 items-center gap-1 hover:underline" disabled={busy} onclick={() => void runFileAction(rowID, column.name, () => downloadFileCell(id, rowID, column.name, file), false)}>
+														<Download aria-hidden="true" class="size-3 shrink-0" />
+														<span class="truncate">{file.name}</span>
+														<span class="shrink-0 text-muted-foreground">{formatFileSize(file.size)}</span>
+													</button>
+												{:else if empty}
+													<span class="text-muted-foreground">{m.datastores_null()}</span>
+												{:else}
+													<span class="truncate" title={cellText(row[column.name], column)}>{cellText(row[column.name], column)}</span>
+												{/if}
+												{#if actions.upload}
+													<button type="button" title={busy ? m.datastores_file_uploading() : m.datastores_file_upload()} aria-label={m.datastores_file_upload_aria({ column: column.name, row: rowID })} class="shrink-0 text-muted-foreground hover:text-foreground" disabled={fileBusy !== null} onclick={() => pickFile(rowID, column.name)}>
+														<Upload aria-hidden="true" class="size-3" />
+													</button>
+												{/if}
+												{#if actions.clear}
+													<button type="button" title={m.datastores_file_clear()} aria-label={m.datastores_file_clear_aria({ column: column.name, row: rowID })} class="shrink-0 text-muted-foreground hover:text-destructive" disabled={fileBusy !== null} onclick={() => void runFileAction(rowID, column.name, () => clearFileCell(id, rowID, column.name), true)}>
+														<X aria-hidden="true" class="size-3" />
+													</button>
+												{/if}
+											</span>
 										{:else if isNullCell(row, column)}
 											{#if canWriteRows}
 												<button type="button" title={column.system ? m.datastores_cell_readonly_title() : m.datastores_cell_empty_title()} aria-label={cellButtonLabel({ column: column.name, system: column.system, rowID, text: cellText(row[column.name], column), empty: isNullCell(row, column) })} class="text-muted-foreground {column.system ? '' : 'hover:underline'}" onclick={() => startCellEdit(rowID, column, row[column.name])} disabled={locked}>
@@ -1017,7 +1113,10 @@
 			</Dialog.Description>
 		</Dialog.Header>
 		<form class="grid gap-4" onsubmit={(event) => { event.preventDefault(); void saveRow(); }}>
-			{#each userColumns as column (column.name)}
+			{#if userColumns.some((column) => !typedCell(column.type))}
+				<p class="text-xs leading-5 text-muted-foreground">{m.datastores_row_file_note()}</p>
+			{/if}
+			{#each userColumns.filter((column) => typedCell(column.type)) as column (column.name)}
 				{@const kind = rowInputKind(column.type)}
 				<div class="grid gap-2">
 					<label for={kind === 'boolean' ? undefined : `row-field-${column.name}`} class="text-sm font-medium">
@@ -1159,6 +1258,23 @@
 					<p id="column-options-hint" class="text-xs leading-5 text-muted-foreground">{m.datastores_options_hint()}</p>
 				</div>
 			{/if}
+			{#if columnFields.accept}
+				<div class="grid gap-2">
+					<label for="column-accept" class="text-sm font-medium">{m.datastores_accept_label()}</label>
+					<textarea
+						id="column-accept"
+						bind:value={columnAccept}
+						rows="3"
+						spellcheck={false}
+						aria-invalid={columnErrors.of('accept') ? 'true' : undefined}
+						aria-describedby={describedBy(columnErrors.of('accept') && 'column-accept-error', 'column-accept-hint')}
+						oninput={() => columnErrors.clear('accept')}
+						class="rounded-md border border-input bg-background px-2 py-1 font-mono text-xs aria-invalid:border-destructive"
+					></textarea>
+					<FieldError id="column-accept-error" text={columnErrors.of('accept')} />
+					<p id="column-accept-hint" class="text-xs leading-5 text-muted-foreground">{m.datastores_accept_hint()}</p>
+				</div>
+			{/if}
 			{#if columnFields.references}
 				<div class="grid gap-2">
 					<label for="column-references" class="text-sm font-medium">{m.datastores_references_label()}</label>
@@ -1178,7 +1294,7 @@
 					<FieldError id="column-references-error" text={columnErrors.of('references')} />
 					<p id="column-references-hint" class="text-xs leading-5 text-muted-foreground">{m.datastores_references_hint()}</p>
 				</div>
-			{:else}
+			{:else if columnFields.default}
 				<div class="grid gap-2">
 					<label for="column-default" class="text-sm font-medium">{m.datastores_default_label()}</label>
 					<Input
@@ -1194,13 +1310,15 @@
 					<p id="column-default-hint" class="text-xs leading-5 text-muted-foreground">{m.datastores_default_hint()}</p>
 				</div>
 			{/if}
-			<label class="flex cursor-pointer items-start gap-2 text-xs leading-5">
-				<input type="checkbox" bind:checked={columnRequired} class="mt-1" />
-				<span>
-					{m.datastores_required_label()}
-					<span class="block text-muted-foreground">{m.datastores_required_note()}</span>
-				</span>
-			</label>
+			{#if columnFields.required}
+				<label class="flex cursor-pointer items-start gap-2 text-xs leading-5">
+					<input type="checkbox" bind:checked={columnRequired} class="mt-1" />
+					<span>
+						{m.datastores_required_label()}
+						<span class="block text-muted-foreground">{m.datastores_required_note()}</span>
+					</span>
+				</label>
+			{/if}
 			{#if columnFields.unique}
 				<label class="flex cursor-pointer items-start gap-2 text-xs leading-5">
 					<input type="checkbox" bind:checked={columnUnique} class="mt-1" />

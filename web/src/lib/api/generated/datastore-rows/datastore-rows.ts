@@ -23,6 +23,7 @@ import type {
 
 import type {
   CSVImportReport,
+  ClearDatastoreFile200,
   CountDatastoreRowsParams,
   DatastoreImportJobResource,
   DeleteRowsInputBody,
@@ -40,6 +41,8 @@ import type {
   RowListOutputBody,
   UpdateRowsInputBody,
   UpdateRowsOutputBody,
+  UploadDatastoreFile200,
+  UploadDatastoreFileParams,
   UpsertRowInputBody,
   UpsertRowOutputBody
 } from '../models';
@@ -1258,3 +1261,318 @@ export function createGetDatastoreRow<TData = Awaited<ReturnType<typeof getDatas
 
 
 
+export type clearDatastoreFileResponse200 = {
+  data: ClearDatastoreFile200
+  status: 200
+}
+
+export type clearDatastoreFileResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type clearDatastoreFileResponseSuccess = (clearDatastoreFileResponse200) & {
+  headers: Headers;
+};
+export type clearDatastoreFileResponseError = (clearDatastoreFileResponseDefault) & {
+  headers: Headers;
+};
+
+export type clearDatastoreFileResponse = (clearDatastoreFileResponseSuccess | clearDatastoreFileResponseError)
+
+export const getClearDatastoreFileUrl = (id: string,
+    rowId: number,
+    column: string,) => {
+
+
+
+
+  return `/api/v1/datastores/${id}/rows/${rowId}/files/${column}`
+}
+
+/**
+ * Empties one row's file cell and deletes its file, and returns the row. Clearing an empty cell changes nothing.
+ * @summary Clear a cell's file
+ */
+export const clearDatastoreFile = async (id: string,
+    rowId: number,
+    column: string, options?: Parameters<typeof apiFetch>[1]): Promise<clearDatastoreFileResponse> => {
+
+  return apiFetch<clearDatastoreFileResponse>(getClearDatastoreFileUrl(id,rowId,column),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getClearDatastoreFileMutationKey = () => ['clearDatastoreFile'] as const;
+
+export const getClearDatastoreFileMutationOptions = <TError = ErrorType<ErrorModel>,
+    TContext = unknown>(options?: { mutation?:CreateMutationOptions<Awaited<ReturnType<typeof clearDatastoreFile>>, TError,ClearDatastoreFileMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): CreateMutationOptions<Awaited<ReturnType<typeof clearDatastoreFile>>, TError,ClearDatastoreFileMutationVariables, TContext> => {
+
+const mutationKey = getClearDatastoreFileMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof clearDatastoreFile>>, ClearDatastoreFileMutationVariables> = (props) => {
+          const {id,rowId,column} = props ?? {};
+
+          return  clearDatastoreFile(id,rowId,column,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ClearDatastoreFileMutationResult = NonNullable<Awaited<ReturnType<typeof clearDatastoreFile>>>
+
+    export type ClearDatastoreFileMutationError = ErrorType<ErrorModel>
+    export type ClearDatastoreFileMutationVariables = {id: string;rowId: number;column: string}
+
+    /**
+ * Empties one row's file cell and deletes its file, and returns the row. Clearing an empty cell changes nothing.
+ * @summary Clear a cell's file
+ */
+export const createClearDatastoreFile = <TError = ErrorType<ErrorModel>,
+    TContext = unknown>(options?: () => { mutation?:CreateMutationOptions<Awaited<ReturnType<typeof clearDatastoreFile>>, TError,ClearDatastoreFileMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: () => QueryClient): CreateMutationResult<
+        Awaited<ReturnType<typeof clearDatastoreFile>>,
+        TError,
+        ClearDatastoreFileMutationVariables,
+        TContext
+      > => {
+      return createMutation(() => ({ ...getClearDatastoreFileMutationOptions(options?.()) }), queryClient);
+    }
+    export type downloadDatastoreFileResponse200 = {
+  data: Blob
+  status: 200
+}
+
+export type downloadDatastoreFileResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type downloadDatastoreFileResponseSuccess = (downloadDatastoreFileResponse200) & {
+  headers: Headers;
+};
+export type downloadDatastoreFileResponseError = (downloadDatastoreFileResponseDefault) & {
+  headers: Headers;
+};
+
+export type downloadDatastoreFileResponse = (downloadDatastoreFileResponseSuccess | downloadDatastoreFileResponseError)
+
+export const getDownloadDatastoreFileUrl = (id: string,
+    rowId: number,
+    column: string,) => {
+
+
+
+
+  return `/api/v1/datastores/${id}/rows/${rowId}/files/${column}`
+}
+
+/**
+ * Streams the file one row's file column holds. It is always sent as an attachment, with X-Content-Type-Options: nosniff, and a type a browser could run (HTML, SVG, XML, JavaScript) is sent as application/octet-stream. A cell that holds no file answers 404.
+ * @summary Download a cell's file
+ */
+export const downloadDatastoreFile = async (id: string,
+    rowId: number,
+    column: string, options?: Parameters<typeof apiFetch>[1]): Promise<downloadDatastoreFileResponse> => {
+
+  return apiFetch<downloadDatastoreFileResponse>(getDownloadDatastoreFileUrl(id,rowId,column),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getDownloadDatastoreFileQueryKey = (id: string,
+    rowId: number,
+    column: string,) => {
+    const queryKey = [
+    `/api/v1/datastores/${id}/rows/${rowId}/files/${column}`
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof downloadDatastoreFile>>, ErrorType<ErrorModel>>;
+    }
+
+
+export const getDownloadDatastoreFileQueryOptions = <TData = Awaited<ReturnType<typeof downloadDatastoreFile>>, TError = ErrorType<ErrorModel>>(id: string,
+    rowId: number,
+    column: string, options?: { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof downloadDatastoreFile>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getDownloadDatastoreFileQueryKey(id,rowId,column);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof downloadDatastoreFile>>> = ({ signal }) => downloadDatastoreFile(id,rowId,column, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined && rowId !== null && rowId !== undefined && column !== null && column !== undefined, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof downloadDatastoreFile>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof downloadDatastoreFile>>, TError> }
+}
+
+export type DownloadDatastoreFileQueryResult = NonNullable<Awaited<ReturnType<typeof downloadDatastoreFile>>>
+export type DownloadDatastoreFileQueryError = ErrorType<ErrorModel>
+
+
+/**
+ * Streams the file one row's file column holds. It is always sent as an attachment, with X-Content-Type-Options: nosniff, and a type a browser could run (HTML, SVG, XML, JavaScript) is sent as application/octet-stream. A cell that holds no file answers 404.
+ * @summary Download a cell's file
+ */
+export function createDownloadDatastoreFile<TData = Awaited<ReturnType<typeof downloadDatastoreFile>>, TError = ErrorType<ErrorModel>>(
+ id: () =>  string,
+    rowId: () =>  number,
+    column: () =>  string, options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof downloadDatastoreFile>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: () => QueryClient
+ ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof downloadDatastoreFile>>, TError> } {
+
+
+
+  const query = createQuery(() => getDownloadDatastoreFileQueryOptions(id(),
+    rowId(),
+    column(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof downloadDatastoreFile>>, TError> };
+
+  return query
+}
+
+
+
+
+
+
+export type uploadDatastoreFileResponse200 = {
+  data: UploadDatastoreFile200
+  status: 200
+}
+
+export type uploadDatastoreFileResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type uploadDatastoreFileResponseSuccess = (uploadDatastoreFileResponse200) & {
+  headers: Headers;
+};
+export type uploadDatastoreFileResponseError = (uploadDatastoreFileResponseDefault) & {
+  headers: Headers;
+};
+
+export type uploadDatastoreFileResponse = (uploadDatastoreFileResponseSuccess | uploadDatastoreFileResponseError)
+
+export const getUploadDatastoreFileUrl = (id: string,
+    rowId: number,
+    column: string,
+    params?: UploadDatastoreFileParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/datastores/${id}/rows/${rowId}/files/${column}?${stringifiedParams}` : `/api/v1/datastores/${id}/rows/${rowId}/files/${column}`
+}
+
+/**
+ * Stores the request body as the file in one row's file column, replacing the file the cell held, and returns the row. The file's type is read from its bytes; the Content-Type header only refines what the bytes cannot tell (text/csv over text/plain, a .docx over a zip). A column with an accept list refuses any other type with 415. A file past the server's per-file bound (datastore.max_file_bytes, 10 MiB by default) is refused with 413. The row answers the cell as metadata: id, name, size, mimeType and sha256.
+ * @summary Upload a file to a cell
+ */
+export const uploadDatastoreFile = async (id: string,
+    rowId: number,
+    column: string,
+    uploadDatastoreFileBody: Blob,
+    params?: UploadDatastoreFileParams, options?: Parameters<typeof apiFetch>[1]): Promise<uploadDatastoreFileResponse> => {
+
+  return apiFetch<uploadDatastoreFileResponse>(getUploadDatastoreFileUrl(id,rowId,column,params),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/octet-stream' }, options?.headers),
+    body: uploadDatastoreFileBody
+  }
+);}
+
+
+
+
+
+export const getUploadDatastoreFileMutationKey = () => ['uploadDatastoreFile'] as const;
+
+export const getUploadDatastoreFileMutationOptions = <TError = ErrorType<ErrorModel>,
+    TContext = unknown>(options?: { mutation?:CreateMutationOptions<Awaited<ReturnType<typeof uploadDatastoreFile>>, TError,UploadDatastoreFileMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): CreateMutationOptions<Awaited<ReturnType<typeof uploadDatastoreFile>>, TError,UploadDatastoreFileMutationVariables, TContext> => {
+
+const mutationKey = getUploadDatastoreFileMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof uploadDatastoreFile>>, UploadDatastoreFileMutationVariables> = (props) => {
+          const {id,rowId,column,data,params} = props ?? {};
+
+          return  uploadDatastoreFile(id,rowId,column,data,params,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UploadDatastoreFileMutationResult = NonNullable<Awaited<ReturnType<typeof uploadDatastoreFile>>>
+    export type UploadDatastoreFileMutationBody = Blob
+    export type UploadDatastoreFileMutationError = ErrorType<ErrorModel>
+    export type UploadDatastoreFileMutationVariables = {id: string;rowId: number;column: string;data: Blob;params?: UploadDatastoreFileParams}
+
+    /**
+ * Stores the request body as the file in one row's file column, replacing the file the cell held, and returns the row. The file's type is read from its bytes; the Content-Type header only refines what the bytes cannot tell (text/csv over text/plain, a .docx over a zip). A column with an accept list refuses any other type with 415. A file past the server's per-file bound (datastore.max_file_bytes, 10 MiB by default) is refused with 413. The row answers the cell as metadata: id, name, size, mimeType and sha256.
+ * @summary Upload a file to a cell
+ */
+export const createUploadDatastoreFile = <TError = ErrorType<ErrorModel>,
+    TContext = unknown>(options?: () => { mutation?:CreateMutationOptions<Awaited<ReturnType<typeof uploadDatastoreFile>>, TError,UploadDatastoreFileMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: () => QueryClient): CreateMutationResult<
+        Awaited<ReturnType<typeof uploadDatastoreFile>>,
+        TError,
+        UploadDatastoreFileMutationVariables,
+        TContext
+      > => {
+      return createMutation(() => ({ ...getUploadDatastoreFileMutationOptions(options?.()) }), queryClient);
+    }
