@@ -26,6 +26,13 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 ## [Unreleased]
 
 ### Added
+- **The node picker offers a vector store for the role it plays in a slot.**
+  The "+" under an AI Agent's Tools slot now lists Postgres PGVector Store
+  and Vector Store as "(as tool)", and the "+" under a Vector Store Tool's
+  Vector Store slot lists them as "(retrieve)". Choosing one adds the store
+  already in Retrieve as Tool or Retrieve mode, wired to the slot, with its
+  embedding input drawn. A store is never offered in a mode that does not
+  fit the slot, and the general picker still lists each store once.
 - **n8n Google Sheets steps from versions 1 and 2 import.** Older templates
   name the spreadsheet by its ID and the tab and cells with one A1 range;
   the importer now rewrites that shape onto the native node: the tab from

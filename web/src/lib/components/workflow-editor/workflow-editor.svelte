@@ -140,6 +140,7 @@
 	import { executeIntent, isTriggerNode } from '#lib/workflow-editor/run-trigger.js';
 	import { defaultSampleInput, sampleInputTrigger, storedSampleInput, storeSampleInput } from '#lib/workflow-editor/sample-input.js';
 	import { canConnect, connectionForPickedNode, connectionFromCanvas, describeConnections, removeNodesReconnecting, resolvedPorts, staleConnections } from '#lib/workflow-editor/ports.js';
+	import { withVariant, type CatalogEntry } from '#lib/workflow-editor/catalog.js';
 	import { createPortSettler } from '#lib/workflow-editor/port-settle.js';
 	import type { CanvasShortcut } from '#lib/workflow-editor/shortcuts.js';
 	import { requiredParameterIssues } from '#lib/workflow-editor/required-parameters.js';
@@ -812,13 +813,15 @@
 		pickerOpen = true;
 	}
 
-	function addNode(definition: Definition) {
+	function addNode(definition: CatalogEntry) {
 		if (locked) return;
 		const existing = draft.nodes ?? [];
 		const from = pendingSource;
 		const source = from ? existing.find((candidate) => candidate.id === from.nodeID) : undefined;
 		const dropped = pendingPosition;
-		const node = createWorkflowNode(
+		// A store picked for its role in a slot arrives in the mode that plays it,
+		// so the ports below resolve, and wire, as that mode's (FEAT-q80xe3).
+		const node = withVariant(createWorkflowNode(
 			definition,
 			dropped
 				? { x: Math.round(dropped.x - TILE_CENTRE), y: Math.round(dropped.y - TILE_CENTRE) }
@@ -840,7 +843,7 @@
 						: viewportPlacement(existing, isAnnotation(definition)),
 			undefined,
 			existing.map((candidate) => candidate.name)
-		);
+		), definition);
 
 		const nextNodes = [...existing, node];
 		const ports = resolvedPorts(node, definition);
