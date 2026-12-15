@@ -38,13 +38,39 @@
 	// canvas. Whoever opens it hears about each save through onSaved.
 	let {
 		types = [],
-		onSaved
+		onSaved,
+		fallbackFocus
 	}: {
 		/** Every credential type the server offers, for the type picker and its fields. */
 		types?: CredentialTypeResource[];
-		/** Called with the stored credential after each save or reconnect. */
-		onSaved?: (credential: CredentialResource) => void | Promise<void>;
+		/**
+		 * Called with the stored credential after each save or reconnect.
+		 * `created` is true only for the save that made it, so a caller that
+		 * acts on a new credential acts once, and never on an edit.
+		 */
+		onSaved?: (credential: CredentialResource, change: { created: boolean }) => void | Promise<void>;
+		/**
+		 * Where focus goes on close when the control that opened the form is
+		 * gone, as a "create one" link is once there is something to pick.
+		 */
+		fallbackFocus?: () => HTMLElement | null | undefined;
 	} = $props();
+
+	// The control the form was opened from. The dialog hands focus back to it
+	// on close; when a save has removed it, fallbackFocus says where instead.
+	let opener: Element | null = null;
+
+	function noteOpener() {
+		opener = typeof document === 'undefined' ? null : document.activeElement;
+	}
+
+	function returnFocus(event: Event) {
+		if (opener?.isConnected) return;
+		const target = fallbackFocus?.();
+		if (!target) return;
+		event.preventDefault();
+		target.focus();
+	}
 
 	let open = $state(false);
 	let typeLocked = $state(false);
@@ -206,6 +232,9 @@
 	 * then starts as that type's name, which is what most people call it.
 	 */
 	export function openCreate(presetType = '', lockType = false) {
+		// A popup from an earlier form must not report into this one.
+		stopConnectListener();
+		noteOpener();
 		const preset = presetType ? types.find((candidate) => candidate.id === presetType) : undefined;
 		editing = null;
 		name = preset ? m.credentials_default_name({ type: preset.displayName }) : '';
@@ -221,6 +250,8 @@
 
 	export function openEdit(credential: CredentialResource) {
 		typeLocked = false;
+		stopConnectListener();
+		noteOpener();
 		editing = credential;
 		name = credential.name;
 		typeID = credential.type;
@@ -268,13 +299,13 @@
 				const response = await updateCredential(editing.id, credentialBody());
 				if (response.status !== 200) throw new Error(m.credentials_error_save());
 				editing = response.data;
-				await onSaved?.(response.data);
+				await onSaved?.(response.data, { created: false });
 				return response.data;
 			}
 			const response = await createCredential(credentialBody());
 			if (response.status !== 201) throw new Error(m.credentials_error_save());
 			editing = response.data;
-			await onSaved?.(response.data);
+			await onSaved?.(response.data, { created: true });
 			return response.data;
 		} catch (error) {
 			errors.fail(error);
@@ -295,7 +326,7 @@
 			const response = await getCredential(id);
 			if (response.status !== 200) return;
 			if (editing?.id === id) editing = response.data;
-			await onSaved?.(response.data);
+			await onSaved?.(response.data, { created: false });
 		} catch {
 			// The dialog keeps what it showed; the connect result says how it went.
 		}
@@ -378,7 +409,7 @@
 <Dialog.Root bind:open>
 	<!-- Wider than the default dialog: an OAuth type carries a redirect URL
 	     and a JSON type an editor, and both overflowed 384px. -->
-	<Dialog.Content aria-describedby="credential-form-description" class="sm:max-w-lg">
+	<Dialog.Content aria-describedby="credential-form-description" class="sm:max-w-lg" onCloseAutoFocus={returnFocus}>
 		<Dialog.Header>
 			<Dialog.Title>{editing ? m.credentials_edit_title() : m.credentials_new()}</Dialog.Title>
 			<Dialog.Description id="credential-form-description">

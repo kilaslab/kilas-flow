@@ -1,5 +1,5 @@
 import { test, expect } from '../fixtures';
-import { createWorkflow } from '../helpers/seed';
+import { createEmbedSession, createWorkflow } from '../helpers/seed';
 
 // A node that needs a credential nobody has made yet gets one made in place:
 // the form opens over the canvas with the type already chosen, and the saved
@@ -43,4 +43,50 @@ test('a missing credential is made from the node and attached on save', async ({
 
 	await expect(page).toHaveURL(editorURL);
 	await expect(picker.locator('option:checked')).toHaveText('E2E inline header');
+	// The link that opened the form is gone now there is one to pick, so
+	// focus lands on the picker rather than on the page.
+	await expect(picker).toBeFocused();
+
+	// A second one made from the picker's own entry takes the first one's
+	// place on the step, and both stay on offer.
+	await picker.selectOption({ label: 'New HTTP Header Auth credential…' });
+	await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('E2E second header');
+	await dialog.getByRole('textbox', { name: 'Header name', exact: true }).fill('X-Other-Key');
+	await dialog.locator('#credential-field-value').fill('an0ther');
+	await dialog.getByRole('button', { name: 'Save credential' }).click();
+	await expect(dialog).toBeHidden();
+	await expect(picker.locator('option:checked')).toHaveText('E2E second header');
+	await expect(picker.locator('option')).toHaveText(['None', 'E2E inline header', 'E2E second header', 'New HTTP Header Auth credential…']);
+});
+
+
+// An embedded editor keeps to the credentials its host lists: its picker
+// offers no new one, and the hint still points at the Credentials page.
+test('the embedded editor offers no new credential', async ({ page, server, stub }) => {
+	const workflow = await createWorkflow(server.baseURL, {
+		schemaVersion: 1,
+		name: 'E2E Inline Credential Embed',
+		nodes: [
+			{ id: 'manual', name: 'Manual Trigger', type: 'kilasflow.manual', typeVersion: 1, position: { x: 0, y: 0 } },
+			{ id: 'http', name: 'Call API', type: 'kilasflow.httpRequest', typeVersion: 1, position: { x: 240, y: 0 }, parameters: { method: 'GET', url: 'https://example.com' } }
+		],
+		connections: [{ id: 'c1', kind: 'main', source: { nodeId: 'manual', port: 'main' }, target: { nodeId: 'http', port: 'main' } }],
+		settings: {}
+	});
+	const session = await createEmbedSession(server.baseURL, { workflowId: workflow.id, origin: stub.origin });
+	await page.goto(
+		`${stub.url('/host')}?server=${encodeURIComponent(server.baseURL)}` +
+			`&workflow=${encodeURIComponent(workflow.id)}` +
+			`&token=${encodeURIComponent(session.token)}` +
+			`&scopes=${encodeURIComponent(session.scopes.join(','))}`
+	);
+	const frame = page.frameLocator('#e2e-frame');
+	await frame.locator('.svelte-flow__node').filter({ hasText: 'Call API' }).first().click({ timeout: 30_000 });
+
+	const panel = frame.getByRole('region', { name: 'Call API properties' });
+	await panel.getByTestId('credential-auth-type').selectOption({ label: 'HTTP Header Auth' });
+	await expect(panel.getByLabel('HTTP Header Auth', { exact: true })).toBeVisible();
+	await expect(panel.getByTestId('credential-new-option')).toHaveCount(0);
+	await expect(panel.getByTestId('credential-create-here')).toHaveCount(0);
+	await expect(panel).toContainText('add one under Credentials');
 });

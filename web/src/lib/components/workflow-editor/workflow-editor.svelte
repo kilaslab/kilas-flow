@@ -307,16 +307,27 @@
 	function createCredentialFor(typeID: string) {
 		if (locked || !selectedNode) return;
 		creatingCredentialFor = { nodeID: selectedNode.id, typeID };
+		lastCredentialType = typeID;
 		credentialEditor?.openCreate(typeID, true);
 	}
 
-	function credentialSaved(credential: CredentialResource) {
+	// The type whose picker should take focus when the form closes, if the
+	// link that opened it is gone by then.
+	let lastCredentialType = '';
+
+	function credentialSaved(credential: CredentialResource, change: { created: boolean }) {
 		createdCredentials = [...createdCredentials.filter((created) => created.id !== credential.id), credential];
+		// Only the save that made the credential attaches it: a later edit or an
+		// OAuth reconnect of the same form only refreshes what the picker shows.
 		const target = creatingCredentialFor;
-		if (!target || credential.type !== target.typeID || locked) return;
+		if (!change.created || !target || credential.type !== target.typeID || locked) return;
 		creatingCredentialFor = null;
 		if (!(draft.nodes ?? []).some((candidate) => candidate.id === target.nodeID)) return;
 		replaceDraft(updateNodeCredential(draft, target.nodeID, target.typeID, credential.id));
+	}
+
+	function credentialPickerFocus(): HTMLElement | null {
+		return lastCredentialType ? (globalThis.document?.getElementById(`credential-${lastCredentialType}`) ?? null) : null;
 	}
 
 	const nodeTypes = { workflow: CanvasNode };
@@ -456,6 +467,9 @@
 	// into one flag so a new mutation cannot be added that honours one and not
 	// the other.
 	const locked = $derived(readOnly || previewing);
+	// Offered once the types are in: the form needs the type's fields and
+	// name, and a failed read leaves the picker pointing at Credentials.
+	const offerCredentialCreate = $derived(canCreateCredentials && !locked && (credentialTypes.data?.length ?? 0) > 0);
 	const issues = $derived([...saveIssues, ...hostIssues, ...historyIssues]);
 
 	const dirty = $derived(!workflowDocumentEquals(document, draft));
@@ -2466,7 +2480,7 @@
 				<RailGrip />
 				<div class="flex h-full min-h-0 flex-col">
 					<div class="min-h-0 flex-1">
-						<PropertiesPanel node={selectedNode} definition={selectedDefinition} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={canCreateCredentials && !locked ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} />
+						<PropertiesPanel node={selectedNode} definition={selectedDefinition} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} />
 					</div>
 					{@render lastRunSection(false)}
 					{#if selectedResolvedVersion !== null && selectedResolvedVersion !== selectedNode.typeVersion}
@@ -2511,7 +2525,7 @@
 				onRunStep={() => selectedNode && void runStep(selectedNode.id, 'inclusive')}
 			>
 				{#snippet parameters()}
-					<PropertiesPanel node={selectedNode!} definition={selectedDefinition!} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={canCreateCredentials && !locked ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} />
+					<PropertiesPanel node={selectedNode!} definition={selectedDefinition!} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} />
 				{/snippet}
 				{#snippet runPicker()}
 					{#if selectedNode && selectedLastRuns.length > 1}
@@ -2525,7 +2539,7 @@
 			<div bind:this={propertyDialog} class="focus-region absolute inset-x-2 bottom-2 z-30 flex max-h-[min(28rem,calc(100%-1rem))] flex-col overflow-hidden rounded-xl border border-border bg-card shadow-xl" role="dialog" aria-modal="true" aria-label={m.editor_node_properties_aria({ name: selectedNode.name })} tabindex="-1" onkeydown={handlePropertyDialogKeydown}>
 				<div class="flex shrink-0 justify-end border-b border-border px-1 py-1"><button bind:this={propertyCloseButton} type="button" class="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-muted" aria-label={m.editor_close_properties_aria()} onclick={closePropertyPanel}><X aria-hidden="true" class="size-3.5" /></button></div>
 				<div class="flex min-h-0 flex-1 flex-col">
-					<PropertiesPanel node={selectedNode} definition={selectedDefinition} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={canCreateCredentials && !locked ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} />
+					<PropertiesPanel node={selectedNode} definition={selectedDefinition} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} />
 				</div>
 				{@render lastRunSection(true)}
 				{#if selectedResolvedVersion !== null && selectedResolvedVersion !== selectedNode.typeVersion}
@@ -2642,6 +2656,6 @@
 	{/if}
 
 	{#if canCreateCredentials}
-		<CredentialEditor bind:this={credentialEditor} types={credentialTypes.data ?? []} onSaved={credentialSaved} />
+		<CredentialEditor bind:this={credentialEditor} types={credentialTypes.data ?? []} onSaved={credentialSaved} fallbackFocus={credentialPickerFocus} />
 	{/if}
 </section>
