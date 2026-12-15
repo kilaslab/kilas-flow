@@ -1240,7 +1240,8 @@ update, test or delete appends to that credential's audit trail. Reads do not
 take the flag, so it cannot be passed where nothing would keep it. A name the
 binary's own bundle does not ship is still sent as given — a team may keep its
 own skills — and the CLI says so in `meta.warnings` and on stderr, so a typo is
-seen rather than silently recorded.
+seen rather than silently recorded. The server keeps the first 32 names, each cut to 128
+bytes, so a header cannot grow an audit row past what a report needs.
 
 Both gates apply through [the escape hatch](#the-escape-hatch-kilasflow-api-operation-id)
 too: an operation id that a guarded verb wraps is guarded whichever name

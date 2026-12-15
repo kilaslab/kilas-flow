@@ -2,6 +2,7 @@ package repository_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/database"
@@ -154,5 +155,42 @@ func assertCredentialEventsRecordTheReport(t *testing.T, db *database.DB) {
 	}
 	if got := events[0].Actor.Meta; len(got) != 0 {
 		t.Errorf("meta of a write that reported nothing = %v, want none", got)
+	}
+}
+
+// A credential's audit row bounds the report the way a publish event does,
+// beside the 255-byte cut its other caller-supplied columns already take.
+func TestCredentialEventsBoundTheReport(t *testing.T) {
+	eachDriver(t, assertCredentialEventsBoundTheReport)
+}
+
+func assertCredentialEventsBoundTheReport(t *testing.T, db *database.DB) {
+	ctx := context.Background()
+	store := repository.NewCredentialStore(db.DB, stateCipher(t, 0x57))
+	tenant := repository.TenantScope{ID: "drv-events-meta-bound"}
+	created := mustBearer(t, store, tenant, "Billing API", "token")
+
+	meta := make([]string, 0, 100)
+	for index := 0; index < 100; index++ {
+		meta = append(meta, strings.Repeat("s", 10_000))
+	}
+	if err := store.RecordCredentialEvent(ctx, tenant, repository.CredentialEvent{
+		CredentialID: created.ID, Action: repository.CredentialEventTested,
+		Actor: repository.Actor{Kind: repository.ActorKindKey, Label: "agent", KeyID: "key_a", Meta: meta},
+	}); err != nil {
+		t.Fatalf("RecordCredentialEvent() error = %v", err)
+	}
+	events, err := store.CredentialEvents(ctx, tenant, created.ID)
+	if err != nil || len(events) != 1 {
+		t.Fatalf("CredentialEvents() = %d rows, %v; want 1", len(events), err)
+	}
+	got := events[0].Actor.Meta
+	if len(got) != 32 {
+		t.Fatalf("names kept = %d, want 32", len(got))
+	}
+	for _, name := range got {
+		if len(name) != 128 {
+			t.Fatalf("a kept name is %d bytes, want it cut to 128", len(name))
+		}
 	}
 }

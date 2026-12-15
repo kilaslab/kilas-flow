@@ -188,7 +188,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   revisions, through the `X-KilasFlow-Skills-Used` header on activate,
   deactivate and credential create, update, test and delete. A name the
   binary's bundle does not ship is sent anyway and reported in
-  `meta.warnings` and on stderr.
+  `meta.warnings` and on stderr. The server keeps the first 32 names, each cut to 128
+  bytes, on every trail.
 
 - `kilasflow mcp serve --http <port|host:port>` serves the same MCP tools
   over the streamable HTTP transport at `/mcp`, so a client that cannot start

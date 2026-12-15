@@ -743,3 +743,43 @@ func TestAPublishEventRecordsTheSkillsItsWriterReported(t *testing.T) {
 		t.Errorf("actor meta of an unpublish that reported nothing = %v, want none", got)
 	}
 }
+
+// The report comes from a header any writer fills, so what one write leaves in
+// the audit trail is bounded: at most 32 names, each cut to 128 bytes on a
+// character boundary. Without the bound one activation could append a
+// megabyte of caller-chosen text to the publish trail.
+func TestAPublishEventBoundsWhatItsWriterReported(t *testing.T) {
+	db := newHistoryDB(t)
+	store := repository.NewWorkflowStore(db.DB)
+	tenant := repository.TenantScope{ID: "tenant-a"}
+	saveRevisions(t, store, tenant, 1)
+
+	// 127 ASCII bytes then a two-byte character: a cut at 128 bytes lands
+	// inside it, and the half character must be dropped, not stored.
+	long := strings.Repeat("x", 127) + "é" + strings.Repeat("y", 4096)
+	meta := []string{long}
+	for index := 1; index < 40; index++ {
+		meta = append(meta, "skill-"+strings.Repeat("z", index))
+	}
+	reported := repository.WithActor(context.Background(), repository.Actor{
+		Kind: repository.ActorKindKey, Label: "ci-agent", KeyID: "key_ci", Meta: meta,
+	})
+	if _, err := store.Activate(reported, tenant, "wf_history", historyCatalog()); err != nil {
+		t.Fatalf("Activate() error = %v", err)
+	}
+
+	events, err := store.ListPublishEvents(context.Background(), tenant, "wf_history")
+	if err != nil || len(events) != 1 {
+		t.Fatalf("ListPublishEvents() = %d events, %v; want 1", len(events), err)
+	}
+	got := events[0].ActorMeta
+	if len(got) != 32 {
+		t.Fatalf("names kept = %d, want the first 32", len(got))
+	}
+	if got[0] != strings.Repeat("x", 127) {
+		t.Errorf("first name = %q (%d bytes), want it cut to 127 bytes before the split character", got[0][:16], len(got[0]))
+	}
+	if got[1] != meta[1] || got[31] != meta[31] {
+		t.Errorf("names kept = %q … %q, want the caller's own order", got[1], got[31])
+	}
+}

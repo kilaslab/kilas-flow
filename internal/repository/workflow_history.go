@@ -330,13 +330,35 @@ func appendVersion(tx *gorm.DB, tenant TenantScope, model workflowModel, definit
 	return version, nil
 }
 
+// maxActorMetaEntries and maxActorMetaEntryBytes bound what one write may
+// leave in an actor_meta column. The report comes from a request header any
+// caller who may write can fill, and the server accepts headers up to a
+// megabyte, so without a bound every activation, credential test or save could
+// append a megabyte of caller-chosen text to an append-only audit table whose
+// other columns are cut to a few hundred bytes. A skill name is a few dozen
+// characters and an agent reads a handful of them; the bounds are far above
+// that and far below a megabyte.
+const (
+	maxActorMetaEntries    = 32
+	maxActorMetaEntryBytes = 128
+)
+
 // encodeActorMeta renders what a caller reported about a write as the JSON the
-// column stores, and nil when it reported nothing at all.
+// column stores, and nil when it reported nothing at all. It keeps the first
+// maxActorMetaEntries names, each cut to maxActorMetaEntryBytes, the way the
+// credential trail cuts its other caller-supplied text.
 func encodeActorMeta(meta []string) ([]byte, error) {
 	if len(meta) == 0 {
 		return nil, nil
 	}
-	encoded, err := json.Marshal(meta)
+	if len(meta) > maxActorMetaEntries {
+		meta = meta[:maxActorMetaEntries]
+	}
+	bounded := make([]string, len(meta))
+	for index, name := range meta {
+		bounded[index] = truncateEventText(name, maxActorMetaEntryBytes)
+	}
+	encoded, err := json.Marshal(bounded)
 	if err != nil {
 		return nil, fmt.Errorf("encode actor meta: %w", err)
 	}
