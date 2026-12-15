@@ -206,5 +206,17 @@
   "executions_trigger_host_event": "Host event",
   "executions_trigger_subworkflow": "Sub-workflow",
   "executions_all_triggers": "All triggers",
-  "executions_finished_at": "Finished"
+  "executions_finished_at": "Finished",
+  "executions_open_full_page": "Open on its own page",
+  "workflow_runs_page_title": "{name} · Executions · KilasFlow",
+  "workflow_runs_list_aria": "Runs of this workflow",
+  "workflow_runs_status_filter": "Show",
+  "workflow_runs_empty_title": "No executions yet",
+  "workflow_runs_empty_body": "Run the workflow in the editor, or let its trigger start it, and every run shows up here.",
+  "workflow_runs_empty_filtered": "No run of this workflow has that status.",
+  "workflow_runs_open_editor": "Open editor",
+  "workflow_runs_status_in": "{status} in {duration}",
+  "workflow_runs_retry_badge": "Retry",
+  "workflow_runs_refresh": "Refresh runs",
+  "workflow_runs_open_view": "Open workflow view"
 }

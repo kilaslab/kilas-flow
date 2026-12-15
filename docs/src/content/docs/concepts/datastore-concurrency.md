@@ -35,7 +35,8 @@ after it, and the last writer wins.
 - **Increment.** `UPDATE ... SET col = COALESCE(col, 0) + ?, updatedAt = ...
   WHERE ... RETURNING ...` — one statement, and the returned rows are that
   statement's own post-images, not a re-read. A NULL cell counts as zero, the
-  amount may be negative, and only a number column can be incremented. Use
+  amount may be negative, and only a number or integer column can be
+  incremented (an integer counter refuses a fractional amount). Use
   this for counters and flags instead of reading a value, changing it and
   writing it back: the read-modify-write loses writes by construction as soon
   as two workers meet, and no amount of retrying makes it a counter.
@@ -67,7 +68,9 @@ a key safe under ten writers.
 - Empty cells never conflict, so rows that leave the column blank are fine.
 - Making a column unique over rows that already repeat a value is refused
   with 409 and changes nothing. Remove the repeats first.
-- A boolean column cannot be unique: it would hold at most three rows.
+- A boolean column cannot be unique: it would hold at most three rows. A
+  json column cannot be unique either: two spellings of one document are not
+  told apart.
 - Renaming the column keeps the index. Dropping the column drops it.
 
 ## What is not atomic

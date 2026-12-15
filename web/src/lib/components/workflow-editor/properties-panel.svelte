@@ -23,6 +23,8 @@
 	import type { ExpressionPreviewSource } from '#lib/workflow-editor/expression-preview.js';
 	import { STICKY_SWATCHES } from '#lib/workflow-editor/sticky.js';
 	import WebhookAddress from './webhook-address.svelte';
+	import UnsupportedSummary from './unsupported-summary.svelte';
+	import { UNSUPPORTED_TYPE } from '#lib/workflow-editor/catalog.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { currentLocale } from '#lib/i18n/locale.svelte.js';
 	import { credentialOptionLabels } from '#lib/workflow-editor/credential-labels.js';
@@ -47,7 +49,8 @@
 		onCredentialChange,
 		onCreateCredential,
 		onDisabledChange,
-		onNoteChange
+		onNoteChange,
+		onReplace
 	}: {
 		node: Node;
 		definition: Definition;
@@ -85,6 +88,8 @@
 		onDisabledChange?: (disabled: boolean) => void;
 		/** Writes the node's note and its "display in flow" flag; Settings offers both only when this is given. */
 		onNoteChange?: (patch: Partial<NodeNote>) => void;
+		/** Puts another node in an import placeholder's place; its panel offers this instead of its capsule. */
+		onReplace?: () => void;
 	} = $props();
 
 	// Display names for credential type ids. Loaded here rather than passed
@@ -215,6 +220,9 @@
 			: null
 	);
 	const activeTab = $derived(tab === 'parameters' && (definition.parameters?.length ?? 0) === 0 ? 'settings' : tab);
+	// An import placeholder's parameters are the capsule an export gives back
+	// to n8n, shown as a summary rather than as fields to fill in.
+	const placeholder = $derived(activeTab === 'parameters' && definition.type === UNSUPPORTED_TYPE);
 	// Credentials the section is showing whose id the picker's list does not
 	// hold. Each is asked about by id rather than assumed gone: the list is
 	// confined in an embed session and can fail to load, so a missing row says
@@ -454,7 +462,9 @@
 					{/if}
 				</div>
 			{/if}
-			{#if visibleProperties.length === 0}
+			{#if placeholder}
+				<UnsupportedSummary {node} {readOnly} {onReplace} />
+			{:else if visibleProperties.length === 0}
 				{#if !showNodeState}
 					<p class="text-xs leading-5 text-muted-foreground">{activeTab === 'parameters' ? m.properties_no_parameters_to_configure() : m.properties_no_settings_to_configure()}</p>
 				{/if}

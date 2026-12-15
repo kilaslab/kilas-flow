@@ -35,6 +35,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/shutdown"
 	"github.com/kilaslab/kilas-flow/internal/sqlnode"
 	"github.com/kilaslab/kilas-flow/internal/tenantsettings"
+	"github.com/kilaslab/kilas-flow/internal/webhook"
 )
 
 // Path prefixes for the single-origin layout. Keeping them in one place makes
@@ -50,6 +51,10 @@ const (
 	// clicking it may hold nothing but the link, and it is listed here because
 	// the Vite dev proxy mirrors this block.
 	ResumePrefix = "/resume"
+	// FormWaitingPrefix is where a waiting execution serves its hosted form
+	// page: a multi-page form's next page, or a form Wait's fields. Listed
+	// here because the Vite dev proxy mirrors this block.
+	FormWaitingPrefix = "/form-waiting"
 	// OAuthPrefix is the Google Connect popup callback. It is listed here
 	// because the Vite dev proxy mirrors this block.
 	OAuthPrefix = "/oauth"
@@ -111,7 +116,11 @@ type Deps struct {
 	// half-working. It is a separate field rather than part of
 	// ExecutionController so existing controller fakes keep compiling.
 	ResumeService handlers.ResumeService
-	Tenants       handlers.TenantResolver
+	// FormWaits serves the hosted form pages behind the /form-waiting prefix:
+	// the pages of a multi-page form after its trigger's own, and the form a
+	// Wait declares. Nil leaves the prefix answering "unavailable".
+	FormWaits webhook.FormWaits
+	Tenants   handlers.TenantResolver
 	// AuthStore is the identity boundary: tenants, accounts and API keys. Nil
 	// leaves the identity endpoints reporting that authentication is not
 	// configured, and — with Config.Auth.Enabled set — leaves every API key
