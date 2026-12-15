@@ -205,6 +205,10 @@ const EXCLUDED: Record<string, string> = {
 	// harness has no WordPress to stand for; unit-covered against an in-memory
 	// WordPress, and run end to end from an imported workflow.
 	'kilasflow.wordpress@1': 'calls the REST API of a WordPress site; unit-covered in nodes/wordpress_test.go',
+	// YouTube calls www.googleapis.com only, which the loopback stub cannot
+	// stand in for; unit-covered against a fake YouTube Data API, uploads
+	// included.
+	'kilasflow.youTube@1': 'calls the YouTube Data API on googleapis.com only; unit-covered in nodes/youtube_test.go',
 	// The Facebook Graph API node calls graph.facebook.com and
 	// graph-video.facebook.com only, which the loopback stub cannot stand in
 	// for; unit-covered against a fake Graph server, and run end to end from

@@ -32,8 +32,11 @@ const (
 	// The Google Calendar node and its trigger share one type, as in n8n.
 	GoogleCalendarOAuthType = "googleCalendarOAuth2Api"
 	GoogleDocsOAuthType     = "googleDocsOAuth2Api"
-	googleTokenURL          = "https://oauth2.googleapis.com/token"
-	googleAuthURL           = "https://accounts.google.com/o/oauth2/v2/auth"
+	// YouTubeOAuthType is n8n's ID for the YouTube node's credential, which
+	// n8n's HTTP Request node also names as a predefined credential type.
+	YouTubeOAuthType = "youTubeOAuth2Api"
+	googleTokenURL   = "https://oauth2.googleapis.com/token"
+	googleAuthURL    = "https://accounts.google.com/o/oauth2/v2/auth"
 )
 
 // GoogleDefaultDomains is the host allowlist every Google credential gets when
@@ -110,11 +113,21 @@ func googleDocsOAuthType(id, display, description, scope string) Type {
 	return credentialType
 }
 
+// youTubeOAuthType is a Google type whose Test button asks for the signed-in
+// account's own channel ID, a call the youtube scope answers. It records no
+// account label: YouTube names a channel, not an address, and the scopes this
+// type asks for answer no call that names the account's address.
+func youTubeOAuthType(id, display, description, scope string) Type {
+	credentialType := googleOAuthType(id, display, description, scope)
+	credentialType.Test = &TestRequest{URL: "https://www.googleapis.com/youtube/v3/channels?part=id&mine=true"}
+	return credentialType
+}
+
 // IsGoogleOAuth reports whether a stored credential type talks to Google.
 func IsGoogleOAuth(typeID string) bool {
 	switch typeID {
 	case GoogleDriveOAuthType, GmailOAuthType, GoogleSheetsOAuthType, GoogleSheetsTriggerOAuthType,
-		GoogleCalendarOAuthType, GoogleDocsOAuthType:
+		GoogleCalendarOAuthType, GoogleDocsOAuthType, YouTubeOAuthType:
 		return true
 	default:
 		return false

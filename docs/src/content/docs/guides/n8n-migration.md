@@ -301,6 +301,7 @@ for records that need to persist.
 | `n8n-nodes-base.facebookGraphApi` | `kilasflow.facebookGraphApi` |
 | `n8n-nodes-base.googleCalendar` | `kilasflow.googleCalendar` |
 | `n8n-nodes-base.googleDocs` | `kilasflow.googleDocs` |
+| `n8n-nodes-base.youTube` | `kilasflow.youTube` |
 | `n8n-nodes-base.gmail` | `kilasflow.gmail` (messages, threads, drafts, labels) |
 | `n8n-nodes-base.gmailTrigger` | `kilasflow.gmailTrigger` |
 | `n8n-nodes-base.googleDrive` | `kilasflow.googleDrive` (files, folders, shared drives) |
@@ -335,6 +336,50 @@ reply (such as `occurrencesChanged`). Docs' "delete a content range" action has
 no n8n equivalent and is named in the export report. The Docs credential asks
 only for `drive.file` access, so Create can put a document only in a folder
 this app made.
+
+**YouTube** (version 1) imports with n8n's own parameter names, so a node runs
+as written: the resource, operation, Fields (`part`), filters, options and
+update fields cross unchanged, expressions included, and the defaults n8n
+leaves out of an export (Channel, the resource's default operation, all
+fields, a limit of 25 when Return All is off, and the binary field `data` for
+an upload) are written down. It signs in with a `youTubeOAuth2Api` credential,
+the same type name as n8n's, with the scopes `youtube` and `youtube.force-ssl`.
+
+| Runs | Imports as a placeholder |
+| --- | --- |
+| Channel: Get, Get Many. Playlist: Create, Get, Get Many, Update, Delete. Playlist Item: Add, Get, Get Many, Delete. Video: Get, Get Many (search), Update, Upload, Rate, Delete. Video Category: Get Many. One item out per channel, playlist, playlist item, video or category. | Channel Update and Upload Banner. A resource the node does not know. A filter, option or update field the node does not apply to that operation, named in the reason. |
+
+- **A video update with no category blocks.** YouTube will not take a video's
+  title without its category, so the node imports with a blocking diagnostic
+  on `categoryId` and no category is made up.
+- **Only what an update holds is sent.** A video or playlist update with no
+  privacy setting sends no `status` part, and one with no recording date sends
+  no `recordingDetails`, so YouTube keeps what it had. n8n sends both parts
+  empty, which can reset them.
+- **Switches n8n never sent stay unsent.** n8n's video update sends Embeddable,
+  Public Stats Viewable and Self-Declared Made For Kids only when they are on;
+  one saved as off is left out on import rather than switching the video's
+  setting off.
+- **Playlist Create sends what it is given.** The description goes in the
+  snippet and the privacy setting in `status`, where YouTube reads them.
+- **Get Many pages.** A limit above 50 (YouTube's most per request) and Return
+  All follow `nextPageToken`. A video search with no filters lists the
+  account's own videos (`forMine`); Video Syndicated is sent only when on, and
+  Related To Video with For Developer fails the item, as YouTube refuses the
+  pair.
+- **Rate and Delete send the ID in the query,** where YouTube reads it.
+- **Upload reads the item's binary field from the run's binary store** and
+  sends it with YouTube's resumable upload in 4 MiB pieces, resending what
+  YouTube did not keep. A run with no binary store, or an item without the
+  field, fails the item with its name. The output is the video, with `uploadId`
+  set to its ID.
+- **A content owner on a video update exports with a note,** since n8n's node
+  does not offer one.
+- **An HTTP Request node with the predefined `youTubeOAuth2Api` credential**
+  imports as other HTTP Request nodes with an n8n credential do: the node asks
+  for a credential to be attached, and this server's HTTP Request node does not
+  take a Google OAuth2 credential yet. Use the YouTube node, or an HTTP
+  Request with a bearer token.
 
 **Gmail carries every resource of n8n's version 2 but Send and Wait.** Messages
 get, list, send, reply, add and remove labels, mark read or unread and delete;

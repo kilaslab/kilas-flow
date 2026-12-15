@@ -898,6 +898,15 @@ var mappings = []mapping{
 		exportTypeVersion: 1, publishedVersions: []float64{1},
 		toKilas: wordPressToKilas, toN8N: wordPressToN8N, refuseKilas: refuseUnsupportedWordPress,
 	},
+	// YouTube channels, playlists, playlist items, videos and video
+	// categories, under n8n's own parameter names. Channel update, banner
+	// upload and any member a collection does not apply to an operation are
+	// refused by name; see youtube.go.
+	{
+		n8nType: "n8n-nodes-base.youTube", kilasType: YouTubeNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, publishedVersions: []float64{1},
+		toKilas: youTubeToKilas, toN8N: youTubeToN8N, refuseKilas: refuseUnsupportedYouTube,
+	},
 	// The Facebook Graph API node. The native node reads n8n's names, so the
 	// parameters cross as written, with the defaults an export leaves out
 	// written down on import and left out again on export. A node the native

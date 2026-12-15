@@ -609,6 +609,17 @@ func RegisterAll(registry *Registry) error {
 		googleDocsOAuthType(GoogleDocsOAuthType, "Google Docs OAuth2",
 			"Connects to Google Docs. Client ID and secret can be from your Google Cloud project or the platform app.",
 			"https://www.googleapis.com/auth/documents https://www.googleapis.com/auth/drive.file"),
+		// n8n's YouTube type, under the ID an imported YouTube node or HTTP
+		// Request node names. youtube covers every call the YouTube node
+		// makes (listing, writing, rating, deleting and uploading videos,
+		// playlists and their items, and channels). youtube.force-ssl is
+		// asked for beside it because n8n workflows sign HTTP Request calls
+		// to captions and comment threads with this type, which only that
+		// scope answers; the field stays editable for an operator who wants
+		// the node's alone.
+		youTubeOAuthType(YouTubeOAuthType, "YouTube OAuth2",
+			"Connects to YouTube. Client ID and secret can be from your Google Cloud project or the platform app.",
+			"https://www.googleapis.com/auth/youtube https://www.googleapis.com/auth/youtube.force-ssl"),
 		// The chat-ops types (FEAT-wzfz3d), under n8n's own IDs and field keys so
 		// an imported workflow asks for a credential of exactly the name it was
 		// authored against. Each is confined to its vendor's API host by

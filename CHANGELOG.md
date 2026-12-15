@@ -26,6 +26,19 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 ## [Unreleased]
 
 ### Added
+- **YouTube node.** `kilasflow.youTube` reads channels; creates, reads, lists,
+  updates and deletes playlists; adds, reads, lists and deletes playlist items;
+  reads, searches, updates, rates, deletes and uploads videos; and lists video
+  categories through the YouTube Data API v3, signed in with a new
+  `youTubeOAuth2Api` Google OAuth2 credential (n8n's type name). Listings page
+  through `nextPageToken` for limits above 50 and Return All; an upload sends
+  an item's binary field from the run's binary store with YouTube's resumable
+  upload, resending what YouTube did not keep, and refuses a session on another
+  host. Updates send only the parts they have something for. n8n's YouTube node
+  (version 1) imports onto it with n8n's defaults written down and exports back
+  in n8n's shape; channel update, banner upload and any member a collection
+  does not apply import as the blocking placeholder, and a video update with no
+  category imports with a blocking issue on `categoryId`.
 - **Google Sheets signs in with a service account.** The Google Sheets node
   and trigger have a second Authentication choice, Service Account, backed by
   a new `googleApi` credential type (Google Service Account): the account's
