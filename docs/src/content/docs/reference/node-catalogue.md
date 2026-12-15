@@ -1674,7 +1674,7 @@ Parameters:
 | `sessionIdType` | options | no | `fromInput` | Take the session key from the incoming item, or define it with an expression. Options: `fromInput`, `customKey`. |
 | `sessionKey` | string | no | `{"mode":"expression","value":"{{ $json.sessionId }}"}` | Identifies the conversation. Supports expressions, for example {{ $json.sessionId }}. |
 | `sessionId` | string | no | — | Kept for nodes saved before the session key modes existed. It is used only when no session key mode is stored; prefer Session Key instead. |
-| `maxMessages` | number | no | `40` | How many messages of the conversation are kept. A question and its answer are two messages; the window is trimmed to whole exchanges, so it never begins in the middle of one. |
+| `maxMessages` | number | no | `40` | How many messages of the conversation are kept. A question and its answer are two messages; the window is trimmed to whole exchanges, so it never begins in the middle of one. The deployment also bounds how many messages a tenant keeps across all its conversations, and past that bound forgets the least recently active conversations first. |
 | `maxAgeMinutes` | number | no | `1440` |  |
 
 ## kilasflow.memoryManager
@@ -1746,7 +1746,7 @@ Parameters:
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `sessionIdType` | options | no | `fromInput` | Take the session key from the incoming item, or define it with an expression. Options: `fromInput`, `customKey`. |
-| `sessionKey` | string | no | `{"mode":"expression","value":"{{ $json.sessionId }}"}` | Identifies the conversation. Supports expressions, for example {{ $json.sessionId }}. |
+| `sessionKey` | string | no | `{"mode":"expression","value":"{{ $json.sessionId }}"}` | Identifies the conversation, and is the Redis key itself, with no prefix added. Supports expressions. In a Redis shared with other tenants or applications, give each tenant its own credential and database, and prefix the key here, for example myapp:chat:{{ $json.sessionId }}. |
 | `sessionTTL` | number | no | `0` | How long Redis keeps a conversation after its last message. 0 keeps it until it is deleted. |
 | `contextWindowLength` | number | no | `5` | How many past interactions the agent is given. One interaction is a question and its answer, so 5 sends the last ten messages. At most 5000. Older messages stay stored. |
 

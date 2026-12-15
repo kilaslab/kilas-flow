@@ -406,6 +406,9 @@ default (`ai.memory_store: database`), so a conversation survives a restart and
 every worker process sees the same history. n8n's `contextWindowLength` counts
 interactions, a question and its answer, and imports as twice as many
 messages. The conversations themselves do not move: n8n's are in its process.
+n8n bounds its buffer by the process's memory; here each tenant keeps at most
+`ai.max_memory_messages_per_tenant` messages (100,000 by default), and past it
+the tenant's least recently written conversations are forgotten first.
 
 Postgres Chat Memory and Redis Chat Memory import with their parameters as
 they are, and the conversations do move, because both sides read and write the
@@ -414,7 +417,10 @@ the table n8n uses, `n8n_chat_histories` unless the node names another: `id`
 serial, `session_id` varchar(255), `message` jsonb, one row per message, created
 the first time the node is used if it does not exist. Redis Chat Memory uses the
 `redis` credential and keeps a list under the session id itself, newest message
-first, with `sessionTTL` refreshed on every write. "Connected Chat Trigger Node"
+first, with `sessionTTL` refreshed on every write. The key is the session key
+exactly, with no prefix, as in n8n: in a Redis that holds anything else, or that
+several tenants reach, give each tenant its own credential and database and
+write a prefix into a "Define below" Session Key (`acme:chat:{{ $json.sessionId }}`). "Connected Chat Trigger Node"
 keys the conversation by the chat's `sessionId` exactly, with no node-name
 suffix, so a workflow pointed at the store n8n used continues the conversations
 n8n started. Both reach the customer's server through the same outbound policy

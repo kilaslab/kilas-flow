@@ -618,6 +618,21 @@ type AI struct {
 	// conversation is deleted with its workflow and with its tenant.
 	// Env: KILASFLOW_AI_MEMORY_STORE. Default: "database".
 	MemoryStore string `koanf:"memory_store"`
+	// MaxMemoryMessagesPerTenant bounds how many messages one tenant's
+	// Simple Memory conversations may hold in the database (memory_store:
+	// database), across all its workflows and sessions. Session ids come
+	// from end users' chat clients, so without it one tenant could grow the
+	// shared table without limit. A write that takes a tenant past it
+	// evicts that tenant's least recently written conversations, whole,
+	// until it holds a hundredth less than the bound (exactly the bound
+	// below 100); the conversation being written is never evicted for its
+	// own sake, only trimmed to its newest messages if it alone holds more.
+	// Another tenant's conversations are never counted or evicted. A
+	// tenant's limits.maxChatMemoryMessages setting replaces it for that
+	// tenant. The in-process store (memory_store: memory) keeps its own
+	// ceiling of 1000 conversations per tenant instead.
+	// Env: KILASFLOW_AI_MAX_MEMORY_MESSAGES_PER_TENANT. Default: 100000.
+	MaxMemoryMessagesPerTenant int `koanf:"max_memory_messages_per_tenant"`
 }
 
 // Execution bounds workflow runs.
@@ -1215,6 +1230,10 @@ func Default() Config {
 			// like an agent that forgets for no reason, and the bounds are the
 			// node's own either way.
 			MemoryStore: "database",
+			// Repeats repository.DefaultChatMemoryMessagesPerTenant (a test in
+			// cmd/kilasflow pins the two): 2,500 conversations at Simple
+			// Memory's default window of 40 messages.
+			MaxMemoryMessagesPerTenant: 100_000,
 		},
 		RateLimit: RateLimit{
 			Store:            "memory",
@@ -1905,6 +1924,12 @@ func (c Config) Validate() error {
 	case "database", "memory":
 	default:
 		return fmt.Errorf("ai.memory_store %q is not one of database, memory", c.AI.MemoryStore)
+	}
+	// Zero would evict every conversation on its first write and a negative
+	// bound is not a smaller one; neither reads as unbounded, which the
+	// table must never be.
+	if c.AI.MaxMemoryMessagesPerTenant <= 0 {
+		return fmt.Errorf("ai.max_memory_messages_per_tenant %d must be positive", c.AI.MaxMemoryMessagesPerTenant)
 	}
 	return nil
 }

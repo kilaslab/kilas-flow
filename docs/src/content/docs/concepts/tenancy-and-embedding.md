@@ -383,6 +383,23 @@ per-tenant metrics; webhook, run and event throughput is the separate
 first across all tenants: the quota bounds a tenant's share, it does not
 divide the pool evenly between tenants.
 
+**A tenant's stored agent conversations are bounded.** Simple Memory keeps
+conversations in the shared database, keyed by session ids that arrive from
+end users' chat clients, so each tenant may hold at most
+`ai.max_memory_messages_per_tenant` messages (100,000 by default, or its own
+`limits.maxChatMemoryMessages`); past it the tenant's least recently written
+conversations are evicted, never another tenant's. Postgres Chat Memory and
+Redis Chat Memory are not bounded by KilasFlow: they write to the server the
+tenant's own credential names, and Redis Chat Memory writes the session key as
+the Redis key itself, unprefixed, as n8n does. Tenants must therefore never
+share one Redis database through these nodes: give each its own credential
+with its own database (or its own server, or a Redis ACL user limited to its
+own key pattern), and prefix the Session Key expression
+(`acme:chat:{{ $json.sessionId }}`). An end user who picks the session id
+otherwise reads, appends to or, through the Chat Memory Manager, deletes any
+key of that database. See
+[Safety boundaries](/concepts/safety-boundaries/#what-is-not-defended).
+
 ### Tenant settings versus deployment configuration
 
 Two things shape how a tenant is served, and they answer different questions.

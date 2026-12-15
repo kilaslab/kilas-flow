@@ -40,7 +40,7 @@ func TestAgentMemoryDefaultsToTheDatabaseAndSurvivesARestart(t *testing.T) {
 	session := ai.SessionKey{TenantID: "tenant-a", WorkflowID: "wf_agent", SessionID: "chat-1"}
 
 	first := openAgentMemoryDB(t, path)
-	stores, err := buildAgentMemory(ctx, config.AI{MemoryStore: "database"}, processRoleBoth, first, quiet)
+	stores, err := buildAgentMemory(ctx, databaseMemoryConfig(), processRoleBoth, first, quiet)
 	if err != nil {
 		t.Fatalf("buildAgentMemory() error = %v", err)
 	}
@@ -58,7 +58,7 @@ func TestAgentMemoryDefaultsToTheDatabaseAndSurvivesARestart(t *testing.T) {
 
 	second := openAgentMemoryDB(t, path)
 	t.Cleanup(func() { _ = second.Close() })
-	restarted, err := buildAgentMemory(context.Background(), config.AI{MemoryStore: "database"}, processRoleBoth, second, quiet)
+	restarted, err := buildAgentMemory(context.Background(), databaseMemoryConfig(), processRoleBoth, second, quiet)
 	if err != nil {
 		t.Fatalf("buildAgentMemory(restarted) error = %v", err)
 	}
@@ -118,7 +118,7 @@ func TestChatMemoryPrunerDeletesExpiredTurns(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	if _, err := buildAgentMemory(ctx, config.AI{MemoryStore: "database"}, processRoleBoth, db, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
+	if _, err := buildAgentMemory(ctx, databaseMemoryConfig(), processRoleBoth, db, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("buildAgentMemory() error = %v", err)
 	}
 	deadline := time.Now().Add(5 * time.Second)
@@ -134,5 +134,56 @@ func TestChatMemoryPrunerDeletesExpiredTurns(t *testing.T) {
 			t.Fatalf("%d expired turns are still stored after the sweep had time to run", rows)
 		}
 		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// databaseMemoryConfig is the AI section boot hands buildAgentMemory by
+// default: the database store under the default per-tenant cap.
+func databaseMemoryConfig() config.AI {
+	cfg := config.Default().AI
+	cfg.MemoryStore = "database"
+	return cfg
+}
+
+// The boot path's store is bounded by ai.max_memory_messages_per_tenant, and
+// its default is the repository's own: a configured cap of 2 leaves a
+// tenant only its newest conversation, and a non-positive cap is refused
+// rather than read as unbounded.
+func TestAgentMemoryHonoursTheConfiguredTenantCap(t *testing.T) {
+	if got := config.Default().AI.MaxMemoryMessagesPerTenant; got != repository.DefaultChatMemoryMessagesPerTenant {
+		t.Errorf("config default %d differs from repository.DefaultChatMemoryMessagesPerTenant %d", got, repository.DefaultChatMemoryMessagesPerTenant)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
+	db := openAgentMemoryDB(t, filepath.Join(t.TempDir(), "kilasflow.db"))
+	t.Cleanup(func() { _ = db.Close() })
+
+	capped := databaseMemoryConfig()
+	capped.MaxMemoryMessagesPerTenant = 2
+	stores, err := buildAgentMemory(ctx, capped, processRoleBoth, db, quiet)
+	if err != nil {
+		t.Fatalf("buildAgentMemory() error = %v", err)
+	}
+	for _, sessionID := range []string{"older", "newer"} {
+		session := ai.SessionKey{TenantID: "tenant-a", WorkflowID: "wf_cap", SessionID: sessionID}
+		if err := stores.store.Append(ctx, session, []ai.Message{{Role: ai.RoleUser, Content: "q"}, {Role: ai.RoleAssistant, Content: "a"}}); err != nil {
+			t.Fatalf("Append(%s) error = %v", sessionID, err)
+		}
+	}
+	var sessions []string
+	if err := db.Raw("SELECT DISTINCT session_id FROM chat_memory_messages WHERE tenant_id = ?", "tenant-a").Scan(&sessions).Error; err != nil {
+		t.Fatalf("list sessions error = %v", err)
+	}
+	if strings.Join(sessions, ",") != "newer" {
+		t.Errorf("stored sessions = %q, want only the newer one under a cap of 2", sessions)
+	}
+
+	for _, bound := range []int{0, -1} {
+		broken := databaseMemoryConfig()
+		broken.MaxMemoryMessagesPerTenant = bound
+		if _, err := buildAgentMemory(ctx, broken, processRoleBoth, db, quiet); err == nil {
+			t.Errorf("buildAgentMemory(cap %d) succeeded, want it refused", bound)
+		}
 	}
 }

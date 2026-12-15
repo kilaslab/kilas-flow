@@ -31,6 +31,7 @@ func (err *ActiveWorkflowLimitError) Error() string {
 const (
 	quotaLockConcurrentExecutions int32 = 0x4b460001
 	quotaLockActiveWorkflows      int32 = 0x4b460002
+	quotaLockChatMemory           int32 = 0x4b460003
 )
 
 // tenantLimitsIn reads the tenant's limits section through tx, so the value

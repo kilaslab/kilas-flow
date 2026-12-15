@@ -171,10 +171,11 @@ notifications go to (`url`) and which events it hears (`events`, by default
 
 The `limits` section holds the tenant's plan quotas. The deployment has no
 workflow or execution quota of its own, so for those two an absent field, or
-`0`, is no limit. Data tables always have a deployment bound
-(`datastore.max_datastores_per_tenant` and `datastore.max_rows_per_datastore`),
-so for those two an absent field, or `0`, keeps the deployment's bound, and a
-positive value replaces it for this tenant, higher or lower:
+`0`, is no limit. Data tables and agent memory always have a deployment bound
+(`datastore.max_datastores_per_tenant`, `datastore.max_rows_per_datastore` and
+`ai.max_memory_messages_per_tenant`), so for those three an absent field, or
+`0`, keeps the deployment's bound, and a positive value replaces it for this
+tenant, higher or lower:
 
 | Field | Bounds | What it limits |
 | --- | --- | --- |
@@ -182,6 +183,7 @@ positive value replaces it for this tenant, higher or lower:
 | `maxConcurrentExecutions` | 0 to 10,000 | How many of the tenant's executions the workers run at once, across every worker process |
 | `maxDatastores` | 0 to 100,000 | How many data tables the tenant may own |
 | `maxRowsPerDatastore` | 0 to 1,000,000,000 | How many rows each of the tenant's data tables may hold |
+| `maxChatMemoryMessages` | 0 to 100,000,000 | How many messages the tenant's Simple Memory conversations may hold in the server's database, across all its workflows and sessions |
 
 ```bash
 curl -X PATCH "$KILASFLOW_URL/api/v1/tenants/acme" \
@@ -210,6 +212,20 @@ or removing the limit lets the queued runs through at the next claim.
 with the same messages as the deployment's bounds, naming the limit. Lowering
 either deletes nothing: the tables and rows already held keep serving and stay
 writable, and only new ones are refused.
+
+`maxChatMemoryMessages` refuses nothing, because the session ids that open
+conversations come from the tenant's end users: a refusal would let any of them
+fill the quota and then fail every agent turn the tenant runs. A write that
+takes the tenant past it instead evicts the tenant's least recently written
+conversations, each one whole, until the tenant holds a hundredth less than the
+quota (exactly the quota when it is under 100). The conversation being written
+is never evicted to make room for itself; if it alone holds more than the
+quota, its oldest messages go, so the quota is also the widest window the
+tenant's agents get. Another tenant's conversations are never counted, read or
+evicted. Lowering the quota evicts nothing by itself: the tenant's next write
+does. The bound applies to `ai.memory_store: database` (the default); Postgres
+Chat Memory and Redis Chat Memory keep conversations in the tenant's own
+server, which it bounds itself.
 
 Every limit is read from the stored section inside the transaction that
 enforces them, not through the 5-second settings cache, so a change applies on

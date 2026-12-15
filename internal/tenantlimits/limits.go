@@ -31,15 +31,17 @@ const (
 	MaxConcurrentExecutionsCeiling = 10_000
 	MaxDatastoresCeiling           = 100_000
 	MaxRowsPerDatastoreCeiling     = 1_000_000_000
+	MaxChatMemoryMessagesCeiling   = 100_000_000
 )
 
 // TenantSettings is the limits section. For the two workflow quotas a field
 // that is absent, or 0, is no limit: the deployment imposes none of its own.
-// The two datastore quotas are different, because the deployment always
-// bounds data tables (datastore.max_datastores_per_tenant and
-// datastore.max_rows_per_datastore): absent or 0 means "the deployment's
-// bound", and a positive value replaces that bound for this tenant, up or
-// down, which is how an operator sells a larger or smaller plan.
+// The two datastore quotas and the agent-memory quota are different, because
+// the deployment always bounds those (datastore.max_datastores_per_tenant,
+// datastore.max_rows_per_datastore and ai.max_memory_messages_per_tenant):
+// absent or 0 means "the deployment's bound", and a positive value replaces
+// that bound for this tenant, up or down, which is how an operator sells a
+// larger or smaller plan.
 type TenantSettings struct {
 	// MaxActiveWorkflows bounds how many of the tenant's workflows may be
 	// active at once. An activation past it is refused; lowering it below
@@ -55,6 +57,12 @@ type TenantSettings struct {
 	// MaxRowsPerDatastore bounds the rows of each of the tenant's data
 	// tables. An insert past it is refused; lowering it deletes nothing.
 	MaxRowsPerDatastore *int `json:"maxRowsPerDatastore,omitempty"`
+	// MaxChatMemoryMessages bounds how many agent-memory messages the
+	// tenant's Simple Memory conversations may hold in the server's own
+	// database, across all its workflows and sessions. A write past it
+	// evicts the tenant's least recently written conversations; lowering it
+	// evicts on the tenant's next write, never on its own.
+	MaxChatMemoryMessages *int `json:"maxChatMemoryMessages,omitempty"`
 }
 
 // Validate refuses a negative quota and one past its ceiling.
@@ -69,6 +77,7 @@ func (settings TenantSettings) Validate() error {
 		{"maxConcurrentExecutions", settings.MaxConcurrentExecutions, MaxConcurrentExecutionsCeiling},
 		{"maxDatastores", settings.MaxDatastores, MaxDatastoresCeiling},
 		{"maxRowsPerDatastore", settings.MaxRowsPerDatastore, MaxRowsPerDatastoreCeiling},
+		{"maxChatMemoryMessages", settings.MaxChatMemoryMessages, MaxChatMemoryMessagesCeiling},
 	} {
 		if field.value == nil {
 			continue
@@ -98,6 +107,12 @@ func (settings TenantSettings) Datastores() int { return positive(settings.MaxDa
 // deployment's.
 func (settings TenantSettings) RowsPerDatastore() int {
 	return positive(settings.MaxRowsPerDatastore)
+}
+
+// ChatMemoryMessages is the tenant's agent-memory message quota, 0 for the
+// deployment's.
+func (settings TenantSettings) ChatMemoryMessages() int {
+	return positive(settings.MaxChatMemoryMessages)
 }
 
 func positive(value *int) int {

@@ -55,14 +55,38 @@ type GORMChatMemoryStore struct {
 	db        *gorm.DB
 	retention ai.Retention
 	now       func() time.Time
+	// messagesPerTenant bounds the rows one tenant holds across all its
+	// workflows and sessions; a tenant's limits.maxChatMemoryMessages
+	// replaces it for that tenant. See enforceTenantLimit.
+	messagesPerTenant int
 }
 
 var _ ai.ManagedMemory = (*GORMChatMemoryStore)(nil)
 
+// DefaultChatMemoryMessagesPerTenant is the deployment's bound on how many
+// agent-memory messages one tenant keeps in the database when
+// ai.max_memory_messages_per_tenant is not set. A hundred thousand is room
+// for 2,500 conversations kept at Simple Memory's default window of 40
+// messages, or ten thousand at n8n's five exchanges; the config package
+// repeats the number as its default.
+const DefaultChatMemoryMessagesPerTenant = 100_000
+
+// ChatMemoryOption carries a deployment decision the durable memory needs.
+type ChatMemoryOption func(*GORMChatMemoryStore)
+
+// WithMessagesPerTenant bounds how many messages one tenant's conversations
+// may hold in the table, across every workflow and session. The bound must be
+// positive: the store refuses to be built unbounded, because the session ids
+// that create rows come from end users' chat clients.
+func WithMessagesPerTenant(limit int) ChatMemoryOption {
+	return func(store *GORMChatMemoryStore) { store.messagesPerTenant = limit }
+}
+
 // NewChatMemoryStore constructs the durable memory. A zero retention means
 // ai.DefaultRetention; a nil clock uses the system one, and tests supply their
-// own so age-based expiry is deterministic.
-func NewChatMemoryStore(db *gorm.DB, retention ai.Retention, now func() time.Time) (*GORMChatMemoryStore, error) {
+// own so age-based expiry is deterministic. Without WithMessagesPerTenant a
+// tenant keeps at most DefaultChatMemoryMessagesPerTenant messages.
+func NewChatMemoryStore(db *gorm.DB, retention ai.Retention, now func() time.Time, options ...ChatMemoryOption) (*GORMChatMemoryStore, error) {
 	normalized, err := retention.Normalized()
 	if err != nil {
 		return nil, err
@@ -70,7 +94,14 @@ func NewChatMemoryStore(db *gorm.DB, retention ai.Retention, now func() time.Tim
 	if now == nil {
 		now = func() time.Time { return time.Now().UTC() }
 	}
-	return &GORMChatMemoryStore{db: db, retention: normalized, now: now}, nil
+	store := &GORMChatMemoryStore{db: db, retention: normalized, now: now, messagesPerTenant: DefaultChatMemoryMessagesPerTenant}
+	for _, option := range options {
+		option(store)
+	}
+	if store.messagesPerTenant <= 0 {
+		return nil, fmt.Errorf("agent memory: messages per tenant %d must be positive", store.messagesPerTenant)
+	}
+	return store, nil
 }
 
 // Load returns the retained window of a session under the store's own bounds.
@@ -168,11 +199,133 @@ func (store *GORMChatMemoryStore) AppendWithPolicy(ctx context.Context, session 
 		})
 	}
 	return store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		limit, err := store.tenantMessageLimit(tx, session.TenantID)
+		if err != nil {
+			return err
+		}
+		// Taken before the insert and held to commit, so the tenant's writes
+		// are checked against the cap one at a time on every process. The
+		// transaction holds no other lock yet, so the wait closes no cycle.
+		if _, err := lockTenantQuota(tx, quotaLockChatMemory, session.TenantID, true); err != nil {
+			return fmt.Errorf("write agent memory: %w", err)
+		}
 		if err := tx.Create(&rows).Error; err != nil {
 			return fmt.Errorf("write agent memory: %w", err)
 		}
-		return store.trim(tx, session, effective, at)
+		if err := store.trim(tx, session, effective, at); err != nil {
+			return err
+		}
+		return store.enforceTenantLimit(tx, session, limit)
 	})
+}
+
+// tenantMessageLimit is the tenant's limits.maxChatMemoryMessages when the
+// operator set one, otherwise the deployment's bound. Read through tx, like
+// every other quota, so a PATCH holds on the next write in every process.
+func (store *GORMChatMemoryStore) tenantMessageLimit(tx *gorm.DB, tenantID string) (int, error) {
+	limits, err := tenantLimitsIn(tx, tenantID)
+	if err != nil {
+		return 0, fmt.Errorf("write agent memory: %w", err)
+	}
+	if limit := limits.ChatMemoryMessages(); limit > 0 {
+		return limit, nil
+	}
+	return store.messagesPerTenant, nil
+}
+
+// chatMemoryEvictionBatch is how many of a tenant's conversations one
+// eviction statement looks at. An append past the cap by a turn or two needs
+// one; a cap lowered far below what a tenant holds needs several rounds.
+const chatMemoryEvictionBatch = 500
+
+// enforceTenantLimit brings the tenant back to at most limit messages after a
+// write, inside the writing transaction: a write that takes the tenant past
+// limit evicts until it holds at most limit-limit/100.
+//
+// It evicts whole conversations, least recently written first (the session
+// whose newest turn is oldest), the way the in-process store evicts its least
+// recently touched session. A conversation is remembered or forgotten as a
+// unit: half of one would be a window that opens mid-exchange. Refusing the
+// write instead would let any end user who can pick session ids fill the
+// tenant's quota and then fail every agent turn the tenant runs; evicting
+// costs an idle conversation its history, which age expiry would take anyway.
+//
+// The session being written is never evicted to make room for itself. If it
+// alone holds more than the cap (a node window wider than a small plan), its
+// own oldest turns go, so the cap is also the widest window the tenant gets.
+//
+// Every statement names the tenant, so one tenant's volume never counts
+// against, reads or evicts another's.
+func (store *GORMChatMemoryStore) enforceTenantLimit(tx *gorm.DB, session ai.SessionKey, limit int) error {
+	table := tx.NamingStrategy.TableName("chat_memory_messages")
+	fresh := func() *gorm.DB { return tx.Session(&gorm.Session{NewDB: true}).Table(table) }
+
+	// A bounded probe first: stop at the (limit+1)-th row rather than count
+	// the tenant, so a tenant under its cap pays an index walk of at most
+	// its own size and the common append never sorts or aggregates.
+	var probe []uint
+	if err := fresh().Select("id").Where("tenant_id = ?", session.TenantID).
+		Limit(1).Offset(limit).Pluck("id", &probe).Error; err != nil {
+		return fmt.Errorf("bound agent memory: %w", err)
+	}
+	if len(probe) == 0 {
+		return nil
+	}
+	var held int64
+	if err := fresh().Where("tenant_id = ?", session.TenantID).Count(&held).Error; err != nil {
+		return fmt.Errorf("bound agent memory: %w", err)
+	}
+	// Past the cap, evict down to the cap less a hundredth of it: finding
+	// the least recently written conversations groups the tenant's whole
+	// share of the table, and doing that on every turn of a tenant sitting at
+	// its cap would cost each of those turns a full aggregate. With the
+	// margin it runs once per hundredth of the cap written. A cap under 100
+	// has no margin and is held exactly.
+	excess := held - int64(limit-limit/100)
+	current := storedSessionID(session.SessionID)
+	for excess > 0 {
+		var oldest []struct {
+			WorkflowID string
+			SessionID  string
+			Messages   int64
+			Newest     uint
+		}
+		if err := fresh().
+			Select("workflow_id, session_id, COUNT(*) AS messages, MAX(id) AS newest").
+			Where("tenant_id = ?", session.TenantID).
+			Where("NOT (workflow_id = ? AND session_id = ?)", session.WorkflowID, current).
+			Group("workflow_id, session_id").
+			Order("newest ASC").
+			Limit(chatMemoryEvictionBatch).
+			Scan(&oldest).Error; err != nil {
+			return fmt.Errorf("bound agent memory: %w", err)
+		}
+		if len(oldest) == 0 {
+			break
+		}
+		for _, victim := range oldest {
+			if excess <= 0 {
+				break
+			}
+			deleted := tx.Where("tenant_id = ? AND workflow_id = ? AND session_id = ?",
+				session.TenantID, victim.WorkflowID, victim.SessionID).Delete(&chatMemoryMessageModel{})
+			if deleted.Error != nil {
+				return fmt.Errorf("bound agent memory: %w", deleted.Error)
+			}
+			excess -= deleted.RowsAffected
+		}
+	}
+	if excess <= 0 {
+		return nil
+	}
+	// Only the session being written is left, and it alone is over the cap:
+	// keep its newest limit turns, by the same boundary trim uses.
+	boundary := store.scoped(fresh(), session).Select("id").Order("id DESC").Limit(1).Offset(limit - 1)
+	if err := store.scoped(tx, session).Where("id < (?)", boundary).
+		Delete(&chatMemoryMessageModel{}).Error; err != nil {
+		return fmt.Errorf("bound agent memory: %w", err)
+	}
+	return nil
 }
 
 // trim deletes the turns of one session that fall outside its window: older
