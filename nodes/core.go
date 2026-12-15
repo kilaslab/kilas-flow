@@ -23,6 +23,7 @@ func RegisterAll(registry *node.Registry) error {
 		mergeNode(),
 		httpRequestNode(),
 		webhookTrigger(),
+		apiEndpointTrigger(),
 		formTrigger(),
 		errorTriggerNode(),
 		stopAndErrorNode(),

@@ -730,6 +730,17 @@ getUsage(params: GetUsageParams = {}, signal?: AbortSignal): Promise<UsageResour
 The caller's tenant's metered usage over a range of UTC days: executions by trigger and final status, their run time and node runs, and model calls and tokens per model. `from` defaults to the first day of the current month and `to` to today; `granularity` groups by `day`, `month` or into one `total`.
 
 
+### Endpoints
+
+#### `listEndpoints`
+
+```ts
+listEndpoints(signal?: AbortSignal): Promise<EndpointListResource>
+```
+
+Lists every API Endpoint the caller's tenant has published, sorted by path and method, with the public URL each answers at.
+
+
 ### Variables
 
 #### `listVariables`

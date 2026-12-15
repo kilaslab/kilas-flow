@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **100 distinct node types** across **107 type-and-version pairs**: 96 types (101 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **101 distinct node types** across **108 type-and-version pairs**: 97 types (102 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`.
 
@@ -19,6 +19,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | --- | --- | --- | --- | --- | --- |
 | [`kilasflow.agent`](#kilasflowagent) | AI Agent | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.agent` |
 | [`kilasflow.aggregate`](#kilasflowaggregate) | Aggregate | 1 | Transform | builtin | — |
+| [`kilasflow.apiEndpoint`](#kilasflowapiendpoint) | API Endpoint | 1 | Triggers | builtin | — |
 | [`kilasflow.calculator`](#kilasflowcalculator) | Calculator | 1 | Core | builtin | — |
 | [`kilasflow.calculatorTool`](#kilasflowcalculatortool) | Calculator Tool | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.toolCalculator` |
 | [`kilasflow.chainLlm`](#kilasflowchainllm) | Basic LLM Chain | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.chainLlm` |
@@ -165,6 +166,37 @@ Parameters:
 | `aggregate` | options | no | `aggregateIndividualFields` |  Options: `aggregateIndividualFields`, `aggregateAllItemData`. |
 | `fieldsToAggregate` | string | no | — | Comma-separated field names. Each becomes a list on the single output item. |
 | `destinationFieldName` | string | no | `data` |  |
+
+## kilasflow.apiEndpoint
+
+Serves this workflow as one endpoint of your API, such as GET /v1/users/:id.
+
+| | |
+| --- | --- |
+| Display name | API Endpoint |
+| Category | Triggers (trigger) |
+| Versions | `1` |
+| Inputs | — |
+| Outputs | `main` (main) |
+| Credentials | `httpBasicAuth`, `httpHeaderAuth`, `jwtAuth` |
+| n8n equivalent | — |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `method` | options | yes | `GET` |  Options: `GET`, `POST`, `PUT`, `PATCH`, `DELETE`. |
+| `version` | string | no | `v1` | The first path segment, so v1 and v2 of one endpoint can be live together. Leave empty for none. |
+| `path` | string | yes | `/` | The path after the version. Name a variable segment with a colon, as in /users/:id; the workflow reads it as {{ $json.params.id }}. |
+| `summary` | string | no | — | One line describing the endpoint, shown in the endpoint list and the API docs. |
+| `authentication` | options | yes | `none` | An authenticated endpoint needs a credential of the matching type attached before the workflow can be activated. Options: `none`, `basicAuth`, `headerAuth`, `jwtAuth`. |
+| `responseMode` | options | yes | `responseNode` |  Options: `responseNode`, `lastNode`, `immediate`. |
+| `responseData` | options | no | `firstEntryJson` |  Options: `firstEntryJson`, `allEntries`, `noData`. |
+| `options` | collection | no | — |  |
+| `options.responseCode` | number | no | — | The status the caller is answered with when the workflow does not choose one. |
+| `options.responseHeaders` | keyValue | no | — | Headers added to every response from this endpoint. |
+| `options.allowedOrigins` | string | no | `*` | Comma-separated origins a browser page may call this endpoint from. `*` accepts any. |
+| `options.ipWhitelist` | string | no | — | Comma-separated addresses or CIDR ranges allowed to call this endpoint. Empty accepts every caller. |
 
 ## kilasflow.calculator
 

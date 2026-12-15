@@ -1463,3 +1463,66 @@ func TestAResourceMapperSurvivesSaveAndReload(t *testing.T) {
 		}
 	}
 }
+
+// An API Endpoint's address is its /endpoints URL, under the tenant's handle,
+// both in the workflow's own address list (before and after activation) and
+// in the tenant-wide endpoint list, which lists only active endpoints.
+func TestEndpointAddressesAreReportedUnderTheTenantHandle(t *testing.T) {
+	handler, _, _ := newWorkflowAPI(t)
+
+	created := createWorkflow(t, handler, workflow.Document{
+		SchemaVersion: workflow.CurrentSchemaVersion, Name: "Users API",
+		Nodes: []workflow.Node{{
+			ID: "get", Name: "Get user", Type: nodes.APIEndpointNodeType, TypeVersion: workflow.V(1),
+			Parameters: map[string]any{"method": http.MethodGet, "version": "v1", "path": "/users/:id", "summary": "Read one user", "responseMode": "immediate"},
+		}},
+		Connections: []workflow.Connection{},
+		Settings:    map[string]any{},
+	})
+
+	type endpointList struct {
+		BaseURL string `json:"baseUrl"`
+		Items   []struct {
+			Method     string   `json:"method"`
+			Pattern    string   `json:"pattern"`
+			Version    string   `json:"version"`
+			Parameters []string `json:"parameters"`
+			Summary    string   `json:"summary"`
+			WorkflowID string   `json:"workflowId"`
+			NodeID     string   `json:"nodeId"`
+			URL        string   `json:"url"`
+		} `json:"items"`
+	}
+	empty := requestJSON[endpointList](t, handler, http.MethodGet, "/api/v1/endpoints", nil, http.StatusOK)
+	if len(empty.Items) != 0 || empty.Items == nil {
+		t.Errorf("endpoints before activation = %#v, want an empty array", empty.Items)
+	}
+
+	listed := requestJSON[[]webhookRouteResource](t, handler, http.MethodGet,
+		"/api/v1/workflows/"+created.ID+"/webhooks", nil, http.StatusOK)
+	if len(listed) != 1 {
+		t.Fatalf("webhooks = %#v, want the endpoint's address", listed)
+	}
+	if !regexp.MustCompile(`^/endpoints/[a-z2-7]{10}/v1/users/:id$`).MatchString(listed[0].URL) {
+		t.Fatalf("url = %q, want /endpoints/<handle>/v1/users/:id", listed[0].URL)
+	}
+
+	requestJSON[workflowResource](t, handler, http.MethodPost,
+		"/api/v1/workflows/"+created.ID+"/activate", nil, http.StatusOK)
+
+	all := requestJSON[endpointList](t, handler, http.MethodGet, "/api/v1/endpoints", nil, http.StatusOK)
+	if len(all.Items) != 1 {
+		t.Fatalf("endpoints = %#v, want the one active endpoint", all.Items)
+	}
+	item := all.Items[0]
+	if item.Method != http.MethodGet || item.Pattern != "/v1/users/:id" || item.Version != "v1" ||
+		item.Summary != "Read one user" || item.WorkflowID != created.ID || item.NodeID != "get" {
+		t.Errorf("endpoint = %#v, want GET /v1/users/:id of the workflow", item)
+	}
+	if len(item.Parameters) != 1 || item.Parameters[0] != "id" {
+		t.Errorf("parameters = %#v, want [id]", item.Parameters)
+	}
+	if item.URL != listed[0].URL || !strings.HasPrefix(item.URL, all.BaseURL) {
+		t.Errorf("url = %q (base %q), want the address the workflow reported, %q", item.URL, all.BaseURL, listed[0].URL)
+	}
+}

@@ -771,12 +771,9 @@ func (handler *Workflows) ListWebhooks(ctx context.Context, input *workflowPathI
 	}
 	// An empty array rather than null: a workflow with no trigger has an empty
 	// list of addresses, not an absent one.
-	resources := make([]WebhookRouteResource, 0, len(bindings))
-	for _, binding := range bindings {
-		resources = append(resources, WebhookRouteResource{
-			NodeID: binding.NodeID, Method: binding.Method, Path: binding.Path,
-			URL: "/webhook/" + binding.Route,
-		})
+	resources, err := webhookRouteResources(ctx, handler.workflows, tenant, bindings)
+	if err != nil {
+		return nil, handler.problem(ctx, err)
 	}
 	return &workflowWebhookListOutput{Body: resources}, nil
 }
