@@ -442,6 +442,12 @@ type Request struct {
 	// `.last()` read when not told another: n8n's default. A node missing
 	// from it reads its first output. The runner sets it per invocation.
 	NodeBranches map[string]int
+	// ParameterLabel names a place in the parameters of the node being
+	// executed the way the editor labels it, so an expression that fails
+	// there names the field (`Fields to Set → x`) rather than its stored path.
+	// The runner sets it per invocation, from the node's definition; nil keeps
+	// the stored path. See expression.Context.ParameterLabel.
+	ParameterLabel func(path []any, template string) string
 	// Workflow identifies the workflow, backing `$workflow`.
 	Workflow expression.WorkflowContext
 	// NodeState is per-node memory the runner owns for the whole execution,
@@ -1736,6 +1742,7 @@ func (runner *Runner) invoke(ctx context.Context, graph preparedGraph, node work
 		// Which output of each earlier node `$('X').all()` reads is this
 		// node's, so it is set here rather than kept on the shared request.
 		execution.NodeBranches = state.connectedOutputsFor(graph, node.ID)
+		execution.ParameterLabel = parameterLabeller(node)
 		// The node's events are wrapped so an answer it produces is captured
 		// for its trace row. A nil capture (a caller that wants none) leaves
 		// the sink exactly as it was.
@@ -3351,7 +3358,63 @@ func workflowContextFor(ir workflow.IR, provided expression.WorkflowContext) exp
 			provided.Timezone = timezone
 		}
 	}
+	// Always the compiled graph's: it is what `$('Name')` is checked against
+	// when the node it names has no output, and a caller's list could only be
+	// staler.
+	provided.NodeNames = make([]string, 0, len(ir.Nodes))
+	for _, node := range ir.Nodes {
+		provided.NodeNames = append(provided.NodeNames, node.Name)
+	}
 	return provided
+}
+
+// parameterLabeller is Request.ParameterLabel for one node: its definition's
+// labels, read against its own parameters. Nil when the definition has none.
+//
+// It names only a template this node's parameters hold at that path. A
+// request is copied into the tools an agent calls, and a tool's parameters
+// labelled by the agent's definition would name a field of the wrong node; a
+// tree it does not recognise keeps its stored path instead.
+func parameterLabeller(node workflow.IRNode) func(path []any, template string) string {
+	label := node.Definition.ParameterLabel
+	if label == nil {
+		return nil
+	}
+	return func(path []any, template string) string {
+		if !holdsTemplate(node.Parameters, path, template) {
+			return ""
+		}
+		return label(node.Parameters, node.TypeVersion, path)
+	}
+}
+
+// holdsTemplate reports whether the parameters hold an expression with this
+// text at this path.
+func holdsTemplate(parameters map[string]any, path []any, template string) bool {
+	var value any = parameters
+	for _, step := range path {
+		switch key := step.(type) {
+		case string:
+			object, ok := value.(map[string]any)
+			if !ok {
+				return false
+			}
+			value = object[key]
+		case int:
+			list, ok := value.([]any)
+			if !ok || key < 0 || key >= len(list) {
+				return false
+			}
+			value = list[key]
+		default:
+			return false
+		}
+	}
+	if !expression.IsExpression(value) {
+		return false
+	}
+	text, _ := value.(map[string]any)["value"].(string)
+	return text == template
 }
 
 // reused is the earlier output a partial run feeds for a node instead of

@@ -112,6 +112,16 @@ type Context struct {
 	// naming where they are valid, rather than resolving to an empty map and
 	// letting a template silently produce a URL with a hole in it.
 	AllowRouting bool
+
+	// ParameterLabel names a place in the node's parameter tree the way the
+	// editor labels it, for the error Resolve returns when an expression
+	// there fails: `Fields to Set → x` rather than
+	// `assignments.assignments[0].value`. It is given the failing template
+	// too, so a labeller can decline a tree that is not the one it labels — an
+	// agent's request reused for its tool's parameters. Empty, or a nil
+	// function, keeps the stored path. The runner sets it from the node's
+	// definition.
+	ParameterLabel func(path []any, template string) string
 }
 
 const (
@@ -139,30 +149,37 @@ func IsExpression(value any) bool {
 
 // Resolve evaluates every expression marker in a parameter tree and returns a
 // plain value tree. Fixed values pass through untouched.
+//
+// A failure is a *ParameterError naming the parameter the expression sits in,
+// by its label when the context carries ParameterLabel.
 func Resolve(parameters map[string]any, ctx Context) (map[string]any, error) {
 	resolved := make(map[string]any, len(parameters))
 	for key, value := range parameters {
-		evaluated, err := resolveValue(value, ctx)
+		evaluated, err := resolveValue(value, ctx, []any{key})
 		if err != nil {
-			return nil, fmt.Errorf("parameter %q: %w", key, err)
+			return nil, err
 		}
 		resolved[key] = evaluated
 	}
 	return resolved, nil
 }
 
-func resolveValue(value any, ctx Context) (any, error) {
+func resolveValue(value any, ctx Context, path []any) (any, error) {
 	if IsExpression(value) {
 		template, _ := value.(map[string]any)[valueKey].(string)
-		return Evaluate(template, ctx)
+		evaluated, err := Evaluate(template, ctx)
+		if err != nil {
+			return nil, ctx.parameterError(path, template, err)
+		}
+		return evaluated, nil
 	}
 	switch typed := value.(type) {
 	case map[string]any:
 		resolved := make(map[string]any, len(typed))
 		for key, nested := range typed {
-			evaluated, err := resolveValue(nested, ctx)
+			evaluated, err := resolveValue(nested, ctx, appendPath(path, key))
 			if err != nil {
-				return nil, fmt.Errorf("%q: %w", key, err)
+				return nil, err
 			}
 			resolved[key] = evaluated
 		}
@@ -170,9 +187,9 @@ func resolveValue(value any, ctx Context) (any, error) {
 	case []any:
 		resolved := make([]any, len(typed))
 		for index, nested := range typed {
-			evaluated, err := resolveValue(nested, ctx)
+			evaluated, err := resolveValue(nested, ctx, appendPath(path, index))
 			if err != nil {
-				return nil, fmt.Errorf("index %d: %w", index, err)
+				return nil, err
 			}
 			resolved[index] = evaluated
 		}
@@ -180,6 +197,65 @@ func resolveValue(value any, ctx Context) (any, error) {
 	default:
 		return value, nil
 	}
+}
+
+// appendPath extends a path without sharing its backing array with a sibling.
+func appendPath(path []any, step any) []any {
+	extended := make([]any, len(path), len(path)+1)
+	copy(extended, path)
+	return append(extended, step)
+}
+
+// ParameterError is an expression that failed in one parameter of a node,
+// with where in the parameter tree it sits.
+//
+// The path is the parameter's own key followed by the keys and list
+// positions below it — `assignments`, `assignments`, 0, `value` for the
+// first row of a Set node — which is how the tree is stored and not how
+// anybody reads it. Label is the same place as the editor names it
+// (`Fields to Set → x`), when the context could say; the message uses it and
+// falls back to the dotted path.
+type ParameterError struct {
+	Path  []any
+	Label string
+	Err   error
+}
+
+func (err *ParameterError) Error() string {
+	name := err.Label
+	if name == "" {
+		name = PathString(err.Path)
+	}
+	return fmt.Sprintf("parameter %q: %v", name, err.Err)
+}
+
+func (err *ParameterError) Unwrap() error { return err.Err }
+
+// PathString renders a parameter path the way a JSON reader writes it:
+// `assignments.assignments[0].value`.
+func PathString(path []any) string {
+	var builder strings.Builder
+	for index, step := range path {
+		switch typed := step.(type) {
+		case int:
+			fmt.Fprintf(&builder, "[%d]", typed)
+		default:
+			if index > 0 {
+				builder.WriteByte('.')
+			}
+			fmt.Fprint(&builder, typed)
+		}
+	}
+	return builder.String()
+}
+
+// parameterError wraps an expression's failure with the parameter it sits in.
+func (ctx Context) parameterError(path []any, template string, cause error) error {
+	failure := &ParameterError{Path: path, Err: cause}
+	if ctx.ParameterLabel != nil {
+		failure.Label = ctx.ParameterLabel(path, template)
+	}
+	return failure
 }
 
 // Evaluate resolves `{{ … }}` segments in a template.

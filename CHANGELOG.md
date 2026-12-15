@@ -1070,6 +1070,26 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   restart forgets the conversation.
 
 ### Fixed
+- **`workflow validate` catches broken expressions and missing nodes.** It
+  accepted `{{ $('Nope').item.json.x }}` and `{{ $json.path + }}` as valid.
+  Every expression is now read without running it, and a template that does
+  not parse, or a `$('…')`, `$items('…')`, `$node["…"]` or `$node.…` naming a
+  node the workflow does not have, is a blocking diagnostic naming the node
+  and the field by its label, with a JSON-pointer `field` into the node's
+  parameters. A node that exists but is not upstream is not reported, and
+  neither check gates activation or a run, so an upgrade does not stop a
+  workflow that already runs. The canvas marks the node for an unclosed
+  `{{`, an unknown root or an unknown node name.
+- **A failed expression says which mistake it is, and where.** A node read by
+  `$('X')` or `$items('X')` that has no output now fails with
+  `no node named "X" in this workflow` (a typo or a deleted node) or
+  `node "X" did not run before this one in this execution` (an untaken branch
+  or a later node), where both used to read "names a node that has not
+  produced output in this run". The parameter is named as the editor labels
+  it — `parameter "Fields to Set → x"` instead of
+  `parameter "assignments": "assignments": index 0: "value"` — and a template
+  that stops after an operator reads `expression ends where a value is
+  expected` instead of `unsupported syntax at ""`.
 - **Every n8n import issue about a node names its n8n type and version.**
   Issues raised by a node's parameter translator, the connection pass and the
   graph checks carried no type, so the import report read "CheckCommand · v0"
