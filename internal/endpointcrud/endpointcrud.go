@@ -372,23 +372,59 @@ func (b *builder) bodySchema(partial bool) string {
 	return mustJSON(schema)
 }
 
+// columnSchema is what the data table takes for one column, so a value it
+// would refuse is a 400 naming the field before the workflow runs, never a
+// 409 from the write. Every column stays nullable: null empties the cell.
 func columnSchema(column datastore.ColumnDef) map[string]any {
 	switch column.Type {
+	case datastore.ColumnString:
+		return map[string]any{"type": []string{"string", "null"}}
 	case datastore.ColumnNumber:
 		return map[string]any{"type": []string{"number", "null"}}
+	case datastore.ColumnInteger:
+		// apischema's integer is the table's: a whole JSON number (2.0 is 2)
+		// within +/-(2^53-1), the range a JSON reader keeps exactly.
+		return map[string]any{"type": []string{"integer", "null"}}
+	case datastore.ColumnDecimal:
+		// The table keeps a decimal as exact text and reads it back as a
+		// string; it also takes a JSON number, at its shortest spelling.
+		return map[string]any{"type": []string{"string", "number", "null"}, "pattern": decimalPattern,
+			"description": `An exact decimal, read back as a string such as "12.5"; send a string to keep every digit`}
 	case datastore.ColumnBoolean:
 		return map[string]any{"type": []string{"boolean", "null"}}
 	case datastore.ColumnDate:
 		return map[string]any{"type": []string{"string", "null"}, "pattern": datePattern,
 			"description": "A date, as 2026-12-31 or an ISO 8601 date-time"}
+	case datastore.ColumnDateOnly:
+		return map[string]any{"type": []string{"string", "null"}, "format": "date",
+			"description": "A calendar day, as 2026-12-31, with no time"}
+	case datastore.ColumnOptions:
+		allowed := make([]any, 0, len(column.Options)+1)
+		for _, option := range column.Options {
+			allowed = append(allowed, option)
+		}
+		return map[string]any{"type": []string{"string", "null"}, "enum": append(allowed, nil)}
+	case datastore.ColumnJSON:
+		// Any JSON value is stored as it is sent; null empties the cell.
+		return map[string]any{"description": "Any JSON value"}
+	case datastore.ColumnReference:
+		return map[string]any{"type": []string{"integer", "null"}, "minimum": 1,
+			"description": "The id of a row in the referenced data table"}
 	default:
-		return map[string]any{"type": []string{"string", "null"}}
+		// A type this generator does not know yet: the table decides, and a
+		// value it refuses is answered 409.
+		return map[string]any{}
 	}
 }
 
 // datePattern is the shape of every layout the data table parses a date
 // from, so a value that cannot be a date is a 400 before the workflow runs.
 const datePattern = `^[0-9]{4}-[0-9]{2}-[0-9]{2}([T ][0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?(Z|[+-][0-9]{2}:[0-9]{2})?)?$`
+
+// decimalPattern is the text the data table reads a decimal from: a sign,
+// digits with an optional point, an optional exponent, and at least one
+// digit. The table also bounds the digits; a value past that is a 409.
+const decimalPattern = `^\s*[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]{1,4})?\s*$`
 
 func mustJSON(value any) string {
 	encoded, err := json.Marshal(value)

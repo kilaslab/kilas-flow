@@ -912,6 +912,17 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   restart forgets the conversation.
 
 ### Fixed
+- **A generated REST API writes every data table column type.** The API
+  builder gave integer, decimal, dateOnly, options, json and reference
+  columns a string-or-null body schema, so an integer column could not be
+  written at all: a number was refused 400 and a string 409. Each column now
+  gets the schema of what the table takes (integer: a whole number within
+  ±(2^53−1); decimal: a decimal string or a number; dateOnly: a `date`;
+  options: one of its options; json: any value; reference: a row id from 1),
+  so a bad value is a 400 naming the field rather than the table's 409, and
+  the published OpenAPI document shows the same schemas. Every column stays
+  optional and nullable. An API made before this keeps its old schemas: make
+  it again, or edit its body schemas.
 - **An imported n8n PGVector store keeps its column names and distance
   strategy.** `options.columnNames` now sets the node's ID, Embedding,
   Content and Metadata columns, where a template with custom columns used to

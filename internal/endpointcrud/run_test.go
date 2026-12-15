@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/ai"
+	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/config"
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/database"
@@ -60,6 +61,13 @@ func serve(t *testing.T, options endpointcrud.Options) server {
 // generated workflow before it is saved, to reach a branch no request can.
 func serveTable(t *testing.T, options endpointcrud.Options, columns []datastore.ColumnInput, edit func(*workflow.Document)) server {
 	t.Helper()
+	return serveTableWith(t, options, func(*datastore.Engine) []datastore.ColumnInput { return columns }, edit)
+}
+
+// serveTableWith is serveTable with columns chosen once the store exists, so
+// a reference column can point into a table made first.
+func serveTableWith(t *testing.T, options endpointcrud.Options, columnsOf func(*datastore.Engine) []datastore.ColumnInput, edit func(*workflow.Document)) server {
+	t.Helper()
 	ctx := context.Background()
 	discard := slog.New(slog.NewTextHandler(io.Discard, nil))
 	db, err := database.Open(ctx, config.Database{Driver: "sqlite", DSN: filepath.Join(t.TempDir(), "crud.db")}, discard)
@@ -74,8 +82,13 @@ func serveTable(t *testing.T, options endpointcrud.Options, columns []datastore.
 	if err != nil {
 		t.Fatalf("NewEngine() error = %v", err)
 	}
+	files, err := binary.NewFileStore(t.TempDir(), 1<<20)
+	if err != nil {
+		t.Fatalf("NewFileStore() error = %v", err)
+	}
+	store.SetFileStorage(files, 0, nil)
 	tenant := repository.TenantScope{ID: repository.DefaultTenantID}
-	table, err := store.Create(ctx, tenant.ID, "Products", columns)
+	table, err := store.Create(ctx, tenant.ID, "Products", columnsOf(store))
 	if err != nil {
 		t.Fatalf("Create() error = %v", err)
 	}
@@ -457,4 +470,170 @@ func TestAPatchWhoseRowVanishesIsANotFound(t *testing.T) {
 	if problem["detail"] != "No row has id "+itoa(idOf(t, row))+"." {
 		t.Errorf("problem = %v", problem)
 	}
+}
+
+// everyType is a table with one column of every data table type. The
+// reference column points into a table of suppliers holding one row, whose
+// id is written to supplier.
+func everyType(t *testing.T, supplier *int64) func(*datastore.Engine) []datastore.ColumnInput {
+	return func(store *datastore.Engine) []datastore.ColumnInput {
+		ctx := context.Background()
+		target, err := store.Create(ctx, repository.DefaultTenantID, "Suppliers", []datastore.ColumnInput{{Name: "name", Type: "string"}})
+		if err != nil {
+			t.Fatalf("Create(Suppliers) error = %v", err)
+		}
+		row, err := store.Insert(ctx, repository.DefaultTenantID, target.ID, map[string]any{"name": "Acme"})
+		if err != nil {
+			t.Fatalf("Insert(Suppliers) error = %v", err)
+		}
+		*supplier = row["id"].(int64)
+		columns := []datastore.ColumnInput{
+			{Name: "text", Type: "string"},
+			{Name: "amount", Type: "number"},
+			{Name: "qty", Type: "integer"},
+			{Name: "price", Type: "decimal"},
+			{Name: "paid", Type: "boolean"},
+			{Name: "due", Type: "date"},
+			{Name: "day", Type: "dateOnly"},
+			{Name: "status", Type: "options", Options: []string{"new", "shipped"}},
+			{Name: "meta", Type: "json"},
+			{Name: "supplier", Type: "reference", References: target.ID},
+			{Name: "manual", Type: "file"},
+		}
+		if len(columns) != len(datastore.ColumnTypes) {
+			t.Fatalf("the table has %d columns for %d types; add the new type here", len(columns), len(datastore.ColumnTypes))
+		}
+		return columns
+	}
+}
+
+// Every column type takes what its data table column takes: a valid value is
+// written and read back in the table's own form, an invalid one is a 400
+// naming the field before the workflow runs (never the table's 409), and
+// null empties any column.
+func TestTheGeneratedAPIWritesEveryColumnType(t *testing.T) {
+	var supplier int64
+	api := serveTableWith(t, endpointcrud.Options{Authentication: endpointcrud.AuthNone}, everyType(t, &supplier), nil)
+	supplierID := strconvFormat(supplier)
+
+	valid := []struct {
+		column, sent string
+		want         any
+	}{
+		{"text", `"hello"`, "hello"},
+		{"amount", `2.5`, 2.5},
+		{"qty", `2`, float64(2)},
+		{"qty", `2.0`, float64(2)},
+		{"qty", `-9007199254740991`, float64(-9007199254740991)},
+		{"price", `"12.50"`, "12.5"},
+		{"price", `"1e2"`, "100"},
+		{"price", `0.1`, "0.1"},
+		{"price", `"12345678901234567890.123456789"`, "12345678901234567890.123456789"},
+		{"paid", `true`, true},
+		{"due", `"2026-12-31"`, "2026-12-31T00:00:00Z"},
+		{"day", `"2026-12-15"`, "2026-12-15"},
+		{"status", `"shipped"`, "shipped"},
+		{"meta", `{"tags":["a",1],"ok":true}`, map[string]any{"tags": []any{"a", float64(1)}, "ok": true}},
+		{"meta", `"just text"`, "just text"},
+		{"meta", `42`, float64(42)},
+		{"supplier", supplierID, float64(supplier)},
+	}
+	for _, attempt := range valid {
+		body := `{"` + attempt.column + `":` + attempt.sent + `}`
+		created := api.call(t, http.MethodPost, "/v1/products", body, http.StatusCreated).object(t)
+		read := api.call(t, http.MethodGet, path("/v1/products/{id}", idOf(t, created)), "", http.StatusOK).object(t)
+		if !equalJSON(read[attempt.column], attempt.want) {
+			t.Errorf("POST %s: read back %s = %#v, want %#v", body, attempt.column, read[attempt.column], attempt.want)
+		}
+		changed := api.call(t, http.MethodPost, "/v1/products", `{}`, http.StatusCreated).object(t)
+		patched := api.call(t, http.MethodPatch, path("/v1/products/{id}", idOf(t, changed)), body, http.StatusOK).object(t)
+		if !equalJSON(patched[attempt.column], attempt.want) {
+			t.Errorf("PATCH %s: %s = %#v, want %#v", body, attempt.column, patched[attempt.column], attempt.want)
+		}
+	}
+	before, err := api.store.Count(context.Background(), repository.DefaultTenantID, api.table, nil)
+	if err != nil {
+		t.Fatalf("Count() error = %v", err)
+	}
+
+	invalid := []struct{ column, sent string }{
+		{"text", `3`},
+		{"amount", `"3"`},
+		{"qty", `2.5`},
+		{"qty", `"3"`},
+		{"qty", `9007199254740993`},
+		{"qty", `true`},
+		{"price", `"abc"`},
+		{"price", `""`},
+		{"price", `"1,5"`},
+		{"price", `true`},
+		{"paid", `"yes"`},
+		{"due", `"tomorrow"`},
+		{"day", `"2026-12-15T10:00:00Z"`},
+		{"day", `"2026-02-30"`},
+		{"day", `"15-12-2026"`},
+		{"day", `20261215`},
+		{"status", `"lost"`},
+		{"status", `""`},
+		{"status", `1`},
+		{"supplier", `0`},
+		{"supplier", `1.5`},
+		{"supplier", `"` + supplierID + `"`},
+		{"manual", `{"name":"a.pdf"}`},
+	}
+	row := api.call(t, http.MethodPost, "/v1/products", `{"text":"keep"}`, http.StatusCreated).object(t)
+	before++
+	for _, attempt := range invalid {
+		body := `{"` + attempt.column + `":` + attempt.sent + `}`
+		for _, write := range []struct{ method, path string }{
+			{http.MethodPost, "/v1/products"},
+			{http.MethodPatch, path("/v1/products/{id}", idOf(t, row))},
+		} {
+			problem := expectProblem(t, api.call(t, write.method, write.path, body, http.StatusBadRequest), http.StatusBadRequest)
+			errorsOf, _ := problem["errors"].([]any)
+			if len(errorsOf) != 1 || errorsOf[0].(map[string]any)["location"] != "body."+attempt.column {
+				t.Errorf("%s %s: errors = %v, want one naming body.%s", write.method, body, problem["errors"], attempt.column)
+			}
+		}
+	}
+	if after, err := api.store.Count(context.Background(), repository.DefaultTenantID, api.table, nil); err != nil || after != before {
+		t.Errorf("Count() = %d, %v after refused writes, want %d", after, err, before)
+	}
+	if got := api.call(t, http.MethodGet, path("/v1/products/{id}", idOf(t, row)), "", http.StatusOK).object(t); got["text"] != "keep" || got["qty"] != nil {
+		t.Errorf("a refused change altered the row: %v", got)
+	}
+
+	// A row id the referenced table does not hold is the table's to refuse.
+	expectProblem(t, api.call(t, http.MethodPost, "/v1/products", `{"supplier":999999}`, http.StatusConflict), http.StatusConflict)
+
+	// null is accepted for every writable column, on create and on change.
+	full := `{"text":"t","amount":1,"qty":1,"price":"1.5","paid":true,"due":"2026-01-02","day":"2026-01-02",` +
+		`"status":"new","meta":{"a":1},"supplier":` + supplierID + `}`
+	empty := `{"text":null,"amount":null,"qty":null,"price":null,"paid":null,"due":null,"day":null,` +
+		`"status":null,"meta":null,"supplier":null}`
+	nulled := api.call(t, http.MethodPost, "/v1/products", empty, http.StatusCreated).object(t)
+	filled := api.call(t, http.MethodPost, "/v1/products", full, http.StatusCreated).object(t)
+	cleared := api.call(t, http.MethodPatch, path("/v1/products/{id}", idOf(t, filled)), empty, http.StatusOK).object(t)
+	for _, column := range []string{"text", "amount", "qty", "price", "paid", "due", "day", "status", "meta", "supplier"} {
+		if nulled[column] != nil {
+			t.Errorf("POST null: %s = %#v, want null", column, nulled[column])
+		}
+		if filled[column] == nil {
+			t.Errorf("POST full: %s is empty", column)
+		}
+		if cleared[column] != nil {
+			t.Errorf("PATCH null: %s = %#v, want null", column, cleared[column])
+		}
+	}
+}
+
+func strconvFormat(value int64) string {
+	encoded, _ := json.Marshal(value)
+	return string(encoded)
+}
+
+func equalJSON(got, want any) bool {
+	left, _ := json.Marshal(got)
+	right, _ := json.Marshal(want)
+	return string(left) == string(right)
 }
