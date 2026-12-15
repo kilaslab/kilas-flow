@@ -25,9 +25,13 @@ export const EXPRESSION_ISSUE_CODE = 'expression_problem';
  */
 export function expressionIssues(document: Document, definitions: Definition[]): CanvasValidationIssue[] {
 	const names = (document.nodes ?? []).map((node) => node.name);
+	// The names are part of each node's answer: renaming or deleting another
+	// node can make a reference unknown, or known again. Keyed once per call,
+	// not once per node.
+	const namesKey = names.join('\u0000');
 	const issues: CanvasValidationIssue[] = [];
 	for (const node of document.nodes ?? []) {
-		const message = cachedProblem(node, definitions, names);
+		const message = cachedProblem(node, definitions, names, namesKey);
 		if (message) issues.push({ code: EXPRESSION_ISSUE_CODE, nodeID: node.id, message });
 	}
 	return issues;
@@ -104,13 +108,10 @@ function nodeProblem(node: WorkflowNode, definitions: Definition[], names: reado
 
 const cache = new WeakMap<WorkflowNode, { definitions: Definition[]; names: string; problem: string | null }>();
 
-function cachedProblem(node: WorkflowNode, definitions: Definition[], names: readonly string[]): string | null {
-	// The names are part of the answer: renaming or deleting another node can
-	// make this one's reference unknown, or known again.
-	const key = names.join('\u0000');
+function cachedProblem(node: WorkflowNode, definitions: Definition[], names: readonly string[], namesKey: string): string | null {
 	const hit = cache.get(node);
-	if (hit && hit.definitions === definitions && hit.names === key) return hit.problem;
+	if (hit && hit.definitions === definitions && hit.names === namesKey) return hit.problem;
 	const problem = nodeProblem(node, definitions, names);
-	cache.set(node, { definitions, names: key, problem });
+	cache.set(node, { definitions, names: namesKey, problem });
 	return problem;
 }
