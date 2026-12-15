@@ -67,7 +67,7 @@ func TestThePostgresClaimStatementsReadIndexesNotTheTable(t *testing.T) {
 		}, ""},
 		{"expired lease", func(tx *gorm.DB) *gorm.DB {
 			var row executionModel
-			return claimExpiredQuery(tx, nil, now).First(&row)
+			return claimExpiredQuery(tx, nil, now, true).First(&row)
 		}, ""},
 	}
 	for _, statement := range statements {
