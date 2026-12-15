@@ -103,6 +103,7 @@ test('a retry from the pane opens the new run in the list', async ({ page, serve
 
 	await page.goto(`${server.baseURL}/app/workflows/${id}/executions`);
 	await expect(page.getByTestId('execution-detail')).toContainText(original);
+	await expect(page).toHaveURL(runsURL(id, original));
 	await page.getByTestId('retry-execution').click();
 	await page.getByRole('menuitem', { name: 'Retry with original workflow' }).click();
 
@@ -113,8 +114,10 @@ test('a retry from the pane opens the new run in the list', async ({ page, serve
 	await expect(page.locator(card).nth(0)).toHaveAttribute('data-run-id', retry);
 	await expect(page.locator(card).nth(0)).toHaveAttribute('aria-current', 'true');
 	await expect(page.getByTestId('retry-of').getByRole('link')).toHaveAttribute('href', `/executions/${original}`);
-	await waitForExecution(server.baseURL, retry);
 	await expect(page.locator(card).nth(0)).toContainText('Retry');
+	// The retry's card updates in place once the run finishes, without a reload.
+	await waitForExecution(server.baseURL, retry);
+	await expect(page.locator(card).nth(0)).toContainText(/Succeeded in .*Retry/, { timeout: 20_000 });
 });
 
 test('the status filter narrows the list and the pane follows it', async ({ page, server }) => {

@@ -101,8 +101,9 @@
 	// Filters live in the URL (?status=&workflowId=&from=&to=) so a view
 	// survives reload and can be linked. `replaceState` on change keeps the
 	// back button for navigation rather than for every keystroke of a filter.
-	// The editor's "Open executions" links here with ?workflowId=<id>, which
-	// is why the first paint reads the URL before it loads anything.
+	// A link with ?workflowId=<id> (from a shared URL or the workflow list's
+	// filter) must show that workflow's runs on the first paint, which is why
+	// it reads the URL before it loads anything.
 	let status = $state(parseExecutionFilters(route.url.search).status);
 	let workflowID = $state(parseExecutionFilters(route.url.search).workflowId);
 	// The first and last day a run may have started on, as the date inputs

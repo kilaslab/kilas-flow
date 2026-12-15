@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page as route } from '$app/state';
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 
@@ -59,6 +59,12 @@
 	let loadingMore = $state(false);
 	let failure = $state<unknown>(null);
 	const guard = new RequestGuard();
+	// Runs deleted from this view. A poll sent before the delete can land
+	// after it, and must not put the row back.
+	const removed = new Set<string>();
+	// A request that lands after the user has left must not write the URL:
+	// show() would navigate them back here.
+	let destroyed = false;
 
 	const requested = $derived(route.url.searchParams.get(RUN_PARAM) ?? '');
 	const shown = $derived(shownRun(requested, runs.items));
@@ -66,11 +72,26 @@
 	onMount(() => {
 		tabHidden = document.hidden;
 	});
+	onDestroy(() => {
+		destroyed = true;
+		guard.start();
+	});
+
+	/** The page without the runs deleted from this view. */
+	function live(page: CursorPage<ExecutionSummary>): CursorPage<ExecutionSummary> {
+		return removed.size === 0 ? page : { ...page, items: page.items.filter((row) => !removed.has(row.id)) };
+	}
+
+	// The status the list was last loaded with, so only a change of filter
+	// (not Refresh or Try again) moves the pane off a run the filter hides.
+	let loadedStatus: ExecutionStatusFilter | null = null;
 
 	$effect(() => {
 		const active = filters;
 		if (!active.workflowId) return;
-		void load(active);
+		const filterChanged = loadedStatus !== null && loadedStatus !== active.status;
+		loadedStatus = active.status;
+		void load(active, filterChanged);
 	});
 
 	$effect(() => {
@@ -91,19 +112,22 @@
 		};
 	}
 
-	async function load(active: ExecutionFilters) {
+	async function load(active: ExecutionFilters, filterChanged = false) {
 		const token = guard.start();
 		loading = true;
+		// A Load more still in flight belongs to the list this load replaces;
+		// its answer is dropped, so its flag must not outlive it.
+		loadingMore = false;
 		failure = null;
 		try {
 			const response = await listExecutions(buildListExecutionsParams(active));
 			if (response.status !== 200) throw new Error(m.executions_unexpected_execution_list());
 			if (!guard.holds(token)) return;
-			runs = readPage(response.data);
+			runs = live(readPage(response.data));
 			// A status filter that hides the run on screen moves the pane to the
 			// first run it does show; with no filter a named run stays, since an
 			// older run is simply past the first page.
-			if (active.status && requested && !runs.items.some((row) => row.id === requested)) show(runs.items[0]?.id ?? null);
+			if (filterChanged && active.status && requested && !runs.items.some((row) => row.id === requested)) show(runs.items[0]?.id ?? null);
 			else pinShown();
 		} catch (cause) {
 			if (!guard.holds(token)) return;
@@ -123,7 +147,7 @@
 			const response = await listExecutions(buildListExecutionsParams(active));
 			if (response.status !== 200) throw new Error(m.executions_unexpected_execution_list());
 			if (!guard.holds(token)) return;
-			runs = mergeHead(runs, readPage(response.data), (row) => row.id);
+			runs = live(mergeHead(runs, readPage(response.data), (row) => row.id));
 			pinShown();
 		} catch {
 			// Deliberately swallowed.
@@ -142,11 +166,13 @@
 			const response = await listExecutions(buildListExecutionsParams(filters, asked));
 			if (response.status !== 200) throw new Error(m.executions_unexpected_execution_list());
 			if (!guard.holds(token)) return;
-			runs = appendPageIfCurrent(runs, asked, response.data);
+			runs = live(appendPageIfCurrent(runs, asked, response.data));
 		} catch (cause) {
 			if (!guard.holds(token)) return;
 			failure = cause;
 		} finally {
+			// Cleared whatever happened to the token: a superseded Load more
+			// that kept the flag would disable the button and the poll for good.
 			if (guard.holds(token)) loadingMore = false;
 		}
 	}
@@ -162,6 +188,7 @@
 	}
 
 	function show(executionId: string | null) {
+		if (destroyed) return;
 		void goto(workflowRunsHref(workflowId, executionId), { replace: true, reset: false });
 	}
 
@@ -172,6 +199,7 @@
 
 	function deleted(executionId: string) {
 		const next = runAfterRemoval(runs.items, executionId);
+		removed.add(executionId);
 		runs = { ...runs, items: withoutRun(runs.items, executionId) };
 		show(next);
 	}
@@ -232,7 +260,7 @@
 							<p class="mt-1 text-xs leading-5 text-muted-foreground">{message(failure)}</p>
 							<Button class="mt-2" variant="outline" onclick={() => void load(filters)}>{m.common_try_again()}</Button>
 						</div>
-					{:else if runs.items.length === 0}
+					{:else if runs.items.length === 0 && !canLoadMore(runs)}
 						<div class="px-3 py-4" data-testid="workflow-runs-empty">
 							{#if status}
 								<p class="text-xs text-muted-foreground">{m.workflow_runs_empty_filtered()}</p>
