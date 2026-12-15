@@ -65,6 +65,10 @@ import type {
 	GetTenantUsageParams,
 	GetUsageParams,
 	UsageResource,
+	CreatedEndpointKeyResource,
+	EndpointKeyBody,
+	EndpointKeyResource,
+	EndpointListResource,
 	PreviewScheduleParams,
 	ScheduleBody,
 	SchedulePreviewResource,
@@ -1229,6 +1233,39 @@ export class KilasFlowClient {
 	 */
 	getUsage(params: GetUsageParams = {}, signal?: AbortSignal): Promise<UsageResource> {
 		return this.#transport.request('GET', '/usage', { query: { ...params }, signal });
+	}
+
+	// --- Endpoints ---------------------------------------------------------------
+	// The API Endpoint nodes the tenant has published. Each answers at a public
+	// URL under `/endpoints/<handle>/`, where the handle is the tenant's own and
+	// never changes.
+
+	/**
+	 * Lists every API Endpoint the caller's tenant has published, sorted by path
+	 * and method, with the public URL each answers at. Refused to embed sessions
+	 * and to keys bound to one workflow.
+	 */
+	listEndpoints(signal?: AbortSignal): Promise<EndpointListResource> {
+		return this.#transport.request('GET', '/endpoints', { signal });
+	}
+
+	/** Lists the keys the tenant's endpoints accept, newest first, without their secrets. */
+	listEndpointKeys(signal?: AbortSignal): Promise<EndpointKeyResource[]> {
+		return this.#transport.request('GET', '/endpoint-keys', { signal });
+	}
+
+	/**
+	 * Mints a key for the callers of the tenant's API endpoints. The answer's
+	 * `token` is the whole key and is returned only here: store it or hand it
+	 * on now. An endpoint key cannot call this management API.
+	 */
+	createEndpointKey(key: EndpointKeyBody, signal?: AbortSignal): Promise<CreatedEndpointKeyResource> {
+		return this.#transport.request('POST', '/endpoint-keys', { body: key, signal });
+	}
+
+	/** Revokes a key: its holder is refused from the next request on. */
+	deleteEndpointKey(keyId: string, signal?: AbortSignal): Promise<void> {
+		return this.#transport.request('DELETE', `/endpoint-keys/${encodeURIComponent(keyId)}`, { signal });
 	}
 
 	// --- Variables ---------------------------------------------------------------

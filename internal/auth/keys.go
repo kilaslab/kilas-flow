@@ -52,6 +52,27 @@ type MintedKey struct {
 // request would buy nothing and would make the hot path of every API call a
 // deliberate CPU burn an unauthenticated caller could trigger at will.
 func MintKey() (MintedKey, error) {
+	return mintKey(KeyVersion)
+}
+
+// EndpointKeyVersion prefixes the keys a tenant hands its own API's callers
+// (the API Endpoint node's apiKey mode). It differs from KeyVersion on
+// purpose: the management API recognises its keys by that prefix, so an
+// endpoint key presented to /api/v1 is never even looked up as one.
+const EndpointKeyVersion = "kfk1"
+
+// MintEndpointKey generates a key for a tenant's API endpoints. Same shape and
+// strength as a management key, different version prefix.
+func MintEndpointKey() (MintedKey, error) {
+	return mintKey(EndpointKeyVersion)
+}
+
+// SplitEndpointKey is SplitKey for an endpoint key.
+func SplitEndpointKey(token string) (prefix, secret string, ok bool) {
+	return splitKey(EndpointKeyVersion, token)
+}
+
+func mintKey(version string) (MintedKey, error) {
 	prefix := make([]byte, keyPrefixBytes)
 	if _, err := rand.Read(prefix); err != nil {
 		return MintedKey{}, fmt.Errorf("generate an API key prefix: %w", err)
@@ -67,7 +88,7 @@ func MintKey() (MintedKey, error) {
 	return MintedKey{
 		Prefix: handle,
 		Hash:   HashKeySecret(encoded),
-		Token:  KeyVersion + "_" + handle + "_" + encoded,
+		Token:  version + "_" + handle + "_" + encoded,
 	}, nil
 }
 
@@ -83,10 +104,14 @@ func HashKeySecret(secret string) string {
 // splits cleanly is still unauthenticated until its secret is compared against
 // a stored hash.
 func SplitKey(token string) (prefix, secret string, ok bool) {
+	return splitKey(KeyVersion, token)
+}
+
+func splitKey(version, token string) (prefix, secret string, ok bool) {
 	// The secret half is base64url and may itself contain an underscore, so
 	// the split is bounded at three rather than run over the whole string.
 	parts := strings.SplitN(strings.TrimSpace(token), "_", 3)
-	if len(parts) != 3 || parts[0] != KeyVersion || parts[1] == "" || parts[2] == "" {
+	if len(parts) != 3 || parts[0] != version || parts[1] == "" || parts[2] == "" {
 		return "", "", false
 	}
 	if _, err := hex.DecodeString(parts[1]); err != nil {

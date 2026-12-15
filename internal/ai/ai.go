@@ -52,6 +52,14 @@ type Message struct {
 	// was recovered from leaked tags in the content, which no provider sent
 	// as a field and which is therefore never sent back.
 	ReasoningField string `json:"-"`
+	// ReasoningBlocks are a provider's own thinking blocks, kept verbatim
+	// (Anthropic's signed `thinking` and `redacted_thinking`). Anthropic
+	// refuses a tool-result turn whose preceding assistant turn lost the
+	// thinking that asked for the tool, and checks its signature, so the
+	// blocks go back byte for byte rather than rebuilt from Reasoning. Kept
+	// out of JSON for the reason Images are: nothing outside the run needs
+	// them, and memory never stores a tool turn.
+	ReasoningBlocks json.RawMessage `json:"-"`
 }
 
 // OpensATurn reports whether a message can be the first of a conversation
