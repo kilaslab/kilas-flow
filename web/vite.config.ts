@@ -23,6 +23,8 @@ import { parseLatestRelease } from './src/lib/dashboard/changelog.ts';
 // matters: the approval page POSTs to /resume/<token> to resume a waiting
 // execution, and without the rule Vite answers the POST itself with the SPA
 // document, so the page reports a successful request that resumed nothing.
+// /form-waiting is the same kind of route: the later pages of a hosted form,
+// which the SPA must never answer in the backend's place.
 const backend = process.env.KILASFLOW_BACKEND_URL ?? 'http://127.0.0.1:8080';
 
 // strictPort keeps the dev URL predictable: silently sliding to the next free
@@ -30,7 +32,7 @@ const backend = process.env.KILASFLOW_BACKEND_URL ?? 'http://127.0.0.1:8080';
 // KILASFLOW_WEB_PORT when 5173 is taken by another project.
 const port = Number(process.env.KILASFLOW_WEB_PORT ?? 5173);
 
-const proxied = ['/api', '/webhook', '/docs', '/resume', '/oauth'];
+const proxied = ['/api', '/webhook', '/docs', '/resume', '/form-waiting', '/oauth'];
 
 // The /design/states harness (the VR-03 state matrix) ships only in dev and in
 // builds made with KILASFLOW_DESIGN_HARNESS=1 (the e2e global setup). The flag

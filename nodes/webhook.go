@@ -91,6 +91,12 @@ const (
 	ResponseModeImmediate = "immediate"
 	ResponseModeLastNode  = "lastNode"
 	ResponseModeNode      = "responseNode"
+	// ResponseModeStreaming answers with a server-sent event stream of the
+	// text AI nodes generate, then the run's result. API Endpoint only: n8n's
+	// Webhook has a mode of the same name with another wire format, and an
+	// imported n8n webhook is refused rather than answered in a format its
+	// callers do not read.
+	ResponseModeStreaming = "streaming"
 )
 
 // Response data shapes the body the lastNode mode returns, using n8n's names.
@@ -370,49 +376,7 @@ func formTrigger() node.Definition {
 				Key: "formDescription", Label: "Form Description", Kind: node.PropertyString,
 				Description: "Shown under the title on the page.",
 			},
-			{
-				Key: "formFields", Label: "Form Fields", Kind: node.PropertyFixedCollection,
-				TypeOptions: &node.TypeOptions{MultipleValues: true, MultipleValueButtonText: "Add Field"},
-				Description: "One row per field. Each field's label is the key the submitted value arrives under.",
-				Groups: []node.PropertyGroup{{
-					Key: "values", Label: "Field",
-					Fields: []node.PropertyDefinition{
-						{
-							Key: "fieldLabel", Label: "Label", Kind: node.PropertyString, Required: true,
-							Description: "Also the key this field's value arrives under.",
-						},
-						{
-							Key: "fieldType", Label: "Field Type", Kind: node.PropertyOptions, Default: FormFieldText,
-							Options: []node.PropertyOption{
-								{Label: "Text", Value: FormFieldText},
-								{Label: "Email", Value: FormFieldEmail},
-								{Label: "Number", Value: FormFieldNumber},
-								{Label: "Date", Value: FormFieldDate},
-								{Label: "Dropdown", Value: FormFieldDropdown},
-								{Label: "Textarea", Value: FormFieldTextarea},
-								{Label: "File", Value: FormFieldFile},
-							},
-						},
-						{
-							Key: "requiredField", Label: "Required Field", Kind: node.PropertyBoolean, Default: false,
-						},
-						{
-							Key: "placeholder", Label: "Placeholder", Kind: node.PropertyString,
-						},
-						{
-							Key: "fieldOptions", Label: "Dropdown Options", Kind: node.PropertyFixedCollection,
-							TypeOptions: &node.TypeOptions{MultipleValues: true, MultipleValueButtonText: "Add Option"},
-							VisibleWhen: []node.VisibilityCondition{{Key: "fieldType", Equals: FormFieldDropdown}},
-							Groups: []node.PropertyGroup{{
-								Key: "values", Label: "Option",
-								Fields: []node.PropertyDefinition{
-									{Key: "option", Label: "Option", Kind: node.PropertyString, Required: true},
-								},
-							}},
-						},
-					},
-				}},
-			},
+			formFieldsProperty(nil),
 			{
 				Key: "responseMode", Label: "Respond", Kind: node.PropertyOptions, Required: true, Default: ResponseModeImmediate,
 				Options: []node.PropertyOption{

@@ -576,3 +576,16 @@ test('34 an unsupported step from an import, with Replace node', async ({ page, 
 	await expect(summary.locator('[data-unsupported-original] pre')).toContainText('status:open');
 	await shoot(page, '34-replace-unsupported');
 });
+
+test('35 a workflow’s Executions tab, its runs beside the one picked', async ({ page, server, stub }) => {
+	const { workflowId } = await seedRun(server.baseURL, stub.url('/echo'));
+	for (let i = 0; i < 2; i++) await waitForExecution(server.baseURL, await runWorkflow(server.baseURL, workflowId));
+	await page.goto(`${server.baseURL}/app/workflows/${workflowId}/executions`);
+	const cards = page.getByTestId('workflow-run');
+	await expect(cards).toHaveCount(3);
+	await cards.nth(1).click();
+	await expect(cards.nth(1)).toHaveAttribute('aria-current', 'true');
+	const picked = await cards.nth(1).getAttribute('data-run-id');
+	await expect(page.getByTestId('execution-detail')).toContainText(picked!);
+	await shoot(page, '35-workflow-executions');
+});
