@@ -4554,6 +4554,26 @@ func extractFromFileToKilas(node Node) (map[string]any, []Unsupported) {
 	if converted == nil {
 		converted = map[string]any{}
 	}
+	// n8n keeps the CSV delimiter among the options; the native node has it
+	// as a parameter of its own.
+	if options, ok := converted["options"].(map[string]any); ok {
+		if delimiter, set := options["delimiter"]; set {
+			delete(options, "delimiter")
+			if len(options) == 0 {
+				delete(converted, "options")
+			}
+			if delimiter != nil && delimiter != "" {
+				if operation := strings.ToLower(strings.TrimSpace(fmt.Sprint(converted["operation"]))); converted["operation"] == nil || operation == "csv" {
+					converted["delimiter"] = delimiter
+				} else {
+					issues = append(issues, Unsupported{
+						Severity: SeverityDropped, Field: "options.delimiter",
+						Reason: fmt.Sprintf("a column delimiter applies to CSV only, and this node reads %q, so it was not carried", operation),
+					})
+				}
+			}
+		}
+	}
 	// n8n defaults a missing operation to its CSV reader; fmt.Sprint of an
 	// absent key prints "<nil>", so presence is checked before the text form.
 	raw, present := converted["operation"]
@@ -4585,6 +4605,26 @@ func extractFromFileToKilas(node Node) (map[string]any, []Unsupported) {
 		})
 	}
 	return converted, issues
+}
+
+// extractFromFileToN8N writes the delimiter back among n8n's options.
+func extractFromFileToN8N(node workflow.Node) (map[string]any, []Lossy) {
+	written, issues := packToN8N(node)
+	delimiter, present := written["delimiter"]
+	if !present {
+		return written, issues
+	}
+	delete(written, "delimiter")
+	if delimiter == nil || delimiter == "" {
+		return written, issues
+	}
+	options, _ := written["options"].(map[string]any)
+	if options == nil {
+		options = map[string]any{}
+	}
+	options["delimiter"] = delimiter
+	written["options"] = options
+	return written, issues
 }
 
 // packToKilas carries a generated pack's parameters through unchanged.

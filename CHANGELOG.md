@@ -26,6 +26,18 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 ## [Unreleased]
 
 ### Added
+- **Extract From File detects CSV or XLSX per file, and the legacy Spreadsheet
+  File node's default read imports.** `kilasflow.extractFromFile` has a new
+  `auto` operation that reads each item's file as CSV (`.csv`, `.txt`; `.tsv`
+  with tabs) or XLSX from its media type and name, and fails the item, naming
+  what it saw, when the two disagree, say neither, or name a format it does not
+  read such as `.xls` or `.ods`. A new `delimiter` parameter sets the CSV
+  column separator (one character or `\t`; an expression is read per item).
+  n8n's `spreadsheetFile` reading with autodetect, which five of the most-viewed
+  templates use, now imports onto it instead of a placeholder, its `delimiter`
+  option carries across (also from n8n's Extract From File), and the node
+  exports back as the legacy node reading with autodetect. Writing XLS stays
+  refused.
 - **Summarization Chain imports from n8n and chunks long text.** Version 2 of
   `kilasflow.chainSummarization` writes one summary per item from the item's
   text values (or a text you name) or from a Default Data Loader on its

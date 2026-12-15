@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 	"github.com/ledongthuc/pdf"
@@ -24,11 +25,14 @@ const (
 	ExtractFromFileExecutorID = "core.extractFromFile"
 	ExtractFromFileNodeType   = "kilasflow.extractFromFile"
 
-	ExtractOperationPDF      = "pdf"
-	ExtractOperationText     = "text"
-	ExtractOperationJSON     = "json"
-	ExtractOperationCSV      = "csv"
-	ExtractOperationXLSX     = "xlsx"
+	ExtractOperationPDF  = "pdf"
+	ExtractOperationText = "text"
+	ExtractOperationJSON = "json"
+	ExtractOperationCSV  = "csv"
+	ExtractOperationXLSX = "xlsx"
+	// ExtractOperationAuto reads each item's file as CSV or XLSX, decided
+	// from the file's media type and name.
+	ExtractOperationAuto     = "auto"
 	ExtractOperationToBinary = "binaryToProperty"
 )
 
@@ -55,9 +59,10 @@ func extractFromFileNode() node.Definition {
 					{Label: "Extract From JSON File", Value: ExtractOperationJSON},
 					{Label: "Extract From CSV", Value: ExtractOperationCSV},
 					{Label: "Extract From XLSX", Value: ExtractOperationXLSX},
+					{Label: "Extract From CSV or XLSX (detect per file)", Value: ExtractOperationAuto},
 					{Label: "Binary to JSON Property", Value: ExtractOperationToBinary},
 				},
-				Description: "PDF extraction reads the text layer only. Image-only scans yield empty text; this node does not OCR. CSV and XLSX produce one item per row with the columns as fields.",
+				Description: "PDF extraction reads the text layer only. Image-only scans yield empty text; this node does not OCR. CSV and XLSX produce one item per row with the columns as fields. Detect per file reads each item's file as CSV or XLSX from its media type and the extension on its name (.csv, .tsv, .txt or .xlsx), and fails on a file that says neither, whose media type and name disagree, or that is another format such as .xls or .ods.",
 			},
 			{
 				Key: "binaryPropertyName", Label: "Input binary field", Kind: node.PropertyString, Default: "data",
@@ -66,6 +71,11 @@ func extractFromFileNode() node.Definition {
 			{
 				Key: "destinationKey", Label: "Destination key", Kind: node.PropertyString, Default: "text",
 				Description: "JSON field the extracted text is written to.",
+			},
+			{
+				Key: "delimiter", Label: "Delimiter", Kind: node.PropertyString,
+				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: ExtractOperationCSV}, {Key: "operation", Equals: ExtractOperationAuto}},
+				Description: "The character that separates a CSV file's columns: one character, or \\t for a tab. Empty reads commas, or tabs for a tab-separated file (.tsv) when the format is detected. CSV and detect-per-file operations only.",
 			},
 			{
 				Key: "replaceJson", Label: "Replace item data", Kind: node.PropertyBoolean, Default: false,
@@ -82,10 +92,24 @@ func extractFromFileNode() node.Definition {
 func validateExtractFromFile(n workflow.Node) error {
 	operation := strings.ToLower(strings.TrimSpace(textValue(n.Parameters["operation"], ExtractOperationPDF)))
 	switch operation {
-	case ExtractOperationPDF, ExtractOperationText, ExtractOperationJSON, ExtractOperationCSV, ExtractOperationXLSX, strings.ToLower(ExtractOperationToBinary),
+	case ExtractOperationPDF, ExtractOperationText, ExtractOperationJSON, ExtractOperationCSV, ExtractOperationXLSX, ExtractOperationAuto, strings.ToLower(ExtractOperationToBinary),
 		"extractfrompdf", "extractfromfile", "extractfromjson":
 	default:
-		return fmt.Errorf("operation must be pdf, text, json, csv, xlsx or binaryToProperty")
+		return fmt.Errorf("operation must be pdf, text, json, csv, xlsx, auto or binaryToProperty")
+	}
+	if raw, set := n.Parameters["delimiter"]; set && raw != nil && !expression.IsExpression(raw) {
+		text, isText := raw.(string)
+		if !isText {
+			return fmt.Errorf("delimiter must be text")
+		}
+		if text != "" {
+			if _, err := ParseCSVDelimiter(text); err != nil {
+				return err
+			}
+			if op := extractOperation(n.Parameters["operation"]); op != ExtractOperationCSV && op != ExtractOperationAuto {
+				return fmt.Errorf("delimiter needs the csv or auto operation: only a CSV file has columns separated by a character")
+			}
+		}
 	}
 	if replace, set := n.Parameters["replaceJson"]; set {
 		enabled, isBool := replace.(bool)
@@ -143,6 +167,10 @@ func executeExtractFromFile(ctx context.Context, ir workflow.IRNode, input workf
 	}
 	output := make([]workflow.Item, 0, len(items))
 	for index, item := range items {
+		delimiter, err := extractDelimiter(ir.Parameters["delimiter"], expressionContext(item, input, request, index))
+		if err != nil {
+			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
+		}
 		ref, found := firstBinary(item, propertyName)
 		if !found {
 			return nil, fmt.Errorf("node %q: item %d has no binary property %q", ir.Name, index+1, propertyName)
@@ -150,6 +178,20 @@ func executeExtractFromFile(ctx context.Context, ir workflow.IRNode, input workf
 		body, meta, err := request.Binaries.Get(ref.ID)
 		if err != nil {
 			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
+		}
+		// The automatic choice settles each item's reader before its bytes
+		// are read, so a file it cannot place costs nothing to refuse.
+		itemOperation := operation
+		if operation == ExtractOperationAuto {
+			format, tabs, detectErr := detectSpreadsheetFormat(firstNonEmpty(meta.FileName, ref.FileName), firstNonEmpty(meta.MediaType, ref.MediaType))
+			if detectErr != nil {
+				_ = body.Close()
+				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, detectErr)
+			}
+			itemOperation = format
+			if tabs && delimiter == 0 {
+				delimiter = '\t'
+			}
 		}
 		payload, readErr := io.ReadAll(io.LimitReader(body, 32<<20))
 		_ = body.Close()
@@ -160,7 +202,7 @@ func executeExtractFromFile(ctx context.Context, ir workflow.IRNode, input workf
 			// A byte order mark is not part of the document.
 			payload = bytes.TrimPrefix(payload, []byte{0xEF, 0xBB, 0xBF})
 		}
-		extracted, err := extractBytes(operation, payload, meta.MediaType)
+		extracted, err := extractBytes(itemOperation, payload, meta.MediaType, delimiter)
 		if err != nil {
 			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
 		}
@@ -175,7 +217,7 @@ func executeExtractFromFile(ctx context.Context, ir workflow.IRNode, input workf
 		// CSV and XLSX read tables, and n8n emits one item per row with the
 		// columns as the item's fields — not a single item holding an array of
 		// rows, which would make every downstream field reference wrong.
-		if rows, ok := extracted.([]any); ok && (operation == ExtractOperationCSV || operation == ExtractOperationXLSX) {
+		if rows, ok := extracted.([]any); ok && (itemOperation == ExtractOperationCSV || itemOperation == ExtractOperationXLSX) {
 			for _, row := range rows {
 				fields, ok := row.(map[string]any)
 				if !ok {
@@ -208,12 +250,35 @@ func extractOperation(raw any) string {
 		return ExtractOperationCSV
 	case ExtractOperationXLSX:
 		return ExtractOperationXLSX
+	case ExtractOperationAuto:
+		return ExtractOperationAuto
 	case strings.ToLower(ExtractOperationToBinary), "binarytopropery":
 		// n8n spells it binaryToPropery (no r); both spellings land here.
 		return ExtractOperationToBinary
 	default:
 		return value
 	}
+}
+
+// extractDelimiter resolves the delimiter for one item, so an expression can
+// pick it from the item, and checks what it resolved to.
+func extractDelimiter(raw any, ctx expression.Context) (rune, error) {
+	if raw == nil {
+		return 0, nil
+	}
+	resolved, err := expression.Resolve(map[string]any{"delimiter": raw}, ctx)
+	if err != nil {
+		return 0, err
+	}
+	value := resolved["delimiter"]
+	if value == nil {
+		return 0, nil
+	}
+	text, isText := value.(string)
+	if !isText {
+		return 0, fmt.Errorf("the delimiter must be text, not %T", value)
+	}
+	return ParseCSVDelimiter(text)
 }
 
 func firstBinary(item workflow.Item, name string) (workflow.BinaryRef, bool) {
@@ -231,10 +296,10 @@ func firstBinary(item workflow.Item, name string) (workflow.BinaryRef, bool) {
 	return workflow.BinaryRef{}, false
 }
 
-func extractBytes(operation string, payload []byte, mediaType string) (any, error) {
+func extractBytes(operation string, payload []byte, mediaType string, delimiter rune) (any, error) {
 	switch operation {
 	case ExtractOperationCSV:
-		return extractCSVRows(payload)
+		return extractCSVRows(payload, delimiter)
 	case ExtractOperationXLSX:
 		return extractXLSXRows(payload)
 	case ExtractOperationToBinary:
@@ -287,10 +352,13 @@ func extractPDFText(payload []byte) (string, error) {
 // row names the columns, every row after becomes one item with the column
 // names as its fields. A ragged row pads with empty strings rather than
 // failing the whole file, because a trailing separator on the header line is
-// common in exported data.
-func extractCSVRows(payload []byte) (any, error) {
+// common in exported data. A zero delimiter reads commas.
+func extractCSVRows(payload []byte, delimiter rune) (any, error) {
 	reader := csv.NewReader(bytes.NewReader(payload))
 	reader.FieldsPerRecord = -1
+	if delimiter != 0 {
+		reader.Comma = delimiter
+	}
 	rows, err := reader.ReadAll()
 	if err != nil {
 		return nil, fmt.Errorf("the file is not valid CSV: %w", err)
