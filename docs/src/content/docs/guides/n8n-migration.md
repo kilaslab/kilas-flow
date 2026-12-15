@@ -244,6 +244,23 @@ for records that need to persist.
 | `n8n-nodes-base.whatsApp` | `kilasflow.whatsApp` |
 | `@devlikeapro/n8n-nodes-waha.WAHA` | `pack.waha` |
 | `n8n-nodes-waha.WAHA` | `pack.waha` |
+| `n8n-nodes-base.gmail` | `kilasflow.gmail` (messages, threads, drafts, labels) |
+| `n8n-nodes-base.gmailTrigger` | `kilasflow.gmailTrigger` |
+
+**Gmail carries every resource of n8n's version 2 but Send and Wait.** Messages
+get, list, send, reply, add and remove labels, mark read or unread and delete;
+threads get, list, reply, add and remove labels, trash, untrash and delete;
+drafts and labels create, get, list and delete. The options keep n8n's names:
+`attachmentsUi` attaches the item's binary properties, `ccList`, `bccList`,
+`senderName`, `replyTo` and `replyToSenderOnly` shape the mail, and
+`downloadAttachments` with `dataPropertyAttachmentsPrefixName` (default
+`attachment_`) stores each attachment of a read message as binary
+`attachment_0`, `attachment_1` and so on. A reply goes to the sender and, unless
+`replyToSenderOnly`, to the other recipients except your own address, in the
+original's thread. One Get Many returns at most 500 results, Return All
+included. KilasFlow appends no attribution line, so a send or reply exports with
+`appendAttribution: false`. An option the node does not read (a draft's
+`format`, for one) is reported as **dropped**.
 
 **The HTTP Request node's output is n8n's, not a KilasFlow envelope.** This is
 the one mapping where the *shape* a migrated workflow reads changed, so it is the

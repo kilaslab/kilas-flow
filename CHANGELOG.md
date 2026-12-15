@@ -23,6 +23,17 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- Gmail threads, drafts, labels, replies and attachments. The Gmail node
+  (`kilasflow.gmail`, and its agent tool) now replies to a message in its
+  thread, adds and removes labels, marks mail read or unread and deletes it;
+  gets, lists, replies to, labels, trashes, untrashes and deletes threads;
+  creates, reads, lists and deletes drafts and labels. A send, reply or draft
+  attaches the item's binary properties (`options.attachmentsUi`) and takes
+  Cc, Bcc, Reply-To and a sender name; a read with
+  `options.downloadAttachments` stores each attachment as binary. Get Many
+  pages up to its limit (500 at most) and applies n8n's received-after,
+  received-before and spam/trash filters. n8n's Gmail nodes on these
+  resources and operations now import and export instead of blocking.
 - Editor | Executions tabs. The workflow editor's toolbar switches to the
   workflow's own executions in one click, and the executions page, while
   filtered to one workflow, switches back to its editor. Dashboard only; an

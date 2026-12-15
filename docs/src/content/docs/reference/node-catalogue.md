@@ -892,7 +892,7 @@ Parameters:
 
 ## kilasflow.gmail
 
-Gets and sends Gmail messages. Drafts, labels, replies and attachments are not supported yet.
+Gets, sends and replies to Gmail messages, with attachments, and manages threads, drafts and labels.
 
 | | |
 | --- | --- |
@@ -908,19 +908,27 @@ Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `resource` | options | no | `message` |  Options: `message`. |
-| `operation` | options | no | `get` |  Options: `get`, `getAll`, `send`. |
-| `messageId` | string | no | — |  |
+| `resource` | options | no | `message` |  Options: `message`, `thread`, `draft`, `label`. |
+| `operation` | options | no | `get` | Message: get, getAll, send, reply, addLabels, removeLabels, markAsRead, markAsUnread, delete. Thread: get, getAll, reply, addLabels, removeLabels, trash, untrash, delete. Draft: create, get, getAll, delete. Label: create, get, getAll, delete. Options: `get`, `getAll`, `send`, `reply`, `create`, `addLabels`, `removeLabels`, `markAsRead`, `markAsUnread`, `trash`, `untrash`, `delete`. |
+| `messageId` | string | no | — | The message's ID; for a draft, the draft's ID. |
+| `threadId` | string | no | — |  |
+| `labelId` | string | no | — |  |
+| `labelIds` | string | no | — | Label IDs to add or remove, as a list or separated by commas. |
+| `name` | string | no | — | The new label's name. |
 | `simple` | boolean | no | `true` |  |
 | `to` | string | no | — |  |
 | `subject` | string | no | — |  |
 | `message` | string | no | — |  |
 | `emailType` | options | no | `text` |  Options: `text`, `html`. |
 | `q` | string | no | — |  |
+| `returnAll` | boolean | no | `false` | Follow every page, up to 500 results. |
+| `limit` | number | no | `50` |  |
+| `filters` | collection | no | — | q, sender, labelIds, readStatus (read or unread), receivedAfter, receivedBefore, includeSpamTrash. |
+| `options` | collection | no | — | ccList, bccList, replyTo, senderName, fromAlias, sendTo and threadId (drafts), replyToSenderOnly, attachmentsUi.attachmentsBinary[].property (binary properties to attach), downloadAttachments, dataPropertyAttachmentsPrefixName, includeSpamTrash, returnOnlyMessages, labelListVisibility, messageListVisibility. |
 
 ## kilasflow.gmailTool
 
-Lets an AI Agent get, list and send Gmail messages through the Gmail node.
+Lets an AI Agent read, send and reply to Gmail messages, and manage threads, drafts and labels, through the Gmail node.
 
 | | |
 | --- | --- |
@@ -938,15 +946,23 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `toolName` | string | no | — | Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
 | `toolDescription` | string | yes | — | What the tool does, written for the model. |
-| `resource` | options | no | `message` |  Options: `message`. |
-| `operation` | options | no | `get` |  Options: `get`, `getAll`, `send`. |
-| `messageId` | string | no | — |  |
+| `resource` | options | no | `message` |  Options: `message`, `thread`, `draft`, `label`. |
+| `operation` | options | no | `get` | Message: get, getAll, send, reply, addLabels, removeLabels, markAsRead, markAsUnread, delete. Thread: get, getAll, reply, addLabels, removeLabels, trash, untrash, delete. Draft: create, get, getAll, delete. Label: create, get, getAll, delete. Options: `get`, `getAll`, `send`, `reply`, `create`, `addLabels`, `removeLabels`, `markAsRead`, `markAsUnread`, `trash`, `untrash`, `delete`. |
+| `messageId` | string | no | — | The message's ID; for a draft, the draft's ID. |
+| `threadId` | string | no | — |  |
+| `labelId` | string | no | — |  |
+| `labelIds` | string | no | — | Label IDs to add or remove, as a list or separated by commas. |
+| `name` | string | no | — | The new label's name. |
 | `simple` | boolean | no | `true` |  |
 | `to` | string | no | — |  |
 | `subject` | string | no | — |  |
 | `message` | string | no | — |  |
 | `emailType` | options | no | `text` |  Options: `text`, `html`. |
 | `q` | string | no | — |  |
+| `returnAll` | boolean | no | `false` | Follow every page, up to 500 results. |
+| `limit` | number | no | `50` |  |
+| `filters` | collection | no | — | q, sender, labelIds, readStatus (read or unread), receivedAfter, receivedBefore, includeSpamTrash. |
+| `options` | collection | no | — | ccList, bccList, replyTo, senderName, fromAlias, sendTo and threadId (drafts), replyToSenderOnly, attachmentsUi.attachmentsBinary[].property (binary properties to attach), downloadAttachments, dataPropertyAttachmentsPrefixName, includeSpamTrash, returnOnlyMessages, labelListVisibility, messageListVisibility. |
 
 ## kilasflow.gmailTrigger
 

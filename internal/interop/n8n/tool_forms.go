@@ -272,18 +272,43 @@ func googleSheetsToolToKilas(node Node) (map[string]any, []Unsupported) {
 
 // --- Gmail ---------------------------------------------------------------------
 
-// gmailOperations are the message operations this server's Gmail node runs.
-var gmailOperations = map[string]bool{"get": true, "getAll": true, "send": true}
+// gmailOperations are the operations this server's Gmail node runs, per
+// resource, under n8n's names.
+var gmailOperations = map[string]map[string]bool{
+	"message": {"get": true, "getAll": true, "send": true, "reply": true, "addLabels": true, "removeLabels": true,
+		"markAsRead": true, "markAsUnread": true, "delete": true},
+	"thread": {"get": true, "getAll": true, "reply": true, "addLabels": true, "removeLabels": true,
+		"trash": true, "untrash": true, "delete": true},
+	"draft": {"create": true, "get": true, "getAll": true, "delete": true},
+	"label": {"create": true, "get": true, "getAll": true, "delete": true},
+}
+
+// gmailDefaultOperations are n8n's default operation per resource, which an
+// export omits.
+var gmailDefaultOperations = map[string]string{
+	"message": "send", "thread": "getAll", "draft": "create", "label": "getAll",
+}
+
+// gmailCarriedOptions are the n8n Gmail options and additional fields this
+// server's node reads.
+var gmailCarriedOptions = map[string]bool{
+	"attachmentsUi": true, "ccList": true, "bccList": true, "senderName": true, "replyTo": true,
+	"replyToSenderOnly": true, "fromAlias": true, "sendTo": true, "threadId": true,
+	"downloadAttachments": true, "dataPropertyAttachmentsPrefixName": true, "includeSpamTrash": true,
+	"returnOnlyMessages": true, "labelListVisibility": true, "messageListVisibility": true,
+}
+
+// gmailMaxListed mirrors the node's cap on one Get Many.
+const gmailMaxListed = 500
 
 // gmailToKilas maps n8n's Gmail node.
 //
-// Three things the verbatim copy got wrong. The recipient is `sendTo` in n8n's
-// version 2 (a `toList` array in version 1) and `to` here, so a send arrived
-// with no recipient. n8n's defaults are not this node's: an export omits a
+// The recipient is `sendTo` in n8n's version 2 (a `toList` array in version
+// 1) and `to` here. n8n's defaults are not this node's: an export omits a
 // parameter still at its default, and n8n's Gmail sends by default (version 1
 // even defaults to the draft resource) and sends HTML, where this node gets a
-// message and sends text. And an operation this node does not run imported
-// cleanly and failed on its first run.
+// message and sends text. Options and filters keep n8n's names; the ones this
+// node does not read are reported.
 func gmailToKilas(node Node) (map[string]any, []Unsupported) {
 	parameters, _ := packToKilas(node)
 	if parameters == nil {
@@ -297,26 +322,31 @@ func gmailToKilas(node Node) (map[string]any, []Unsupported) {
 		resource = "message"
 		if versionOne {
 			resource = "draft"
+			issues = append(issues, Unsupported{
+				Severity: SeverityLossy, Field: "resource",
+				Reason: "this version-1 node names no resource, so it works on n8n's version-1 default, the draft resource; " +
+					"it imports as a draft operation",
+			})
 		}
 	}
 	operation := stringParameter(node.Parameters, "operation")
 	if operation == "" {
-		operation = "send"
+		operation = gmailDefaultOperations[resource]
 	}
 	parameters["resource"] = resource
 	parameters["operation"] = operation
-	switch {
-	case resource != "message":
+	switch operations, known := gmailOperations[resource]; {
+	case !known:
 		issues = append(issues, Unsupported{
 			Severity: SeverityBlocking, Field: "resource",
-			Reason: fmt.Sprintf("this server's Gmail node works on messages only, and this node works on %q; "+
+			Reason: fmt.Sprintf("this server's Gmail node works on messages, threads, drafts and labels, and this node works on %q; "+
 				"replace it or rebuild the call as an HTTP Request before activating", resource),
 		})
-	case !gmailOperations[operation]:
+	case !operations[operation]:
 		issues = append(issues, Unsupported{
 			Severity: SeverityBlocking, Field: "operation",
-			Reason: fmt.Sprintf("this server's Gmail node gets, lists and sends messages, and has no %q; "+
-				"replace it or rebuild the call as an HTTP Request before activating", operation),
+			Reason: fmt.Sprintf("this server's Gmail node has no %q on %s; "+
+				"replace it or rebuild the call as an HTTP Request before activating", operation, resource),
 		})
 	}
 
@@ -329,7 +359,7 @@ func gmailToKilas(node Node) (map[string]any, []Unsupported) {
 		parameters["to"] = gmailRecipients(list)
 	}
 
-	if operation == "send" {
+	if operation == "send" || operation == "reply" || (resource == "draft" && operation == "create") {
 		if versionOne {
 			parameters["emailType"] = "text"
 			if includeHTML, _ := node.Parameters["includeHtml"].(bool); includeHTML {
@@ -346,43 +376,51 @@ func gmailToKilas(node Node) (map[string]any, []Unsupported) {
 	delete(parameters, "includeHtml")
 	delete(parameters, "htmlMessage")
 
+	// Version 2's options and version 1's additional fields both land in
+	// options, which the node reads.
+	carried := map[string]any{}
 	for _, collection := range []string{"options", "additionalFields"} {
 		options, _ := node.Parameters[collection].(map[string]any)
 		delete(parameters, collection)
 		for _, key := range sortedKeys(options) {
-			if options[key] == nil {
+			value := options[key]
+			if value == nil {
 				continue
 			}
-			if key == "appendAttribution" && options[key] == false {
-				// This node never appends one, so nothing is lost.
+			if key == "appendAttribution" {
+				if value != false {
+					issues = append(issues, Unsupported{
+						Severity: SeverityDropped, Field: collection + "." + key,
+						Reason: "n8n appends an attribution line to the mail; this server's Gmail node appends none",
+					})
+				}
 				continue
 			}
-			issues = append(issues, Unsupported{
-				Severity: SeverityDropped, Field: collection + "." + key,
-				Reason: fmt.Sprintf("the n8n Gmail option %q has no equivalent in this server's Gmail node and was not carried", key),
-			})
+			if !gmailCarriedOptions[key] {
+				issues = append(issues, Unsupported{
+					Severity: SeverityDropped, Field: collection + "." + key,
+					Reason: fmt.Sprintf("the n8n Gmail option %q has no equivalent in this server's Gmail node and was not carried", key),
+				})
+				continue
+			}
+			if list, isList := value.([]any); isList && (key == "ccList" || key == "bccList") {
+				value = gmailRecipients(list)
+			}
+			carried[key] = deepFromN8NValue(value)
 		}
+	}
+	if len(carried) > 0 {
+		parameters["options"] = carried
+	}
+	if filters, ok := node.Parameters["filters"].(map[string]any); ok {
+		parameters["filters"] = deepFromN8NValue(filters)
 	}
 	if operation == "getAll" {
 		returnAll, _ := node.Parameters["returnAll"].(bool)
-		if limit, ok := numberParameter(node.Parameters, "limit"); returnAll || (ok && limit > 50) {
+		if limit, ok := numberParameter(node.Parameters, "limit"); returnAll || (ok && limit > gmailMaxListed) {
 			issues = append(issues, Unsupported{
 				Severity: SeverityLossy, Field: "limit",
-				Reason: "this server's Gmail node lists at most 50 messages per run, fewer than this node asked for",
-			})
-		}
-	}
-	if filters, ok := node.Parameters["filters"].(map[string]any); ok {
-		unread := make([]string, 0)
-		for _, key := range []string{"includeSpamTrash", "receivedAfter", "receivedBefore"} {
-			if _, present := filters[key]; present {
-				unread = append(unread, key)
-			}
-		}
-		if len(unread) > 0 {
-			issues = append(issues, Unsupported{
-				Severity: SeverityDropped, Field: "filters",
-				Reason: "these Gmail filters are not applied by this server's Gmail node: " + strings.Join(unread, ", "),
+				Reason: fmt.Sprintf("this server's Gmail node lists at most %d results per run, which may be fewer than this node asked for", gmailMaxListed),
 			})
 		}
 	}
@@ -410,30 +448,57 @@ func gmailToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	if parameters == nil {
 		parameters = map[string]any{}
 	}
-	if to, present := parameters["to"]; present {
-		parameters["sendTo"] = to
-		delete(parameters, "to")
+	for _, collection := range []string{"options", "filters"} {
+		if nested, present := parameters[collection]; present {
+			parameters[collection] = deepToN8NValue(nested)
+		}
 	}
-	if stringParameter(node.Parameters, "operation") == "" {
+	resource := stringParameter(node.Parameters, "resource")
+	if resource == "" {
+		resource = "message"
+	}
+	operation := stringParameter(node.Parameters, "operation")
+	if operation == "" {
 		// This node's default; n8n's is send.
-		parameters["operation"] = "get"
+		operation = "get"
+		parameters["operation"] = operation
 	}
-	if operation, _ := parameters["operation"].(string); operation == "send" {
+	if to, present := parameters["to"]; present {
+		delete(parameters, "to")
+		if resource == "draft" {
+			// A draft's recipient is one of n8n's draft options.
+			options := copyOptions(parameters["options"])
+			if _, named := options["sendTo"]; !named {
+				options["sendTo"] = to
+			}
+			parameters["options"] = options
+		} else {
+			parameters["sendTo"] = to
+		}
+	}
+	if operation == "send" || operation == "reply" || (resource == "draft" && operation == "create") {
 		if _, present := parameters["emailType"]; !present {
 			// This node's default; n8n's is html.
 			parameters["emailType"] = "text"
 		}
+	}
+	if (resource == "message" || resource == "thread") && (operation == "send" || operation == "reply") {
 		// n8n appends an attribution line to a sent mail from 2.1 unless told
 		// not to; this node sends none, so the export says not to.
-		options, _ := parameters["options"].(map[string]any)
-		copied := make(map[string]any, len(options)+1)
-		for key, value := range options {
-			copied[key] = value
-		}
-		copied["appendAttribution"] = false
-		parameters["options"] = copied
+		options := copyOptions(parameters["options"])
+		options["appendAttribution"] = false
+		parameters["options"] = options
 	}
 	return parameters, nil
+}
+
+func copyOptions(raw any) map[string]any {
+	options, _ := raw.(map[string]any)
+	copied := make(map[string]any, len(options)+1)
+	for key, value := range options {
+		copied[key] = value
+	}
+	return copied
 }
 
 // sortedToolVariantKeys lists the base types with a tool form, in order.
