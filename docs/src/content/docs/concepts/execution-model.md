@@ -339,7 +339,15 @@ a wait whose process died before its deadline (`execution.wait_sweep_interval`,
 ten seconds by default, and not switchable off).
 
 **A call to the resume URL.** `resume: webhook` parks the execution until
-something posts to `/resume/{token}`. `resume: form` with fields of its own parks
+something posts to `/resume/{token}`. The call is a webhook call, and the Wait
+passes on one item shaped like n8n's: `{headers, params, query, body}`, where
+`body` is whatever was posted, decoded as a Webhook trigger decodes it — any
+JSON value, a form's fields, text — and `{}` when nothing was. A body is never
+read as items, even one shaped like `[[{"json": …}]]`. The call takes the
+Webhook trigger's body limit (`webhook.max_body_bytes`, `413` past it), and the
+`Authorization`, `Proxy-Authorization` and `Cookie` headers reach the item as
+`[redacted]`, because on this URL they sign in to KilasFlow itself.
+`resume: form` with fields of its own parks
 it until someone submits that form at `/form-waiting/{token}`, and the submitted
 fields become the node's output, one item; with no fields it parks until a human
 decides at `/approve/{token}`, the dashboard page that records the decision and

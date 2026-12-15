@@ -361,8 +361,9 @@ jobs:
       # against the SDK's sources, the blocks quoted from the reference host are
       # compared with it, and every other page's blocks must parse. It needs
       # the SDK's TypeScript, which this job installed above, and no binary.
-      # The commands on those two pages are run by the e2e job
-      # (embed-quickstart.spec.ts, saas-playbook.spec.ts). It is not in the
+      # The commands on those two pages and on the first-workflow page are run
+      # by the e2e job (embed-quickstart.spec.ts, saas-playbook.spec.ts,
+      # first-workflow.spec.ts). It is not in the
       # Host SDK job because that job's targets are held equal to
       # `sdk-release-check` (sdk/test/release-workflow.test.mjs), and a
       # documentation page should not gate an SDK release.

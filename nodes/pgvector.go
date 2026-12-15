@@ -1050,12 +1050,34 @@ func (executor *EmbeddingsExecutor) embeddingsTarget(ctx context.Context, nodeNa
 // EmbedFromDescriptor calls the embeddings API using a cluster sub-node's
 // $ai descriptor, so a Vector Store or retrieve-as-tool can embed without
 // the embeddings node itself processing main items.
+//
+// The texts are documents being stored. A search query goes through
+// EmbedQueryFromDescriptor, because a provider such as Cohere embeds the two
+// differently.
 func (executor *EmbeddingsExecutor) EmbedFromDescriptor(ctx context.Context, nodeName string, descriptor map[string]any, request engine.Request, texts []string) ([][]float64, error) {
+	return executor.embedFromDescriptor(ctx, nodeName, descriptor, request, texts, embedDocuments)
+}
+
+// EmbedQueryFromDescriptor embeds one search query through a descriptor.
+func (executor *EmbeddingsExecutor) EmbedQueryFromDescriptor(ctx context.Context, nodeName string, descriptor map[string]any, request engine.Request, query string) ([]float64, error) {
+	vectors, err := executor.embedFromDescriptor(ctx, nodeName, descriptor, request, []string{query}, embedQuery)
+	if err != nil {
+		return nil, err
+	}
+	return vectors[0], nil
+}
+
+func (executor *EmbeddingsExecutor) embedFromDescriptor(ctx context.Context, nodeName string, descriptor map[string]any, request engine.Request, texts []string, purpose embeddingsPurpose) ([][]float64, error) {
 	if executor == nil {
 		return nil, fmt.Errorf("node %q: embeddings are not configured on this install", nodeName)
 	}
 	if len(texts) == 0 {
 		return nil, fmt.Errorf("node %q: at least one text is required to embed", nodeName)
+	}
+	// A provider node's descriptor names its provider; the Embeddings node's
+	// names none and speaks OpenAI's protocol.
+	if strings.TrimSpace(textValue(descriptor["provider"], "")) != "" {
+		return executor.embedWithProvider(ctx, nodeName, descriptor, request, texts, purpose)
 	}
 	target, apiKey, scope, err := executor.embeddingsTarget(ctx, nodeName, textValue(descriptor["credentialId"], ""),
 		textValue(descriptor["baseUrl"], DefaultEmbeddingsBaseURL), request)
@@ -1237,11 +1259,11 @@ func (executor *VectorStoreExecutor) executeSearch(ctx context.Context, ir workf
 		}
 		if queryText != "" {
 			if descriptor := embeddingsDescriptorOf(input["embedding"]); descriptor != nil {
-				vectors, embedErr := executor.embedder.EmbedFromDescriptor(ctx, ir.Name, descriptor, request, []string{queryText})
+				vector, embedErr := executor.embedder.EmbedQueryFromDescriptor(ctx, ir.Name, descriptor, request, queryText)
 				if embedErr != nil {
 					return nil, embedErr
 				}
-				query = vectors[0]
+				query = vector
 			}
 		}
 	}
