@@ -95,7 +95,8 @@ never reach it either: only `KILASFLOW_WORKFLOW_ENV_*` is exposed to
 workflows, so a workflow can never read the DSN or the master key. An update
 that leaves a credential's `allowedDomains` out keeps the stored scope, so a
 client that only renames a credential cannot widen where its secret may go;
-only an explicit empty list makes it unrestricted.
+only an explicit empty list makes it unrestricted, and an update that widens
+the scope must send the stored secrets again (below).
 
 **Google Connect is bound to the browser that started it.** Starting Connect
 sets an HttpOnly, SameSite=Lax nonce cookie, and the signed state carries only
@@ -118,6 +119,19 @@ host, port and base URL. It holds the probe to the stored scope, which the
 request can narrow but never widen, and checks the named credential against the
 caller's tenant before using it. No more than four credential tests run at once
 per tenant, so the test endpoint cannot be fanned out into a scanner.
+
+**Saving an edit never moves a stored secret to another server.** An update
+keeps a secret it does not resend, so whoever edits a credential need not know
+its secrets. An update that moves where they are sent — a base URL, host or
+port to another origin (scheme, host or port), a field that is part of the
+host its test URL names, a generic `oAuth2Api` credential's access token URL
+or authorization URL, or `allowedDomains` widened to admit a host the stored
+scope did not — is therefore refused with `422`, one error on each stored
+secret it does not send again (typed again or cleared). The fields are read
+from each type's declaration, so a node pack's types are covered too. Such a
+move drops the tokens Connect stored for a Google or OAuth2 credential. See
+[Moving a credential needs its secrets
+again](/concepts/credentials/#moving-a-credential-needs-its-secrets-again).
 
 **The master key can come from a manager, and credential fields can point at
 one.** A stored credential field may hold an `ext://<binding>/<key>`
