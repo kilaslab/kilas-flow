@@ -90,6 +90,7 @@ import Webhook from '@lucide/svelte/icons/webhook';
 import Wind from '@lucide/svelte/icons/wind';
 import Workflow from '@lucide/svelte/icons/workflow';
 import Wrench from '@lucide/svelte/icons/wrench';
+import Zap from '@lucide/svelte/icons/zap';
 
 import type { Definition, Node as WorkflowNode, Port } from '#lib/api/generated/models/index.js';
 import { isExpression } from './parameter';
@@ -294,7 +295,8 @@ const GLYPHS: Record<string, Component> = {
 	webhook: Webhook,
 	wind: Wind,
 	workflow: Workflow,
-	wrench: Wrench
+	wrench: Wrench,
+	zap: Zap
 };
 
 /**

@@ -178,6 +178,7 @@ export const EDITOR_VALIDATED = [
 	'kilasflow.vectorStore@1',
 	'kilasflow.vectorStorePGVector@1',
 	'kilasflow.vectorStoreQdrant@1',
+	'kilasflow.vectorStoreSupabase@1',
 	'kilasflow.extractFromFile@1',
 	'kilasflow.googleDrive@1',
 	'kilasflow.googleDriveTrigger@1',

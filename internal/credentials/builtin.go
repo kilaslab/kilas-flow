@@ -610,6 +610,37 @@ func RegisterAll(registry *Registry) error {
 			DefaultDomains: []string{"api.openweathermap.org"},
 		},
 		{
+			// n8n's ID and field keys, so an imported Supabase Vector Store
+			// asks for a credential of the name it was authored against.
+			ID: "supabaseApi", DisplayName: "Supabase",
+			Description: "A Supabase project's address and its service role or secret key, for the Supabase Vector Store.",
+			Properties: []property.PropertyDefinition{
+				{
+					Key: "host", Label: "Host", Kind: property.KindString, Required: true,
+					Description: "The project URL from the API settings, for example https://abcdefghijklm.supabase.co.",
+				},
+				{
+					Key: "serviceRole", Label: "Service role secret", Kind: property.KindString, Required: true,
+					TypeOptions: &property.TypeOptions{Password: true},
+					Description: "The legacy service_role key or a secret key (sb_secret_…). It bypasses row-level security, " +
+						"so it is only ever sent to the host above.",
+				},
+			},
+			Secrets: []string{"serviceRole"},
+			// Supabase reads a key from the apikey header, the new secret keys
+			// from nowhere else; they are not JWTs, so they are never sent as a
+			// bearer token. The Supabase Vector Store adds the bearer header
+			// itself when the key is a legacy JWT.
+			Authenticate: &Authentication{Placement: PlacementHeader, Name: "apikey", Value: "{{ serviceRole }}"},
+			// The REST API's root, which answers only to a key the project
+			// knows.
+			Test: &TestRequest{URL: "{{ host }}/rest/v1/"},
+			// The key goes to the project the owner named and nowhere else: a
+			// workflow editor cannot edit the credential, so it cannot aim a
+			// key that bypasses row-level security at a host of its choosing.
+			DefaultDomainsFrom: "host",
+		},
+		{
 			ID: "smtp", DisplayName: "SMTP",
 			Description: "Sends email through an SMTP server. The field keys are n8n's own, so an imported workflow's credential shape survives the mapping.",
 			Properties: []property.PropertyDefinition{

@@ -26,6 +26,18 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 ## [Unreleased]
 
 ### Added
+- **Supabase Vector Store.** `kilasflow.vectorStoreSupabase` keeps
+  documents in a table of your Supabase project through its REST API: insert
+  writes rows (content, metadata, embedding) in batches of 500, and Get Many,
+  Retrieve (for a Vector Store Tool) and Retrieve as Tool (for an AI Agent)
+  search through the project's match function (`match_documents` by default),
+  with a metadata filter, a limit and the option to leave metadata out. A new
+  Supabase credential (`supabaseApi`: project URL and service role or secret
+  key) is sent only to the project's own host, on every call and redirect, and
+  a refusal fails with Supabase's message and never the key. A table or
+  function name that is not a plain identifier is refused before any call.
+  n8n's Supabase Vector Store imports from versions 1 to 1.3 and exports back;
+  update mode imports as a placeholder and the reranker is dropped and named.
 - **Summarization Chain imports from n8n and chunks long text.** Version 2 of
   `kilasflow.chainSummarization` writes one summary per item from the item's
   text values (or a text you name) or from a Default Data Loader on its
