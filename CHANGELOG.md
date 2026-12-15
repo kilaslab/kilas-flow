@@ -26,6 +26,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 ## [Unreleased]
 
 ### Added
+- **An expression that names a missing node says so as you type.** When a
+  template reads `$('Name')`, `$items('Name')` or `$node['Name']` and the
+  workflow has no node called that, the hint under the field reads `No node
+  named "Name" in this workflow` in the error colour, and in a Set node only
+  the row holding it is marked and described. The check uses the workflow's
+  node names as they are now, so renaming a node to that name clears it. A
+  node that exists but sits on another branch is not flagged, because whether
+  it ran is something only the run can say.
 - **An expression shows its result as you type.** Under an expression field
   the editor now shows what the template gives for an item of the node's last
   run, worked out by the server through
@@ -256,6 +264,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   activated. The draft is also `GET /api/v1/datastores/{id}/endpoint-workflow`
   (SDK `getDatastoreEndpointWorkflow()`), which saves nothing. See
   [API endpoints](docs/src/content/docs/concepts/api-endpoints.md#a-rest-api-from-a-data-table).
+- HMAC signatures for API endpoints. An API Endpoint node set to **HMAC
+  signature** checks a hex HMAC-SHA256 or HMAC-SHA512 of the exact request
+  body, keyed with the secret in a new **HMAC Signature** credential
+  (`hmacAuth`), before any run starts. By default the caller also sends the
+  time it signed (`X-Signature-Timestamp`) and signs `<timestamp>.<body>`, and
+  a request outside the tolerance (300 seconds unless set, at most an hour) is
+  refused as a replay; leave the timestamp header empty for senders that sign
+  the body alone. The signature may be bare or `sha256=`-prefixed. See
+  [API endpoints](docs/src/content/docs/concepts/api-endpoints.md#hmac-signatures).
 - API monitoring. The dashboard's new **API** page shows, for each route the
   workspace serves, its requests, `4xx` and `5xx` counts, median and 95th
   percentile time to answer and last call over the last hour, day or week,

@@ -2531,7 +2531,7 @@
         "additionalProperties": false,
         "properties": {
           "authentication": {
-            "description": "How callers authenticate: none, basicAuth, headerAuth, jwtAuth or apiKey",
+            "description": "How callers authenticate: none, basicAuth, headerAuth, jwtAuth, hmacAuth or apiKey",
             "type": "string"
           },
           "method": {
