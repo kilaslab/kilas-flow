@@ -36,6 +36,16 @@ type EmbedSessionResource struct {
 	// touch. Empty on every workflow session. A datastore session carries no
 	// workflow, so its EmbedURL is empty rather than pointing at /embed/.
 	DatastoreID string `json:"datastoreId,omitempty"`
+	// Workspace echoes the folder a workspace session is confined to. Like a
+	// datastore session it opens no editor, so its EmbedURL is empty too.
+	Workspace *EmbedWorkspace `json:"workspace,omitempty"`
+}
+
+// EmbedWorkspace is a workspace session's folder as the API spells it: one
+// host metadata key and the exact value a workflow carries under it.
+type EmbedWorkspace struct {
+	Key   string `json:"key" minLength:"1" maxLength:"64" pattern:"^[A-Za-z0-9_.:-]+$" doc:"Host metadata key the folder is filed under, with the same rules as a metadata key: 1 to 64 characters from A-Z, a-z, 0-9, _ . : and -."`
+	Value string `json:"value" minLength:"1" maxLength:"512" doc:"The value a workflow carries under the key to be in the folder, compared exactly. 1 to 512 bytes."`
 }
 
 // EmbedSessions mints short-lived iframe authorizations.
@@ -74,14 +84,15 @@ func (handler *EmbedSessions) WithCredentials(store repository.CredentialReposit
 }
 
 type embedSessionBody struct {
-	WorkflowID  string         `json:"workflowId,omitempty" doc:"Workflow this session may open; exactly one of this and datastoreId"`
-	DatastoreID string         `json:"datastoreId,omitempty" doc:"Datastore this session may touch; exactly one of this and workflowId"`
-	Scopes      []string       `json:"scopes" doc:"workflow:read, workflow:write, workflow:run, workflow:publish, workflow:activate, datastore:read, datastore:write. workflow:publish pins a revision as the version production traffic runs and workflow:activate turns the workflow on and off; neither is implied by write."`
-	Origin      string         `json:"origin" minLength:"1" doc:"Exact origin of the page that will frame the editor"`
-	TTLSeconds  int            `json:"ttlSeconds,omitempty" doc:"Session lifetime; capped by the server"`
-	Branding    embed.Branding `json:"branding,omitempty" doc:"Validated white-label values; never markup"`
-	Actor       *embed.Actor   `json:"actor,omitempty" doc:"The host user this session acts for. Signed into the token and recorded as an embed actor on the revisions, publish events, and manual runs the session causes. Host-asserted: KilasFlow does not verify it. Omit it for an unnamed session."`
-	Allow       *EmbedAllow    `json:"allow,omitempty" doc:"What the session's document may reference beyond what the workflow's published revision already uses. Workflow sessions only. Each id is checked against this tenant at mint (an unknown or foreign id answers 404); \"tenant\" opens the whole kind and needs a tenant-wide key. Omit it to confine the session to the published revision alone."`
+	WorkflowID  string          `json:"workflowId,omitempty" doc:"Workflow this session may open; exactly one of workflowId, datastoreId and workspace"`
+	DatastoreID string          `json:"datastoreId,omitempty" doc:"Datastore this session may touch; exactly one of workflowId, datastoreId and workspace"`
+	Workspace   *EmbedWorkspace `json:"workspace,omitempty" doc:"Host metadata folder this session may list, read, create and duplicate workflows in; exactly one of workflowId, datastoreId and workspace. A workspace session carries workflow:read and workflow:write only, sees no host metadata, and cannot save, run, publish or activate a workflow: mint a workflow session for that."`
+	Scopes      []string        `json:"scopes" doc:"workflow:read, workflow:write, workflow:run, workflow:publish, workflow:activate, datastore:read, datastore:write. workflow:publish pins a revision as the version production traffic runs and workflow:activate turns the workflow on and off; neither is implied by write."`
+	Origin      string          `json:"origin" minLength:"1" doc:"Exact origin of the page that will frame the editor"`
+	TTLSeconds  int             `json:"ttlSeconds,omitempty" doc:"Session lifetime; capped by the server"`
+	Branding    embed.Branding  `json:"branding,omitempty" doc:"Validated white-label values; never markup"`
+	Actor       *embed.Actor    `json:"actor,omitempty" doc:"The host user this session acts for. Signed into the token and recorded as an embed actor on the revisions, publish events, and manual runs the session causes. Host-asserted: KilasFlow does not verify it. Omit it for an unnamed session."`
+	Allow       *EmbedAllow     `json:"allow,omitempty" doc:"What the session's document may reference beyond what the workflow's published revision already uses. Workflow and workspace sessions only; a workspace session's creates are held to it. Each id is checked against this tenant at mint (an unknown or foreign id answers 404); \"tenant\" opens the whole kind and needs a tenant-wide key. Omit it to confine the session to the published revision alone."`
 }
 
 // EmbedAllow is the host-declared half of a workflow session's confinement.
@@ -177,8 +188,9 @@ func (handler *EmbedSessions) Register(api huma.API) {
 		OperationID: "create-embed-session", Method: http.MethodPost, Path: "/embed-sessions",
 		DefaultStatus: http.StatusCreated,
 		Summary:       "Create an embed session",
-		Description: "Mints a short-lived token for one host origin, scoped to one workflow or one datastore. " +
-			"The host passes it to the iframe over postMessage.",
+		Description: "Mints a short-lived token for one host origin, scoped to one workflow, one datastore, " +
+			"or one workspace folder (a host metadata key=value whose workflows it may list, read, create and duplicate). " +
+			"The host passes it to the iframe over postMessage, or uses it from its page.",
 		Tags: []string{"Embed"},
 	}, handler.Create)
 }
@@ -194,8 +206,18 @@ func (handler *EmbedSessions) Create(ctx context.Context, input *createEmbedSess
 	// never point at something that does not exist or belongs elsewhere. A
 	// datastore the tenant does not own reads as unknown, never as another
 	// tenant's table.
-	if input.Body.WorkflowID != "" && input.Body.DatastoreID != "" {
-		return nil, huma.Error422UnprocessableEntity("an embed session is scoped to one workflow or one datastore, not both")
+	subjects := 0
+	for _, named := range []bool{input.Body.WorkflowID != "", input.Body.DatastoreID != "", input.Body.Workspace != nil} {
+		if named {
+			subjects++
+		}
+	}
+	if subjects != 1 {
+		return nil, huma.Error422UnprocessableEntity("an embed session is scoped to exactly one of workflowId, datastoreId and workspace")
+	}
+	var workspace *embed.Workspace
+	if input.Body.Workspace != nil {
+		workspace = &embed.Workspace{Key: input.Body.Workspace.Key, Value: input.Body.Workspace.Value}
 	}
 	// A workflow session's confinement is derived here, from the revision its
 	// owner published, and travels inside the token. Deriving it per request
@@ -239,7 +261,8 @@ func (handler *EmbedSessions) Create(ctx context.Context, input *createEmbedSess
 
 	session, token, err := handler.issuer.Issue(embed.Request{
 		TenantID: tenant.ID, WorkflowID: input.Body.WorkflowID, DatastoreID: input.Body.DatastoreID,
-		Scopes: scopes, Origin: input.Body.Origin,
+		Workspace: workspace,
+		Scopes:    scopes, Origin: input.Body.Origin,
 		Lifetime:    time.Duration(input.Body.TTLSeconds) * time.Second,
 		Branding:    input.Body.Branding,
 		Confinement: confinement,
@@ -253,12 +276,16 @@ func (handler *EmbedSessions) Create(ctx context.Context, input *createEmbedSess
 	for _, scope := range session.Scopes {
 		granted = append(granted, string(scope))
 	}
-	// A datastore session names no workflow, so it carries no editor URL: a
-	// fabricated /embed/ would send the host's iframe at a workflow route
-	// this very token is refused on.
+	// A datastore or workspace session names no workflow, so it carries no
+	// editor URL: a fabricated /embed/ would send the host's iframe at a
+	// workflow route this very token is refused on.
 	embedURL := ""
 	if session.WorkflowID != "" {
 		embedURL = "/embed/" + session.WorkflowID
+	}
+	var echoed *EmbedWorkspace
+	if session.Workspace != nil {
+		echoed = &EmbedWorkspace{Key: session.Workspace.Key, Value: session.Workspace.Value}
 	}
 	return &embedSessionOutput{
 		Status: http.StatusCreated,
@@ -268,6 +295,7 @@ func (handler *EmbedSessions) Create(ctx context.Context, input *createEmbedSess
 			ExpiresAt: session.ExpiresAt, Scopes: granted,
 			Origin: session.Origin, Branding: session.Branding,
 			DatastoreID: session.DatastoreID,
+			Workspace:   echoed,
 		},
 	}, nil
 }
@@ -284,9 +312,14 @@ func (handler *EmbedSessions) declaredConfinement(ctx context.Context, tenant re
 	if allow == nil {
 		return embed.Confinement{}, nil
 	}
-	if body.WorkflowID == "" {
+	// A workspace session takes an allow set too: its creates are documents,
+	// and the next session the host mints for a created workflow derives its
+	// grants — node types included — from that first revision. A host that
+	// confines its editor sessions confines its workspace sessions the same
+	// way, or a create would be the door round the editor's list.
+	if body.WorkflowID == "" && body.Workspace == nil {
 		return embed.Confinement{}, huma.Error422UnprocessableEntity(
-			"allow applies to a workflow session only: a datastore session has no document to confine")
+			"allow applies to a workflow or workspace session only: a datastore session has no document to confine")
 	}
 	declared := embed.Confinement{}
 	if allow.NodeTypes != nil {

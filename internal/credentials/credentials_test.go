@@ -546,6 +546,8 @@ func TestEveryStoredCredentialTypeStillResolves(t *testing.T) {
 	want["discordWebhookApi"] = []string{"webhookUri"}
 	want["whatsAppApi"] = []string{"accessToken", "businessAccountId"}
 	want["whatsAppTriggerApi"] = []string{"clientId", "clientSecret", "verifyToken"}
+	// The SerpAPI tool's key (FEAT-nq1vsx), under n8n's ID and field.
+	want["serpApi"] = []string{"apiKey"}
 
 	registry := credentials.NewRegistry()
 	if err := credentials.RegisterAll(registry); err != nil {

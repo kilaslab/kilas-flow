@@ -5788,6 +5788,62 @@ func toolThinkToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	}, nil
 }
 
+// serpAPIOptionKeys are the options n8n's SerpAPI tool stores, by SerpAPI's
+// own request parameter names, which the native tool uses too.
+var serpAPIOptionKeys = map[string]bool{"gl": true, "hl": true, "google_domain": true, "device": true, "no_cache": true}
+
+// toolSerpAPIToKilas maps n8n's SerpAPI tool. Its options carry over under
+// the same keys; one this server does not send is named instead of dropped
+// in silence. The serpApi credential reference is reported by the importer
+// like every other, and the node arrives unbound.
+func toolSerpAPIToKilas(node Node) (map[string]any, []Unsupported) {
+	description := nodes.DefaultSerpAPIToolDescription
+	if text, _ := node.Parameters["toolDescription"].(string); strings.TrimSpace(text) != "" {
+		description = text
+	}
+	options := map[string]any{}
+	var issues []Unsupported
+	if raw, ok := node.Parameters["options"].(map[string]any); ok {
+		keys := make([]string, 0, len(raw))
+		for key := range raw {
+			keys = append(keys, key)
+		}
+		sort.Strings(keys)
+		for _, key := range keys {
+			if serpAPIOptionKeys[key] {
+				options[key] = raw[key]
+				continue
+			}
+			issues = append(issues, Unsupported{
+				Severity: SeverityDropped, Field: "options." + key,
+				Reason: fmt.Sprintf("the SerpAPI tool does not send the %q option; the search runs without it", key),
+			})
+		}
+	}
+	return map[string]any{
+		"toolName":        nodes.NormalizeToolName(node.Name),
+		"toolDescription": description,
+		"options":         options,
+	}, issues
+}
+
+// toolSerpAPIToN8N writes n8n's node: the options as they are, and the
+// description only when it differs from LangChain's, which n8n's node then
+// has no field for.
+func toolSerpAPIToN8N(node workflow.Node) (map[string]any, []Lossy) {
+	var lossy []Lossy
+	if description, _ := node.Parameters["toolDescription"].(string); description != "" && description != nodes.DefaultSerpAPIToolDescription {
+		lossy = append(lossy, Lossy{Field: "toolDescription", Reason: "n8n's SerpAPI tool has no description of its own; the model gets LangChain's"})
+	}
+	options := map[string]any{}
+	if raw, ok := node.Parameters["options"].(map[string]any); ok {
+		for key, value := range raw {
+			options[key] = value
+		}
+	}
+	return map[string]any{"options": options}, lossy
+}
+
 // toolWikipediaToKilas maps n8n's Wikipedia tool. n8n's node has no
 // parameters: the model-facing description is LangChain's, and the edition is
 // English, which is what this server's node defaults to as well.

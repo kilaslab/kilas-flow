@@ -7,6 +7,6 @@
  */
 
 /**
- * The host's own key/value labels, as set with the tenant key. Absent when the workflow carries none.
+ * The host's own key/value labels, as set with the tenant key. Absent when the workflow carries none, and always absent to an embed session.
  */
 export type WorkflowSummaryMetadata = {[key: string]: string};

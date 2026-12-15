@@ -113,6 +113,7 @@ const VALIDATION_COVERAGE = [
 	'kilasflow.calculatorTool@1',
 	'kilasflow.thinkTool@1',
 	'kilasflow.wikipediaTool@1',
+	'kilasflow.serpApiTool@1',
 	'kilasflow.workflowTool@1',
 	'kilasflow.outputParser@1',
 	'kilasflow.mcpClientTool@1',
@@ -1127,6 +1128,12 @@ test('the agent cluster fails closed without wiring or credentials', async ({ se
 	const wikipediaToolAttempt = await startRun(server.baseURL, wikipediaToolId);
 	expect(wikipediaToolAttempt.status).toBe(422);
 	expect(errorText(wikipediaToolAttempt.body)).toContain('toolDescription is required');
+
+	const serpApiToolId = await createWorkflow(server.baseURL, 'Coverage SerpAPI Tool Bare', [manual(), node('tool', 'Tool', 'kilasflow.serpApiTool', 1, {})], []);
+	const serpApiToolAttempt = await startRun(server.baseURL, serpApiToolId);
+	expect(serpApiToolAttempt.status).toBe(422);
+	expect(errorText(serpApiToolAttempt.body)).toContain('requires a serpApi credential');
+	expect(errorText(serpApiToolAttempt.body)).toContain('toolDescription is required');
 
 	const wfToolId = await createWorkflow(server.baseURL, 'Coverage Workflow Tool Bare', [manual(), node('tool', 'Tool', 'kilasflow.workflowTool', 1, {})], []);
 	const wfToolAttempt = await startRun(server.baseURL, wfToolId);

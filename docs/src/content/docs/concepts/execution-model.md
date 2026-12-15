@@ -532,7 +532,8 @@ An entry is a model call or a tool call:
 |---|---|
 | `id`, `parentId` | A tool call names the model call that asked for it. A model call a tool made itself names that tool call. |
 | `kind`, `name` | `model` or `tool`, and the model's or the tool's name. `source` is the node that provides a tool. |
-| `item`, `iteration` | The input item the call was made for, and the turn of the agent's loop. |
+| `item`, `iteration` | The input item the call was made for, and the turn of the agent's loop or the attempt of a chain's answer. A node that tolerates failures runs once per item; its calls still name the item's place in the node's input, not position 0. |
+| `purpose` | Why a model call was made: `step` for a turn of an agent's loop, `answer` for the call that asks for an item's answer, `repair` for a call that asks again because the answer did not match the output schema. Absent on a tool call and on a model call a tool made. Two calls to the same model for the same item differ here, and in `iteration`. |
 | `status`, `startedAt`, `durationMs` | `running`, `completed` or `failed`. |
 | `messages`, `previousMessages` | A model call lists the messages it added to the conversation. `previousMessages` earlier ones were sent too and are on the calls before it. |
 | `response`, `usage`, `finishReason` | The model's answer, its token counts where the provider reported them, and why it stopped. |
@@ -560,8 +561,12 @@ The log is a column of the node run. It is read with the same scope as the
 execution, confined the same way for an embed session, and deleted with the
 execution by retention, by an explicit delete and by a tenant purge.
 
-The specialised chains (summarization, question and answer, and the others
-beside Basic LLM Chain) do not keep a log yet.
+Every node that calls a model keeps one: the AI Agent, the Basic LLM Chain,
+the five specialised chains (Information Extractor, Text Classifier,
+Summarization, Question and Answer, Sentiment Analysis) and the provider app
+nodes (OpenAI, Google Gemini). Usage metering counts model calls and tokens
+from these logs. An audio transcription is not a chat call, so it is not
+logged and its provider reports no tokens to meter.
 
 ## Test runs
 

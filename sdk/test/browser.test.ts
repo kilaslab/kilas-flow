@@ -214,6 +214,23 @@ describe('mountWorkflowEditor', () => {
 		).toThrow(/workflow/);
 	});
 
+	it('refuses a workspace session even with a workflow to open', () => {
+		const container = document.createElement('div');
+		document.body.appendChild(container);
+
+		// A workspace session reads its folder's workflows but cannot load
+		// the editor's catalogues or save, so naming a folder workflow does
+		// not make it an editor session.
+		const workspace = session({ embedUrl: '', scopes: ['workflow:read', 'workflow:write'], workspace: { key: 'folder', value: 'sales' } });
+		expect(() => mountWorkflowEditor({ container, baseUrl: EDITOR_ORIGIN, session: workspace, workflowId: 'wf-1' })).toThrow(
+			/workspace session for folder=sales: mint a workflow session/
+		);
+		expect(() => mountExecutions({ container, baseUrl: EDITOR_ORIGIN, session: workspace, workflowId: 'wf-1' })).toThrow(
+			/mountExecutions cannot open a frame with a workspace session/
+		);
+		expect(container.querySelector('iframe')).toBeNull();
+	});
+
 	it('fails cleanly on a datastore-only session instead of mounting a dead iframe', () => {
 		const container = document.createElement('div');
 		document.body.appendChild(container);

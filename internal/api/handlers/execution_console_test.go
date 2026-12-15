@@ -17,7 +17,7 @@ func TestTheNodeRunResourceExposesWhatTheNodePrinted(t *testing.T) {
 		Status: execution.StatusSucceeded, Trigger: execution.TriggerManual,
 		NodeRuns: []execution.NodeRun{
 			{NodeID: "code", Attempt: 1, Sequence: 1, Status: execution.StatusSucceeded, Console: console, AILog: json.RawMessage(`{"entries":[` +
-				`{"id":"a-1","kind":"model","name":"gpt-test","item":0,"status":"completed","startedAt":"2026-12-03T10:00:00Z","durationMs":12,"messages":[{"role":"user","content":"hi","truncated":{"content":90000}}],"response":{"role":"assistant","content":"hello"},"usage":{"promptTokens":3,"completionTokens":2,"totalTokens":5},"finishReason":"stop"},` +
+				`{"id":"a-1","kind":"model","name":"gpt-test","item":0,"iteration":2,"purpose":"repair","status":"completed","startedAt":"2026-12-03T10:00:00Z","durationMs":12,"messages":[{"role":"user","content":"hi","truncated":{"content":90000}}],"response":{"role":"assistant","content":"hello"},"usage":{"promptTokens":3,"completionTokens":2,"totalTokens":5},"finishReason":"stop"},` +
 				`{"id":"a-2","parentId":"a-1","kind":"tool","name":"fetch","source":"Fetch","item":0,"status":"failed","startedAt":"2026-12-03T10:00:01Z","input":{"q":"x","password":"hunter2"},"error":"refused"}` +
 				`],"droppedEntries":4}`)},
 			{NodeID: "set", Attempt: 1, Sequence: 2, Status: execution.StatusSucceeded},
@@ -77,6 +77,11 @@ func TestTheNodeRunResourceExposesWhatTheNodePrinted(t *testing.T) {
 		model.Usage == nil || model.Usage.TotalTokens != 5 || model.Response == nil || model.Response.Content != "hello" ||
 		len(model.Messages) != 1 || model.Messages[0].Truncated["content"] != 90000 {
 		t.Errorf("model call = %+v, want its messages, truncation marker, response, usage, finish reason and duration", model)
+	}
+	// Why the call was made is what tells it from another call to the same
+	// model for the same item.
+	if model.Purpose != "repair" || model.Iteration != 2 || tool.Purpose != "" {
+		t.Errorf("model call purpose = %q on attempt %d, tool purpose = %q; want repair on 2 and none on the tool", model.Purpose, model.Iteration, tool.Purpose)
 	}
 	if tool.ParentID != "a-1" || tool.Source != "Fetch" || tool.Status != "failed" || tool.Error != "refused" {
 		t.Errorf("tool call = %+v, want it under the model call with its error", tool)
