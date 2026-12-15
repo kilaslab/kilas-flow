@@ -33,4 +33,4 @@ Running 27 tests using 2 workers
 [25/27] showcase/tour.spec.ts:558:1 › 33 the import report, one entry per cause with the nodes it hit
 [26/27] showcase/tour.spec.ts:568:1 › 34 an unsupported step from an import, with Replace node
 [27/27] showcase/tour.spec.ts:580:1 › 35 a workflow’s Executions tab, its runs beside the one picked
-  27 passed (52.4s)
+  27 passed (54.3s)
