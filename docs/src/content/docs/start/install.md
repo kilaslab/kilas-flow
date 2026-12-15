@@ -14,7 +14,7 @@ cd kilas-flow
 
 cp .env.example .env
 printf 'KILASFLOW_ENCRYPTION_KEY=%s\n' "$(openssl rand -base64 32)" >> .env
-printf 'KILASFLOW_IMAGE=ghcr.io/kilaslab/kilasflow:v0.1.0\n' >> .env
+printf 'KILASFLOW_IMAGE=ghcr.io/kilaslab/kilasflow:v0.2.0\n' >> .env
 
 docker compose up -d
 ```
