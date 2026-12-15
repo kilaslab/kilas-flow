@@ -174,7 +174,9 @@ re-derived per request, because a document cannot be its own authority.
 1. The source revision is the workflow's **active** (published) revision. If it
    was never activated, it is the **latest draft**.
 2. The confinement is every credential, data table and sub-workflow that revision
-   references, plus the workflow itself.
+   references, plus the workflow itself. The workflow named in its
+   `settings.errorWorkflow` counts as a sub-workflow: the engine starts it when a
+   run fails.
 3. Whatever the host lists in the mint body's `allow` is added to it. See
    [host-declared `allow`](#the-alternative-allow).
 
@@ -323,6 +325,7 @@ The messages a node can add, as the server writes them (`%s` is the node's name,
 | A table operation that manages tables | `node %s performs the data table operation %q, and an embed session cannot manage data tables` |
 | A sub-workflow outside the grant | `node %s calls workflow %s, which this embed session was not granted` |
 | A sub-workflow chosen by an expression | `node %s chooses its sub-workflow with an expression, which this embed session cannot be confined to` |
+| An error workflow outside the grant | `settings.errorWorkflow names workflow %s, which this embed session was not granted` |
 
 An unscoped credential on a node that sends requests is refused too, with its own
 sentence; see [credentials in a confined caller's

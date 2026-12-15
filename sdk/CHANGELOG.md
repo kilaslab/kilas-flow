@@ -7,6 +7,10 @@ until the server surface it targets is considered stable; see `README.md`.
 
 ## Unreleased
 
+- **Additive**: `getExecutionBinary(executionId, binaryId, { download })`
+  downloads a file a node produced or received during an execution and
+  resolves it as a `Blob`, bytes intact, typed with the media type the server
+  answered (`application/octet-stream` for any type not safe to show inline).
 - **Additive**: `mountDatastore({ container, baseUrl, session })` mounts one
   data table as a grid in an iframe at `/embed/datastores/{id}`, for a
   datastore session (`datastore:read` read-only, `datastore:write` editable).
