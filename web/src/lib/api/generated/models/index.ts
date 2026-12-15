@@ -18,6 +18,7 @@ export * from './aICallLog';
 export * from './aICallMessage';
 export * from './aICallMessageRole';
 export * from './aICallMessageTruncated';
+export * from './aICallPurpose';
 export * from './aICallStatus';
 export * from './aICallToolRequest';
 export * from './aICallTruncated';

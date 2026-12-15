@@ -7,6 +7,9 @@ until the server surface it targets is considered stable; see `README.md`.
 
 ## Unreleased
 
+- **Additive**: the generated `AICall` type gains `purpose` (`AICallPurpose`:
+  `step`, `answer` or `repair`), why a model call in a node run's `aiLog` was
+  made.
 - **Additive**: `importDatastoreRows(id, csv, { upsertOn })` keys the import on
   a unique column; the third argument still accepts a bare `AbortSignal`.
   `CSVImportReport` gains `updated`.

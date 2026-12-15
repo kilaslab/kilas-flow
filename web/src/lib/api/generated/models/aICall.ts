@@ -7,6 +7,7 @@
  */
 import type { AICallKind } from './aICallKind';
 import type { AICallMessage } from './aICallMessage';
+import type { AICallPurpose } from './aICallPurpose';
 import type { AICallStatus } from './aICallStatus';
 import type { AICallTruncated } from './aICallTruncated';
 import type { AICallUsage } from './aICallUsage';
@@ -22,7 +23,7 @@ export interface AICall {
   input?: unknown;
   /** The index of the input item the call was made for. */
   item: number;
-  /** The turn of the agent's loop the call belongs to, counting from one. */
+  /** The turn of the agent's loop the call belongs to, or the attempt of a chain's answer, counting from one. */
   iteration?: number;
   kind: AICallKind;
   /**
@@ -39,6 +40,8 @@ export interface AICall {
   /** The call this one happened inside: the model call that asked for a tool, or the tool call that made a model call of its own. */
   parentId?: string;
   previousMessages?: number;
+  /** Why a model call was made: step is a turn of an agent's loop, answer asks for an item's answer, repair asks again because the answer did not match the output schema. Absent on a tool call and on a model call a tool made. */
+  purpose?: AICallPurpose;
   /** The model's answer. */
   response?: AICallMessage;
   /** The name of the node that provides the tool. */
