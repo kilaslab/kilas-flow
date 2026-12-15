@@ -3,6 +3,8 @@ package api_test
 import (
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/api"
@@ -199,10 +201,10 @@ func TestMintDatastoreSessionThroughTheAPI(t *testing.T) {
 	if minted.Token == "" || minted.DatastoreID != created.ID || minted.Origin != hostOrigin {
 		t.Fatalf("minted = %#v, want the token bound to the datastore", minted)
 	}
-	// A datastore session names no workflow, so it carries no editor URL
-	// rather than a fabricated /embed/ the token is refused on.
-	if minted.EmbedURL != "" {
-		t.Fatalf("embedUrl = %q, want empty on a datastore session", minted.EmbedURL)
+	// A datastore session opens the embedded data table grid (FEAT-9ep5pw),
+	// never the workflow editor: its URL is the grid's route for its table.
+	if minted.EmbedURL != "/embed/datastores/"+created.ID {
+		t.Fatalf("embedUrl = %q, want /embed/datastores/%s on a datastore session", minted.EmbedURL, created.ID)
 	}
 	session, err := issuer.Verify(minted.Token)
 	if err != nil {
@@ -266,5 +268,105 @@ func TestDatastoreSessionCannotIncrementAnotherDatastore(t *testing.T) {
 	}](t, handler, http.MethodGet, "/api/v1/datastores/"+other.ID+"/rows?limit=100", nil, http.StatusOK)
 	if len(rows.Items) != 1 || rows.Items[0]["n"] != 1.0 {
 		t.Fatalf("rows = %+v, want the other table untouched at n 1", rows.Items)
+	}
+}
+
+// The embedded data table grid (FEAT-9ep5pw) hides its write controls on a
+// datastore:read session and its column editor on every session, but hiding
+// is not what refuses: each request the grid can make is held server-side.
+// This walks exactly the calls datastore-grid.svelte issues, plus a CSV
+// export with a formula-leading cell.
+func TestEmbeddedGridWritesAreRefusedServerSide(t *testing.T) {
+	issuer := embedIssuer(t)
+	handler := newDatastoreEmbedAPI(t, "tenant-a", issuer)
+	created := createDatastoreWithColumns(t, handler, "Scores", [2]string{"email", "string"})
+	insertRow(t, handler, created.ID, map[string]any{"email": "=HYPERLINK(\"https://evil.example\")"})
+	base := "/api/v1/datastores/" + created.ID
+	byID := map[string]any{"type": "and", "filters": []any{map[string]any{"columnName": "id", "condition": "eq", "value": 1}}}
+
+	importAs := func(token string) int {
+		t.Helper()
+		request := httptest.NewRequest(http.MethodPost, base+"/rows/import", strings.NewReader("email\nmallory@example.com\n"))
+		request.Header.Set("Content-Type", "text/csv")
+		request.Header.Set("Origin", hostOrigin)
+		request.Header.Set("X-KilasFlow-Embed", token)
+		recorder := httptest.NewRecorder()
+		handler.ServeHTTP(recorder, request)
+		return recorder.Code
+	}
+
+	read := datastoreToken(t, issuer, created.ID, embed.ScopeDatastoreRead)
+	rowWrites := []struct {
+		method, path string
+		body         any
+	}{
+		{http.MethodPut, base + "/rows", map[string]any{"filter": byID, "data": map[string]any{"email": "edited@example.com"}}},
+		{http.MethodPost, base + "/rows", map[string]any{"values": map[string]any{"email": "new@example.com"}}},
+		{http.MethodDelete, base + "/rows", map[string]any{"filter": byID}},
+	}
+	for _, write := range rowWrites {
+		if got := embedRequest(t, handler, read, write.method, write.path, write.body); got.Code != http.StatusForbidden {
+			t.Errorf("read-only %s %s = %d, want 403 (body: %s)", write.method, write.path, got.Code, got.Body)
+		}
+	}
+	if code := importAs(read); code != http.StatusForbidden {
+		t.Errorf("read-only CSV import = %d, want 403", code)
+	}
+
+	// The column editor is off in the embed; its calls are refused even to
+	// a session that may write rows.
+	write := datastoreToken(t, issuer, created.ID, embed.ScopeDatastoreWrite)
+	schemaWrites := []struct {
+		method, path string
+		body         any
+	}{
+		{http.MethodPost, base + "/columns", map[string]any{"name": "plan", "type": "string"}},
+		{http.MethodPut, base + "/columns/email", map[string]any{"name": "mail"}},
+		{http.MethodPut, base + "/columns/email/unique", map[string]any{"unique": true}},
+		{http.MethodDelete, base + "/columns/email", nil},
+		{http.MethodPost, base + "/clear", nil},
+	}
+	for _, schema := range schemaWrites {
+		for name, token := range map[string]string{"read": read, "write": write} {
+			if got := embedRequest(t, handler, token, schema.method, schema.path, schema.body); got.Code != http.StatusForbidden {
+				t.Errorf("%s-scope %s %s = %d, want 403 (body: %s)", name, schema.method, schema.path, got.Code, got.Body)
+			}
+		}
+	}
+
+	// Nothing above changed the table: one row, as inserted, same columns.
+	listed := embedRequest(t, handler, read, http.MethodGet, base+"/rows?limit=100", nil)
+	var page struct {
+		Items []map[string]any `json:"items"`
+	}
+	if listed.Code != http.StatusOK || json.Unmarshal(listed.Body.Bytes(), &page) != nil {
+		t.Fatalf("rows after refused writes = %d %s", listed.Code, listed.Body)
+	}
+	if len(page.Items) != 1 || page.Items[0]["email"] != `=HYPERLINK("https://evil.example")` {
+		t.Fatalf("rows after refused writes = %v, want the one original row unchanged", page.Items)
+	}
+	detail := embedRequest(t, handler, write, http.MethodGet, base, nil)
+	if detail.Code != http.StatusOK || strings.Contains(detail.Body.String(), `"plan"`) || !strings.Contains(detail.Body.String(), `"email"`) {
+		t.Fatalf("definition after refused schema writes = %d %s, want email and no plan", detail.Code, detail.Body)
+	}
+
+	// The write session's own writes go through, the import included.
+	if code := importAs(write); code != http.StatusOK {
+		t.Errorf("write-scope CSV import = %d, want 200", code)
+	}
+
+	// The read session's CSV export neutralises a formula-leading cell, so
+	// the file the grid saves cannot run in a spreadsheet.
+	exported := embedRequest(t, handler, read, http.MethodGet, base+"/rows/export", nil)
+	if exported.Code != http.StatusOK {
+		t.Fatalf("read-scope export = %d, want 200 (body: %s)", exported.Code, exported.Body)
+	}
+	for _, line := range strings.Split(exported.Body.String(), "\n") {
+		if strings.HasPrefix(strings.TrimPrefix(line, "\""), "=") {
+			t.Errorf("exported line %q starts a formula", line)
+		}
+	}
+	if !strings.Contains(exported.Body.String(), "HYPERLINK") {
+		t.Errorf("export = %q, want the neutralised row", exported.Body)
 	}
 }
