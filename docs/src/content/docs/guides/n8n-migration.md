@@ -425,8 +425,8 @@ no n8n equivalent and is named in the export report. The Docs credential asks
 only for `drive.file` access, so Create can put a document only in a folder
 this app made.
 
-**Gmail carries every resource of n8n's version 2 but Send and Wait.** Messages
-get, list, send, reply, add and remove labels, mark read or unread and delete;
+**Gmail carries every resource of n8n's version 2.** Messages
+get, list, send, send and wait, reply, add and remove labels, mark read or unread and delete;
 threads get, list, reply, add and remove labels, trash, untrash and delete;
 drafts and labels create, get, list and delete. The options keep n8n's names:
 `attachmentsUi` attaches the item's binary properties, `ccList`, `bccList`,
@@ -439,6 +439,32 @@ original's thread. One Get Many returns at most 500 results, Return All
 included. KilasFlow appends no attribution line, so a send or reply exports with
 `appendAttribution: false`. An option the node does not read (a draft's
 `format`, for one) is reported as **dropped**.
+
+Send and Wait (`sendAndWait`) imports with n8n's names: `sendTo`, `subject`,
+`message`, `responseType` (`approval` or `freeText`), `approvalOptions.values`
+(`approvalType`, `approveLabel`, `disapproveLabel` and the button styles) and
+the options `limitWaitTime`, `appendAttribution`, `messageButtonLabel`,
+`responseFormTitle`, `responseFormDescription` and `responseFormButtonLabel`.
+It answers with n8n's `{data: {approved}}` or `{data: {text}}` (each with
+`respondedAt`), and passes the input items on when its limit passes. Three
+differences: an approval link opens a page whose button records the decision,
+rather than recording it on the click itself, so a mail scanner cannot answer
+for the recipient; `responseFormCustomCss` is dropped, because the page is
+KilasFlow's own; and with no `limitWaitTime`, n8n waits for ever, while
+KilasFlow waits at most seven days and then fails the run with
+`wait.expired` (set a limit to pass the items on instead). The node also needs
+the server's public URL set, so the mailed links name a server. A custom form (`responseType: customForm`) and a Send and Wait
+on the Gmail tool import as **blocking**. See
+[Send and wait](/concepts/webhooks/#send-and-wait).
+
+The Gmail Trigger starts each run with the whole message, fetched as the Get
+operation fetches it: simplified (id, threadId, labels, headers, subject, text
+and html) by default, and Gmail's own message, with its payload and every part,
+when `simple` is off. n8n's raw mode parses the MIME source instead, so a
+workflow that reads n8n's parsed fields (`from.value`, `textAsHtml`) reads
+Gmail's `payload` here. `options.downloadAttachments` stores each attachment as
+binary `attachment_0`, `attachment_1` and so on (or under
+`dataPropertyAttachmentsPrefixName`) when the run starts.
 
 **Google Drive works in shared drives.** Every Drive call says it supports
 shared drives, and every listing includes their items. A search whose
@@ -484,6 +510,43 @@ rather than as the template that produced it; it is sent as JSON for
 `rawContentType` (default `text/plain; charset=utf-8`). An interpolated value in
 the URL's query string is percent-encoded after resolution as well, so a space or
 an `&` inside `{{ $json.query }}` no longer truncates the request line.
+
+**Its authentication modes import as they ran.** `authentication` crosses as
+written:
+
+- **Generic Credential Type** keeps `genericAuthType`, and every type n8n
+  offers there that KilasFlow has — `httpBasicAuth`, `httpHeaderAuth`,
+  `httpBearerAuth`, `httpQueryAuth`, `httpCustomAuth` and the generic OAuth2
+  `oAuth2Api` — runs once you attach a credential of that type. A node from
+  before typeVersion 3, which named its credential in `authentication` itself
+  (`headerAuth`, `oAuth2`, …), is rewritten to the same generic type.
+  `httpDigestAuth` and `oAuth1Api` have no KilasFlow type, so a node using them
+  is blocked with that reason.
+- **Predefined Credential Type** keeps `nodeCredentialType` — `openAiApi`,
+  `googleSheetsOAuth2Api`, `slackApi`, a pack's type — and signs with a
+  credential of exactly that type, placed the way the type places it and held to
+  its allowed hosts. A type KilasFlow does not register, or one that cannot sign
+  a request (a database, mail or trigger-only type), blocks the node and says
+  so: switch it to a generic credential that carries the same secret.
+- **None** sends no credential, whatever is attached.
+
+The report names the KilasFlow type to create for each, for example
+`create a KilasFlow "OpenAI" credential (type openAiApi) and attach it`. An
+`oAuth2Api` credential uses n8n's fields; for authorization code and PKCE you
+press **Connect** on it once, after registering the redirect URL its form shows
+with your provider, and for client credentials the server fetches and renews
+the token itself (see [Generic OAuth2](/concepts/credentials/#generic-oauth2)).
+
+**Multipart bodies import too.** `contentType: multipart-form-data` becomes
+`bodyType: multipart`, and its `bodyParameters` become `formParts` in order: a
+`formData` row is a text field, a `formBinaryData` row a file read from the
+item's binary property `inputDataFieldName` (default `data`). The file is
+streamed from binary storage with its stored name and media type, so it is
+bounded by the binary store's size limit, not held in memory, and the request
+carries a `Content-Length`. A part that names a binary property the item does
+not carry fails the item before anything is sent. A Whisper transcription or a
+document upload therefore imports runnable; `contentType: binaryData` (the whole
+body is one file) is still blocked.
 
 **Redis** imports with n8n's own operations and parameter names, so the node's
 parameters cross as written, and it attaches a `redis` credential whose fields
@@ -1345,7 +1408,7 @@ back as `422` with the exact reason. Anything else comes back as `201` with a
       "type": "@devlikeapro/n8n-nodes-waha.WAHA",
       "typeVersion": 202502,
       "field": "credentials",
-      "reason": "this node used wahaApi \"WAHA account\" in n8n. Credential identifiers belong to the instance they came from, so the node was imported unbound: attach a local credential before activating."
+      "reason": "this node used wahaApi \"WAHA account\" in n8n. Credential identifiers belong to the instance they came from, so the node was imported unbound: create a KilasFlow \"WAHA\" credential (type wahaApi) and attach it before activating."
     },
     {
       "severity": "dropped",
@@ -1404,7 +1467,13 @@ workflow was authored against, so you know what to create:
 
 > this node used `wahaApi` "WAHA account", `postgres` "Production DB" in n8n.
 > Credential identifiers belong to the instance they came from, so the node was
-> imported unbound: attach a local credential before activating.
+> imported unbound: create a KilasFlow "PostgreSQL" credential (type postgres)
+> and attach it; create a KilasFlow "WAHA" credential (type wahaApi) and attach
+> it before activating.
+
+A type n8n has and KilasFlow does not is named as such ("KilasFlow has no
+`anthropicApi` credential type"), so you know to pick another way in rather
+than look for it in the type list.
 
 Create the equivalent credential in KilasFlow and attach it to the node. In
 practice this is the single largest category of blocking diagnostics on a real

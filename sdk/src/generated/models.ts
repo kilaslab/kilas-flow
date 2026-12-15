@@ -812,7 +812,7 @@ export interface CredentialBody {
   /** Field values for the credential type. On create, every value is stored as sent and the redaction placeholder is refused. On update, a field left out, or sent as the redaction placeholder, keeps its stored value; send an empty string to clear one. */
   fields: CredentialBodyFields;
   /**
-     * Display name
+     * Display name, trimmed of surrounding whitespace and at most 120 characters. An update that sends back a credential's current name is accepted even if that name is longer, so credentials saved before the limit keep working.
      * @minLength 1
      */
   name: string;
@@ -869,6 +869,12 @@ export interface CredentialResource {
      * @nullable
      */
   usedBy?: CredentialUsageResource[] | null;
+}
+
+export interface CredentialTypeParameter {
+  parameter: string;
+  /** @nullable */
+  visibleWhen?: VisibilityCondition[] | null;
 }
 
 /**
@@ -1215,6 +1221,7 @@ export interface WebhookDeclaration {
 export interface Definition {
   category: string;
   codex?: NodeCodex;
+  credentialTypeParameter?: CredentialTypeParameter;
   /** @nullable */
   credentials?: CredentialRequirement[] | null;
   description?: string;
@@ -2258,7 +2265,7 @@ export interface NotificationDeliveryResource {
 export interface OauthStartResource {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
-  /** Google authorization URL. Open it with window.open, never in an iframe. */
+  /** The provider's authorization URL: Google's, or the generic OAuth2 credential's own. Open it with window.open, never in an iframe. */
   authorizeUrl: string;
 }
 
@@ -4804,8 +4811,8 @@ export const getStartCredentialOauthUrl = (id: string,) => {
 }
 
 /**
- * Returns the Google authorization URL for this credential. Open it in a popup (window.open), not an iframe: Google blocks OAuth inside frames. The response also sets an HttpOnly cookie that binds the sign-in to this browser: the callback completes only in the browser that made this request, and only once. The authorization request uses PKCE (S256).
- * @summary Start Google OAuth
+ * Returns the authorization URL for this credential: Google's for a Google type, the credential's own Authorization URL for a generic OAuth2 credential (oAuth2Api) whose grant is authorization code or PKCE. Open it in a popup (window.open), not an iframe: providers block OAuth inside frames. The response also sets an HttpOnly cookie that binds the sign-in to this browser: the callback completes only in the browser that made this request, and only once. The authorization request uses PKCE (S256).
+ * @summary Start OAuth Connect
  */
 export const startCredentialOauth = async (id: string, options?: RequestInit): Promise<startCredentialOauthResponse> => {
 

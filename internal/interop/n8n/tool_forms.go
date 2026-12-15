@@ -318,7 +318,7 @@ func toolFormRefusals(toolType string, parameters map[string]any) []Unsupported 
 // gmailOperations are the operations this server's Gmail node runs, per
 // resource, under n8n's names.
 var gmailOperations = map[string]map[string]bool{
-	"message": {"get": true, "getAll": true, "send": true, "reply": true, "addLabels": true, "removeLabels": true,
+	"message": {"get": true, "getAll": true, "send": true, "sendAndWait": true, "reply": true, "addLabels": true, "removeLabels": true,
 		"markAsRead": true, "markAsUnread": true, "delete": true},
 	"thread": {"get": true, "getAll": true, "reply": true, "addLabels": true, "removeLabels": true,
 		"trash": true, "untrash": true, "delete": true},
@@ -339,6 +339,15 @@ var gmailCarriedOptions = map[string]bool{
 	"replyToSenderOnly": true, "fromAlias": true, "sendTo": true, "threadId": true,
 	"downloadAttachments": true, "dataPropertyAttachmentsPrefixName": true, "includeSpamTrash": true,
 	"returnOnlyMessages": true, "labelListVisibility": true, "messageListVisibility": true,
+}
+
+// gmailSendAndWaitOptions are the n8n send-and-wait options this server's
+// node reads: the wait limit, the attribution line, and the free-text page's
+// labels. responseFormCustomCss is not among them: the response page is
+// KilasFlow's own, under its hosted-page policy.
+var gmailSendAndWaitOptions = map[string]bool{
+	"limitWaitTime": true, "appendAttribution": true, "messageButtonLabel": true,
+	"responseFormTitle": true, "responseFormDescription": true, "responseFormButtonLabel": true,
 }
 
 // gmailReadFilters are the Get Many filters this server's node applies.
@@ -425,6 +434,11 @@ func gmailToKilas(node Node) (map[string]any, []Unsupported) {
 	delete(parameters, "includeHtml")
 	delete(parameters, "htmlMessage")
 
+	sendAndWait := resource == "message" && operation == "sendAndWait"
+	if sendAndWait {
+		issues = append(issues, gmailSendAndWaitToKilas(node, parameters)...)
+	}
+
 	// Version 2's options and version 1's additional fields both land in
 	// options, which the node reads.
 	carried := map[string]any{}
@@ -434,6 +448,17 @@ func gmailToKilas(node Node) (map[string]any, []Unsupported) {
 		for _, key := range sortedKeys(options) {
 			value := options[key]
 			if value == nil {
+				continue
+			}
+			if sendAndWait {
+				if !gmailSendAndWaitOptions[key] {
+					issues = append(issues, Unsupported{
+						Severity: SeverityDropped, Field: collection + "." + key,
+						Reason: fmt.Sprintf("the n8n send-and-wait option %q has no equivalent in this server's Gmail node and was not carried", key),
+					})
+					continue
+				}
+				carried[key] = deepFromN8NValue(value)
 				continue
 			}
 			if key == "appendAttribution" {
@@ -484,6 +509,52 @@ func gmailToKilas(node Node) (map[string]any, []Unsupported) {
 	return parameters, issues
 }
 
+// gmailSendAndWaitToKilas reads a send-and-wait's response settings. The
+// approval choices keep n8n's fixed-collection shape, which the node reads; a
+// custom form is refused, because this server's node answers by approval or
+// free text only, and the form's own fields go with it.
+func gmailSendAndWaitToKilas(node Node, parameters map[string]any) []Unsupported {
+	var issues []Unsupported
+	if approval, present := node.Parameters["approvalOptions"]; present {
+		parameters["approvalOptions"] = deepFromN8NValue(approval)
+	}
+	responseType := stringParameter(node.Parameters, "responseType")
+	if responseType == "customForm" {
+		issues = append(issues, Unsupported{
+			Severity: SeverityBlocking, Field: "responseType",
+			Reason: "this server's Gmail send and wait answers by approval or free text, and this node asks for a custom form; " +
+				"switch it to free text, or send the form's link with a Wait set to resume on a form, before activating",
+		})
+	}
+	for _, key := range []string{"defineForm", "formFields", "jsonOutput"} {
+		if _, present := parameters[key]; present {
+			delete(parameters, key)
+			if responseType != "customForm" {
+				issues = append(issues, Unsupported{
+					Severity: SeverityDropped, Field: key,
+					Reason: "a custom form's field, which no response type this node has reads; not carried",
+				})
+			}
+		}
+	}
+	return issues
+}
+
+// gmailToolToKilas is the Gmail tool's import: the tool form of the base
+// node's, refusing a send and wait, which parks a whole run on a person's mail
+// and is nothing a tool call can answer its agent with.
+func gmailToolToKilas(node Node) (map[string]any, []Unsupported) {
+	parameters, issues := toolFormToKilas(mapping{toKilas: gmailToKilas})(node)
+	if stringParameter(node.Parameters, "operation") == "sendAndWait" {
+		issues = append(issues, Unsupported{
+			Severity: SeverityBlocking, Field: "operation",
+			Reason: "a send and wait cannot run as an agent's tool here: the agent would wait on a person's mail; " +
+				"move it into the workflow as a Gmail node before activating",
+		})
+	}
+	return parameters, issues
+}
+
 // gmailRecipients joins version 1's recipient list into one address line.
 func gmailRecipients(value any) any {
 	list, ok := value.([]any)
@@ -505,7 +576,7 @@ func gmailToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	if parameters == nil {
 		parameters = map[string]any{}
 	}
-	for _, collection := range []string{"options", "filters"} {
+	for _, collection := range []string{"options", "filters", "approvalOptions"} {
 		if nested, present := parameters[collection]; present {
 			parameters[collection] = deepToN8NValue(nested)
 		}

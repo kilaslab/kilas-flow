@@ -1595,16 +1595,10 @@ func httpToKilas(node Node) (map[string]any, []Unsupported) {
 		specifyBody := stringParameter(node.Parameters, "specifyBody")
 		switch {
 		case strings.Contains(contentType, "multipart"):
-			// A multipart body is built from binary parts this server has no
-			// way to attach, so the choice is refusing or sending something
-			// else. Sending something else is how a form upload becomes an
-			// empty POST that the far end accepts.
-			parameters["bodyType"] = "form"
-			issues = append(issues, Unsupported{
-				Severity: SeverityBlocking, Field: "contentType",
-				Reason: "this node sends a multipart form body, which this server does not build; " +
-					"send the fields as a form-urlencoded or JSON body instead",
-			})
+			// n8n's form upload: text fields and files from the item's binary
+			// properties, which the node streams from binary storage.
+			parameters["bodyType"] = "multipart"
+			issues = httpFormPartsToKilas(node, parameters, issues)
 		case contentType == "binaryData":
 			parameters["bodyType"] = "raw"
 			issues = append(issues, Unsupported{
@@ -1652,22 +1646,7 @@ func httpToKilas(node Node) (map[string]any, []Unsupported) {
 
 	issues = append(issues, httpOptionsToKilas(node, parameters)...)
 
-	if authentication := stringParameter(node.Parameters, "authentication"); authentication != "" && authentication != "none" {
-		// A credential reference in an exported n8n workflow is an n8n ID and
-		// means nothing here, so it is named rather than silently dropped.
-		//
-		// The mode itself is carried, because the mode is what decides which
-		// KilasFlow credential type has to be attached. It used to be dropped
-		// along with the reference, so a node that used generic header auth
-		// imported looking unauthenticated.
-		parameters["authentication"] = authentication
-		if generic := stringParameter(node.Parameters, "genericAuthType"); generic != "" {
-			parameters["genericAuthType"] = generic
-		}
-		issues = append(issues, Unsupported{
-			Reason: "this HTTP Request used an n8n credential. Credentials are not imported; attach a KilasFlow credential before running the workflow.",
-		})
-	}
+	issues = append(issues, httpAuthToKilas(node, parameters)...)
 	return parameters, issues
 }
 
@@ -1831,6 +1810,9 @@ func httpToN8N(node workflow.Node) (map[string]any, []Lossy) {
 			if body, present := node.Parameters["body"]; present {
 				parameters["body"] = toN8NValue(body)
 			}
+		case "multipart":
+			parameters["contentType"] = "multipart-form-data"
+			parameters["bodyParameters"] = httpFormPartsToN8N(node.Parameters["formParts"])
 		case "raw":
 			parameters["contentType"] = "raw"
 			if contentType := stringParameter(node.Parameters, "rawContentType"); contentType != "" {
@@ -1848,12 +1830,7 @@ func httpToN8N(node workflow.Node) (map[string]any, []Lossy) {
 			}
 		}
 	}
-	if authentication := stringParameter(node.Parameters, "authentication"); authentication != "" {
-		parameters["authentication"] = authentication
-		if generic := stringParameter(node.Parameters, "genericAuthType"); generic != "" {
-			parameters["genericAuthType"] = generic
-		}
-	}
+	httpAuthToN8N(node, parameters)
 	if _, set := node.Parameters["neverError"]; set {
 		lossy = append(lossy, Lossy{Field: "neverError", Reason: "n8n expresses this as an error-handling setting rather than a parameter; set \"Continue On Fail\" in n8n if it is needed"})
 	}
