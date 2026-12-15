@@ -205,3 +205,25 @@ func TestACodeNodeReadsOneBranchOfAnIF(t *testing.T) {
 		t.Errorf("behind the No Op read %#v, want the false branch by default and the true one when named", behind)
 	}
 }
+
+// FEAT-9yr3tt: a Code node that changes the count loses its items' own
+// lineage, and Filter and Sort then hand them on with the stamp they arrived
+// with. `$('X').item` in code walks each item's recorded hops back through
+// both, exactly as an expression does, to the Code node's own item and to
+// Filter's — where it used to be refused behind the first of them.
+func TestDollarItemInCodeWalksBackThroughFilterAndSort(t *testing.T) {
+	fan := jsChainNode("fan", "Fan", nodes.CodeModeAllItems,
+		"return items.flatMap((item) => ['a', 'b'].map((part) => ({ json: { id: item.json.id + part } })))")
+	filter := workflow.Node{ID: "filter", Name: "Filter", Type: nodes.FilterNodeType, TypeVersion: workflow.V(1),
+		Parameters: map[string]any{"conditions": []any{map[string]any{"field": "id", "operator": "notEquals", "value": "o3b"}}}}
+	sorted := workflow.Node{ID: "sort", Name: "Sort", Type: nodes.SortNodeType, TypeVersion: workflow.V(1),
+		Parameters: map[string]any{"type": "simple", "sortFieldsUI": "id:desc"}}
+	read := jsChainNode("read", "Read", nodes.CodeModeEachItem,
+		"return { json: { id: $json.id, fan: $('Fan').item.json.id, filter: $('Filter').item.json.id } }")
+
+	rows := runLineageChain(t, []workflow.Node{fan, filter, sorted, read}, "id", "fan", "filter")
+	want := "o4b/o4b/o4b, o4a/o4a/o4a, o3a/o3a/o3a, o2b/o2b/o2b, o2a/o2a/o2a, o1b/o1b/o1b, o1a/o1a/o1a"
+	if got := strings.Join(rows, ", "); got != want {
+		t.Errorf("id/fan/filter = %s, want %s", got, want)
+	}
+}

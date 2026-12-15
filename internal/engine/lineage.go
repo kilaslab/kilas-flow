@@ -1,0 +1,245 @@
+package engine
+
+import (
+	"fmt"
+	"sync"
+
+	"github.com/kilaslab/kilas-flow/internal/expression"
+	"github.com/kilaslab/kilas-flow/internal/workflow"
+)
+
+// lineageView is a run's recorded outputs as `$('X').item` reads them: every
+// run of every node, in the order the runs were recorded, which is the order
+// the run numbers in an ItemRef count. It is the runner's own map, not a copy,
+// so it sees each run the moment the runner records it.
+//
+// This is n8n's pairing, item by item. Each item records the item one hop up
+// that it is, or was made from (PairedItem.From): the runner writes it when it
+// delivers an item, and it is carried from an item a node was handed to what
+// the node made of it. Walking those hops back from the item being processed
+// reaches the item of X it descends from exactly — through IF, Filter, Set,
+// Merge and a loop alike, and from whichever run delivered it — which the flat
+// origin cannot: an origin can be shared by two ports, two runs or two items
+// of one run, and choosing among those by position read other batches' items.
+type lineageView struct {
+	runs  map[string][]workflow.NodeOutput
+	graph preparedGraph
+	// upstream caches, by node ID, every node that can deliver items to it,
+	// directly or not. It is filled as walks need it, and walks may run on an
+	// executor's goroutines, hence the lock.
+	mu       sync.Mutex
+	upstream map[string]map[string]bool
+}
+
+// lineageView is the view of this run's recorded outputs.
+func (state *runState) lineageView(graph preparedGraph) *lineageView {
+	return &lineageView{runs: state.runs, graph: graph, upstream: map[string]map[string]bool{}}
+}
+
+// feeds reports whether items can reach nodeID from target along the graph's
+// item edges: whether target lies upstream of it. A lineage path that ends at
+// nodeID can only have hidden an item of target if it does.
+func (view *lineageView) feeds(target, nodeID string) bool {
+	view.mu.Lock()
+	defer view.mu.Unlock()
+	above, known := view.upstream[nodeID]
+	if !known {
+		above = map[string]bool{}
+		queue := []string{nodeID}
+		for len(queue) > 0 {
+			current := queue[len(queue)-1]
+			queue = queue[:len(queue)-1]
+			for _, edge := range view.graph.incoming[current] {
+				if edge.Kind != workflow.ConnectionMain || above[edge.Source.NodeID] {
+					continue
+				}
+				above[edge.Source.NodeID] = true
+				queue = append(queue, edge.Source.NodeID)
+			}
+		}
+		view.upstream[nodeID] = above
+	}
+	return above[target]
+}
+
+// maxLineageWalk bounds how many items one walk reads. A hop always points at
+// an item recorded earlier, so a walk cannot go round in circles, but a loop
+// built from an IF and a back edge adds hops on every pass; past the bound the
+// item is refused rather than the walk left to run.
+const maxLineageWalk = 1 << 14
+
+// lineageWalk is what walking an item's hops back towards one node found.
+type lineageWalk struct {
+	// found is how many distinct items of the node were reached, and ref the
+	// first of them. A walk stops at the node on each path it takes, so an
+	// item that came round a loop is paired with its nearest pass through the
+	// node, which is the item it was handed on from.
+	found int
+	ref   workflow.ItemRef
+	// lost is a path that ended at an item whose lineage was lost — a node
+	// that changed the item count — so whatever lies beyond it is unknown.
+	// Like untraced, it is counted only where the node walked for lies
+	// upstream of where the path ended.
+	lost bool
+	// untraced is a path that ended at an item that recorded no hop and
+	// whose lineage is not marked lost: an item written before hops were, or
+	// one an executor stamped from scratch. The origin comparison may still
+	// know. A trigger's item ends a path too, but nothing feeds a trigger, so
+	// it never hides the node a walk is looking for and is not counted.
+	untraced bool
+	// exhausted is a walk that hit maxLineageWalk.
+	exhausted bool
+}
+
+// item reads the item a ref names, or reports that the run holds none there.
+func (view *lineageView) item(ref workflow.ItemRef) (workflow.Item, bool) {
+	runs := view.runs[ref.NodeID]
+	if ref.Run < 0 || ref.Run >= len(runs) {
+		return workflow.Item{}, false
+	}
+	output := runs[ref.Run]
+	if ref.Output < 0 || ref.Output >= len(output) {
+		return workflow.Item{}, false
+	}
+	port := output[ref.Output]
+	if ref.Index < 0 || ref.Index >= len(port) {
+		return workflow.Item{}, false
+	}
+	return port[ref.Index], true
+}
+
+// walk follows hops back from start until each path reaches target or ends.
+//
+// Almost every lineage is a chain, one hop per item, and is walked with no
+// bookkeeping. An item combined from several (Merge by position or by fields)
+// forks it; from there each item is read once, so a diamond of merges costs
+// the items in it rather than the paths through it.
+func (view *lineageView) walk(start []workflow.ItemRef, target string) lineageWalk {
+	var result lineageWalk
+	queue := append(make([]workflow.ItemRef, 0, len(start)), start...)
+	var seen map[workflow.ItemRef]bool
+	if len(start) > 1 {
+		seen = make(map[workflow.ItemRef]bool, len(start))
+		for _, ref := range start {
+			seen[ref] = true
+		}
+	}
+	for steps := 0; len(queue) > 0; steps++ {
+		if steps == maxLineageWalk {
+			result.exhausted = true
+			return result
+		}
+		ref := queue[len(queue)-1]
+		queue = queue[:len(queue)-1]
+		if ref.NodeID == target {
+			// Refs are deduplicated once the walk forks, and before it forks
+			// there is one path, so each one reached here is a distinct item.
+			if result.found == 0 {
+				result.ref = ref
+			}
+			result.found++
+			continue
+		}
+		item, recorded := view.item(ref)
+		hops := []workflow.ItemRef(nil)
+		if recorded && item.Paired != nil {
+			hops = item.Paired.From
+		}
+		if len(hops) == 0 {
+			// The path ends here. It hides nothing of target unless target
+			// is upstream of this node: a path that ended at a node target
+			// cannot deliver to could never have reached it.
+			switch {
+			case !view.feeds(target, ref.NodeID):
+			case recorded && item.Paired != nil && item.Paired.Lost:
+				result.lost = true
+			default:
+				result.untraced = true
+			}
+			continue
+		}
+		if len(hops) > 1 && seen == nil {
+			seen = make(map[workflow.ItemRef]bool, len(hops))
+		}
+		for _, hop := range hops {
+			if seen != nil {
+				if seen[hop] {
+					continue
+				}
+				seen[hop] = true
+			}
+			queue = append(queue, hop)
+		}
+	}
+	return result
+}
+
+// pair answers `$('name').item` from the item being processed's hops: the
+// position in node.Items of the item it descends from, or -1 and why there is
+// none. decided is false when the hops cannot say — the item recorded none, or
+// none of its paths reached the node and nothing on them rules it out — and
+// the origin comparison is left to answer as it did before hops were recorded.
+//
+// What it decides is exact or a refusal, never a position: it pairs only with
+// the one item of the node every recorded path leads to, and only within the
+// run the node exposes. An item from an earlier run of the node — a branch
+// the stack held behind a loop while the node ran again — is refused rather
+// than read from the latest run, where the item at its position is another
+// batch's.
+func (view *lineageView) pair(name string, node expression.NodeItem, current *workflow.PairedItem) (int, string, bool) {
+	if view == nil || current == nil || len(current.From) == 0 || node.NodeID == "" {
+		return 0, "", false
+	}
+	walk := view.walk(current.From, node.NodeID)
+	switch {
+	case walk.exhausted:
+		return -1, fmt.Sprintf("the item being processed passed through too many nodes to follow back to node %q; use .all(), .first() or .last()", name), true
+	case walk.found > 1:
+		return -1, fmt.Sprintf("the item being processed was combined from %d items of node %q; use .all(), .first() or .last() to choose one", walk.found, name), true
+	case walk.found == 1 && (walk.lost || walk.untraced):
+		// Only a forked walk gets here: one of the items this one was
+		// combined from leads to the node, and another cannot be followed, so
+		// it may lead to another of the node's items too.
+		return -1, fmt.Sprintf("the item being processed was combined from items that cannot all be traced, so it may descend from more than one item of node %q", name), true
+	case walk.found == 1:
+		return positionOf(name, node, walk.ref)
+	case walk.lost:
+		return -1, fmt.Sprintf("the item being processed lost its lineage after node %q, so there is no single item to pair with", name), true
+	}
+	return 0, "", false
+}
+
+// positionOf is where the item ref names sits in node.Items, which holds the
+// node's latest run with its outputs end to end.
+func positionOf(name string, node expression.NodeItem, ref workflow.ItemRef) (int, string, bool) {
+	if ref.Run != node.RunIndex {
+		return -1, fmt.Sprintf("the item being processed came from an earlier run of node %q, and only its latest run is kept; use .all(), .first() or .last()", name), true
+	}
+	offset, named := node.PortOffsets[ref.Port]
+	length, counted := node.PortLengths[ref.Port]
+	if !named || !counted {
+		// A port the definition does not name: find the output by position.
+		start, count, ok := outputBounds(node.OutputLengths, ref.Output)
+		if !ok {
+			return -1, fmt.Sprintf("node %q has no output %q to pair with", name, ref.Port), true
+		}
+		offset, length = start, count
+	}
+	if ref.Index < 0 || ref.Index >= length || offset+ref.Index >= len(node.Items) {
+		return -1, fmt.Sprintf("the item node %q handed on is not in its recorded output", name), true
+	}
+	return offset + ref.Index, "", true
+}
+
+// outputBounds is where output number output starts in a node's items and how
+// many it holds, from the lengths in output order.
+func outputBounds(lengths []int, output int) (int, int, bool) {
+	if output < 0 || output >= len(lengths) {
+		return 0, 0, false
+	}
+	start := 0
+	for _, length := range lengths[:output] {
+		start += length
+	}
+	return start, lengths[output], true
+}

@@ -2937,16 +2937,17 @@ func withExecutors(t *testing.T, executors map[string]engine.ExecutorFunc) *engi
 	return registry
 }
 
-// TestDollarItemAfterALoopIsRefusedRatherThanGuessed covers a loop that hands
+// TestDollarItemAfterALoopPairsWithTheItemItHandedOn covers a loop that hands
 // its items on with the lineage they arrived with.
 //
 // Fan changed the item count, so its items carry lost stamps naming Fan, and
-// the loop passes them through to done unchanged. Nothing on the items that
-// reach After names the loop's run or where they sat in its output, so
-// `$('Loop').item` is refused. The positions happen to line up here, but
-// taking them on trust paired a held branch with another batch's items; the
-// exact answer needs the delivering run recorded when the items are delivered.
-func TestDollarItemAfterALoopIsRefusedRatherThanGuessed(t *testing.T) {
+// the loop passes them through to done unchanged. Nothing on their origin
+// names the loop's run or where they sat in its output, and before hops were
+// recorded `$('Loop').item` was refused here (BUG-zf4pnj review fix 3): taking
+// the positions on trust paired a held branch with another batch's items. Each
+// item now records the run and position it was delivered from, so After's
+// items walk back to the loop's done items exactly, and through them to Fan's.
+func TestDollarItemAfterALoopPairsWithTheItemItHandedOn(t *testing.T) {
 	catalog := testCatalog(t, stepType("test.fanOut", "Fan out"), stepType("test.pass", "Pass"),
 		stepType("test.copy", "Copy"), stepType("test.probe", "Probe"))
 	ir := compileDoc(t, catalog, workflow.Document{
@@ -2989,8 +2990,8 @@ func TestDollarItemAfterALoopIsRefusedRatherThanGuessed(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("Run() error = %v", err)
 	}
-	if len(tally.wrong) > 0 || len(tally.paired) > 0 || tally.refused != 3 {
-		t.Errorf("$('Loop').item: paired %v, refused %d, wrong %v; want all 3 refused", tally.paired, tally.refused, tally.wrong)
+	if len(tally.wrong) > 0 || fmt.Sprint(tally.paired) != "[x0 x1 x2]" || tally.refused != 0 {
+		t.Errorf("$('Loop').item: paired %v, refused %d, wrong %v; want x0, x1 and x2 each paired with itself", tally.paired, tally.refused, tally.wrong)
 	}
 }
 
@@ -3101,11 +3102,12 @@ func TestDollarItemRefusesAnEarlierRunRatherThanReadingTheLatest(t *testing.T) {
 // the test above, with a real IF between Per batch and its fan-out.
 //
 // IF hands its items on with the lineage they arrived with, so what reaches
-// Side carries Per batch's stamp rather than one naming IF, and records neither
-// IF's run nor the item's place in it. Taking IF's latest run paired every
-// earlier batch's items with the last batch's, silently. Every item is
-// refused instead — the last batch's too, whose place a guess would have got
-// right: refusing is acceptable, reading another batch's item is not.
+// Side carries Per batch's stamp rather than one naming IF. Taking IF's latest
+// run paired every earlier batch's items with the last batch's, silently, and
+// after BUG-zf4pnj every item was refused. Each item now records the run of IF
+// it was delivered from: the last batch's run is the one IF exposes, so its
+// two items pair exactly, and the first two batches' runs are no longer there
+// to read, so theirs are refused — never read from the latest run.
 func TestDollarItemBehindARoutingNodeNeverReadsAnotherBatch(t *testing.T) {
 	catalog := testCatalog(t, startType("test.start", "Start"), stepType("test.perBatch", "Per batch"),
 		stepType("test.pass", "Pass"), stepType("test.copy", "Copy"), stepType("test.probe", "Probe"))
@@ -3197,8 +3199,8 @@ func TestDollarItemBehindARoutingNodeNeverReadsAnotherBatch(t *testing.T) {
 	if len(wrong) > 0 {
 		t.Errorf("$('IF').item paired items with another batch's: %s", strings.Join(wrong, "; "))
 	}
-	if len(paired) > 0 || refused != 6 {
-		t.Errorf("paired %v and refused %d items, want all 6 refused", paired, refused)
+	if got := strings.Join(paired, ","); got != "b2-0,b2-1" || refused != 4 {
+		t.Errorf("paired %s and refused %d items, want b2-0,b2-1 paired and the other 4 refused", got, refused)
 	}
 }
 
@@ -3275,16 +3277,17 @@ func approveEveryItem(t *testing.T, runner *engine.Runner, ir workflow.IR) []wor
 	}
 }
 
-// TestDollarItemRefusesAStampTwoItemsOfOnePortShare covers a run that holds
-// the same stamp twice.
+// TestDollarItemPairsAStampTwoItemsOfOnePortShareByItsHop covers a run that
+// holds the same stamp twice.
 //
 // Set hands on the lineage it was given, so after Set A and Set B the Merge
 // holds each of Fan's lost stamps twice: A-x0 and B-x0 share one. Each
 // approved item comes back on its own, at position 0 of the checkpoint, and
 // Merge's item at position 0 carries B-x0's stamp as well — which does not make
-// it B-x0's item. A stamp two items share names neither of them, so the only
-// acceptable answers are the right item or a refusal.
-func TestDollarItemRefusesAStampTwoItemsOfOnePortShare(t *testing.T) {
+// it B-x0's item. A stamp two items share names neither of them; the hop each
+// item records across the suspension names Merge's run and position, so each
+// approval pairs with exactly its own item.
+func TestDollarItemPairsAStampTwoItemsOfOnePortShareByItsHop(t *testing.T) {
 	catalog := testCatalog(t, startType("test.start", "Start"), stepType("test.fanOut", "Fan"),
 		stepType("test.approve", "Approve"), stepType("test.probe", "Probe"))
 	into := func(id, source, target, port string) workflow.Connection {
@@ -3327,20 +3330,22 @@ func TestDollarItemRefusesAStampTwoItemsOfOnePortShare(t *testing.T) {
 	}
 	for index, item := range approved {
 		want := fmt.Sprint(item.JSON["side"], "-", item.JSON["u"])
-		if read := (*reads)[index]; read != "refused" && read != want {
-			t.Errorf("approved %s, and $('Merge').item read %s", want, read)
+		if read := (*reads)[index]; read != want {
+			t.Errorf("approved %s, and $('Merge').item read %s, want its own item", want, read)
 		}
 	}
 }
 
-// TestDollarItemRefusesAStampSharedAcrossTwoPorts covers the same shared
-// stamp split across two ports.
+// TestDollarItemPairsAStampSharedAcrossTwoPortsByItsOwnPort covers the same
+// shared stamp split across two ports.
 //
 // IF routes Set A's items to true and Set B's to false, so each of Fan's stamps
 // sits once on each port, and each approved item comes back on its own at
-// position 0. The stamp names Fan, not IF, so nothing on the item says which of
-// IF's items it is: both are refused rather than read by position.
-func TestDollarItemRefusesAStampSharedAcrossTwoPorts(t *testing.T) {
+// position 0. The stamp names Fan, not IF, so nothing on its origin says which
+// of IF's items it is, and reading by position took true's item. The hop each
+// item records names IF's false output and its place there, so each approval
+// pairs with its own item, never the one the same stamp marks on true.
+func TestDollarItemPairsAStampSharedAcrossTwoPortsByItsOwnPort(t *testing.T) {
 	catalog := testCatalog(t, startType("test.start", "Start"), stepType("test.fanOut", "Fan"),
 		stepType("test.approve", "Approve"), stepType("test.probe", "Probe"))
 	into := func(id, source, sourcePort, target, port string) workflow.Connection {
@@ -3385,7 +3390,7 @@ func TestDollarItemRefusesAStampSharedAcrossTwoPorts(t *testing.T) {
 	for index, item := range approved {
 		got = append(got, fmt.Sprint(item.JSON["side"], "-", item.JSON["u"], " read ", (*reads)[index]))
 	}
-	if got, want := strings.Join(got, "; "), "B-x0 read refused; B-x1 read refused"; got != want {
+	if got, want := strings.Join(got, "; "), "B-x0 read B-x0; B-x1 read B-x1"; got != want {
 		t.Errorf("approvals: %s, want %s", got, want)
 	}
 }
@@ -3468,8 +3473,11 @@ func TestDollarItemRefusesAStampTwoRunsShare(t *testing.T) {
 	if len(tally.wrong) > 0 {
 		t.Errorf("$('IF').item read another run's item: %s", strings.Join(tally.wrong, "; "))
 	}
-	if seen := len(tally.paired) + tally.refused; seen != 4 {
-		t.Errorf("the probe saw %d items, want Merge's 4", seen)
+	// IF's second run is the one it exposes, so its items pair exactly; the
+	// first run's are no longer there to read and are refused, never matched
+	// against the second run's identical stamps.
+	if got := strings.Join(tally.paired, ","); got != "B-x0,B-x1" || tally.refused != 2 {
+		t.Errorf("paired %s and refused %d, want B-x0,B-x1 paired and the first run's 2 refused", got, tally.refused)
 	}
 }
 
@@ -3522,8 +3530,11 @@ func TestDollarItemOffTheLoopPortNeverReadsAnotherBatch(t *testing.T) {
 	if len(tally.wrong) > 0 {
 		t.Errorf("$('Loop').item paired items with another batch's: %s", strings.Join(tally.wrong, "; "))
 	}
-	if seen := len(tally.paired) + tally.refused; seen != 3 {
-		t.Errorf("the probe saw %d items, want the 3 batches'", seen)
+	// Every batch was delivered from a loop run that is no longer the latest
+	// by the time Side runs, so each is refused rather than read from the
+	// final run, which holds the done items.
+	if len(tally.paired) > 0 || tally.refused != 3 {
+		t.Errorf("paired %v and refused %d, want the 3 held batches refused", tally.paired, tally.refused)
 	}
 }
 
@@ -3580,8 +3591,10 @@ func TestDollarItemNeverMisreadsAcrossManyItems(t *testing.T) {
 	if len(tally.wrong) > 0 {
 		t.Errorf("$('IF').item paired %d items with another item, the first: %s", len(tally.wrong), tally.wrong[0])
 	}
-	if seen := len(tally.paired) + tally.refused; seen != size {
-		t.Errorf("the probe saw %d items, want %d", seen, size)
+	// Each walk is a chain of hops read by address, so every item pairs, and
+	// none costs a search of IF's port.
+	if len(tally.paired) != size || tally.refused != 0 {
+		t.Errorf("the probe paired %d and refused %d items, want all %d paired", len(tally.paired), tally.refused, size)
 	}
 }
 

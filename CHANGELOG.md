@@ -168,6 +168,17 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   disk-reading `require` refuses to start.
 - `?trigger=hostEvent` on the execution list was refused with 422; it filters
   now.
+- `$('X').item` pairs exactly after IF, Switch, Set, Filter, Sort, Merge and
+  Loop / Split in Batches nodes, in expressions and in the Code node. It used
+  to refuse there whenever two ports, two runs or two items shared one
+  origin. Each delivered item now records the address it was handed from
+  (node, port, run and position, the `from` field of `pairedItem`), and
+  `.item` follows those addresses back to X. A Merge item made from two items
+  pairs with the one on the path from X. It still refuses when both paths
+  reach X, when the item came from an earlier run of X in a loop, or when its
+  lineage was lost on the way. Executions suspended before this change have
+  no recorded addresses and pair as before: exactly, or with a refusal, never
+  by guessing.
 
 ### Security
 
