@@ -534,3 +534,35 @@ func TestAnOptionalCredentialLoadsUnsignedWhenNoneIsAttached(t *testing.T) {
 		t.Errorf("Authorization = %q, want the attached credential applied", seenAuthorization)
 	}
 }
+
+// TestAnUnsignedLoaderStillMeetsTheOutboundPolicy: an optional credential
+// changes whether the request is signed, never where it may go. Under the
+// default policy, a model list aimed at a loopback address is refused and
+// nothing is sent, credential or none.
+func TestAnUnsignedLoaderStillMeetsTheOutboundPolicy(t *testing.T) {
+	hits := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits++
+		_, _ = w.Write([]byte(`{"data":[{"id":"llama3.2"}]}`))
+	}))
+	defer server.Close()
+
+	loader := property.OptionsLoader{
+		Source: property.LoaderHTTP, Method: http.MethodGet, BaseURLParameter: "baseUrl", Endpoint: "/models",
+		CredentialType: "httpBearerAuth", CredentialOptional: true,
+		ItemsPath: "data", ValueField: "id", DependsOn: []string{"baseUrl"},
+	}
+	policy := safehttp.DefaultPolicy()
+	policy.Timeout = 5 * time.Second
+	resolver := loadoptions.NewResolver(policy, time.Minute)
+	for _, base := range []string{server.URL + "/v1", "http://169.254.169.254/latest"} {
+		scope := loadoptions.Scope{TenantID: "t1", Dependencies: map[string]string{"baseUrl": base}}
+		result, err := resolver.Load(context.Background(), loader, scope, "", nil)
+		if err == nil {
+			t.Errorf("Load(%s) = %#v, want the policy's refusal", base, result)
+		}
+	}
+	if hits != 0 {
+		t.Fatalf("the loopback server was called %d times, want none", hits)
+	}
+}

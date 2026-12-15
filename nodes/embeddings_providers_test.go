@@ -153,3 +153,38 @@ func TestEmbeddingsAtAHostedProviderStillAskForItsKey(t *testing.T) {
 		t.Fatalf("Execute() error = %v, want the missing key named", err)
 	}
 }
+
+// TestEmbeddingsWithNoCredentialStillMeetTheOutboundPolicy: dropping the
+// credential requirement must not open a way past the private-address guard.
+// Under the deployment's default policy a credential-free call to a loopback
+// Ollama is refused before anything is sent, on both the step and the
+// descriptor path; only an operator's named endpoint opens it (the test above).
+func TestEmbeddingsWithNoCredentialStillMeetTheOutboundPolicy(t *testing.T) {
+	t.Parallel()
+	hits := 0
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits++
+		_, _ = w.Write([]byte(`{"data":[{"embedding":[1],"index":0}]}`))
+	}))
+	t.Cleanup(provider.Close)
+	policy := safehttp.DefaultPolicy()
+	if policy.AllowPrivateNetworks || len(policy.AllowedPrivateEndpoints) > 0 {
+		t.Fatal("the default policy opens private addresses, which would make this test prove nothing")
+	}
+	executor := nodes.NewEmbeddingsExecutor(policy, availableVectorStub{})
+
+	ir := vectorRequest(nodes.EmbeddingsNodeType, map[string]any{
+		"model": "nomic-embed-text", "baseUrl": provider.URL + "/v1",
+	}, nil)
+	input := workflow.NodeInput{"main": {{JSON: map[string]any{"text": "hello"}}}}
+	if _, err := executor.Execute(context.Background(), ir, input, vectorTenantRequest(nil)); err == nil {
+		t.Fatal("Execute() reached a loopback endpoint with no credential under the default policy")
+	}
+	descriptor := map[string]any{"credentialId": "", "baseUrl": provider.URL + "/v1", "model": "nomic-embed-text"}
+	if _, err := executor.EmbedFromDescriptor(context.Background(), "Embeddings", descriptor, engine.Request{}, []string{"a"}); err == nil {
+		t.Fatal("EmbedFromDescriptor() reached a loopback endpoint with no credential under the default policy")
+	}
+	if hits != 0 {
+		t.Fatalf("the loopback endpoint was called %d times, want none", hits)
+	}
+}
