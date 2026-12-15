@@ -1,14 +1,14 @@
 ---
 id: EPIC-7c3ry9
 title: 'Host-SaaS integration readiness: confinement, host events, pack credentials/pickers, tenancy limits'
-status: todo
+status: done
 priority: high
 labels:
     - saas
     - embedding
     - tenancy
 created: "2026-09-23T02:07:00Z"
-updated: "2026-09-23T02:07:00Z"
+updated: "2026-12-15T21:00:00Z"
 ---
 
 # Description
@@ -64,3 +64,7 @@ Audit (each child carries its own "Audit 2026-09-25" note):
 
 - **EPIC-8rbys7:** BUG-b3p8va (cross-origin embed 403), FEAT-bfrkyk (listen for test event), FEAT-70j6dn (pinned data), FEAT-nq1vsx (MCP Server Trigger), FEAT-a3dwj2 (theme toggle in the dashboard), FEAT-zn5rqy (executions UI), BUG-e7dwpk (datastore name collisions), BUG-rytwy7 (datastore search loop).
 - **EPIC-tjnr1z:** the JavaScript Code runtime.
+
+## Closed (2026-12-15)
+
+All 36 child tickets are done, so the epic is closed.

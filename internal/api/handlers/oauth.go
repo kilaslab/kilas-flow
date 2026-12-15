@@ -117,14 +117,14 @@ type oauthStartOutput struct {
 }
 
 type oauthStartResource struct {
-	AuthorizeURL string `json:"authorizeUrl" doc:"The provider's authorization URL: Google's, or the generic OAuth2 credential's own. Open it with window.open, never in an iframe."`
+	AuthorizeURL string `json:"authorizeUrl" doc:"The provider's authorization URL: Google's, the Microsoft tenant's, or the generic OAuth2 credential's own. Open it with window.open, never in an iframe."`
 }
 
 func (handler *Credentials) registerOAuth(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "start-credential-oauth", Method: http.MethodPost, Path: "/credentials/{id}/oauth/start",
 		Summary: "Start OAuth Connect",
-		Description: "Returns the authorization URL for this credential: Google's for a Google type, the credential's own Authorization URL for a generic OAuth2 credential (oAuth2Api) whose grant is authorization code or PKCE. " +
+		Description: "Returns the authorization URL for this credential: Google's for a Google type, the tenant's Microsoft identity platform endpoint for a Microsoft type, the credential's own Authorization URL for a generic OAuth2 credential (oAuth2Api) whose grant is authorization code or PKCE. " +
 			"Open it in a popup (window.open), not an iframe: providers block OAuth inside frames. " +
 			"The response also sets an HttpOnly cookie that binds the sign-in to this browser: the callback completes only in the browser that made this request, and only once. " +
 			"The authorization request uses PKCE (S256).",
@@ -170,17 +170,15 @@ func (handler *Credentials) StartOAuth(ctx context.Context, input *oauthStartInp
 		}
 	}
 	clientID, scope := "", ""
-	if credentials.IsGoogleOAuth(record.Type) {
-		clientID, _, err = handler.googleClient(record.Type, fields)
+	if credentials.IsConnectOAuth(record.Type) {
+		clientID, _, err = handler.oauthClient(record.Type, fields)
 		if err != nil {
 			return nil, huma.Error422UnprocessableEntity(err.Error())
 		}
-		scope = strings.TrimSpace(fields["scope"])
-		if scope == "" {
-			// The type's own default, not a guess between Gmail and Drive: a
-			// Sheets credential saved without a scope must not ask for Drive.
-			scope = credentials.GoogleDefaultScope(record.Type)
-		}
+		// The type's own default when none is saved, not a guess between
+		// Gmail and Drive: a Sheets credential saved without a scope must not
+		// ask for Drive. A Microsoft one always asks for offline_access.
+		scope = credentials.ConnectScope(record.Type, fields)
 	}
 	origin := strings.TrimSpace(input.Origin)
 	if origin == "" {
@@ -208,7 +206,7 @@ func (handler *Credentials) StartOAuth(ctx context.Context, input *oauthStartInp
 			return nil, huma.Error422UnprocessableEntity(err.Error())
 		}
 	} else {
-		authorizeURL = credentials.GoogleAuthorizeURL(clientID, redirect, scope, state, challenge)
+		authorizeURL = connectAuthorizeURL(record.Type, fields, clientID, redirect, scope, state, challenge)
 	}
 	// The callback has no principal, so who pressed Connect is recorded now,
 	// under the nonce hash the state already carries, and the callback copies
@@ -250,6 +248,60 @@ func oauthNonceCookieName(nonceHash string) string {
 		nonceHash = nonceHash[:16]
 	}
 	return oauthNonceCookiePrefix + nonceHash
+}
+
+// connectAuthorizeURL is the consent URL of a provider-fixed type: the
+// Microsoft tenant's for a Microsoft type, Google's otherwise.
+func connectAuthorizeURL(typeID string, fields map[string]string, clientID, redirect, scope, state, challenge string) string {
+	if credentials.IsMicrosoftOAuth(typeID) {
+		tenant, _ := credentials.MicrosoftTenant(fields)
+		return credentials.MicrosoftAuthorizeURL(tenant, clientID, redirect, scope, state, challenge)
+	}
+	return credentials.GoogleAuthorizeURL(clientID, redirect, scope, state, challenge)
+}
+
+// oauthClient is the OAuth client a credential connects through. A Microsoft
+// credential names its own app registration and a valid tenant; there is no
+// platform client for Microsoft.
+func (handler *Credentials) oauthClient(typeID string, fields map[string]string) (clientID, clientSecret string, err error) {
+	if !credentials.IsMicrosoftOAuth(typeID) {
+		return handler.googleClient(typeID, fields)
+	}
+	clientID = strings.TrimSpace(fields["clientId"])
+	clientSecret = strings.TrimSpace(fields["clientSecret"])
+	if clientID == "" || clientSecret == "" {
+		return "", "", fmt.Errorf("set the client id and secret of your Microsoft Entra app registration on this credential")
+	}
+	if _, valid := credentials.MicrosoftTenant(fields); !valid {
+		return "", "", fmt.Errorf("the tenant must be common, organizations, consumers, a directory ID or a domain name")
+	}
+	return clientID, clientSecret, nil
+}
+
+// tokenURL is where a credential type's code is exchanged.
+func (handler *Credentials) tokenURL(typeID string, fields map[string]string) string {
+	if credentials.IsMicrosoftOAuth(typeID) {
+		tenant, _ := credentials.MicrosoftTenant(fields)
+		if handler.microsoftTokenURL != nil {
+			return handler.microsoftTokenURL(tenant)
+		}
+		return credentials.MicrosoftTokenURL(tenant)
+	}
+	return handler.oauthTokenURL
+}
+
+// WithMicrosoftIdentityURL replaces Microsoft Graph's /me call that names the
+// connected account, for tests.
+func (handler *Credentials) WithMicrosoftIdentityURL(endpoint string) *Credentials {
+	handler.microsoftIdentityURL = endpoint
+	return handler
+}
+
+// WithMicrosoftTokenURL replaces the Microsoft identity platform's token
+// endpoint, for tests.
+func (handler *Credentials) WithMicrosoftTokenURL(endpoint func(tenant string) string) *Credentials {
+	handler.microsoftTokenURL = endpoint
+	return handler
 }
 
 func (handler *Credentials) googleClient(typeID string, fields map[string]string) (clientID, clientSecret string, err error) {
@@ -357,13 +409,13 @@ func (handler *Credentials) OAuthCallback() http.Handler {
 			handler.finishOAuth2(w, r, tenant, record, fields, state, redirect, code, nonce)
 			return
 		}
-		clientID, clientSecret, err := handler.googleClient(record.Type, fields)
+		clientID, clientSecret, err := handler.oauthClient(record.Type, fields)
 		if err != nil {
 			writeOAuthResult(w, false, err.Error(), state.Origin)
 			return
 		}
 		verifier := credentials.PKCEVerifier(handler.oauthSigningKey, nonce)
-		token, err := credentials.ExchangeGoogleCode(handler.oauthHTTP, handler.oauthTokenURL, clientID, clientSecret, redirect, code, verifier)
+		token, err := credentials.ExchangeGoogleCode(handler.oauthHTTP, handler.tokenURL(record.Type, fields), clientID, clientSecret, redirect, code, verifier)
 		if err != nil {
 			writeOAuthResult(w, false, err.Error(), state.Origin)
 			return
@@ -373,19 +425,44 @@ func (handler *Credentials) OAuthCallback() http.Handler {
 		// it, so a failed call does not fail the connection; it is always
 		// written, empty included, so a reconnect as another account never
 		// keeps the previous one's address.
-		account, err := credentials.FetchGoogleAccount(r.Context(), handler.oauthHTTP, record.Type, handler.oauthIdentityURL, token["access_token"])
+		identityURL := handler.oauthIdentityURL
+		if credentials.IsMicrosoftOAuth(record.Type) {
+			identityURL = handler.microsoftIdentityURL
+		}
+		account, err := credentials.FetchOAuthAccount(r.Context(), handler.oauthHTTP, record.Type, identityURL, token["access_token"])
 		if err != nil {
-			slog.WarnContext(r.Context(), "reading the connected Google account failed",
+			slog.WarnContext(r.Context(), "reading the connected account failed",
 				slog.String("credential", record.ID), slog.String("error", err.Error()))
 		}
 		token[credentials.GoogleAccountField] = account
-		// Only what Google returned is written: Update merges it over the
-		// stored payload, so a client secret held as an ext:// reference stays
-		// a reference instead of being sealed as the value it resolved to.
+		if credentials.IsMicrosoftOAuth(record.Type) {
+			// Microsoft's answer leaves offline_access out of the scope it
+			// names, and a reconnect that asked for what was recorded would
+			// then get no refresh token. What was asked for is recorded.
+			token["scope"] = credentials.ConnectScope(record.Type, fields)
+		}
+		// A sign-in that issued no refresh token keeps the stored one only
+		// when it is known to be the same account's (Google issues one only on
+		// the first consent). Kept for another account, the next refresh
+		// would silently switch the credential back to the old one.
+		orphaned := false
+		if strings.TrimSpace(token["refresh_token"]) == "" && strings.TrimSpace(fields["refresh_token"]) != "" &&
+			!credentials.SameOAuthAccount(fields[credentials.GoogleAccountField], account) {
+			token["refresh_token"] = ""
+			orphaned = true
+		}
+		// Only what the provider returned is written: Update merges it over
+		// the stored payload, so a client secret held as an ext:// reference
+		// stays a reference instead of being sealed as the value it resolved to.
 		if _, err := handler.store.Update(r.Context(), tenant, state.CredentialID, credentials.Record{
 			Name: record.Name, Type: record.Type, Fields: token, AllowedDomains: record.AllowedDomains,
 		}); err != nil {
-			writeOAuthResult(w, false, "could not store the google token", state.Origin)
+			writeOAuthResult(w, false, "could not store the token", state.Origin)
+			return
+		}
+		if orphaned {
+			writeOAuthResult(w, false, "signed in, but no refresh token was issued for this account, so the credential cannot stay connected "+
+				"and the previous account's sign-in was removed: grant offline access and press Connect again", state.Origin)
 			return
 		}
 		handler.audit(r.Context(), tenant, record, repository.CredentialEventConnected, state.NonceHash,
@@ -418,6 +495,16 @@ func (handler *Credentials) finishOAuth2(w http.ResponseWriter, r *http.Request,
 	if err != nil {
 		writeOAuthResult(w, false, err.Error(), state.Origin)
 		return
+	}
+	// The rule the Google and Microsoft types follow: a sign-in that issued
+	// no refresh token keeps the stored one only when it is known to be the
+	// same account's. A generic provider has no identity call, so that is
+	// never known, and the stored one is dropped; kept, the next refresh
+	// could silently switch the credential back to whoever signed in before.
+	// The connection still succeeds, since a provider need not issue refresh
+	// tokens at all and the new access token works until it expires.
+	if strings.TrimSpace(token["refresh_token"]) == "" && strings.TrimSpace(fields["refresh_token"]) != "" {
+		token["refresh_token"] = ""
 	}
 	if _, err := handler.store.Update(r.Context(), tenant, state.CredentialID, credentials.Record{
 		Name: record.Name, Type: record.Type, Fields: token, AllowedDomains: record.AllowedDomains,

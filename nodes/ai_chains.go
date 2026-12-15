@@ -242,8 +242,10 @@ func informationExtractorNode() node.Definition {
 		Outputs:     mainOutput(),
 		Parameters: []node.PropertyDefinition{
 			{
-				Key: "text", Label: "Text", Kind: node.PropertyString, Required: true,
-				Description: "The text to extract from. Supports expressions.",
+				// Not required: left empty, the item's chatInput field is read
+				// (chainInputText), as with the summarization chain's text.
+				Key: "text", Label: "Text", Kind: node.PropertyString,
+				Description: "The text to extract from. Supports expressions. Left empty, the item's chatInput field is read.",
 			},
 			{
 				Key: "attributes", Label: "Attributes", Kind: node.PropertyFixedCollection, Required: true,
@@ -420,8 +422,10 @@ func textClassifierNode() node.Definition {
 		Outputs: []workflow.Port{{Name: "0", DisplayName: "Category 1", Kind: workflow.ConnectionMain}},
 		Parameters: []node.PropertyDefinition{
 			{
-				Key: "inputText", Label: "Input Text", Kind: node.PropertyString, Required: true,
-				Description: "The text to classify. Supports expressions.",
+				// Not required: left empty, the item's chatInput field is read
+				// (chainInputText).
+				Key: "inputText", Label: "Input Text", Kind: node.PropertyString,
+				Description: "The text to classify. Supports expressions. Left empty, the item's chatInput field is read.",
 			},
 			{
 				Key: "categories", Label: "Categories", Kind: node.PropertyFixedCollection, Required: true,
@@ -788,7 +792,9 @@ func chainRetrievalQaNode() node.Definition {
 		Outputs:     mainOutput(),
 		Parameters: []node.PropertyDefinition{
 			{
-				Key: "prompt", Label: "Question", Kind: node.PropertyString, Required: true,
+				// Not required: left empty, the item's chatInput field is read
+				// (chainInputText).
+				Key: "prompt", Label: "Question", Kind: node.PropertyString,
 				Description: "The question to answer. Supports expressions. Left empty, the item's chatInput field is read.",
 			},
 			{
@@ -918,8 +924,10 @@ func sentimentAnalysisNode() node.Definition {
 		Outputs:     mainOutput(),
 		Parameters: []node.PropertyDefinition{
 			{
-				Key: "inputText", Label: "Input Text", Kind: node.PropertyString, Required: true,
-				Description: "The text to analyse. Supports expressions.",
+				// Not required: left empty, the item's chatInput field is read
+				// (chainInputText).
+				Key: "inputText", Label: "Input Text", Kind: node.PropertyString,
+				Description: "The text to analyse. Supports expressions. Left empty, the item's chatInput field is read.",
 			},
 			chainSystemPromptOption(sentimentSystemPrompt),
 		},

@@ -71,7 +71,7 @@ func registerRoutes(router *chi.Mux, api huma.API, deps Deps) {
 		googleSecret,
 		deps.OAuthTokenURL,
 		deps.OAuthHTTP,
-	).WithOAuthIdentityURL(deps.OAuthIdentityURL)
+	).WithOAuthIdentityURL(deps.OAuthIdentityURL).WithMicrosoftTokenURL(deps.MicrosoftTokenURL).WithMicrosoftIdentityURL(deps.MicrosoftIdentityURL)
 	// Used Connect states are recorded in the database, not in this process:
 	// any replica may serve a callback, and a replay that landed on another
 	// one would find an in-memory record empty. The idempotency table is the
