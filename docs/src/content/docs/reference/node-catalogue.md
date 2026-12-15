@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **122 distinct node types** across **130 type-and-version pairs**: 118 types (124 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **124 distinct node types** across **132 type-and-version pairs**: 120 types (126 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`.
 
@@ -61,8 +61,10 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.gmailTool`](#kilasflowgmailtool) | Gmail Tool | 1 | AI | builtin | — |
 | [`kilasflow.gmailTrigger`](#kilasflowgmailtrigger) | Gmail Trigger | 1 | Triggers | builtin | — |
 | [`kilasflow.googleCalendar`](#kilasflowgooglecalendar) | Google Calendar | 1 | Productivity | builtin | `n8n-nodes-base.googleCalendar` |
+| [`kilasflow.googleCalendarTool`](#kilasflowgooglecalendartool) | Google Calendar Tool | 1 | AI | builtin | — |
 | [`kilasflow.googleCalendarTrigger`](#kilasflowgooglecalendartrigger) | Google Calendar Trigger | 1 | Triggers | builtin | `n8n-nodes-base.googleCalendarTrigger` |
 | [`kilasflow.googleDocs`](#kilasflowgoogledocs) | Google Docs | 1 | Productivity | builtin | `n8n-nodes-base.googleDocs` |
+| [`kilasflow.googleDocsTool`](#kilasflowgoogledocstool) | Google Docs Tool | 1 | AI | builtin | — |
 | [`kilasflow.googleDrive`](#kilasflowgoogledrive) | Google Drive | 1 | Files | builtin | — |
 | [`kilasflow.googleDriveTrigger`](#kilasflowgoogledrivetrigger) | Google Drive Trigger | 1 | Triggers | builtin | — |
 | [`kilasflow.googleGemini`](#kilasflowgooglegemini) | Google Gemini | 1 | AI | builtin | — |
@@ -1442,6 +1444,97 @@ Parameters:
 | `options.sendUpdates` | options | no | — |  Options: `all`, `externalOnly`, `none`. |
 | `options.outputFormat` | options | no | `availability` |  Options: `availability`, `bookedSlots`, `raw`. |
 
+## kilasflow.googleCalendarTool
+
+Lets an AI Agent create, read, list, update and delete Google Calendar events and check a calendar's availability through the Google Calendar node. You choose the operation; the model fills in the event's details.
+
+| | |
+| --- | --- |
+| Display name | Google Calendar Tool |
+| Category | AI (output) |
+| Versions | `1` |
+| Inputs | — |
+| Outputs | `tool` (ai_tool) |
+| Credentials | `googleCalendarOAuth2Api` (required) |
+| n8n equivalent | — |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `toolName` | string | no | — | Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
+| `toolDescription` | string | yes | — | What the tool does, written for the model. |
+| `resource` | options | no | `event` |  Options: `event`, `calendar`. |
+| `operation` | options | no | `create` | Availability belongs to the Calendar resource; the others to Event. Options: `create`, `delete`, `get`, `getAll`, `update`, `availability`. |
+| `calendar` | resourceLocator | yes | `{"__rl":true,"mode":"id","value":"primary"}` | The calendar's ID, which is its owner's email address for a personal calendar, or primary for the signed-in account's own. Modes: `id`. |
+| `eventId` | string | yes | — |  |
+| `start` | dateTime | yes | — | When the event starts. A time without an offset is read in the workflow's time zone. |
+| `end` | dateTime | yes | — | When the event ends. |
+| `useDefaultReminders` | boolean | no | `true` |  |
+| `remindersUi` | json | no | — | `{"remindersValues": [{"method": "popup", "minutes": 15}]}`, used when Use Default Reminders is off. |
+| `additionalFields` | collection | no | — |  |
+| `additionalFields.summary` | string | no | — | The event's title. |
+| `additionalFields.description` | string | no | — |  |
+| `additionalFields.location` | string | no | — |  |
+| `additionalFields.allday` | options | no | `no` | An all-day event spans whole days: only the dates of Start and End are used. End is the day after the last day, as in Google Calendar and n8n; an End on or before Start makes a one-day event. Options: `yes`, `no`. |
+| `additionalFields.attendees` | string | no | — | Email addresses of the people to invite; one per entry, or several separated by commas. |
+| `additionalFields.color` | string | no | — | One of Google Calendar's event colour IDs, 1 to 11. |
+| `additionalFields.conferenceDataUi` | json | no | — | `{"conferenceDataValues": {"conferenceSolution": "hangoutsMeet"}}` adds a Google Meet link to the event. |
+| `additionalFields.guestsCanInviteOthers` | boolean | no | `true` |  |
+| `additionalFields.guestsCanModify` | boolean | no | `false` |  |
+| `additionalFields.guestsCanSeeOtherGuests` | boolean | no | `true` |  |
+| `additionalFields.maxAttendees` | number | no | — | How many attendees the answer lists at most. |
+| `additionalFields.repeatFrecuency` | options | no | — |  Options: `Daily`, `weekly`, `monthly`, `yearly`. |
+| `additionalFields.repeatHowManyTimes` | number | no | — |  |
+| `additionalFields.repeatUntil` | dateTime | no | — |  |
+| `additionalFields.rrule` | string | no | — | A recurrence rule such as FREQ=WEEKLY;BYDAY=MO,WE. It wins over the repeat fields. |
+| `additionalFields.sendUpdates` | options | no | — |  Options: `all`, `externalOnly`, `none`. |
+| `additionalFields.showMeAs` | options | no | — | Whether the event blocks time on the calendar. Options: `transparent`, `opaque`. |
+| `additionalFields.visibility` | options | no | — |  Options: `default`, `confidential`, `private`, `public`. |
+| `additionalFields.timezone` | string | no | — | The zone Start and End are read in when they carry no offset. Empty uses the workflow's time zone. |
+| `additionalFields.id` | string | no | — | Your own event ID: 5 to 1024 characters of a to v and 0 to 9. |
+| `modifyTarget` | options | no | `instance` | For an occurrence of a recurring event: change only it, or the whole series. Options: `instance`, `event`. |
+| `updateFields` | collection | no | — |  |
+| `updateFields.summary` | string | no | — | The event's title. |
+| `updateFields.description` | string | no | — |  |
+| `updateFields.location` | string | no | — |  |
+| `updateFields.allday` | options | no | `no` | An all-day event spans whole days: only the dates of Start and End are used. End is the day after the last day, as in Google Calendar and n8n; an End on or before Start makes a one-day event. Options: `yes`, `no`. |
+| `updateFields.attendees` | string | no | — | Email addresses of the people to invite; one per entry, or several separated by commas. |
+| `updateFields.color` | string | no | — | One of Google Calendar's event colour IDs, 1 to 11. |
+| `updateFields.conferenceDataUi` | json | no | — | `{"conferenceDataValues": {"conferenceSolution": "hangoutsMeet"}}` adds a Google Meet link to the event. |
+| `updateFields.guestsCanInviteOthers` | boolean | no | `true` |  |
+| `updateFields.guestsCanModify` | boolean | no | `false` |  |
+| `updateFields.guestsCanSeeOtherGuests` | boolean | no | `true` |  |
+| `updateFields.maxAttendees` | number | no | — | How many attendees the answer lists at most. |
+| `updateFields.repeatFrecuency` | options | no | — |  Options: `Daily`, `weekly`, `monthly`, `yearly`. |
+| `updateFields.repeatHowManyTimes` | number | no | — |  |
+| `updateFields.repeatUntil` | dateTime | no | — |  |
+| `updateFields.rrule` | string | no | — | A recurrence rule such as FREQ=WEEKLY;BYDAY=MO,WE. It wins over the repeat fields. |
+| `updateFields.sendUpdates` | options | no | — |  Options: `all`, `externalOnly`, `none`. |
+| `updateFields.showMeAs` | options | no | — | Whether the event blocks time on the calendar. Options: `transparent`, `opaque`. |
+| `updateFields.visibility` | options | no | — |  Options: `default`, `confidential`, `private`, `public`. |
+| `updateFields.timezone` | string | no | — | The zone Start and End are read in when they carry no offset. Empty uses the workflow's time zone. |
+| `updateFields.start` | dateTime | no | — |  |
+| `updateFields.end` | dateTime | no | — |  |
+| `updateFields.attendeesUi` | json | no | — | `{"values": {"mode": "add", "attendees": ["ada@example.com"]}}`: add to the invited people, or replace them with mode replace. |
+| `returnAll` | boolean | no | `false` |  |
+| `limit` | number | no | `50` |  |
+| `timeMin` | dateTime | no | — | Events that end after this moment. For Availability, the start of the window checked. |
+| `timeMax` | dateTime | no | — | Events that start before this moment. For Availability, the end of the window checked. |
+| `options` | collection | no | — |  |
+| `options.query` | string | no | — | Free text the events must match. |
+| `options.singleEvents` | boolean | no | `false` | Expand recurring events into their occurrences. |
+| `options.recurringEventHandling` | options | no | — |  Options: `expand`, `first`, `next`. |
+| `options.orderBy` | options | no | — |  Options: `startTime`, `updated`. |
+| `options.showDeleted` | boolean | no | `false` |  |
+| `options.showHiddenInvitations` | boolean | no | `false` |  |
+| `options.iCalUID` | string | no | — |  |
+| `options.updatedMin` | dateTime | no | — |  |
+| `options.maxAttendees` | number | no | — |  |
+| `options.timeZone` | string | no | — | The zone times are answered in. Empty uses the workflow's time zone. |
+| `options.sendUpdates` | options | no | — |  Options: `all`, `externalOnly`, `none`. |
+| `options.outputFormat` | options | no | `availability` |  Options: `availability`, `bookedSlots`, `raw`. |
+
 ## kilasflow.googleCalendarTrigger
 
 Starts a workflow when an event in a Google Calendar is created, updated or cancelled, or when one starts or ends. Each event starts the workflow once per change.
@@ -1484,6 +1577,37 @@ Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
+| `resource` | options | no | `document` |  Options: `document`. |
+| `operation` | options | no | `create` |  Options: `create`, `get`, `update`. |
+| `driveId` | string | no | `myDrive` | myDrive for the signed-in account's own Drive, or a shared drive's ID. |
+| `folderId` | string | no | `default` | The ID of the folder the document goes into; default puts it at the top of the drive. |
+| `title` | string | yes | — |  |
+| `documentURL` | string | yes | — | The document's link, https://docs.google.com/document/d/…, or the ID inside it. |
+| `simple` | boolean | no | `true` | Get answers the document's text; Update answers the document's ID. Off answers Google's full response. |
+| `actionsUi` | json | no | — | `{"actionFields": [{"action": "insert", "object": "text", "text": "Hello"}]}`. Actions: insert text or pageBreak (at the end of the body, or at locationChoice location with index), replaceAll text (text, replaceText, matchCase), delete contentRange (startIndex, endIndex). |
+| `updateFields` | collection | no | — |  |
+| `updateFields.writeControlObject` | json | no | — | `{"control": "requiredRevisionId", "value": "…"}`: refuse the edit unless the document is at this revision. |
+
+## kilasflow.googleDocsTool
+
+Lets an AI Agent create, read and edit Google Docs documents through the Google Docs node. You choose the operation and each edit's kind; the model only fills in the text.
+
+| | |
+| --- | --- |
+| Display name | Google Docs Tool |
+| Category | AI (output) |
+| Versions | `1` |
+| Inputs | — |
+| Outputs | `tool` (ai_tool) |
+| Credentials | `googleDocsOAuth2Api` (required) |
+| n8n equivalent | — |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `toolName` | string | no | — | Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
+| `toolDescription` | string | yes | — | What the tool does, written for the model. |
 | `resource` | options | no | `document` |  Options: `document`. |
 | `operation` | options | no | `create` |  Options: `create`, `get`, `update`. |
 | `driveId` | string | no | `myDrive` | myDrive for the signed-in account's own Drive, or a shared drive's ID. |

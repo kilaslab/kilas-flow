@@ -21,6 +21,8 @@ func TestGoogleWorkspaceImportAgreesWithTheNodes(t *testing.T) {
 		n8n.GoogleCalendarNodeType:        nodes.GoogleCalendarNodeType,
 		n8n.GoogleCalendarTriggerNodeType: nodes.GoogleCalendarTriggerNodeType,
 		n8n.GoogleDocsNodeType:            nodes.GoogleDocsNodeType,
+		n8n.GoogleCalendarToolNodeType:    nodes.GoogleCalendarToolNodeType,
+		n8n.GoogleDocsToolNodeType:        nodes.GoogleDocsToolNodeType,
 	} {
 		if mirrored != own {
 			t.Errorf("the adapter names %q and the node pack %q", mirrored, own)

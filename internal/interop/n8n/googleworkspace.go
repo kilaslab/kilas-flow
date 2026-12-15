@@ -23,6 +23,9 @@ const (
 	GoogleCalendarNodeType        = "kilasflow.googleCalendar"
 	GoogleCalendarTriggerNodeType = "kilasflow.googleCalendarTrigger"
 	GoogleDocsNodeType            = "kilasflow.googleDocs"
+	// The two nodes' agent-tool forms (tool_forms.go).
+	GoogleCalendarToolNodeType = "kilasflow.googleCalendarTool"
+	GoogleDocsToolNodeType     = "kilasflow.googleDocsTool"
 )
 
 const googleWorkspaceRefusalTail = "; it was imported as an unsupported placeholder so the workflow does not change a calendar or a document other than how it was written to"
