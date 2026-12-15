@@ -180,6 +180,20 @@ func TestACalendarToolWhoseModelChoosesTheKindOfCallIsBlocked(t *testing.T) {
 		  "descriptionType":"manual","toolDescription":"Invites"}`,
 		"options.sendUpdates": `{"operation":"delete","calendar":"primary","eventId":"e1",
 		  "options":{"sendUpdates":"={{ $fromAI('notify') }}"},"descriptionType":"manual","toolDescription":"Cancels"}`,
+		// Whether the event repeats, who sees it and what its guests may do.
+		"additionalFields.rrule": `{"start":"2027-01-04T09:00:00Z","end":"2027-01-04T10:00:00Z","calendar":"primary",
+		  "additionalFields":{"rrule":"={{ $fromAI('rule', 'how it repeats') }}"},"descriptionType":"manual","toolDescription":"Books"}`,
+		"updateFields.repeatFrecuency": `{"operation":"update","calendar":"primary","eventId":"e1",
+		  "updateFields":{"repeatFrecuency":"={{ $fromAI('every', 'daily or weekly') }}"},"descriptionType":"manual","toolDescription":"Moves"}`,
+		"updateFields.repeatUntil": `{"operation":"update","calendar":"primary","eventId":"e1",
+		  "updateFields":{"repeatUntil":"={{ $fromAI('until') }}"},"descriptionType":"manual","toolDescription":"Moves"}`,
+		"additionalFields.visibility": `{"start":"2027-01-04T09:00:00Z","end":"2027-01-04T10:00:00Z","calendar":"primary",
+		  "additionalFields":{"visibility":"={{ $fromAI('who') }}"},"descriptionType":"manual","toolDescription":"Books"}`,
+		"updateFields.guestsCanModify": `{"operation":"update","calendar":"primary","eventId":"e1",
+		  "updateFields":{"guestsCanModify":"={{ $fromAI('edit', '', 'boolean') }}"},"descriptionType":"manual","toolDescription":"Moves"}`,
+		// An update's Attendees replaces the guest list.
+		"updateFields.attendees": `{"operation":"update","calendar":"primary","eventId":"e1",
+		  "updateFields":{"attendees":["={{ $fromAI('guest') }}"]},"descriptionType":"manual","toolDescription":"Invites"}`,
 	} {
 		tool, result := importWorkspaceTool(t, "googleCalendarTool", 1.3, parameters)
 		if tool.Type != n8n.GoogleCalendarToolNodeType {

@@ -831,9 +831,13 @@ Calendar tool keeps its resource, its operation and, on an update, whether it
 changes one occurrence or the whole series the author's, and so is the shape of
 the call: Additional Fields, Update Fields and Options are objects the author
 writes (not one expression), as are Reminders and Conference Data, and so are
-whether attendees are added or replaced and Send Updates. The calendar, the
-event, its times, title, description, place and the addresses invited and the
-window a read covers may all come from `$fromAI`. Because the model picks the
+whether attendees are added or replaced and Send Updates. So are whether and
+how the event repeats (RRULE and the repeat fields), its visibility and what its
+guests may do, so the model cannot start a series or turn one event into one;
+and on an update, the Attendees field, which replaces the guest list, is the
+author's too: the model adds guests through Attendees (add or replace) left at
+add. The calendar, the event, its times, title, description, place and the
+addresses invited and the window a read covers may all come from `$fromAI`. Because the model picks the
 event, a tool call that changes one occurrence (an update of an occurrence, or
 a delete) reads the event first and refuses a recurring series' own ID. The
 Google Docs tool keeps the shape of each edit the author's: an action's kind
@@ -844,7 +848,8 @@ at. A `$fromAI` or an expression where the author's choice belongs is a
 **blocking** diagnostic on that field, one per field, and the Calendar and Docs
 tools refuse at import whatever their nodes refuse, with the same reason. A
 `googleDocsTool` at version 1, which n8n never published, is a **blocking**
-diagnostic on its version.
+diagnostic on its version, and so is a `postgresTool` at version 1: n8n offers
+its PostgreSQL node as a tool only from version 2.
 A tool whose base node is mapped but that has no tool form here yet (Google
 Drive's, for one) imports as a placeholder that says so.
 

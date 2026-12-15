@@ -135,6 +135,9 @@ func TestTheGoogleCalendarToolKeepsItsKindOfCallTheAuthors(t *testing.T) {
 		"additionalFields.sendUpdates":      {"operation": "create", "additionalFields": map[string]any{"sendUpdates": modelValue("notify", "")}},
 		"options.sendUpdates":               {"operation": "delete", "eventId": "evt1", "options": map[string]any{"sendUpdates": modelValue("notify", "")}},
 		"additionalFields.conferenceDataUi": {"operation": "create", "additionalFields": map[string]any{"conferenceDataUi": model}},
+		// An update's Attendees replaces the guest list; the model adds
+		// guests through Attendees (add or replace) instead.
+		"updateFields.attendees": {"operation": "update", "eventId": "evt1", "updateFields": map[string]any{"attendees": modelValue("guests", "")}},
 	} {
 		err := tool.Validate(workflow.Node{Parameters: calendarToolParams(parameters)})
 		var refusal *nodes.ToolFormParameterError
@@ -153,6 +156,66 @@ func TestTheGoogleCalendarToolKeepsItsKindOfCallTheAuthors(t *testing.T) {
 	unknown := calendarToolParams(map[string]any{"operation": "move"})
 	if err := tool.Validate(workflow.Node{Parameters: unknown}); err == nil || !strings.Contains(err.Error(), "does not implement") {
 		t.Errorf("Validate(move) = %v, want the Calendar node's refusal", err)
+	}
+}
+
+// Whether and how an event repeats, who can see it and what its guests may do
+// are the author's, on a create and on an update: the model could otherwise
+// start a series, or turn one event into one.
+func TestTheGoogleCalendarToolKeepsRecurrenceVisibilityAndGuestPermissionsTheAuthors(t *testing.T) {
+	t.Parallel()
+
+	tool := workspaceToolNode(t, nodes.GoogleCalendarToolNodeType)
+	authorOnly := []string{"rrule", "repeatFrecuency", "repeatFrequency", "repeatHowManyTimes", "repeatUntil",
+		"visibility", "guestsCanInviteOthers", "guestsCanModify", "guestsCanSeeOtherGuests"}
+	shapes := map[string]struct {
+		collection string
+		parameters func(fields map[string]any) map[string]any
+	}{
+		"create": {"additionalFields", func(fields map[string]any) map[string]any {
+			return calendarToolParams(map[string]any{"operation": "create", "start": modelValue("start", ""),
+				"end": modelValue("end", ""), "additionalFields": fields})
+		}},
+		"update": {"updateFields", func(fields map[string]any) map[string]any {
+			return calendarToolParams(map[string]any{"operation": "update", "eventId": modelValue("event", ""),
+				"updateFields": fields})
+		}},
+	}
+	for name, shape := range shapes {
+		for _, field := range authorOnly {
+			key := shape.collection + "." + field
+			for spelling, value := range map[string]any{
+				"marker": modelValue(field, "the model's choice"), "= text": "={{ $fromAI('" + field + "') }}",
+				"upstream data": formExpression("{{ $json.choice }}"),
+			} {
+				fields := map[string]any{"summary": modelValue("title", ""), field: value}
+				err := tool.Validate(workflow.Node{Parameters: shape.parameters(fields)})
+				var refusal *nodes.ToolFormParameterError
+				if !errors.As(err, &refusal) || refusal.Key != key {
+					t.Errorf("%s: Validate(%s as %s) = %v, want a refusal on %s", name, field, spelling, err, key)
+				}
+			}
+		}
+		// The author's own values are the author's to write.
+		written := map[string]any{"summary": modelValue("title", ""), "rrule": "FREQ=WEEKLY;COUNT=4",
+			"visibility": "private", "guestsCanModify": false, "guestsCanInviteOthers": true, "guestsCanSeeOtherGuests": true}
+		if err := tool.Validate(workflow.Node{Parameters: shape.parameters(written)}); err != nil {
+			t.Errorf("%s: Validate(the author's recurrence and visibility) = %v", name, err)
+		}
+		counted := map[string]any{"repeatFrecuency": "weekly", "repeatHowManyTimes": 3.0}
+		if err := tool.Validate(workflow.Node{Parameters: shape.parameters(counted)}); err != nil {
+			t.Errorf("%s: Validate(the author's repeat fields) = %v", name, err)
+		}
+	}
+	// A create's Attendees is the guest list of a new event, which the
+	// model fills; an author's literal list on an update stays the author's.
+	create := shapes["create"].parameters(map[string]any{"attendees": modelValue("guests", "")})
+	if err := tool.Validate(workflow.Node{Parameters: create}); err != nil {
+		t.Errorf("Validate(the model's guests on a create) = %v", err)
+	}
+	update := shapes["update"].parameters(map[string]any{"attendees": []any{"ada@example.test"}})
+	if err := tool.Validate(workflow.Node{Parameters: update}); err != nil {
+		t.Errorf("Validate(the author's guest list on an update) = %v", err)
 	}
 }
 
@@ -204,6 +267,9 @@ func TestTheGoogleDocsToolKeepsEachEditsKindTheAuthors(t *testing.T) {
 			"text": modelValue("find", "what to look for"), "replaceText": modelValue("with", "")}), "actionsUi.actionFields[0].text"},
 		"what a replace-all looks for, as = text": {docsAction(map[string]any{"action": "replaceAll", "object": "text",
 			"text": "={{ $json.find }}", "replaceText": "x"}), "actionsUi.actionFields[0].text"},
+		// The executor trims the kind, so a stray space is still a replace-all.
+		"what a padded replace-all looks for": {docsAction(map[string]any{"action": "replaceAll ", "object": "text",
+			"text": modelValue("find", "what to look for"), "replaceText": modelValue("with", "")}), "actionsUi.actionFields[0].text"},
 		"the whole list":            {formExpression("{{ $fromAI('edits', '', 'json') }}"), "actionsUi"},
 		"the list as template text": {`{"actionFields": [{"action": "{{ $json.kind }}"}]}`, "actionsUi"},
 		"the list of actions":       {map[string]any{"actionFields": formExpression("{{ $fromAI('edits', '', 'json') }}")}, "actionsUi.actionFields"},
@@ -553,6 +619,22 @@ func TestTheWorkspaceExecutorsRefuseAToolCallWhoseKindIsNotTheAuthors(t *testing
 		{"calendar fields", nodes.NewGoogleCalendarExecutor(fake.policy()), nodes.GoogleCalendarCredentialType,
 			map[string]any{"operation": "update", "calendar": "primary", "eventId": "evt1",
 				"updateFields": formExpression("{{ $fromAI('kind', '', 'json') }}")}, "updateFields"},
+		{"calendar recurrence on create", nodes.NewGoogleCalendarExecutor(fake.policy()), nodes.GoogleCalendarCredentialType,
+			map[string]any{"operation": "create", "calendar": "primary", "start": "2027-01-04T09:00:00Z", "end": "2027-01-04T10:00:00Z",
+				"additionalFields": map[string]any{"rrule": formExpression("{{ $fromAI('kind') }}")}}, "additionalFields.rrule"},
+		{"calendar recurrence on update", nodes.NewGoogleCalendarExecutor(fake.policy()), nodes.GoogleCalendarCredentialType,
+			map[string]any{"operation": "update", "calendar": "primary", "eventId": "evt1",
+				"updateFields": map[string]any{"repeatFrecuency": formExpression("{{ $fromAI('kind') }}")}}, "updateFields.repeatFrecuency"},
+		{"calendar guest permissions", nodes.NewGoogleCalendarExecutor(fake.policy()), nodes.GoogleCalendarCredentialType,
+			map[string]any{"operation": "update", "calendar": "primary", "eventId": "evt1",
+				"updateFields": map[string]any{"guestsCanModify": formExpression("{{ $fromAI('kind') }}")}}, "updateFields.guestsCanModify"},
+		{"calendar guest list replaced", nodes.NewGoogleCalendarExecutor(fake.policy()), nodes.GoogleCalendarCredentialType,
+			map[string]any{"operation": "update", "calendar": "primary", "eventId": "evt1",
+				"updateFields": map[string]any{"attendees": formExpression("{{ $fromAI('kind') }}")}}, "updateFields.attendees"},
+		{"docs padded search text", nodes.NewGoogleDocsExecutor(fake.policy()), nodes.GoogleDocsCredentialType,
+			map[string]any{"operation": "update", "documentURL": "doc1",
+				"actionsUi": docsAction(map[string]any{"action": "replaceAll ", "object": "text",
+					"text": formExpression("{{ $fromAI('kind') }}"), "replaceText": ""})}, "actionsUi.actionFields[0].text"},
 		{"docs search text", nodes.NewGoogleDocsExecutor(fake.policy()), nodes.GoogleDocsCredentialType,
 			map[string]any{"operation": "update", "documentURL": "doc1",
 				"actionsUi": docsAction(map[string]any{"action": "replaceAll", "object": "text",
@@ -648,5 +730,43 @@ func TestTheGoogleCalendarToolRefusesASeriesMasterForOneOccurrence(t *testing.T)
 	}
 	if len(writes) != 2 {
 		t.Errorf("writes = %v, want the occurrence's PATCH and DELETE", writes)
+	}
+}
+
+// When the read of the event fails, the tool call is refused: whether the ID
+// names a series' master is unknown, so nothing is changed or deleted.
+func TestTheGoogleCalendarToolRefusesAnOccurrenceCallWhenTheEventCannotBeRead(t *testing.T) {
+	fake := newFakeGoogle(t)
+	t.Cleanup(nodes.SetGoogleWorkspaceAPIRootsForTest(fake.server.URL+"/calendar/v3", fake.server.URL+"/v1"))
+	fake.on("GET /calendar/v3/calendars/primary/events/evt1", func(fakeGoogleCall) (int, any) {
+		return http.StatusInternalServerError, map[string]any{"error": map[string]any{"code": 500, "message": "backend error"}}
+	})
+	fake.on("PATCH /calendar/v3/calendars/primary/events/evt1", echoEvent("evt1"))
+	fake.on("DELETE /calendar/v3/calendars/primary/events/evt1", func(fakeGoogleCall) (int, any) {
+		return http.StatusNoContent, nil
+	})
+	request := fake.request(nodes.GoogleCalendarCredentialType, "UTC")
+	request.FromAIArguments = map[string]any{"event": "set by the test"}
+	for name, parameters := range map[string]map[string]any{
+		"update": {"operation": "update", "calendar": "primary", "eventId": "evt1", "modifyTarget": "instance",
+			"updateFields": map[string]any{"summary": "Moved"}},
+		"delete": {"operation": "delete", "calendar": "primary", "eventId": "evt1"},
+	} {
+		_, err := nodes.NewGoogleCalendarExecutor(fake.policy()).Execute(context.Background(), workflow.IRNode{
+			ID: "n", Name: "Tool", Parameters: parameters,
+			Credentials: map[string]string{nodes.GoogleCalendarCredentialType: "cred"},
+		}, workflow.NodeInput{"main": {{JSON: map[string]any{}}}}, request)
+		if err == nil {
+			t.Errorf("%s: Execute() succeeded after the event could not be read", name)
+		}
+	}
+	calls := fake.recorded()
+	if len(calls) == 0 {
+		t.Fatal("the event was not read before the change")
+	}
+	for _, call := range calls {
+		if call.Method != http.MethodGet {
+			t.Errorf("a write reached Google after the failed read: %s %s", call.Method, call.Path)
+		}
 	}
 }

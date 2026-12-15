@@ -24,7 +24,10 @@ import (
 // usual reason to have the tool. The shape of the call is the author's too:
 // Additional Fields, Update Fields and Options are objects the author writes,
 // and so are Reminders, Conference Data, the attendee list's add-or-replace
-// mode and whether Google sends updates. The event's own values (its times,
+// mode, whether Google sends updates, whether and how the event repeats, its
+// visibility and what its guests may do. An update's Attendees field replaces
+// the guest list, so on an update the model's guests go through Attendees
+// (add or replace) instead. The event's own values (its times,
 // title, description, place and the addresses invited) and the window a read
 // covers are the model's to supply.
 //
@@ -157,7 +160,8 @@ func validateGoogleDocsTool(n workflow.Node) error {
 			refusals = append(refusals, refuse(key, "is one edit the tool makes"))
 			continue
 		}
-		replaceAll := fields["action"] == "replaceAll"
+		// The executor reads the kind trimmed, as written otherwise.
+		replaceAll := strings.TrimSpace(textValue(fields["action"], "")) == "replaceAll"
 		for _, field := range sortedParameterKeys(fields) {
 			value := fields[field]
 			switch {
@@ -185,6 +189,23 @@ func docsTextIsEvaluated(value any) bool {
 	text, isText := value.(string)
 	template, marked := strings.CutPrefix(text, "=")
 	return isText && marked && strings.Contains(template, "{{")
+}
+
+// calendarToolAuthorFields are the fields of an event collection that are the
+// author's, with what each decides. The recurrence keys (n8n's misspelt
+// repeatFrecuency and the corrected spelling, which the executor reads too)
+// would let the model start a series or turn one event into a series; the
+// visibility and the guests' permissions decide who sees and changes it.
+var calendarToolAuthorFields = []struct{ key, what string }{
+	{"rrule", "decides whether the event repeats"},
+	{"repeatFrecuency", "decides whether the event repeats"},
+	{"repeatFrequency", "decides whether the event repeats"},
+	{"repeatHowManyTimes", "decides how often the event repeats"},
+	{"repeatUntil", "decides how long the event repeats"},
+	{"visibility", "decides who can see the event"},
+	{"guestsCanInviteOthers", "decides what the guests may do"},
+	{"guestsCanModify", "decides what the guests may do"},
+	{"guestsCanSeeOtherGuests", "decides what the guests may do"},
 }
 
 // calendarToolCollections are the Calendar tool's object parameters, which
@@ -234,6 +255,18 @@ func validateGoogleCalendarTool(n workflow.Node) error {
 		}
 		if value, present := fields["conferenceDataUi"]; present && value != nil && authorChoiceIsOpen(value) {
 			refuse(collection+".conferenceDataUi", "decides whether the event gets a conference")
+		}
+		for _, field := range calendarToolAuthorFields {
+			if authorChoiceIsOpen(fields[field.key]) {
+				refuse(collection+"."+field.key, field.what)
+			}
+		}
+		// An update sends Attendees as the whole guest list, which replaces
+		// the event's guests; the model adds its guests through Attendees
+		// (add or replace) left at add.
+		if collection == "updateFields" && authorChoiceIsOpen(fields["attendees"]) {
+			refuse(collection+".attendees", "replaces the event's whole guest list on an update (to let the model add "+
+				"guests, set attendeesUi's mode to add and give the model its attendees)")
 		}
 		raw, present = fields["attendeesUi"]
 		if !present || raw == nil {

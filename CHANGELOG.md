@@ -33,22 +33,27 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   operation; on a Calendar call, also whether an update changes one
   occurrence or the whole series, the Additional Fields, Update Fields and
   Options objects themselves, Reminders, Conference Data, whether attendees
-  are added or replaced and whether Google sends updates; and on a Docs
-  update, each edit's kind, object and place, whether a replacement matches
-  case, the text a replace-all looks for and the span a delete removes. The
-  model fills the rest through `$fromAI`: the calendar, the event, its times,
-  title, description, place and the addresses invited and the window a read
-  covers, or the document, the text an insert writes, a replacement's new text
-  and the index it inserts at. A `$fromAI` or an expression in one of your
-  choices is refused when the node is validated and again before anything is
-  sent to Google. A Calendar tool call that changes one occurrence (an update
-  of an occurrence, or a delete) reads the event first and refuses a recurring
-  series' own ID, which would change every occurrence. n8n's
-  `googleCalendarTool` and `googleDocsTool` (version 2; n8n's version-1 Docs
-  node is not a tool) now import onto them and export back at the version they
-  came in; each choice left to the model imports as blocking on its own field,
-  and whatever the Calendar and Docs nodes do not run imports as the
-  placeholder with the same reason as theirs.
+  are added or replaced, whether Google sends updates, whether and how the
+  event repeats (the RRULE and repeat fields), its visibility and what its
+  guests may do, and on an update the Attendees list, which replaces the
+  guests, so the model adds guests through Attendees (add or replace)
+  instead; and on a Docs update, each edit's kind, object and place, whether
+  a replacement matches case, the text a replace-all looks for and the span a
+  delete removes. The model fills the rest through `$fromAI`: the calendar,
+  the event, its times, title, description, place and the addresses invited
+  and the window a read covers, or the document, the text an insert writes, a
+  replacement's new text and the index it inserts at. A `$fromAI` or an
+  expression in one of your choices is refused when the node is validated and
+  again before anything is sent to Google. A Calendar tool call that changes
+  one occurrence (an update of an occurrence, or a delete) reads the event
+  first and refuses a recurring series' own ID, which would change every
+  occurrence. n8n's `googleCalendarTool` and `googleDocsTool` (version 2;
+  n8n's version-1 Docs node is not a tool) now import onto them and export
+  back at the version they came in; each choice left to the model imports as
+  blocking on its own field, and whatever the Calendar and Docs nodes do not
+  run imports as the placeholder with the same reason as theirs. A
+  `postgresTool` at version 1, which n8n never published as a tool, now
+  imports as blocking on its version.
 - **A loop may pass through a Wait, so a poll runs.** Ask a service, and while
   the answer is not ready, wait and ask again: the most common loop in n8n
   templates was refused as a cycle because it does not close onto Loop Over
