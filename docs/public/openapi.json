@@ -7222,6 +7222,16 @@
             "description": "The actor's email address, API key name, or the display name a host gave its embed session's user, where one is known",
             "type": "string"
           },
+          "actorMeta": {
+            "description": "What the caller reported using to make the write, from the X-KilasFlow-Skills-Used header",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
@@ -7991,6 +8001,17 @@
       "post": {
         "description": "Stores an encrypted credential payload.",
         "operationId": "create-credential",
+        "parameters": [
+          {
+            "description": "Comma-separated names of the skills an agent used to make this call, recorded on the credential's audit trail",
+            "in": "header",
+            "name": "X-KilasFlow-Skills-Used",
+            "schema": {
+              "description": "Comma-separated names of the skills an agent used to make this call, recorded on the credential's audit trail",
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -8060,6 +8081,15 @@
             "schema": {
               "description": "Delete the credential even though workflows attach it. Without it, deleting a credential in use is refused with 409 and the workflows named.",
               "type": "boolean"
+            }
+          },
+          {
+            "description": "Comma-separated names of the skills an agent used to make this call, recorded on the credential's audit trail",
+            "in": "header",
+            "name": "X-KilasFlow-Skills-Used",
+            "schema": {
+              "description": "Comma-separated names of the skills an agent used to make this call, recorded on the credential's audit trail",
+              "type": "string"
             }
           }
         ],
@@ -8138,6 +8168,15 @@
             "schema": {
               "description": "Credential identifier",
               "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated names of the skills an agent used to make this call, recorded on the credential's audit trail",
+            "in": "header",
+            "name": "X-KilasFlow-Skills-Used",
+            "schema": {
+              "description": "Comma-separated names of the skills an agent used to make this call, recorded on the credential's audit trail",
               "type": "string"
             }
           }
@@ -8256,6 +8295,15 @@
             "name": "id",
             "required": true,
             "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated names of the skills an agent used to make this call, recorded on the credential's audit trail",
+            "in": "header",
+            "name": "X-KilasFlow-Skills-Used",
+            "schema": {
+              "description": "Comma-separated names of the skills an agent used to make this call, recorded on the credential's audit trail",
               "type": "string"
             }
           }
@@ -13508,6 +13556,15 @@
               "minLength": 1,
               "type": "string"
             }
+          },
+          {
+            "description": "Comma-separated names of the skills an agent used to make this call, recorded on the publish event it appends",
+            "in": "header",
+            "name": "X-KilasFlow-Skills-Used",
+            "schema": {
+              "description": "Comma-separated names of the skills an agent used to make this call, recorded on the publish event it appends",
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -13596,6 +13653,15 @@
             "schema": {
               "description": "Workflow identifier",
               "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated names of the skills an agent used to make this call, recorded on the publish event it appends",
+            "in": "header",
+            "name": "X-KilasFlow-Skills-Used",
+            "schema": {
+              "description": "Comma-separated names of the skills an agent used to make this call, recorded on the publish event it appends",
               "type": "string"
             }
           }
@@ -14203,11 +14269,11 @@
             }
           },
           {
-            "description": "Comma-separated names of the skills an agent used to make this call, recorded on the revision it creates",
+            "description": "Comma-separated names of the skills an agent used to make this call, recorded on the publish event it appends and on the revision a restore creates",
             "in": "header",
             "name": "X-KilasFlow-Skills-Used",
             "schema": {
-              "description": "Comma-separated names of the skills an agent used to make this call, recorded on the revision it creates",
+              "description": "Comma-separated names of the skills an agent used to make this call, recorded on the publish event it appends and on the revision a restore creates",
               "type": "string"
             }
           }
@@ -14277,11 +14343,11 @@
             }
           },
           {
-            "description": "Comma-separated names of the skills an agent used to make this call, recorded on the revision it creates",
+            "description": "Comma-separated names of the skills an agent used to make this call, recorded on the publish event it appends and on the revision a restore creates",
             "in": "header",
             "name": "X-KilasFlow-Skills-Used",
             "schema": {
-              "description": "Comma-separated names of the skills an agent used to make this call, recorded on the revision it creates",
+              "description": "Comma-separated names of the skills an agent used to make this call, recorded on the publish event it appends and on the revision a restore creates",
               "type": "string"
             }
           }
