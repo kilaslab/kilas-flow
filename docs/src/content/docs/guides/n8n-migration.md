@@ -383,6 +383,7 @@ with an If node.
 | `n8n-nodes-base.googleSheetsTool` | `kilasflow.googleSheetsTool` |
 | `n8n-nodes-base.telegramTool` | `pack.telegramTool` |
 | `@n8n/n8n-nodes-langchain.vectorStorePGVector` | `kilasflow.vectorStorePGVector` (modes insert, load, retrieve, retrieve-as-tool) |
+| `@n8n/n8n-nodes-langchain.vectorStoreQdrant` | `kilasflow.vectorStoreQdrant` (modes insert, load, retrieve, retrieve-as-tool) |
 | `@n8n/n8n-nodes-langchain.vectorStoreInMemory` | `kilasflow.vectorStore` (modes insert, load, retrieve, retrieve-as-tool) |
 | `@n8n/n8n-nodes-langchain.embeddingsOllama` | `kilasflow.embeddings` |
 | `@n8n/n8n-nodes-langchain.toolVectorStore` | `kilasflow.vectorStoreTool` |
@@ -402,6 +403,21 @@ chat model from the documents it retrieves; at n8n version 1 its tool name is th
 yet draw the ports a store's mode gives it: a retrieve store is drawn with a main
 input and output rather than its embedding input and vector-store output. The
 imported edges are there and run all the same.
+
+A Qdrant Vector Store imports onto the Qdrant store, which talks to your Qdrant
+server over its REST API. The collection keeps the resource locator n8n saved,
+and the content and metadata payload keys, the collection config and the search
+filter (Qdrant filter JSON) come across as they are; a store saved with no
+`mode` is in retrieve mode, as with PGVector, and n8n's `load` is Get Many.
+Insert creates the collection when it is absent, sized to the embeddings'
+dimension with cosine distance unless the collection config says otherwise. The
+store asks for a `qdrantApi` credential, the URL and optional API key n8n keeps,
+which arrives unbound like every credential: create one and attach it. The key
+goes only to the URL's host, and a Qdrant on the same host or a private network
+is refused until the operator lists its `host:port` in
+`outbound.allowed_private_endpoints`. A store in update mode imports as an
+unsupported placeholder, and a reranker is not carried. On export the store goes
+back as n8n's Qdrant Vector Store at version 1.3.
 
 A Simple Vector Store imports onto the server's own vector store, which runs on
 the default SQLite install. Its memory key becomes the collection, read from

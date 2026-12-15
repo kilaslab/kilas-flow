@@ -315,6 +315,33 @@ func RegisterAll(registry *Registry) error {
 			DefaultDomains: []string{"openrouter.ai"},
 		},
 		{
+			ID: "qdrantApi", DisplayName: "Qdrant",
+			Description: "A Qdrant instance, for the Qdrant vector store: its URL and, when the instance has one, its API key. The id and fields are n8n's, so an imported node asks for the same credential.",
+			Properties: []property.PropertyDefinition{
+				{
+					// Optional: a local Qdrant runs without a key, and Qdrant
+					// ignores the header when it has none configured.
+					Key: "apiKey", Label: "API key", Kind: property.KindString,
+					TypeOptions: &property.TypeOptions{Password: true},
+					Description: "The instance's API key. Leave it empty for a Qdrant that runs without one.",
+				},
+				{
+					Key: "qdrantUrl", Label: "Qdrant URL", Kind: property.KindString, Required: true,
+					Description: "Where the instance's REST API is, for example https://xyz.eu-central-1-0.aws.cloud.qdrant.io:6333 or http://localhost:6333.",
+				},
+			},
+			Secrets: []string{"apiKey"},
+			// Qdrant reads its key from the api-key header.
+			Authenticate: &Authentication{Placement: PlacementHeader, Name: "api-key", Value: "{{ apiKey }}"},
+			// Listing collections reads nothing a vector store writes, and a
+			// keyed instance refuses an unknown key with 401.
+			Test: &TestRequest{URL: "{{ qdrantUrl }}/collections"},
+			// The key goes wherever the URL says, so the default scope is that
+			// host: a workflow editor cannot aim it at a host the owner never
+			// configured.
+			DefaultDomainsFrom: "qdrantUrl",
+		},
+		{
 			ID: "serpApi", DisplayName: "SerpAPI",
 			Description: "A SerpAPI key, for the SerpAPI tool's Google searches. The id and field are n8n's, so an imported node asks for the same credential.",
 			Properties: []property.PropertyDefinition{

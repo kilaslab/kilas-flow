@@ -83,6 +83,7 @@ func RegisterExecutors(registry *engine.Registry, httpPolicy safehttp.Policy, da
 		TextSplitterExecutorID:           engine.ExecutorFunc(executeTextSplitter),
 		ExtractFromFileExecutorID:        engine.ExecutorFunc(executeExtractFromFile),
 		VectorStorePGVectorExecutorID:    NewVectorStorePGVectorExecutor(NewEmbeddingsExecutor(httpPolicy, settings.vectorStore), databaseGuard),
+		VectorStoreQdrantExecutorID:      NewVectorStoreQdrantExecutor(NewEmbeddingsExecutor(httpPolicy, settings.vectorStore), httpPolicy),
 		VectorStoreToolExecutorID:        engine.ExecutorFunc(executeVectorStoreTool),
 		GoogleDriveExecutorID:            NewGoogleDriveExecutor(httpPolicy),
 		GoogleDriveTriggerExecutorID:     GoogleDriveTriggerExecutor{},

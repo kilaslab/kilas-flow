@@ -117,6 +117,7 @@ var catalogueAliases = map[string][]string{
 	"kilasflow.embeddings":           {"embeddings openai", "vector", "embed", "semantic", "rag"},
 	"kilasflow.vectorStore":          {"simple vector store", "in-memory vector store", "vector", "rag", "semantic search", "similarity", "knowledge base"},
 	"kilasflow.vectorStorePGVector":  {"pgvector", "vector", "rag", "semantic search", "similarity"},
+	"kilasflow.vectorStoreQdrant":    {"qdrant", "vector", "rag", "semantic search", "similarity"},
 
 	// AI tools
 	"kilasflow.httpTool":         {"api", "rest", "url", "call"},

@@ -548,6 +548,8 @@ func TestEveryStoredCredentialTypeStillResolves(t *testing.T) {
 	want["whatsAppTriggerApi"] = []string{"clientId", "clientSecret", "verifyToken"}
 	// The SerpAPI tool's key (FEAT-nq1vsx), under n8n's ID and field.
 	want["serpApi"] = []string{"apiKey"}
+	// The Qdrant vector store's instance (FEAT-bvyc0b), under n8n's ID and fields.
+	want["qdrantApi"] = []string{"apiKey", "qdrantUrl"}
 
 	registry := credentials.NewRegistry()
 	if err := credentials.RegisterAll(registry); err != nil {
