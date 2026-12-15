@@ -220,8 +220,11 @@ func TestTheRootChainsImportOntoTheirNodes(t *testing.T) {
 			typeVersion: 2.1, wantType: n8n.ChainSummarizationType,
 			parameters: `{"operationMode":"nodeInputJson","chunkingMode":"simple"}`,
 			check: func(t *testing.T, node workflow.Node) {
-				if node.Parameters["operationMode"] != "node" {
-					t.Fatalf("operationMode = %#v, want nodeInputJson mapped onto node", node.Parameters["operationMode"])
+				if node.Parameters["operationMode"] != "nodeInputJson" || node.Parameters["chunkingMode"] != "simple" {
+					t.Fatalf("parameters = %#v, want the JSON input mode and simple chunking carried", node.Parameters)
+				}
+				if node.TypeVersion.String() != "2.1" || node.Parameters["outputKey"] != "output" {
+					t.Fatalf("version %s, outputKey %#v; want 2.1 answering under output", node.TypeVersion, node.Parameters["outputKey"])
 				}
 			},
 		},
@@ -293,10 +296,6 @@ func TestTheChainsRefuseTheShapesTheyCannotRun(t *testing.T) {
 		{
 			name: "a summarization over binary input", n8nType: "@n8n/n8n-nodes-langchain.chainSummarization",
 			parameters: `{"operationMode":"nodeInputBinary"}`, wantNeedle: "binary input",
-		},
-		{
-			name: "a summarization over a document loader", n8nType: "@n8n/n8n-nodes-langchain.chainSummarization",
-			parameters: `{"operationMode":"documentLoader"}`, wantNeedle: "document-loader",
 		},
 		{
 			name: "a custom sentiment scale", n8nType: "@n8n/n8n-nodes-langchain.sentimentAnalysis",

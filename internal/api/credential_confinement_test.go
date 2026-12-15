@@ -243,7 +243,8 @@ func TestAFixedHostCredentialReadsBackWithItsDefaultScope(t *testing.T) {
 
 	// A Telegram credential names its own Bot API server; the scope shown is
 	// that server's host, and it moves when the owner moves the base URL — even
-	// though the form sends back the list it was shown.
+	// though the form sends back the list it was shown. Moving it to another
+	// server takes the token typed again.
 	telegram := storeCredential(t, handler, "Bot", "telegramApi", map[string]string{
 		"accessToken": "1:A", "baseUrl": "http://bot-api.internal.test:8081",
 	})
@@ -251,7 +252,7 @@ func TestAFixedHostCredentialReadsBackWithItsDefaultScope(t *testing.T) {
 		t.Fatalf("telegramApi allowedDomains = %v, want the base URL's host", telegram.AllowedDomains)
 	}
 	moved := requestJSON[credentialResource](t, handler, http.MethodPut, "/api/v1/credentials/"+telegram.ID, map[string]any{
-		"name": "Bot", "fields": map[string]string{"accessToken": "••••••••", "baseUrl": "https://api.telegram.org"},
+		"name": "Bot", "fields": map[string]string{"accessToken": "1:A", "baseUrl": "https://api.telegram.org"},
 		"allowedDomains": telegram.AllowedDomains,
 	}, http.StatusOK)
 	if !reflect.DeepEqual(moved.AllowedDomains, []string{"api.telegram.org"}) {
