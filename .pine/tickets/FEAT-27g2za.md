@@ -41,7 +41,7 @@ Branch `feat/datastore-file-columns` (on top of the migrations 000046/000047 PR)
 
 - Storage: bytes in the binary store under `<root>/<tenant>/.datastore-files/<datastoreID>/<fileID>`, a reserved directory no execution scope can name and execution pruning does not walk; tenant purge removes it. The cell holds `{id,name,size,mimeType,sha256}`; rows, node, tool and export read only that. Creating or adding a file column without `binary.root` is refused (422, names the setting); uploads/downloads answer 503.
 - Endpoints: `PUT|GET|DELETE /datastores/{id}/rows/{rowId}/files/{column}`; write scope uploads/clears, read scope downloads; an embed session is confined to its own table (another table answers 404). Downloads: attachment with RFC 6266/5987 filename, `nosniff`, `Content-Security-Policy: sandbox; default-src 'none'`, `Cache-Control: private, no-store`, active content served as `application/octet-stream`.
-- Limits: `datastore.max_file_bytes` (default 10 MiB, capped by `binary.max_bytes`) → 413; type sniffed from the bytes (client claim used only where the sniffer cannot tell); per-column `accept` (≤50, wildcards never admit active content) → 415. Migration 000048 adds `accept_types` (sqlite + postgres, up + down).
+- Limits: `datastore.max_file_bytes` (default 10 MiB, capped by `binary.max_bytes`) → 413; type sniffed from the bytes (client claim used only where the sniffer cannot tell); per-column `accept` (≤50, wildcards never admit active content) → 415. Migration 000050 adds `accept_types` (sqlite + postgres, up + down).
 - Purge: row delete, filter delete, precondition delete, clear, drop column, drop table, cell replace/clear, tenant purge, and the Data table node's delete paths; blobs are removed after commit, a failed upload removes its new blob, so a rollback leaves no orphan and keeps old files.
 - Rows/imports: row writes and imports refuse non-empty file cells with a message pointing at the file endpoint; export writes the metadata JSON; filters take only `isEmpty`/`isNotEmpty`; sort refuses file columns.
 - Dashboard grid: name + download, upload and remove buttons; add-column dialog offers `file` with an accept list. SDK: `uploadDatastoreFile`, `downloadDatastoreFile`, `clearDatastoreFile`.
@@ -49,7 +49,7 @@ Branch `feat/datastore-file-columns` (on top of the migrations 000046/000047 PR)
 
 Follow-up (not in this ticket's ACs): Data table node binary read/write — reading a file cell into an item's binary data, and writing an item's binary into a cell. The node has no binary-store plumbing today; file columns are read-only metadata to the node and the agent tool, as documented.
 
-Not verified on PostgreSQL (no server here): `SELECT ... FOR UPDATE` on upload, `LOCK TABLE ... ACCESS EXCLUSIVE` on drop column, `DELETE ... RETURNING` of file columns, and migration 000048's postgres SQL. SQLite covers the same paths in tests.
+Not verified on PostgreSQL (no server here): `SELECT ... FOR UPDATE` on upload, `LOCK TABLE ... ACCESS EXCLUSIVE` on drop column, `DELETE ... RETURNING` of file columns, and migration 000050's postgres SQL. SQLite covers the same paths in tests.
 
 # Related Files
 

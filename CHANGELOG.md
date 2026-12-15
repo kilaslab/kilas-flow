@@ -44,7 +44,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   file columns filter only on `isEmpty`/`isNotEmpty`, and adding one on a
   server without binary storage is refused naming `binary.root`. The
   dashboard grid shows the file's name with download, upload and remove
-  buttons. Migration 000048 adds the `accept_types` column. Reading a cell
+  buttons. Migration 000050 adds the `accept_types` column. Reading a cell
   into a workflow item's binary data, and writing one from it, is not
   supported yet.
 
