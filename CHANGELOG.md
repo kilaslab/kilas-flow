@@ -23,6 +23,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- Run data reads as a table, as JSON or as a schema. The Input and Output of
+  a node run, in the editor's Last run and the execution inspector, now open
+  on a switcher: Table (one row per item, one column per field, paged at
+  10/25/50/100), JSON (the payload, with the engine's `pairedItem` lineage
+  hidden unless asked) and Schema (the fields across all items, with a type
+  icon and a sample value). A search box filters items and highlights matches,
+  the header counts items, a node with several outputs gets one tab per
+  branch, and a schema field on the Input side can be dragged into a
+  parameter as `{{ $json.field }}`. The view you pick sticks for the next node.
 - SerpAPI Tool (`kilasflow.serpApiTool`) and a `serpApi` credential type: an
   AI Agent searches Google through serpapi.com and gets back the answer
   LangChain's SerpAPI tool would pick (answer box, then the specialised result
