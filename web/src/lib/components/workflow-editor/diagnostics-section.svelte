@@ -1,121 +1,147 @@
+<script lang="ts" module>
+	export type { DiagnosticRow } from '#lib/workflow-editor/diagnostic-groups.js';
+</script>
+
 <script lang="ts">
-	import * as Table from '#lib/components/ui/table/index.js';
 	import * as m from '#lib/paraglide/messages.js';
+	import { groupDiagnostics, type DiagnosticGroup, type DiagnosticNode, type DiagnosticRow } from '#lib/workflow-editor/diagnostic-groups.js';
 
 	/**
-	 * One import or export diagnostic, normalised so both envelopes render
-	 * through this one section. `ImportIssue` and `ExportIssue` both fit:
-	 * everything but severity and reason is optional on each.
+	 * The diagnostics of an import or export, by severity, each cause read
+	 * once with the nodes it hit.
+	 *
+	 * A list rather than a table: the reason is the one part that explains
+	 * anything, and in a 30rem drawer a five-column table pushed it off to
+	 * the right. Each entry leads with the reason and puts the nodes, the
+	 * source type and the field under it, wrapping rather than scrolling.
 	 */
-	export type DiagnosticRow = {
-		severity: 'blocking' | 'lossy' | 'dropped';
-		nodeName?: string;
-		nodeId?: string;
-		type?: string;
-		typeVersion?: number;
-		field?: string;
-		reason: string;
-	};
-
 	let {
 		issues,
-		emptyNote
+		emptyNote,
+		onSelectNode = null,
+		canSelectNode = () => true
 	}: {
 		issues: DiagnosticRow[];
 		emptyNote: string;
+		/** When given, a named node is a button that shows it on the canvas. */
+		onSelectNode?: ((nodeID: string) => void) | null;
+		/** Whether a node is still there to show: one deleted since stays plain text. */
+		canSelectNode?: (nodeID: string) => boolean;
 	} = $props();
+
+	/** How many node names an entry shows before "+N more". */
+	const SHOWN_NODES = 6;
 
 	// Blocking first: it decides whether the workflow runs, the other two
 	// decide how closely. The label and its two sentences are message
 	// references rather than strings so that a locale switch reaches them;
 	// the vocabulary still matches the migration guide's.
 	const order = ['blocking', 'lossy', 'dropped'] as const;
-	const meta: Record<
-		(typeof order)[number],
-		{ heading: () => string; meaning: () => string; action: () => string; badge: string }
-	> = {
+	const meta: Record<(typeof order)[number], { heading: () => string; meaning: () => string; action: () => string; rule: string }> = {
 		blocking: {
 			heading: m.workflows_severity_blocking,
 			meaning: m.workflows_severity_blocking_meaning,
 			action: m.workflows_severity_blocking_action,
-			badge: 'border-destructive/30 bg-destructive/10 text-destructive'
+			rule: 'border-l-destructive'
 		},
 		lossy: {
 			heading: m.workflows_severity_lossy,
 			meaning: m.workflows_severity_lossy_meaning,
 			action: m.workflows_severity_lossy_action,
-			badge: 'border-warning/40 bg-warning/10 text-warning'
+			rule: 'border-l-warning'
 		},
 		dropped: {
 			heading: m.workflows_severity_dropped,
 			meaning: m.workflows_severity_dropped_meaning,
 			action: m.workflows_severity_dropped_action,
-			badge: 'border-border bg-muted text-muted-foreground'
+			rule: 'border-l-border'
 		}
 	};
 
-	const groups = $derived(
+	const sections = $derived(
 		order
-			.map((severity) => ({ severity, rows: issues.filter((issue) => issue.severity === severity) }))
-			.filter((group) => group.rows.length > 0)
+			.map((severity) => {
+				const rows = issues.filter((issue) => issue.severity === severity);
+				return { severity, count: rows.length, groups: groupDiagnostics(rows) };
+			})
+			.filter((section) => section.count > 0)
 	);
 
-	function nodeLabel(row: DiagnosticRow): string {
-		return row.nodeName || row.nodeId || m.workflows_noun_capitalised();
+	function nodeName(node: DiagnosticNode): string {
+		return node.name || node.id || m.workflows_noun_capitalised();
 	}
 
-	function typeLabel(row: DiagnosticRow): string {
-		const parts = [row.type, row.typeVersion !== undefined ? `v${String(row.typeVersion)}` : '']
-			.filter(Boolean)
-			.join(' ');
-		return parts || '—';
+	function typeLabel(group: DiagnosticGroup): string {
+		return [group.type, group.versions.map((version) => `v${String(version)}`).join(', ')].filter(Boolean).join(' ');
 	}
 </script>
 
 {#if issues.length === 0}
 	<p class="rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs leading-5 text-muted-foreground">{emptyNote}</p>
 {:else}
-	<div class="grid gap-4">
-		{#each groups as group (group.severity)}
-			{@const info = meta[group.severity]}
-			<section aria-label={m.workflows_diagnostics_label({ heading: info.heading() })}>
+	<div class="grid min-w-0 gap-4" data-diagnostics>
+		{#each sections as section (section.severity)}
+			{@const info = meta[section.severity]}
+			<section aria-label={m.workflows_diagnostics_label({ heading: info.heading() })} class="min-w-0">
 				<div class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
 					<h3 class="text-xs font-semibold">
 						{info.heading()}
-						<span class="font-normal text-muted-foreground">· {group.rows.length}</span>
+						<span class="font-normal text-muted-foreground">· {section.count}</span>
 					</h3>
 					<p class="w-full text-xs leading-5 text-muted-foreground">
 						{info.meaning()}
 						{info.action()}
 					</p>
 				</div>
-				<div class="mt-2 overflow-x-auto rounded-lg border border-border">
-					<Table.Root class="min-w-[36rem]">
-						<Table.Caption class="sr-only">{m.workflows_diagnostics_caption({ heading: info.heading() })}</Table.Caption>
-						<Table.Header class="[&_th]:h-7 [&_th]:px-3 [&_th]:text-xs [&_th]:uppercase [&_th]:tracking-wide [&_th]:text-muted-foreground">
-							<Table.Row>
-								<Table.Head scope="col">{m.workflows_column_severity()}</Table.Head>
-								<Table.Head scope="col">{m.workflows_column_node()}</Table.Head>
-								<Table.Head scope="col">{m.workflows_column_source_type()}</Table.Head>
-								<Table.Head scope="col">{m.workflows_column_field()}</Table.Head>
-								<Table.Head scope="col">{m.workflows_column_what_happened()}</Table.Head>
-							</Table.Row>
-						</Table.Header>
-						<Table.Body>
-							{#each group.rows as row, index (`${group.severity}-${row.nodeId ?? row.nodeName ?? ''}-${row.field ?? ''}-${index}`)}
-								<Table.Row>
-									<Table.Cell class="whitespace-nowrap px-3 py-2">
-										<span class={`inline-flex items-center rounded-full border px-2 py-0 text-[0.6875rem] font-medium ${info.badge}`}>{row.severity}</span>
-									</Table.Cell>
-									<Table.Cell class="max-w-40 truncate px-3 py-2 font-medium" title={nodeLabel(row)}>{nodeLabel(row)}</Table.Cell>
-									<Table.Cell class="max-w-48 truncate px-3 py-2 font-mono text-[0.6875rem] text-muted-foreground" title={typeLabel(row)}>{typeLabel(row)}</Table.Cell>
-									<Table.Cell class="max-w-40 truncate px-3 py-2 font-mono text-[0.6875rem] text-muted-foreground" title={row.field ?? '—'}>{row.field ?? '—'}</Table.Cell>
-									<Table.Cell class="min-w-56 whitespace-normal px-3 py-2 text-xs leading-5 text-muted-foreground">{row.reason}</Table.Cell>
-								</Table.Row>
-							{/each}
-						</Table.Body>
-					</Table.Root>
-				</div>
+				<ul class="mt-2 divide-y divide-border overflow-hidden rounded-lg border border-border" aria-label={m.workflows_diagnostics_caption({ heading: info.heading() })}>
+					{#each section.groups as group, index (index)}
+						{@const type = typeLabel(group)}
+						<li class="grid min-w-0 gap-1 border-l-2 px-3 py-2 {info.rule}" data-diagnostic data-severity={section.severity}>
+							<p class="text-xs leading-5 wrap-anywhere text-foreground" data-diagnostic-reason>{group.reason}</p>
+							<dl class="flex min-w-0 flex-wrap gap-x-3 gap-y-1 text-[0.6875rem] leading-4 text-muted-foreground">
+								<div class="flex min-w-0 gap-1">
+									<dt class="shrink-0">{m.workflows_column_node()}</dt>
+									<dd class="min-w-0 wrap-anywhere" data-diagnostic-nodes>
+										{#if group.nodes.length === 0}
+											<span class="font-medium text-foreground">{m.workflows_noun_capitalised()}</span>
+										{:else}
+											{#if group.nodes.length > 1}<span>{m.workflows_diagnostic_node_count({ count: group.nodes.length })}</span>{' '}{/if}
+											{#each group.nodes.slice(0, SHOWN_NODES) as node, position (node.id === undefined ? `name:${String(position)}` : `id:${node.id}`)}
+												{#if position > 0}<span aria-hidden="true">, </span>{/if}
+												{#if onSelectNode && node.id && canSelectNode(node.id)}
+													<button
+														type="button"
+														class="font-medium text-foreground underline decoration-border underline-offset-2 hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2"
+														aria-label={m.workflows_diagnostic_open_node({ name: nodeName(node) })}
+														data-diagnostic-node={node.id}
+														onclick={() => node.id && onSelectNode?.(node.id)}>{nodeName(node)}</button
+													>
+												{:else}
+													<span class="font-medium text-foreground">{nodeName(node)}</span>
+												{/if}
+											{/each}
+											{#if group.nodes.length > SHOWN_NODES}
+												<span title={group.nodes.slice(SHOWN_NODES).map(nodeName).join(', ')}>{' '}{m.workflows_diagnostic_more_nodes({ count: group.nodes.length - SHOWN_NODES })}</span>
+											{/if}
+										{/if}
+									</dd>
+								</div>
+								{#if type}
+									<div class="flex min-w-0 gap-1">
+										<dt class="shrink-0">{m.workflows_column_source_type()}</dt>
+										<dd class="min-w-0 font-mono break-all">{type}</dd>
+									</div>
+								{/if}
+								{#if group.field}
+									<div class="flex min-w-0 gap-1">
+										<dt class="shrink-0">{m.workflows_column_field()}</dt>
+										<dd class="min-w-0 font-mono break-all">{group.field}</dd>
+									</div>
+								{/if}
+							</dl>
+						</li>
+					{/each}
+				</ul>
 			</section>
 		{/each}
 	</div>
