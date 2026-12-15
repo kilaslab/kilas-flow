@@ -724,10 +724,13 @@ func TestSupportedMappingsAreAdvertisedExplicitly(t *testing.T) {
 		"@n8n/n8n-nodes-langchain.chainSummarization ↔ kilasflow.chainSummarization",
 		"@n8n/n8n-nodes-langchain.chatTrigger ↔ kilasflow.chatTrigger",
 		"@n8n/n8n-nodes-langchain.documentDefaultDataLoader ↔ kilasflow.documentLoader",
+		"@n8n/n8n-nodes-langchain.embeddingsGoogleGemini ↔ kilasflow.embeddings",
 		"@n8n/n8n-nodes-langchain.embeddingsOllama ↔ kilasflow.embeddings",
 		"@n8n/n8n-nodes-langchain.embeddingsOpenAi ↔ kilasflow.embeddings",
 		"@n8n/n8n-nodes-langchain.googleGemini ↔ kilasflow.googleGemini",
 		"@n8n/n8n-nodes-langchain.informationExtractor ↔ kilasflow.informationExtractor",
+		"@n8n/n8n-nodes-langchain.lmChatAnthropic ↔ kilasflow.lmChatAnthropic",
+		"@n8n/n8n-nodes-langchain.lmChatAzureOpenAi ↔ kilasflow.lmChatAzureOpenAi",
 		"@n8n/n8n-nodes-langchain.lmChatDeepSeek ↔ kilasflow.chatModel",
 		"@n8n/n8n-nodes-langchain.lmChatGoogleGemini ↔ kilasflow.chatModel",
 		"@n8n/n8n-nodes-langchain.lmChatGroq ↔ kilasflow.chatModel",
@@ -1692,7 +1695,7 @@ func TestWebhookResponseModeRoundTripsExactly(t *testing.T) {
 // nothing ("Ghost") is dropped and named.
 const annotatedFixture = `{
   "name": "Maximally annotated",
-  "settings": {"executionOrder":"v1","timezone":"Asia/Jakarta","errorWorkflow":"wf_other","saveDataSuccessExecution":"none"},
+  "settings": {"executionOrder":"v1","timezone":"Asia/Jakarta","errorWorkflow":"wf_other","callerPolicy":"workflowsFromSameOwner"},
   "pinData": {"Edit": [{"json":{"pinned":true}}], "Ghost": [{"json":{"stale":true}}]},
   "meta": {"instanceId":"abc123","templateId":"42"},
   "staticData": {"lastRunToken":"xyz"},

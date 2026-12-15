@@ -90,7 +90,7 @@ in part:
 
 | Field | What happens |
 | --- | --- |
-| `settings` | beyond the timezone, the workflow's own `executionTimeout`, `errorWorkflow` and `executionOrder`, reported **dropped**: the save-data flags and the rest have no equivalent yet |
+| `settings` | beyond the timezone, the workflow's own `executionTimeout`, `errorWorkflow`, `executionOrder` and the four execution-saving settings (`saveDataErrorExecution`, `saveDataSuccessExecution`, `saveManualExecutions`, `saveExecutionProgress`, carried and honoured; `"DEFAULT"` is left out, a value n8n would not write is reported **lossy**), reported **dropped**: the caller policy and the rest have no equivalent yet |
 | `pinData` | **kept** (FEAT-jrrqs2): a pin naming a node is carried onto the document's `pinData` and a manual run replays it instead of executing the node (production runs ignore pins, as in n8n); a pin naming no node is reported **dropped**, and a paste drops pins (its nodes are renamed on landing) |
 | `meta` | reported **dropped**: instance metadata about where the workflow came from means nothing in another installation |
 | `staticData` | reported **dropped**: per-workflow scratch space its nodes persist between runs, with no equivalent here |
@@ -165,9 +165,10 @@ rather than guessing when the paired-item lineage cannot be established
   activation. Import and read your diagnostics rather than guessing from a
   table: the subset is a measured claim, and `supportedMappings[]` on an export
   is the list this server will stand behind today.
-- **n8n's save-data flags and the other global settings have no equivalent**:
+- **n8n's caller policy and the other global settings have no equivalent**:
   `settings` is read for the timezone, the workflow's own `executionTimeout`,
-  `errorWorkflow` and `executionOrder` (only the v1 order is honoured), and the
-  rest is reported dropped rather than quietly applied.
+  `errorWorkflow`, `executionOrder` (only the v1 order is honoured) and the four
+  execution-saving settings, and the rest is reported dropped rather than
+  quietly applied.
 - **A revision's report is frozen with it**: read diagnostics on the revision an
   import created, and export the latest revision rather than an unsaved draft.

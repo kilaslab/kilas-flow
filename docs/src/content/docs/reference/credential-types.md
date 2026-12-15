@@ -9,10 +9,12 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the credential-type catalogue a real binary serves at `GET /api/v1/credential-types`, not hand-written.
 
-**28 credential types ship**; a directory node pack can declare more of its own ([credential types in a pack](/reference/node-packs/#credential-types)), and the server that loads it lists those too. The concepts page covers [how a credential is stored, scoped and tested](/concepts/credentials/); this page is the per-type field reference an integrator or editor renders a form from.
+**29 credential types ship**; a directory node pack can declare more of its own ([credential types in a pack](/reference/node-packs/#credential-types)), and the server that loads it lists those too. The concepts page covers [how a credential is stored, scoped and tested](/concepts/credentials/); this page is the per-type field reference an integrator or editor renders a form from.
 
 | ID | Name | Fields | Testable |
 | --- | --- | --- | --- |
+| [`anthropicApi`](#anthropicapi) | Anthropic | `apiKey`, `url` | yes |
+| [`azureOpenAiApi`](#azureopenaiapi) | Azure OpenAI | `apiKey`, `resourceName`, `apiVersion`, `endpoint` | yes |
 | [`discordBotApi`](#discordbotapi) | Discord Bot | `botToken` | yes |
 | [`discordWebhookApi`](#discordwebhookapi) | Discord Webhook | `webhookUri` | yes |
 | [`gmailOAuth2`](#gmailoauth2) | Gmail OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope`, `account` | yes |
@@ -31,7 +33,6 @@ sidebar:
 | [`openAiApi`](#openaiapi) | OpenAI | `apiKey`, `url` | yes |
 | [`openRouterApi`](#openrouterapi) | OpenRouter | `apiKey` | yes |
 | [`postgres`](#postgres) | PostgreSQL | `host`, `port`, `database`, `user`, `password`, `sslMode` | yes |
-| [`qdrantApi`](#qdrantapi) | Qdrant | `apiKey`, `qdrantUrl` | yes |
 | [`redis`](#redis) | Redis | `password`, `user`, `host`, `port`, `database`, `ssl`, `disableTlsVerification` | yes |
 | [`serpApi`](#serpapi) | SerpAPI | `apiKey` | yes |
 | [`slackApi`](#slackapi) | Slack | `accessToken`, `signatureSecret` | yes |
@@ -41,6 +42,34 @@ sidebar:
 | [`wahaApi`](#wahaapi) | WAHA | `baseUrl`, `apiKey` | no |
 | [`whatsAppApi`](#whatsappapi) | WhatsApp Business Cloud | `accessToken`, `businessAccountId` | yes |
 | [`whatsAppTriggerApi`](#whatsapptriggerapi) | WhatsApp Trigger | `clientId`, `clientSecret`, `verifyToken` | no |
+
+## anthropicApi
+
+An Anthropic API key, for the Anthropic Chat Model and its native Messages API.
+
+| Field | Required | Secret | Default | Description |
+| --- | --- | --- | --- | --- |
+| `apiKey` | yes | yes | — | A key from the Claude Console (platform.claude.com), in the form sk-ant-…. |
+| `url` | no | no | `https://api.anthropic.com` | Leave it empty for Anthropic. Set it to reach the Messages API through a gateway or a proxy. |
+
+An empty allowed-domains list means **the host of `url`** for this type — the address its owner set.
+
+The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
+
+## azureOpenAiApi
+
+An Azure OpenAI resource's key, name and API version, for the Azure OpenAI Chat Model.
+
+| Field | Required | Secret | Default | Description |
+| --- | --- | --- | --- | --- |
+| `apiKey` | yes | yes | — | One of the resource's two keys, from Keys and Endpoint in the Azure portal. |
+| `resourceName` | yes | no | — | The resource's name, the first label of https://<name>.openai.azure.com. |
+| `apiVersion` | yes | no | `2025-03-01-preview` | The api-version every call sends. |
+| `endpoint` | no | no | — | Leave it empty to use https://<resource name>.openai.azure.com. A custom endpoint outside the default domains needs Allowed domains set to its host. |
+
+An empty allowed-domains list means **`*.openai.azure.com`, `*.cognitiveservices.azure.com`** for this type.
+
+The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
 
 ## discordBotApi
 
@@ -302,19 +331,6 @@ Connects to a PostgreSQL database you own.
 | `sslMode` | no | no | `verify-full` | verify-full (the default) checks the server's certificate and host name; verify-ca checks the certificate only; require encrypts without checking either; disable sends everything in the clear. |
 
 An empty allowed-domains list means **any host** for this type: scope it before giving it to a caller who can choose where a request goes.
-
-The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
-
-## qdrantApi
-
-A Qdrant instance, for the Qdrant vector store: its URL and, when the instance has one, its API key. The id and fields are n8n's, so an imported node asks for the same credential.
-
-| Field | Required | Secret | Default | Description |
-| --- | --- | --- | --- | --- |
-| `apiKey` | no | yes | — | The instance's API key. Leave it empty for a Qdrant that runs without one. |
-| `qdrantUrl` | yes | no | — | Where the instance's REST API is, for example https://xyz.eu-central-1-0.aws.cloud.qdrant.io:6333 or http://localhost:6333. |
-
-An empty allowed-domains list means **the host of `qdrantUrl`** for this type — the address its owner set.
 
 The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
 

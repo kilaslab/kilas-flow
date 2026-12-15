@@ -587,6 +587,23 @@ js-corpus-baseline: ## Rescore the Code-node corpus and rewrite its BASELINE.md 
 js-corpus-check: ## Verify the Code-node corpus baseline, or say the corpus is not materialised
 	$(GO) test ./internal/jsrun/corpus -count=1 -v
 
+# The n8n template coverage corpus (FEAT-274c4p): the most-viewed public
+# templates on api.n8n.io, whole, fetched into the gitignored
+# internal/interop/n8n/templates/fixtures/ and pinned by MANIFEST.json.
+# templates-check prints the score and fails only when a template that
+# imported clean in coverage.json no longer does.
+.PHONY: templates
+templates: ## Fetch the n8n template coverage corpus from api.n8n.io and verify it against MANIFEST.json
+	scripts/template-corpus-sync.sh
+
+.PHONY: templates-baseline
+templates-baseline: ## Rescore the template coverage corpus and rewrite COVERAGE.md and coverage.json
+	$(GO) test ./internal/interop/n8n/templates -run TestTemplateCoverage -update-baseline -count=1 -v
+
+.PHONY: templates-check
+templates-check: ## Score template coverage against coverage.json, or say the corpus is not materialised
+	$(GO) test ./internal/interop/n8n/templates -count=1 -v
+
 # Dev-only: needs node 24 on PATH. Runs every corpus body under jsrun and under
 # Node through a KilasFlow-authored roots harness (scripts/js-diff/harness.mjs)
 # and prints the diff summary. Run it before a goja bump. Never part of CI.

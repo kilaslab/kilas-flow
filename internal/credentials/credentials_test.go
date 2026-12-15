@@ -550,6 +550,9 @@ func TestEveryStoredCredentialTypeStillResolves(t *testing.T) {
 	want["serpApi"] = []string{"apiKey"}
 	// The Qdrant vector store's instance (FEAT-bvyc0b), under n8n's ID and fields.
 	want["qdrantApi"] = []string{"apiKey", "qdrantUrl"}
+	// The native model providers (FEAT-ppnetz), under n8n's IDs and fields.
+	want["anthropicApi"] = []string{"apiKey", "url"}
+	want["azureOpenAiApi"] = []string{"apiKey", "resourceName", "apiVersion", "endpoint"}
 
 	registry := credentials.NewRegistry()
 	if err := credentials.RegisterAll(registry); err != nil {
