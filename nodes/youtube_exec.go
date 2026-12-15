@@ -30,8 +30,9 @@ const (
 	// page tokens cannot hold a run forever.
 	youTubeMaxPages = 1000
 	// youTubeUnsizedUploadLimit is how much of a file whose size the binary
-	// store does not know is read into memory to learn it.
-	youTubeUnsizedUploadLimit = 256 << 20
+	// store does not know is read into memory to learn it. A larger file has
+	// to be stored with its size, so it streams instead.
+	youTubeUnsizedUploadLimit = 32 << 20
 	// youTubeUploadStalls is how many chunks in a row may be answered with no
 	// progress before the upload gives up.
 	youTubeUploadStalls = 5
@@ -830,7 +831,7 @@ func (run youTubeRun) videoFile(item workflow.Item) (youTubeVideoFile, error) {
 	}
 	if len(contents) > youTubeUnsizedUploadLimit {
 		_ = stored.Close()
-		return youTubeVideoFile{}, run.errorf("binary field %q has no recorded size and is more than %d MiB; store it with its size to upload it", property, youTubeUnsizedUploadLimit>>20)
+		return youTubeVideoFile{}, run.errorf("binary field %q has no recorded size and is larger than %d MiB, the most of a file of unknown size that is read into memory to upload it; nothing was sent. Store the video with its size (for example from a node that records it) to upload a larger file", property, youTubeUnsizedUploadLimit>>20)
 	}
 	if len(contents) == 0 {
 		_ = stored.Close()

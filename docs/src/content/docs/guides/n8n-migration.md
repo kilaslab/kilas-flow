@@ -378,7 +378,9 @@ the same type name as n8n's, with the scopes `youtube` and `youtube.force-ssl`.
 - **Upload reads the item's binary field from the run's binary store** and
   sends it with YouTube's resumable upload in 4 MiB pieces, resending what
   YouTube did not keep. A run with no binary store, or an item without the
-  field, fails the item with its name. The output is the video, with `uploadId`
+  field, fails the item with its name. A file the binary store holds without
+  its size is read into memory to learn it, up to 32 MiB; a larger one fails
+  the item before anything is sent. The output is the video, with `uploadId`
   set to its ID.
 - **A content owner on a video update exports with a note,** since n8n's node
   does not offer one.

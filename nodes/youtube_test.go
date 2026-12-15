@@ -16,6 +16,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
@@ -803,6 +804,47 @@ func TestYouTubeUploadNeedsTheFileAndAStore(t *testing.T) {
 	}
 	if session.received.String() != "abcdefghijk" || fake.recorded()[0].Header.Get("X-Upload-Content-Length") != "11" {
 		t.Errorf("unsized upload received %q, length %q", session.received.String(), fake.recorded()[0].Header.Get("X-Upload-Content-Length"))
+	}
+}
+
+// A file the store knows no size for is read into memory to learn it, up to
+// 32 MiB; a larger one is refused before a byte is sent.
+func TestYouTubeUploadRefusesAnUnsizedFileOver32MiB(t *testing.T) {
+	fake := newFakeYouTube(t)
+	t.Cleanup(nodes.SetYouTubeAPIRootsForTest("", "", 8<<20))
+	session := &uploadSession{}
+	fake.acceptUploads(t, session)
+	files, err := binary.NewFileStore(t.TempDir(), 64<<20)
+	if err != nil {
+		t.Fatalf("NewFileStore() error = %v", err)
+	}
+	scoped := binary.For(files, "tenant-a", "exec-1")
+	unsized := &countingBinaries{BinaryStore: scoped, hideSize: true}
+	const limit = 32 << 20
+	parameters := map[string]any{"resource": "video", "operation": "upload", "title": "T", "binaryProperty": "clip"}
+	for _, size := range []int64{limit + 1, limit} {
+		reference, err := scoped.Put("clip.mp4", "video/mp4", io.LimitReader(zeroes{}, size))
+		if err != nil {
+			t.Fatalf("Put(%d bytes) error = %v", size, err)
+		}
+		reference.Size = 0
+		before := len(fake.recorded())
+		_, err = fake.runWith(t, fake.request(unsized), parameters, workflow.Item{JSON: map[string]any{}, Binary: map[string]workflow.BinaryRef{"clip": reference}})
+		if size > limit {
+			if err == nil || !strings.Contains(err.Error(), "no recorded size and is larger than 32 MiB") {
+				t.Fatalf("%d bytes: error = %v", size, err)
+			}
+			if sent := len(fake.recorded()) - before; sent != 0 {
+				t.Errorf("%d bytes: %d requests sent", size, sent)
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatalf("%d bytes: %v", size, err)
+		}
+		if int64(session.received.Len()) != size {
+			t.Errorf("%d bytes: YouTube received %d", size, session.received.Len())
+		}
 	}
 }
 
