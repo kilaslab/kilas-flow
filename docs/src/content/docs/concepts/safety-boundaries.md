@@ -24,9 +24,12 @@ Three checks run at three different moments, and the separation is the point.
 
 **Before the dial, on the URL.** The scheme must be `http` or `https`, the
 hostname must be non-empty, and if the deployment configured an
-`outbound.allowed_hosts` list the host must be on it. Its own comment is careful
-to call this "a first pass only": the address a hostname resolves to is checked
-again at dial time, which is what actually stops DNS rebinding.
+`outbound.allowed_hosts` list the host must be on it. The client applies this
+check to every request it sends, not only to the ones whose caller checked the
+URL first, so a credential test or a trigger's webhook registration is held to
+the allowlist like a node is. It is still "a first pass only": the address a
+hostname resolves to is checked again at dial time, which is what actually stops
+DNS rebinding.
 
 **At dial time, on the address actually connected to.** The dialer resolves the
 host itself, walks the returned addresses in order, skips any the policy refuses,
@@ -51,10 +54,15 @@ Refused ranges, with the reason each is on the list:
 | private (`10/8`, `172.16/12`, `192.168/16`) | the deployment's own network |
 | shared address space (`100.64.0.0/10`) | carrier-grade NAT |
 | `192.0.0.0/24`, `240.0.0.0/4` | reserved |
+| "this network" (`0.0.0.0/8`) | Linux dials `0.0.0.1` and its neighbours to the local host |
 | unique-local IPv6 (`fc00::/7`) | the IPv6 private range |
-| NAT64 (`64:ff9b::/96`) | reaches an IPv4 private address through translation |
+| NAT64 (`64:ff9b::/32`) | reaches an IPv4 private address through translation |
+| 6to4 (`2002::/16`), Teredo (`2001::/32`) | carry an IPv4 address that a relay on the path may deliver to |
+| IPv4-compatible (`::/96`), IPv4-translated (`::ffff:0:0:0/96`) | carry an IPv4 address in their low 32 bits |
 
 IPv4-mapped IPv6 forms are refused too, so `::ffff:127.0.0.1` does not slip past.
+The IPv6 ranges that embed an IPv4 address are refused whole rather than decoded,
+because none of them is a place tenant traffic has a reason to go.
 
 **On every redirect hop.** A redirect can point anywhere, so the destination gets
 the same scheme and allowlist check the original URL did — and because each hop
