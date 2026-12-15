@@ -283,9 +283,11 @@ func TestCrossProcessWakeReachesTheOtherWorkerOnPostgres(t *testing.T) {
 	}
 }
 
-// Cancelling a service's context mid-run hands nothing half-done: the
-// in-flight execution reaches a terminal cancelled state, its lease is
-// released, and a second service finds nothing left to claim.
+// A shutdown whose window closes mid-run hands nothing half-done: the run keeps
+// going through the window rather than being cancelled at the signal, is
+// cancelled when the window closes, reaches a terminal cancelled state with its
+// lease released before Drain returns, and a second service finds nothing left
+// to claim.
 func TestGracefulShutdownHandsNothingHalfDone(t *testing.T) {
 	ctx := context.Background()
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -310,11 +312,14 @@ func TestGracefulShutdownHandsNothingHalfDone(t *testing.T) {
 	if err := nodes.RegisterExecutors(executors, safehttp.DefaultPolicy(), sqlnode.Guard{}, ai.NewLoopRuntime(), nil, nil); err != nil {
 		t.Fatalf("RegisterExecutors() error = %v", err)
 	}
-	// A context-aware executor: SIGTERM (the service context ending) stops
-	// the run the way a cooperative worker does, rather than hanging until
-	// the execution timeout.
+	// A context-aware executor that never finishes on its own: Drain's window
+	// closing stops it the way a cooperative node stops, rather than hanging
+	// until the execution timeout. It reports when it was stopped, so the test
+	// can tell a cancellation at the signal from one at the window's end.
+	stoppedAt := make(chan time.Time, 1)
 	if err := executors.Register("test.block", engine.ExecutorFunc(func(execCtx context.Context, _ workflow.IRNode, input workflow.NodeInput, _ engine.Request) (workflow.NodeOutput, error) {
 		<-execCtx.Done()
+		stoppedAt <- time.Now()
 		return nil, execCtx.Err()
 	})); err != nil {
 		t.Fatalf("Register(block executor) error = %v", err)
@@ -371,50 +376,40 @@ func TestGracefulShutdownHandsNothingHalfDone(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 
-	// SIGTERM: the service context ends while the run is in flight.
-	stop()
-	// Drain is what a process exits on. It returns only once the worker has
-	// settled the run it was in, so the terminal state is already durable when
-	// it does — and the process that exits on that return leaves nothing for a
-	// lease expiry to reclaim and re-run. Asserted without polling, because
-	// polling would pass even if Drain returned immediately and the write
-	// landed afterwards, which is exactly the process-exit race this fixes.
-	drainCtx, stopDrain := context.WithTimeout(context.Background(), 5*time.Second)
+	// SIGTERM: the process drains with a one-second window while the run is in
+	// flight. Drain is what a process exits on. It returns only once the
+	// worker has settled the run it was in, so the terminal state is already
+	// durable when it does — and the process that exits on that return leaves
+	// nothing for a lease expiry to reclaim and re-run. Asserted without
+	// polling, because polling would pass even if Drain returned immediately
+	// and the write landed afterwards, which is exactly the process-exit race
+	// this fixes.
+	const window = time.Second
+	drainStarted := time.Now()
+	drainCtx, stopDrain := context.WithTimeout(context.Background(), window)
 	defer stopDrain()
 	if err := service.Drain(drainCtx); err != nil {
-		t.Fatalf("Drain() error = %v, want the worker to settle its run first", err)
+		t.Fatalf("Drain() error = %v, want the worker to settle its run before the deadline", err)
 	}
-	settled, err := store.Get(ctx, tenant, queued.ID)
+	// The run kept going through the window: cancelled at its end (a second
+	// less the quarter kept for settling), not at the signal.
+	select {
+	case at := <-stoppedAt:
+		if kept := at.Sub(drainStarted); kept < window/2 {
+			t.Errorf("run cancelled %v after the signal, want it kept going for the window (about %v)", kept, window*3/4)
+		}
+	default:
+		t.Fatal("Drain() returned before the run it held was cancelled")
+	}
+	terminal, err := store.Get(ctx, tenant, queued.ID)
 	if err != nil {
 		t.Fatalf("Get(after drain) error = %v", err)
 	}
-	if got, want := settled.Status, execution.StatusCancelled; got != want {
+	if got, want := terminal.Status, execution.StatusCancelled; got != want {
 		t.Errorf("status at Drain() return = %q, want %q already durable", got, want)
 	}
-	terminalDeadline := time.Now().Add(10 * time.Second)
-	var terminal execution.Record
-	for {
-		record, err := store.Get(ctx, tenant, queued.ID)
-		if err != nil {
-			t.Fatalf("Get() error = %v", err)
-		}
-		switch record.Status {
-		case execution.StatusCancelled, execution.StatusFailed, execution.StatusSucceeded:
-			terminal = record
-		}
-		if terminal.ID != "" {
-			break
-		}
-		if time.Now().After(terminalDeadline) {
-			t.Fatalf("execution still %q after shutdown: the lease was left held", record.Status)
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-	if terminal.Status != execution.StatusCancelled {
-		t.Errorf("execution status after shutdown = %q, want %q", terminal.Status, execution.StatusCancelled)
-	}
 	if terminal.LeaseOwner != "" {
-		t.Errorf("lease owner after shutdown = %q, want it released so nothing is left half-done", terminal.LeaseOwner)
+		t.Errorf("lease owner at Drain() return = %q, want it released so nothing is left half-done", terminal.LeaseOwner)
 	}
 
 	restarted, err := engine.NewService(engine.ServiceDeps{
