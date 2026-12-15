@@ -94,11 +94,10 @@ func outlookShown(resources []string, operations ...string) node.Visibility {
 }
 
 var (
-	outlookMessageOnly       = []string{OutlookResourceMessage}
-	outlookDraftOnly         = []string{OutlookResourceDraft}
-	outlookFolderOnly        = []string{OutlookResourceFolder}
-	outlookFolderMessageOnly = []string{OutlookResourceFolderMessage}
-	outlookListedMessages    = []string{OutlookResourceMessage, OutlookResourceFolderMessage}
+	outlookMessageOnly    = []string{OutlookResourceMessage}
+	outlookDraftOnly      = []string{OutlookResourceDraft}
+	outlookFolderOnly     = []string{OutlookResourceFolder}
+	outlookListedMessages = []string{OutlookResourceMessage, OutlookResourceFolderMessage}
 )
 
 // outlookLocator is a resource locator for a mailbox item by its Graph ID.

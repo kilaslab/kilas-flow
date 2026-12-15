@@ -107,6 +107,8 @@
 		'microsoftOutlookOAuth2Api'
 	]);
 	const GOOGLE_HIDDEN_FIELDS = new Set(['access_token', 'refresh_token', 'expiry', 'account']);
+	// Connect's wording names the provider whose sign-in the popup opens.
+	const microsoft = $derived(typeID === 'microsoftOutlookOAuth2Api');
 
 	const definition = $derived(types.find((candidate) => candidate.id === typeID) ?? null);
 	// The fields the form shows: what Connect writes is never typed, and a
@@ -516,12 +518,28 @@
 							{/if}
 						</p>
 						<Button type="button" variant="outline" onclick={() => void connectGoogle()} disabled={saving || connecting}>
-							{connecting ? m.credentials_connecting() : connection === 'connected' ? m.credentials_reconnect() : m.credentials_connect()}
+							{connecting
+							? microsoft
+								? m.credentials_connecting_microsoft()
+								: m.credentials_connecting()
+							: connection === 'connected'
+								? microsoft
+									? m.credentials_reconnect_microsoft()
+									: m.credentials_reconnect()
+								: microsoft
+									? m.credentials_connect_microsoft()
+									: m.credentials_connect()}
 						</Button>
 					</div>
-					<p class="text-xs leading-5 text-muted-foreground">{m.credentials_connect_hint()}</p>
+					<p class="text-xs leading-5 text-muted-foreground">{microsoft ? m.credentials_connect_hint_microsoft() : m.credentials_connect_hint()}</p>
 					{#if connectResult}
-						<p role="status" class={`text-sm ${connectResult.ok ? 'text-success' : 'text-destructive'}`}>{connectResult.ok ? m.credentials_connect_ok() : m.credentials_connect_failed({ detail: connectResult.detail })}</p>
+						<p role="status" class={`text-sm ${connectResult.ok ? 'text-success' : 'text-destructive'}`}>{connectResult.ok
+							? microsoft
+								? m.credentials_connect_ok_microsoft()
+								: m.credentials_connect_ok()
+							: microsoft
+								? m.credentials_connect_failed_microsoft({ detail: connectResult.detail })
+								: m.credentials_connect_failed({ detail: connectResult.detail })}</p>
 					{/if}
 				</div>
 			{/if}

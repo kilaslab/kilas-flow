@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the credential-type catalogue a real binary serves at `GET /api/v1/credential-types`, not hand-written.
 
-**41 credential types ship**; a directory node pack can declare more of its own ([credential types in a pack](/reference/node-packs/#credential-types)), and the server that loads it lists those too. The concepts page covers [how a credential is stored, scoped and tested](/concepts/credentials/); this page is the per-type field reference an integrator or editor renders a form from.
+**42 credential types ship**; a directory node pack can declare more of its own ([credential types in a pack](/reference/node-packs/#credential-types)), and the server that loads it lists those too. The concepts page covers [how a credential is stored, scoped and tested](/concepts/credentials/); this page is the per-type field reference an integrator or editor renders a form from.
 
 | ID | Name | Fields | Testable |
 | --- | --- | --- | --- |
@@ -37,6 +37,7 @@ sidebar:
 | [`huggingFaceApi`](#huggingfaceapi) | Hugging Face | `apiKey` | yes |
 | [`imap`](#imap) | IMAP | `user`, `password`, `host`, `port`, `secure`, `allowUnauthorizedCerts` | yes |
 | [`jwtAuth`](#jwtauth) | JWT Auth | `keyType`, `secret`, `publicKey`, `privateKey`, `algorithm` | no |
+| [`microsoftOutlookOAuth2Api`](#microsoftoutlookoauth2api) | Microsoft Outlook OAuth2 | `clientId`, `clientSecret`, `tenantId`, `access_token`, `refresh_token`, `expiry`, `scope`, `useShared`, `userPrincipalName`, `account` | yes |
 | [`mistralCloudApi`](#mistralcloudapi) | Mistral Cloud | `apiKey` | yes |
 | [`mysql`](#mysql) | MySQL | `host`, `port`, `database`, `user`, `password`, `tls` | yes |
 | [`openAiApi`](#openaiapi) | OpenAI | `apiKey`, `url` | yes |
@@ -401,6 +402,27 @@ Holds the key that verifies incoming JSON Web Tokens.
 An empty allowed-domains list means **any host** for this type: scope it before giving it to a caller who can choose where a request goes.
 
 This type answers `untestable` on the test endpoints — there is no probe that proves it.
+
+## microsoftOutlookOAuth2Api
+
+Connects to an Outlook or Microsoft 365 mailbox through Microsoft Graph. Register an app in Microsoft Entra ID with this instance's redirect URL and a client secret.
+
+| Field | Required | Secret | Default | Description |
+| --- | --- | --- | --- | --- |
+| `clientId` | yes | no | — | The Application (client) ID of your Microsoft Entra app registration. |
+| `clientSecret` | yes | yes | — | A client secret's value from the app registration's Certificates & secrets page. |
+| `tenantId` | no | no | `common` | common for work and personal accounts, organizations, consumers, or your directory's ID or domain. |
+| `access_token` | no | yes | — | Filled by Connect. Do not paste tokens. |
+| `refresh_token` | no | yes | — |  |
+| `expiry` | no | no | — | RFC3339 timestamp written by Connect. |
+| `scope` | no | no | `openid offline_access User.Read Mail.ReadWrite Mail.Send` |  |
+| `useShared` | no | no | — | Read and send the mail of a mailbox shared with the signed-in account instead of its own. Needs the Mail.ReadWrite.Shared and Mail.Send.Shared scopes. |
+| `userPrincipalName` | no | no | — | The shared mailbox's address or object ID, when Use shared mailbox is on. |
+| `account` | no | no | — | Written by Connect; a value sent by a client is ignored. |
+
+An empty allowed-domains list means **`graph.microsoft.com`, `login.microsoftonline.com`** for this type.
+
+The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
 
 ## mistralCloudApi
 

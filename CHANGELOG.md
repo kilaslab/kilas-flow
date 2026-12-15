@@ -26,6 +26,19 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 ## [Unreleased]
 
 ### Added
+- **Microsoft Outlook node.** `kilasflow.microsoftOutlook` reads and sends
+  mail through Microsoft Graph: message get, get many (filters, search, a limit
+  or Return All, paged along Graph's next link and bounded at 100 pages),
+  update, move, delete, reply and send with attachments; draft create and send;
+  folder and folder-message listing; and attachment download into binary
+  storage. A new `microsoftOutlookOAuth2Api` credential signs in with Connect
+  through the Microsoft identity platform, under the credential's own tenant
+  and app registration, refreshes its token there, and is held to
+  `graph.microsoft.com` and `login.microsoftonline.com`; it can act on a shared
+  mailbox. n8n's Microsoft Outlook node imports onto it (version 2 and 2.1 as
+  written, version 1 rewritten where it reads the same); other sign-ins,
+  resources, operations and options import as the placeholder with the reason
+  named.
 - **Respond to Webhook answers with a file.** A new Binary file choice sends
   the first item's file, picked automatically or by binary property name, with
   its type and file name as `Content-Type` and `Content-Disposition` unless the
