@@ -18,6 +18,7 @@ const MERGE_NODE_TYPE = 'kilasflow.merge';
 const DATASTORE_NODE_TYPE = 'kilasflow.datastore';
 const VECTOR_STORE_NODE_TYPE = 'kilasflow.vectorStore';
 const VECTOR_STORE_PGVECTOR_NODE_TYPE = 'kilasflow.vectorStorePGVector';
+const VECTOR_STORE_QDRANT_NODE_TYPE = 'kilasflow.vectorStoreQdrant';
 const EMBEDDINGS_NODE_TYPE = 'kilasflow.embeddings';
 const CHAIN_SUMMARIZATION_NODE_TYPE = 'kilasflow.chainSummarization';
 
@@ -312,7 +313,8 @@ export function resolvedPorts(node: Node, definition: Definition): { inputs: Por
 		case DATASTORE_NODE_TYPE:
 			return { inputs, outputs: withErrorPort(datastoreOutputs(node.parameters, outputs), node.settings) };
 		case VECTOR_STORE_NODE_TYPE:
-		case VECTOR_STORE_PGVECTOR_NODE_TYPE: {
+		case VECTOR_STORE_PGVECTOR_NODE_TYPE:
+		case VECTOR_STORE_QDRANT_NODE_TYPE: {
 			const store = vectorStorePorts(node.parameters);
 			return { inputs: store.inputs, outputs: withErrorPort(store.outputs, node.settings) };
 		}

@@ -733,6 +733,13 @@ var mappings = []mapping{
 		n8nType: "@n8n/n8n-nodes-langchain.vectorStorePGVector", kilasType: VectorStorePGVectorNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1.3, toKilas: vectorStorePGVectorToKilas, toN8N: vectorStorePGVectorToN8N,
 	},
+	// n8n's Qdrant store, over Qdrant's REST API. A store in update mode is
+	// held back: nothing here replaces one document by id.
+	{
+		n8nType: "@n8n/n8n-nodes-langchain.vectorStoreQdrant", kilasType: VectorStoreQdrantNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: n8nQdrantExportVersion, toKilas: vectorStoreQdrantToKilas, toN8N: vectorStoreQdrantToN8N,
+		refuseKilas: refuseQdrantUpdateMode,
+	},
 	{
 		n8nType: "@n8n/n8n-nodes-langchain.toolVectorStore", kilasType: VectorStoreToolNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1, toKilas: toolVectorStoreToKilas, toN8N: toolVectorStoreToN8N,
