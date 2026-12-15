@@ -136,6 +136,9 @@ const VALIDATION_COVERAGE = [
 	'kilasflow.gmailTrigger@1',
 	'kilasflow.googleSheets@1',
 	'kilasflow.googleSheetsTrigger@1',
+	'kilasflow.googleCalendar@1',
+	'kilasflow.googleCalendarTrigger@1',
+	'kilasflow.googleDocs@1',
 	'kilasflow.datastoreTool@1',
 	'kilasflow.gmailTool@1',
 	'kilasflow.postgresTool@2',
@@ -1377,7 +1380,10 @@ test('extract from file, customer pgvector and google nodes fail closed without 
 		{ type: 'kilasflow.gmail', credential: 'gmailOAuth2' },
 		{ type: 'kilasflow.gmailTrigger', credential: 'gmailOAuth2' },
 		{ type: 'kilasflow.googleSheets', credential: 'googleSheetsOAuth2Api', parameters: { operation: 'read', ...sheetsLocators } },
-		{ type: 'kilasflow.googleSheetsTrigger', credential: 'googleSheetsTriggerOAuth2Api', parameters: sheetsLocators }
+		{ type: 'kilasflow.googleSheetsTrigger', credential: 'googleSheetsTriggerOAuth2Api', parameters: sheetsLocators },
+		{ type: 'kilasflow.googleCalendar', credential: 'googleCalendarOAuth2Api', parameters: { resource: 'event', operation: 'getAll' } },
+		{ type: 'kilasflow.googleCalendarTrigger', credential: 'googleCalendarOAuth2Api', parameters: { triggerOn: 'eventCreated' } },
+		{ type: 'kilasflow.googleDocs', credential: 'googleDocsOAuth2Api', parameters: { operation: 'get', documentURL: 'coverage-document' } }
 	];
 	for (const remote of remotes) {
 		const isTrigger = remote.type.endsWith('Trigger');

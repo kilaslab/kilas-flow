@@ -106,6 +106,25 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   content policy, so a stored file never runs in the editor. Files from
   pinned data are listed without View or Download, since no run stored them. The SDK reads one with `getExecutionBinary`.
 
+- Google Calendar (`kilasflow.googleCalendar`), Google Calendar Trigger
+  (`kilasflow.googleCalendarTrigger`) and Google Docs (`kilasflow.googleDocs`)
+  nodes, with `googleCalendarOAuth2Api` and `googleDocsOAuth2Api` credential
+  types signed in through Connect. Calendar creates, gets, lists (time range,
+  search, single events, ordering, every page), updates and deletes events,
+  with recurrence, attendees and a Google Meet link, and checks a calendar's
+  availability; a time without an offset is read in the workflow's time zone.
+  The trigger polls for events created, updated, cancelled, started or ended.
+  Docs creates a document (in a Drive folder if asked), reads one, whole or as
+  its text, and updates one: insert text or a page break, replace all matches,
+  delete a range. n8n's `googleCalendar`, `googleCalendarTrigger` and
+  `googleDocs` import onto them and export back.
+  The trigger reports a new recurring series once, reads all-day events in the
+  calendar's time zone, keeps only the seen events its next read can return,
+  and starts a new baseline when Google no longer keeps changes back to its
+  last check. An event or calendar ID of `.` or `..` is refused before any
+  call. n8n's `repeatFrecuency` and `showMeAs` keys, an all-day End as n8n
+  sends it, the default one-week window of an n8n 1.3+ Get Many, and Docs
+  actions left at n8n's default object and index all import as they ran there.
 - Multi-page forms: the Form node (`kilasflow.form`, n8n's "Next Form Page"
   and "Form Ending") continues a Form Trigger into further pages and an ending
   within one execution. Each page is a durable wait served at
