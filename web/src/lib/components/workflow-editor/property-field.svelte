@@ -38,7 +38,8 @@ import { assistKey, completionInsertion, expressionCompletions, previewStep, typ
 		newCondition,
 		removeCondition,
 		readFilterValue,
-		typeForOperation,
+		operationsFor,
+		operatorForType,
 		updateCondition,
 		writeFilterValue,
 		type Condition,
@@ -580,8 +581,8 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 	 *
 	 * A record rather than a hand-written list of `<option>`s: the type makes
 	 * the compiler demand a label for every operation the evaluator knows, so a
-	 * new one cannot join `ConditionOperator` and go unnamed here. Key order is
-	 * the order the picker shows.
+	 * new one cannot join `ConditionOperator` and go unnamed here. Which of
+	 * them a row lists, and in what order, is its type's (`operationsFor`).
 	 */
 	const operatorLabels: Record<ConditionOperator, () => string> = {
 		equals: m.properties_operator_equals,
@@ -605,9 +606,21 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 		true: m.properties_operator_is_true,
 		false: m.properties_operator_is_false,
 		after: m.properties_operator_after,
-		before: m.properties_operator_before
+		before: m.properties_operator_before,
+		afterOrEquals: m.properties_operator_after_or_equal,
+		beforeOrEquals: m.properties_operator_before_or_equal,
+		lengthEquals: m.properties_operator_length_equals,
+		lengthNotEquals: m.properties_operator_length_not_equals,
+		lengthGt: m.properties_operator_length_larger_than,
+		lengthLt: m.properties_operator_length_smaller_than,
+		lengthGte: m.properties_operator_length_larger_or_equal,
+		lengthLte: m.properties_operator_length_smaller_or_equal,
+		like: m.properties_operator_like,
+		ilike: m.properties_operator_ilike
 	};
-	const operators = Object.entries(operatorLabels) as [ConditionOperator, () => string][];
+	// A field that runs only some operations (a SQL WHERE) lists those, and its
+	// rows pick no value type: the database compares in the column's own.
+	const declaredOperations = $derived(property.typeOptions?.operations?.length ? property.typeOptions.operations : null);
 
 	function writeFilter(next: { combinator?: 'and' | 'or'; conditions?: Condition[] }) {
 		onChange(
@@ -1210,22 +1223,23 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 							<X aria-hidden="true" class="size-3.5" />
 						</button>
 					</div>
-					<div class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-1">
-						<select aria-label={m.properties_condition_type_aria({ label: property.label, index: index + 1 })} value={row.operator.type} class="h-7 rounded border border-input bg-background px-1 text-[0.6875rem]" onchange={(event) => writeFilter({ conditions: updateCondition(conditionFilter.conditions, index, { operator: { type: event.currentTarget.value as ConditionValueType, operation: row.operator.operation } }) })}>
-							<option value="string">{m.properties_type_string()}</option>
-							<option value="number">{m.properties_type_number()}</option>
-							<option value="boolean">{m.properties_type_boolean()}</option>
-							<option value="dateTime">{m.properties_type_datetime()}</option>
-							<option value="array">{m.properties_type_array()}</option>
-							<option value="object">{m.properties_type_object()}</option>
-						</select>
+					<div class={declaredOperations ? 'grid gap-1' : 'grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-1'}>
+						{#if !declaredOperations}
+							<select aria-label={m.properties_condition_type_aria({ label: property.label, index: index + 1 })} value={row.operator.type} class="h-7 rounded border border-input bg-background px-1 text-[0.6875rem]" onchange={(event) => writeFilter({ conditions: updateCondition(conditionFilter.conditions, index, { operator: operatorForType(event.currentTarget.value as ConditionValueType, row.operator.operation) }) })}>
+								<option value="string">{m.properties_type_string()}</option>
+								<option value="number">{m.properties_type_number()}</option>
+								<option value="boolean">{m.properties_type_boolean()}</option>
+								<option value="dateTime">{m.properties_type_datetime()}</option>
+								<option value="array">{m.properties_type_array()}</option>
+								<option value="object">{m.properties_type_object()}</option>
+							</select>
+						{/if}
 						<select aria-label={m.properties_condition_operator_aria({ label: property.label, index: index + 1 })} value={row.operator.operation} class="h-7 rounded border border-input bg-background px-1 text-[0.6875rem]" onchange={(event) => {
 							const operation = event.currentTarget.value as ConditionOperator;
-							const coerced = typeForOperation(operation);
-							writeFilter({ conditions: updateCondition(conditionFilter.conditions, index, { operator: { type: coerced ?? row.operator.type, operation } }) });
+							writeFilter({ conditions: updateCondition(conditionFilter.conditions, index, { operator: { type: row.operator.type, operation } }) });
 						}}>
-							{#each operators as [operation, label] (operation)}
-								<option value={operation}>{label()}</option>
+							{#each operationsFor(row.operator.type, row.operator.operation, declaredOperations) as operation (operation)}
+								<option value={operation}>{operatorLabels[operation]()}</option>
 							{/each}
 						</select>
 					</div>
