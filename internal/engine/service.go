@@ -537,8 +537,15 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) 
 		// the failed execution is terminal, so the error workflow reads a
 		// settled record, and never for a cancellation: n8n does not treat a
 		// user stopping a run as a failure to report.
+		//
+		// It runs inline, in this worker, so it runs under ctx and not under
+		// persistCtx: it is work the pool holds, and Drain closing its window
+		// or the pool's hard stop must reach it like any run. Under the
+		// detached context it could not be cancelled at all, and a drain
+		// returned at its deadline with the error workflow still running
+		// under a lease. Its own writes detach where they must.
 		if updated.Status == execution.StatusFailed {
-			service.runErrorWorkflow(persistCtx, tenant, record, document, result, code, runErr)
+			service.runErrorWorkflow(ctx, tenant, record, document, result, code, runErr)
 		}
 		// Last, after every in-process reader of the result has had it: the
 		// live event above, the error workflow (which ran inline, from the
@@ -1513,13 +1520,17 @@ func (service *Service) runErrorWorkflow(ctx context.Context, tenant repository.
 	if target == "" {
 		return
 	}
+	// ctx bounds the error workflow's run; the notes on the failed execution
+	// are writes about a run that has already settled, and must land even
+	// when ctx ended while the error workflow ran.
+	noteCtx := context.WithoutCancel(ctx)
 	if target == record.WorkflowID {
 		// A workflow naming itself would recurse: the error run fails, which
 		// starts the error run again. Refused here rather than left to the call
 		// stack, because this is a configuration mistake worth naming.
 		service.log.Warn("error workflow names its own workflow; not starting it",
 			"execution", record.ID, "workflow", record.WorkflowID)
-		service.noteErrorWorkflow(ctx, tenant, record.ID, map[string]any{
+		service.noteErrorWorkflow(noteCtx, tenant, record.ID, map[string]any{
 			"errorWorkflowId": target, "errorWorkflowError": "the error workflow names its own workflow, so it was not started",
 		})
 		return
@@ -1543,7 +1554,7 @@ func (service *Service) runErrorWorkflow(ctx context.Context, tenant repository.
 	if err != nil {
 		note["errorWorkflowError"] = err.Error()
 	}
-	service.noteErrorWorkflow(ctx, tenant, record.ID, note)
+	service.noteErrorWorkflow(noteCtx, tenant, record.ID, note)
 	if err != nil {
 		service.log.Error("error workflow failed", "execution", record.ID, "errorWorkflow", target, "error", err)
 		return

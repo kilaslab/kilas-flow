@@ -32,6 +32,7 @@ import (
 // trigger then test.drain, whose second node is the executor a test supplies.
 type drainFixture struct {
 	t        *testing.T
+	db       *database.DB
 	tenant   repository.TenantScope
 	store    *repository.GORMExecutionStore
 	catalog  *node.Registry
@@ -83,7 +84,7 @@ func newDrainFixture(t *testing.T, executor engine.ExecutorFunc) *drainFixture {
 		t.Fatalf("SaveDraft() error = %v", err)
 	}
 	fixture := &drainFixture{
-		t: t, tenant: tenant, catalog: catalog,
+		t: t, db: db, tenant: tenant, catalog: catalog,
 		store:  repository.NewExecutionStore(db.DB),
 		runner: engine.NewRunner(executors),
 	}
@@ -414,5 +415,79 @@ func TestStopBetweenClaimAndRunSettlesTheClaim(t *testing.T) {
 	settled := fixture.get(queued.ID)
 	if settled.Status != execution.StatusCancelled || settled.LeaseOwner != "" {
 		t.Errorf("claimed run after the stop = (%q, lease %q), want cancelled with no lease", settled.Status, settled.LeaseOwner)
+	}
+}
+
+// A run that fails inside the drain window starts its error workflow inline,
+// in the same worker. That error workflow is work the pool holds like any
+// other: it keeps going through the window and is cancelled when the window
+// closes, settling cancelled with its lease released before Drain returns. It
+// used to run under the detached context the terminal writes use, so Drain
+// could not stop it: Drain returned at its deadline with the error workflow
+// still running under a lease, for a lease expiry to reclaim and run again.
+func TestDrainCancelsAnErrorWorkflowStartedInTheWindow(t *testing.T) {
+	gate := newGate()
+	inner := gate.executor(true)
+	fixture := newDrainFixture(t, func(ctx context.Context, node workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
+		if node.ID == "fail" {
+			return nil, errors.New("the upstream rejected the call")
+		}
+		return inner(ctx, node, input, request)
+	})
+	workflows := repository.NewWorkflowStore(fixture.db.DB)
+	twoNodes := func(id, name, second string, settings map[string]any) workflow.Document {
+		return workflow.Document{
+			SchemaVersion: workflow.CurrentSchemaVersion,
+			ID:            id, Name: name,
+			Nodes: []workflow.Node{
+				{ID: "manual", Name: "Manual Trigger", Type: "kilasflow.manual", TypeVersion: workflow.V(1)},
+				{ID: second, Name: "Work", Type: "test.drain", TypeVersion: workflow.V(1)},
+			},
+			Connections: []workflow.Connection{{
+				ID: "manual-work", Kind: workflow.ConnectionMain,
+				Source: workflow.Endpoint{NodeID: "manual", Port: "main"},
+				Target: workflow.Endpoint{NodeID: second, Port: "main"},
+			}},
+			Settings: settings,
+		}
+	}
+	ctx := context.Background()
+	if _, err := workflows.SaveDraft(ctx, fixture.tenant, twoNodes("wf_alert", "Alert", "alert", map[string]any{})); err != nil {
+		t.Fatalf("SaveDraft(error workflow) error = %v", err)
+	}
+	if _, err := workflows.SaveDraft(ctx, fixture.tenant, twoNodes("wf_fragile", "Fragile", "fail", map[string]any{"errorWorkflow": "wf_alert"})); err != nil {
+		t.Fatalf("SaveDraft(failing workflow) error = %v", err)
+	}
+	failing, err := fixture.store.QueueManualLatest(ctx, fixture.tenant, "wf_fragile", fixture.catalog, "", nil)
+	if err != nil {
+		t.Fatalf("QueueManualLatest() error = %v", err)
+	}
+	service := fixture.start("drain-error-workflow", 1)
+	nodeCtx := gate.awaitEntry(t)
+
+	const window = 2 * time.Second
+	result := drainAsync(t, service, window)
+	if err := nodeCtx.Err(); err != nil {
+		t.Fatalf("error workflow context at the signal = %v, want it left running inside the window", err)
+	}
+	if err := awaitDrain(t, result); err != nil {
+		t.Fatalf("Drain() error = %v, want the error workflow cancelled and settled before the deadline", err)
+	}
+	if !errors.Is(nodeCtx.Err(), context.Canceled) {
+		t.Errorf("error workflow context at Drain() return = %v, want it cancelled when the window closed", nodeCtx.Err())
+	}
+	if got := fixture.get(failing.ID).Status; got != execution.StatusFailed {
+		t.Errorf("failing run status = %q, want %q", got, execution.StatusFailed)
+	}
+	page, err := fixture.store.List(ctx, fixture.tenant, repository.ExecutionFilter{WorkflowID: "wf_alert"})
+	if err != nil {
+		t.Fatalf("List(error workflow executions) error = %v", err)
+	}
+	if len(page.Records) != 1 {
+		t.Fatalf("error workflow executions = %d, want 1", len(page.Records))
+	}
+	alert := page.Records[0]
+	if alert.Status != execution.StatusCancelled || alert.LeaseOwner != "" {
+		t.Errorf("error workflow at Drain() return = (%q, lease %q), want cancelled with no lease", alert.Status, alert.LeaseOwner)
 	}
 }
