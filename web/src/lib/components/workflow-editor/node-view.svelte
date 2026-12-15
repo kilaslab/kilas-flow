@@ -10,6 +10,7 @@
 	import RunDataPane from '#lib/components/workflow-editor/run-data-pane.svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import { errorDetail, errorTitle } from '#lib/workflow-editor/execution.js';
+	import { PairedHover } from '#lib/workflow-editor/paired-hover.svelte.js';
 
 	/**
 	 * The node view: a double click or Enter on a node opens it over the
@@ -42,6 +43,20 @@
 		/** A trigger has no input: its column is left out. */
 		trigger?: boolean;
 	} = $props();
+
+	// The table row under the pointer: its partner on the other side is
+	// marked, so one item can be followed through the node.
+	const hover = new PairedHover();
+
+	// Another node, another run of this one, or the view opened again starts
+	// with nothing marked: the row that was hovered may not be on screen to
+	// say it was left (Escape closes the view under a still pointer).
+	$effect(() => {
+		void open;
+		void nodeKey;
+		void run;
+		hover.clear();
+	});
 </script>
 
 {#snippet empty(title: string, body: string, action?: { label: string; testid: string; run: () => void })}
@@ -92,7 +107,7 @@
 				{#if !trigger}
 					<section aria-label={m.executions_input()} class="flex min-h-0 flex-col bg-muted/40 p-3" data-node-view-column="in">
 						{#if run}
-							<RunDataPane value={run.input} slot="in" {nodeKey} dragFields fill />
+							<RunDataPane value={run.input} slot="in" {nodeKey} dragFields fill pairedLineage={hover.partnerOf('in')} onHoverItem={hover.from('in')} />
 						{:else}
 							{@render empty(m.ndv_no_input_title(), m.ndv_no_input_body(), { label: m.canvas_menu_run_step(), testid: 'node-view-run-step-input', run: onRunStep })}
 						{/if}
@@ -119,7 +134,7 @@
 						</div>
 					{/if}
 					{#if run}
-						<div class="min-h-0 flex-1"><RunDataPane value={run.output} slot="out" {nodeKey} fill /></div>
+						<div class="min-h-0 flex-1"><RunDataPane value={run.output} slot="out" {nodeKey} fill pairedLineage={hover.partnerOf('out')} onHoverItem={hover.from('out')} /></div>
 					{:else}
 						{@render empty(m.ndv_no_output_title(), m.ndv_no_output_body(), { label: m.canvas_menu_run_step(), testid: 'node-view-run-step-empty', run: onRunStep })}
 					{/if}
