@@ -182,4 +182,15 @@ describe('chatHasMemory', () => {
 		expect(chatHasMemory(nodes, [])).toBe(false);
 		expect(chatHasMemory([{ id: 'agent', type: 'kilasflow.agent' }], [])).toBe(false);
 	});
+
+	it('counts the Postgres and Redis chat memories too', () => {
+		for (const type of ['kilasflow.memoryPostgresChat', 'kilasflow.memoryRedisChat']) {
+			const nodes = [
+				{ id: 'agent', type: 'kilasflow.agent' },
+				{ id: 'mem', type }
+			];
+			const wired = [{ id: 'c1', kind: 'ai_memory', source: { nodeId: 'mem', port: 'memory' }, target: { nodeId: 'agent', port: 'memory' } }];
+			expect(chatHasMemory(nodes, wired)).toBe(true);
+		}
+	});
 });

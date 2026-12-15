@@ -146,6 +146,11 @@ What breaks it:
 - **SQLite.** One writer, no `LISTEN`/`NOTIFY`, one file: never point two
   processes at the same SQLite database. Multi-worker topologies require
   the PostgreSQL driver.
+- **`ai.memory_store: memory`.** Simple Memory's conversations are then
+  kept in each process alone, so consecutive turns of one chat that run on
+  different workers see different histories, and a restart forgets them.
+  The default, `database`, keeps them in the shared database; an `api` or
+  `worker` process started with `memory` logs a warning saying so.
 
 ## Shared customer database with the `kflow_` prefix
 

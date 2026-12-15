@@ -2,6 +2,7 @@ import Content from "./tabs-content.svelte";
 import Trigger from "./tabs-trigger.svelte";
 import Root from "./tabs.svelte";
 import List, { tabsListVariants, type TabsListVariant } from "./tabs-list.svelte";
+import { panelTabClass, panelTabListClass } from "./panel-tab.js";
 
 export {
 	Root,
@@ -9,6 +10,8 @@ export {
 	List,
 	Trigger,
 	tabsListVariants,
+	panelTabClass,
+	panelTabListClass,
 	type TabsListVariant,
 	//
 	Root as Tabs,

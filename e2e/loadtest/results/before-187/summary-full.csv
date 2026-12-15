@@ -1,0 +1,5 @@
+scenario,workflow,tenants,max_concurrent,offered_per_s,accepted_per_s,completed_per_s,wait_p50_ms,wait_p95_ms,wait_p99_ms,e2e_p50_ms,e2e_p95_ms,e2e_p99_ms,max_queued,rejected,drained,server_cores,postgres_cores,generator_cores,other_cores,host_busy_cores,max_pg_conns,sustained_completed_per_s,peak_completed_per_s
+ramp-light-t1-w10,light,1,10,201.21,201.21,156.61,1147.23,16260.93,17112.44,1171.26,16279.55,17125.64,3908,0,true,1.21,1.27,0.08,-0.01,2.55,19,206.6,248.13
+ramp-light-t100-w10,light,100,10,201.71,201.71,149.7,2398.32,16532.86,16911.80,2423.73,16549.13,16930.26,4593,0,true,1.23,1.35,0.08,-0.04,2.62,19,203.73,210.73
+fair-noisy,light,21,10,346.9,346.9,90.03,58252.24,,,58273.43,,,9141,0,false,0.8,2.71,0.1,-0.05,3.56,20,0,0
+breaking-point,light,10,10,379.33,379.33,156.45,25830.72,61725.95,,25855.18,61749.07,,13313,0,false,1.19,1.62,0.09,-0.04,2.87,20,200.2,221.07

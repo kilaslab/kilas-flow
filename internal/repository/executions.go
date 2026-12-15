@@ -758,7 +758,6 @@ func (store *GORMExecutionStore) ClaimNext(ctx context.Context, workerID string,
 		var excluded []string
 		quotaLocked := false
 		for scans, quotaSkips := 0, 0; scans < claimScanLimit && quotaSkips < claimQuotaSkipLimit; {
-			var candidate executionModel
 			// SKIP LOCKED fans contending workers out over distinct rows instead
 			// of racing them all for the oldest one. The glebarez SQLite driver
 			// drops clause.Locking silently ("SQLite3 does not support row-level
@@ -771,12 +770,12 @@ func (store *GORMExecutionStore) ClaimNext(ctx context.Context, workerID string,
 			// SELECT and the UPDATE: suspending releases the lease, so without
 			// this a suspended run would read as a crashed one and be reclaimed
 			// mid-wait.
-			// First appends its own primary-key ordering, so the statement the
+			// First appends its own primary-key ordering, so each statement the
 			// server receives ends ORDER BY started_at ASC, id ASC,
 			// "executions"."id" LIMIT 1 — any EXPLAIN evidence must use that
-			// spelling, not the two-column Order above.
+			// spelling (see nextClaimCandidate).
 			//
-			// Fair claiming narrows the queued half of that predicate to one
+			// Fair claiming narrows the queued half of the claim to one
 			// tenant, the least loaded (fairClaimTenant); a reclaim of any
 			// tenant stays in it, oldest first as before, because its run
 			// already holds a slot. When every queued row of that tenant is
@@ -786,31 +785,12 @@ func (store *GORMExecutionStore) ClaimNext(ctx context.Context, workerID string,
 			if err != nil {
 				return err
 			}
-			candidateQuery := func(tenantID string) *gorm.DB {
-				query := tx.Clauses(clause.Locking{Strength: "UPDATE", Options: clause.LockingOptionsSkipLocked})
-				if tenantID != "" {
-					query = query.Where("(status = ? AND tenant_id = ?) OR ((status = ? OR status = ?) AND lease_expires_at IS NOT NULL AND lease_expires_at <= ?)",
-						string(execution.StatusQueued), tenantID, string(execution.StatusRunning), string(execution.StatusCancelling), now)
-				} else {
-					query = query.Where("status = ? OR ((status = ? OR status = ?) AND lease_expires_at IS NOT NULL AND lease_expires_at <= ?)",
-						string(execution.StatusQueued), string(execution.StatusRunning), string(execution.StatusCancelling), now)
-				}
-				if len(excluded) > 0 {
-					query = query.Where("tenant_id NOT IN ?", excluded)
-				}
-				return query.Order("started_at ASC, id ASC")
-			}
-			if fair {
-				err = candidateQuery(preferred).First(&candidate).Error
-			}
-			if !fair || errors.Is(err, gorm.ErrRecordNotFound) {
-				err = candidateQuery("").First(&candidate).Error
-			}
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return nil
-			}
+			candidate, ok, err := nextClaimCandidate(tx, preferred, fair, excluded, now)
 			if err != nil {
-				return fmt.Errorf("find queued execution: %w", err)
+				return err
+			}
+			if !ok {
+				return nil
 			}
 			reclaimingExpiredLease := candidate.Status == string(execution.StatusRunning)
 			if reclaimingExpiredLease && candidate.ReclaimCount+1 > MaxExecutionReclaims {
@@ -1835,4 +1815,103 @@ func nodeRunFromModel(model executionNodeRunModel) execution.NodeRun {
 		StartedAt:   model.StartedAt,
 		FinishedAt:  model.FinishedAt,
 	}
+}
+
+// nextClaimCandidate locks and returns the row ClaimNext should take next:
+// the older, by started_at then id, of a queued run and a run whose lease has
+// run out. The queued run is the preferred tenant's when fair is set; when
+// that tenant has none to give and no lease has run out either, it is the
+// oldest queued run of any tenant, so a claim never comes back empty while
+// work is waiting. That is the order the single claim query used to give.
+//
+// Each half is its own query, so each reads its own index: a queued run the
+// partial idx_executions_queued_tenant (or idx_executions_status_started for
+// any tenant), an expired lease the runs in progress. One query with an OR
+// across both halves made PostgreSQL read every execution the tenant ever had,
+// finished ones included, and sort them — a claim that cost more the longer
+// the install ran.
+//
+// Only the row taken is locked. The oldest expired lease is first read
+// without a lock, and a queued run is looked for only before it; a second
+// locked row would sit out every other claimer until this transaction ends,
+// and could leave one of them empty-handed with work waiting.
+func nextClaimCandidate(tx *gorm.DB, preferred string, fair bool, excluded []string, now time.Time) (executionModel, bool, error) {
+	first := func(query *gorm.DB) (executionModel, bool, error) {
+		var row executionModel
+		err := query.First(&row).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return executionModel{}, false, nil
+		}
+		if err != nil {
+			return executionModel{}, false, fmt.Errorf("find an execution to claim: %w", err)
+		}
+		return row, true, nil
+	}
+	head, haveHead, err := first(claimExpiredQuery(tx, excluded, now, false))
+	if err != nil {
+		return executionModel{}, false, err
+	}
+	beforeHead := func(query *gorm.DB) *gorm.DB {
+		if !haveHead {
+			return query
+		}
+		return query.Where("(started_at < ? OR (started_at = ? AND id < ?))", head.StartedAt, head.StartedAt, head.ID)
+	}
+	// A queued run older than every expired lease: the preferred tenant's
+	// when fair claiming picked one, any tenant's otherwise.
+	tenant := ""
+	if fair {
+		tenant = preferred
+	}
+	if queued, ok, err := first(beforeHead(claimQueuedQuery(tx, tenant, excluded))); err != nil || ok {
+		return queued, ok, err
+	}
+	// An expired lease, locked now. It need not be the row read above:
+	// another claim may hold that one.
+	if haveHead {
+		if expired, ok, err := first(claimExpiredQuery(tx, excluded, now, true)); err != nil || ok {
+			return expired, ok, err
+		}
+	}
+	// Nothing older is free, so any queued run: the preferred tenant's newer
+	// ones when an expired lease stood before them, then any tenant's.
+	if fair && haveHead {
+		if queued, ok, err := first(claimQueuedQuery(tx, preferred, excluded)); err != nil || ok {
+			return queued, ok, err
+		}
+	}
+	return first(claimQueuedQuery(tx, "", excluded))
+}
+
+// claimOrdered is the base of both halves of the claim: the excluded tenants
+// left out, oldest first, and with lock set the row locked FOR UPDATE SKIP
+// LOCKED.
+func claimOrdered(tx *gorm.DB, excluded []string, lock bool) *gorm.DB {
+	query := tx
+	if lock {
+		query = query.Clauses(clause.Locking{Strength: "UPDATE", Options: clause.LockingOptionsSkipLocked})
+	}
+	if len(excluded) > 0 {
+		query = query.Where("tenant_id NOT IN ?", excluded)
+	}
+	return query.Order("started_at ASC, id ASC")
+}
+
+// claimQueuedQuery selects the oldest queued run, of tenantID when it is set
+// and of any tenant otherwise, locked. The status is a literal so the planner
+// can match the partial idx_executions_queued_tenant.
+func claimQueuedQuery(tx *gorm.DB, tenantID string, excluded []string) *gorm.DB {
+	query := claimOrdered(tx, excluded, true).Where("status = " + statusLiteral(execution.StatusQueued))
+	if tenantID != "" {
+		query = query.Where("tenant_id = ?", tenantID)
+	}
+	return query
+}
+
+// claimExpiredQuery selects the oldest run in progress whose lease has run
+// out (a worker died holding it), locked when lock is set.
+func claimExpiredQuery(tx *gorm.DB, excluded []string, now time.Time, lock bool) *gorm.DB {
+	return claimOrdered(tx, excluded, lock).Where(
+		"(status = ? OR status = ?) AND lease_expires_at IS NOT NULL AND lease_expires_at <= ?",
+		string(execution.StatusRunning), string(execution.StatusCancelling), now)
 }

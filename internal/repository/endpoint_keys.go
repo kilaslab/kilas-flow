@@ -349,3 +349,26 @@ func (store *GORMEndpointKeyStore) VerifyEndpointKey(ctx context.Context, tenant
 	}
 	return endpointKeyFromModel(model), nil
 }
+
+// EndpointRateLimit is the per-minute allowance an API Endpoint's own
+// rateLimit option sets for each caller, or 0 when it sets none. Values out of
+// range count as none, exactly as the pipeline enforces them, so the published
+// reference and the limit cannot disagree.
+func (binding WebhookBinding) EndpointRateLimit() int {
+	options, _ := binding.Parameters["options"].(map[string]any)
+	switch value := options["rateLimit"].(type) {
+	case float64:
+		if value >= 1 && value <= float64(EndpointKeyRateLimitMax) {
+			return int(value)
+		}
+	case int:
+		if value >= 1 && value <= EndpointKeyRateLimitMax {
+			return value
+		}
+	case json.Number:
+		if parsed, err := value.Int64(); err == nil && parsed >= 1 && parsed <= EndpointKeyRateLimitMax {
+			return int(parsed)
+		}
+	}
+	return 0
+}
