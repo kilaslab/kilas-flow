@@ -1772,6 +1772,23 @@ func httpOptionsToKilas(node Node, parameters map[string]any) []Unsupported {
 			})
 		}
 	}
+	if value, present := optionAt(options, "queryParameterArrays"); present {
+		consumed["queryParameterArrays"] = true
+		// How a list in the query is written. Unset, n8n writes indices
+		// (ids[0]=1), which is the node's own default, so only another
+		// choice is carried.
+		switch format := textOf(value); format {
+		case "", nodes.HTTPQueryArraysIndices:
+		case nodes.HTTPQueryArraysBrackets, nodes.HTTPQueryArraysRepeat:
+			parameters["queryParameterArrays"] = format
+		default:
+			issues = append(issues, Unsupported{
+				Severity: SeverityLossy, Field: "options.queryParameterArrays",
+				Reason: fmt.Sprintf("the array format %q is not one this server writes (indices, brackets, repeat); "+
+					"a list in the query is written with indices (ids[0]=1&ids[1]=2)", format),
+			})
+		}
+	}
 	if _, present := optionAt(options, "pagination"); present {
 		consumed["pagination"] = true
 		issues = append(issues, Unsupported{
@@ -1921,6 +1938,11 @@ func httpOptionsToN8N(source map[string]any) map[string]any {
 	}
 	if len(redirect) > 0 {
 		options["redirect"] = map[string]any{"redirect": redirect}
+	}
+	// Indices is n8n's own default, so it needs no option.
+	switch format := stringParameter(source, "queryParameterArrays"); format {
+	case nodes.HTTPQueryArraysBrackets, nodes.HTTPQueryArraysRepeat:
+		options["queryParameterArrays"] = format
 	}
 	return options
 }

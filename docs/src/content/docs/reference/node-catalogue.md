@@ -1916,7 +1916,8 @@ Parameters:
 | `sendQuery` | boolean | no | `false` |  |
 | `specifyQuery` | options | no | `keypair` |  Options: `keypair`, `json`. |
 | `queryParameters` | keyValue | no | — |  |
-| `jsonQuery` | string | no | — | A JSON object of query parameters, or an expression returning one, resolved for each item. A list sends the name once per value (ids=1&ids=2); a nested object is refused. |
+| `jsonQuery` | string | no | — | A JSON object of query parameters, or an expression returning one, resolved for each item. A list is written as Array format says; a nested object is refused. |
+| `queryParameterArrays` | options | no | `indices` | How a list in the JSON query is written. Indices is what n8n sends when this option is not set. Options: `indices`, `brackets`, `repeat`. |
 | `sendHeaders` | boolean | no | `false` |  |
 | `specifyHeaders` | options | no | `keypair` |  Options: `keypair`, `json`. |
 | `headers` | keyValue | no | — |  |
@@ -1963,7 +1964,8 @@ Parameters:
 | `sendQuery` | boolean | no | `false` |  |
 | `specifyQuery` | options | no | `keypair` |  Options: `keypair`, `json`. |
 | `queryParameters` | keyValue | no | — |  |
-| `jsonQuery` | string | no | — | A JSON object of query parameters, or an expression returning one, resolved for each item. A list sends the name once per value (ids=1&ids=2); a nested object is refused. |
+| `jsonQuery` | string | no | — | A JSON object of query parameters, or an expression returning one, resolved for each item. A list is written as Array format says; a nested object is refused. |
+| `queryParameterArrays` | options | no | `indices` | How a list in the JSON query is written. Indices is what n8n sends when this option is not set. Options: `indices`, `brackets`, `repeat`. |
 | `sendHeaders` | boolean | no | `false` |  |
 | `specifyHeaders` | options | no | `keypair` |  Options: `keypair`, `json`. |
 | `headers` | keyValue | no | — |  |

@@ -489,13 +489,25 @@ and `specifyHeaders: json` keep n8n's names (`jsonQuery`, `jsonHeaders`). Fixed
 JSON of plain values still becomes key/value rows. An expression — one that
 returns the object (`={{ { "q": $json.term } }}`) or JSON text with templates
 inside — is carried as written and resolved for each item, and so is fixed JSON
-holding a list. In the query a list sends its name once per value
-(`ids=1&ids=2`); a nested object has no query form, so the item fails and says
-which parameter. A header's value must be text, a number or true/false. Text that
-is not JSON, or JSON that is not an object, fails the item by name. The HTTP
-Request Tool reads them the same way, so a query built from `$fromAI` values runs
-with the model's values as data. The JSON body (`specifyBody: json`) already
+holding a list. A list in the query is written the way n8n's "Array Format in
+Query Parameters" option (`queryParameterArrays`) says, which imports and exports
+under that name: indices (`ids[0]=1&ids[1]=2`) when it is not set, as n8n sends
+it, or brackets (`ids[]=1&ids[]=2`) or repeat (`ids=1&ids=2`). A nested object
+has no query form, so the item fails and says which parameter. A header's value
+must be text, a number or true/false. Text that is not JSON, or JSON that is not
+an object, fails the item by name. The JSON body (`specifyBody: json`) already
 crossed the same way.
+
+The HTTP Request Tool reads them the same way, and a `$fromAI` value stays a
+value. Written into JSON text — `{"q": "{{ $fromAI('q') }}"}` in the query, the
+headers or a JSON body — the model's value is escaped into the string the template
+put it in, so a quote, a backslash or a newline is part of the value and can never
+add a query parameter or a header. A number or boolean argument written where a
+number goes takes only a number or true/false. A template that would let the
+model's value name a key, or whose JSON is only valid once the value fills it (a
+`$fromAI` call outside any string), is refused when the tool is called, naming the
+field; so is one that computes something other than text from the value (its
+length, arithmetic), since where that lands cannot be checked.
 
 **`allowUnauthorizedCerts` no longer blocks.** This server never skips TLS
 verification, so the option is not carried: the import notes that the request

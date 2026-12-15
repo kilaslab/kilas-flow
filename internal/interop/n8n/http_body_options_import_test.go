@@ -190,7 +190,8 @@ func TestJSONQueryAndHeadersFromAnExpressionImportAndResolvePerItem(t *testing.T
 	if len(got) != 2 {
 		t.Fatalf("%d requests sent", len(got))
 	}
-	if got[0].rawQuery != "limit=10&q=kilas+flow&tags=a&tags=b" || got[0].header.Get("X-Tenant") != "acme" {
+	// A list goes out with indices, n8n's default when no array format is set.
+	if got[0].rawQuery != "limit=10&q=kilas+flow&tags%5B0%5D=a&tags%5B1%5D=b" || got[0].header.Get("X-Tenant") != "acme" {
 		t.Errorf("first request: %q, X-Tenant %q", got[0].rawQuery, got[0].header.Get("X-Tenant"))
 	}
 	if got[1].rawQuery != "limit=10&q=n8n" || got[1].header.Get("X-Tenant") != "globex" {
@@ -265,6 +266,56 @@ func TestHTTPRequestToolWithAJSONQueryExpressionImportsRunnable(t *testing.T) {
 	}
 	if _, err := workflow.Compile(document, registry(t)); err != nil {
 		t.Fatalf("Compile() error = %v", err)
+	}
+}
+
+// n8n's "Array Format in Query Parameters" option, which decides how a list in
+// the query is written. Unset, n8n writes indices.
+func TestQueryParameterArraysImportsAndExportsTheArrayFormat(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct {
+		option    string
+		wantQuery string
+		wantParam any
+	}{
+		"unset":    {"", "ids%5B0%5D=1&ids%5B1%5D=2", nil},
+		"indices":  {`"queryParameterArrays": "indices"`, "ids%5B0%5D=1&ids%5B1%5D=2", nil},
+		"brackets": {`"queryParameterArrays": "brackets"`, "ids%5B%5D=1&ids%5B%5D=2", nodes.HTTPQueryArraysBrackets},
+		"repeat":   {`"queryParameterArrays": "repeat"`, "ids=1&ids=2", nodes.HTTPQueryArraysRepeat},
+	} {
+		result := importFixture(t, httpFixture("4.2", `{
+		  "method": "GET", "url": "https://api.example.com/search", "sendQuery": true, "specifyQuery": "json",
+		  "jsonQuery": "={{ { \"ids\": $json.ids } }}",
+		  "options": {`+test.option+`}
+		}`, `{}`))
+		noBlockingIssues(t, result)
+		if issue, found := issueOn(result, "options.queryParameterArrays"); found {
+			t.Errorf("%s: issue = %+v", name, issue)
+		}
+		imported := nodeByName(result.Document, "Call")
+		if imported.Parameters["queryParameterArrays"] != test.wantParam {
+			t.Errorf("%s: queryParameterArrays = %#v, want %#v", name, imported.Parameters["queryParameterArrays"], test.wantParam)
+		}
+		server, seen := recordingUpstream(t)
+		if err := runImportedHTTP(t, imported, server.URL, []workflow.Item{{JSON: map[string]any{"ids": []any{1.0, 2.0}}}}, nil); err != nil {
+			t.Fatalf("%s: Execute() error = %v", name, err)
+		}
+		if got := seen(); len(got) != 1 || got[0].rawQuery != test.wantQuery {
+			t.Errorf("%s: requests = %+v, want query %q", name, got, test.wantQuery)
+		}
+		document := result.Document
+		document.ID = "wf_arrays"
+		options, _ := exportedCall(t, document).Parameters["options"].(map[string]any)
+		if test.wantParam == nil && options["queryParameterArrays"] != nil || test.wantParam != nil && options["queryParameterArrays"] != test.wantParam {
+			t.Errorf("%s: exported options = %v", name, options)
+		}
+	}
+
+	unknown := importFixture(t, httpFixture("4.2", `{
+	  "method": "GET", "url": "https://api.example.com", "options": {"queryParameterArrays": "comma"}
+	}`, `{}`))
+	if issue, found := issueOn(unknown, "options.queryParameterArrays"); !found || issue.Severity != n8n.SeverityLossy {
+		t.Errorf("an unknown array format: issue = %+v, want a lossy note", issue)
 	}
 }
 

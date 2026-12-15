@@ -28,6 +28,12 @@ const (
 	HTTPSpecifyJSON    = "json"
 	// HTTPBodyBinary is the bodyType that sends a binary property as it is.
 	HTTPBodyBinary = "binary"
+	// The values of queryParameterArrays, under n8n's own names: how a list
+	// in a JSON query is written. Indices is what n8n sends when its option
+	// is not set (its HTTP client's default query serialisation).
+	HTTPQueryArraysIndices  = "indices"
+	HTTPQueryArraysBrackets = "brackets"
+	HTTPQueryArraysRepeat   = "repeat"
 )
 
 // jsonObjectParameter reads a resolved "Using JSON" field: an object an
@@ -131,14 +137,21 @@ func sortedObjectKeys(object map[string]any) []string {
 }
 
 // applyJSONQuery writes a "Using JSON" query object onto a URL's query. A
-// scalar replaces any value the URL already had for that name; an array sends
-// the name once per element (`ids=1&ids=2`), which is how n8n's default query
-// serialisation writes a list. A nested object has no plain query form, so the
-// item is refused rather than sent with a guessed encoding.
-func applyJSONQuery(query url.Values, value any) error {
+// scalar replaces any value the URL already had for that name. A list is
+// written in the array format the node names, as n8n's option of the same
+// name does: indices (`ids[0]=1&ids[1]=2`, n8n's default), brackets
+// (`ids[]=1&ids[]=2`) or repeat (`ids=1&ids=2`); an empty list sends nothing.
+// A nested object has no plain query form, so the item is refused rather than
+// sent with a guessed encoding.
+func applyJSONQuery(query url.Values, value any, arrayFormat string) error {
 	object, err := jsonObjectParameter(value, "jsonQuery")
 	if err != nil {
 		return err
+	}
+	switch arrayFormat {
+	case "", HTTPQueryArraysIndices, HTTPQueryArraysBrackets, HTTPQueryArraysRepeat:
+	default:
+		return fmt.Errorf("queryParameterArrays %q is not an array format; use indices, brackets or repeat", arrayFormat)
 	}
 	for _, key := range sortedObjectKeys(object) {
 		switch typed := object[key].(type) {
@@ -149,7 +162,14 @@ func applyJSONQuery(query url.Values, value any) error {
 				if !isScalar {
 					return fmt.Errorf("jsonQuery: element %d of query parameter %q is %s, which a query string cannot carry; send a list of plain values", index, key, jsonKind(element))
 				}
-				query.Add(key, text)
+				switch arrayFormat {
+				case HTTPQueryArraysRepeat:
+					query.Add(key, text)
+				case HTTPQueryArraysBrackets:
+					query.Add(key+"[]", text)
+				default:
+					query.Set(key+"["+strconv.Itoa(index)+"]", text)
+				}
 			}
 		case map[string]any:
 			return fmt.Errorf("jsonQuery: query parameter %q is an object, which a query string cannot carry; send a plain value, a list of plain values, or the object as JSON text", key)

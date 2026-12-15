@@ -267,16 +267,49 @@ func TestHTTPRequestJSONQueryResolvesPerItem(t *testing.T) {
 	if len(sent) != 4 {
 		t.Fatalf("%d requests sent, want one per item per node", len(sent))
 	}
+	// A list is written with indices, as n8n writes it with no array format
+	// chosen.
 	want := []string{
-		"empty=&exact=true&ids=1&ids=2&key=fixed&page=2&q=go+lang",
+		"empty=&exact=true&ids%5B0%5D=1&ids%5B1%5D=2&key=fixed&page=2&q=go+lang",
 		"empty=&exact=true&key=fixed&page=2&q=rust",
-		"id=12345678901234567890&q=go+lang&tags=a&tags=b",
-		"id=7&q=rust&tags=a&tags=b",
+		"id=12345678901234567890&q=go+lang&tags%5B0%5D=a&tags%5B1%5D=b",
+		"id=7&q=rust&tags%5B0%5D=a&tags%5B1%5D=b",
 	}
 	for index, request := range sent {
 		if request.rawQuery != want[index] {
 			t.Errorf("request %d query = %q, want %q", index, request.rawQuery, want[index])
 		}
+	}
+}
+
+func TestHTTPRequestJSONQueryWritesListsInTheChosenArrayFormat(t *testing.T) {
+	t.Parallel()
+	upstream := newRequestRecorder(t)
+	want := map[string]string{
+		"":                            "ids%5B0%5D=1&ids%5B1%5D=2&q=x",
+		nodes.HTTPQueryArraysIndices:  "ids%5B0%5D=1&ids%5B1%5D=2&q=x",
+		nodes.HTTPQueryArraysBrackets: "ids%5B%5D=1&ids%5B%5D=2&q=x",
+		nodes.HTTPQueryArraysRepeat:   "ids=1&ids=2&q=x",
+	}
+	for format, query := range want {
+		ir := jsonQueryNode(upstream.server.URL, `{"ids": [1, 2], "q": "x"}`)
+		if format != "" {
+			ir.Parameters["queryParameterArrays"] = format
+		}
+		before := len(upstream.sent())
+		if _, err := nodes.NewHTTPExecutor(localPolicy()).Execute(context.Background(), ir,
+			workflow.NodeInput{"main": {{JSON: map[string]any{}}}}, engine.Request{}); err != nil {
+			t.Fatalf("%q: Execute() error = %v", format, err)
+		}
+		if got := upstream.sent()[before].rawQuery; got != query {
+			t.Errorf("array format %q: query = %q, want %q", format, got, query)
+		}
+	}
+	ir := jsonQueryNode(upstream.server.URL, `{"ids": [1]}`)
+	ir.Parameters["queryParameterArrays"] = "comma"
+	if _, err := nodes.NewHTTPExecutor(localPolicy()).Execute(context.Background(), ir,
+		workflow.NodeInput{"main": {{JSON: map[string]any{}}}}, engine.Request{}); err == nil || !strings.Contains(err.Error(), "not an array format") {
+		t.Errorf("an unknown array format: error = %v", err)
 	}
 }
 
@@ -352,8 +385,9 @@ func TestHTTPRequestValidatesFixedJSONQueryAndHeaders(t *testing.T) {
 		t.Fatalf("RegisterAll() error = %v", err)
 	}
 	definition, _ := registry.Lookup("kilasflow.httpRequest", workflow.V(1))
+	specify := map[string]string{"jsonQuery": "specifyQuery", "jsonHeaders": "specifyHeaders"}
 	base := func(field string, value any) map[string]any {
-		return map[string]any{"method": "GET", "url": "https://api.test/x", field: value}
+		return map[string]any{"method": "GET", "url": "https://api.test/x", specify[field]: nodes.HTTPSpecifyJSON, field: value}
 	}
 	for _, refused := range []map[string]any{base("jsonQuery", `{"q": }`), base("jsonHeaders", `["a"]`)} {
 		if err := definition.Validate(workflow.Node{Parameters: refused}); err == nil {
@@ -365,6 +399,16 @@ func TestHTTPRequestValidatesFixedJSONQueryAndHeaders(t *testing.T) {
 	} {
 		if err := definition.Validate(workflow.Node{Parameters: accepted}); err != nil {
 			t.Errorf("%v was refused: %v", accepted, err)
+		}
+	}
+	// A JSON field the node does not read — key/value rows are chosen, or
+	// nothing is — is not checked: it is never sent.
+	for _, unread := range []map[string]any{
+		{"method": "GET", "url": "https://api.test/x", "jsonQuery": `{"q": }`},
+		{"method": "GET", "url": "https://api.test/x", "specifyHeaders": nodes.HTTPSpecifyKeypair, "jsonHeaders": `["a"]`},
+	} {
+		if err := definition.Validate(workflow.Node{Parameters: unread}); err != nil {
+			t.Errorf("%v was refused: %v", unread, err)
 		}
 	}
 }

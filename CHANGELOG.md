@@ -32,9 +32,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   typed by its media type unless a header sets one and bounded by
   `binary.max_bytes`. `specifyQuery: json` and `specifyHeaders: json` take a
   JSON object or an expression returning one, resolved per item, in the node
-  and in the HTTP Request Tool; a list in the query repeats the name, and a
-  nested object fails the item. n8n's `contentType: binaryData` and
-  expression-built `jsonQuery` / `jsonHeaders` now import runnable, and
+  and in the HTTP Request Tool; a list in the query is written as
+  `queryParameterArrays` says (indices, n8n's default, or brackets or
+  repeat), and a nested object fails the item. In the tool, a `$fromAI`
+  value spliced into JSON text (query, headers or a JSON body) stays a value:
+  it is escaped into the string the template put it in, and a template whose
+  model value could add, drop or rename a key, or set an unnamed header, is
+  refused. n8n's `contentType: binaryData` and
+  expression-built `jsonQuery` / `jsonHeaders` now import runnable with
+  their `queryParameterArrays` option, and
   `allowUnauthorizedCerts` imports with a note instead of blocking: requests
   still verify certificates.
 - **Summarization Chain imports from n8n and chunks long text.** Version 2 of
