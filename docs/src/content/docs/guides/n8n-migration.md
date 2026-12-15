@@ -849,6 +849,46 @@ about the size n8n's do for English prose, but they break in different places,
 and text in a script written without spaces gets larger chunks. The import
 says so as a **lossy** diagnostic on every Token Splitter.
 
+**Summarization Chain.** `@n8n/n8n-nodes-langchain.chainSummarization`
+imports onto version 2 of `kilasflow.chainSummarization`, whatever n8n version
+it was saved at, and writes one summary per item as n8n's does:
+
+- **Input.** "Use Node Input (JSON)" summarizes every text value of the item,
+  each a document of its own, read in key order (n8n reads them in the order the
+  item's JSON lists them). "Use Document Loader" reads the documents the Default
+  Data Loader hands over: the items move onto the loader on import, as they do
+  for an insert-mode vector store, and each item the loader read gets its own
+  summary. n8n's version 1 always read a loader and lands on this mode. Binary
+  input imports as a blocking placeholder: extract the text first.
+- **Chunking.** Simple splits with the node's own Characters Per Chunk and
+  Overlap (1000 and 200 by default) at paragraphs, then lines, then words;
+  Advanced uses the Text Splitter on the chain's splitter port, and with none
+  connected leaves each text whole, as n8n does.
+- **Methods and prompts.** Map Reduce, Refine and Stuff run as in n8n, with the
+  prompts carried across: Individual Summary Prompt (`combineMapPrompt`), Final
+  Prompt to Combine and Stuff's Prompt (both n8n's `prompt`), Initial Prompt
+  (`refineQuestionPrompt`) and the Refine Prompt. `{text}` and
+  `{existing_answer}` are filled as LangChain fills them, and `{{` is a literal
+  brace. Map Reduce combines the chunks in one call when the combine prompt fits
+  3000 estimated tokens, and otherwise summarizes each chunk first, as n8n's
+  chain does; where the summaries still do not fit, it summarizes them again at
+  most three times, where LangChain allows ten. The default prompts are this
+  server's own wording, so a node that kept n8n's defaults sends different
+  words. A prompt missing `{text}` (or a Refine Prompt missing
+  `{existing_answer}`) imports as **blocking**, since it would never show the
+  model the text; a prompt the method never reads is reported as dropped.
+- **Output.** The summary lands at `response.output_text` for a version 2 node
+  and at `output.output_text` for 2.1, which batches its items unless its batch
+  size is 1; the node's Output Field records which, and export writes the
+  version that matches. The batch pause (`delayBetweenBatches`) is dropped,
+  since items are summarized one after another.
+- **A bound.** One item may split into at most Max Chunks chunks (100 by
+  default, at most 1000); an item that splits into more fails before any model
+  call. n8n has no such bound, and export reports it.
+
+Version 1 of `kilasflow.chainSummarization`, which summarizes every item's text
+in one call, stays as it was for workflows built with it.
+
 Embeddings Ollama imports onto the Embeddings node, pointed at
 `http://localhost:11434/v1`, Ollama's OpenAI-compatible API on its default port.
 The address in n8n lives in the credential, which does not import, so change the

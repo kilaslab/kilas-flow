@@ -78,7 +78,7 @@ func TestSummarizationImportCarriesEachMethodsPrompts(t *testing.T) {
 		{
 			name: "an expression prompt", typeVersion: 2,
 			parameters: `{"options":{"summarizationMethodAndPrompts":{"values":{"summarizationMethod":"stuff","prompt":"={{ $json.prompt }}"}}}}`,
-			want: map[string]any{"stuffPrompt": map[string]any{"mode": "expression", "value": "{{ $json.prompt }}"}},
+			want:       map[string]any{"stuffPrompt": map[string]any{"mode": "expression", "value": "{{ $json.prompt }}"}},
 		},
 	}
 	for _, test := range tests {

@@ -26,6 +26,19 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 ## [Unreleased]
 
 ### Added
+- **Summarization Chain imports from n8n and chunks long text.** Version 2 of
+  `kilasflow.chainSummarization` writes one summary per item from the item's
+  text values (or a text you name) or from a Default Data Loader on its
+  document port, splits long text with its own chunk sizes or a Text Splitter
+  sub-node, and summarizes by map-reduce, refine or stuff with prompts you can
+  set (`{text}`, `{existing_answer}`). The summary lands at
+  `response.output_text` (or `output.output_text`, as n8n 2.1 writes it), and
+  an item may split into at most Max Chunks chunks (100 by default, 1000 at
+  most), refused before any model call. n8n's Summarization Chain 1, 2 and
+  2.1 import onto it, document-loader mode included, with their methods and
+  prompts; binary input stays refused, and prompts or settings that cannot be
+  honoured are named on import. Version 1 of the chain is unchanged.
+
 - **Google Sheets signs in with a service account.** The Google Sheets node
   and trigger have a second Authentication choice, Service Account, backed by
   a new `googleApi` credential type (Google Service Account): the account's

@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **118 distinct node types** across **125 type-and-version pairs**: 114 types (119 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **118 distinct node types** across **126 type-and-version pairs**: 114 types (120 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`.
 
@@ -25,7 +25,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.calculatorTool`](#kilasflowcalculatortool) | Calculator Tool | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.toolCalculator` |
 | [`kilasflow.chainLlm`](#kilasflowchainllm) | Basic LLM Chain | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.chainLlm` |
 | [`kilasflow.chainRetrievalQa`](#kilasflowchainretrievalqa) | Question and Answer Chain | 1 | AI | builtin | — |
-| [`kilasflow.chainSummarization`](#kilasflowchainsummarization) | Summarization Chain | 1 | AI | builtin | — |
+| [`kilasflow.chainSummarization`](#kilasflowchainsummarization) | Summarization Chain | 1, 2 | AI | builtin | — |
 | [`kilasflow.characterTextSplitter`](#kilasflowcharactertextsplitter) | Character Text Splitter | 1 | AI | builtin | — |
 | [`kilasflow.chatModel`](#kilasflowchatmodel) | OpenAI-Compatible Chat Model | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.lmChatOllama`, `@n8n/n8n-nodes-langchain.lmOllama`, `@n8n/n8n-nodes-langchain.lmChatGoogleGemini`, `@n8n/n8n-nodes-langchain.lmChatDeepSeek`, `@n8n/n8n-nodes-langchain.lmChatGroq`, `@n8n/n8n-nodes-langchain.lmChatMistralCloud`, `@n8n/n8n-nodes-langchain.lmChatXAiGrok` |
 | [`kilasflow.chatTrigger`](#kilasflowchattrigger) | When chat message received | 1 | Triggers | builtin | — |
@@ -348,26 +348,76 @@ Parameters:
 
 ## kilasflow.chainSummarization
 
-Summarizes text with a chat model: every item's text together, or each item on its own.
+Summarizes each item's text with a chat model, splitting long text into chunks and summarizing them by map-reduce, refine or stuff.
 
 | | |
 | --- | --- |
 | Display name | Summarization Chain |
 | Category | AI (transform) |
-| Versions | `1` |
+| Versions | `1`, `2` |
 | Inputs | `main` (main), `model` (ai_languageModel, Chat Model) |
 | Outputs | `main` (main) |
 | Credentials | — |
 | n8n equivalent | — |
 
+Parameters below are version `2`, the newest; earlier versions may differ.
+
 Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `operationMode` | options | yes | `node` | Summarize every item's text into one summary, or summarize each item separately. Options: `node`, `perItem`. |
-| `textToSummarize` | string | no | — | The text to summarize. Supports expressions. Left empty, the item's chatInput field is read. |
+| `operationMode` | options | yes | `nodeInputJson` | Summarize each incoming item, or the documents a Default Data Loader on the document port hands over. Options: `nodeInputJson`, `documentLoader`. |
+| `textToSummarize` | string | no | — | Optional. Supports expressions. Left empty, every text value in the item is summarized. |
+| `chunkingMode` | options | no | `simple` | Split long text with the sizes below, or with the Text Splitter connected to the splitter port. Options: `simple`, `advanced`. |
+| `chunkSize` | number | no | `1000` | Longest chunk, in characters. Text is split at paragraphs, then lines, then words. |
+| `chunkOverlap` | number | no | `200` | Characters repeated from the end of one chunk at the start of the next. |
+| `summarizationMethod` | options | no | `map_reduce` | Map Reduce summarizes each chunk, then combines the summaries (text that fits one prompt is combined in one call). Refine summarizes the first chunk and rewrites the summary with each next one. Stuff sends every chunk in one prompt. Options: `map_reduce`, `refine`, `stuff`. |
+| `mapPrompt` | string | no | `Write a short summary of the text between the markers. Keep its key facts, names and figures, and leave out repetition.
+
+<<<
+{text}
+>>>
+
+Summary:` | The prompt for one chunk. {text} is the chunk. |
+| `combinePrompt` | string | no | `The passages between the markers summarize consecutive parts of one text. Merge them into one short summary that keeps their key facts, names and figures and says nothing twice.
+
+<<<
+{text}
+>>>
+
+Summary:` | The prompt that combines the summaries (or the chunks, when they fit). {text} is them, a blank line apart. |
+| `stuffPrompt` | string | no | `Write a short summary of the text between the markers. Keep its key facts, names and figures, and leave out repetition.
+
+<<<
+{text}
+>>>
+
+Summary:` | The one prompt. {text} is every chunk, a blank line apart. |
+| `initialPrompt` | string | no | `Write a short summary of the text between the markers. Keep its key facts, names and figures, and leave out repetition.
+
+<<<
+{text}
+>>>
+
+Summary:` | The prompt for the first chunk. {text} is the chunk. |
+| `refinePrompt` | string | no | `Here is a summary of a text so far:
+
+<<<
+{existing_answer}
+>>>
+
+Here is the next part of the text:
+
+<<<
+{text}
+>>>
+
+Rewrite the summary so that it also covers the next part. If the next part adds nothing, return the summary unchanged.
+
+Summary:` | The prompt for each next chunk. {existing_answer} is the summary so far and {text} the chunk. |
+| `outputKey` | options | no | `response` | The field the summary lands in, as its output_text: response.output_text as n8n's version 2 writes it, or output.output_text as its version 2.1 does. Options: `response`, `output`. |
 | `options` | collection | no | — |  |
-| `options.systemPromptTemplate` | string | no | `You are an expert summarizer. You write a summary that keeps every fact and loses every repetition, in fewer words than the text you are given.` | The system turn sent before the prompt. Supports expressions. |
+| `options.maxChunks` | number | no | `100` | The most chunks one item may split into, at most 1000. An item that splits into more fails before any model call is made. |
 
 ## kilasflow.characterTextSplitter
 
