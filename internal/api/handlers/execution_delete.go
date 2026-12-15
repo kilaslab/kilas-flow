@@ -39,7 +39,7 @@ type deleteExecutionOutput struct {
 // The execution is read under the caller's tenant first, so another tenant's
 // id answers exactly what a missing id answers. The routing gate has already
 // refused every confined caller (an embed session, a scoped API key) before
-// this runs; ownsExecution is repeated here anyway, so the handler does not
+// this runs; ownsExecutionToAct is repeated here anyway, so the handler does not
 // rest on the gate for which workflow's history a caller may destroy.
 //
 // A run that has not finished is refused with 409 and told to cancel first.
@@ -63,7 +63,7 @@ func (handler *Executions) Delete(ctx context.Context, input *executionPathInput
 	if err != nil {
 		return nil, serverProblem(ctx, "execution lookup failed", err)
 	}
-	if err := handler.ownsExecution(ctx, record); err != nil {
+	if err := handler.ownsExecutionToAct(ctx, record); err != nil {
 		return nil, err
 	}
 	if !finishedExecution(record.Status) {

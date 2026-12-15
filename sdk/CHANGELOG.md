@@ -7,6 +7,9 @@ until the server surface it targets is considered stable; see `README.md`.
 
 ## Unreleased
 
+- **Additive**: `listEndpoints()` reads `GET /endpoints`, the workspace's active
+  API endpoints with their method, pattern, version, path parameters and URL
+  (`EndpointListResource`).
 - **Additive**: the generated `AICall` type gains `purpose` (`AICallPurpose`:
   `step`, `answer` or `repair`), why a model call in a node run's `aiLog` was
   made.

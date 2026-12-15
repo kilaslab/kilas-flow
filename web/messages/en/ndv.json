@@ -35,5 +35,6 @@
   "ndv_drag_hint": "Drag a field from Input into a parameter to use its value.",
   "views_aria": "Workflow views",
   "views_editor": "Editor",
-  "views_executions": "Executions"
+  "views_executions": "Executions",
+  "ndv_only_empty": "{count}, each with no fields."
 }
