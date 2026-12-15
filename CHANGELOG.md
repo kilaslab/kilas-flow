@@ -170,6 +170,16 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   binary's bundle does not ship is sent anyway and reported in
   `meta.warnings` and on stderr.
 
+- `kilasflow mcp serve --http <port|host:port>` serves the same MCP tools
+  over the streamable HTTP transport at `/mcp`, so a client that cannot start
+  a process — including KilasFlow's own MCP Client Tool — can use them. It
+  requires a bearer token of at least 32 characters from
+  `KILASFLOW_MCP_TOKEN` or `--http-token-file`, compares it in constant time,
+  listens on 127.0.0.1 unless `--http-allow-remote` is given, and refuses
+  browser requests from non-loopback origins.
+- The MCP Client Tool has a Tools to hide list (`excludeTools`), applied after
+  Tools to expose.
+
 ### Changed
 
 - Fair claiming across tenants. A free worker takes the oldest queued run of
@@ -207,6 +217,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   disk-reading `require` refuses to start.
 - `?trigger=hostEvent` on the execution list was refused with 422; it filters
   now.
+- The MCP Client Tool pointed at an SSE endpoint now fails saying it looks
+  like an SSE endpoint and naming the streamable HTTP endpoint to use, instead
+  of quoting the server's HTML 404 page.
+- Importing an n8n MCP Client tool reads n8n's own `include` parameter.
+  "All except" now hides the excluded tools instead of exposing every tool,
+  and a tool that reached its server over SSE (version 1, version 1.1's
+  default, or `serverTransport: sse`) is reported as lossy. Export writes
+  `include`, `includeTools`/`excludeTools` and `serverTransport:
+  httpStreamable`.
 
 ### Security
 

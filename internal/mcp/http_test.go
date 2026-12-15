@@ -1,0 +1,188 @@
+package mcp
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+)
+
+const httpTestToken = "a-test-token-that-is-long-enough-to-mean-it"
+
+func startHTTP(t *testing.T) *httptest.Server {
+	t.Helper()
+	handler, err := NewServer(Info{Name: "fixture", Version: "1"}, fixture{}).HTTPHandler(httpTestToken)
+	if err != nil {
+		t.Fatalf("HTTPHandler() error = %v", err)
+	}
+	server := httptest.NewServer(handler)
+	t.Cleanup(server.Close)
+	return server
+}
+
+func post(t *testing.T, server *httptest.Server, path, token, body string, headers map[string]string) (*http.Response, string) {
+	t.Helper()
+	request, err := http.NewRequest(http.MethodPost, server.URL+path, strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Accept", "application/json, text/event-stream")
+	if token != "" {
+		request.Header.Set("Authorization", "Bearer "+token)
+	}
+	for key, value := range headers {
+		request.Header.Set(key, value)
+	}
+	response, err := server.Client().Do(request)
+	if err != nil {
+		t.Fatalf("POST %s: %v", path, err)
+	}
+	defer response.Body.Close()
+	read, _ := io.ReadAll(response.Body)
+	return response, string(read)
+}
+
+// The transport answers the same messages the stdio loop does, one per POST,
+// and a notification gets 202 with nothing to read.
+func TestHTTPAnswersTheProtocol(t *testing.T) {
+	server := startHTTP(t)
+
+	response, body := post(t, server, HTTPPath, httpTestToken,
+		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"0"}}}`, nil)
+	if response.StatusCode != http.StatusOK || !strings.HasPrefix(response.Header.Get("Content-Type"), "application/json") {
+		t.Fatalf("initialize = %d %q: %s", response.StatusCode, response.Header.Get("Content-Type"), body)
+	}
+	var answer struct {
+		ID     int `json:"id"`
+		Result struct {
+			ProtocolVersion string `json:"protocolVersion"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal([]byte(body), &answer); err != nil || answer.ID != 1 || answer.Result.ProtocolVersion != "2025-06-18" {
+		t.Fatalf("initialize answer = %s (%v)", body, err)
+	}
+	if response.Header.Get("Mcp-Session-Id") != "" {
+		t.Errorf("the stateless transport issued a session id")
+	}
+
+	response, body = post(t, server, HTTPPath, httpTestToken, `{"jsonrpc":"2.0","method":"notifications/initialized"}`, nil)
+	if response.StatusCode != http.StatusAccepted || body != "" {
+		t.Errorf("notification = %d %q, want 202 and no body", response.StatusCode, body)
+	}
+
+	response, body = post(t, server, HTTPPath, httpTestToken, `{"jsonrpc":"2.0","id":"call","method":"tools/call","params":{"name":"read","arguments":{}}}`, nil)
+	if response.StatusCode != http.StatusOK || !strings.Contains(body, `"read ok"`) || !strings.Contains(body, `"id":"call"`) {
+		t.Errorf("tools/call = %d %s", response.StatusCode, body)
+	}
+
+	// A protocol error is still an answer, carried in a 200 like any other.
+	response, body = post(t, server, HTTPPath, httpTestToken, `{this is not json`, nil)
+	if response.StatusCode != http.StatusOK || !strings.Contains(body, "-32700") {
+		t.Errorf("malformed message = %d %s, want a parse error answer", response.StatusCode, body)
+	}
+}
+
+// Every request is refused without the token, before anything about it is
+// read, and a wrong token is refused the same way.
+func TestHTTPRequiresTheBearerToken(t *testing.T) {
+	server := startHTTP(t)
+	ping := `{"jsonrpc":"2.0","id":1,"method":"ping"}`
+
+	for name, token := range map[string]string{
+		"no token":    "",
+		"wrong token": "a-test-token-that-is-long-enough-to-mean-iT",
+		"prefix":      httpTestToken[:10],
+	} {
+		response, body := post(t, server, HTTPPath, token, ping, nil)
+		if response.StatusCode != http.StatusUnauthorized || !strings.HasPrefix(response.Header.Get("WWW-Authenticate"), "Bearer") {
+			t.Errorf("%s: %d %s, want 401 with a Bearer challenge", name, response.StatusCode, body)
+		}
+	}
+	response, _ := post(t, server, HTTPPath, "", ping, map[string]string{"Authorization": "Basic " + httpTestToken})
+	if response.StatusCode != http.StatusUnauthorized {
+		t.Errorf("another scheme = %d, want 401", response.StatusCode)
+	}
+	// The scheme is case-insensitive, as RFC 9110 has it.
+	response, _ = post(t, server, HTTPPath, "", ping, map[string]string{"Authorization": "bearer " + httpTestToken})
+	if response.StatusCode != http.StatusOK {
+		t.Errorf("lower-case scheme = %d, want 200", response.StatusCode)
+	}
+
+	if _, err := NewServer(Info{}, fixture{}).HTTPHandler("  "); err == nil {
+		t.Error("HTTPHandler accepted an empty token")
+	}
+}
+
+func TestHTTPRefusesWhatItDoesNotServe(t *testing.T) {
+	server := startHTTP(t)
+	ping := `{"jsonrpc":"2.0","id":1,"method":"ping"}`
+
+	response, _ := post(t, server, "/sse", httpTestToken, ping, nil)
+	if response.StatusCode != http.StatusNotFound {
+		t.Errorf("another path = %d, want 404", response.StatusCode)
+	}
+
+	request, _ := http.NewRequest(http.MethodGet, server.URL+HTTPPath, nil)
+	request.Header.Set("Authorization", "Bearer "+httpTestToken)
+	request.Header.Set("Accept", "text/event-stream")
+	got, err := server.Client().Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(got.Body)
+	got.Body.Close()
+	if got.StatusCode != http.StatusMethodNotAllowed || got.Header.Get("Allow") != http.MethodPost ||
+		strings.Contains(got.Header.Get("Content-Type"), "event-stream") || !strings.Contains(string(body), "POST") {
+		t.Errorf("GET = %d %q %s, want 405 naming POST and no event stream", got.StatusCode, got.Header.Get("Content-Type"), body)
+	}
+
+	response, _ = post(t, server, HTTPPath, httpTestToken, ping, map[string]string{"Content-Type": "text/plain"})
+	if response.StatusCode != http.StatusUnsupportedMediaType {
+		t.Errorf("text/plain = %d, want 415", response.StatusCode)
+	}
+	response, _ = post(t, server, HTTPPath, httpTestToken, ping, map[string]string{"Content-Type": "application/json; charset=utf-8"})
+	if response.StatusCode != http.StatusOK {
+		t.Errorf("application/json with a charset = %d, want 200", response.StatusCode)
+	}
+
+	response, _ = post(t, server, HTTPPath, httpTestToken, ping, map[string]string{"Origin": "https://evil.example"})
+	if response.StatusCode != http.StatusForbidden {
+		t.Errorf("a foreign Origin = %d, want 403", response.StatusCode)
+	}
+	for _, origin := range []string{"http://localhost:5173", "http://127.0.0.1:8080", "http://[::1]:3000"} {
+		if response, _ = post(t, server, HTTPPath, httpTestToken, ping, map[string]string{"Origin": origin}); response.StatusCode != http.StatusOK {
+			t.Errorf("Origin %s = %d, want 200", origin, response.StatusCode)
+		}
+	}
+
+	response, _ = post(t, server, HTTPPath, httpTestToken, "   ", nil)
+	if response.StatusCode != http.StatusBadRequest {
+		t.Errorf("an empty body = %d, want 400", response.StatusCode)
+	}
+	response, _ = post(t, server, HTTPPath, httpTestToken, `{"jsonrpc":"2.0","id":1,"method":"ping","pad":"`+strings.Repeat("x", maxMessage)+`"}`, nil)
+	if response.StatusCode != http.StatusRequestEntityTooLarge {
+		t.Errorf("an oversized body = %d, want 413", response.StatusCode)
+	}
+}
+
+// Concurrent requests are each answered, with their own id.
+func TestHTTPAnswersConcurrentRequestsSeparately(t *testing.T) {
+	server := startHTTP(t)
+	var group sync.WaitGroup
+	for index := 0; index < 8; index++ {
+		group.Add(1)
+		go func(id int) {
+			defer group.Done()
+			body := `{"jsonrpc":"2.0","id":` + string(rune('0'+id)) + `,"method":"tools/call","params":{"name":"read","arguments":{}}}`
+			response, answer := post(t, server, HTTPPath, httpTestToken, body, nil)
+			if response.StatusCode != http.StatusOK || !strings.Contains(answer, `"id":`+string(rune('0'+id))+`,`) {
+				t.Errorf("call %d = %d %s", id, response.StatusCode, answer)
+			}
+		}(index)
+	}
+	group.Wait()
+}

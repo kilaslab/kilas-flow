@@ -158,6 +158,12 @@ func effectOf(verb Verb) verbEffect {
 		return effect
 	}
 
+	if mcpServerModes[verb.Path] {
+		// The two ways this process runs as a server are neither tools nor
+		// a client's write: they make no request of their own to describe.
+		return verbEffect{}
+	}
+
 	method := verbOperationMethods[verb.Operation]
 
 	var effect verbEffect

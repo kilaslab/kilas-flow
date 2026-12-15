@@ -822,8 +822,8 @@ kilasflow skills export --format tar --out kilasflow-skills.tar
 ## `kilasflow mcp serve`
 
 The Model Context Protocol adapter. It publishes this binary's command tree as
-MCP **tools** over stdio, so a harness that speaks MCP drives exactly the verbs a
-shell drives. It is a verb of this binary rather than a second executable, so the
+MCP **tools** over stdio — or over HTTP with `--http` — so a harness that speaks
+MCP drives exactly the verbs a shell drives. It is a verb of this binary rather than a second executable, so the
 shipped image carries one command.
 
 ```bash
@@ -907,7 +907,8 @@ kilasflow mcp serve   # the server comes from KILASFLOW_URL, the credential from
   capability the CLI does not have, and a renamed skill shows up in the tool list
   without anything here being edited.
 - **What it speaks**: the `initialize` handshake and `tools/list`, `tools/call`
-  and `ping`, over newline-delimited JSON-RPC on stdin and stdout. The protocol
+  and `ping`, over newline-delimited JSON-RPC on stdin and stdout, or over the
+  streamable HTTP transport described below. The protocol
   revisions it supports are the handshake ones — `2025-11-25`, `2025-06-18` and
   `2025-03-26` — which describe tools identically; a client asking for one of
   them has its own version echoed back, and anything else is answered with the
@@ -917,11 +918,53 @@ kilasflow mcp serve   # the server comes from KILASFLOW_URL, the credential from
   tool list could not be built from the command tree, before the transport
   started. `mcp_transport` means the stdio transport failed once it was running,
   and so it is reported on stderr, because stdout belongs to the protocol.
-- **Deliberately not shipped**: the streamable HTTP transport, which design §6
-  puts after stdio; `resources`, `prompts`, sampling and elicitation, which the
+- **Deliberately not shipped**: the older HTTP+SSE transport and the optional
+  `GET` event stream of the streamable one (this server never speaks first);
+  `resources`, `prompts`, sampling and elicitation, which the
   adapter answers with `method not found` rather than declaring capabilities it
   does not implement; and the two verbs that are this process's own server modes
   (`serve` and `mcp serve`), which are not published as tools.
+
+### Over HTTP: `--http`
+
+A client that cannot start a process — another machine's agent, or KilasFlow's
+own MCP Client Tool, which refuses stdio — reaches the same tools over the
+streamable HTTP transport:
+
+```bash
+export KILASFLOW_MCP_TOKEN="$(openssl rand -hex 32)"
+kilasflow mcp serve --http 8765   # serves http://127.0.0.1:8765/mcp until stopped
+```
+
+- **A bearer token is required**, and there is no flag to turn it off: every
+  tool call runs with the credential this server was started with, so an open
+  port would lend that credential to anything that can connect. The token comes
+  from `KILASFLOW_MCP_TOKEN` or from the file `--http-token-file` names — never
+  from a flag value, which would put it in the process listing — and must be at
+  least 32 characters with no whitespace. It is a different variable from
+  `KILASFLOW_TOKEN` on purpose: a client of this server does not need, and
+  should not hold, the API credential behind it. A request without
+  `Authorization: Bearer <token>` is answered `401` before its body is read; the
+  token is compared in constant time.
+- **Loopback by default.** A bare port, or `:port`, listens on `127.0.0.1`. An
+  address another machine could reach is refused unless `--http-allow-remote` is
+  passed too; the transport is plain HTTP, so a remote client belongs behind
+  something that terminates TLS. A request carrying a browser `Origin` that is
+  not a loopback page is refused (`403`), which is what keeps a web page from
+  driving a local server through DNS rebinding.
+- **One endpoint, `/mcp`, `POST` only.** Each request carries one JSON-RPC
+  message as `application/json` and gets its answer as `application/json`; a
+  notification gets `202` and no body. `GET` is `405` — there is no event
+  stream — and no session id is issued, so every request stands alone. Tool
+  calls are answered one at a time, as they are over stdio.
+- **It runs until stopped.** The address it listens on is printed to stderr
+  (`kilasflow: mcp serve listening on http://127.0.0.1:8765/mcp`); `SIGINT` or
+  `SIGTERM` lets an in-flight call finish (up to ten seconds) and exits 0.
+- **From a KilasFlow workflow**, point an MCP Client Tool's Server URL at that
+  address and attach an HTTP Bearer credential holding the token. The outbound
+  guard refuses loopback by default, so the server's `outbound` configuration
+  needs `allowed_private_endpoints: ["127.0.0.1:8765"]` — the one `host:port`,
+  not `allow_private_networks`.
 
 ## Output contract
 

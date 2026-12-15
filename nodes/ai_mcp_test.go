@@ -14,6 +14,7 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/ai"
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/mcp"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 	"github.com/kilaslab/kilas-flow/nodes"
@@ -498,5 +499,146 @@ func TestMCPClientToolCallOverBudgetFailsTheCallNotTheRun(t *testing.T) {
 	}
 	if len(result[0]) != 1 || result[0][0].JSON["output"] != "too slow, skipping" {
 		t.Fatalf("agent output = %#v, want the model to answer after the timeout diagnostic", result)
+	}
+}
+
+func TestMCPClientToolExcludeListHidesTools(t *testing.T) {
+	t.Parallel()
+
+	stub := &mcpStubServer{}
+	server := startMCPStub(t, stub)
+	executor := nodes.NewMCPClientToolExecutor(localPolicy())
+
+	names := func(parameters map[string]any) []string {
+		t.Helper()
+		output, err := executor.Execute(context.Background(), mcpToolIR(server.URL, parameters), workflow.NodeInput{}, mcpToolRequest())
+		if err != nil {
+			t.Fatalf("Execute(%v) error = %v", parameters, err)
+		}
+		listed := []string{}
+		for _, descriptor := range mcpDescriptors(t, output) {
+			listed = append(listed, descriptor["name"].(string))
+		}
+		return listed
+	}
+
+	// Every tool but the hidden ones; a hidden name the server does not list
+	// is ignored rather than failing the run.
+	if got := strings.Join(names(map[string]any{"excludeTools": "failing_tool, slow_tool, retired_tool"}), ","); got != "get_weather,echo" {
+		t.Errorf("exposed with an exclude list = %q, want get_weather,echo", got)
+	}
+	// Applied after the include list: a name on both is hidden, not reported
+	// as missing from the server.
+	if got := strings.Join(names(map[string]any{"tools": "echo, get_weather", "excludeTools": "echo"}), ","); got != "get_weather" {
+		t.Errorf("exposed with both lists = %q, want get_weather", got)
+	}
+
+	_, err := executor.Execute(context.Background(),
+		mcpToolIR(server.URL, map[string]any{"tools": "echo", "excludeTools": "echo"}), workflow.NodeInput{}, mcpToolRequest())
+	if err == nil || !strings.Contains(err.Error(), "no tools to expose") {
+		t.Fatalf("Execute() error = %v, want the empty selection named", err)
+	}
+}
+
+// legacySSEServer answers the way an MCP server on the older HTTP+SSE
+// transport does: a GET opens an event stream that announces where to post,
+// and a POST to the stream's URL is an HTML 404 from the web framework.
+func legacySSEServer(t *testing.T, streams bool) *httptest.Server {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet && streams {
+			w.Header().Set("Content-Type", "text/event-stream")
+			w.WriteHeader(http.StatusOK)
+			_, _ = fmt.Fprint(w, "event: endpoint\ndata: /messages?sessionId=1\n\n")
+			w.(http.Flusher).Flush()
+			// The stream stays open until the client goes away, as a real
+			// one does; the probe must not wait for it to end.
+			<-r.Context().Done()
+			return
+		}
+		w.Header().Set("Content-Type", "text/html")
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = fmt.Fprintf(w, "<!DOCTYPE html><pre>Cannot %s %s</pre>", r.Method, r.URL.Path)
+	}))
+	t.Cleanup(server.Close)
+	return server
+}
+
+func TestMCPClientToolNamesALegacySSEEndpoint(t *testing.T) {
+	t.Parallel()
+
+	server := legacySSEServer(t, true)
+	executor := nodes.NewMCPClientToolExecutor(localPolicy())
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	_, err := executor.Execute(ctx, mcpToolIR(server.URL+"/sse", nil), workflow.NodeInput{}, mcpToolRequest())
+	if err == nil {
+		t.Fatal("Execute() against an SSE endpoint succeeded")
+	}
+	for _, want := range []string{"this looks like an SSE endpoint", "streamable HTTP endpoint", "/mcp", "404"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("Execute() error = %q, want it to contain %q", err, want)
+		}
+	}
+	if strings.Contains(err.Error(), "<!DOCTYPE") {
+		t.Errorf("Execute() error = %q quotes the 404 page instead of naming the transport", err)
+	}
+}
+
+// A 404 from a server that is not an SSE endpoint keeps its own message: the
+// probe only renames a failure it has evidence for.
+func TestMCPClientToolKeepsAPlain404(t *testing.T) {
+	t.Parallel()
+
+	server := legacySSEServer(t, false)
+	executor := nodes.NewMCPClientToolExecutor(localPolicy())
+
+	_, err := executor.Execute(context.Background(), mcpToolIR(server.URL+"/wrong", nil), workflow.NodeInput{}, mcpToolRequest())
+	if err == nil || !strings.Contains(err.Error(), "MCP initialize failed with status 404") {
+		t.Fatalf("Execute() error = %v, want the plain status failure", err)
+	}
+	if strings.Contains(err.Error(), "SSE") {
+		t.Errorf("Execute() error = %q names SSE for a server that does not stream", err)
+	}
+}
+
+// kilasflowMCPTools stands in for the command tree `kilasflow mcp serve`
+// publishes: the node only needs a server that speaks the transport.
+type kilasflowMCPTools struct{}
+
+func (kilasflowMCPTools) Tools() []mcp.Tool {
+	return []mcp.Tool{
+		{Name: "workflow_list", Description: "list workflows", InputSchema: map[string]any{"type": "object"}},
+		{Name: "workflow_delete", Description: "delete a workflow", InputSchema: map[string]any{"type": "object"}},
+	}
+}
+
+func (kilasflowMCPTools) Call(name string, _ map[string]any) (mcp.Result, error) {
+	return mcp.Text(name+" ran", false), nil
+}
+
+// The MCP Client Tool reaches KilasFlow's own MCP server over its HTTP
+// transport — the pairing stdio could not offer — and the stored bearer
+// credential is what lets it in.
+func TestMCPClientToolSpeaksKilasFlowsOwnHTTPTransport(t *testing.T) {
+	t.Parallel()
+
+	handler, err := mcp.NewServer(mcp.Info{Name: "kilasflow"}, kilasflowMCPTools{}).HTTPHandler("sk-live-secret")
+	if err != nil {
+		t.Fatalf("HTTPHandler() error = %v", err)
+	}
+	server := httptest.NewServer(handler)
+	t.Cleanup(server.Close)
+
+	executor := nodes.NewMCPClientToolExecutor(localPolicy())
+	output, err := executor.Execute(context.Background(),
+		mcpToolIR(server.URL+mcp.HTTPPath, map[string]any{"excludeTools": "workflow_delete"}), workflow.NodeInput{}, mcpToolRequest())
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	descriptors := mcpDescriptors(t, output)
+	if len(descriptors) != 1 || descriptors[0]["name"] != "workflow_list" {
+		t.Fatalf("descriptors = %#v, want workflow_list alone", descriptors)
 	}
 }

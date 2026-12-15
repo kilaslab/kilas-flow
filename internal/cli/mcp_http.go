@@ -1,0 +1,213 @@
+package cli
+
+// `kilasflow mcp serve --http`: the same tools over the streamable HTTP
+// transport, for a client that cannot start a process — KilasFlow's own MCP
+// Client Tool among them.
+//
+// Three decisions shape it, all because a socket is reachable by more than the
+// process that started it, and every tool call runs with the credential this
+// server was started with:
+//
+//   - A bearer token is required, with no way to turn it off. It comes from the
+//     environment or a file, never a flag value, which would put it in the
+//     process listing — the reason `auth login` refuses `--token <value>`.
+//   - The listener binds the loopback interface unless the operator says
+//     otherwise in so many words (`--http-allow-remote`). The transport is
+//     plain HTTP; a remote client belongs behind something that terminates TLS.
+//   - Tool calls are answered one at a time, as they are over stdio.
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/kilaslab/kilas-flow/internal/mcp"
+)
+
+// mcpTokenEnvVar holds the bearer token an HTTP client must present. It is not
+// KILASFLOW_TOKEN: that one is the credential this server uses towards the
+// KilasFlow API, and a client of this server must not need to hold it.
+const mcpTokenEnvVar = "KILASFLOW_MCP_TOKEN"
+
+// mcpMinTokenLength is the shortest token accepted. A token that guards every
+// tool — deleting workflows included — should not be guessable, and 32
+// characters is what `openssl rand -hex 16` prints.
+const mcpMinTokenLength = 32
+
+// mcpShutdownGrace is how long a stopping server lets an in-flight tool call
+// finish before the listener is torn down under it.
+const mcpShutdownGrace = 10 * time.Second
+
+// mcpServeContext is the context the HTTP server runs under: cancelled on
+// SIGINT or SIGTERM. A variable so a test can stop the server without
+// signalling its own process.
+var mcpServeContext = func(parent context.Context) (context.Context, context.CancelFunc) {
+	return signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM)
+}
+
+// mcpServeFlags are `mcp serve`'s own flags. All three are about the HTTP
+// transport; without --http the server speaks stdio and refuses the other two.
+type mcpServeFlags struct {
+	http        string
+	tokenFile   string
+	allowRemote bool
+}
+
+func registerMCPServeFlags(fs *flag.FlagSet) any {
+	flags := &mcpServeFlags{}
+	fs.StringVar(&flags.http, "http", "", "serve the streamable HTTP transport at this address (a port, or host:port; the host defaults to 127.0.0.1) instead of stdio")
+	fs.StringVar(&flags.tokenFile, "http-token-file", "", "file holding the bearer token HTTP clients must send (default: the "+mcpTokenEnvVar+" environment variable)")
+	fs.BoolVar(&flags.allowRemote, "http-allow-remote", false, "allow --http to listen on an address other than loopback")
+
+	return flags
+}
+
+// checkStdioFlags refuses the HTTP-only flags on a stdio server, where they
+// would be ignored without a word.
+func (flags *mcpServeFlags) checkStdioFlags() error {
+	if flags.tokenFile != "" || flags.allowRemote {
+		return usageError("--http-token-file and --http-allow-remote apply only with --http")
+	}
+
+	return nil
+}
+
+// runMCPServeHTTP serves handler over the streamable HTTP transport until the
+// process is told to stop.
+func runMCPServeHTTP(ctx *Context, handler *mcpHandler, flags *mcpServeFlags) error {
+	token, err := mcpBearerToken(ctx, flags)
+	if err != nil {
+		return err
+	}
+
+	address, err := mcpListenAddress(flags.http, flags.allowRemote)
+	if err != nil {
+		return err
+	}
+
+	transport, err := mcp.NewServer(handler.info(), handler).HTTPHandler(token)
+	if err != nil {
+		return usageError("%s", err.Error())
+	}
+
+	listener, err := net.Listen("tcp", address)
+	if err != nil {
+		return &ExitError{Code: ExitFailure, ErrCode: "mcp_transport", Message: mcpServeVerb + ": " + err.Error()}
+	}
+
+	// From here the server owns the process: it writes no envelope over its
+	// own lifetime, and says where it listens on stderr, where an operator
+	// reads it and stdout stays empty.
+	ctx.Streamed = true
+	fmt.Fprintf(stderr(ctx.Env), "kilasflow: mcp serve listening on http://%s%s\n", listener.Addr(), mcp.HTTPPath)
+
+	server := &http.Server{
+		Handler: transport,
+		// A slow client may not hold a connection open by trickling its
+		// headers. No write timeout: a tool call's deadline is --timeout,
+		// and a second clock here would cut a long run off mid-answer.
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       time.Minute,
+		IdleTimeout:       2 * time.Minute,
+		MaxHeaderBytes:    64 << 10,
+	}
+
+	running, stop := mcpServeContext(ctx.Ctx)
+	defer stop()
+
+	served := make(chan error, 1)
+	go func() { served <- server.Serve(listener) }()
+
+	select {
+	case err := <-served:
+		return &ExitError{Code: ExitFailure, ErrCode: "mcp_transport", Message: mcpServeVerb + ": " + err.Error()}
+	case <-running.Done():
+	}
+
+	shutdown, cancel := context.WithTimeout(context.Background(), mcpShutdownGrace)
+	defer cancel()
+
+	if err := server.Shutdown(shutdown); err != nil {
+		return &ExitError{Code: ExitFailure, ErrCode: "mcp_transport", Message: mcpServeVerb + ": " + err.Error()}
+	}
+	if err := <-served; err != nil && !errors.Is(err, http.ErrServerClosed) {
+		return &ExitError{Code: ExitFailure, ErrCode: "mcp_transport", Message: mcpServeVerb + ": " + err.Error()}
+	}
+
+	return nil
+}
+
+// mcpBearerToken resolves the token HTTP clients must present: the file
+// --http-token-file names, or KILASFLOW_MCP_TOKEN.
+func mcpBearerToken(ctx *Context, flags *mcpServeFlags) (string, error) {
+	token := getenv(ctx.Env, mcpTokenEnvVar)
+	source := mcpTokenEnvVar
+
+	if flags.tokenFile != "" {
+		contents, err := os.ReadFile(flags.tokenFile)
+		if err != nil {
+			return "", usageError("--http-token-file: %s", err.Error())
+		}
+
+		token, source = string(contents), flags.tokenFile
+	}
+
+	token = strings.TrimSpace(token)
+	switch {
+	case token == "":
+		return "", usageError("--http needs a bearer token for its clients: set %s"+
+			" or pass --http-token-file (for example, the output of `openssl rand -hex 32`)", mcpTokenEnvVar)
+	case len(token) < mcpMinTokenLength:
+		return "", usageError("the bearer token in %s is %d characters; --http needs at least %d",
+			source, len(token), mcpMinTokenLength)
+	case strings.ContainsAny(token, " \t\r\n"):
+		return "", usageError("the bearer token in %s contains whitespace; a client could not send it in one header", source)
+	}
+
+	return token, nil
+}
+
+// mcpListenAddress turns --http into a listen address. A bare port, or a port
+// with no host, listens on 127.0.0.1; any address that is not loopback is
+// refused unless the operator allowed it.
+func mcpListenAddress(raw string, allowRemote bool) (string, error) {
+	raw = strings.TrimSpace(raw)
+	if !strings.Contains(raw, ":") {
+		raw = ":" + raw
+	}
+
+	host, port, err := net.SplitHostPort(raw)
+	if err != nil || port == "" {
+		return "", usageError("--http %q is not a port or a host:port address", raw)
+	}
+
+	if host == "" {
+		host = "127.0.0.1"
+	}
+
+	if !allowRemote && !loopbackHost(host) {
+		return "", usageError("--http %s would accept connections from other machines over plain HTTP; "+
+			"listen on 127.0.0.1, or pass --http-allow-remote and put the server behind TLS", net.JoinHostPort(host, port))
+	}
+
+	return net.JoinHostPort(host, port), nil
+}
+
+// loopbackHost reports whether host names this machine's loopback interface.
+func loopbackHost(host string) bool {
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+
+	ip := net.ParseIP(host)
+
+	return ip != nil && ip.IsLoopback()
+}

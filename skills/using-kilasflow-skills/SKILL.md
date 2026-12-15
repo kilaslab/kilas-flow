@@ -199,7 +199,7 @@ kilasflow skills show               local                              print one
 kilasflow skills install            local                              install the bundle into a harness directory (--target, --scope, --force, --dry-run)
 kilasflow skills check              local                              compare an installed bundle with this binary's and exit non-zero on drift
 kilasflow skills export             local                              write the bundle as the harness index (--format json) or a tarball (--format tar)
-kilasflow mcp serve                 local                              serve the Model Context Protocol on stdin and stdout, one tool per verb
+kilasflow mcp serve                 local                              serve the Model Context Protocol on stdin and stdout, or over HTTP with --http, one tool per verb
 ```
 <!-- /generated:command-reference -->
 

@@ -389,9 +389,6 @@ func TestMCPDocumentToolsTakeTheDocumentInline(t *testing.T) {
 // other: a read refuses it as an unknown flag, because nothing would record it.
 func TestSkillsUsedIsRegisteredOnlyOnServerWrites(t *testing.T) {
 	for _, verb := range registry() {
-		if mcpServerModes[verb.Path] {
-			continue
-		}
 		set := newVerbFlagSet(verb)
 		registered := set.Lookup(skillsUsedFlag) != nil
 		if want := effectOf(verb).serverWrite; registered != want {

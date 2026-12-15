@@ -109,15 +109,17 @@ func mcpVerbs() []Verb {
 		{
 			Path:    mcpServeVerb,
 			Example: "kilasflow mcp serve",
-			Summary: "serve the Model Context Protocol on stdin and stdout, one tool per verb",
+			Summary: "serve the Model Context Protocol on stdin and stdout, or over HTTP with --http, one tool per verb",
+			Flags:   registerMCPServeFlags,
 			Run:     runMCPServe,
 		},
 	}
 }
 
-// runMCPServe answers MCP requests on the process's own stdin and stdout.
+// runMCPServe answers MCP requests on the process's own stdin and stdout, or
+// over HTTP when --http names an address.
 //
-// The protocol owns stdout from here: the frames are the output, so the CLI
+// Over stdio the protocol owns stdout: the frames are the output, so the CLI
 // writes no envelope over them and reports a failure on stderr instead, which is
 // what ctx.Streamed asks for.
 func runMCPServe(ctx *Context, args []string) error {
@@ -125,9 +127,23 @@ func runMCPServe(ctx *Context, args []string) error {
 		return err
 	}
 
+	flags, _ := ctx.VerbFlags.(*mcpServeFlags)
+	if flags == nil {
+		flags = &mcpServeFlags{}
+	}
+	if flags.http == "" {
+		if err := flags.checkStdioFlags(); err != nil {
+			return err
+		}
+	}
+
 	handler, err := newMCPHandler(ctx)
 	if err != nil {
 		return &ExitError{Code: ExitFailure, ErrCode: "mcp_catalogue", Message: mcpServeVerb + ": " + err.Error()}
+	}
+
+	if flags.http != "" {
+		return runMCPServeHTTP(ctx, handler, flags)
 	}
 
 	ctx.Streamed = true
