@@ -753,6 +753,11 @@ var mappings = []mapping{
 		toKilas: vectorStoreSupabaseToKilas, toN8N: vectorStoreSupabaseToN8N, refuseKilas: refuseSupabaseUpdateMode,
 	},
 	{
+		n8nType: "@n8n/n8n-nodes-langchain.vectorStorePinecone", kilasType: VectorStorePineconeNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: pineconeExportVersion, publishedVersions: pineconePublishedVersions, toKilas: vectorStorePineconeToKilas, toN8N: vectorStorePineconeToN8N,
+		refuseKilas: refusePineconeUpdateMode,
+	},
+	{
 		n8nType: "@n8n/n8n-nodes-langchain.toolVectorStore", kilasType: VectorStoreToolNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1, toKilas: toolVectorStoreToKilas, toN8N: toolVectorStoreToN8N,
 	},
@@ -940,6 +945,15 @@ var mappings = []mapping{
 		n8nType: "n8n-nodes-base.wordpress", kilasType: WordPressNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1, publishedVersions: []float64{1},
 		toKilas: wordPressToKilas, toN8N: wordPressToN8N, refuseKilas: refuseUnsupportedWordPress,
+	},
+	// YouTube channels, playlists, playlist items, videos and video
+	// categories, under n8n's own parameter names. Channel update, banner
+	// upload and any member a collection does not apply to an operation are
+	// refused by name; see youtube.go.
+	{
+		n8nType: "n8n-nodes-base.youTube", kilasType: YouTubeNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, publishedVersions: []float64{1},
+		toKilas: youTubeToKilas, toN8N: youTubeToN8N, refuseKilas: refuseUnsupportedYouTube,
 	},
 	// GitHub, under n8n's own parameter names. Versions 1 and 1.1 share one
 	// shape but for the owner and the repository, text at 1 and locators from
