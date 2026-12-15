@@ -21,7 +21,7 @@
 	import Search from '@lucide/svelte/icons/search';
 	import ToggleLeft from '@lucide/svelte/icons/toggle-left';
 	import Type from '@lucide/svelte/icons/type';
-	import type { Component } from 'svelte';
+	import { untrack, type Component } from 'svelte';
 
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as m from '#lib/paraglide/messages.js';
@@ -33,6 +33,7 @@
 		itemCount,
 		matchingItems,
 		PAGE_SIZES,
+		pairedWith,
 		runBranches,
 		schemaOf,
 		tableColumns,
@@ -59,7 +60,9 @@
 		title,
 		branchLabel,
 		dragFields = false,
-		fill = false
+		fill = false,
+		pairedLineage = null,
+		onHoverItem
 	}: {
 		value: unknown;
 		slot: 'in' | 'out';
@@ -73,6 +76,14 @@
 		dragFields?: boolean;
 		/** Grow to the parent's height instead of capping the body. */
 		fill?: boolean;
+		/**
+		 * The lineage of the row hovered in the pane on the other side of the
+		 * node. Rows that are the same item before or after it are marked, so
+		 * a reader can follow one item through the node.
+		 */
+		pairedLineage?: string[] | null;
+		/** Told the lineage of the table row under the pointer, and null when it leaves. */
+		onHoverItem?: (lineage: string[] | null) => void;
 	} = $props();
 
 	const branches = $derived(runBranches(value, slot));
@@ -86,6 +97,26 @@
 	let showLineage = $state(false);
 	let pageSize = $state<number>(PAGE_SIZES[0]);
 	let page = $state(0);
+
+	// The row under the pointer, so it can say so while its partner is marked.
+	let hoveredIndex = $state<number | null>(null);
+	function hoverRow(index: number | null, lineage: string[] | null) {
+		hoveredIndex = index;
+		onHoverItem?.(lineage);
+	}
+
+	// A search, another page, branch or view can take the hovered row off
+	// screen without the pointer leaving it, so the marking is dropped too.
+	$effect(() => {
+		void query;
+		void page;
+		void branch;
+		void mode;
+		void value;
+		untrack(() => {
+			if (hoveredIndex !== null) hoverRow(null, null);
+		});
+	});
 
 	// A new node or a new search starts on the first page.
 	let lastResetKey = '';
@@ -268,11 +299,20 @@
 						{/if}
 					</tr>
 				</thead>
-				<tbody>
+				<!-- svelte-ignore a11y_no_noninteractive_element_interactions (leaving the rows only clears the partner marking) -->
+				<tbody onmouseleave={onHoverItem ? () => hoverRow(null, null) : undefined}>
 					{#each pageIndexes as index (index)}
 						{@const item = branch.items[index]}
 						{@const record = item.json !== null && typeof item.json === 'object' && !Array.isArray(item.json) ? (item.json as Record<string, unknown>) : null}
-						<tr class="border-b border-border last:border-b-0 hover:bg-muted/50" data-item-index={index}>
+						{@const paired = pairedWith(pairedLineage, item.lineage)}
+						<!-- svelte-ignore a11y_no_noninteractive_element_interactions (hovering a row only marks its partner on the other side; the data is the same without it) -->
+						<tr
+							class="border-b border-border last:border-b-0 {paired ? 'bg-(--kf-selection-row) shadow-[inset_2px_0_0_var(--kf-selection)]' : 'hover:bg-muted/50'}"
+							data-item-index={index}
+							data-paired={paired ? 'true' : undefined}
+							data-hovered={hoveredIndex === index ? 'true' : undefined}
+							onmouseenter={onHoverItem ? () => hoverRow(index, item.lineage ?? null) : undefined}
+						>
 							<td class="px-2 py-1 align-top text-muted-foreground tabular-nums">{index + 1}</td>
 							{#if columns.scalar && columns.columns.length === 0}
 								<td class="px-2 py-1 align-top">{@render highlighted(cellText(item.json))}</td>
