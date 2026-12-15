@@ -751,6 +751,26 @@ bench-compare: build ## Run the KilasFlow-vs-n8n runtime benchmark (30 runs/work
 bench-test: ## Run the benchmark method's unit tests (no engine, no Docker)
 	node --test e2e/benchmark/*.test.mjs
 
+# The execution-queue load test (e2e/loadtest): throughput, queue wait, fair
+# claiming across tenants and the breaking point, on PostgreSQL. On demand only
+# and never in CI, for the same reason as bench-compare. It needs a THROWAWAY
+# PostgreSQL server: KILASFLOW_LOADTEST_ADMIN_DSN is a postgres:// URL with
+# CREATEDB, and every scenario creates and drops a database of its own on it.
+# The server binary is built without the SPA, under its own name, so it never
+# replaces a full `make build`. LOAD_TEST_SUITE=smoke checks the harness in
+# about two minutes; full takes about half an hour.
+LOAD_TEST_SUITE ?= full
+LOAD_TEST_ARGS  ?=
+.PHONY: load-test
+load-test: ## Run the execution-queue load test on PostgreSQL (needs KILASFLOW_LOADTEST_ADMIN_DSN)
+	$(GO) build -o $(BIN_DIR)/kilasflow-loadtest ./cmd/kilasflow
+	$(GO) run ./e2e/loadtest -bin $(BIN_DIR)/kilasflow-loadtest -suite $(LOAD_TEST_SUITE) $(LOAD_TEST_ARGS)
+
+# The load test's own unit tests: the arrival schedule and the percentiles.
+.PHONY: load-test-unit
+load-test-unit: ## Run the load test's unit tests (no server, no database)
+	$(GO) test ./e2e/loadtest
+
 # The epic acceptance capstone (FEAT-5fhj6p): the four proofs of EPIC-m42s3g
 # against a docker IMAGE, the real Telegram Bot API, a real WAHA server and the
 # npm registry. On demand and on a schedule, never on a pull request — it needs

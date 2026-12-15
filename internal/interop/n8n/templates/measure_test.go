@@ -2,6 +2,7 @@ package templates
 
 import (
 	"encoding/json"
+	"strconv"
 	"testing"
 )
 
@@ -264,5 +265,54 @@ func TestRegressionsHoldReadyAndClean(t *testing.T) {
 	}
 	if len(gained) != 2 || gained[0] != "4" || gained[1] != "6" {
 		t.Fatalf("gained = %q", gained)
+	}
+}
+
+// modelTemplate is Start → AI Agent ← one chat model that used credential.
+func modelTemplate(t *testing.T, template int, modelType, credentialType string) fixture {
+	t.Helper()
+	payload := []byte(`{"template": ` + strconv.Itoa(template) + `, "nodes": [
+    {"id": "m", "name": "Start", "type": "n8n-nodes-base.manualTrigger", "typeVersion": 1, "position": [0, 0], "parameters": {}},
+    {"id": "a", "name": "AI Agent", "type": "@n8n/n8n-nodes-langchain.agent", "typeVersion": 1.7, "position": [200, 0],
+     "parameters": {"promptType": "define", "text": "Say hello."}},
+    {"id": "c", "name": "Model", "type": "` + modelType + `", "typeVersion": 1, "position": [200, 200],
+     "parameters": {"options": {}}, "credentials": {"` + credentialType + `": {"id": "1", "name": "author's key"}}}
+  ], "connections": {
+    "Start": {"main": [[{"node": "AI Agent", "type": "main", "index": 0}]]},
+    "Model": {"ai_languageModel": [[{"node": "AI Agent", "type": "ai_languageModel", "index": 0}]]}
+  }}`)
+	var current fixture
+	if err := json.Unmarshal(payload, &current); err != nil {
+		t.Fatal(err)
+	}
+	current.Template = template
+	current.payload = payload
+	return current
+}
+
+// A Gemini, Mistral, Groq or DeepSeek key lands on the OpenAI-compatible chat
+// model as a bearer token, so the template only asks for a credential to be
+// attached. Before the importer named that equivalent, every one of them
+// counted as blocked on a credential type KilasFlow does not have.
+func TestAnEquivalentCredentialIsReady(t *testing.T) {
+	measured := measure([]fixture{
+		modelTemplate(t, 1, "@n8n/n8n-nodes-langchain.lmChatGoogleGemini", "googlePalmApi"),
+		modelTemplate(t, 2, "@n8n/n8n-nodes-langchain.lmChatMistralCloud", "mistralCloudApi"),
+		modelTemplate(t, 3, "@n8n/n8n-nodes-langchain.lmChatGroq", "groqApi"),
+		modelTemplate(t, 4, "@n8n/n8n-nodes-langchain.lmChatDeepSeek", "deepSeekApi"),
+		// The OpenAI chat model takes openAiApi under its own name; a
+		// Gemini key there is still a gap, because nothing says it works.
+		modelTemplate(t, 5, "@n8n/n8n-nodes-langchain.lmChatOpenAi", "googlePalmApi"),
+	}, shippedCatalog(t))
+	for _, score := range measured.Templates[:4] {
+		if !score.Ready || len(score.Blockers) != 0 || len(score.Attach) != 1 {
+			t.Errorf("template %d = %+v, want ready with one credential to attach", score.Template, score)
+		}
+	}
+	if gap := measured.Templates[4]; gap.Ready || len(gap.Blockers) != 1 || gap.Blockers[0] != "@n8n/n8n-nodes-langchain.lmChatOpenAi" {
+		t.Errorf("a credential the landing node has no equivalent for: %+v, want blocked on the OpenAI chat model alone", gap)
+	}
+	if measured.Ready != 4 {
+		t.Errorf("ready = %d, want 4", measured.Ready)
 	}
 }

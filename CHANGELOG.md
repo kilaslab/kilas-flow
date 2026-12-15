@@ -26,6 +26,20 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 ## [Unreleased]
 
 ### Added
+- **An expression shows its result as you type.** Under an expression field
+  the editor now shows what the template gives for an item of the node's last
+  run, worked out by the server through
+  `POST /api/v1/executions/{id}/eval` a moment after typing pauses, with
+  arrows to step through the items. A broken template shows the server's
+  reason in red instead of a value; before the first run the field says to
+  run the workflow. The suggestions list now offers the `$json` fields the
+  node received (or, before it ran, the fields its parents put out).
+- **n8n imports name the local credential to attach.** A Gemini, Mistral,
+  Groq, DeepSeek or xAI chat model now says to attach an HTTP Bearer Auth
+  credential holding the same API key (each provider's OpenAI-compatible
+  endpoint takes it as a bearer token), and a MySQL node says to attach a
+  `mysql` credential. The template coverage scoreboard counts these templates
+  as ready rather than blocked on a credential type KilasFlow lacks.
 - **View and download a run's files.** Every file a node produced now has
   Download in the run's attachments, in the editor's last run and on the
   execution page, and View for images, PDF, text and JSON (a long text file
@@ -133,6 +147,16 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   re-importing after export, and is seeded from the fixtures and test cases
   already in the repository; `make test` runs every seed. CONTRIBUTING.md
   says how to fuzz one.
+- An execution-queue load test for PostgreSQL. `make load-test` (with
+  `KILASFLOW_LOADTEST_ADMIN_DSN` naming a throwaway server) measures completed
+  executions per second, queue wait percentiles, fairness between a noisy
+  tenant and quiet ones, the per-tenant webhook allowance and the breaking
+  point; the numbers from one 4-core machine are on the new
+  [Queue limits](/operate/limits/) page: about 200 light runs a second
+  sustained, and at 812 offered a second the queue kept completing about 220
+  a second and finished the whole backlog 30 seconds after the flood
+  stopped. The admin URL must name this machine unless `-allow-remote-db`
+  is given.
 - n8n template coverage scoreboard. `make templates` fetches the most-viewed
   public templates from n8n.io (never committed, pinned by digest) and
   `make templates-check` reports how many import ready to run once you attach
@@ -363,6 +387,17 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   updatedAt.
 
 ### Changed
+- **Node colours say what a node does, and the tile around it stays neutral.**
+  The building blocks are drawn in six family colours (trigger, AI, flow,
+  data, utility, and integrations), so a canvas reads by role at a glance;
+  an integration such as Slack or Postgres keeps its brand hue, evened out to
+  the theme's glyph lightness so a black or neon brand colour still reads.
+  The tile outline and the ports no longer take the node's colour: every
+  tile idles in one neutral outline, ports match the edges, and a port you
+  hover or drag from lights in the selection colour. Node picker rows are
+  40 px tall, the row the keyboard is on shows a selection rule on its left
+  edge in both themes, and a category's heading stays in view while you
+  scroll through its rows.
 
 - **Typing `{{` turns a text field into an expression everywhere.** A plain
   field, a Set row and a key-value row now follow one rule: typing `{{`
@@ -406,6 +441,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 - The web editor builds on SvelteKit 3.1, TypeScript 6 and Vitest 5.
 
 ### Fixed
+- **n8n agents and chains with the output-format switch on and no parser
+  connected import ready to run.** n8n treats the parser input as optional
+  and answers with the model's text, as the imported node does, so the
+  switch is now a note instead of a blocking issue. A parser that was
+  connected and did not import still blocks. This was the agent's biggest
+  blocker in n8n's most-viewed templates (14 of them).
 
 - A shutdown no longer cancels the runs a process is in the middle of. On
   SIGINT/SIGTERM the workers stop claiming at once, so a queued run stays

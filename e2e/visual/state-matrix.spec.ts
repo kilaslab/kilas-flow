@@ -84,7 +84,7 @@ test('run states: one node per state, and each still reads through a greyscale f
 	await expect(page.locator('[data-id="replay-error"]').getByRole('img', { name: 'Failed' })).toBeVisible();
 	await expect(page.locator('[data-id="editor-pinned"]').getByRole('img', { name: 'pinned' })).toBeVisible();
 
-	// A status never repaints a port: every port keeps its node's own colour.
+	// A status never repaints a port: every port keeps the one neutral port colour.
 	const ports = await page.locator('.svelte-flow__node .kf-port').evaluateAll((elements) => [...new Set(elements.filter((element) => !element.closest('[data-disabled]')).map((element) => getComputedStyle(element).borderTopColor))]);
 	expect(ports).toHaveLength(1);
 
