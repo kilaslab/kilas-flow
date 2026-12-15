@@ -46,6 +46,7 @@ const RUN_COVERAGE = [
 	'kilasflow.httpRequest@1',
 	'kilasflow.webhook@1',
 	'kilasflow.respondToWebhook@1',
+	'kilasflow.apiEndpoint@1',
 	'kilasflow.schedule@1',
 	'kilasflow.sqlite@1',
 	'kilasflow.code@1',
@@ -1342,4 +1343,34 @@ test('remote database nodes fail closed without their credential', async ({ serv
 		expect(attempt.status).toBe(422);
 		expect(errorText(attempt.body)).toContain(`requires a ${remote.credential} credential`);
 	}
+});
+
+test('an API endpoint answers at its /endpoints address from its Respond node', async ({ server }) => {
+	const workflowId = await createWorkflow(
+		server.baseURL,
+		'Coverage API Endpoint',
+		[
+			node('endpoint', 'Get user', 'kilasflow.apiEndpoint', 1, { method: 'GET', version: 'v1', path: '/users/:id' }),
+			node('respond', 'Respond', 'kilasflow.respondToWebhook', 1, {
+				respondWith: 'json',
+				responseCode: 200,
+				responseBody: { mode: 'expression', value: '{{ JSON.stringify({ id: $json.params.id, q: $json.query.q }) }}' }
+			})
+		],
+		[conn('c1', 'endpoint', 'main', 'respond', 'main')]
+	);
+	await api(server.baseURL, 'POST', `/workflows/${workflowId}/activate`, undefined, 200);
+
+	const listed = await api(server.baseURL, 'GET', '/endpoints', undefined, 200);
+	const entry = listed.items.find((item: any) => item.workflowId === workflowId);
+	expect(entry).toMatchObject({ method: 'GET', pattern: '/v1/users/:id', parameters: ['id'] });
+	expect(entry.url).toMatch(/^\/endpoints\/[a-z2-7]{10}\/v1\/users\/:id$/);
+
+	const answered = await fetch(`${server.baseURL}${entry.url.replace(':id', '42')}?q=hello`);
+	expect(answered.status).toBe(200);
+	expect(await answered.json()).toEqual({ id: '42', q: 'hello' });
+
+	const wrongMethod = await fetch(`${server.baseURL}${entry.url.replace(':id', '42')}`, { method: 'DELETE' });
+	expect(wrongMethod.status).toBe(405);
+	expect(wrongMethod.headers.get('allow')).toBe('GET, HEAD, OPTIONS');
 });

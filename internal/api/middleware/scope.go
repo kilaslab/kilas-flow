@@ -491,6 +491,19 @@ func permits(subject subject, r *http.Request) (int, string) {
 		}
 		return http.StatusForbidden, subject.Denial("cannot use this endpoint")
 
+	case path == "/endpoints":
+		// The endpoint list names every workflow of the tenant that serves an
+		// API endpoint: a tenant-level read like the overview. An embedded
+		// editor learns its own workflow's address from that workflow's
+		// webhooks listing, which its session already reaches.
+		if subject.Kind() != kindKey || bound != "" {
+			return http.StatusForbidden, subject.Denial("cannot list the workspace's endpoints")
+		}
+		if r.Method == http.MethodGet {
+			return refused(subject, subject.Allows(embed.ScopeRead), "cannot read")
+		}
+		return http.StatusForbidden, subject.Denial("cannot use this endpoint")
+
 	case path == "/notifications" || strings.HasPrefix(path, "/notifications/"):
 		// The delivery log covers every workflow of the tenant, and its
 		// payloads name executions and workflows a confined credential was
