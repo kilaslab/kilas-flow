@@ -1,7 +1,7 @@
 ---
 id: FEAT-xj5tv6
 title: "Canvas visual language: category glyph colours, universal selection, neutral ports and edges, edge-label pills, dark stickies"
-status: todo
+status: doing
 priority: high
 labels:
     - frontend
@@ -10,7 +10,7 @@ labels:
     - visual-revamp
 parent: EPIC-3en6xr
 created: "2026-09-23T03:05:16Z"
-updated: "2026-12-15T07:20:00Z"
+updated: "2026-12-15T11:50:00Z"
 ---
 
 # Description
@@ -39,6 +39,8 @@ Source: the 2026-09-23 frontend visual audit. The owner chose direction A, "Kuny
 - `<Background patternColor="var(--border)">` in workflow-editor.svelte overrides `--kf-grid-dot`; ports still take `--node-accent`.
 
 2026-12-15 (UI parity thread, #151): the Background no longer passes patternColor, so the dots come from `--kf-grid-dot` (size 1.5, gap 16). Ports still take `--node-accent`.
+
+2026-12-15 (UI parity thread, #201): node-visual.ts derives a category (trigger, ai, flow, data, app, utility) from the registry group, with type overrides for IF, Merge, Stop and Error (flow) and Set, Extract from File (data); imported and unavailable stand-ins are utility. Only the glyph takes colour: --kf-cat-* for built-in families, and for apps a hex iconColor passes through the harmoniser, otherwise --kf-cat-app. The idle border is --kf-border-strong and every port is --kf-port (= --kf-edge, ≥3:1 on canvas and raised in both themes). Not done here: the measure.js count, the red-hue guard in AC5, edge-label pills and stickies.
 
 # Related Files
 

@@ -146,6 +146,8 @@ describe('the embedded grid wiring', () => {
 		const embed = source('./embed-datastore.svelte');
 		expect(embed).toContain("import DatastoreGrid from '#lib/datastore/datastore-grid.svelte'");
 		expect(embed).toContain('canManageColumns={false}');
+		// Making a workflow is the dashboard's: no embed session may create one from a table.
+		expect(embed).toContain('canCreateApi={false}');
 		expect(embed).toContain('canWriteRows={canWrite}');
 		expect(embed).toContain('scopeAllows(session, SCOPE_DATASTORE_WRITE)');
 		// The dashboard renders the same component, so there is one grid.

@@ -133,7 +133,7 @@ func (handler *Handler) allowCaller(w http.ResponseWriter, r *http.Request, bind
 			return false
 		}
 	}
-	limit := endpointRateLimit(binding)
+	limit := binding.EndpointRateLimit()
 	if limit <= 0 {
 		return true
 	}
@@ -230,38 +230,19 @@ func (set *tenantLimitStores) store(tenantID string, maxKeys int, openWhenFull b
 	return held
 }
 
-// endpointRateLimit reads the endpoint's per-caller limit: options.rateLimit,
-// requests a minute. Anything that is not a positive whole number is no limit.
-func endpointRateLimit(binding repository.WebhookBinding) int {
-	options, _ := binding.Parameters["options"].(map[string]any)
-	switch value := options["rateLimit"].(type) {
-	case float64:
-		if value >= 1 && value <= float64(repository.EndpointKeyRateLimitMax) {
-			return int(value)
-		}
-	case int:
-		if value >= 1 && value <= repository.EndpointKeyRateLimitMax {
-			return value
-		}
-	case json.Number:
-		if parsed, err := value.Int64(); err == nil && parsed >= 1 && parsed <= repository.EndpointKeyRateLimitMax {
-			return int(parsed)
-		}
-	}
-	return 0
-}
-
 // redactEndpointKey withholds every header an endpoint key can arrive in, the
 // one the verified key came in and any other that carries a key too, so no key
 // reaches a stored run, and returns what the workflow may know of the caller
-// instead.
+// instead. It withholds a key whether or not one was verified: a host that
+// sends its workspace key on every call sends it to endpoints that check no
+// key, or another kind of credential, too, and the workflow behind such an
+// endpoint must not see a key that opens the workspace's other endpoints.
 func redactEndpointKey(r *http.Request, headers map[string]any) map[string]any {
 	verified, ok := endpointKeyFrom(r)
-	if !ok {
-		return nil
-	}
-	if _, present := headers[verified.header]; present {
-		headers[verified.header] = execution.RedactedValue
+	if ok {
+		if _, present := headers[verified.header]; present {
+			headers[verified.header] = execution.RedactedValue
+		}
 	}
 	if strings.Contains(r.Header.Get(endpointKeyHeader), auth.EndpointKeyVersion+"_") {
 		if _, present := headers[strings.ToLower(endpointKeyHeader)]; present {
@@ -272,6 +253,9 @@ func redactEndpointKey(r *http.Request, headers map[string]any) map[string]any {
 		if _, present := headers["authorization"]; present {
 			headers["authorization"] = execution.RedactedValue
 		}
+	}
+	if !ok {
+		return nil
 	}
 	return map[string]any{"id": verified.key.ID, "name": verified.key.Name, "prefix": verified.key.Prefix}
 }

@@ -177,14 +177,14 @@ export interface ApiDownloadResult {
 	headers: Headers;
 }
 
-export async function apiDownload(url: string, headers?: HeadersInit): Promise<ApiDownloadResult> {
+export async function apiDownload(url: string, headers?: HeadersInit, signal?: AbortSignal): Promise<ApiDownloadResult> {
 	assertSameOriginPath(url);
 
 	const requestHeaders = new Headers(headers);
 	requestHeaders.set('Accept', requestHeaders.get('Accept') ?? 'text/csv');
 	attachEmbedHeaders(requestHeaders);
 
-	const response = await fetch(url, { headers: requestHeaders });
+	const response = await fetch(url, { headers: requestHeaders, signal });
 
 	if (response.status === 401 && currentEmbedToken()) embedUnauthorizedListener?.();
 	if (!response.ok) {
@@ -246,6 +246,17 @@ async function readProblem(response: Response): Promise<ProblemDetail | undefine
 export function message(error: unknown): string {
 	if (error instanceof Error && error.message.trim()) return error.message;
 	return m.common_request_failed();
+}
+
+/**
+ * The status a failed request was answered with, or null when it got no
+ * answer (the network failed, or the rejection was not a request at all).
+ *
+ * For a component that acts differently on a status, such as hiding what a
+ * 403 says the caller may not use; wording the failure is still message()'s.
+ */
+export function errorStatus(error: unknown): number | null {
+	return error instanceof ApiError ? error.status : null;
 }
 
 /**

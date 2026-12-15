@@ -75,6 +75,62 @@ node gives:
 | `body` | The decoded body: JSON, form fields, or text |
 | `headers` | The request headers. Credential headers are redacted when the run is read back |
 
+## Request validation
+
+The node's options take a JSON Schema for each part of the request: **Body
+Schema**, **Query Schema** and **Path Parameter Schema**. A request that does
+not match is answered `400` before a run is queued, with every failing field:
+
+```json
+{
+  "title": "Bad Request",
+  "status": 400,
+  "detail": "The request does not match this endpoint's schema.",
+  "code": "invalid_request",
+  "errors": [
+    { "location": "params.storeId", "message": "must be an integer, not a string" },
+    { "location": "body.quantity", "message": "must be at least 1" },
+    { "location": "body.sku", "message": "is required" }
+  ]
+}
+```
+
+Messages never repeat the value that was sent. At most 20 errors are listed.
+
+Query strings and path parameters arrive as text, so a property declared
+`integer`, `number` or `boolean` is converted before it is checked, and the
+workflow reads the converted value: with `{"storeId": {"type": "integer"}}`,
+`{{ $json.params.storeId + 1 }}` is `8` for `/stores/7`. Only plain decimal
+text converts (`42`, `-3`, and for a number also `0.5` or `1e3`); `0x10`,
+`1_000`, `+5` or ` 42 ` stay text and fail, so the workflow never reads a value
+the caller did not send. A query key declared `array` that appears once is
+read as a one-item list, and a repeated key is converted item by item. Form
+bodies are converted the same way; a JSON body is checked as sent.
+
+An `integer` is one a 64-bit float holds exactly, up to ±9007199254740991; a
+larger one may already have been rounded and fails. A list over `maxItems` or a
+string outside its length bounds reports only that, without checking each item
+or the pattern, and a string longer than 10,000 bytes is not matched against a
+`pattern` or `format` at all, so a large request costs no more than its size
+to check.
+
+The schemas are a strict part of JSON Schema 2020-12:
+
+| Keywords | |
+| --- | --- |
+| Shape | `type` (one or a list), `properties`, `required`, `additionalProperties`, `items`, `enum`, `const` |
+| Text | `minLength`, `maxLength`, `pattern` (RE2), `format`: `email`, `uuid`, `date`, `date-time`, `uri` |
+| Numbers | `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf` |
+| Lists and objects | `minItems`, `maxItems`, `uniqueItems`, `minProperties`, `maxProperties` |
+| Ignored notes | `$schema`, `$id`, `$comment`, `title`, `description`, `default`, `examples`, `deprecated`, `readOnly`, `writeOnly` |
+
+Anything else (`$ref`, `oneOf`, `if`, an unknown `format`, a misspelt `type`)
+is refused when the workflow is saved, so a schema never goes live with a rule
+that is silently skipped. So is a pattern whose compiled form is too large to
+run on every request, such as `[a-z]{1000}`. A body schema needs a method with a body; query and
+parameter schemas are `"type": "object"`, and a parameter schema may only
+describe parameters the path declares.
+
 ## The answer
 
 *Respond* defaults to **Using a Respond to Webhook node**: the request waits for
@@ -92,13 +148,19 @@ any other run.
 
 The node takes the same *Authentication* modes as a Webhook node (basic, header
 or JWT, each from a credential), the same *Allowed Origins (CORS)* list, and the
-same IP allow-list, plus **API key**, below. All of them are checked before a
-run is queued, so a refused request costs nothing.
+same IP allow-list, plus **API key** and **HMAC signature**, below. All of them
+are checked before a run is queued, so a refused request costs nothing.
 
 ### API keys
 
 With *Authentication* set to **API key**, the endpoint accepts the
-workspace's endpoint keys. Mint one for each client that calls your API:
+workspace's endpoint keys. Make one for each client that calls your API, on
+the dashboard's **API** page under *Endpoint keys*: give it a name, an optional
+limit of requests a minute, and, with *Only some endpoints*, the endpoints it
+may call, picked from those that take a key now. The key is shown once, in the
+dialog that made it; the list after that shows its prefix, its limit and its
+endpoints (one that nothing serves any more is struck through), and *Revoke*
+deletes it. The same is one call to the API:
 
 ```bash
 curl -X POST "$KILASFLOW/api/v1/endpoint-keys" \
@@ -130,6 +192,62 @@ redacted from the stored run. Endpoint keys open only endpoints: they are
 refused everywhere under `/api/v1`, and the management keys of `/api/v1` are
 not endpoint keys. A workspace holds at most 100.
 
+### HMAC signatures
+
+**HMAC signature** is for machine-to-machine calls, such as webhooks from
+another service: the caller never sends the secret, only a signature of the
+request made with it. Attach an **HMAC Signature** credential (`hmacAuth`):
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| Secret | | The secret you share with the caller. |
+| Signature Header | `X-Signature` | Where the caller puts the signature. |
+| Algorithm | HMAC-SHA256 | HMAC-SHA256 or HMAC-SHA512. |
+| Timestamp Header | `X-Signature-Timestamp` | Where the caller puts the time it signed, in unix seconds. Empty for senders that sign the body alone. |
+| Tolerance (seconds) | 300 | How far that time may be from the server's clock, 1 to 3600. |
+
+The caller signs `<timestamp>.<body>`, the timestamp, a dot and the exact
+bytes of the body, and sends the hex digest, bare or as `sha256=<hex>`
+(`sha512=` for SHA-512):
+
+```bash
+body='{"event":"invoice.paid"}'
+ts=$(date +%s)
+sig=$(printf '%s.%s' "$ts" "$body" | openssl dgst -sha256 -hmac "$SECRET" -hex | sed 's/^.* //')
+curl -X POST "$KILASFLOW/endpoints/$HANDLE/v1/hooks" \
+  -H 'Content-Type: application/json' \
+  -H "X-Signature-Timestamp: $ts" -H "X-Signature: sha256=$sig" -d "$body"
+```
+
+With the timestamp header left empty the signature covers the body alone,
+which is what GitHub-style senders do (put `X-Hub-Signature-256` in *Signature
+Header*).
+
+| Request | Answer |
+| --- | --- |
+| No signature, or no timestamp when one is required | 401 |
+| A timestamp outside the tolerance | 401, as a possible replay |
+| A signature that does not match the body, or a `sha256=` prefix on a SHA-512 endpoint | 401 |
+| A body over the size limit | 413, before it is hashed |
+| A credential missing, of another type, or with a tolerance out of range | 500: the endpoint is closed, never open |
+
+The signature is checked over the bytes as they arrived, and the workflow then
+reads the same body. The signature header is withheld from the stored run, by
+the name the credential gives it.
+
+The signature covers the body, as the services that send signed webhooks do,
+so know what it does not cover:
+
+- **The method, path and query are not signed.** Someone who holds one signed
+  request can send the same body to another path parameter or query string.
+  Put everything the workflow acts on in the body, and use HMAC for `POST`
+  endpoints that receive events; for reads, use API keys.
+- **A request can be sent again within the tolerance.** Keep the tolerance
+  short and make writes idempotent if that matters. With the timestamp header
+  empty there is no window at all, so a signed body stays valid for good.
+- **A signature is valid on every endpoint that uses the same credential**, so
+  give each sender its own.
+
 ### Rate limit per caller
 
 The node's *Rate Limit (per caller, per minute)* option caps how often one
@@ -149,12 +267,178 @@ is not trusted). A caller over the limit gets 429 with `Retry-After`.
   `ratelimit.store: database` it is shared by every instance, and revoking the
   key deletes its count.
 
+## OpenAPI and docs
+
+Every active endpoint is described in an OpenAPI 3.1 document, built from the
+same settings the endpoint enforces, so it cannot drift from what callers
+meet:
+
+- each path with its parameters, the body schema and the query and path
+  schemas from [Request validation](#request-validation);
+- the security a caller needs: `X-API-Key` or a bearer key for endpoint keys,
+  HTTP basic, or a bearer JWT;
+- the bodies it reads: JSON, URL-encoded forms and multipart forms;
+- the refusals a caller can get: `400` with the failing fields when a schema
+  is set, `401` and `403` for credentials, and `429` on every endpoint, since
+  the workspace's own limit applies to all of them, with the endpoint's and
+  the key's limits named when they are set. Any other refusal is described as
+  a problem document under `default`.
+
+A schema the endpoint could not enforce is left out rather than promised, and
+so are `$comment` and `$id`, which are notes for whoever maintains the schema.
+Header and HMAC authentication are described in words only, so the document
+never names the header your workflow checks, or the signature's headers. Two endpoints that share a route but name
+its parameters differently are one path, under the first one's names.
+
+The workspace's own copy is at `GET /api/v1/endpoints/openapi.json`. It also
+names the workflow and node behind each operation (`x-kilasflow-workflow`).
+Like the endpoint list, it is refused to embed sessions and to keys bound to
+one workflow.
+
+```bash
+curl -H "Authorization: Bearer $KILASFLOW_API_KEY" \
+  http://127.0.0.1:8080/api/v1/endpoints/openapi.json
+```
+
+### Publishing the reference to callers
+
+An operator can publish the reference for one workspace by setting
+`endpoints.publicDocs` in its [tenant settings](/operate/tenants/). The
+workspace then also answers, under its own handle and without credentials:
+
+- `GET /endpoints/<handle>/openapi.json`, the document without the
+  `x-kilasflow-workflow` names;
+- `GET /endpoints/<handle>/docs`, an interactive reference page for it.
+
+The public document leaves out every endpoint with an IP allow-list: those
+are meant for known callers, and listing them would tell everyone else where
+they are. The document is rebuilt at most every 30 seconds and carries an
+`ETag`, so a change to an endpoint can take that long to show.
+
+The reference page renders text your workspace wrote, so it runs sandboxed:
+it has no access to the instance's cookies or API, and keeps nothing between
+visits.
+
+These paths are not reserved. If the workspace has its own endpoint at `/docs`
+or `/openapi.json`, in any method, that endpoint answers instead. While public
+docs are off, both paths are the same `404` as any unknown path, so a caller
+cannot tell whether a workspace has a reference.
+
+## A REST API from a data table
+
+**Create REST API** on a data table's page makes a workflow that serves the
+table as a resource, and opens it in the editor. The same draft comes from
+`GET /api/v1/datastores/{id}/endpoint-workflow`; it saves nothing, so you
+create it with `POST /api/v1/workflows` and activate it like any other.
+
+| Request | What it does |
+| --- | --- |
+| `GET /v1/products` | Rows in id order, at most `limit` (1 to 100, default 50) after the id in `after`. Answers `{"items": [...], "next": <id or null>}`; pass `next` as `after` for the following page. `next` is `null` on the last page, even when that page is full. |
+| `GET /v1/products/:id` | The row, or `404`. |
+| `POST /v1/products` | Inserts the row and answers `201` with it. |
+| `PATCH /v1/products/:id` | Changes only the columns the body names and answers `200` with the row, or `404`. |
+| `DELETE /v1/products/:id` | `204`, or `404`. |
+
+The path segment comes from the table's name (`Order Lines` serves
+`/v1/order-lines`) unless you choose one: 1 to 40 lower-case letters, digits
+or hyphens, starting with a letter. `?operations=list,get` makes only those
+routes, `version` sets the version segment, and `authentication=none` makes
+endpoints anyone can call; the default is **API key**, so callers send one of
+the workspace's [endpoint keys](#api-keys).
+
+Every route checks its request before the workflow runs. The body schema is
+built from the table's columns: each column is optional and nullable in its
+type, anything else is refused, so a caller cannot write `id`, `createdAt` or
+`updatedAt`, and a `PATCH` must name at least one column. A date column takes
+`2026-12-31` or an ISO 8601 date-time. Ids are integers from 1. A refused request gets the `400` problem document described under
+[Request validation](#request-validation).
+
+A write the table refuses answers `409` with a fixed sentence. That is mostly
+a value a unique column already holds, but any refused write lands there, such
+as a date the calendar does not have (`2026-02-30`) or a column renamed after
+the API was made. The sentence is fixed because the engine's own message
+names the node and the column, and a caller does not need either. Not-found and conflict
+answers are `application/problem+json` and never repeat the table's name.
+
+The draft is plain nodes (API Endpoint, Data table, Set and Respond to
+Webhook), so it is also a worked example: rename the routes, add a filter or
+a field, or change what an answer holds. The request schemas are copied into
+the API Endpoint nodes when the draft is made and do not follow the table:
+after you add, rename or drop a column, edit the body schemas or make the API
+again.
+
+## Versions
+
+An endpoint serves its workflow's **published** version. Saving the workflow
+in the editor saves a draft, which callers never see: the endpoint keeps
+answering from the version that was published, and changes only when you
+publish again (**Activate**, or **Publish** in the version panel). Publishing
+an older version from the version panel rolls the endpoint back to it at
+once. To try a draft before it goes live, run it from the editor, or serve it
+on another version segment (`v2`) beside the live `v1` and move callers over
+when it is ready.
+
+Each request in the log below names the version that answered it, so after a
+publish you can see which callers were still answered by the old one.
+
+## Monitoring
+
+The dashboard's **API** page lists every route the workspace serves and every
+route called in the period (the last hour, day or seven days), with:
+
+- the requests it answered, refused ones included (a missing key, a `400`, a
+  `429`),
+- how many got a `4xx` and how many a `5xx`,
+- the median and 95th percentile time to answer,
+- when it was last called.
+
+A route nobody called shows as *Not called*; a route that was called but is no
+longer served (its workflow was deactivated) stays listed for the period.
+Under it are the newest requests, filtered by route and by outcome: when, the
+status, the time to answer, the prefix of the endpoint key the caller used, and
+a link to the run the request started. A request answered before a run was
+queued, such as a `401` or a `429`, has no run.
+
+The same figures are `GET /api/v1/endpoints/stats?window=1h|24h|7d` and
+`GET /api/v1/endpoints/requests` (filters `method`, `pattern`,
+`outcome=success|clientError|serverError`, paged with `before`), and the SDK's
+`getEndpointStats()` and `listEndpointRequests()`.
+
+What is recorded, and what is not:
+
+- **No body, header, query string or path value is kept.** A request is
+  logged under the route it matched (`/v1/users/:id`), never the path the
+  caller sent (`/v1/users/42`), so the log cannot leak what callers send.
+- A path no route matches, a method a route does not answer, and a CORS
+  preflight are not logged: they belong to no workflow, and logging them would
+  let anyone fill the log.
+- A caller that hangs up before the answer is logged with status `499`.
+- `HEAD` is its own row, beside the `GET` route that answers it.
+- Requests are kept for **seven days**, then deleted by an hourly sweep.
+- The log is written off the request path, in batches. When the database falls
+  behind and the queue (4,096 requests) is full, requests are left out of the
+  log rather than slowing the endpoint; the server logs how many. One
+  workspace may hold at most a quarter of the queue at once, so a flood of
+  calls to one workspace's URLs (anyone can call them, and refused calls are
+  logged too) cannot push other workspaces' requests out of the log.
+- Requests answered while the server shuts down are still written.
+- With more than 20,000 requests in the period, the latency figures come from
+  the newest 20,000 and the page says so; the counts are always exact.
+- Deleting a workspace deletes its log. A request still being answered at
+  that moment may be logged just after; it is deleted by the sweep with the
+  rest of that day.
+
 ## Embedding
 
 An embed session sees the endpoints of the workflows it may open through each
-workflow's address list. The workspace-wide list at `GET /api/v1/endpoints` is
-refused to embed sessions and to keys bound to one workflow, because it names
-workflows they cannot see.
+workflow's address list. The workspace-wide list at `GET /api/v1/endpoints` and its OpenAPI document at
+`GET /api/v1/endpoints/openapi.json` are refused to embed sessions and to keys bound to one workflow, because it names
+workflows they cannot see. The request log, `GET /api/v1/endpoints/stats` and
+`GET /api/v1/endpoints/requests`, is refused to them for the same reason.
+
+A datastore session with `datastore:read` may read its own table's REST API
+draft, and no other table's; creating the workflow is a workflow write, which a
+datastore session cannot make.
 
 Endpoint keys are the workspace's, not a workflow's, so
 `/api/v1/endpoint-keys` is refused to embed sessions and to workflow-bound keys

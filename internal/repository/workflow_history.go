@@ -72,7 +72,8 @@ type Actor struct {
 	ID string
 	// Meta is what the caller reported using to make the write, today the
 	// skills an agent listed in X-KilasFlow-Skills-Used. It is stored as JSON
-	// on the revision the write creates.
+	// on the revision the write creates, on the publish event it appends, and
+	// on the credential audit row it leaves.
 	Meta []string
 }
 
@@ -329,13 +330,35 @@ func appendVersion(tx *gorm.DB, tenant TenantScope, model workflowModel, definit
 	return version, nil
 }
 
+// maxActorMetaEntries and maxActorMetaEntryBytes bound what one write may
+// leave in an actor_meta column. The report comes from a request header any
+// caller who may write can fill, and the server accepts headers up to a
+// megabyte, so without a bound every activation, credential test or save could
+// append a megabyte of caller-chosen text to an append-only audit table whose
+// other columns are cut to a few hundred bytes. A skill name is a few dozen
+// characters and an agent reads a handful of them; the bounds are far above
+// that and far below a megabyte.
+const (
+	maxActorMetaEntries    = 32
+	maxActorMetaEntryBytes = 128
+)
+
 // encodeActorMeta renders what a caller reported about a write as the JSON the
-// column stores, and nil when it reported nothing at all.
+// column stores, and nil when it reported nothing at all. It keeps the first
+// maxActorMetaEntries names, each cut to maxActorMetaEntryBytes, the way the
+// credential trail cuts its other caller-supplied text.
 func encodeActorMeta(meta []string) ([]byte, error) {
 	if len(meta) == 0 {
 		return nil, nil
 	}
-	encoded, err := json.Marshal(meta)
+	if len(meta) > maxActorMetaEntries {
+		meta = meta[:maxActorMetaEntries]
+	}
+	bounded := make([]string, len(meta))
+	for index, name := range meta {
+		bounded[index] = truncateEventText(name, maxActorMetaEntryBytes)
+	}
+	encoded, err := json.Marshal(bounded)
 	if err != nil {
 		return nil, fmt.Errorf("encode actor meta: %w", err)
 	}
@@ -377,18 +400,23 @@ func (store *GORMWorkflowStore) ListPublishEvents(ctx context.Context, tenant Te
 			WorkflowID: model.WorkflowID, VersionID: model.VersionID,
 			Action: workflow.PublishAction(model.Action), Actor: model.Actor,
 			ActorKind: model.ActorKind, ActorLabel: model.ActorLabel, ActorKeyID: model.ActorKeyID,
-			ActorID: model.ActorID, Reason: model.Reason, CreatedAt: model.CreatedAt,
+			ActorID: model.ActorID, ActorMeta: decodeActorMeta(model.ActorMeta),
+			Reason: model.Reason, CreatedAt: model.CreatedAt,
 		})
 	}
 	return events, nil
 }
 
 func appendPublishEvent(tx *gorm.DB, tenant TenantScope, workflowID, versionID string, action workflow.PublishAction, actor Actor, reason string) error {
+	meta, err := encodeActorMeta(actor.Meta)
+	if err != nil {
+		return err
+	}
 	event := workflowPublishEventModel{
 		TenantID: tenant.ID, WorkflowID: workflowID, VersionID: versionID,
 		Action: string(action), Actor: actor.Label, Reason: reason,
 		ActorKind: actor.Kind, ActorLabel: actor.Label, ActorKeyID: actor.KeyID,
-		ActorID: actor.ID, CreatedAt: time.Now().UTC(),
+		ActorID: actor.ID, ActorMeta: meta, CreatedAt: time.Now().UTC(),
 	}
 	if err := tx.Create(&event).Error; err != nil {
 		return fmt.Errorf("record workflow publish event: %w", err)

@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the credential-type catalogue a real binary serves at `GET /api/v1/credential-types`, not hand-written.
 
-**31 credential types ship**; a directory node pack can declare more of its own ([credential types in a pack](/reference/node-packs/#credential-types)), and the server that loads it lists those too. The concepts page covers [how a credential is stored, scoped and tested](/concepts/credentials/); this page is the per-type field reference an integrator or editor renders a form from.
+**30 credential types ship**; a directory node pack can declare more of its own ([credential types in a pack](/reference/node-packs/#credential-types)), and the server that loads it lists those too. The concepts page covers [how a credential is stored, scoped and tested](/concepts/credentials/); this page is the per-type field reference an integrator or editor renders a form from.
 
 | ID | Name | Fields | Testable |
 | --- | --- | --- | --- |
@@ -18,12 +18,11 @@ sidebar:
 | [`discordBotApi`](#discordbotapi) | Discord Bot | `botToken` | yes |
 | [`discordWebhookApi`](#discordwebhookapi) | Discord Webhook | `webhookUri` | yes |
 | [`gmailOAuth2`](#gmailoauth2) | Gmail OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope`, `account` | yes |
-| [`googleCalendarOAuth2Api`](#googlecalendaroauth2api) | Google Calendar OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope`, `account` | yes |
-| [`googleDocsOAuth2Api`](#googledocsoauth2api) | Google Docs OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope`, `account` | yes |
 | [`googleDriveOAuth2Api`](#googledriveoauth2api) | Google Drive OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope`, `account` | yes |
 | [`googleGeminiApi`](#googlegeminiapi) | Google Gemini | `apiKey` | yes |
 | [`googleSheetsOAuth2Api`](#googlesheetsoauth2api) | Google Sheets OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope`, `account` | yes |
 | [`googleSheetsTriggerOAuth2Api`](#googlesheetstriggeroauth2api) | Google Sheets Trigger OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope`, `account` | yes |
+| [`hmacAuth`](#hmacauth) | HMAC Signature | `secret`, `signatureHeader`, `algorithm`, `timestampHeader`, `tolerance` | no |
 | [`httpBasicAuth`](#httpbasicauth) | HTTP Basic Auth | `user`, `password` | no |
 | [`httpBearerAuth`](#httpbearerauth) | HTTP Bearer Auth | `token` | no |
 | [`httpCustomAuth`](#httpcustomauth) | HTTP Custom Auth | `json` | no |
@@ -115,42 +114,6 @@ An empty allowed-domains list means **`googleapis.com`, `*.googleapis.com`, `acc
 
 The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
 
-## googleCalendarOAuth2Api
-
-Connects to Google Calendar. Client ID and secret can be from your Google Cloud project or the platform app.
-
-| Field | Required | Secret | Default | Description |
-| --- | --- | --- | --- | --- |
-| `clientId` | no | no | — | From your Google Cloud OAuth client. Leave empty to use the platform client (KILASFLOW_GOOGLE_CLIENT_ID). |
-| `clientSecret` | no | yes | — | From your Google Cloud OAuth client. Leave empty to use the platform client. |
-| `access_token` | no | yes | — | Filled by Connect. Do not paste tokens. |
-| `refresh_token` | no | yes | — |  |
-| `expiry` | no | no | — | RFC3339 timestamp written by Connect. |
-| `scope` | no | no | `https://www.googleapis.com/auth/calendar` |  |
-| `account` | no | no | — | Email address of the signed-in Google account. Written by Connect; a value sent by a client is ignored. |
-
-An empty allowed-domains list means **`googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.google.com`, `googleusercontent.com`, `*.googleusercontent.com`** for this type.
-
-The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
-
-## googleDocsOAuth2Api
-
-Connects to Google Docs. Client ID and secret can be from your Google Cloud project or the platform app.
-
-| Field | Required | Secret | Default | Description |
-| --- | --- | --- | --- | --- |
-| `clientId` | no | no | — | From your Google Cloud OAuth client. Leave empty to use the platform client (KILASFLOW_GOOGLE_CLIENT_ID). |
-| `clientSecret` | no | yes | — | From your Google Cloud OAuth client. Leave empty to use the platform client. |
-| `access_token` | no | yes | — | Filled by Connect. Do not paste tokens. |
-| `refresh_token` | no | yes | — |  |
-| `expiry` | no | no | — | RFC3339 timestamp written by Connect. |
-| `scope` | no | no | `https://www.googleapis.com/auth/documents https://www.googleapis.com/auth/drive.file` |  |
-| `account` | no | no | — | Email address of the signed-in Google account. Written by Connect; a value sent by a client is ignored. |
-
-An empty allowed-domains list means **`googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.google.com`, `googleusercontent.com`, `*.googleusercontent.com`** for this type.
-
-The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
-
 ## googleDriveOAuth2Api
 
 Connects to Google Drive. Client ID and secret can be from your Google Cloud project or the platform app.
@@ -216,6 +179,22 @@ Connects the Google Sheets Trigger. Client ID and secret can be from your Google
 An empty allowed-domains list means **`googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.google.com`, `googleusercontent.com`, `*.googleusercontent.com`** for this type.
 
 The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
+
+## hmacAuth
+
+Holds the shared secret that verifies HMAC-signed requests arriving at an API endpoint.
+
+| Field | Required | Secret | Default | Description |
+| --- | --- | --- | --- | --- |
+| `secret` | yes | yes | — | The shared secret the caller signs each request with. |
+| `signatureHeader` | yes | no | `X-Signature` | The header carrying the hex digest, bare or prefixed as sha256=… or sha512=…. |
+| `algorithm` | yes | no | `sha256` |  |
+| `timestampHeader` | no | no | `X-Signature-Timestamp` | The header carrying the time of signing in unix seconds. The signature then covers "<timestamp>.<body>", and a request signed outside the tolerance is refused, so a captured request cannot be replayed later. Leave empty for senders that sign the body alone. |
+| `tolerance` | no | no | `300` | How far the timestamp may be from this server's clock, 1 to 3600. Defaults to 300. |
+
+An empty allowed-domains list means **any host** for this type: scope it before giving it to a caller who can choose where a request goes.
+
+This type answers `untestable` on the test endpoints — there is no probe that proves it.
 
 ## httpBasicAuth
 

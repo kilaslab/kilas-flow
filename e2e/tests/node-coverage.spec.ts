@@ -112,6 +112,9 @@ const VALIDATION_COVERAGE = [
 	'kilasflow.lmChatAnthropic@1',
 	'kilasflow.lmChatAzureOpenAi@1',
 	'kilasflow.memoryBuffer@1',
+	'kilasflow.memoryPostgresChat@1',
+	'kilasflow.memoryRedisChat@1',
+	'kilasflow.memoryManager@1',
 	'kilasflow.httpTool@1',
 	'kilasflow.calculatorTool@1',
 	'kilasflow.thinkTool@1',
@@ -1115,6 +1118,19 @@ test('the agent cluster fails closed without wiring or credentials', async ({ se
 	const memoryAttempt = await startRun(server.baseURL, memoryId);
 	expect(memoryAttempt.status).toBe(422);
 	expect(errorText(memoryAttempt.body)).toContain('sessionId is required');
+
+	// The durable chat memories need the customer's store to keep the
+	// conversation in, and the manager needs a memory to edit.
+	for (const bare of [
+		{ name: 'Postgres Chat Memory', type: 'kilasflow.memoryPostgresChat', message: 'requires a postgres credential' },
+		{ name: 'Redis Chat Memory', type: 'kilasflow.memoryRedisChat', message: 'requires a redis credential' },
+		{ name: 'Chat Memory Manager', type: 'kilasflow.memoryManager', message: 'requires a connection on port "Memory"' }
+	]) {
+		const bareId = await createWorkflow(server.baseURL, `Coverage ${bare.name} Bare`, [manual(), node('memory', bare.name, bare.type, 1, {})], []);
+		const bareAttempt = await startRun(server.baseURL, bareId);
+		expect(bareAttempt.status).toBe(422);
+		expect(errorText(bareAttempt.body)).toContain(bare.message);
+	}
 
 	const toolId = await createWorkflow(server.baseURL, 'Coverage Tool Bare', [manual(), node('tool', 'Tool', 'kilasflow.httpTool', 1, {})], []);
 	const toolAttempt = await startRun(server.baseURL, toolId);
