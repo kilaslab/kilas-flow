@@ -1104,3 +1104,40 @@ func TestGitHubCreatesTheFirstFileOfAnEmptyRepository(t *testing.T) {
 		t.Errorf("the file holds %v", file)
 	}
 }
+
+// A folder that holds one file lists one entry of type "file"; it is still a
+// folder, for Get and for the SHA an Edit or Delete reads, and nothing is
+// written to it.
+func TestGitHubRefusesAFolderThatHoldsOneFile(t *testing.T) {
+	t.Parallel()
+	fake := newFakeGitHub(t, "")
+	fake.put("main", "docs/a.txt", "alpha")
+	_, err := runGitHub(t, fake, ghRepo(map[string]any{"resource": "file", "operation": "get", "filePath": "docs"}),
+		func(run *ghRun) { run.request.Binaries = binaryStore(t) })
+	if err == nil || !strings.Contains(err.Error(), "docs in octo/hello is a folder") {
+		t.Errorf("get: error = %v, want the folder refused", err)
+	}
+	for _, operation := range []string{"edit", "delete"} {
+		fake := newFakeGitHub(t, "")
+		fake.put("main", "docs/a.txt", "alpha")
+		_, err := runGitHub(t, fake, ghRepo(map[string]any{"resource": "file", "operation": operation, "filePath": "docs", "fileContent": "x", "commitMessage": "m"}))
+		if err == nil || !strings.Contains(err.Error(), "is a folder") {
+			t.Errorf("%s: error = %v, want the folder refused", operation, err)
+		}
+		if calls := fake.received(); len(calls) != 1 || calls[0].Method != http.MethodGet {
+			t.Errorf("%s: calls = %+v, want the read alone", operation, calls)
+		}
+	}
+}
+
+// An Edit on a branch that does not exist names the branch, not the file.
+func TestGitHubSaysABranchToEditOnIsMissing(t *testing.T) {
+	t.Parallel()
+	fake := newFakeGitHub(t, "")
+	fake.put("main", "a.txt", "alpha")
+	_, err := runGitHub(t, fake, ghRepo(map[string]any{"resource": "file", "operation": "edit", "filePath": "a.txt", "fileContent": "x", "commitMessage": "m",
+		"additionalParameters": map[string]any{"branch": map[string]any{"branch": "nope"}}}))
+	if err == nil || !strings.Contains(err.Error(), "branch nope does not exist") {
+		t.Errorf("error = %v, want the branch named", err)
+	}
+}

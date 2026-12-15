@@ -535,13 +535,17 @@ func (call *gitHubCall) currentSHA(contents, branch, filePath, named string) (st
 	answers, err := call.object(http.MethodGet, contents, query, nil, "reading the current version of "+filePath+" in "+where)
 	if err != nil {
 		var refused *gitHubRefusal
+		if errors.As(err, &refused) && refused.status == http.StatusNotFound && strings.Contains(refused.message, "No commit found") {
+			return "", call.fail(fmt.Errorf("branch %s does not exist in %s, so %s cannot be %s there", branch, named, filePath,
+				map[string]string{"edit": "edited", "delete": "deleted"}[call.operation]))
+		}
 		if errors.As(err, &refused) && refused.status == http.StatusNotFound {
 			return "", call.fail(fmt.Errorf("%s does not exist in %s, so it cannot be %s; use the Create operation to add it", filePath, where,
 				map[string]string{"edit": "edited", "delete": "deleted"}[call.operation]))
 		}
 		return "", err
 	}
-	if len(answers) != 1 || textValue(answers[0]["type"], "file") != "file" {
+	if gitHubIsListing(answers, filePath) || textValue(answers[0]["type"], "file") != "file" {
 		return "", call.fail(fmt.Errorf("%s in %s is a folder, not a file", filePath, where))
 	}
 	sha := strings.TrimSpace(textValue(answers[0]["sha"], ""))
@@ -549,6 +553,18 @@ func (call *gitHubCall) currentSHA(contents, branch, filePath, named string) (st
 		return "", call.fail(fmt.Errorf("GitHub's answer for %s in %s carries no sha", filePath, where))
 	}
 	return sha, nil
+}
+
+// gitHubIsListing reports whether a contents answer is a folder's listing
+// rather than the file asked for. A folder holding exactly one file lists one
+// entry of type "file", so the entry's own path must also be the path asked
+// for: a file's answer names itself, a listing entry names a child.
+func gitHubIsListing(answers []map[string]any, filePath string) bool {
+	if len(answers) != 1 {
+		return true
+	}
+	answered := strings.Trim(textValue(answers[0]["path"], ""), "/")
+	return answered != "" && answered != strings.Trim(filePath, "/")
 }
 
 // fileContent is the new file, base64-encoded as the contents API takes it:
@@ -625,7 +641,7 @@ func (call *gitHubCall) fileToBinary(item workflow.Item) (workflow.Item, error) 
 	if err != nil {
 		return workflow.Item{}, err
 	}
-	if len(answers) != 1 {
+	if gitHubIsListing(answers, filePath) {
 		return workflow.Item{}, call.fail(fmt.Errorf("%s in %s is a folder, not a file; use the List operation to read what it holds", filePath, named))
 	}
 	answer := answers[0]
