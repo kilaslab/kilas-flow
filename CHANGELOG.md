@@ -1473,16 +1473,6 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 - Template literals nest at most 32 deep inside one another's `${ }`. Each
   level was lexed again by the level inside it, so deep nesting was
   quadratic too: an 80 KB parameter took forty seconds to parse.
-- The generic `oAuth2Api` credential's stored client secret no longer follows
-  an edit of its access token URL or authorization URL to another server
-  (BUG-l4mwwi). An update keeps a secret it does not resend, so anyone allowed
-  to edit the credential could point the token URL at a host they run and
-  receive the stored `client_secret` with the next client-credentials fetch or
-  Connect code exchange. An update that moves either URL to another origin
-  (scheme, host or port) must now send `clientSecret` again, or it is refused
-  with `422` on `fields.clientSecret`; the move clears the stored tokens, as
-  any URL change already did. A path change on the same origin keeps the
-  secret.
 - A credential's stored secrets no longer follow an edit that sends them
   somewhere else (BUG-l4mwwi). An update keeps a secret it does not resend, so
   anyone allowed to edit a credential could point it at a host they run and
