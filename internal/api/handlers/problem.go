@@ -74,6 +74,21 @@ func fieldProblem(status int, field, message string) error {
 // any other keeps the plain 422 it always had, with detail as the caller's
 // sentence where the handler has a better one than err's own text.
 func invalidProblem(err error, detail string) error {
+	// Several fields refused by one check (a fielderr.List) each get their own
+	// entry, so a form puts every sentence under its own input; the detail
+	// joins them for a reader of the detail alone.
+	var list fielderr.List
+	if errors.As(err, &list) && len(list) > 0 {
+		problem := &huma.ErrorModel{
+			Status: http.StatusUnprocessableEntity,
+			Title:  http.StatusText(http.StatusUnprocessableEntity),
+			Detail: list.Error(),
+		}
+		for _, failure := range list {
+			problem.Errors = append(problem.Errors, &huma.ErrorDetail{Message: failure.Message, Location: "body." + failure.Field})
+		}
+		return problem
+	}
 	var failure *fielderr.Error
 	if errors.As(err, &failure) {
 		return fieldProblem(http.StatusUnprocessableEntity, failure.Field, failure.Message)

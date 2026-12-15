@@ -70,6 +70,7 @@ func RegisterAll(registry *node.Registry) error {
 		informationExtractorNode(),
 		textClassifierNode(),
 		chainSummarizationNode(),
+		chainSummarizationV2Node(),
 		chainRetrievalQaNode(),
 		sentimentAnalysisNode(),
 		calculatorNode(),

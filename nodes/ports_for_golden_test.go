@@ -44,6 +44,9 @@ var portsGoldenMirroredByHand = map[string]string{
 	// classifierOutputs case added beside this entry — the Go side landed
 	// first (web/ is owned by another change in flight).
 	nodes.TextClassifierNodeType: "classifierOutputs in ports.ts",
+	// Only version 2 resolves its ports, and the golden resolves version 1, so
+	// ports.ts mirrors it by version with tests of its own.
+	nodes.ChainSummarizationNodeType: "summarizationInputs in ports.ts",
 }
 
 // portsGoldenNeighbours are node types the golden carries static ports for
@@ -307,9 +310,16 @@ func TestEveryPortsForNodeIsMirroredByTheEditor(t *testing.T) {
 
 	// And the opposite direction: an entry that no longer resolves anything is a
 	// stale promise.
+	// Any registered version counts: a type may resolve its ports only from a
+	// later version on.
+	resolves := map[string]bool{}
+	for _, definition := range registry.List() {
+		if definition.PortsFor != nil {
+			resolves[definition.Type] = true
+		}
+	}
 	for nodeType := range portsGoldenMirroredByHand {
-		definition, found := registry.Get(nodeType, workflow.V(1))
-		if !found || definition.PortsFor == nil {
+		if !resolves[nodeType] {
 			t.Errorf("portsGoldenMirroredByHand lists %s, which no longer resolves its ports from its parameters", nodeType)
 		}
 	}

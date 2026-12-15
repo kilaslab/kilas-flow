@@ -21,6 +21,7 @@ const VECTOR_STORE_PGVECTOR_NODE_TYPE = 'kilasflow.vectorStorePGVector';
 const VECTOR_STORE_QDRANT_NODE_TYPE = 'kilasflow.vectorStoreQdrant';
 const VECTOR_STORE_SUPABASE_NODE_TYPE = 'kilasflow.vectorStoreSupabase';
 const EMBEDDINGS_NODE_TYPE = 'kilasflow.embeddings';
+const CHAIN_SUMMARIZATION_NODE_TYPE = 'kilasflow.chainSummarization';
 
 // Both numbers come from a document rather than from the user, so both are
 // bounded before anything builds a port for them.
@@ -323,6 +324,10 @@ export function resolvedPorts(node: Node, definition: Definition): { inputs: Por
 			const embeddings = embeddingsPorts(node.parameters);
 			return { inputs: embeddings.inputs, outputs: withErrorPort(embeddings.outputs, node.settings) };
 		}
+		case CHAIN_SUMMARIZATION_NODE_TYPE:
+			// Version 1 declares fixed ports; only version 2 resolves them.
+			if ((node.typeVersion ?? 1) < 2) return { inputs, outputs: withErrorPort(outputs, node.settings) };
+			return { inputs: summarizationInputs(node.parameters), outputs: withErrorPort(outputs, node.settings) };
 		default:
 			return { inputs, outputs: withErrorPort(outputs, node.settings) };
 	}
@@ -507,6 +512,33 @@ function embeddingsPorts(parameters: Node['parameters']): { inputs: Port[]; outp
 		return { inputs: [], outputs: [EMBEDDING_PORT] };
 	}
 	return { inputs: [MAIN_PORT], outputs: [MAIN_PORT, EMBEDDING_PORT] };
+}
+
+const SUMMARY_MODEL_PORT: Port = {
+	name: 'model',
+	displayName: 'Chat Model',
+	kind: 'ai_languageModel',
+	required: true,
+	maxConnections: 1
+};
+
+/**
+ * The Summarization Chain's inputs from version 2: nodes/ai_summarization.go
+ * `summarizationV2Inputs`. Reading documents from a loader replaces the main
+ * input with a document port; advanced chunking adds a text splitter port.
+ */
+function summarizationInputs(parameters: Node['parameters']): Port[] {
+	if (goText(parameters?.['operationMode'], 'nodeInputJson') === 'documentLoader') {
+		return [
+			SUMMARY_MODEL_PORT,
+			{ name: 'document', displayName: 'Document', kind: 'ai_document', required: true, maxConnections: 1 }
+		];
+	}
+	const ports: Port[] = [MAIN_PORT, SUMMARY_MODEL_PORT];
+	if (goText(parameters?.['chunkingMode'], 'simple') === 'advanced') {
+		ports.push({ name: 'splitter', displayName: 'Text Splitter', kind: 'ai_textSplitter', maxConnections: 1 });
+	}
+	return ports;
 }
 
 function createID(): string {
