@@ -26,6 +26,22 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 ## [Unreleased]
 
 ### Added
+- **Pinecone vector store.** `kilasflow.vectorStorePinecone` inserts, searches
+  (Get Many), serves a Vector Store Tool (retrieve) and answers an agent
+  directly (retrieve as tool) against a Pinecone serverless index over its REST
+  API, with a new `pineconeApi` credential (API key, held to `api.pinecone.io`
+  and index hosts under `pinecone.io`). The index host comes from describing the
+  index and is refused unless it is an `https` host under `pinecone.io`.
+  Namespaces, clearing a namespace before an insert, and a metadata filter on
+  search are supported; upserts go at most 100 vectors and under 2 MB a request,
+  and a search returns at most 100 matches; a record whose metadata is over
+  Pinecone's 40 KB fails the insert before a namespace is cleared. n8n's
+  Pinecone Vector Store imports at versions 1 to 1.3 in its insert, load,
+  retrieve and retrieve-as-tool modes and exports at 1.3 (the tool named by the
+  node from 1.3, by `toolName` before); the metadata filter follows n8n's
+  precedence, rows over JSON; update mode, the reranker and options with no
+  counterpart are reported by name. Get Many items carry a top-level `id`
+  that n8n's do not.
 - **Supabase Vector Store.** `kilasflow.vectorStoreSupabase` keeps
   documents in a table of your Supabase project through its REST API: insert
   writes rows (content, metadata, embedding) in batches of 500, and Get Many,
