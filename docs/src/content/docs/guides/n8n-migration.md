@@ -294,6 +294,7 @@ for records that need to persist.
 | `n8n-nodes-base.slack` | `kilasflow.slack` |
 | `n8n-nodes-base.discord` | `kilasflow.discord` |
 | `n8n-nodes-base.whatsApp` | `kilasflow.whatsApp` |
+| `n8n-nodes-base.wordpress` | `kilasflow.wordpress` |
 | `@devlikeapro/n8n-nodes-waha.WAHA` | `pack.waha` |
 | `n8n-nodes-waha.WAHA` | `pack.waha` |
 | `n8n-nodes-base.facebookGraphApi` | `kilasflow.facebookGraphApi` |
@@ -586,6 +587,59 @@ yourself, which the import says. Each selected change in a delivery becomes one
 item: the change's value with its `field` beside it. The message status option
 is not applied, so status updates arrive with the `messages` field; filter them
 with an If node.
+
+**WordPress** (version 1) imports with n8n's own parameter names, so a post or
+page node runs as written: the title, the Additional Fields and Update Fields,
+the options and the expressions inside them cross unchanged, and the defaults
+n8n leaves out of an export (a post, Create, and a limit of 5 when Return All
+is off) are written down. It calls the site's REST API at
+`<Site URL>/wp-json/wp/v2/`, so a site installed in a subdirectory works, and
+signs in with a `wordpressApi` credential: the site URL, a username and an
+application password (made under Users, Profile, Application Passwords in the
+site's admin), sent as HTTP basic auth and held to the site URL's host.
+
+| Runs | Imports as a placeholder |
+| --- | --- |
+| Post and Page: Create, Get, Get Many (Return All, or a limit, with n8n's filters), Update and Delete (to the trash, or for good with Force). One item out per post or page. | OAuth2 sign-in. The User resource. A field or option the node does not send. A node that switches certificate checks off or may (`allowUnauthorizedCerts` as `true`, `"true"` or an expression). The agent-tool form, `n8n-nodes-base.wordpressTool`, which has no native counterpart yet. |
+
+- **A create with no title blocks.** WordPress needs one and n8n would not run
+  it either, so the node imports with a blocking diagnostic on `title` and no
+  title is made up.
+- **Only fields that hold something are sent**, as n8n's node does: an empty
+  content, a `false` Sticky or an empty category list is left out
+  rather than sent as a change. The Template collection is the exception, as
+  it is in n8n: once it is there it is sent, and an empty template puts the
+  theme's default back.
+- **Get Many asks for no more than it needs.** A limit above 100 (WordPress's
+  most per request) pages through, and Return All reads 100 at a time until the
+  site's `X-WP-TotalPages`. n8n's node asks for the limit in one request, which
+  WordPress refuses above 100.
+- **IDs are numbers.** A post, page, author, parent, media, category or tag ID
+  that is not a whole number of at least 1 fails that item with its name; an
+  author, parent or media ID left at the number 0 counts as not set and is not
+  sent, as n8n leaves it out. A menu order is a position, not an ID, and may
+  be zero or below.
+- **Categories, tags and authors are typed as IDs.** There are no pickers that
+  list the site's: each is a text field that takes the IDs separated by
+  commas (`3, 9`), or an expression that gives a list or such text. n8n saves
+  a picked list as `[3, 9]`; it imports as `3, 9` and exports back as the
+  list.
+- **A write is not sent on through a redirect.** Go, like most HTTP clients,
+  repeats a create, update or delete answered with a 301 or 302 as a read,
+  which would report the change as made when nothing changed. So a write
+  that WordPress answers with a redirect fails the item, naming the status
+  and where the site pointed, and, when that is the REST API, the site URL to
+  set on the credential. Reads still follow redirects on the site's own host.
+- **Certificates are always checked.** n8n's credential can skip the site's
+  certificate check; this server's has no such field, so give the site a valid
+  certificate.
+- **The site URL must be `https://`.** Basic auth puts the application
+  password on every request, so over `http://` it would cross the network
+  unencrypted. The node refuses an `http://` site URL unless the site is on
+  this machine (`localhost`, a `.localhost` name or a loopback address).
+- **A post delete exports with a note.** n8n's node runs it, but n8n's editor
+  lists Delete for pages only, so the export says the operation will not show
+  among a post's operations there.
 
 ### AI
 

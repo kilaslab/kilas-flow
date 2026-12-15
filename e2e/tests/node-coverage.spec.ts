@@ -197,6 +197,10 @@ const EXCLUDED: Record<string, string> = {
 		'calls graph.facebook.com only; unit-covered in nodes/chatops_test.go and nodes/chatops_template_run_test.go',
 	'kilasflow.slackTrigger@1': 'needs a request Slack signed; covered in internal/webhook/chatops_trigger_test.go',
 	'kilasflow.whatsAppTrigger@1': 'needs a request Meta signed; covered in internal/webhook/chatops_trigger_test.go',
+	// WordPress calls the REST API of the site its credential names, which the
+	// harness has no WordPress to stand for; unit-covered against an in-memory
+	// WordPress, and run end to end from an imported workflow.
+	'kilasflow.wordpress@1': 'calls the REST API of a WordPress site; unit-covered in nodes/wordpress_test.go',
 	// The Facebook Graph API node calls graph.facebook.com and
 	// graph-video.facebook.com only, which the loopback stub cannot stand in
 	// for; unit-covered against a fake Graph server, and run end to end from

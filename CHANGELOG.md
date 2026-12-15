@@ -26,6 +26,29 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 ## [Unreleased]
 
 ### Added
+- **WordPress node.** `kilasflow.wordpress` creates, gets, lists, updates and
+  deletes a site's posts and pages through its REST API (`/wp-json/wp/v2`,
+  under a subdirectory install too), signing in with a new `wordpressApi`
+  credential: the site URL, a username and an application password, sent as
+  basic auth and held to the site URL's host. Get Many pages through
+  `X-WP-TotalPages` for Return All and asks for no more than a limit needs;
+  an ID that is not a whole number of at least 1 fails before any request
+  (a menu order may be zero or below), and a refusal names WordPress's code
+  and message with the password scrubbed from it. A create, update or delete
+  that the site answers with a redirect is not sent on, since following it
+  would turn the write into a read and report a change that never happened:
+  the item fails naming where the site pointed and the site URL to set. The
+  site URL must be `https://` unless the site is on this machine. Category,
+  tag and author IDs are text fields that take comma-separated IDs or an
+  expression, and a Template collection that is there is always sent, an
+  empty one putting back the theme's default, as n8n does. n8n's WordPress
+  node (version 1) imports with its defaults written down and exports back as
+  it came, its picked ID lists becoming comma-separated text and lists again;
+  OAuth2, the User resource, a field the node does not send, a switch that
+  skips or may skip certificate checks (true, "true" or an expression) and
+  the agent-tool form import as blocking, a create with no title blocks
+  until one is set, and a post delete exports with a note that n8n's editor
+  lists Delete for pages only.
 - **Facebook Graph API node.** `kilasflow.facebookGraphApi` sends a GET,
   POST or DELETE to a Graph API node and edge, or to the API's root for a
   batch, on `graph.facebook.com` or `graph-video.facebook.com`, with the fields

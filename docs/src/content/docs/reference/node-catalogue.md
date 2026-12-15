@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **116 distinct node types** across **123 type-and-version pairs**: 112 types (117 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **117 distinct node types** across **124 type-and-version pairs**: 113 types (118 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`.
 
@@ -127,6 +127,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.whatsApp`](#kilasflowwhatsapp) | WhatsApp Business Cloud | 1 | Communication | builtin | — |
 | [`kilasflow.whatsAppTrigger`](#kilasflowwhatsapptrigger) | WhatsApp Trigger | 1 | Triggers | builtin | — |
 | [`kilasflow.wikipediaTool`](#kilasflowwikipediatool) | Wikipedia Tool | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.toolWikipedia` |
+| [`kilasflow.wordpress`](#kilasflowwordpress) | WordPress | 1 | Communication | builtin | — |
 | [`kilasflow.workflowTool`](#kilasflowworkflowtool) | Workflow Tool | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.toolWorkflow` |
 | [`kilasflow.xml`](#kilasflowxml) | XML | 1 | Transform | builtin | — |
 | [`pack.telegram`](#packtelegram) | Telegram | 1 | Messaging | pack | — |
@@ -3237,6 +3238,89 @@ Parameters:
 | `toolName` | string | no | — | Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
 | `toolDescription` | string | yes | `A tool for interacting with and fetching data from the Wikipedia API. The input should always be a string query.` | What the tool does, written for the model. |
 | `language` | string | no | `en` | The Wikipedia edition to search, by language code: en, id, de, ja. |
+
+## kilasflow.wordpress
+
+Creates, updates, gets, lists and deletes the posts and pages of a WordPress site through its REST API, signing in with an application password. Users, media and comments are not in this node.
+
+| | |
+| --- | --- |
+| Display name | WordPress |
+| Category | Communication (output) |
+| Versions | `1` |
+| Inputs | `main` (main) |
+| Outputs | `main` (main) |
+| Credentials | `wordpressApi` (required) |
+| n8n equivalent | — |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `authType` | options | no | `basicAuth` | Basic auth with an application password; WordPress.com's OAuth2 is not supported. Options: `basicAuth`. |
+| `resource` | options | no | `post` |  Options: `post`, `page`. |
+| `operation` | options | no | `create` |  Options: `create`, `delete`, `get`, `getAll`, `update`. |
+| `title` | string | yes | — |  |
+| `postId` | string | yes | — |  |
+| `pageId` | string | yes | — |  |
+| `additionalFields` | collection | no | — |  |
+| `additionalFields.authorId` | string | no | — | The ID of the WordPress user to credit, a whole number of at least 1. |
+| `additionalFields.parent` | number | no | — | The ID of the page this one sits under, a whole number of at least 1. |
+| `additionalFields.content` | string | no | — |  |
+| `additionalFields.slug` | string | no | — | The name in its address, unique among its kind. |
+| `additionalFields.password` | string | no | — | A password readers must give to see the content. Not the credential's password. |
+| `additionalFields.status` | options | no | `draft` |  Options: `draft`, `future`, `pending`, `private`, `publish`. |
+| `additionalFields.date` | dateTime | no | — | When it is published, in the site's time zone. |
+| `additionalFields.commentStatus` | options | no | `open` |  Options: `open`, `closed`. |
+| `additionalFields.pingStatus` | options | no | `open` |  Options: `open`, `closed`. |
+| `additionalFields.format` | options | no | `standard` |  Options: `aside`, `audio`, `chat`, `gallery`, `image`, `link`, `quote`, `standard`, `status`, `video`. |
+| `additionalFields.sticky` | boolean | no | `false` | Keep the post at the top of the front page. Only true is sent, so this cannot unstick a post. |
+| `additionalFields.categories` | string | no | — | The IDs of the categories to file it under, separated by commas, or an expression that gives them as a list or as comma-separated text. |
+| `additionalFields.tags` | string | no | — | The IDs of the tags to give it, separated by commas, or an expression that gives them as a list or as comma-separated text. |
+| `additionalFields.postTemplate` | fixedCollection | no | — |  |
+| `additionalFields.pageTemplate` | fixedCollection | no | — |  |
+| `additionalFields.menuOrder` | number | no | `0` | Where the page sits among its siblings. |
+| `additionalFields.featuredMediaId` | number | no | — | The ID of the media item to feature, a whole number of at least 1. |
+| `updateFields` | collection | no | — |  |
+| `updateFields.authorId` | string | no | — | The ID of the WordPress user to credit, a whole number of at least 1. |
+| `updateFields.title` | string | no | — |  |
+| `updateFields.parent` | number | no | — | The ID of the page this one sits under, a whole number of at least 1. |
+| `updateFields.content` | string | no | — |  |
+| `updateFields.slug` | string | no | — | The name in its address, unique among its kind. |
+| `updateFields.password` | string | no | — | A password readers must give to see the content. Not the credential's password. |
+| `updateFields.status` | options | no | `draft` |  Options: `draft`, `future`, `pending`, `private`, `publish`. |
+| `updateFields.date` | dateTime | no | — | When it is published, in the site's time zone. |
+| `updateFields.commentStatus` | options | no | `open` |  Options: `open`, `closed`. |
+| `updateFields.pingStatus` | options | no | `open` |  Options: `open`, `closed`. |
+| `updateFields.format` | options | no | `standard` |  Options: `aside`, `audio`, `chat`, `gallery`, `image`, `link`, `quote`, `standard`, `status`, `video`. |
+| `updateFields.sticky` | boolean | no | `false` | Keep the post at the top of the front page. Only true is sent, so this cannot unstick a post. |
+| `updateFields.categories` | string | no | — | The IDs of the categories to file it under, separated by commas, or an expression that gives them as a list or as comma-separated text. |
+| `updateFields.tags` | string | no | — | The IDs of the tags to give it, separated by commas, or an expression that gives them as a list or as comma-separated text. |
+| `updateFields.postTemplate` | fixedCollection | no | — |  |
+| `updateFields.pageTemplate` | fixedCollection | no | — |  |
+| `updateFields.menuOrder` | number | no | `0` | Where the page sits among its siblings. |
+| `updateFields.featuredMediaId` | number | no | — | The ID of the media item to feature, a whole number of at least 1. |
+| `returnAll` | boolean | no | `false` | Read every match, a hundred to a request, instead of stopping at the limit. |
+| `limit` | number | no | `5` | The most to return. |
+| `options` | collection | no | — |  |
+| `options.password` | string | no | — | The password of a password-protected post or page. |
+| `options.context` | options | no | `view` | Which of its fields WordPress returns. Edit needs a user allowed to edit it. Options: `view`, `embed`, `edit`. |
+| `options.after` | dateTime | no | — | Only those published after this date. |
+| `options.before` | dateTime | no | — | Only those published before this date. |
+| `options.author` | string | no | — | Only those by these users: their IDs, separated by commas, or an expression that gives them. |
+| `options.categories` | string | no | — | Only posts in these categories: their IDs, separated by commas, or an expression that gives them. |
+| `options.excludedCategories` | string | no | — | Leave out posts in these categories: their IDs, separated by commas, or an expression that gives them. |
+| `options.tags` | string | no | — | Only posts with these tags: their IDs, separated by commas, or an expression that gives them. |
+| `options.excludedTags` | string | no | — | Leave out posts with these tags: their IDs, separated by commas, or an expression that gives them. |
+| `options.sticky` | boolean | no | `false` | Only sticky posts. |
+| `options.menuOrder` | number | no | `0` | Only pages with this menu order. |
+| `options.parent` | number | no | — | Only pages under this page: its ID, a whole number of at least 1. |
+| `options.page` | number | no | `1` | Which page of results to start from when not returning all. |
+| `options.order` | options | no | `desc` |  Options: `asc`, `desc`. |
+| `options.orderBy` | options | no | `id` |  Options: `author`, `date`, `id`, `include`, `include_slugs`, `modified`, `parent`, `relevance`, `slug`, `title`. |
+| `options.search` | string | no | — | Only those matching this text. |
+| `options.status` | options | no | `publish` | Only those in this state. Options: `draft`, `future`, `pending`, `private`, `publish`. |
+| `options.force` | boolean | no | `false` | Delete it for good instead of moving it to the trash. |
 
 ## kilasflow.workflowTool
 
