@@ -213,6 +213,15 @@ type mapping struct {
 	// at the version that publishes it instead of one that cannot represent it.
 	// Zero means the pin applies.
 	minimumExportVersion func(node workflow.Node) float64
+	// exportVersionFor settles the written typeVersion, in either direction,
+	// for a node whose configuration only some of its versions express: an
+	// Airtable read flattens its records before 2.2 and nests them from 2.2,
+	// so the layout chosen decides the version. Nil leaves the version alone.
+	exportVersionFor func(node workflow.Node, version float64) float64
+	// importSettings adds node settings an import needs beyond the ones n8n
+	// wrote: an n8n version that ran an operation once for the whole input
+	// imports with executeOnce. Nil adds none.
+	importSettings func(node Node) map[string]any
 	// sharedVersion marks a mapping whose two sides use the same version
 	// numbers, so export writes the node's own version rather than a fixed one.
 	//
@@ -737,6 +746,16 @@ var mappings = []mapping{
 		n8nType: "n8n-nodes-base.googleSheetsTrigger", kilasType: GoogleSheetsTriggerNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1, publishedVersions: []float64{1},
 		toKilas: googleSheetsTriggerToKilas, toN8N: googleSheetsTriggerToN8N,
+	},
+	// Airtable. Version 2 and its revisions cross as they are; version 1 is
+	// rewritten onto the version 2 names and goes back out at 2.2. A read's
+	// record layout is a version difference in n8n, so it decides the
+	// version written.
+	{
+		n8nType: "n8n-nodes-base.airtable", kilasType: AirtableNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 2.2, publishedVersions: airtablePublishedVersions,
+		toKilas: airtableToKilas, toN8N: airtableToN8N,
+		exportVersionFor: airtableExportVersion, importSettings: airtableSettings,
 	},
 	// The email pair. Send Email's parameter keys are n8n's own on both sides
 	// of the version split — v1's top-level ccEmail, bccEmail and attachments
@@ -1556,7 +1575,13 @@ func Import(payload []byte, catalog workflow.Catalog) (ImportResult, error) {
 		// capsule and returns it on export, so reporting these there would say
 		// something was lost when it was preserved.
 		unsupported = append(unsupported, nodeIssues(name, id, node)...)
-		if settings := errorHandlingSettings(node); len(settings) > 0 {
+		settings := errorHandlingSettings(node)
+		if entry.importSettings != nil {
+			for key, value := range entry.importSettings(node) {
+				settings[key] = value
+			}
+		}
+		if len(settings) > 0 {
 			converted.Settings = settings
 		}
 		converted.Settings = withNotes(converted.Settings, node)
@@ -2907,7 +2932,11 @@ func applySubnodeFlags(nodes []Node, connections []workflow.Connection) []Node {
 // at the versions the package it mirrors publishes, and exporting both as one
 // number would send a workflow back claiming a version it was not authored at.
 func exportVersion(entry mapping, node workflow.Node) float64 {
-	return raiseVersion(entry, node, pinnedVersion(entry, node))
+	version := raiseVersion(entry, node, pinnedVersion(entry, node))
+	if entry.exportVersionFor != nil {
+		version = entry.exportVersionFor(node, version)
+	}
+	return version
 }
 
 // pinnedVersion is the version the mapping's own rules choose.

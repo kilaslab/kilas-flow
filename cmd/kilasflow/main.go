@@ -356,6 +356,11 @@ func run(args []string) error {
 	if err := loadoptions.RegisterGoogleSheets(optionLoader); err != nil {
 		return fmt.Errorf("register the Google Sheets option loaders: %w", err)
 	}
+	// The Airtable pickers read Airtable's metadata API as the token, under the
+	// same checks.
+	if err := loadoptions.RegisterAirtable(optionLoader); err != nil {
+		return fmt.Errorf("register the Airtable option loaders: %w", err)
+	}
 	// Generated node packs. The definitions, their routing and their option
 	// loaders are registered together: a pack whose runtime is missing fails
 	// here rather than on its first execution.

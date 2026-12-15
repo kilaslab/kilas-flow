@@ -242,6 +242,7 @@ for records that need to persist.
 | `n8n-nodes-base.slack` | `kilasflow.slack` |
 | `n8n-nodes-base.discord` | `kilasflow.discord` |
 | `n8n-nodes-base.whatsApp` | `kilasflow.whatsApp` |
+| `n8n-nodes-base.airtable` | `kilasflow.airtable` |
 | `@devlikeapro/n8n-nodes-waha.WAHA` | `pack.waha` |
 | `n8n-nodes-waha.WAHA` | `pack.waha` |
 
@@ -367,6 +368,65 @@ yourself, which the import says. Each selected change in a delivery becomes one
 item: the change's value with its `field` beside it. The message status option
 is not applied, so status updates arrive with the `messages` field; filter them
 with an If node.
+
+**Airtable** imports with the parameter names of n8n's version 2 node (2, 2.1
+and 2.2), so the base and table locators, the columns mapper and the options
+cross as they were written. It runs the six record operations: Create, Create or
+Update (`upsert`), Update, Delete (`deleteRecord`), Get and Search. It signs in
+with an **Airtable Personal Access Token** credential (`airtableTokenApi`, field
+`accessToken`), which is held to `api.airtable.com`; create the token with the
+`data.records:read` and `data.records:write` scopes, and `schema.bases:read` for
+the base, table and column pickers.
+
+- **Records come out one per item.** Create, Update and Create or Update give
+  Airtable's own record, `{id, createdTime, fields}`, so a field reads as
+  `$json.fields.Name`; Delete gives `{id, deleted}`. Get and Search have an
+  **Output Layout**: *Fields Under fields* is that same shape, and *Fields
+  Beside id* puts the fields next to `id` and `createdTime`, so a field reads as
+  `$json.Name`. n8n flattened before version 2.2 and nests from 2.2, so a node
+  imported at 2 or 2.1 arrives set to *Fields Beside id* and the expressions
+  after it keep reading. On export the layout chooses the version written: 2.1
+  for beside, 2.2 for under.
+- **Writes go ten records to a request**, Airtable's limit, across the node's
+  items, and each output record is paired with the item that wrote it. When
+  Airtable refuses a request for a value in it, the records are sent again one
+  at a time, so only the item at fault fails: under Continue on fail it becomes
+  that item's error item, with `httpCode` and Airtable's error type and message,
+  and the rest are written. Without it, the node stops at that item and sends
+  nothing after it.
+- **Update and Create or Update find records by the matching columns.** `id`
+  addresses a record directly. Any other column makes Update read the table once,
+  with only those columns, and match each item against it as text (a list
+  matches a value it holds); Update All Matches writes every match, and an item
+  that matches nothing fails. Create or Update on other columns is Airtable's own
+  merge (`performUpsert`, at most three columns); when a value matches more than
+  one record, the node updates the first, or all with Update All Matches.
+- **Search reads a hundred records a page**, following Airtable's offset, and
+  stops at the limit when Return All is off. It runs once per item, as n8n's
+  2.1 and 2.2 do; a node imported at 2.0, which searched once, arrives with
+  Execute Once set.
+- **A rate limit is waited out**: the node keeps five requests a second, and a
+  429 is retried three times, after the `Retry-After` Airtable sends or after 2,
+  10 and 30 seconds, before the node fails with it.
+- **Manual columns take their column's type.** Text set for a number, checkbox,
+  list or object column is sent as that type when it reads as one plainly; a
+  value that resolves to nothing is left out, and an empty value clears a
+  number, checkbox, list or object column. Typecast hands the rest to Airtable.
+
+What imports as an issue to resolve, rather than silently:
+
+| From n8n | Import |
+| --- | --- |
+| Version 1 (`append`, `update`, `list`, `read`, `delete`) | Rewritten onto the version 2 names, nested records. *All fields* becomes automatic mapping and a field list becomes manual columns reading the item's field of that name. Version 1's `list` arrives with Execute Once set, as it searched once. |
+| Version 1 `update` sending all fields, with an ID other than the item's own `id` | Blocking: automatic mapping takes the record ID from the item's `id` field. |
+| Version 1 `bulkSize` | Dropped: the node always sends ten. |
+| An API key (`airtableApi`, version 1's default) | Blocking: Airtable retired API keys. Create a personal access token. |
+| OAuth2 (`airtableOAuth2Api`) | Blocking: attach a personal access token credential instead. |
+| The Base resource (list bases, get a schema) | Blocking. |
+| Downloading attachments (`downloadFields`, `downloadAttachments`) | Blocking: each attachment's `url` is in the record, for an HTTP Request node to fetch. |
+
+The Airtable Tool form for an AI Agent and the Airtable Trigger are not mapped
+and import as placeholders.
 
 ### AI
 

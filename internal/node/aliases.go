@@ -94,6 +94,7 @@ var catalogueAliases = map[string][]string{
 	"kilasflow.emailSend":    {"email", "mail", "smtp", "message", "notify"},
 	"kilasflow.googleDrive":  {"gdrive", "files", "folder", "upload", "download", "storage"},
 	"kilasflow.googleSheets": {"spreadsheet", "sheet", "gsheets", "excel", "rows", "table"},
+	"kilasflow.airtable":     {"database", "spreadsheet", "base", "table", "records", "rows", "no-code"},
 	"pack.telegram":          {"bot", "chat", "message", "messenger", "send message", "notify"},
 	"pack.waha":              {"whatsapp", "wa", "chat", "message", "messenger", "send message"},
 	"pack.wahaTrigger":       {"whatsapp", "wa", "chat", "message received", "messenger"},

@@ -84,6 +84,8 @@ func RegisterAll(registry *node.Registry) error {
 		gmailTrigger(),
 		googleSheetsNode(),
 		googleSheetsTrigger(),
+		// Airtable, under n8n's parameter names so an import runs unchanged.
+		airtableNode(),
 		// The email pair: Send Email over SMTP and the IMAP trigger on the
 		// leased poll framework. n8n's names, so an import maps by type.
 		emailSendNode(),

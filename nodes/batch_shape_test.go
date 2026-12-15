@@ -28,6 +28,7 @@ var batchShapedNodes = map[string]string{
 	nodes.CodeNodeType:               "runs once for all items by default",
 	nodes.ExecuteWorkflowNodeType:    "calls the workflow once with all items by default",
 	nodes.GoogleSheetsNodeType:       "reads the sheet once and writes the batch in one request, and fails as one operation",
+	nodes.AirtableNodeType:           "writes ten records to a request across items, and reports each item's outcome",
 	nodes.ChainSummarizationNodeType: "answers once for the whole batch in its together mode",
 	nodes.HTMLNodeType:               "the table operation folds every item into one table",
 	nodes.ConvertToFileNodeType:      "csv, xlsx and json write one file from every item",
