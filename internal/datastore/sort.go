@@ -89,6 +89,11 @@ func resolveSortKeys(cols []ColumnDef, keys []SortKey) ([]resolvedSort, bool, er
 		if err != nil {
 			return nil, false, err
 		}
+		if col.Type == ColumnJSON {
+			// Documents have no order a person would expect; the text
+			// order of their canonical form would sort anyway, silently.
+			return nil, false, fmt.Errorf("datastore: column %q is a json column and cannot be sorted on", col.Name)
+		}
 		lower := strings.ToLower(col.Name)
 		if seen[lower] {
 			return nil, false, fmt.Errorf("datastore: column %q appears twice in the sort", col.Name)
@@ -206,6 +211,12 @@ func cursorBindValue(col ColumnDef, s string) (any, error) {
 		return s, nil
 	case ColumnNumber:
 		return strconv.ParseFloat(s, 64)
+	case ColumnInteger, ColumnReference:
+		return strconv.ParseInt(s, 10, 64)
+	case ColumnDecimal, ColumnDateOnly, ColumnOptions:
+		// Each reads back as its canonical text, which is also what it
+		// binds as on both drivers.
+		return s, nil
 	case ColumnBoolean:
 		return strconv.ParseBool(s)
 	case ColumnDate:
@@ -342,10 +353,16 @@ func isDateColumn(col ColumnDef) bool {
 // order is not time order; both the ORDER BY and the keyset predicate go
 // through the same strftime so they agree. PostgreSQL compares timestamptz
 // natively.
+//
+// A decimal on SQLite is its canonical text, whose order is not numeric, so
+// it orders and compares as REAL there; PostgreSQL's NUMERIC orders exactly.
 func sortExpr(dialect string, col ColumnDef) string {
 	quoted := quoteIdent(dialect, col.Name)
 	if dialect == "sqlite" && isDateColumn(col) {
 		return "strftime('%Y-%m-%d %H:%M:%f', " + quoted + ")"
+	}
+	if dialect == "sqlite" && col.Type == ColumnDecimal {
+		return "CAST(" + quoted + " AS REAL)"
 	}
 	return quoted
 }
@@ -355,6 +372,9 @@ func sortExpr(dialect string, col ColumnDef) string {
 func bindHolder(dialect string, col ColumnDef) string {
 	if dialect == "sqlite" && isDateColumn(col) {
 		return "strftime('%Y-%m-%d %H:%M:%f', ?)"
+	}
+	if dialect == "sqlite" && col.Type == ColumnDecimal {
+		return "CAST(? AS REAL)"
 	}
 	return "?"
 }

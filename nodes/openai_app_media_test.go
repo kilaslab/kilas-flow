@@ -550,3 +550,43 @@ func TestOpenAIAppMediaErrorsKeepTheKeyOut(t *testing.T) {
 		}
 	}
 }
+
+// The key is withheld before an error body is cut to its 500 bytes. Cut
+// first, a key that straddles the cut leaves its first part in the error,
+// where no exact match finds it again.
+func TestOpenAIAppMediaErrorsWithholdAKeyTheCutWouldSplit(t *testing.T) {
+	t.Parallel()
+
+	// 480 bytes and "Bearer " put the key's first 13 bytes before the cut.
+	padding := strings.Repeat("x", 480)
+	failing, _ := fakeProvider(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = w.Write([]byte(padding + r.Header.Get("Authorization") + " and the rest"))
+	})
+	answeringJSON, _ := fakeProvider(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(padding + r.Header.Get("Authorization") + " and the rest"))
+	})
+	for _, provider := range []struct {
+		name string
+		url  string
+		want string
+	}{
+		{"refusal", failing.URL, "status 401"},
+		{"JSON instead of audio", answeringJSON.URL, "answered with JSON rather than audio"},
+	} {
+		parameters := map[string]any{"modelId": modelLocator("m"), "baseUrl": provider.url, "resource": "audio", "operation": "generate", "input": "hello"}
+		request := engine.Request{
+			Credentials:  openAICredentialWithURL(provider.url),
+			Binaries:     binaryStore(t),
+			ScrubSecrets: func(text string) string { return strings.ReplaceAll(text, "sk-live-secret", "[withheld]") },
+		}
+		_, err := runAppNode(t, nodes.OpenAIAppNodeType, nodes.OpenAICredentialType, parameters, workflow.NodeInput{}, request)
+		if err == nil || !strings.Contains(err.Error(), provider.want) {
+			t.Fatalf("%s: Execute() error = %v, want %q", provider.name, err, provider.want)
+		}
+		if strings.Contains(err.Error(), "sk-live") || !strings.Contains(err.Error(), "[withheld]") {
+			t.Errorf("%s: Execute() error = %q, want the key withheld whole", provider.name, err)
+		}
+	}
+}

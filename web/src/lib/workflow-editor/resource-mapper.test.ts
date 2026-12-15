@@ -124,6 +124,7 @@ describe('columnControl', () => {
 
 	it('knows which types it has a control for', () => {
 		expect(knownColumnType('number')).toBe(true);
+		expect(knownColumnType('options')).toBe(true);
 		expect(knownColumnType(undefined)).toBe(true);
 		expect(knownColumnType('geography')).toBe(false);
 	});

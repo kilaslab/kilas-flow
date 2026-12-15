@@ -69,3 +69,15 @@ func TestAnEmbedSessionReadsTheCredentialTypeCatalogue(t *testing.T) {
 		}
 	}
 }
+
+// An import job's status carries the import's own confinement (FEAT-6r663e),
+// so a session that may only read the table is refused it with a sentence
+// naming what it cannot do, not the generic "cannot use this endpoint".
+func TestAnEmbedSessionThatCannotImportCannotReadAnImportJob(t *testing.T) {
+	t.Parallel()
+	request := httptest.NewRequest(http.MethodGet, "/api/v1/datastores/datastore_1/rows/import/import_1", nil)
+	status, detail := permits(sessionSubject{session: datastoreSession(embed.ScopeDatastoreRead)}, request)
+	if want := "This embed session cannot read import jobs."; status != http.StatusForbidden || detail != want {
+		t.Errorf("GET an import job with %s = %d %q, want 403 %q", embed.ScopeDatastoreRead, status, detail, want)
+	}
+}

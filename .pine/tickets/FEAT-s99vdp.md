@@ -155,10 +155,14 @@ Related tickets: FEAT-0556ck, FEAT-8qyfh1
 and a node's name in the editor's import and paste reports selects the node and pans
 to it (the import dialog has no canvas, so names stay text there). The grouped entry
 has no [Attach] action yet: attaching a credential from the report is left for later.
-The rest (no "v0" type, the unsupported-node panel, wrapped template bodies) is
-still open.
 
 2026-12-15: A `notice` property now renders the value stored with the node when there is one (`property-field.svelte`), so the Python Code placeholder shows the importer's `replacement`.
+
+AC6 (partly): the unsupported-node panel is a read-only summary with the
+original type and version, why it can't run, the capsule as read-only text
+and a "Replace node" action that keeps the node's place, name and wires as
+one undoable edit. Still open: the replacement hint table shared with the
+importer (Go side), so the panel can name a likely KilasFlow node.
 
 # Related Files
 

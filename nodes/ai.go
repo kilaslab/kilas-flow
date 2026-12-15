@@ -4153,7 +4153,7 @@ func (executor *MCPClientToolExecutor) mcpCall(ctx context.Context, ir workflow.
 		return nil, "", fmt.Errorf("MCP %s: read response: %w", method, err)
 	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return nil, "", &mcpStatusError{method: method, status: response.StatusCode, snippet: mcpErrorSnippet(body)}
+		return nil, "", &mcpStatusError{method: method, status: response.StatusCode, snippet: mcpErrorSnippet([]byte(request.Scrub(string(body))))}
 	}
 	envelope, err := mcpEnvelopeFor(method, response, body)
 	if err != nil {
@@ -4207,7 +4207,9 @@ func mcpMaxResponseBytes(policy safehttp.Policy) int64 {
 }
 
 // mcpErrorSnippet renders a failing response body for a diagnostic: trimmed
-// and cut short, so an HTML error page does not flood the tool turn.
+// and cut short, so an HTML error page does not flood the tool turn. The
+// caller scrubs the body first, since a cut through a secret leaves a piece
+// that the run's exact-match scrubbing would not find.
 func mcpErrorSnippet(body []byte) string {
 	snippet := strings.TrimSpace(string(body))
 	if len(snippet) > 512 {
