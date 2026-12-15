@@ -106,7 +106,7 @@
 											<span class="font-medium text-foreground">{m.workflows_noun_capitalised()}</span>
 										{:else}
 											{#if group.nodes.length > 1}<span>{m.workflows_diagnostic_node_count({ count: group.nodes.length })}</span>{' '}{/if}
-											{#each group.nodes.slice(0, SHOWN_NODES) as node, position (node.id ?? `name-${position}`)}
+											{#each group.nodes.slice(0, SHOWN_NODES) as node, position (node.id === undefined ? `name:${String(position)}` : `id:${node.id}`)}
 												{#if position > 0}<span aria-hidden="true">, </span>{/if}
 												{#if onSelectNode && node.id && canSelectNode(node.id)}
 													<button

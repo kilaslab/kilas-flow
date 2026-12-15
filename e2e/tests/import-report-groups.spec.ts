@@ -21,7 +21,6 @@ function n8nWorkflow(): Record<string, unknown> {
 			{ id: 'start', name: 'Start', type: 'n8n-nodes-base.manualTrigger', typeVersion: 1, position: [0, 0], parameters: {} },
 			mystery('mystery-a', 'Mystery A', 260),
 			mystery('mystery-b', 'Mystery B', 520),
-			// Far off to the right: showing it has to move the view.
 			mystery('mystery-c', 'Mystery C', 4200)
 		],
 		connections: { Start: { main: [[{ node: 'Mystery A', type: 'main', index: 0 }]] } }
@@ -58,6 +57,12 @@ test('the import report reads a cause once, wraps inside its drawer, and shows a
 	await page.goto(`${server.baseURL}/app/workflows/${imported.workflow.id}`);
 	await expect(page.locator('[data-testid="workflow-canvas"]')).toBeVisible();
 
+	// Zoomed in on the middle, so the far node is off screen and showing it
+	// has to move the view.
+	for (let step = 0; step < 5; step++) await page.getByTestId('zoom-in').click();
+	const far = canvasNode(page, 'Mystery C');
+	await expect(far).not.toBeInViewport();
+
 	await page.getByRole('button', { name: 'Import report · 3' }).click();
 	const drawer = page.getByRole('dialog', { name: 'Import report' });
 	await expect(drawer).toBeVisible();
@@ -75,13 +80,14 @@ test('the import report reads a cause once, wraps inside its drawer, and shows a
 	expect(reason && panel).toBeTruthy();
 	expect(reason!.x + reason!.width).toBeLessThanOrEqual(panel!.x + panel!.width);
 
-	// Its name shows the far node: the drawer closes, the node is selected
-	// and the view has moved to it.
+	// Its name shows the far node: the drawer closes, the node is selected,
+	// the view has moved to it, and focus is on it rather than back on the
+	// header button.
 	await drawer.getByRole('button', { name: 'Show Mystery C on the canvas' }).click();
 	await expect(drawer).toBeHidden();
-	const far = canvasNode(page, 'Mystery C');
 	await expect(far).toHaveClass(/selected/);
 	await expect(far).toBeInViewport();
+	await expect(far).toBeFocused();
 });
 
 test('a pasted node is shown from the paste report, and a deleted one is left as text', async ({ page, server }) => {
@@ -108,9 +114,9 @@ test('a pasted node is shown from the paste report, and a deleted one is left as
 	await expect(sheet).toBeHidden();
 	await expect(canvasNode(page, 'Mystery B')).toHaveClass(/selected/);
 	await expect(canvasNode(page, 'Mystery A')).not.toHaveClass(/selected/);
+	await expect(canvasNode(page, 'Mystery B')).toBeFocused();
 
 	// Deleted since the paste: the report still names it, but has nothing to show.
-	await page.keyboard.press('Escape');
 	await canvasNode(page, 'Mystery A').click();
 	await page.keyboard.press('Delete');
 	await expect(canvasNode(page, 'Mystery A')).toHaveCount(0);

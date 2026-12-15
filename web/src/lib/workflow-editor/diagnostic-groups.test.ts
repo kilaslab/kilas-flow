@@ -94,4 +94,13 @@ describe('groupDiagnostics', () => {
 	it('returns nothing for no rows', () => {
 		expect(groupDiagnostics([])).toEqual([]);
 	});
+
+	it('reads a node named by one row and identified by another as one node, with its id', () => {
+		const named = { severity: 'lossy', nodeName: 'Router', reason: 'An output was renumbered.' } as const;
+		const identified = { ...named, nodeId: 'r1' };
+		expect(groupDiagnostics([named, identified])[0].nodes).toEqual([{ id: 'r1', name: 'Router' }]);
+		expect(groupDiagnostics([identified, named])[0].nodes).toEqual([{ id: 'r1', name: 'Router' }]);
+		// Two nodes that share a name but not an id are still two.
+		expect(groupDiagnostics([identified, { ...named, nodeId: 'r2' }])[0].nodes).toHaveLength(2);
+	});
 });

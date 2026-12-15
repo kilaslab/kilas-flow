@@ -57,8 +57,16 @@ export function groupDiagnostics(rows: readonly DiagnosticRow[]): DiagnosticGrou
 			group.versions.sort((a, b) => a - b);
 		}
 		if (row.nodeId === undefined && !row.nodeName) continue;
-		const seen = group.nodes.some((node) => (row.nodeId !== undefined ? node.id === row.nodeId : node.id === undefined && node.name === row.nodeName));
-		if (!seen) group.nodes.push({ id: row.nodeId, name: row.nodeName || undefined });
+		if (row.nodeId !== undefined) {
+			if (group.nodes.some((node) => node.id === row.nodeId)) continue;
+			// A connection row names its node without an id; the same node from
+			// a row with an id is one node, and gets the id that makes it a link.
+			const named = row.nodeName ? group.nodes.find((node) => node.id === undefined && node.name === row.nodeName) : undefined;
+			if (named) named.id = row.nodeId;
+			else group.nodes.push({ id: row.nodeId, name: row.nodeName || undefined });
+		} else if (!group.nodes.some((node) => node.name === row.nodeName)) {
+			group.nodes.push({ name: row.nodeName });
+		}
 	}
 	return [...groups.values()];
 }

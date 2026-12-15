@@ -4,6 +4,7 @@
 	import type { ImportIssue } from '#lib/api/generated/models/index.js';
 	import * as Sheet from '#lib/components/ui/sheet/index.js';
 	import * as m from '#lib/paraglide/messages.js';
+	import { settleFocusOnNode } from '#lib/workflow-editor/canvas-focus.js';
 
 	import ImportReport from './import-report.svelte';
 
@@ -30,9 +31,21 @@
 		canSelectNode?: (nodeID: string) => boolean;
 	} = $props();
 
+	// The node a name in the report showed, so closing hands focus to it
+	// rather than back to the button that opened the report.
+	let shownNode: string | null = null;
+
 	function selectNode(nodeID: string) {
+		shownNode = nodeID;
 		open = false;
 		onSelectNode?.(nodeID);
+	}
+
+	function closeFocus(event: Event) {
+		if (shownNode === null) return;
+		event.preventDefault();
+		settleFocusOnNode(shownNode);
+		shownNode = null;
 	}
 </script>
 
@@ -40,6 +53,7 @@
 	<Sheet.Content
 		side="right"
 		class="flex w-[min(30rem,94vw)] flex-col gap-0 border-l border-border p-0 sm:max-w-none"
+		onCloseAutoFocus={closeFocus}
 		aria-label={m.editor_paste_report_title()}
 	>
 		<Sheet.Header class="shrink-0 gap-1 border-b border-border px-4 py-3 pr-12">
