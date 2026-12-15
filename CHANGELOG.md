@@ -23,6 +23,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- Run data reads as a table, as JSON or as a schema. The Input and Output of
+  a node run, in the editor's Last run and the execution inspector, now open
+  on a switcher: Table (one row per item, one column per field, paged at
+  10/25/50/100), JSON (the payload, with the engine's `pairedItem` lineage
+  hidden unless asked) and Schema (the fields across all items, with a type
+  icon and a sample value). A search box filters items and highlights matches,
+  the header counts items, a node with several outputs gets one tab per
+  branch, and a schema field on the Input side can be dragged into a
+  parameter as `{{ $json.field }}`. The view you pick sticks for the next node.
 - SerpAPI Tool (`kilasflow.serpApiTool`) and a `serpApi` credential type: an
   AI Agent searches Google through serpapi.com and gets back the answer
   LangChain's SerpAPI tool would pick (answer box, then the specialised result
@@ -189,6 +198,18 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   disk-reading `require` refuses to start.
 - `?trigger=hostEvent` on the execution list was refused with 422; it filters
   now.
+- The five specialised chains (Information Extractor, Text Classifier,
+  Summarization, Question and Answer, Sentiment Analysis) and the OpenAI and
+  Google Gemini app nodes keep an AI call log, as the AI Agent and Basic LLM
+  Chain do. Usage metering counts tokens from that log, so these nodes' model
+  calls and tokens were missing from `GET /usage`; they are counted now. The
+  calls also show in the AI logs panel.
+- A model call in the AI call log says why it was made (`purpose`: `step`,
+  `answer` or `repair`), and the AI logs panel tags an agent's turns and a
+  chain's repairs, so two calls to the same model for the same item no longer
+  read as the same row. A node that tolerates failures, and so runs once per
+  item, logged every item's calls as item 0; they now name their own item,
+  live and stored, across a wait as well.
 
 ### Security
 
