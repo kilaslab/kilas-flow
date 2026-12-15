@@ -183,12 +183,8 @@ func (handler *FormWaiting) submitSendAndWait(w http.ResponseWriter, r *http.Req
 			return
 		}
 	}
-	output, err := json.Marshal(workflow.NodeOutput{{workflow.Item{JSON: map[string]any{"data": data}}}})
-	if err != nil {
-		writePage(w, http.StatusBadRequest, RenderFormMessage("Response rejected", "The response could not be read.", sendAndWait.Attribution))
-		return
-	}
-	if _, _, err := handler.waits.ResumeCall(r.Context(), "", token, output, false); err != nil {
+	output := workflow.NodeOutput{{workflow.Item{JSON: map[string]any{"data": data}}}}
+	if _, _, err := handler.waits.ResumeItems(r.Context(), "", token, output, false); err != nil {
 		switch {
 		case errors.Is(err, repository.ErrWaitConsumed), errors.Is(err, engine.ErrWaitConsumed):
 			writeSendAndWaitAnswered(w, sendAndWait.Attribution)
