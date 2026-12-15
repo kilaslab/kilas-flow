@@ -398,7 +398,6 @@ func TestServerLocalNodesSayTheyAreIntentionallyUnavailableAndPointElsewhere(t *
 		wantNeedles []string
 	}{
 		{nodeType: "n8n-nodes-base.executeCommand", wantNeedles: []string{"shell commands", "HTTP Request node (kilasflow.httpRequest)"}},
-		{nodeType: "n8n-nodes-base.readWriteFile", wantNeedles: []string{"host's disk", "Google Drive node (kilasflow.googleDrive)", "Data table (kilasflow.datastore)"}},
 		{nodeType: "n8n-nodes-base.writeBinaryFile", wantNeedles: []string{"host's disk", "Google Drive node (kilasflow.googleDrive)"}},
 		{nodeType: "n8n-nodes-base.localFileTrigger", wantNeedles: []string{"watches a folder", "Google Drive Trigger node (kilasflow.googleDriveTrigger)", "Webhook node (kilasflow.webhook)"}},
 		{nodeType: "n8n-nodes-base.ssh", wantNeedles: []string{"SSH session", "HTTP Request node (kilasflow.httpRequest)"}},
@@ -445,7 +444,7 @@ func TestServerLocalNodesSayTheyAreIntentionallyUnavailableAndPointElsewhere(t *
 func TestAnOrdinaryGapIsNotCalledDeliberate(t *testing.T) {
 	t.Parallel()
 
-	result := importFixture(t, legacyNodeFixture("n8n-nodes-base.microsoftOutlook", 2, `{}`))
+	result := importFixture(t, legacyNodeFixture("n8n-nodes-base.mandrill", 2, `{}`))
 	blocking := blockingFor(result, "Legacy")
 	if len(blocking) != 1 {
 		t.Fatalf("blocking issues = %#v, want exactly one", blocking)

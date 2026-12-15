@@ -405,6 +405,14 @@ describe('a required field left empty', () => {
 		expect(html({ client: seededClient(), node: blank, savedNode: blank })).toContain('data-testid="property-required-empty"');
 	});
 
+	it('counts an expression with nothing typed as empty, and one with a body as filled', () => {
+		const withPath = (path: unknown): Node => ({ ...webhookNode(''), parameters: { path } });
+		const blankExpression = withPath({ mode: 'expression', value: ' ' });
+		expect(html({ client: seededClient(), node: blankExpression, savedNode: blankExpression })).toContain('data-testid="property-required-empty"');
+		const expression = withPath({ mode: 'expression', value: '{{ $json.path }}' });
+		expect(html({ client: seededClient(), node: expression, savedNode: expression })).not.toContain('property-required-empty');
+	});
+
 	it('says nothing once it holds a value', () => {
 		const markup = html({ client: seededClient(BOUND) });
 

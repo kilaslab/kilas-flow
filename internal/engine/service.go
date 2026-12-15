@@ -1288,11 +1288,17 @@ func (service *Service) run(ctx context.Context, record execution.Record, docume
 // schedule, poll, host event, sub-workflow, error workflow, and the retry of
 // one of those — compiles the document without its pins and executes the
 // node, which is what n8n's production executions do.
+//
+// Every run here is of a version already let in — by activation, or by the
+// manual run's own queueing — so it compiles as an admitted version
+// (workflow.CompileAdmitted): a required field left blank is not refused here
+// when it was not refused there, and an active workflow saved before blanks
+// counted as missing keeps running.
 func (service *Service) compile(record execution.Record, document workflow.Document) (workflow.IR, error) {
 	if record.Trigger != execution.TriggerManual {
-		return workflow.CompileUnpinned(document, workflow.CatalogFor(service.catalog, record.TenantID))
+		return workflow.CompileAdmittedUnpinned(document, workflow.CatalogFor(service.catalog, record.TenantID))
 	}
-	return workflow.Compile(document, workflow.CatalogFor(service.catalog, record.TenantID))
+	return workflow.CompileAdmitted(document, workflow.CatalogFor(service.catalog, record.TenantID))
 }
 
 // runWithStack is run with the call chain that reached this execution.

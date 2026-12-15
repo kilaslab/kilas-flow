@@ -38,6 +38,25 @@ describe('workflow validation feedback', () => {
 		).toEqual([{ message: 'schemaVersion 2 is not supported' }]);
 	});
 
+	it('reads the parameter a node issue is about from its location', () => {
+		const issues = validationIssuesFromApiError({
+			status: 422,
+			problem: {
+				title: 'Unprocessable Entity',
+				status: 422,
+				errors: [
+					{ message: 'node "http": url is required', location: 'body/nodes/1/parameters/url', value: { code: 'config.required', nodeId: 'http' } },
+					// About the parameters as a whole, a credential, or no node: no field.
+					{ message: 'node "http" configuration is invalid: url must use http', location: 'body/nodes/1/parameters', value: { code: 'config.invalid', nodeId: 'http' } },
+					{ message: 'node "http" requires a httpBasicAuth credential', location: 'body/nodes/1/credentials/httpBasicAuth', value: { code: 'config.required', nodeId: 'http' } },
+					{ message: 'stray', location: 'body/nodes/1/parameters/url', value: { code: 'config.required' } }
+				]
+			}
+		});
+		expect(issues.map((issue) => issue.parameter)).toEqual(['url', undefined, undefined, undefined]);
+		expect(issues[0]).toEqual({ message: 'node "http": url is required', code: 'config.required', nodeID: 'http', parameter: 'url' });
+	});
+
 	it('ignores non-validation failures and malformed problem details', () => {
 		expect(validationIssuesFromApiError({ status: 500, problem: undefined })).toEqual([]);
 		expect(validationIssuesFromApiError({ status: 422, problem: { title: 'bad', status: 422, errors: [{ message: '', value: 'nope' }] } })).toEqual([]);
