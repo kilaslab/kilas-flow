@@ -43,6 +43,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   deletes shared drives. The Drive Trigger runs n8n's other events: folder
   created and updated, a specific file updated, the watched folder itself
   updated, and changes anywhere in a drive, with an optional file type.
+- Character Text Splitter (`kilasflow.characterTextSplitter`) and Token
+  Splitter (`kilasflow.tokenTextSplitter`), sub-nodes of the Default Data
+  Loader. n8n's `textSplitterCharacterTextSplitter` and
+  `textSplitterTokenSplitter` import onto them and export back. The token
+  splitter estimates tokens (a word, up to three digits, a run of punctuation
+  or whitespace is one; a longer piece is one per four characters) rather than
+  counting them with `cl100k_base`, so chunk boundaries differ from n8n's; the
+  import reports that as lossy.
 - Editor | Executions tabs. The workflow editor's toolbar switches to the
   workflow's own executions in one click, and the executions page, while
   filtered to one workflow, switches back to its editor. Dashboard only; an

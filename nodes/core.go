@@ -69,6 +69,8 @@ func RegisterAll(registry *node.Registry) error {
 		mcpClientToolNode(),
 		documentLoaderNode(),
 		textSplitterNode(),
+		characterTextSplitterNode(),
+		tokenTextSplitterNode(),
 		embeddingsNode(),
 		extractFromFileNode(),
 		vectorStorePGVectorNode(),

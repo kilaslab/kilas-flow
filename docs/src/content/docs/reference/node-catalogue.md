@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **100 distinct node types** across **107 type-and-version pairs**: 96 types (101 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **102 distinct node types** across **109 type-and-version pairs**: 98 types (103 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`.
 
@@ -24,6 +24,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.chainLlm`](#kilasflowchainllm) | Basic LLM Chain | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.chainLlm` |
 | [`kilasflow.chainRetrievalQa`](#kilasflowchainretrievalqa) | Question and Answer Chain | 1 | AI | builtin | — |
 | [`kilasflow.chainSummarization`](#kilasflowchainsummarization) | Summarization Chain | 1 | AI | builtin | — |
+| [`kilasflow.characterTextSplitter`](#kilasflowcharactertextsplitter) | Character Text Splitter | 1 | AI | builtin | — |
 | [`kilasflow.chatModel`](#kilasflowchatmodel) | OpenAI-Compatible Chat Model | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.lmChatOllama`, `@n8n/n8n-nodes-langchain.lmOllama`, `@n8n/n8n-nodes-langchain.lmChatGoogleGemini`, `@n8n/n8n-nodes-langchain.lmChatDeepSeek`, `@n8n/n8n-nodes-langchain.lmChatGroq`, `@n8n/n8n-nodes-langchain.lmChatMistralCloud`, `@n8n/n8n-nodes-langchain.lmChatXAiGrok` |
 | [`kilasflow.chatTrigger`](#kilasflowchattrigger) | When chat message received | 1 | Triggers | builtin | — |
 | [`kilasflow.code`](#kilasflowcode) | Code | 1 | Core | builtin | — |
@@ -102,6 +103,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.textClassifier`](#kilasflowtextclassifier) | Text Classifier | 1 | AI | builtin | — |
 | [`kilasflow.textSplitter`](#kilasflowtextsplitter) | Recursive Character Text Splitter | 1 | AI | builtin | — |
 | [`kilasflow.thinkTool`](#kilasflowthinktool) | Think Tool | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.toolThink` |
+| [`kilasflow.tokenTextSplitter`](#kilasflowtokentextsplitter) | Token Splitter | 1 | AI | builtin | — |
 | [`kilasflow.unsupported`](#kilasflowunsupported) | Unsupported node | 1, 2, 4, 8 | Imported | builtin | — |
 | [`kilasflow.vectorStore`](#kilasflowvectorstore) | Vector Store | 1 | AI | builtin | — |
 | [`kilasflow.vectorStorePGVector`](#kilasflowvectorstorepgvector) | Postgres PGVector Store | 1 | AI | builtin | — |
@@ -277,6 +279,28 @@ Parameters:
 | `textToSummarize` | string | no | — | The text to summarize. Supports expressions. Left empty, the item's chatInput field is read. |
 | `options` | collection | no | — |  |
 | `options.systemPromptTemplate` | string | no | `You are an expert summarizer. You write a summary that keeps every fact and loses every repetition, in fewer words than the text you are given.` | The system turn sent before the prompt. Supports expressions. |
+
+## kilasflow.characterTextSplitter
+
+Splits documents on one separator, then joins the pieces into chunks of at most Chunk size characters.
+
+| | |
+| --- | --- |
+| Display name | Character Text Splitter |
+| Category | AI (transform) |
+| Versions | `1` |
+| Inputs | — |
+| Outputs | `splitter` (ai_textSplitter) |
+| Credentials | — |
+| n8n equivalent | — |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `separator` | string | no | — | Text the document is split on before pieces are joined into chunks. Empty splits between every character. |
+| `chunkSize` | number | no | `1000` | Maximum characters in one chunk. A single piece longer than this stays one chunk. |
+| `chunkOverlap` | number | no | `0` | Characters of whole pieces repeated from the previous chunk. |
 
 ## kilasflow.chatModel
 
@@ -2442,6 +2466,27 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `toolName` | string | no | — | Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
 | `toolDescription` | string | yes | `Use the tool to think about something. It will not obtain new information or change the database, but just append the thought to the log. Use it when complex reasoning or some cache memory is needed.` | What the tool does, written for the model. |
+
+## kilasflow.tokenTextSplitter
+
+Splits documents into chunks of at most Chunk size tokens. Tokens are estimated, not counted with a model's tokenizer.
+
+| | |
+| --- | --- |
+| Display name | Token Splitter |
+| Category | AI (transform) |
+| Versions | `1` |
+| Inputs | — |
+| Outputs | `splitter` (ai_textSplitter) |
+| Credentials | — |
+| n8n equivalent | — |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `chunkSize` | number | no | `1000` | Maximum estimated tokens in one chunk. A word, a run of up to three digits, a run of punctuation or a run of whitespace is one token; a piece longer than 8 characters is one token per 4 characters. |
+| `chunkOverlap` | number | no | `0` | Estimated tokens repeated from the end of the previous chunk. |
 
 ## kilasflow.unsupported
 

@@ -17,6 +17,7 @@ import ClipboardList from '@lucide/svelte/icons/clipboard-list';
 import Clock from '@lucide/svelte/icons/clock';
 import Code from '@lucide/svelte/icons/code';
 import CodeXml from '@lucide/svelte/icons/code-xml';
+import Coins from '@lucide/svelte/icons/coins';
 import CopyMinus from '@lucide/svelte/icons/copy-minus';
 import CornerDownLeft from '@lucide/svelte/icons/corner-down-left';
 import Database from '@lucide/svelte/icons/database';
@@ -68,6 +69,7 @@ import SquareTerminal from '@lucide/svelte/icons/square-terminal';
 import StickyNote from '@lucide/svelte/icons/sticky-note';
 import Table from '@lucide/svelte/icons/table';
 import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
+import Type from '@lucide/svelte/icons/type';
 import Ungroup from '@lucide/svelte/icons/ungroup';
 import Webhook from '@lucide/svelte/icons/webhook';
 import Workflow from '@lucide/svelte/icons/workflow';
@@ -137,6 +139,7 @@ const GLYPHS: Record<string, Component> = {
 	calculator: Calculator,
 	clock: Clock,
 	code: Code,
+	coins: Coins,
 	'code-xml': CodeXml,
 	'copy-minus': CopyMinus,
 	'circle-help': CircleHelp,
@@ -183,6 +186,7 @@ const GLYPHS: Record<string, Component> = {
 	'square-terminal': SquareTerminal,
 	'sticky-note': StickyNote,
 	table: Table,
+	type: Type,
 	ungroup: Ungroup,
 	webhook: Webhook,
 	workflow: Workflow,

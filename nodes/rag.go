@@ -124,7 +124,7 @@ func executeDocumentLoader(ctx context.Context, ir workflow.IRNode, input workfl
 		textField = "text"
 	}
 	metadataField := strings.TrimSpace(textValue(ir.Parameters["metadataField"], "metadata"))
-	chunkSize, chunkOverlap := splitterSettings(input["splitter"])
+	splitter := splitterConfigOf(input["splitter"])
 	documents := make([]workflow.Item, 0, len(items))
 	for index, item := range items {
 		text := documentText(item.JSON, textField)
@@ -139,7 +139,7 @@ func executeDocumentLoader(ctx context.Context, ir workflow.IRNode, input workfl
 			metadata = map[string]any{}
 		}
 		copyDocumentIdentity(metadata, item.JSON)
-		for _, chunk := range splitRecursive(text, chunkSize, chunkOverlap, nil) {
+		for _, chunk := range splitter.split(text) {
 			meta, cloneErr := cloneItemJSON(metadata)
 			if cloneErr != nil {
 				return nil, fmt.Errorf("node %q: item %d metadata is not JSON-serialisable: %w", ir.Name, index+1, cloneErr)

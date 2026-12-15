@@ -417,6 +417,10 @@ with an If node.
 | `@n8n/n8n-nodes-langchain.vectorStorePGVector` | `kilasflow.vectorStorePGVector` (modes insert, load, retrieve, retrieve-as-tool) |
 | `@n8n/n8n-nodes-langchain.vectorStoreInMemory` | `kilasflow.vectorStore` (modes insert, load, retrieve, retrieve-as-tool) |
 | `@n8n/n8n-nodes-langchain.embeddingsOllama` | `kilasflow.embeddings` |
+| `@n8n/n8n-nodes-langchain.documentDefaultDataLoader` | `kilasflow.documentLoader` |
+| `@n8n/n8n-nodes-langchain.textSplitterRecursiveCharacterTextSplitter` | `kilasflow.textSplitter` |
+| `@n8n/n8n-nodes-langchain.textSplitterCharacterTextSplitter` | `kilasflow.characterTextSplitter` |
+| `@n8n/n8n-nodes-langchain.textSplitterTokenSplitter` | `kilasflow.tokenTextSplitter` (tokens estimated) |
 | `@n8n/n8n-nodes-langchain.toolVectorStore` | `kilasflow.vectorStoreTool` |
 
 An AI cluster's typed edges — `ai_languageModel`, `ai_memory`, `ai_tool`,
@@ -444,6 +448,20 @@ database, per tenant, so they survive a restart and every workflow of a tenant
 that names the same key shares them. A store in update mode imports as an
 unsupported placeholder, because nothing here replaces one document by id. On
 export the store goes back as a Simple Vector Store at version 1.1.
+
+The three text splitters hand the Default Data Loader their own strategy. The
+Character Text Splitter splits on its separator (empty splits between
+characters) and joins the pieces into chunks of at most Chunk Size characters,
+repeating whole trailing pieces up to Chunk Overlap; a single piece longer than
+a chunk stays whole, as in n8n. **The Token Splitter estimates tokens rather
+than counting them.** n8n counts with OpenAI's `cl100k_base` encoding, whose
+merge table KilasFlow does not ship. The estimate splits text the way such a
+tokenizer does before it merges, and counts a word with its leading space, up to
+three digits, a run of punctuation or a run of whitespace as one token, and a
+piece longer than 8 characters as one token per 4 characters. Chunks come out
+about the size n8n's do for English prose, but they break in different places,
+and text in a script written without spaces gets larger chunks. The import
+says so as a **lossy** diagnostic on every Token Splitter.
 
 Embeddings Ollama imports onto the Embeddings node, pointed at
 `http://localhost:11434/v1`, Ollama's OpenAI-compatible API on its default port.
