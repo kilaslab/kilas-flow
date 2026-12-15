@@ -43,6 +43,20 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   in n8n's shape; channel update, banner upload and any member a collection
   does not apply import as the blocking placeholder, and a video update with no
   category imports with a blocking issue on `categoryId`.
+- **Respond to Webhook answers with a file.** A new Binary file choice sends
+  the first item's file, picked automatically or by binary property name, with
+  its type and file name as `Content-Type` and `Content-Disposition` unless the
+  node's headers set them (always `attachment`, with the name when the file has
+  one). Only the file's reference is published and kept with the run; the
+  webhook handler streams the bytes from binary storage, so a split API and
+  worker deployment answers with the same file as long as `binary.root` is
+  storage both processes share. A run without binary storage, or whose item
+  does not carry the file, fails with a reason; a webhook process without it
+  answers a generic `503`, and one that cannot read the file a generic `500`,
+  logging the reason with the execution id.
+  n8n's `respondWith: binary` (automatic or a named `inputFieldName`) now
+  imports instead of blocking, and exports back; `jwt` still blocks.
+
 - **Google Calendar and Google Docs tools for the AI Agent.**
   `kilasflow.googleCalendarTool` and `kilasflow.googleDocsTool` offer the
   Google Calendar and Google Docs nodes to an agent, running the nodes
@@ -301,6 +315,16 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   content policy, so a stored file never runs in the editor. Files from
   pinned data are listed without View or Download, since no run stored them. The SDK reads one with `getExecutionBinary`.
 
+- Qdrant Vector Store (`kilasflow.vectorStoreQdrant`) and a `qdrantApi`
+  credential type: insert (creating the collection when absent, sized to the
+  embeddings with cosine distance), Get Many, retrieve for a Vector Store Tool
+  and retrieve-as-tool for an AI Agent, all over Qdrant's REST API with no
+  client library. Payload keys default to `content` and `metadata`, and a
+  Qdrant filter narrows searches. The `api-key` header is held to the host of
+  the credential's URL and scrubbed from errors; a Qdrant on loopback or a
+  private network needs an `outbound.allowed_private_endpoints` entry. n8n's
+  `vectorStoreQdrant` imports onto it with its collection locator, payload
+  keys and search filter, and exports back.
 - File columns in data tables. A `file` column holds one uploaded file per
   row in the tenant's binary storage, outside every execution's reach and
   untouched by execution pruning; rows, the Data table node, the agent tool
