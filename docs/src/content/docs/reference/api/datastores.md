@@ -1,6 +1,6 @@
 ---
 title: Datastores
-description: "Tenant-owned row stores: tables, columns, rows, CSV export, and CSV, JSON or NDJSON import, in the request or as a job. Generated from the live OpenAPI document."
+description: "Tenant-owned row stores: tables, columns, rows, files in file columns, CSV export, and CSV, JSON or NDJSON import, in the request or as a job. Generated from the live OpenAPI document."
 sidebar:
   order: 12
 ---
@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the OpenAPI document a real binary serves at `/api/openapi.json`, not hand-written. [Which reference to trust](/reference/api/).
 
-Tenant-owned row stores: tables, columns, rows, CSV export, and CSV, JSON or NDJSON import, in the request or as a job.
+Tenant-owned row stores: tables, columns, rows, files in file columns, CSV export, and CSV, JSON or NDJSON import, in the request or as a job.
 
 ## List datastores (`list-datastores`)
 
@@ -45,6 +45,9 @@ Response (skeleton — every field, placeholder values):
     {
       "columns": [
         {
+          "accept": [
+            "string"
+          ],
           "default": null,
           "name": "string",
           "options": [
@@ -114,6 +117,9 @@ Response (skeleton — every field, placeholder values):
 {
   "columns": [
     {
+      "accept": [
+        "string"
+      ],
       "default": null,
       "name": "string",
       "options": [
@@ -189,6 +195,9 @@ Response (skeleton — every field, placeholder values):
 {
   "columns": [
     {
+      "accept": [
+        "string"
+      ],
       "default": null,
       "name": "string",
       "options": [
@@ -261,6 +270,9 @@ Response (skeleton — every field, placeholder values):
 {
   "columns": [
     {
+      "accept": [
+        "string"
+      ],
       "default": null,
       "name": "string",
       "options": [
@@ -330,12 +342,13 @@ Request fields:
 
 | Field | Required | Type | Description |
 | --- | --- | --- | --- |
+| `accept` | no | `array or null` | Media types a file column accepts, each type/subtype (application/pdf) or type/* (image/*); a range never admits HTML, SVG, XML or script, which must be named. Empty accepts any type. Only for file columns |
 | `default` | no |  | Value an inserted row takes when it gives none; it must fit the column type. Not for reference columns |
 | `name` | yes | `string` | Column name |
 | `options` | no | `array or null` | Allowed values of an options column, 1 to 100, each at most 255 bytes. Only for options columns |
 | `references` | no | `string` | Id of the data table in the same workspace a reference column points into; the column holds that table's row ids. Only for reference columns |
 | `required` | no | `boolean` | Every row must hold a value. Adding a required column to a table that has rows needs a default |
-| `type` | yes | `string` | Column type: string, number, integer, decimal, boolean, date (an instant; datetime is an alias), dateOnly (a calendar day, YYYY-MM-DD), options, json or reference |
+| `type` | yes | `string` | Column type: string, number, integer, decimal, boolean, date (an instant; datetime is an alias), dateOnly (a calendar day, YYYY-MM-DD), options, json, reference or file (one uploaded file per row; needs binary storage) |
 | `unique` | no | `boolean` | Refuse a second row with the same non-empty value. Not for boolean or json columns |
 
 Responses:
@@ -349,6 +362,7 @@ Fields of the `DatastoreColumnResource` body:
 
 | Field | Required | Type | Description |
 | --- | --- | --- | --- |
+| `accept` | no | `array or null` | Media types a file column accepts (type/subtype or type/*); empty accepts any |
 | `default` | no |  | Value an inserted row takes when it gives none |
 | `name` | yes | `string` | — |
 | `options` | no | `array or null` | Allowed values of an options column, in display order |
@@ -370,6 +384,9 @@ Response (skeleton — every field, placeholder values):
 
 ```json
 {
+  "accept": [
+    "string"
+  ],
   "default": null,
   "name": "string",
   "options": [
@@ -423,6 +440,7 @@ Fields of the `DatastoreColumnResource` body:
 
 | Field | Required | Type | Description |
 | --- | --- | --- | --- |
+| `accept` | no | `array or null` | Media types a file column accepts (type/subtype or type/*); empty accepts any |
 | `default` | no |  | Value an inserted row takes when it gives none |
 | `name` | yes | `string` | — |
 | `options` | no | `array or null` | Allowed values of an options column, in display order |
@@ -443,6 +461,9 @@ Response (skeleton — every field, placeholder values):
 
 ```json
 {
+  "accept": [
+    "string"
+  ],
   "default": null,
   "name": "string",
   "options": [
@@ -496,6 +517,7 @@ Fields of the `DatastoreColumnResource` body:
 
 | Field | Required | Type | Description |
 | --- | --- | --- | --- |
+| `accept` | no | `array or null` | Media types a file column accepts (type/subtype or type/*); empty accepts any |
 | `default` | no |  | Value an inserted row takes when it gives none |
 | `name` | yes | `string` | — |
 | `options` | no | `array or null` | Allowed values of an options column, in display order |
@@ -516,6 +538,9 @@ Response (skeleton — every field, placeholder values):
 
 ```json
 {
+  "accept": [
+    "string"
+  ],
   "default": null,
   "name": "string",
   "options": [
@@ -1363,3 +1388,90 @@ curl -X GET "$KILASFLOW_HOST/api/v1/datastores/{id}/rows/export" \
 ```
 
 Embed: Allow with `datastore:read` (every other datastore scope carries it). On the session’s own datastore only: the handler answers another datastore’s id with `404`, not `403`, so a session cannot probe ids.
+
+## Upload a file to a cell (`upload-datastore-file`)
+
+`PUT /api/v1/datastores/{id}/rows/{rowId}/files/{column}`
+
+Stores the request body as the file in one row's file column, replacing the file the cell held, and returns the row. The file's type is read from its bytes; the Content-Type header only refines what the bytes cannot tell (text/csv over text/plain, a .docx over a zip). A column with an accept list refuses any other type with 415. A file past the server's per-file bound (datastore.max_file_bytes, 10 MiB by default) is refused with 413. The row answers the cell as metadata: id, name, size, mimeType and sha256.
+
+Parameters:
+
+| Name | In | Required | Type | Description |
+| --- | --- | --- | --- | --- |
+| `id` | path | yes | string | Datastore identifier |
+| `rowId` | path | yes | integer | Row identifier |
+| `column` | path | yes | string | Name of a file column |
+| `name` | query | no | string | The file's name, as it should download. A path is reduced to its last element; control characters are dropped; at most 255 bytes are kept. Defaults to "file" |
+
+Request body: `application/octet-stream` (required)
+
+Responses:
+
+| Status | Description | Body |
+| --- | --- | --- |
+| `200` | OK | `application/json` — `object` |
+| `default` | Error | `application/problem+json` |
+
+```sh
+curl -X PUT "$KILASFLOW_HOST/api/v1/datastores/{id}/rows/{rowId}/files/{column}" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY"
+```
+
+Embed: Allow with `datastore:write`. On the session’s own datastore only: the handler answers another datastore’s id with `404`, not `403`, so a session cannot probe ids.
+
+## Download a cell's file (`download-datastore-file`)
+
+`GET /api/v1/datastores/{id}/rows/{rowId}/files/{column}`
+
+Streams the file one row's file column holds. It is always sent as an attachment, with X-Content-Type-Options: nosniff, and a type a browser could run (HTML, SVG, XML, JavaScript) is sent as application/octet-stream. A cell that holds no file answers 404.
+
+Parameters:
+
+| Name | In | Required | Type | Description |
+| --- | --- | --- | --- | --- |
+| `id` | path | yes | string | Datastore identifier |
+| `rowId` | path | yes | integer | Row identifier |
+| `column` | path | yes | string | Name of a file column |
+
+Responses:
+
+| Status | Description | Body |
+| --- | --- | --- |
+| `200` | The file's bytes. | `application/octet-stream` |
+| `default` | Error | `application/problem+json` |
+
+```sh
+curl -X GET "$KILASFLOW_HOST/api/v1/datastores/{id}/rows/{rowId}/files/{column}" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY"
+```
+
+Embed: Allow with `datastore:read` (every other datastore scope carries it). On the session’s own datastore only: the handler answers another datastore’s id with `404`, not `403`, so a session cannot probe ids.
+
+## Clear a cell's file (`clear-datastore-file`)
+
+`DELETE /api/v1/datastores/{id}/rows/{rowId}/files/{column}`
+
+Empties one row's file cell and deletes its file, and returns the row. Clearing an empty cell changes nothing.
+
+Parameters:
+
+| Name | In | Required | Type | Description |
+| --- | --- | --- | --- | --- |
+| `id` | path | yes | string | Datastore identifier |
+| `rowId` | path | yes | integer | Row identifier |
+| `column` | path | yes | string | Name of a file column |
+
+Responses:
+
+| Status | Description | Body |
+| --- | --- | --- |
+| `200` | OK | `application/json` — `object` |
+| `default` | Error | `application/problem+json` |
+
+```sh
+curl -X DELETE "$KILASFLOW_HOST/api/v1/datastores/{id}/rows/{rowId}/files/{column}" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY"
+```
+
+Embed: Allow with `datastore:write`. On the session’s own datastore only: the handler answers another datastore’s id with `404`, not `403`, so a session cannot probe ids.

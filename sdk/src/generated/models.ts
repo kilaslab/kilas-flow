@@ -642,6 +642,12 @@ export interface CreateAPIKeyInputBody {
 export interface DatastoreColumnInput {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
+  /**
+     * Media types a file column accepts, each type/subtype (application/pdf) or type/* (image/*); a range never admits HTML, SVG, XML or script, which must be named. Empty accepts any type. Only for file columns
+     * @maxItems 50
+     * @nullable
+     */
+  accept?: string[] | null;
   /** Value an inserted row takes when it gives none; it must fit the column type. Not for reference columns */
   default?: unknown;
   /**
@@ -660,7 +666,7 @@ export interface DatastoreColumnInput {
   /** Every row must hold a value. Adding a required column to a table that has rows needs a default */
   required?: boolean;
   /**
-     * Column type: string, number, integer, decimal, boolean, date (an instant; datetime is an alias), dateOnly (a calendar day, YYYY-MM-DD), options, json or reference
+     * Column type: string, number, integer, decimal, boolean, date (an instant; datetime is an alias), dateOnly (a calendar day, YYYY-MM-DD), options, json, reference or file (one uploaded file per row; needs binary storage)
      * @minLength 1
      */
   type: string;
@@ -900,6 +906,11 @@ export interface CredentialTypeResource {
 export interface DatastoreColumnResource {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
+  /**
+     * Media types a file column accepts (type/subtype or type/*); empty accepts any
+     * @nullable
+     */
+  accept?: string[] | null;
   /** Value an inserted row takes when it gives none */
   default?: unknown;
   name: string;
@@ -3014,6 +3025,18 @@ export type ImportDatastoreRowsParams = {
 };
 
 export type GetDatastoreRow200 = {[key: string]: unknown};
+
+export type ClearDatastoreFile200 = {[key: string]: unknown};
+
+export type UploadDatastoreFileParams = {
+  /**
+   * The file's name, as it should download. A path is reduced to its last element; control characters are dropped; at most 255 bytes are kept. Defaults to "file"
+   * @maxLength 1024
+   */
+  name?: string;
+};
+
+export type UploadDatastoreFile200 = {[key: string]: unknown};
 
 export type ListExecutionsParams = {
   /** Only list executions of this workflow */
@@ -5687,6 +5710,180 @@ export const getDatastoreRow = async (id: string,
 
   const data: getDatastoreRowResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as getDatastoreRowResponse
+}
+
+
+
+export type clearDatastoreFileResponse200 = {
+  data: ClearDatastoreFile200
+  status: 200
+}
+
+export type clearDatastoreFileResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type clearDatastoreFileResponseSuccess = (clearDatastoreFileResponse200) & {
+  headers: Headers;
+};
+export type clearDatastoreFileResponseError = (clearDatastoreFileResponseDefault) & {
+  headers: Headers;
+};
+
+export type clearDatastoreFileResponse = (clearDatastoreFileResponseSuccess | clearDatastoreFileResponseError)
+
+export const getClearDatastoreFileUrl = (id: string,
+    rowId: number,
+    column: string,) => {
+
+
+
+
+  return `/api/v1/datastores/${id}/rows/${rowId}/files/${column}`
+}
+
+/**
+ * Empties one row's file cell and deletes its file, and returns the row. Clearing an empty cell changes nothing.
+ * @summary Clear a cell's file
+ */
+export const clearDatastoreFile = async (id: string,
+    rowId: number,
+    column: string, options?: RequestInit): Promise<clearDatastoreFileResponse> => {
+
+  const res = await fetch(getClearDatastoreFileUrl(id,rowId,column),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: clearDatastoreFileResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as clearDatastoreFileResponse
+}
+
+
+
+export type downloadDatastoreFileResponse200 = {
+  data: Blob
+  status: 200
+}
+
+export type downloadDatastoreFileResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type downloadDatastoreFileResponseSuccess = (downloadDatastoreFileResponse200) & {
+  headers: Headers;
+};
+export type downloadDatastoreFileResponseError = (downloadDatastoreFileResponseDefault) & {
+  headers: Headers;
+};
+
+export type downloadDatastoreFileResponse = (downloadDatastoreFileResponseSuccess | downloadDatastoreFileResponseError)
+
+export const getDownloadDatastoreFileUrl = (id: string,
+    rowId: number,
+    column: string,) => {
+
+
+
+
+  return `/api/v1/datastores/${id}/rows/${rowId}/files/${column}`
+}
+
+/**
+ * Streams the file one row's file column holds. It is always sent as an attachment, with X-Content-Type-Options: nosniff, and a type a browser could run (HTML, SVG, XML, JavaScript) is sent as application/octet-stream. A cell that holds no file answers 404.
+ * @summary Download a cell's file
+ */
+export const downloadDatastoreFile = async (id: string,
+    rowId: number,
+    column: string, options?: RequestInit): Promise<downloadDatastoreFileResponse> => {
+
+  const res = await fetch(getDownloadDatastoreFileUrl(id,rowId,column),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.blob();
+  const data: downloadDatastoreFileResponse['data'] = body as downloadDatastoreFileResponse['data']
+  return { data, status: res.status, headers: res.headers } as downloadDatastoreFileResponse
+}
+
+
+
+export type uploadDatastoreFileResponse200 = {
+  data: UploadDatastoreFile200
+  status: 200
+}
+
+export type uploadDatastoreFileResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type uploadDatastoreFileResponseSuccess = (uploadDatastoreFileResponse200) & {
+  headers: Headers;
+};
+export type uploadDatastoreFileResponseError = (uploadDatastoreFileResponseDefault) & {
+  headers: Headers;
+};
+
+export type uploadDatastoreFileResponse = (uploadDatastoreFileResponseSuccess | uploadDatastoreFileResponseError)
+
+export const getUploadDatastoreFileUrl = (id: string,
+    rowId: number,
+    column: string,
+    params?: UploadDatastoreFileParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/datastores/${id}/rows/${rowId}/files/${column}?${stringifiedParams}` : `/api/v1/datastores/${id}/rows/${rowId}/files/${column}`
+}
+
+/**
+ * Stores the request body as the file in one row's file column, replacing the file the cell held, and returns the row. The file's type is read from its bytes; the Content-Type header only refines what the bytes cannot tell (text/csv over text/plain, a .docx over a zip). A column with an accept list refuses any other type with 415. A file past the server's per-file bound (datastore.max_file_bytes, 10 MiB by default) is refused with 413. The row answers the cell as metadata: id, name, size, mimeType and sha256.
+ * @summary Upload a file to a cell
+ */
+export const uploadDatastoreFile = async (id: string,
+    rowId: number,
+    column: string,
+    uploadDatastoreFileBody: Blob,
+    params?: UploadDatastoreFileParams, options?: RequestInit): Promise<uploadDatastoreFileResponse> => {
+
+  const res = await fetch(getUploadDatastoreFileUrl(id,rowId,column,params),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/octet-stream' }, options?.headers),
+    body: uploadDatastoreFileBody
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: uploadDatastoreFileResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as uploadDatastoreFileResponse
 }
 
 

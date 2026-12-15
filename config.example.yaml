@@ -99,6 +99,12 @@ datastore:
   # booleans and dates bind fixed-width and are exempt.
   # Env: KILASFLOW_DATASTORE_MAX_VALUE_BYTES
   max_value_bytes: 1048576
+  # MaxFileBytes bounds one file uploaded to a data table's file column.
+  # binary.max_bytes bounds it too: the smaller of the two applies. File
+  # columns need binary storage (binary.root); without it they cannot be
+  # created.
+  # Env: KILASFLOW_DATASTORE_MAX_FILE_BYTES
+  max_file_bytes: 10485760
 
 security:
   # EncryptionKeyEnv names the environment variable holding the AES-256-GCM

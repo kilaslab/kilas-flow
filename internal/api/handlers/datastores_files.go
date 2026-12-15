@@ -64,7 +64,9 @@ func (handler *Datastores) registerDatastoreFiles(api huma.API) {
 		MaxBodyBytes: limit,
 		RequestBody: &huma.RequestBody{
 			Required: true,
-			Content:  map[string]*huma.MediaType{"application/octet-stream": binaryBody, "*/*": binaryBody},
+			// Any Content-Type is taken as the client's claim; the document
+			// names the neutral one so generated clients send it by default.
+			Content: map[string]*huma.MediaType{"application/octet-stream": binaryBody},
 		},
 		SkipValidateBody: true,
 	}, handler.UploadFile)

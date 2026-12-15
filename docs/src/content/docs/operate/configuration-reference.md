@@ -211,6 +211,18 @@ MaxRowsPerDatastore caps the rows of one data table.
 MaxValueBytes caps one unbounded value: a string or raw bytes. Numbers,
 booleans and dates bind fixed-width and are exempt.
 
+### datastore.max_file_bytes
+
+- Type: `integer (bytes)`
+- Default: `10485760`
+- Environment: `KILASFLOW_DATASTORE_MAX_FILE_BYTES`
+- Required: no
+
+MaxFileBytes bounds one file uploaded to a data table's file column.
+binary.max_bytes bounds it too: the smaller of the two applies. File
+columns need binary storage (binary.root); without it they cannot be
+created.
+
 ## security
 
 Security holds secret-material settings.
