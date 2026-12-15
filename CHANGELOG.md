@@ -339,6 +339,17 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   output stays an error output). The
   status line says how many wires it could not keep, and one Undo brings the
   placeholder back.
+- **An unsupported node says why it cannot run and what to use instead.**
+  The n8n importer now stores, on each placeholder, the reason the import
+  report gave and, where a KilasFlow node does the same work, a suggested
+  replacement (for example Read Binary File becomes Extract From File, and
+  Notion the HTTP Request node). One table in the importer holds those
+  suggestions, so the import report and the editor's panel say the same
+  thing. The panel shows both as read-only text, and **Replace node** opens
+  the picker with the suggested node first under Suggested; searching still
+  reaches every node. Export to n8n is unchanged: it gives back the original
+  node. Placeholders imported before this change show their capsule as
+  before and get the suggestion when the workflow is imported again.
 - **OpenWeatherMap node.** `kilasflow.openWeatherMap` reads the current
   weather or the five-day forecast for a place named by city name, city ID,
   coordinates or zip code, in metric, imperial or standard units and an

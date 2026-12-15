@@ -1370,6 +1370,21 @@ happens:
   activated or run** until the node is replaced.
 - Exporting it back to n8n returns the original node whole. A round trip
   through KilasFlow does not cost you the node.
+- It also records why it cannot run (`reason`) and, where a KilasFlow node does
+  the same work, what to use instead (`replacement`, with the node type in
+  `replacementType`). These are the same words the import report gives: both
+  come from one table in the importer, and they never reach the exported n8n
+  node.
+
+In the editor, selecting the placeholder shows a read-only summary: the original
+type and version, the reason, the suggested replacement and the original
+settings. **Replace node** opens the node picker with the suggested node at the
+top under *Suggested*; typing a search shows every node as usual. The new node
+takes the placeholder's place, name and note, keeps each connection it has a
+matching port for, and starts with fresh settings. One Undo brings the
+placeholder back. A read-only or preview editor shows the summary without the
+button. A placeholder imported by an older release has no stored reason or
+suggestion; import the workflow again to get them.
 
 The placeholder is registered at four arities — one, two, four and eight ports —
 and the import picks the smallest one that covers the edges the source workflow

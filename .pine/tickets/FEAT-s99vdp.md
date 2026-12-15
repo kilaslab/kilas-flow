@@ -1,7 +1,7 @@
 ---
 id: FEAT-s99vdp
 title: 'Import report and placeholder UX: readable/grouped/clickable report; placeholder & Code panels explain and suggest'
-status: todo
+status: done
 priority: medium
 labels:
     - importer
@@ -9,7 +9,7 @@ labels:
     - ndv
 parent: EPIC-8rbys7
 created: "2026-09-23T01:35:50Z"
-updated: "2026-12-15T19:30:00Z"
+updated: "2026-12-15T23:00:00Z"
 ---
 
 # Description
@@ -139,7 +139,7 @@ NG-18 in `findings/node-gap.md` asks for a replacement-hint table in `placeholde
 - [x] Node names in the report select and zoom to the node
 - [x] Every translator and connection issue carries the source type and version (no "v0")
 - [x] The Code placeholder panel shows the node's stored `replacement` text
-- [ ] The unsupported-node panel is a read-only summary: the original type and version, why it can't run, a replacement hint (a table shared with the importer), and a "Replace node" action. The capsule can't be edited
+- [x] The unsupported-node panel is a read-only summary: the original type and version, why it can't run, a replacement hint (a table shared with the importer), and a "Replace node" action. The capsule can't be edited
 - [x] A wrapped template body (`{"workflow":{…}}`) is accepted by the UI import
 
 # Implementation Plan
@@ -181,6 +181,24 @@ issues alike (`withSourceIdentity` in `internal/interop/n8n/n8n.go`).
 version, sends no version rather than 0; the report also ignores a zero from an
 older server. Tests: `issue_source_identity_test.go` and
 `diagnostics-section.test.ts`.
+
+2026-12-15: AC6 done. The replacement table shared with the importer is
+`internal/interop/n8n/replacements.go` (n8n type -> KilasFlow type and hint;
+an unmapped tool form of a mapped node points at the Workflow Tool). The
+importer stamps `reason` (the cause, without the placeholder sentence),
+`replacement` (the hint) and `replacementType` on each placeholder, and the
+import report appends the same hint, so the web reads the stored parameters
+instead of keeping a second table (`web/src/lib/workflow-editor/placeholder.ts`).
+The panel shows the reason and the suggestion; Replace node opens the picker
+titled "Replace node" with the suggested node lifted into a Suggested group
+while the search is empty. Export still restores the node from the capsule
+alone. Tests: `replacements_internal_test.go` (every table type is registered
+and does not itself import), `placeholder_replacement_test.go` (stored keys,
+report wording, export unchanged, paste), `placeholder.test.ts`,
+`picker-rows.test.ts`, `replace-node.test.ts`, `unsupported-summary.test.ts`,
+and a new case in `e2e/tests/replace-unsupported-node.spec.ts`. A placeholder
+imported before this change has no stored reason or hint until it is imported
+again.
 
 # Related Files
 
