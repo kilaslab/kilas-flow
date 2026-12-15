@@ -241,7 +241,7 @@ Fields of the `ValidateWorkflowResource` body:
 
 | Field | Required | Type | Description |
 | --- | --- | --- | --- |
-| `diagnostics` | yes | `array or null` | What the compiler refused, stated as the import report states it: severity blocking, the node where one is named, and the reason |
+| `diagnostics` | yes | `array or null` | What the compiler refused, and every expression that does not parse or names a node the workflow does not have, stated as the import report states it: severity blocking, the node where one is named, the field as a JSON pointer, and the reason naming the node and the parameter by its label |
 | `valid` | yes | `boolean` | True when the document compiles and would run |
 | `warnings` | no | `array or null` | What this server could not check, such as a Go Code node it has no toolchain to compile. A warning never makes the document invalid |
 

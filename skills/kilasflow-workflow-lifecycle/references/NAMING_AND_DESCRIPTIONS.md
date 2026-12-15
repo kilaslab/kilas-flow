@@ -27,8 +27,12 @@ are concerned. Keep display names unique even though nothing stops you.
 this run, and a name that is not there fails rather than resolving to nothing:
 
 ```
-$('Old Name') names a node that has not produced output in this run
+$('Old Name'): no node named "Old Name" in this workflow
 ```
+
+The editor rewrites `$('Name')`, `$items('Name')` and `$node['Name']` when a
+node is renamed there; a rename written into the document by hand does not,
+and `kilasflow workflow validate` lists every reference it left behind.
 
 So a rename is a refactor, not a label change:
 before saving a rename, search the whole document — every node's `parameters`,

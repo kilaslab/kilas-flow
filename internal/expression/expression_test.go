@@ -515,6 +515,36 @@ func TestRootsAndFunctionsAreServedNotDuplicated(t *testing.T) {
 	}
 }
 
+// Every spelling of `$fromAI` the evaluator accepts is advertised, so the
+// editor does not flag `$fromai(…)` from an imported workflow as an unknown
+// root while the server runs it. Each is listed as a function, evaluates the
+// agent's argument, and read bare says it has to be called.
+func TestEverySpellingOfFromAIIsAdvertisedAndEvaluates(t *testing.T) {
+	t.Parallel()
+
+	roots := expression.Roots()
+	ctx := nodeContext()
+	ctx.FromAIArguments = map[string]any{"city": "Bandung"}
+	for _, spelling := range []string{"$fromAI", "$fromai", "$fromAi"} {
+		if !slices.Contains(roots, spelling) {
+			t.Errorf("Roots() is missing %q", spelling)
+		}
+		if !expression.IsCallableRoot(spelling) {
+			t.Errorf("IsCallableRoot(%q) = false", spelling)
+		}
+		if !slices.Contains(expression.FunctionNames(), spelling) {
+			t.Errorf("FunctionNames() is missing %q", spelling)
+		}
+		if value, err := expression.Evaluate("{{ "+spelling+"('city') }}", ctx); err != nil || value != "Bandung" {
+			t.Errorf("Evaluate(%s('city')) = %#v, %v, want Bandung", spelling, value, err)
+		}
+		want := spelling + " is a function and has to be called"
+		if _, err := expression.Evaluate("{{ "+spelling+" }}", ctx); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("Evaluate(bare %s) error = %v, want %q", spelling, err, want)
+		}
+	}
+}
+
 // The three routing roots exist for one caller and are refused everywhere else.
 // A user-authored expression must not be able to read a credential, even the
 // non-secret half of one, and must not be able to reach around the item
