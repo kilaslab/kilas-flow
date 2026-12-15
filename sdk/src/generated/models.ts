@@ -90,6 +90,18 @@ export const AICallKind = {
   tool: 'tool',
 } as const;
 
+/**
+ * Why a model call was made: step is a turn of an agent's loop, answer asks for an item's answer, repair asks again because the answer did not match the output schema. Absent on a tool call and on a model call a tool made.
+ */
+export type AICallPurpose = typeof AICallPurpose[keyof typeof AICallPurpose];
+
+
+export const AICallPurpose = {
+  step: 'step',
+  answer: 'answer',
+  repair: 'repair',
+} as const;
+
 export type AICallStatus = typeof AICallStatus[keyof typeof AICallStatus];
 
 
@@ -161,7 +173,7 @@ export interface AICall {
   input?: unknown;
   /** The index of the input item the call was made for. */
   item: number;
-  /** The turn of the agent's loop the call belongs to, counting from one. */
+  /** The turn of the agent's loop the call belongs to, or the attempt of a chain's answer, counting from one. */
   iteration?: number;
   kind: AICallKind;
   /**
@@ -178,6 +190,8 @@ export interface AICall {
   /** The call this one happened inside: the model call that asked for a tool, or the tool call that made a model call of its own. */
   parentId?: string;
   previousMessages?: number;
+  /** Why a model call was made: step is a turn of an agent's loop, answer asks for an item's answer, repair asks again because the answer did not match the output schema. Absent on a tool call and on a model call a tool made. */
+  purpose?: AICallPurpose;
   /** The model's answer. */
   response?: AICallMessage;
   /** The name of the node that provides the tool. */
@@ -1139,16 +1153,32 @@ export interface EmbedAllow {
   workflows?: string[] | 'tenant';
 }
 
+export interface EmbedWorkspace {
+  /**
+     * Host metadata key the folder is filed under, with the same rules as a metadata key: 1 to 64 characters from A-Z, a-z, 0-9, _ . : and -.
+     * @minLength 1
+     * @maxLength 64
+     * @pattern ^[A-Za-z0-9_.:-]+$
+     */
+  key: string;
+  /**
+     * The value a workflow carries under the key to be in the folder, compared exactly. 1 to 512 bytes.
+     * @minLength 1
+     * @maxLength 512
+     */
+  value: string;
+}
+
 export interface EmbedSessionBody {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
   /** The host user this session acts for. Signed into the token and recorded as an embed actor on the revisions, publish events, and manual runs the session causes. Host-asserted: KilasFlow does not verify it. Omit it for an unnamed session. */
   actor?: Actor;
-  /** What the session's document may reference beyond what the workflow's published revision already uses. Workflow sessions only. Each id is checked against this tenant at mint (an unknown or foreign id answers 404); "tenant" opens the whole kind and needs a tenant-wide key. Omit it to confine the session to the published revision alone. */
+  /** What the session's document may reference beyond what the workflow's published revision already uses. Workflow and workspace sessions only; a workspace session's creates are held to it. Each id is checked against this tenant at mint (an unknown or foreign id answers 404); "tenant" opens the whole kind and needs a tenant-wide key. Omit it to confine the session to the published revision alone. */
   allow?: EmbedAllow;
   /** Validated white-label values; never markup */
   branding?: Branding;
-  /** Datastore this session may touch; exactly one of this and workflowId */
+  /** Datastore this session may touch; exactly one of workflowId, datastoreId and workspace */
   datastoreId?: string;
   /**
      * Exact origin of the page that will frame the editor
@@ -1162,8 +1192,10 @@ export interface EmbedSessionBody {
   scopes: string[] | null;
   /** Session lifetime; capped by the server */
   ttlSeconds?: number;
-  /** Workflow this session may open; exactly one of this and datastoreId */
+  /** Workflow this session may open; exactly one of workflowId, datastoreId and workspace */
   workflowId?: string;
+  /** Host metadata folder this session may list, read, create and duplicate workflows in; exactly one of workflowId, datastoreId and workspace. A workspace session carries workflow:read and workflow:write only, sees no host metadata, and cannot save, run, publish or activate a workflow: mint a workflow session for that. */
+  workspace?: EmbedWorkspace;
 }
 
 export interface EmbedSessionResource {
@@ -1177,6 +1209,7 @@ export interface EmbedSessionResource {
   /** @nullable */
   scopes: string[] | null;
   token: string;
+  workspace?: EmbedWorkspace;
 }
 
 export interface ErrorDetail {
@@ -1363,7 +1396,7 @@ export interface ExecutionListResource {
 }
 
 export interface ExecutionNodeRunResource {
-  /** The model and tool calls an AI Agent or Basic LLM Chain node made during this run, in the order they started. Absent for a node that called no model. Sizes are bounded: a text field keeps its first 8 KiB, and a node run keeps at most 512 KiB of call payload and 1,000 calls. Secret values of the credentials the node resolved are replaced with [redacted]; request headers and binary data are never recorded. */
+  /** The model and tool calls an AI node (an AI Agent, a chain, or a provider app node such as OpenAI) made during this run, in the order they started. Absent for a node that called no model. Sizes are bounded: a text field keeps its first 8 KiB, and a node run keeps at most 512 KiB of call payload and 1,000 calls. Secret values of the credentials the node resolved are replaced with [redacted]; request headers and binary data are never recorded. */
   aiLog?: AICallLog;
   attempt: number;
   /** What a Code node's code printed: {lines: [{level, text, at}], truncated}. level is log, info, warn, error or debug; truncated is true when output past the node's console limit was dropped. Absent when the node printed nothing. */
@@ -2731,7 +2764,7 @@ export interface WorkflowSavedEvent {
 }
 
 /**
- * The host's own key/value labels, as set with the tenant key. Absent when the workflow carries none.
+ * The host's own key/value labels, as set with the tenant key. Absent when the workflow carries none, and always absent to an embed session.
  */
 export type WorkflowSummaryMetadata = {[key: string]: string};
 
@@ -2739,7 +2772,7 @@ export interface WorkflowSummary {
   active: boolean;
   id: string;
   latestRevision: number;
-  /** The host's own key/value labels, as set with the tenant key. Absent when the workflow carries none. */
+  /** The host's own key/value labels, as set with the tenant key. Absent when the workflow carries none, and always absent to an embed session. */
   metadata?: WorkflowSummaryMetadata;
   name: string;
   /** The latest revision's tags, in the order they were written; empty when it has none */
@@ -5553,7 +5586,7 @@ export const getCreateEmbedSessionUrl = () => {
 }
 
 /**
- * Mints a short-lived token for one host origin, scoped to one workflow or one datastore. The host passes it to the iframe over postMessage.
+ * Mints a short-lived token for one host origin, scoped to one workflow, one datastore, or one workspace folder (a host metadata key=value whose workflows it may list, read, create and duplicate). The host passes it to the iframe over postMessage, or uses it from its page.
  * @summary Create an embed session
  */
 export const createEmbedSession = async (embedSessionBody: NonReadonly<EmbedSessionBody>, options?: RequestInit): Promise<createEmbedSessionResponse> => {

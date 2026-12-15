@@ -19,6 +19,10 @@
       ]
     }
   ],
+  "workspaceScopes": [
+    "workflow:read",
+    "workflow:write"
+  ],
   "operations": {
     "activate-workflow": {
       "method": "POST",
@@ -59,7 +63,19 @@
         }
       },
       "requires": "workflow:activate",
-      "ownWorkflowOnly": true
+      "ownWorkflowOnly": true,
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
+      }
     },
     "add-datastore-column": {
       "method": "POST",
@@ -99,6 +115,18 @@
           "allow": false,
           "status": 403,
           "detail": "This embed session cannot manage datastores."
+        }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
         }
       }
     },
@@ -140,7 +168,19 @@
           "detail": "This embed session cannot cancel executions."
         }
       },
-      "requires": "workflow:run"
+      "requires": "workflow:run",
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
+      }
     },
     "clear-datastore": {
       "method": "POST",
@@ -181,6 +221,18 @@
           "status": 403,
           "detail": "This embed session cannot manage datastores."
         }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
       }
     },
     "convert-workflow-fragment": {
@@ -213,7 +265,19 @@
           "allow": true
         }
       },
-      "requires": "workflow:read"
+      "requires": "workflow:read",
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
+      }
     },
     "count-datastore-rows": {
       "method": "GET",
@@ -251,7 +315,19 @@
           "detail": "This embed session cannot read."
         }
       },
-      "requires": "datastore:read"
+      "requires": "datastore:read",
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
+      }
     },
     "create-api-key": {
       "method": "POST",
@@ -291,6 +367,18 @@
           "allow": false,
           "status": 403,
           "detail": "This embed session cannot use this endpoint."
+        }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
         }
       }
     },
@@ -333,6 +421,18 @@
           "status": 403,
           "detail": "This embed session cannot manage credentials."
         }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
       }
     },
     "create-datastore": {
@@ -373,6 +473,18 @@
           "allow": false,
           "status": 403,
           "detail": "This embed session cannot manage datastores."
+        }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
         }
       }
     },
@@ -415,6 +527,18 @@
           "status": 403,
           "detail": "This embed session cannot use this endpoint."
         }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
       }
     },
     "create-schedule": {
@@ -455,6 +579,18 @@
           "allow": false,
           "status": 403,
           "detail": "This embed session cannot manage schedules."
+        }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
         }
       }
     },
@@ -497,6 +633,18 @@
           "status": 403,
           "detail": "This embed session cannot use this endpoint."
         }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
       }
     },
     "create-tenant": {
@@ -537,6 +685,18 @@
           "allow": false,
           "status": 403,
           "detail": "This embed session cannot use this endpoint."
+        }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
         }
       }
     },
@@ -579,6 +739,18 @@
           "status": 403,
           "detail": "This embed session cannot use this endpoint."
         }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
       }
     },
     "create-tenant-user": {
@@ -619,6 +791,18 @@
           "allow": false,
           "status": 403,
           "detail": "This embed session cannot use this endpoint."
+        }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
         }
       }
     },
@@ -661,6 +845,18 @@
           "status": 403,
           "detail": "This embed session cannot manage variables."
         }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
       }
     },
     "create-workflow": {
@@ -701,6 +897,16 @@
           "allow": false,
           "status": 403,
           "detail": "This embed session cannot list workflows."
+        }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is read-only."
+        },
+        "workflow:write": {
+          "allow": true
         }
       }
     },
@@ -743,7 +949,19 @@
         }
       },
       "requires": "workflow:activate",
-      "ownWorkflowOnly": true
+      "ownWorkflowOnly": true,
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
+      }
     },
     "delete-credential": {
       "method": "DELETE",
@@ -783,6 +1001,18 @@
           "allow": false,
           "status": 403,
           "detail": "This embed session cannot manage credentials."
+        }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
         }
       }
     },
@@ -825,6 +1055,18 @@
           "status": 403,
           "detail": "This embed session cannot manage datastores."
         }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
       }
     },
     "delete-datastore-column": {
@@ -866,6 +1108,18 @@
           "status": 403,
           "detail": "This embed session cannot manage datastores."
         }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
       }
     },
     "delete-datastore-rows": {
@@ -906,7 +1160,19 @@
           "detail": "This embed session is read-only."
         }
       },
-      "requires": "datastore:write"
+      "requires": "datastore:write",
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
+      }
     },
     "delete-execution": {
       "method": "DELETE",
@@ -946,6 +1212,18 @@
           "allow": false,
           "status": 403,
           "detail": "This embed session cannot delete an execution."
+        }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
         }
       }
     },
@@ -988,6 +1266,18 @@
           "status": 403,
           "detail": "This embed session cannot manage schedules."
         }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
       }
     },
     "delete-tenant": {
@@ -1028,6 +1318,18 @@
           "allow": false,
           "status": 403,
           "detail": "This embed session cannot use this endpoint."
+        }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
         }
       }
     },
@@ -1070,6 +1372,18 @@
           "status": 403,
           "detail": "This embed session cannot manage variables."
         }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
       }
     },
     "delete-workflow": {
@@ -1110,6 +1424,18 @@
           "allow": false,
           "status": 403,
           "detail": "This embed session cannot delete a workflow."
+        }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
         }
       }
     },
@@ -1152,6 +1478,18 @@
           "status": 403,
           "detail": "This embed session cannot use this endpoint."
         }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
       }
     },
     "duplicate-workflow": {
@@ -1192,6 +1530,16 @@
           "allow": false,
           "status": 403,
           "detail": "This embed session cannot duplicate workflows."
+        }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is read-only."
+        },
+        "workflow:write": {
+          "allow": true
         }
       }
     },
@@ -1234,6 +1582,18 @@
           "status": 403,
           "detail": "This embed session cannot use this endpoint."
         }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
       }
     },
     "eval-expression": {
@@ -1266,7 +1626,19 @@
           "allow": true
         }
       },
-      "requires": "workflow:read"
+      "requires": "workflow:read",
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
+      }
     },
     "export-datastore-rows": {
       "method": "GET",
@@ -1304,7 +1676,19 @@
           "detail": "This embed session cannot read."
         }
       },
-      "requires": "datastore:read"
+      "requires": "datastore:read",
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
+      }
     },
     "export-workflow": {
       "method": "GET",
@@ -1337,7 +1721,19 @@
         }
       },
       "requires": "workflow:read",
-      "ownWorkflowOnly": true
+      "ownWorkflowOnly": true,
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
+      }
     },
     "get-credential": {
       "method": "GET",
@@ -1378,6 +1774,18 @@
           "status": 403,
           "detail": "This embed session cannot use this endpoint."
         }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
       }
     },
     "get-datastore": {
@@ -1416,7 +1824,19 @@
           "detail": "This embed session cannot read."
         }
       },
-      "requires": "datastore:read"
+      "requires": "datastore:read",
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
+      }
     },
     "get-datastore-row": {
       "method": "GET",
@@ -1454,7 +1874,19 @@
           "detail": "This embed session cannot read."
         }
       },
-      "requires": "datastore:read"
+      "requires": "datastore:read",
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
+      }
     },
     "get-execution": {
       "method": "GET",
@@ -1486,7 +1918,19 @@
           "allow": true
         }
       },
-      "requires": "workflow:read"
+      "requires": "workflow:read",
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
+      }
     },
     "get-execution-document": {
       "method": "GET",
@@ -1518,7 +1962,19 @@
           "allow": true
         }
       },
-      "requires": "workflow:read"
+      "requires": "workflow:read",
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
+      }
     },
     "get-expression-grammar": {
       "method": "GET",
@@ -1558,6 +2014,18 @@
           "allow": false,
           "status": 403,
           "detail": "This embed session cannot use this endpoint."
+        }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
         }
       }
     },
@@ -1600,6 +2068,18 @@
           "status": 403,
           "detail": "This embed session cannot use this endpoint."
         }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
       }
     },
     "get-me": {
@@ -1641,6 +2121,18 @@
           "status": 403,
           "detail": "This embed session cannot use this endpoint."
         }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
       }
     },
     "get-node-icon": {
@@ -1673,7 +2165,19 @@
           "allow": true
         }
       },
-      "requires": "workflow:read"
+      "requires": "workflow:read",
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
+      }
     },
     "get-overview": {
       "method": "GET",
@@ -1713,6 +2217,18 @@
           "allow": false,
           "status": 403,
           "detail": "This embed session cannot read the workspace overview."
+        }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
         }
       }
     },
@@ -1755,6 +2271,18 @@
           "status": 403,
           "detail": "This embed session cannot use this endpoint."
         }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
       }
     },
     "get-tenant": {
@@ -1795,6 +2323,18 @@
           "allow": false,
           "status": 403,
           "detail": "This embed session cannot use this endpoint."
+        }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
         }
       }
     },
@@ -1837,6 +2377,18 @@
           "status": 403,
           "detail": "This embed session cannot use this endpoint."
         }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
       }
     },
     "get-usage": {
@@ -1878,6 +2430,18 @@
           "status": 403,
           "detail": "This embed session cannot read usage."
         }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
       }
     },
     "get-workflow": {
@@ -1911,7 +2475,15 @@
         }
       },
       "requires": "workflow:read",
-      "ownWorkflowOnly": true
+      "ownWorkflowOnly": true,
+      "workspace": {
+        "workflow:read": {
+          "allow": true
+        },
+        "workflow:write": {
+          "allow": true
+        }
+      }
     },
     "get-workflow-contract": {
       "method": "GET",
@@ -1944,7 +2516,19 @@
         }
       },
       "requires": "workflow:read",
-      "ownWorkflowOnly": true
+      "ownWorkflowOnly": true,
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
+      }
     },
     "get-workflow-version": {
       "method": "GET",
@@ -1977,7 +2561,19 @@
         }
       },
       "requires": "workflow:read",
-      "ownWorkflowOnly": true
+      "ownWorkflowOnly": true,
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
+      }
     },
     "import-datastore-rows": {
       "method": "POST",
@@ -2017,7 +2613,19 @@
           "detail": "This embed session is read-only."
         }
       },
-      "requires": "datastore:write"
+      "requires": "datastore:write",
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
+      }
     },
     "import-workflow": {
       "method": "POST",
@@ -2049,6 +2657,18 @@
           "detail": "This embed session cannot import workflows."
         },
         "workflow:run": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot import workflows."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot import workflows."
+        }
+      },
+      "workspace": {
+        "workflow:read": {
           "allow": false,
           "status": 403,
           "detail": "This embed session cannot import workflows."
@@ -2098,7 +2718,19 @@
           "detail": "This embed session is read-only."
         }
       },
-      "requires": "datastore:write"
+      "requires": "datastore:write",
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
+      }
     },
     "insert-datastore-row": {
       "method": "POST",
@@ -2138,7 +2770,19 @@
           "detail": "This embed session is read-only."
         }
       },
-      "requires": "datastore:write"
+      "requires": "datastore:write",
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
+      }
     },
     "list-api-keys": {
       "method": "GET",
@@ -2179,6 +2823,18 @@
           "status": 403,
           "detail": "This embed session cannot use this endpoint."
         }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
       }
     },
     "list-credential-types": {
@@ -2211,7 +2867,19 @@
           "allow": true
         }
       },
-      "requires": "workflow:read"
+      "requires": "workflow:read",
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
+      }
     },
     "list-credentials": {
       "method": "GET",
@@ -2243,7 +2911,19 @@
           "allow": true
         }
       },
-      "requires": "workflow:read"
+      "requires": "workflow:read",
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
+      }
     },
     "list-datastore-rows": {
       "method": "GET",
@@ -2281,7 +2961,19 @@
           "detail": "This embed session cannot read."
         }
       },
-      "requires": "datastore:read"
+      "requires": "datastore:read",
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
+      }
     },
     "list-datastores": {
       "method": "GET",
@@ -2322,6 +3014,18 @@
           "status": 403,
           "detail": "This embed session cannot manage datastores."
         }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
       }
     },
     "list-executions": {
@@ -2355,7 +3059,19 @@
         }
       },
       "requires": "workflow:read",
-      "ownWorkflowOnly": true
+      "ownWorkflowOnly": true,
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
+      }
     },
     "list-node-types": {
       "method": "GET",
@@ -2387,7 +3103,19 @@
           "allow": true
         }
       },
-      "requires": "workflow:read"
+      "requires": "workflow:read",
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
+      }
     },
     "list-notification-deliveries": {
       "method": "GET",
@@ -2427,6 +3155,18 @@
           "allow": false,
           "status": 403,
           "detail": "This embed session cannot read notification deliveries."
+        }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
         }
       }
     },
@@ -2469,6 +3209,18 @@
           "status": 403,
           "detail": "This embed session cannot manage schedules."
         }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
       }
     },
     "list-schedules": {
@@ -2509,6 +3261,18 @@
           "allow": false,
           "status": 403,
           "detail": "This embed session cannot manage schedules."
+        }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
         }
       }
     },
@@ -2551,6 +3315,18 @@
           "status": 403,
           "detail": "This embed session cannot use this endpoint."
         }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
       }
     },
     "list-tenants": {
@@ -2591,6 +3367,18 @@
           "allow": false,
           "status": 403,
           "detail": "This embed session cannot use this endpoint."
+        }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
         }
       }
     },
@@ -2633,6 +3421,18 @@
           "status": 403,
           "detail": "This embed session cannot manage variables."
         }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
       }
     },
     "list-workflow-publish-events": {
@@ -2666,7 +3466,19 @@
         }
       },
       "requires": "workflow:read",
-      "ownWorkflowOnly": true
+      "ownWorkflowOnly": true,
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
+      }
     },
     "list-workflow-versions": {
       "method": "GET",
@@ -2699,7 +3511,19 @@
         }
       },
       "requires": "workflow:read",
-      "ownWorkflowOnly": true
+      "ownWorkflowOnly": true,
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
+      }
     },
     "list-workflow-webhooks": {
       "method": "GET",
@@ -2732,7 +3556,19 @@
         }
       },
       "requires": "workflow:read",
-      "ownWorkflowOnly": true
+      "ownWorkflowOnly": true,
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
+      }
     },
     "list-workflows": {
       "method": "GET",
@@ -2773,6 +3609,14 @@
           "status": 403,
           "detail": "This embed session cannot list workflows."
         }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": true
+        },
+        "workflow:write": {
+          "allow": true
+        }
       }
     },
     "load-node-property-options": {
@@ -2805,7 +3649,19 @@
           "allow": true
         }
       },
-      "requires": "workflow:read"
+      "requires": "workflow:read",
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
+      }
     },
     "load-node-property-schema": {
       "method": "POST",
@@ -2837,7 +3693,19 @@
           "allow": true
         }
       },
-      "requires": "workflow:read"
+      "requires": "workflow:read",
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
+      }
     },
     "login": {
       "method": "POST",
@@ -2877,6 +3745,18 @@
           "allow": false,
           "status": 403,
           "detail": "This embed session cannot use this endpoint."
+        }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
         }
       }
     },
@@ -2919,6 +3799,18 @@
           "status": 403,
           "detail": "This embed session cannot use this endpoint."
         }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
       }
     },
     "preview-schedule": {
@@ -2959,6 +3851,18 @@
           "allow": false,
           "status": 403,
           "detail": "This embed session cannot manage schedules."
+        }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
         }
       }
     },
@@ -3001,6 +3905,18 @@
           "status": 403,
           "detail": "This embed session cannot use this endpoint."
         }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
       }
     },
     "publish-workflow-version": {
@@ -3042,7 +3958,19 @@
         }
       },
       "requires": "workflow:publish",
-      "ownWorkflowOnly": true
+      "ownWorkflowOnly": true,
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
+      }
     },
     "rename-datastore": {
       "method": "PUT",
@@ -3082,6 +4010,18 @@
           "allow": false,
           "status": 403,
           "detail": "This embed session cannot manage datastores."
+        }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
         }
       }
     },
@@ -3124,6 +4064,18 @@
           "status": 403,
           "detail": "This embed session cannot manage datastores."
         }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
       }
     },
     "restore-workflow-version": {
@@ -3165,7 +4117,19 @@
         }
       },
       "requires": "workflow:write",
-      "ownWorkflowOnly": true
+      "ownWorkflowOnly": true,
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
+      }
     },
     "retry-execution": {
       "method": "POST",
@@ -3205,7 +4169,19 @@
           "detail": "This embed session cannot run workflows."
         }
       },
-      "requires": "workflow:run"
+      "requires": "workflow:run",
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
+      }
     },
     "revoke-api-key": {
       "method": "DELETE",
@@ -3245,6 +4221,18 @@
           "allow": false,
           "status": 403,
           "detail": "This embed session cannot use this endpoint."
+        }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
         }
       }
     },
@@ -3287,7 +4275,19 @@
         }
       },
       "requires": "workflow:run",
-      "ownWorkflowOnly": true
+      "ownWorkflowOnly": true,
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
+      }
     },
     "run-workflow-draft": {
       "method": "POST",
@@ -3327,6 +4327,18 @@
           "allow": false,
           "status": 403,
           "detail": "This embed session cannot run workflows."
+        }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
         }
       }
     },
@@ -3369,6 +4381,18 @@
           "status": 403,
           "detail": "This embed session cannot manage datastores."
         }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
       }
     },
     "set-tenant-user-password": {
@@ -3410,6 +4434,18 @@
           "status": 403,
           "detail": "This embed session cannot use this endpoint."
         }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
       }
     },
     "set-workflow-metadata": {
@@ -3442,6 +4478,18 @@
           "detail": "This embed session cannot set host metadata."
         },
         "workflow:run": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot set host metadata."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot set host metadata."
+        }
+      },
+      "workspace": {
+        "workflow:read": {
           "allow": false,
           "status": 403,
           "detail": "This embed session cannot set host metadata."
@@ -3492,6 +4540,18 @@
           "status": 403,
           "detail": "This embed session cannot manage credentials."
         }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
       }
     },
     "stream-execution-events": {
@@ -3524,7 +4584,19 @@
           "allow": true
         }
       },
-      "requires": "workflow:read"
+      "requires": "workflow:read",
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
+      }
     },
     "test-credential": {
       "method": "POST",
@@ -3564,6 +4636,18 @@
           "allow": false,
           "status": 403,
           "detail": "This embed session cannot manage credentials."
+        }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
         }
       }
     },
@@ -3606,6 +4690,18 @@
           "status": 403,
           "detail": "This embed session cannot use this endpoint."
         }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
       }
     },
     "update-credential": {
@@ -3647,6 +4743,18 @@
           "status": 403,
           "detail": "This embed session cannot manage credentials."
         }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
       }
     },
     "update-datastore-rows": {
@@ -3687,7 +4795,19 @@
           "detail": "This embed session is read-only."
         }
       },
-      "requires": "datastore:write"
+      "requires": "datastore:write",
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
+      }
     },
     "update-schedule": {
       "method": "PUT",
@@ -3727,6 +4847,18 @@
           "allow": false,
           "status": 403,
           "detail": "This embed session cannot manage schedules."
+        }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
         }
       }
     },
@@ -3769,6 +4901,18 @@
           "status": 403,
           "detail": "This embed session cannot use this endpoint."
         }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
       }
     },
     "update-variable": {
@@ -3809,6 +4953,18 @@
           "allow": false,
           "status": 403,
           "detail": "This embed session cannot manage variables."
+        }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
         }
       }
     },
@@ -3851,7 +5007,19 @@
         }
       },
       "requires": "workflow:write",
-      "ownWorkflowOnly": true
+      "ownWorkflowOnly": true,
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
+      }
     },
     "upsert-datastore-row": {
       "method": "POST",
@@ -3891,7 +5059,19 @@
           "detail": "This embed session is read-only."
         }
       },
-      "requires": "datastore:write"
+      "requires": "datastore:write",
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
+      }
     },
     "validate-workflow-document": {
       "method": "POST",
@@ -3923,7 +5103,19 @@
           "allow": true
         }
       },
-      "requires": "workflow:read"
+      "requires": "workflow:read",
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
+      }
     },
     "workflow-diagnostics": {
       "method": "GET",
@@ -3956,7 +5148,19 @@
         }
       },
       "requires": "workflow:read",
-      "ownWorkflowOnly": true
+      "ownWorkflowOnly": true,
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
+      }
     }
   }
 }

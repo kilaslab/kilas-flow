@@ -127,3 +127,14 @@ Every other operation is refused to every embed scope, with the sentence below. 
 | [`POST /api/v1/embed-sessions`](/reference/api/embed/) | 403 “This embed session cannot use this endpoint.” |
 | [`GET /api/v1/health`](/reference/api/system/) | 403 “This embed session cannot use this endpoint.” |
 | [`GET /api/v1/ready`](/reference/api/system/) | 403 “This embed session cannot use this endpoint.” |
+
+## Workspace sessions
+
+A [workspace session](/guides/embed-sessions/#workspace-sessions) is minted for one host metadata folder instead of a workflow or a datastore, and carries `workflow:read`, `workflow:write` or both. It answers to a table of its own: the operations below, each with the handler check that keeps it inside the folder, and nothing else. Every other operation is refused to it with `403`, the routes a workflow session may use included.
+
+| Operation | `workflow:read` | `workflow:write` | Inside the folder |
+| --- | :---: | :---: | --- |
+| [`POST /api/v1/workflows`](/reference/api/workflows/) | — | Allow | The workflow is created in the session’s folder; a body carrying `metadata` is refused with `403`, and the document is held to the session’s confinement. |
+| [`GET /api/v1/workflows`](/reference/api/workflows/) | Allow | Allow | The list is narrowed to the session’s folder, a `metadata` filter is refused with `403`, and no row carries metadata. |
+| [`GET /api/v1/workflows/{id}`](/reference/api/workflows/) | Allow | Allow | A workflow outside the session’s folder answers `404`, the same as an unknown id. |
+| [`POST /api/v1/workflows/{id}/duplicate`](/reference/api/workflows/) | — | Allow | Only a workflow in the session’s folder may be copied (any other answers `404`), and the copy carries the folder and no other metadata. |

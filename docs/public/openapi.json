@@ -116,7 +116,7 @@
             "type": "integer"
           },
           "iteration": {
-            "description": "The turn of the agent's loop the call belongs to, counting from one.",
+            "description": "The turn of the agent's loop the call belongs to, or the attempt of a chain's answer, counting from one.",
             "format": "int64",
             "type": "integer"
           },
@@ -157,6 +157,15 @@
           "previousMessages": {
             "format": "int64",
             "type": "integer"
+          },
+          "purpose": {
+            "description": "Why a model call was made: step is a turn of an agent's loop, answer asks for an item's answer, repair asks again because the answer did not match the output schema. Absent on a tool call and on a model call a tool made.",
+            "enum": [
+              "step",
+              "answer",
+              "repair"
+            ],
+            "type": "string"
           },
           "response": {
             "$ref": "#/components/schemas/AICallMessage",
@@ -2083,14 +2092,14 @@
           },
           "allow": {
             "$ref": "#/components/schemas/EmbedAllow",
-            "description": "What the session's document may reference beyond what the workflow's published revision already uses. Workflow sessions only. Each id is checked against this tenant at mint (an unknown or foreign id answers 404); \"tenant\" opens the whole kind and needs a tenant-wide key. Omit it to confine the session to the published revision alone."
+            "description": "What the session's document may reference beyond what the workflow's published revision already uses. Workflow and workspace sessions only; a workspace session's creates are held to it. Each id is checked against this tenant at mint (an unknown or foreign id answers 404); \"tenant\" opens the whole kind and needs a tenant-wide key. Omit it to confine the session to the published revision alone."
           },
           "branding": {
             "$ref": "#/components/schemas/Branding",
             "description": "Validated white-label values; never markup"
           },
           "datastoreId": {
-            "description": "Datastore this session may touch; exactly one of this and workflowId",
+            "description": "Datastore this session may touch; exactly one of workflowId, datastoreId and workspace",
             "type": "string"
           },
           "origin": {
@@ -2114,8 +2123,12 @@
             "type": "integer"
           },
           "workflowId": {
-            "description": "Workflow this session may open; exactly one of this and datastoreId",
+            "description": "Workflow this session may open; exactly one of workflowId, datastoreId and workspace",
             "type": "string"
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/EmbedWorkspace",
+            "description": "Host metadata folder this session may list, read, create and duplicate workflows in; exactly one of workflowId, datastoreId and workspace. A workspace session carries workflow:read and workflow:write only, sees no host metadata, and cannot save, run, publish or activate a workflow: mint a workflow session for that."
           }
         },
         "required": [
@@ -2163,6 +2176,9 @@
           },
           "token": {
             "type": "string"
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/EmbedWorkspace"
           }
         },
         "required": [
@@ -2171,6 +2187,29 @@
           "expiresAt",
           "scopes",
           "origin"
+        ],
+        "type": "object"
+      },
+      "EmbedWorkspace": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "description": "Host metadata key the folder is filed under, with the same rules as a metadata key: 1 to 64 characters from A-Z, a-z, 0-9, _ . : and -.",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_.:-]+$",
+            "type": "string"
+          },
+          "value": {
+            "description": "The value a workflow carries under the key to be in the folder, compared exactly. 1 to 512 bytes.",
+            "maxLength": 512,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "value"
         ],
         "type": "object"
       },
@@ -2557,7 +2596,7 @@
         "properties": {
           "aiLog": {
             "$ref": "#/components/schemas/AICallLog",
-            "description": "The model and tool calls an AI Agent or Basic LLM Chain node made during this run, in the order they started. Absent for a node that called no model. Sizes are bounded: a text field keeps its first 8 KiB, and a node run keeps at most 512 KiB of call payload and 1,000 calls. Secret values of the credentials the node resolved are replaced with [redacted]; request headers and binary data are never recorded."
+            "description": "The model and tool calls an AI node (an AI Agent, a chain, or a provider app node such as OpenAI) made during this run, in the order they started. Absent for a node that called no model. Sizes are bounded: a text field keeps its first 8 KiB, and a node run keeps at most 512 KiB of call payload and 1,000 calls. Secret values of the credentials the node resolved are replaced with [redacted]; request headers and binary data are never recorded."
           },
           "attempt": {
             "format": "int64",
@@ -6845,7 +6884,7 @@
             "additionalProperties": {
               "type": "string"
             },
-            "description": "The host's own key/value labels, as set with the tenant key. Absent when the workflow carries none.",
+            "description": "The host's own key/value labels, as set with the tenant key. Absent when the workflow carries none, and always absent to an embed session.",
             "type": "object"
           },
           "name": {
@@ -9076,7 +9115,7 @@
     },
     "/api/v1/embed-sessions": {
       "post": {
-        "description": "Mints a short-lived token for one host origin, scoped to one workflow or one datastore. The host passes it to the iframe over postMessage.",
+        "description": "Mints a short-lived token for one host origin, scoped to one workflow, one datastore, or one workspace folder (a host metadata key=value whose workflows it may list, read, create and duplicate). The host passes it to the iframe over postMessage, or uses it from its page.",
         "operationId": "create-embed-session",
         "requestBody": {
           "content": {

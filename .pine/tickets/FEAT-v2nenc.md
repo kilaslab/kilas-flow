@@ -1,14 +1,14 @@
 ---
 id: FEAT-v2nenc
 title: Publish the docs site at a stable URL (sitemap, robots, edit links, README link)
-status: doing
+status: done
 priority: high
 labels:
     - docs
     - website
 parent: EPIC-62zt4j
 created: "2026-09-23T02:04:34Z"
-updated: "2026-09-23T02:04:34Z"
+updated: "2026-12-15T07:00:00Z"
 ---
 
 # Description
@@ -35,7 +35,7 @@ A public URL (custom domain or Pages), a sitemap, `llms.txt` and `llms-full.txt`
 Integrators read raw Markdown on GitHub, where the `/start/...` root-relative links do not resolve.
 
 # Acceptance Criteria
-- [ ] `docs-publish` runs on main and the site answers publicly (GitHub Pages or Cloudflare Pages; custom domain optional)
+- [x] `docs-publish` runs on main and the site answers publicly (GitHub Pages or Cloudflare Pages; custom domain optional)
 - [x] `site` and `base` are set; sitemap and robots.txt are served
 - [x] Starlight `editLink` points at the repo
 - [x] The README and the in-app Help menu link to the site
@@ -46,6 +46,8 @@ Integrators read raw Markdown on GitHub, where the `/start/...` root-relative li
 Enable Pages and set `DOCS_PUBLISH`, or choose Cloudflare Pages with a custom domain. Add `starlight-llms-txt` (exists: `/delucis/starlight-llms-txt`). Add `editLink.baseUrl`. Plan `starlight-versions` for the first tag.
 
 # Notes
+
+Closed 2026-12-15: https://kilaslab.github.io/kilas-flow/ answers publicly and serves the KilasFlow landing page.
 
 Related tickets: BUG-b4cb1c, FEAT-nxxbs5
 
