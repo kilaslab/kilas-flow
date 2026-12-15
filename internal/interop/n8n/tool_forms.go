@@ -287,23 +287,30 @@ func googleDocsToolToKilas(node Node) (map[string]any, []Unsupported) {
 	return parameters, append(issues, toolFormRefusals(GoogleDocsToolNodeType, parameters)...)
 }
 
-// toolFormRefusals reports, as a blocking issue on the parameter it is about,
-// what the tool form would refuse when the imported node is validated, so the
-// author learns it at import rather than at activation.
+// toolFormRefusals reports, as a blocking issue on the parameter each is
+// about, everything the tool form would refuse when the imported node is
+// validated, so the author learns it at import rather than at activation: one
+// issue per refused field, then any $fromAI call activation would refuse.
 func toolFormRefusals(toolType string, parameters map[string]any) []Unsupported {
-	err := nodes.CheckToolForm(toolType, parameters)
-	if err == nil {
-		return nil
+	var issues []Unsupported
+	report := func(field string, err error) {
+		issues = append(issues, Unsupported{
+			Severity: SeverityBlocking, Field: field,
+			Reason: "this server's tool would refuse it: " + err.Error() + ". Change it in the tool before activating.",
+		})
 	}
-	field := "parameters"
-	var refusal *nodes.ToolFormParameterError
-	if errors.As(err, &refusal) && refusal.Key != "" {
-		field = refusal.Key
+	for _, err := range nodes.ToolFormRefusals(toolType, parameters) {
+		field := "parameters"
+		var refusal *nodes.ToolFormParameterError
+		if errors.As(err, &refusal) && refusal.Key != "" {
+			field = refusal.Key
+		}
+		report(field, err)
 	}
-	return []Unsupported{{
-		Severity: SeverityBlocking, Field: field,
-		Reason: "this server's tool would refuse it: " + err.Error() + ". Change it in the tool before activating.",
-	}}
+	if err := nodes.ToolFormFromAIRefusal(toolType, parameters); err != nil {
+		report("parameters", err)
+	}
+	return issues
 }
 
 // --- Gmail ---------------------------------------------------------------------

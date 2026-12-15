@@ -859,6 +859,14 @@ func (run *calendarRun) update(calendarID string) ([]workflow.Item, error) {
 		if series := textValue(event["recurringEventId"], ""); series != "" {
 			eventID, existing = series, nil
 		}
+	} else if run.asTool() {
+		event, err := fetch()
+		if err != nil {
+			return nil, err
+		}
+		if err := run.refuseSeriesMaster(event, "update"); err != nil {
+			return nil, err
+		}
 	}
 	allDay := boolParameter(fields["allday"], false)
 	body := map[string]any{}
@@ -897,6 +905,24 @@ func (run *calendarRun) update(calendarID string) ([]workflow.Item, error) {
 	return []workflow.Item{{JSON: updated}}, nil
 }
 
+// asTool reports whether this call is an AI Agent's tool call, whose event ID
+// the model chose.
+func (run *calendarRun) asTool() bool {
+	return run.request.FromAIArguments != nil
+}
+
+// refuseSeriesMaster refuses a tool call meant for one occurrence that names a
+// recurring series itself: the event ID is the model's, and a change to the
+// series' master reaches every occurrence, which only the author's Modify:
+// Recurring Event may ask for.
+func (run *calendarRun) refuseSeriesMaster(event map[string]any, action string) error {
+	if recurrence, _ := event["recurrence"].([]any); len(recurrence) > 0 {
+		return run.errorf("this tool may %s one occurrence, and the event ID names a recurring series, whose change "+
+			"would reach every occurrence: give the ID of one occurrence", action)
+	}
+	return nil
+}
+
 // mergeAttendees adds the new addresses to an event's attendees, keeping each
 // existing attendee as Google described it (with its response status).
 func mergeAttendees(current, added []any) []any {
@@ -919,6 +945,15 @@ func (run *calendarRun) delete(calendarID string) ([]workflow.Item, error) {
 	eventID, err := run.eventID()
 	if err != nil {
 		return nil, err
+	}
+	if run.asTool() {
+		var event map[string]any
+		if err := run.call("events.get", http.MethodGet, eventURL(calendarID, eventID), nil, nil, &event); err != nil {
+			return nil, err
+		}
+		if err := run.refuseSeriesMaster(event, "delete"); err != nil {
+			return nil, err
+		}
 	}
 	query := url.Values{}
 	if sendUpdates := strings.TrimSpace(textValue(mapValue(run.ir.Parameters["options"])["sendUpdates"], "")); sendUpdates != "" {

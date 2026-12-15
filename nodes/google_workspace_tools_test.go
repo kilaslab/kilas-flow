@@ -78,7 +78,7 @@ func TestTheGoogleCalendarToolKeepsItsKindOfCallTheAuthors(t *testing.T) {
 			"useDefaultReminders": formExpression("{{ $fromAI('reminders', '', 'boolean') }}"),
 			"additionalFields": map[string]any{
 				"summary": modelValue("summary", ""), "attendees": modelValue("guests", ""),
-				"sendUpdates": modelValue("notify", ""),
+				"sendUpdates": "all",
 			},
 		}),
 		"an update of one occurrence": calendarToolParams(map[string]any{
@@ -87,6 +87,10 @@ func TestTheGoogleCalendarToolKeepsItsKindOfCallTheAuthors(t *testing.T) {
 				"start": modelValue("start", ""), "description": modelValue("notes", ""),
 				"attendeesUi": map[string]any{"values": map[string]any{"mode": "add", "attendees": []any{modelValue("guest", "")}}},
 			},
+		}),
+		"attendees the author wrote as JSON text": calendarToolParams(map[string]any{
+			"operation": "update", "eventId": modelValue("event", ""),
+			"updateFields": map[string]any{"attendeesUi": `{"values": {"mode": "replace", "attendees": ["ada@example.test"]}}`},
 		}),
 		"an availability check": calendarToolParams(map[string]any{
 			"resource": "calendar", "operation": "availability",
@@ -110,6 +114,35 @@ func TestTheGoogleCalendarToolKeepsItsKindOfCallTheAuthors(t *testing.T) {
 			t.Errorf("Validate(model in %s) = %v, want a refusal naming it", key, err)
 		}
 	}
+	// The shape of the call is the author's: the collections and the
+	// objects inside them, the attendee list's add-or-replace mode and
+	// whether Google mails the guests. Only leaf values are the model's.
+	model := formExpression("{{ $fromAI('shape', '', 'json') }}")
+	addGuests := func(values any) map[string]any {
+		return map[string]any{"attendeesUi": map[string]any{"values": values}}
+	}
+	for key, parameters := range map[string]map[string]any{
+		"updateFields":     {"operation": "update", "eventId": "evt1", "updateFields": model},
+		"additionalFields": {"operation": "create", "additionalFields": model},
+		"options":          {"operation": "delete", "eventId": "evt1", "options": model},
+		"remindersUi":      {"operation": "create", "useDefaultReminders": false, "remindersUi": model},
+		"updateFields.attendeesUi": {"operation": "update", "eventId": "evt1",
+			"updateFields": map[string]any{"attendeesUi": modelValue("guests", "the guest list as JSON")}},
+		"updateFields.attendeesUi.values": {"operation": "update", "eventId": "evt1", "updateFields": addGuests(model)},
+		"updateFields.attendeesUi.values.mode": {"operation": "update", "eventId": "evt1",
+			"updateFields": addGuests(map[string]any{"mode": modelValue("mode", "add or replace"), "attendees": []any{"ada@example.test"}})},
+		"updateFields.sendUpdates":          {"operation": "update", "eventId": "evt1", "updateFields": map[string]any{"sendUpdates": modelValue("notify", "")}},
+		"additionalFields.sendUpdates":      {"operation": "create", "additionalFields": map[string]any{"sendUpdates": modelValue("notify", "")}},
+		"options.sendUpdates":               {"operation": "delete", "eventId": "evt1", "options": map[string]any{"sendUpdates": modelValue("notify", "")}},
+		"additionalFields.conferenceDataUi": {"operation": "create", "additionalFields": map[string]any{"conferenceDataUi": model}},
+	} {
+		err := tool.Validate(workflow.Node{Parameters: calendarToolParams(parameters)})
+		var refusal *nodes.ToolFormParameterError
+		if !errors.As(err, &refusal) || refusal.Key != key {
+			t.Errorf("Validate(model shapes %s) = %v, want a refusal on %s", key, err, key)
+		}
+	}
+
 	// $fromAI in plain text is refused wherever it is written, as every
 	// tool form's is.
 	plain := calendarToolParams(map[string]any{"options": map[string]any{"query": "$fromAI('text')"}})
@@ -131,7 +164,7 @@ func TestTheGoogleDocsToolKeepsEachEditsKindTheAuthors(t *testing.T) {
 		"an insert the model writes": docsToolParams(nil),
 		"a replacement and an insert at the model's index": docsToolParams(map[string]any{"actionsUi": map[string]any{"actionFields": []any{
 			map[string]any{"action": "replaceAll", "object": "text", "matchCase": true,
-				"text": modelValue("find", "what to look for"), "replaceText": modelValue("with", "what to put instead")},
+				"text": "{{client}}", "replaceText": modelValue("with", "what to put instead")},
 			map[string]any{"action": "insert", "object": "pageBreak", "locationChoice": "location",
 				"index": formExpression("{{ $fromAI('at', 'where', 'number') }}")},
 		}}}),
@@ -160,13 +193,17 @@ func TestTheGoogleDocsToolKeepsEachEditsKindTheAuthors(t *testing.T) {
 		actions any
 		key     string
 	}{
-		"the action":                {insert("action", formExpression("{{ $fromAI('kind', 'insert or delete') }}")), "actionsUi.actionFields[0].action"},
-		"the object":                {insert("object", formExpression("{{ $json.object }}")), "actionsUi.actionFields[0].object"},
-		"where it goes":             {insert("locationChoice", formExpression("{{ $fromAI('where') }}")), "actionsUi.actionFields[0].locationChoice"},
-		"the segment":               {insert("segmentId", formExpression("{{ $fromAI('segment') }}")), "actionsUi.actionFields[0].segmentId"},
-		"matching case":             {insert("matchCase", formExpression("{{ $fromAI('case', '', 'boolean') }}")), "actionsUi.actionFields[0].matchCase"},
-		"a delete's span":           {docsAction(map[string]any{"action": "delete", "object": "contentRange", "startIndex": 1.0, "endIndex": formExpression("{{ $fromAI('end', '', 'number') }}")}), "actionsUi.actionFields[0].endIndex"},
-		"a kind written as = text":  {insert("action", "={{ $fromAI('kind') }}"), "actionsUi.actionFields[0].action"},
+		"the action":               {insert("action", formExpression("{{ $fromAI('kind', 'insert or delete') }}")), "actionsUi.actionFields[0].action"},
+		"the object":               {insert("object", formExpression("{{ $json.object }}")), "actionsUi.actionFields[0].object"},
+		"where it goes":            {insert("locationChoice", formExpression("{{ $fromAI('where') }}")), "actionsUi.actionFields[0].locationChoice"},
+		"the segment":              {insert("segmentId", formExpression("{{ $fromAI('segment') }}")), "actionsUi.actionFields[0].segmentId"},
+		"matching case":            {insert("matchCase", formExpression("{{ $fromAI('case', '', 'boolean') }}")), "actionsUi.actionFields[0].matchCase"},
+		"a delete's span":          {docsAction(map[string]any{"action": "delete", "object": "contentRange", "startIndex": 1.0, "endIndex": formExpression("{{ $fromAI('end', '', 'number') }}")}), "actionsUi.actionFields[0].endIndex"},
+		"a kind written as = text": {insert("action", "={{ $fromAI('kind') }}"), "actionsUi.actionFields[0].action"},
+		"what a replace-all looks for": {docsAction(map[string]any{"action": "replaceAll", "object": "text",
+			"text": modelValue("find", "what to look for"), "replaceText": modelValue("with", "")}), "actionsUi.actionFields[0].text"},
+		"what a replace-all looks for, as = text": {docsAction(map[string]any{"action": "replaceAll", "object": "text",
+			"text": "={{ $json.find }}", "replaceText": "x"}), "actionsUi.actionFields[0].text"},
 		"the whole list":            {formExpression("{{ $fromAI('edits', '', 'json') }}"), "actionsUi"},
 		"the list as template text": {`{"actionFields": [{"action": "{{ $json.kind }}"}]}`, "actionsUi"},
 		"the list of actions":       {map[string]any{"actionFields": formExpression("{{ $fromAI('edits', '', 'json') }}")}, "actionsUi.actionFields"},
@@ -188,9 +225,30 @@ func TestTheGoogleDocsToolKeepsEachEditsKindTheAuthors(t *testing.T) {
 			t.Errorf("Validate(model in %s) = %v, want a refusal naming it", key, err)
 		}
 	}
-	plain := docsToolParams(map[string]any{"actionsUi": insert("text", "Note: $fromAI('line')")})
-	if err := tool.Validate(workflow.Node{Parameters: plain}); err == nil || !strings.Contains(err.Error(), "plain text") {
-		t.Errorf("Validate(plain $fromAI) = %v, want the plain-text refusal", err)
+	// The refusal names the form the editor keeps as an expression inside
+	// Actions: the marker, not {{ }} text, which it stores as text.
+	for _, text := range []string{"Note: $fromAI('line')", "{{ $fromAI('line', 'the line') }}"} {
+		plain := docsToolParams(map[string]any{"actionsUi": insert("text", text)})
+		err := tool.Validate(workflow.Node{Parameters: plain})
+		if err == nil || !strings.Contains(err.Error(), "plain text") || !strings.Contains(err.Error(), `{"mode": "expression", "value": "{{ $fromAI(`) {
+			t.Errorf("Validate(plain %q) = %v, want the plain-text refusal naming the expression marker", text, err)
+		}
+	}
+	// Two refused edits are two refusals, each on its own field.
+	twice := docsToolParams(map[string]any{"actionsUi": map[string]any{"actionFields": []any{
+		map[string]any{"action": modelValue("kind", ""), "object": "text", "text": "x"},
+		map[string]any{"action": "insert", "object": modelValue("object", ""), "text": "y"},
+	}}})
+	refusals := nodes.ToolFormRefusals(nodes.GoogleDocsToolNodeType, twice)
+	var keys []string
+	for _, err := range refusals {
+		var refusal *nodes.ToolFormParameterError
+		if errors.As(err, &refusal) {
+			keys = append(keys, refusal.Key)
+		}
+	}
+	if strings.Join(keys, ",") != "actionsUi.actionFields[0].action,actionsUi.actionFields[1].object" {
+		t.Errorf("ToolFormRefusals = %v, want one refusal per field", refusals)
 	}
 }
 
@@ -435,7 +493,7 @@ func TestTheGoogleDocsToolInsertsTheTextTheModelWrites(t *testing.T) {
 
 func TestTheGoogleDocsToolReplacesTheTextTheModelNames(t *testing.T) {
 	rig := newWorkspaceAgentRig(t,
-		toolCall("Fill_Template", map[string]any{"find": "{{client}}", "with": "Ada Ltd"}),
+		toolCall("Fill_Template", map[string]any{"with": "Ada Ltd"}),
 		assistantAnswer("filled"),
 	)
 	rig.fake.on("POST /v1/documents/doc_7:batchUpdate", func(fakeGoogleCall) (int, any) {
@@ -447,7 +505,7 @@ func TestTheGoogleDocsToolReplacesTheTextTheModelNames(t *testing.T) {
 		"documentURL": "doc_7",
 		"actionsUi": docsAction(map[string]any{
 			"action": "replaceAll", "object": "text", "matchCase": true,
-			"text": modelValue("find", "what to look for"), "replaceText": modelValue("with", "what to put instead"),
+			"text": "{{client}}", "replaceText": modelValue("with", "what to put instead"),
 		}),
 	}))
 
@@ -488,6 +546,17 @@ func TestTheWorkspaceExecutorsRefuseAToolCallWhoseKindIsNotTheAuthors(t *testing
 		{"calendar reach", nodes.NewGoogleCalendarExecutor(fake.policy()), nodes.GoogleCalendarCredentialType,
 			map[string]any{"operation": "update", "calendar": "primary", "eventId": "evt1",
 				"modifyTarget": formExpression("{{ $fromAI('reach') }}")}, "modifyTarget"},
+		{"calendar guest mode", nodes.NewGoogleCalendarExecutor(fake.policy()), nodes.GoogleCalendarCredentialType,
+			map[string]any{"operation": "update", "calendar": "primary", "eventId": "evt1", "updateFields": map[string]any{
+				"attendeesUi": map[string]any{"values": map[string]any{"mode": formExpression("{{ $fromAI('kind') }}"), "attendees": []any{"a@example.test"}}},
+			}}, "updateFields.attendeesUi.values.mode"},
+		{"calendar fields", nodes.NewGoogleCalendarExecutor(fake.policy()), nodes.GoogleCalendarCredentialType,
+			map[string]any{"operation": "update", "calendar": "primary", "eventId": "evt1",
+				"updateFields": formExpression("{{ $fromAI('kind', '', 'json') }}")}, "updateFields"},
+		{"docs search text", nodes.NewGoogleDocsExecutor(fake.policy()), nodes.GoogleDocsCredentialType,
+			map[string]any{"operation": "update", "documentURL": "doc1",
+				"actionsUi": docsAction(map[string]any{"action": "replaceAll", "object": "text",
+					"text": formExpression("{{ $fromAI('kind') }}"), "replaceText": ""})}, "actionsUi.actionFields[0].text"},
 		{"docs action", nodes.NewGoogleDocsExecutor(fake.policy()), nodes.GoogleDocsCredentialType,
 			map[string]any{"operation": "update", "documentURL": "doc1",
 				"actionsUi": docsAction(map[string]any{"action": formExpression("{{ $fromAI('kind') }}"), "object": "contentRange",
@@ -513,5 +582,71 @@ func TestTheWorkspaceExecutorsRefuseAToolCallWhoseKindIsNotTheAuthors(t *testing
 	}, workflow.NodeInput{"main": {{JSON: map[string]any{"kind": "delete"}}}}, fake.request(nodes.GoogleCalendarCredentialType, "UTC"))
 	if err != nil {
 		t.Fatalf("step Execute() error = %v", err)
+	}
+}
+
+// A tool call meant for one occurrence (an update left at Occurrence, or a
+// delete) reads the event first: the model chose its ID, and a series' master
+// would carry the change to every occurrence. One occurrence goes ahead.
+func TestTheGoogleCalendarToolRefusesASeriesMasterForOneOccurrence(t *testing.T) {
+	fake := newFakeGoogle(t)
+	t.Cleanup(nodes.SetGoogleWorkspaceAPIRootsForTest(fake.server.URL+"/calendar/v3", fake.server.URL+"/v1"))
+	fake.on("GET /calendar/v3/calendars/primary/events/series1", func(fakeGoogleCall) (int, any) {
+		return http.StatusOK, map[string]any{"id": "series1", "recurrence": []any{"RRULE:FREQ=WEEKLY"}}
+	})
+	fake.on("GET /calendar/v3/calendars/primary/events/series1_20270104", func(fakeGoogleCall) (int, any) {
+		return http.StatusOK, map[string]any{"id": "series1_20270104", "recurringEventId": "series1"}
+	})
+	fake.on("PATCH /calendar/v3/calendars/primary/events/series1_20270104", echoEvent("series1_20270104"))
+	fake.on("DELETE /calendar/v3/calendars/primary/events/series1_20270104", func(fakeGoogleCall) (int, any) {
+		return http.StatusNoContent, nil
+	})
+	request := fake.request(nodes.GoogleCalendarCredentialType, "UTC")
+	request.FromAIArguments = map[string]any{"event": "set by the test"}
+	run := func(parameters map[string]any) error {
+		_, err := nodes.NewGoogleCalendarExecutor(fake.policy()).Execute(context.Background(), workflow.IRNode{
+			ID: "n", Name: "Tool", Parameters: parameters,
+			Credentials: map[string]string{nodes.GoogleCalendarCredentialType: "cred"},
+		}, workflow.NodeInput{"main": {{JSON: map[string]any{}}}}, request)
+		return err
+	}
+	update := func(eventID string, target any) map[string]any {
+		parameters := map[string]any{"operation": "update", "calendar": "primary", "eventId": eventID,
+			"updateFields": map[string]any{"summary": "Moved"}}
+		if target != nil {
+			parameters["modifyTarget"] = target
+		}
+		return parameters
+	}
+	deletion := map[string]any{"operation": "delete", "calendar": "primary", "eventId": "series1"}
+
+	for name, parameters := range map[string]map[string]any{
+		"update by default": update("series1", nil), "update of an occurrence": update("series1", "instance"), "delete": deletion,
+	} {
+		if err := run(parameters); err == nil || !strings.Contains(err.Error(), "recurring series") {
+			t.Errorf("%s of the master: Execute() error = %v, want the series refused", name, err)
+		}
+	}
+	for _, call := range fake.recorded() {
+		if call.Method != http.MethodGet {
+			t.Fatalf("a write reached Google after the refusal: %s %s", call.Method, call.Path)
+		}
+	}
+
+	if err := run(update("series1_20270104", "instance")); err != nil {
+		t.Errorf("update of an occurrence: Execute() error = %v", err)
+	}
+	deletion["eventId"] = "series1_20270104"
+	if err := run(deletion); err != nil {
+		t.Errorf("delete of an occurrence: Execute() error = %v", err)
+	}
+	var writes []string
+	for _, call := range fake.recorded() {
+		if call.Method != http.MethodGet {
+			writes = append(writes, call.Method+" "+call.Path)
+		}
+	}
+	if len(writes) != 2 {
+		t.Errorf("writes = %v, want the occurrence's PATCH and DELETE", writes)
 	}
 }

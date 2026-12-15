@@ -65,7 +65,7 @@ var calendarToolShapes = []struct {
 	  "updateFields":{"start":"={{ $fromAI('start', '', 'string') }}","end":"={{ $fromAI('end', '', 'string') }}",
 	    "summary":"={{ $fromAI('title', '', 'string') }}","description":"={{ $fromAI('notes', '', 'string') }}",
 	    "attendeesUi":{"values":{"mode":"add","attendees":["={{ $fromAI('guest', '', 'string') }}"]}},
-	    "sendUpdates":"={{ $fromAI('notify', 'all, externalOnly or none', 'string') }}"},
+	    "sendUpdates":"all"},
 	  "descriptionType":"manual","toolDescription":"Moves a meeting"}`},
 	{"delete", 1.3, "delete", `{"operation":"delete","calendar":"primary",
 	  "eventId":"={{ $fromAI('event', 'the event ID', 'string') }}","options":{"sendUpdates":"none"},
@@ -171,6 +171,15 @@ func TestACalendarToolWhoseModelChoosesTheKindOfCallIsBlocked(t *testing.T) {
 		// and this server's tool refuses it rather than send the call text.
 		"additionalFields": `{"start":"2027-01-04T09:00:00Z","end":"2027-01-04T10:00:00Z","calendar":"primary",
 		  "additionalFields":{"summary":"$fromAI('title')"},"descriptionType":"manual","toolDescription":"Books"}`,
+		// The shape of the call: a whole collection, the attendee list's
+		// add-or-replace mode, and whether Google mails the guests.
+		"updateFields": `{"operation":"update","calendar":"primary","eventId":"e1",
+		  "updateFields":"={{ $fromAI('fields', 'what to change', 'json') }}","descriptionType":"manual","toolDescription":"Moves"}`,
+		"updateFields.attendeesUi.values.mode": `{"operation":"update","calendar":"primary","eventId":"e1",
+		  "updateFields":{"attendeesUi":{"values":{"mode":"={{ $fromAI('mode', 'add or replace') }}","attendees":["a@example.test"]}}},
+		  "descriptionType":"manual","toolDescription":"Invites"}`,
+		"options.sendUpdates": `{"operation":"delete","calendar":"primary","eventId":"e1",
+		  "options":{"sendUpdates":"={{ $fromAI('notify') }}"},"descriptionType":"manual","toolDescription":"Cancels"}`,
 	} {
 		tool, result := importWorkspaceTool(t, "googleCalendarTool", 1.3, parameters)
 		if tool.Type != n8n.GoogleCalendarToolNodeType {
@@ -181,6 +190,36 @@ func TestACalendarToolWhoseModelChoosesTheKindOfCallIsBlocked(t *testing.T) {
 		if !found || issue.Severity != n8n.SeverityBlocking || !strings.Contains(issue.Reason, field) {
 			t.Errorf("%s issue = %+v (found %v), want a blocking issue naming it", field, issue, found)
 		}
+	}
+}
+
+// Every field the tool form would refuse is reported, each on its own key,
+// not only the first.
+func TestACalendarToolWithTwoRefusedFieldsGetsTwoIssues(t *testing.T) {
+	t.Parallel()
+
+	_, result := importWorkspaceTool(t, "googleCalendarTool", 1.3, `{"operation":"update","calendar":"primary","eventId":"e1",
+	  "modifyTarget":"={{ $fromAI('reach') }}",
+	  "updateFields":{"sendUpdates":"={{ $fromAI('notify') }}","summary":"Moved"},
+	  "descriptionType":"manual","toolDescription":"Moves"}`)
+	for _, field := range []string{"modifyTarget", "updateFields.sendUpdates"} {
+		if issue, found := issueOn(result, field); !found || issue.Severity != n8n.SeverityBlocking {
+			t.Errorf("%s issue = %+v (found %v), want a blocking issue", field, issue, found)
+		}
+	}
+}
+
+// A $fromAI key declared two ways is what activation refuses, and the import
+// says so too.
+func TestACalendarToolWhoseFromAIKeyIsDeclaredTwoWaysIsBlocked(t *testing.T) {
+	t.Parallel()
+
+	_, result := importWorkspaceTool(t, "googleCalendarTool", 1.3, `{"operation":"getAll","calendar":"primary",
+	  "timeMin":"={{ $fromAI('when', 'the start', 'string') }}","timeMax":"={{ $fromAI('when', 'the end', 'number') }}",
+	  "descriptionType":"manual","toolDescription":"Lists"}`)
+	if issue, found := issueOn(result, "parameters"); !found || issue.Severity != n8n.SeverityBlocking ||
+		!strings.Contains(issue.Reason, "declared more than once") {
+		t.Errorf("parameters issue = %+v (found %v), want the activation refusal", issue, found)
 	}
 }
 
@@ -241,7 +280,7 @@ const docsToolGet = `{"operation":"get","documentURL":"={{ $fromAI('document', '
 const docsToolUpdate = `{"operation":"update","documentURL":"={{ $fromAI('document', 'the document link', 'string') }}",
   "actionsUi":{"actionFields":[
     {"action":"insert","text":"={{ $fromAI('line', 'the line to add', 'string') }}"},
-    {"action":"replaceAll","text":"={{ $fromAI('find', '', 'string') }}","replaceText":"={{ $fromAI('with', '', 'string') }}","matchCase":true},
+    {"action":"replaceAll","text":"{{client}}","replaceText":"={{ $fromAI('with', '', 'string') }}","matchCase":true},
     {"action":"insert","object":"pageBreak","locationChoice":"location","index":"={{ $fromAI('at', '', 'number') }}"}
   ]},"descriptionType":"manual","toolDescription":"Edits a document"}`
 
@@ -305,6 +344,7 @@ func TestADocsToolWhoseModelChoosesAnEditsKindIsBlocked(t *testing.T) {
 		"actionsUi.actionFields[0].object":         `{"action":"insert","object":"={{ $json.object }}"}`,
 		"actionsUi.actionFields[0].locationChoice": `{"action":"insert","text":"x","locationChoice":"={{ $fromAI('where') }}"}`,
 		"actionsUi.actionFields[0].matchCase":      `{"action":"replaceAll","text":"a","replaceText":"b","matchCase":"={{ $fromAI('exact', '', 'boolean') }}"}`,
+		"actionsUi.actionFields[0].text":           `{"action":"replaceAll","text":"={{ $fromAI('find') }}","replaceText":"b"}`,
 	} {
 		parameters := `{"operation":"update","documentURL":"doc1","actionsUi":{"actionFields":[` + action +
 			`]},"descriptionType":"manual","toolDescription":"Edits"}`
@@ -322,6 +362,22 @@ func TestADocsToolWhoseModelChoosesAnEditsKindIsBlocked(t *testing.T) {
 	  "descriptionType":"manual","toolDescription":"Anything"}`)
 	if issue, found := issueOn(result, "operation"); !found || issue.Severity != n8n.SeverityBlocking {
 		t.Errorf("operation issue = %+v (found %v), want a blocking issue", issue, found)
+	}
+}
+
+// n8n's version-1 Docs node is not usable as a tool, so a googleDocsTool at
+// version 1 is a version n8n never published, and the import says so.
+func TestAGoogleDocsToolAtVersionOneIsReportedAsAnUnknownVersion(t *testing.T) {
+	t.Parallel()
+
+	_, result := importWorkspaceTool(t, "googleDocsTool", 1, docsToolGet)
+	issue, found := issueOn(result, "typeVersion")
+	if !found || issue.Severity != n8n.SeverityBlocking || !strings.Contains(issue.Reason, "googleDocsTool version 1") {
+		t.Errorf("typeVersion issue = %+v (found %v), want a blocking unknown-version issue", issue, found)
+	}
+	_, current := importWorkspaceTool(t, "googleDocsTool", 2, docsToolGet)
+	if issue, found := issueOn(current, "typeVersion"); found {
+		t.Errorf("version 2 reported: %+v", issue)
 	}
 }
 
