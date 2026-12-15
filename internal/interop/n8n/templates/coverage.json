@@ -4,7 +4,7 @@
   "total": 500,
   "imported": 499,
   "ready": 123,
-  "clean": 39,
+  "clean": 38,
   "greedy": [
     {
       "type": "n8n-nodes-base.httpRequest",
@@ -6533,6 +6533,7 @@
       "ready": true,
       "clean": false,
       "attach": [
+        "googleAnalyticsOAuth2Api",
         "openAiApi",
         "smtp",
         "telegramApi"
@@ -9513,7 +9514,10 @@
       "nodes": 17,
       "imported": true,
       "ready": true,
-      "clean": true
+      "clean": false,
+      "attach": [
+        "githubApi"
+      ]
     }
   ]
 }

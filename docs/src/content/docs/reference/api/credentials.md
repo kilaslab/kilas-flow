@@ -485,11 +485,11 @@ curl -X POST "$KILASFLOW_HOST/api/v1/credentials/{id}/test" \
 
 Embed: Deny — `403` “This embed session cannot manage credentials.” Creating, changing and testing credentials stays with the host’s own key. A confined session attaches only credentials its confinement already references or its host declared at mint — see [Embedding and multi-tenancy](/guides/embedding/).
 
-## Start Google OAuth (`start-credential-oauth`)
+## Start OAuth Connect (`start-credential-oauth`)
 
 `POST /api/v1/credentials/{id}/oauth/start`
 
-Returns the Google authorization URL for this credential. Open it in a popup (window.open), not an iframe: Google blocks OAuth inside frames. The response also sets an HttpOnly cookie that binds the sign-in to this browser: the callback completes only in the browser that made this request, and only once. The authorization request uses PKCE (S256).
+Returns the authorization URL for this credential: Google's for a Google type, the credential's own Authorization URL for a generic OAuth2 credential (oAuth2Api) whose grant is authorization code or PKCE. Open it in a popup (window.open), not an iframe: providers block OAuth inside frames. The response also sets an HttpOnly cookie that binds the sign-in to this browser: the callback completes only in the browser that made this request, and only once. The authorization request uses PKCE (S256).
 
 Parameters:
 
@@ -510,7 +510,7 @@ Fields of the `OauthStartResource` body:
 
 | Field | Required | Type | Description |
 | --- | --- | --- | --- |
-| `authorizeUrl` | yes | `string` | Google authorization URL. Open it with window.open, never in an iframe. |
+| `authorizeUrl` | yes | `string` | The provider's authorization URL: Google's, or the generic OAuth2 credential's own. Open it with window.open, never in an iframe. |
 
 Response (skeleton — every field, placeholder values):
 
