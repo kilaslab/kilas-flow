@@ -89,8 +89,17 @@ func TestMCPListenAddressDefaultsToLoopback(t *testing.T) {
 			t.Errorf("mcpListenAddress(%q, allowRemote) = %v", raw, err)
 		}
 	}
-	if _, err := mcpListenAddress("not:an:address", false); err == nil {
-		t.Error("mcpListenAddress accepted a malformed address")
+	// A host with its port forgotten, a port out of range or not a number:
+	// each is the usage error it is, not a listener failure later.
+	for _, raw := range []string{"not:an:address", "127.0.0.1", "localhost", "65536", "127.0.0.1:http", "-1", "", "127.0.0.1:"} {
+		if got, err := mcpListenAddress(raw, false); err == nil {
+			t.Errorf("mcpListenAddress(%q) = %q, want it refused as malformed", raw, got)
+		} else if !strings.Contains(err.Error(), "not a port") {
+			t.Errorf("mcpListenAddress(%q) error = %v, want it named as not a port", raw, err)
+		}
+	}
+	if got, err := mcpListenAddress("0", false); err != nil || got != "127.0.0.1:0" {
+		t.Errorf("mcpListenAddress(\"0\") = %q, %v; want any free loopback port", got, err)
 	}
 }
 

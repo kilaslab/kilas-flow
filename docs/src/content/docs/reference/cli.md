@@ -832,7 +832,9 @@ kilasflow mcp serve   # the server comes from KILASFLOW_URL, the credential from
 
 - **One tool per verb**, named after the verb's path with spaces and hyphens
   replaced by underscores (`workflow_get`, `datastore_columns_rename`,
-  `workflow_get_version`), so every tool name uses one separator. A tool's
+  `workflow_get_version`), so every tool name uses one separator; a call to a
+  name from before that rule (`workflow_get-version`) is refused with invalid
+  params naming the current one. A tool's
   `inputSchema` is generated from the verb's own metadata, never from a second
   list: the flags its `Flags` function registers become properties — so a flag
   added to a verb appears in the schema without this page being edited — and the
@@ -957,6 +959,14 @@ kilasflow mcp serve --http 8765   # serves http://127.0.0.1:8765/mcp until stopp
   notification gets `202` and no body. `GET` is `405` — there is no event
   stream — and no session id is issued, so every request stands alone. Tool
   calls are answered one at a time, as they are over stdio.
+- **The token lends this machine's files too.** Tools run as the user who
+  started the server, and the arguments that name a path — `file`, `out`,
+  `out_dir`, `input_file`, an `@file` value such as `api`'s `body`, a pack
+  directory, `skills install`'s target — name paths on *this* machine. Over
+  stdio that is the client's own machine; over `--http` it is not, so a token
+  holder can read and write what that user can. Start the server as a user
+  that holds nothing else, give the token only to clients you would give a
+  shell, and prefer `document` to `file`.
 - **It runs until stopped.** The address it listens on is printed to stderr
   (`kilasflow: mcp serve listening on http://127.0.0.1:8765/mcp`); `SIGINT` or
   `SIGTERM` lets an in-flight call finish (up to ten seconds) and exits 0.

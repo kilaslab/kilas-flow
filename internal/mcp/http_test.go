@@ -149,9 +149,14 @@ func TestHTTPRefusesWhatItDoesNotServe(t *testing.T) {
 		t.Errorf("application/json with a charset = %d, want 200", response.StatusCode)
 	}
 
-	response, _ = post(t, server, HTTPPath, httpTestToken, ping, map[string]string{"Origin": "https://evil.example"})
-	if response.StatusCode != http.StatusForbidden {
-		t.Errorf("a foreign Origin = %d, want 403", response.StatusCode)
+	// A foreign page, an opaque origin (a sandboxed frame or a file: page
+	// sends "null"), and names that only look local are all refused: none is
+	// a page served from this machine's loopback interface.
+	for _, origin := range []string{"https://evil.example", "null", "http://localhost.evil.example",
+		"http://127.0.0.1.nip.io:8765", "http://0.0.0.0:8765", "file://"} {
+		if response, _ = post(t, server, HTTPPath, httpTestToken, ping, map[string]string{"Origin": origin}); response.StatusCode != http.StatusForbidden {
+			t.Errorf("Origin %q = %d, want 403", origin, response.StatusCode)
+		}
 	}
 	for _, origin := range []string{"http://localhost:5173", "http://127.0.0.1:8080", "http://[::1]:3000"} {
 		if response, _ = post(t, server, HTTPPath, httpTestToken, ping, map[string]string{"Origin": origin}); response.StatusCode != http.StatusOK {

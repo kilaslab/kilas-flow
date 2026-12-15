@@ -25,6 +25,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -179,14 +180,19 @@ func mcpBearerToken(ctx *Context, flags *mcpServeFlags) (string, error) {
 // with no host, listens on 127.0.0.1; any address that is not loopback is
 // refused unless the operator allowed it.
 func mcpListenAddress(raw string, allowRemote bool) (string, error) {
-	raw = strings.TrimSpace(raw)
+	given := strings.TrimSpace(raw)
+	raw = given
 	if !strings.Contains(raw, ":") {
 		raw = ":" + raw
 	}
 
+	// The port is checked here rather than left to net.Listen: `--http
+	// 127.0.0.1`, a host with the port forgotten, would otherwise reach the
+	// listener as a port named "127.0.0.1" and fail as a transport error
+	// instead of the usage error it is.
 	host, port, err := net.SplitHostPort(raw)
-	if err != nil || port == "" {
-		return "", usageError("--http %q is not a port or a host:port address", raw)
+	if err != nil || !validPort(port) {
+		return "", usageError("--http %q is not a port or a host:port address (the port is a number from 0 to 65535)", given)
 	}
 
 	if host == "" {
@@ -210,4 +216,12 @@ func loopbackHost(host string) bool {
 	ip := net.ParseIP(host)
 
 	return ip != nil && ip.IsLoopback()
+}
+
+// validPort reports whether port is a TCP port number, 0 (any free port)
+// included.
+func validPort(port string) bool {
+	_, err := strconv.ParseUint(port, 10, 16)
+
+	return err == nil
 }
