@@ -26,6 +26,17 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 ## [Unreleased]
 
 ### Added
+- **HTTP Request sends a binary file as its body and builds its query and
+  headers from a JSON expression.** `bodyType: binary` streams the item's
+  binary property (`inputDataFieldName`, default `data`) as the whole body,
+  typed by its media type unless a header sets one and bounded by
+  `binary.max_bytes`. `specifyQuery: json` and `specifyHeaders: json` take a
+  JSON object or an expression returning one, resolved per item, in the node
+  and in the HTTP Request Tool; a list in the query repeats the name, and a
+  nested object fails the item. n8n's `contentType: binaryData` and
+  expression-built `jsonQuery` / `jsonHeaders` now import runnable, and
+  `allowUnauthorizedCerts` imports with a note instead of blocking: requests
+  still verify certificates.
 - **Summarization Chain imports from n8n and chunks long text.** Version 2 of
   `kilasflow.chainSummarization` writes one summary per item from the item's
   text values (or a text you name) or from a Default Data Loader on its

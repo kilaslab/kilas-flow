@@ -1914,11 +1914,16 @@ Parameters:
 | `genericAuthType` | options | no | — | Which attached credential signs the request. Leave it empty to use the first attached one. Options: `httpBasicAuth`, `httpHeaderAuth`, `httpBearerAuth`, `httpQueryAuth`, `httpCustomAuth`, `oAuth2Api`. |
 | `nodeCredentialType` | options | no | — | The credential type to sign with, by its ID, for example openAiApi or googleSheetsOAuth2Api. Attach a credential of that type below. |
 | `sendQuery` | boolean | no | `false` |  |
+| `specifyQuery` | options | no | `keypair` |  Options: `keypair`, `json`. |
 | `queryParameters` | keyValue | no | — |  |
+| `jsonQuery` | string | no | — | A JSON object of query parameters, or an expression returning one, resolved for each item. A list sends the name once per value (ids=1&ids=2); a nested object is refused. |
 | `sendHeaders` | boolean | no | `false` |  |
+| `specifyHeaders` | options | no | `keypair` |  Options: `keypair`, `json`. |
 | `headers` | keyValue | no | — |  |
+| `jsonHeaders` | string | no | — | A JSON object of headers, or an expression returning one, resolved for each item. Each value must be text, a number or true/false. |
 | `sendBody` | boolean | no | `false` |  |
-| `bodyType` | options | no | `json` |  Options: `json`, `form`, `multipart`, `raw`. |
+| `bodyType` | options | no | `json` |  Options: `json`, `form`, `multipart`, `raw`, `binary`. |
+| `inputDataFieldName` | string | no | `data` | The item's binary property sent as the whole body, streamed from binary storage. Its media type is the Content-Type unless a header sets one. |
 | `formParts` | fixedCollection | no | — | The parts of a multipart body, in order: a text field, or a file read from one of the item's binary properties. A file is streamed from binary storage, never held in the item. |
 | `body` | string | no | — | JSON object, form fields as JSON, or raw text. Supports expressions. |
 | `bodyFields` | keyValue | no | — | One field per row. Each value is resolved for the item being sent and the body is encoded after resolution, so `{{ $json.id }}` sends the id rather than the template. Leave every row empty to use the Body field above instead. |
@@ -1956,11 +1961,16 @@ Parameters:
 | `genericAuthType` | options | no | — | Which attached credential signs the request. Leave it empty to use the first attached one. Options: `httpBasicAuth`, `httpHeaderAuth`, `httpBearerAuth`, `httpQueryAuth`, `httpCustomAuth`, `oAuth2Api`. |
 | `nodeCredentialType` | options | no | — | The credential type to sign with, by its ID, for example openAiApi or googleSheetsOAuth2Api. Attach a credential of that type below. |
 | `sendQuery` | boolean | no | `false` |  |
+| `specifyQuery` | options | no | `keypair` |  Options: `keypair`, `json`. |
 | `queryParameters` | keyValue | no | — |  |
+| `jsonQuery` | string | no | — | A JSON object of query parameters, or an expression returning one, resolved for each item. A list sends the name once per value (ids=1&ids=2); a nested object is refused. |
 | `sendHeaders` | boolean | no | `false` |  |
+| `specifyHeaders` | options | no | `keypair` |  Options: `keypair`, `json`. |
 | `headers` | keyValue | no | — |  |
+| `jsonHeaders` | string | no | — | A JSON object of headers, or an expression returning one, resolved for each item. Each value must be text, a number or true/false. |
 | `sendBody` | boolean | no | `false` |  |
-| `bodyType` | options | no | `json` |  Options: `json`, `form`, `multipart`, `raw`. |
+| `bodyType` | options | no | `json` |  Options: `json`, `form`, `multipart`, `raw`, `binary`. |
+| `inputDataFieldName` | string | no | `data` | The item's binary property sent as the whole body, streamed from binary storage. Its media type is the Content-Type unless a header sets one. |
 | `formParts` | fixedCollection | no | — | The parts of a multipart body, in order: a text field, or a file read from one of the item's binary properties. A file is streamed from binary storage, never held in the item. |
 | `body` | string | no | — | JSON object, form fields as JSON, or raw text. Supports expressions. |
 | `bodyFields` | keyValue | no | — | One field per row. Each value is resolved for the item being sent and the body is encoded after resolution, so `{{ $json.id }}` sends the id rather than the template. Leave every row empty to use the Body field above instead. |
