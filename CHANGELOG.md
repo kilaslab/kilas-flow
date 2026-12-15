@@ -653,9 +653,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 - A number column in a data table refuses `NaN`, `Inf` and `Infinity`, from
   CSV import and from every writer that sets a value. CSV import accepted
-  them: SQLite
-  stored NaN as an empty value without a failure in the report, and a stored
-  infinity made every listing of the table's rows fail.
+  them: SQLite stored NaN as an empty value without a failure in the report,
+  and a stored infinity made every listing of the table's rows fail.
 - A data table with one column now exports a row whose value is empty or
   unset as `""` rather than as a blank line. CSV readers skip blank lines, so
   importing such an export, into this app or anywhere else, silently dropped
