@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
-import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 
 import {
@@ -632,5 +632,104 @@ describe('release CLI for the wrappers', () => {
 		await withFakeNpm('', 1, async (env) => {
 			expect((await runCli(['sdk-published'], env)).code).toBe(1);
 		});
+	});
+});
+
+/**
+ * `facts` for a wrapper tag on release day. In this tree it can only refuse
+ * (the SDK has unreleased entries, the wrappers have no version heading), so
+ * the path the wrapper jobs take when everything is in order is exercised on a
+ * copy: the release CLI and the files it reads, staged the way the release
+ * commit leaves them. Without this, the first time the success path ran would
+ * be the first wrapper publish.
+ */
+describe('release CLI facts for a wrapper, on a release-ready tree', () => {
+	const sdkVersion = manifest.version;
+
+	/** A scratch tree with only what `facts` reads, and a wrapper at `version`. */
+	async function stage(key, version, { sdkChangelog, wrapperChangelog, peer } = {}) {
+		const pkg = RELEASE_PACKAGES[key];
+		const root = await mkdtemp(join(tmpdir(), `kilasflow-facts-${key}-`));
+		const write = async (path, text) => {
+			await mkdir(dirname(join(root, path)), { recursive: true });
+			await writeFile(join(root, path), text);
+		};
+		const copy = async (path) => write(path, await readFile(join(repoDir, path), 'utf8'));
+		await Promise.all(
+			[
+				'LICENSE',
+				'scripts/check-coordinates.sh',
+				'sdk/scripts/release.mjs',
+				'sdk/scripts/lib/release.mjs',
+				'sdk/package.json',
+				'sdk/src/version.ts',
+				`${pkg.dir}/LICENSE`
+			].map(copy)
+		);
+		await write('sdk/CHANGELOG.md', sdkChangelog ?? `# Changelog\n\n## Unreleased\n\n## ${sdkVersion}\n\n- **Additive**: the SDK.\n`);
+		await write(
+			`${pkg.dir}/CHANGELOG.md`,
+			wrapperChangelog ?? `# Changelog\n\n## Unreleased\n\n## ${version}\n\n- **Additive**: the components.\n`
+		);
+		const wrapper = { ...wrapperManifests[key], version };
+		wrapper.peerDependencies = { ...wrapper.peerDependencies, '@kilaslab/flow-sdk': peer ?? `^${sdkVersion}` };
+		await write(`${pkg.dir}/package.json`, `${JSON.stringify(wrapper, null, 2)}\n`);
+		return root;
+	}
+
+	async function facts(root, args) {
+		return new Promise((resolve) => {
+			execFile(process.execPath, [join(root, 'sdk', 'scripts', 'release.mjs'), 'facts', ...args], { cwd: root, env: {} }, (error, stdout, stderr) => {
+				resolve({ code: error ? (error.code ?? 1) : 0, stdout, stderr });
+			});
+		});
+	}
+
+	it.each(wrappers)('$key: prints exactly version= and dist_tag=latest for a release', async (pkg) => {
+		const root = await stage(pkg.key, '0.1.0');
+		try {
+			const result = await facts(root, [`${pkg.tagPrefix}0.1.0`, pkg.key]);
+			expect(result.stderr).toBe('');
+			expect(result.code).toBe(0);
+			expect(result.stdout).toBe('version=0.1.0\ndist_tag=latest\n');
+		} finally {
+			await rm(root, { recursive: true, force: true });
+		}
+	});
+
+	it.each(wrappers)('$key: a prerelease publishes under next', async (pkg) => {
+		const root = await stage(pkg.key, '0.3.0-rc.1');
+		try {
+			const result = await facts(root, [`${pkg.tagPrefix}0.3.0-rc.1`, pkg.key]);
+			expect(result.stderr).toBe('');
+			expect(result.stdout).toBe('version=0.3.0-rc.1\ndist_tag=next\n');
+		} finally {
+			await rm(root, { recursive: true, force: true });
+		}
+	});
+
+	it.each(wrappers)('$key: the same ready tree is refused for a tag of another namespace or version', async (pkg) => {
+		const root = await stage(pkg.key, '0.1.0');
+		try {
+			for (const tag of [`sdk-v0.1.0`, `v0.1.0`, `${pkg.tagPrefix}0.1.1`, `${pkg.tagPrefix}0.1.0;id`]) {
+				const result = await facts(root, [tag, pkg.key]);
+				expect(result.code, tag).toBe(1);
+				expect(result.stdout, tag).toBe('');
+			}
+		} finally {
+			await rm(root, { recursive: true, force: true });
+		}
+	});
+
+	it('flow-react: a peer range that excludes the SDK of the tree is refused on release day', async () => {
+		const root = await stage('flow-react', '0.1.0', { peer: '^0.0.1' });
+		try {
+			const result = await facts(root, ['flow-react-v0.1.0', 'flow-react']);
+			expect(result.code).toBe(1);
+			expect(result.stdout).toBe('');
+			expect(result.stderr).toContain(`set the range to ^${sdkVersion}`);
+		} finally {
+			await rm(root, { recursive: true, force: true });
+		}
 	});
 });
