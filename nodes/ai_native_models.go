@@ -302,7 +302,8 @@ func executeAzureOpenAIChatModel(ctx context.Context, ir workflow.IRNode, _ work
 	}
 	endpoint := ai.AzureOpenAIEndpoint(resolved.Fields["resourceName"], resolved.Fields["endpoint"])
 	if endpoint == "" {
-		return nil, fmt.Errorf("node %q: credential %q names neither a resource nor an endpoint", ir.Name, resolved.Name)
+		return nil, fmt.Errorf("node %q: credential %q names neither an endpoint nor a resource name "+
+			"(letters, digits and hyphens, the first label of <name>.openai.azure.com)", ir.Name, resolved.Name)
 	}
 	deployment := strings.TrimSpace(textValue(ir.Parameters["model"], ""))
 	if deployment == "" {

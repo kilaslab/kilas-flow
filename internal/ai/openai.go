@@ -63,15 +63,39 @@ const DefaultAzureOpenAIAPIVersion = "2025-03-01-preview"
 
 // AzureOpenAIEndpoint is the resource endpoint an Azure OpenAI credential
 // addresses: its own endpoint when it names one, else the resource's default
-// host. Empty when it names neither.
+// host. Empty when it names neither, or names a resource that is not one
+// host label.
+//
+// The resource name is spliced into a host, so it has to be a label: a name
+// such as `evil.example#` would otherwise make the call's host
+// evil.example. The credential's domain scope would still refuse that host,
+// but only while the scope is Azure's default; this keeps the endpoint on
+// openai.azure.com whatever the scope says.
 func AzureOpenAIEndpoint(resourceName, endpoint string) string {
 	if endpoint = strings.TrimRight(strings.TrimSpace(endpoint), "/"); endpoint != "" {
 		return endpoint
 	}
-	if resourceName = strings.TrimSpace(resourceName); resourceName != "" {
+	if resourceName = strings.TrimSpace(resourceName); azureResourceLabel(resourceName) {
 		return "https://" + resourceName + ".openai.azure.com"
 	}
 	return ""
+}
+
+// azureResourceLabel reports whether name can be the first label of a
+// resource's host: letters, digits and inner hyphens, at most 63 of them.
+func azureResourceLabel(name string) bool {
+	if name == "" || len(name) > 63 || name[0] == '-' || name[len(name)-1] == '-' {
+		return false
+	}
+	for _, character := range name {
+		switch {
+		case character >= 'a' && character <= 'z', character >= 'A' && character <= 'Z',
+			character >= '0' && character <= '9', character == '-':
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 // NewAzureOpenAI builds the adapter for one Azure OpenAI deployment.

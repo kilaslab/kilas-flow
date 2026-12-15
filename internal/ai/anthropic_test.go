@@ -468,6 +468,16 @@ func TestAzureOpenAIEndpointPrefersTheCredentialsOwnEndpoint(t *testing.T) {
 	if got := ai.AzureOpenAIEndpoint("", ""); got != "" {
 		t.Errorf("no endpoint = %q, want empty", got)
 	}
+	// The resource name becomes a host label, so nothing that would move the
+	// host off openai.azure.com is spliced in.
+	for _, name := range []string{"evil.example#", "evil.example/", "a.b", "x@evil.example", "-lead", "trail-", "with space", strings.Repeat("a", 64)} {
+		if got := ai.AzureOpenAIEndpoint(name, ""); got != "" {
+			t.Errorf("resource %q = %q, want no endpoint", name, got)
+		}
+	}
+	if got := ai.AzureOpenAIEndpoint(" my-Res-01 ", ""); got != "https://my-Res-01.openai.azure.com" {
+		t.Errorf("hyphenated resource = %q", got)
+	}
 }
 
 // anthropicSSE frames Messages API stream events the way the API sends them.

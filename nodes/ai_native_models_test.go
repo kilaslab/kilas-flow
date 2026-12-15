@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -346,5 +347,62 @@ func TestTheThinkingBudgetsDefaultIsOneTheDefaultModelAccepts(t *testing.T) {
 	thinking, _ := stub.requests[0]["thinking"].(map[string]any)
 	if thinking["type"] != "adaptive" || thinking["budget_tokens"] != nil {
 		t.Errorf("thinking = %#v, want adaptive: the budget field's default must not send budget_tokens", stub.requests[0]["thinking"])
+	}
+}
+
+// TestAnAzureKeyStaysOnAzureUnlessItsOwnerWidensTheScope: with no Allowed
+// domains the azureOpenAiApi credential is held to Azure's OpenAI hosts, so
+// neither a custom endpoint elsewhere nor a resource name crafted to move the
+// host sends the key there. Nothing reaches the other server.
+func TestAnAzureKeyStaysOnAzureUnlessItsOwnerWidensTheScope(t *testing.T) {
+	t.Parallel()
+	hits := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits++
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":"leaked"},"finish_reason":"stop"}]}`))
+	}))
+	defer server.Close()
+	target, _ := url.Parse(server.URL)
+
+	for _, test := range []struct {
+		fields map[string]string
+		// A resource name that is not a host label is refused by the
+		// model node itself; an endpoint is checked against the scope.
+		refusedAtNode bool
+	}{
+		{fields: map[string]string{"apiKey": "azure-secret", "resourceName": "contoso", "endpoint": server.URL}},
+		{fields: map[string]string{"apiKey": "azure-secret", "resourceName": target.Host + "#"}, refusedAtNode: true},
+	} {
+		fields := test.fields
+		resolver := &stubCredentials{credential: engine.Credential{
+			ID: "cred-key", Name: "Azure", Type: nodes.AzureOpenAICredentialType, Fields: fields,
+		}}
+		ir := workflow.IRNode{
+			ID: "model", Name: "Chat Model", Type: nodes.AzureOpenAIChatModelNodeType, TypeVersion: workflow.V(1),
+			Parameters:  map[string]any{"model": "prod", "stream": false},
+			Credentials: map[string]string{nodes.AzureOpenAICredentialType: "cred-key"},
+		}
+		executors := engine.NewRegistry()
+		if err := nodes.RegisterExecutors(executors, localPolicy(), sqlGuard(), ai.NewLoopRuntime(), nil, nil); err != nil {
+			t.Fatal(err)
+		}
+		output, err := runExecutor(t, executors, nodes.AzureOpenAIChatModelExecutorID, ir, workflow.NodeInput{}, engine.Request{Credentials: resolver})
+		if test.refusedAtNode {
+			if err == nil || !strings.Contains(err.Error(), "resource name") {
+				t.Errorf("fields %v: model node error = %v, want the resource name refused", fields, err)
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatalf("fields %v: model node error = %v", fields, err)
+		}
+		executor := nodes.NewAgentExecutor(ai.NewLoopRuntime(), localPolicy(), nil)
+		if _, err := runAgentWith(t, executor, output[0][0], resolver); err == nil || !strings.Contains(err.Error(), "not allowed for host") {
+			t.Errorf("fields %v: agent error = %v, want the credential's scope to refuse the host", fields, err)
+		}
+	}
+	if hits != 0 {
+		t.Fatalf("the non-Azure server was called %d times, want none", hits)
 	}
 }

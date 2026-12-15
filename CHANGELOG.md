@@ -40,7 +40,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   `azureOpenAiApi` credential type (API key, resource name, API version,
   optional endpoint): the node's model is the deployment name, the call goes
   to the resource's `/openai/deployments/{deployment}/chat/completions` with
-  the key in `api-key`, and the rest is the OpenAI-compatible adapter. n8n's
+  the key in `api-key`, and the rest is the OpenAI-compatible adapter. The
+  key is held to `*.openai.azure.com` and `*.cognitiveservices.azure.com`
+  unless the credential's Allowed domains say otherwise, and a resource name
+  that is not a single host label is refused rather than spliced into the
+  host. n8n's
   `lmChatAzureOpenAi` imports and exports; Entra ID sign-in is not
   implemented and is reported on import.
 - n8n's Embeddings Google Gemini imports onto the Embeddings node, pointed at
