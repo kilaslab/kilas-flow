@@ -254,11 +254,8 @@ func (model *Anthropic) Stream(ctx context.Context, request ModelRequest, onChun
 			return ModelResponse{}, fmt.Errorf("model stream failed")
 		}
 	}
-	if err := scanner.Err(); err != nil {
-		return ModelResponse{}, fmt.Errorf("read model stream: %w", err)
-	}
-	if !finished {
-		return ModelResponse{}, fmt.Errorf("model stream ended before the answer was complete")
+	if err := streamEndError(ctx, scanner.Err(), finished); err != nil {
+		return ModelResponse{}, err
 	}
 
 	indexes := make([]int, 0, len(blocks))

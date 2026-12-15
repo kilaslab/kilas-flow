@@ -335,6 +335,13 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 	// workflow: a request that fails it should never become an execution.
 	kind := handler.triggers.Lookup(binding.NodeType)
 
+	// An MCP endpoint has passed every gate a delivery passes; what is left
+	// is a protocol of its own rather than a delivery.
+	if kind.MCP {
+		handler.serveMCP(w, r, binding, delivery)
+		return
+	}
+
 	// A trigger that owns a page answers GET with it and reads POST as the
 	// submission that page sent back. Neither is a workflow run of its own: the
 	// page is rendered from the workflow's own declaration, and the submission
@@ -854,6 +861,9 @@ var credentialTypesForAuth = map[string]string{
 	"basicAuth":  "httpBasicAuth",
 	"headerAuth": "httpHeaderAuth",
 	"jwtAuth":    "jwtAuth",
+	// Offered by the MCP Server Trigger alone, as n8n's is: an MCP client
+	// sends a bearer token, and the Webhook node never offered this mode.
+	"bearerAuth": "httpBearerAuth",
 	AuthHMAC:     "hmacAuth",
 }
 
@@ -865,7 +875,7 @@ func (handler *Handler) authenticate(r *http.Request, binding repository.Webhook
 		return 0, nil
 	case AuthAPIKey:
 		return handler.authenticateEndpointKey(r, binding)
-	case "basicAuth", "headerAuth", "jwtAuth", AuthHMAC:
+	case "basicAuth", "headerAuth", "jwtAuth", "bearerAuth", AuthHMAC:
 	default:
 		return http.StatusInternalServerError, errors.New("The webhook authentication mode is not supported.")
 	}
@@ -900,6 +910,20 @@ func (handler *Handler) authenticate(r *http.Request, binding repository.Webhook
 			return http.StatusUnauthorized, errors.New("Header authentication failed.")
 		}
 		withVerifiedHeader(r, name)
+	case "bearerAuth":
+		if record.Type != credentialType {
+			return http.StatusInternalServerError, errors.New("This webhook is bound to a credential of the wrong type.")
+		}
+		// A credential with no token would match a request with none, and
+		// "Bearer " alone; it is a misconfiguration, so it is closed.
+		token := fields["token"]
+		if strings.TrimSpace(token) == "" {
+			return http.StatusInternalServerError, errors.New("This webhook's bearer credential has no token.")
+		}
+		scheme, presented, found := strings.Cut(strings.TrimSpace(r.Header.Get("Authorization")), " ")
+		if !found || !strings.EqualFold(scheme, "Bearer") || !equal(strings.TrimSpace(presented), token) {
+			return http.StatusUnauthorized, errors.New("Bearer authentication failed.")
+		}
 	case "jwtAuth":
 		if record.Type != credentialType {
 			return http.StatusInternalServerError, errors.New("This webhook is bound to a credential of the wrong type.")
