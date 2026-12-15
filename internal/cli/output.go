@@ -21,6 +21,11 @@ type Envelope struct {
 type Meta struct {
 	Operation  string `json:"operation"`
 	DurationMs int64  `json:"durationMs"`
+	// Warnings are things the invocation did that the caller may not have
+	// meant, which did not stop it: a --skills-used name the bundle does not
+	// ship. They are also written to stderr, but an MCP client reads only the
+	// envelope, so the envelope has to carry them too.
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 // ErrorEnvelope is the failure half of the envelope.

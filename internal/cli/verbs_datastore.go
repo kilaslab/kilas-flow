@@ -126,6 +126,7 @@ func datastoreVerbs() []Verb {
 			Guarded:   true,
 			Refusal:   "changes a data table's schema",
 			Flags:     registerDatastoreColumnFlags,
+			Choices:   map[string]Choice{"type": choice("string", "number", "boolean", "date")},
 			Run:       runDatastoreColumnAdd,
 			Human:     humanDatastoreColumn,
 		},
