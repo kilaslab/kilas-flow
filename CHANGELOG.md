@@ -885,6 +885,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   restart forgets the conversation.
 
 ### Fixed
+- **`docker compose down` lets runs finish.** The server drains for
+  `server.shutdown_timeout` (15 s) on SIGTERM, but Docker's stop grace is 10 s,
+  so stopping or upgrading the Compose stack killed it mid-drain and its runs
+  waited for their leases to expire. `compose.yaml` now sets
+  `stop_grace_period: 20s`, and a test keeps it above the default timeout.
 - **A webhook waiting for its workflow's answer no longer gets an empty
   `200` when the server shuts down.** A trigger in `lastNode` or
   `responseNode` mode (and an API endpoint that answers from the graph) used
