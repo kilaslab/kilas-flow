@@ -15,7 +15,7 @@ import (
 )
 
 // chatMemoryMessageModel is one turn of one agent conversation (migration
-// 000043). The window is read by id, newest first, so id order is turn order.
+// 000044). The window is read by id, newest first, so id order is turn order.
 type chatMemoryMessageModel struct {
 	ID         uint      `gorm:"primaryKey;autoIncrement"`
 	TenantID   string    `gorm:"not null;size:64;index:idx_chat_memory_messages_session,priority:1"`
