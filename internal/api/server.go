@@ -79,6 +79,9 @@ type Deps struct {
 	// EndpointKeys are the keys the tenant's API endpoints accept. A nil
 	// store answers the endpoint-keys operations with 503.
 	EndpointKeys repository.EndpointKeyRepository
+	// EndpointRequests is the log of requests API endpoints answered. A nil
+	// store answers the endpoint stats and request operations with 503.
+	EndpointRequests repository.EndpointRequestRepository
 	// Overview reads the dashboard summary. A nil store answers the endpoint
 	// with 503.
 	Overview repository.OverviewRepository

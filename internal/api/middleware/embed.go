@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/embed"
+	"github.com/kilaslab/kilas-flow/internal/repository"
 )
 
 type embedContextKey struct{}
@@ -63,7 +64,12 @@ func EmbedAuth(verifier EmbedVerifier, publicURL string) func(http.Handler) http
 				deny(w, status, detail)
 				return
 			}
-			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), embedContextKey{}, session)))
+			ctx := context.WithValue(r.Context(), embedContextKey{}, session)
+			// The session's holder is the host's customer, and the tenant's
+			// other workflows may be other customers'. An endpoint it
+			// activates must not answer requests theirs already serve.
+			ctx = repository.WithoutEndpointOverlap(ctx)
+			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
 }

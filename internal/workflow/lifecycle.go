@@ -94,10 +94,13 @@ type PublishEvent struct {
 	// ActorKind, ActorLabel, ActorKeyID and ActorID are who acted, in the same
 	// vocabulary the revision listing uses. Absent when the publish predates
 	// attribution, which is a different answer from an actor nobody named.
-	ActorKind  string    `json:"actorKind,omitempty"`
-	ActorLabel string    `json:"actorLabel,omitempty"`
-	ActorKeyID string    `json:"actorKeyId,omitempty"`
-	ActorID    string    `json:"actorId,omitempty"`
-	Reason     string    `json:"reason,omitempty"`
-	CreatedAt  time.Time `json:"createdAt"`
+	ActorKind  string `json:"actorKind,omitempty"`
+	ActorLabel string `json:"actorLabel,omitempty"`
+	ActorKeyID string `json:"actorKeyId,omitempty"`
+	ActorID    string `json:"actorId,omitempty"`
+	// ActorMeta is what the caller reported using to make the write, the
+	// skills an agent listed in X-KilasFlow-Skills-Used, as on a revision.
+	ActorMeta []string  `json:"actorMeta,omitempty"`
+	Reason    string    `json:"reason,omitempty"`
+	CreatedAt time.Time `json:"createdAt"`
 }

@@ -81,6 +81,9 @@ type Handler struct {
 	// across processes; callerLimits holds each tenant's in-process stores.
 	sharedKeyLimits ratelimit.Store
 	callerLimits    tenantLimitStores
+	// endpointRequests receives one row per request an API endpoint
+	// answered. Nil keeps no log.
+	endpointRequests EndpointRequestRecorder
 }
 
 // RateLimiter decides whether one more request from a tenant may proceed,
@@ -287,6 +290,20 @@ func (handler *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // behaves exactly as a webhook does once it is found. The router owns only
 // what differs: how the URL is matched.
 func (handler *Handler) ServeEndpoint(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, params map[string]any) {
+	if handler.endpointRequests != nil {
+		started := time.Now()
+		status := &statusWriter{ResponseWriter: w}
+		trace := &endpointTrace{}
+		*r = *r.WithContext(context.WithValue(r.Context(), endpointTraceContext{}, trace))
+		w = status
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				handler.recordEndpointRequest(r, binding, status, trace, started, true)
+				panic(recovered)
+			}
+			handler.recordEndpointRequest(r, binding, status, trace, started, false)
+		}()
+	}
 	w = &sandboxedWriter{ResponseWriter: w}
 	if handler.bindings == nil || handler.runner == nil {
 		handler.count("", metrics.WebhookRefused)
@@ -447,9 +464,26 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 	// A retried delivery must not run the workflow twice. WAHA retries fifteen
 	// times at two-second intervals, so a slow workflow that eventually
 	// succeeds could otherwise send fifteen WhatsApp replies.
-	deliveryID := deliveryIdentifier(r, binding)
+	// A verified timestamped signature identifies its request better than any
+	// header the sender sets, and is the one identifier a replay cannot
+	// change without the secret.
+	deliveryID, window := deliveryIdentifier(r, binding), handler.limits.DeliveryWindow
+	signed, replayGuarded := signedDeliveryFrom(r)
+	if replayGuarded {
+		deliveryID, window = signed.id, max(window, signed.window)
+	}
 	if deliveryID != "" {
-		owner, claimed, err := handler.bindings.ClaimDelivery(accept, binding.TenantID, binding.Route, deliveryID, "", handler.limits.DeliveryWindow)
+		owner, claimed, err := handler.bindings.ClaimDelivery(accept, binding.TenantID, binding.Route, deliveryID, "", window)
+		if err != nil && replayGuarded {
+			// A retry dedupe may fail open; the replay guard may not, or a
+			// database hiccup would let a captured request run twice. The
+			// sender is told to try again, which a genuine sender can.
+			handler.logger.Warn("a signed delivery could not be checked for replay",
+				"route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID, "error", err)
+			handler.count(binding.TenantID, metrics.WebhookRefused)
+			problem(w, http.StatusServiceUnavailable, "The request could not be checked for replay. Try again.")
+			return
+		}
 		if err == nil && !claimed {
 			// Consumed without a second run, which is what the sender wanted:
 			// counted as accepted rather than filtered, because a filter is a
@@ -461,6 +495,9 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 	}
 
 	record, err := handler.runner.QueueWebhook(accept, binding, payload)
+	if err == nil {
+		noteEndpointExecution(r, record.ID)
+	}
 	if err == nil && deliveryID != "" {
 		// The claim was taken before the execution existed, so that two
 		// concurrent retries could not both pass it. Now that there is an
@@ -474,6 +511,17 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 		// compile, a version that was archived — is invisible to the operator.
 		handler.logger.Error("a webhook delivery could not be queued",
 			"route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID, "error", err)
+		if deliveryID != "" && r.Context().Err() == nil {
+			// Nothing ran, so the claim must not stand: the sender's retry of
+			// the same delivery would be answered as a duplicate of nothing.
+			// Kept when the caller went away mid-queue, because then the
+			// execution may have been stored after all, and a retry running a
+			// second time is worse than one answered as a duplicate.
+			if releaseErr := handler.bindings.ReleaseDelivery(context.WithoutCancel(r.Context()), binding.TenantID, binding.Route, deliveryID); releaseErr != nil {
+				handler.logger.Warn("a delivery claim could not be released after queueing failed",
+					"route", binding.Route, "error", releaseErr)
+			}
+		}
 		handler.count(binding.TenantID, metrics.WebhookRefused)
 		problem(w, http.StatusInternalServerError, "The workflow could not be queued.")
 		return
@@ -886,6 +934,7 @@ var credentialTypesForAuth = map[string]string{
 	"basicAuth":  "httpBasicAuth",
 	"headerAuth": "httpHeaderAuth",
 	"jwtAuth":    "jwtAuth",
+	AuthHMAC:     "hmacAuth",
 }
 
 // authenticate applies the binding's configured V1 auth mode.
@@ -896,7 +945,7 @@ func (handler *Handler) authenticate(r *http.Request, binding repository.Webhook
 		return 0, nil
 	case AuthAPIKey:
 		return handler.authenticateEndpointKey(r, binding)
-	case "basicAuth", "headerAuth", "jwtAuth":
+	case "basicAuth", "headerAuth", "jwtAuth", AuthHMAC:
 	default:
 		return http.StatusInternalServerError, errors.New("The webhook authentication mode is not supported.")
 	}
@@ -940,6 +989,11 @@ func (handler *Handler) authenticate(r *http.Request, binding repository.Webhook
 			return status, err
 		}
 		withJWTClaims(r, claims)
+	case AuthHMAC:
+		if record.Type != credentialType {
+			return http.StatusInternalServerError, errors.New("This webhook is bound to a credential of the wrong type.")
+		}
+		return handler.verifyHMACSignature(r, fields, time.Now())
 	}
 	return 0, nil
 }

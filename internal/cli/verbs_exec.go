@@ -27,6 +27,7 @@ func execVerbs() []Verb {
 			Operation: "list-executions",
 			Summary:   "list executions, newest first (`--workflow`, `--status`, `--trigger`, `--started-after`, `--started-before`, `--limit`, `--cursor`)",
 			Flags:     registerExecListFlags,
+			Choices:   map[string]Choice{"status": choice(executionStatuses...)},
 			Run:       runExecList,
 			Human:     humanResourceList("id", "status", "workflowId", "startedAt", "durationMs"),
 		},
@@ -90,6 +91,12 @@ func execVerbs() []Verb {
 		},
 	}
 }
+
+// executionStatuses are the states an execution is listed in, which is what
+// `--status` filters on. The CLI may not import the server's execution package,
+// so they are spelled here, and TestExecutionStatusesMatchTheEngine holds them
+// to the engine's own constants.
+var executionStatuses = []string{"queued", "running", "cancelling", "waiting", "succeeded", "failed", "cancelled"}
 
 // execListFlags are the filters the execution listing takes.
 type execListFlags struct {

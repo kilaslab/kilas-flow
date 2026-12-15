@@ -26,8 +26,12 @@ import type {
   EndpointKeyBody,
   EndpointKeyResource,
   EndpointListResource,
+  EndpointRequestListResource,
+  EndpointStatsListResource,
   ErrorModel,
-  GetEndpointsOpenapi200
+  GetEndpointStatsParams,
+  GetEndpointsOpenapi200,
+  ListEndpointRequestsParams
 } from '../models';
 
 import { apiFetch } from '../../http';
@@ -578,6 +582,214 @@ export function createGetEndpointsOpenapi<TData = Awaited<ReturnType<typeof getE
 
 
   const query = createQuery(() => getGetEndpointsOpenapiQueryOptions(options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getEndpointsOpenapi>>, TError> };
+
+  return query
+}
+
+
+
+
+
+
+export type listEndpointRequestsResponse200 = {
+  data: EndpointRequestListResource
+  status: 200
+}
+
+export type listEndpointRequestsResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type listEndpointRequestsResponseSuccess = (listEndpointRequestsResponse200) & {
+  headers: Headers;
+};
+export type listEndpointRequestsResponseError = (listEndpointRequestsResponseDefault) & {
+  headers: Headers;
+};
+
+export type listEndpointRequestsResponse = (listEndpointRequestsResponseSuccess | listEndpointRequestsResponseError)
+
+export const getListEndpointRequestsUrl = (params?: ListEndpointRequestsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/endpoints/requests?${stringifiedParams}` : `/api/v1/endpoints/requests`
+}
+
+/**
+ * Lists requests most recently answered first: when, which route, the status, the time to answer, the key prefix and the run it started. No body, header, query or path value is kept. Requests are kept for seven days.
+ * @summary List requests API endpoints answered
+ */
+export const listEndpointRequests = async (params?: ListEndpointRequestsParams, options?: Parameters<typeof apiFetch>[1]): Promise<listEndpointRequestsResponse> => {
+
+  return apiFetch<listEndpointRequestsResponse>(getListEndpointRequestsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListEndpointRequestsQueryKey = (params?: ListEndpointRequestsParams,) => {
+    const queryKey = [
+    `/api/v1/endpoints/requests`, ...(params ? [params] : [])
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listEndpointRequests>>, ErrorType<ErrorModel>>;
+    }
+
+
+export const getListEndpointRequestsQueryOptions = <TData = Awaited<ReturnType<typeof listEndpointRequests>>, TError = ErrorType<ErrorModel>>(params?: ListEndpointRequestsParams, options?: { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof listEndpointRequests>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListEndpointRequestsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listEndpointRequests>>> = ({ signal }) => listEndpointRequests(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof listEndpointRequests>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listEndpointRequests>>, TError> }
+}
+
+export type ListEndpointRequestsQueryResult = NonNullable<Awaited<ReturnType<typeof listEndpointRequests>>>
+export type ListEndpointRequestsQueryError = ErrorType<ErrorModel>
+
+
+/**
+ * Lists requests most recently answered first: when, which route, the status, the time to answer, the key prefix and the run it started. No body, header, query or path value is kept. Requests are kept for seven days.
+ * @summary List requests API endpoints answered
+ */
+export function createListEndpointRequests<TData = Awaited<ReturnType<typeof listEndpointRequests>>, TError = ErrorType<ErrorModel>>(
+ params?: () =>  ListEndpointRequestsParams, options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof listEndpointRequests>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: () => QueryClient
+ ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listEndpointRequests>>, TError> } {
+
+
+
+  const query = createQuery(() => getListEndpointRequestsQueryOptions(params?.(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listEndpointRequests>>, TError> };
+
+  return query
+}
+
+
+
+
+
+
+export type getEndpointStatsResponse200 = {
+  data: EndpointStatsListResource
+  status: 200
+}
+
+export type getEndpointStatsResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type getEndpointStatsResponseSuccess = (getEndpointStatsResponse200) & {
+  headers: Headers;
+};
+export type getEndpointStatsResponseError = (getEndpointStatsResponseDefault) & {
+  headers: Headers;
+};
+
+export type getEndpointStatsResponse = (getEndpointStatsResponseSuccess | getEndpointStatsResponseError)
+
+export const getGetEndpointStatsUrl = (params?: GetEndpointStatsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/endpoints/stats?${stringifiedParams}` : `/api/v1/endpoints/stats`
+}
+
+/**
+ * Counts the requests each route answered in the window, how many got a 4xx or a 5xx, and its median and 95th percentile time to answer. Requests refused before a run (a missing key, a 400, a 429) count too. Requests are kept for seven days; a path no route matches is not counted.
+ * @summary Get each API endpoint's request stats
+ */
+export const getEndpointStats = async (params?: GetEndpointStatsParams, options?: Parameters<typeof apiFetch>[1]): Promise<getEndpointStatsResponse> => {
+
+  return apiFetch<getEndpointStatsResponse>(getGetEndpointStatsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetEndpointStatsQueryKey = (params?: GetEndpointStatsParams,) => {
+    const queryKey = [
+    `/api/v1/endpoints/stats`, ...(params ? [params] : [])
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getEndpointStats>>, ErrorType<ErrorModel>>;
+    }
+
+
+export const getGetEndpointStatsQueryOptions = <TData = Awaited<ReturnType<typeof getEndpointStats>>, TError = ErrorType<ErrorModel>>(params?: GetEndpointStatsParams, options?: { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof getEndpointStats>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetEndpointStatsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getEndpointStats>>> = ({ signal }) => getEndpointStats(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof getEndpointStats>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getEndpointStats>>, TError> }
+}
+
+export type GetEndpointStatsQueryResult = NonNullable<Awaited<ReturnType<typeof getEndpointStats>>>
+export type GetEndpointStatsQueryError = ErrorType<ErrorModel>
+
+
+/**
+ * Counts the requests each route answered in the window, how many got a 4xx or a 5xx, and its median and 95th percentile time to answer. Requests refused before a run (a missing key, a 400, a 429) count too. Requests are kept for seven days; a path no route matches is not counted.
+ * @summary Get each API endpoint's request stats
+ */
+export function createGetEndpointStats<TData = Awaited<ReturnType<typeof getEndpointStats>>, TError = ErrorType<ErrorModel>>(
+ params?: () =>  GetEndpointStatsParams, options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof getEndpointStats>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: () => QueryClient
+ ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getEndpointStats>>, TError> } {
+
+
+
+  const query = createQuery(() => getGetEndpointStatsQueryOptions(params?.(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getEndpointStats>>, TError> };
 
   return query
 }

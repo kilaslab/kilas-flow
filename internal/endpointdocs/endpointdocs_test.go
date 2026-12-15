@@ -287,6 +287,26 @@ func TestHeaderAuthenticationIsNotDeclaredOpen(t *testing.T) {
 	}
 }
 
+// A signed endpoint must not read as open either, and its document names
+// neither the secret nor the headers, which belong to the credential.
+func TestHMACAuthenticationIsExplainedNotDeclared(t *testing.T) {
+	document := build(t, false, endpoint("POST", "v1", "/v1/hooks", map[string]any{"authentication": "hmacAuth"}))
+	operation := at(t, document, "paths", "/v1/hooks", "post").(map[string]any)
+	if _, declared := operation["security"]; declared {
+		t.Errorf("security = %v, want none declared", operation["security"])
+	}
+	if operation["x-kilasflow-auth"] != "hmac" {
+		t.Errorf("x-kilasflow-auth = %v", operation["x-kilasflow-auth"])
+	}
+	if description, _ := operation["description"].(string); !strings.Contains(description, "<timestamp>.<body>") {
+		t.Errorf("the signing rule is not explained: %q", description)
+	}
+	if _, ok := at(t, document, "components").(map[string]any)["securitySchemes"]; ok {
+		t.Error("hmac authentication declared a scheme")
+	}
+	at(t, document, "paths", "/v1/hooks", "post", "responses", "401")
+}
+
 // Colliding identifiers get a suffix from their own route, so adding or
 // reordering endpoints does not rename another one.
 func TestCollidingOperationIDsDoNotDependOnOrder(t *testing.T) {

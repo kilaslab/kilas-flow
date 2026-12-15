@@ -64,7 +64,8 @@ describe('the node state section of the Settings tab', () => {
 	});
 
 	it('shows an enabled node unchecked and a disabled one checked', () => {
-		const checked = (markup: string) => /<input[^>]*data-node-disabled[^>]*>/.exec(markup)?.[0].includes('checked') ?? false;
+		// Both flags are switches: the state is the button's aria-checked.
+		const checked = (markup: string) => /<button[^>]*data-node-disabled[^>]*>/.exec(markup)?.[0].includes('aria-checked="true"') ?? false;
 
 		expect(checked(html({}))).toBe(false);
 		expect(checked(html({ node: node({ disabled: true }) }))).toBe(true);
@@ -74,13 +75,13 @@ describe('the node state section of the Settings tab', () => {
 		const markup = html({ node: node({ settings: { notes: 'Only fires out of hours', notesInFlow: true } }) });
 
 		expect(markup).toContain('Only fires out of hours');
-		expect(/<input[^>]*data-node-notes-in-flow[^>]*>/.exec(markup)?.[0]).toContain('checked');
+		expect(/<button[^>]*data-node-notes-in-flow[^>]*>/.exec(markup)?.[0]).toContain('aria-checked="true"');
 	});
 
 	it('shows the flag off when the document does not set it', () => {
 		const markup = html({ node: node({ settings: { notes: 'a note' } }) });
 
-		expect(/<input[^>]*data-node-notes-in-flow[^>]*>/.exec(markup)?.[0]).not.toContain('checked');
+		expect(/<button[^>]*data-node-notes-in-flow[^>]*>/.exec(markup)?.[0]).toContain('aria-checked="false"');
 	});
 
 	it('is not rendered for a sticky note, which takes no part in a run', () => {

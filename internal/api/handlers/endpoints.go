@@ -23,7 +23,7 @@ type EndpointResource struct {
 	Version        string   `json:"version" doc:"The version segment, empty for none"`
 	Parameters     []string `json:"parameters" doc:"Names of the pattern's path parameters, in order"`
 	Summary        string   `json:"summary" doc:"The author's one-line description, empty when none"`
-	Authentication string   `json:"authentication" doc:"How callers authenticate: none, basicAuth, headerAuth, jwtAuth or apiKey"`
+	Authentication string   `json:"authentication" doc:"How callers authenticate: none, basicAuth, headerAuth, jwtAuth, hmacAuth or apiKey"`
 	WorkflowID     string   `json:"workflowId"`
 	NodeID         string   `json:"nodeId"`
 	URL            string   `json:"url" doc:"The endpoint's address, relative to this instance, with parameters left as :name"`
@@ -41,8 +41,9 @@ type endpointListOutput struct {
 
 // Endpoints serves the management view of a tenant's API endpoints.
 type Endpoints struct {
-	store   repository.EndpointRepository
-	tenants TenantResolver
+	store    repository.EndpointRepository
+	requests repository.EndpointRequestRepository
+	tenants  TenantResolver
 }
 
 // NewEndpoints builds the handler. A nil store answers 503.
@@ -71,6 +72,7 @@ func (handler *Endpoints) Register(api huma.API) {
 			"A workspace whose operator turned on the endpoints.publicDocs setting also publishes the document, without that extension, " +
 			"at /endpoints/<handle>/openapi.json and a reference page at /endpoints/<handle>/docs.",
 	}, handler.OpenAPI)
+	handler.registerRequests(api)
 }
 
 type endpointOpenAPIOutput struct {
