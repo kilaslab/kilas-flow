@@ -400,9 +400,27 @@ type parser struct {
 	source string
 	tokens []token
 	pos    int
+	// templateDepth is how many template literals this body is nested in.
+	templateDepth int
 }
 
+// maxTemplateNesting bounds how deeply template literals nest inside one
+// another's `${ … }`.
+//
+// Each placeholder is lexed again when it is parsed, so a template nested n
+// deep costs n passes over the text inside it: quadratic in the length of a
+// parameter, and an 80 KB one held a worker for forty seconds. A bound makes
+// it linear. No workflow nests templates more than a few levels.
+const maxTemplateNesting = 32
+
 func parseExpression(body string) (node, error) {
+	return parseNestedExpression(body, 0)
+}
+
+func parseNestedExpression(body string, templateDepth int) (node, error) {
+	if templateDepth > maxTemplateNesting {
+		return nil, fmt.Errorf("expression nests template literals more than %d deep", maxTemplateNesting)
+	}
 	body = strings.TrimSpace(body)
 	if body == "" {
 		return nil, fmt.Errorf("expression is empty")
@@ -411,7 +429,7 @@ func parseExpression(body string) (node, error) {
 	if err != nil {
 		return nil, err
 	}
-	parser := &parser{source: body, tokens: tokens}
+	parser := &parser{source: body, tokens: tokens, templateDepth: templateDepth}
 	expression, err := parser.parseConditional()
 	if err != nil {
 		return nil, err
@@ -721,7 +739,7 @@ func (p *parser) parsePrimary() (node, error) {
 func (p *parser) templateExpression(next token) (node, error) {
 	template := templateNode{texts: next.texts}
 	for index, source := range next.exprs {
-		expression, err := parseExpression(source)
+		expression, err := parseNestedExpression(source, p.templateDepth+1)
 		if err != nil {
 			return nil, fmt.Errorf("template placeholder %d: %w", index+1, err)
 		}

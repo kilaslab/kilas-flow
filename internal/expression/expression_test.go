@@ -716,3 +716,28 @@ func TestNestedParenthesesParseInLinearTime(t *testing.T) {
 		t.Fatalf("%d nested parentheses took %s to evaluate", depth, elapsed)
 	}
 }
+
+// Each `${ … }` is lexed again when it is parsed, so nesting templates was
+// quadratic in the parameter's length. Nesting is bounded instead, far past
+// what a workflow writes.
+func TestTemplateLiteralsNestToABoundedDepth(t *testing.T) {
+	t.Parallel()
+
+	nested := func(depth int) string {
+		return "{{ " + strings.Repeat("`<${", depth) + "1" + strings.Repeat("}>`", depth) + " }}"
+	}
+	got, err := expression.Evaluate(nested(32), testContext())
+	if want := strings.Repeat("<", 32) + "1" + strings.Repeat(">", 32); err != nil || got != want {
+		t.Fatalf("32 nested templates = %#v, %v; want %q", got, err, want)
+	}
+	if _, err := expression.Evaluate(nested(33), testContext()); err == nil || !strings.Contains(err.Error(), "nests template literals more than 32 deep") {
+		t.Fatalf("33 nested templates: err = %v, want the nesting refused", err)
+	}
+	start := time.Now()
+	if _, err := expression.Evaluate(nested(16_000), testContext()); err == nil {
+		t.Fatal("16,000 nested templates evaluated, want the nesting refused")
+	}
+	if elapsed := time.Since(start); elapsed > 15*time.Second {
+		t.Fatalf("refusing 16,000 nested templates took %s", elapsed)
+	}
+}

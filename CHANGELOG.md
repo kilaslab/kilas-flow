@@ -407,6 +407,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   opened an arrow function read to its matching `)`, so nested parentheses
   were quadratic: a 200 KB parameter held the worker evaluating it for most
   of a minute, once per item.
+- Template literals nest at most 32 deep inside one another's `${ }`. Each
+  level was lexed again by the level inside it, so deep nesting was
+  quadratic too: an 80 KB parameter took forty seconds to parse.
 - A scoped key bound to one workflow, or an embed session, can no longer
   retry or cancel a sub-workflow run its own workflow started. It can still
   read that run, but a retry started the other workflow as a top-level run
