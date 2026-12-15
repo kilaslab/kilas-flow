@@ -114,9 +114,11 @@ func (api *chatAPI) send(ir workflow.IRNode, httpRequest *http.Request) ([]byte,
 
 // statusError describes a refused call: the service, what was asked, the
 // status and the service's own explanation, trimmed to something a run record
-// can hold.
-func (api *chatAPI) statusError(ir workflow.IRNode, action string, response *http.Response, contents []byte) error {
-	detail := strings.TrimSpace(string(contents))
+// can hold. The explanation is scrubbed before the trim: a trim through a
+// secret, such as a webhook URL the service echoed, would leave a piece of it
+// that the run's exact-match scrubbing no longer finds.
+func (api *chatAPI) statusError(ir workflow.IRNode, request engine.Request, action string, response *http.Response, contents []byte) error {
+	detail := strings.TrimSpace(request.Scrub(string(contents)))
 	if len(detail) > 500 {
 		detail = detail[:500] + "…"
 	}

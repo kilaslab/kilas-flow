@@ -245,6 +245,10 @@ type TriggerKind struct {
 	// delivery, and Answer only writes the reply. Reporting false means the
 	// delivery is an ordinary one.
 	Answer func(Delivery) (Reply, bool)
+	// MCP makes the trigger an MCP server endpoint: each request is one
+	// JSON-RPC message, answered by serveMCP, and the shape, page, filters and
+	// delivery dedupe above do not apply. See mcp.go.
+	MCP bool
 }
 
 // Reply is what a trigger answers a handshake with. A zero Status is 200 and
@@ -327,7 +331,7 @@ func decodeBody(raw []byte, contentType string) any {
 			return decoded
 		}
 	}
-	if json.Valid(raw) {
+	if json.Valid(raw) && jsonDepth(raw) <= maxBodyDepth {
 		var decoded any
 		if err := json.Unmarshal(raw, &decoded); err == nil {
 			return decoded
@@ -437,6 +441,9 @@ func parseXML(raw []byte) (map[string]any, error) {
 		}
 		switch typed := token.(type) {
 		case xml.StartElement:
+			if len(stack) > maxBodyDepth {
+				return nil, fmt.Errorf("XML body nests elements more than %d deep", maxBodyDepth)
+			}
 			node := &xmlNode{name: typed.Name.Local, children: map[string][]*xmlNode{}}
 			for _, attribute := range typed.Attr {
 				if node.attributes == nil {
@@ -464,6 +471,46 @@ func parseXML(raw []byte) (map[string]any, error) {
 		return nil, fmt.Errorf("XML body has no elements")
 	}
 	return root.object(), nil
+}
+
+// maxBodyDepth bounds how deeply a decoded body nests: XML elements, or JSON
+// arrays and objects. A body past it is kept as text.
+//
+// encoding/json reads nothing nested past 10,000 levels. A JSON body just
+// under that passed json.Valid, and an XML body had no bound at all; either
+// decoded to an item that, once the shape wrapped it in its own levels, the
+// execution store wrote but could never read back, so the delivery did not
+// become a run. No SOAP envelope, callback or event payload comes near 1,000.
+const maxBodyDepth = 1000
+
+// jsonDepth is how deeply arrays and objects nest in raw, which must be valid
+// JSON: brackets inside strings are not counted.
+func jsonDepth(raw []byte) int {
+	depth, deepest := 0, 0
+	inString, escaped := false, false
+	for _, b := range raw {
+		switch {
+		case escaped:
+			escaped = false
+		case inString:
+			switch b {
+			case '\\':
+				escaped = true
+			case '"':
+				inString = false
+			}
+		case b == '"':
+			inString = true
+		case b == '[' || b == '{':
+			depth++
+			if depth > deepest {
+				deepest = depth
+			}
+		case b == ']' || b == '}':
+			depth--
+		}
+	}
+	return deepest
 }
 
 // xmlNode is one element of a decoded document.

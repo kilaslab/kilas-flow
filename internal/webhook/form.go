@@ -3,8 +3,11 @@ package webhook
 import (
 	"fmt"
 	"html"
+	"net/url"
 	"strings"
 	"time"
+
+	nethtml "golang.org/x/net/html"
 )
 
 // FormField is one field a hosted form declares.
@@ -12,23 +15,102 @@ import (
 // It is a plain struct rather than a decoded node parameter because the page
 // renderer is the only reader: the node writes the declaration, the boundary
 // renders it, and nothing in between needs a second interpretation of it.
+//
+// The JSON names exist because a waiting form's page is stored: a Form node or
+// a form Wait renders its page when it runs and the suspension keeps it (see
+// FormPage), so the page served later is the one the run resolved, with its
+// expressions already evaluated against the items that reached the node.
 type FormField struct {
-	Label       string
-	Kind        string
-	Required    bool
-	Placeholder string
-	Options     []string
+	Label       string   `json:"label"`
+	Kind        string   `json:"kind"`
+	Required    bool     `json:"required,omitempty"`
+	Placeholder string   `json:"placeholder,omitempty"`
+	Options     []string `json:"options,omitempty"`
+	// Multiple lets a dropdown take several choices, which is n8n's
+	// multiselect: the submission then carries a list under the label.
+	Multiple bool `json:"multiple,omitempty"`
+	// Value is a hidden field's value, which n8n calls fieldValue: it reaches
+	// the submission without the person seeing it. On a page a waiting run
+	// serves it is also kept from being changed — the stored value replaces
+	// whatever is posted (pinHiddenFields); a form trigger's own first page
+	// reads it back from the post, as n8n's does.
+	Value string `json:"value,omitempty"`
+	// HTML is a Custom HTML field's content as the author wrote it. It is
+	// never served as markup: see renderField.
+	HTML string `json:"html,omitempty"`
 }
 
 // Form is the page a form trigger serves.
 type Form struct {
-	Title       string
-	Description string
-	Fields      []FormField
-	Attribution bool
+	Title       string      `json:"title"`
+	Description string      `json:"description,omitempty"`
+	Fields      []FormField `json:"fields"`
+	Attribution bool        `json:"attribution"`
+	// ButtonLabel is the submit button's text; empty is "Submit".
+	ButtonLabel string `json:"buttonLabel,omitempty"`
 	// Action is where the page submits to. Empty posts to the page's own
 	// address, which is what a form served at its own URL wants.
-	Action string
+	Action string `json:"-"`
+}
+
+// Form field kinds beyond the ones a form trigger has always rendered, using
+// n8n's own names so an imported field lands in the same control.
+const (
+	formFieldPassword = "password"
+	formFieldHidden   = "hiddenField"
+	formFieldHTML     = "html"
+	formFieldCheckbox = "checkbox"
+	formFieldRadio    = "radio"
+)
+
+// FormPage is one page of a hosted form that a waiting execution serves: the
+// next page of a multi-page form, the form a Wait declares, or a form's ending.
+//
+// It is rendered by the node when the run reaches it and kept with the
+// suspension, so the HTTP boundary needs neither the workflow document nor an
+// expression engine to serve it, and a page whose title reads
+// `{{ $json.name }}` shows the name the run had rather than the template.
+type FormPage struct {
+	// Form is the page to fill in. Ignored when Ending is set.
+	Form Form `json:"form"`
+	// Ending, when set, makes this the form's last screen: nothing to fill
+	// in, shown once and then the run goes on.
+	Ending *FormEnding `json:"ending,omitempty"`
+}
+
+// Ending kinds, n8n's respondWith values for a Form node's ending page.
+const (
+	FormEndingText     = "text"
+	FormEndingRedirect = "redirect"
+	FormEndingShowText = "showText"
+)
+
+// FormEnding is what a form's ending page shows.
+type FormEnding struct {
+	// RespondWith is text (a title and a message), redirect (send the
+	// browser elsewhere) or showText (one block of text).
+	RespondWith string `json:"respondWith"`
+	Title       string `json:"title,omitempty"`
+	Message     string `json:"message,omitempty"`
+	RedirectURL string `json:"redirectUrl,omitempty"`
+	Text        string `json:"text,omitempty"`
+	Attribution bool   `json:"attribution"`
+}
+
+// RedirectTarget is where an ending sends the browser, or empty when the
+// configured address is not one a page may send a person to.
+//
+// Only an absolute http or https address is followed. The address is the
+// author's, but a `javascript:` or `data:` URL in a Location header is the
+// one shape that turns a redirect into script, and a relative one would
+// resolve against this instance's own origin.
+func (ending FormEnding) RedirectTarget() string {
+	target := strings.TrimSpace(ending.RedirectURL)
+	parsed, err := url.Parse(target)
+	if err != nil || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
+		return ""
+	}
+	return parsed.String()
 }
 
 // FormFromParameters reads the page a form trigger's node parameters describe.
@@ -41,6 +123,7 @@ func FormFromParameters(parameters map[string]any) Form {
 	form := Form{
 		Title:       text(parameters["formTitle"]),
 		Description: text(parameters["formDescription"]),
+		ButtonLabel: text(parameters["buttonLabel"]),
 		Attribution: true,
 	}
 	if attribution, ok := parameters["appendAttribution"].(bool); ok {
@@ -51,18 +134,43 @@ func FormFromParameters(parameters map[string]any) Form {
 	}
 	collection, _ := parameters["formFields"].(map[string]any)
 	entries, _ := collection["values"].([]any)
-	for _, entry := range entries {
+	form.Fields = FormFieldsFromRows(entries)
+	return form
+}
+
+// FormFieldsFromRows reads n8n's field rows: the `formFields.values` list a
+// node stores, or the array a Form node defined "using JSON" resolves to.
+// Rows without a label are dropped, because a control nobody can key a value
+// under submits nothing anyone can read.
+func FormFieldsFromRows(entries []any) []FormField {
+	fields := make([]FormField, 0, len(entries))
+	for index, entry := range entries {
 		row, ok := entry.(map[string]any)
 		if !ok {
 			continue
 		}
+		kind := text(row["fieldType"])
+		// n8n names a hidden field by fieldName and a block of HTML by an
+		// optional elementName rather than by a label, and a form defined
+		// using JSON is written in n8n's shape, so both are read as the label.
 		label := strings.TrimSpace(text(row["fieldLabel"]))
+		if label == "" {
+			label = strings.TrimSpace(text(row["fieldName"]))
+		}
+		if label == "" {
+			label = strings.TrimSpace(text(row["elementName"]))
+		}
+		if label == "" && kind == formFieldHTML {
+			// A block of text submits nothing, so its name only has to be
+			// unique on the page.
+			label = fmt.Sprintf("html_%d", index+1)
+		}
 		if label == "" {
 			continue
 		}
 		field := FormField{
 			Label:       label,
-			Kind:        text(row["fieldType"]),
+			Kind:        kind,
 			Placeholder: text(row["placeholder"]),
 		}
 		if field.Kind == "" {
@@ -70,6 +178,15 @@ func FormFromParameters(parameters map[string]any) Form {
 		}
 		if required, ok := row["requiredField"].(bool); ok {
 			field.Required = required
+		}
+		if multiple, ok := row["multiselect"].(bool); ok {
+			field.Multiple = multiple
+		}
+		field.Value = fieldValueText(row["fieldValue"])
+		field.HTML = text(row["html"])
+		if field.Kind == formFieldHTML {
+			// Content, not a control: there is nothing to require.
+			field.Required = false
 		}
 		// A dropdown's choices arrive either as the node's own
 		// `{values: [{option}]}` rows or as the list of strings an import
@@ -89,14 +206,29 @@ func FormFromParameters(parameters map[string]any) Form {
 				}
 			}
 		}
-		form.Fields = append(form.Fields, field)
+		fields = append(fields, field)
 	}
-	return form
+	return fields
 }
 
 func text(value any) string {
 	typed, _ := value.(string)
 	return typed
+}
+
+// fieldValueText reads a value that may be stored as text or as a number or a
+// boolean, which is how a hidden field's value arrives from a JSON definition.
+func fieldValueText(value any) string {
+	switch typed := value.(type) {
+	case nil:
+		return ""
+	case string:
+		return typed
+	case float64, bool, int, int64:
+		return fmt.Sprint(typed)
+	default:
+		return ""
+	}
 }
 
 // RenderForm builds the hosted page.
@@ -126,7 +258,11 @@ func RenderForm(form Form, action string) []byte {
 	for _, field := range form.Fields {
 		builder.WriteString(renderField(field))
 	}
-	builder.WriteString("<button type=\"submit\">Submit</button>\n</form>\n")
+	button := strings.TrimSpace(form.ButtonLabel)
+	if button == "" {
+		button = "Submit"
+	}
+	builder.WriteString("<button type=\"submit\">" + html.EscapeString(button) + "</button>\n</form>\n")
 	if form.Attribution {
 		builder.WriteString("<p class=\"attribution\">This form was created with KilasFlow.</p>\n")
 	}
@@ -157,6 +293,48 @@ func RenderFormMessage(title, message string, attribution bool) []byte {
 	return []byte(builder.String())
 }
 
+// RenderFormEnding builds a form's last screen. A redirect ending is answered
+// with a Location header by the caller instead; one whose address is not
+// followable (see RedirectTarget) falls back to this page, so the person
+// still learns that their answers arrived.
+func RenderFormEnding(ending FormEnding) []byte {
+	switch ending.RespondWith {
+	case FormEndingShowText:
+		title := strings.TrimSpace(ending.Title)
+		if title == "" {
+			title = "Form submitted"
+		}
+		return RenderFormMessage(title, ending.Text, ending.Attribution)
+	default:
+		title := strings.TrimSpace(ending.Title)
+		if title == "" {
+			title = "Form submitted"
+		}
+		message := ending.Message
+		if ending.RespondWith == FormEndingRedirect && strings.TrimSpace(message) == "" {
+			message = "Your response has been recorded."
+		}
+		return RenderFormMessage(title, message, ending.Attribution)
+	}
+}
+
+// RenderFormWorking builds the page shown while the run between two pages is
+// still working: it reloads itself from the address it names, which the
+// caller keeps scoped to the execution. A meta refresh rather than script,
+// because the page policy allows no script at all.
+func RenderFormWorking(refresh string) []byte {
+	var builder strings.Builder
+	builder.WriteString("<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n")
+	builder.WriteString("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
+	builder.WriteString("<meta http-equiv=\"refresh\" content=\"2;url=" + html.EscapeString(refresh) + "\">\n")
+	builder.WriteString("<title>One moment</title>\n")
+	builder.WriteString("<style>\n" + formStyles + "</style>\n</head>\n<body>\n<main>\n")
+	builder.WriteString("<h1>One moment</h1>\n<p class=\"description\">Your answers were received and the next step is being prepared. " +
+		"This page reloads on its own.</p>\n")
+	builder.WriteString("</main>\n</body>\n</html>\n")
+	return []byte(builder.String())
+}
+
 // renderField writes one control, chosen by the field's own kind.
 func renderField(field FormField) string {
 	name := html.EscapeString(field.Label)
@@ -170,12 +348,56 @@ func renderField(field FormField) string {
 	}
 	label := "<label for=\"" + name + "\">" + name + "</label>\n"
 	switch field.Kind {
+	case formFieldHidden:
+		return "<input type=\"hidden\" name=\"" + name + "\" value=\"" + html.EscapeString(field.Value) + "\">\n"
+	case formFieldHTML:
+		// n8n's Custom HTML field puts the author's markup into the page. Here
+		// it is shown as its text alone: these pages are served on the
+		// instance's own origin, written by one tenant and read by anyone, and
+		// the page policy allows no script — so markup is the one thing a
+		// field may not carry. The text survives, which is what most such
+		// fields are for (an intro, a terms paragraph).
+		content := htmlText(field.HTML)
+		if strings.TrimSpace(content) == "" {
+			return ""
+		}
+		return "<div class=\"field note\">" + html.EscapeString(content) + "</div>\n"
+	case formFieldCheckbox, formFieldRadio:
+		kind := "checkbox"
+		if field.Kind == formFieldRadio {
+			kind = "radio"
+		}
+		var group strings.Builder
+		group.WriteString("<fieldset class=\"field\">\n<legend>" + name + "</legend>\n")
+		for index, option := range field.Options {
+			value := html.EscapeString(option)
+			id := name + "-" + fmt.Sprint(index)
+			// A radio group is required by marking any one of its inputs; a
+			// checkbox group cannot say "at least one" in HTML, so the
+			// boundary's own required check is what holds for it.
+			attribute := ""
+			if kind == "radio" && field.Required {
+				attribute = " required"
+			}
+			group.WriteString("<label class=\"choice\"><input type=\"" + kind + "\" id=\"" + id + "\" name=\"" + name +
+				"\" value=\"" + value + "\"" + attribute + "> " + value + "</label>\n")
+		}
+		group.WriteString("</fieldset>\n")
+		return group.String()
+	case formFieldPassword:
+		return "<div class=\"field\">\n" + label + "<input type=\"password\" id=\"" + name + "\" name=\"" + name + "\"" + required + placeholder + ">\n</div>\n"
 	case "textarea":
 		return "<div class=\"field\">\n" + label + "<textarea id=\"" + name + "\" name=\"" + name + "\"" + required + placeholder + "></textarea>\n</div>\n"
 	case "dropdown":
 		var options strings.Builder
-		options.WriteString("<div class=\"field\">\n" + label + "<select id=\"" + name + "\" name=\"" + name + "\"" + required + ">\n")
-		options.WriteString("<option value=\"\"></option>\n")
+		multiple := ""
+		if field.Multiple {
+			multiple = " multiple"
+		}
+		options.WriteString("<div class=\"field\">\n" + label + "<select id=\"" + name + "\" name=\"" + name + "\"" + required + multiple + ">\n")
+		if !field.Multiple {
+			options.WriteString("<option value=\"\"></option>\n")
+		}
 		for _, option := range field.Options {
 			options.WriteString("<option value=\"" + html.EscapeString(option) + "\">" + html.EscapeString(option) + "</option>\n")
 		}
@@ -194,6 +416,39 @@ func renderField(field FormField) string {
 			kind = "text"
 		}
 		return "<div class=\"field\">\n" + label + "<input type=\"" + kind + "\" id=\"" + name + "\" name=\"" + name + "\"" + required + placeholder + ">\n</div>\n"
+	}
+}
+
+// htmlText is the text a fragment of markup shows, with its tags removed and
+// the contents of script and style elements dropped. A fragment that does not
+// parse yields what was read before the error, never the raw markup.
+func htmlText(fragment string) string {
+	tokenizer := nethtml.NewTokenizer(strings.NewReader(fragment))
+	var builder strings.Builder
+	skipping := 0
+	for {
+		switch tokenizer.Next() {
+		case nethtml.ErrorToken:
+			return strings.Join(strings.Fields(builder.String()), " ")
+		case nethtml.StartTagToken:
+			name, _ := tokenizer.TagName()
+			switch string(name) {
+			case "script", "style":
+				skipping++
+			case "br", "p", "div", "li", "h1", "h2", "h3", "h4", "h5", "h6":
+				builder.WriteString(" ")
+			}
+		case nethtml.EndTagToken:
+			name, _ := tokenizer.TagName()
+			if (string(name) == "script" || string(name) == "style") && skipping > 0 {
+				skipping--
+			}
+			builder.WriteString(" ")
+		case nethtml.TextToken:
+			if skipping == 0 {
+				builder.Write(tokenizer.Text())
+			}
+		}
 	}
 }
 
@@ -230,15 +485,33 @@ func MissingRequiredFields(form Form, body any) []string {
 	}
 	missing := make([]string, 0, 1)
 	for _, field := range form.Fields {
-		if !field.Required {
+		if !field.Required || field.Kind == formFieldHTML || field.Kind == formFieldHidden {
 			continue
 		}
-		value, present := fields[field.Label]
-		if !present || strings.TrimSpace(fmt.Sprint(value)) == "" {
+		if value, present := fields[field.Label]; !present || blankSubmission(value) {
 			missing = append(missing, field.Label)
 		}
 	}
 	return missing
+}
+
+// blankSubmission reports whether a submitted value answers nothing: absent
+// text, a JSON null (which fmt prints as "<nil>"), or a list — a checkbox
+// group, a multi-select — whose every entry is blank.
+func blankSubmission(value any) bool {
+	switch typed := value.(type) {
+	case nil:
+		return true
+	case []any:
+		for _, entry := range typed {
+			if !blankSubmission(entry) {
+				return false
+			}
+		}
+		return true
+	default:
+		return strings.TrimSpace(fmt.Sprint(typed)) == ""
+	}
 }
 
 // formStyles is inline because the page has to work on a server that serves no
@@ -252,6 +525,10 @@ h1 { margin-top: 0; font-size: 1.5rem; }
 label { font-weight: 600; font-size: 0.9rem; }
 input, textarea, select { padding: 0.55rem 0.65rem; border: 1px solid #d1d5db; border-radius: 0.5rem; font: inherit; }
 textarea { min-height: 6rem; }
+fieldset { border: 0; padding: 0; }
+legend { font-weight: 600; font-size: 0.9rem; margin-bottom: 0.35rem; }
+.choice { font-weight: 400; display: flex; gap: 0.5rem; align-items: center; }
+.note { color: #4b5563; white-space: pre-line; }
 button { margin-top: 0.5rem; padding: 0.6rem 1.1rem; border: 0; border-radius: 0.5rem; background: #7c3aed; color: #ffffff; font: inherit; cursor: pointer; }
 .attribution { margin-top: 1.5rem; color: #6b7280; font-size: 0.8rem; }
 @media (prefers-color-scheme: dark) {

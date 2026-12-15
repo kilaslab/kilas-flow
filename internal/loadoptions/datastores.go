@@ -39,6 +39,22 @@ type DatastoreColumn struct {
 	Name     string
 	Type     string
 	ReadOnly bool
+	// Options are an options column's allowed values, offered as the
+	// mapper's choice list.
+	Options []string
+}
+
+// mapperOptions renders an options column's allowed values as the mapper's
+// choice list: each value is its own label.
+func mapperOptions(values []string) []property.PropertyOption {
+	if len(values) == 0 {
+		return nil
+	}
+	options := make([]property.PropertyOption, 0, len(values))
+	for _, value := range values {
+		options = append(options, property.PropertyOption{Label: value, Value: value})
+	}
+	return options
 }
 
 // Datastores answers the data-table locator's list mode from this process's
@@ -128,7 +144,7 @@ func DatastoreColumns(describe func(ctx context.Context, tenantID, ref string) (
 			fields = append(fields, property.MapperField{
 				ID: column.Name, DisplayName: column.Name,
 				Type: datastoreMapperType(column.Type), ReadOnly: column.ReadOnly,
-				CanBeUsedToMatch: true,
+				CanBeUsedToMatch: true, Options: mapperOptions(column.Options),
 			})
 		}
 		return property.MapperSchema{Fields: fields}, nil
@@ -141,13 +157,20 @@ func DatastoreColumns(describe func(ctx context.Context, tenantID, ref string) (
 // a column the table legitimately holds.
 func datastoreMapperType(wire string) string {
 	switch strings.ToLower(strings.TrimSpace(wire)) {
-	case "number":
+	case "number", "integer", "reference":
 		return "number"
 	case "boolean":
 		return "boolean"
 	case "date", "datetime":
 		return "dateTime"
+	case "options":
+		return "options"
+	case "json":
+		return "object"
 	default:
+		// string, and decimal and dateOnly: a decimal is typed as text so
+		// its digits survive the form exactly, and a calendar day as text so
+		// no time zone moves it.
 		return "string"
 	}
 }

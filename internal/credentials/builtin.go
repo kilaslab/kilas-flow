@@ -542,6 +542,18 @@ func RegisterAll(registry *Registry) error {
 		// Google Sheets node and its trigger accept it; the scopes are each
 		// call's own, not the credential's.
 		googleServiceAccountType(),
+		// n8n's Calendar and Docs types (FEAT-2m24nh), under the IDs an imported
+		// workflow names. Calendar asks for the calendar scope, which covers
+		// events, free/busy and the calendar list the Test button reads. Docs
+		// asks for documents (read, create, batchUpdate) and drive.file, which
+		// lets the node place a document it creates in a folder without
+		// reaching the rest of the user's Drive.
+		googleCalendarOAuthType(GoogleCalendarOAuthType, "Google Calendar OAuth2",
+			"Connects to Google Calendar. Client ID and secret can be from your Google Cloud project or the platform app.",
+			"https://www.googleapis.com/auth/calendar"),
+		googleDocsOAuthType(GoogleDocsOAuthType, "Google Docs OAuth2",
+			"Connects to Google Docs. Client ID and secret can be from your Google Cloud project or the platform app.",
+			"https://www.googleapis.com/auth/documents https://www.googleapis.com/auth/drive.file"),
 		// The chat-ops types (FEAT-wzfz3d), under n8n's own IDs and field keys so
 		// an imported workflow asks for a credential of exactly the name it was
 		// authored against. Each is confined to its vendor's API host by

@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"gorm.io/gorm"
 )
 
 // Explicit-id upsert (FEAT-1axhdn).
@@ -101,7 +103,13 @@ func (e *Engine) UpsertByID(ctx context.Context, tenantID, dsID string, id int64
 	if len(bound) == 0 {
 		return nil, fmt.Errorf("datastore: upsert needs at least one column")
 	}
+	if err := checkRequired(cols, bound, false); err != nil {
+		return nil, err
+	}
 	if err := checkValueSizes(bound, e.limits.MaxValueBytes); err != nil {
+		return nil, err
+	}
+	if err := e.checkRowReferences(ctx, tenantID, dsID, cols, bound); err != nil {
 		return nil, err
 	}
 	dialect := e.dialect()
@@ -114,18 +122,28 @@ func (e *Engine) UpsertByID(ctx context.Context, tenantID, dsID string, id int64
 	}
 	statement, args := upsertByIDStatement(dialect, table, cols, bound, id, limits.MaxRowsPerDatastore)
 	e.emit(statement)
-	sqlRows, err := e.db.WithContext(ctx).Raw(statement, args...).Rows()
+	// One transaction around the one statement: the statement alone decides
+	// insert or update, and only its returned row says which, so a required
+	// column the insert left empty is refused after the fact and rolled back.
+	var rows []Row
+	err = e.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		sqlRows, err := tx.Raw(statement, args...).Rows()
+		if err != nil {
+			return e.writeViolation(fmt.Errorf("datastore: upsert row by id: %w", err), dsID, table, cols)
+		}
+		rows, err = scanRows(sqlRows, cols)
+		if err != nil {
+			return e.writeViolation(err, dsID, table, cols)
+		}
+		if len(rows) == 1 && wasInserted(rows[0]) {
+			return checkInsertedRequired(cols, rows[0])
+		}
+		return nil
+	})
 	if err != nil {
-		return nil, e.uniqueViolation(fmt.Errorf("datastore: upsert row by id: %w", err), dsID, table, cols)
-	}
-	rows, err := scanRows(sqlRows, cols)
-	if err != nil {
-		return nil, e.uniqueViolation(err, dsID, table, cols)
+		return nil, err
 	}
 	if len(rows) == 0 {
-		// The single statement's own row-limit gate refused: the id is
-		// new and the table sits at MaxRowsPerDatastore, so it produced
-		// no row. Same text as checkRowLimit.
 		maximum := limits.MaxRowsPerDatastore
 		return nil, fmt.Errorf("datastore: table holds %d rows, at the maximum %d", maximum, maximum)
 	}

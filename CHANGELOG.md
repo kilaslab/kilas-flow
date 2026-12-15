@@ -46,6 +46,28 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   which also lets a Discord node set to a webhook compile without a bot
   credential.
 
+- **A workflow's Executions tab lists its runs beside the run picked.**
+  The tab used to open the workspace-wide executions page filtered to the
+  workflow, and reading another run meant a trip to its page and back. It
+  now opens `/app/workflows/{id}/executions`: the workflow's runs on the
+  left, newest first, each with its start time, status, duration and a
+  status-coloured edge, and the picked run on the right with its canvas,
+  Stop, Retry, Delete and Debug in editor. The run on screen is in the URL
+  (`?execution=`), a newer run joins the list without taking the pane, a
+  status filter narrows the list, a retry opens the new run and a delete
+  moves to the next older one. The workspace list filtered to one workflow
+  links the view. A clean reimplementation inspired by n8n's UX.
+- **An unsupported node from an import can be replaced in place.** Its
+  panel used to list the importer's capsule (original type, version and the
+  whole original node) as fields that could be edited, which changed what an
+  export to n8n gave back. It now says what the node was and that the
+  workflow cannot run until it is replaced, shows the original settings as
+  read-only text, and offers **Replace node**: the node picker puts the chosen
+  node in the same place with the same name, so expressions that read it
+  still resolve, and keeps every wire the new node has a port for (an error
+  output stays an error output). The
+  status line says how many wires it could not keep, and one Undo brings the
+  placeholder back.
 - **n8n Google Sheets steps from versions 1 and 2 import.** Older templates
   name the spreadsheet by its ID and the tab and cells with one A1 range;
   the importer now rewrites that shape onto the native node: the tab from
@@ -104,6 +126,137 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   content policy, so a stored file never runs in the editor. Files from
   pinned data are listed without View or Download, since no run stored them. The SDK reads one with `getExecutionBinary`.
 
+- Google Calendar (`kilasflow.googleCalendar`), Google Calendar Trigger
+  (`kilasflow.googleCalendarTrigger`) and Google Docs (`kilasflow.googleDocs`)
+  nodes, with `googleCalendarOAuth2Api` and `googleDocsOAuth2Api` credential
+  types signed in through Connect. Calendar creates, gets, lists (time range,
+  search, single events, ordering, every page), updates and deletes events,
+  with recurrence, attendees and a Google Meet link, and checks a calendar's
+  availability; a time without an offset is read in the workflow's time zone.
+  The trigger polls for events created, updated, cancelled, started or ended.
+  Docs creates a document (in a Drive folder if asked), reads one, whole or as
+  its text, and updates one: insert text or a page break, replace all matches,
+  delete a range. n8n's `googleCalendar`, `googleCalendarTrigger` and
+  `googleDocs` import onto them and export back.
+  The trigger reports a new recurring series once, reads all-day events in the
+  calendar's time zone, keeps only the seen events its next read can return,
+  and starts a new baseline when Google no longer keeps changes back to its
+  last check. An event or calendar ID of `.` or `..` is refused before any
+  call. n8n's `repeatFrecuency` and `showMeAs` keys, an all-day End as n8n
+  sends it, the default one-week window of an n8n 1.3+ Get Many, and Docs
+  actions left at n8n's default object and index all import as they ran there.
+- Multi-page forms: the Form node (`kilasflow.form`, n8n's "Next Form Page"
+  and "Form Ending") continues a Form Trigger into further pages and an ending
+  within one execution. Each page is a durable wait served at
+  `/form-waiting/{token}` with the wait's own single-use token (exposed as
+  `$execution.resumeFormUrl`); a submission resumes the run and redirects the
+  browser to the next page. Pages are the server's own escaped markup under the
+  hosted-page policy; a Custom HTML field is shown as text only, and a redirect
+  ending follows only absolute http(s) addresses. n8n's `n8n-nodes-base.form`
+  imports and exports (typeVersion 1); template 2878's shape imports with no
+  blocking issue. Custom CSS is dropped and a file-returning ending is refused,
+  both by name.
+- Wait for a form: a Wait set to resume on a form renders the fields it
+  declares (with a title, description and button label) at
+  `$execution.resumeFormUrl` and passes the submission on as its items. A form
+  Wait with no fields still resumes on the approval page. The n8n importer now
+  carries a form Wait's fields instead of noting them as lost. As on n8n, a
+  Form Trigger sends the person on to a form Wait (with fields) in the same
+  browser, as it does to a Form page. A form page's token is refused by
+  `/resume/{token}`, and a hidden field on a page after the first submits the
+  value the run rendered, not what the browser posts.
+- Form fields gain n8n's checkbox, radio, password, hidden and Custom HTML
+  types and the multi-select dropdown, on the Form Trigger as well.
+
+- Gmail threads, drafts, labels, replies and attachments. The Gmail node
+  (`kilasflow.gmail`, and its agent tool) now replies to a message in its
+  thread, adds and removes labels, marks mail read or unread and deletes it;
+  gets, lists, replies to, labels, trashes, untrashes and deletes threads;
+  creates, reads, lists and deletes drafts and labels. A send, reply or draft
+  attaches the item's binary properties (`options.attachmentsUi`, up to
+  10 MiB each and 25 MiB in all) and takes Cc, Bcc, Reply-To and a sender
+  name; a read with
+  `options.downloadAttachments` stores each attachment as binary. Get Many
+  pages up to its limit (500 at most) and applies n8n's received-after,
+  received-before and spam/trash filters. n8n's Gmail nodes on these
+  resources and operations now import and export instead of blocking.
+- Google Shared Drives. The Google Drive node and trigger name
+  `supportsAllDrives` on every call and include shared drives' items in every
+  listing; a search, create, upload, copy or move takes a shared drive
+  (`driveId`, or a search's `filter.driveId`) and `corpora`, and a search
+  reads n8n's `searchMethod` and `filter` (folder, files or folders,
+  trashed). The new Shared Drive resource creates, gets, lists, updates and
+  deletes shared drives. The Drive Trigger runs n8n's other events: folder
+  created and updated, a specific file updated, the watched folder itself
+  updated, and changes anywhere in a drive, with an optional file type.
+  n8n's version-3 Delete File and Delete Folder (`folderNoRootId`) run too,
+  and, as in n8n, move the file or folder to the trash unless
+  `options.deletePermanently` is set; the node's own Delete still deletes
+  for good.
+- Character Text Splitter (`kilasflow.characterTextSplitter`) and Token
+  Splitter (`kilasflow.tokenTextSplitter`), sub-nodes of the Default Data
+  Loader. n8n's `textSplitterCharacterTextSplitter` and
+  `textSplitterTokenSplitter` import onto them and export back. The token
+  splitter estimates tokens (a word, up to three digits, a run of punctuation
+  or whitespace is one; a longer piece is one per four characters) rather than
+  counting them with `cl100k_base`, so chunk boundaries differ from n8n's; the
+  import reports that as lossy.
+- MCP Server Trigger (`kilasflow.mcpTrigger`): the tools attached to it are
+  published as an MCP server at the trigger's webhook route, over the
+  Streamable HTTP transport, for MCP clients to list and call. The endpoint is
+  a webhook binding, so it exists only while the workflow is active and keeps
+  the webhook rate limit, body limit, `webhook.require_auth` switch and
+  authentication: none, bearer (a new `bearerAuth` mode checked against an
+  `httpBearerAuth` credential) or header auth. The handshake and ping are
+  answered with no run; each `tools/list` and `tools/call` is one execution
+  that builds the tools through the AI Agent's own executors, so the outbound
+  policy and credential scopes hold. The legacy SSE transport is refused with
+  a 405 that says so. n8n's `mcpTrigger` imports onto it and exports back at
+  version 2; an import from before version 2 names the transport change.
+- Code Tool (`kilasflow.codeTool`): JavaScript an AI Agent calls as a tool,
+  reading the model's input as `query`, as n8n's Code Tool does. It runs on the
+  Code (JavaScript) node's own runtime and executor, so the same refusals,
+  limits, worker confinement and outbound policy apply. A string answer is
+  returned as is, a number as its text, and anything else is n8n's "wrong
+  output type returned" error, shown to the model. An optional input schema,
+  from an example or written by hand, asks the model for an object and checks
+  it before the code runs. n8n's `toolCode` imports onto it and exports back;
+  a Python Code Tool imports with its code kept and a blocking diagnostic.
+- Data table imports read JSON and NDJSON beside CSV, and large files import
+  as a job. `POST /datastores/{id}/rows/import` takes `application/json` (an
+  array of row objects) or `application/x-ndjson` (one per line) with the same
+  rules as CSV: every row validated first, one transaction, `upsertOn`, and a
+  report naming each refused row's line and column. `async=true` answers
+  `202` with an import job and writes in the background, taking bodies up to
+  16 MiB (a synchronous import stays at 5 MiB and says to go async past it);
+  `GET /datastores/{id}/rows/import/{jobId}` reads its state, counts and
+  per-row report. A tenant has at most 3 pending imports and a server at
+  most 8 across every tenant (`429` past either), a file holding more records
+  than the table's row ceiling is refused with `422` while it is read, a job
+  whose server stopped reads failed, and finished jobs are kept for 7 days. Reading a job takes `datastore:write`, the scope the import takes.
+  Migration 000049 adds the `datastore_import_jobs` table.
+
+- Condition groups on the Data table node and its agent tool: *Condition
+  Groups* nests any/all groups up to four levels, compiling into the same
+  `{type, filters, groups}` filter the API and the SDK send. A group's join,
+  columns and operators are written literally; only values take expressions,
+  and a tool's write takes `$fromAI` only in a grouped condition's value. On
+  export to n8n a grouped filter leaves flat when it has an exact flat
+  equivalent and is otherwise reported as blocking; an *Order By* is now
+  reported instead of dropped without a word.
+- Data table column types and constraints: `integer` (whole, within
+  ±2^53−1), `decimal` (exact, up to 38 digits, read back as text),
+  `dateOnly` (a `YYYY-MM-DD` day no time zone moves), `options` (one of up to
+  100 allowed values), `json` (any document) and `reference` (a row id of
+  another data table in the same workspace, held by a foreign key), beside
+  string, number, boolean and date. Any column can be `required` and carry a
+  `default`. Deleting a referenced row empties an optional reference and is
+  refused (409) while a required one points at it; a referenced table cannot
+  be deleted until the column is. Refusals name the column, and in an import
+  the line. The API, SDK types, CSV import and export, the Data table node's
+  column mapper, the data table agent tool and the dashboard's Add column
+  dialog all know the new types. Existing columns keep their types; migration
+  000048 adds the constraint columns to the catalogue.
 - Durable chat memory. Postgres Chat Memory (`kilasflow.memoryPostgresChat`)
   keeps an AI Agent's conversation in a PostgreSQL database the `postgres`
   credential points at, in n8n's `n8n_chat_histories` table shape (created if
@@ -125,6 +278,18 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   Maximum messages and Maximum age, swept every 15 minutes once expired, and
   deleted with its workflow and its tenant (`chat_memory_messages`, migration
   000046). An `api` or `worker` process started with `memory` logs a warning.
+- `ai.max_memory_messages_per_tenant` (`KILASFLOW_AI_MAX_MEMORY_MESSAGES_PER_TENANT`,
+  default 100,000) and the tenant setting `limits.maxChatMemoryMessages`:
+  how many Simple Memory messages one tenant may keep in the database, across
+  all its workflows and sessions, since session ids come from end users. A
+  write past it evicts that tenant's least recently written conversations,
+  whole, to a hundredth under the bound, never refuses the turn, and never
+  counts or touches another tenant's; it is enforced inside the writing
+  transaction under a per-tenant lock on PostgreSQL. Zero, negative or
+  non-numeric values are refused at boot. The docs now say plainly that Redis
+  Chat Memory writes the session key as the raw Redis key, as n8n does, so
+  tenants sharing a Redis need their own credential and database and a prefix
+  in the Session Key expression.
 - **A condition's operator list follows its type.** In IF, Filter and the
   trigger filters, a String row lists only text checks, a Number row the
   comparisons, a Boolean row "is true" and "is false", and so on, the way n8n
@@ -511,6 +676,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   `meta.warnings` and on stderr. The server keeps the first 32 names, each cut to 128
   bytes, on every trail.
 
+- The Google Drive Trigger's File Created and File Updated events no longer
+  fire for folders, as in n8n; Folder Created and Folder Updated do. File
+  Created now pages on the file's creation time.
 - `kilasflow mcp serve --http <port|host:port>` serves the same MCP tools
   over the streamable HTTP transport at `/mcp`, so a client that cannot start
   a process — including KilasFlow's own MCP Client Tool — can use them. It
@@ -522,6 +690,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   Tools to expose.
 
 ### Changed
+- **Save is the editor toolbar's one filled button while there is something
+  to save.** It now carries its label and fills with the accent colour as
+  soon as the workflow has unsaved changes; once saved it drops back to an
+  outline, so the canvas Execute is the only filled control left. The back
+  arrow beside the workflow name shows a tooltip like the other icon buttons.
 - **The import report reads each cause once, and a node's name shows the
   node.** The report was a five-column table that put the reason past the
   right edge of the drawer, and a workflow with five nodes of one unsupported
@@ -624,6 +797,37 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   restart forgets the conversation.
 
 ### Fixed
+- A webhook body nested more than 1,000 levels deep, XML elements or JSON
+  arrays and objects, is kept as text. A deeper body decoded to an item the
+  execution store wrote but could not read back, so the delivery never
+  became a run. An MCP Server Trigger tool call whose arguments nest that
+  deep is refused before a run is queued; it used to wait out the response
+  timeout.
+
+- A number column in a data table refuses `NaN`, `Inf` and `Infinity`, from
+  CSV import and from every writer that sets a value. CSV import accepted
+  them: SQLite stored NaN as an empty value without a failure in the report,
+  and a stored infinity made every listing of the table's rows fail.
+- A data table with one column now exports a row whose value is empty or
+  unset as `""` rather than as a blank line. CSV readers skip blank lines, so
+  importing such an export, into this app or anywhere else, silently dropped
+  those rows.
+- **The import report no longer labels an issue "v0".** Issues the
+  importer raises about an expression or a connection carry no node type,
+  and the report showed their empty version as "v0". An entry with no type
+  now shows no version.
+- **Import n8n reads a template download as it is saved.** n8n's template
+  site wraps a workflow in the template's own record, and the importer
+  refused that file as a workflow with no nodes. The dialog takes the
+  workflow out of the envelope, and the template's title becomes the
+  workflow's name unless one is typed.
+- **An imported Python Code node shows its suggested replacement.** The
+  node's "Suggested replacement" read "What this server suggests instead…",
+  the property's own description, while the suggestion the importer had
+  worked out for that code ("A Filter node does this without code.", or the
+  general advice) was stored with the node and only shown in the import
+  report. The panel now shows the stored text, and falls back to the
+  description only when there is none.
 - **The API Endpoint and Webhook panels ask only for the credential the
   chosen Authentication mode uses.** They used to offer every credential type
   at once, so an endpoint set to API key or None still showed a credential
@@ -656,6 +860,29 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   switch is now a note instead of a blocking issue. A parser that was
   connected and did not import still blocks. This was the agent's biggest
   blocker in n8n's most-viewed templates (14 of them).
+
+- The MCP server (`kilasflow mcp` and the MCP Server Trigger's endpoint) no
+  longer runs or answers a request sent without an id. JSON-RPC makes such a
+  message a notification, which is never answered; a `tools/call` without an
+  id used to run the tool anyway, and on the trigger's endpoint it queued an
+  execution and held the connection until the response timeout. It is now
+  acknowledged with `202` and runs nothing.
+- With `webhook.require_auth` on, an open MCP Server Trigger is refused with
+  the authentication modes it offers (Bearer auth or Header auth) rather than
+  the Webhook node's (Basic, Header or JWT auth), which it does not have.
+- A shutdown no longer cancels the runs a process is in the middle of. On
+  SIGINT/SIGTERM the workers stop claiming at once, so a queued run stays
+  queued for another replica, and a run already executing keeps going until
+  `server.shutdown_timeout` (counted from the signal) less a settle margin of
+  the smaller of 2 s and a quarter of it; only a run still going then is
+  cancelled, and it is written as cancelled with its lease released as
+  before. A rolling restart used to cancel even a 200 ms HTTP call at the
+  first millisecond of a 15 s window. The HTTP server and the workers now
+  drain side by side inside one window rather than one after the other, a
+  worker-only process (`--role worker`) now waits for its runs instead of
+  exiting under them, and a run claimed just as a shutdown cancels it is
+  settled as cancelled instead of being left `running` until its lease
+  expires. `server.shutdown_timeout: 0` still cancels at once.
 
 - End-to-end suite: each PostgreSQL-backed test server now gets a database
   of its own, created and dropped by the harness
@@ -740,9 +967,23 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   read as the same row. A node that tolerates failures, and so runs once per
   item, logged every item's calls as item 0; they now name their own item,
   live and stored, across a wait as well.
+- A streamed answer from an OpenAI-compatible chat model (OpenAI,
+  OpenRouter, Ollama, Azure OpenAI) that stops before the provider says it is
+  done (no `data: [DONE]` and no `finish_reason`) fails the call with "model
+  stream ended before the answer was complete", as the Anthropic model's does,
+  instead of reaching the next node as a finished reply or a half-written tool
+  call. An error the provider reports inside the stream, or a `finish_reason`
+  of `error`, fails it too, with the provider's message. A run cancelled
+  mid-stream is reported as cancelled, not as a cut-off stream. A
+  `finish_reason` of `length` is still a short answer, as it is unstreamed.
 
 ### Security
 
+- An error from a model provider, an MCP server, Slack, Discord, WhatsApp
+  or the OpenAI media endpoints no longer keeps part of a secret it echoed.
+  The error quotes up to 500 bytes of the service's answer, and the answer
+  was cut before secrets were withheld, so a key that straddled the cut left
+  its first part behind. The answer is now scrubbed first and cut after.
 - **A timestamped HMAC-signed request to an API endpoint runs once.** The
   same signature sent again while its timestamp is still accepted is
   answered as a duplicate, with the first run's execution id once known, and

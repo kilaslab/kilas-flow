@@ -97,7 +97,7 @@ func (executor *AppModelExecutor) appPost(ctx context.Context, ir workflow.IRNod
 	}
 	if response.StatusCode >= 400 {
 		return nil, nil, fmt.Errorf("node %q: %s failed with status %d: %s",
-			ir.Name, what, response.StatusCode, request.Scrub(appErrorSnippet(answer)))
+			ir.Name, what, response.StatusCode, appErrorSnippet([]byte(request.Scrub(string(answer)))))
 	}
 	return answer, response.Header, nil
 }
@@ -335,7 +335,7 @@ func (executor *AppModelExecutor) generateSpeech(ctx context.Context, ir workflo
 	// A JSON body on a success status is not audio: a gateway's envelope or a
 	// misrouted endpoint, which must not be stored as a sound file.
 	if responseType, _, _ := mime.ParseMediaType(header.Get("Content-Type")); responseType == "application/json" {
-		return workflow.Item{}, fmt.Errorf("node %q: the speech endpoint answered with JSON rather than audio: %s", ir.Name, request.Scrub(appErrorSnippet(answer)))
+		return workflow.Item{}, fmt.Errorf("node %q: the speech endpoint answered with JSON rather than audio: %s", ir.Name, appErrorSnippet([]byte(request.Scrub(string(answer)))))
 	}
 	return appStoredFileItem(ir, request, appOutputField(parameters), "audio."+format, mediaType, answer)
 }

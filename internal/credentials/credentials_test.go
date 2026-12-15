@@ -549,6 +549,10 @@ func TestEveryStoredCredentialTypeStillResolves(t *testing.T) {
 	want["whatsAppTriggerApi"] = []string{"clientId", "clientSecret", "verifyToken"}
 	// The SerpAPI tool's key (FEAT-nq1vsx), under n8n's ID and field.
 	want["serpApi"] = []string{"apiKey"}
+	// The Google Calendar and Google Docs types (FEAT-2m24nh), under n8n's IDs.
+	for _, id := range []string{"googleCalendarOAuth2Api", "googleDocsOAuth2Api"} {
+		want[id] = []string{"clientId", "clientSecret", "access_token", "refresh_token", "expiry", "scope", "account"}
+	}
 	// The native model providers (FEAT-ppnetz), under n8n's IDs and fields.
 	want["anthropicApi"] = []string{"apiKey", "url"}
 	want["azureOpenAiApi"] = []string{"apiKey", "resourceName", "apiVersion", "endpoint"}

@@ -175,6 +175,7 @@ func TestAScopedKeyReachesWhatItsScopesName(t *testing.T) {
 		{"deletes rows", http.MethodDelete, "/api/v1/datastores/ds_1/rows", datastoreWriter, 0, ""},
 		{"upserts a row", http.MethodPost, "/api/v1/datastores/ds_1/rows/upsert", datastoreWriter, 0, ""},
 		{"imports rows", http.MethodPost, "/api/v1/datastores/ds_1/rows/import", datastoreWriter, 0, ""},
+		{"reads an import job", http.MethodGet, "/api/v1/datastores/ds_1/rows/import/import_1", datastoreWriter, 0, ""},
 
 		// A read scope is not a write scope, and the two families stay apart.
 		{"read cannot update a workflow", http.MethodPut, "/api/v1/workflows/wf_1", reader, http.StatusForbidden, "is read-only"},
@@ -212,6 +213,7 @@ func TestAScopedKeyReachesWhatItsScopesName(t *testing.T) {
 		{"a workflow scope reaches no datastore", http.MethodGet, "/api/v1/datastores/ds_1/rows", reader, http.StatusForbidden, "cannot read"},
 		{"a datastore scope reaches no workflow", http.MethodGet, "/api/v1/workflows/wf_1", datastoreReader, http.StatusForbidden, "cannot read"},
 		{"a datastore read cannot write rows", http.MethodPost, "/api/v1/datastores/ds_1/rows", datastoreReader, http.StatusForbidden, "is read-only"},
+		{"a datastore read cannot read an import job", http.MethodGet, "/api/v1/datastores/ds_1/rows/import/import_1", datastoreReader, http.StatusForbidden, "cannot read import jobs"},
 		{"a workflow scope cannot draft a datastore's REST API", http.MethodGet, "/api/v1/datastores/ds_1/endpoint-workflow", reader, http.StatusForbidden, "cannot read"},
 		// The run scope implies read, so a runner can watch what it started.
 		{"a run scope still reads", http.MethodGet, "/api/v1/workflows/wf_1", runner, 0, ""},

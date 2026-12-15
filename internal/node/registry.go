@@ -4,6 +4,7 @@ package node
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -30,7 +31,18 @@ type Definition struct {
 	// the message alone, which is what n8n's Code node writes. Other nodes
 	// carry the {message, node} object; n8n's own shape differs from node to
 	// node, and the HTTP Request node, for one, writes an object.
-	ErrorAsMessage bool                     `json:"-"`
+	ErrorAsMessage bool `json:"-"`
+	// FormPage marks a node that serves a page of a hosted multi-page form
+	// (n8n's Form node). A form trigger in a workflow holding one answers its
+	// submission with the next page rather than an acknowledgement; marking
+	// the definition keeps that decision free of node type names.
+	FormPage bool `json:"-"`
+	// FormPageWhen marks a node that serves such a page in some
+	// configurations only — a Wait set to resume on a form with fields of
+	// its own, which n8n's form trigger counts as its next page as it does a
+	// Form node. Read with the node's stored parameters; nil is never.
+	FormPageWhen func(parameters map[string]any) bool `json:"-"`
+
 	DisplayName    string                   `json:"displayName"`
 	Description    string                   `json:"description,omitempty"`
 	Category       string                   `json:"category"`
@@ -575,6 +587,7 @@ func (registry *Registry) Lookup(nodeType string, version workflow.TypeVersion) 
 		LoopEntry:          definition.LoopEntry,
 		WholeBatch:         definition.WholeBatch,
 		ErrorAsMessage:     definition.ErrorAsMessage,
+		AttachmentRoot:     attachmentRoot(definition),
 		Inputs:             append([]workflow.Port(nil), definition.Inputs...),
 		Outputs:            append([]workflow.Port(nil), definition.Outputs...),
 		RequiredParameters: requiredParameters(definition.Parameters),
@@ -597,6 +610,20 @@ func (registry *Registry) Lookup(nodeType string, version workflow.TypeVersion) 
 		Validate:             definition.Validate,
 		WebhookPathParameter: webhookPathParameter(definition),
 	}, true
+}
+
+// attachmentRoot reports a trigger whose inputs all take attachments, which
+// the compiler counts as a root; see workflow.NodeDefinition.AttachmentRoot.
+func attachmentRoot(definition Definition) bool {
+	if len(definition.Inputs) == 0 || !slices.Contains(definition.Group, GroupTrigger) {
+		return false
+	}
+	for _, port := range definition.Inputs {
+		if port.Kind == workflow.ConnectionMain {
+			return false
+		}
+	}
+	return true
 }
 
 // requiredCredentials lists the credential types a node cannot run without.

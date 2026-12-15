@@ -12,8 +12,13 @@
 /** Viewport width in px below which the editor collapses the sidebar. */
 export const EDITOR_SIDEBAR_BREAKPOINT = 1400;
 
+/**
+ * A workflow's own views, Editor and Executions, which are laid out alike:
+ * full height, their own toolbar, the same sidebar. Moving between the two
+ * tabs must not open and close the sidebar under the user.
+ */
 export function isEditorRoute(pathname: string): boolean {
-	return /^\/app\/workflows\/[^/]+$/.test(pathname);
+	return /^\/app\/workflows\/[^/]+(\/executions)?$/.test(pathname);
 }
 
 export function sidebarCollapsed({

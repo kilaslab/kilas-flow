@@ -1,0 +1,260 @@
+---
+title: Data tables
+description: The column types a data table holds, the filter model every surface queries it with, the required, default, options and reference constraints, how each type reads from a CSV file, and importing CSV, JSON or NDJSON in the request or as a job.
+---
+
+A data table (a *datastore* in the API) is a table your workflows and your
+backend share: the Data table node, the data table agent tool, the HTTP API
+and the host SDK all read and write the same rows. This page covers what a
+column can hold and the rules it can enforce. For what a table guarantees
+under concurrent writers, see
+[Datastore concurrency](/concepts/datastore-concurrency/); for every
+endpoint, see the [datastores reference](/reference/api/datastores/).
+
+## Column types
+
+The first four types are n8n's, so a table imported from n8n keeps its
+meaning. The rest are KilasFlow's own.
+
+| Type | Holds | Sent and read as |
+| --- | --- | --- |
+| `string` | Text. | A JSON string. |
+| `number` | A floating-point number. | A JSON number. |
+| `boolean` | `true` or `false`. | A JSON boolean. |
+| `date` | An instant in time. `datetime` is accepted as an alias and stored as `date`. | An RFC 3339 string; read back in UTC. |
+| `integer` | A whole number within ±(2^53 − 1), the range a JSON reader keeps exactly. | A JSON number. `3.0` is accepted, `3.5` is refused. |
+| `decimal` | An exact decimal: at most 38 significant digits, and at most 38 digits on either side of the point. | Send a string (`"12.50"`) or a number; read back as its canonical string (`"12.5"`), so no digit is lost to a float. |
+| `dateOnly` | A calendar day with no time and no time zone. | `"YYYY-MM-DD"`, sent and read as written. |
+| `options` | One of the column's allowed values. | A JSON string that matches an allowed value exactly. |
+| `json` | Any JSON document: an object, a list, a string, a number, `true`, `false`. | The document itself. |
+| `reference` | The id of a row in another data table of the same workspace (or of the same table). | A JSON number, the row id. |
+
+`date` keeps the meaning it has always had: an instant. A column that holds
+birthdays, due dates or other days that must not move with a time zone is a
+`dateOnly` column. Existing columns keep their types; nothing is converted
+when a server is upgraded.
+
+### Filtering and sorting by type
+
+Every type takes `eq`, `neq`, `isEmpty` and `isNotEmpty`. The range
+conditions (`gt`, `gte`, `lt`, `lte`) and sorting compare numbers as numbers,
+decimals as numbers (exactly on PostgreSQL), dates and days in time order,
+and text in the database's text order. A `json` column cannot be compared by
+order or sorted on: a document has no order a person would expect. `like` and
+`ilike` match a `json` column's canonical text and an `options` column's
+value; an `integer`, `decimal`, `dateOnly` or `reference` column refuses them,
+naming the column, because PostgreSQL does not pattern-match those types.
+
+## Querying
+
+One filter model serves every surface. A filter is
+`{type, filters, groups}`: `type` is `and` or `or`, `filters` is a list of
+`{columnName, condition, value}` conditions, and `groups` holds nested
+filters of the same shape, each joined to the conditions beside it by its
+parent's `type`. "Status is open and (tier is pro or seats over 10)" is one
+condition and one group:
+
+```json
+{
+  "type": "and",
+  "filters": [{ "columnName": "status", "condition": "eq", "value": "open" }],
+  "groups": [{
+    "type": "or",
+    "filters": [
+      { "columnName": "tier", "condition": "eq", "value": "pro" },
+      { "columnName": "seats", "condition": "gt", "value": 10 }
+    ]
+  }]
+}
+```
+
+A filter nests at most 4 levels deep, counting the top, and holds at most 100
+conditions across every level. A group with no conditions is refused rather
+than read as "every row", and so is a write whose filter holds no condition
+at any level.
+
+| Surface | Where the filter goes |
+| --- | --- |
+| HTTP API | The `filter` query parameter (the filter as JSON) on listing and counting rows; the `filter` body field on update, upsert, increment and delete. |
+| Host SDK | `datastoreFilter(type, conditions, groups)` builds one; pass it to `listDatastoreRows`, `countDatastoreRows` or a row write. |
+| Data table node | *Conditions* and *Must Match* are the top level; *Condition Groups* adds groups, each with its own *Must Match*, conditions and groups, up to the same 4 levels. |
+| Data table agent tool | The model passes `match`, `conditions` and one level of `groups`, which compile into the same filter. One level keeps the schema free of recursive references, which several model providers refuse. A write tool's own conditions and groups are the author's, as on the node. |
+
+On the node, a condition's column and operator and a group's *Must Match*
+are written literally; only values take expressions. An item arriving from a
+webhook supplies what a condition compares against, never which rows a
+write addresses.
+
+### Exporting to n8n
+
+n8n's Data table node takes one flat list of conditions. A filter with groups
+exports as that flat list when it has an exact flat equivalent: every group
+joins the way its parent does, or holds a single condition. Otherwise the
+export keeps the top-level conditions and reports a blocking issue on
+`filterGroups`, because n8n would read or write other rows than the node
+does. An *Order By* is reported too: the exporter does not write it.
+
+## Constraints
+
+A column's type and constraints are set when the column is created, with the
+table or later through *Add column*. They do not change afterwards, like the
+type; to change one, add a new column and move the values across.
+
+### Required
+
+A required column must hold a value in every row:
+
+- an insert must give it a value, unless the column has a default;
+- no write may set it to `null`.
+
+An empty string is a value. Adding a required column to a table that already
+has rows needs a default, which fills the column in every existing row.
+
+### Default
+
+A default is the value an inserted row takes when it does not name the
+column. It must fit the column type (an allowed value for an `options`
+column). It applies only when the column is left out: an insert that sends
+`null` stores `null`, and is refused if the column is required. A `reference`
+column takes no default, because a row id is not known before the row exists.
+
+### Options
+
+An `options` column lists between 1 and 100 allowed values, each at most 255
+bytes and none twice. A value outside the list is refused, naming the column
+and the allowed values. The Data table node offers the list as a choice in its
+column mapper.
+
+### Unique
+
+A unique column refuses a second row with the same non-empty value. Every
+type can be unique except `boolean` (it holds only two values) and `json` (two
+spellings of one document are not told apart). See
+[Unique columns](/concepts/datastore-concurrency/#unique-columns).
+
+### References
+
+A `reference` column names the data table it points into, by id. It holds row
+ids of that table, and the database enforces them with a foreign key, so a
+reference never points at a row that does not exist:
+
+- **Writing.** A row id the referenced table does not hold is refused with
+  422, naming the column, the id and the referenced table. In a batch (an
+  import), the refusal also names the row.
+- **Deleting a referenced row.** What happens depends on whether the
+  reference column is required:
+  - an **optional** reference is emptied: the referencing row stays and its
+    cell becomes `null`;
+  - a **required** reference refuses the delete with 409, naming the
+    referencing table and column, while any row still points at the row.
+    The same holds for *Clear*.
+- **Deleting a referenced table** is refused with 409, naming the reference
+  columns that point into it, until those columns are deleted. A table's
+  references to itself do not count.
+- **Tenancy.** A reference reaches only tables of the same workspace. Naming
+  another workspace's table is refused as an unknown table, never as a
+  forbidden one.
+
+Deleting a workspace's data ([tenant deletion](/operate/tenant-deletion/))
+drops its tables together, references included.
+
+## Refusals name the column and the row
+
+A value that does not fit is refused before anything is written. A single-row
+write answers 422 with the column in the error's location (`body.<column>`).
+An import, in any format, reports every refused row with its line number, the
+column and the reason, and writes nothing.
+
+## CSV cells by type
+
+A CSV import reads each cell by its column's type. An empty cell is `null`
+for every type except `string`, which keeps the empty text; an empty cell in
+a required column takes the default, or refuses the line when there is none.
+A file whose header leaves out a required column with no default is refused
+as a whole.
+
+| Type | A cell holds |
+| --- | --- |
+| `integer` | Digits with an optional sign: `42`, `-3`. |
+| `decimal` | A decimal number: `12.50`, `-0.001`, `1e3`. |
+| `dateOnly` | `YYYY-MM-DD`. |
+| `options` | One allowed value, matched exactly after trimming spaces. |
+| `json` | The document's JSON text: `{"a":1}`, `[1,2]`, `"text"`, `3`. A bare word that is not JSON (`text`) is refused. |
+| `reference` | A row id: `7`. |
+
+An export writes each value in the spelling the import reads back, so an
+exported file re-imports to the same values: a `json` cell holds the
+document's canonical JSON text, a decimal its canonical digits.
+
+## Importing rows
+
+`POST /datastores/{id}/rows/import` reads three formats, picked by
+`Content-Type`:
+
+| `Content-Type` | The body |
+| --- | --- |
+| `text/csv` (or none) | A header row naming user columns, then one record per line. |
+| `application/json` | An array of row objects: `[{"email": "ada@example.com", "visits": 3}, ...]`. |
+| `application/x-ndjson` | One row object per line. A blank line is skipped. |
+
+Whatever the format, the rules are the same. Every row is validated before
+any is written, the rows are written in one transaction, and a file with one
+refused row writes nothing. The report lists each refused row with the line
+it starts on, the column and the reason. The row ceiling of the table,
+including a tenant plan's own ceiling, applies to the whole file: a file
+holding more records than that ceiling is refused with `422` while it is
+read, before anything is queued, since no import of it could succeed.
+
+A JSON row names its own columns, matched without regard to case, so what a
+CSV header refuses for the whole file is refused for the row that does it:
+an unknown column, a system column (`id`, `createdAt`, `updatedAt`), or a
+required column left out with no default. Values arrive as their own JSON
+types and are not converted: a `string` column needs a JSON string, a
+`number` column a JSON number, a `boolean` column `true` or `false`. A
+`decimal` keeps every digit of its JSON number, and an `integer` is read as
+an integer. A `json` column takes any JSON value. `null` is no value.
+
+### Keeping an external id
+
+To migrate rows from another system, keep its id in a unique column and
+import with `upsertOn` naming that column. Each row then updates the row that
+holds its value, or is inserted when none does, so the import can be run
+again safely. Every row needs a value in that column, and a file may name
+each value once.
+
+### Large files
+
+A synchronous import takes a body of at most 5 MiB. Add `async=true` to send
+up to 16 MiB: the request checks that the body can be read, then answers
+`202` with an import job, and the rows are validated and written in the
+background.
+
+```bash
+curl -X POST "$KILASFLOW_URL/api/v1/datastores/$ID/rows/import?async=true&upsertOn=externalId" \
+  -H "Authorization: Bearer $KILASFLOW_KEY" \
+  -H "Content-Type: application/x-ndjson" \
+  --data-binary @contacts.ndjson
+```
+
+`GET /datastores/{id}/rows/import/{jobId}` reads the job:
+
+| Field | Meaning |
+| --- | --- |
+| `state` | `queued` or `running` while it is pending; `succeeded` once every row is written; `failed` when none was. |
+| `records` | The rows the file holds, refused ones included. |
+| `inserted`, `updated`, `skipped` | The counts a synchronous import reports. |
+| `failed` | The refused rows, each with its line, column and reason, as a synchronous import reports them. |
+| `error` | Why a failed job wrote nothing. |
+
+A job whose server stopped before it finished reads `failed`, with a reason
+that says so; nothing from it was written, and the file can be sent again.
+Finished jobs are kept for 7 days. A tenant may have 3 imports pending at
+once, and one server holds at most 8 pending imports across every tenant,
+because each holds its file in memory until it ends; past either bound the
+next is refused with `429` until one ends.
+
+An embed session or scoped key needs `datastore:write` to import, and the
+same scope to read a job: the job reports the values it refused. A session
+reads only its own table's jobs; any other reads as not found. A reference
+refusal an embed session sees names the column and the row id but not the
+referenced table, which the session is not told about.
