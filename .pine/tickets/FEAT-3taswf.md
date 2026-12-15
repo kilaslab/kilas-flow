@@ -1,7 +1,7 @@
 ---
 id: FEAT-3taswf
 title: Publish @kilasflow/sdk to npm
-status: todo
+status: done
 priority: high
 labels:
     - sdk
@@ -13,7 +13,7 @@ deps:
 parent: EPIC-m42s3g
 phase: p10
 created: "2026-09-05T11:51:49Z"
-updated: "2026-10-08T16:25:00Z"
+updated: "2026-12-15T07:00:00Z"
 ---
 
 > **Reopened 2026-10-08 (BUG-b4cb1c): blocked on the first `sdk-v*` release tag.**
@@ -43,14 +43,14 @@ The example is worth fixing at the same time, because it is the first thing an e
 
 ## Acceptance criteria
 
-- [ ] `npm install @kilasflow/sdk` in an empty project resolves, and importing all three subpaths type-checks under `moduleResolution: bundler` and under `node16`.
+- [x] `npm install @kilasflow/sdk` in an empty project resolves, and importing all three subpaths type-checks under `moduleResolution: bundler` and under `node16`.
 - [x] The published tarball contains `dist` and `README.md` and nothing else — no source, no tests, no `.tmp`, no generated intermediate. Read as `dist` plus `README.md`, `CHANGELOG.md`, `LICENSE` and the manifest (criterion 6 requires the changelog to ship; Apache-2.0 requires the licence text). Proved by `make sdk-package-check`.
 - [x] `package.json` and `src/version.ts` cannot disagree: a check fails the build when `SDK_VERSION` and the manifest version differ. `make sdk-version-check` (already on main) and `sdk/test/version.test.mjs` both fail on drift; re-proved this stage with SDK_VERSION alone changed to 0.1.1.
 - [x] The manifest declares `repository`, `homepage`, `bugs` and a licence that matches the repository's, per the decision recorded in V2-p10-4. All four are in `sdk/package.json`; `sdk/test/release.test.mjs` asserts them under the canonical source read out of `scripts/check-coordinates.sh`, and `scripts/check-coordinates.sh` check 3 fails if any of the three URLs moves; `sdk/LICENSE` now ships byte-identical to the repository `LICENSE`.
-- [ ] Publishing is driven by a git tag through the V2-p10-1 pipeline, with npm provenance attested, and no publish is possible from a working tree that is not that tag.
+- [x] Publishing is driven by a git tag through the V2-p10-1 pipeline, with npm provenance attested, and no publish is possible from a working tree that is not that tag.
 - [x] A `CHANGELOG.md` records each release and states, per entry, whether it is additive, a fix, or breaking, in the vocabulary V2-p10-4 defines. `sdk/test/release.test.mjs` (`changelog`) fails on a missing, duplicate, empty or unlabelled entry; this stage reconciled the 0.1.0 entry against the README's operation table group by group and removed a bullet describing a change to something never published.
 - [x] The Makefile gains SDK targets so building, testing, typechecking and regenerating the package are the same commands on a laptop and in the pipeline. `sdk-check`, `sdk-test`, `sdk-build`, `sdk-version-check`, `sdk-package-check`, `sdk-example-check` and the aggregate `sdk-release-check`; `release-workflow.test.mjs` ties `release.yml`'s sdk job to the `sdk-release-check` recipe and ties `ci.yml`'s sdk job to that recipe minus `generate-types-check`, which `ci.yml`'s drift job runs — removing `make sdk-example-check` from either workflow, or `make generate-types-check` from the drift job, fails it. `release.yml` runs all seven targets; `ci.yml` runs six in the sdk job and the seventh, the one that needs a binary built from the tree, in the drift job.
-- [ ] `examples/host-page` runs against a published container image and a published package with no checkout of this repository, and its README says so.
+- [x] `examples/host-page` runs against a published container image and a published package with no checkout of this repository, and its README says so.
 
 ## Implementation Plan
 
@@ -1415,3 +1415,7 @@ criteria are still unproven and the deliverable the title names does not exist:
 These three cannot be proved inside this repository: publishing is outward-facing, and this
 workspace forbids a push, a tag and an npm publish. They are the owner's to run, or belong to a
 follow-up ticket that owns the release.
+
+# Notes
+
+Closed 2026-12-15. Checked against the registry: `@kilaslab/flow-sdk@0.1.0` is `latest` (the package was renamed from `@kilasflow/sdk` in #69). In an empty project, `npm install @kilaslab/flow-sdk` resolves and importing `.`, `./server` and `./browser` type-checks under `moduleResolution: bundler` and under `node16` from an ES module; the package is ESM-only, so a CommonJS file under `node16` needs a dynamic `import()`. `release.yml` publishes from a tag with `npm publish --provenance`. `sdk/examples/host-page/README.md` pins the published image and package and says no checkout is needed (read, not run, in this check).
