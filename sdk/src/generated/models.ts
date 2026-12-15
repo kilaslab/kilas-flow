@@ -642,17 +642,29 @@ export interface CreateAPIKeyInputBody {
 export interface DatastoreColumnInput {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
+  /** Value an inserted row takes when it gives none; it must fit the column type. Not for reference columns */
+  default?: unknown;
   /**
      * Column name
      * @minLength 1
      */
   name: string;
   /**
-     * Column type: string, number, boolean or date
+     * Allowed values of an options column, 1 to 100, each at most 255 bytes. Only for options columns
+     * @maxItems 100
+     * @nullable
+     */
+  options?: string[] | null;
+  /** Id of the data table in the same workspace a reference column points into; the column holds that table's row ids. Only for reference columns */
+  references?: string;
+  /** Every row must hold a value. Adding a required column to a table that has rows needs a default */
+  required?: boolean;
+  /**
+     * Column type: string, number, integer, decimal, boolean, date (an instant; datetime is an alias), dateOnly (a calendar day, YYYY-MM-DD), options, json or reference
      * @minLength 1
      */
   type: string;
-  /** Refuse a second row with the same non-empty value. Not for boolean columns */
+  /** Refuse a second row with the same non-empty value. Not for boolean or json columns */
   unique?: boolean;
 }
 
@@ -908,7 +920,18 @@ export interface CredentialTypeResource {
 export interface DatastoreColumnResource {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
+  /** Value an inserted row takes when it gives none */
+  default?: unknown;
   name: string;
+  /**
+     * Allowed values of an options column, in display order
+     * @nullable
+     */
+  options?: string[] | null;
+  /** Id of the data table a reference column points into */
+  references?: string;
+  /** Every row must hold a value: an insert needs one (or the default) and no write may set it to null */
+  required?: boolean;
   type: string;
   /** No two rows may hold the same non-empty value */
   unique?: boolean;
@@ -948,6 +971,57 @@ export interface DatastoreEndpointWorkflowOutputBody {
   readonly $schema?: string;
   /** A workflow draft that serves the table as a REST resource. Nothing is saved: create it with POST /workflows, then activate it */
   document: WorkflowDocumentInput;
+}
+
+export type DatastoreImportJobResourceFormat = typeof DatastoreImportJobResourceFormat[keyof typeof DatastoreImportJobResourceFormat];
+
+
+export const DatastoreImportJobResourceFormat = {
+  csv: 'csv',
+  json: 'json',
+  ndjson: 'ndjson',
+} as const;
+
+/**
+ * queued and running are pending; a succeeded job wrote every row, a failed one wrote none
+ */
+export type DatastoreImportJobResourceState = typeof DatastoreImportJobResourceState[keyof typeof DatastoreImportJobResourceState];
+
+
+export const DatastoreImportJobResourceState = {
+  queued: 'queued',
+  running: 'running',
+  succeeded: 'succeeded',
+  failed: 'failed',
+} as const;
+
+export interface DatastoreImportJobResource {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  createdAt: string;
+  datastoreId: string;
+  /** Why a failed job wrote nothing */
+  error?: string;
+  /**
+     * The rows that kept the file out, each with its line, column and reason; empty while pending and on success
+     * @nullable
+     */
+  failed: CSVImportIssue[] | null;
+  finishedAt?: string;
+  format: DatastoreImportJobResourceFormat;
+  /** The job's identifier, for get-datastore-import */
+  id: string;
+  inserted: number;
+  /** Rows the file holds, refused ones included and blank lines not */
+  records: number;
+  /** Blank lines passed over */
+  skipped: number;
+  startedAt?: string;
+  /** queued and running are pending; a succeeded job wrote every row, a failed one wrote none */
+  state: DatastoreImportJobResourceState;
+  updated: number;
+  /** The unique column each row upserts on, when the import named one */
+  upsertOn?: string;
 }
 
 export interface DatastoreResource {
@@ -1866,7 +1940,7 @@ export interface IncrementRowsInputBody {
   /** Added to the column in one statement; negative subtracts; absent means 1 */
   amount?: number;
   /**
-     * The number column to add to
+     * The number or integer column to add to
      * @minLength 1
      */
   column: string;
@@ -3151,6 +3225,8 @@ export type ExportDatastoreRowsParams = {
 export type ImportDatastoreRowsParams = {
   /** A unique column the file carries: each row updates the row holding the same value there, or is inserted when none does. Every row needs a value in it, and the file may name each value once */
   upsertOn?: string;
+  /** Validate the file's shape, answer 202 with an import job, and import in the background; poll get-datastore-import for its state and per-row report. Required for a body over 5 MiB */
+  async?: boolean;
 };
 
 export type GetDatastoreRow200 = {[key: string]: unknown};
@@ -5680,12 +5756,17 @@ export type importDatastoreRowsResponse200 = {
   status: 200
 }
 
-export type importDatastoreRowsResponseDefault = {
-  data: ErrorModel
-  status: Exclude<HTTPStatusCodes, 200>
+export type importDatastoreRowsResponse202 = {
+  data: DatastoreImportJobResource
+  status: 202
 }
 
-export type importDatastoreRowsResponseSuccess = (importDatastoreRowsResponse200) & {
+export type importDatastoreRowsResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200 | 202>
+}
+
+export type importDatastoreRowsResponseSuccess = (importDatastoreRowsResponse200 | importDatastoreRowsResponse202) & {
   headers: Headers;
 };
 export type importDatastoreRowsResponseError = (importDatastoreRowsResponseDefault) & {
@@ -5711,8 +5792,8 @@ export const getImportDatastoreRowsUrl = (id: string,
 }
 
 /**
- * Validates every record before writing any row: a file with a failed row imports nothing and reports each failure with its line number. With upsertOn naming a unique column, each row updates the row that holds its value there, or is inserted when none does.
- * @summary Import rows from CSV
+ * Validates every record before writing any row, then writes them in one transaction: a file with a failed row imports nothing and reports each failure with its line number. The body is CSV (text/csv, a header row naming user columns), a JSON array of row objects (application/json) or one row object per line (application/x-ndjson). With upsertOn naming a unique column, each row updates the row that holds its value there, or is inserted when none does: keep an old system's own id in a unique column to import it and re-run the import safely. With async=true the shape is checked in the request, which answers 202 with an import job, and the rows are validated and written in the background; get-datastore-import reads the job's state, counts and per-row report. A synchronous body may be 5 MiB, an asynchronous one 16 MiB.
+ * @summary Import rows from CSV, JSON or NDJSON
  */
 export const importDatastoreRows = async (id: string,
     importDatastoreRowsBody: Blob,
@@ -5722,7 +5803,7 @@ export const importDatastoreRows = async (id: string,
   {
     ...options,
     method: 'POST',
-    headers: getHeaders({ 'Content-Type': 'text/csv' }, options?.headers),
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: importDatastoreRowsBody
   }
 )
@@ -5732,6 +5813,59 @@ export const importDatastoreRows = async (id: string,
 
   const data: importDatastoreRowsResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as importDatastoreRowsResponse
+}
+
+
+
+export type getDatastoreImportResponse200 = {
+  data: DatastoreImportJobResource
+  status: 200
+}
+
+export type getDatastoreImportResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type getDatastoreImportResponseSuccess = (getDatastoreImportResponse200) & {
+  headers: Headers;
+};
+export type getDatastoreImportResponseError = (getDatastoreImportResponseDefault) & {
+  headers: Headers;
+};
+
+export type getDatastoreImportResponse = (getDatastoreImportResponseSuccess | getDatastoreImportResponseError)
+
+export const getGetDatastoreImportUrl = (id: string,
+    jobId: string,) => {
+
+
+
+
+  return `/api/v1/datastores/${id}/rows/import/${jobId}`
+}
+
+/**
+ * Reads an asynchronous import's job: its state (queued, running, succeeded or failed), its counts, and the per-row report a synchronous import would have answered with. A job that succeeded wrote all its rows; any other job wrote none. A job whose server stopped before it finished reads failed, with a reason saying so. Finished jobs are kept for 7 days.
+ * @summary Get an import job
+ */
+export const getDatastoreImport = async (id: string,
+    jobId: string, options?: RequestInit): Promise<getDatastoreImportResponse> => {
+
+  const res = await fetch(getGetDatastoreImportUrl(id,jobId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getDatastoreImportResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getDatastoreImportResponse
 }
 
 

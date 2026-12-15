@@ -1663,18 +1663,40 @@
             "readOnly": true,
             "type": "string"
           },
+          "default": {
+            "description": "Value an inserted row takes when it gives none; it must fit the column type. Not for reference columns"
+          },
           "name": {
             "description": "Column name",
             "minLength": 1,
             "type": "string"
           },
+          "options": {
+            "description": "Allowed values of an options column, 1 to 100, each at most 255 bytes. Only for options columns",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "references": {
+            "description": "Id of the data table in the same workspace a reference column points into; the column holds that table's row ids. Only for reference columns",
+            "type": "string"
+          },
+          "required": {
+            "description": "Every row must hold a value. Adding a required column to a table that has rows needs a default",
+            "type": "boolean"
+          },
           "type": {
-            "description": "Column type: string, number, boolean or date",
+            "description": "Column type: string, number, integer, decimal, boolean, date (an instant; datetime is an alias), dateOnly (a calendar day, YYYY-MM-DD), options, json or reference",
             "minLength": 1,
             "type": "string"
           },
           "unique": {
-            "description": "Refuse a second row with the same non-empty value. Not for boolean columns",
+            "description": "Refuse a second row with the same non-empty value. Not for boolean or json columns",
             "type": "boolean"
           }
         },
@@ -1696,8 +1718,29 @@
             "readOnly": true,
             "type": "string"
           },
+          "default": {
+            "description": "Value an inserted row takes when it gives none"
+          },
           "name": {
             "type": "string"
+          },
+          "options": {
+            "description": "Allowed values of an options column, in display order",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "references": {
+            "description": "Id of the data table a reference column points into",
+            "type": "string"
+          },
+          "required": {
+            "description": "Every row must hold a value: an insert needs one (or the default) and no write may set it to null",
+            "type": "boolean"
           },
           "type": {
             "type": "string"
@@ -1732,6 +1775,106 @@
         },
         "required": [
           "document"
+        ],
+        "type": "object"
+      },
+      "DatastoreImportJobResource": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/DatastoreImportJobResource.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "datastoreId": {
+            "type": "string"
+          },
+          "error": {
+            "description": "Why a failed job wrote nothing",
+            "type": "string"
+          },
+          "failed": {
+            "description": "The rows that kept the file out, each with its line, column and reason; empty while pending and on success",
+            "items": {
+              "$ref": "#/components/schemas/CSVImportIssue"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "finishedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "format": {
+            "enum": [
+              "csv",
+              "json",
+              "ndjson"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "description": "The job's identifier, for get-datastore-import",
+            "type": "string"
+          },
+          "inserted": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "records": {
+            "description": "Rows the file holds, refused ones included and blank lines not",
+            "format": "int64",
+            "type": "integer"
+          },
+          "skipped": {
+            "description": "Blank lines passed over",
+            "format": "int64",
+            "type": "integer"
+          },
+          "startedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "state": {
+            "description": "queued and running are pending; a succeeded job wrote every row, a failed one wrote none",
+            "enum": [
+              "queued",
+              "running",
+              "succeeded",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "updated": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "upsertOn": {
+            "description": "The unique column each row upserts on, when the import named one",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "datastoreId",
+          "state",
+          "format",
+          "records",
+          "inserted",
+          "updated",
+          "skipped",
+          "failed",
+          "createdAt"
         ],
         "type": "object"
       },
@@ -3892,7 +4035,7 @@
             "type": "number"
           },
           "column": {
-            "description": "The number column to add to",
+            "description": "The number or integer column to add to",
             "minLength": 1,
             "type": "string"
           },
@@ -9477,7 +9620,7 @@
     },
     "/api/v1/datastores/{id}/rows/import": {
       "post": {
-        "description": "Validates every record before writing any row: a file with a failed row imports nothing and reports each failure with its line number. With upsertOn naming a unique column, each row updates the row that holds its value there, or is inserted when none does.",
+        "description": "Validates every record before writing any row, then writes them in one transaction: a file with a failed row imports nothing and reports each failure with its line number. The body is CSV (text/csv, a header row naming user columns), a JSON array of row objects (application/json) or one row object per line (application/x-ndjson). With upsertOn naming a unique column, each row updates the row that holds its value there, or is inserted when none does: keep an old system's own id in a unique column to import it and re-run the import safely. With async=true the shape is checked in the request, which answers 202 with an import job, and the rows are validated and written in the background; get-datastore-import reads the job's state, counts and per-row report. A synchronous body may be 5 MiB, an asynchronous one 16 MiB.",
         "operationId": "import-datastore-rows",
         "parameters": [
           {
@@ -9500,10 +9643,34 @@
               "description": "A unique column the file carries: each row updates the row holding the same value there, or is inserted when none does. Every row needs a value in it, and the file may name each value once",
               "type": "string"
             }
+          },
+          {
+            "description": "Validate the file's shape, answer 202 with an import job, and import in the background; poll get-datastore-import for its state and per-row report. Required for a body over 5 MiB",
+            "explode": false,
+            "in": "query",
+            "name": "async",
+            "schema": {
+              "description": "Validate the file's shape, answer 202 with an import job, and import in the background; poll get-datastore-import for its state and per-row report. Required for a body over 5 MiB",
+              "type": "boolean"
+            }
           }
         ],
         "requestBody": {
           "content": {
+            "application/json": {
+              "schema": {
+                "contentMediaType": "application/octet-stream",
+                "format": "binary",
+                "type": "string"
+              }
+            },
+            "application/x-ndjson": {
+              "schema": {
+                "contentMediaType": "application/octet-stream",
+                "format": "binary",
+                "type": "string"
+              }
+            },
             "text/csv": {
               "schema": {
                 "contentMediaType": "application/octet-stream",
@@ -9523,6 +9690,72 @@
                 }
               }
             },
+            "description": "The import ran in the request: its per-row report."
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatastoreImportJobResource"
+                }
+              }
+            },
+            "description": "async=true: the import job, queued. Poll get-datastore-import for its outcome."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Import rows from CSV, JSON or NDJSON",
+        "tags": [
+          "Datastore rows"
+        ]
+      }
+    },
+    "/api/v1/datastores/{id}/rows/import/{jobId}": {
+      "get": {
+        "description": "Reads an asynchronous import's job: its state (queued, running, succeeded or failed), its counts, and the per-row report a synchronous import would have answered with. A job that succeeded wrote all its rows; any other job wrote none. A job whose server stopped before it finished reads failed, with a reason saying so. Finished jobs are kept for 7 days.",
+        "operationId": "get-datastore-import",
+        "parameters": [
+          {
+            "description": "Datastore identifier",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Datastore identifier",
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Import job identifier, from import-datastore-rows with async=true",
+            "in": "path",
+            "name": "jobId",
+            "required": true,
+            "schema": {
+              "description": "Import job identifier, from import-datastore-rows with async=true",
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatastoreImportJobResource"
+                }
+              }
+            },
             "description": "OK"
           },
           "default": {
@@ -9536,7 +9769,7 @@
             "description": "Error"
           }
         },
-        "summary": "Import rows from CSV",
+        "summary": "Get an import job",
         "tags": [
           "Datastore rows"
         ]
