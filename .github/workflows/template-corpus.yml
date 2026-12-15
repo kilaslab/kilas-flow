@@ -91,6 +91,14 @@ jobs:
         if: ${{ !inputs.repin }}
         run: scripts/template-corpus-sync.sh --lenient
 
+      - name: Explain blockers
+        env:
+          EXPLAIN: "n8n-nodes-base.googleCalendarTool,n8n-nodes-base.googleDocsTool,n8n-nodes-base.youTube,n8n-nodes-base.microsoftOutlook,n8n-nodes-base.readWriteFile,n8n-nodes-base.airtableTool"
+        run: go test ./internal/interop/n8n/templates -run TestExplainBlockers -count=1 -v | grep -A4 "EXPLAIN\|SHAPE" || true
+
+      - name: Stop before pushing anything
+        run: exit 1
+
       - name: Regenerate the baseline
         run: make templates-baseline
 
