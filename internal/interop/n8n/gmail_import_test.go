@@ -130,3 +130,21 @@ func TestGmailVersionOneAdditionalFieldsLandInOptions(t *testing.T) {
 		t.Fatalf("options = %#v", options)
 	}
 }
+
+// Filters the node applies carry silently; one it does not is named.
+func TestGmailImportNamesAFilterTheNodeDoesNotApply(t *testing.T) {
+	t.Parallel()
+
+	result := importFixture(t, gmailFixture("2.1", `{"operation":"getAll","filters":{"q":"x","sender":"a@example.com",
+	  "labelIds":["INBOX"],"readStatus":"unread","receivedAfter":"2026-01-01","includeSpamTrash":true,"includeDrafts":true}}`))
+	if len(result.Unsupported) != 1 {
+		t.Fatalf("issues = %#v, want only includeDrafts", result.Unsupported)
+	}
+	if _, found := issueOn(result, "filters.includeDrafts"); !found {
+		t.Fatalf("includeDrafts was not reported: %#v", result.Unsupported)
+	}
+	filters, _ := nodeByName(result.Document, "Gmail").Parameters["filters"].(map[string]any)
+	if filters["sender"] != "a@example.com" || filters["includeSpamTrash"] != true {
+		t.Errorf("filters = %#v", filters)
+	}
+}

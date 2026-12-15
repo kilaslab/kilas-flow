@@ -298,6 +298,12 @@ var gmailCarriedOptions = map[string]bool{
 	"returnOnlyMessages": true, "labelListVisibility": true, "messageListVisibility": true,
 }
 
+// gmailReadFilters are the Get Many filters this server's node applies.
+var gmailReadFilters = map[string]bool{
+	"q": true, "sender": true, "labelIds": true, "readStatus": true,
+	"receivedAfter": true, "receivedBefore": true, "includeSpamTrash": true,
+}
+
 // gmailMaxListed mirrors the node's cap on one Get Many.
 const gmailMaxListed = 500
 
@@ -414,6 +420,14 @@ func gmailToKilas(node Node) (map[string]any, []Unsupported) {
 	}
 	if filters, ok := node.Parameters["filters"].(map[string]any); ok {
 		parameters["filters"] = deepFromN8NValue(filters)
+		for _, key := range sortedKeys(filters) {
+			if filters[key] != nil && !gmailReadFilters[key] {
+				issues = append(issues, Unsupported{
+					Severity: SeverityDropped, Field: "filters." + key,
+					Reason: fmt.Sprintf("the n8n Gmail filter %q is not applied by this server's Gmail node", key),
+				})
+			}
+		}
 	}
 	if operation == "getAll" {
 		returnAll, _ := node.Parameters["returnAll"].(bool)
