@@ -719,7 +719,12 @@ func run(args []string) error {
 			}
 			columns := make([]loadoptions.DatastoreColumn, 0, len(definition.Columns))
 			for _, column := range definition.Columns {
-				columns = append(columns, loadoptions.DatastoreColumn{Name: column.Name, Type: string(column.Type), Options: column.Options})
+				columns = append(columns, loadoptions.DatastoreColumn{
+					Name: column.Name, Type: string(column.Type), Options: column.Options,
+					// Uploaded, never mapped: the engine refuses a row
+					// write that names a file column.
+					ReadOnly: column.Type == datastore.ColumnFile,
+				})
 			}
 			return columns, nil
 		})); err != nil {
@@ -738,6 +743,13 @@ func run(args []string) error {
 			return fmt.Errorf("configure binary storage: %w", err)
 		}
 		binaries = fileStore
+		// Data table file columns keep their bytes in the same store, under
+		// a directory no execution can name. A file is bounded by both
+		// datastore.max_file_bytes and binary.max_bytes.
+		fileLimit := min(cfg.Datastore.MaxFileBytes, cfg.Binary.MaxBytes)
+		datastoreEngine.SetFileStorage(fileStore, fileLimit, func(err error) {
+			log.Warn("a data table file outlived its cell; it is removed with its table or tenant", "error", err)
+		})
 	}
 	// Cross-process fan-out rides the same PostgreSQL the queue does: every
 	// worker publishes its events' identifiers, every API process
@@ -1150,6 +1162,7 @@ func run(args []string) error {
 		AuthIssuer:          authIssuer,
 		ExecutionController: runtime,
 		ResumeService:       runtime,
+		FormWaits:           runtime,
 		NodeAvailability:    availability,
 		// Its own executor over the run's compiler and caches, so a dry run's
 		// build is the next run's cache hit.
@@ -1251,6 +1264,10 @@ func startWebhookHandler(
 		MaxBodyBytes:    cfg.Webhook.MaxBodyBytes,
 		ResponseTimeout: cfg.Webhook.ResponseTimeout,
 		DeliveryWindow:  repository.DefaultDeliveryWindow,
+		// A streaming endpoint stays open while its run goes on, so its
+		// ceiling is the run's own: the longest a run may last. Zero there
+		// means no ceiling, and the handler's default of an hour applies.
+		StreamTimeout: cfg.Execution.MaxTimeout,
 	}).WithTriggers(triggers).WithLogger(log).
 		// The deployment posture towards unauthenticated deliveries. Off means
 		// every trigger keeps the answer it gave before this setting existed.
@@ -1855,8 +1872,9 @@ func javaScriptAvailability(cfg config.Code) func() map[string]string {
 
 // defaultAgentMemorySessionsPerTenant bounds how many agent conversations one
 // tenant may retain in the in-process memory store (ai.memory_store: memory).
-// A workflow document cannot raise it. The database store has no such
-// ceiling: its rows are bounded by each node's own window and age, and swept.
+// A workflow document cannot raise it. The database store is bounded per
+// tenant by ai.max_memory_messages_per_tenant instead, besides each node's own
+// window and age and the sweep.
 const defaultAgentMemorySessionsPerTenant = 1000
 
 // chatMemorySweepInterval is how often expired agent-memory turns are deleted
@@ -1912,7 +1930,8 @@ func buildAgentMemory(ctx context.Context, cfg config.AI, role processRole, db *
 		}
 		return agentMemoryStores{store: process, process: process}, nil
 	}
-	store, err := repository.NewChatMemoryStore(db.DB, ai.Retention{}, nil)
+	store, err := repository.NewChatMemoryStore(db.DB, ai.Retention{}, nil,
+		repository.WithMessagesPerTenant(cfg.MaxMemoryMessagesPerTenant))
 	if err != nil {
 		return agentMemoryStores{}, fmt.Errorf("configure agent memory: %w", err)
 	}

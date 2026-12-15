@@ -196,8 +196,20 @@ func describe(binding repository.WebhookBinding, pattern apiroute.Pattern, names
 		}
 	}
 
+	answer := map[string]any{"description": "The workflow's answer: the status, headers and body its Respond to Webhook node, or its last node, gives."}
+	if mode, _ := binding.Parameters["responseMode"].(string); mode == "streaming" {
+		// A streaming endpoint answers with an event stream whatever its
+		// workflow does, so the document says so rather than promising the
+		// body a Respond node would give.
+		answer = map[string]any{
+			"description": "A server-sent event stream: a `delta` event, `{\"text\": …}`, for each piece of text the workflow's AI nodes generate, " +
+				"then one `done` event carrying the run's result as JSON, or one `error` event, `{\"message\": …}`, if the run failed or ran out of time. " +
+				"The deltas are a preview and may be incomplete; `done` holds the whole result.",
+			"content": map[string]any{"text/event-stream": map[string]any{"schema": map[string]any{"type": "string"}}},
+		}
+	}
 	responses := map[string]any{
-		"2XX": map[string]any{"description": "The workflow's answer: the status, headers and body its Respond to Webhook node, or its last node, gives."},
+		"2XX": answer,
 		"default": problemResponse("Any other answer: one the workflow chose, a request body over the size limit (413), "+
 			"a run that failed (500) or did not finish in time (504), or a refusal of the instance's own policy.", "Problem"),
 	}

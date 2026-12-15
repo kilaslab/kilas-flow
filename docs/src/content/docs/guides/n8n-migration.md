@@ -53,15 +53,20 @@ curl -s -H "Authorization: Bearer $KILASFLOW_API_KEY" \
 | `n8n-nodes-base.telegramTrigger` | `kilasflow.telegramTrigger` |
 | `n8n-nodes-base.slackTrigger` | `kilasflow.slackTrigger` |
 | `n8n-nodes-base.whatsAppTrigger` | `kilasflow.whatsAppTrigger` |
+| `n8n-nodes-base.googleCalendarTrigger` | `kilasflow.googleCalendarTrigger` |
 | `@n8n/n8n-nodes-langchain.mcpTrigger` | `kilasflow.mcpTrigger` |
 | `@devlikeapro/n8n-nodes-waha.wahaTrigger` | `pack.wahaTrigger` |
 | `n8n-nodes-waha.wahaTrigger` | `pack.wahaTrigger` |
+| `n8n-nodes-base.formTrigger` | `kilasflow.formTrigger` |
+| `@n8n/n8n-nodes-base.formTrigger` (import only) | `kilasflow.formTrigger` |
 
 An MCP Server Trigger keeps its path, its authentication (none, bearer or
 header) and its attached tools, and exports back at n8n version 2. Its credential
 is re-bound like any other. Before version 2 n8n's trigger served the legacy SSE
 transport at `<path>/sse`; this server speaks Streamable HTTP only, at the
-trigger's own URL, and an import from those versions says so. See
+trigger's own URL, and an import from those versions says so. A tool that
+fails tells the MCP client `The tool failed.` and the execution's id, where
+n8n's sends the failure's own text; the text is on the execution. See
 [MCP Server Trigger](/concepts/webhooks/#mcp-server-trigger).
 
 The legacy Cron and Interval triggers map onto Schedule Trigger, which is what
@@ -85,9 +90,47 @@ a Schedule Trigger.
 | `n8n-nodes-base.noOp` | `kilasflow.noOp` |
 | `n8n-nodes-base.splitInBatches` | `kilasflow.loop` |
 | `n8n-nodes-base.wait` | `kilasflow.wait` |
+| `n8n-nodes-base.form` | `kilasflow.form` |
 | `n8n-nodes-base.dateTime` | `kilasflow.dateTime` |
 | `n8n-nodes-base.executeWorkflow` | `kilasflow.executeWorkflow` |
 | `n8n-nodes-base.stickyNote` | `kilasflow.stickyNote` |
+
+### Forms
+
+A Form Trigger followed by n8n's Form node ("Next Form Page" and "Form
+Ending") imports as one multi-page form: the trigger serves the first page,
+each Form page suspends the run until its page is submitted, and the ending is
+the last screen. One browser walks every page of one execution, and the
+submissions are each page's output, as in n8n. The Form node exports back at
+typeVersion 1. What differs:
+
+- **Custom HTML is shown as text.** A field of type Custom HTML keeps its
+  content, but the page shows its text only: tags are removed, the contents of
+  `script` and `style` elements are dropped, and what is left is escaped. A
+  hosted form is served from this instance's own origin, so author markup on it
+  would be stored cross-site scripting; sanitising markup is a moving target,
+  and plain text is not. The import names this as lossy on the field.
+- **Custom CSS is dropped.** Hosted pages are styled by the server alone, under
+  a policy that loads nothing but their own stylesheet. The import names it.
+- **A file field takes one file of any type.** n8n's `acceptFileTypes` and
+  `multipleFiles` are not carried, and the import names each one it drops, as
+  it does any other field setting it does not read; check an upload's type in
+  the workflow. The whole submission is bounded by `webhook.max_body_bytes`.
+- **An ending that returns a file is refused.** `respondWith: returnBinary`
+  is blocking on import; show a completion screen instead.
+- **A redirect ending follows only an absolute http or https address.**
+  Anything else (a relative path, `javascript:`) is refused when the node is
+  saved, or shows the completion screen if an expression resolves to it.
+- **Hidden fields and multi-select dropdowns carry.** A hidden field's
+  `fieldName` becomes its label here and goes back as `fieldName` on export.
+  On a Form page or a form Wait the submission carries the value the run
+  rendered, not whatever the browser posted back, so a person cannot change it.
+
+A Wait set to resume on a form now renders the fields it declares at
+`$execution.resumeFormUrl`, and the submission becomes its output items. A
+Form Trigger followed by such a Wait sends the person on to it, as n8n's does. A form
+Wait that declares no fields still resumes on the approval page, and the
+import says so.
 
 ### Data shaping
 
@@ -246,16 +289,49 @@ for records that need to persist.
 | `n8n-nodes-base.postgres` | `kilasflow.postgres` |
 | `n8n-nodes-base.mySql` | `kilasflow.mysql` |
 | `n8n-nodes-base.redis` | `kilasflow.redis` |
+| `n8n-nodes-base.openWeatherMap` | `kilasflow.openWeatherMap` |
 | `n8n-nodes-base.telegram` | `pack.telegram` |
 | `n8n-nodes-base.slack` | `kilasflow.slack` |
 | `n8n-nodes-base.discord` | `kilasflow.discord` |
 | `n8n-nodes-base.whatsApp` | `kilasflow.whatsApp` |
 | `@devlikeapro/n8n-nodes-waha.WAHA` | `pack.waha` |
 | `n8n-nodes-waha.WAHA` | `pack.waha` |
+| `n8n-nodes-base.googleCalendar` | `kilasflow.googleCalendar` |
+| `n8n-nodes-base.googleDocs` | `kilasflow.googleDocs` |
 | `n8n-nodes-base.gmail` | `kilasflow.gmail` (messages, threads, drafts, labels) |
 | `n8n-nodes-base.gmailTrigger` | `kilasflow.gmailTrigger` |
 | `n8n-nodes-base.googleDrive` | `kilasflow.googleDrive` (files, folders, shared drives) |
 | `n8n-nodes-base.googleDriveTrigger` | `kilasflow.googleDriveTrigger` |
+
+Google Calendar and Google Docs import with their parameters as n8n wrote them.
+Calendar events are created, read, listed (with `timeMin`, `timeMax`, a search
+query, single events and ordering), updated and deleted, and a calendar's
+availability is checked; recurrence, attendees and a Google Meet link carry.
+A start or end without an offset is read in the workflow's time zone. The
+Calendar Trigger polls for events created, updated, cancelled, started or
+ended. Google Docs creates a document, reads one (simplified to its text when
+asked) and updates one by inserting text or a page break, replacing all
+matches, or deleting a range. A Docs node signed in with a service account, an
+update action or option the node does not apply, and the `fields` option of a
+Calendar listing (dropped, and said) are the exceptions: the first two import
+as a placeholder that names them. The credentials to create are
+`googleCalendarOAuth2Api` and `googleDocsOAuth2Api`. The AI tool variants
+(`googleCalendarTool`, `googleDocsTool`) are not mapped yet.
+
+A Get Many from Calendar 1.3 or later that leaves After and Before at n8n's
+defaults imports with them written down (`{{ $now }}` and a week from now, with
+recurring events expanded), so it lists the same week it did in n8n; a native
+Get Many with no window exports with explicit empty bounds and First
+Occurrence, said in the export report. An all-day event's End is the day after
+its last day, as in n8n. The trigger reports a new recurring series once (only
+Event Started and Event Ended read each occurrence), reads an all-day event in
+the calendar's own time zone, and starts a new baseline if Google no longer
+keeps changes as far back as its last check. Google Docs' Create answers `id`
+and `name` as n8n's does, and a simplified Update answers the first action's
+reply (such as `occurrencesChanged`). Docs' "delete a content range" action has
+no n8n equivalent and is named in the export report. The Docs credential asks
+only for `drive.file` access, so Create can put a document only in a folder
+this app made.
 
 **Gmail carries every resource of n8n's version 2 but Send and Wait.** Messages
 get, list, send, reply, add and remove labels, mark read or unread and delete;
@@ -352,6 +428,39 @@ imports as a placeholder.
 - **Info** drops the section headings and keeps a value after its first colon
   whole. A plain decimal becomes a number and a version such as `7.2.4` stays
   text.
+
+**OpenWeatherMap** imports from versions 1 and 1.1 with n8n's parameter names
+and n8n's defaults, so a node that sets only a city, as most templates do, reads
+the current weather in metric units by city name here too, and goes back out
+with the same parameters at the version it came from. It runs both operations,
+Current Weather and 5 Day Forecast, in metric, imperial or standard
+(Scientific) units, for a place named by city name, city ID, coordinates or zip
+code, with an optional language. Each input item gives one output item holding
+the API's JSON answer as it came; a forecast stays one item with its `list`. It
+signs in with an **OpenWeatherMap** credential (`openWeatherMapApi`, field
+`accessToken`), whose key is sent as the `appid` query parameter and is held to
+`api.openweathermap.org`.
+
+- **The address is fixed.** The node always calls
+  `api.openweathermap.org/data/2.5`. n8n uses a base URL set on the credential,
+  such as an AI gateway, on both versions of its node; the credential here has
+  no such field, so a node whose n8n credential named another address reaches
+  OpenWeatherMap directly.
+- **A place that is not one fails before the call.** An empty city name or zip
+  code, a coordinate that is not a number or is out of range, and a city ID that
+  is not a positive whole number fail the item with the reason; n8n would send
+  them and get a 400 back. So does a place or language that an expression
+  turned into a list or an object rather than one value.
+- **A refusal fails the item** with the status and OpenWeatherMap's own message,
+  such as `404 … city not found`, and never with the key. Under Continue on
+  fail the item becomes an error item and the others are read.
+- **An expression for the operation is worked out per item.** n8n reads the
+  operation once, from the first item; the import notes the difference.
+- **A parameter the node does not know** is dropped and named, and an operation,
+  format or location selection outside the lists above imports as blocking.
+
+The OpenWeatherMap Tool form for an AI Agent is not mapped and imports as a
+placeholder.
 
 **Slack, Discord and WhatsApp Business Cloud** import with n8n's own parameter
 names, so a node these cover runs as it was written: the channel and user
@@ -453,6 +562,9 @@ default (`ai.memory_store: database`), so a conversation survives a restart and
 every worker process sees the same history. n8n's `contextWindowLength` counts
 interactions, a question and its answer, and imports as twice as many
 messages. The conversations themselves do not move: n8n's are in its process.
+n8n bounds its buffer by the process's memory; here each tenant keeps at most
+`ai.max_memory_messages_per_tenant` messages (100,000 by default), and past it
+the tenant's least recently written conversations are forgotten first.
 
 Postgres Chat Memory and Redis Chat Memory import with their parameters as
 they are, and the conversations do move, because both sides read and write the
@@ -461,7 +573,10 @@ the table n8n uses, `n8n_chat_histories` unless the node names another: `id`
 serial, `session_id` varchar(255), `message` jsonb, one row per message, created
 the first time the node is used if it does not exist. Redis Chat Memory uses the
 `redis` credential and keeps a list under the session id itself, newest message
-first, with `sessionTTL` refreshed on every write. "Connected Chat Trigger Node"
+first, with `sessionTTL` refreshed on every write. The key is the session key
+exactly, with no prefix, as in n8n: in a Redis that holds anything else, or that
+several tenants reach, give each tenant its own credential and database and
+write a prefix into a "Define below" Session Key (`acme:chat:{{ $json.sessionId }}`). "Connected Chat Trigger Node"
 keys the conversation by the chat's `sessionId` exactly, with no node-name
 suffix, so a workflow pointed at the store n8n used continues the conversations
 n8n started. Both reach the customer's server through the same outbound policy

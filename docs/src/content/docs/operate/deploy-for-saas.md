@@ -204,6 +204,18 @@ whatever worker is free. There is no tenant-to-worker pinning.
   `kilasflow_executions_running` against `kilasflow_execution_worker_capacity`
   on the [metrics endpoint](/operate/metrics/) to know when to raise
   `execution.max_concurrent`.
+- **Each tenant's stored agent conversations are capped.** Simple Memory
+  keeps conversations in the shared database under session ids an end
+  user's chat client chooses, so `ai.max_memory_messages_per_tenant`
+  (default 100,000) bounds the messages one tenant holds; past it that
+  tenant's least recently written conversations are evicted, whole, and no
+  other tenant's are counted or touched. A tenant's
+  `limits.maxChatMemoryMessages` replaces the bound for its plan. Redis Chat
+  Memory writes the session key as the raw Redis key, as n8n does: never
+  let tenants share one Redis database through it — one credential and
+  database (or ACL user) per tenant, and a prefix in the Session Key
+  expression (see
+  [Safety boundaries](/concepts/safety-boundaries/#what-is-not-defended)).
 - **The JavaScript sidecar, if enabled, runs one Node process per tenant**
   with every allowlisted package in it, and `sidecar.max_processes` (default
   16) caps how many live at once — a wait beyond the cap queues until a

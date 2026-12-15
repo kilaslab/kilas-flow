@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humachi"
@@ -31,8 +32,10 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
+	"github.com/kilaslab/kilas-flow/internal/shutdown"
 	"github.com/kilaslab/kilas-flow/internal/sqlnode"
 	"github.com/kilaslab/kilas-flow/internal/tenantsettings"
+	"github.com/kilaslab/kilas-flow/internal/webhook"
 )
 
 // Path prefixes for the single-origin layout. Keeping them in one place makes
@@ -48,6 +51,10 @@ const (
 	// clicking it may hold nothing but the link, and it is listed here because
 	// the Vite dev proxy mirrors this block.
 	ResumePrefix = "/resume"
+	// FormWaitingPrefix is where a waiting execution serves its hosted form
+	// page: a multi-page form's next page, or a form Wait's fields. Listed
+	// here because the Vite dev proxy mirrors this block.
+	FormWaitingPrefix = "/form-waiting"
 	// OAuthPrefix is the Google Connect popup callback. It is listed here
 	// because the Vite dev proxy mirrors this block.
 	OAuthPrefix = "/oauth"
@@ -109,7 +116,11 @@ type Deps struct {
 	// half-working. It is a separate field rather than part of
 	// ExecutionController so existing controller fakes keep compiling.
 	ResumeService handlers.ResumeService
-	Tenants       handlers.TenantResolver
+	// FormWaits serves the hosted form pages behind the /form-waiting prefix:
+	// the pages of a multi-page form after its trigger's own, and the form a
+	// Wait declares. Nil leaves the prefix answering "unavailable".
+	FormWaits webhook.FormWaits
+	Tenants   handlers.TenantResolver
 	// AuthStore is the identity boundary: tenants, accounts and API keys. Nil
 	// leaves the identity endpoints reporting that authentication is not
 	// configured, and — with Config.Auth.Enabled set — leaves every API key
@@ -192,6 +203,10 @@ type Server struct {
 	log    *slog.Logger
 	router *chi.Mux
 	http   *http.Server
+	// stop ends the context every request served through http is released
+	// with, at the shutdown signal and with a shutdown.Cause naming how long
+	// the drain may last; see Serve.
+	stop context.CancelCauseFunc
 }
 
 // NewServer builds the router and the underlying http.Server.
@@ -255,15 +270,19 @@ func NewServer(deps Deps) *Server {
 
 	registerRoutes(router, api, deps)
 
+	stopping, stop := context.WithCancelCause(context.Background())
 	srv := &Server{
 		cfg:    deps.Config,
 		log:    deps.Logger,
 		router: router,
+		stop:   stop,
 	}
 
 	srv.http = &http.Server{
-		Addr:              deps.Config.Server.Addr(),
-		Handler:           router,
+		Addr: deps.Config.Server.Addr(),
+		// Outside the router so that it wraps every request, including the
+		// ones a router middleware answers itself.
+		Handler:           shutdown.Release(stopping, router),
 		ReadHeaderTimeout: deps.Config.Server.ReadHeaderTimeout,
 	}
 
@@ -380,21 +399,41 @@ func (s *Server) Handler() http.Handler {
 	return s.router
 }
 
-// Run serves until ctx is cancelled, then shuts down gracefully so in-flight
-// requests and workflow executions are allowed to finish.
+// Run listens on the configured address and serves until ctx is cancelled, then
+// shuts down gracefully so in-flight requests and workflow executions are
+// allowed to finish.
 func (s *Server) Run(ctx context.Context) error {
+	listener, err := net.Listen("tcp", s.http.Addr)
+	if err != nil {
+		return fmt.Errorf("listen on %s: %w", s.cfg.Server.Addr(), err)
+	}
+	return s.Serve(ctx, listener)
+}
+
+// Serve is Run on a listener the caller opened. It takes ownership of the
+// listener and closes it on return.
+//
+// At the signal every request is released: its context ends with
+// shutdown.ErrStopping as the cause, before http.Server.Shutdown starts waiting
+// on it. http.Server's Shutdown stops accepting connections but never cancels
+// an active request's context, and an event stream only returns when its
+// context is done or the execution ends — so one open editor tab used to hold
+// the server for the whole shutdown timeout and then report failure.
+//
+// The cause is what lets the one kind of request that still owes its caller an
+// answer — a webhook held until the workflow responds — tell the server
+// stopping apart from the client leaving, and keep waiting through
+// shutdown.Hold inside the window rather than return with nothing written,
+// which net/http sends as an empty 200. The base context is deliberately not
+// the one that is cancelled: a request's own context has to keep tracking its
+// client's connection after the signal, or a held request could not see the
+// client go.
+func (s *Server) Serve(ctx context.Context, listener net.Listener) error {
 	errCh := make(chan error, 1)
 
-	// BaseContext is what makes a graceful shutdown graceful. http.Server's
-	// Shutdown stops accepting connections but never cancels an active
-	// request's context, and an event stream only returns when its context is
-	// done or the execution ends — so one open editor tab used to hold the
-	// server for the whole shutdown timeout and then report failure. Deriving
-	// every request from a context this method cancels on shutdown means the
-	// stream handlers see Done immediately and return.
-	serveCtx, stopServing := context.WithCancel(context.WithoutCancel(ctx))
-	defer stopServing()
-	s.http.BaseContext = func(net.Listener) context.Context { return serveCtx }
+	defer s.stop(context.Canceled)
+	base := context.WithoutCancel(ctx)
+	s.http.BaseContext = func(net.Listener) context.Context { return base }
 
 	go func() {
 		s.log.Info("http server listening",
@@ -404,8 +443,8 @@ func (s *Server) Run(ctx context.Context) error {
 			"openapi", OpenAPIPath+".json",
 		)
 
-		if err := s.http.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			errCh <- fmt.Errorf("listen on %s: %w", s.cfg.Server.Addr(), err)
+		if err := s.http.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			errCh <- fmt.Errorf("serve on %s: %w", listener.Addr(), err)
 			return
 		}
 
@@ -419,9 +458,10 @@ func (s *Server) Run(ctx context.Context) error {
 	case <-ctx.Done():
 		s.log.Info("shutting down", "timeout", s.cfg.Server.ShutdownTimeout)
 
-		// Cancelled before Shutdown so every open request context — including
-		// each event stream — is done by the time Shutdown waits on them.
-		stopServing()
+		// Released before Shutdown so every open request context — including
+		// each event stream — is done by the time Shutdown waits on them. The
+		// cause carries the window, so a held webhook stops waiting inside it.
+		s.stop(shutdown.Cause(time.Now(), s.cfg.Server.ShutdownTimeout))
 
 		shutdownCtx, cancel := context.WithTimeout(
 			context.WithoutCancel(ctx), s.cfg.Server.ShutdownTimeout)

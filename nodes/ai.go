@@ -506,7 +506,7 @@ func memoryNode() node.Definition {
 			},
 			{
 				Key: "maxMessages", Label: "Maximum messages", Kind: node.PropertyNumber, Default: 40,
-				Description: "How many messages of the conversation are kept. A question and its answer are two messages; the window is trimmed to whole exchanges, so it never begins in the middle of one.",
+				Description: "How many messages of the conversation are kept. A question and its answer are two messages; the window is trimmed to whole exchanges, so it never begins in the middle of one. The deployment also bounds how many messages a tenant keeps across all its conversations, and past that bound forgets the least recently active conversations first.",
 			},
 			{Key: "maxAgeMinutes", Label: "Maximum age (minutes)", Kind: node.PropertyNumber, Default: 1440},
 		},
@@ -1926,15 +1926,19 @@ func (executor *ChainExecutor) completeChainItem(ctx context.Context, ir workflo
 		var response ai.ModelResponse
 		var err error
 		if model.stream {
+			// Coalesced as the Agent's are: one event per token filled the
+			// execution's bounded history and a streaming endpoint's queue
+			// with tokens, so a caller behind either missed the tail.
+			coalescer := newDeltaCoalescer(ir.ID, request, func(event ai.Event) {
+				request.Events.Emit(engine.NodeEvent{NodeID: ir.ID, Name: string(event.Kind), Detail: eventDetail(event)})
+			})
 			response, err = model.model.Stream(runCtx, modelRequest, func(delta string) {
 				if delta == "" {
 					return
 				}
-				request.Events.Emit(engine.NodeEvent{
-					NodeID: ir.ID, Name: string(ai.EventModelDelta),
-					Detail: eventDetail(ai.Event{Kind: ai.EventModelDelta, Iteration: attempt, Model: model.name, Delta: delta}),
-				})
+				coalescer.emit(ai.Event{Kind: ai.EventModelDelta, Iteration: attempt, Model: model.name, Delta: delta})
 			})
+			coalescer.flush()
 		} else {
 			response, err = model.model.Complete(runCtx, modelRequest)
 		}

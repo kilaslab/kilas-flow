@@ -32,8 +32,8 @@ sessions](#workspace-sessions).
 | Workflow | `workflow:run` | Run the workflow and retry an execution. Carries `workflow:read`. Running unsaved edits (the toolbar's Execute on a changed canvas) also needs `workflow:write`, and the draft passes the same confinement check as a save. |
 | Workflow | `workflow:publish` | Pin a named revision as the version production traffic runs. Carries `workflow:read`. |
 | Workflow | `workflow:activate` | Activate and deactivate. Carries `workflow:read`. |
-| Datastore | `datastore:read` | Read the datastore's definition and rows, including the CSV export. |
-| Datastore | `datastore:write` | Insert, upsert, increment, update and delete rows, import CSV, JSON or NDJSON, and read import jobs. Carries `datastore:read`. |
+| Datastore | `datastore:read` | Read the datastore's definition and rows, including the CSV export, and download a file cell's file. |
+| Datastore | `datastore:write` | Insert, upsert, increment, update and delete rows, import CSV, JSON or NDJSON, read import jobs, and upload or clear a file cell's file. Carries `datastore:read`. |
 
 Scopes combine by union. Nothing implies write, run, publish or activate, and no
 scope reaches across families. A session must carry at least one scope. What
@@ -69,9 +69,11 @@ and `mountExecutions` refuse it. Your page may also use the token directly
 against the API.
 
 - With `datastore:read` it can read the datastore's definition (`GET
-  /datastores/{id}`), list and read rows, and export CSV.
+  /datastores/{id}`), list and read rows, export CSV, and download a file
+  cell's file (`GET /datastores/{id}/rows/{rowId}/files/{column}`).
 - With `datastore:write` it can also insert, upsert, increment, update and
-  delete rows, and import CSV, JSON or NDJSON. All of these are `POST`, `PUT`
+  delete rows, import CSV, JSON or NDJSON, and upload or clear a file cell's
+  file. All of these are `POST`, `PUT`
   or `DELETE` under `/datastores/{id}/rows`. Reading an import job (`GET
   /datastores/{id}/rows/import/{jobId}`) takes `datastore:write` too, because
   the job reports the values the import refused.

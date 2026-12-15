@@ -96,7 +96,14 @@
 
 	onDestroy(stopConnectListener);
 
-	const GOOGLE_TYPES = new Set(['googleDriveOAuth2Api', 'gmailOAuth2', 'googleSheetsOAuth2Api', 'googleSheetsTriggerOAuth2Api']);
+	const GOOGLE_TYPES = new Set([
+		'googleDriveOAuth2Api',
+		'gmailOAuth2',
+		'googleSheetsOAuth2Api',
+		'googleSheetsTriggerOAuth2Api',
+		'googleCalendarOAuth2Api',
+		'googleDocsOAuth2Api'
+	]);
 	const GOOGLE_HIDDEN_FIELDS = new Set(['access_token', 'refresh_token', 'expiry', 'account']);
 
 	const definition = $derived(types.find((candidate) => candidate.id === typeID) ?? null);

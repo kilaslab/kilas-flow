@@ -132,6 +132,7 @@ export const STUB_EXECUTED = [
 	'kilasflow.errorTrigger@1',
 	'kilasflow.stopAndError@1',
 	'kilasflow.formTrigger@1',
+	'kilasflow.form@1',
 	'pack.telegram@1',
 	'pack.waha@202409',
 	'pack.waha@202502',
@@ -180,6 +181,9 @@ export const EDITOR_VALIDATED = [
 	'kilasflow.googleSheets@1',
 	'kilasflow.googleSheetsTrigger@1',
 	'kilasflow.googleSheetsTool@1',
+	'kilasflow.googleCalendar@1',
+	'kilasflow.googleCalendarTrigger@1',
+	'kilasflow.googleDocs@1',
 	'kilasflow.rssFeedReadTool@1',
 	'kilasflow.datastoreTool@1',
 	'kilasflow.postgres@1',
@@ -216,6 +220,9 @@ export const MATRIX_EXCLUDED: Record<string, string> = {
 	// Redis dials a Redis server through the outbound guard, which no HTTP stub
 	// can stand in for; unit-covered against an in-process server.
 	'kilasflow.redis@1': 'needs a live Redis server; unit-covered in nodes/redis_test.go and internal/redisclient',
+	// OpenWeatherMap calls one fixed vendor address, which no stub here stands
+	// in for.
+	'kilasflow.openWeatherMap@1': 'calls the OpenWeatherMap API; unit-covered against a stub in nodes/openweathermap_test.go',
 	// The chat-ops nodes call Slack, Discord and Meta, and their triggers accept
 	// only requests those vendors signed; no stub here stands in for either.
 	'kilasflow.slack@2': 'calls the Slack Web API; unit-covered against a stub in nodes/chatops_test.go',

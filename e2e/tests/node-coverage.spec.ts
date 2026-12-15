@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { test, expect } from '../fixtures';
-import { exerciseErrorWorkflow, exerciseFormTrigger } from '../fixtures/error-form-nodes';
+import { exerciseErrorWorkflow, exerciseFormTrigger, exerciseMultiPageForm } from '../fixtures/error-form-nodes';
 import { readExecutionEvents, waitForExecution } from '../helpers/seed';
 
 // Node-type coverage: every entry the server advertises on GET
@@ -90,6 +90,8 @@ const RUN_COVERAGE = [
 	'kilasflow.errorTrigger@1',
 	'kilasflow.stopAndError@1',
 	'kilasflow.formTrigger@1',
+	// The pages after it, walked over HTTP by the same fixture.
+	'kilasflow.form@1',
 	'pack.telegram@1',
 	'pack.waha@202409',
 	'pack.waha@202502',
@@ -134,6 +136,9 @@ const VALIDATION_COVERAGE = [
 	'kilasflow.gmailTrigger@1',
 	'kilasflow.googleSheets@1',
 	'kilasflow.googleSheetsTrigger@1',
+	'kilasflow.googleCalendar@1',
+	'kilasflow.googleCalendarTrigger@1',
+	'kilasflow.googleDocs@1',
 	'kilasflow.datastoreTool@1',
 	'kilasflow.gmailTool@1',
 	'kilasflow.postgresTool@2',
@@ -176,6 +181,11 @@ const EXCLUDED: Record<string, string> = {
 	// Redis dials a Redis server through the outbound guard, which no HTTP stub
 	// can stand in for; unit-covered against an in-process server.
 	'kilasflow.redis@1': 'needs a live Redis server; unit-covered in nodes/redis_test.go and internal/redisclient',
+	// OpenWeatherMap calls api.openweathermap.org only, which the loopback
+	// stub cannot stand in for. Its Go tests run it against an in-process
+	// stand-in, one of them on an imported n8n workflow through the engine;
+	// no browser test here runs it.
+	'kilasflow.openWeatherMap@1': 'calls api.openweathermap.org only; unit-covered in nodes/openweathermap_test.go',
 	// The chat-ops nodes call one fixed vendor address each (slack.com,
 	// discord.com, graph.facebook.com), which the harness's loopback stub
 	// cannot stand in for; their triggers start from a request the vendor
@@ -851,6 +861,7 @@ test('trigger nodes fire on a manual run', async ({ server, stub }) => {
 test('the error workflow pair and the hosted form run against the binary', async ({ server }) => {
 	await exerciseErrorWorkflow(server.baseURL, 'Coverage');
 	await exerciseFormTrigger(server.baseURL, 'Coverage');
+	await exerciseMultiPageForm(server.baseURL, 'Coverage');
 });
 
 test('rss read parses the stub feed and the feed trigger fires on a manual run', async ({ server, stub }) => {
@@ -1374,7 +1385,10 @@ test('extract from file, customer pgvector and google nodes fail closed without 
 		{ type: 'kilasflow.gmail', credential: 'gmailOAuth2' },
 		{ type: 'kilasflow.gmailTrigger', credential: 'gmailOAuth2' },
 		{ type: 'kilasflow.googleSheets', credential: 'googleSheetsOAuth2Api', parameters: { operation: 'read', ...sheetsLocators } },
-		{ type: 'kilasflow.googleSheetsTrigger', credential: 'googleSheetsTriggerOAuth2Api', parameters: sheetsLocators }
+		{ type: 'kilasflow.googleSheetsTrigger', credential: 'googleSheetsTriggerOAuth2Api', parameters: sheetsLocators },
+		{ type: 'kilasflow.googleCalendar', credential: 'googleCalendarOAuth2Api', parameters: { resource: 'event', operation: 'getAll' } },
+		{ type: 'kilasflow.googleCalendarTrigger', credential: 'googleCalendarOAuth2Api', parameters: { triggerOn: 'eventCreated' } },
+		{ type: 'kilasflow.googleDocs', credential: 'googleDocsOAuth2Api', parameters: { operation: 'get', documentURL: 'coverage-document' } }
 	];
 	for (const remote of remotes) {
 		const isTrigger = remote.type.endsWith('Trigger');

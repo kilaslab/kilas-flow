@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **110 distinct node types** across **117 type-and-version pairs**: 106 types (111 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **115 distinct node types** across **122 type-and-version pairs**: 111 types (116 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`.
 
@@ -49,10 +49,14 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.extractFromFile`](#kilasflowextractfromfile) | Extract From File | 1 | Core | builtin | — |
 | [`kilasflow.filter`](#kilasflowfilter) | Filter | 1 | Flow | builtin | — |
 | [`kilasflow.foreignCode`](#kilasflowforeigncode) | Code (JavaScript or Python) | 1 | Core | builtin | — |
+| [`kilasflow.form`](#kilasflowform) | Form Page | 1 | Flow | builtin | — |
 | [`kilasflow.formTrigger`](#kilasflowformtrigger) | Form | 1 | Triggers | builtin | — |
 | [`kilasflow.gmail`](#kilasflowgmail) | Gmail | 1 | Communication | builtin | — |
 | [`kilasflow.gmailTool`](#kilasflowgmailtool) | Gmail Tool | 1 | AI | builtin | — |
 | [`kilasflow.gmailTrigger`](#kilasflowgmailtrigger) | Gmail Trigger | 1 | Triggers | builtin | — |
+| [`kilasflow.googleCalendar`](#kilasflowgooglecalendar) | Google Calendar | 1 | Productivity | builtin | `n8n-nodes-base.googleCalendar` |
+| [`kilasflow.googleCalendarTrigger`](#kilasflowgooglecalendartrigger) | Google Calendar Trigger | 1 | Triggers | builtin | `n8n-nodes-base.googleCalendarTrigger` |
+| [`kilasflow.googleDocs`](#kilasflowgoogledocs) | Google Docs | 1 | Productivity | builtin | `n8n-nodes-base.googleDocs` |
 | [`kilasflow.googleDrive`](#kilasflowgoogledrive) | Google Drive | 1 | Files | builtin | — |
 | [`kilasflow.googleDriveTrigger`](#kilasflowgoogledrivetrigger) | Google Drive Trigger | 1 | Triggers | builtin | — |
 | [`kilasflow.googleGemini`](#kilasflowgooglegemini) | Google Gemini | 1 | AI | builtin | — |
@@ -84,6 +88,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.mysql`](#kilasflowmysql) | MySQL | 1, 2 | Database | builtin | `n8n-nodes-base.mySql` |
 | [`kilasflow.noOp`](#kilasflownoop) | No Operation | 1 | Flow | builtin | — |
 | [`kilasflow.openAi`](#kilasflowopenai) | OpenAI | 1 | AI | builtin | — |
+| [`kilasflow.openWeatherMap`](#kilasflowopenweathermap) | OpenWeatherMap | 1 | Core | builtin | `n8n-nodes-base.openWeatherMap` |
 | [`kilasflow.outputParser`](#kilasflowoutputparser) | Structured Output Parser | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.outputParserStructured` |
 | [`kilasflow.postgres`](#kilasflowpostgres) | PostgreSQL | 1, 2 | Database | builtin | `n8n-nodes-base.postgres` |
 | [`kilasflow.postgresTool`](#kilasflowpostgrestool) | PostgreSQL Tool | 2 | AI | builtin | — |
@@ -199,7 +204,7 @@ Parameters:
 | `path` | string | yes | `/` | The path after the version. Name a variable segment with a colon, as in /users/:id; the workflow reads it as {{ $json.params.id }}. |
 | `summary` | string | no | — | One line describing the endpoint, shown in the endpoint list and the API docs. |
 | `authentication` | options | yes | `none` | API key accepts the workspace's endpoint keys, sent as X-API-Key or Authorization: Bearer; the workflow reads which key called as {{ $json.apiKey.name }}. HMAC signature checks a signature the caller computes over the request body with a shared secret, for machine-to-machine calls such as webhooks from another service. Basic, header, JWT and HMAC need a credential of the matching type attached before the workflow can be activated. Options: `none`, `apiKey`, `basicAuth`, `headerAuth`, `jwtAuth`, `hmacAuth`. |
-| `responseMode` | options | yes | `responseNode` |  Options: `responseNode`, `lastNode`, `immediate`. |
+| `responseMode` | options | yes | `responseNode` | Streaming answers with a text/event-stream: each piece of text an AI node generates arrives as a delta event, and the run's result arrives last as a done event. Options: `responseNode`, `lastNode`, `immediate`, `streaming`. |
 | `responseData` | options | no | `firstEntryJson` |  Options: `firstEntryJson`, `allEntries`, `noData`. |
 | `options` | collection | no | — |  |
 | `options.responseCode` | number | no | — | The status the caller is answered with when the workflow does not choose one. |
@@ -209,6 +214,7 @@ Parameters:
 | `options.bodySchema` | json | no | — | A JSON Schema the request body must match, for POST, PUT, PATCH and DELETE. A request that does not match is answered 400, listing each failing field, before any run starts. |
 | `options.querySchema` | json | no | — | A JSON Schema of type object for the query string. Values are converted to the declared types, so `?limit=10` reaches the workflow as the number 10. |
 | `options.paramsSchema` | json | no | — | A JSON Schema of type object for the path parameters, such as `{"type":"object","properties":{"id":{"type":"integer"}}}` for `/users/:id`. Values are converted like the query's. |
+| `options.streamNodes` | string | no | — | Comma-separated names of the AI nodes whose text the caller sees as it is generated. Empty streams every AI node in the run; name the one that writes the answer when another, such as a classifier, should stay private. |
 | `options.rateLimit` | number | no | — | How many requests a minute one caller may make to this endpoint; a caller is its API key, or its address when the endpoint takes no key. Further requests get 429 with Retry-After. Empty or 0 is no limit of its own. |
 
 ## kilasflow.calculator
@@ -967,6 +973,39 @@ Parameters:
 | `functionCode` | string | no | — | The original n8n Function or Function Item node body, kept exactly as it arrived. It is not run. |
 | `replacement` | notice | no | — | What this server suggests instead of the Python, worked out from the source when it recognised a common shape. |
 
+## kilasflow.form
+
+Adds a further page, or the ending, to a form that starts at a Form trigger. The run waits for the page to be submitted.
+
+| | |
+| --- | --- |
+| Display name | Form Page |
+| Category | Flow (transform) |
+| Versions | `1` |
+| Inputs | `main` (main) |
+| Outputs | `main` (main) |
+| Credentials | — |
+| n8n equivalent | — |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `operation` | options | yes | `page` | A page waits for the person to fill it in; the ending is the last screen they see. Options: `page`, `completion`. |
+| `defineForm` | options | no | `fields` |  Options: `fields`, `json`. |
+| `jsonOutput` | json | no | — | An array of fields in the same shape as the rows below, such as [{"fieldLabel": "Name", "requiredField": true}]. Supports expressions. |
+| `formFields` | fixedCollection | no | — | One row per field. Each field's label is the key the submitted value arrives under. |
+| `respondWith` | options | no | `text` |  Options: `text`, `redirect`, `showText`. |
+| `redirectUrl` | string | no | — | Where the browser is sent. Only an absolute http or https address is followed. |
+| `completionTitle` | string | no | — |  |
+| `completionMessage` | string | no | — |  |
+| `responseText` | string | no | — | Shown as text: markup is not rendered. |
+| `options` | collection | no | — |  |
+| `options.formTitle` | string | no | — | The page's heading and its browser title. |
+| `options.formDescription` | string | no | — | Shown under the title on a page. |
+| `options.buttonLabel` | string | no | `Submit` |  |
+| `options.appendAttribution` | boolean | no | `true` |  |
+
 ## kilasflow.formTrigger
 
 Shows a form at the workflow's URL and starts the workflow when someone submits it.
@@ -1094,6 +1133,148 @@ Parameters:
 | `filters` | collection | no | — |  |
 | `q` | string | no | — |  |
 | `pollTimes` | collection | no | — |  |
+
+## kilasflow.googleCalendar
+
+Creates, reads, updates and deletes Google Calendar events, and checks a calendar's availability. Calendars are named by ID.
+
+| | |
+| --- | --- |
+| Display name | Google Calendar |
+| Category | Productivity (output) |
+| Versions | `1` |
+| Inputs | `main` (main) |
+| Outputs | `main` (main) |
+| Credentials | `googleCalendarOAuth2Api` (required) |
+| n8n equivalent | `n8n-nodes-base.googleCalendar` |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `resource` | options | no | `event` |  Options: `event`, `calendar`. |
+| `operation` | options | no | `create` | Availability belongs to the Calendar resource; the others to Event. Options: `create`, `delete`, `get`, `getAll`, `update`, `availability`. |
+| `calendar` | resourceLocator | yes | `{"__rl":true,"mode":"id","value":"primary"}` | The calendar's ID, which is its owner's email address for a personal calendar, or primary for the signed-in account's own. Modes: `id`. |
+| `eventId` | string | yes | — |  |
+| `start` | dateTime | yes | — | When the event starts. A time without an offset is read in the workflow's time zone. |
+| `end` | dateTime | yes | — | When the event ends. |
+| `useDefaultReminders` | boolean | no | `true` |  |
+| `remindersUi` | json | no | — | `{"remindersValues": [{"method": "popup", "minutes": 15}]}`, used when Use Default Reminders is off. |
+| `additionalFields` | collection | no | — |  |
+| `additionalFields.summary` | string | no | — | The event's title. |
+| `additionalFields.description` | string | no | — |  |
+| `additionalFields.location` | string | no | — |  |
+| `additionalFields.allday` | options | no | `no` | An all-day event spans whole days: only the dates of Start and End are used. End is the day after the last day, as in Google Calendar and n8n; an End on or before Start makes a one-day event. Options: `yes`, `no`. |
+| `additionalFields.attendees` | string | no | — | Email addresses of the people to invite; one per entry, or several separated by commas. |
+| `additionalFields.color` | string | no | — | One of Google Calendar's event colour IDs, 1 to 11. |
+| `additionalFields.conferenceDataUi` | json | no | — | `{"conferenceDataValues": {"conferenceSolution": "hangoutsMeet"}}` adds a Google Meet link to the event. |
+| `additionalFields.guestsCanInviteOthers` | boolean | no | `true` |  |
+| `additionalFields.guestsCanModify` | boolean | no | `false` |  |
+| `additionalFields.guestsCanSeeOtherGuests` | boolean | no | `true` |  |
+| `additionalFields.maxAttendees` | number | no | — | How many attendees the answer lists at most. |
+| `additionalFields.repeatFrecuency` | options | no | — |  Options: `Daily`, `weekly`, `monthly`, `yearly`. |
+| `additionalFields.repeatHowManyTimes` | number | no | — |  |
+| `additionalFields.repeatUntil` | dateTime | no | — |  |
+| `additionalFields.rrule` | string | no | — | A recurrence rule such as FREQ=WEEKLY;BYDAY=MO,WE. It wins over the repeat fields. |
+| `additionalFields.sendUpdates` | options | no | — |  Options: `all`, `externalOnly`, `none`. |
+| `additionalFields.showMeAs` | options | no | — | Whether the event blocks time on the calendar. Options: `transparent`, `opaque`. |
+| `additionalFields.visibility` | options | no | — |  Options: `default`, `confidential`, `private`, `public`. |
+| `additionalFields.timezone` | string | no | — | The zone Start and End are read in when they carry no offset. Empty uses the workflow's time zone. |
+| `additionalFields.id` | string | no | — | Your own event ID: 5 to 1024 characters of a to v and 0 to 9. |
+| `modifyTarget` | options | no | `instance` | For an occurrence of a recurring event: change only it, or the whole series. Options: `instance`, `event`. |
+| `updateFields` | collection | no | — |  |
+| `updateFields.summary` | string | no | — | The event's title. |
+| `updateFields.description` | string | no | — |  |
+| `updateFields.location` | string | no | — |  |
+| `updateFields.allday` | options | no | `no` | An all-day event spans whole days: only the dates of Start and End are used. End is the day after the last day, as in Google Calendar and n8n; an End on or before Start makes a one-day event. Options: `yes`, `no`. |
+| `updateFields.attendees` | string | no | — | Email addresses of the people to invite; one per entry, or several separated by commas. |
+| `updateFields.color` | string | no | — | One of Google Calendar's event colour IDs, 1 to 11. |
+| `updateFields.conferenceDataUi` | json | no | — | `{"conferenceDataValues": {"conferenceSolution": "hangoutsMeet"}}` adds a Google Meet link to the event. |
+| `updateFields.guestsCanInviteOthers` | boolean | no | `true` |  |
+| `updateFields.guestsCanModify` | boolean | no | `false` |  |
+| `updateFields.guestsCanSeeOtherGuests` | boolean | no | `true` |  |
+| `updateFields.maxAttendees` | number | no | — | How many attendees the answer lists at most. |
+| `updateFields.repeatFrecuency` | options | no | — |  Options: `Daily`, `weekly`, `monthly`, `yearly`. |
+| `updateFields.repeatHowManyTimes` | number | no | — |  |
+| `updateFields.repeatUntil` | dateTime | no | — |  |
+| `updateFields.rrule` | string | no | — | A recurrence rule such as FREQ=WEEKLY;BYDAY=MO,WE. It wins over the repeat fields. |
+| `updateFields.sendUpdates` | options | no | — |  Options: `all`, `externalOnly`, `none`. |
+| `updateFields.showMeAs` | options | no | — | Whether the event blocks time on the calendar. Options: `transparent`, `opaque`. |
+| `updateFields.visibility` | options | no | — |  Options: `default`, `confidential`, `private`, `public`. |
+| `updateFields.timezone` | string | no | — | The zone Start and End are read in when they carry no offset. Empty uses the workflow's time zone. |
+| `updateFields.start` | dateTime | no | — |  |
+| `updateFields.end` | dateTime | no | — |  |
+| `updateFields.attendeesUi` | json | no | — | `{"values": {"mode": "add", "attendees": ["ada@example.com"]}}`: add to the invited people, or replace them with mode replace. |
+| `returnAll` | boolean | no | `false` |  |
+| `limit` | number | no | `50` |  |
+| `timeMin` | dateTime | no | — | Events that end after this moment. For Availability, the start of the window checked. |
+| `timeMax` | dateTime | no | — | Events that start before this moment. For Availability, the end of the window checked. |
+| `options` | collection | no | — |  |
+| `options.query` | string | no | — | Free text the events must match. |
+| `options.singleEvents` | boolean | no | `false` | Expand recurring events into their occurrences. |
+| `options.recurringEventHandling` | options | no | — |  Options: `expand`, `first`, `next`. |
+| `options.orderBy` | options | no | — |  Options: `startTime`, `updated`. |
+| `options.showDeleted` | boolean | no | `false` |  |
+| `options.showHiddenInvitations` | boolean | no | `false` |  |
+| `options.iCalUID` | string | no | — |  |
+| `options.updatedMin` | dateTime | no | — |  |
+| `options.maxAttendees` | number | no | — |  |
+| `options.timeZone` | string | no | — | The zone times are answered in. Empty uses the workflow's time zone. |
+| `options.sendUpdates` | options | no | — |  Options: `all`, `externalOnly`, `none`. |
+| `options.outputFormat` | options | no | `availability` |  Options: `availability`, `bookedSlots`, `raw`. |
+
+## kilasflow.googleCalendarTrigger
+
+Starts a workflow when an event in a Google Calendar is created, updated or cancelled, or when one starts or ends. Each event starts the workflow once per change.
+
+| | |
+| --- | --- |
+| Display name | Google Calendar Trigger |
+| Category | Triggers (trigger) |
+| Versions | `1` |
+| Inputs | — |
+| Outputs | `main` (main) |
+| Credentials | `googleCalendarOAuth2Api` (required) |
+| n8n equivalent | `n8n-nodes-base.googleCalendarTrigger` |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `calendarId` | resourceLocator | yes | `{"__rl":true,"mode":"id","value":"primary"}` | The calendar's ID, which is its owner's email address for a personal calendar, or primary for the signed-in account's own. Modes: `id`. |
+| `triggerOn` | options | yes | `eventCreated` |  Options: `eventCancelled`, `eventCreated`, `eventEnded`, `eventStarted`, `eventUpdated`. |
+| `options` | collection | no | — |  |
+| `options.matchTerm` | string | no | — | Only events whose text contains this. |
+| `pollTimes` | collection | no | — |  |
+
+## kilasflow.googleDocs
+
+Creates Google Docs documents, reads their text and edits them: insert text or a page break, replace text everywhere, delete a range.
+
+| | |
+| --- | --- |
+| Display name | Google Docs |
+| Category | Productivity (output) |
+| Versions | `1` |
+| Inputs | `main` (main) |
+| Outputs | `main` (main) |
+| Credentials | `googleDocsOAuth2Api` (required) |
+| n8n equivalent | `n8n-nodes-base.googleDocs` |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `resource` | options | no | `document` |  Options: `document`. |
+| `operation` | options | no | `create` |  Options: `create`, `get`, `update`. |
+| `driveId` | string | no | `myDrive` | myDrive for the signed-in account's own Drive, or a shared drive's ID. |
+| `folderId` | string | no | `default` | The ID of the folder the document goes into; default puts it at the top of the drive. |
+| `title` | string | yes | — |  |
+| `documentURL` | string | yes | — | The document's link, https://docs.google.com/document/d/…, or the ID inside it. |
+| `simple` | boolean | no | `true` | Get answers the document's text; Update answers the document's ID. Off answers Google's full response. |
+| `actionsUi` | json | no | — | `{"actionFields": [{"action": "insert", "object": "text", "text": "Hello"}]}`. Actions: insert text or pageBreak (at the end of the body, or at locationChoice location with index), replaceAll text (text, replaceText, matchCase), delete contentRange (startIndex, endIndex). |
+| `updateFields` | collection | no | — |  |
+| `updateFields.writeControlObject` | json | no | — | `{"control": "requiredRevisionId", "value": "…"}`: refuse the edit unless the document is at this revision. |
 
 ## kilasflow.googleDrive
 
@@ -1792,7 +1973,7 @@ Parameters:
 | `sessionIdType` | options | no | `fromInput` | Take the session key from the incoming item, or define it with an expression. Options: `fromInput`, `customKey`. |
 | `sessionKey` | string | no | `{"mode":"expression","value":"{{ $json.sessionId }}"}` | Identifies the conversation. Supports expressions, for example {{ $json.sessionId }}. |
 | `sessionId` | string | no | — | Kept for nodes saved before the session key modes existed. It is used only when no session key mode is stored; prefer Session Key instead. |
-| `maxMessages` | number | no | `40` | How many messages of the conversation are kept. A question and its answer are two messages; the window is trimmed to whole exchanges, so it never begins in the middle of one. |
+| `maxMessages` | number | no | `40` | How many messages of the conversation are kept. A question and its answer are two messages; the window is trimmed to whole exchanges, so it never begins in the middle of one. The deployment also bounds how many messages a tenant keeps across all its conversations, and past that bound forgets the least recently active conversations first. |
 | `maxAgeMinutes` | number | no | `1440` |  |
 
 ## kilasflow.memoryManager
@@ -1864,7 +2045,7 @@ Parameters:
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `sessionIdType` | options | no | `fromInput` | Take the session key from the incoming item, or define it with an expression. Options: `fromInput`, `customKey`. |
-| `sessionKey` | string | no | `{"mode":"expression","value":"{{ $json.sessionId }}"}` | Identifies the conversation. Supports expressions, for example {{ $json.sessionId }}. |
+| `sessionKey` | string | no | `{"mode":"expression","value":"{{ $json.sessionId }}"}` | Identifies the conversation, and is the Redis key itself, with no prefix added. Supports expressions. In a Redis shared with other tenants or applications, give each tenant its own credential and database, and prefix the key here, for example myapp:chat:{{ $json.sessionId }}. |
 | `sessionTTL` | number | no | `0` | How long Redis keeps a conversation after its last message. 0 keeps it until it is deleted. |
 | `contextWindowLength` | number | no | `5` | How many past interactions the agent is given. One interaction is a question and its answer, so 5 sends the last ten messages. At most 5000. Older messages stay stored. |
 
@@ -1993,6 +2174,34 @@ Parameters:
 | `options.temperature` | number | no | `0.7` |  |
 | `options.timeout` | number | no | `60000` | How long one request may wait, in milliseconds. Above this deployment's ceiling the node is refused rather than quietly given less. |
 | `options.topP` | number | no | `1` |  |
+
+## kilasflow.openWeatherMap
+
+Reads the current weather or the five-day forecast for a place from OpenWeatherMap.
+
+| | |
+| --- | --- |
+| Display name | OpenWeatherMap |
+| Category | Core (input) |
+| Versions | `1` |
+| Inputs | `main` (main) |
+| Outputs | `main` (main) |
+| Credentials | `openWeatherMapApi` (required) |
+| n8n equivalent | `n8n-nodes-base.openWeatherMap` |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `operation` | options | no | `currentWeather` | Current Weather is one reading now; 5 Day Forecast is a list of readings three hours apart. Options: `currentWeather`, `5DayForecast`. |
+| `format` | options | no | `metric` | The units temperatures and wind speeds come back in. Options: `imperial`, `metric`, `standard`. |
+| `locationSelection` | options | no | `cityName` | How the place is named. Options: `cityName`, `cityId`, `coordinates`, `zipCode`. |
+| `cityName` | string | yes | — | A city name, optionally followed by a comma and a two-letter country code, such as berlin,de. |
+| `cityId` | number | yes | `160001123` | OpenWeatherMap's numeric ID for the city, from the city list it publishes. |
+| `latitude` | string | yes | — | Decimal degrees, from -90 to 90, such as 52.52. |
+| `longitude` | string | yes | — | Decimal degrees, from -180 to 180, such as 13.39. |
+| `zipCode` | string | yes | — | A postal code, followed by a comma and a two-letter country code, such as 10115,de; without one the API assumes the United States. |
+| `language` | string | no | — | A language code for the weather descriptions, such as en, de or id. Empty leaves the API's own, English. |
 
 ## kilasflow.outputParser
 
@@ -2863,7 +3072,12 @@ Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `resume` | options | yes | `timeInterval` | How the wait ends. A webhook call resumes when something posts to the run's $execution.resumeUrl; a form submission resumes from this installation's approval page, where a human approves or rejects. Both park the execution in storage, so nothing holds a worker while they wait. Options: `timeInterval`, `specificTime`, `webhook`, `form`. |
+| `resume` | options | yes | `timeInterval` | How the wait ends. A webhook call resumes when something posts to the run's $execution.resumeUrl. A form submission resumes when someone submits the form at $execution.resumeFormUrl, and its fields become the items; a form with no fields resumes from this installation's approval page instead, where a human approves or rejects. All of them park the execution in storage, so nothing holds a worker while they wait. Options: `timeInterval`, `specificTime`, `webhook`, `form`. |
+| `formTitle` | string | no | `Form` |  |
+| `formDescription` | string | no | — | Shown under the title on the page. Supports expressions. |
+| `formFields` | fixedCollection | no | — | One row per field. Each field's label is the key the submitted value arrives under. |
+| `buttonLabel` | string | no | `Submit` |  |
+| `appendAttribution` | boolean | no | `true` |  |
 | `amount` | number | no | `1` |  |
 | `unit` | options | no | `hours` |  Options: `seconds`, `minutes`, `hours`, `days`. |
 | `dateTime` | string | no | — | When to resume. A time already past resumes immediately. Supports expressions. |

@@ -435,6 +435,26 @@ func RegisterAll(registry *Registry) error {
 			DefaultDomains: []string{"serpapi.com"},
 		},
 		{
+			// n8n's ID and field key, so an imported OpenWeatherMap node asks
+			// for a credential of the name it was authored against.
+			ID: "openWeatherMapApi", DisplayName: "OpenWeatherMap",
+			Description: "An OpenWeatherMap API key, for the OpenWeatherMap node's current weather and forecast calls.",
+			Properties: []property.PropertyDefinition{
+				{
+					Key: "accessToken", Label: "API key", Kind: property.KindString, Required: true,
+					TypeOptions: &property.TypeOptions{Password: true},
+					Description: "The key listed under API keys in your openweathermap.org account. A new key can take a while to start working.",
+				},
+			},
+			Secrets: []string{"accessToken"},
+			// OpenWeatherMap reads its key from the appid query parameter only.
+			Authenticate: &Authentication{Placement: PlacementQuery, Name: "appid", Value: "{{ accessToken }}"},
+			// One current-weather read at fixed coordinates: it needs no
+			// geocoding, and the API answers 401 to a key it does not know.
+			Test:           &TestRequest{URL: "https://api.openweathermap.org/data/2.5/weather?lat=0&lon=0"},
+			DefaultDomains: []string{"api.openweathermap.org"},
+		},
+		{
 			ID: "smtp", DisplayName: "SMTP",
 			Description: "Sends email through an SMTP server. The field keys are n8n's own, so an imported workflow's credential shape survives the mapping.",
 			Properties: []property.PropertyDefinition{
@@ -538,6 +558,18 @@ func RegisterAll(registry *Registry) error {
 		googleSheetsOAuthType(GoogleSheetsTriggerOAuthType, "Google Sheets Trigger OAuth2",
 			"Connects the Google Sheets Trigger. Client ID and secret can be from your Google Cloud project or the platform app.",
 			"https://www.googleapis.com/auth/spreadsheets.readonly https://www.googleapis.com/auth/drive.metadata.readonly"),
+		// n8n's Calendar and Docs types (FEAT-2m24nh), under the IDs an imported
+		// workflow names. Calendar asks for the calendar scope, which covers
+		// events, free/busy and the calendar list the Test button reads. Docs
+		// asks for documents (read, create, batchUpdate) and drive.file, which
+		// lets the node place a document it creates in a folder without
+		// reaching the rest of the user's Drive.
+		googleCalendarOAuthType(GoogleCalendarOAuthType, "Google Calendar OAuth2",
+			"Connects to Google Calendar. Client ID and secret can be from your Google Cloud project or the platform app.",
+			"https://www.googleapis.com/auth/calendar"),
+		googleDocsOAuthType(GoogleDocsOAuthType, "Google Docs OAuth2",
+			"Connects to Google Docs. Client ID and secret can be from your Google Cloud project or the platform app.",
+			"https://www.googleapis.com/auth/documents https://www.googleapis.com/auth/drive.file"),
 		// The chat-ops types (FEAT-wzfz3d), under n8n's own IDs and field keys so
 		// an imported workflow asks for a credential of exactly the name it was
 		// authored against. Each is confined to its vendor's API host by

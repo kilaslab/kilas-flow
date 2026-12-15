@@ -67,6 +67,9 @@ of it), and are then cancelled and written as cancelled with their
 lease released. 0 cancels in-flight runs at once without waiting for
 them to settle: one still unwritten when the process exits keeps its
 lease until it expires and is then reclaimed, as after a crash.
+A webhook that holds its caller until the workflow answers keeps waiting
+through the drain, stopping a quarter of the window (at most one second)
+before it ends; a caller whose run has not answered by then gets 503.
 
 ### server.public_url
 
@@ -216,6 +219,18 @@ MaxRowsPerDatastore caps the rows of one data table.
 
 MaxValueBytes caps one unbounded value: a string or raw bytes. Numbers,
 booleans and dates bind fixed-width and are exempt.
+
+### datastore.max_file_bytes
+
+- Type: `integer (bytes)`
+- Default: `10485760`
+- Environment: `KILASFLOW_DATASTORE_MAX_FILE_BYTES`
+- Required: no
+
+MaxFileBytes bounds one file uploaded to a data table's file column.
+binary.max_bytes bounds it too: the smaller of the two applies. File
+columns need binary storage (binary.root); without it they cannot be
+created.
 
 ## security
 
@@ -1621,3 +1636,24 @@ Either way a conversation is bounded by the node's own Maximum messages
 and Maximum age, and in the database a background sweep deletes the
 turns whose age has passed even when the session never returns. A
 conversation is deleted with its workflow and with its tenant.
+
+### ai.max_memory_messages_per_tenant
+
+- Type: `integer`
+- Default: `100000`
+- Environment: `KILASFLOW_AI_MAX_MEMORY_MESSAGES_PER_TENANT`
+- Required: no
+
+MaxMemoryMessagesPerTenant bounds how many messages one tenant's
+Simple Memory conversations may hold in the database (memory_store:
+database), across all its workflows and sessions. Session ids come
+from end users' chat clients, so without it one tenant could grow the
+shared table without limit. A write that takes a tenant past it
+evicts that tenant's least recently written conversations, whole,
+until it holds a hundredth less than the bound (exactly the bound
+below 100); the conversation being written is never evicted for its
+own sake, only trimmed to its newest messages if it alone holds more.
+Another tenant's conversations are never counted or evicted. A
+tenant's limits.maxChatMemoryMessages setting replaces it for that
+tenant. The in-process store (memory_store: memory) keeps its own
+ceiling of 1000 conversations per tenant instead.

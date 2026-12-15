@@ -1,6 +1,6 @@
-import type { Definition } from '#lib/api/generated/models/index.js';
+import type { CatalogEntry } from './catalog';
 
-export type PickerRow = { definition: Definition; id: string; index: number };
+export type PickerRow = { definition: CatalogEntry; id: string; index: number };
 export type PickerGroup = { category: string; rows: PickerRow[] };
 
 /**
@@ -20,10 +20,10 @@ export type PickerGroup = { category: string; rows: PickerRow[] };
  * further down. The first row is still the best-ranked one, because the first
  * group is that row's category.
  */
-export function buildPickerRows(entries: Definition[]): { flat: PickerRow[]; groups: PickerGroup[] } {
+export function buildPickerRows(entries: CatalogEntry[]): { flat: PickerRow[]; groups: PickerGroup[] } {
 	const byCategory = new Map<string, PickerGroup>();
 	for (const definition of entries) {
-		const row: PickerRow = { definition, id: `node-option-${definition.type}@${definition.version}`, index: 0 };
+		const row: PickerRow = { definition, id: pickerRowID(definition), index: 0 };
 		let group = byCategory.get(definition.category);
 		if (!group) {
 			group = { category: definition.category, rows: [] };
@@ -35,4 +35,16 @@ export function buildPickerRows(entries: Definition[]): { flat: PickerRow[]; gro
 	const flat = groups.flatMap((group) => group.rows);
 	flat.forEach((row, index) => (row.index = index));
 	return { flat, groups };
+}
+
+/**
+ * A row's element id, which the keyed list and aria-activedescendant both
+ * rely on being unique. A plain entry keeps the id it has always had; a mode
+ * variant appends its mode, so one type offered in two roles is two rows. The
+ * mode is an option value from the server, so it is encoded: an id may not
+ * hold a space, and aria-activedescendant names exactly one id.
+ */
+export function pickerRowID(entry: CatalogEntry): string {
+	const id = `node-option-${entry.type}@${entry.version}`;
+	return entry.variant ? `${id}~${encodeURIComponent(entry.variant.mode)}` : id;
 }

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -142,10 +143,29 @@ func CoerceValue(col ColumnDef, value any) (any, error) {
 	return coerceColumnValue(col, value)
 }
 
+// finiteNumber refuses NaN and the infinities for a number column. Both bind
+// (SQLite turns NaN into NULL, PostgreSQL keeps both), but no JSON encoder can
+// write them, so one stored infinity made every listing of its table fail.
+// CSV import could store one; this refuses one from every writer that binds
+// a value. Increment adds in SQL, so a sum past float64's range is not
+// caught here.
+func finiteNumber(column string, value float64) (any, error) {
+	if math.IsNaN(value) || math.IsInf(value, 0) {
+		return nil, fmt.Errorf("datastore: column %q is a number, got %v", column, value)
+	}
+	return value, nil
+}
+
 // coerceColumnValue maps a caller-supplied value to the driver's bind type
 // for the column. Nil stays nil (NULL). Anything else must fit the wire
 // type; a mismatch is an error, never a silent format.
 func coerceColumnValue(col ColumnDef, value any) (any, error) {
+	// A file cell is written only by an upload or a clear (files.go), so a
+	// value for one — null too, which would orphan its file — is refused
+	// on every row write rather than bound.
+	if col.Type == ColumnFile {
+		return nil, &FileValueError{Column: col.Name}
+	}
 	if value == nil {
 		return nil, nil
 	}
@@ -162,9 +182,9 @@ func coerceColumnValue(col ColumnDef, value any) (any, error) {
 	case ColumnNumber:
 		switch v := value.(type) {
 		case float64:
-			return v, nil
+			return finiteNumber(col.Name, v)
 		case float32:
-			return float64(v), nil
+			return finiteNumber(col.Name, float64(v))
 		case int:
 			return float64(v), nil
 		case int8:
@@ -903,12 +923,12 @@ func (e *Engine) Delete(ctx context.Context, tenantID, dsID string, filter *Filt
 		return nil, err
 	}
 	statement := "DELETE FROM " + quoteIdent(dialect, table) + clause
-	e.emit(statement)
-	res := e.db.WithContext(ctx).Exec(statement, args...)
-	if res.Error != nil {
-		return nil, e.deleteViolation(ctx, fmt.Errorf("datastore: delete rows: %w", res.Error), tenantID, dsID)
+	deleted, released, err := e.deleteReleasingFiles(e.db.WithContext(ctx), statement, cols, args...)
+	if err != nil {
+		return nil, e.deleteViolation(ctx, fmt.Errorf("datastore: delete rows: %w", err), tenantID, dsID)
 	}
-	return &DeleteResult{Deleted: res.RowsAffected, Rows: before}, nil
+	e.removeFiles(tenantID, dsID, released)
+	return &DeleteResult{Deleted: deleted, Rows: before}, nil
 }
 
 // Upsert updates every row matching the filter, or inserts one row when the
@@ -986,17 +1006,17 @@ func (e *Engine) Upsert(ctx context.Context, tenantID, dsID string, filter *Filt
 // auto-increment sequence is not reset, so a row inserted after a clear
 // never reuses an id the table held before.
 func (e *Engine) Clear(ctx context.Context, tenantID, dsID string) (int64, error) {
-	_, _, table, err := e.gatedLookup(ctx, tenantID, dsID)
+	_, cols, table, err := e.gatedLookup(ctx, tenantID, dsID)
 	if err != nil {
 		return 0, err
 	}
 	statement := "DELETE FROM " + quoteIdent(e.dialect(), table)
-	e.emit(statement)
-	res := e.db.WithContext(ctx).Exec(statement)
-	if res.Error != nil {
-		return 0, e.deleteViolation(ctx, fmt.Errorf("datastore: clear table: %w", res.Error), tenantID, dsID)
+	deleted, released, err := e.deleteReleasingFiles(e.db.WithContext(ctx), statement, cols)
+	if err != nil {
+		return 0, e.deleteViolation(ctx, fmt.Errorf("datastore: clear table: %w", err), tenantID, dsID)
 	}
-	return res.RowsAffected, nil
+	e.removeFiles(tenantID, dsID, released)
+	return deleted, nil
 }
 
 // rowsByIDs reads the given ids back in id order for committed

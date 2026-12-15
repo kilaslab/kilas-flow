@@ -99,6 +99,9 @@ func (handler *Resume) info(writer http.ResponseWriter, request *http.Request, t
 		writeResumeRefusal(writer, err)
 		return
 	}
+	if refuseFormPageWait(writer, wait) {
+		return
+	}
 	// Refused without consuming: the info call never marks anything, so each
 	// refusal is stable and asking again gets the same answer.
 	now := time.Now().UTC()
@@ -136,6 +139,9 @@ func (handler *Resume) resume(writer http.ResponseWriter, request *http.Request,
 	wait, err := handler.service.WaitInfo(ctx, handler.tenants.Resolve(ctx).ID, token)
 	if err != nil {
 		writeResumeRefusal(writer, err)
+		return
+	}
+	if refuseFormPageWait(writer, wait) {
 		return
 	}
 	_, viaEmbed := middleware.EmbedSessionFrom(ctx)
@@ -180,6 +186,26 @@ func (handler *Resume) resume(writer http.ResponseWriter, request *http.Request,
 		return
 	}
 	writeResumeJSON(writer, http.StatusOK, resumeAcceptedResource{ExecutionID: record.ID, Status: string(record.Status)})
+}
+
+// refuseFormPageWait answers a wait that serves a hosted form page, which is
+// resumed only by submitting that page at /form-waiting/{token}.
+//
+// The page's token is handed to whoever fills the form in — on a public form
+// trigger, anyone — so the resume URL must not take it. Here a POST would
+// resume the run with any items the caller wrote, skipping the page's required
+// fields and pinned hidden values, and replacing what a form ending passes on
+// downstream with items of the caller's choosing; and the info call would tell
+// a form filler the execution, workflow and node ids the form page keeps from
+// them. n8n's own resume URL does not resume a form wait either. It reports
+// whether it answered.
+func refuseFormPageWait(writer http.ResponseWriter, wait repository.Wait) bool {
+	if _, servesPage := engine.FormPageOf(wait); !servesPage {
+		return false
+	}
+	writeResumeProblem(writer, http.StatusNotFound, "wait.form_page",
+		"this wait is answered on its hosted form page, not at the resume URL")
+	return true
 }
 
 // writeResumeRefusal maps the durable-wait refusal vocabulary onto distinct

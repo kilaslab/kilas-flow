@@ -138,6 +138,16 @@ Five behaviours make this work:
   leaves the lease held until it expires, and then another worker reclaims
   the execution and runs it — with the partial trace cleared and the dead
   worker's writes fenced out.
+- **A held webhook is answered before the process exits.** At the signal
+  the HTTP server releases every open request, event streams included,
+  except a webhook whose caller waits for the workflow's answer. That one
+  keeps waiting for its run, inside `server.shutdown_timeout` less a
+  margin of a quarter of the window (at most one second), and answers with
+  the run's result or, when the window runs out first or the shutdown
+  interrupted the run, a `503`. It never answers an empty `200`. A process
+  that also runs the workers interrupts its own in-flight runs at the
+  signal (above), so the run's own answer reaches a held caller mainly when
+  a separate worker process runs it.
 
 What breaks it:
 
@@ -156,7 +166,8 @@ What breaks it:
 - **`ai.memory_store: memory`.** Simple Memory's conversations are then
   kept in each process alone, so consecutive turns of one chat that run on
   different workers see different histories, and a restart forgets them.
-  The default, `database`, keeps them in the shared database; an `api` or
+  The default, `database`, keeps them in the shared database, at most
+  `ai.max_memory_messages_per_tenant` messages per tenant; an `api` or
   `worker` process started with `memory` logs a warning saying so.
 
 ## Shared customer database with the `kflow_` prefix
