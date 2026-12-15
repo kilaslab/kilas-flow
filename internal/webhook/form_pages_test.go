@@ -419,3 +419,36 @@ func TestAFormTriggerSendsThePersonOnToAFormWait(t *testing.T) {
 		t.Fatalf("trigger before an approval Wait = %d %s", answered.Code, answered.Body)
 	}
 }
+
+// A spent page follows to the run's next page only while the spent page itself
+// would still have been answerable: past its deadline the link leads nowhere,
+// so an address left in a browser history is not a standing way into the
+// run's later pages.
+func TestASpentPageFollowsOnlyUntilItsOwnDeadline(t *testing.T) {
+	h := newHarness(t)
+	site := newFormSite(t, h)
+	trigger := h.url(t, importForm2878(t, h))
+
+	second := next(t, site.do(t, http.MethodPost, trigger, url.Values{"Name": {"Ada"}, "Email": {"ada@example.com"}}))
+	third := next(t, site.do(t, http.MethodPost, second, url.Values{"Session": {"Morning"}, "Attendee": {"Ada"}}))
+
+	if followed := next(t, site.do(t, http.MethodGet, second, nil)); followed != third {
+		t.Fatalf("spent page followed to %q, want the run's current page %q", followed, third)
+	}
+
+	later := webhook.NewFormWaiting(h.runtime, webhook.Limits{}).
+		WithClockForTest(func() time.Time { return time.Now().Add(8 * 24 * time.Hour) })
+	recorder := httptest.NewRecorder()
+	later.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, second, nil))
+	if recorder.Code != http.StatusNotFound || recorder.Header().Get("Location") != "" {
+		t.Fatalf("spent page past its deadline = %d (Location %q), want 404 and no way on",
+			recorder.Code, recorder.Header().Get("Location"))
+	}
+	if strings.Contains(recorder.Body.String(), strings.TrimPrefix(third, engine.FormWaitingPrefix+"/")) {
+		t.Errorf("the refusal carries the next page's token: %s", recorder.Body)
+	}
+	// The run's current page is untouched by the refusal.
+	if page := site.do(t, http.MethodGet, third, nil); page.Code != http.StatusOK {
+		t.Errorf("current page = %d %s, want it still served", page.Code, page.Body)
+	}
+}

@@ -264,7 +264,11 @@ the run resolved and evaluates nothing itself.
   `webhook.response_timeout`) and answers with a `303` to it; each page's
   submission does the same for the next. A run still working when the bound
   passes answers with a page that reloads from the spent token, which follows
-  to wherever the run stopped. A run that ends without an ending answers with a
+  to wherever the run stopped — until the spent page's own deadline, after
+  which it leads nowhere. The trigger's own first submission has no token to
+  reload from: if the run has not reached its first page within the bound, the
+  person sees the acknowledgement, and the page is reachable only at
+  `$execution.resumeFormUrl`. A run that ends without an ending answers with a
   confirmation, or with "Problem submitting response" if it failed.
 - **Spent pages stay spent.** A second submission of a page (a double click,
   the back button) resumes nothing; it is sent on to where the run is now.

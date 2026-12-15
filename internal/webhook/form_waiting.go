@@ -164,7 +164,13 @@ func (handler *FormWaiting) servePage(w http.ResponseWriter, r *http.Request, to
 		// one: the submission's own answer may have timed out before the run
 		// stopped, and the page it showed reloads from here. Only a spent
 		// *form* page follows — lookup refused every other wait — and only
-		// within its own execution.
+		// within its own execution, and only for as long as the page itself
+		// would have been answerable: a link copied from a browser history
+		// does not lead into the run's later pages for good.
+		if !handler.clock().Before(wait.ExpiresAt) {
+			writeFormGone(w, http.StatusNotFound)
+			return
+		}
 		handler.follow(w, r, wait.TenantID, wait.ExecutionID, token, 2*time.Second, page.Form.Attribution)
 		return
 	}
