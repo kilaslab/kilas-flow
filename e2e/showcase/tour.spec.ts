@@ -325,7 +325,7 @@ const LINEAGE_SHOWCASE = {
 	settings: {}
 };
 
-test('16 the node view with an item marked across the node', async ({ page, server }) => {
+test('21 the node view with an item marked across the node', async ({ page, server }) => {
 	const workflow = await createWorkflow(server.baseURL, LINEAGE_SHOWCASE);
 	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
 	await expect(graphNode(page, 'price')).toBeVisible();
@@ -339,10 +339,10 @@ test('16 the node view with an item marked across the node', async ({ page, serv
 	await expect(rows('out')).toHaveCount(3);
 	await rows('in').nth(1).hover();
 	await expect(rows('out').nth(1)).toHaveAttribute('data-paired', 'true');
-	await shoot(page, '16-node-view-paired-items');
+	await shoot(page, '21-node-view-paired-items');
 });
 
-test('17 a file from a run, viewed in the editor', async ({ page, server }) => {
+test('22 a file from a run, viewed in the editor', async ({ page, server }) => {
 	const code = [
 		"const report = await this.helpers.prepareBinaryData(Buffer.from(JSON.stringify({ day: '2026-12-15', orders: 42, revenue: 756000, top: ['Kopi Senja', 'Warung Sari'] })), 'daily-report.json', 'application/json')",
 		"const receipt = await this.helpers.prepareBinaryData(Buffer.from('Thanks for your order!'), 'receipt.txt', 'text/plain')",
@@ -367,10 +367,10 @@ test('17 a file from a run, viewed in the editor', async ({ page, server }) => {
 	await expect(lastRun).toBeVisible();
 	await lastRun.getByRole('button', { name: 'View daily-report.json' }).click();
 	await expect(page.getByTestId('binary-file-dialog').getByTestId('binary-file-text')).toContainText('revenue');
-	await shoot(page, '17-run-file-view');
+	await shoot(page, '22-run-file-view');
 });
 
-test('18 a required field marked while editing', async ({ page, server }) => {
+test('23 a required field marked while editing', async ({ page, server }) => {
 	const workflow = await createWorkflow(server.baseURL, {
 		schemaVersion: 1,
 		name: 'Sync CRM',
@@ -385,10 +385,10 @@ test('18 a required field marked while editing', async ({ page, server }) => {
 	await expect(graphNode(page, 'http').locator('[data-invalid="true"]')).toHaveCount(1);
 	await graphNode(page, 'http').click();
 	await expect(page.getByRole('region', { name: 'Call CRM properties' }).getByTestId('property-required-empty')).toBeVisible();
-	await shoot(page, '18-required-field');
+	await shoot(page, '23-required-field');
 });
 
-test('19 condition operators that follow each row’s type', async ({ page, server }) => {
+test('24 condition operators that follow each row’s type', async ({ page, server }) => {
 	const operator = (type: string, operation: string) => ({ type, operation });
 	const workflow = await createWorkflow(server.baseURL, {
 		schemaVersion: 1,
@@ -423,10 +423,10 @@ test('19 condition operators that follow each row’s type', async ({ page, serv
 	await graphNode(page, 'if').click();
 	const panel = page.getByRole('region', { name: 'Big order? properties' });
 	await expect(panel.getByLabel('Conditions operator 3', { exact: true })).toHaveValue('lengthGt');
-	await shoot(page, '19-condition-operators');
+	await shoot(page, '24-condition-operators');
 });
 
-test('20 a new webhook with a path of its own', async ({ page, server }) => {
+test('25 a new webhook with a path of its own', async ({ page, server }) => {
 	const workflow = await createWorkflow(server.baseURL, { schemaVersion: 1, name: 'New lead webhook', nodes: [], connections: [], settings: {} });
 	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
 	await page.getByRole('button', { name: 'Add first workflow step' }).click();
@@ -441,5 +441,77 @@ test('20 a new webhook with a path of its own', async ({ page, server }) => {
 	await expect(panel.getByRole('textbox', { name: 'Path', exact: true })).toHaveValue(/^[0-9a-f-]{36}$/);
 	await page.getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(panel.getByTestId('webhook-url')).toContainText('http');
-	await shoot(page, '20-webhook-path');
+	await shoot(page, '25-webhook-path');
+});
+
+// A field written as an expression, evaluated against the node's last run.
+function receiptWorkflow(): Record<string, unknown> {
+	const nodes = LINEAGE_SHOWCASE.nodes.slice(0, 2);
+	return {
+		schemaVersion: 1,
+		name: 'Order receipts',
+		nodes: [
+			...nodes,
+			{
+				id: 'receipt',
+				name: 'Write receipt',
+				type: 'kilasflow.markdown',
+				typeVersion: 1,
+				position: { x: 480, y: 0 },
+				parameters: {
+					mode: 'markdownToHtml',
+					markdown: { mode: 'expression', value: 'Order for {{ $json.customer }}: {{ $json.cups }} cups' },
+					destinationKey: 'html'
+				}
+			}
+		],
+		connections: [
+			LINEAGE_SHOWCASE.connections[0],
+			{ id: 'c2', kind: 'main', source: { nodeId: 'orders', port: 'main' }, target: { nodeId: 'receipt', port: 'main' } }
+		],
+		settings: {}
+	};
+}
+
+async function openRunReceipt(page: Page, baseURL: string) {
+	const workflow = await createWorkflow(baseURL, receiptWorkflow());
+	await page.goto(`${baseURL}/app/workflows/${workflow.id}`);
+	await expect(graphNode(page, 'receipt')).toBeVisible();
+	await page.getByTestId('toolbar-run').click();
+	await expect(graphNode(page, 'receipt').locator('[data-run-status]')).toHaveAttribute('data-run-status', 'succeeded');
+	await graphNode(page, 'receipt').click();
+	const panel = page.getByRole('region', { name: 'Write receipt properties' });
+	await expect(panel).toBeVisible();
+	return panel;
+}
+
+test('26 an expression showing its result for an item of the last run', async ({ page, server }) => {
+	const panel = await openRunReceipt(page, server.baseURL);
+	const result = panel.getByTestId('expression-result');
+	await expect(result.locator('output')).toHaveText('Order for Warung Sari: 3 cups');
+	await result.getByRole('button', { name: 'Next item' }).click();
+	await expect(result).toContainText('Result 2/3:');
+	await expect(result.locator('output')).toHaveText('Order for Toko Makmur: 1 cups');
+	await shoot(page, '26-expression-result');
+});
+
+test('27 the fields a node received, offered while typing an expression', async ({ page, server }) => {
+	const panel = await openRunReceipt(page, server.baseURL);
+	await panel.getByRole('combobox', { name: 'Markdown', exact: true }).fill('Order for {{ $json.');
+	await expect(panel.getByRole('listbox', { name: /suggestions/i }).getByRole('option', { name: /\$json\.customer/ })).toBeVisible();
+	await shoot(page, '27-expression-suggestions');
+});
+
+test('28 the node picker over a canvas coloured by what each node does', async ({ page, server, stub }) => {
+	const workflow = await createWorkflow(server.baseURL, triageWorkflow(stub.url('/echo')));
+	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+	await expect(graphNode(page, 'std')).toBeVisible();
+	await graphNode(page, 'std').click();
+	await page.keyboard.press('Tab');
+	const picker = page.getByRole('dialog');
+	await expect(picker.getByRole('option').first()).toHaveAttribute('aria-selected', 'true');
+	await page.keyboard.press('ArrowDown');
+	await page.keyboard.press('ArrowDown');
+	await picker.getByRole('listbox').evaluate((element) => element.scrollBy(0, 160));
+	await shoot(page, '28-node-picker');
 });
