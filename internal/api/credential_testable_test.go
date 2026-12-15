@@ -22,7 +22,7 @@ func TestTheCatalogueSaysWhichCredentialTypesCanBeTested(t *testing.T) {
 		// A database is tested by connecting to it.
 		"postgres": true, "mysql": true, "sqlite": true,
 		"httpHeaderAuth": false, "httpBasicAuth": false, "httpBearerAuth": false,
-		"httpQueryAuth": false, "httpCustomAuth": false, "jwtAuth": false,
+		"httpQueryAuth": false, "httpCustomAuth": false, "jwtAuth": false, "hmacAuth": false,
 	}
 	seen := map[string]bool{}
 	for _, entry := range listed {

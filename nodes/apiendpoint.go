@@ -44,6 +44,7 @@ func apiEndpointTrigger() node.Definition {
 			{Type: "httpBasicAuth"},
 			{Type: "httpHeaderAuth"},
 			{Type: "jwtAuth"},
+			{Type: "hmacAuth"},
 		},
 		Version:     workflow.V(1),
 		DisplayName: "API Endpoint",
@@ -87,9 +88,11 @@ func apiEndpointTrigger() node.Definition {
 					{Label: "Basic auth", Value: WebhookAuthBasic},
 					{Label: "Header auth", Value: WebhookAuthHeader},
 					{Label: "JWT auth", Value: WebhookAuthJWT},
+					{Label: "HMAC signature", Value: WebhookAuthHMAC},
 				},
 				Description: "API key accepts the workspace's endpoint keys, sent as X-API-Key or Authorization: Bearer; the workflow reads which key called as {{ $json.apiKey.name }}. " +
-					"Basic, header and JWT auth need a credential of the matching type attached before the workflow can be activated.",
+					"HMAC signature checks a signature the caller computes over the request body with a shared secret, for machine-to-machine calls such as webhooks from another service. " +
+					"Basic, header, JWT and HMAC need a credential of the matching type attached before the workflow can be activated.",
 			},
 			{
 				Key: "responseMode", Label: "Respond", Kind: node.PropertyOptions, Required: true, Default: ResponseModeNode,
@@ -192,7 +195,7 @@ func validateAPIEndpointConfiguration(n workflow.Node) error {
 	}
 	switch authentication := textParameter(n.Parameters, "authentication"); authentication {
 	case "", WebhookAuthNone, EndpointAuthAPIKey:
-	case WebhookAuthBasic, WebhookAuthHeader, WebhookAuthJWT:
+	case WebhookAuthBasic, WebhookAuthHeader, WebhookAuthJWT, WebhookAuthHMAC:
 		required := credentialTypesForAuth[authentication]
 		if !hasCredential(n, required) {
 			return fmt.Errorf("this endpoint authenticates with %s, so it needs a %s credential attached before it can be activated", authentication, required)

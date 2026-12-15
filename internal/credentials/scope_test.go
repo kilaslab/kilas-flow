@@ -154,6 +154,7 @@ func TestUnscopedNamesTheCredentialsThatCouldBeSentAnywhere(t *testing.T) {
 		{"mysql", credentials.Record{Type: "mysql"}, false},
 		{"sqlite", credentials.Record{Type: "sqlite"}, false},
 		{"jwt", credentials.Record{Type: "jwtAuth"}, false},
+		{"hmac signer", credentials.Record{Type: "hmacAuth"}, false},
 		{"whatsapp trigger", credentials.Record{Type: "whatsAppTriggerApi"}, false},
 		// A type this server does not know — a pack since uninstalled — is
 		// read the safe way: nothing says where it may go.

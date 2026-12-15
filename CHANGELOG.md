@@ -37,6 +37,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   OpenAI shut down on 12 May 2026, is pointed at `gpt-image-1` with the
   change named as lossy; one that asked for image links instead of files is
   refused with what to change.
+- **An expression that names a missing node says so as you type.** When a
+  template reads `$('Name')`, `$items('Name')` or `$node['Name']` and the
+  workflow has no node called that, the hint under the field reads `No node
+  named "Name" in this workflow` in the error colour, and in a Set node only
+  the row holding it is marked and described. The check uses the workflow's
+  node names as they are now, so renaming a node to that name clears it. A
+  node that exists but sits on another branch is not flagged, because whether
+  it ran is something only the run can say.
 - **An expression shows its result as you type.** Under an expression field
   the editor now shows what the template gives for an item of the node's last
   run, worked out by the server through
@@ -267,6 +275,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   activated. The draft is also `GET /api/v1/datastores/{id}/endpoint-workflow`
   (SDK `getDatastoreEndpointWorkflow()`), which saves nothing. See
   [API endpoints](docs/src/content/docs/concepts/api-endpoints.md#a-rest-api-from-a-data-table).
+- HMAC signatures for API endpoints. An API Endpoint node set to **HMAC
+  signature** checks a hex HMAC-SHA256 or HMAC-SHA512 of the exact request
+  body, keyed with the secret in a new **HMAC Signature** credential
+  (`hmacAuth`), before any run starts. By default the caller also sends the
+  time it signed (`X-Signature-Timestamp`) and signs `<timestamp>.<body>`, and
+  a request outside the tolerance (300 seconds unless set, at most an hour) is
+  refused as a replay; leave the timestamp header empty for senders that sign
+  the body alone. The signature may be bare or `sha256=`-prefixed. See
+  [API endpoints](docs/src/content/docs/concepts/api-endpoints.md#hmac-signatures).
 - API monitoring. The dashboard's new **API** page shows, for each route the
   workspace serves, its requests, `4xx` and `5xx` counts, median and 95th
   percentile time to answer and last call over the last hour, day or week,
@@ -279,6 +296,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   until it is published, and each logged request names the version that
   answered. See
   [API endpoints](docs/src/content/docs/concepts/api-endpoints.md#monitoring).
+- Endpoint keys on the API page. The **API** page lists the workspace's
+  endpoint keys with their prefix, request limit and endpoints, and makes and
+  revokes them, so a key no longer needs a call to `/api/v1/endpoint-keys`. A
+  new key can be limited to endpoints picked from those that take a key now;
+  ticking *Only some endpoints* and none is refused in the form, since the
+  server reads an empty scope as every endpoint. The key is shown once, in the
+  dialog that made it. Hidden for callers that may not manage keys. See
+  [API endpoints](docs/src/content/docs/concepts/api-endpoints.md#api-keys).
 - Editor | Executions tabs. The workflow editor's toolbar switches to the
   workflow's own executions in one click, and the executions page, while
   filtered to one workflow, switches back to its editor. Dashboard only; an
@@ -458,6 +483,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   Tools to expose.
 
 ### Changed
+- **One tab style across the editor's side panels.** The node inspector's
+  Parameters | Settings, the run panel's Node data | Console and the version
+  history's Versions | Publish timeline now draw their tabs the same way:
+  28px tall, 13px at weight 500 in every state, and a 2px `--kf-selection`
+  underline under the selected tab. The version history used the generic line
+  tabs (14px with a foreground underline), and the other two changed weight
+  when selected, which nudged their neighbours. The version history keeps the
+  library's keyboard handling.
 - **On/off settings are switches, and Fixed | Expression shows both modes.**
   A boolean node parameter (Send headers, Follow redirects…) and the node's
   Disabled and Display note in flow settings are now switches instead of
@@ -632,6 +665,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Security
 
+- A workspace endpoint key (`kfk1_…`) sent to an endpoint or webhook that
+  does not use API key authentication is now withheld from the workflow and
+  the stored run, as it already was on endpoints that check keys. A host that
+  sends its key on every call no longer shows it to workflows that would
+  otherwise be able to read it.
 - The MCP server no longer offers `auth_login`. A tool that wrote the stored
   token let anything that reached the client's prompt replace the credential
   later calls run as; store a token with `kilasflow auth login` in a terminal
