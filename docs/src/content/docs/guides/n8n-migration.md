@@ -319,6 +319,7 @@ for records that need to persist.
 | `n8n-nodes-base.facebookGraphApi` | `kilasflow.facebookGraphApi` |
 | `n8n-nodes-base.googleCalendar` | `kilasflow.googleCalendar` |
 | `n8n-nodes-base.googleDocs` | `kilasflow.googleDocs` |
+| `n8n-nodes-base.youTube` | `kilasflow.youTube` |
 | `n8n-nodes-base.gmail` | `kilasflow.gmail` (messages, threads, drafts, labels) |
 | `n8n-nodes-base.gmailTrigger` | `kilasflow.gmailTrigger` |
 | `n8n-nodes-base.googleDrive` | `kilasflow.googleDrive` (files, folders, shared drives) |
@@ -354,6 +355,65 @@ reply (such as `occurrencesChanged`). Docs' "delete a content range" action has
 no n8n equivalent and is named in the export report. The Docs credential asks
 only for `drive.file` access, so Create can put a document only in a folder
 this app made.
+
+**YouTube** (version 1) imports with n8n's own parameter names, so a node runs
+as written: the resource, operation, Fields (`part`), filters, options and
+update fields cross unchanged, expressions included, and the defaults n8n
+leaves out of an export (Channel, the resource's default operation, all
+fields, a limit of 25 when Return All is off, and the binary field `data` for
+an upload) are written down. It signs in with a `youTubeOAuth2Api` credential,
+the same type name as n8n's, with the scope `youtube`, which covers every
+call the node makes. An HTTP Request node that calls captions or comment
+threads with this credential needs `youtube.force-ssl` added to its scope.
+
+| Runs | Imports as a placeholder |
+| --- | --- |
+| Channel: Get, Get Many. Playlist: Create, Get, Get Many, Update, Delete. Playlist Item: Add, Get, Get Many, Delete. Video: Get, Get Many (search), Update, Upload, Rate, Delete. Video Category: Get Many. One item out per channel, playlist, playlist item, video or category. | Channel Update and Upload Banner. A resource the node does not know. A filter, option or update field the node does not apply to that operation, named in the reason. |
+
+- **A video update with no category blocks.** YouTube will not take a video's
+  title without its category, so the node imports with a blocking diagnostic
+  on `categoryId` and no category is made up.
+- **Only what an update holds is sent.** A video or playlist update with no
+  status setting sends no `status` part, and one with no recording date sends
+  no `recordingDetails`, so YouTube keeps what it had. n8n sends both parts
+  empty, which can reset them.
+- **A video's status settings survive an update that names only some.**
+  YouTube resets every status field a `status` part leaves out, so a private
+  video updated with only Embeddable or License would turn public. When a
+  video update sets any status field, the node first reads the video's status
+  and sends its current privacy, license, embedding, statistics, made-for-kids
+  and scheduled publish time beside the change (a publish time is dropped when
+  the update makes the video other than private).
+- **Switches n8n never sent stay unsent.** n8n's video update sends Embeddable,
+  Public Stats Viewable and Self-Declared Made For Kids only when they are on;
+  one saved as off is left out on import rather than switching the video's
+  setting off.
+- **Playlist Create sends what it is given.** The description goes in the
+  snippet and the privacy setting in `status`, where YouTube reads them.
+- **Get Many pages.** A limit above 50 (YouTube's most per request) and Return
+  All follow `nextPageToken`. A video search with no filters lists the
+  account's own videos (`forMine`); Video Syndicated is sent only when on, and
+  Related To Video with For Developer fails the item, as YouTube refuses the
+  pair.
+- **Rate and Delete send the ID in the query,** where YouTube reads it.
+- **Upload reads the item's binary field from the run's binary store** and
+  sends it with YouTube's resumable upload in 4 MiB pieces, resending what
+  YouTube did not keep. After a server error (500, 502, 503 or 504) or a
+  dropped connection it asks the upload session how much it has and goes on
+  from there, waiting 1 second before the first ask and doubling up to 30
+  seconds; six failed asks in a row stop the upload, and so do five pieces in
+  a row that YouTube keeps none of. A run with no binary store, or an item without the
+  field, fails the item with its name. A file the binary store holds without
+  its size is read into memory to learn it, up to 32 MiB; a larger one fails
+  the item before anything is sent. The output is the video, with `uploadId`
+  set to its ID.
+- **A content owner on a video update exports with a note,** since n8n's node
+  does not offer one.
+- **An HTTP Request node with the predefined `youTubeOAuth2Api` credential**
+  imports as other HTTP Request nodes with an n8n credential do: the node asks
+  for a credential to be attached, and this server's HTTP Request node does not
+  take a Google OAuth2 credential yet. Use the YouTube node, or an HTTP
+  Request with a bearer token.
 
 **Gmail carries every resource of n8n's version 2.** Messages
 get, list, send, send and wait, reply, add and remove labels, mark read or unread and delete;
@@ -881,6 +941,7 @@ that host.
 | `n8n-nodes-base.googleDocsTool` | `kilasflow.googleDocsTool` |
 | `n8n-nodes-base.telegramTool` | `pack.telegramTool` |
 | `@n8n/n8n-nodes-langchain.vectorStorePGVector` | `kilasflow.vectorStorePGVector` (modes insert, load, retrieve, retrieve-as-tool) |
+| `@n8n/n8n-nodes-langchain.vectorStorePinecone` | `kilasflow.vectorStorePinecone` (modes insert, load, retrieve, retrieve-as-tool; update is refused) |
 | `@n8n/n8n-nodes-langchain.vectorStoreSupabase` | `kilasflow.vectorStoreSupabase` (modes insert, load, retrieve, retrieve-as-tool) |
 | `@n8n/n8n-nodes-langchain.vectorStoreQdrant` | `kilasflow.vectorStoreQdrant` (modes insert, load, retrieve, retrieve-as-tool) |
 | `@n8n/n8n-nodes-langchain.vectorStoreInMemory` | `kilasflow.vectorStore` (modes insert, load, retrieve, retrieve-as-tool) |
@@ -969,6 +1030,42 @@ and the import says so as a **lossy** diagnostic. Point such a store at a table
 that holds only that collection's rows. The node's own Collection parameter is
 a different filter, on a `metadata.collection` value, which rows n8n wrote do
 not carry.
+
+**Pinecone** stores import from every version n8n publishes (1, 1.1, 1.2 and
+1.3) onto `kilasflow.vectorStorePinecone`,
+which talks to Pinecone's REST API with a **Pinecone** credential (`pineconeApi`,
+field `apiKey`, the id n8n uses). The node looks the index up on
+`api.pinecone.io` and then reads and writes at the index's own host, which must be
+an `https` host under `pinecone.io`; an index whose description names any other
+host is refused before the key is sent there. Serverless dense indexes are
+supported; a sparse index is refused. Modes map as for PGVector: no `mode` is
+retrieve, `load` is Get Many with its prompt as the query, and retrieve-as-tool
+keeps its tool name and description. Up to version 1.2 the tool name is the
+`toolName` parameter; from 1.3 n8n calls the tool by the node's own name, and
+so does the imported store, which then has no tool name set. The **namespace**, **clearNamespace** and
+**embedding batch size** options become parameters. clearNamespace deletes every
+record in the namespace before the new documents are written, only when the
+author turned it on; set with no namespace, n8n skips it, so it is not carried
+and the import says so. The metadata filter is read as n8n reads it: the
+`options.metadata` rows when there is at least one, otherwise
+`options.searchFilterJson`. A JSON filter set beside rows, which n8n ignores,
+is **dropped** and named. A filter row written as an expression, or a filter
+that is not a JSON object, is **blocking**. Each record's metadata, the
+document's text included, must fit Pinecone's 40 KB per record; an insert with
+a larger one fails before anything is written or a namespace cleared. Inserts go to Pinecone at most 100 vectors and under 2 MB a
+request, and the document's text is kept in the `text` metadata key, as
+LangChain writes it, so an index n8n filled reads the same. Get Many returns one
+item per match (`document.pageContent`, `document.metadata`, `score`), as n8n
+does, plus a top-level `id`, the Pinecone record's id, which n8n's items do not
+have. A limit is at most 100 matches; a larger one is replaced and
+reported. The reranker (`useReranker`), `options.textField` and any other
+option without a counterpart are **dropped** and named, and **update** mode
+imports as an unsupported placeholder, since the node has no update by id.
+Export writes version 1.3, or 1.1 or 1.2 for a store imported at that
+version, with the tool name as `toolName` only where that version reads it; at
+1.3 a tool name other than the node's name is named, so rename the node to
+keep it. A filter that says more than "key equals value" is named rather than
+written, as n8n's rows cannot say it.
 
 A Qdrant Vector Store imports onto the Qdrant store, which talks to your Qdrant
 server over its REST API. The collection keeps the resource locator n8n saved,

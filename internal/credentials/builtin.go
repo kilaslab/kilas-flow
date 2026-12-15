@@ -760,6 +760,16 @@ func RegisterAll(registry *Registry) error {
 		googleDocsOAuthType(GoogleDocsOAuthType, "Google Docs OAuth2",
 			"Connects to Google Docs. Client ID and secret can be from your Google Cloud project or the platform app.",
 			"https://www.googleapis.com/auth/documents https://www.googleapis.com/auth/drive.file"),
+		// n8n's YouTube type, under the ID an imported YouTube node or HTTP
+		// Request node names. youtube covers every call the YouTube node
+		// makes (listing, writing, rating, deleting and uploading videos,
+		// playlists and their items, and channels), so it is the only scope
+		// asked for. youtube.force-ssl, which captions and comment threads
+		// need, is not: the node calls neither, and an operator whose HTTP
+		// Request calls do can add it to the editable scope field.
+		youTubeOAuthType(YouTubeOAuthType, "YouTube OAuth2",
+			"Connects to YouTube. Client ID and secret can be from your Google Cloud project or the platform app.",
+			"https://www.googleapis.com/auth/youtube"),
 		// Google Analytics, read only: n8n's HTTP Request templates sign GA4
 		// Data API reports with it (Predefined Credential Type).
 		googleAnalyticsOAuthType(GoogleAnalyticsOAuthType, "Google Analytics OAuth2",
@@ -896,6 +906,32 @@ func RegisterAll(registry *Registry) error {
 			// It verifies requests arriving here and is never placed on an
 			// outbound one, so there is nothing to probe and nowhere to re-point.
 			NeverSentOverHTTP: true,
+		},
+		{
+			// n8n's ID and field key, so an imported Pinecone vector store asks
+			// for a credential of the name it was authored against.
+			ID: "pineconeApi", DisplayName: "Pinecone",
+			Description: "A Pinecone API key, for the Pinecone Vector Store. It reaches the control plane and the project's index hosts, all under pinecone.io.",
+			Properties: []property.PropertyDefinition{
+				{
+					Key: "apiKey", Label: "API key", Kind: property.KindString, Required: true,
+					TypeOptions: &property.TypeOptions{Password: true},
+					Description: "A key from the Pinecone console (app.pinecone.io), under API Keys. It reaches every index in its project.",
+				},
+			},
+			Secrets: []string{"apiKey"},
+			// The key goes in Api-Key, and every call names the API version it
+			// was written against, so an HTTP Request node signed with this
+			// credential gets the same answers the vector store reads.
+			Authenticate: &Authentication{
+				Placement: PlacementCustom,
+				Value:     `{"headers":{"Api-Key":"{{ apiKey }}","X-Pinecone-Api-Version":"2026-04"}}`,
+			},
+			// Listing the project's indexes reads nothing in them.
+			Test: &TestRequest{URL: "https://api.pinecone.io/indexes"},
+			// The control plane and the index hosts it hands out, which are
+			// <index>-<id>.svc.<environment>.pinecone.io.
+			DefaultDomains: []string{"api.pinecone.io", "*.pinecone.io"},
 		},
 		{
 			// n8n's ID and field key, so an imported Airtable node asks for a

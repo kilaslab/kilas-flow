@@ -206,6 +206,9 @@ const EXCLUDED: Record<string, string> = {
 	// stand in for; unit-covered against an in-memory Airtable, and run end
 	// to end from an imported workflow.
 	'kilasflow.airtable@1': 'calls api.airtable.com only; unit-covered in nodes/airtable_test.go and nodes/airtable_run_test.go',
+	// Pinecone calls api.pinecone.io and an index host under pinecone.io,
+	// which the loopback stub cannot stand in for.
+	'kilasflow.vectorStorePinecone@1': 'calls pinecone.io only; unit-covered in nodes/pinecone_test.go',
 	'kilasflow.whatsApp@1':
 		'calls graph.facebook.com only; unit-covered in nodes/chatops_test.go and nodes/chatops_template_run_test.go',
 	'kilasflow.slackTrigger@1': 'needs a request Slack signed; covered in internal/webhook/chatops_trigger_test.go',
@@ -214,6 +217,10 @@ const EXCLUDED: Record<string, string> = {
 	// harness has no WordPress to stand for; unit-covered against an in-memory
 	// WordPress, and run end to end from an imported workflow.
 	'kilasflow.wordpress@1': 'calls the REST API of a WordPress site; unit-covered in nodes/wordpress_test.go',
+	// YouTube calls www.googleapis.com only, which the loopback stub cannot
+	// stand in for; unit-covered against a fake YouTube Data API, uploads
+	// included.
+	'kilasflow.youTube@1': 'calls the YouTube Data API on googleapis.com only; unit-covered in nodes/youtube_test.go',
 	// GitHub calls api.github.com, or the Enterprise server its credential
 	// names, which the harness has no GitHub to stand for; unit-covered
 	// against an in-process GitHub, and run end to end from an imported
