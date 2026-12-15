@@ -38,6 +38,10 @@ type NodeDefinition struct {
 	// otherwise be unactivatable in every other configuration. The shape
 	// follows Validate, which is a callback for the same reason.
 	RequiredFor func(parameters map[string]any, typeVersion TypeVersion) []string
+	// ParameterMissing reports whether a stored value leaves one of the
+	// required parameters unfilled: blank text, a locator with nothing chosen,
+	// an empty list. Nil means only an absent or null value is missing.
+	ParameterMissing func(key string, value any) bool
 	// PortsFor computes a node's ports from its own configuration.
 	//
 	// Some nodes' ports are not a property of the type. A Switch has one output
@@ -268,7 +272,7 @@ func (errors *ValidationErrors) sort() {
 // real call in production.
 func CompileUnpinned(document Document, catalog Catalog) (IR, error) {
 	document.PinData = nil
-	return Compile(document, catalog)
+	return compile(document, catalog, blankIsMissing)
 }
 
 // Compile translates a canonical document into IR and performs all registry-
@@ -276,7 +280,53 @@ func CompileUnpinned(document Document, catalog Catalog) (IR, error) {
 //
 // It honours the document's pinData, which is what a manual run does; see
 // CompileUnpinned for every other run.
+//
+// Compile and CompileUnpinned are the gate a version passes on its way in
+// (validate, activation, a manual run): they count a required parameter left
+// blank as missing. A run of a version already let in recompiles it with
+// CompileAdmitted instead.
 func Compile(document Document, catalog Catalog) (IR, error) {
+	return compile(document, catalog, blankIsMissing)
+}
+
+// CompileAdmitted compiles a version for a run the server already let in: the
+// engine's compile of every run it starts or resumes (webhook, schedule, poll,
+// host event, sub-workflow, error workflow, a resumed wait, a manual run it
+// dequeues) and the retry of a production run. It honours pinData exactly as
+// Compile does; CompileAdmittedUnpinned is its counterpart for CompileUnpinned.
+//
+// It differs from Compile in one rule only: a required parameter is missing
+// when it is absent or null, not when it is blank. That was the whole rule
+// before blank text, an empty locator or an empty list counted as missing,
+// and every version activated before then was checked by it. Holding such a
+// version to the stricter rule at run time would stop an active workflow on
+// its next webhook or schedule over a blank field on a branch that may never
+// run, with nobody at the editor to read why. A blank field the node cannot
+// run with still fails, as it always did: in the node's own validator, which
+// Compile also runs, or in the run itself.
+func CompileAdmitted(document Document, catalog Catalog) (IR, error) {
+	return compile(document, catalog, absentIsMissing)
+}
+
+// CompileAdmittedUnpinned is CompileAdmitted for a run that ignores pinned
+// data, as CompileUnpinned is for Compile.
+func CompileAdmittedUnpinned(document Document, catalog Catalog) (IR, error) {
+	document.PinData = nil
+	return compile(document, catalog, absentIsMissing)
+}
+
+// requiredRule is what a compile counts as a required parameter left unfilled.
+type requiredRule int
+
+const (
+	// blankIsMissing asks the definition (NodeDefinition.ParameterMissing):
+	// absent, null, blank text, an empty expression, an empty locator or list.
+	blankIsMissing requiredRule = iota
+	// absentIsMissing counts only an absent or null value; see CompileAdmitted.
+	absentIsMissing
+)
+
+func compile(document Document, catalog Catalog, rule requiredRule) (IR, error) {
 	if err := ValidateDraft(document); err != nil {
 		return IR{}, err
 	}
@@ -378,13 +428,31 @@ func Compile(document Document, catalog Catalog) (IR, error) {
 			// Only the parameters this node's configuration actually shows.
 			required = definition.RequiredFor(node.Parameters, node.TypeVersion)
 		}
-		for _, required := range required {
-			if node.Parameters == nil || node.Parameters[required] == nil {
-				issues.add(ValidationError{
-					Code: ErrorRequiredConfig, Path: fmt.Sprintf("/nodes/%d/parameters/%s", index, required), NodeID: node.ID,
-					Message: fmt.Sprintf("node %q requires parameter %q", node.ID, required),
-				})
+		var missing []string
+		for _, key := range required {
+			if parameterMissing(definition, rule, key, node.Parameters[key]) {
+				missing = append(missing, key)
 			}
+		}
+		// The node's own validator often checks the same field again ("url is
+		// required"). Reported beside this one, the same fact read twice; so
+		// a validator sentence that only restates a missing field becomes
+		// that field's issue, which keeps the validator's wording (often a
+		// reason) and the field's path, and the validator issue is dropped.
+		var invalid error
+		if definition.Validate != nil {
+			invalid = definition.Validate(node)
+		}
+		restated := restatedRequirement(invalid, missing)
+		for _, key := range missing {
+			message := fmt.Sprintf("node %q: %s is required", node.ID, key)
+			if key == restated {
+				message = fmt.Sprintf("node %q: %v", node.ID, invalid)
+			}
+			issues.add(ValidationError{
+				Code: ErrorRequiredConfig, Path: fmt.Sprintf("/nodes/%d/parameters/%s", index, key), NodeID: node.ID,
+				Message: message,
+			})
 		}
 		requiredCredentials := definition.RequiredCredentials
 		if definition.RequiredCredentialsFor != nil {
@@ -402,13 +470,11 @@ func Compile(document Document, catalog Catalog) (IR, error) {
 		for _, issue := range undeclaredCredentials(index, node, definition) {
 			issues.add(issue)
 		}
-		if definition.Validate != nil {
-			if err := definition.Validate(node); err != nil {
-				issues.add(ValidationError{
-					Code: ErrorInvalidConfig, Path: fmt.Sprintf("/nodes/%d/parameters", index), NodeID: node.ID,
-					Message: fmt.Sprintf("node %q configuration is invalid: %v", node.ID, err),
-				})
-			}
+		if invalid != nil && restated == "" {
+			issues.add(ValidationError{
+				Code: ErrorInvalidConfig, Path: fmt.Sprintf("/nodes/%d/parameters", index), NodeID: node.ID,
+				Message: fmt.Sprintf("node %q configuration is invalid: %v", node.ID, invalid),
+			})
 		}
 		// Shared settings are static, so checking them here gives the editor an
 		// error before activation rather than a failure part-way through a run.
@@ -856,6 +922,44 @@ func reaches(forward map[string][]string, from, to string) bool {
 	return false
 }
 
+// parameterMissing reports whether a node's stored value leaves a required
+// parameter unfilled: by the definition's rule when the compile counts blanks
+// and the definition has one, else only when absent or null.
+func parameterMissing(definition NodeDefinition, rule requiredRule, key string, value any) bool {
+	if rule == blankIsMissing && definition.ParameterMissing != nil {
+		return definition.ParameterMissing(key, value)
+	}
+	return value == nil
+}
+
+// restatedRequirement names the missing parameter a validator's error does
+// nothing but report as required, or "" when it says anything else.
+//
+// The error must be one sentence about one field: "url is required", or the
+// same with a reason after it ("toolDescription is required so the model
+// knows when to call it"). A joined error, or one that goes on to another
+// field, is left whole, because folding it into one field's issue would hide
+// the rest of what it says.
+func restatedRequirement(invalid error, missing []string) string {
+	if invalid == nil || len(missing) == 0 {
+		return ""
+	}
+	text := invalid.Error()
+	if strings.Contains(text, "\n") {
+		return ""
+	}
+	for _, key := range missing {
+		rest, found := strings.CutPrefix(text, key+" is required")
+		if !found {
+			continue
+		}
+		if rest == "" || rest[0] == ' ' || rest[0] == ':' {
+			return key
+		}
+	}
+	return ""
+}
+
 func cloneNodeDefinition(definition NodeDefinition) NodeDefinition {
 	return NodeDefinition{
 		Type:                   definition.Type,
@@ -869,6 +973,7 @@ func cloneNodeDefinition(definition NodeDefinition) NodeDefinition {
 		Outputs:                append([]Port(nil), definition.Outputs...),
 		RequiredParameters:     append([]string(nil), definition.RequiredParameters...),
 		RequiredFor:            definition.RequiredFor,
+		ParameterMissing:       definition.ParameterMissing,
 		PortsFor:               definition.PortsFor,
 		RequiredInputsFor:      definition.RequiredInputsFor,
 		RequiredCredentials:    append([]string(nil), definition.RequiredCredentials...),

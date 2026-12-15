@@ -77,7 +77,7 @@ with its own stable error code:
 | `port.full` | the port's `maxConnections` is already taken |
 | `port.required` | a port that must be connected is not |
 | `port.node_not_allowed` | the port restricts which node types may connect there |
-| `config.required` | a parameter this node needs, in this configuration, is missing |
+| `config.required` | a parameter this node needs, in this configuration, is missing: absent, blank text, an empty expression, a locator with nothing chosen, or an empty list (when validating, activating or running manually; a run of an already-active version counts only an absent one) |
 | `config.invalid` | a parameter is present and wrong |
 | `workflow.invalid_topology` | the graph itself is wrong — empty, a connection naming a node that is not there, a duplicated connection, or a cycle that is not a declared loop |
 

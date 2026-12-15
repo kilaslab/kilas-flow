@@ -7,7 +7,7 @@ labels:
     - release
     - distribution
 created: "2026-12-14T18:07:21Z"
-updated: "2026-12-15T08:00:00Z"
+updated: "2026-12-15T22:48:13Z"
 ---
 # Description
 
@@ -17,7 +17,7 @@ Pushing the next tags is the owner's call (the version promise and the changelog
 
 # Acceptance Criteria
 - [ ] The owner picks the versions (proposed: `v0.2.0` and `sdk-v0.2.0`).
-- [ ] CHANGELOG lists the host-facing additions and the migrations (000039, 000040).
+- [x] CHANGELOG lists the host-facing additions and the migrations (000039, 000040).
 - [ ] The release workflow runs from the tags; the docs' install page names the new version.
 
 # Progress (2026-12-15)
@@ -34,3 +34,19 @@ pre-flight list are under "Releasing" in CONTRIBUTING.md; the wrapper-specific
 owner setup (first-publish token, `npm trust` for both packages, tag ruleset)
 is sdk/RELEASING.md section 7. Open: all three ACs are the owner's (versions,
 changelog move, pushing the tags).
+
+# Progress (2026-12-15, upgrade notes)
+
+The CHANGELOG's `[Unreleased]` now opens with `### Upgrading from 0.1.0`: the
+migration range 000039 to 000052 and one line per change that asks something
+of an operator or a host, linking a new "Upgrading from 0.1.0 to 0.2.0"
+section of docs/src/content/docs/operate/upgrades.md, which lists every
+migration with what it does, how boot applies them and how to roll back, a
+breaking-change checklist with an action per line, the SDK and wrapper notes
+and the four tags. The host-facing additions were already under Added
+(usage metering with 000039, host metadata with 000040, run history, tenant
+limits), so that criterion is ticked. #277 (stricter required-field checks)
+is not on main yet and is left as a `TODO(#277)` comment in both files. Still
+the owner's: picking the versions, moving `[Unreleased]` under `[0.2.0]`
+(and the SDK changelogs under `## 0.2.0`), pushing the tags, and the install
+page's version.

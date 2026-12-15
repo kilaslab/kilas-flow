@@ -24,6 +24,7 @@
 		fieldPath,
 		fieldProblems,
 		isGoogleOAuthType,
+		isMicrosoftOAuthType,
 		redirectReach,
 		serverWrittenField,
 		shownFields,
@@ -101,9 +102,11 @@
 
 	// Connect is the Google types' popup and, since FEAT-c81kp3, the generic
 	// OAuth2 credential's too, against the provider its own fields name. The
-	// copy around it says Google only for a Google type.
+	// copy around it says Google only for a Google type, and Microsoft only
+	// for a Microsoft one.
 	const connects = $derived(usesConnect(typeID, fields));
 	const google = $derived(isGoogleOAuthType(typeID));
+	const microsoft = $derived(isMicrosoftOAuthType(typeID));
 
 	const definition = $derived(types.find((candidate) => candidate.id === typeID) ?? null);
 	// The fields the form shows: what Connect writes is never typed, and a
@@ -478,7 +481,7 @@
 						</Button>
 						<span role="status" class="sr-only">{copied ? m.credentials_copied() : ''}</span>
 					</div>
-					<p id="credential-oauth-redirect-help" class="text-xs leading-5 text-muted-foreground">{google ? m.credentials_oauth_redirect_help() : m.credentials_oauth2_redirect_help()}</p>
+					<p id="credential-oauth-redirect-help" class="text-xs leading-5 text-muted-foreground">{google ? m.credentials_oauth_redirect_help() : microsoft ? m.credentials_oauth_redirect_help_microsoft() : m.credentials_oauth2_redirect_help()}</p>
 					{#if reach !== 'public'}
 						<p id="credential-oauth-redirect-reach" class="rounded-lg border border-(--kf-warning)/30 bg-(--kf-warning-subtle) px-3 py-1 text-xs leading-5 text-(--kf-warning)">
 							{reach === 'loopback'
@@ -506,7 +509,7 @@
 				<div class="grid min-w-0 gap-2 rounded-lg border border-border p-3" role="group" aria-labelledby="credential-account-label">
 					<div class="flex min-w-0 flex-wrap items-center justify-between gap-2">
 						<p class="flex min-w-0 max-w-full items-center gap-2">
-							<span id="credential-account-label" class="shrink-0 text-sm font-medium">{google ? m.credentials_account() : m.credentials_oauth2_account()}</span>
+							<span id="credential-account-label" class="shrink-0 text-sm font-medium">{google ? m.credentials_account() : microsoft ? m.credentials_account_microsoft() : m.credentials_oauth2_account()}</span>
 							<StatusBadge
 								class="shrink-0"
 								status={connection === 'connected' ? 'active' : 'not-connected'}
@@ -519,20 +522,32 @@
 						<Button type="button" variant="outline" onclick={() => void connect()} disabled={saving || connecting}>
 							{#if google}
 								{connecting ? m.credentials_connecting() : connection === 'connected' ? m.credentials_reconnect() : m.credentials_connect()}
+							{:else if microsoft}
+								{connecting
+									? m.credentials_connecting_microsoft()
+									: connection === 'connected'
+										? m.credentials_reconnect_microsoft()
+										: m.credentials_connect_microsoft()}
 							{:else}
 								{connecting ? m.credentials_oauth2_connecting() : connection === 'connected' ? m.credentials_oauth2_reconnect() : m.credentials_oauth2_connect()}
 							{/if}
 						</Button>
 					</div>
-					<p class="text-xs leading-5 text-muted-foreground">{google ? m.credentials_connect_hint() : m.credentials_oauth2_connect_hint()}</p>
+					<p class="text-xs leading-5 text-muted-foreground">
+						{google ? m.credentials_connect_hint() : microsoft ? m.credentials_connect_hint_microsoft() : m.credentials_oauth2_connect_hint()}
+					</p>
 					{#if connectResult}
 						<p role="status" class={`text-sm ${connectResult.ok ? 'text-success' : 'text-destructive'}`}>{connectResult.ok
 							? google
 								? m.credentials_connect_ok()
-								: m.credentials_oauth2_connect_ok()
+								: microsoft
+									? m.credentials_connect_ok_microsoft()
+									: m.credentials_oauth2_connect_ok()
 							: google
 								? m.credentials_connect_failed({ detail: connectResult.detail })
-								: m.credentials_oauth2_connect_failed({ detail: connectResult.detail })}</p>
+								: microsoft
+									? m.credentials_connect_failed_microsoft({ detail: connectResult.detail })
+									: m.credentials_oauth2_connect_failed({ detail: connectResult.detail })}</p>
 					{/if}
 				</div>
 			{/if}

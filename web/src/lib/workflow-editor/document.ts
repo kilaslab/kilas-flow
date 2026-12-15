@@ -279,11 +279,26 @@ function sameItems<T>(next: T[], held: T[]): boolean {
 	return next.length === held.length && next.every((item, index) => item === held[index]);
 }
 
+/**
+ * Every issue's message, gathered per node and per connection.
+ *
+ * A node can have several at once (two required fields left empty, or one and
+ * a credential), and the badge and the accessible name read them all, in the
+ * order they came, each once. Keeping only one per node made the second field
+ * invisible until the first was filled.
+ */
 function issuesByTarget(validationIssues: CanvasValidationIssue[]) {
-	return {
-		nodeIssues: new Map(validationIssues.filter((issue) => issue.nodeID).map((issue) => [issue.nodeID!, issue.message])),
-		edgeIssues: new Map(validationIssues.filter((issue) => issue.connectionID).map((issue) => [issue.connectionID!, issue.message]))
-	};
+	const nodeIssues = new Map<string, string[]>();
+	const edgeIssues = new Map<string, string[]>();
+	for (const issue of validationIssues) {
+		const [target, id] = issue.nodeID ? [nodeIssues, issue.nodeID] : issue.connectionID ? [edgeIssues, issue.connectionID] : [null, ''];
+		if (!target) continue;
+		const messages = target.get(id) ?? [];
+		if (!messages.includes(issue.message)) messages.push(issue.message);
+		target.set(id, messages);
+	}
+	const joined = (messages: Map<string, string[]>) => new Map([...messages].map(([id, list]) => [id, list.join('; ')]));
+	return { nodeIssues: joined(nodeIssues), edgeIssues: joined(edgeIssues) };
 }
 
 function nodeLabels(document: Document): Map<string, string> {
