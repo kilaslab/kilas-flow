@@ -12,8 +12,8 @@ func isRoot(definition NodeDefinition) bool {
 }
 
 // reachFromRoots walks a graph the way a run does: forward from every root,
-// then backwards over attachment edges from what was reached, repeated until
-// nothing changes, so an agent's model, memory and tools — and a provider
+// then backwards over attachment edges from what was reached and from what
+// that reached, so an agent's model, memory and tools — and a provider
 // attached to another provider — count as part of the run. It returns the
 // roots, in node order, and every node reached.
 //
@@ -59,23 +59,24 @@ func reachFromRoots(nodes []IRNode, edges []IREdge) ([]string, map[string]struct
 			queue = append(queue, targetID)
 		}
 	}
-	for {
-		grew := false
-		for _, edge := range edges {
-			if edge.Kind == ConnectionMain {
-				continue
-			}
-			if _, targetReached := reachable[edge.Target.NodeID]; !targetReached {
-				continue
-			}
-			if _, sourceReached := reachable[edge.Source.NodeID]; sourceReached {
-				continue
-			}
-			reachable[edge.Source.NodeID] = struct{}{}
-			grew = true
+	attachedTo := make(map[string][]string, len(nodes))
+	for _, edge := range edges {
+		if edge.Kind != ConnectionMain {
+			attachedTo[edge.Target.NodeID] = append(attachedTo[edge.Target.NodeID], edge.Source.NodeID)
 		}
-		if !grew {
-			break
+	}
+	for nodeID := range reachable {
+		queue = append(queue, nodeID)
+	}
+	for len(queue) > 0 {
+		nodeID := queue[0]
+		queue = queue[1:]
+		for _, sourceID := range attachedTo[nodeID] {
+			if _, found := reachable[sourceID]; found {
+				continue
+			}
+			reachable[sourceID] = struct{}{}
+			queue = append(queue, sourceID)
 		}
 	}
 	return roots, reachable

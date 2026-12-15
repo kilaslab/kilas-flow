@@ -188,13 +188,17 @@ func TestANodeN8NHadSwitchedOffKeepsItsOwnFlag(t *testing.T) {
 // activation wherever it stands — except where no trigger reaches it: n8n
 // never ran it, so it is switched off and its refusal no longer blocks. The
 // same holds for a stranded agent and everything attached to it, whose
-// unbound model credential would otherwise block.
+// unbound model credential would otherwise block. A placeholder is only
+// stranded when n8n fed it items from something no trigger reaches: one fed
+// by nothing may be a trigger the import could not carry (see
+// TestAnUncarriedTriggerKeepsItsFlowAndKeepsBlocking).
 func TestAStrandedPlaceholderAndAgentNoLongerBlock(t *testing.T) {
 	t.Parallel()
 	result := importFixture(t, `{
 	  "name": "Leftover experiments",
 	  "nodes": [`+strandedLive+`,
-	    {"id":"u","name":"Mystery","type":"n8n-nodes-base.notARealNode","typeVersion":1,"position":[0,300]},
+	    {"id":"o","name":"Old step","type":"n8n-nodes-base.noOp","typeVersion":1,"position":[0,300]},
+	    {"id":"u","name":"Mystery","type":"n8n-nodes-base.notARealNode","typeVersion":1,"position":[220,300]},
 	    {"id":"a","name":"Assistant","type":"@n8n/n8n-nodes-langchain.agent","typeVersion":1.7,"position":[0,500],
 	     "parameters":{"promptType":"define","text":"hello"}},
 	    {"id":"m","name":"Model","type":"@n8n/n8n-nodes-langchain.lmChatOpenAi","typeVersion":1.2,"position":[0,700],
@@ -203,6 +207,7 @@ func TestAStrandedPlaceholderAndAgentNoLongerBlock(t *testing.T) {
 	    {"id":"c","name":"Calculator","type":"@n8n/n8n-nodes-langchain.toolCalculator","typeVersion":1,"position":[220,700]}
 	  ],
 	  "connections": {`+strandedLiveEdge+`,
+	    "Old step": {"main": [[{"node":"Mystery","type":"main","index":0}]]},
 	    "Mystery": {"main": [[{"node":"Assistant","type":"main","index":0}]]},
 	    "Model": {"ai_languageModel": [[{"node":"Assistant","type":"ai_languageModel","index":0}]]},
 	    "Calculator": {"ai_tool": [[{"node":"Assistant","type":"ai_tool","index":0}]]}}
@@ -210,13 +215,13 @@ func TestAStrandedPlaceholderAndAgentNoLongerBlock(t *testing.T) {
 	if got := nodeByName(result.Document, "Mystery").Type; got != n8n.UnsupportedNodeType {
 		t.Fatalf("Mystery type = %q, want the placeholder", got)
 	}
-	for _, name := range []string{"Mystery", "Assistant", "Model", "Calculator"} {
+	for _, name := range []string{"Old step", "Mystery", "Assistant", "Model", "Calculator"} {
 		if !nodeByName(result.Document, name).Disabled {
 			t.Errorf("%s imported switched on", name)
 		}
 	}
-	if notes := strandedNotes(result); len(notes) != 4 {
-		t.Errorf("notes = %#v, want one on each of the four", notes)
+	if notes := strandedNotes(result); len(notes) != 5 {
+		t.Errorf("notes = %#v, want one on each of the five", notes)
 	}
 	if blocking := blockingIssues(result); len(blocking) != 0 {
 		t.Errorf("blocking = %#v, want the placeholder and the credential downgraded", blocking)
@@ -232,6 +237,55 @@ func TestAStrandedPlaceholderAndAgentNoLongerBlock(t *testing.T) {
 	}
 	if err := compileStranded(t, result); err != nil {
 		t.Errorf("Compile() error = %v, want a stranded placeholder not to block", err)
+	}
+}
+
+// A trigger the import cannot carry becomes the placeholder, which has an
+// item input and so is no trigger here. n8n fired it and ran its flow, so
+// neither it nor anything after it is switched off beside another trigger's
+// flow, and its refusal keeps blocking: a type with no equivalent (GitHub
+// Trigger), one refused for a setting (Google Calendar Trigger with "only
+// busy"), and a placeholder nothing feeds, whose type might be a trigger.
+func TestAnUncarriedTriggerKeepsItsFlowAndKeepsBlocking(t *testing.T) {
+	t.Parallel()
+	for name, trigger := range map[string]string{
+		"github trigger": `{"id":"g","name":"Started","type":"n8n-nodes-base.githubTrigger","typeVersion":1,"position":[0,300],
+		    "parameters":{"owner":"acme","repository":"site","events":["push"]}}`,
+		"refused calendar trigger": `{"id":"g","name":"Started","type":"n8n-nodes-base.googleCalendarTrigger","typeVersion":1,"position":[0,300],
+		    "parameters":{"triggerOn":"eventStarted","options":{"onlyBusy":true}}}`,
+		"placeholder nothing feeds": `{"id":"g","name":"Started","type":"n8n-nodes-base.notARealNode","typeVersion":1,"position":[0,300]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			result := importFixture(t, `{
+			  "name": "Two triggers",
+			  "nodes": [`+strandedLive+`, `+trigger+`,
+			    {"id":"x","name":"After","type":"n8n-nodes-base.noOp","typeVersion":1,"position":[220,300]}
+			  ],
+			  "connections": {`+strandedLiveEdge+`,
+			    "Started": {"main": [[{"node":"After","type":"main","index":0}]]}}
+			}`)
+			if got := nodeByName(result.Document, "Started").Type; got != n8n.UnsupportedNodeType {
+				t.Fatalf("Started type = %q, want the placeholder", got)
+			}
+			for _, node := range result.Document.Nodes {
+				if node.Disabled {
+					t.Errorf("%s was switched off", node.Name)
+				}
+			}
+			if notes := strandedNotes(result); len(notes) != 0 {
+				t.Errorf("notes = %#v, want none", notes)
+			}
+			blocked := false
+			for _, issue := range blockingIssues(result) {
+				if issue.NodeName == "Started" && issue.Field == "" {
+					blocked = true
+				}
+			}
+			if !blocked {
+				t.Errorf("issues = %#v, want the placeholder's refusal still blocking", result.Unsupported)
+			}
+		})
 	}
 }
 

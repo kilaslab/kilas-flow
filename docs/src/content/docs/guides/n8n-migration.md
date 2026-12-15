@@ -1231,9 +1231,13 @@ sub-workflow whose Execute Workflow Trigger is missing, or a trigger standing
 alone beside the chain meant to follow it. There the unconnected part is the
 workflow itself, so it stays `blocking` and asks you to connect it. A node that
 n8n reached through a connection the import could not carry is not switched
-off either; it stays `blocking`. Export writes a switched-off node with
-`disabled: true`. n8n never ran the node, so the result is the same there. A
-node with no equivalent goes back exactly as n8n wrote it.
+off either; it stays `blocking`. Nor is a node with no equivalent that nothing
+feeds, or anything after it: it may be a trigger the import could not carry,
+such as a GitHub Trigger, so its flow stays on and its issue stays `blocking`.
+Export writes a switched-off node with `disabled: true`, so the export is not
+the n8n original: n8n shows those nodes switched off where the original had
+them on, and runs the same, because it never ran them. A node with no
+equivalent goes back exactly as n8n wrote it.
 
 ### Document-level elements
 

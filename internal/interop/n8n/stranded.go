@@ -42,6 +42,12 @@ const strandedReason = "This node is not connected to any trigger, so n8n never 
 // lacks, or on a channel with no equivalent — can leave a node unreached here
 // that n8n did run; switching that one off would let the workflow activate
 // doing less than it did in n8n, so it keeps its blocking report instead.
+//
+// The n8n-side walk starts from more than the compiler's roots: a trigger the
+// import could not carry becomes the placeholder, which has an item input and
+// so is no root here, yet n8n ran its flow whenever it fired. Every
+// placeholder n8n fed no items is a root of that walk (see sourceStarts), so
+// such a trigger and everything after it stay switched on and keep blocking.
 func switchOffStranded(nodes []workflow.Node, connections []workflow.Connection, source Connections, catalog workflow.Catalog, issues []ImportIssue) ([]workflow.Node, []ImportIssue) {
 	reach := workflow.ReachOf(workflow.Document{Nodes: nodes, Connections: connections}, catalog)
 	if len(reach.Unreached) == 0 || len(reach.Reached) <= len(reach.Roots) {
@@ -59,6 +65,7 @@ func switchOffStranded(nodes []workflow.Node, connections []workflow.Connection,
 	for id, takes := range reach.TakesItems {
 		takesItems[nameByID[id]] = takes
 	}
+	rootNames = append(rootNames, sourceStarts(source, nodes)...)
 	reachedInN8N := sourceReach(source, rootNames, takesItems)
 	unreached := make(map[string]bool, len(reach.Unreached))
 	for _, id := range reach.Unreached {
@@ -97,7 +104,7 @@ func switchOffStranded(nodes []workflow.Node, connections []workflow.Connection,
 // sourceReach walks the n8n workflow's own connections, by node name, from the
 // given roots: forward over the item channel and over any other channel into a
 // node that takes no items, then backwards over every other channel from what
-// was reached, until nothing changes. It is the compiler's walk
+// was reached, and from what that reached. It is the compiler's walk
 // (workflow.ReachOf) over the edges n8n drew rather than the edges the import
 // carried.
 func sourceReach(source Connections, roots []string, takesItems map[string]bool) map[string]bool {
@@ -126,29 +133,58 @@ func sourceReach(source Connections, roots []string, takesItems map[string]bool)
 			}
 		}
 	}
-	for {
-		grew := false
-		for sourceName, kinds := range source {
-			if reached[sourceName] {
+	// Backwards over every channel but items, from everything reached: an
+	// agent's model, memory and tools, and a provider attached to another.
+	attachedTo := map[string][]string{}
+	for sourceName, kinds := range source {
+		for kind, slots := range kinds {
+			if kind == string(workflow.ConnectionMain) {
 				continue
 			}
-			for kind, slots := range kinds {
-				if kind == string(workflow.ConnectionMain) {
-					continue
-				}
-				for _, targets := range slots {
-					for _, target := range targets {
-						if reached[target.Node] && !reached[sourceName] {
-							reached[sourceName] = true
-							grew = true
-						}
-					}
+			for _, targets := range slots {
+				for _, target := range targets {
+					attachedTo[target.Node] = append(attachedTo[target.Node], sourceName)
 				}
 			}
 		}
-		if !grew {
-			break
+	}
+	for name := range reached {
+		queue = append(queue, name)
+	}
+	for len(queue) > 0 {
+		name := queue[0]
+		queue = queue[1:]
+		for _, sourceName := range attachedTo[name] {
+			if !reached[sourceName] {
+				reached[sourceName] = true
+				queue = append(queue, sourceName)
+			}
 		}
 	}
 	return reached
+}
+
+// sourceStarts is every node the import turned into the placeholder that
+// n8n fed no items. Its n8n type is unknown here and it may be a trigger: a
+// type with no equivalent (GitHub Trigger) or one refused for a setting
+// (Google Calendar Trigger). Switching off a trigger n8n fired would drop its
+// whole flow without a word, while keeping a stray placeholder on only keeps
+// today's blocking report. Every trigger the import did carry is already one
+// of the compiler's roots.
+func sourceStarts(source Connections, nodes []workflow.Node) []string {
+	fed := map[string]bool{}
+	for _, kinds := range source {
+		for _, targets := range kinds[string(workflow.ConnectionMain)] {
+			for _, target := range targets {
+				fed[target.Node] = true
+			}
+		}
+	}
+	var starts []string
+	for _, node := range nodes {
+		if node.Type == UnsupportedNodeType && !fed[node.Name] {
+			starts = append(starts, node.Name)
+		}
+	}
+	return starts
 }

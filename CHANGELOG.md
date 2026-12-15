@@ -955,8 +955,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   unsupported-node placeholder) become `lossy`, because a node that never runs
   cannot stop the workflow. It only does this when a trigger reaches at least
   one other node, and never for a node that an edge the import could not carry
-  would have reached; a node n8n had already switched off keeps its own flag
-  and gets no note. The compiler accepts a disabled node no trigger reaches,
+  would have reached, or for an unsupported node that nothing feeds and what
+  follows it, since that may be a trigger the import could not carry (a GitHub
+  Trigger, say), whose issue keeps blocking; a node n8n had already switched
+  off keeps its own flag and gets no note. Export writes the switched-off nodes
+  with `disabled: true`, so they show switched off in n8n. The compiler accepts a disabled node no trigger reaches,
   leaving it out of the input, port, tool-name and loop checks, and a manual
   run leaves it out of the graph, so it never runs and an edge out of it cannot
   hold up the node it feeds. An enabled node no trigger reaches is still
