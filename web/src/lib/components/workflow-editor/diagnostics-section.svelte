@@ -98,6 +98,14 @@
 						{@const type = typeLabel(group)}
 						<li class="grid min-w-0 gap-1 border-l-2 px-3 py-2 {info.rule}" data-diagnostic data-severity={section.severity}>
 							<p class="text-xs leading-5 wrap-anywhere text-foreground" data-diagnostic-reason>{group.reason}</p>
+							{#if group.replacement}
+								<!-- The importer's advice for a placeholder, kept apart from the
+								     reason so the reason stays the diagnosis. -->
+								<p class="text-xs leading-5 wrap-anywhere text-muted-foreground" data-diagnostic-replacement>
+									<span class="font-medium text-foreground">{m.workflows_diagnostic_replacement()}</span>
+									{group.replacement}
+								</p>
+							{/if}
 							<dl class="flex min-w-0 flex-wrap gap-x-3 gap-y-1 text-[0.6875rem] leading-4 text-muted-foreground">
 								<div class="flex min-w-0 gap-1">
 									<dt class="shrink-0">{m.workflows_column_node()}</dt>

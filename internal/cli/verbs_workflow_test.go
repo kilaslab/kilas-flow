@@ -647,3 +647,19 @@ func TestWorkflowDuplicateOnAMissingWorkflowExitsNotFound(t *testing.T) {
 		t.Fatalf("error = %v, want not_found carrying the status", failure)
 	}
 }
+
+// The importer keeps a placeholder's suggested replacement beside its reason,
+// so the terminal report prints it under the issue's line instead of losing it.
+func TestHumanWorkflowImportPrintsTheReplacementUnderItsIssue(t *testing.T) {
+	raw := json.RawMessage(`{"workflow":{"id":"wf_1","name":"Orders"},"unsupported":[` +
+		`{"severity":"blocking","nodeName":"Mail","reason":"KilasFlow has no equivalent of the n8n node \"x\".","replacement":"Use the HTTP Request node (kilasflow.httpRequest)."},` +
+		`{"severity":"lossy","nodeName":"Manual","reason":"a connection was dropped"}]}`)
+	var out strings.Builder
+	humanWorkflowImport(&out, raw)
+	want := "Mail: blocking: KilasFlow has no equivalent of the n8n node \"x\".\n" +
+		"  instead: Use the HTTP Request node (kilasflow.httpRequest).\n" +
+		"Manual: lossy: a connection was dropped\n"
+	if !strings.HasSuffix(out.String(), want) {
+		t.Fatalf("output =\n%s\nwant it to end with\n%s", out.String(), want)
+	}
+}

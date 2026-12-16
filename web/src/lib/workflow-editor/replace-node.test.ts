@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Connection, Definition, Document, Node } from '#lib/api/generated/models/index.js';
 
+import { suggestedReplacement } from './placeholder';
 import { replaceNode } from './replace-node';
 
 const base = { category: 'Core', group: [], parameters: [], sharedSettings: [], source: 'builtin' } as unknown as Definition;
@@ -37,6 +38,7 @@ const AGENT: Definition = {
 const MODEL: Definition = { ...base, type: 'kilasflow.model', version: 1, displayName: 'Model', inputs: [], outputs: [port('model', 'ai_languageModel')] };
 const TOOL: Definition = { ...base, type: 'kilasflow.tool', version: 1, displayName: 'Tool', inputs: [], outputs: [port('tool', 'ai_tool')] };
 const SET: Definition = { ...base, type: 'kilasflow.set', version: 1, displayName: 'Set', inputs: [port('main')], outputs: [port('main')] };
+const MANUAL: Definition = { ...base, type: 'kilasflow.manual', version: 1, displayName: 'Manual Trigger', group: ['trigger'], inputs: [], outputs: [port('main')] } as unknown as Definition;
 const DEFINITIONS = [PLACEHOLDER, HTTP, IF, MERGE, AGENT, MODEL, TOOL, SET];
 
 const node = (id: string, name: string, type: string, version = 1, extra: Partial<Node> = {}): Node => ({ id, name, type, typeVersion: version, position: { x: 0, y: 0 }, ...extra });
@@ -173,5 +175,131 @@ describe('replaceNode', () => {
 		} as unknown as Document;
 		const result = replaceNode(document, 'p', IF, DEFINITIONS, ids(), ids())!;
 		expect(result).toMatchObject({ kept: 0, dropped: 1 });
+	});
+
+	it('drops the wires into a placeholder replaced by a trigger, and keeps the ones out of it', () => {
+		// The importer suggests the Manual Trigger for n8n's legacy Start node,
+		// which may have had a wire in: a trigger has no input to keep it on.
+		const document = {
+			nodes: [node('a', 'A', 'kilasflow.set'), placeholder, node('c', 'C', 'kilasflow.set')],
+			connections: [wire('1', 'a', 'main', 'p', 'main'), wire('2', 'p', 'main', 'c', 'main')]
+		} as unknown as Document;
+		const result = replaceNode(document, 'p', MANUAL, [...DEFINITIONS, MANUAL], ids(), ids())!;
+		expect(wiresOf(result.document)).toEqual(['new-1:main>c:main']);
+		expect(result).toMatchObject({ kept: 1, dropped: 1 });
+	});
+
+	it("keeps the placeholder's name even when another node already has the new type's name", () => {
+		// The fresh node is first named apart from the others (HTTP Request 1),
+		// then takes the old name, which no other node has: the workflow ends
+		// with no two nodes of one name and no rename to chase in expressions.
+		const document = {
+			nodes: [node('h', 'HTTP Request', 'kilasflow.httpRequest'), placeholder],
+			connections: []
+		} as unknown as Document;
+		const result = replaceNode(document, 'p', HTTP, DEFINITIONS, ids(), ids())!;
+		const names = (result.document.nodes ?? []).map((entry) => entry.name);
+		expect(names).toEqual(['HTTP Request', 'SerpAPI']);
+	});
+
+	it("replaces a placeholder with the importer's suggestion as with any picked node", () => {
+		const suggested = { ...placeholder, parameters: { ...placeholder.parameters, reason: 'r', replacement: 'Use HTTP Request (kilasflow.httpRequest).', replacementType: 'kilasflow.httpRequest' } } as Node;
+		const document = { nodes: [node('a', 'A', 'kilasflow.set'), suggested], connections: [wire('1', 'a', 'main', 'p', 'main')] } as unknown as Document;
+		const entry = suggestedReplacement(suggested, DEFINITIONS);
+		expect(entry?.type).toBe('kilasflow.httpRequest');
+		const result = replaceNode(document, 'p', entry!, DEFINITIONS, ids(), ids())!;
+		const fresh = result.document.nodes?.[1];
+		expect(fresh).toMatchObject({ type: 'kilasflow.httpRequest', name: 'SerpAPI', position: { x: 400, y: 120 } });
+		// What the importer stored belongs to the placeholder and goes with it.
+		expect(fresh?.parameters).toEqual({ url: 'https://example.com' });
+		expect(wiresOf(result.document)).toEqual(['a:main>new-1:main']);
+	});
+
+	it('works the same for a placeholder with no suggestion', () => {
+		const document = { nodes: [node('a', 'A', 'kilasflow.set'), placeholder], connections: [wire('1', 'a', 'main', 'p', 'main')] } as unknown as Document;
+		expect(suggestedReplacement(placeholder, DEFINITIONS)).toBeNull();
+		const result = replaceNode(document, 'p', SET, DEFINITIONS, ids(), ids())!;
+		expect(result.document.nodes?.[1]).toMatchObject({ type: 'kilasflow.set', name: 'SerpAPI' });
+		expect(result).toMatchObject({ kept: 1, dropped: 0 });
+	});
+
+	describe('a vector store placeholder', () => {
+		// The real Qdrant store's shape: main in and out statically, its ports
+		// decided by its mode, which defaults to insert.
+		const QDRANT: Definition = {
+			...base,
+			type: 'kilasflow.vectorStoreQdrant',
+			version: 1,
+			displayName: 'Qdrant Vector Store',
+			category: 'AI',
+			parameters: [
+				{
+					key: 'mode',
+					label: 'Mode',
+					kind: 'options',
+					required: false,
+					default: 'insert',
+					options: [
+						{ label: 'Insert Documents', value: 'insert' },
+						{ label: 'Get Many', value: 'getMany' },
+						{ label: 'Retrieve as Tool', value: 'retrieve-as-tool' },
+						{ label: 'Retrieve (for Vector Store Tool)', value: 'retrieve' }
+					]
+				}
+			],
+			inputs: [port('main')],
+			outputs: [port('main')]
+		} as unknown as Definition;
+		const STORE_PLACEHOLDER: Definition = {
+			...PLACEHOLDER,
+			version: 1,
+			inputs: [port('main'), port('inEmbedding', 'ai_embedding')],
+			outputs: [port('main'), port('outTool', 'ai_tool')]
+		};
+		const EMBEDDINGS: Definition = { ...base, type: 'kilasflow.embeddingsStub', version: 1, displayName: 'Embeddings', inputs: [], outputs: [port('embedding', 'ai_embedding')] };
+		const STORE_DEFINITIONS = [STORE_PLACEHOLDER, QDRANT, AGENT, EMBEDDINGS];
+
+		const weaviate = (parameters: Record<string, unknown>) =>
+			node('p', 'Weaviate', 'kilasflow.unsupported', 1, {
+				parameters: {
+					originalType: '@n8n/n8n-nodes-langchain.vectorStoreWeaviate',
+					original: { type: '@n8n/n8n-nodes-langchain.vectorStoreWeaviate', parameters: { mode: 'retrieve-as-tool' } },
+					reason: 'KilasFlow has no equivalent of the n8n node "@n8n/n8n-nodes-langchain.vectorStoreWeaviate".',
+					replacement: 'Keep the documents in a vector store KilasFlow has: Qdrant Vector Store (kilasflow.vectorStoreQdrant).',
+					replacementType: 'kilasflow.vectorStoreQdrant',
+					...parameters
+				}
+			});
+		const wired = (store: Node): Document =>
+			({
+				nodes: [node('agent', 'Agent', 'kilasflow.agent'), node('emb', 'Embeddings', 'kilasflow.embeddingsStub'), store],
+				connections: [wire('1', 'p', 'outTool', 'agent', 'tools', 'ai_tool'), wire('2', 'emb', 'embedding', 'p', 'inEmbedding', 'ai_embedding')]
+			}) as unknown as Document;
+
+		it('keeps its agent tool and embeddings wires when replaced with the suggestion in the stored mode', () => {
+			const store = weaviate({ replacementParameters: { mode: 'retrieve-as-tool' } });
+			const entry = suggestedReplacement(store, STORE_DEFINITIONS);
+			expect(entry?.type).toBe('kilasflow.vectorStoreQdrant');
+			const result = replaceNode(wired(store), 'p', entry!, STORE_DEFINITIONS, ids(), ids())!;
+			expect(result.document.nodes?.[2]).toMatchObject({ type: 'kilasflow.vectorStoreQdrant', name: 'Weaviate', parameters: { mode: 'retrieve-as-tool' } });
+			expect(wiresOf(result.document)).toEqual(['emb:embedding>new-1:embedding', 'new-1:tool>agent:tools']);
+			expect(result).toMatchObject({ kept: 2, dropped: 0 });
+			// The stored parameters are the importer's, and do not travel as settings.
+			expect(result.document.nodes?.[2].parameters).not.toHaveProperty('replacementParameters');
+		});
+
+		it('loses the agent wire in the default mode, which is what the stored mode prevents', () => {
+			const store = weaviate({});
+			const result = replaceNode(wired(store), 'p', QDRANT, STORE_DEFINITIONS, ids(), ids())!;
+			expect(result.document.nodes?.[2].parameters).toMatchObject({ mode: 'insert' });
+			expect(wiresOf(result.document)).toEqual(['emb:embedding>new-1:embedding']);
+			expect(result).toMatchObject({ kept: 1, dropped: 1 });
+		});
+
+		it('leaves out a stored value the picked node does not offer, and a key it does not declare', () => {
+			const store = weaviate({ replacementParameters: { mode: 'update', collection: 'x' } });
+			const result = replaceNode(wired(store), 'p', QDRANT, STORE_DEFINITIONS, ids(), ids())!;
+			expect(result.document.nodes?.[2].parameters).toEqual({ mode: 'insert' });
+		});
 	});
 });

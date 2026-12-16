@@ -3590,6 +3590,9 @@ Parameters:
 | `originalType` | string | yes | — |  |
 | `originalTypeVersion` | number | no | — |  |
 | `original` | keyValue | no | — | The imported node exactly as n8n wrote it, kept so an export returns it whole. |
+| `reason` | notice | no | — | Why the import kept this node as a placeholder, as the import report said it when the workflow was imported. |
+| `replacement` | notice | no | — | What to use instead, when a KilasFlow node does this node's work, as the importer suggested it when the workflow was imported. |
+| `replacementType` | notice | no | — | The KilasFlow node type the Replace action offers first. Written by the importer; not a setting. |
 
 ## kilasflow.vectorStore
 

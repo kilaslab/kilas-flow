@@ -24,6 +24,8 @@
 	"canvas_picker_title": "Tambah langkah",
 	"canvas_picker_title_trigger": "Pilih pemicu",
 	"canvas_picker_title_connected": "Tambah langkah tersambung",
+	"canvas_picker_title_replace": "Ganti node",
+	"canvas_picker_suggested": "Disarankan",
 	"canvas_picker_close_aria": "Tutup pemilih node",
 	"canvas_picker_list_aria": "Node",
 	"canvas_picker_no_match": "Tidak ada node yang cocok dengan “{query}”.",

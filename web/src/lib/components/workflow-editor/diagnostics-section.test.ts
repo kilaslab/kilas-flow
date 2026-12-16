@@ -34,6 +34,23 @@ const codeRow = (id: string, name: string): DiagnosticRow => ({
 });
 
 describe('diagnostics section', () => {
+	it("shows a placeholder's suggested replacement under its reason, once for the group", () => {
+		const outlook = (id: string, name: string): DiagnosticRow => ({
+			severity: 'blocking',
+			reason: 'KilasFlow has no equivalent of the n8n node "n8n-nodes-base.microsoftOutlook".',
+			replacement: 'Call Microsoft Graph with the HTTP Request node (kilasflow.httpRequest).',
+			type: 'n8n-nodes-base.microsoftOutlook',
+			nodeId: id,
+			nodeName: name
+		});
+		const body = html([outlook('a', 'Send'), outlook('b', 'Read'), codeRow('c', 'Parse')]);
+		expect(count(body, 'data-diagnostic-replacement')).toBe(1);
+		expect(body).toContain('Instead:');
+		expect(body.indexOf('no equivalent of the n8n node')).toBeLessThan(body.indexOf('Call Microsoft Graph'));
+		// An issue with no suggestion shows none.
+		expect(html([codeRow('c', 'Parse')])).not.toContain('data-diagnostic-replacement');
+	});
+
 	it('shows the empty note and no list when there is nothing to report', () => {
 		const body = html([]);
 		expect(body).toContain('Nothing to report.');

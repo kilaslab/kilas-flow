@@ -173,7 +173,7 @@ The Item Lists node's selector decides: its concatenate operation (spelled
 `aggregateItems` in v1 and `concatenateItems` from v3) is Aggregate, split out
 is Split Out, and sort, limit, remove duplicates and summarize are themselves.
 An operation with no mapping — the old append family — imports as a placeholder
-whose reason names the closest native node. The node imports only: it exports
+that names the closest native node as its suggested replacement. The node imports only: it exports
 as the standalone node it became.
 
 Rename Keys carries its `currentKey` and `newKey` rows as written, with dot
@@ -367,7 +367,8 @@ Some n8n nodes are not gaps. Execute Command, Write Binary File, Local File
 Trigger, SSH and FTP all work on the machine that hosts the engine, and
 KilasFlow runs workflows from many tenants in one engine, so none of them is
 offered. Each imports as a placeholder whose reason says that the absence is
-deliberate and names what to use instead: the Google Drive node for files, the
+deliberate, with a suggested replacement that names what to use instead: the
+Google Drive node for files, the
 HTTP Request node for a service or an API on another machine, a Webhook or
 Google Drive Trigger in place of watching a folder, and a Data table for
 records that need to persist. (Read/Write Files from Disk is the exception,
@@ -1612,6 +1613,34 @@ happens:
   activated or run** until the node is replaced.
 - Exporting it back to n8n returns the original node whole. A round trip
   through KilasFlow does not cost you the node.
+- It also records why it cannot run (`reason`) and, where a KilasFlow node does
+  the same work, what to use instead (`replacement`, with the node type in
+  `replacementType`). These are the same words the import report gives: both
+  come from one table in the importer, and they never reach the exported n8n
+  node. A placeholder for a vector store also keeps the store's mode
+  (`replacementParameters`), so the store that replaces it plays the same role.
+- The `reason` and `replacement` text is a snapshot of what the importer said
+  on the day of the import, in English. A later release may word it
+  differently, suggest another node, or import the node outright; the
+  placeholder keeps the old words until you import the workflow again.
+  `replacementType` is the stable part: the editor looks it up in the
+  catalogue it has now, and offers nothing first if that node is gone.
+- A mapped node the importer refuses for one setting (a Slack node at version
+  1, say) suggests its own KilasFlow node, with no sentence: the reason names
+  the setting, and you set the node up again with what it supports.
+
+In the editor, selecting the placeholder shows a read-only summary: the original
+type and version, the reason, the suggested replacement and the original
+settings. **Replace node** opens the node picker with the suggested node at the
+top under *Suggested*; typing a search shows every node as usual. The new node
+takes the placeholder's place, name and note, keeps each connection it has a
+matching port for, and starts with fresh settings, except the stored mode of a
+vector store: replaced by any KilasFlow vector store that runs that mode, a
+Weaviate store that was an agent's tool comes back as a tool, with its agent and
+embeddings wires. One Undo brings the
+placeholder back. A read-only or preview editor shows the summary without the
+button. A placeholder imported by an older release has no stored reason or
+suggestion; import the workflow again to get them.
 
 The placeholder is registered at four arities — one, two, four and eight ports —
 and the import picks the smallest one that covers the edges the source workflow
@@ -1790,7 +1819,10 @@ and moved on".
 Each issue names the node (`nodeName`, `nodeId`), the original n8n `type` and
 `typeVersion`, and where there is one, the specific `field` — `pinData`,
 `options.queryReplacement`, `retryOnFail`. The `reason` is a full sentence
-written for a person.
+written for a person. An unsupported node's issue also carries the suggested
+`replacement` and its `replacementType` where there is one, in fields of their
+own: the reason is the diagnosis, and advice such as "use the HTTP Request node
+with an OAuth2 credential" is not a missing credential.
 
 The `dropped` severity is also the project's own progress signal. The
 error-handling set was dropped for exactly as long as the runner did not honour

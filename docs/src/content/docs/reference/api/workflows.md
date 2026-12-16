@@ -295,6 +295,8 @@ Response (skeleton — every field, placeholder values):
       "nodeId": "string",
       "nodeName": "string",
       "reason": "string",
+      "replacement": "string",
+      "replacementType": "string",
       "severity": "blocking",
       "type": "string",
       "typeVersion": 1
@@ -2137,6 +2139,8 @@ Response (skeleton — every field, placeholder values):
       "nodeId": "string",
       "nodeName": "string",
       "reason": "string",
+      "replacement": "string",
+      "replacementType": "string",
       "severity": "blocking",
       "type": "string",
       "typeVersion": 1

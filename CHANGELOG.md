@@ -442,6 +442,25 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   output stays an error output). The
   status line says how many wires it could not keep, and one Undo brings the
   placeholder back.
+- **An unsupported node says why it cannot run and what to use instead.**
+  The n8n importer now stores, on each placeholder, the reason the import
+  report gave and, where a KilasFlow node does the same work, a suggested
+  replacement (for example Read Binary File becomes Extract From File, and
+  Notion the HTTP Request node). One table in the importer holds those
+  suggestions, so the import report and the editor's panel say the same
+  thing. The panel shows both as read-only text, and **Replace node** opens
+  the picker with the suggested node first under Suggested; searching still
+  reaches every node. Export to n8n is unchanged: it gives back the original
+  node. Placeholders imported before this change show their capsule as
+  before and get the suggestion when the workflow is imported again.
+  In the import report the suggestion is its own pair of fields on the
+  issue, `replacement` and `replacementType`, beside the `reason` rather than
+  appended to it, including for the nodes whose reason used to end with one
+  (Read Binary File, Start, and the nodes absent on purpose); the CLI prints
+  it under the issue and the editor's report under the reason. A vector store
+  placeholder keeps the store's mode, so replacing a Weaviate store that was
+  an agent's tool with Qdrant keeps its agent and embeddings wires, and a
+  mapped node refused for one setting suggests its own node.
 - **OpenWeatherMap node.** `kilasflow.openWeatherMap` reads the current
   weather or the five-day forecast for a place named by city name, city ID,
   coordinates or zip code, in metric, imperial or standard units and an
