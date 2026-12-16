@@ -2,7 +2,7 @@ import type { Definition, Document, Node as WorkflowNode } from '#lib/api/genera
 import * as m from '#lib/paraglide/messages.js';
 
 import { resolveDefinition } from './document';
-import { unknownExpressionRoot, expressionRoots, unknownNodeReference, unterminatedExpression } from './expression-grammar';
+import { expressionRoots, expressionSyntaxError, unknownExpressionRoot, unknownNodeReference, unterminatedExpression } from './expression-grammar';
 import type { CanvasValidationIssue } from './validation';
 
 /** The code a client-side expression issue carries. */
@@ -15,10 +15,12 @@ export const EXPRESSION_ISSUE_CODE = 'expression_problem';
  * The field already says so under the expression; a node badge is what makes
  * it findable without opening each node, which is what `workflow validate`
  * reports on the server. Only what this side can decide exactly is badged: a
- * `{{` that never closes, a root the served grammar does not have, and a node
- * name the workflow does not have. Full syntax is the server's (its parser is
- * not ported here), and so is the function list: the field's check for it
- * scans text inside string literals too, and a badge is no place for a guess.
+ * `{{` that never closes, a body that is not a JavaScript expression (which
+ * the server's parser, a JavaScript subset, refuses too; expression-syntax.ts
+ * says what is left to the server), a root the served grammar does not have,
+ * and a node name the workflow does not have. The function list is the
+ * server's: the field's check for it scans text inside string literals too,
+ * and a badge is no place for a guess.
  *
  * A disabled node never evaluates its parameters and is skipped. Results are
  * cached per node object, so a keystroke recomputes one node.
@@ -37,9 +39,15 @@ export function expressionIssues(document: Document, definitions: Definition[]):
 	return issues;
 }
 
-/** The problem one expression has, or null. */
+/**
+ * The problem one expression has, or null: one message, the first that
+ * applies. A template that does not parse has no root or name worth naming
+ * yet, and the server reports its parse error alone.
+ */
 export function expressionProblem(text: string, workflowNodeNames: readonly string[]): string | null {
 	if (unterminatedExpression(text)) return m.canvas_expression_unbalanced();
+	const syntax = expressionSyntaxError(text);
+	if (syntax) return syntax;
 	const root = unknownExpressionRoot(text);
 	if (root) {
 		const roots = expressionRoots();

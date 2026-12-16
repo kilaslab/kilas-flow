@@ -42,6 +42,14 @@ describe('validateExpressionShape', () => {
 		expect(validateExpressionShape("{{ require('fs') }}")).toContain("require()");
 	});
 
+	it('names a syntax error after unbalanced braces and before an unknown root or function', () => {
+		setExpressionGrammar({ roots: ['$json'], functions: [] });
+		expect(validateExpressionShape('{{ $json.a + }} {{')).toContain('Unbalanced');
+		expect(validateExpressionShape('{{ $foo.a ) }}')).toBe('Syntax error at “)” — the server will reject this expression.');
+		expect(validateExpressionShape("{{ require('fs') + }}")).toBe('The expression ends before it is complete — the server will reject this expression.');
+		expect(validateExpressionShape('{{ $foo.a + 1 }}')).toContain('$foo');
+	});
+
 	it('accepts a carried method and a plain field access', () => {
 		setExpressionGrammar({ roots: ['$json'], functions: ['toUpperCase'] });
 		expect(validateExpressionShape('{{ $json.a.toUpperCase() }}')).toBe(null);

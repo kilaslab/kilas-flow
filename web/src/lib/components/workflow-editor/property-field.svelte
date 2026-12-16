@@ -30,7 +30,7 @@
 		type Assignment,
 		type AssignmentType
 	} from '#lib/workflow-editor/assignments.js';
-import { unknownNodeReference, validateExpressionShape } from '#lib/workflow-editor/expression-grammar.js';
+import { expressionSyntaxError, unknownNodeReference, validateExpressionShape } from '#lib/workflow-editor/expression-grammar.js';
 import { assistKey, completionInsertion, expressionCompletions, type CompletionCandidate } from '#lib/workflow-editor/expression-assist.js';
 	import { needsEvaluation, previewScheduler, type ExpressionPreviewSource, type PreviewAnswer } from '#lib/workflow-editor/expression-preview.js';
 	import {
@@ -592,14 +592,19 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 	}
 
 	/**
-	 * A row's expression naming a node the workflow does not have, said the way
-	 * the field-level hint says it. Rows carry no other hint: the shape checks
-	 * belong to the field, but a wrong node name in one row of many is the
-	 * mistake a reader cannot find without being told which row.
+	 * A row's expression that does not parse or names a node the workflow does
+	 * not have, said the way the field-level hint says it. Rows carry no other
+	 * hint: the root and function checks belong to the field, but a syntax
+	 * error or a wrong node name in one row of many is the mistake a reader
+	 * cannot find without being told which row, and the canvas badge names the
+	 * row for both.
 	 */
-	function assignmentNodeProblem(row: Assignment): string | null {
+	function assignmentProblem(row: Assignment): string | null {
 		if (!assignmentIsExpression(row)) return null;
-		const missingNode = unknownNodeReference(assignmentText(row), workflowNodeNames);
+		const text = assignmentText(row);
+		const syntax = expressionSyntaxError(text);
+		if (syntax) return syntax;
+		const missingNode = unknownNodeReference(text, workflowNodeNames);
 		return missingNode === null ? null : m.canvas_expression_unknown_node({ name: missingNode });
 	}
 
@@ -1218,7 +1223,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 	{:else if property.kind === 'assignmentCollection'}
 		<div class="grid gap-2 rounded-md border border-input p-1">
 			{#each assignments as row, index (row.id)}
-				{@const nodeProblem = assignmentNodeProblem(row)}
+				{@const rowProblem = assignmentProblem(row)}
 				{@const problemID = `property-${fieldID}-row-${index}-problem`}
 				<div class="grid gap-1 rounded border border-border/70 p-1">
 					<!-- Name and type on one line, the value with its Fixed/Expression
@@ -1242,17 +1247,17 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 						{:else if assignmentText(row).includes('\n')}
 							<!-- Same rule as top-level strings: a multi-line row value
 							     gets a textarea, never an input that would flatten it. -->
-							<textarea aria-label={m.properties_field_value_aria({ label: property.label })} aria-describedby={nodeProblem ? problemID : undefined} aria-invalid={nodeProblem ? true : undefined} value={assignmentText(row)} rows={Math.min(8, Math.max(2, assignmentText(row).split('\n').length))} class="h-7 min-w-0 rounded border border-input bg-background px-1 py-1 font-mono text-[0.6875rem] aria-invalid:border-destructive" oninput={(event) => assignmentInput(index, row, event)}></textarea>
+							<textarea aria-label={m.properties_field_value_aria({ label: property.label })} aria-describedby={rowProblem ? problemID : undefined} aria-invalid={rowProblem ? true : undefined} value={assignmentText(row)} rows={Math.min(8, Math.max(2, assignmentText(row).split('\n').length))} class="h-7 min-w-0 rounded border border-input bg-background px-1 py-1 font-mono text-[0.6875rem] aria-invalid:border-destructive" oninput={(event) => assignmentInput(index, row, event)}></textarea>
 						{:else}
-							<input aria-label={m.properties_field_value_aria({ label: property.label })} aria-describedby={nodeProblem ? problemID : undefined} aria-invalid={nodeProblem ? true : undefined} value={assignmentText(row)} class="h-7 min-w-0 rounded border border-input bg-background px-1 font-mono text-[0.6875rem] aria-invalid:border-destructive" oninput={(event) => assignmentInput(index, row, event)} />
+							<input aria-label={m.properties_field_value_aria({ label: property.label })} aria-describedby={rowProblem ? problemID : undefined} aria-invalid={rowProblem ? true : undefined} value={assignmentText(row)} class="h-7 min-w-0 rounded border border-input bg-background px-1 font-mono text-[0.6875rem] aria-invalid:border-destructive" oninput={(event) => assignmentInput(index, row, event)} />
 						{/if}
 						{@render modeToggle(assignmentIsExpression(row), m.properties_key_expression_mode_aria({ label: property.label, key: row.name || m.properties_field_fallback() }), m.properties_mode_fixed(), m.properties_mode_expr(), () => toggleAssignmentExpression(index), true)}
 						<button type="button" aria-label={m.properties_remove_property({ label: row.name || m.properties_field_fallback() })} class="grid size-7 place-items-center rounded text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive" onclick={() => removeAssignment(index)}>
 							<X aria-hidden="true" class="size-3.5" />
 						</button>
 					</div>
-					{#if nodeProblem}
-						<p id={problemID} class="text-[0.6875rem] leading-4 text-destructive" data-assignment-problem>{nodeProblem}</p>
+					{#if rowProblem}
+						<p id={problemID} class="text-[0.6875rem] leading-4 text-destructive" data-assignment-problem>{rowProblem}</p>
 					{/if}
 				</div>
 			{/each}

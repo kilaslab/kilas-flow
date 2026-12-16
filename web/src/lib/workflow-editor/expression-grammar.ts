@@ -1,6 +1,8 @@
 import type { ExpressionGrammar } from '#lib/api/generated/models/index.js';
 import * as m from '#lib/paraglide/messages.js';
 
+import { bodySyntaxError } from './expression-syntax';
+
 /**
  * The expression surface the server accepts, fetched rather than duplicated.
  *
@@ -66,6 +68,8 @@ export function validateExpressionShape(text: string): string | null {
 	const closes = (text.match(/\}\}/g) ?? []).length;
 	if (opens === 0) return m.canvas_expression_literal();
 	if (opens !== closes) return m.canvas_expression_unbalanced();
+	const syntax = expressionSyntaxError(text);
+	if (syntax) return syntax;
 	const unknown = unknownExpressionRoot(text);
 	if (unknown) {
 		const roots = expressionRoots();
@@ -111,6 +115,18 @@ export function referencedNodeNames(text: string): string[] {
 }
 
 /**
+ * The first syntax error in a template's `{{ }}` parts, as a message, or null.
+ * See expression-syntax.ts for what is flagged and what is left to the server.
+ */
+export function expressionSyntaxError(text: string): string | null {
+	for (const body of expressionBodies(text)) {
+		const problem = bodySyntaxError(body);
+		if (problem) return problem;
+	}
+	return null;
+}
+
+/**
  * Whether a template opens a `{{` that never closes, read as the server reads
  * it: a `}}` inside a string or an object does not close it, so
  * `{{ JSON.parse('{"a":{"b":1}}') }}` is closed while `{{ $json.x` is not.
@@ -128,7 +144,7 @@ export function unterminatedExpression(text: string): boolean {
 }
 
 /** The text of each `{{ }}` part, ended where the evaluator ends it. */
-function expressionBodies(text: string): string[] {
+export function expressionBodies(text: string): string[] {
 	const bodies: string[] = [];
 	let from = 0;
 	for (;;) {
@@ -199,20 +215,58 @@ function skipInterpolation(text: string, open: number): number {
 	return -1;
 }
 
-const REFERENCE_CALL = /\$(?:items)?\(\s*/y;
-const REFERENCE_INDEX = /\$node\[\s*/y;
+const REFERENCE_CALL = /\$(?:items)?\s*\(\s*/y;
+const REFERENCE_INDEX = /\$node\s*(?:\?\.\s*)?\[\s*/y;
+const REFERENCE_MEMBER = /\$node\s*\??\.\s*([$_\p{L}\p{Nd}]+)/uy;
+const ARROW_SINGLE = /\$node\s*=>/y;
+const ARROW_LIST = /\(\s*((?:[$_\p{L}\p{Nd}]+\s*,\s*)*[$_\p{L}\p{Nd}]+)\s*\)\s*=>/uy;
 
-/** Adds every literal node name one body reads, skipping text inside strings. */
-function collectReferences(body: string, names: string[]): void {
+/**
+ * Adds every literal node name one body reads, skipping text inside strings
+ * but reading the `${ }` placeholders of a template, as the server walks them.
+ *
+ * `$node` read through `$node['Name']` or `$node.Name` is a node only where no
+ * enclosing arrow names its parameter `$node`: in
+ * `$input.all().map($node => $node.json.a)` it is the item the arrow was
+ * given, as in the server's nameWalker. `$('Name')` and `$items('Name')` are
+ * node reads whatever is bound, as there.
+ */
+function collectReferences(body: string, names: string[], shadowedOutside = false): void {
+	// Where `$node` is an arrow's parameter: [start, end) of each such body.
+	const shadows: [number, number][] = [];
+	const shadowed = (at: number) => shadowedOutside || shadows.some(([start, end]) => at >= start && at < end);
 	for (let index = 0; index < body.length; index++) {
 		const char = body[index];
 		if (char === "'" || char === '"' || char === '`') {
 			const end = skipLiteral(body, index);
 			if (end < 0) return;
+			if (char === '`') {
+				for (const [start, close] of placeholders(body, index, end)) collectReferences(body.slice(start, close), names, shadowed(start));
+			}
 			index = end;
 			continue;
 		}
-		if (char !== '$' || /[\w$]/.test(body[index - 1] ?? '')) continue;
+		if (char === '(') {
+			ARROW_LIST.lastIndex = index;
+			const list = ARROW_LIST.exec(body);
+			if (list && list[1].split(',').some((name) => name.trim() === '$node')) shadows.push([ARROW_LIST.lastIndex, arrowBodyEnd(body, ARROW_LIST.lastIndex)]);
+			continue;
+		}
+		if (char !== '$' || /[\w$.]/.test(body[index - 1] ?? '')) continue;
+		ARROW_SINGLE.lastIndex = index;
+		if (ARROW_SINGLE.test(body)) {
+			shadows.push([ARROW_SINGLE.lastIndex, arrowBodyEnd(body, ARROW_SINGLE.lastIndex)]);
+			index = ARROW_SINGLE.lastIndex - 1;
+			continue;
+		}
+		const nodeRoot = !shadowed(index);
+		REFERENCE_MEMBER.lastIndex = index;
+		const member = nodeRoot ? REFERENCE_MEMBER.exec(body) : null;
+		if (member) {
+			names.push(member[1]);
+			index = REFERENCE_MEMBER.lastIndex - 1;
+			continue;
+		}
 		for (const [form, after] of [
 			[REFERENCE_CALL, /\s*[),]/y],
 			[REFERENCE_INDEX, /\s*\]/y]
@@ -226,7 +280,7 @@ function collectReferences(body: string, names: string[]): void {
 			after.lastIndex = close + 1;
 			const raw = body.slice(quoteAt + 1, close);
 			const dynamic = body[quoteAt] === '`' && raw.includes('${');
-			if (!dynamic && after.test(body)) {
+			if (!dynamic && (form === REFERENCE_CALL || nodeRoot) && after.test(body)) {
 				const name = decodeEscapes(raw);
 				if (name !== null) names.push(name);
 			}
@@ -234,6 +288,55 @@ function collectReferences(body: string, names: string[]): void {
 			break;
 		}
 	}
+}
+
+/** The [start, end) of each `${ }` placeholder of the template literal at [open, close]. */
+function placeholders(body: string, open: number, close: number): [number, number][] {
+	const found: [number, number][] = [];
+	for (let index = open + 1; index < close; index++) {
+		if (body[index] === '\\') {
+			index++;
+		} else if (body[index] === '$' && body[index + 1] === '{') {
+			const end = skipInterpolation(body, index + 1);
+			if (end < 0) return found;
+			found.push([index + 2, end]);
+			index = end;
+		}
+	}
+	return found;
+}
+
+/**
+ * Where an arrow's body that starts at `start` ends: the first `,`, `)`, `]`
+ * or `}` outside its own brackets, or a `:` that closes a `?` outside them,
+ * as an assignment expression ends.
+ */
+function arrowBodyEnd(body: string, start: number): number {
+	let depth = 0;
+	let conditionals = 0;
+	for (let index = start; index < body.length; index++) {
+		const char = body[index];
+		if (char === "'" || char === '"' || char === '`') {
+			const end = skipLiteral(body, index);
+			if (end < 0) return body.length;
+			index = end;
+		} else if (char === '(' || char === '[' || char === '{') {
+			depth++;
+		} else if (char === ')' || char === ']' || char === '}') {
+			if (depth === 0) return index;
+			depth--;
+		} else if (depth === 0 && char === ',') {
+			return index;
+		} else if (depth === 0 && char === '?') {
+			// `?.` and `??` are the server's operators, not a conditional.
+			if (body[index + 1] === '.' || body[index + 1] === '?') index++;
+			else conditionals++;
+		} else if (depth === 0 && char === ':') {
+			if (conditionals === 0) return index;
+			conditionals--;
+		}
+	}
+	return body.length;
 }
 
 /**

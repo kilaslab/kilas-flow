@@ -597,6 +597,14 @@ describe('a $(…) reference to a node the workflow does not have', () => {
 		expect(hint(body)).not.toContain('No node named');
 	});
 
+	it('gives way to a syntax error, said under the field', () => {
+		const body = markup(URL_FIELD, { mode: 'expression', value: `{{ $('Nope').item.json.url + }}` });
+
+		expect(hint(body)).toContain('The expression ends before it is complete');
+		expect(hint(body)).toContain('text-destructive');
+		expect(hint(body)).not.toContain('No node named');
+	});
+
 	it('is not checked when the host passes no node names', () => {
 		const body = markup(URL_FIELD, { mode: 'expression', value: `{{ $('Nope').item.json.url }}` }, []);
 
@@ -619,6 +627,20 @@ describe('a $(…) reference to a node the workflow does not have', () => {
 		expect(inputs[0]).not.toContain('aria-describedby=');
 		expect(inputs[1]).toContain('aria-invalid="true"');
 		expect(inputs[1]).toContain(`aria-describedby="${problems[0][1]}"`);
+	});
+
+	it('names a syntax error on the Set row that holds it, before a missing node', () => {
+		const body = markup(FIELDS, {
+			assignments: [
+				{ id: 'a', name: 'good', type: 'string', value: { mode: 'expression', value: `{{ $json.a }}` } },
+				{ id: 'b', name: 'bad', type: 'string', value: { mode: 'expression', value: `{{ $('Gone').item.json.b ) }}` } }
+			]
+		});
+		const problems = [...body.matchAll(/<p id="([^"]+)"[^>]*data-assignment-problem[^>]*>([^<]*)<\/p>/g)];
+
+		expect(problems).toHaveLength(1);
+		expect(problems[0][1]).toContain('row-1-problem');
+		expect(problems[0][2]).toBe('Syntax error at “)” — the server will reject this expression.');
 	});
 
 	it('leaves a fixed Set row alone, since its text is sent as written', () => {
