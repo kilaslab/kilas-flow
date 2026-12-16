@@ -44,6 +44,8 @@
 	"canvas_expression_unknown_root": "{name} is not an available root. Use {roots}.",
 	"canvas_expression_unknown_root_bare": "{name} is not an available root.",
 	"canvas_expression_unknown_function": "{name}() is not available in expressions. The server will reject this expression.",
+	"canvas_expression_syntax": "Syntax error at “{near}”. The server will reject this expression.",
+	"canvas_expression_syntax_end": "The expression ends before it is complete. The server will reject this expression.",
 	"canvas_expression_unknown_node": "No node named \"{name}\" in this workflow, so this expression fails when it runs.",
 	"canvas_expression_in_parameter": "“{parameter}”: {problem}",
 	"canvas_expression_row": "row {position}",

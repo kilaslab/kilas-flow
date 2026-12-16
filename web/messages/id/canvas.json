@@ -44,6 +44,8 @@
 	"canvas_expression_unknown_root": "{name} bukan root yang tersedia. Gunakan {roots}.",
 	"canvas_expression_unknown_root_bare": "{name} bukan root yang tersedia.",
 	"canvas_expression_unknown_function": "{name}() tidak tersedia dalam ekspresi. Server akan menolak ekspresi ini.",
+	"canvas_expression_syntax": "Kesalahan sintaks di “{near}”. Server akan menolak ekspresi ini.",
+	"canvas_expression_syntax_end": "Ekspresi berakhir sebelum lengkap. Server akan menolak ekspresi ini.",
 	"canvas_expression_unknown_node": "Tidak ada node bernama \"{name}\" di workflow ini, jadi ekspresi ini gagal saat dijalankan.",
 	"canvas_expression_in_parameter": "“{parameter}”: {problem}",
 	"canvas_expression_row": "baris {position}",
