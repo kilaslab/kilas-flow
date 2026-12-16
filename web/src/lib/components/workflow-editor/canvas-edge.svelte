@@ -1,11 +1,12 @@
 <script lang="ts">
-	import { BaseEdge, EdgeLabel, getBezierPath, getSmoothStepPath, type EdgeProps } from '@xyflow/svelte';
+	import { BaseEdge, EdgeLabel, type EdgeProps } from '@xyflow/svelte';
 	import Plus from '@lucide/svelte/icons/plus';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 
 	import * as m from '#lib/paraglide/messages.js';
 	import { getCanvasActions } from '#lib/workflow-editor/canvas-actions.js';
 	import type { EditorFlowEdge } from '#lib/workflow-editor/document.js';
+	import { attachmentEdgeGeometry, mainEdgeGeometry } from '#lib/workflow-editor/edge-path.js';
 	import { getRunOverlay } from '#lib/workflow-editor/run-overlay.svelte.js';
 
 	/**
@@ -44,10 +45,13 @@
 	const run = $derived(overlay?.edges.get(id) ?? null);
 	// The count on a wire out of an edited node is from before the edit.
 	const stale = $derived(overlay?.stale.has(source) ?? false);
+	// 'default' is an attachment wire; 'smoothstep' is the type name a main
+	// wire has always carried, kept so saved layouts and tests stay valid even
+	// though it now draws as a curve whenever the target is ahead.
 	const geometry = $derived(
 		type === 'default'
-			? getBezierPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition })
-			: getSmoothStepPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition })
+			? attachmentEdgeGeometry({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition })
+			: mainEdgeGeometry({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition })
 	);
 
 	// The buttons live in the edge-label layer, which is outside this edge's own

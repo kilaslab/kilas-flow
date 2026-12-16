@@ -353,8 +353,9 @@ function edgeLabel(connection: Connection, labels: Map<string, string>, validati
 
 function projectEdge(connection: Connection, labels: Map<string, string>, validationMessage: string | undefined): EditorFlowEdge {
 	// An attachment carries configuration, not items. It is drawn as a dashed
-	// curve from below rather than a stepped line with an arrow, so the two
-	// connection kinds cannot be mistaken for each other at a glance.
+	// curve from below with no arrow, while a main wire is solid and ends in an
+	// arrow, so the two connection kinds cannot be mistaken for each other at a
+	// glance. (A main wire is a curve too when it runs forward: edge-path.ts.)
 	const attachment = connection.kind !== 'main';
 	const data = { connection: clone(connection), validationMessage };
 	projectedFrom.set(data, { source: connection, definitions: null });

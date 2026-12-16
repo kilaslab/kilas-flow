@@ -1169,6 +1169,15 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   Tools to expose.
 
 ### Changed
+- **Wires between nodes are smooth curves.** A main wire was drawn as a
+  stepped line, so two nodes whose handles sat a few pixels apart got a small
+  kink in the middle of the wire. A wire whose target is ahead of its source is
+  now one smooth curve, whatever the vertical offset, still ending in its arrow.
+  A wire that runs backwards (a loop back to an earlier node) is routed out,
+  down under both nodes and back in, with rounded corners, so it never crosses
+  a node; its label sits on the part that runs under them. Attachment wires
+  (model, memory, tools) keep their dashed curve. Saved workflows and the edge
+  type names are unchanged.
 - **An n8n import switches off the nodes no trigger reaches, instead of
   refusing the workflow.** n8n saves and runs a workflow with nodes left beside
   its flow (a leftover branch, an example, a chain whose trigger was deleted,
