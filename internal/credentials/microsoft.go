@@ -126,10 +126,10 @@ func IsMicrosoftOAuth(typeID string) bool {
 
 // IsConnectOAuth reports whether a credential type is one of the
 // provider-fixed types connected with the Connect popup: a Google type, a
-// Microsoft one or Reddit's. The generic OAuth2 type also uses the popup (see
+// Microsoft one, Reddit's or Slack's. The generic OAuth2 type also uses the popup (see
 // UsesConnect) but names its own endpoints.
 func IsConnectOAuth(typeID string) bool {
-	return IsGoogleOAuth(typeID) || IsMicrosoftOAuth(typeID) || IsRedditOAuth(typeID)
+	return IsGoogleOAuth(typeID) || IsMicrosoftOAuth(typeID) || IsRedditOAuth(typeID) || IsSlackOAuth(typeID)
 }
 
 // MicrosoftTenant is the credential's tenant, common when none is set, or an
@@ -188,9 +188,12 @@ func ConnectScope(typeID string, fields map[string]string) string {
 }
 
 // ConnectDefaultScope is the scope Connect asks for when a credential was
-// saved with none, for any provider.
+// saved with none, for any provider. Slack's is its bot scope; its user scope
+// is SlackUserScope.
 func ConnectDefaultScope(typeID string) string {
 	switch typeID {
+	case SlackOAuthType:
+		return SlackDefaultScope
 	case MicrosoftOutlookOAuthType:
 		return MicrosoftDefaultScope
 	case MicrosoftExcelOAuthType:

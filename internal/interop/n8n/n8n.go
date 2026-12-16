@@ -967,9 +967,11 @@ var mappings = []mapping{
 	{
 		n8nType: "n8n-nodes-base.slack", kilasType: SlackNodeType, kilasVersion: workflow.V(2),
 		// The version-2 implementation's versions. Version 1 has another
-		// parameter shape and is refused below.
+		// parameter shape, which slackToKilas rewrites onto version 2's
+		// names, so it lands at 2 and goes back out there.
 		exportTypeVersion: 2.3, publishedVersions: []float64{2, 2.1, 2.2, 2.3, 2.4, 2.5},
 		toKilas: slackToKilas, toN8N: packToN8N, refuseKilas: refuseUnsupportedSlack,
+		importVersionFor: slackImportVersion,
 	},
 	{
 		n8nType: "n8n-nodes-base.slackTrigger", kilasType: SlackTriggerNodeType, kilasVersion: workflow.V(1),

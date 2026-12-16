@@ -81,7 +81,7 @@ func TestAPlaceholderKeepsItsReasonAndReplacement(t *testing.T) {
 			// A mapped node refused for one setting keeps the refusal as its
 			// reason, with no sentence of advice: the refusal is the advice.
 			// It suggests its own native node, set up again.
-			name: "a mapped node refused for a setting", nodeType: "n8n-nodes-base.slack", typeVersion: 1, parameters: `{}`,
+			name: "a mapped node refused for a setting", nodeType: "n8n-nodes-base.slack", typeVersion: 1, parameters: `{"channel":"C0123456789","as_user":true}`,
 			wantCause: "this Slack node is version 1",
 			wantType:  "kilasflow.slack",
 		},
