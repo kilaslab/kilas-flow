@@ -164,11 +164,6 @@ var replacements = map[string]Replacement{
 		Type: "kilasflow.chatModel",
 		Hint: "The OpenAI-Compatible Chat Model (kilasflow.chatModel) reaches Hugging Face's OpenAI-compatible endpoint with its Base URL and a bearer credential holding a Hugging Face token; it is a chat model, so choose a chat model there.",
 	},
-	// The community MCP client: KilasFlow has its own, over streamable HTTP.
-	"n8n-nodes-mcp.mcpClientTool": {
-		Type: "kilasflow.mcpClientTool",
-		Hint: "KilasFlow's MCP Client Tool (kilasflow.mcpClientTool) gives an agent an MCP server's tools over streamable HTTP; a server this node started as a local command, or reached over SSE, has to be served over streamable HTTP first.",
-	},
 }
 
 // vectorStoreHint is the suggestion for a vector store KilasFlow has no node

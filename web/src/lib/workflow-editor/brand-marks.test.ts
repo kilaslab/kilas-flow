@@ -30,6 +30,7 @@ describe('brand marks', () => {
 		for (const [app, ...variants] of [
 			['kilasflow.gmail', 'kilasflow.gmailTool', 'kilasflow.gmailTrigger'],
 			['kilasflow.googleSheets', 'kilasflow.googleSheetsTool', 'kilasflow.googleSheetsTrigger'],
+			['kilasflow.airtable', 'kilasflow.airtableTool'],
 			['kilasflow.supabase', 'kilasflow.vectorStoreSupabase'],
 			['kilasflow.postgres', 'kilasflow.postgresTool', 'kilasflow.memoryPostgresChat', 'kilasflow.vectorStorePGVector']
 		]) {

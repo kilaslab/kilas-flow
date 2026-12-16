@@ -176,6 +176,7 @@ var catalogueAliases = map[string][]string{
 	"kilasflow.googleSheetsTool":   {"spreadsheet", "sheet", "gsheets", "rows"},
 	"kilasflow.googleCalendarTool": {"calendar", "gcal", "event", "meeting", "schedule", "availability"},
 	"kilasflow.googleDocsTool":     {"document", "gdocs", "doc", "write", "text"},
+	"kilasflow.airtableTool":       {"airtable", "base", "table", "records", "database"},
 	"kilasflow.postgresTool":       {"postgres", "sql", "database", "db", "query"},
 	"kilasflow.rssFeedReadTool":    {"rss", "atom", "feed", "news", "blog"},
 	"pack.telegramTool":            {"bot", "chat", "message", "messenger", "send message"},

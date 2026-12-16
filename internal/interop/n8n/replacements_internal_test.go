@@ -114,8 +114,8 @@ func TestAnUnmappedToolFormIsRebuiltAsAWorkflowTool(t *testing.T) {
 	t.Parallel()
 	registry := shippedNodes(t)
 
-	// Airtable imports as a step; its agent-tool form has no node here.
-	const toolForm = "n8n-nodes-base.airtableTool"
+	// Notion imports as a step; its agent-tool form has no node here.
+	const toolForm = "n8n-nodes-base.notionTool"
 	if _, mapped := byN8NType(toolForm, registry); mapped {
 		t.Fatalf("%s now imports: pick another unmapped tool form for this test", toolForm)
 	}
@@ -126,7 +126,7 @@ func TestAnUnmappedToolFormIsRebuiltAsAWorkflowTool(t *testing.T) {
 	if !registry.HasType(workflowToolType) {
 		t.Fatalf("%s is not registered", workflowToolType)
 	}
-	if !strings.Contains(replacement.Hint, "kilasflow.airtable node") {
+	if !strings.Contains(replacement.Hint, "kilasflow.notion node") {
 		t.Fatalf("hint = %q, want it to name the step node the sub-workflow runs", replacement.Hint)
 	}
 

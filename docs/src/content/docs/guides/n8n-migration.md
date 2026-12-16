@@ -1099,8 +1099,9 @@ What imports as an issue to resolve, rather than silently:
 | The Base resource (list bases, get a schema) | Blocking. |
 | Downloading attachments (`downloadFields`, `downloadAttachments`) | Blocking: each attachment's `url` is in the record, for an HTTP Request node to fetch. |
 
-The Airtable Tool form for an AI Agent and the Airtable Trigger are not mapped
-and import as placeholders.
+The Airtable Tool form for an AI Agent (`n8n-nodes-base.airtableTool`) imports
+onto the node's tool form, `kilasflow.airtableTool`; see the AI section below.
+The Airtable Trigger is not mapped and imports as a placeholder.
 
 **WordPress** (version 1) imports with n8n's own parameter names, so a post or
 page node runs as written: the title, the Additional Fields and Update Fields,
@@ -1476,7 +1477,10 @@ to the project's host.
 | `n8n-nodes-base.googleSheetsTool` | `kilasflow.googleSheetsTool` |
 | `n8n-nodes-base.googleCalendarTool` | `kilasflow.googleCalendarTool` |
 | `n8n-nodes-base.googleDocsTool` | `kilasflow.googleDocsTool` |
+| `n8n-nodes-base.airtableTool` | `kilasflow.airtableTool` |
 | `n8n-nodes-base.telegramTool` | `pack.telegramTool` |
+| `@n8n/n8n-nodes-langchain.mcpClientTool` | `kilasflow.mcpClientTool` |
+| `n8n-nodes-mcp.mcpClientTool` (community package) | `kilasflow.mcpClientTool` (import only; see below) |
 | `@n8n/n8n-nodes-langchain.vectorStorePGVector` | `kilasflow.vectorStorePGVector` (modes insert, load, retrieve, retrieve-as-tool) |
 | `@n8n/n8n-nodes-langchain.vectorStorePinecone` | `kilasflow.vectorStorePinecone` (modes insert, load, retrieve, retrieve-as-tool; update is refused) |
 | `@n8n/n8n-nodes-langchain.vectorStoreSupabase` | `kilasflow.vectorStoreSupabase` (modes insert, load, retrieve, retrieve-as-tool) |
@@ -1884,8 +1888,38 @@ tools refuse at import whatever their nodes refuse, with the same reason. A
 `googleDocsTool` at version 1, which n8n never published, is a **blocking**
 diagnostic on its version, and so is a `postgresTool` at version 1: n8n offers
 its PostgreSQL node as a tool only from version 2.
+The Airtable tool keeps the base, the table, the sign-in and the output layout
+the author's, and on a write the columns too: a create, update or upsert must
+map its columns by hand (automatic mapping would let the model write any
+field), and the model fills a column's value through `$fromAI`, not its name.
+Typecast, Update All Matches and Ignore Fields From Input stay the author's.
+The model may fill the record ID, a search's formula, sort, view, fields,
+Return All and limit. A `$fromAI` or an expression where the author's choice
+belongs is a **blocking** diagnostic on that field, as for the other tool
+forms, and the node checks the same again each time the agent calls it.
 A tool whose base node is mapped but that has no tool form here yet (Google
 Drive's, for one) imports as a placeholder that says so.
+
+**The community MCP client (`n8n-nodes-mcp`) imports onto the MCP Client
+Tool.** Its agent-tool node, `n8n-nodes-mcp.mcpClientTool`, imports onto
+`kilasflow.mcpClientTool`, which offers each tool the server lists to the agent
+under the tool's own name; it is import only, and exports as n8n's own MCP
+Client Tool. Templates usually pair two of these nodes on one agent and one
+server: one left at **List Tools**, and one at **Execute Tool** whose tool name
+and parameters the model fills. Such a pair imports as one tool: the Execute
+Tool node exposes every tool the server lists, and the List Tools node imports
+switched off, with a note, since the agent would otherwise see every tool twice.
+An Execute Tool with a fixed tool name exposes only that tool, with its
+arguments left to the model. What imports as an issue to resolve:
+
+| From the community node | Import |
+| --- | --- |
+| A command-line (stdio) server, `connectionType` `cmd` or an `mcpClientApi` credential | Blocking. KilasFlow never starts a process for a workflow: a server that runs commands on the host is not safe to offer every tenant of an embedded product. Serve the MCP server over streamable HTTP, or behind a gateway that does, and set the Server URL. |
+| An SSE server (`sse`, `mcpClientSseApi`) | Blocking on the Server URL: the address is in the n8n credential, which does not travel, and the client speaks the streamable HTTP transport, so point it at the server's streamable HTTP endpoint. |
+| An HTTP streamable server (`http`, `mcpClientHttpApi`) | Blocking on the Server URL only: the address is in the n8n credential. Set it, and attach a bearer, header or basic credential if the server needs one. |
+| List Tools alone, with no Execute Tool for the same server on the agent | Blocking on Tools to expose: n8n's listing only lists, so exposing every tool would give the model more than the author did. |
+| Execute Tool with fixed parameters, or a tool name from an expression other than `$fromAI` | Blocking on that field: the model fills a tool's arguments here. |
+| The prompt and resource operations | Blocking. |
 
 **A Code Tool imports with its code as written.** Its name, description,
 JavaScript and input-schema fields are copied, and the code runs on the same
