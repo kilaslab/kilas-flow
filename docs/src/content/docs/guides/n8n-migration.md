@@ -1354,6 +1354,17 @@ Connections**); Notion answers 404 for anything else.
   content is not read, as in n8n. Unlike n8n, nesting is followed down to 10
   levels; a block deeper than that keeps `has_children` and is not read. The
   import notes this.
+- **Simplify Output on blocks.** From version 2.1 n8n simplifies listed
+  blocks unless Simplify Output is off, and the import writes that setting
+  down: the native node's is off by default, and version 2, which has no such
+  setting, stays off. Simplified, a block carries `root_id` (the block asked
+  for), loses `created_time`, `last_edited_time` and `created_by`, and has its
+  text as `content`: a child page's or database's title, or its text joined.
+  As in n8n, a child page or database and a block in Notion's old `text`
+  field lose their type object. Notion now answers with `rich_text`, which
+  n8n leaves alone; here such a block also gets `content` and keeps its type
+  object, so an expression written against n8n's output still works. A node
+  imported at 2 and then set to simplify is exported at 2.1.
 - **A rate limit is waited out.** A 429 is retried after the `Retry-After`
   Notion sends (at most a minute) up to four times, and a refusal names
   Notion's status, code and message.

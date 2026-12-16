@@ -854,3 +854,45 @@ func notionQuerySorts(options map[string]any) ([]any, error) {
 	}
 	return sorts, nil
 }
+
+// NotionSimplifyBlock is a block as Simplify Output lists it, in the shape
+// n8n's Notion node (2.1 and later) gives: root_id is the block whose
+// children were asked for, created_time, last_edited_time and created_by go,
+// and the block's text becomes content. A child page or database gives its
+// title and loses its type object, and so does a block whose text is in the
+// type object's text array, as Notion answered before rich_text. A block
+// whose text is in rich_text, which is how Notion answers now, keeps its
+// type object, so an expression written against n8n's output still reads
+// it, and gains content beside it. A block with neither is left as it is.
+func NotionSimplifyBlock(block map[string]any, root string) map[string]any {
+	simple := make(map[string]any, len(block)+2)
+	for key, value := range block {
+		switch key {
+		case "created_time", "last_edited_time", "created_by":
+		default:
+			simple[key] = value
+		}
+	}
+	simple["root_id"] = root
+	kind, _ := block["type"].(string)
+	body, _ := block[kind].(map[string]any)
+	if kind == "" || body == nil {
+		return simple
+	}
+	if kind == "child_page" || kind == "child_database" {
+		if title, isText := body["title"].(string); isText {
+			simple["content"] = title
+			delete(simple, kind)
+		}
+		return simple
+	}
+	if text, isList := body["text"].([]any); isList {
+		simple["content"] = notionPlainText(text)
+		delete(simple, kind)
+		return simple
+	}
+	if text, isList := body["rich_text"].([]any); isList {
+		simple["content"] = notionPlainText(text)
+	}
+	return simple
+}

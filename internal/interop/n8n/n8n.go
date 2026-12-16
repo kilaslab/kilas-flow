@@ -1070,6 +1070,7 @@ var mappings = []mapping{
 		n8nType: "n8n-nodes-base.notion", kilasType: "kilasflow.notion", kilasVersion: workflow.V(1),
 		exportTypeVersion: 2.2, publishedVersions: []float64{2, 2.1, 2.2},
 		toKilas: notionToKilas, toN8N: notionToN8N, refuseKilas: refuseUnsupportedNotion,
+		minimumExportVersion: notionMinimumVersion,
 	},
 	// LinkedIn posts. The native node reads n8n's names and defaults; another
 	// resource, operation or media category, or an additional field it does
