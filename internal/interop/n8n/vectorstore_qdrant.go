@@ -21,7 +21,7 @@ const n8nQdrantExportVersion = 1.3
 // qdrantCarriedKeys are the top-level parameters of n8n's Qdrant store that
 // have a counterpart here, under the same name.
 var qdrantCarriedKeys = map[string]bool{
-	"prompt": true, "topK": true, "toolName": true, "toolDescription": true,
+	"prompt": true, "topK": true, "toolName": true, "toolDescription": true, "useReranker": true,
 }
 
 // qdrantOptionKeys are n8n's Qdrant options this store honours, under the
@@ -83,7 +83,6 @@ func vectorStoreQdrantToKilas(node Node) (map[string]any, []Unsupported) {
 			issues = append(issues, optionIssues...)
 		case name == "includeDocumentMetadata" && value == true:
 			// n8n's default, and what this store always does.
-		case name == "useReranker" && value == false:
 		case isEmptyCollection(value):
 		default:
 			issues = append(issues, Unsupported{

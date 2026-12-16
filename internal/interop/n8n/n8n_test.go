@@ -754,6 +754,7 @@ func TestSupportedMappingsAreAdvertisedExplicitly(t *testing.T) {
 		"@n8n/n8n-nodes-langchain.outputParserAutofixing ↔ kilasflow.outputParser",
 		"@n8n/n8n-nodes-langchain.outputParserItemList ↔ kilasflow.outputParser",
 		"@n8n/n8n-nodes-langchain.outputParserStructured ↔ kilasflow.outputParser",
+		"@n8n/n8n-nodes-langchain.rerankerCohere ↔ kilasflow.rerankerCohere",
 		"@n8n/n8n-nodes-langchain.sentimentAnalysis ↔ kilasflow.sentimentAnalysis",
 		"@n8n/n8n-nodes-langchain.textClassifier ↔ kilasflow.textClassifier",
 		"@n8n/n8n-nodes-langchain.textSplitterCharacterTextSplitter ↔ kilasflow.characterTextSplitter",

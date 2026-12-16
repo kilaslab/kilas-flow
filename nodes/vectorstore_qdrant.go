@@ -110,6 +110,7 @@ func vectorStoreQdrantNode() node.Definition {
 				Key: "topK", Label: "Limit", Kind: node.PropertyNumber, Default: float64(DefaultVectorTopK),
 				Description: fmt.Sprintf("How many documents a search returns, from 1 to %d.", MaxVectorTopK),
 			},
+			useRerankerProperty("Limit"),
 			{Key: "toolName", Label: "Tool name", Kind: node.PropertyString},
 			{Key: "toolDescription", Label: "Tool description", Kind: node.PropertyString},
 			{
@@ -136,7 +137,7 @@ func vectorStoreQdrantNode() node.Definition {
 		},
 		SharedSettings: sharedSettings(),
 		ExecutorID:     VectorStoreQdrantExecutorID,
-		Validate:       validateVectorStoreQdrant,
+		Validate:       withRerankerValidation(validateVectorStoreQdrant),
 		Codex:          &node.NodeCodex{Categories: []string{"AI"}, Subcategories: map[string][]string{"AI": {"Vector Stores"}}},
 	}
 }
@@ -260,7 +261,7 @@ func (executor *VectorStoreQdrantExecutor) Execute(ctx context.Context, ir workf
 	}
 	switch mode := vectorStoreModeOf(ir.Parameters); mode {
 	case VectorModeRetrieve:
-		return retrieveDescriptor(ir, qdrantSourceFields(ir, cfg, input))
+		return retrieveDescriptor(ir, input, qdrantSourceFields(ir, cfg, input))
 	case VectorModeRetrieveAsTool:
 		return executor.emitTool(ir, cfg, input)
 	case VectorModeGetMany:
@@ -303,6 +304,9 @@ func (executor *VectorStoreQdrantExecutor) emitTool(ir workflow.IRNode, cfg qdra
 		description = "Retrieve relevant documents from the " + cfg.collection + " Qdrant collection."
 	}
 	descriptor := qdrantSourceFields(ir, cfg, input)
+	if err := withStoreReranker(ir, input, descriptor); err != nil {
+		return nil, err
+	}
 	descriptor["kind"] = toolKindVectorStore
 	descriptor["name"] = name
 	descriptor["description"] = description
@@ -424,6 +428,10 @@ func (executor *VectorStoreQdrantExecutor) search(ctx context.Context, ir workfl
 	if queryText == "" || descriptor == nil {
 		return nil, fmt.Errorf("node %q: a prompt and an Embeddings sub-node are required", ir.Name)
 	}
+	reranker, err := storeReranker(ir, input)
+	if err != nil {
+		return nil, err
+	}
 	vectors, err := executor.embedder.EmbedFromDescriptor(ctx, ir.Name, descriptor, request, []string{queryText})
 	if err != nil {
 		return nil, err
@@ -443,6 +451,9 @@ func (executor *VectorStoreQdrantExecutor) search(ctx context.Context, ir workfl
 			"id": match.ID, "text": match.Content, "metadata": match.Metadata,
 			"score": hit.Score, "distance": match.Distance,
 		})
+	}
+	if encoded, err = executor.embedder.rerankMatchMaps(ctx, ir.Name, reranker, request, queryText, encoded, matchText); err != nil {
+		return nil, err
 	}
 	return workflow.NodeOutput{{{JSON: map[string]any{"collection": cfg.collection, "matches": encoded}}}}, nil
 }

@@ -181,7 +181,13 @@ func TestPineconeOptionsWithNoCounterpartAreNamed(t *testing.T) {
 	if store.Type != nodes.VectorStorePineconeNodeType {
 		t.Fatalf("store imported as %q", store.Type)
 	}
-	for _, field := range []string{"useReranker", "options.textField"} {
+	if _, found := pineconeIssueOn(issues, "useReranker"); found {
+		t.Errorf("useReranker is reported; it is carried: %+v", issues)
+	}
+	if store.Parameters["useReranker"] != true {
+		t.Errorf("useReranker = %#v, want it carried", store.Parameters["useReranker"])
+	}
+	for _, field := range []string{"options.textField"} {
 		issue, found := pineconeIssueOn(issues, field)
 		if !found {
 			t.Errorf("no issue names %s: %+v", field, issues)
@@ -191,8 +197,8 @@ func TestPineconeOptionsWithNoCounterpartAreNamed(t *testing.T) {
 			t.Errorf("%s severity = %s, want dropped", field, issue.Severity)
 		}
 	}
-	if len(issues) != 3 {
-		t.Errorf("issues = %+v, want exactly the reranker, the text field and the JSON filter", issues)
+	if len(issues) != 2 {
+		t.Errorf("issues = %+v, want exactly the text field and the JSON filter", issues)
 	}
 	// n8n filters by the rows when there are any, so the JSON filter beside
 	// them did nothing there and is named as dropped.

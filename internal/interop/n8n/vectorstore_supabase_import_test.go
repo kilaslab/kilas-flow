@@ -143,10 +143,15 @@ func TestSupabaseVectorStoreDefaultsAndPlaceholders(t *testing.T) {
 			seen[issue.Field] = true
 		}
 	}
-	for _, field := range []string{"tableName", "useReranker", "options.unknownOption"} {
+	// useReranker is carried (FEAT-gt1dor); with nothing wired to the
+	// Reranker port the store's topology blocks the run instead.
+	for _, field := range []string{"tableName", "options.unknownOption", "topology"} {
 		if !seen[field] {
 			t.Errorf("no issue names %s; have %v", field, seen)
 		}
+	}
+	if seen["useReranker"] || store.Parameters["useReranker"] != true {
+		t.Errorf("useReranker = %#v, issues %v; want it carried and not reported", store.Parameters["useReranker"], seen)
 	}
 
 	update := strings.Replace(supabaseStoreFixture, `"parameters": {"mode": "load",`, `"parameters": {"mode": "update", "id": "12",`, 1)

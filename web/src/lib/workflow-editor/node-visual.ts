@@ -2,6 +2,7 @@ import type { Component } from 'svelte';
 
 import Archive from '@lucide/svelte/icons/archive';
 import ArrowDownUp from '@lucide/svelte/icons/arrow-down-up';
+import ArrowDownWideNarrow from '@lucide/svelte/icons/arrow-down-wide-narrow';
 import ArrowRight from '@lucide/svelte/icons/arrow-right';
 import Asterisk from '@lucide/svelte/icons/asterisk';
 import Axis3d from '@lucide/svelte/icons/axis-3d';
@@ -214,6 +215,7 @@ export function glyphAccent(definition: Definition, category: NodeCategory): str
 const GLYPHS: Record<string, Component> = {
 	archive: Archive,
 	'arrow-down-up': ArrowDownUp,
+	'arrow-down-wide-narrow': ArrowDownWideNarrow,
 	'arrow-right': ArrowRight,
 	asterisk: Asterisk,
 	'axis-3d': Axis3d,

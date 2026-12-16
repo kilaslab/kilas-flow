@@ -3570,6 +3570,10 @@ func (executor *AgentExecutor) vectorStoreToolFrom(ir workflow.IRNode, descripto
 		rest := newSupabaseREST(executor.policy)
 		supabase = &rest
 	}
+	reranker, err := rerankerOf(descriptor)
+	if err != nil {
+		return nil, fmt.Errorf("node %q: vector store %q: %w", ir.Name, nodeName, err)
+	}
 	return &vectorStoreTool{
 		name:             name,
 		description:      textValue(descriptor["description"], ""),
@@ -3601,7 +3605,27 @@ func (executor *AgentExecutor) vectorStoreToolFrom(ir workflow.IRNode, descripto
 		queryName:          textValue(descriptor["queryName"], ""),
 		includeMetadata:    boolParameter(descriptor["includeDocumentMetadata"], true),
 		supabase:           supabase,
+		reranker:           reranker,
 	}, nil
+}
+
+// rerankerOf reads the reranker a store descriptor carries, nil for none.
+// A reranker field that is not a reranker descriptor is refused rather than
+// skipped: the store asked for its matches to be reranked, and answering
+// without would quietly give the agent the unranked candidates.
+func rerankerOf(descriptor map[string]any) (map[string]any, error) {
+	raw, present := descriptor["reranker"]
+	if !present || raw == nil {
+		return nil, nil
+	}
+	reranker, isObject := raw.(map[string]any)
+	if !isObject {
+		return nil, fmt.Errorf("its reranker is not a reranker descriptor")
+	}
+	if kind := textValue(reranker["kind"], ""); kind != rerankerDescriptorKind {
+		return nil, fmt.Errorf("its reranker is a %q descriptor, not a reranker", kind)
+	}
+	return reranker, nil
 }
 
 type vectorStoreTool struct {
@@ -3626,6 +3650,9 @@ type vectorStoreTool struct {
 	// distanceStrategy is the customer PGVector store's; empty is cosine.
 	distanceStrategy string
 	pinecone         *pineconeToolTarget // the Pinecone store's index, for backend pinecone
+	// reranker, when set, reranks the matches a search finds and keeps its
+	// top N, each with its relevanceScore.
+	reranker map[string]any
 }
 
 func (tool *vectorStoreTool) Definition() ai.ToolDefinition {
@@ -3673,6 +3700,9 @@ func (tool *vectorStoreTool) Invoke(ctx context.Context, arguments json.RawMessa
 		if err != nil {
 			return "", fmt.Errorf("node %q: tool %q: %w", tool.agentNode, tool.name, err)
 		}
+		if found, err = tool.embedder.rerankMatchMaps(ctx, tool.agentNode, tool.reranker, tool.request, query, found, matchText); err != nil {
+			return "", fmt.Errorf("tool %q: %w", tool.name, err)
+		}
 		payload, err := json.Marshal(map[string]any{"matches": found})
 		if err != nil {
 			return "", fmt.Errorf("encode tool result: %w", err)
@@ -3701,6 +3731,9 @@ func (tool *vectorStoreTool) Invoke(ctx context.Context, arguments json.RawMessa
 		encoded = append(encoded, map[string]any{
 			"id": match.ID, "text": match.Content, "metadata": match.Metadata, "distance": match.Distance,
 		})
+	}
+	if encoded, err = tool.embedder.rerankMatchMaps(ctx, tool.agentNode, tool.reranker, tool.request, query, encoded, matchText); err != nil {
+		return "", fmt.Errorf("tool %q: %w", tool.name, err)
 	}
 	payload, err := json.Marshal(map[string]any{"matches": encoded})
 	if err != nil {

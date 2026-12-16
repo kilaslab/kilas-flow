@@ -23,7 +23,7 @@ var vectorStoreSupabasePublishedVersions = []float64{1, 1.1, 1.2, 1.3}
 // the native store, by the name they take there.
 var supabaseCarriedKeys = map[string]string{
 	"prompt": "query", "topK": "topK", "includeDocumentMetadata": "includeDocumentMetadata",
-	"toolName": "toolName", "toolDescription": "toolDescription",
+	"toolName": "toolName", "toolDescription": "toolDescription", "useReranker": "useReranker",
 }
 
 // refuseSupabaseUpdateMode keeps a store in n8n's update mode from importing
@@ -79,12 +79,6 @@ func vectorStoreSupabaseToKilas(node Node) (map[string]any, []Unsupported) {
 		case name == "mode" || name == "tableName":
 		case name == "options":
 			issues = append(issues, supabaseOptionsToKilas(value, parameters)...)
-		case name == "useReranker" && value == false:
-		case name == "useReranker":
-			issues = append(issues, Unsupported{
-				Severity: SeverityDropped, Field: name,
-				Reason: "reranking has no counterpart here; the store returns its matches in the order the query function ranks them",
-			})
 		case name == "embeddingBatchSize":
 			// How many texts n8n embedded per call. The vectors are the same
 			// either way, so nothing changes by leaving it.

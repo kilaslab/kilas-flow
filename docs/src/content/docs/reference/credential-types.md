@@ -123,7 +123,7 @@ The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/te
 
 ## cohereApi
 
-A Cohere API key, for the Embeddings Cohere node.
+A Cohere API key, for the Embeddings Cohere and Reranker Cohere nodes.
 
 | Field | Required | Secret | Default | Description |
 | --- | --- | --- | --- | --- |
