@@ -138,6 +138,7 @@
 	import { replaceNode } from '#lib/workflow-editor/replace-node.js';
 	import { fitPaddingBeside, shownSaveError } from '#lib/workflow-editor/save-feedback.js';
 	import { mediaQuery } from '#lib/workflow-editor/media.svelte.js';
+	import { canvasDuration, wheelZoomViewport } from '#lib/workflow-editor/motion.js';
 	import { railWidth } from '#lib/workflow-editor/rail-width.svelte.js';
 	import { isAnnotation } from '#lib/workflow-editor/node-visual.js';
 	import { chatHasMemory, chatTriggerIn, type ChatSendPayload } from '#lib/workflow-editor/chat.js';
@@ -398,6 +399,9 @@
 	// turns it sideways, and Cmd or Ctrl held over it zooms. A trackpad pinch
 	// zooms regardless, through Svelte Flow's zoomOnPinch.
 	const ZOOM_KEYS = ['Meta', 'Control'];
+	// The flow's zoom limits, named so the wheel zoom below clamps to the same.
+	const MIN_ZOOM = 0.1;
+	const MAX_ZOOM = 2;
 	/** ⌘ on a Mac, Ctrl everywhere else, in the shortcut overlay. */
 	const macKeys = isMacPlatform(globalThis.navigator);
 	// Registered under the built-in names, which is what the projection gives
@@ -714,7 +718,7 @@
 		if (!flow || !canvasRegion) return;
 		const canvas = canvasRegion.getBoundingClientRect();
 		const panel = globalThis.document.querySelector('[data-history-panel]');
-		await flow.fitView({ padding: fitPaddingBeside(canvas, panel ? panel.getBoundingClientRect().left : null), maxZoom: 1, duration: 250 });
+		await flow.fitView({ padding: fitPaddingBeside(canvas, panel ? panel.getBoundingClientRect().left : null), maxZoom: 1, duration: canvasDuration() });
 	}
 
 	/** Pans just enough of the view for the node to sit inside the visible canvas. */
@@ -725,8 +729,54 @@
 		const measured = flow.getInternalNode(id)?.measured;
 		const box = { x: node.position.x, y: node.position.y, width: measured?.width ?? TILE_CENTRE * 2, height: measured?.height ?? TILE_CENTRE * 2 };
 		const next = viewportRevealing(box, flow.getViewport(), { width: canvasRegion.clientWidth, height: canvasRegion.clientHeight });
-		if (next) await flow.setViewport(next, { duration: 200 });
+		if (next) await flow.setViewport(next, { duration: canvasDuration() });
 	}
+
+	// Ctrl/Cmd + wheel zoom at ×1.25 per 100 px of wheel travel (FEAT-zhdxc4
+	// AC3). Svelte Flow hands a held zoom key to d3-zoom, whose wheel step is
+	// ×4 per notch with Ctrl on a Mac and cannot be configured, so the editor
+	// takes those events first (capture phase, on the region around the
+	// flow) and zooms about the pointer itself. A trackpad pinch also arrives
+	// as a wheel event with ctrlKey set, but with no key held: those, and
+	// anything over a `nowheel` element or outside the flow's pane, are left
+	// to Svelte Flow as before.
+	$effect(() => {
+		const region = canvasRegion;
+		if (!region) return;
+		let controlHeld = false;
+		// Any key event says whether Control is down, so a keyup the window
+		// never saw (focus was elsewhere) does not leave it stuck.
+		const track = (event: KeyboardEvent) => {
+			controlHeld = event.key === 'Control' ? event.type === 'keydown' : event.ctrlKey;
+		};
+		const release = () => (controlHeld = false);
+		const onWheel = (event: WheelEvent) => {
+			if (!flow || !(event.metaKey || (event.ctrlKey && controlHeld))) return;
+			const target = event.target instanceof Element ? event.target : null;
+			const pane = target?.closest<HTMLElement>('.svelte-flow__zoom');
+			if (!pane || target?.closest('.nowheel')) return;
+			event.preventDefault();
+			event.stopPropagation();
+			const rect = pane.getBoundingClientRect();
+			const current = flow.getViewport();
+			const next = wheelZoomViewport(
+				current,
+				{ deltaY: event.deltaY, deltaMode: event.deltaMode, point: { x: event.clientX - rect.left, y: event.clientY - rect.top }, pageHeight: rect.height },
+				{ min: MIN_ZOOM, max: MAX_ZOOM }
+			);
+			if (next !== current) void flow.setViewport(next);
+		};
+		region.addEventListener('wheel', onWheel, { capture: true, passive: false });
+		globalThis.addEventListener('keydown', track, true);
+		globalThis.addEventListener('keyup', track, true);
+		globalThis.addEventListener('blur', release);
+		return () => {
+			region.removeEventListener('wheel', onWheel, { capture: true });
+			globalThis.removeEventListener('keydown', track, true);
+			globalThis.removeEventListener('keyup', track, true);
+			globalThis.removeEventListener('blur', release);
+		};
+	});
 
 	$effect(() => {
 		if (propertyPanelOpen && narrow.current && !wasPropertyPanelOpen) {
@@ -1552,7 +1602,7 @@
 		// Both Tidy buttons have to land the user on the result, and the toolbar
 		// one used to leave the view where it was.
 		await tick();
-		await flow?.fitView({ padding: 0.15, maxZoom: 1, duration: 300 });
+		await flow?.fitView({ padding: 0.15, maxZoom: 1, duration: canvasDuration() });
 	}
 
 	/** Half a 68px tile: the offset that centres a tile on a point. */
@@ -1842,19 +1892,19 @@
 				return true;
 			case 'fit-view':
 				if (!flow) return false;
-				void flow.fitView({ padding: 0.15, maxZoom: 1, duration: 200 });
+				void flow.fitView({ padding: 0.15, maxZoom: 1, duration: canvasDuration() });
 				return true;
 			case 'reset-zoom':
 				if (!flow) return false;
-				void flow.setZoom(1, { duration: 200 });
+				void flow.setZoom(1, { duration: canvasDuration() });
 				return true;
 			case 'zoom-in':
 				if (!flow) return false;
-				void flow.zoomIn({ duration: 150 });
+				void flow.zoomIn({ duration: canvasDuration() });
 				return true;
 			case 'zoom-out':
 				if (!flow) return false;
-				void flow.zoomOut({ duration: 150 });
+				void flow.zoomOut({ duration: canvasDuration() });
 				return true;
 			case 'help':
 				shortcutsOpen = true;
@@ -2480,7 +2530,8 @@
 				{edgeTypes}
 				fitView
 				fitViewOptions={{ padding: 0.15, maxZoom: 1 }}
-				minZoom={0.1}
+				minZoom={MIN_ZOOM}
+				maxZoom={MAX_ZOOM}
 				panOnScroll
 				zoomActivationKey={ZOOM_KEYS}
 				elevateNodesOnSelect={false}

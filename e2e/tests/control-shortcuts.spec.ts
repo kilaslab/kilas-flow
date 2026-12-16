@@ -70,7 +70,9 @@ test('toolbar and canvas controls show their shortcut and carry it for assistive
 	const zoomIn = page.getByTestId('zoom-in');
 	for (let press = 0; press < 12 && (await zoomIn.isEnabled()); press++) {
 		await zoomIn.click();
-		await page.waitForTimeout(200);
+		// Each step animates over --kf-dur-canvas (280 ms); wait it out so the
+		// button's enabled state is the settled one before the next press.
+		await page.waitForTimeout(450);
 	}
 	await expect(zoomIn).toBeDisabled();
 	await expect.poll(() => zoom(page)).toBeCloseTo(2, 1);

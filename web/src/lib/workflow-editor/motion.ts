@@ -1,0 +1,118 @@
+// Viewport motion for the canvas (FEAT-zhdxc4 AC3).
+//
+// Fit view, zoom-to-node, the zoom buttons and the zoom keys all move the
+// viewport over one duration, --kf-dur-canvas, read from the stylesheet so
+// the number lives in app.css with the other motion tokens. Under
+// prefers-reduced-motion the viewport jumps: the duration is 0.
+//
+// Ctrl/Cmd + wheel zoom is the editor's own (see `wheelZoomViewport`): the
+// flow library zooms ×4 per wheel notch with Ctrl on a Mac, and has no
+// setting for the step. Pure functions here; the editor wires the event.
+
+/** --kf-dur-canvas as shipped, for a document whose stylesheet has not loaded. */
+export const CANVAS_DURATION_FALLBACK_MS = 280;
+
+/** The most a wheel zoom may scale the view per 100 px of wheel travel. */
+export const WHEEL_ZOOM_STEP = 1.25;
+/** Wheel travel, in CSS pixels, that one WHEEL_ZOOM_STEP corresponds to. */
+export const WHEEL_ZOOM_STEP_PX = 100;
+/**
+ * One wheel "line" in pixels. Firefox reports a mouse-wheel notch as 3 lines
+ * where Chromium reports 100 px; a third of the step keeps the two the same.
+ */
+export const WHEEL_LINE_PX = WHEEL_ZOOM_STEP_PX / 3;
+
+const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
+
+/**
+ * A CSS <time> as milliseconds: `280ms`, `0.28s`, `.28s`, `0`. Anything else
+ * (empty, a var() that did not resolve, a negative time) is null.
+ */
+export function parseCssDuration(value: string | null | undefined): number | null {
+	const text = (value ?? '').trim().toLowerCase();
+	if (text === '0') return 0;
+	const match = /^(\d+(?:\.\d+)?|\.\d+)(ms|s)$/.exec(text);
+	if (!match) return null;
+	const amount = Number(match[1]);
+	return match[2] === 's' ? amount * 1000 : amount;
+}
+
+/** What `canvasDuration` reads; the browser's globals unless a test passes its own. */
+export type MotionEnvironment = {
+	document?: { documentElement: Element } | undefined;
+	getComputedStyle?: ((element: Element) => { getPropertyValue(name: string): string }) | undefined;
+	matchMedia?: ((query: string) => { matches: boolean }) | undefined;
+};
+
+/** Whether the user asked the operating system for less motion. */
+export function prefersReducedMotion(env: MotionEnvironment = globalThis): boolean {
+	return env.matchMedia?.(REDUCED_MOTION).matches ?? false;
+}
+
+/**
+ * A duration token's value in milliseconds, read from the document's
+ * computed style; `fallback` when it cannot be read.
+ */
+export function durationToken(name: string, fallback: number, env: MotionEnvironment = globalThis): number {
+	const root = env.document?.documentElement;
+	if (!root || !env.getComputedStyle) return fallback;
+	return parseCssDuration(env.getComputedStyle(root).getPropertyValue(name)) ?? fallback;
+}
+
+/**
+ * How long a viewport move (fit view, zoom to a node, the zoom buttons and
+ * keys) animates: --kf-dur-canvas, or 0 under prefers-reduced-motion.
+ */
+export function canvasDuration(env: MotionEnvironment = globalThis): number {
+	if (prefersReducedMotion(env)) return 0;
+	return durationToken('--kf-dur-canvas', CANVAS_DURATION_FALLBACK_MS, env);
+}
+
+/**
+ * Wheel travel in CSS pixels, whatever unit the event reported it in
+ * (WheelEvent.deltaMode: 0 pixels, 1 lines, 2 pages).
+ */
+export function wheelDeltaPixels(deltaY: number, deltaMode: number, pageHeight: number): number {
+	if (deltaMode === 1) return deltaY * WHEEL_LINE_PX;
+	if (deltaMode === 2) return deltaY * pageHeight;
+	return deltaY;
+}
+
+/**
+ * The zoom factor for a wheel travel of `deltaPx`: ×WHEEL_ZOOM_STEP per
+ * WHEEL_ZOOM_STEP_PX, in proportion, so many small trackpad events add up to
+ * exactly what one notch of the same travel gives. Scrolling up (negative
+ * delta) zooms in.
+ */
+export function wheelZoomFactor(deltaPx: number): number {
+	if (!Number.isFinite(deltaPx)) return 1;
+	return WHEEL_ZOOM_STEP ** (-deltaPx / WHEEL_ZOOM_STEP_PX);
+}
+
+export type Viewport = { x: number; y: number; zoom: number };
+
+/**
+ * The viewport after zooming to `zoom`, clamped to [min, max], about a point
+ * on the pane (`point`, in pane pixels): the flow position under that point
+ * stays under it.
+ */
+export function zoomAbout(viewport: Viewport, point: { x: number; y: number }, zoom: number, min: number, max: number): Viewport {
+	const next = Math.min(max, Math.max(min, zoom));
+	if (next === viewport.zoom || viewport.zoom <= 0) return viewport;
+	const scale = next / viewport.zoom;
+	return {
+		x: point.x - (point.x - viewport.x) * scale,
+		y: point.y - (point.y - viewport.y) * scale,
+		zoom: next
+	};
+}
+
+/** One Ctrl/Cmd + wheel event's effect on the viewport. */
+export function wheelZoomViewport(
+	viewport: Viewport,
+	event: { deltaY: number; deltaMode: number; point: { x: number; y: number }; pageHeight: number },
+	limits: { min: number; max: number }
+): Viewport {
+	const factor = wheelZoomFactor(wheelDeltaPixels(event.deltaY, event.deltaMode, event.pageHeight));
+	return zoomAbout(viewport, event.point, viewport.zoom * factor, limits.min, limits.max);
+}
