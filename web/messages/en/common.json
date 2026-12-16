@@ -29,5 +29,7 @@
 	],
 	"common_request_failed": "The request could not be completed.",
 	"common_list_cursor_stalled": "The list cursor stopped advancing before the last page",
-	"common_close": "Close"
+	"common_close": "Close",
+	"common_choose_file": "Choose file",
+	"common_no_file_chosen": "No file chosen"
 }

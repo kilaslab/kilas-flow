@@ -24,6 +24,7 @@
 
 	import ImportReport from '#lib/components/workflow-editor/import-report.svelte';
 	import CalledWorkflows from '#lib/components/dashboard/called-workflows.svelte';
+	import FilePicker from '#lib/components/dashboard/file-picker.svelte';
 
 	/**
 	 * n8n import beside workflow creation: a file upload, a URL and a paste box
@@ -335,20 +336,20 @@
 			>
 				<div class="grid gap-2">
 					<label for="import-file" class="text-sm font-medium">{m.workflows_export_file()}</label>
-					<Input
-						id="import-file"
-						type="file"
-						accept="application/json,.json"
-						bind:ref={fileInput}
-						onchange={(event) => void onFileChange(event)}
-						aria-describedby={fileName ? 'import-file-name' : undefined}
-					/>
-					{#if fileName}
-						<p id="import-file-name" class="flex items-center gap-2 text-xs text-muted-foreground">
-							<span class="min-w-0 flex-1 truncate font-mono">{fileName}</span>
+					<div class="flex items-center gap-2">
+						<FilePicker
+							id="import-file"
+							accept="application/json,.json"
+							class="flex-1"
+							bind:ref={fileInput}
+							{fileName}
+							onchange={(event) => void onFileChange(event)}
+							data-testid="import-file-picker"
+						/>
+						{#if fileName}
 							<Button type="button" variant="ghost" class="h-6 shrink-0 px-2 text-xs" onclick={clearFile}>{m.workflows_clear()}</Button>
-						</p>
-					{/if}
+						{/if}
+					</div>
 				</div>
 				<div class="grid gap-2">
 					<label for="import-url" class="text-sm font-medium">{m.workflows_import_url_label()}</label>
