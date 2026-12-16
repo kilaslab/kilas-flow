@@ -194,9 +194,14 @@ the type:
 | `pineconeApi` | `api.pinecone.io` and the index hosts under `pinecone.io`, over `https` only |
 | `openWeatherMapApi` | `api.openweathermap.org` only |
 | `linkedInOAuth2Api` | `*.linkedin.com` and `*.licdn.com`, LinkedIn's API and its image upload hosts |
-| `supabaseApi` | the host of the credential's own **Host** — your project's address, so the service-role key never leaves it |
-| `httpBasicAuth`, `httpHeaderAuth`, `httpBearerAuth`, `httpQueryAuth`, `httpCustomAuth`, and any pack type with no default | any host |
 | `githubApi` | the host of the credential's own **GitHub server** — `api.github.com` by default, or your GitHub Enterprise Server |
+| `todoistApi` | `api.todoist.com` only |
+| `googlePalmApi` | `generativelanguage.googleapis.com` only; another **Host** needs its host listed |
+| `virusTotalApi` | `www.virustotal.com` only |
+| `supabaseApi` | the host of the credential's own **Host** — your project's `*.supabase.co` address or your self-hosted Supabase, so the service-role key never leaves it |
+| `zendeskApi` | `<subdomain>.zendesk.com` for the credential's own **Subdomain**, never another Zendesk account; a subdomain that is not one plain label (letters, digits, inner hyphens) admits no host at all |
+| `notionApi` | `api.notion.com` only |
+| `cloudflareApi` | `api.cloudflare.com` only |
 | `httpBasicAuth`, `httpHeaderAuth`, `httpBearerAuth`, `httpQueryAuth`, `httpCustomAuth`, `oAuth2Api`, and any pack type with no default | any host |
 
 A type whose service lives at one address declares it, and an empty list on that
@@ -210,6 +215,12 @@ edit a workflow could point an OpenAI key at a server they run and read it off
 the wire. A type whose address is part of the credential is held to the host its
 owner set, and a workflow editor cannot edit a credential. A list you type
 always **replaces** the default rather than adding to it.
+
+A scope names hosts, not schemes. So `todoistApi`, `googlePalmApi`,
+`virusTotalApi`, `supabaseApi`, `zendeskApi`, `notionApi` and `cloudflareApi`
+also refuse to sign a request sent over plain `http://`, to any host but one on
+this machine (exactly `localhost`, or a loopback address in `127.0.0.0/8` or `::1`, for a local Supabase; a name under `.localhost` is not one), and the
+request is not sent: the secret would otherwise cross the network unencrypted.
 
 An OpenAI credential's **Base URL** (n8n's `url`, default
 `https://api.openai.com/v1`) is where its test goes and where an OpenAI Chat
@@ -499,7 +510,7 @@ every tenant can open every file the server can.
 ## The built-in catalogue
 
 <!-- generated:credential-types -->
-49 credential types ship.
+55 credential types ship.
 <!-- /generated:credential-types -->
 
 They are all declared in one place. The count covers the built-in types only:
@@ -545,7 +556,6 @@ those are not in this table.
 | `pineconeApi` | Pinecone, for the Pinecone vector store: the project's API key, sent as the `Api-Key` header only to `api.pinecone.io` and to `https` index hosts under `pinecone.io`; its test lists the project's indexes |
 | `openWeatherMapApi` | the OpenWeatherMap node: the account's API key, sent as the `appid` query parameter; its test reads the current weather at 0,0 |
 | `linkedInOAuth2Api` | the LinkedIn node: a pasted LinkedIn member access token (scopes `openid`, `profile`, `w_member_social`, and `w_organization_social` for organizations), sent as a bearer token; its test reads `GET https://api.linkedin.com/v2/userinfo`, and a 403 there passes with a note that the person ID must then be set |
-| `supabaseApi` | a Supabase project, for the Supabase Vector Store: the project URL and its service role or secret key, sent as `apikey` (and, for a legacy JWT key, also as a bearer token); the key bypasses row-level security, so it is held to the project's host on every call and every redirect; its test reads the project's REST root |
 | `googleDriveOAuth2Api` | Google Drive, signed in with OAuth2; the client ID and secret are your own Google Cloud project's or the platform app's |
 | `gmailOAuth2` | Gmail, signed in with OAuth2; the client ID and secret are your own Google Cloud project's or the platform app's |
 | `googleSheetsOAuth2Api` | the Google Sheets node, signed in with OAuth2; the client ID and secret are your own Google Cloud project's or the platform app's |
@@ -558,6 +568,13 @@ those are not in this table.
 | `googleAnalyticsOAuth2Api` | an HTTP Request in Predefined Credential Type mode, for the Google Analytics APIs, signed in with OAuth2 (scope `analytics.readonly`); same client ID and secret rules; its test lists one Analytics account summary |
 | `githubApi` | the GitHub node, and an HTTP Request in Predefined Credential Type mode, for GitHub's REST API: a personal access token sent as `Authorization: token …` to the **GitHub server** (`https://api.github.com` unless you run GitHub Enterprise Server); its test reads the signed-in user |
 | `githubApi` | an HTTP Request in Predefined Credential Type mode, for GitHub's REST API: a personal access token sent as `Authorization: token …` to the **GitHub server** (`https://api.github.com` unless you run GitHub Enterprise Server); its test reads the signed-in user |
+| `todoistApi` | an HTTP Request in Predefined Credential Type mode, for Todoist: the API token, sent as a bearer token; its test lists the account's labels |
+| `googlePalmApi` | an HTTP Request in Predefined Credential Type mode, for Gemini's native REST API (n8n's *Google Gemini(PaLM)* credential): the **Host** (default `https://generativelanguage.googleapis.com`) and the API key, sent in the `x-goog-api-key` header rather than n8n's `key` query parameter, which Google reads the same way but which would put the key in the URL; its test reads one entry of `{host}/v1beta/models`. `googleGeminiApi` stays the type for the OpenAI-compatible endpoint, which takes the key as a bearer token the native endpoints refuse |
+| `virusTotalApi` | an HTTP Request in Predefined Credential Type mode, for VirusTotal's v3 API: the API key, sent in the `x-apikey` header; its test reads the popular threat categories |
+| `supabaseApi` | a Supabase project, for the Supabase node, the Supabase Vector Store and an HTTP Request in Predefined Credential Type mode: the project URL and its service role or secret key, sent as `apikey` and, only for a legacy JWT key, also as a bearer token (a secret key `sb_secret_…` is not a JWT and goes in `apikey` alone), so both sign exactly alike; the key bypasses row-level security, so it is held to the project's host on every call and every redirect, and is never sent over plain `http://` except to a Supabase on this machine; its test reads `{host}/rest/v1/` |
+| `zendeskApi` | an HTTP Request in Predefined Credential Type mode, for Zendesk: the **Subdomain**, an agent's email and an API token, sent as basic auth with the user `<email>/token`; its test reads the signed-in user |
+| `notionApi` | an HTTP Request in Predefined Credential Type mode, for Notion: an internal integration secret, sent as a bearer token, with `Notion-Version: 2022-02-22` added only when the request names no version of its own. That is the version n8n's Notion credential sends, so an imported template gets the response shapes it was built against; a request that needs a newer version (data sources, 2025-09-03) sets the header itself; its test reads the integration's bot user |
+| `cloudflareApi` | an HTTP Request in Predefined Credential Type mode, for Cloudflare's v4 API: a user or account-owned API token, sent as a bearer token; its test is Cloudflare's own token check, `GET /client/v4/user/tokens/verify`, and, because that check refuses an account-owned token, a 401 or 403 there is followed by `GET /client/v4/accounts?per_page=1`, whose answer decides |
 | `oAuth2Api` | n8n's generic OAuth2 API, for the HTTP Request node: your own provider's authorization and token URLs, client ID and secret, scope, and grant — authorization code and PKCE through Connect, or client credentials fetched by the server (see [Generic OAuth2](#generic-oauth2)) |
 
 Three details in that table are load-bearing rather than arbitrary. `wahaApi`'s

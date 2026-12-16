@@ -2,6 +2,7 @@ package credentials
 
 import (
 	"net/url"
+	"regexp"
 	"strings"
 )
 
@@ -31,6 +32,14 @@ func (record Record) EffectiveDomains() []string {
 	return DefaultDomains(record)
 }
 
+// dnsLabel is one hostname label: letters, digits and inner hyphens.
+var dnsLabel = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+
+// unreachableScope is a host under the reserved .invalid top-level domain
+// (RFC 6761), which no resolver answers: a scope that admits nothing a
+// request can reach without being the empty list that admits everything.
+const unreachableScope = "unusable-subdomain.invalid"
+
 // DefaultDomains is the scope a credential of this type carries when its author
 // saved none: the type's fixed list, or the host of the URL one of its own
 // fields names. Nil when the type has neither, or is not registered.
@@ -54,6 +63,16 @@ func DefaultDomains(record Record) []string {
 				raw, _ = declared.Default.(string)
 			}
 		}
+	}
+	if suffix := credentialType.DefaultDomainsSuffix; suffix != "" {
+		label := strings.ToLower(strings.TrimSpace(raw))
+		if !dnsLabel.MatchString(label) {
+			// Not one plain label: a dot, a wildcard or a path would widen
+			// or move the scope. An empty list would mean any host, so the
+			// scope names a reserved host nothing resolves instead.
+			return []string{unreachableScope}
+		}
+		return []string{label + suffix}
 	}
 	parsed, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || parsed.Hostname() == "" {

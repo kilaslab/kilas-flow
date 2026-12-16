@@ -95,6 +95,13 @@ a Schedule Trigger.
 | `n8n-nodes-base.executeWorkflow` | `kilasflow.executeWorkflow` |
 | `n8n-nodes-base.stickyNote` | `kilasflow.stickyNote` |
 
+A Merge that appends (n8n's default mode) and declares more inputs than are
+connected imports with the unconnected inputs removed and the connected ones
+renumbered in their original order, with one `lossy` note naming them: an
+empty input adds nothing to an append, and KilasFlow requires every declared
+input to be connected. In any other mode an input's number matters (the branch
+to keep, a join's sides), so an unconnected input there is still reported.
+
 ### Respond to Webhook
 
 Every `respondWith` mode imports except `jwt`, which is blocking: this server
@@ -166,7 +173,7 @@ The Item Lists node's selector decides: its concatenate operation (spelled
 `aggregateItems` in v1 and `concatenateItems` from v3) is Aggregate, split out
 is Split Out, and sort, limit, remove duplicates and summarize are themselves.
 An operation with no mapping — the old append family — imports as a placeholder
-whose reason names the closest native node. The node imports only: it exports
+that names the closest native node as its suggested replacement. The node imports only: it exports
 as the standalone node it became.
 
 Rename Keys carries its `currentKey` and `newKey` rows as written, with dot
@@ -360,7 +367,8 @@ Some n8n nodes are not gaps. Execute Command, Write Binary File, Local File
 Trigger, SSH and FTP all work on the machine that hosts the engine, and
 KilasFlow runs workflows from many tenants in one engine, so none of them is
 offered. Each imports as a placeholder whose reason says that the absence is
-deliberate and names what to use instead: the Google Drive node for files, the
+deliberate, with a suggested replacement that names what to use instead: the
+Google Drive node for files, the
 HTTP Request node for a service or an API on another machine, a Webhook or
 Google Drive Trigger in place of watching a folder, and a Data table for
 records that need to persist. (Read/Write Files from Disk is the exception,
@@ -385,6 +393,7 @@ on.)
 | `n8n-nodes-base.wordpress` | `kilasflow.wordpress` |
 | `n8n-nodes-base.microsoftOutlook` | `kilasflow.microsoftOutlook` |
 | `n8n-nodes-base.github` | `kilasflow.github` |
+| `n8n-nodes-base.supabase` | `kilasflow.supabase` |
 | `@devlikeapro/n8n-nodes-waha.WAHA` | `pack.waha` |
 | `n8n-nodes-waha.WAHA` | `pack.waha` |
 | `n8n-nodes-base.facebookGraphApi` | `kilasflow.facebookGraphApi` |
@@ -584,9 +593,10 @@ written:
   `httpDigestAuth` and `oAuth1Api` have no KilasFlow type, so a node using them
   is blocked with that reason.
 - **Predefined Credential Type** keeps `nodeCredentialType` — `openAiApi`,
-  `googleSheetsOAuth2Api`, `slackApi`, a pack's type — and signs with a
-  credential of exactly that type, placed the way the type places it and held to
-  its allowed hosts. A type KilasFlow does not register, or one that cannot sign
+  `googleSheetsOAuth2Api`, `slackApi`, `githubApi`, `notionApi`, `todoistApi`,
+  `googlePalmApi`, `supabaseApi`, `virusTotalApi`, `zendeskApi`,
+  `cloudflareApi`, a pack's type — and signs with a credential of exactly that
+  type, placed the way the type places it and held to its allowed hosts. A type KilasFlow does not register, or one that cannot sign
   a request (a database, mail or trigger-only type), blocks the node and says
   so: switch it to a generic credential that carries the same secret.
 - **None** sends no credential, whatever is attached.
@@ -1118,6 +1128,79 @@ that host.
   with no commits gives no items instead of failing, and Create makes its
   first file.
 
+**Supabase** (version 1) imports with n8n's own parameter names, so a row
+node runs as written: the table, the conditions, the filter string and its
+parameters, the columns to send, and the expressions inside them cross
+unchanged, and the defaults n8n leaves out of an export (Secret Key, the Row
+resource, Create, Define Below, Build Manually with Any Filter, and a limit
+of 50 when Return All is off) are written down. It talks to your project's
+REST API (PostgREST, under `/rest/v1`) with the `supabaseApi` credential the
+Supabase Vector Store uses: the project URL and a secret or service role key,
+sent as `apikey` (and, for a legacy JWT key, also as a bearer token) and held
+to the project's host.
+
+| Runs | Imports as a placeholder |
+| --- | --- |
+| Row: Create, Get, Get Many, Update, Delete. Filters built from conditions (Equals, Not Equals, Greater/Less Than (or Equal), LIKE, ILIKE, Is, Full-Text with any of the four search functions), matching any or all of them, or written as a string with `$1`, `$2` parameters; Get Many with no filter too. Rows sent by auto-mapping the item (less the inputs to ignore) or column by column. A custom schema. | A resource, an operation, a filter mode, a match type, a condition, a search function or a way to send a row not in that list, or a key in a condition or column row the node does not read. A sign-in other than a secret key or OAuth2. The agent-tool form, `n8n-nodes-base.supabaseTool`, which has no native counterpart yet. |
+
+- **OAuth2 imports set to Secret Key, blocking.** The REST API answers a key
+  as it answers OAuth2, so the node imports runnable once a `supabaseApi`
+  credential is attached; the blocking diagnostic on `authentication` names
+  the project's URL from its project reference. The export writes Secret Key.
+- **What an operation needs blocks until it is set.** A table, Get's select
+  conditions, the filter of an Update or a Delete, a condition's column and
+  comparison, a full-text condition's search function and a column's name:
+  a node without one imports with a blocking diagnostic naming the field.
+  An Update or Delete whose filter chooses no row by any column is refused
+  when it runs too, as it would change every row of the table, and so is
+  one whose filter string has a dotted key such as `items.id=eq.5`: PostgREST
+  applies an embedded resource's filter to the embedded rows only, so it
+  would not narrow the rows written.
+- **Values arrive as written.** A condition's column and value are quoted
+  for PostgREST when they hold a comma, a dot, a colon, parentheses, a
+  quote, a backslash or a brace, are empty or have space at an end, and
+  every query part is percent-encoded, so `Smith, J. (Jr)` or `Zoë` matches
+  itself. A `$1` in a filter string is put in as a value, and only where a
+  value goes: after a top-level operator (`name=eq.$1`), after a
+  condition's operator inside a logic tree, or in an `in` list; a parameter
+  anywhere else (`id=$1`, `or=($1)`) is refused, so it cannot choose the
+  operator or the filter. Inside a logic tree's parentheses it is quoted
+  when it holds a reserved character or a space, and an `&` or `=` in it
+  cannot add a filter. Write a filter string as text, not pre-encoded. Is takes `null`,
+  `not_null`, `true`, `false` or `unknown`.
+- **Conditions are one logic tree.** Any Filter sends `or=(...)` and All
+  Filters `and=(...)` for every operation, where n8n sends an Update's or a
+  Delete's all-filters as one query parameter per column; the rows matched
+  are the same, and a column given twice is kept twice instead of the last
+  one winning.
+- **One request per item.** A Create sends each item's row on its own
+  request instead of n8n's one batch for all items, so each output row stays
+  paired with its input; the table name, like every parameter, is read for
+  each item rather than from the first.
+- **Get Many reads past a short page.** Pages of up to a thousand rows are
+  read by offset until one comes back empty, so a project whose max-rows
+  setting answers fewer is read in full, at the cost of one request more at
+  the end. Return All fails past 100,000 rows rather than stopping short in
+  silence, and after a thousand requests, which a project answering fewer
+  than a hundred rows a request reaches first; that error names the page
+  size, and raising the project's max-rows setting or setting a limit gets
+  past it. Set Order By when reading more than a page, or rows can repeat or
+  go missing between pages.
+- **Numbers keep every digit.** A number from the table comes out as a
+  number when a float64 holds it exactly as written, and as its text
+  otherwise: an integer past 2^53 (a large `bigint` id) or a `numeric` value
+  whose digits a float64 would round, such as `123.4500000000000000001`. A
+  column can so hold both types across rows; compare such values as text.
+- **Refusals say what to do.** An unknown table names the table and says a
+  table outside `public` needs Use Custom Schema; a schema the API does not
+  expose says to expose it; a refused key or a row-level security refusal
+  says which; any other error gives PostgREST's code, message, details and
+  hint, with the operation and the table.
+- **No redirect is followed,** so the key goes to the project's host alone.
+- **No pickers.** There is no list of tables or columns to choose from; type
+  the table's and the columns' names as PostgreSQL has them, capitals
+  included.
+
 ### AI
 
 | n8n node type | KilasFlow node type |
@@ -1569,6 +1652,34 @@ happens:
   activated or run** until the node is replaced.
 - Exporting it back to n8n returns the original node whole. A round trip
   through KilasFlow does not cost you the node.
+- It also records why it cannot run (`reason`) and, where a KilasFlow node does
+  the same work, what to use instead (`replacement`, with the node type in
+  `replacementType`). These are the same words the import report gives: both
+  come from one table in the importer, and they never reach the exported n8n
+  node. A placeholder for a vector store also keeps the store's mode
+  (`replacementParameters`), so the store that replaces it plays the same role.
+- The `reason` and `replacement` text is a snapshot of what the importer said
+  on the day of the import, in English. A later release may word it
+  differently, suggest another node, or import the node outright; the
+  placeholder keeps the old words until you import the workflow again.
+  `replacementType` is the stable part: the editor looks it up in the
+  catalogue it has now, and offers nothing first if that node is gone.
+- A mapped node the importer refuses for one setting (a Slack node at version
+  1, say) suggests its own KilasFlow node, with no sentence: the reason names
+  the setting, and you set the node up again with what it supports.
+
+In the editor, selecting the placeholder shows a read-only summary: the original
+type and version, the reason, the suggested replacement and the original
+settings. **Replace node** opens the node picker with the suggested node at the
+top under *Suggested*; typing a search shows every node as usual. The new node
+takes the placeholder's place, name and note, keeps each connection it has a
+matching port for, and starts with fresh settings, except the stored mode of a
+vector store: replaced by any KilasFlow vector store that runs that mode, a
+Weaviate store that was an agent's tool comes back as a tool, with its agent and
+embeddings wires. One Undo brings the
+placeholder back. A read-only or preview editor shows the summary without the
+button. A placeholder imported by an older release has no stored reason or
+suggestion; import the workflow again to get them.
 
 The placeholder is registered at four arities — one, two, four and eight ports —
 and the import picks the smallest one that covers the edges the source workflow
@@ -1637,6 +1748,37 @@ refuse. The compiler reports only one loop, and only once nothing else in the
 workflow is wrong. The import reports one entry for each separate loop, beside
 whatever else it found. To fix one, remove the edge that closes it, rebuild
 the loop around Loop Over Items, or put a Wait on it.
+
+### Nodes no trigger reaches
+
+n8n saves a workflow with nodes that no trigger leads to: a leftover branch,
+an example placed beside the real flow, an agent with its model and tools that
+nothing feeds, a chain whose trigger was deleted. n8n runs such a workflow and
+never runs those nodes. KilasFlow refuses an *enabled* node no trigger reaches,
+because in a workflow built here it is usually a missing connection. So the
+import switches each such node off and reports it as `lossy`, with `field` set
+to `disabled`:
+
+> This node is not connected to any trigger, so n8n never ran it. It was
+> imported switched off, …
+
+A switched-off node never runs, so the blocking issues about its own setup (a
+credential to attach, a node type with no equivalent) are reported as `lossy`
+instead, and the workflow can be activated. To use such a node, connect it to
+the flow and switch it on: its issues apply again from then on. A node n8n had
+already switched off keeps that flag and gets no note. The import changes
+nothing when no trigger reaches any node besides itself, for example a
+sub-workflow whose Execute Workflow Trigger is missing, or a trigger standing
+alone beside the chain meant to follow it. There the unconnected part is the
+workflow itself, so it stays `blocking` and asks you to connect it. A node that
+n8n reached through a connection the import could not carry is not switched
+off either; it stays `blocking`. Nor is a node with no equivalent that nothing
+feeds, or anything after it: it may be a trigger the import could not carry,
+such as a GitHub Trigger, so its flow stays on and its issue stays `blocking`.
+Export writes a switched-off node with `disabled: true`, so the export is not
+the n8n original: n8n shows those nodes switched off where the original had
+them on, and runs the same, because it never ran them. A node with no
+equivalent goes back exactly as n8n wrote it.
 
 ### Document-level elements
 
@@ -1716,7 +1858,10 @@ and moved on".
 Each issue names the node (`nodeName`, `nodeId`), the original n8n `type` and
 `typeVersion`, and where there is one, the specific `field` — `pinData`,
 `options.queryReplacement`, `retryOnFail`. The `reason` is a full sentence
-written for a person.
+written for a person. An unsupported node's issue also carries the suggested
+`replacement` and its `replacementType` where there is one, in fields of their
+own: the reason is the diagnosis, and advice such as "use the HTTP Request node
+with an OAuth2 credential" is not a missing credential.
 
 The `dropped` severity is also the project's own progress signal. The
 error-handling set was dropped for exactly as long as the runner did not honour

@@ -84,8 +84,9 @@ func TestImportIssuesCarryTheSourceTypeAndVersion(t *testing.T) {
 	lacks(shape, `"typeVersion"`)
 	// A connection issue names its node by name only, and is still stamped.
 	wants(find(`on channel "ai_weird"`), `"nodeName":"Manual"`, `"type":"n8n-nodes-base.manualTrigger"`, `"typeVersion":1,`)
-	// A graph issue (a node no trigger reaches) about a node.
-	wants(find(`"Stray"`), `"nodeId":"d"`, `"type":"n8n-nodes-base.noOp"`, `"typeVersion":1,`)
+	// A graph issue about a node: the note on a node no trigger reaches, which
+	// the import switched off.
+	wants(find(`not connected to any trigger`), `"nodeName":"Stray"`, `"nodeId":"d"`, `"type":"n8n-nodes-base.noOp"`, `"typeVersion":1,`)
 	// About a name that is no node: nothing to stamp.
 	lacks(find(`starts at "Ghost"`), `"type"`, `"typeVersion"`)
 	// A file-level issue names no node, so no type and no version.

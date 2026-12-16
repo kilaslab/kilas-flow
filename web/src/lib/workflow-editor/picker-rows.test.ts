@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Definition } from '#lib/api/generated/models/index.js';
 
-import { searchCatalog } from './catalog';
+import { catalogEntries, searchCatalog } from './catalog';
 import { buildPickerRows } from './picker-rows';
 
 const base: Definition = {
@@ -98,5 +98,41 @@ describe('buildPickerRows', () => {
 			expect(flat[0].definition, `query "${query}"`).toBe(ranked[0]);
 			expect(flat[0].definition.displayName, `query "${query}"`).toBe(want.enter);
 		}
+	});
+
+	it('lifts a suggested node above every category, once, as the row Enter adds', () => {
+		// How Replace offers the importer's suggestion: first in its own group,
+		// moved out of its category rather than repeated, because the row id is
+		// what aria-activedescendant names.
+		const entries = catalogEntries(catalog);
+		const { flat, groups } = buildPickerRows(entries, 'kilasflow.merge');
+
+		expect(groups[0]).toMatchObject({ suggested: true, category: 'Core' });
+		expect(groups[0].rows.map((row) => row.definition.displayName)).toEqual(['Merge']);
+		expect(flat[0].definition.type).toBe('kilasflow.merge');
+		expect(flat.filter((row) => row.definition.type === 'kilasflow.merge')).toHaveLength(1);
+		expect(new Set(flat.map((row) => row.id)).size).toBe(flat.length);
+		expect(flat).toHaveLength(entries.length);
+		expect(flat.map((row) => row.index)).toEqual(flat.map((_, index) => index));
+		// The rest of Core is still under its own heading, and only one group
+		// is marked suggested.
+		expect(groups.filter((group) => group.suggested)).toHaveLength(1);
+		const core = groups.find((group) => !group.suggested && group.category === 'Core');
+		expect(core?.rows.map((row) => row.definition.displayName)).toEqual(['Edit Image']);
+	});
+
+	it('changes nothing for a suggestion the list does not hold', () => {
+		const entries = catalogEntries(catalog);
+		expect(buildPickerRows(entries, 'kilasflow.notOffered')).toEqual(buildPickerRows(entries));
+		expect(buildPickerRows(entries, null)).toEqual(buildPickerRows(entries));
+		// A filtered list without the type, as when Replace's picker is narrowed.
+		const ai = entries.filter((entry) => entry.category === 'AI');
+		expect(buildPickerRows(ai, 'kilasflow.merge').groups.some((group) => group.suggested)).toBe(false);
+	});
+
+	it('never lifts a mode variant in place of the plain node', () => {
+		const variant = { ...catalog[0], variant: { mode: 'tool', parameters: { mode: 'tool' }, label: 'AI Agent (as tool)' } };
+		const { groups } = buildPickerRows([variant], 'kilasflow.agent');
+		expect(groups.some((group) => group.suggested)).toBe(false);
 	});
 });

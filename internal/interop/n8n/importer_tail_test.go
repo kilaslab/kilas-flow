@@ -993,7 +993,8 @@ func TestErrorWorkflowNodesMapOntoTheNativePair(t *testing.T) {
 	    {"id":"c","name":"Bad JSON","type":"n8n-nodes-base.stopAndError","typeVersion":1,"position":[440,0],
 	     "parameters":{"errorObject":"json","errorObjectJson":"{not json"}}
 	  ],
-	  "connections": {"Error Trigger": {"main": [[{"node":"Tell me","type":"main","index":0}]]}}
+	  "connections": {"Error Trigger": {"main": [[{"node":"Tell me","type":"main","index":0},
+	    {"node":"Bad JSON","type":"main","index":0}]]}}
 	}`
 
 	result := importFixture(t, fixture)

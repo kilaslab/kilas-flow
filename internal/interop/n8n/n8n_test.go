@@ -849,6 +849,7 @@ func TestSupportedMappingsAreAdvertisedExplicitly(t *testing.T) {
 		"n8n-nodes-base.stickyNote ↔ kilasflow.stickyNote",
 		"n8n-nodes-base.stopAndError ↔ kilasflow.stopAndError",
 		"n8n-nodes-base.summarize ↔ kilasflow.summarize",
+		"n8n-nodes-base.supabase ↔ kilasflow.supabase",
 		"n8n-nodes-base.switch ↔ kilasflow.switch",
 		"n8n-nodes-base.telegram ↔ pack.telegram",
 		"n8n-nodes-base.telegramTool ↔ pack.telegramTool",
@@ -3212,7 +3213,12 @@ func TestEveryRefusedScriptRefusesInTheSameWords(t *testing.T) {
 	    {"id":"e","name":"Runnable sort","type":"n8n-nodes-base.sort","typeVersion":1,"position":[880,0],
 	     "parameters":{"type":"code","code":"return a.json.n - b.json.n;"}}
 	  ],
-	  "connections": {"Manual": {"main": [[{"node":"Code","type":"main","index":0}]]}},
+	  "connections": {
+	    "Manual": {"main": [[{"node":"Code","type":"main","index":0}]]},
+	    "Code": {"main": [[{"node":"Sort","type":"main","index":0}]]},
+	    "Sort": {"main": [[{"node":"Python","type":"main","index":0}]]},
+	    "Python": {"main": [[{"node":"Runnable sort","type":"main","index":0}]]}
+	  },
 	  "pinData": {}
 	}`
 

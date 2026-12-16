@@ -11,6 +11,11 @@ export type DiagnosticRow = {
 	typeVersion?: number;
 	field?: string;
 	reason: string;
+	/**
+	 * What to use instead, for an import placeholder: the importer's advice,
+	 * kept beside the reason rather than in it.
+	 */
+	replacement?: string;
 };
 
 /** A node a diagnostic group names, as the report shows it. */
@@ -21,12 +26,14 @@ export type DiagnosticNode = { id?: string; name?: string };
  *
  * A template with five Telegram nodes used to list the same "needs a
  * telegramApi credential" paragraph five times. A group is one cause (the
- * severity, the source type, the field and the reason) and every node it
- * hit, in the order the report listed them.
+ * severity, the source type, the field, the reason and the suggestion) and
+ * every node it hit, in the order the report listed them.
  */
 export type DiagnosticGroup = {
 	severity: DiagnosticRow['severity'];
 	reason: string;
+	/** The importer's suggestion for the group's nodes, when it made one. */
+	replacement?: string;
 	type?: string;
 	/** The distinct source versions among the group's nodes, ascending. */
 	versions: number[];
@@ -45,10 +52,11 @@ export type DiagnosticGroup = {
 export function groupDiagnostics(rows: readonly DiagnosticRow[]): DiagnosticGroup[] {
 	const groups = new Map<string, DiagnosticGroup>();
 	for (const row of rows) {
-		const key = JSON.stringify([row.severity, row.type ?? '', row.field ?? '', row.reason]);
+		const key = JSON.stringify([row.severity, row.type ?? '', row.field ?? '', row.reason, row.replacement ?? '']);
 		let group = groups.get(key);
 		if (!group) {
 			group = { severity: row.severity, reason: row.reason, type: row.type, versions: [], field: row.field, nodes: [], count: 0 };
+			if (row.replacement) group.replacement = row.replacement;
 			groups.set(key, group);
 		}
 		group.count++;

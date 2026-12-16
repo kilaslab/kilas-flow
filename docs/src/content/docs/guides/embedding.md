@@ -373,8 +373,9 @@ and only then is the token posted — to the editor's exact origin, never
 Most hosts write the same wrapper around `mountWorkflowEditor`: mount on
 effect, unmount on cleanup, forward events, swap the token before it expires.
 The repository ships that wrapper for React (`sdk-react/`,
-`@kilaslab/flow-react`) and Vue 3 (`sdk-vue/`, `@kilaslab/flow-vue`). Neither is
-published to npm yet; until a release, build them from the repository.
+`@kilaslab/flow-react`) and Vue 3 (`sdk-vue/`, `@kilaslab/flow-vue`). Each is
+published to npm from its own tag, starting with `flow-react-v0.2.0` and
+`flow-vue-v0.2.0`, after the matching `sdk-v` release.
 
 Both take the mount options as props, and both have `refreshSession`: a
 function that mints a new session on your backend. The component calls it on

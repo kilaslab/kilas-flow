@@ -166,9 +166,13 @@
 	"properties_unsupported_heading": "Tidak tersedia di KilasFlow",
 	"properties_unsupported_summary": "Ini adalah node n8n {type}, versi {version}. KilasFlow belum punya padanannya, jadi impor menyimpannya sebagai placeholder.",
 	"properties_unsupported_summary_no_version": "Ini adalah node n8n {type}. KilasFlow belum punya padanannya, jadi impor menyimpannya sebagai placeholder.",
+	"properties_unsupported_origin": "Ini adalah node n8n {type}, versi {version}.",
+	"properties_unsupported_origin_no_version": "Ini adalah node n8n {type}.",
 	"properties_unsupported_blocks": "Alur kerja tetap bisa diedit dan disimpan, tapi tidak bisa dijalankan atau diaktifkan sampai node ini diganti.",
 	"properties_unsupported_replace": "Ganti node",
 	"properties_unsupported_replace_hint": "Pilih node untuk menggantikannya. Node baru memakai nama, posisi, catatan, dan sambungan yang punya port cocok dari node ini. Pengaturannya mulai dari awal.",
+	"properties_unsupported_suggestion_heading": "Pengganti yang disarankan",
+	"properties_unsupported_replace_hint_suggested": "Pemilih node terbuka dengan {name} di urutan pertama; cari untuk memilih yang lain. Node baru memakai nama, posisi, catatan, dan sambungan yang punya port cocok dari node ini. Pengaturannya mulai dari awal.",
 	"properties_unsupported_original": "Pengaturan n8n asli",
 	"properties_unsupported_original_hint": "Disimpan seperti saat diimpor dan ditulis kembali saat diekspor ke n8n. Di sini hanya bisa dibaca: pengaturan ini milik node n8n, bukan node KilasFlow."
 }

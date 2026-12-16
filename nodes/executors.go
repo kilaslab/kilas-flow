@@ -126,6 +126,7 @@ func RegisterExecutors(registry *engine.Registry, httpPolicy safehttp.Policy, da
 		MicrosoftOutlookExecutorID:       NewMicrosoftOutlookExecutor(httpPolicy),
 		LinkedInExecutorID:               NewLinkedInExecutor(httpPolicy),
 		GitHubExecutorID:                 NewGitHubExecutor(httpPolicy),
+		SupabaseExecutorID:               NewSupabaseExecutor(httpPolicy),
 		FacebookGraphAPIExecutorID:       NewFacebookGraphAPIExecutor(httpPolicy),
 		RssFeedReadTriggerExecutorID:     RSSFeedTriggerExecutor{},
 		MCPClientToolExecutorID:          NewMCPClientToolExecutor(httpPolicy),

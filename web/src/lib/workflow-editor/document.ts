@@ -2,6 +2,7 @@ import { MarkerType, type Edge as FlowEdge, type Node as FlowNode } from '@xyflo
 
 import type { Connection, Definition, Document, Item, Node as WorkflowNode } from '#lib/api/generated/models/index.js';
 import * as m from '#lib/paraglide/messages.js';
+import { decodeEscapes, hasPlaceholder } from './expression-escapes';
 import { isAnnotation } from './node-visual';
 import type { CanvasValidationIssue } from './validation';
 
@@ -496,8 +497,9 @@ export function uniqueNodeName(desired: string, taken: Iterable<string>): string
  *
  * A rename that left `$('Old name')` behind would break the workflow silently:
  * the expression still parses, the node it named is simply gone. The rewrite
- * covers the reference forms the expression surface accepts — `$('Name')`,
- * `$items('Name')`, `$node['Name']` — in both quote styles.
+ * covers every reference form the expression reader reads — `$('Name')`,
+ * `$items('Name')`, `$node['Name']`, `$node.Name` and their optional and
+ * spaced spellings — keeping each quoted name's quote style.
  *
  * The `original` capsule on an imported placeholder is skipped: it is a
  * verbatim copy of the source node, kept so an export returns it whole, and
@@ -682,16 +684,54 @@ function rewriteValue(value: unknown, from: string, to: string): unknown {
 	return value;
 }
 
-const REFERENCE_CALL = /(\$\w*\(\s*)(['"`])((?:\\.|(?!\2).)*)\2/g;
-const REFERENCE_INDEX = /(\$\w+\[\s*)(['"`])((?:\\.|(?!\2).)*)\2(\s*\])/g;
+/**
+ * A `$` that starts a name of its own: not inside one (`a$`), and not a member
+ * (`x.$`, `x?.$`), though a spread's `...` may come before it. The reader
+ * (expression-grammar.ts, startsName) draws the same line.
+ */
+/**
+ * Each reference form starts at a `$` that starts a name of its own: not
+ * inside one (`a$`) and not a member (`x.$`, `x?.$`), though a spread's `...`
+ * may come before it, as the reader's startsName has it.
+ */
+const REFERENCE_CALL = /(?<![\w$])(?<!(?<!\.\.)\.)(\$(?:items)?\s*\(\s*)(['"`])((?:\\[\s\S]|(?!\2)[^\\])*)\2(?=\s*[),])/g;
+const REFERENCE_INDEX = /(?<![\w$])(?<!(?<!\.\.)\.)(\$node\s*(?:\?\.\s*)?\[\s*)(['"`])((?:\\[\s\S]|(?!\2)[^\\])*)\2(?=\s*\])/g;
+const REFERENCE_MEMBER = /(?<![\w$])(?<!(?<!\.\.)\.)(\$node\s*)(\??)\.\s*([$_\p{L}\p{Nd}]+)/gu;
+/** A name the server reads after a `.`: its isIdentStart, then isIdentPart. */
+const IDENTIFIER = /^[$_\p{L}][$_\p{L}\p{Nd}]*$/u;
 
+/**
+ * Rewrites each reference to node `from` in a text to node `to`, in every form
+ * the reader reads (expression-grammar.ts, referencedNodeNames): `$('Name')`
+ * and `$items('Name')`, with any space before the parenthesis, `$node['Name']`
+ * and `$node?.['Name']`, and `$node.Name` and `$node?.Name`. A quoted name
+ * keeps its quote, escaped for it; a member becomes `$node['New name']` when
+ * the new name is not one the server reads after a `.`. A name is compared
+ * decoded, so `'O\'Brien'` is the node O'Brien.
+ */
 function rewriteReferencesInText(text: string, from: string, to: string): string {
-	if (!text.includes(from)) return text;
-	const replace = (all: string, prefix: string, quote: string, name: string, suffix = '') =>
-		name === from ? `${prefix}${quote}${to}${quote}${suffix}` : all;
+	if (!text.includes('$')) return text;
+	const quoted = (all: string, prefix: string, quote: string, raw: string) => {
+		if (quote === '`' && hasPlaceholder(raw)) return all;
+		return decodeEscapes(raw) === from ? `${prefix}${quote}${escapeForQuote(to, quote)}${quote}` : all;
+	};
 	return text
-		.replace(REFERENCE_CALL, (all, prefix: string, quote: string, name: string) => replace(all, prefix, quote, name))
-		.replace(REFERENCE_INDEX, (all, prefix: string, quote: string, name: string, suffix: string) => replace(all, prefix, quote, name, suffix));
+		.replace(REFERENCE_CALL, quoted)
+		.replace(REFERENCE_INDEX, quoted)
+		.replace(REFERENCE_MEMBER, (all: string, root: string, optional: string, name: string) => {
+			if (name !== from) return all;
+			if (IDENTIFIER.test(to)) return `${root}${optional}.${to}`;
+			const quote = to.includes("'") && !to.includes('"') ? '"' : "'";
+			return `${root}${optional ? '?.' : ''}[${quote}${escapeForQuote(to, quote)}${quote}]`;
+		});
+}
+
+/** A name written inside `quote`, escaped as the server's scanString and scanTemplate read it. */
+function escapeForQuote(name: string, quote: string): string {
+	let escaped = name.replace(/\\/g, '\\\\').replaceAll(quote, `\\${quote}`);
+	if (quote === '`') return escaped.replace(/\$\{/g, '\\${');
+	escaped = escaped.replace(/\n/g, '\\n').replace(/\r/g, '\\r');
+	return escaped;
 }
 
 export function cloneWorkflowDocument(document: Document): Document {

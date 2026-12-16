@@ -20,7 +20,7 @@ package.
 Install the released package and pin the exact version:
 
 ```sh
-npm install --save-exact @kilaslab/flow-sdk@0.1.0
+npm install --save-exact @kilaslab/flow-sdk@0.2.0
 ```
 
 Each release comes from an `sdk-vX.Y.Z` tag, with npm provenance attested
@@ -36,7 +36,7 @@ git clone https://github.com/kilaslab/kilas-flow.git
 cd kilas-flow/sdk
 pnpm install
 pnpm pack --pack-destination /tmp
-npm install /tmp/kilaslab-flow-sdk-0.1.0.tgz
+npm install /tmp/kilaslab-flow-sdk-*.tgz
 ```
 
 The tarball carries the built output (`dist/`), the README and the licence —

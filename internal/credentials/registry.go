@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -73,6 +74,21 @@ type Authentication struct {
 	// User and Password name the fields basic auth draws from.
 	User     string `json:"user,omitempty"`
 	Password string `json:"password,omitempty"`
+	// DefaultHeader and DefaultHeaderValue name one header, its value a
+	// template over field keys like Value, that the credential adds only
+	// where the request does not already carry a header of that name (in
+	// any case). It is for a version header an API requires, such as
+	// Notion-Version: a request that names its own version keeps it. Kept as
+	// two strings so the descriptor stays comparable. Built-in types only; a
+	// pack cannot declare it.
+	DefaultHeader      string `json:"-"`
+	DefaultHeaderValue string `json:"-"`
+	// BearerWhenJWT also sends Value as `Authorization: Bearer …`, but only
+	// when it is a JWT (three dot-separated parts, the first a base64url JSON
+	// header). Supabase reads a legacy service_role key, a JWT, from apikey
+	// and as the bearer token, and a newer secret key, not a JWT, from apikey
+	// alone. Built-in types only; a pack cannot declare it.
+	BearerWhenJWT bool `json:"-"`
 }
 
 // TestRequest is an optional probe proving a credential actually works.
@@ -94,6 +110,13 @@ type TestRequest struct {
 	// refused credential and says so in the body, as Slack's Web API does with
 	// `ok`. Only that one verdict is read; the rest of the body is discarded.
 	ExpectJSONTrue string `json:"expectJsonTrue,omitempty"`
+	// FallbackURL, a template like URL on the same host, is probed instead
+	// when URL answers 401 or 403, and its answer is the verdict. It is for a
+	// service with two kinds of credential that only one check endpoint
+	// accepts, as Cloudflare's user token check refuses an account-owned
+	// token. A credential neither endpoint accepts still fails. Built-in
+	// types only.
+	FallbackURL string `json:"-"`
 }
 
 // Type is one registered credential type.
@@ -145,6 +168,18 @@ type Type struct {
 	// type a pack registers without saying is treated as one that is sent —
 	// the safe reading.
 	NeverSentOverHTTP bool `json:"neverSentOverHttp,omitempty"`
+	// DefaultDomainsSuffix makes DefaultDomainsFrom name a field holding one
+	// DNS label rather than a URL: the default scope is that label followed by
+	// this suffix, as a Zendesk subdomain is the first label of
+	// <subdomain>.zendesk.com. A value that is not one plain label scopes the
+	// credential to no reachable host. Built-in types only.
+	DefaultDomainsSuffix string `json:"-"`
+	// HTTPSOnly refuses to sign a request sent over plain http, except to a
+	// host on this machine (localhost or a loopback address): the secret
+	// would otherwise cross the network readable by anyone on the path. The
+	// domain scope is a host and says nothing of the scheme, so this is the
+	// half that does. Built-in types only.
+	HTTPSOnly bool `json:"-"`
 }
 
 // Registry holds the credential types this installation supports.
@@ -264,6 +299,10 @@ func ApplyAuthentication(request *http.Request, credentialType Type, fields map[
 	if descriptor == nil {
 		return fmt.Errorf("credential type %q cannot authenticate an HTTP request", credentialType.ID)
 	}
+	if credentialType.HTTPSOnly && !strings.EqualFold(request.URL.Scheme, "https") && !loopbackHost(request.URL.Hostname()) {
+		return fmt.Errorf("a %s credential is sent only over https:// (http:// only to a host on this machine), "+
+			"so its secret never crosses the network unencrypted", credentialType.DisplayName)
+	}
 	switch descriptor.Placement {
 	case PlacementGoogleServiceAccount:
 		return fmt.Errorf("credential type %q signs in with a token minted for one node's scopes, "+
@@ -279,7 +318,13 @@ func ApplyAuthentication(request *http.Request, credentialType Type, fields map[
 		// leaving it would send the marker.
 		request.URL.Path, request.URL.RawPath = substituted, ""
 	case PlacementBasic:
-		request.SetBasicAuth(fields[descriptor.User], fields[descriptor.Password])
+		// User names a field, or is a template over fields where the user
+		// name is built, as Zendesk's `<email>/token` is.
+		user := fields[descriptor.User]
+		if strings.Contains(descriptor.User, "{{") {
+			user = expand(descriptor.User, fields)
+		}
+		request.SetBasicAuth(user, fields[descriptor.Password])
 	case PlacementBearer:
 		request.Header.Set("Authorization", "Bearer "+expand(descriptor.Value, fields))
 	case PlacementHeader:
@@ -344,7 +389,34 @@ func ApplyAuthentication(request *http.Request, credentialType Type, fields map[
 	default:
 		return fmt.Errorf("credential type %q declares unsupported placement %q", credentialType.ID, descriptor.Placement)
 	}
+	if descriptor.BearerWhenJWT {
+		if key := expand(descriptor.Value, fields); looksLikeJWT(key) {
+			request.Header.Set("Authorization", "Bearer "+key)
+		}
+	}
+	if name := descriptor.DefaultHeader; name != "" && request.Header.Get(name) == "" {
+		request.Header.Set(name, expand(descriptor.DefaultHeaderValue, fields))
+	}
 	return nil
+}
+
+// looksLikeJWT reports a compact JWT: three dot-separated parts, the first a
+// base64url JSON header, which always begins `eyJ` (`{"`).
+func looksLikeJWT(value string) bool {
+	return strings.HasPrefix(value, "eyJ") && strings.Count(value, ".") == 2
+}
+
+// loopbackHost reports a host that never leaves this machine: exactly
+// localhost, or a loopback address (127.0.0.0/8, ::1). A name under
+// .localhost is not one: RFC 6761 only asks resolvers to keep it local, and a
+// resolver or hosts file that does not sends it across the network.
+func loopbackHost(host string) bool {
+	host = strings.ToLower(strings.TrimSuffix(host, "."))
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 // fieldMarker is a `{{ key }}` or `{{key}}` reference in a descriptor template.
@@ -558,12 +630,47 @@ func RunTest(ctx context.Context, credentialType Type, record Record, fields map
 	if target == "" {
 		return "", fmt.Errorf("this credential type's test has no URL")
 	}
+	status, body, err := runTestRequest(ctx, credentialType, record, fields, policy, target)
+	if err != nil {
+		return "", err
+	}
+	if fallback := credentialType.Test.FallbackURL; fallback != "" &&
+		(status == http.StatusUnauthorized || status == http.StatusForbidden) {
+		if status, body, err = runTestRequest(ctx, credentialType, record, fields, policy, expandURL(fallback, fields)); err != nil {
+			return "", err
+		}
+	}
+	if status == http.StatusForbidden && credentialType.Test.ForbiddenNote != "" {
+		return credentialType.Test.ForbiddenNote, nil
+	}
+	limit := credentialType.Test.ExpectStatusBelow
+	if limit == 0 {
+		limit = 400
+	}
+	if status >= limit {
+		return "", fmt.Errorf("the service answered %d", status)
+	}
+	if field := credentialType.Test.ExpectJSONTrue; field != "" {
+		var answer map[string]any
+		if err := json.Unmarshal(body, &answer); err != nil {
+			return "", fmt.Errorf("the service answered %d with a body that is not the JSON this test reads", status)
+		}
+		if accepted, _ := answer[field].(bool); !accepted {
+			return "", fmt.Errorf("the service answered %d and did not accept the credential", status)
+		}
+	}
+	return fmt.Sprintf("the service answered %d", status), nil
+}
+
+// runTestRequest sends one probe of a credential test to target and answers
+// its status and drained body.
+func runTestRequest(ctx context.Context, credentialType Type, record Record, fields map[string]string, policy safehttp.Policy, target string) (int, []byte, error) {
 	parsed, err := url.Parse(target)
 	if err != nil {
-		return "", fmt.Errorf("the test URL is not a valid URL")
+		return 0, nil, fmt.Errorf("the test URL is not a valid URL")
 	}
 	if !record.AllowsHost(parsed.Hostname()) {
-		return "", fmt.Errorf("this credential is not allowed to reach %s", parsed.Hostname())
+		return 0, nil, fmt.Errorf("this credential is not allowed to reach %s", parsed.Hostname())
 	}
 	// The deployment's own bound comes first and is named, as it is for a
 	// node: the tenant typed this URL, and "could not be reached" would send
@@ -571,7 +678,7 @@ func RunTest(ctx context.Context, credentialType Type, record Record, fields map
 	// checks every request again, so this is the readable copy of the rule,
 	// not the only one.
 	if err := policy.CheckURL(parsed); err != nil {
-		return "", fmt.Errorf("the test URL is not allowed by this deployment's outbound policy: %w", err)
+		return 0, nil, fmt.Errorf("the test URL is not allowed by this deployment's outbound policy: %w", err)
 	}
 
 	method := strings.ToUpper(credentialType.Test.Method)
@@ -590,42 +697,22 @@ func RunTest(ctx context.Context, credentialType Type, record Record, fields map
 		method, target, nil,
 	)
 	if err != nil {
-		return "", fmt.Errorf("the test request could not be built")
+		return 0, nil, fmt.Errorf("the test request could not be built")
 	}
 	if credentialType.Authenticate != nil {
 		if err := ApplyAuthentication(request, credentialType, fields); err != nil {
-			return "", err
+			return 0, nil, err
 		}
 	}
 
 	response, err := safehttp.NewClient(policy).Do(request)
 	if err != nil {
-		return "", fmt.Errorf("the service could not be reached")
+		return 0, nil, fmt.Errorf("the service could not be reached")
 	}
 	defer response.Body.Close()
 	// The body is drained and discarded rather than returned: returning it
 	// would turn pass/fail into a general-purpose fetch. The one thing read
-	// from it is the verdict field a type names, further down.
+	// from it is the verdict field a type names, in RunTest.
 	body, _, _ := policy.ReadBody(response.Body)
-
-	if response.StatusCode == http.StatusForbidden && credentialType.Test.ForbiddenNote != "" {
-		return credentialType.Test.ForbiddenNote, nil
-	}
-	limit := credentialType.Test.ExpectStatusBelow
-	if limit == 0 {
-		limit = 400
-	}
-	if response.StatusCode >= limit {
-		return "", fmt.Errorf("the service answered %d", response.StatusCode)
-	}
-	if field := credentialType.Test.ExpectJSONTrue; field != "" {
-		var answer map[string]any
-		if err := json.Unmarshal(body, &answer); err != nil {
-			return "", fmt.Errorf("the service answered %d with a body that is not the JSON this test reads", response.StatusCode)
-		}
-		if accepted, _ := answer[field].(bool); !accepted {
-			return "", fmt.Errorf("the service answered %d and did not accept the credential", response.StatusCode)
-		}
-	}
-	return fmt.Sprintf("the service answered %d", response.StatusCode), nil
+	return response.StatusCode, body, nil
 }

@@ -545,13 +545,10 @@ func (rest supabaseREST) post(ctx context.Context, request engine.Request, nodeN
 	if err := resolved.ScopeRequest(call); err != nil {
 		return nil, err
 	}
+	// The credential signs: apikey always, and the bearer token too for a
+	// legacy JWT key, exactly as an HTTP Request with it does.
 	if err := credentials.Apply(call, resolved.Type, resolved.Fields); err != nil {
 		return nil, err
-	}
-	// A legacy service_role key is a JWT, which Supabase also wants as the
-	// bearer token; a secret key is not, and goes in apikey alone.
-	if supabaseKeyIsJWT(key) {
-		call.Header.Set("Authorization", "Bearer "+key)
 	}
 	response, err := rest.client.Do(call)
 	if err != nil {
@@ -595,12 +592,6 @@ func supabaseEndpoint(host string, segments []string) (*url.URL, error) {
 		raw += "/" + url.PathEscape(segment)
 	}
 	return &url.URL{Scheme: base.Scheme, Host: base.Host, Path: path, RawPath: raw}, nil
-}
-
-// supabaseKeyIsJWT reports a legacy key: three base64url parts, the first a
-// JSON header.
-func supabaseKeyIsJWT(key string) bool {
-	return strings.HasPrefix(key, "eyJ") && strings.Count(key, ".") == 2
 }
 
 // supabaseStatusError describes a refused call by its status and PostgREST's
