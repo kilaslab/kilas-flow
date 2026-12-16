@@ -165,6 +165,13 @@ type ImportIssue struct {
 	// stable part of the suggestion. Empty when the suggestion names no
 	// single node, or there is none.
 	ReplacementType string `json:"replacementType,omitempty" doc:"The KilasFlow node type the suggested replacement starts from."`
+	// CredentialTypes are the credential types registered here that can stand
+	// in for the credential a node used in n8n, on the node type it imported
+	// as: the type of the same name first, then the equivalents
+	// LocalCredentialTypes lists. Set only on the issue that says a node was
+	// imported without its credential, so a client can offer the credentials
+	// of exactly those types to attach. Empty when KilasFlow has none.
+	CredentialTypes []string `json:"credentialTypes,omitempty" doc:"On an issue saying a node was imported without its credential: the credential types this server registers that can hold what the n8n credential held, on the node type it imported as. A client offers credentials of these types to attach to the node."`
 }
 
 // Unsupported is the previous name for ImportIssue.
@@ -1991,7 +1998,7 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 		if node.Type != communityMCPClientToolType {
 			coveredListing = false
 		}
-		if issue, referenced := credentialIssue(name, id, withoutCredentials(node, entry.releasedCredentials)); referenced && !coveredListing {
+		if issue, referenced := credentialIssue(name, id, converted.Type, withoutCredentials(node, entry.releasedCredentials)); referenced && !coveredListing {
 			// Blocking, including for GOWA. An unbound credential on a node that
 			// had one in n8n is a node that will call somebody's service
 			// unauthenticated or not at all, and downgrading it to lossy let a
@@ -3966,17 +3973,28 @@ func versionIssue(catalog workflow.Catalog, entry mapping, name, id string, node
 // Dropping it is right. Dropping it *silently* is not — the node then looks
 // configured and fails at run time — so the name the workflow was authored
 // against is reported, and the node arrives visibly unbound.
-func credentialIssue(name, id string, node Node) (ImportIssue, bool) {
+//
+// The issue also lists the local credential types that can fill the gap on
+// the node type the import landed on (kilasType), so a client can offer the
+// user's credentials of those types without reading them out of the reason.
+func credentialIssue(name, id, kilasType string, node Node) (ImportIssue, bool) {
 	if len(node.Credentials) == 0 {
 		return ImportIssue{}, false
 	}
 	described := make([]string, 0, len(node.Credentials))
 	advice := make([]string, 0, len(node.Credentials))
-	for credentialType, value := range node.Credentials {
+	attachable := make([]string, 0, len(node.Credentials))
+	for _, credentialType := range sortedKeys(node.Credentials) {
+		value := node.Credentials[credentialType]
 		if slices.Contains(addressOnlyCredentialTypes, credentialType) {
 			// Holds an address and no secret, so leaving it behind
 			// unbinds nothing; the translator notes the address.
 			continue
+		}
+		for _, local := range LocalCredentialTypes(credentialType, kilasType) {
+			if _, registered := credentials.Default().Get(local); registered && !slices.Contains(attachable, local) {
+				attachable = append(attachable, local)
+			}
 		}
 		display := ""
 		if reference, ok := value.(map[string]any); ok {
@@ -4008,6 +4026,7 @@ func credentialIssue(name, id string, node Node) (ImportIssue, bool) {
 		Reason: fmt.Sprintf(
 			"this node used %s in n8n. Credential identifiers belong to the instance they came from, so the node was imported unbound: %s before activating.",
 			strings.Join(described, ", "), strings.Join(advice, "; ")),
+		CredentialTypes: attachable,
 	}, true
 }
 

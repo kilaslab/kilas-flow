@@ -121,6 +121,8 @@
 	} from '#lib/workflow-editor/document.js';
 	import { convertN8n, copySelection, pasteInto, readClipboard, type PastePayload } from '#lib/workflow-editor/clipboard.js';
 	import { diagnosticSummaryLabel } from '#lib/workflow-editor/import-diagnostics.js';
+	import { attachCredentialToNodes, type CredentialAttachHost } from '#lib/workflow-editor/credential-attach.js';
+	import { credentialTypesFor } from '#lib/workflow-editor/credentials.js';
 	import { message as apiMessage } from '#lib/api/http.js';
 	import { evaluationRunNumber, previewFieldPaths, previewItemCount, runEvaluator, type ExpressionPreviewSource } from '#lib/workflow-editor/expression-preview.js';
 	import PasteReportSheet from './paste-report-sheet.svelte';
@@ -299,27 +301,36 @@
 		...credentials.map((listed) => createdCredentials.find((created) => created.id === listed.id) ?? listed),
 		...createdCredentials.filter((created) => !credentials.some((listed) => listed.id === created.id))
 	]);
+	// Also read where the editor makes no credentials: the import report names
+	// a type by its display name, as the node's picker does, and the panel
+	// reads this same list for the same purpose.
 	const credentialTypes = createListCredentialTypes<CredentialTypeResource[]>(() => ({
 		query: {
-			enabled: canCreateCredentials,
 			select: (response) => (response.status === 200 ? (response.data ?? []) : [])
 		}
 	}));
 	let credentialEditor = $state<ReturnType<typeof CredentialEditor>>();
-	// Which node and type the open form is for, fixed when it opens: the
-	// attachment goes where the user asked even if the selection moves.
-	let creatingCredentialFor: { nodeID: string; typeID: string } | null = null;
+	// Which nodes and type the open form is for, fixed when it opens: the
+	// attachment goes where the user asked even if the selection moves. A
+	// node's picker opens it for that node; an import report entry for every
+	// node the entry names.
+	let creatingCredentialFor: { nodeIDs: string[]; typeID: string } | null = null;
 
 	function createCredentialFor(typeID: string) {
 		if (locked || !selectedNode) return;
-		creatingCredentialFor = { nodeID: selectedNode.id, typeID };
-		lastCredentialType = typeID;
+		openCredentialForm([selectedNode.id], typeID, `credential-${typeID}`);
+	}
+
+	function openCredentialForm(nodeIDs: readonly string[], typeID: string, focusID: string) {
+		creatingCredentialFor = { nodeIDs: [...nodeIDs], typeID };
+		lastCredentialFocus = focusID;
 		credentialEditor?.openCreate(typeID, true);
 	}
 
-	// The type whose picker should take focus when the form closes, if the
-	// link that opened it is gone by then.
-	let lastCredentialType = '';
+	// What should take focus when the form closes, if the control that opened
+	// it is gone by then: the node's picker for its type, or the report
+	// entry's attach control.
+	let lastCredentialFocus = '';
 
 	function credentialSaved(credential: CredentialResource, change: { created: boolean }) {
 		createdCredentials = [...createdCredentials.filter((created) => created.id !== credential.id), credential];
@@ -328,12 +339,58 @@
 		const target = creatingCredentialFor;
 		if (!change.created || !target || credential.type !== target.typeID || locked) return;
 		creatingCredentialFor = null;
-		if (!(draft.nodes ?? []).some((candidate) => candidate.id === target.nodeID)) return;
-		replaceDraft(updateNodeCredential(draft, target.nodeID, target.typeID, credential.id));
+		attachCredential(target.nodeIDs, target.typeID, credential.id);
 	}
 
 	function credentialPickerFocus(): HTMLElement | null {
-		return lastCredentialType ? (globalThis.document?.getElementById(`credential-${lastCredentialType}`) ?? null) : null;
+		if (!lastCredentialFocus) return null;
+		const found = globalThis.document?.getElementById(lastCredentialFocus);
+		return found?.matches('button, select') ? found : (found?.querySelector<HTMLElement>('button, select') ?? null);
+	}
+
+	/** The credential types a node's own picker shows now, or null when the node is gone. */
+	function nodeCredentialTypes(nodeID: string): string[] | null {
+		const node = (draft.nodes ?? []).find((candidate) => candidate.id === nodeID);
+		if (!node) return null;
+		const definition = resolveDefinition(node.type, node.typeVersion, definitions) ?? undefined;
+		return credentialTypesFor(definition, (node.parameters ?? {}) as Record<string, unknown>);
+	}
+
+	/** Attaches a credential to the nodes as one edit, the way each node's picker would. */
+	function attachCredential(nodeIDs: readonly string[], typeID: string, credentialID: string) {
+		if (locked) return;
+		replaceDraft(attachCredentialToNodes(draft, nodeIDs, typeID, credentialID, nodeCredentialTypes));
+	}
+
+	// The import and paste reports attach a missing credential through this:
+	// the draft, the credentials and the "new credential" form are the ones
+	// the node pickers use, so a report can offer nothing a picker would not.
+	const reportCredentials: CredentialAttachHost = {
+		get credentials() {
+			return pickerCredentials;
+		},
+		get locked() {
+			return locked;
+		},
+		acceptedTypes: nodeCredentialTypes,
+		attached(nodeID, typeID) {
+			const node = (draft.nodes ?? []).find((candidate) => candidate.id === nodeID);
+			return (node?.credentials as Record<string, string> | undefined)?.[typeID] ?? '';
+		},
+		typeName(typeID) {
+			return (credentialTypes.data ?? []).find((candidate) => candidate.id === typeID)?.displayName ?? typeID;
+		},
+		attach: attachCredential,
+		get create() {
+			return offerCredentialCreate
+				? (nodeIDs: readonly string[], typeID: string) => openCredentialForm(nodeIDs, typeID, `credential-attach-${nodeIDs.join('-')}`)
+				: null;
+		}
+	};
+
+	/** What the import report beside the canvas uses to attach a missing credential. */
+	export function credentialHost(): CredentialAttachHost {
+		return reportCredentials;
 	}
 
 	const nodeTypes = { workflow: CanvasNode };
@@ -2766,7 +2823,7 @@
 	{/if}
 
 	{#if pasteReport}
-		<PasteReportSheet bind:open={pasteReportOpen} workflowName={draft.name} issues={pasteReport.issues} onSelectNode={focusNode} canSelectNode={hasNode} />
+		<PasteReportSheet bind:open={pasteReportOpen} workflowName={draft.name} issues={pasteReport.issues} onSelectNode={focusNode} canSelectNode={hasNode} credentialHost={reportCredentials} />
 	{/if}
 
 	{#if canCreateCredentials}

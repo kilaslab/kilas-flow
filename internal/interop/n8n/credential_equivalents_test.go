@@ -154,3 +154,83 @@ func TestAMySQLNodeNamesTheLocalMySQLCredential(t *testing.T) {
 		t.Errorf("no note says %q; issues %+v", want, result.Unsupported)
 	}
 }
+
+// The issue that says a node arrived without its credential lists the local
+// types that can fill the gap, so the editor can offer credentials of exactly
+// those types to attach instead of reading them out of the sentence.
+func TestAnUnboundCredentialIssueListsTheTypesToAttach(t *testing.T) {
+	t.Parallel()
+	result := importFixture(t, `{
+  "name": "Attach",
+  "nodes": [
+    {"id": "m", "name": "Manual", "type": "n8n-nodes-base.manualTrigger", "typeVersion": 1, "position": [0, 0], "parameters": {}},
+    {"id": "t", "name": "Send", "type": "n8n-nodes-base.telegram", "typeVersion": 1.2, "position": [200, 0],
+     "parameters": {"chatId": "1", "text": "hi"},
+     "credentials": {"telegramApi": {"id": "4", "name": "bot"}}},
+    {"id": "q", "name": "Query", "type": "n8n-nodes-base.mySql", "typeVersion": 2.4, "position": [400, 0],
+     "parameters": {"operation": "executeQuery", "query": "SELECT 1"},
+     "credentials": {"mySql": {"id": "3", "name": "prod"}}},
+    {"id": "h", "name": "Call", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.2, "position": [600, 0],
+     "parameters": {"url": "https://example.com"},
+     "credentials": {"someoneElsesApi": {"id": "9", "name": "theirs"}}}
+  ],
+  "connections": {"Manual": {"main": [[{"node": "Send", "type": "main", "index": 0}]]},
+                  "Send": {"main": [[{"node": "Query", "type": "main", "index": 0}]]},
+                  "Query": {"main": [[{"node": "Call", "type": "main", "index": 0}]]}}
+}`)
+	want := map[string][]string{
+		"Send": {"telegramApi"},
+		// mySql is not registered here; its equivalent is.
+		"Query": {"mysql"},
+		// No local type can hold it, so nothing is offered.
+		"Call": nil,
+	}
+	for name, types := range want {
+		found := false
+		for _, issue := range blockingFor(result, name) {
+			if issue.Field != "credentials" {
+				continue
+			}
+			found = true
+			if !slices.Equal(issue.CredentialTypes, types) {
+				t.Errorf("%s: credentialTypes = %v, want %v", name, issue.CredentialTypes, types)
+			}
+			if issue.NodeID == "" {
+				t.Errorf("%s: the credential issue names no node id", name)
+			}
+		}
+		if !found {
+			t.Errorf("%s: no blocking credential issue; issues %+v", name, result.Unsupported)
+		}
+	}
+	// Only the credential issue carries the list.
+	for _, issue := range result.Unsupported {
+		if issue.Field != "credentials" && len(issue.CredentialTypes) > 0 {
+			t.Errorf("%s/%s carries credential types %v", issue.NodeName, issue.Field, issue.CredentialTypes)
+		}
+	}
+}
+
+// A provider chat model offers the same-name type and the bearer credential
+// its OpenAI-compatible endpoint takes.
+func TestAProviderChatModelOffersItsBearerEquivalent(t *testing.T) {
+	t.Parallel()
+	result := importFixture(t, agentWithModel(`{"id": "c", "name": "Model", "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+     "typeVersion": 1, "position": [200, 200], "parameters": {"options": {}},
+     "credentials": {"groqApi": {"id": "7", "name": "author's key"}}}`))
+	for _, issue := range blockingFor(result, "Model") {
+		if issue.Field != "credentials" {
+			continue
+		}
+		if !slices.Contains(issue.CredentialTypes, "httpBearerAuth") {
+			t.Errorf("credentialTypes = %v, want httpBearerAuth among them", issue.CredentialTypes)
+		}
+		for _, credentialType := range issue.CredentialTypes {
+			if _, registered := credentials.Default().Get(credentialType); !registered {
+				t.Errorf("credentialTypes lists %s, which is not registered", credentialType)
+			}
+		}
+		return
+	}
+	t.Fatalf("no blocking credential issue on the model; issues %+v", result.Unsupported)
+}

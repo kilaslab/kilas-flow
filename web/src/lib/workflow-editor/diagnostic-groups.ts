@@ -16,6 +16,12 @@ export type DiagnosticRow = {
 	 * kept beside the reason rather than in it.
 	 */
 	replacement?: string;
+	/**
+	 * On an import issue saying a node arrived without its credential: the
+	 * local credential types that can fill the gap, which the report offers
+	 * to attach. Null or absent everywhere else.
+	 */
+	credentialTypes?: string[] | null;
 };
 
 /** A node a diagnostic group names, as the report shows it. */
@@ -41,6 +47,8 @@ export type DiagnosticGroup = {
 	nodes: DiagnosticNode[];
 	/** How many issues the group stands for, so the counts still add up. */
 	count: number;
+	/** The credential types the group's nodes can take to resolve it, when the importer named any. */
+	credentialTypes?: string[];
 };
 
 /**
@@ -52,11 +60,12 @@ export type DiagnosticGroup = {
 export function groupDiagnostics(rows: readonly DiagnosticRow[]): DiagnosticGroup[] {
 	const groups = new Map<string, DiagnosticGroup>();
 	for (const row of rows) {
-		const key = JSON.stringify([row.severity, row.type ?? '', row.field ?? '', row.reason, row.replacement ?? '']);
+		const key = JSON.stringify([row.severity, row.type ?? '', row.field ?? '', row.reason, row.replacement ?? '', row.credentialTypes ?? []]);
 		let group = groups.get(key);
 		if (!group) {
 			group = { severity: row.severity, reason: row.reason, type: row.type, versions: [], field: row.field, nodes: [], count: 0 };
 			if (row.replacement) group.replacement = row.replacement;
+			if (row.credentialTypes && row.credentialTypes.length > 0) group.credentialTypes = [...row.credentialTypes];
 			groups.set(key, group);
 		}
 		group.count++;

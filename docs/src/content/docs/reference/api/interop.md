@@ -99,6 +99,9 @@ Response (skeleton — every field, placeholder values):
 {
   "unsupported": [
     {
+      "credentialTypes": [
+        "string"
+      ],
       "field": "string",
       "nodeId": "string",
       "nodeName": "string",
@@ -230,6 +233,9 @@ Response (skeleton — every field, placeholder values):
   ],
   "unsupported": [
     {
+      "credentialTypes": [
+        "string"
+      ],
       "field": "string",
       "nodeId": "string",
       "nodeName": "string",

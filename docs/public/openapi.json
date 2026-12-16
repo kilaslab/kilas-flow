@@ -3984,6 +3984,16 @@
       "ImportIssue": {
         "additionalProperties": false,
         "properties": {
+          "credentialTypes": {
+            "description": "On an issue saying a node was imported without its credential: the credential types this server registers that can hold what the n8n credential held, on the node type it imported as. A client offers credentials of these types to attach to the node.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "field": {
             "type": "string"
           },

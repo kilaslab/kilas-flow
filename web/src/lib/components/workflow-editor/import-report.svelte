@@ -5,6 +5,7 @@
 	import type { ImportIssue, WebhookRouteResource } from '#lib/api/generated/models/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as m from '#lib/paraglide/messages.js';
+	import type { CredentialAttachHost } from '#lib/workflow-editor/credential-attach.js';
 
 	import DiagnosticsSection from './diagnostics-section.svelte';
 
@@ -27,7 +28,8 @@
 		nodeNames = null,
 		onOpenWorkflow = null,
 		onSelectNode = null,
-		canSelectNode = () => true
+		canSelectNode = () => true,
+		credentialHost = null
 	}: {
 		issues: ImportIssue[];
 		workflowName: string;
@@ -39,6 +41,8 @@
 		/** Shows a node on the canvas; given only where the report sits beside its workflow. */
 		onSelectNode?: ((nodeID: string) => void) | null;
 		canSelectNode?: (nodeID: string) => boolean;
+		/** The editor holding the imported draft, so a missing credential can be attached from its entry. */
+		credentialHost?: CredentialAttachHost | null;
 	} = $props();
 
 	const blocking = $derived(issues.filter((issue) => issue.severity === 'blocking').length);
@@ -138,6 +142,7 @@
 		emptyNote={m.workflows_import_empty_note()}
 		{onSelectNode}
 		{canSelectNode}
+		{credentialHost}
 	/>
 
 	{#if onOpenWorkflow}

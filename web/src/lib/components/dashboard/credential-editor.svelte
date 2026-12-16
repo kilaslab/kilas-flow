@@ -422,7 +422,10 @@
 <Dialog.Root bind:open>
 	<!-- Wider than the default dialog: an OAuth type carries a redirect URL
 	     and a JSON type an editor, and both overflowed 384px. -->
-	<Dialog.Content aria-describedby="credential-form-description" class="sm:max-w-lg" onCloseAutoFocus={returnFocus}>
+	<!-- A layer above the sheets: the import and paste reports open this form
+	     while their own sheet stays open, and a sheet mounted after this
+	     dialog would otherwise cover it. -->
+	<Dialog.Content aria-describedby="credential-form-description" class="z-[60] sm:max-w-lg" overlayClass="z-[60]" onCloseAutoFocus={returnFocus}>
 		<Dialog.Header>
 			<Dialog.Title>{editing ? m.credentials_edit_title() : m.credentials_new()}</Dialog.Title>
 			<Dialog.Description id="credential-form-description">
