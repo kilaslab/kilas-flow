@@ -426,13 +426,10 @@ func (call *supabaseCall) send(method string, query []supabasePair, body map[str
 		fields[name] = value
 	}
 	fields["serviceRole"] = call.key
+	// Apply sends the key as apikey and, for a legacy service_role or anon
+	// key (a JWT), also as the bearer token; a secret key goes in apikey alone.
 	if err := credentials.Apply(request, call.credential.Type, fields); err != nil {
 		return nil, call.fail(err)
-	}
-	// A legacy service_role or anon key is a JWT, which Supabase also wants
-	// as the bearer token; a secret key is not, and goes in apikey alone.
-	if supabaseKeyIsJWT(call.key) {
-		request.Header.Set("Authorization", "Bearer "+call.key)
 	}
 	response, err := call.executor.client.Do(request)
 	if err != nil {
