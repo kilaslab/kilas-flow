@@ -212,6 +212,16 @@ node, it is **absent** — so a node fed by both triggers waits only on the one
 that fired instead of deadlocking on the one that did not. A run with no named
 trigger runs every root, which is what a manual run means.
 
+**A switched-off node no trigger reaches never runs.** The compiler refuses an
+enabled node that no trigger reaches, as disconnected. It accepts a disabled
+one, and leaves it out of the checks a running node has to pass: its required
+inputs and ports, its tool names, and whether it sits on a loop. No trigger's
+walk reaches such a node, and a manual run leaves it out of the graph as well.
+An edge out of it therefore never makes the node it feeds wait. A disabled node
+that a trigger does reach still runs as a pass-through, and is checked as
+before. The n8n importer relies on this for the nodes n8n never ran
+([details](/guides/n8n-migration/#nodes-no-trigger-reaches)).
+
 **An untaken branch is recorded, not omitted.** A node no incoming channel
 delivered anything to is marked `skipped`, and gets a `node_runs` row saying so.
 Recording it as succeeded would make the untaken arm of an `IF` look like one

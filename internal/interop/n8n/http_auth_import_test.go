@@ -253,3 +253,62 @@ func TestPredefinedGitHubAndGoogleAnalyticsImportAsRunnable(t *testing.T) {
 		})
 	}
 }
+
+// The service types n8n's templates sign HTTP Requests with in Predefined
+// Credential Type mode after GitHub: each imports as a credential to create,
+// named by its KilasFlow display name, and the node compiles once one is
+// attached. A type this server lacks still blocks.
+func TestPredefinedServiceCredentialTypesImportAsRunnable(t *testing.T) {
+	t.Parallel()
+	for typeID, displayName := range map[string]string{
+		"todoistApi": "Todoist", "googlePalmApi": "Google Gemini (native API)", "virusTotalApi": "VirusTotal",
+		"supabaseApi": "Supabase", "zendeskApi": "Zendesk", "notionApi": "Notion", "cloudflareApi": "Cloudflare",
+	} {
+		t.Run(typeID, func(t *testing.T) {
+			t.Parallel()
+			result := importFixture(t, httpFixture("4.2", `{
+			  "method": "POST", "url": "https://api.example.test/v1/items",
+			  "authentication": "predefinedCredentialType", "nodeCredentialType": "`+typeID+`",
+			  "sendBody": true, "specifyBody": "json", "jsonBody": "={{ JSON.stringify($json) }}"
+			}`, `{"`+typeID+`":{"id":"3","name":"Account"}}`))
+			named, found := issueOn(result, "nodeCredentialType")
+			if !found || named.Severity == n8n.SeverityBlocking {
+				t.Fatalf("nodeCredentialType issue = %+v, want a credential to create, not a blocker", named)
+			}
+			want := `create a KilasFlow "` + displayName + `" credential (type ` + typeID + `)`
+			if !strings.Contains(named.Reason, want) {
+				t.Errorf("reason = %q, want it to say %q", named.Reason, want)
+			}
+			call := nodeByName(result.Document, "Call")
+			if call.Parameters["authentication"] != nodes.HTTPAuthPredefined || call.Parameters["nodeCredentialType"] != typeID {
+				t.Fatalf("auth parameters = %v", call.Parameters)
+			}
+			document := result.Document
+			document.ID = "wf_" + typeID
+			for index := range document.Nodes {
+				if document.Nodes[index].Name == "Call" {
+					document.Nodes[index].Credentials = map[string]string{typeID: "cred-1"}
+				}
+			}
+			if _, err := workflow.Compile(document, registry(t)); err != nil {
+				t.Fatalf("Compile() with %s attached error = %v", typeID, err)
+			}
+			// And it goes back to n8n under the same name.
+			exported, err := n8n.Export(document, registry(t))
+			if err != nil {
+				t.Fatalf("Export() error = %v", err)
+			}
+			for _, candidate := range exported.Document.Nodes {
+				if candidate.Name == "Call" && candidate.Parameters["nodeCredentialType"] != typeID {
+					t.Errorf("exported nodeCredentialType = %v, want %s", candidate.Parameters["nodeCredentialType"], typeID)
+				}
+			}
+		})
+	}
+	result := importFixture(t, httpFixture("4.2", `{
+	  "url": "https://api.example.test", "authentication": "predefinedCredentialType", "nodeCredentialType": "zohoCrmOAuth2Api"
+	}`, `{}`))
+	if named, _ := issueOn(result, "nodeCredentialType"); named.Severity != n8n.SeverityBlocking {
+		t.Errorf("a type this server lacks = %+v, want it blocking", named)
+	}
+}

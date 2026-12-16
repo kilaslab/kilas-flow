@@ -42,6 +42,14 @@ describe('validateExpressionShape', () => {
 		expect(validateExpressionShape("{{ require('fs') }}")).toContain("require()");
 	});
 
+	it('names a syntax error after unbalanced braces and before an unknown root or function', () => {
+		setExpressionGrammar({ roots: ['$json'], functions: [] });
+		expect(validateExpressionShape('{{ $json.a + }} {{')).toContain('Unbalanced');
+		expect(validateExpressionShape('{{ $foo.a ) }}')).toBe('Syntax error at “)”. The server will reject this expression.');
+		expect(validateExpressionShape("{{ require('fs') + }}")).toBe('The expression ends before it is complete. The server will reject this expression.');
+		expect(validateExpressionShape('{{ $foo.a + 1 }}')).toContain('$foo');
+	});
+
 	it('accepts a carried method and a plain field access', () => {
 		setExpressionGrammar({ roots: ['$json'], functions: ['toUpperCase'] });
 		expect(validateExpressionShape('{{ $json.a.toUpperCase() }}')).toBe(null);
@@ -140,5 +148,20 @@ describe('unknownNodeReference', () => {
 
 	it('says nothing for a template with no node reference', () => {
 		expect(unknownNodeReference(`{{ $json.a }}`, names)).toBe(null);
+	});
+});
+
+describe('referencedNodeNames after a spread', () => {
+	it('reads a node read that a spread starts', () => {
+		expect(referencedNodeNames(`{{ Math.max(...$('A').all().map(i => i.json.n)) }}`)).toEqual(['A']);
+		expect(referencedNodeNames(`{{ [...$items('A')] }}`)).toEqual(['A']);
+		expect(referencedNodeNames(`{{ concat(...$node['A'].json) }}`)).toEqual(['A']);
+		expect(referencedNodeNames(`{{ f(... $node.A.json) }}`)).toEqual(['A']);
+	});
+
+	it('still reads a member named $ as a member', () => {
+		expect(referencedNodeNames(`{{ $json.x.$('A') }}`)).toEqual([]);
+		expect(referencedNodeNames(`{{ $json.x?.$('A') }}`)).toEqual([]);
+		expect(referencedNodeNames(`{{ a$('A') }}`)).toEqual([]);
 	});
 });

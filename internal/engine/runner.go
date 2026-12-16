@@ -2585,11 +2585,19 @@ func cloneValue(value any) any {
 // trigger, and would otherwise be excluded from every run.
 //
 // An empty trigger runs everything, which is what a manual run of a workflow
-// means and what keeps a single-root graph behaving exactly as before.
+// means and what keeps a single-root graph behaving exactly as before —
+// everything except the disabled nodes no root reaches (workflow.IR.Stranded).
+// No trigger's walk ever reaches those, and leaving them in a manual run would
+// let an edge out of one hold up the live node it feeds, waiting for a node
+// that never runs.
 func activeNodes(ir workflow.IR, triggerNodeID string) (map[string]struct{}, error) {
 	active := make(map[string]struct{}, len(ir.Nodes))
 	if triggerNodeID == "" {
+		stranded := ir.Stranded()
 		for _, node := range ir.Nodes {
+			if stranded[node.ID] {
+				continue
+			}
 			active[node.ID] = struct{}{}
 		}
 		return active, nil

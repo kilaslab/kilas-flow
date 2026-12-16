@@ -1,7 +1,13 @@
 import type { CatalogEntry } from './catalog';
 
 export type PickerRow = { definition: CatalogEntry; id: string; index: number };
-export type PickerGroup = { category: string; rows: PickerRow[] };
+/**
+ * One heading's rows. `suggested` marks the group drawn above the categories
+ * for the node the picker was opened to suggest; its `category` is still the
+ * row's own, which is not a key: a suggested group and a category group can
+ * name the same category.
+ */
+export type PickerGroup = { category: string; rows: PickerRow[]; suggested?: true };
 
 /**
  * Lay the ranked entries out for the picker list: one flat row list the
@@ -19,10 +25,21 @@ export type PickerGroup = { category: string; rows: PickerRow[] };
  * the first, and ArrowDown must land on it rather than jump to the Core row
  * further down. The first row is still the best-ranked one, because the first
  * group is that row's category.
+ *
+ * With `suggestedType`, the plain entry of that type is lifted out of its
+ * category into a group of its own above every other, so it is the first row
+ * and the one Enter adds: how the Replace action of an import placeholder
+ * offers the node the importer suggested while still listing the rest. The
+ * row moves rather than repeats, because its id is what
+ * aria-activedescendant names and must be unique. A type the entries do not
+ * hold (filtered out, or not offered here) changes nothing.
  */
-export function buildPickerRows(entries: CatalogEntry[]): { flat: PickerRow[]; groups: PickerGroup[] } {
+export function buildPickerRows(entries: CatalogEntry[], suggestedType: string | null = null): { flat: PickerRow[]; groups: PickerGroup[] } {
+	const suggested = suggestedType ? entries.find((definition) => definition.type === suggestedType && !definition.variant) : undefined;
+	const lifted: PickerGroup[] = suggested ? [{ category: suggested.category, rows: [{ definition: suggested, id: pickerRowID(suggested), index: 0 }], suggested: true }] : [];
 	const byCategory = new Map<string, PickerGroup>();
 	for (const definition of entries) {
+		if (definition === suggested) continue;
 		const row: PickerRow = { definition, id: pickerRowID(definition), index: 0 };
 		let group = byCategory.get(definition.category);
 		if (!group) {
@@ -31,7 +48,7 @@ export function buildPickerRows(entries: CatalogEntry[]): { flat: PickerRow[]; g
 		}
 		group.rows.push(row);
 	}
-	const groups = [...byCategory.values()];
+	const groups = [...lifted, ...byCategory.values()];
 	const flat = groups.flatMap((group) => group.rows);
 	flat.forEach((row, index) => (row.index = index));
 	return { flat, groups };

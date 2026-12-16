@@ -112,4 +112,20 @@ describe('groupDiagnostics', () => {
 		// Two nodes that share a name but not an id are still two.
 		expect(groupDiagnostics([identified, { ...named, nodeId: 'r2' }])[0].nodes).toHaveLength(2);
 	});
+
+	it('keeps the importer suggestion on the group, and apart from another suggestion', () => {
+		const placeholder = (id: string, replacement?: string): DiagnosticRow => ({
+			severity: 'blocking',
+			nodeId: id,
+			type: 'n8n-nodes-base.x',
+			reason: 'no equivalent',
+			...(replacement ? { replacement } : {})
+		});
+		const groups = groupDiagnostics([placeholder('a', 'Use Set.'), placeholder('b', 'Use Set.'), placeholder('c', 'Use If.'), placeholder('d')]);
+		expect(groups.map((group) => [group.replacement, group.count])).toEqual([
+			['Use Set.', 2],
+			['Use If.', 1],
+			[undefined, 1]
+		]);
+	});
 });

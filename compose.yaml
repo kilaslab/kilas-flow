@@ -36,7 +36,7 @@ services:
     # or run a release instead.
     #
     # To run a release, set KILASFLOW_IMAGE in .env to the exact version —
-    # `ghcr.io/kilaslab/kilasflow:v0.1.0`, never `:latest` and never `:v0.1`.
+    # `ghcr.io/kilaslab/kilasflow:v0.2.0`, never `:latest` and never `:v0.2`.
     # Both of those move underneath a running deployment, which turns "my stack
     # changed overnight" into a question nobody can answer from the compose file.
     # scripts/docker-tags.sh is where that vocabulary is defined.

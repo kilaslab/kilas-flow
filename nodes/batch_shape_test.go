@@ -59,6 +59,7 @@ var perItemNodes = map[string]bool{
 	nodes.MicrosoftOutlookNodeType: true,
 	nodes.ReadWriteFileNodeType:    true,
 	nodes.GitHubNodeType:           true,
+	nodes.SupabaseNodeType:         true,
 	nodes.FacebookGraphAPINodeType: true,
 	nodes.OpenWeatherMapNodeType:   true,
 	nodes.LinkedInNodeType:         true,

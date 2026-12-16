@@ -18,6 +18,8 @@
 		triggersOnly = false,
 		connecting = false,
 		providesKind = null,
+		replacing = false,
+		suggestedType = null,
 		onSelect,
 		onDismiss
 	}: {
@@ -28,6 +30,13 @@
 		connecting?: boolean;
 		/** Opened from an attachment slot, so only nodes providing this kind are offered. */
 		providesKind?: string | null;
+		/** Opened to choose what takes an import placeholder's place. */
+		replacing?: boolean;
+		/**
+		 * The node type to offer first, above the categories, until a search is
+		 * typed: the importer's suggestion for a placeholder being replaced.
+		 */
+		suggestedType?: string | null;
 		/** A mode variant arrives with the parameters that select its mode (FEAT-q80xe3). */
 		onSelect: (entry: CatalogEntry) => void;
 		onDismiss?: () => void;
@@ -52,7 +61,9 @@
 	// services without a node of their own have an API, and HTTP Request calls
 	// it. The fallback is a real row, so the arrows and Enter reach it.
 	const fallback = $derived(query.trim() !== '' && ranked.length === 0 ? fallbackEntry(catalog) : null);
-	const rows = $derived(buildPickerRows(fallback ? [fallback] : ranked));
+	// The suggestion leads only the unsearched list: a search is the user
+	// asking for something else, and gets the ranking it always had.
+	const rows = $derived(buildPickerRows(fallback ? [fallback] : ranked, query.trim() === '' ? suggestedType : null));
 	const active = $derived(rows.flat[activeIndex] ?? null);
 
 	$effect(() => {
@@ -69,7 +80,7 @@
 	// copy of the inputs so the effect does not re-run on the state it writes.
 	let lastQueryKey = '';
 	$effect(() => {
-		const key = `${query}|${triggersOnly}|${connecting}|${providesKind ?? ''}`;
+		const key = `${query}|${triggersOnly}|${connecting}|${providesKind ?? ''}|${suggestedType ?? ''}`;
 		if (lastQueryKey === key) return;
 		lastQueryKey = key;
 		activeIndex = 0;
@@ -158,7 +169,7 @@
 		     this picker, clamped to the viewport on small screens. -->
 		<div bind:this={dialogElement} style="width: min({railWidth.px}px, 100%)" class="focus-region relative flex h-full flex-col overflow-hidden border-l border-border bg-popover shadow-2xl duration-150 animate-in fade-in-0 slide-in-from-right-4 motion-reduce:animate-none" role="dialog" aria-modal="true" aria-labelledby="node-picker-title" tabindex="-1" data-testid="node-picker" onkeydown={handleKeydown}>
 			<div class="flex shrink-0 items-center gap-2 px-3 pt-3 pb-1">
-				<h2 id="node-picker-title" class="min-w-0 flex-1 truncate text-sm font-semibold">{triggersOnly ? m.canvas_picker_title_trigger() : connecting ? m.canvas_picker_title_connected() : m.canvas_picker_title()}</h2>
+				<h2 id="node-picker-title" class="min-w-0 flex-1 truncate text-sm font-semibold">{replacing ? m.canvas_picker_title_replace() : triggersOnly ? m.canvas_picker_title_trigger() : connecting ? m.canvas_picker_title_connected() : m.canvas_picker_title()}</h2>
 				<button type="button" class="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-1" aria-label={m.canvas_picker_close_aria()} onclick={close}>
 					<X aria-hidden="true" class="size-3.5" />
 				</button>
@@ -208,11 +219,12 @@
 						</button>
 					</div>
 				{:else}
-					{#each rows.groups as group (group.category)}
-						<div role="group" aria-labelledby={`node-category-${group.category}`}>
+					{#each rows.groups as group (group.suggested ? '\u0000suggested' : group.category)}
+						{@const headingID = group.suggested ? 'node-picker-suggested' : `node-category-${group.category}`}
+						<div role="group" aria-labelledby={headingID}>
 							<!-- Sticky, so a long group still says which category the rows under
 							     the pointer belong to. -->
-							<h3 id={`node-category-${group.category}`} class="sticky -top-1 z-10 bg-popover px-2 pb-1 pt-2 text-[0.625rem] font-semibold uppercase tracking-wider text-muted-foreground">{group.category}</h3>
+							<h3 id={headingID} class="sticky -top-1 z-10 bg-popover px-2 pb-1 pt-2 text-[0.625rem] font-semibold uppercase tracking-wider text-muted-foreground">{group.suggested ? m.canvas_picker_suggested() : group.category}</h3>
 							{#each group.rows as row (row.id)}
 								{@const alias = matchedAlias(row.definition, query)}
 								<button

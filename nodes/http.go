@@ -177,13 +177,61 @@ func httpRequestNode() node.Definition {
 			},
 			{Key: "sendQuery", Label: "Send query parameters", Kind: node.PropertyBoolean, Default: false},
 			{
-				Key: "queryParameters", Label: "Query parameters", Kind: node.PropertyKeyValue,
+				Key: "specifyQuery", Label: "Specify query parameters", Kind: node.PropertyOptions, Default: HTTPSpecifyKeypair,
+				Options: []node.PropertyOption{
+					{Label: "Using fields below", Value: HTTPSpecifyKeypair},
+					{Label: "Using JSON", Value: HTTPSpecifyJSON},
+				},
 				VisibleWhen: []node.VisibilityCondition{{Key: "sendQuery", Equals: true}},
+			},
+			{
+				Key: "queryParameters", Label: "Query parameters", Kind: node.PropertyKeyValue,
+				// Hidden only once JSON is chosen: a node saved before the
+				// choice existed has no value for it and keeps its fields.
+				DisplayOptions: node.Visibility{
+					Show: []node.Condition{{Key: "sendQuery", Values: []any{true}}},
+					Hide: []node.Condition{{Key: "specifyQuery", Values: []any{HTTPSpecifyJSON}}},
+				},
+			},
+			{
+				Key: "jsonQuery", Label: "Query parameters (JSON)", Kind: node.PropertyString,
+				Description: "A JSON object of query parameters, or an expression returning one, resolved for each item. " +
+					"A list is written as Array format says; a nested object is refused.",
+				VisibleWhen: []node.VisibilityCondition{{Key: "sendQuery", Equals: true}, {Key: "specifyQuery", Equals: HTTPSpecifyJSON}},
+			},
+			{
+				Key: "queryParameterArrays", Label: "Array format in query parameters", Kind: node.PropertyOptions,
+				Default:     HTTPQueryArraysIndices,
+				Description: "How a list in the JSON query is written. Indices is what n8n sends when this option is not set.",
+				Options: []node.PropertyOption{
+					{Label: "Indices: ids[0]=1&ids[1]=2", Value: HTTPQueryArraysIndices},
+					{Label: "Brackets: ids[]=1&ids[]=2", Value: HTTPQueryArraysBrackets},
+					{Label: "Repeat: ids=1&ids=2", Value: HTTPQueryArraysRepeat},
+				},
+				VisibleWhen: []node.VisibilityCondition{{Key: "sendQuery", Equals: true}, {Key: "specifyQuery", Equals: HTTPSpecifyJSON}},
 			},
 			{Key: "sendHeaders", Label: "Send headers", Kind: node.PropertyBoolean, Default: false},
 			{
-				Key: "headers", Label: "Headers", Kind: node.PropertyKeyValue,
+				Key: "specifyHeaders", Label: "Specify headers", Kind: node.PropertyOptions, Default: HTTPSpecifyKeypair,
+				Options: []node.PropertyOption{
+					{Label: "Using fields below", Value: HTTPSpecifyKeypair},
+					{Label: "Using JSON", Value: HTTPSpecifyJSON},
+				},
 				VisibleWhen: []node.VisibilityCondition{{Key: "sendHeaders", Equals: true}},
+			},
+			{
+				Key: "headers", Label: "Headers", Kind: node.PropertyKeyValue,
+				// Hidden only once JSON is chosen: a node saved before the
+				// choice existed has no value for it and keeps its fields.
+				DisplayOptions: node.Visibility{
+					Show: []node.Condition{{Key: "sendHeaders", Values: []any{true}}},
+					Hide: []node.Condition{{Key: "specifyHeaders", Values: []any{HTTPSpecifyJSON}}},
+				},
+			},
+			{
+				Key: "jsonHeaders", Label: "Headers (JSON)", Kind: node.PropertyString,
+				Description: "A JSON object of headers, or an expression returning one, resolved for each item. Each value must be text, a number or true/false.",
+				VisibleWhen: []node.VisibilityCondition{{Key: "sendHeaders", Equals: true}, {Key: "specifyHeaders", Equals: HTTPSpecifyJSON}},
 			},
 			{Key: "sendBody", Label: "Send body", Kind: node.PropertyBoolean, Default: false},
 			{
@@ -193,8 +241,15 @@ func httpRequestNode() node.Definition {
 					{Label: "Form URL-encoded", Value: "form"},
 					{Label: "Multipart form-data", Value: "multipart"},
 					{Label: "Raw text", Value: "raw"},
+					{Label: "Binary file", Value: HTTPBodyBinary},
 				},
 				VisibleWhen: []node.VisibilityCondition{{Key: "sendBody", Equals: true}},
+			},
+			{
+				Key: "inputDataFieldName", Label: "Input data field name", Kind: node.PropertyString, Default: "data",
+				Description: "The item's binary property sent as the whole body, streamed from binary storage. Its media type " +
+					"is the Content-Type unless a header sets one.",
+				VisibleWhen: []node.VisibilityCondition{{Key: "sendBody", Equals: true}, {Key: "bodyType", Equals: HTTPBodyBinary}},
 			},
 			{
 				Key: "formParts", Label: "Form parts", Kind: node.PropertyFixedCollection,
@@ -304,6 +359,17 @@ func validateHTTPConfiguration(node workflow.Node) error {
 	if err != nil {
 		return err
 	}
+	// Only a field the node will read: a JSON field left behind after the
+	// node was switched back to key/value rows is not sent, so it cannot
+	// block the workflow.
+	for field, specify := range map[string]string{"jsonQuery": "specifyQuery", "jsonHeaders": "specifyHeaders"} {
+		if textValue(node.Parameters[specify], HTTPSpecifyKeypair) != HTTPSpecifyJSON {
+			continue
+		}
+		if err := validateJSONObjectLiteral(node.Parameters, field); err != nil {
+			return err
+		}
+	}
 	if expression.IsExpression(node.Parameters["url"]) {
 		return nil
 	}
@@ -396,7 +462,7 @@ func (executor *HTTPExecutor) Execute(ctx context.Context, ir workflow.IRNode, i
 // context. The HTTP Request tool passes them, so the author's expressions read
 // the model's values as data rather than having them spliced into their
 // source; the step node passes nil.
-func (executor *HTTPExecutor) execute(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request, fromAI map[string]any) (workflow.NodeOutput, error) {
+func (executor *HTTPExecutor) execute(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request, toolCall *toolFromAICall) (workflow.NodeOutput, error) {
 	items := input["main"]
 	if len(items) == 0 {
 		// A trigger-less run still has to make the configured call once, with an
@@ -408,10 +474,20 @@ func (executor *HTTPExecutor) execute(ctx context.Context, ir workflow.IRNode, i
 	results := make([]workflow.Item, 0, len(items))
 	for index, item := range items {
 		scope := expressionContext(item, input, request, index)
-		scope.FromAIArguments = fromAI
+		if toolCall != nil {
+			scope.FromAIArguments = toolCall.arguments
+			pinToolClock(&scope)
+		}
 		resolved, err := expression.Resolve(ir.Parameters, scope)
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+		}
+		if toolCall != nil {
+			// A JSON field is parsed after it renders, so the model's values
+			// are checked, and placed as data, before anything is sent.
+			if err := toolCall.guardToolJSONFields(resolved, scope); err != nil {
+				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+			}
 		}
 		produced, err := executor.sendOne(ctx, ir, resolved, request, item)
 		if err != nil {
@@ -443,8 +519,14 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
 	}
 	if boolValue(parameters["sendQuery"]) {
 		query := target.Query()
-		for key, value := range mapValue(parameters["queryParameters"]) {
-			query.Set(key, textValue(value, ""))
+		if textValue(parameters["specifyQuery"], HTTPSpecifyKeypair) == HTTPSpecifyJSON {
+			if err := applyJSONQuery(query, parameters["jsonQuery"], textValue(parameters["queryParameterArrays"], HTTPQueryArraysIndices)); err != nil {
+				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+			}
+		} else {
+			for key, value := range mapValue(parameters["queryParameters"]) {
+				query.Set(key, textValue(value, ""))
+			}
 		}
 		target.RawQuery = query.Encode()
 	}
@@ -453,10 +535,14 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
 		body        io.Reader
 		contentType string
 		multipart   *multipartBody
+		binaryBody  *binaryRequestBody
 	)
-	if boolValue(parameters["sendBody"]) && textValue(parameters["bodyType"], "json") == "multipart" {
+	switch {
+	case boolValue(parameters["sendBody"]) && textValue(parameters["bodyType"], "json") == "multipart":
 		multipart, err = newMultipartBody(parameters, item, request.Binaries)
-	} else {
+	case boolValue(parameters["sendBody"]) && textValue(parameters["bodyType"], "json") == HTTPBodyBinary:
+		binaryBody, err = newBinaryRequestBody(parameters, item, request.Binaries)
+	default:
 		body, contentType, err = requestBody(parameters)
 	}
 	if err != nil {
@@ -488,12 +574,26 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
 		}
 		contentType = multipart.contentType()
 	}
+	if binaryBody != nil {
+		if err := binaryBody.attach(httpRequest); err != nil {
+			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+		}
+		contentType = binaryBody.mediaType
+	}
 	if contentType != "" {
 		httpRequest.Header.Set("Content-Type", contentType)
 	}
+	// Headers are written after the body's own Content-Type, so one the author
+	// set wins over the type the body declared.
 	if boolValue(parameters["sendHeaders"]) {
-		for key, value := range mapValue(parameters["headers"]) {
-			httpRequest.Header.Set(key, textValue(value, ""))
+		if textValue(parameters["specifyHeaders"], HTTPSpecifyKeypair) == HTTPSpecifyJSON {
+			if err := applyJSONHeaders(httpRequest.Header, parameters["jsonHeaders"]); err != nil {
+				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+			}
+		} else {
+			for key, value := range mapValue(parameters["headers"]) {
+				httpRequest.Header.Set(key, textValue(value, ""))
+			}
 		}
 	}
 	if err := authenticateHTTPRequest(requestCtx, ir, parameters, request, httpRequest); err != nil {

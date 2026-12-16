@@ -64,6 +64,38 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   cell as `""`. A workbook part that unpacks past 128 MiB fails the item rather
   than inflating into memory, and a file name's query or fragment
   (`report.csv?v=2`) no longer hides its extension.
+- **HTTP Request sends a binary file as its body and builds its query and
+  headers from a JSON expression.** `bodyType: binary` streams the item's
+  binary property (`inputDataFieldName`, default `data`) as the whole body,
+  typed by its media type unless a header sets one and bounded by
+  `binary.max_bytes`. `specifyQuery: json` and `specifyHeaders: json` take a
+  JSON object or an expression returning one, resolved per item, in the node
+  and in the HTTP Request Tool; a list in the query is written as
+  `queryParameterArrays` says (indices, n8n's default, or brackets or
+  repeat), and a nested object fails the item. In the tool, a `$fromAI`
+  value spliced into JSON text (query, headers or a JSON body) stays a value:
+  it is escaped into the string the template put it in, and a template whose
+  model value could add, drop or rename a key, or set an unnamed header, is
+  refused. n8n's `contentType: binaryData` and
+  expression-built `jsonQuery` / `jsonHeaders` now import runnable with
+  their `queryParameterArrays` option, and
+  `allowUnauthorizedCerts` imports with a note instead of blocking: requests
+  still verify certificates.
+- **Seven more credential types an HTTP Request can sign with.** n8n
+  templates that set Predefined Credential Type to `todoistApi`,
+  `googlePalmApi`, `virusTotalApi`, `supabaseApi`, `zendeskApi`, `notionApi` or
+  `cloudflareApi` now import as a credential to create instead of a blocked
+  node. Six are new types and `supabaseApi` is the Supabase Vector Store's,
+  which an HTTP Request now signs with exactly as that node does. Each keeps
+  n8n's ID and field keys, signs the way its service reads the secret (Zendesk
+  as `<email>/token` basic auth; Supabase in `apikey`, and as a bearer token
+  only for a legacy JWT key; Notion with `Notion-Version: 2022-02-22`, n8n's
+  default, only when the request names none; the Gemini key in
+  `x-goog-api-key`), has a test (Cloudflare's accepts a user or an
+  account-owned token), is held to its service's host (a Supabase project's
+  own host, a Zendesk account's own subdomain) and is never sent over plain
+  `http://` except to `localhost` or a loopback address. That last rule now
+  holds for the Supabase Vector Store too.
 - **Microsoft Outlook node.** `kilasflow.microsoftOutlook` reads and sends
   mail through Microsoft Graph: message get, get many (filters, search, a limit
   or Return All, paged along Graph's next link and bounded at 100 pages),
@@ -362,6 +394,33 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   a blocking issue to attach a token, a missing required field blocks until
   it is set, and a resource, an operation or a field the node does not send
   imports as the placeholder naming it.
+- **Supabase node.** `kilasflow.supabase` creates, gets, lists, updates and
+  deletes the rows of a table through a Supabase project's REST API
+  (PostgREST), signing in with the `supabaseApi` credential the Supabase
+  Vector Store uses (the key held to the project's host, sent as a bearer
+  token too when it is a legacy JWT). Filters are built from conditions (eq,
+  neq, gt, gte, lt, lte, like, ilike, is, full text with any of the four
+  search functions) matching any or all of them, or written as a PostgREST
+  query string whose `$1`, `$2` parameters go in as values, and only where a
+  value goes; a column or value
+  PostgREST would read as structure is quoted, and every part is
+  percent-encoded. Rows are sent by auto-mapping the item, less the inputs to
+  ignore, or column by column; a custom schema goes in the profile headers;
+  the table name is read per item and must stay one path segment. Get Many
+  pages a thousand rows at a time until a page comes back empty, so a project
+  whose max-rows setting answers short pages is still read in full, and
+  Return All fails past 100,000 rows. An update or delete whose filter
+  chooses no row by any column, or filters an embedded resource, is refused
+  rather than sent. Refusals name the
+  table and the operation with PostgREST's code, message, details and hint,
+  say an unknown table was not found (and when a custom schema is needed),
+  and keep the key out; no redirect is followed. n8n's Supabase node (version
+  1) imports with its defaults written down and exports back as it came;
+  OAuth2 imports set to Secret Key with a blocking issue naming the project's
+  URL, a missing table, select condition or write filter blocks until it is
+  set, and an operation, filter mode, condition or search function the node
+  does not send imports as the placeholder naming it. `supabaseTool` still
+  imports as a placeholder.
 - **Facebook Graph API node.** `kilasflow.facebookGraphApi` sends a GET,
   POST or DELETE to a Graph API node and edge, or to the API's root for a
   batch, on `graph.facebook.com` or `graph-video.facebook.com`, with the fields
@@ -433,6 +492,25 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   output stays an error output). The
   status line says how many wires it could not keep, and one Undo brings the
   placeholder back.
+- **An unsupported node says why it cannot run and what to use instead.**
+  The n8n importer now stores, on each placeholder, the reason the import
+  report gave and, where a KilasFlow node does the same work, a suggested
+  replacement (for example Read Binary File becomes Extract From File, and
+  Notion the HTTP Request node). One table in the importer holds those
+  suggestions, so the import report and the editor's panel say the same
+  thing. The panel shows both as read-only text, and **Replace node** opens
+  the picker with the suggested node first under Suggested; searching still
+  reaches every node. Export to n8n is unchanged: it gives back the original
+  node. Placeholders imported before this change show their capsule as
+  before and get the suggestion when the workflow is imported again.
+  In the import report the suggestion is its own pair of fields on the
+  issue, `replacement` and `replacementType`, beside the `reason` rather than
+  appended to it, including for the nodes whose reason used to end with one
+  (Read Binary File, Start, and the nodes absent on purpose); the CLI prints
+  it under the issue and the editor's report under the reason. A vector store
+  placeholder keeps the store's mode, so replacing a Weaviate store that was
+  an agent's tool with Qdrant keeps its agent and embeddings wires, and a
+  mapped node refused for one setting suggests its own node.
 - **OpenWeatherMap node.** `kilasflow.openWeatherMap` reads the current
   weather or the five-day forecast for a place named by city name, city ID,
   coordinates or zip code, in metric, imperial or standard units and an
@@ -1126,6 +1204,34 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   Tools to expose.
 
 ### Changed
+- **Wires between nodes are smooth curves.** A main wire was drawn as a
+  stepped line, so two nodes whose handles sat a few pixels apart got a small
+  kink in the middle of the wire. A wire whose target is ahead of its source is
+  now one smooth curve, whatever the vertical offset, still ending in its arrow.
+  A wire that runs backwards (a loop back to an earlier node) is routed out,
+  down under both nodes and back in, with rounded corners, so it never crosses
+  a node; its label sits on the part that runs under them. Attachment wires
+  (model, memory, tools) keep their dashed curve. Saved workflows and the edge
+  type names are unchanged.
+- **An n8n import switches off the nodes no trigger reaches, instead of
+  refusing the workflow.** n8n saves and runs a workflow with nodes left beside
+  its flow (a leftover branch, an example, a chain whose trigger was deleted,
+  an agent nothing feeds with its model and tools) and never runs them. The
+  importer now imports each such node switched off, with one `lossy` note
+  saying it is not connected to any trigger, so n8n never ran it; blocking
+  issues about that node's own configuration (a credential to attach, an
+  unsupported-node placeholder) become `lossy`, because a node that never runs
+  cannot stop the workflow. It only does this when a trigger reaches at least
+  one other node, and never for a node that an edge the import could not carry
+  would have reached, or for an unsupported node that nothing feeds and what
+  follows it, since that may be a trigger the import could not carry (a GitHub
+  Trigger, say), whose issue keeps blocking; a node n8n had already switched
+  off keeps its own flag and gets no note. Export writes the switched-off nodes
+  with `disabled: true`, so they show switched off in n8n. The compiler accepts a disabled node no trigger reaches,
+  leaving it out of the input, port, tool-name and loop checks, and a manual
+  run leaves it out of the graph, so it never runs and an edge out of it cannot
+  hold up the node it feeds. An enabled node no trigger reaches is still
+  refused as disconnected, so a workflow built here is checked as before.
 - **A required field is reported once, by its label, and the badge and the
   run agree on what "empty" means.** A required parameter now counts as
   missing when it is absent, blank text, an expression with nothing to
@@ -1299,6 +1405,21 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   restart forgets the conversation.
 
 ### Fixed
+
+- **An n8n Merge with unconnected inputs imports runnable when it appends.**
+  n8n lets a Merge declare more inputs than are wired (say ten inputs fed by
+  nine RSS reads) and, in append mode, adds nothing for an empty one; the
+  import refused those workflows because KilasFlow requires every declared
+  input to be connected. An appending Merge now imports with its connected
+  inputs renumbered 1..n in their original order and `numberInputs` set to n,
+  with one `lossy` note, so it appends the same items in the same order and
+  exports that way. Other modes, where an input's number decides the result,
+  keep the gap and the compiler's refusal, and so does a switched-off Merge
+  or one wired into an input past those it declares.
+- **A webhook test no longer fails at random.** The check that a failed MCP
+  tool's answer leaks nothing looked for the text `500` in the whole answer,
+  including the random execution id it had just verified, so it failed whenever
+  that id happened to contain `500`. It now reads the answer without the id.
 - **A Google Analytics credential has its Connect button in the dashboard.**
   The credential editor did not count `googleAnalyticsOAuth2Api` as a Google
   type, so it showed no Connect button and showed the token fields Connect
@@ -1312,7 +1433,14 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   parameters. A node that exists but is not upstream is not reported, and
   neither check gates activation or a run, so an upgrade does not stop a
   workflow that already runs. The canvas marks the node for an unclosed
-  `{{`, an unknown root or an unknown node name. The editor now also accepts
+  `{{`, an unknown root, an unknown node name or a body that is not a
+  JavaScript expression (`{{ $json.path + }}`, `{{ $json.a ) }}`), and the
+  field or Set row says the last as `Syntax error at “)”` or `The expression
+  ends before it is complete`. Forms only the server's parser reads, such as
+  `$json.items.0`, are left to validate, so the canvas never flags what the
+  server runs. The canvas also reads node names the way validate does: an
+  arrow parameter named `$node` is the item, not a node, and `$node.Name`
+  and `$ ('Name')` are names. The editor now also accepts
   `$fromai(…)` and `$fromAi(…)`, the other spellings n8n uses, which it
   flagged as unknown roots although the server runs them.
 - **A failed expression says which mistake it is, and where.** A node read by
