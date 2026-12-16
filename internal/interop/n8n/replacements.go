@@ -160,10 +160,6 @@ var replacements = map[string]Replacement{
 		Type: "kilasflow.vectorStoreQdrant",
 		Hint: vectorStoreHint, keepsVectorStoreMode: true,
 	},
-	"@n8n/n8n-nodes-langchain.lmOpenHuggingFaceInference": {
-		Type: "kilasflow.chatModel",
-		Hint: "The OpenAI-Compatible Chat Model (kilasflow.chatModel) reaches Hugging Face's OpenAI-compatible endpoint with its Base URL and a bearer credential holding a Hugging Face token; it is a chat model, so choose a chat model there.",
-	},
 	// The community MCP client: KilasFlow has its own, over streamable HTTP.
 	"n8n-nodes-mcp.mcpClientTool": {
 		Type: "kilasflow.mcpClientTool",

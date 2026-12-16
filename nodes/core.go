@@ -51,6 +51,9 @@ func RegisterAll(registry *node.Registry) error {
 		// does: Anthropic's Messages API, and Azure's deployments.
 		anthropicChatModelNode(),
 		azureOpenAIChatModelNode(),
+		// Hugging Face's Inference Providers, through the router's
+		// OpenAI-compatible chat completions.
+		huggingFaceInferenceModelNode(),
 		// The provider app nodes: a model named on the node itself rather than
 		// wired in as a sub-node, which is the shape most imported templates
 		// reach a model through.
@@ -147,6 +150,8 @@ func RegisterAll(registry *node.Registry) error {
 		notionNode(),
 		// LinkedIn posts, under n8n's parameter names.
 		linkedInNode(),
+		// APITemplate.io images and PDFs, under n8n's parameter names.
+		apiTemplateIoNode(),
 		// GitHub issues, files, releases, reviews and repositories, under
 		// n8n's parameter names so an import runs unchanged.
 		gitHubNode(),

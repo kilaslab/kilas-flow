@@ -32,6 +32,27 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- A **Hugging Face Inference Model** (`kilasflow.lmOpenHuggingFaceInference`)
+  supplies a model served through Hugging Face Inference Providers to an AI
+  Agent or a chain, over the router's OpenAI-compatible chat completions
+  (`https://router.huggingface.co/v1`): it streams, retries a `429`, and
+  reports a refusal with its status and never the token. It uses the existing
+  `huggingFaceApi` credential; an `endpointUrl` option points it at an
+  OpenAI-compatible server of your own, such as a dedicated Inference
+  Endpoint, once its host is in the credential's Allowed domains. n8n's
+  `lmOpenHuggingFaceInference` (version 1) imports onto it and exports back,
+  with a note that the model must now be a chat model a provider serves (n8n
+  used the text-generation task, which no provider serves any more) and
+  `topK` dropped.
+- An **APITemplate.io** node (`kilasflow.apiTemplateIo`) creates an image or a
+  PDF from an APITemplate.io template, with overrides or properties given row
+  by row or as JSON, and can download the file it made into a binary field. It
+  calls APITemplate.io's v2 API with a new **`apiTemplateIoApi`** credential
+  (n8n's ID and field; the key goes in `X-API-KEY`, only to
+  `rest.apitemplate.io` and only over `https`), retries a `429`, and fetches
+  the download through the outbound guard without the key. n8n's
+  `apiTemplateIo` (version 1) imports onto it and exports back; its Account
+  resource imports as a placeholder.
 - The **Slack** node reads more of Slack: Message: Search (`search.messages`,
   with sort, Return All, a limit and Search in Channel), Channel: Replies
   (`conversations.replies`), and User: Get, Get Many, Get Status and Get

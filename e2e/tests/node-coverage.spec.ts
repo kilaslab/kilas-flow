@@ -116,6 +116,7 @@ const VALIDATION_COVERAGE = [
 	'kilasflow.lmChatOpenRouter@1',
 	'kilasflow.lmChatAnthropic@1',
 	'kilasflow.lmChatAzureOpenAi@1',
+	'kilasflow.lmOpenHuggingFaceInference@1',
 	'kilasflow.embeddingsAzureOpenAi@1',
 	'kilasflow.embeddingsCohere@1',
 	'kilasflow.embeddingsMistralCloud@1',
@@ -236,6 +237,10 @@ const EXCLUDED: Record<string, string> = {
 	// the loopback stub cannot stand in for; unit-covered against a stand-in
 	// Reddit that checks every request.
 	'kilasflow.reddit@1': 'calls oauth.reddit.com only; unit-covered in nodes/reddit_test.go',
+	// APITemplate.io calls rest.apitemplate.io, and downloads from the storage
+	// its answer links to, which the loopback stub cannot stand in for;
+	// unit-covered against a stand-in that checks every request.
+	'kilasflow.apiTemplateIo@1': 'calls rest.apitemplate.io only; unit-covered in nodes/apitemplateio_test.go',
 	// Read/Write Files from Disk is off unless the operator sets files.root,
 	// which the harness server leaves at its empty default; unit-covered
 	// against a temporary root, escapes and tenant isolation included.
@@ -1205,7 +1210,9 @@ test('the agent cluster fails closed without wiring or credentials', async ({ se
 		{ type: 'kilasflow.lmChatOpenRouter', credential: 'openRouterApi', model: locatorModel },
 		{ type: 'kilasflow.lmChatAnthropic', credential: 'anthropicApi', model: locatorModel },
 		// Azure's model is the deployment name, a plain string.
-		{ type: 'kilasflow.lmChatAzureOpenAi', credential: 'azureOpenAiApi', model: 'coverage-stub' }
+		{ type: 'kilasflow.lmChatAzureOpenAi', credential: 'azureOpenAiApi', model: 'coverage-stub' },
+		// Hugging Face's model is a model ID, a plain string.
+		{ type: 'kilasflow.lmOpenHuggingFaceInference', credential: 'huggingFaceApi', model: 'coverage-stub' }
 	];
 	for (const provider of providers) {
 		const providerId = await createWorkflow(

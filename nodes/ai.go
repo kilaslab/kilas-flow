@@ -153,6 +153,9 @@ var modelAPIKeyFields = map[string]string{
 	// Google's own credential ID, registered for the Gemini app node and
 	// usable by any model consumer the same way the other provider keys are.
 	GoogleGeminiCredentialType: "apiKey",
+	// The Hugging Face Inference Model's token, sent as a bearer token to
+	// the router's OpenAI-compatible API (ai_huggingface_model.go).
+	HuggingFaceCredentialType: "apiKey",
 }
 
 // descriptorKey marks the single item an AI sub-node emits.

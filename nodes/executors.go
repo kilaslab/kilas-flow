@@ -169,6 +169,10 @@ func RegisterExecutors(registry *engine.Registry, httpPolicy safehttp.Policy, da
 		JSCodeExecutorID:                 javaScript,
 		ForeignCodeExecutorID:            foreignCodeExecutor{javaScript: javaScript},
 		UnsupportedExecutorID:            engine.ExecutorFunc(executeUnsupported),
+
+		// Hugging Face's router, over the OpenAI-compatible adapter.
+		HuggingFaceInferenceModelExecutorID: engine.ExecutorFunc(executeHuggingFaceInferenceModel),
+		APITemplateIoExecutorID:             NewAPITemplateIoExecutor(httpPolicy),
 	} {
 		if err := registry.Register(id, executor); err != nil {
 			return err
