@@ -1,4 +1,5 @@
 import type { Definition, Document, Node as WorkflowNode } from '#lib/api/generated/models/index.js';
+import { currentLocale } from '#lib/i18n/locale.svelte.js';
 import * as m from '#lib/paraglide/messages.js';
 
 import { resolveDefinition } from './document';
@@ -114,12 +115,18 @@ function nodeProblem(node: WorkflowNode, definitions: Definition[], names: reado
 	return null;
 }
 
-const cache = new WeakMap<WorkflowNode, { definitions: Definition[]; names: string; problem: string | null }>();
+/**
+ * Each node's last answer. The answer is a message in the UI's language, so
+ * the locale is part of the key: switching it re-words every badge rather
+ * than leaving the old language on nodes nobody has edited since.
+ */
+const cache = new WeakMap<WorkflowNode, { definitions: Definition[]; names: string; locale: string; problem: string | null }>();
 
 function cachedProblem(node: WorkflowNode, definitions: Definition[], names: readonly string[], namesKey: string): string | null {
+	const locale = currentLocale();
 	const hit = cache.get(node);
-	if (hit && hit.definitions === definitions && hit.names === namesKey) return hit.problem;
+	if (hit && hit.definitions === definitions && hit.names === namesKey && hit.locale === locale) return hit.problem;
 	const problem = nodeProblem(node, definitions, names);
-	cache.set(node, { definitions, names: namesKey, problem });
+	cache.set(node, { definitions, names: namesKey, locale, problem });
 	return problem;
 }

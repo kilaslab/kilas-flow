@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import type { Definition, Document, Node as WorkflowNode, PropertyDefinition } from '#lib/api/generated/models/index.js';
+import { setLocale } from '#lib/i18n/locale.svelte.js';
 
 import { setExpressionGrammar, unterminatedExpression } from './expression-grammar';
 import { EXPRESSION_ISSUE_CODE, expressionIssues, expressionProblem } from './expression-issues';
@@ -64,16 +65,16 @@ describe('expressionProblem', () => {
 	});
 
 	it('names a body that is not an expression', () => {
-		expect(expressionProblem('{{ $json.path + }}', ['A'])).toBe('The expression ends before it is complete — the server will reject this expression.');
-		expect(expressionProblem('{{ $json.a ) }}', ['A'])).toBe('Syntax error at “)” — the server will reject this expression.');
+		expect(expressionProblem('{{ $json.path + }}', ['A'])).toBe('The expression ends before it is complete. The server will reject this expression.');
+		expect(expressionProblem('{{ $json.a ) }}', ['A'])).toBe('Syntax error at “)”. The server will reject this expression.');
 	});
 
 	it('names one problem per expression, the one the server meets first', () => {
 		// Unclosed beats a broken body before it: the unclosed part is what fails first on the server.
 		expect(expressionProblem('{{ $json.a + }} {{ $json.b', ['A'])).toContain('Unbalanced');
 		// A body that does not parse has no root or node name worth naming yet.
-		expect(expressionProblem('{{ $jsn.a + }}', ['A'])).toBe('The expression ends before it is complete — the server will reject this expression.');
-		expect(expressionProblem(`{{ $('Nope').item.json.x ) }}`, ['A'])).toBe('Syntax error at “)” — the server will reject this expression.');
+		expect(expressionProblem('{{ $jsn.a + }}', ['A'])).toBe('The expression ends before it is complete. The server will reject this expression.');
+		expect(expressionProblem(`{{ $('Nope').item.json.x ) }}`, ['A'])).toBe('Syntax error at “)”. The server will reject this expression.');
 		// Once it parses, the root and then the name are named.
 		expect(expressionProblem('{{ $jsn.a + 1 }}', ['A'])).toContain('$jsn');
 		expect(expressionProblem(`{{ $('Nope').item.json.x + 1 }}`, ['A'])).toContain('No node named "Nope"');
@@ -119,14 +120,27 @@ describe('expressionIssues', () => {
 	it('badges a syntax error once, by its field, and a Set row by its name', () => {
 		const reader = node('reader', 'Reader', 'test.http', { url: expression('https://x/{{ $json.path + }}'), headers: { A: expression('{{ [1, 2 }}') } });
 		expect(expressionIssues(documentOf(fetch, reader), definitions)).toEqual([
-			{ code: EXPRESSION_ISSUE_CODE, nodeID: 'reader', message: '“Headers”: The expression ends before it is complete — the server will reject this expression.' }
+			{ code: EXPRESSION_ISSUE_CODE, nodeID: 'reader', message: '“Headers”: The expression ends before it is complete. The server will reject this expression.' }
 		]);
 		const set = node('set', 'Set', 'test.set', {
 			assignments: { assignments: [{ id: 'a', name: 'total', type: 'number', value: expression('{{ $json.a $json.b }}') }] }
 		});
 		expect(expressionIssues(documentOf(set), definitions)).toEqual([
-			{ code: EXPRESSION_ISSUE_CODE, nodeID: 'set', message: '“Fields to Set → total”: Syntax error at “$json.b” — the server will reject this expression.' }
+			{ code: EXPRESSION_ISSUE_CODE, nodeID: 'set', message: '“Fields to Set → total”: Syntax error at “$json.b”. The server will reject this expression.' }
 		]);
+	});
+
+	it('words a cached badge again when the locale changes', () => {
+		const reader = node('reader', 'Reader', 'test.http', { url: expression('{{ $json.path + }}') });
+		const document = documentOf(reader);
+		expect(expressionIssues(document, definitions)[0].message).toContain('The server will reject this expression.');
+		try {
+			expect(setLocale('id')).toBe(true);
+			expect(expressionIssues(document, definitions)[0].message).toContain('Server akan menolak ekspresi ini.');
+		} finally {
+			setLocale('en');
+		}
+		expect(expressionIssues(document, definitions)[0].message).toContain('The server will reject this expression.');
 	});
 
 	it('reads nested collections and key/value rows', () => {

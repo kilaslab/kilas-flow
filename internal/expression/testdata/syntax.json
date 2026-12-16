@@ -656,6 +656,104 @@
       "server": "refuses",
       "canvas": false,
       "note": "Broken on both sides, but the body holds an object-bodied arrow, which keeps the client silent."
+    },
+    {
+      "name": "NEL at the end of a body",
+      "template": "{{ $json.a\u0085}}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": [],
+      "note": "The server trims a body with Go's unicode.IsSpace, which counts NEL; Lezer would call it an error."
+    },
+    {
+      "name": "a form feed at the start of a body",
+      "template": "{{ \f$json.a }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "Unicode spaces at both ends of a body",
+      "template": "{{\u00a0$json.a\u2028 }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "a form feed inside a body",
+      "template": "{{ $json.a \f+ 1 }}",
+      "server": "refuses",
+      "canvas": true
+    },
+    {
+      "name": "a node read in a spread argument",
+      "template": "{{ Math.max(...$('A').all().map(i => i.json.n)) }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": [
+        "A"
+      ]
+    },
+    {
+      "name": "a $node index in a spread argument",
+      "template": "{{ concat(...$node['A'].json) }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": [
+        "A"
+      ]
+    },
+    {
+      "name": "a node read in a spread argument of a method",
+      "template": "{{ $json.list.concat(...$items(\"B\"), ...$node.C.json) }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": [
+        "B",
+        "C"
+      ]
+    },
+    {
+      "name": "a spread in an array",
+      "template": "{{ [...$items('A')] }}",
+      "server": "refuses",
+      "canvas": false,
+      "note": "The server spreads only call arguments; JavaScript allows it in an array, so `workflow validate` reports it."
+    },
+    {
+      "name": "$() called as a method",
+      "template": "{{ $json.x.$('A') }}",
+      "server": "refuses",
+      "canvas": false,
+      "note": "JavaScript reads a method named $; the server refuses it as a call it does not allow, and `workflow validate` reports it."
+    },
+    {
+      "name": "templates nested 32 deep, the server's bound",
+      "template": "{{ `<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${1}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>` }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "templates nested 33 deep",
+      "template": "{{ `<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${1}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>` }}",
+      "server": "refuses",
+      "canvas": false,
+      "note": "Past maxTemplateNesting the server refuses a body JavaScript reads, so `workflow validate` reports it."
+    },
+    {
+      "name": "templates nested 30 deep, then an operator with no right side",
+      "template": "{{ `<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${1}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>` + }}",
+      "server": "refuses",
+      "canvas": true,
+      "message": "end"
+    },
+    {
+      "name": "templates nested 33 deep, then an operator with no right side",
+      "template": "{{ `<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${1}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>` + }}",
+      "server": "refuses",
+      "canvas": true,
+      "message": "end"
     }
   ]
 }

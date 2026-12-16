@@ -1,6 +1,7 @@
 import type { ExpressionGrammar } from '#lib/api/generated/models/index.js';
 import * as m from '#lib/paraglide/messages.js';
 
+import { decodeEscapes, hasPlaceholder } from './expression-escapes';
 import { bodySyntaxError } from './expression-syntax';
 
 /**
@@ -252,7 +253,7 @@ function collectReferences(body: string, names: string[], shadowedOutside = fals
 			if (list && list[1].split(',').some((name) => name.trim() === '$node')) shadows.push([ARROW_LIST.lastIndex, arrowBodyEnd(body, ARROW_LIST.lastIndex)]);
 			continue;
 		}
-		if (char !== '$' || /[\w$.]/.test(body[index - 1] ?? '')) continue;
+		if (char !== '$' || !startsName(body, index)) continue;
 		ARROW_SINGLE.lastIndex = index;
 		if (ARROW_SINGLE.test(body)) {
 			shadows.push([ARROW_SINGLE.lastIndex, arrowBodyEnd(body, ARROW_SINGLE.lastIndex)]);
@@ -279,7 +280,7 @@ function collectReferences(body: string, names: string[], shadowedOutside = fals
 			if (close < 0) return;
 			after.lastIndex = close + 1;
 			const raw = body.slice(quoteAt + 1, close);
-			const dynamic = body[quoteAt] === '`' && raw.includes('${');
+			const dynamic = body[quoteAt] === '`' && hasPlaceholder(raw);
 			if (!dynamic && (form === REFERENCE_CALL || nodeRoot) && after.test(body)) {
 				const name = decodeEscapes(raw);
 				if (name !== null) names.push(name);
@@ -288,6 +289,18 @@ function collectReferences(body: string, names: string[], shadowedOutside = fals
 			break;
 		}
 	}
+}
+
+/**
+ * Whether the `$` at `index` starts a name of its own, rather than continuing
+ * one (`a$`) or naming a member (`x.$`, `x?.$`). A spread's `...` is not a
+ * member access: `...$('A')` reads node A.
+ */
+function startsName(body: string, index: number): boolean {
+	const previous = body[index - 1] ?? '';
+	if (/[\w$]/.test(previous)) return false;
+	if (previous !== '.') return true;
+	return body.startsWith('...', index - 3) && body[index - 4] !== '.';
 }
 
 /** The [start, end) of each `${ }` placeholder of the template literal at [open, close]. */
@@ -337,51 +350,6 @@ function arrowBodyEnd(body: string, start: number): number {
 		}
 	}
 	return body.length;
-}
-
-/**
- * Decodes a literal's escapes the way the server's `scanEscape` does, or null
- * when one is malformed (the server rejects the template, so the shape is the
- * problem to report, not the name).
- */
-function decodeEscapes(raw: string): string | null {
-	let decoded = '';
-	for (let index = 0; index < raw.length; index++) {
-		const char = raw[index];
-		if (char !== '\\') {
-			decoded += char;
-			continue;
-		}
-		const escape = raw[index + 1];
-		if (escape === undefined) return null;
-		const simple: Record<string, string> = { n: '\n', t: '\t', r: '\r', b: '\b', f: '\f', v: '\v', '0': '\0' };
-		if (escape in simple) {
-			decoded += simple[escape];
-			index += 1;
-		} else if (escape === 'u' && raw[index + 2] === '{') {
-			const end = raw.indexOf('}', index + 3);
-			const code = end < 0 ? NaN : parseHex(raw.slice(index + 3, end));
-			if (Number.isNaN(code) || code > 0x10ffff) return null;
-			decoded += String.fromCodePoint(code);
-			index = end;
-		} else if (escape === 'u' || escape === 'x') {
-			const width = escape === 'u' ? 4 : 2;
-			const code = parseHex(raw.slice(index + 2, index + 2 + width));
-			if (Number.isNaN(code) || index + 2 + width > raw.length) return null;
-			decoded += String.fromCodePoint(code);
-			index += 1 + width;
-		} else {
-			const codePoint = raw.codePointAt(index + 1)!;
-			const piece = String.fromCodePoint(codePoint);
-			decoded += piece;
-			index += piece.length;
-		}
-	}
-	return decoded;
-}
-
-function parseHex(digits: string): number {
-	return /^[0-9a-fA-F]+$/.test(digits) ? parseInt(digits, 16) : NaN;
 }
 
 /**

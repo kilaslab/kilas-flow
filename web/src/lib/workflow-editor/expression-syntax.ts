@@ -43,27 +43,45 @@ const NEAR_LENGTH = 20;
  * node on every keystroke, and a workflow repeats the same bodies across
  * nodes, so each distinct body is parsed once. The map is dropped whole when
  * it passes its bound; a session typing that many distinct bodies pays one
- * parse each again.
+ * parse each again. A body longer than CACHED_BODY_LENGTH is not kept, so the
+ * map's text stays bounded too.
  */
 export function syntaxErrorOffset(body: string): number | null {
 	const hit = offsets.get(body);
 	if (hit !== undefined) return hit;
-	if (offsets.size >= OFFSETS_BOUND) offsets.clear();
 	const at = uncachedOffset(body);
+	if (body.length > CACHED_BODY_LENGTH) return at;
+	if (offsets.size >= OFFSETS_BOUND) offsets.clear();
 	offsets.set(body, at);
 	return at;
 }
 
 const offsets = new Map<string, number | null>();
 const OFFSETS_BOUND = 2000;
+/** The longest body kept, so the map holds at most a few megabytes of text. */
+const CACHED_BODY_LENGTH = 4096;
+
+/**
+ * What the server's `strings.TrimSpace` drops from a body's ends before it
+ * parses it: Go's `unicode.IsSpace`, which differs from JavaScript's `trim`
+ * (NEL is space there, U+FEFF is not) and from what Lezer skips (form feed,
+ * vertical tab and NEL are not whitespace to it).
+ */
+const SERVER_SPACE = /[\t\n\v\f\r \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]/;
 
 function uncachedOffset(body: string): number | null {
+	let start = 0;
+	while (start < body.length && SERVER_SPACE.test(body[start])) start++;
 	// An empty body is the state typing `=` opens a field on; the required-field
 	// rule owns it, and a fresh field is not a mistake yet.
-	if (/^[\s\u0085]*$/.test(body)) return null;
-	const at = firstErrorOffset(body);
-	if (at === null || serverOnlyShape(body)) return null;
-	return at;
+	if (start === body.length) return null;
+	let end = body.length;
+	while (SERVER_SPACE.test(body[end - 1])) end--;
+	const trimmed = body.slice(start, end);
+	const at = firstErrorOffset(trimmed);
+	if (at === null || serverOnlyShape(trimmed)) return null;
+	// An error at the end of what the server reads is at the end of the body.
+	return at === trimmed.length ? body.length : start + at;
 }
 
 const parser = javascriptLanguage.parser.configure({ top: 'SingleExpression' });
@@ -140,12 +158,20 @@ function arrowParameters(tokens: Token[], from: number): string[] {
 }
 
 /**
+ * The server's `maxTemplateNesting`: a `${ … }` placeholder this many template
+ * literals deep is still read, one deeper is refused (parser.go).
+ */
+const MAX_TEMPLATE_NESTING = 32;
+
+/**
  * The server's `lex`, keeping only what the shapes read. A template's
  * placeholders are lexed in place, between the template's own tokens, since
  * the server parses each as a body of its own. Null where the server's lexer
- * fails.
+ * fails, or where a placeholder nests deeper than the server reads: either
+ * way the server refuses the body. `depth` is how many template literals the
+ * source sits in.
  */
-function lex(source: string): Token[] | null {
+function lex(source: string, depth = 0): Token[] | null {
 	const tokens: Token[] = [];
 	let position = 0;
 	while (position < source.length) {
@@ -162,7 +188,7 @@ function lex(source: string): Token[] | null {
 			tokens.push({ kind: 'string', text: source.slice(position, end), at: position });
 			position = end;
 		} else if (char === '`') {
-			const end = templateEnd(source, position, tokens);
+			const end = templateEnd(source, position, tokens, depth);
 			if (end < 0) return null;
 			position = end;
 		} else if (char === '$' || char === '_' || /[A-Za-z]/.test(char) || char.charCodeAt(0) >= 0x80) {
@@ -217,9 +243,14 @@ function stringEnd(source: string, position: number): number {
 
 /**
  * Just past a template literal, lexing each `${ … }` into tokens on the way,
- * or -1 (the server's scanTemplate and scanInterpolation).
+ * or -1 (the server's scanTemplate and scanInterpolation). The template sits
+ * `depth` literals deep, so its placeholders are one deeper.
+ *
+ * Each placeholder's end is found by skipping (interpolationEnd), and its text
+ * is then lexed once. Lexing it while finding its end, as well as after, would
+ * lex a template nested n deep 2^n times.
  */
-function templateEnd(source: string, position: number, tokens: Token[]): number {
+function templateEnd(source: string, position: number, tokens: Token[], depth: number): number {
 	tokens.push({ kind: 'template', text: '`', at: position });
 	for (let index = position + 1; index < source.length; index++) {
 		const char = source[index];
@@ -229,9 +260,10 @@ function templateEnd(source: string, position: number, tokens: Token[]): number 
 			tokens.push({ kind: 'template', text: '`', at: index });
 			return index + 1;
 		} else if (char === '$' && source[index + 1] === '{') {
-			const close = interpolationEnd(source, index + 2);
+			if (depth + 1 > MAX_TEMPLATE_NESTING) return -1;
+			const close = interpolationEnd(source, index + 2, depth + 1);
 			if (close < 0) return -1;
-			const inner = lex(source.slice(index + 2, close));
+			const inner = lex(source.slice(index + 2, close), depth + 1);
 			if (inner === null) return -1;
 			for (const token of inner) tokens.push({ ...token, at: token.at + index + 2 });
 			index = close;
@@ -240,23 +272,47 @@ function templateEnd(source: string, position: number, tokens: Token[]): number 
 	return -1;
 }
 
-function interpolationEnd(source: string, position: number): number {
-	let depth = 1;
+/**
+ * Where the `${ … }` whose body starts at `position` closes, or -1, without
+ * lexing it. The body sits `depth` literals deep; a template inside it that
+ * nests past the server's bound ends the skip, so a deep nest costs no more
+ * than the bound.
+ */
+function interpolationEnd(source: string, position: number, depth: number): number {
+	let braces = 1;
 	for (let index = position; index < source.length; index++) {
 		const char = source[index];
 		if (char === '{') {
-			depth++;
+			braces++;
 		} else if (char === '}') {
-			depth--;
-			if (depth === 0) return index;
+			braces--;
+			if (braces === 0) return index;
 		} else if (char === "'" || char === '"') {
 			const end = stringEnd(source, index);
 			if (end < 0) return -1;
 			index = end - 1;
 		} else if (char === '`') {
-			const end = templateEnd(source, index, []);
+			const end = skipTemplate(source, index, depth);
 			if (end < 0) return -1;
 			index = end - 1;
+		}
+	}
+	return -1;
+}
+
+/** Just past the template literal at `position`, which sits `depth` literals deep, or -1. */
+function skipTemplate(source: string, position: number, depth: number): number {
+	for (let index = position + 1; index < source.length; index++) {
+		const char = source[index];
+		if (char === '\\') {
+			index++;
+		} else if (char === '`') {
+			return index + 1;
+		} else if (char === '$' && source[index + 1] === '{') {
+			if (depth + 1 > MAX_TEMPLATE_NESTING) return -1;
+			const close = interpolationEnd(source, index + 2, depth + 1);
+			if (close < 0) return -1;
+			index = close;
 		}
 	}
 	return -1;

@@ -640,7 +640,7 @@ describe('a $(…) reference to a node the workflow does not have', () => {
 
 		expect(problems).toHaveLength(1);
 		expect(problems[0][1]).toContain('row-1-problem');
-		expect(problems[0][2]).toBe('Syntax error at “)” — the server will reject this expression.');
+		expect(problems[0][2]).toBe('Syntax error at “)”. The server will reject this expression.');
 	});
 
 	it('leaves a fixed Set row alone, since its text is sent as written', () => {

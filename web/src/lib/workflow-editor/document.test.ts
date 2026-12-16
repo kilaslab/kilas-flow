@@ -22,6 +22,7 @@ import {
 	updateNodeProperty,
 	workflowDocumentEquals
 } from './document';
+import { referencedNodeNames } from './expression-grammar';
 
 const manual: Definition = {
 	type: 'kilasflow.manual',
@@ -402,6 +403,96 @@ describe('canvas authoring helpers', () => {
 		// The import capsule is a verbatim copy of the source node; rewriting
 		// inside it would corrupt what an export returns.
 		expect((referencing?.parameters as { original: { name: string } }).original).toEqual({ name: 'Set' });
+	});
+
+	describe('rewrites every reference form the reader reads', () => {
+		const renamedTo = (to: string, assignments: Record<string, string>, from = 'Set') => {
+			const original = savedDocument();
+			original.nodes = [
+				...original.nodes!,
+				{ id: 'set-2', name: 'Flag', type: set.type, typeVersion: 1, position: { x: 400, y: 48 }, parameters: { assignments } }
+			];
+			const named = original.nodes.find((node) => node.id === 'set-1')!;
+			named.name = from;
+			const renamed = renameNode(original, 'set-1', to);
+			return renamed.nodes?.find((node) => node.id === 'set-2')?.parameters?.assignments as Record<string, string>;
+		};
+		const forms = {
+			member: '={{ $node.Set.json.a }}',
+			optionalMember: '={{ $node?.Set.json.a }}',
+			optionalIndex: `={{ $node?.['Set'].json.a }}`,
+			spacedCall: `={{ $ ('Set').item.json.a }}`,
+			tabbedItems: '={{ $items\t("Set")[0].json.a }}',
+			spread: `={{ Math.max(...$('Set').all().map(i => i.json.n)) }}`,
+			backtick: '={{ $(`Set`).item.json.a }}'
+		};
+
+		it('to a name that is an identifier', () => {
+			expect(renamedTo('Totals', forms)).toEqual({
+				member: '={{ $node.Totals.json.a }}',
+				optionalMember: '={{ $node?.Totals.json.a }}',
+				optionalIndex: `={{ $node?.['Totals'].json.a }}`,
+				spacedCall: `={{ $ ('Totals').item.json.a }}`,
+				tabbedItems: '={{ $items\t("Totals")[0].json.a }}',
+				spread: `={{ Math.max(...$('Totals').all().map(i => i.json.n)) }}`,
+				backtick: '={{ $(`Totals`).item.json.a }}'
+			});
+		});
+
+		it('to a name with a space, which a member cannot spell', () => {
+			expect(renamedTo('Set fields', forms)).toEqual({
+				member: `={{ $node['Set fields'].json.a }}`,
+				optionalMember: `={{ $node?.['Set fields'].json.a }}`,
+				optionalIndex: `={{ $node?.['Set fields'].json.a }}`,
+				spacedCall: `={{ $ ('Set fields').item.json.a }}`,
+				tabbedItems: '={{ $items\t("Set fields")[0].json.a }}',
+				spread: `={{ Math.max(...$('Set fields').all().map(i => i.json.n)) }}`,
+				backtick: '={{ $(`Set fields`).item.json.a }}'
+			});
+		});
+
+		it("to a name with a quote, escaped for each literal's own quote", () => {
+			expect(renamedTo(`Ann's "list"`, forms)).toEqual({
+				member: `={{ $node['Ann\\'s "list"'].json.a }}`,
+				optionalMember: `={{ $node?.['Ann\\'s "list"'].json.a }}`,
+				optionalIndex: `={{ $node?.['Ann\\'s "list"'].json.a }}`,
+				spacedCall: `={{ $ ('Ann\\'s "list"').item.json.a }}`,
+				tabbedItems: '={{ $items\t("Ann\'s \\"list\\"")[0].json.a }}',
+				spread: `={{ Math.max(...$('Ann\\'s "list"').all().map(i => i.json.n)) }}`,
+				backtick: '={{ $(`Ann\'s "list"`).item.json.a }}'
+			});
+			// A name with only a single quote reads best between double quotes.
+			expect(renamedTo(`Ann's`, { member: '={{ $node.Set.json.a }}' })).toEqual({ member: `={{ $node["Ann's"].json.a }}` });
+		});
+
+		it('and reads each rewritten form back as the new name', () => {
+			for (const to of ['Totals', 'Set fields', `Ann's "list"`, 'back\\slash', 'a ${b}']) {
+				const rewritten = renamedTo(to, forms);
+				for (const [form, text] of Object.entries(rewritten)) {
+					expect([form, referencedNodeNames(text.slice(1))]).toEqual([form, [to]]);
+				}
+			}
+		});
+
+		it('from a name written with escapes', () => {
+			expect(renamedTo('Bob', { call: `={{ $('Ann\\'s').item }}`, index: `={{ $node["Ann's"].json }}` }, `Ann's`)).toEqual({
+				call: `={{ $('Bob').item }}`,
+				index: `={{ $node["Bob"].json }}`
+			});
+		});
+
+		it('and leaves alone what only looks like a reference', () => {
+			const lookalikes = {
+				field: `={{ $json['Set'] }}`,
+				memberOfAField: '={{ $json.node.Set }}',
+				methodNamedDollar: `={{ $json.x.$('Set') }}`,
+				longerName: '={{ $node.Settings.json }}',
+				otherRoot: `={{ $nodes['Set'] }}`,
+				built: '={{ $(`Set${1}`).item }}',
+				otherNode: `={{ $('Setup').item }}`
+			};
+			expect(renamedTo('Set fields', lookalikes)).toEqual(lookalikes);
+		});
 	});
 
 	it('refuses a rename that changes nothing, and one that would blank the name', () => {
