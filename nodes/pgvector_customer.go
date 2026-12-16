@@ -117,7 +117,7 @@ func vectorStorePGVectorNode() node.Definition {
 			{
 				Key: "topK", Label: "Top K", Kind: node.PropertyNumber, Default: float64(DefaultVectorTopK),
 			},
-			useRerankerProperty(),
+			useRerankerProperty("Top K"),
 			{
 				Key: "query", Label: "Query", Kind: node.PropertyString,
 				Description: "Search text used with an embeddings sub-node in Get Many mode.",
@@ -125,7 +125,7 @@ func vectorStorePGVectorNode() node.Definition {
 		},
 		SharedSettings: sharedSettings(),
 		ExecutorID:     VectorStorePGVectorExecutorID,
-		Validate:       validateVectorStorePGVector,
+		Validate:       withRerankerValidation(validateVectorStorePGVector),
 		Codex:          &node.NodeCodex{Categories: []string{"AI"}, Subcategories: map[string][]string{"AI": {"Vector Stores"}}},
 	}
 }

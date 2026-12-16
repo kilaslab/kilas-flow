@@ -767,7 +767,7 @@ func VectorStoreNode(unavailable string) node.Definition {
 				Key: "topK", Label: "Top K", Kind: node.PropertyNumber, Default: float64(DefaultVectorTopK),
 				Description: "How many matches a similarity search or retrieve-as-tool call returns.",
 			},
-			useRerankerProperty(),
+			useRerankerProperty("Top K"),
 			{
 				Key: "query", Label: "Query", Kind: node.PropertyString,
 				Description: "The text Get Many searches for, embedded by the connected Embeddings sub-node. Left empty, the first input item's text is used.",
@@ -812,7 +812,7 @@ func VectorStoreNode(unavailable string) node.Definition {
 		},
 		SharedSettings: sharedSettings(),
 		ExecutorID:     VectorStoreExecutorID,
-		Validate:       validateVectorStore(unavailable),
+		Validate:       withRerankerValidation(validateVectorStore(unavailable)),
 	}
 }
 

@@ -604,3 +604,206 @@ func TestStoreWithRerankResultsOnAndNothingWiredDoesNotCompile(t *testing.T) {
 		t.Fatalf("Compile(off) = %v", err)
 	}
 }
+
+// modelName and topN given as expressions resolve when the reranker runs,
+// through the engine, rather than failing (topN) or reaching Cohere as the
+// expression's marker (modelName).
+func TestRerankerExpressionParametersResolveThroughTheEngine(t *testing.T) {
+	t.Parallel()
+	provider := newAnswerToolProvider(t, []string{
+		assistantToolCalls(`{"name":"hr_policies","arguments":"{\"query\":\"How many days of leave?\"}"}`),
+		assistantAnswer("Twenty days, per the handbook."),
+		assistantAnswer("You get 20 days of paid leave."),
+	})
+	fake := newFakeQdrant(t)
+	fake.searchHits = []map[string]any{
+		{"id": 1, "score": 0.9, "payload": map[string]any{"content": "Holidays.", "metadata": map[string]any{}}},
+		{"id": 2, "score": 0.8, "payload": map[string]any{"content": "Paid leave is 20 days per calendar year.", "metadata": map[string]any{}}},
+		{"id": 3, "score": 0.7, "payload": map[string]any{"content": "No.", "metadata": map[string]any{}}},
+	}
+	reranker := newEmbeddingsServer(t, rerankByLength)
+	document := rerankedAnswerDocument(provider.server.URL, true)
+	for index := range document.Nodes {
+		if document.Nodes[index].ID == "reranker" {
+			document.Nodes[index].Parameters = map[string]any{
+				"modelName": map[string]any{"mode": "expression", "value": `{{ "rerank-english-" + "v3.0" }}`},
+				"topN":      map[string]any{"mode": "expression", "value": "{{ 2 }}"},
+			}
+		}
+	}
+	registry := answerToolRegistry(t)
+	ir, err := workflow.Compile(document, registry)
+	if err != nil {
+		t.Fatalf("Compile() error = %v", err)
+	}
+	policy := qdrantPolicy(t, provider.server.URL, fake.server.URL, reranker.server.URL)
+	executors := engine.NewRegistry()
+	if err := nodes.RegisterExecutors(executors, policy, sqlGuard(), ai.NewLoopRuntime(), nil, nil); err != nil {
+		t.Fatalf("RegisterExecutors() error = %v", err)
+	}
+	resolver := newQdrantCredentials(fake.server.URL)
+	co := cohereCredential(reranker.server.URL)
+	co.ID = "cred-co"
+	resolver.byID["cred-co"] = co
+	result, err := engine.NewRunner(executors).Run(context.Background(), ir, engine.Request{
+		Input:       workflow.Item{JSON: map[string]any{}},
+		Credentials: resolver,
+		Execution:   engine.ExecutionContext{ID: "exec-rerank-expr", TenantID: "tenant-rerank", WorkflowID: "wf_answer_tool"},
+	})
+	if err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	if output := result.Output["agent"]; len(output) == 0 || len(output[0]) == 0 || output[0][0].JSON["output"] != "You get 20 days of paid leave." {
+		t.Fatalf("agent output = %#v, want the final answer", output)
+	}
+	calls := reranker.recorded()
+	if len(calls) != 1 || calls[0].body["model"] != "rerank-english-v3.0" || calls[0].body["top_n"] != float64(2) {
+		t.Fatalf("rerank calls = %+v, want the resolved model and top N 2", calls)
+	}
+	chats := provider.recordedChats()
+	if len(chats) != 3 || !strings.Contains(chats[1], "Paid leave is 20 days per calendar year.") ||
+		!strings.Contains(chats[1], "Holidays.") || strings.Contains(chats[1], `"No."`) {
+		t.Fatalf("chats = %v, want the tool's model to answer from the top 2 passages", chats)
+	}
+}
+
+// An expression topN that resolves to something other than a whole number
+// in range still fails, naming the node.
+func TestRerankerExpressionTopNOutOfRangeFails(t *testing.T) {
+	t.Parallel()
+	for _, value := range []string{"{{ 0 }}", "{{ 2.5 }}", `{{ "many" }}`} {
+		ir := vectorRequest(nodes.RerankerCohereNodeType, map[string]any{
+			"topN": map[string]any{"mode": "expression", "value": value},
+		}, map[string]string{nodes.CohereCredentialType: "cred-co"})
+		ir.Name = "Reranker Cohere"
+		if _, err := nodes.ExecuteRerankerCohereForTest(context.Background(), ir, nil, engine.Request{}); err == nil ||
+			!strings.Contains(err.Error(), "topN") || !strings.Contains(err.Error(), `"Reranker Cohere"`) {
+			t.Errorf("Execute(topN %s) = %v, want the node and topN named", value, err)
+		}
+	}
+	// A number given as text by an expression is the number.
+	descriptor := rerankerDescriptor(t, map[string]any{"topN": map[string]any{"mode": "expression", "value": `{{ "4" }}`}})
+	if descriptor["topN"] != float64(4) {
+		t.Errorf("topN = %#v, want 4", descriptor["topN"])
+	}
+}
+
+// A reranker wired to a store whose Rerank Results is off, or set by an
+// expression, is refused with a message that names the store and the fix,
+// not the generic unknown-port one.
+func TestARerankerOnAStoreWithRerankResultsOffNamesTheFix(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		name        string
+		useReranker any
+		want        []string
+	}{
+		{"off", false, []string{`turn on Rerank Results on "Handbook store"`, "or remove the reranker connection"}},
+		{"expression", map[string]any{"mode": "expression", "value": "{{ true }}"},
+			[]string{"cannot be an expression", `turn on Rerank Results on "Handbook store"`}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			document := rerankedAnswerDocument("https://api.openai.com/v1", true)
+			for index := range document.Nodes {
+				if document.Nodes[index].ID == "store" {
+					document.Nodes[index].Name = "Handbook store"
+					document.Nodes[index].Parameters["useReranker"] = test.useReranker
+				}
+			}
+			_, err := workflow.Compile(document, answerToolRegistry(t))
+			var issues *workflow.ValidationErrors
+			if !errors.As(err, &issues) {
+				t.Fatalf("Compile() = %v, want the dangling reranker refused", err)
+			}
+			var messages []string
+			for _, issue := range issues.Issues {
+				messages = append(messages, issue.Message)
+			}
+			all := strings.Join(messages, "\n")
+			for _, want := range test.want {
+				if !strings.Contains(all, want) {
+					t.Errorf("Compile() issues = %s, want one to say %q", all, want)
+				}
+			}
+			if strings.Contains(all, "connection must reference declared source and target ports") {
+				t.Errorf("Compile() issues = %s, want the specific message in place of the generic one", all)
+			}
+		})
+	}
+}
+
+// Pinecone's Get Many answers one item per match; a reranked item keeps its
+// binary data and paired item.
+func TestRerankItemsKeepsBinaryAndPairedItem(t *testing.T) {
+	t.Parallel()
+	provider := newEmbeddingsServer(t, rerankByLength)
+	executor := nodes.NewEmbeddingsExecutor(provider.policy, availableVectorStub{})
+	paired := &workflow.PairedItem{SourceNodeID: "pc", RunIndex: 1}
+	binary := map[string]workflow.BinaryRef{"data": {FileName: "handbook.pdf"}}
+	items := []workflow.Item{
+		{JSON: map[string]any{"document": map[string]any{"pageContent": "Short."}}},
+		{JSON: map[string]any{"document": map[string]any{"pageContent": "Refunds take five working days."}}, Binary: binary, Paired: paired},
+	}
+	descriptor := rerankerItem().JSON["$ai"].(map[string]any)
+	kept, err := executor.RerankItemsForTest(context.Background(), "Store", descriptor,
+		engine.Request{Credentials: chatCredentials{"cred-co": cohereCredential(provider.server.URL)}}, "refunds?", items)
+	if err != nil || len(kept) != 2 {
+		t.Fatalf("kept = %#v, %v", kept, err)
+	}
+	if kept[0].Paired != paired || !reflect.DeepEqual(kept[0].Binary, binary) || kept[0].JSON["relevanceScore"] != 0.31 {
+		t.Errorf("first = %#v, want the longer match with its binary and paired item", kept[0])
+	}
+	if items[1].JSON["relevanceScore"] != nil {
+		t.Error("the input item was changed in place")
+	}
+}
+
+// The key is redacted before the message is cut to length, so a key the cut
+// would split never shows in part.
+func TestCohereRedactsTheKeyBeforeCuttingTheMessage(t *testing.T) {
+	t.Parallel()
+	// 295 characters and then the key: a cut at 300 falls inside it.
+	body := fmt.Sprintf(`{"message":%q}`, strings.Repeat("x", 295)+"co-secret is not valid")
+	provider := newEmbeddingsServer(t, answerRerank(http.StatusUnauthorized, body))
+	executor := nodes.NewEmbeddingsExecutor(provider.policy, availableVectorStub{})
+	_, err := executor.RerankFromDescriptor(context.Background(), "Store", rerankerItem().JSON["$ai"].(map[string]any),
+		engine.Request{Credentials: chatCredentials{"cred-co": cohereCredential(provider.server.URL)}}, "q", []string{"a"})
+	if err == nil || !strings.Contains(err.Error(), "status 401") {
+		t.Fatalf("error = %v, want the refusal", err)
+	}
+	if strings.Contains(err.Error(), "co-se") {
+		t.Errorf("error = %v, shows part of the key", err)
+	}
+
+	embeddings := newEmbeddingsServer(t, func(w http.ResponseWriter, _ map[string]any) {
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = fmt.Fprintf(w, `{"message":%q}`, strings.Repeat("x", 293)+"k-cohere-1 is not valid")
+	})
+	descriptor := providerDescriptor(t, nodes.CohereEmbeddingsNodeType, map[string]any{}, map[string]string{nodes.CohereCredentialType: "cred-1"})
+	_, err = embeddings.executorAtRealAddress().EmbedFromDescriptor(context.Background(), "Embeddings", descriptor,
+		engine.Request{Credentials: resolverFor(nodes.CohereCredentialType, map[string]string{"apiKey": "k-cohere-1"})}, []string{"a"})
+	if err == nil || !strings.Contains(err.Error(), "status 401") {
+		t.Fatalf("embeddings error = %v, want the refusal", err)
+	}
+	if strings.Contains(err.Error(), "k-coh") {
+		t.Errorf("embeddings error = %v, shows part of the key", err)
+	}
+}
+
+// The store's Rerank Results names the store's own limit.
+func TestUseRerankerNamesTheStoresOwnLimit(t *testing.T) {
+	t.Parallel()
+	registry := answerToolRegistry(t)
+	for nodeType, label := range map[string]string{
+		nodes.VectorStoreNodeType: "Top K", nodes.VectorStorePGVectorNodeType: "Top K", nodes.VectorStorePineconeNodeType: "Top K",
+		nodes.VectorStoreQdrantNodeType: "Limit", nodes.VectorStoreSupabaseNodeType: "Limit",
+	} {
+		definition, _ := registry.Get(nodeType, workflow.V(1))
+		for _, parameter := range definition.Parameters {
+			if parameter.Key == "useReranker" && !strings.Contains(parameter.Description, label+" is how many candidates") {
+				t.Errorf("%s useReranker description = %q, want it to name %s", nodeType, parameter.Description, label)
+			}
+		}
+	}
+}

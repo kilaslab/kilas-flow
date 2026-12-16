@@ -1369,7 +1369,13 @@ score as `relevanceScore`, beside the store's own `score`, `similarity` or
 `distance`, which it keeps as they were; Pinecone's Get Many, which returns one
 item per match, puts it at the top level of each item. A store with
 `useReranker` on and no reranker wired to it imports with a **blocking**
-diagnostic naming its Reranker port. Both export back unchanged.
+diagnostic naming its Reranker port. A reranker still wired to a store with
+`useReranker` off (or in insert mode) is one n8n ignores: the edge is dropped
+with a **lossy** diagnostic naming it, and the reranker, fed by nothing, is
+switched off like any node n8n never ran. A `useReranker` set by an expression
+is reported as **blocking**: here it decides whether the store has a Reranker
+input, so set it on or off. `modelName` and `topN` may be expressions; they
+resolve when the reranker runs. Both export back unchanged.
 
 A Simple Vector Store imports onto the server's own vector store, which runs on
 the default SQLite install. Its memory key becomes the collection, read from

@@ -3569,6 +3569,10 @@ func (executor *AgentExecutor) vectorStoreToolFrom(ir workflow.IRNode, descripto
 		rest := newSupabaseREST(executor.policy)
 		supabase = &rest
 	}
+	reranker, err := rerankerOf(descriptor)
+	if err != nil {
+		return nil, fmt.Errorf("node %q: vector store %q: %w", ir.Name, nodeName, err)
+	}
 	return &vectorStoreTool{
 		name:             name,
 		description:      textValue(descriptor["description"], ""),
@@ -3600,17 +3604,27 @@ func (executor *AgentExecutor) vectorStoreToolFrom(ir workflow.IRNode, descripto
 		queryName:          textValue(descriptor["queryName"], ""),
 		includeMetadata:    boolParameter(descriptor["includeDocumentMetadata"], true),
 		supabase:           supabase,
-		reranker:           rerankerOf(descriptor),
+		reranker:           reranker,
 	}, nil
 }
 
 // rerankerOf reads the reranker a store descriptor carries, nil for none.
-func rerankerOf(descriptor map[string]any) map[string]any {
-	reranker, _ := descriptor["reranker"].(map[string]any)
-	if textValue(reranker["kind"], "") != rerankerDescriptorKind {
-		return nil
+// A reranker field that is not a reranker descriptor is refused rather than
+// skipped: the store asked for its matches to be reranked, and answering
+// without would quietly give the agent the unranked candidates.
+func rerankerOf(descriptor map[string]any) (map[string]any, error) {
+	raw, present := descriptor["reranker"]
+	if !present || raw == nil {
+		return nil, nil
 	}
-	return reranker
+	reranker, isObject := raw.(map[string]any)
+	if !isObject {
+		return nil, fmt.Errorf("its reranker is not a reranker descriptor")
+	}
+	if kind := textValue(reranker["kind"], ""); kind != rerankerDescriptorKind {
+		return nil, fmt.Errorf("its reranker is a %q descriptor, not a reranker", kind)
+	}
+	return reranker, nil
 }
 
 type vectorStoreTool struct {

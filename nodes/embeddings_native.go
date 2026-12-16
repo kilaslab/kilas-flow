@@ -525,10 +525,7 @@ func (executor *EmbeddingsExecutor) sendProviderBatch(ctx context.Context, provi
 		return nil, fmt.Errorf("the %s response could not be read: %w", provider.displayName, err)
 	}
 	if response.StatusCode != http.StatusOK {
-		message := providerErrorMessage(payload)
-		if apiKey != "" {
-			message = strings.ReplaceAll(message, apiKey, "[redacted]")
-		}
+		message := providerErrorMessage(payload, apiKey)
 		return nil, fmt.Errorf("%s refused the request with status %d: %s", provider.displayName, response.StatusCode, message)
 	}
 	vectors, err := provider.decode(payload)
@@ -542,7 +539,18 @@ func (executor *EmbeddingsExecutor) sendProviderBatch(ctx context.Context, provi
 // OpenAI's and Azure's {"error":{"message"}}, Cohere's and Mistral's
 // {"message"}, Hugging Face's {"error":"…"} or {"error":["…"]}, FastAPI's
 // {"detail"}. Anything else is the body itself, cut short.
-func providerErrorMessage(payload []byte) string {
+//
+// Each secret is redacted before the message is cut to length, so a key the
+// cut would split is never left half-shown.
+func providerErrorMessage(payload []byte, secrets ...string) string {
+	cut := func(message string) string {
+		for _, secret := range secrets {
+			if secret != "" {
+				message = strings.ReplaceAll(message, secret, "[redacted]")
+			}
+		}
+		return truncateMessage(message)
+	}
 	var decoded map[string]any
 	if json.Unmarshal(payload, &decoded) == nil {
 		candidates := []any{decoded["message"], decoded["detail"], decoded["error"]}
@@ -553,7 +561,7 @@ func providerErrorMessage(payload []byte) string {
 			switch typed := candidate.(type) {
 			case string:
 				if strings.TrimSpace(typed) != "" {
-					return truncateMessage(strings.TrimSpace(typed))
+					return cut(strings.TrimSpace(typed))
 				}
 			case []any:
 				parts := make([]string, 0, len(typed))
@@ -563,13 +571,13 @@ func providerErrorMessage(payload []byte) string {
 					}
 				}
 				if len(parts) > 0 {
-					return truncateMessage(strings.Join(parts, "; "))
+					return cut(strings.Join(parts, "; "))
 				}
 			}
 		}
 	}
 	if text := strings.TrimSpace(string(payload)); text != "" {
-		return truncateMessage(text)
+		return cut(text)
 	}
 	return "the response had no body"
 }

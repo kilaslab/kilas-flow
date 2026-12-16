@@ -3,6 +3,7 @@ package n8n
 import (
 	"fmt"
 	"math"
+	"sort"
 	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -70,4 +71,99 @@ func rerankerCohereToN8N(node workflow.Node) (map[string]any, []Lossy) {
 		parameters["topN"] = toN8NValue(topN)
 	}
 	return parameters, nil
+}
+
+// rerankerWireIssues settles the ai_reranker wires before anything reads the
+// connections.
+//
+// n8n gives a store a Reranker input only while its useReranker is on, in a
+// mode that searches. A wire left on a store with it off (or in Insert or
+// Update mode) is one n8n ignores: the store never reranks. Carried, it would
+// land on a port the store does not declare here, be held back, and leave the
+// reranker stranded but still "reached" by the n8n workflow, which blocks the
+// import as disconnected. So the wire is dropped from the source, as n8n
+// treats it, and a lossy issue names it; with nothing else feeding it, the
+// reranker is then switched off like any other node n8n never ran.
+//
+// A useReranker set by an expression is reported on its own: n8n decides it
+// per run, but here it decides the store's ports, so it must be on or off.
+// The wire is kept, since n8n may well have used it.
+func rerankerWireIssues(source *Document) []Unsupported {
+	parametersByName := make(map[string]map[string]any, len(source.Nodes))
+	for _, node := range source.Nodes {
+		parametersByName[node.Name] = node.Parameters
+	}
+	var issues []Unsupported
+	for _, node := range source.Nodes {
+		if text, isText := node.Parameters["useReranker"].(string); isText && strings.HasPrefix(strings.TrimSpace(text), "=") {
+			issues = append(issues, Unsupported{
+				Severity: SeverityBlocking, NodeName: node.Name, Field: "useReranker",
+				Reason: fmt.Sprintf("Rerank Results (useReranker) is the expression %q, which n8n evaluated each run; here it decides "+
+					"whether the store has a Reranker input, so it must be on or off. Set it on or off before running", text),
+			})
+		}
+	}
+	sourceNames := make([]string, 0, len(source.Connections))
+	for name := range source.Connections {
+		sourceNames = append(sourceNames, name)
+	}
+	sort.Strings(sourceNames)
+	for _, sourceName := range sourceNames {
+		kinds := source.Connections[sourceName]
+		outputs, wired := kinds[string(workflow.ConnectionReranker)]
+		if !wired {
+			continue
+		}
+		kept := make([][]Target, len(outputs))
+		dropped := false
+		for index, targets := range outputs {
+			for _, target := range targets {
+				parameters, known := parametersByName[target.Node]
+				if !known || rerankerWireUsed(parameters) {
+					kept[index] = append(kept[index], target)
+					continue
+				}
+				dropped = true
+				issues = append(issues, Unsupported{
+					Severity: SeverityLossy, NodeName: sourceName, Field: "connections",
+					Reason: fmt.Sprintf("the reranker connection from %q to %q was dropped: Rerank Results (useReranker) is off on %q, "+
+						"or it does not search, so n8n never reranked with it. Turn on Rerank Results on %q and connect the reranker again to use it",
+						sourceName, target.Node, target.Node, target.Node),
+				})
+			}
+		}
+		if !dropped {
+			continue
+		}
+		empty := true
+		for _, targets := range kept {
+			empty = empty && len(targets) == 0
+		}
+		if empty {
+			delete(kinds, string(workflow.ConnectionReranker))
+		} else {
+			kinds[string(workflow.ConnectionReranker)] = kept
+		}
+		if len(kinds) == 0 {
+			delete(source.Connections, sourceName)
+		}
+	}
+	return issues
+}
+
+// rerankerWireUsed says whether n8n gives a store with these parameters a
+// Reranker input: useReranker on, or an expression it decides at run time,
+// in a mode other than Insert or Update.
+func rerankerWireUsed(parameters map[string]any) bool {
+	switch mode, _ := parameters["mode"].(string); mode {
+	case "insert", "update":
+		return false
+	}
+	switch value := parameters["useReranker"].(type) {
+	case bool:
+		return value
+	case string:
+		return strings.HasPrefix(strings.TrimSpace(value), "=")
+	}
+	return false
 }

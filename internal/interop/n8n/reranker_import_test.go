@@ -183,3 +183,63 @@ func TestARerankedStoreWithNoRerankerImportsBlocked(t *testing.T) {
 		t.Errorf("issues = %+v, want the store's Reranker port named", result.Unsupported)
 	}
 }
+
+// A store with Rerank Results off and a reranker still wired to it is one
+// n8n never reranked with: the wire is dropped with a lossy issue naming it,
+// and the reranker, then fed by nothing, is switched off rather than
+// blocking the import as disconnected.
+func TestARerankerWiredToAStoreWithRerankResultsOffIsDroppedNotBlocking(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct{ name, from, to string }{
+		{"useReranker false", `"useReranker": true`, `"useReranker": false`},
+		{"useReranker absent", `, "useReranker": true`, ``},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			qdrant := rerankedStores[1]
+			parameters := strings.Replace(qdrant.parameters, test.from, test.to, 1)
+			result := importFixture(t, rerankedStore(qdrant.n8nType, qdrant.version, parameters, qdrant.credential, `{}`))
+			for _, name := range []string{"Store", "Reranker Cohere"} {
+				for _, issue := range blockingFor(result, name) {
+					if issue.Field != "credentials" {
+						t.Errorf("blocking issue on %s = %#v, want none but its credential", name, issue)
+					}
+				}
+			}
+			for _, connection := range result.Document.Connections {
+				if connection.Kind == workflow.ConnectionReranker {
+					t.Errorf("connection %+v carried, want the ignored reranker wire dropped", connection)
+				}
+			}
+			named := false
+			for _, issue := range result.Unsupported {
+				if issue.NodeName == "Reranker Cohere" && issue.Field == "connections" {
+					named = issue.Severity != n8n.SeverityBlocking && strings.Contains(issue.Reason, `from "Reranker Cohere" to "Store" was dropped`)
+				}
+			}
+			if !named {
+				t.Errorf("issues = %+v, want a non-blocking issue naming the dropped reranker wire", result.Unsupported)
+			}
+			if reranker := nodeByName(result.Document, "Reranker Cohere"); !reranker.Disabled {
+				t.Errorf("reranker = %#v, want it switched off as n8n never ran it", reranker)
+			}
+		})
+	}
+}
+
+// A useReranker n8n decided by expression is reported on the store: here it
+// decides the store's ports, so it has to be set on or off.
+func TestAnExpressionUseRerankerIsReportedOnTheStore(t *testing.T) {
+	t.Parallel()
+	qdrant := rerankedStores[1]
+	parameters := strings.Replace(qdrant.parameters, `"useReranker": true`, `"useReranker": "={{ $json.rerank }}"`, 1)
+	result := importFixture(t, rerankedStore(qdrant.n8nType, qdrant.version, parameters, qdrant.credential, `{}`))
+	reported := false
+	for _, issue := range blockingFor(result, "Store") {
+		reported = reported || (issue.Field == "useReranker" && strings.Contains(issue.Reason, "{{ $json.rerank }}") &&
+			strings.Contains(issue.Reason, "on or off"))
+	}
+	if !reported {
+		t.Errorf("issues = %+v, want the expression useReranker reported on the store", result.Unsupported)
+	}
+}

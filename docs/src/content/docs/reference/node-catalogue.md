@@ -3640,7 +3640,7 @@ Parameters:
 | `toolName` | string | no | — | Name the agent calls when mode is retrieve-as-tool. |
 | `toolDescription` | string | no | — | What the vector store tool retrieves, written for the model. |
 | `topK` | number | no | `4` | How many matches a similarity search or retrieve-as-tool call returns. |
-| `useReranker` | boolean | no | `false` | Send the matches a search finds to a connected reranker and keep its top N, most relevant first, each with its relevanceScore. Applies in Get Many, Retrieve as Tool and Retrieve modes; the Limit is how many candidates are reranked. |
+| `useReranker` | boolean | no | `false` | Send the matches a search finds to a connected reranker and keep its top N, most relevant first, each with its relevanceScore. Applies in Get Many, Retrieve as Tool and Retrieve modes; Top K is how many candidates are reranked. |
 | `query` | string | no | — | The text Get Many searches for, embedded by the connected Embeddings sub-node. Left empty, the first input item's text is used. |
 | `clearStore` | boolean | no | `false` | Empty the collection before an insert writes its documents. |
 | `collection` | string | yes | — | The caller-named collection, scoped to this tenant. Insert creates it with the dimension, distance and index type below when it does not exist yet. |
@@ -3679,7 +3679,7 @@ Parameters:
 | `toolName` | string | no | — |  |
 | `toolDescription` | string | no | — |  |
 | `topK` | number | no | `4` |  |
-| `useReranker` | boolean | no | `false` | Send the matches a search finds to a connected reranker and keep its top N, most relevant first, each with its relevanceScore. Applies in Get Many, Retrieve as Tool and Retrieve modes; the Limit is how many candidates are reranked. |
+| `useReranker` | boolean | no | `false` | Send the matches a search finds to a connected reranker and keep its top N, most relevant first, each with its relevanceScore. Applies in Get Many, Retrieve as Tool and Retrieve modes; Top K is how many candidates are reranked. |
 | `query` | string | no | — | Search text used with an embeddings sub-node in Get Many mode. |
 
 ## kilasflow.vectorStorePinecone
@@ -3707,7 +3707,7 @@ Parameters:
 | `metadataFilter` | json | no | — | A Pinecone metadata filter every match must satisfy, for example {"genre": {"$eq": "drama"}}. |
 | `query` | string | no | — | Get Many: the text to search for. Empty reads each input item's text. |
 | `topK` | number | no | `4` | How many matches a search returns, from 1 to 100. |
-| `useReranker` | boolean | no | `false` | Send the matches a search finds to a connected reranker and keep its top N, most relevant first, each with its relevanceScore. Applies in Get Many, Retrieve as Tool and Retrieve modes; the Limit is how many candidates are reranked. |
+| `useReranker` | boolean | no | `false` | Send the matches a search finds to a connected reranker and keep its top N, most relevant first, each with its relevanceScore. Applies in Get Many, Retrieve as Tool and Retrieve modes; Top K is how many candidates are reranked. |
 | `includeDocumentMetadata` | boolean | no | `true` | Get Many: whether each document carries its metadata. |
 | `embeddingBatchSize` | number | no | `200` | Insert: how many documents one embeddings request carries, from 1 to 2048. |
 | `toolName` | string | no | — |  |
@@ -3735,7 +3735,7 @@ Parameters:
 | `qdrantCollection` | resourceLocator | yes | — | The Qdrant collection, by name. Insert creates it when it does not exist. Modes: `list`, `id`. |
 | `prompt` | string | no | — | The search text Get Many embeds with the Embeddings sub-node. Empty reads the first input item's text. |
 | `topK` | number | no | `4` | How many documents a search returns, from 1 to 100. |
-| `useReranker` | boolean | no | `false` | Send the matches a search finds to a connected reranker and keep its top N, most relevant first, each with its relevanceScore. Applies in Get Many, Retrieve as Tool and Retrieve modes; the Limit is how many candidates are reranked. |
+| `useReranker` | boolean | no | `false` | Send the matches a search finds to a connected reranker and keep its top N, most relevant first, each with its relevanceScore. Applies in Get Many, Retrieve as Tool and Retrieve modes; Limit is how many candidates are reranked. |
 | `toolName` | string | no | — |  |
 | `toolDescription` | string | no | — |  |
 | `options` | collection | no | — |  |
@@ -3769,7 +3769,7 @@ Parameters:
 | `toolName` | string | no | — | Name the agent calls when mode is retrieve-as-tool. |
 | `toolDescription` | string | no | — | What the tool retrieves, written for the model. |
 | `topK` | number | no | `4` | How many matches Get Many or a tool call returns, from 1 to 100. |
-| `useReranker` | boolean | no | `false` | Send the matches a search finds to a connected reranker and keep its top N, most relevant first, each with its relevanceScore. Applies in Get Many, Retrieve as Tool and Retrieve modes; the Limit is how many candidates are reranked. |
+| `useReranker` | boolean | no | `false` | Send the matches a search finds to a connected reranker and keep its top N, most relevant first, each with its relevanceScore. Applies in Get Many, Retrieve as Tool and Retrieve modes; Limit is how many candidates are reranked. |
 | `query` | string | no | — | The text Get Many searches for, embedded by the connected Embeddings sub-node. Left empty, the first input item's text is used. |
 | `includeDocumentMetadata` | boolean | no | `true` | Return each match's metadata beside its text. |
 

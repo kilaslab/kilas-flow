@@ -110,7 +110,7 @@ func vectorStoreQdrantNode() node.Definition {
 				Key: "topK", Label: "Limit", Kind: node.PropertyNumber, Default: float64(DefaultVectorTopK),
 				Description: fmt.Sprintf("How many documents a search returns, from 1 to %d.", MaxVectorTopK),
 			},
-			useRerankerProperty(),
+			useRerankerProperty("Limit"),
 			{Key: "toolName", Label: "Tool name", Kind: node.PropertyString},
 			{Key: "toolDescription", Label: "Tool description", Kind: node.PropertyString},
 			{
@@ -137,7 +137,7 @@ func vectorStoreQdrantNode() node.Definition {
 		},
 		SharedSettings: sharedSettings(),
 		ExecutorID:     VectorStoreQdrantExecutorID,
-		Validate:       validateVectorStoreQdrant,
+		Validate:       withRerankerValidation(validateVectorStoreQdrant),
 		Codex:          &node.NodeCodex{Categories: []string{"AI"}, Subcategories: map[string][]string{"AI": {"Vector Stores"}}},
 	}
 }

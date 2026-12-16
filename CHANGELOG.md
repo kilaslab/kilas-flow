@@ -260,9 +260,14 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   fails the node with its status and message, never the key; an answer naming a
   document that was not sent, or one twice, is refused. A store with the switch
   on and no reranker wired is refused when it is saved, naming its Reranker
-  port. n8n's `rerankerCohere` imports onto the node and each store's
-  `useReranker` and `ai_reranker` edge carry, where they were dropped before;
-  both export back unchanged.
+  port; a reranker wired to a store with it off is refused naming the store
+  and the fix, and the switch cannot be an expression. The reranker's
+  `modelName` and `topN` may be expressions. A match with no text is sent as a
+  single space, so it is still ranked. n8n's `rerankerCohere` imports onto the
+  node and each store's `useReranker` and `ai_reranker` edge carry, where they
+  were dropped before; an edge n8n ignored (the store's switch off) is dropped
+  with a lossy note, and an expression switch is reported. Both export back
+  unchanged.
 - **Google Sheets signs in with a service account.** The Google Sheets node
   and trigger have a second Authentication choice, Service Account, backed by
   a new `googleApi` credential type (Google Service Account): the account's

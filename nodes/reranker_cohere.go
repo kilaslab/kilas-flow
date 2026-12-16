@@ -23,6 +23,7 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -56,6 +57,10 @@ const rerankerProviderCohere = "cohere"
 // RerankScoreKey is where a reranked match carries Cohere's relevance score:
 // beside the store's own score or distance, which it keeps as they were.
 const RerankScoreKey = "relevanceScore"
+
+// emptyRerankDocument stands in for a match with no text: Cohere refuses an
+// empty document, and leaving the match out would shift every index after it.
+const emptyRerankDocument = " "
 
 // rerankTimeout bounds one rerank call.
 const rerankTimeout = 60 * time.Second
@@ -132,7 +137,12 @@ func rerankerTopN(raw any) (int, error) {
 
 // executeRerankerCohere emits the reranker's descriptor. Nothing is called
 // here: the store reranks through the descriptor when it has candidates.
-func executeRerankerCohere(ctx context.Context, ir workflow.IRNode, _ workflow.NodeInput, _ engine.Request) (workflow.NodeOutput, error) {
+//
+// modelName and topN may be expressions, as validation and the importer let
+// them be. Like the other sub-nodes that configure a parent, the node runs
+// once, so they are resolved against its first input item, or an empty one
+// when it has none, before they are read.
+func executeRerankerCohere(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -140,14 +150,25 @@ func executeRerankerCohere(ctx context.Context, ir workflow.IRNode, _ workflow.N
 	if credentialID == "" {
 		return nil, fmt.Errorf("node %q: a %s credential is required", ir.Name, CohereCredentialType)
 	}
-	model := strings.TrimSpace(textValue(ir.Parameters["modelName"], DefaultCohereRerankModel))
-	if model == "" {
-		return nil, fmt.Errorf("node %q: modelName is required: name the Cohere rerank model", ir.Name)
+	item := workflow.Item{JSON: map[string]any{}}
+	if items := input["main"]; len(items) > 0 {
+		item = items[0]
+	}
+	parameters, err := expression.Resolve(ir.Parameters, expressionContext(item, input, request, 0))
+	if err != nil {
+		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+	}
+	model := DefaultCohereRerankModel
+	if raw, present := parameters["modelName"]; present && raw != nil {
+		text, isText := raw.(string)
+		if !isText || strings.TrimSpace(text) == "" {
+			return nil, fmt.Errorf("node %q: modelName is required: name the Cohere rerank model", ir.Name)
+		}
+		model = strings.TrimSpace(text)
 	}
 	topN := DefaultRerankerTopN
-	if raw, present := ir.Parameters["topN"]; present && raw != nil {
-		var err error
-		if topN, err = rerankerTopN(raw); err != nil {
+	if raw, present := parameters["topN"]; present && raw != nil {
+		if topN, err = rerankerTopN(resolvedNumber(raw)); err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
 	}
@@ -161,14 +182,65 @@ func executeRerankerCohere(ctx context.Context, ir workflow.IRNode, _ workflow.N
 	}}}}}, nil
 }
 
+// resolvedNumber reads a number an expression produced: any integer type
+// as a float64, and text that is a number as that number, so `{{ 2 }}` and
+// `{{ $json.n }}` (with n "2") are the number they name. Anything else is
+// returned as it is, for rerankerTopN to refuse.
+func resolvedNumber(raw any) any {
+	switch typed := raw.(type) {
+	case int64:
+		return float64(typed)
+	case int32:
+		return float64(typed)
+	case float32:
+		return float64(typed)
+	case string:
+		if number, err := strconv.ParseFloat(strings.TrimSpace(typed), 64); err == nil {
+			return number
+		}
+	}
+	return raw
+}
+
 // useRerankerProperty is the store parameter, under n8n's name, that adds a
-// Reranker input to a store that searches.
-func useRerankerProperty() node.PropertyDefinition {
+// Reranker input to a store that searches. limitLabel is the label of the
+// store's own topK parameter (Top K or Limit), which the description names.
+func useRerankerProperty(limitLabel string) node.PropertyDefinition {
 	return node.PropertyDefinition{
 		Key: "useReranker", Label: "Rerank Results", Kind: node.PropertyBoolean, Default: false,
 		Description: "Send the matches a search finds to a connected reranker and keep its top N, most relevant first, each with its relevanceScore. " +
-			"Applies in Get Many, Retrieve as Tool and Retrieve modes; the Limit is how many candidates are reranked.",
+			"Applies in Get Many, Retrieve as Tool and Retrieve modes; " + limitLabel + " is how many candidates are reranked.",
 	}
+}
+
+// withRerankerValidation adds the useReranker check to a store's own
+// validator: Rerank Results decides the store's ports, so it must be on or
+// off, never an expression, which would leave the port out and the reranker
+// silently unused.
+func withRerankerValidation(validate workflow.ConfigValidator) workflow.ConfigValidator {
+	return func(n workflow.Node) error {
+		if validate != nil {
+			if err := validate(n); err != nil {
+				return err
+			}
+		}
+		return validateUseReranker(n.Parameters)
+	}
+}
+
+// validateUseReranker refuses a useReranker that is not a plain on or off.
+func validateUseReranker(parameters map[string]any) error {
+	raw, present := parameters["useReranker"]
+	if !present || raw == nil {
+		return nil
+	}
+	if expression.IsExpression(raw) {
+		return fmt.Errorf("useReranker (Rerank Results) cannot be an expression: it decides whether the store has a Reranker input, so set it on or off")
+	}
+	if _, isBool := raw.(bool); !isBool {
+		return fmt.Errorf("useReranker (Rerank Results) must be on or off, got %v", raw)
+	}
+	return nil
 }
 
 // rerankerPort is the Reranker input a store with useReranker on requires.
@@ -309,7 +381,7 @@ func (executor *EmbeddingsExecutor) RerankFromDescriptor(ctx context.Context, no
 		return nil, fmt.Errorf("node %q: the Cohere rerank response could not be read: %w", nodeName, err)
 	}
 	if response.StatusCode != http.StatusOK {
-		message := strings.ReplaceAll(providerErrorMessage(payload), apiKey, "[redacted]")
+		message := providerErrorMessage(payload, apiKey)
 		return nil, fmt.Errorf("node %q: reranker %q: Cohere refused the rerank request with status %d: %s",
 			nodeName, rerankerName, response.StatusCode, message)
 	}
@@ -373,8 +445,9 @@ func sortRerankedByScore(ranked []RerankedIndex) {
 
 // rerankMatchMaps reranks a list of match objects whose text is under
 // textKey, returning the kept ones, most relevant first, each a copy with
-// RerankScoreKey set. A match with no text is sent as an empty document, so
-// positions stay aligned with the list.
+// RerankScoreKey set. A match with no text is sent as a single space
+// (emptyRerankDocument) rather than "", which Cohere refuses, so positions
+// stay aligned with the list and the match is still ranked, low.
 func (executor *EmbeddingsExecutor) rerankMatchMaps(ctx context.Context, nodeName string, descriptor map[string]any, request engine.Request, query string, matches []any, textOf func(map[string]any) string) ([]any, error) {
 	if descriptor == nil || len(matches) == 0 {
 		return matches, nil
@@ -388,6 +461,9 @@ func (executor *EmbeddingsExecutor) rerankMatchMaps(ctx context.Context, nodeNam
 		}
 		objects[index] = object
 		documents[index] = textOf(object)
+		if strings.TrimSpace(documents[index]) == "" {
+			documents[index] = emptyRerankDocument
+		}
 	}
 	ranked, err := executor.RerankFromDescriptor(ctx, nodeName, descriptor, request, query, documents)
 	if err != nil {
@@ -418,22 +494,33 @@ func matchText(match map[string]any) string {
 }
 
 // rerankItems reranks one query's output items in place of the list, for a
-// store whose Get Many answers one item per match.
+// store whose Get Many answers one item per match. A kept item keeps its
+// binary data and paired item; only its JSON gains the relevance score.
 func (executor *EmbeddingsExecutor) rerankItems(ctx context.Context, nodeName string, descriptor map[string]any, request engine.Request, query string, items []workflow.Item) ([]workflow.Item, error) {
 	if descriptor == nil || len(items) == 0 {
 		return items, nil
 	}
-	matches := make([]any, len(items))
+	documents := make([]string, len(items))
 	for index, item := range items {
-		matches[index] = item.JSON
+		documents[index] = matchText(item.JSON)
+		if strings.TrimSpace(documents[index]) == "" {
+			documents[index] = emptyRerankDocument
+		}
 	}
-	kept, err := executor.rerankMatchMaps(ctx, nodeName, descriptor, request, query, matches, matchText)
+	ranked, err := executor.RerankFromDescriptor(ctx, nodeName, descriptor, request, query, documents)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]workflow.Item, 0, len(kept))
-	for _, match := range kept {
-		out = append(out, workflow.Item{JSON: match.(map[string]any)})
+	out := make([]workflow.Item, 0, len(ranked))
+	for _, result := range ranked {
+		kept := items[result.Index]
+		copied := make(map[string]any, len(kept.JSON)+1)
+		for key, value := range kept.JSON {
+			copied[key] = value
+		}
+		copied[RerankScoreKey] = result.Score
+		kept.JSON = copied
+		out = append(out, kept)
 	}
 	return out, nil
 }

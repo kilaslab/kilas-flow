@@ -116,7 +116,7 @@ func vectorStoreSupabaseNode() node.Definition {
 				Key: "topK", Label: "Limit", Kind: node.PropertyNumber, Default: float64(DefaultVectorTopK),
 				Description: fmt.Sprintf("How many matches Get Many or a tool call returns, from 1 to %d.", MaxVectorTopK),
 			},
-			useRerankerProperty(),
+			useRerankerProperty("Limit"),
 			{
 				Key: "query", Label: "Prompt", Kind: node.PropertyString,
 				Description: "The text Get Many searches for, embedded by the connected Embeddings sub-node. Left empty, the first input item's text is used.",
@@ -128,7 +128,7 @@ func vectorStoreSupabaseNode() node.Definition {
 		},
 		SharedSettings: sharedSettings(),
 		ExecutorID:     VectorStoreSupabaseExecutorID,
-		Validate:       validateVectorStoreSupabase,
+		Validate:       withRerankerValidation(validateVectorStoreSupabase),
 		Codex:          &node.NodeCodex{Categories: []string{"AI"}, Subcategories: map[string][]string{"AI": {"Vector Stores"}}},
 	}
 }
