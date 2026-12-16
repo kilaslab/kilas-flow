@@ -378,7 +378,6 @@ func (executor *RootChainExecutor) executeInformationExtractor(ctx context.Conte
 		return nil, err
 	}
 	schema := extractorSchema(attributes)
-	system := chainSystemPrompt(ir.Parameters, extractorSystemPrompt)
 
 	items := input["main"]
 	if len(items) == 0 {
@@ -400,7 +399,7 @@ func (executor *RootChainExecutor) executeInformationExtractor(ctx context.Conte
 		prompt.WriteString("Extract the requested attributes from the text below.\n\nText:\n")
 		prompt.WriteString(text)
 		messages := withFormatInstructions(
-			[]ai.Message{{Role: ai.RoleSystem, Content: system}, {Role: ai.RoleUser, Content: prompt.String()}},
+			[]ai.Message{{Role: ai.RoleSystem, Content: chainSystemPrompt(resolved, extractorSystemPrompt)}, {Role: ai.RoleUser, Content: prompt.String()}},
 			ai.FormatInstructions(schema),
 		)
 		answer, err := executor.chain.completeChainItem(ctx, ir, request, calls, model,
@@ -604,7 +603,6 @@ func (executor *RootChainExecutor) executeTextClassifier(ctx context.Context, ir
 			}
 		}
 	}
-	system := chainSystemPrompt(ir.Parameters, classifierSystemPrompt)
 	schema := classifierSchema(categories)
 	ports := map[string]int{}
 	for index, category := range categories {
@@ -630,7 +628,7 @@ func (executor *RootChainExecutor) executeTextClassifier(ctx context.Context, ir
 			return nil, fmt.Errorf("node %q: the text to classify is empty; set inputText or give the item a %s field", ir.Name, defaultChainInputField)
 		}
 		messages := withFormatInstructions(
-			[]ai.Message{{Role: ai.RoleSystem, Content: system}, {Role: ai.RoleUser, Content: classifierPrompt(categories, text)}},
+			[]ai.Message{{Role: ai.RoleSystem, Content: chainSystemPrompt(resolved, classifierSystemPrompt)}, {Role: ai.RoleUser, Content: classifierPrompt(categories, text)}},
 			ai.FormatInstructions(schema),
 		)
 		answer, err := executor.chain.completeChainItem(ctx, ir, request, calls, model,
@@ -731,18 +729,22 @@ func (executor *RootChainExecutor) executeChainSummarization(ctx context.Context
 	if err != nil {
 		return nil, err
 	}
-	system := chainSystemPrompt(ir.Parameters, summarySystemPrompt)
 
 	items := input["main"]
 	if len(items) == 0 {
 		items = []workflow.Item{{JSON: map[string]any{}}}
 	}
 	texts := make([]string, 0, len(items))
+	// Each item's system turn, its expressions evaluated against that item;
+	// the one call that answers for every item takes the first item's, as
+	// n8n evaluates a node-wide parameter against item 0.
+	systems := make([]string, 0, len(items))
 	for index, item := range items {
 		resolved, err := expression.Resolve(ir.Parameters, expressionContext(item, input, request, index))
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
+		systems = append(systems, chainSystemPrompt(resolved, summarySystemPrompt))
 		text := chainInputText(resolved, "textToSummarize", item)
 		if text == "" {
 			return nil, fmt.Errorf("node %q: the text to summarize is empty; set textToSummarize or give the item a %s field", ir.Name, defaultChainInputField)
@@ -760,7 +762,7 @@ func (executor *RootChainExecutor) executeChainSummarization(ctx context.Context
 		prompt.WriteString(strings.Join(texts, "\n\n---\n\n"))
 		answer, err := executor.chain.completeChainItem(ctx, ir, request, calls, model,
 			chainModelRequest(model, []ai.Message{
-				{Role: ai.RoleSystem, Content: system},
+				{Role: ai.RoleSystem, Content: systems[0]},
 				{Role: ai.RoleUser, Content: prompt.String()},
 			}), nil, 0, false)
 		if err != nil {
@@ -774,7 +776,7 @@ func (executor *RootChainExecutor) executeChainSummarization(ctx context.Context
 		calls.BeginItem(index)
 		answer, err := executor.chain.completeChainItem(ctx, ir, request, calls, model,
 			chainModelRequest(model, []ai.Message{
-				{Role: ai.RoleSystem, Content: system},
+				{Role: ai.RoleSystem, Content: systems[index]},
 				{Role: ai.RoleUser, Content: "Summarize the following text.\n\nText:\n" + text},
 			}), nil, 0, false)
 		if err != nil {
@@ -1122,7 +1124,6 @@ func (executor *RootChainExecutor) executeSentimentAnalysis(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	system := chainSystemPrompt(ir.Parameters, sentimentSystemPrompt)
 	schema := sentimentSchema()
 
 	items := input["main"]
@@ -1142,7 +1143,7 @@ func (executor *RootChainExecutor) executeSentimentAnalysis(ctx context.Context,
 			return nil, fmt.Errorf("node %q: the text to analyse is empty; set inputText or give the item a %s field", ir.Name, defaultChainInputField)
 		}
 		messages := withFormatInstructions(
-			[]ai.Message{{Role: ai.RoleSystem, Content: system}, {Role: ai.RoleUser, Content: "Analyse the sentiment of the text below.\n\nText:\n" + text}},
+			[]ai.Message{{Role: ai.RoleSystem, Content: chainSystemPrompt(resolved, sentimentSystemPrompt)}, {Role: ai.RoleUser, Content: "Analyse the sentiment of the text below.\n\nText:\n" + text}},
 			ai.FormatInstructions(schema),
 		)
 		answer, err := executor.chain.completeChainItem(ctx, ir, request, calls, model,

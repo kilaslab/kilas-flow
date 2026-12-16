@@ -241,6 +241,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   the model as its unevaluated marker. Importing a chain before version 1.5
   renames its template's `{question}` to `{input}`, as n8n does when it runs
   one.
+- The Information Extractor, Text Classifier, Summarization Chain (version 1)
+  and Sentiment Analysis now evaluate an expression in their System Prompt
+  Template for each item; it used to reach the model as the unevaluated
+  expression. The Summarization Chain's together mode makes one call and
+  takes the first item's value.
 
 - An imported n8n Extract From File text or JSON read with no destination
   field now writes to `data`, n8n's default, instead of the native node's
