@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import Search from '@lucide/svelte/icons/search';
 	import X from '@lucide/svelte/icons/x';
 
@@ -42,6 +42,11 @@
 		onDismiss?: () => void;
 	} = $props();
 
+	// Tailwind's own classes, so the stylesheet sees them; the timings are the
+	// motion tokens, not numbers.
+	const PANEL_ENTER = 'animate-in fade-in-0 slide-in-from-right-4 duration-(--kf-dur-panel) ease-(--kf-ease-out)';
+	const PANEL_EXIT = 'animate-out fade-out-0 slide-out-to-right-4 duration-(--kf-dur-exit) ease-(--kf-ease-in) fill-mode-forwards';
+
 	let query = $state('');
 	let searchInput = $state<HTMLInputElement>();
 	let dialogElement = $state<HTMLDivElement>();
@@ -66,6 +71,59 @@
 	const rows = $derived(buildPickerRows(fallback ? [fallback] : ranked, query.trim() === '' ? suggestedType : null));
 	const active = $derived(rows.flat[activeIndex] ?? null);
 
+	// The panel stays in the DOM while its exit plays (FEAT-ys734v AC2):
+	// `present` is whether it is mounted, `leaving` whether it is on its way
+	// out. A pre-effect, so a close switches the panel to its exit in the same
+	// update that closed it instead of unmounting it first. The search is
+	// cleared as the picker opens rather than as it closes, so the list does
+	// not jump back to every node while it fades out.
+	let present = $state(false);
+	let leaving = $state(false);
+	$effect.pre(() => {
+		const isOpen = open;
+		untrack(() => {
+			if (isOpen) {
+				if (!present || leaving) query = '';
+				present = true;
+				leaving = false;
+			} else if (present) {
+				leaving = true;
+			}
+		});
+	});
+
+	// The exit's own animations say when it is over: the token durations in
+	// the normal case, the short fade under reduced motion, none at all if a
+	// stylesheet turned them off. Reopening mid-exit cancels the wait.
+	$effect(() => {
+		if (!leaving || !dialogElement) return;
+		const element = dialogElement;
+		let cancelled = false;
+		const finish = () => {
+			if (cancelled || open) return;
+			present = false;
+			leaving = false;
+		};
+		// A frame first, so the exit classes have been styled and the exit
+		// animation is among the element's animations when it is read.
+		const nextFrame = globalThis.requestAnimationFrame ?? ((callback: FrameRequestCallback) => setTimeout(() => callback(0), 16) as unknown as number);
+		const cancelFrame = globalThis.cancelAnimationFrame ?? ((handle: number) => clearTimeout(handle));
+		const frame = nextFrame(() => {
+			const exits =
+				typeof element.getAnimations === 'function'
+					? element
+							.getAnimations()
+							.filter((animation) => animation.playState !== 'finished')
+							.map((animation) => animation.finished)
+					: [];
+			void Promise.allSettled(exits).then(finish);
+		});
+		return () => {
+			cancelled = true;
+			cancelFrame(frame);
+		};
+	});
+
 	$effect(() => {
 		if (open && !wasOpen) {
 			returnFocus = globalThis.document.activeElement instanceof HTMLElement ? globalThis.document.activeElement : null;
@@ -88,14 +146,12 @@
 
 	function close() {
 		open = false;
-		query = '';
 		onDismiss?.();
 		void tick().then(() => returnFocus?.focus());
 	}
 
 	function choose(definition: CatalogEntry) {
 		open = false;
-		query = '';
 		// Deliberately not `onDismiss`: that is the parent's "nothing was chosen"
 		// path and it discards the port this picker was opened from, which
 		// `onSelect` still needs. The parent also owns focus from here, because
@@ -155,11 +211,13 @@
 	}
 </script>
 
-{#if open}
+{#if present}
 	<!-- A panel on the right edge, over the canvas but not hiding it: the
 	     step being added is placed next to what the user is looking at, so the
-	     canvas stays in view (no backdrop, no blur; FEAT-ys734v). -->
-	<div class="absolute inset-0 z-40 flex justify-end" role="presentation">
+	     canvas stays in view (no backdrop, no blur; FEAT-ys734v). While it
+	     leaves it is inert and hidden from assistive technology, and clicks go
+	     through to the canvas. -->
+	<div class="absolute inset-0 z-40 flex justify-end {leaving ? 'pointer-events-none' : ''}" role="presentation" inert={leaving} aria-hidden={leaving ? 'true' : undefined}>
 		<!-- Clicking away is how a picker is expected to close. Hidden from
 		     assistive technology because Escape and the close button already
 		     serve that path. -->
@@ -167,7 +225,10 @@
 		<!-- The picker opens at the right rail's remembered width (FEAT-npc3ge):
 		     one rail width settings for the inspector, the version panel and
 		     this picker, clamped to the viewport on small screens. -->
-		<div bind:this={dialogElement} style="width: min({railWidth.px}px, 100%)" class="focus-region relative flex h-full flex-col overflow-hidden border-l border-border bg-popover shadow-2xl duration-150 animate-in fade-in-0 slide-in-from-right-4 motion-reduce:animate-none" role="dialog" aria-modal="true" aria-labelledby="node-picker-title" tabindex="-1" data-testid="node-picker" onkeydown={handleKeydown}>
+		<!-- Enters over --kf-dur-panel on --kf-ease-out and leaves over
+		     --kf-dur-exit on --kf-ease-in, sliding in from and out to the right
+		     edge it sits on. Under reduced motion app.css keeps only the fade. -->
+		<div bind:this={dialogElement} style="width: min({railWidth.px}px, 100%)" class="focus-region relative flex h-full flex-col overflow-hidden border-l border-border bg-popover shadow-2xl {leaving ? PANEL_EXIT : PANEL_ENTER}" data-motion={leaving ? 'exit' : 'enter'} role="dialog" aria-modal="true" aria-labelledby="node-picker-title" tabindex="-1" data-testid="node-picker" onkeydown={handleKeydown}>
 			<div class="flex shrink-0 items-center gap-2 px-3 pt-3 pb-1">
 				<h2 id="node-picker-title" class="min-w-0 flex-1 truncate text-sm font-semibold">{replacing ? m.canvas_picker_title_replace() : triggersOnly ? m.canvas_picker_title_trigger() : connecting ? m.canvas_picker_title_connected() : m.canvas_picker_title()}</h2>
 				<button type="button" class="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-1" aria-label={m.canvas_picker_close_aria()} onclick={close}>

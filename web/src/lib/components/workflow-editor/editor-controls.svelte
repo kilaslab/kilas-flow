@@ -8,6 +8,7 @@
 	import WandSparkles from '@lucide/svelte/icons/wand-sparkles';
 
 	import * as m from '#lib/paraglide/messages.js';
+	import { canvasDuration } from '#lib/workflow-editor/motion.js';
 	import { ariaKeyShortcuts, isMacPlatform, withShortcut } from '#lib/workflow-editor/shortcuts.js';
 
 	/**
@@ -18,7 +19,8 @@
 	 * The zoom and fit buttons are drawn here rather than by the library's
 	 * Controls so each one can name its own key in its tooltip and in
 	 * `aria-keyshortcuts`; the library gives every button the same extra
-	 * props. They move the viewport the way the keys do, with the same easing.
+	 * props. They move the viewport the way the keys do, over the same
+	 * --kf-dur-canvas (motion.ts).
 	 */
 	let {
 		locked = false,
@@ -38,7 +40,7 @@
 		if (locked) return;
 		onTidy();
 		await tick();
-		await flow.fitView({ padding: 0.15, maxZoom: 1 });
+		await flow.fitView({ padding: 0.15, maxZoom: 1, duration: canvasDuration() });
 	}
 </script>
 
@@ -52,7 +54,7 @@
 			aria-keyshortcuts={ariaKeyShortcuts('zoom-in', mac)}
 			disabled={atMax}
 			data-testid="zoom-in"
-			onclick={() => void flow.zoomIn({ duration: 150 })}
+			onclick={() => void flow.zoomIn({ duration: canvasDuration() })}
 		>
 			<Plus aria-hidden="true" class="size-3.5" />
 		</ControlButton>
@@ -64,7 +66,7 @@
 			aria-keyshortcuts={ariaKeyShortcuts('zoom-out', mac)}
 			disabled={atMin}
 			data-testid="zoom-out"
-			onclick={() => void flow.zoomOut({ duration: 150 })}
+			onclick={() => void flow.zoomOut({ duration: canvasDuration() })}
 		>
 			<Minus aria-hidden="true" class="size-3.5" />
 		</ControlButton>
@@ -75,7 +77,7 @@
 			aria-label={m.canvas_fit_view()}
 			aria-keyshortcuts={ariaKeyShortcuts('fit-view', mac)}
 			data-testid="fit-view"
-			onclick={() => void flow.fitView({ padding: 0.15, maxZoom: 1, duration: 200 })}
+			onclick={() => void flow.fitView({ padding: 0.15, maxZoom: 1, duration: canvasDuration() })}
 		>
 			<Maximize aria-hidden="true" class="size-3.5" />
 		</ControlButton>
