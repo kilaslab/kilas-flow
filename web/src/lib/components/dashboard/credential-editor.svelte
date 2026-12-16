@@ -13,6 +13,7 @@
 	} from '#lib/api/generated/credentials/credentials.js';
 	import type { CredentialResource, CredentialTypeResource, Field } from '#lib/api/generated/models/index.js';
 	import CredentialField from '#lib/components/dashboard/credential-field.svelte';
+	import OptionSelect from '#lib/components/dashboard/option-select.svelte';
 	import FieldError from '#lib/components/dashboard/field-error.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
@@ -109,6 +110,9 @@
 	const microsoft = $derived(isMicrosoftOAuthType(typeID));
 
 	const definition = $derived(types.find((candidate) => candidate.id === typeID) ?? null);
+	const typeOptions = $derived(types.map((candidate) => ({ value: candidate.id, label: candidate.displayName })));
+	// Above the dialog, which sits at z-[60] over the import report sheet (z-50): a select list's own z-50 would open beneath it.
+	const POPUP_ABOVE_DIALOG = 'z-[70]';
 	// The fields the form shows: what Connect writes is never typed, and a
 	// field that belongs to another choice (a PEM key while the key type is a
 	// passphrase) is left out until that choice is made.
@@ -441,19 +445,17 @@
 			</div>
 			<div class="grid gap-2">
 				<label for="credential-type" class="text-sm font-medium">{m.credentials_type()}</label>
-				<select
+				<OptionSelect
 					id="credential-type"
 					value={typeID}
+					options={typeOptions}
 					disabled={Boolean(editing) || typeLocked}
 					aria-invalid={errors.of('type') ? 'true' : undefined}
 					aria-describedby={describedBy(errors.of('type') && 'credential-type-error', definition?.description && 'credential-type-description')}
-					onchange={(event) => onTypeChange(event.currentTarget.value)}
-					class="h-7 rounded-md border border-input bg-background px-2 text-xs disabled:opacity-60 aria-invalid:border-destructive"
-				>
-					{#each types as candidate (candidate.id)}
-						<option value={candidate.id}>{candidate.displayName}</option>
-					{/each}
-				</select>
+					onchange={onTypeChange}
+					class="w-full text-xs"
+					contentClass={POPUP_ABOVE_DIALOG}
+				/>
 				<FieldError id="credential-type-error" text={errors.of('type')} />
 				{#if definition?.description}<p id="credential-type-description" class="text-xs leading-5 text-muted-foreground">{definition.description}</p>{/if}
 			</div>
@@ -497,6 +499,7 @@
 			{#each visibleFields as field (field.key)}
 				<CredentialField
 					{field}
+					selectContentClass={POPUP_ABOVE_DIALOG}
 					value={fields[field.key] ?? ''}
 					stored={isSecretStored(field)}
 					error={errors.of(fieldPath(field.key))}

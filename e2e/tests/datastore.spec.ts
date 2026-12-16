@@ -1,3 +1,5 @@
+import type { Page } from '@playwright/test';
+
 import { test, expect } from '../fixtures';
 import { startServer } from '../helpers/server';
 import { runWorkflow, waitForExecution } from '../helpers/seed';
@@ -24,6 +26,19 @@ import {
 	uniqueName,
 	type DatastoreResource
 } from '../fixtures/datastore';
+
+/**
+ * Picks a type in the column dialog's Type select, a styled select
+ * (FEAT-f3hx3a): the trigger opens the list, a click picks the option.
+ */
+async function pickColumnType(page: Page, type: string): Promise<void> {
+	const trigger = page.locator('#column-type');
+	await expect(trigger).toHaveAttribute('role', 'combobox');
+	await trigger.click();
+	await page.getByRole('option', { name: type, exact: true }).click();
+	await expect(page.getByRole('listbox')).toBeHidden();
+	await expect(trigger).toHaveAttribute('data-value', type);
+}
 
 test('a datastore is created through the name-only dialog', async ({ page, server }) => {
 	const name = uniqueName('E2E Datastore');
@@ -74,7 +89,8 @@ test('columns are added with the verbatim n8n types', async ({ page, server }) =
 		const dialog = page.getByRole('dialog');
 		await expect(dialog).toContainText('Add column');
 		await page.locator('#column-name').fill(columnName);
-		await page.locator('#column-type').selectOption(column.label);
+		// The type is a styled select (FEAT-f3hx3a): open it, pick the option.
+		await pickColumnType(page, column.label);
 		await dialog.getByRole('button', { name: 'Add column', exact: true }).click();
 		// With no rows the grid shows its empty state instead of headers,
 		// so the user-column count beside the title is the observable
@@ -101,7 +117,7 @@ test('a column is made unique in the editor and toggled from its header', async 
 	await page.locator('#dashboard-content').getByRole('button', { name: 'Add column' }).click();
 	const dialog = page.getByRole('dialog');
 	await page.locator('#column-name').fill('email');
-	await page.locator('#column-type').selectOption('string');
+	await pickColumnType(page, 'string');
 	await dialog.getByLabel(/Unique values/).check();
 	await dialog.getByRole('button', { name: 'Add column', exact: true }).click();
 	await expect(page.getByText('1 user column').first()).toBeVisible();

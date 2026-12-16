@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 
 import { test, expect } from '../fixtures';
-import { addColumn, createDatastore, n8nStyleCsv, uniqueName } from '../fixtures/datastore';
+import { addColumn, apiJson, createDatastore, getDatastore, insertRow, listRows, n8nStyleCsv, uniqueName } from '../fixtures/datastore';
 import { readFocusRing } from '../helpers/focus-ring';
 import { createWorkflow, httpWorkflowDocument, manualWorkflowDocument, runWorkflow, waitForExecution } from '../helpers/seed';
 
@@ -44,6 +44,18 @@ async function tabTo(page: Page, target: Locator, most = 16): Promise<void> {
 		if (await target.evaluate((element) => element === document.activeElement)) return;
 	}
 	await expect(target).toBeFocused();
+}
+
+/**
+ * Picks `option` with the pointer: the trigger opens the list, a click picks.
+ * The list is portalled to the end of the body, so the option is found on the
+ * page even when the trigger is in a dialog.
+ */
+async function pickWithPointer(page: Page, trigger: Locator, option: string): Promise<void> {
+	await trigger.click();
+	await page.getByRole('option', { name: option, exact: true }).click();
+	await expect(page.getByRole('listbox')).toBeHidden();
+	await expect(trigger).toHaveText(option);
 }
 
 /** The query of the page, for comparing filters written to the URL. */
@@ -270,4 +282,82 @@ test('the datastore list right-aligns its column counts in tabular figures', asy
 	await expect(count).toHaveText('1 column');
 	await expect(count).toHaveCSS('text-align', 'right');
 	await expect(count).toHaveCSS('font-variant-numeric', 'tabular-nums');
+});
+
+test('the data table grid\'s row form, filter and column dialog are styled selects', async ({ page, server }) => {
+	const target = await createDatastore(server.baseURL, uniqueName('E2E Styled Target'));
+	const name = uniqueName('E2E Styled Grid');
+	const store = await createDatastore(server.baseURL, name);
+	await addColumn(server.baseURL, store.id, 'email', 'string');
+	await apiJson(server.baseURL, 'POST', `/datastores/${store.id}/columns`, { name: 'tier', type: 'options', options: ['gold', 'silver'] });
+	await insertRow(server.baseURL, store.id, { email: 'ada@example.com', tier: 'gold' });
+	await insertRow(server.baseURL, store.id, { email: 'bo@example.com', tier: 'silver' });
+
+	await page.goto(`${server.baseURL}/datastores/${store.id}`);
+	await expect(page.getByRole('heading', { name })).toBeVisible();
+	const grid = page.getByRole('table');
+	await expect(grid).toContainText('ada@example.com');
+	await expect(grid).toContainText('bo@example.com');
+
+	// The row form's options field starts on its empty "Choose a value".
+	await page.locator('#dashboard-content').getByRole('button', { name: 'Add row' }).click();
+	const rowDialog = page.getByRole('dialog');
+	await expect(rowDialog.locator('select')).toHaveCount(0);
+	const tier = rowDialog.locator('#row-field-tier');
+	await expect(tier).toHaveAttribute('role', 'combobox');
+	await expect(tier).toHaveAttribute('data-value', '');
+	await expect(tier).toHaveText('Choose a value');
+	await pickWithPointer(page, tier, 'silver');
+	await expect(tier).toHaveAttribute('data-value', 'silver');
+	await rowDialog.locator('#row-field-email').fill('cy@example.com');
+	await rowDialog.getByRole('button', { name: 'Add row', exact: true }).click();
+	await expect(rowDialog).toBeHidden();
+	await expect(grid).toContainText('cy@example.com');
+	const added = (await listRows(server.baseURL, store.id)).items as Array<{ email: string; tier: string }>;
+	expect(added.find((row) => row.email === 'cy@example.com')?.tier).toBe('silver');
+
+	// The filter's column, operator and match are styled selects too.
+	await page.getByRole('button', { name: 'Filter', exact: true }).click();
+	const panel = page.getByRole('form', { name: 'Row filters' });
+	await expect(panel.locator('select')).toHaveCount(0);
+	await pickWithPointer(page, panel.getByRole('combobox', { name: 'Column of condition 1', exact: true }), 'tier');
+	const operator = panel.getByRole('combobox', { name: 'Operator of condition 1', exact: true });
+	await expect(operator).toHaveText('is');
+	await pickWithPointer(page, operator, 'is not');
+	await panel.getByRole('textbox', { name: 'Value of condition 1', exact: true }).fill('gold');
+	await panel.getByRole('button', { name: 'Apply', exact: true }).click();
+	await expect(grid).not.toContainText('ada@example.com');
+	await expect(grid).toContainText('bo@example.com');
+	await expect(grid).toContainText('cy@example.com');
+
+	// A second condition shows the match select; "any" widens the result.
+	await panel.getByRole('button', { name: 'Add condition', exact: true }).click();
+	const match = panel.getByRole('combobox', { name: 'Rows matching', exact: true });
+	await expect(match).toHaveText('all conditions');
+	await pickWithPointer(page, panel.getByRole('combobox', { name: 'Column of condition 2', exact: true }), 'email');
+	await panel.getByRole('textbox', { name: 'Value of condition 2', exact: true }).fill('ada@example.com');
+	await pickWithPointer(page, match, 'any condition');
+	await panel.getByRole('button', { name: 'Apply', exact: true }).click();
+	await expect(grid).toContainText('ada@example.com');
+	await expect(grid).toContainText('bo@example.com');
+
+	// The column dialog's Type and "Points into" are styled selects.
+	await page.locator('#dashboard-content').getByRole('button', { name: 'Add column' }).click();
+	const columnDialog = page.getByRole('dialog');
+	await expect(columnDialog.locator('select')).toHaveCount(0);
+	await columnDialog.locator('#column-name').fill('parent');
+	await pickWithPointer(page, columnDialog.getByRole('combobox', { name: 'Type', exact: true }), 'reference');
+	const references = columnDialog.getByRole('combobox', { name: 'Points into', exact: true });
+	await expect(references).toHaveAttribute('data-value', '');
+	await expect(references).toHaveText('Choose a data table');
+	await pickWithPointer(page, references, target.name);
+	await expect(references).toHaveAttribute('data-value', target.id);
+	await columnDialog.getByRole('button', { name: 'Add column', exact: true }).click();
+	await expect(columnDialog).toBeHidden();
+	await expect
+		.poll(async () => {
+			const columns = (await getDatastore(server.baseURL, store.id)).columns as Array<{ name: string; type: string; references?: string }>;
+			return columns.find((column) => column.name === 'parent') ?? null;
+		})
+		.toMatchObject({ type: 'reference', references: target.id });
 });
