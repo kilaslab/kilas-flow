@@ -2064,6 +2064,30 @@ The report is part of a **success** response, not an error. An import that
 carried most of a workflow and named the rest is far more useful than one that
 refused the whole file over a single node.
 
+**Workflows that call other workflows.** An Execute Workflow node or an AI
+workflow tool names its sub-workflow by its n8n workflow ID, which means
+nothing on this server, so on its own each such call imports with a blocking
+`workflowId` entry. To move a set of workflows together, import each
+sub-workflow first, note the `workflow.id` it was given, and import the caller
+with `workflowIds`, a map from n8n workflow IDs to those KilasFlow IDs:
+
+```bash
+curl -sS -X POST https://your-host/api/v1/workflows/import \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY" \
+  -H 'Content-Type: application/json' \
+  -d "$(jq -n --slurpfile wf ./caller.json \
+        '{format:"n8n", workflow:$wf[0], workflowIds:{"aBc123XyZ":"wf_01J…"}}')"
+```
+
+A call that names a mapped ID, picked by ID, from n8n's list or as an n8n
+workflow URL, imports calling the KilasFlow workflow, and its entry goes. An
+ID the map leaves out keeps its entry, and `{{ $workflow.id }}` needs no map.
+Every KilasFlow workflow in the map must exist in your workspace, or the
+import answers `422` and saves nothing. A sub-workflow typed into the node as
+JSON, or read from a file or a URL, still imports blocked: save it as a
+workflow and point the node at it. `POST /api/v1/workflows/convert` takes the
+same map.
+
 **Pasting instead of importing.** Nodes copied on an n8n canvas can be pasted
 straight onto a KilasFlow canvas. The editor sends them to
 `POST /api/v1/workflows/convert`, which runs the importer described here and
