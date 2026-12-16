@@ -1006,6 +1006,17 @@ var mappings = []mapping{
 		exportTypeVersion: 1.1, publishedVersions: []float64{1, 1.1},
 		toKilas: gitHubToKilas, toN8N: gitHubToN8N, refuseKilas: refuseUnsupportedGitHub,
 	},
+	// Supabase rows, under n8n's own parameter names; n8n publishes version 1
+	// alone. OAuth2 imports with a blocking issue to attach a secret key; a
+	// resource, an operation, a filter mode or a condition the node does not
+	// send is refused by name. supabaseTool is not mapped and imports as a
+	// placeholder, as every tool variant without an entry in toolVariants
+	// does. See supabase.go.
+	{
+		n8nType: "n8n-nodes-base.supabase", kilasType: SupabaseNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, publishedVersions: []float64{1},
+		toKilas: supabaseToKilas, toN8N: supabaseToN8N, refuseKilas: refuseUnsupportedSupabase,
+	},
 	// The Facebook Graph API node. The native node reads n8n's names, so the
 	// parameters cross as written, with the defaults an export leaves out
 	// written down on import and left out again on export. A node the native
@@ -1732,6 +1743,10 @@ func Import(payload []byte, catalog workflow.Catalog) (ImportResult, error) {
 		name = "Imported workflow"
 	}
 
+	// Before anything reads the connections: an appending Merge's unwired
+	// inputs are closed up, which renumbers edges into it.
+	mergeCompacted := compactMergeInputs(&source)
+
 	// A placeholder's declared ports must cover the edges the source workflow
 	// drew, so the arity has to be known before the node is converted — which
 	// means reading the connections first. Getting this wrong is not a subtle
@@ -1781,6 +1796,12 @@ func Import(payload []byte, catalog workflow.Catalog) (ImportResult, error) {
 		// fields too: its capsule is rebuilt from the decoded node, so what
 		// could not be read is not in it either.
 		unsupported = append(unsupported, unreadableIssues(name, id, node)...)
+		if note, compacted := mergeCompacted[node.Name]; compacted {
+			unsupported = append(unsupported, ImportIssue{
+				Severity: SeverityLossy, NodeName: name, NodeID: id, Field: "numberInputs",
+				Type: node.Type, TypeVersion: sourceTypeVersion(node.TypeVersion), Reason: note,
+			})
+		}
 
 		entry, supported := byN8NType(node.Type, catalog)
 		if !supported {

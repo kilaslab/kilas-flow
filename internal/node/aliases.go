@@ -111,6 +111,7 @@ var catalogueAliases = map[string][]string{
 	"kilasflow.readWriteFile":    {"file", "disk", "read file", "write file", "save file", "local file", "filesystem", "folder"},
 	"kilasflow.github":           {"git", "repository", "repo", "issue", "pull request", "release", "commit", "code review"},
 	"kilasflow.microsoftOutlook": {"outlook", "office 365", "microsoft 365", "exchange", "email", "mail", "graph"},
+	"kilasflow.supabase":         {"postgres", "postgrest", "database", "table", "rows", "row", "sql", "db"},
 
 	"kilasflow.linkedIn":       {"linkedin", "social", "post", "share", "publish", "company page"},
 	"kilasflow.openWeatherMap": {"weather", "forecast", "temperature", "rain", "climate", "owm"},

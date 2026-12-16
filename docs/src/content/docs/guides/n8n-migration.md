@@ -95,6 +95,13 @@ a Schedule Trigger.
 | `n8n-nodes-base.executeWorkflow` | `kilasflow.executeWorkflow` |
 | `n8n-nodes-base.stickyNote` | `kilasflow.stickyNote` |
 
+A Merge that appends (n8n's default mode) and declares more inputs than are
+connected imports with the unconnected inputs removed and the connected ones
+renumbered in their original order, with one `lossy` note naming them: an
+empty input adds nothing to an append, and KilasFlow requires every declared
+input to be connected. In any other mode an input's number matters (the branch
+to keep, a join's sides), so an unconnected input there is still reported.
+
 ### Respond to Webhook
 
 Every `respondWith` mode imports except `jwt`, which is blocking: this server
@@ -386,6 +393,7 @@ on.)
 | `n8n-nodes-base.wordpress` | `kilasflow.wordpress` |
 | `n8n-nodes-base.microsoftOutlook` | `kilasflow.microsoftOutlook` |
 | `n8n-nodes-base.github` | `kilasflow.github` |
+| `n8n-nodes-base.supabase` | `kilasflow.supabase` |
 | `@devlikeapro/n8n-nodes-waha.WAHA` | `pack.waha` |
 | `n8n-nodes-waha.WAHA` | `pack.waha` |
 | `n8n-nodes-base.facebookGraphApi` | `kilasflow.facebookGraphApi` |
@@ -1080,6 +1088,79 @@ that host.
 - **An empty repository lists nothing.** Listing the files of a repository
   with no commits gives no items instead of failing, and Create makes its
   first file.
+
+**Supabase** (version 1) imports with n8n's own parameter names, so a row
+node runs as written: the table, the conditions, the filter string and its
+parameters, the columns to send, and the expressions inside them cross
+unchanged, and the defaults n8n leaves out of an export (Secret Key, the Row
+resource, Create, Define Below, Build Manually with Any Filter, and a limit
+of 50 when Return All is off) are written down. It talks to your project's
+REST API (PostgREST, under `/rest/v1`) with the `supabaseApi` credential the
+Supabase Vector Store uses: the project URL and a secret or service role key,
+sent as `apikey` (and, for a legacy JWT key, also as a bearer token) and held
+to the project's host.
+
+| Runs | Imports as a placeholder |
+| --- | --- |
+| Row: Create, Get, Get Many, Update, Delete. Filters built from conditions (Equals, Not Equals, Greater/Less Than (or Equal), LIKE, ILIKE, Is, Full-Text with any of the four search functions), matching any or all of them, or written as a string with `$1`, `$2` parameters; Get Many with no filter too. Rows sent by auto-mapping the item (less the inputs to ignore) or column by column. A custom schema. | A resource, an operation, a filter mode, a match type, a condition, a search function or a way to send a row not in that list, or a key in a condition or column row the node does not read. A sign-in other than a secret key or OAuth2. The agent-tool form, `n8n-nodes-base.supabaseTool`, which has no native counterpart yet. |
+
+- **OAuth2 imports set to Secret Key, blocking.** The REST API answers a key
+  as it answers OAuth2, so the node imports runnable once a `supabaseApi`
+  credential is attached; the blocking diagnostic on `authentication` names
+  the project's URL from its project reference. The export writes Secret Key.
+- **What an operation needs blocks until it is set.** A table, Get's select
+  conditions, the filter of an Update or a Delete, a condition's column and
+  comparison, a full-text condition's search function and a column's name:
+  a node without one imports with a blocking diagnostic naming the field.
+  An Update or Delete whose filter chooses no row by any column is refused
+  when it runs too, as it would change every row of the table, and so is
+  one whose filter string has a dotted key such as `items.id=eq.5`: PostgREST
+  applies an embedded resource's filter to the embedded rows only, so it
+  would not narrow the rows written.
+- **Values arrive as written.** A condition's column and value are quoted
+  for PostgREST when they hold a comma, a dot, a colon, parentheses, a
+  quote, a backslash or a brace, are empty or have space at an end, and
+  every query part is percent-encoded, so `Smith, J. (Jr)` or `Zoë` matches
+  itself. A `$1` in a filter string is put in as a value, and only where a
+  value goes: after a top-level operator (`name=eq.$1`), after a
+  condition's operator inside a logic tree, or in an `in` list; a parameter
+  anywhere else (`id=$1`, `or=($1)`) is refused, so it cannot choose the
+  operator or the filter. Inside a logic tree's parentheses it is quoted
+  when it holds a reserved character or a space, and an `&` or `=` in it
+  cannot add a filter. Write a filter string as text, not pre-encoded. Is takes `null`,
+  `not_null`, `true`, `false` or `unknown`.
+- **Conditions are one logic tree.** Any Filter sends `or=(...)` and All
+  Filters `and=(...)` for every operation, where n8n sends an Update's or a
+  Delete's all-filters as one query parameter per column; the rows matched
+  are the same, and a column given twice is kept twice instead of the last
+  one winning.
+- **One request per item.** A Create sends each item's row on its own
+  request instead of n8n's one batch for all items, so each output row stays
+  paired with its input; the table name, like every parameter, is read for
+  each item rather than from the first.
+- **Get Many reads past a short page.** Pages of up to a thousand rows are
+  read by offset until one comes back empty, so a project whose max-rows
+  setting answers fewer is read in full, at the cost of one request more at
+  the end. Return All fails past 100,000 rows rather than stopping short in
+  silence, and after a thousand requests, which a project answering fewer
+  than a hundred rows a request reaches first; that error names the page
+  size, and raising the project's max-rows setting or setting a limit gets
+  past it. Set Order By when reading more than a page, or rows can repeat or
+  go missing between pages.
+- **Numbers keep every digit.** A number from the table comes out as a
+  number when a float64 holds it exactly as written, and as its text
+  otherwise: an integer past 2^53 (a large `bigint` id) or a `numeric` value
+  whose digits a float64 would round, such as `123.4500000000000000001`. A
+  column can so hold both types across rows; compare such values as text.
+- **Refusals say what to do.** An unknown table names the table and says a
+  table outside `public` needs Use Custom Schema; a schema the API does not
+  expose says to expose it; a refused key or a row-level security refusal
+  says which; any other error gives PostgREST's code, message, details and
+  hint, with the operation and the table.
+- **No redirect is followed,** so the key goes to the project's host alone.
+- **No pickers.** There is no list of tables or columns to choose from; type
+  the table's and the columns' names as PostgreSQL has them, capitals
+  included.
 
 ### AI
 
