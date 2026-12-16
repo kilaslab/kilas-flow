@@ -838,7 +838,7 @@ workflow written by hand that asks for one fails on that node with its name.
 
 | Node | Runs | Imports as a placeholder |
 | --- | --- | --- |
-| Slack (versions 2 to 2.5) | Message: Send (`post`) to a channel or a user, as text, blocks or attachments, with thread reply, markdown, link and unfurl switches, a custom bot name and a custom bot photo. Message: Update. Channel: History, with Return All, a limit and the Oldest, Latest and Inclusive filters. | Version 1. OAuth2 sign-in. Message: Delete, Get Permalink, Search, Send and Wait. Every other Channel operation. The File, Reaction, Star, User and User Group resources. Any other option, such as an ephemeral message. |
+| Slack (versions 1 to 2.5) | Message: Send (`post`) to a channel or a user, as text, blocks or attachments, with thread reply, markdown, link and unfurl switches, a custom bot name and a custom bot photo. Message: Update. Message: Search, with sort, Return All, a limit and Search in Channel. Channel: History and Replies, with Return All, a limit and the Oldest, Latest and Inclusive filters. User: Get, Get Many, Get Status and Get Profile (with Include Labels). Access token or OAuth2 sign-in. Version 1's Send, Update, History, Replies, Get and Get Status, rewritten onto version 2's names. | Message: Delete, Get Permalink, Send and Wait. Every other Channel operation. User: Update Profile, and a member read by username. The File, Reaction, Star and User Group resources. Any other option, such as an ephemeral message. In version 1: posting as the user (`as_user`), the block builder, blocks and attachments together, `parse` other than none, and any other operation or setting. |
 | Discord (version 2) | Message: Send as a bot, to a channel or as a direct message to a user, with embeds, text-to-speech, flags and a reply reference. Send through a webhook, with a custom name and avatar. | Version 1. OAuth2 sign-in. Message: Delete, Get, Get Many, React, Send and Wait. The Channel and Member resources. A message with attached files. |
 | WhatsApp Business Cloud (versions 1 and 1.1) | Message: Send, as text, an image, video, audio or document by link or by media ID, or a location. Message: Send Template, with text variables in the body and header and an image link in the header. | Send and Wait. The Media resource. A contacts message. Media uploaded from the workflow's own files. A template with a button component, or with a currency or date and time variable. |
 
@@ -856,7 +856,35 @@ workflow written by hand that asks for one fails on that node with its name.
   `graph.facebook.com`. The nodes call those addresses and no parameter can
   change the host. The WhatsApp node calls Graph API version `v21.0`.
 - **History is bounded.** Return All stops with an error after 500 pages of 200
-  messages. Narrow a longer history with Oldest and Latest.
+  messages, and the same holds for a thread's replies and the member list.
+  Narrow a longer history with Oldest and Latest. Search stops at Slack's own
+  bound of 100 pages of 100 matches.
+- **Slack version 1 is rewritten onto version 2.** Its `channel` text becomes
+  the channel locator holding the same text, its attachments list or its
+  `attachmentsJson` and `blocksJson` pick the message type, and its other
+  options take version 2's names: `thread_ts` with `reply_broadcast` becomes
+  Reply to a Message, `icon_emoji` or `icon_url` the custom bot photo, and
+  `username` the custom bot name. The node imports at version 2 and exports
+  there. A version 1 setting with no version 2 equivalent makes the node a
+  placeholder that names it.
+- **Slack OAuth2 acts as the bot.** An n8n Slack node on OAuth2 imports onto
+  `slackOAuth2Api`, which Connect signs in with Slack's OAuth v2. n8n's
+  credential sent the token of the person who connected it; this one sends the
+  app's bot token, so a message shows the bot as its author and History and
+  Replies read only the channels the bot is in. The import says so on each
+  node that posts or reads a channel.
+- **Search needs a user token.** Slack's `search.messages` refuses a bot token
+  with `not_allowed_token_type`, and the node's error says what to do: on
+  `slackOAuth2Api`, keep `search:read` in **User scopes** and connect again; on
+  `slackApi`, paste a user token (`xoxp-`) with `search:read`. Slack's newer
+  `assistant.search.context` is not used.
+- **A limit n8n left at its default is said once.** n8n leaves a limit at its
+  default out of the file. For Replies, Get Many and Search the import notes
+  that this node then returns up to 100; set the limit if the workflow needs
+  another number.
+- **Slack's rate limit is waited out.** A `429` with a `Retry-After` of 60
+  seconds or less is retried after that wait, three times at most; a longer
+  wait fails the node with the wait Slack named.
 
 **The Facebook Graph API node** imports from n8n's versions 1 and 1.1 under its
 own parameter names: Host URL, HTTP Request Method, Graph API Version, Node,
@@ -1892,7 +1920,7 @@ happens:
   `replacementType` is the stable part: the editor looks it up in the
   catalogue it has now, and offers nothing first if that node is gone.
 - A mapped node the importer refuses for one setting (a Slack node at version
-  1, say) suggests its own KilasFlow node, with no sentence: the reason names
+  1 that posts as the user, say) suggests its own KilasFlow node, with no sentence: the reason names
   the setting, and you set the node up again with what it supports.
 
 In the editor, selecting the placeholder shows a read-only summary: the original

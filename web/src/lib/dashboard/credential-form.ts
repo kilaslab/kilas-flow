@@ -204,8 +204,14 @@ export const REDDIT_OAUTH_TYPE = 'redditOAuth2Api';
 /** n8n's generic OAuth2 credential, whose endpoints are its own fields. */
 export const OAUTH2_TYPE = 'oAuth2Api';
 
+/** Slack's OAuth2 credential, which signs in through Connect with Slack's own endpoints. */
+export const SLACK_OAUTH_TYPE = 'slackOAuth2Api';
+
 /** The fields the server writes itself, from Connect or a token request, and the form never shows. */
 const SERVER_WRITTEN_FIELDS = new Set(['access_token', 'refresh_token', 'expiry', 'account']);
+
+/** Slack's user token, granted beside the bot token for the user scopes, which the server writes too. */
+const SLACK_SERVER_WRITTEN_FIELDS = new Set([...SERVER_WRITTEN_FIELDS, 'user_access_token', 'user_refresh_token', 'user_expiry']);
 
 export function isGoogleOAuthType(typeID: string): boolean {
 	return GOOGLE_OAUTH_TYPES.has(typeID);
@@ -217,16 +223,17 @@ export function isMicrosoftOAuthType(typeID: string): boolean {
 
 /**
  * Whether a credential of this type, holding these values, signs in through
- * the Connect popup: every Google and Microsoft type, Reddit's, and a generic OAuth2
+ * the Connect popup: every Google and Microsoft type, Reddit's, Slack's, and a generic OAuth2
  * credential whose grant is authorization code or PKCE. A client-credentials one has nobody to
  * sign in: the server fetches its token. Mirrors credentials.UsesConnect.
  */
 export function usesConnect(typeID: string, values: Record<string, string>): boolean {
-	if (isGoogleOAuthType(typeID) || isMicrosoftOAuthType(typeID) || typeID === REDDIT_OAUTH_TYPE) return true;
+	if (isGoogleOAuthType(typeID) || isMicrosoftOAuthType(typeID) || typeID === REDDIT_OAUTH_TYPE || typeID === SLACK_OAUTH_TYPE) return true;
 	return typeID === OAUTH2_TYPE && (values.grantType?.trim() || 'authorizationCode') !== 'clientCredentials';
 }
 
 /** Whether a field of this type holds what the server writes, a token or the signed-in account, so it is never typed. */
 export function serverWrittenField(typeID: string, key: string): boolean {
+	if (typeID === SLACK_OAUTH_TYPE) return SLACK_SERVER_WRITTEN_FIELDS.has(key);
 	return (isGoogleOAuthType(typeID) || isMicrosoftOAuthType(typeID) || typeID === REDDIT_OAUTH_TYPE || typeID === OAUTH2_TYPE) && SERVER_WRITTEN_FIELDS.has(key);
 }

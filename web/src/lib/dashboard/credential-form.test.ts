@@ -15,6 +15,7 @@ import {
 	redirectReach,
 	selectOptions,
 	serverWrittenField,
+	SLACK_OAUTH_TYPE,
 	shownFields,
 	usesConnect
 } from './credential-form';
@@ -224,6 +225,18 @@ describe('which credentials sign in through Connect (FEAT-c81kp3)', () => {
 		}
 		expect(serverWrittenField(OAUTH2_TYPE, 'clientSecret')).toBe(false);
 		expect(serverWrittenField('httpHeaderAuth', 'access_token')).toBe(false);
+	});
+
+	it('connects the Slack OAuth2 type and never shows the bot or user tokens Connect writes on it', () => {
+		expect(usesConnect(SLACK_OAUTH_TYPE, {})).toBe(true);
+		for (const key of ['access_token', 'refresh_token', 'expiry', 'account', 'user_access_token', 'user_refresh_token', 'user_expiry']) {
+			expect(serverWrittenField(SLACK_OAUTH_TYPE, key)).toBe(true);
+		}
+		for (const key of ['clientId', 'clientSecret', 'scope', 'userScope', 'signatureSecret']) {
+			expect(serverWrittenField(SLACK_OAUTH_TYPE, key)).toBe(false);
+		}
+		expect(serverWrittenField(OAUTH2_TYPE, 'user_access_token')).toBe(false);
+		expect(usesConnect('slackApi', {})).toBe(false);
 	});
 
 	it('says Google only for a Google type', () => {
