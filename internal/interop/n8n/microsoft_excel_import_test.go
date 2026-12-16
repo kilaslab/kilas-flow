@@ -47,10 +47,6 @@ func excelValidate(t *testing.T, imported workflow.Node) error {
 	return definition.Validate(imported)
 }
 
-func excelRL(mode, value string) map[string]any {
-	return map[string]any{"__rl": true, "mode": mode, "value": value}
-}
-
 // Version 2's shapes import as the native node with nothing blocking, write
 // down the defaults an export left out, and go back out as they came.
 func TestExcelVersion2ShapesImportRunnableAndRoundTrip(t *testing.T) {
