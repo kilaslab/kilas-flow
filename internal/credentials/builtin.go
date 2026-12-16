@@ -571,6 +571,158 @@ func RegisterAll(registry *Registry) error {
 			// unless an Enterprise host was typed, and no other host.
 			DefaultDomainsFrom: "server",
 		},
+		// More types n8n's templates sign an HTTP Request with in Predefined
+		// Credential Type mode, under n8n's IDs and field keys so an imported
+		// node asks for a credential of exactly that name. Each is held to its
+		// service's hosts, or to the instance its own fields name, and is
+		// never sent over plain http.
+		{
+			ID: "todoistApi", DisplayName: "Todoist",
+			Description: "A Todoist API token, sent as a bearer token to Todoist's API.",
+			Properties: []property.PropertyDefinition{
+				{
+					Key: "apiKey", Label: "API token", Kind: property.KindString, Required: true,
+					TypeOptions: &property.TypeOptions{Password: true},
+					Description: "The token under Settings, Integrations, Developer in Todoist.",
+				},
+			},
+			Secrets:      []string{"apiKey"},
+			Authenticate: &Authentication{Placement: PlacementBearer, Value: "{{ apiKey }}"},
+			// The account's labels: a read that changes nothing and answers
+			// 401 to a token Todoist does not know.
+			Test:           &TestRequest{URL: "https://api.todoist.com/api/v1/labels"},
+			DefaultDomains: []string{"api.todoist.com"},
+			HTTPSOnly:      true,
+		},
+		{
+			// n8n keeps the Gemini key for its native API in this type. The
+			// googleGeminiApi type here signs the OpenAI-compatible endpoint
+			// with a bearer token, which the native endpoints refuse, so this
+			// is a type of its own rather than an alias of that one.
+			ID: "googlePalmApi", DisplayName: "Google Gemini (native API)",
+			Description: "A Google AI Studio API key for Gemini's native REST API (generateContent, embedContent), sent in the x-goog-api-key header.",
+			Properties: []property.PropertyDefinition{
+				{
+					Key: "host", Label: "Host", Kind: property.KindString, Required: true,
+					Default:     "https://generativelanguage.googleapis.com",
+					Description: "The API's base URL. Leave it as it is; another host needs Allowed domains set to it.",
+				},
+				{
+					Key: "apiKey", Label: "API key", Kind: property.KindString, Required: true,
+					TypeOptions: &property.TypeOptions{Password: true},
+					Description: "A key from Google AI Studio (aistudio.google.com), in the form AIza….",
+				},
+			},
+			Secrets: []string{"apiKey"},
+			// n8n puts the key in the `key` query parameter; Google reads the
+			// same key from this header, which keeps it out of the URL and so
+			// out of logs and error messages that quote one.
+			Authenticate: &Authentication{Placement: PlacementHeader, Name: "x-goog-api-key", Value: "{{ apiKey }}"},
+			// One entry of the model catalogue: free, and 400 or 403 for a key
+			// Google does not accept.
+			Test:           &TestRequest{URL: "{{ host }}/v1beta/models?pageSize=1"},
+			DefaultDomains: []string{"generativelanguage.googleapis.com"},
+			HTTPSOnly:      true,
+		},
+		{
+			ID: "virusTotalApi", DisplayName: "VirusTotal",
+			Description: "A VirusTotal API key, sent in the x-apikey header to the v3 API.",
+			Properties: []property.PropertyDefinition{
+				{
+					Key: "accessToken", Label: "API key", Kind: property.KindString, Required: true,
+					TypeOptions: &property.TypeOptions{Password: true},
+					Description: "The key on your VirusTotal profile, under API key.",
+				},
+			},
+			Secrets:      []string{"accessToken"},
+			Authenticate: &Authentication{Placement: PlacementHeader, Name: "x-apikey", Value: "{{ accessToken }}"},
+			// A fixed list that scans nothing and answers 401 to a key
+			// VirusTotal does not know.
+			Test:           &TestRequest{URL: "https://www.virustotal.com/api/v3/popular_threat_categories"},
+			DefaultDomains: []string{"www.virustotal.com"},
+			HTTPSOnly:      true,
+		},
+		{
+			ID: "zendeskApi", DisplayName: "Zendesk",
+			Description: "A Zendesk agent's email and an API token, sent as basic auth to the account's own subdomain.",
+			Properties: []property.PropertyDefinition{
+				{
+					Key: "subdomain", Label: "Subdomain", Kind: property.KindString, Required: true,
+					Description: "The first part of your Zendesk address: acme for https://acme.zendesk.com. " +
+						"Letters, digits and hyphens only; anything else leaves the credential with no host it may be sent to.",
+				},
+				{
+					Key: "email", Label: "Email", Kind: property.KindString, Required: true,
+					Description: "The email of the Zendesk user the token acts as.",
+				},
+				{
+					Key: "apiToken", Label: "API token", Kind: property.KindString, Required: true,
+					TypeOptions: &property.TypeOptions{Password: true},
+					Description: "A token from Admin Center, Apps and integrations, Zendesk API.",
+				},
+			},
+			Secrets: []string{"apiToken"},
+			// Zendesk's token auth: the user name is the email followed by
+			// /token, and the password is the token.
+			Authenticate: &Authentication{Placement: PlacementBasic, User: "{{ email }}/token", Password: "apiToken"},
+			// The signed-in user: a read that changes nothing, and 401 for a
+			// token the account does not hold.
+			Test: &TestRequest{URL: "https://{{ subdomain }}.zendesk.com/api/v2/users/me.json"},
+			// The account's own subdomain, not every Zendesk account.
+			DefaultDomainsFrom:   "subdomain",
+			DefaultDomainsSuffix: ".zendesk.com",
+			HTTPSOnly:            true,
+		},
+		{
+			ID: "notionApi", DisplayName: "Notion",
+			Description: "A Notion integration's secret, sent as a bearer token with a Notion-Version header.",
+			Properties: []property.PropertyDefinition{
+				{
+					Key: "apiKey", Label: "Internal integration secret", Kind: property.KindString, Required: true,
+					TypeOptions: &property.TypeOptions{Password: true},
+					Description: "The secret of an internal integration (notion.so/my-integrations). Share each page or database the workflow uses with the integration.",
+				},
+			},
+			Secrets: []string{"apiKey"},
+			// Every Notion call must name an API version. A request that names
+			// its own keeps it; one that names none gets 2022-02-22, the
+			// version n8n's notionApi credential sends, so an imported
+			// template gets the response shapes it was built against (2022-06-28
+			// changed how page properties and relations come back, and
+			// 2025-09-03 moved database queries to data sources).
+			Authenticate: &Authentication{
+				Placement: PlacementBearer, Value: "{{ apiKey }}",
+				DefaultHeader: "Notion-Version", DefaultHeaderValue: "2022-02-22",
+			},
+			// The integration's own bot user: no page access needed, and 401
+			// for a secret Notion does not know.
+			Test:           &TestRequest{URL: "https://api.notion.com/v1/users/me"},
+			DefaultDomains: []string{"api.notion.com"},
+			HTTPSOnly:      true,
+		},
+		{
+			ID: "cloudflareApi", DisplayName: "Cloudflare",
+			Description: "A Cloudflare API token, sent as a bearer token to Cloudflare's v4 API.",
+			Properties: []property.PropertyDefinition{
+				{
+					Key: "apiToken", Label: "API token", Kind: property.KindString, Required: true,
+					TypeOptions: &property.TypeOptions{Password: true},
+					Description: "A user API token (My Profile, API Tokens) or an account-owned token (Manage Account, API Tokens), with the permissions the workflow's calls need. The legacy Global API Key is not a token and does not work here.",
+				},
+			},
+			Secrets:      []string{"apiToken"},
+			Authenticate: &Authentication{Placement: PlacementBearer, Value: "{{ apiToken }}"},
+			// Cloudflare's own token check: it needs no permission and changes
+			// nothing, but it answers only for a user token. An account-owned
+			// token is refused there, so a 401 or 403 falls back to listing
+			// one account, which either kind of token may read.
+			Test: &TestRequest{
+				URL:         "https://api.cloudflare.com/client/v4/user/tokens/verify",
+				FallbackURL: "https://api.cloudflare.com/client/v4/accounts?per_page=1",
+			},
+			DefaultDomains: []string{"api.cloudflare.com"},
+			HTTPSOnly:      true,
+		},
 		{
 			ID: "serpApi", DisplayName: "SerpAPI",
 			Description: "A SerpAPI key, for the SerpAPI tool's Google searches. The id and field are n8n's, so an imported node asks for the same credential.",
@@ -614,11 +766,12 @@ func RegisterAll(registry *Registry) error {
 			// Vector Store asks for a credential of the name it was authored
 			// against.
 			ID: "supabaseApi", DisplayName: "Supabase",
-			Description: "A Supabase project's address and its service role or secret key, for the Supabase node and the Supabase Vector Store.",
+			Description: "A Supabase project's address and its service role or secret key, for the Supabase node, the Supabase Vector Store and an HTTP Request.",
 			Properties: []property.PropertyDefinition{
 				{
 					Key: "host", Label: "Host", Kind: property.KindString, Required: true,
-					Description: "The project URL from the API settings, for example https://abcdefghijklm.supabase.co.",
+					Description: "The project URL from the API settings, for example https://abcdefghijklm.supabase.co, or your self-hosted Supabase's address. " +
+						"Use https://: the key is never sent over http://, except to a Supabase on this machine (localhost or a loopback address).",
 				},
 				{
 					Key: "serviceRole", Label: "Service role secret", Kind: property.KindString, Required: true,
@@ -630,9 +783,11 @@ func RegisterAll(registry *Registry) error {
 			Secrets: []string{"serviceRole"},
 			// Supabase reads a key from the apikey header, the new secret keys
 			// from nowhere else; they are not JWTs, so they are never sent as a
-			// bearer token. The Supabase Vector Store adds the bearer header
-			// itself when the key is a legacy JWT.
-			Authenticate: &Authentication{Placement: PlacementHeader, Name: "apikey", Value: "{{ serviceRole }}"},
+			// bearer token. A legacy service_role key is a JWT, which PostgREST
+			// also reads as the bearer token for the role. The Supabase Vector
+			// Store and an HTTP Request both sign through this, so they sign
+			// alike.
+			Authenticate: &Authentication{Placement: PlacementHeader, Name: "apikey", Value: "{{ serviceRole }}", BearerWhenJWT: true},
 			// The REST API's root, which answers only to a key the project
 			// knows.
 			Test: &TestRequest{URL: "{{ host }}/rest/v1/"},
@@ -640,6 +795,8 @@ func RegisterAll(registry *Registry) error {
 			// workflow editor cannot edit the credential, so it cannot aim a
 			// key that bypasses row-level security at a host of its choosing.
 			DefaultDomainsFrom: "host",
+			// Nor over plain http to anywhere but this machine.
+			HTTPSOnly: true,
 		},
 		{
 			ID: "smtp", DisplayName: "SMTP",

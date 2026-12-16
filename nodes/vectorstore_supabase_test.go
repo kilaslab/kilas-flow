@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/node"
@@ -772,5 +773,22 @@ func TestVectorStoreToolAnswersFromASupabaseStore(t *testing.T) {
 	chats := provider.recordedChats()
 	if len(chats) != 1 || !strings.Contains(chats[0], "Leave is 20 days a year.") {
 		t.Errorf("chats = %v, want the row passed to the tool's model", chats)
+	}
+}
+
+// The key is never sent over plain http to a host off this machine: the
+// credential refuses to sign before anything is sent, as it does for an
+// HTTP Request.
+func TestSupabaseStoreRefusesPlainHTTPOffThisMachine(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	input := workflow.NodeInput{"main": {{JSON: map[string]any{"text": "one", "embedding": []any{0.1, 0.2}}}}}
+	_, err := supaExecutor(t).Execute(ctx, supaIR(map[string]any{}), input, supaRequest("http://93.184.215.14", supaJWT))
+	if err == nil || !strings.Contains(err.Error(), "only over https://") {
+		t.Fatalf("Execute() = %v, want the key refused over plain http", err)
+	}
+	if strings.Contains(err.Error(), supaJWT) {
+		t.Fatal("the error carries the key")
 	}
 }

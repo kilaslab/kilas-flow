@@ -592,6 +592,14 @@ func TestEveryStoredCredentialTypeStillResolves(t *testing.T) {
 	// with in n8n's templates (FEAT-c81kp3), under n8n's IDs and fields.
 	want["githubApi"] = []string{"server", "user", "accessToken"}
 	want["googleAnalyticsOAuth2Api"] = []string{"clientId", "clientSecret", "access_token", "refresh_token", "expiry", "scope", "account"}
+	// More types n8n's templates sign an HTTP Request with, under n8n's IDs
+	// and fields.
+	want["todoistApi"] = []string{"apiKey"}
+	want["googlePalmApi"] = []string{"host", "apiKey"}
+	want["virusTotalApi"] = []string{"accessToken"}
+	want["zendeskApi"] = []string{"subdomain", "email", "apiToken"}
+	want["notionApi"] = []string{"apiKey"}
+	want["cloudflareApi"] = []string{"apiToken"}
 	// An Outlook mailbox through Microsoft Graph, under n8n's ID; connected
 	// with the same popup as the Google types.
 	want["microsoftOutlookOAuth2Api"] = []string{"clientId", "clientSecret", "tenantId", "access_token", "refresh_token",

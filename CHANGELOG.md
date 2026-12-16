@@ -46,6 +46,21 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 - The SDK has no breaking change; `@kilaslab/flow-react` and `flow-vue` are new.
 
 ### Added
+- **Seven more credential types an HTTP Request can sign with.** n8n
+  templates that set Predefined Credential Type to `todoistApi`,
+  `googlePalmApi`, `virusTotalApi`, `supabaseApi`, `zendeskApi`, `notionApi` or
+  `cloudflareApi` now import as a credential to create instead of a blocked
+  node. Six are new types and `supabaseApi` is the Supabase Vector Store's,
+  which an HTTP Request now signs with exactly as that node does. Each keeps
+  n8n's ID and field keys, signs the way its service reads the secret (Zendesk
+  as `<email>/token` basic auth; Supabase in `apikey`, and as a bearer token
+  only for a legacy JWT key; Notion with `Notion-Version: 2022-02-22`, n8n's
+  default, only when the request names none; the Gemini key in
+  `x-goog-api-key`), has a test (Cloudflare's accepts a user or an
+  account-owned token), is held to its service's host (a Supabase project's
+  own host, a Zendesk account's own subdomain) and is never sent over plain
+  `http://` except to `localhost` or a loopback address. That last rule now
+  holds for the Supabase Vector Store too.
 - **Microsoft Outlook node.** `kilasflow.microsoftOutlook` reads and sends
   mail through Microsoft Graph: message get, get many (filters, search, a limit
   or Return All, paged along Graph's next link and bounded at 100 pages),
