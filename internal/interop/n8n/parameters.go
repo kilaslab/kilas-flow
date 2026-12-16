@@ -8265,6 +8265,19 @@ func refuseUnsupportedOpenAiOperation(node Node) string {
 	case "text/message", "image/analyze", "image/generate", "audio/transcribe", "audio/translate", "audio/generate":
 		return ""
 	}
+	if resource == "assistant" || resource == "thread" {
+		// Not a gap here but a service that no longer exists: OpenAI shut the
+		// Assistants API (assistants, threads, runs) down on August 26, 2026,
+		// so the step fails in n8n too. The report says what replaces it
+		// rather than pointing at an HTTP Request that would call a dead
+		// endpoint.
+		return fmt.Sprintf(
+			"the n8n OpenAI node's %s/%s operation calls OpenAI's Assistants API, which OpenAI shut down on August 26, 2026, "+
+				"so this step no longer runs anywhere. Rebuild it as an AI Agent with an OpenAI Chat Model: "+
+				"put the assistant's instructions in the agent's system message, its file search in a vector store tool, "+
+				"and its conversation in a chat memory",
+			resource, operation)
+	}
 	return fmt.Sprintf(
 		"the n8n OpenAI node's %s/%s operation has no equivalent on this server's OpenAI node. "+
 			"It messages a model (text/message), reads or draws an image (image/analyze, image/generate), and "+

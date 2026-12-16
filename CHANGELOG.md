@@ -38,6 +38,13 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   address and suits reads and empty bodies. *Body* stays the default, so
   existing credentials and senders are unchanged.
 
+### Changed
+
+- Importing an n8n OpenAI node on its Assistant or Thread resource now says
+  that OpenAI shut the Assistants API down on August 26, 2026, and how to
+  rebuild the step with an AI Agent, instead of pointing at an HTTP Request
+  that would call the retired endpoint.
+
 ## [0.2.0] - 2026-12-16
 
 ### Upgrading from 0.1.0
