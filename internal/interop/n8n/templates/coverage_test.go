@@ -365,8 +365,9 @@ func reasonOf(issue n8n.ImportIssue) string {
 
 // unattachable returns the n8n credential types a node referenced that it
 // cannot take here: a type KilasFlow has no definition for, or one the
-// imported node does not declare, under its own name or under a local
-// equivalent the importer names (n8n.LocalCredentialTypes). An empty result means the user only has to
+// imported node neither declares nor admits by its parameters, under its own
+// name or under a local equivalent the importer names
+// (n8n.LocalCredentialTypes). An empty result means the user only has to
 // attach a credential, which is what any template import asks of them.
 func unattachable(referenced []string, imported workflow.Node, catalog workflow.Catalog) []string {
 	if imported.Type == "" {
@@ -387,7 +388,13 @@ func unattachable(referenced []string, imported workflow.Node, catalog workflow.
 	for _, credentialType := range referenced {
 		attachable := false
 		for _, local := range n8n.LocalCredentialTypes(credentialType, imported.Type) {
-			if _, known := credentials.Default().Get(local); known && declared[local] {
+			if _, known := credentials.Default().Get(local); !known {
+				continue
+			}
+			// A node that admits a type by its parameters (the HTTP Request's
+			// predefined mode) takes it in the compiler too, so the score asks
+			// the node the same way.
+			if declared[local] || (definition.AcceptsCredential != nil && definition.AcceptsCredential(imported.Parameters, local)) {
 				attachable = true
 				break
 			}
