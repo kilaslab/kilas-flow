@@ -339,6 +339,13 @@ func notionNode() node.Definition {
 			DisplayOptions: notionShown(blocks, NotionOperationGetAll),
 		},
 		{
+			Key: "simplifyOutput", Label: "Simplify Output", Kind: node.PropertyBoolean, Default: false,
+			Description: "Output each block without its created and edited times and creator, with root_id (the block asked for) " +
+				"and its text as plain content: a child page's or database's title, or the block's text joined. A block " +
+				"whose text was in n8n's old text field loses its type object; one with rich_text keeps it beside content.",
+			DisplayOptions: notionShown(blocks, NotionOperationGetAll),
+		},
+		{
 			Key: "returnAll", Label: "Return All", Kind: node.PropertyBoolean, Default: false,
 			Description:    fmt.Sprintf("Read every result, %d to a request, up to %d, instead of stopping at the limit.", notionPageSize, notionMaxResults),
 			DisplayOptions: listing,

@@ -28,7 +28,7 @@ var (
 	// selector, and notionOptions the keys of its options collection.
 	notionParameters = map[string]map[string]bool{
 		"block.append":        {"blockId": true, "blockUi": true},
-		"block.getAll":        {"blockId": true, "returnAll": true, "limit": true, "fetchNestedBlocks": true},
+		"block.getAll":        {"blockId": true, "returnAll": true, "limit": true, "fetchNestedBlocks": true, "simplifyOutput": true},
 		"database.get":        {"databaseId": true, "simple": true},
 		"database.getAll":     {"returnAll": true, "limit": true, "simple": true},
 		"database.search":     {"text": true, "returnAll": true, "limit": true, "simple": true, "options": true},
@@ -423,6 +423,16 @@ func notionToKilas(node Node) (map[string]any, []Unsupported) {
 	if !expression {
 		parameters["operation"] = operation
 	}
+	// Simplify Output came with version 2.1, on by default, and version 2
+	// lists blocks as Notion answers them whatever the parameter says. The
+	// native node's default is off, so the setting is written down either way.
+	if node.TypeVersion > 2 {
+		if _, present := parameters["simplifyOutput"]; !present {
+			parameters["simplifyOutput"] = true
+		}
+	} else {
+		delete(parameters, "simplifyOutput")
+	}
 	issues := make([]Unsupported, 0)
 	if !expression && resource == nodes.NotionResourceBlock && operation == nodes.NotionOperationGetAll && truthyParameter(parameters["fetchNestedBlocks"]) {
 		issues = append(issues, Unsupported{
@@ -455,6 +465,21 @@ func notionToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	if operation, isText := parameters["operation"].(string); isText && operation == nodes.NotionDefaultOperation(resource) {
 		delete(parameters, "operation")
 	}
+	// n8n's Simplify Output is on unless saved off; the native node's is off
+	// unless set on, so a list of blocks that is not simplified says so.
+	// An expression in resource or operation may pick a list of blocks.
+	// Version 2 has no Simplify Output and lists blocks as Notion answers
+	// them, which is the native node's off; a node set on, or to an
+	// expression, is written at 2.1 (notionMinimumVersion).
+	operation, _ := parameters["operation"].(string)
+	listsBlocks := (resource == nodes.NotionResourceBlock || strings.HasPrefix(resource, "=")) &&
+		(operation == nodes.NotionOperationGetAll || strings.HasPrefix(operation, "="))
+	switch {
+	case parameters["simplifyOutput"] == true || !listsBlocks || node.TypeVersion.Float() == 2:
+		delete(parameters, "simplifyOutput")
+	case parameters["simplifyOutput"] == nil:
+		parameters["simplifyOutput"] = false
+	}
 	var lossy []Lossy
 	if options, _ := parameters["options"].(map[string]any); options["archive"] != nil {
 		// Moving a page to the trash on update is this node's own option;
@@ -463,4 +488,18 @@ func notionToN8N(node workflow.Node) (map[string]any, []Lossy) {
 		lossy = append(lossy, Lossy{Severity: SeverityDropped, Field: "options.archive", Reason: "n8n's Notion node has no option to move a page to the trash on update; use its Page Archive operation"})
 	}
 	return parameters, lossy
+}
+
+// notionMinimumVersion writes a node that simplifies the blocks it lists, or
+// decides that per item, at 2.1, the first version with Simplify Output.
+func notionMinimumVersion(node workflow.Node) float64 {
+	switch value := node.Parameters["simplifyOutput"].(type) {
+	case bool:
+		if value {
+			return 2.1
+		}
+	case string:
+		return 2.1
+	}
+	return 0
 }
