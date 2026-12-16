@@ -776,6 +776,7 @@ func TestSupportedMappingsAreAdvertisedExplicitly(t *testing.T) {
 		"@n8n/n8n-nodes-langchain.vectorStoreSupabase ↔ kilasflow.vectorStoreSupabase",
 		"n8n-nodes-base.aggregate ↔ kilasflow.aggregate",
 		"n8n-nodes-base.airtable ↔ kilasflow.airtable",
+		"n8n-nodes-base.airtableTool ↔ kilasflow.airtableTool",
 		"n8n-nodes-base.code ↔ kilasflow.foreignCode",
 		"n8n-nodes-base.code ↔ kilasflow.jsCode",
 		"n8n-nodes-base.compareDatasets ↔ kilasflow.compareDatasets",
@@ -869,6 +870,7 @@ func TestSupportedMappingsAreAdvertisedExplicitly(t *testing.T) {
 		"n8n-nodes-base.xml ↔ kilasflow.xml",
 		"n8n-nodes-base.youTube ↔ kilasflow.youTube",
 		"n8n-nodes-gowa.gowa ↔ kilasflow.httpRequest",
+		"n8n-nodes-mcp.mcpClientTool ↔ kilasflow.mcpClientTool",
 		"n8n-nodes-waha.WAHA ↔ pack.waha",
 		"n8n-nodes-waha.wahaTrigger ↔ pack.wahaTrigger",
 	}

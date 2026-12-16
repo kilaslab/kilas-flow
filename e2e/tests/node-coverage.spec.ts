@@ -155,6 +155,7 @@ const VALIDATION_COVERAGE = [
 	'kilasflow.googleSheetsTool@1',
 	'kilasflow.googleCalendarTool@1',
 	'kilasflow.googleDocsTool@1',
+	'kilasflow.airtableTool@1',
 	'kilasflow.rssFeedReadTool@1',
 	'pack.telegramTool@1',
 	'kilasflow.postgres@1',
@@ -1360,8 +1361,8 @@ test('the agent cluster fails closed without wiring or credentials', async ({ se
 	expect(errorText(dsToolAttempt.body)).toContain('toolDescription is required');
 
 	// The tool forms of the Gmail, PostgreSQL, Google Sheets, Google Calendar,
-	// Google Docs and Telegram nodes run their base node against a live
-	// service, so their headless tier is the same refusal: a bare one names its
+	// Google Docs, Airtable and Telegram nodes run their base node against a
+	// live service, so their headless tier is the same refusal: a bare one names its
 	// missing description.
 	for (const form of [
 		{ type: 'kilasflow.gmailTool', version: 1 },
@@ -1369,6 +1370,7 @@ test('the agent cluster fails closed without wiring or credentials', async ({ se
 		{ type: 'kilasflow.googleSheetsTool', version: 1 },
 		{ type: 'kilasflow.googleCalendarTool', version: 1 },
 		{ type: 'kilasflow.googleDocsTool', version: 1 },
+		{ type: 'kilasflow.airtableTool', version: 1 },
 		{ type: 'pack.telegramTool', version: 1 }
 	]) {
 		const formId = await createWorkflow(server.baseURL, `Coverage ${form.type} Bare`, [manual(), node('tool', 'Tool', form.type, form.version, {})], []);

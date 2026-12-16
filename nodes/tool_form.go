@@ -110,6 +110,14 @@ var toolForms = []toolForm{
 		validate: validateGoogleDocsTool,
 	},
 	{
+		toolType: AirtableToolNodeType, baseType: AirtableNodeType, baseVersion: workflow.V(1),
+		displayName: "Airtable Tool",
+		description: "Lets an AI Agent search, read, create, update and delete the records of an Airtable table through the " +
+			"Airtable node. You choose the base, the table and the columns; the model fills in values.",
+		structuralKeys: airtableToolStructuralKeys,
+		validate:       validateAirtableTool,
+	},
+	{
 		toolType: RssFeedReadToolNodeType, baseType: RssFeedReadNodeType, baseVersion: workflow.V(1),
 		displayName: "RSS Read Tool",
 		description: "Lets an AI Agent read an RSS or Atom feed through the RSS Read node. You set the URL; the model only fills in values.",
