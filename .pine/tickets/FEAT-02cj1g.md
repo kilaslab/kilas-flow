@@ -1,7 +1,7 @@
 ---
 id: FEAT-02cj1g
 title: 'Expression editor: live result preview, node/field completions, validation of unknown nodes and syntax'
-status: doing
+status: done
 priority: medium
 labels:
     - editor
@@ -9,7 +9,7 @@ labels:
     - ux
 parent: EPIC-8rbys7
 created: "2026-09-23T01:25:27Z"
-updated: "2026-12-15T00:00:00Z"
+updated: "2026-12-16T00:00:00Z"
 ---
 
 # Description
@@ -86,7 +86,7 @@ none
 - [x] property-field receives `upstreamNodeNames`, `upstreamFieldPaths` and `resolvedValues` from the graph and the latest execution
 - [x] Each expression field shows a live result for the current item (via the existing eval endpoint), or an inline error
 - [x] `$('` completes node names, and `$json.` completes last-run field paths
-- [ ] `workflow validate` and the canvas flag unknown `$('…')` names and parse errors, with the node and parameter
+- [x] `workflow validate` and the canvas flag unknown `$('…')` names and parse errors, with the node and parameter
 - [x] Error text distinguishes "no node named X" from "X did not run", names parameters by label, and names the node once
 
 # Implementation Plan
@@ -109,3 +109,5 @@ Related tickets: FEAT-56nep4
 # Related Files
 
 # Attachments
+
+- 2026-12-16: AC4 closed. The canvas badges a body that is not a JavaScript expression (`{{ $json.path + }}`, `{{ $json.a ) }}`, `{{ [1, 2 }}`) on the node, named by the parameter label like the other expression issues, and the field hint and the Set row say it (`Syntax error at “)”` / `The expression ends before it is complete`). It parses each `{{ }}` body with the Lezer JavaScript parser already shipped through `@codemirror/lang-javascript` (top `SingleExpression`), memoized per body text, and reports one message per node in the order unclosed `{{`, syntax, unknown root, unknown node. The server's parser is a JavaScript subset, so the canvas stays silent (validate still reports) where they differ: JavaScript the subset refuses (assignment, regex, comments, `typeof`, `function`, comma operator, `$if(…)`/unknown functions), four shapes only the subset reads (`$json.items.0`, `x => {a: 1, b: 2}`, `a ++ b`, a reserved word as a name), and Lezer's own leniency (`Math.max(1,, 2)`). `internal/expression/testdata/syntax.json` pins all of it and is read by a Go test against `expression.Inspect` (what validate runs) and by vitest against the canvas check, so a flagged template is always one the server refuses. The canvas's node-name reading now matches the server's too: an arrow parameter named `$node` is the item (shadowing, as in inspect.go), and `$node.Name`, `$node?.…` and `$ ('Name')` are read.

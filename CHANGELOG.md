@@ -1294,7 +1294,14 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   parameters. A node that exists but is not upstream is not reported, and
   neither check gates activation or a run, so an upgrade does not stop a
   workflow that already runs. The canvas marks the node for an unclosed
-  `{{`, an unknown root or an unknown node name. The editor now also accepts
+  `{{`, an unknown root, an unknown node name or a body that is not a
+  JavaScript expression (`{{ $json.path + }}`, `{{ $json.a ) }}`), and the
+  field or Set row says the last as `Syntax error at “)”` or `The expression
+  ends before it is complete`. Forms only the server's parser reads, such as
+  `$json.items.0`, are left to validate, so the canvas never flags what the
+  server runs. The canvas also reads node names the way validate does: an
+  arrow parameter named `$node` is the item, not a node, and `$node.Name`
+  and `$ ('Name')` are names. The editor now also accepts
   `$fromai(…)` and `$fromAi(…)`, the other spellings n8n uses, which it
   flagged as unknown roots although the server runs them.
 - **A failed expression says which mistake it is, and where.** A node read by

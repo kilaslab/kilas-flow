@@ -213,7 +213,11 @@ not reported even when the node is not upstream of the reader: whether it ran
 is the run's to say. Neither check gates activation or a run, so a workflow
 that reads a deleted node on a rarely-taken branch keeps running until that
 branch is taken. The editor marks the node on the canvas for an unclosed
-`{{`, an unknown root and an unknown node name.
+`{{`, a body that is not a JavaScript expression (`{{ $json.path + }}`), an
+unknown root and an unknown node name. The parser here reads a subset of
+JavaScript, so what JavaScript allows and the subset refuses — assignment, a
+regular expression, a comment, `typeof` — is left to `workflow validate`, and
+so is a form only this parser reads, such as `$json.items.0`.
 
 ### `$env`
 
