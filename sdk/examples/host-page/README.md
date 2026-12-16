@@ -47,7 +47,7 @@ KILASFLOW_URL=http://127.0.0.1:8080 KILASFLOW_API_KEY=kfa1_<prefix>_<secret> npm
 ```
 
 Pin both versions in production: the exact image tag (`v0.1.0`, not `latest`)
-and the exact SDK version in `package.json` — this example pins `0.1.0`.
+and the exact SDK version in `package.json` — this example pins `0.2.0`.
 `KILASFLOW_API_KEY` is the host's tenant-scoped key; the page never sees it —
 the backend mints an embed session and per-execution stream tickets, and the
 page spends those.

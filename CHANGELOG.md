@@ -8,7 +8,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 - **Releases.** The first release is `v0.1.0` (the image
   `ghcr.io/kilaslab/kilasflow:v0.1.0`) with `sdk-v0.1.0` (`@kilaslab/flow-sdk`
-  0.1.0 on npm), cut on 2026-12-07. `[0.1.0]` holds everything before it.
+  0.1.0 on npm), cut on 2026-12-07; `[0.1.0]` holds everything before it.
+  `[0.2.0]` is `v0.2.0` with `sdk-v0.2.0` and the first `flow-react-v0.2.0`
+  and `flow-vue-v0.2.0` (`@kilaslab/flow-react` and `@kilaslab/flow-vue`
+  0.2.0), cut on 2026-12-16.
 - A change a user can observe gets its entry under `[Unreleased]` in the pull
   request that makes it, under one of `Added`, `Changed`, `Deprecated`,
   `Removed`, `Fixed` or `Security`.
@@ -24,6 +27,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   `sdk-vue/CHANGELOG.md`; this file is the product.
 
 ## [Unreleased]
+
+## [0.2.0] - 2026-12-16
 
 ### Upgrading from 0.1.0
 
