@@ -1042,7 +1042,7 @@ test('execution data tags the run, and the executions API filters by it', async 
 	expect(other.items).toEqual([]);
 });
 
-test('the KilasFlow node lists and reads the workspace's own workflows', async ({ server }) => {
+test("the KilasFlow node lists and reads the workspace's own workflows", async ({ server }) => {
 	const targetId = await createWorkflow(server.baseURL, 'Coverage KilasFlow Target', [manual(), setter('out', 'target')], [
 		conn('c1', 'manual', 'main', 'out', 'main')
 	]);
