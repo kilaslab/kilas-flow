@@ -60,6 +60,8 @@ sdk/.tmp/
 sdk/node_modules/
 sdk-react/dist/
 sdk-vue/dist/
+sdk-svelte/dist/
+sdk-svelte/.svelte-kit/
 
 # What running an SDK example leaves behind: the reference host's state file,
 # which holds each tenant's webhook secret, and npm's lockfile for a dependency

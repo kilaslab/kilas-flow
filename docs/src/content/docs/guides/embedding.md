@@ -368,22 +368,27 @@ and only then is the token posted — to the editor's exact origin, never
 `'*'`. A handshake that does not complete in fifteen seconds calls
 `onError`; tearing the iframe down is the host's decision.
 
-#### React and Vue components
+#### React, Vue and Svelte components
 
 Most hosts write the same wrapper around `mountWorkflowEditor`: mount on
 effect, unmount on cleanup, forward events, swap the token before it expires.
 The repository ships that wrapper for React (`sdk-react/`,
-`@kilaslab/flow-react`) and Vue 3 (`sdk-vue/`, `@kilaslab/flow-vue`). Each is
-published to npm from its own tag, starting with `flow-react-v0.2.0` and
-`flow-vue-v0.2.0`, after the matching `sdk-v` release.
+`@kilaslab/flow-react`), Vue 3 (`sdk-vue/`, `@kilaslab/flow-vue`) and Svelte 5
+(`sdk-svelte/`, `@kilaslab/flow-svelte`). Each is published to npm from its
+own tag, starting with `flow-react-v0.2.0`, `flow-vue-v0.2.0` and
+`flow-svelte-v0.2.0`, after the matching `sdk-v` release.
 
-Both take the mount options as props, and both have `refreshSession`: a
+All three take the mount options as props, and all three have `refreshSession`: a
 function that mints a new session on your backend. The component calls it on
 `session-expiring` and `unauthorized` and hands the result to the open frame,
 so the reader's canvas survives the token's expiry with no other host code. A
 new `session` prop for the same workflow is handed over the same way; a session
 for another workflow, or a change to `baseUrl`, `workflowId`, `executionId`,
-`locale` or the list's `filters`, remounts the frame.
+`locale` or the list's `filters`, remounts the frame. The frame is always
+handed a plain copy of the session, so one kept in Vue `reactive()`/`ref()` or
+Svelte `$state` works; the Svelte component also hands over a write into a
+`$state` session in place (`session.token = fresh`), while React and Vue hand
+over only a new session object.
 
 ```tsx
 import { useRef } from 'react';
@@ -440,6 +445,33 @@ them; Vue emits the same events under the SDK's names (`@workflow-saved`,
 a handshake timeout, or a `refreshSession` that threw. A `ref` on the editor
 reaches `save()`, `run()` and `focusNode(id)`. Under React's StrictMode the
 double mount leaves exactly one frame and one message listener.
+
+Svelte takes React's callback names as callback props (`onWorkflowSaved`,
+`onError` and so on), as Svelte 5 components do, and `bind:this` on the editor
+reaches `getIframe()`, `save()`, `run()` and `focusNode(id)`. The package
+ships `.svelte` sources under the `svelte` export condition, compiled by your
+SvelteKit or Vite build.
+
+```svelte
+<script lang="ts">
+  import { KilasFlowEditor, type EmbedSessionHandle } from '@kilaslab/flow-svelte';
+
+  let { session }: { session: EmbedSessionHandle & { baseUrl: string } } = $props();
+  let editor: KilasFlowEditor | undefined = $state();
+  const refresh = () => fetch(`/api/${slug}/embed-session`, { method: 'POST' }).then((r) => r.json());
+</script>
+
+<button onclick={() => editor?.save()}>Save</button>
+<KilasFlowEditor
+  bind:this={editor}
+  baseUrl={session.baseUrl}
+  {session}
+  refreshSession={refresh}
+  onExecutionFinished={(event) => console.log(event.executionId, event.status)}
+  onError={(error) => console.error(error)}
+  style="height: 640px"
+/>
+```
 
 #### The postMessage protocol, v2
 
@@ -915,8 +947,8 @@ await grid.refresh();
 - **Sandbox.** The iframe gets the editor's sandbox plus `allow-downloads`,
   because the CSV export is a download.
 
-The React and Vue components wrap the editor and the run list only; mount the
-grid with `mountDatastore` from a ref or `onMounted`.
+The React, Vue and Svelte components wrap the editor and the run list only;
+mount the grid with `mountDatastore` from a ref, `onMounted` or `$effect`.
 
 ### The datastore API from the backend
 

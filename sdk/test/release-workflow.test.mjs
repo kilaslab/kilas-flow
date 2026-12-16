@@ -77,13 +77,14 @@ function recipeTargets(target) {
 const publishJobs = {
 	sdk: { dir: 'sdk', prefix: 'sdk-v', recipe: 'sdk-release-check' },
 	'flow-react': { dir: 'sdk-react', prefix: 'flow-react-v', recipe: 'flow-react-release-check' },
-	'flow-vue': { dir: 'sdk-vue', prefix: 'flow-vue-v', recipe: 'flow-vue-release-check' }
+	'flow-vue': { dir: 'sdk-vue', prefix: 'flow-vue-v', recipe: 'flow-vue-release-check' },
+	'flow-svelte': { dir: 'sdk-svelte', prefix: 'flow-svelte-v', recipe: 'flow-svelte-release-check' }
 };
-const wrapperJobs = ['flow-react', 'flow-vue'];
+const wrapperJobs = ['flow-react', 'flow-vue', 'flow-svelte'];
 
 describe('release workflow triggers', () => {
-	it('triggers on exactly the image, SDK and two wrapper tag namespaces', () => {
-		expect([...triggers].sort()).toEqual(['flow-react-v*', 'flow-vue-v*', 'sdk-v*', 'v*']);
+	it('triggers on exactly the image, SDK and three wrapper tag namespaces', () => {
+		expect([...triggers].sort()).toEqual(['flow-react-v*', 'flow-svelte-v*', 'flow-vue-v*', 'sdk-v*', 'v*']);
 	});
 
 	it('every trigger is the namespace of exactly one job, and no namespace is a prefix of another', () => {
@@ -347,7 +348,7 @@ describe('ci workflow wrappers job', () => {
 		.map((run) => run.replace(/^make\s+/, ''));
 	const reached = new Set(wrapperJobRuns.flatMap((target) => [...reach(target)]));
 
-	it.each(['flow-react-release-check', 'flow-vue-release-check'])('reaches every target of %s', (recipe) => {
+	it.each(['flow-react-release-check', 'flow-vue-release-check', 'flow-svelte-release-check'])('reaches every target of %s', (recipe) => {
 		const targets = recipeTargets(recipe);
 		expect(targets.length).toBeGreaterThan(2);
 		const missing = targets.filter((target) => !reached.has(target));

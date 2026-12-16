@@ -1,9 +1,9 @@
 /**
  * The framework-neutral half of the KilasFlow component wrappers.
  *
- * `@kilaslab/flow-react` and `@kilaslab/flow-vue` carry this file byte for
- * byte (`make wrappers-core-check` holds them to it), so the two components
- * behave the same: what remounts the frame, what only swaps its token, how a
+ * `@kilaslab/flow-react`, `@kilaslab/flow-vue` and `@kilaslab/flow-svelte`
+ * carry this file byte for byte (`make wrappers-core-check` holds them to it),
+ * so the components behave the same: what remounts the frame, what only swaps its token, how a
  * token refresh is deduplicated, and which callback each editor event reaches.
  * The framework files only map their lifecycle and their props onto it.
  */
@@ -131,15 +131,38 @@ export function frameKey(identity: FrameIdentity, session: EmbedSessionHandle | 
 	]);
 }
 
+/**
+ * A plain deep copy of a JSON-shaped value: arrays and plain objects are
+ * rebuilt, anything else is kept as it is.
+ *
+ * The session reaches the frame through `postMessage`, which structured-clones
+ * it, and a framework's reactive proxy (a Vue `reactive()`/`ref()` object, a
+ * Svelte `$state` one, a MobX observable) cannot be cloned: the post would throw
+ * `DataCloneError` from inside the SDK's message listener, where no `onError`
+ * sees it. Reading through the proxy into new objects is framework-neutral and
+ * leaves the host's own object untouched.
+ */
+export function plainCopy<T>(value: T): T {
+	if (Array.isArray(value)) return value.map(plainCopy) as T;
+	if (value !== null && typeof value === 'object') {
+		const prototype = Object.getPrototypeOf(value);
+		if (prototype !== Object.prototype && prototype !== null) return value;
+		const copy: Record<string, unknown> = {};
+		for (const key of Object.keys(value)) copy[key] = plainCopy((value as Record<string, unknown>)[key]);
+		return copy as T;
+	}
+	return value;
+}
+
 const notMounted = (command: string) => Promise.reject(new Error(`The KilasFlow frame is not mounted, so ${command}() has nothing to answer it.`));
 
 /** Mounts one frame and keeps its session current until `dispose`. */
 export function createController(options: ControllerOptions): Controller {
 	let disposed = false;
 	let ready = false;
-	/** The session the frame holds now. */
+	/** The session the frame holds now, as the host supplied it (compared by identity). */
 	let applied: EmbedSessionHandle = options.session;
-	/** The newest session the host or a refresh supplied. */
+	/** The newest session the host or a refresh supplied, as supplied. */
 	let latest: EmbedSessionHandle = options.session;
 	let refreshing: Promise<void> | undefined;
 	let mounted: ReturnType<typeof mountWorkflowEditor> | ReturnType<typeof mountExecutions> | null = null;
@@ -157,7 +180,7 @@ export function createController(options: ControllerOptions): Controller {
 		latest = session;
 		if (!ready || !mounted || session === applied) return;
 		try {
-			mounted.setSession(session);
+			mounted.setSession(plainCopy(session));
 			applied = session;
 		} catch (error) {
 			fail(error);
@@ -192,7 +215,7 @@ export function createController(options: ControllerOptions): Controller {
 	const common = {
 		container: options.container,
 		baseUrl: options.baseUrl,
-		session: options.session,
+		session: plainCopy(options.session),
 		workflowId: options.workflowId,
 		locale: options.locale,
 		title: options.title,

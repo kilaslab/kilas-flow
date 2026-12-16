@@ -41,7 +41,9 @@ function frame(): { iframe: HTMLIFrameElement; win: Window; posted: () => Record
 	const iframe = iframes[0]!;
 	let win = (iframe as unknown as { __fake?: Window }).__fake;
 	if (!win) {
-		win = { postMessage: vi.fn() } as unknown as Window;
+		// Clones like a real postMessage, so a payload that cannot cross a
+		// window boundary (a framework proxy) throws DataCloneError here too.
+		win = { postMessage: vi.fn((data: unknown) => void structuredClone(data)) } as unknown as Window;
 		Object.defineProperty(iframe, 'contentWindow', { value: win, configurable: true });
 		(iframe as unknown as { __fake?: Window }).__fake = win;
 	}

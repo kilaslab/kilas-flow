@@ -17,3 +17,7 @@ was built and tested against.
   before the old one expires, deduplicating concurrent refreshes; a change of
   workflow, base URL or locale remounts the frame.
 - **Additive**: unmounts cleanly under React StrictMode's double mount.
+- **Fix**: the session is handed to the frame as a plain copy, so one held in
+  a proxy (a MobX observable, say) no longer makes `postMessage` throw
+  `DataCloneError` inside the SDK's message listener. A plain object, the
+  usual case, was never affected.
