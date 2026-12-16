@@ -57,6 +57,39 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   runs in CI's wrappers job (`make flow-svelte-check`,
   `make flow-svelte-package-check`) and publishes from its own
   `flow-svelte-vX.Y.Z` tag through the release workflow's `flow-svelte` job.
+- **Brand nodes draw the service's own logo, and every node icon is sharper.**
+  Supabase, Gmail, Google Sheets, Calendar, Docs and Drive, Gemini, OpenAI,
+  Anthropic, Postgres, MySQL, Redis, Telegram, WhatsApp, Discord, GitHub and
+  the rest of the 29 services with a logo under a licence this project can
+  ship now show that logo on the canvas, in the node picker and in the
+  inspector, instead of a generic glyph; an app's tool and trigger variants
+  draw the same logo. One-colour logos keep their brand colour (a near-black
+  one is drawn in the theme's text colour so it stays visible on the dark
+  theme); Gemini, Claude, Mistral, Hugging Face, Cohere and Azure keep their
+  full colours. On a step or trigger tile the picture is now drawn straight on
+  the tile at half its width instead of small inside a tinted badge, and lucide
+  glyphs use a lighter stroke so their detail reads at that size. Logos come
+  from Simple Icons (CC0) and Lobe Icons (MIT); see
+  `third_party/brand-marks/PROVENANCE.md`. Slack, LinkedIn, Outlook, Pinecone,
+  OpenWeatherMap and SerpAPI keep their glyph for now.
+- **Extract From File detects CSV or XLSX per file, and the legacy Spreadsheet
+  File node's default read imports.** `kilasflow.extractFromFile` has a new
+  `auto` operation that reads each item's file as CSV (`.csv`, `.txt`; `.tsv`
+  with tabs) or XLSX from its media type and name, and fails the item, naming
+  what it saw, when the two disagree, say neither, or name a format it does not
+  read such as `.xls` or `.ods`. A new `delimiter` parameter sets the CSV
+  column separator (one character or `\t`; an expression is read per item).
+  n8n's `spreadsheetFile` reading with autodetect, which five of the most-viewed
+  templates use, now imports onto it instead of a placeholder, its `delimiter`
+  option carries across (also from n8n's Extract From File), and the node
+  exports back as the legacy node reading with autodetect. Writing XLS stays
+  refused. A delimiter the node cannot read with, and read options it does not
+  implement (`headerRow` off, `fromLine`, `sheetName` and the like), now block
+  an imported n8n Extract From File as they already refused the legacy node;
+  `includeEmptyCells` on carries, since the native readers always give an empty
+  cell as `""`. A workbook part that unpacks past 128 MiB fails the item rather
+  than inflating into memory, and a file name's query or fragment
+  (`report.csv?v=2`) no longer hides its extension.
 - **HTTP Request sends a binary file as its body and builds its query and
   headers from a JSON expression.** `bodyType: binary` streams the item's
   binary property (`inputDataFieldName`, default `data`) as the whole body,

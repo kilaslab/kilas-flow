@@ -239,9 +239,29 @@ imports as that default.
   and unpacks ZIP and gzip into numbered binary fields. The two formats are told
   apart by their first bytes, and archives are bounded in file count and size.
 - **Spreadsheet File** (legacy) imports for CSV and XLSX only, because the
-  native nodes read and write those. A node that detects the format
-  automatically, or names another, imports as a placeholder that says which
-  format to choose. Cells read from an XLSX file come back as text.
+  native nodes read and write those. A read that detects the format (n8n's
+  default, so also a node with no `fileFormat` at all) imports onto Extract
+  From File's **detect per file** operation (`auto`). It decides each item's
+  reader from the file's media type and the extension on its name: `.csv` and
+  `.txt` read as CSV, `.tsv` as tab-separated CSV, `.xlsx` as a workbook. A
+  file that says neither (a generic media type and no such extension), whose
+  media type and name disagree, or that is another format n8n also read
+  (`.xls`, `.ods`, HTML, RTF) fails its item with the reason named, rather than
+  being guessed. The `delimiter` option carries onto Extract From File's
+  `delimiter` (one character, or `\t` for a tab); a delimiter on an XLSX read
+  has no effect and is reported as not carried. On a detecting read the
+  delimiter splits every file read as CSV, a `.tsv` file included, where n8n
+  applied it only to a file labelled `text/csv` and found the separator itself
+  for other text files; the import and the export both say so. A read that
+  names another format, writing XLS (n8n's writing default) or another format,
+  and options the native nodes lack (`range`, `rawData`, `readAsString`,
+  `fromLine`, `headerRow` off and the like) import as a placeholder that says
+  why; the same options, or a delimiter that is not one character, block an
+  imported n8n Extract From File. `includeEmptyCells` on carries. Every cell
+  comes back as text, and an empty cell as `""` where n8n left the field out
+  unless `includeEmptyCells` was on. A detect-per-file read exports back as the
+  legacy node reading with autodetect, since n8n's Extract From File has no
+  such choice.
 
 - **Edit Image** resizes (all six of n8n's resize options), crops, rotates,
   blurs, adds a border, writes text, lays a second picture over the first

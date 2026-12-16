@@ -4602,6 +4602,51 @@ func extractFromFileToKilas(node Node) (map[string]any, []Unsupported) {
 	if converted == nil {
 		converted = map[string]any{}
 	}
+	// n8n keeps the CSV delimiter among the options; the native node has it
+	// as a parameter of its own. A CSV or XLSX read's other options are the
+	// ones the legacy Spreadsheet File node has, and one the native readers do
+	// not implement blocks the node, because the run would read other data.
+	readsCSV := converted["operation"] == nil || strings.ToLower(strings.TrimSpace(fmt.Sprint(converted["operation"]))) == "csv"
+	readsSpreadsheet := readsCSV || strings.ToLower(strings.TrimSpace(fmt.Sprint(converted["operation"]))) == "xlsx"
+	rawOptions, _ := node.Parameters["options"].(map[string]any)
+	// Read before the lift below, which may share the map.
+	rawDelimiter := rawOptions["delimiter"]
+	if readsSpreadsheet {
+		if unsupported := spreadsheetReadUnsupportedOptions(rawOptions); len(unsupported) > 0 {
+			issues = append(issues, Unsupported{
+				Severity: SeverityBlocking, Field: "options",
+				Reason: "this Extract From File sets the option " + strings.Join(unsupported, ", ") +
+					", which the native Extract From File does not implement, so it would read different data; remove the option or rebuild the step without it",
+			})
+		}
+	}
+	if options, ok := converted["options"].(map[string]any); ok {
+		if delimiter, set := options["delimiter"]; set {
+			delete(options, "delimiter")
+			if len(options) == 0 {
+				delete(converted, "options")
+			}
+			if delimiter != nil && delimiter != "" {
+				if readsCSV {
+					if reason := spreadsheetFileDelimiterRefusal("this Extract From File", rawDelimiter); reason != "" {
+						issues = append(issues, Unsupported{
+							Severity: SeverityBlocking, Field: "options.delimiter",
+							Reason: reason + "; set one character (or \\t for a tab) or the run fails",
+						})
+					} else {
+						// The options came through as n8n wrote them, so an
+						// expression is still in n8n's dialect here.
+						converted["delimiter"] = fromN8NValue(delimiter)
+					}
+				} else {
+					issues = append(issues, Unsupported{
+						Severity: SeverityDropped, Field: "options.delimiter",
+						Reason: fmt.Sprintf("a column delimiter applies to CSV only, and this node reads %q, so it was not carried", strings.ToLower(strings.TrimSpace(fmt.Sprint(converted["operation"])))),
+					})
+				}
+			}
+		}
+	}
 	// n8n defaults a missing operation to its CSV reader; fmt.Sprint of an
 	// absent key prints "<nil>", so presence is checked before the text form.
 	raw, present := converted["operation"]
@@ -4633,6 +4678,26 @@ func extractFromFileToKilas(node Node) (map[string]any, []Unsupported) {
 		})
 	}
 	return converted, issues
+}
+
+// extractFromFileToN8N writes the delimiter back among n8n's options.
+func extractFromFileToN8N(node workflow.Node) (map[string]any, []Lossy) {
+	written, issues := packToN8N(node)
+	delimiter, present := written["delimiter"]
+	if !present {
+		return written, issues
+	}
+	delete(written, "delimiter")
+	if delimiter == nil || delimiter == "" {
+		return written, issues
+	}
+	options, _ := written["options"].(map[string]any)
+	if options == nil {
+		options = map[string]any{}
+	}
+	options["delimiter"] = toN8NValue(delimiter)
+	written["options"] = options
+	return written, issues
 }
 
 // packToKilas carries a generated pack's parameters through unchanged.

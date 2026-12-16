@@ -100,6 +100,7 @@ import Wrench from '@lucide/svelte/icons/wrench';
 import Zap from '@lucide/svelte/icons/zap';
 
 import type { Definition, Node as WorkflowNode, Port } from '#lib/api/generated/models/index.js';
+import { brandMark, type BrandMark } from './brand-marks.js';
 import { isExpression } from './parameter';
 
 /**
@@ -122,6 +123,8 @@ export type NodeVisual = {
 	icon: Component;
 	/** Set when the node ships its own artwork, which is rendered instead. */
 	iconURL: string | null;
+	/** The service's own logo, drawn instead of the glyph when the node has no artwork of its own. */
+	brand: BrandMark | null;
 	/** A colour or CSS custom property reference, applied as `--node-accent`. */
 	accent: string;
 	/** Which of the six glyph families the node is drawn in. */
@@ -388,15 +391,48 @@ export function nodeChromeShadow(state: NodeChromeState): string {
 	return '0 1px 3px oklch(0 0 0 / 38%), 0 0 0 1px oklch(0 0 0 / 14%)';
 }
 
-/** Icon badge geometry inside a card-like tile. Compact with the tile. */
+/**
+ * Icon geometry inside a card-like tile.
+ *
+ * A step or trigger tile draws its picture straight on the tile, large, the way
+ * a reader recognises an app's logo; a tinted badge inside a 68px tile left the
+ * glyph at a third of the tile and muddied brand colours. A hub keeps a badge
+ * because its name sits beside the icon, and the badge separates the two. An
+ * attachment's circle is small enough that the circle is the badge.
+ */
 export function nodeIconBadgeClass(shape: NodeShape): string {
-	if (shape === 'attachment') return 'grid size-7 place-items-center rounded-full border';
 	if (shape === 'hub') return 'grid size-8 shrink-0 place-items-center rounded-lg border';
-	return 'grid size-9 place-items-center rounded-lg border';
+	return 'grid place-items-center';
+}
+
+/** Whether the icon sits in a tinted badge of its own (only a hub's does). */
+export function nodeIconHasBadge(shape: NodeShape): boolean {
+	return shape === 'hub';
+}
+
+/** What NodeGlyph draws for a node. */
+export type NodeGlyphKind = 'brand-mono' | 'brand-color' | 'artwork' | 'glyph';
+
+/**
+ * Which picture a node draws, in order: the service's own logo, then artwork
+ * the node type serves from the icon route, then its lucide glyph.
+ *
+ * The logo comes first because the brand table only names first-party
+ * `kilasflow.*` types, and several of those (OpenAI, Gemini, Facebook Graph)
+ * serve a hand-drawn stand-in for the logo they could not ship before. A
+ * pack's own type is never in the table, so its artwork is untouched.
+ */
+export function nodeGlyphKind(visual: Pick<NodeVisual, 'brand' | 'iconURL'>): NodeGlyphKind {
+	if (visual.brand?.kind === 'mono') return 'brand-mono';
+	if (visual.brand?.kind === 'color') return 'brand-color';
+	if (visual.iconURL) return 'artwork';
+	return 'glyph';
 }
 
 export function glyphClass(shape: NodeShape): string {
-	return shape === 'trigger' || shape === 'step' ? 'size-6' : 'size-4.5';
+	if (shape === 'trigger' || shape === 'step') return 'size-8';
+	if (shape === 'attachment') return 'size-6';
+	return 'size-5';
 }
 
 /** Even spacing for `count` ports along one edge of a tile, as a percentage. */
@@ -465,6 +501,7 @@ export function nodeVisual(definition: Definition, ports?: ResolvedPorts): NodeV
 	return {
 		icon: builtinGlyph(definition),
 		iconURL: servedIconURL(definition),
+		brand: brandMark(definition),
 		accent: glyphAccent(definition, category),
 		category,
 		shape: nodeShape(definition, ports)
