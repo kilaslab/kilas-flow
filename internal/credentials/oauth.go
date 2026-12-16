@@ -41,8 +41,15 @@ const (
 	// n8n's Google Analytics type. No node here uses it yet: an HTTP Request
 	// in Predefined Credential Type mode signs with it, as n8n's templates do.
 	GoogleAnalyticsOAuthType = "googleAnalyticsOAuth2Api"
-	googleTokenURL           = "https://oauth2.googleapis.com/token"
-	googleAuthURL            = "https://accounts.google.com/o/oauth2/v2/auth"
+	// GoogleOAuth2Type is n8n's generic Google type: the scopes are the
+	// credential's own, so it signs any Google API an HTTP Request in
+	// Predefined Credential Type mode calls under them.
+	GoogleOAuth2Type = "googleOAuth2Api"
+	// GoogleAdsOAuthType is n8n's Google Ads type: OAuth2 under the adwords
+	// scope plus the developer token every Google Ads API call carries.
+	GoogleAdsOAuthType = "googleAdsOAuth2Api"
+	googleTokenURL     = "https://oauth2.googleapis.com/token"
+	googleAuthURL      = "https://accounts.google.com/o/oauth2/v2/auth"
 )
 
 // GoogleDefaultDomains is the host allowlist every Google credential gets when
@@ -139,11 +146,60 @@ func googleAnalyticsOAuthType(id, display, description, scope string) Type {
 	return credentialType
 }
 
+// googleGenericOAuthType is n8n's googleOAuth2Api: a Google sign-in whose
+// scopes the owner chooses, since n8n's templates sign Google APIs no node
+// here covers with it (Search Console, Ads reporting, Slides and more). The
+// scope field is required and has no default: Connect asks Google for exactly
+// what the owner typed, and nothing is guessed. It has no Test: no one call
+// answers under every set of scopes, and a probe that fails for a token that
+// is good would say the credential is broken when it is not.
+func googleGenericOAuthType() Type {
+	credentialType := googleOAuthType(GoogleOAuth2Type, "Google OAuth2 API",
+		"Connects to any Google API under the scopes you list. Client ID and secret can be from your Google Cloud project or the platform app.", "")
+	credentialType.Test = nil
+	for index, field := range credentialType.Properties {
+		if field.Key == "scope" {
+			field.Required = true
+			field.Description = "The Google OAuth scopes to ask for, separated by spaces, such as " +
+				"https://www.googleapis.com/auth/webmasters.readonly. Connect asks Google for exactly these; " +
+				"change them and press Connect again to sign in under the new ones."
+			credentialType.Properties[index] = field
+		}
+	}
+	return credentialType
+}
+
+// googleAdsOAuthType is n8n's googleAdsOAuth2Api: a Google sign-in under the
+// adwords scope, and the developer token from the Google Ads API Center.
+// Google Ads refuses a call without that token, so the credential adds the
+// developer-token header to any request that does not carry one already. It
+// has no Test: the only cheap call, listAccessibleCustomers, sits under an
+// API version Google retires every year, and a pinned version would start to
+// fail a credential that still works.
+func googleAdsOAuthType() Type {
+	credentialType := googleOAuthType(GoogleAdsOAuthType, "Google Ads OAuth2",
+		"Connects to the Google Ads API. Client ID and secret can be from your Google Cloud project or the platform app; the developer token is your Google Ads manager account's.",
+		"https://www.googleapis.com/auth/adwords")
+	credentialType.Test = nil
+	credentialType.Properties = append(credentialType.Properties, property.PropertyDefinition{
+		Key: "developerToken", Label: "Developer token", Kind: property.KindString, Required: true,
+		TypeOptions: &property.TypeOptions{Password: true},
+		Description: "From the API Center of your Google Ads manager account. Sent as the developer-token header unless a request sets its own.",
+	})
+	credentialType.Secrets = append(credentialType.Secrets, "developerToken")
+	credentialType.Authenticate = &Authentication{
+		Placement: PlacementBearer, Value: "{{ access_token }}",
+		DefaultHeader: "developer-token", DefaultHeaderValue: "{{ developerToken }}",
+	}
+	return credentialType
+}
+
 // IsGoogleOAuth reports whether a stored credential type talks to Google.
 func IsGoogleOAuth(typeID string) bool {
 	switch typeID {
 	case GoogleDriveOAuthType, GmailOAuthType, GoogleSheetsOAuthType, GoogleSheetsTriggerOAuthType,
-		GoogleCalendarOAuthType, GoogleDocsOAuthType, GoogleAnalyticsOAuthType, YouTubeOAuthType:
+		GoogleCalendarOAuthType, GoogleDocsOAuthType, GoogleAnalyticsOAuthType, YouTubeOAuthType,
+		GoogleOAuth2Type, GoogleAdsOAuthType:
 		return true
 	default:
 		return false

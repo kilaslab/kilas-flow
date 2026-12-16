@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"net/http"
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/credentials"
@@ -47,5 +48,35 @@ func TestConnectKeepsAScopeTheCredentialSaved(t *testing.T) {
 	start := startConnect(t, handler, fake, created.ID)
 	if got := start.authorize.Query().Get("scope"); got != "https://www.googleapis.com/auth/spreadsheets.readonly" {
 		t.Errorf("scope = %q, want the saved read-only scope", got)
+	}
+}
+
+// n8n's generic Google type asks Google for exactly the scopes its owner
+// typed, the Google Ads type for adwords, and a generic credential with no
+// scope is refused when it is saved rather than at Google's consent screen.
+func TestConnectAsksTheGenericAndAdsGoogleTypesForTheirScopes(t *testing.T) {
+	fake := newFakeGoogle(t)
+	handler, _ := oauthAPI(t, "https://app.test", fake)
+
+	generic := storeCredential(t, handler, "Search Console", credentials.GoogleOAuth2Type, map[string]string{
+		"clientId": "tenant-cid", "clientSecret": "tenant-csec",
+		"scope": "https://www.googleapis.com/auth/webmasters.readonly",
+	})
+	if got := startConnect(t, handler, fake, generic.ID).authorize.Query().Get("scope"); got != "https://www.googleapis.com/auth/webmasters.readonly" {
+		t.Errorf("generic scope = %q, want exactly the saved scope", got)
+	}
+
+	ads := storeCredential(t, handler, "Ads", credentials.GoogleAdsOAuthType, map[string]string{
+		"clientId": "tenant-cid", "clientSecret": "tenant-csec", "developerToken": "dev-1",
+	})
+	if got := startConnect(t, handler, fake, ads.ID).authorize.Query().Get("scope"); got != "https://www.googleapis.com/auth/adwords" {
+		t.Errorf("ads scope = %q, want adwords", got)
+	}
+
+	for _, scope := range []string{"", "   "} {
+		requestJSON[map[string]any](t, handler, http.MethodPost, "/api/v1/credentials", map[string]any{
+			"name": "No scope", "type": credentials.GoogleOAuth2Type,
+			"fields": map[string]string{"clientId": "tenant-cid", "clientSecret": "tenant-csec", "scope": scope},
+		}, http.StatusUnprocessableEntity)
 	}
 }

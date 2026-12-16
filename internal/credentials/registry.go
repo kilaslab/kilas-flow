@@ -395,7 +395,12 @@ func ApplyAuthentication(request *http.Request, credentialType Type, fields map[
 		}
 	}
 	if name := descriptor.DefaultHeader; name != "" && request.Header.Get(name) == "" {
-		request.Header.Set(name, expand(descriptor.DefaultHeaderValue, fields))
+		// A value drawn from an empty field is not sent: an empty header
+		// says nothing the service could read, and Google Ads answers one
+		// with a less useful error than it gives a missing one.
+		if value := expand(descriptor.DefaultHeaderValue, fields); strings.TrimSpace(value) != "" {
+			request.Header.Set(name, value)
+		}
 	}
 	return nil
 }

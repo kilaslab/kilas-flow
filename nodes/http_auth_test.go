@@ -406,6 +406,10 @@ func TestHTTPRequestSignsWithGitHubAndGoogleAnalyticsCredentials(t *testing.T) {
 	}{
 		{"githubApi", map[string]string{"accessToken": "ghp_1", "user": "octo"}, "token ghp_1"},
 		{credentials.GoogleAnalyticsOAuthType, map[string]string{"access_token": "ya29.a", "expiry": "2999-01-01T00:00:00Z"}, "Bearer ya29.a"},
+		{credentials.GoogleOAuth2Type, map[string]string{"access_token": "ya29.g", "expiry": "2999-01-01T00:00:00Z", "scope": "https://www.googleapis.com/auth/webmasters.readonly"}, "Bearer ya29.g"},
+		{credentials.GoogleAdsOAuthType, map[string]string{"access_token": "ya29.ads", "expiry": "2999-01-01T00:00:00Z", "developerToken": "dev-1"}, "Bearer ya29.ads"},
+		// A store on this machine, so plain http is allowed for the test.
+		{"wooCommerceApi", map[string]string{"url": "http://127.0.0.1", "consumerKey": "ck_1", "consumerSecret": "cs_1"}, "Basic Y2tfMTpjc18x"},
 	} {
 		t.Run(test.typeID, func(t *testing.T) {
 			t.Parallel()

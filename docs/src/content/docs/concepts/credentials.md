@@ -178,7 +178,7 @@ the type:
 | `cohereApi` | the host of the credential's own **Base URL** — `api.cohere.com` by default, or the gateway you set |
 | `mistralCloudApi` | `api.mistral.ai` only |
 | `huggingFaceApi` | `huggingface.co` and `router.huggingface.co`; a dedicated Inference Endpoint needs its host listed, since anyone can run one |
-| `googleDriveOAuth2Api`, `gmailOAuth2`, `googleSheetsOAuth2Api`, `googleSheetsTriggerOAuth2Api`, `googleCalendarOAuth2Api`, `googleDocsOAuth2Api`, `googleAnalyticsOAuth2Api`, `youTubeOAuth2Api`, `googleApi` | the Google API and sign-in hosts |
+| `googleDriveOAuth2Api`, `gmailOAuth2`, `googleSheetsOAuth2Api`, `googleSheetsTriggerOAuth2Api`, `googleCalendarOAuth2Api`, `googleDocsOAuth2Api`, `googleAnalyticsOAuth2Api`, `youTubeOAuth2Api`, `googleOAuth2Api`, `googleAdsOAuth2Api`, `googleApi` | the Google API and sign-in hosts |
 | `telegramApi` | the host of the credential's own **Base URL** — `api.telegram.org` by default, or your local Bot API server |
 | `wahaApi` | the host of the credential's own **Base URL** |
 | `wordpressApi` | the host of the credential's own **Site URL** |
@@ -202,6 +202,7 @@ the type:
 | `zendeskApi` | `<subdomain>.zendesk.com` for the credential's own **Subdomain**, never another Zendesk account; a subdomain that is not one plain label (letters, digits, inner hyphens) admits no host at all |
 | `notionApi` | `api.notion.com` only |
 | `cloudflareApi` | `api.cloudflare.com` only |
+| `wooCommerceApi` | the host of the credential's own **Store URL** |
 | `httpBasicAuth`, `httpHeaderAuth`, `httpBearerAuth`, `httpQueryAuth`, `httpCustomAuth`, `oAuth2Api`, and any pack type with no default | any host |
 
 A type whose service lives at one address declares it, and an empty list on that
@@ -217,8 +218,8 @@ owner set, and a workflow editor cannot edit a credential. A list you type
 always **replaces** the default rather than adding to it.
 
 A scope names hosts, not schemes. So `todoistApi`, `googlePalmApi`,
-`virusTotalApi`, `supabaseApi`, `zendeskApi`, `notionApi` and `cloudflareApi`
-also refuse to sign a request sent over plain `http://`, to any host but one on
+`virusTotalApi`, `supabaseApi`, `zendeskApi`, `notionApi`, `cloudflareApi` and
+`wooCommerceApi` also refuse to sign a request sent over plain `http://`, to any host but one on
 this machine (exactly `localhost`, or a loopback address in `127.0.0.0/8` or `::1`, for a local Supabase; a name under `.localhost` is not one), and the
 request is not sent: the secret would otherwise cross the network unencrypted.
 
@@ -510,7 +511,7 @@ every tenant can open every file the server can.
 ## The built-in catalogue
 
 <!-- generated:credential-types -->
-56 credential types ship.
+59 credential types ship.
 <!-- /generated:credential-types -->
 
 They are all declared in one place. The count covers the built-in types only:
@@ -567,6 +568,8 @@ those are not in this table.
 | `googleDocsOAuth2Api` | the Google Docs node, signed in with OAuth2 (scopes `documents` and `drive.file`); same client ID and secret rules |
 | `youTubeOAuth2Api` | the YouTube node, signed in with OAuth2 (scope `youtube`, which covers every call the node makes; add `youtube.force-ssl` for HTTP Request calls to captions or comments); same client ID and secret rules. Its test lists the signed-in account's own channel |
 | `googleAnalyticsOAuth2Api` | an HTTP Request in Predefined Credential Type mode, for the Google Analytics APIs, signed in with OAuth2 (scope `analytics.readonly`); same client ID and secret rules; its test lists one Analytics account summary |
+| `googleOAuth2Api` | an HTTP Request in Predefined Credential Type mode, for any Google API: you list the scopes, and Connect asks Google for exactly those (it refuses to start with none); same client ID and secret rules; it has no test, since no one call answers under every scope |
+| `googleAdsOAuth2Api` | an HTTP Request in Predefined Credential Type mode, for the Google Ads API, signed in with OAuth2 (scope `adwords`) plus your **Developer token**, sent as the `developer-token` header unless the request sets its own; same client ID and secret rules; it has no test, since Google retires each Ads API version within about a year |
 | `githubApi` | the GitHub node, and an HTTP Request in Predefined Credential Type mode, for GitHub's REST API: a personal access token sent as `Authorization: token …` to the **GitHub server** (`https://api.github.com` unless you run GitHub Enterprise Server); its test reads the signed-in user |
 | `githubApi` | an HTTP Request in Predefined Credential Type mode, for GitHub's REST API: a personal access token sent as `Authorization: token …` to the **GitHub server** (`https://api.github.com` unless you run GitHub Enterprise Server); its test reads the signed-in user |
 | `todoistApi` | an HTTP Request in Predefined Credential Type mode, for Todoist: the API token, sent as a bearer token; its test lists the account's labels |
@@ -576,6 +579,7 @@ those are not in this table.
 | `zendeskApi` | an HTTP Request in Predefined Credential Type mode, for Zendesk: the **Subdomain**, an agent's email and an API token, sent as basic auth with the user `<email>/token`; its test reads the signed-in user |
 | `notionApi` | an HTTP Request in Predefined Credential Type mode, for Notion: an internal integration secret, sent as a bearer token, with `Notion-Version: 2022-02-22` added only when the request names no version of its own. That is the version n8n's Notion credential sends, so an imported template gets the response shapes it was built against; a request that needs a newer version (data sources, 2025-09-03) sets the header itself; its test reads the integration's bot user |
 | `cloudflareApi` | an HTTP Request in Predefined Credential Type mode, for Cloudflare's v4 API: a user or account-owned API token, sent as a bearer token; its test is Cloudflare's own token check, `GET /client/v4/user/tokens/verify`, and, because that check refuses an account-owned token, a 401 or 403 there is followed by `GET /client/v4/accounts?per_page=1`, whose answer decides |
+| `wooCommerceApi` | an HTTP Request in Predefined Credential Type mode, for a WooCommerce store's REST API: the **Store URL** and a consumer key and secret, sent as basic auth over `https` only (n8n's option to put them in the query string is not offered, since it writes both secrets into every URL); its test reads one product |
 | `oAuth2Api` | n8n's generic OAuth2 API, for the HTTP Request node: your own provider's authorization and token URLs, client ID and secret, scope, and grant — authorization code and PKCE through Connect, or client credentials fetched by the server (see [Generic OAuth2](#generic-oauth2)) |
 
 Three details in that table are load-bearing rather than arbitrary. `wahaApi`'s

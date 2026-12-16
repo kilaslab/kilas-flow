@@ -190,7 +190,9 @@ const GOOGLE_OAUTH_TYPES = new Set([
 	'googleCalendarOAuth2Api',
 	'googleDocsOAuth2Api',
 	'googleAnalyticsOAuth2Api',
-	'youTubeOAuth2Api'
+	'youTubeOAuth2Api',
+	'googleOAuth2Api',
+	'googleAdsOAuth2Api'
 ]);
 
 /** The Microsoft credential types, which sign in through Connect with the tenant's Microsoft identity platform endpoints. */

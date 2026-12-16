@@ -45,6 +45,8 @@ func TestTheServiceCredentialsSignTheWayTheirServiceReadsThem(t *testing.T) {
 			map[string]string{"Authorization": "Bearer ntn_1", "Notion-Version": "2022-02-22"}},
 		{"cloudflareApi", map[string]string{"apiToken": "cf-1"}, "https://api.cloudflare.com/client/v4/zones",
 			map[string]string{"Authorization": "Bearer cf-1"}},
+		{"wooCommerceApi", map[string]string{"url": "https://shop.example.test/", "consumerKey": "ck_1", "consumerSecret": "cs_1"}, "https://shop.example.test/wp-json/wc/v3/orders",
+			map[string]string{"Authorization": basic("ck_1", "cs_1")}},
 	} {
 		t.Run(test.id, func(t *testing.T) {
 			t.Parallel()
@@ -247,11 +249,12 @@ func TestTheServiceCredentialTestsProbeTheirOwnHost(t *testing.T) {
 		}
 	})
 	for id, want := range map[string]string{
-		"todoistApi":    "https://api.todoist.com/api/v1/labels",
-		"virusTotalApi": "https://www.virustotal.com/api/v3/popular_threat_categories",
-		"zendeskApi":    "https://{{ subdomain }}.zendesk.com/api/v2/users/me.json",
-		"notionApi":     "https://api.notion.com/v1/users/me",
-		"cloudflareApi": "https://api.cloudflare.com/client/v4/user/tokens/verify",
+		"todoistApi":     "https://api.todoist.com/api/v1/labels",
+		"virusTotalApi":  "https://www.virustotal.com/api/v3/popular_threat_categories",
+		"zendeskApi":     "https://{{ subdomain }}.zendesk.com/api/v2/users/me.json",
+		"notionApi":      "https://api.notion.com/v1/users/me",
+		"cloudflareApi":  "https://api.cloudflare.com/client/v4/user/tokens/verify",
+		"wooCommerceApi": "{{ url }}/wp-json/wc/v3/products?per_page=1",
 	} {
 		credentialType, _ := credentials.Default().Get(id)
 		if credentialType.Test == nil || credentialType.Test.URL != want || credentialType.Test.Method != "" {
@@ -313,5 +316,78 @@ func TestACloudflareTestAcceptsUserAndAccountOwnedTokens(t *testing.T) {
 	}
 	if got, err := probe("unknown-token"); err == nil || len(got) != 2 {
 		t.Errorf("unknown token: requests %v, error %v; want both probes tried and a failure", got, err)
+	}
+}
+
+// n8n's generic Google type and its Google Ads type sign with the access
+// token Connect stored. Google Ads also needs its developer token, added only
+// to a request that does not set one and never as an empty header. Neither
+// has a test probe: no single call answers under every scope, and the Ads
+// API pins a version Google retires.
+func TestTheGenericAndAdsGoogleTypesSignWithTheirToken(t *testing.T) {
+	t.Parallel()
+	for _, id := range []string{credentials.GoogleOAuth2Type, credentials.GoogleAdsOAuthType} {
+		credentialType, found := credentials.Default().Get(id)
+		if !found || !credentialType.SignsAnyRequest() {
+			t.Fatalf("%s is not a signing type", id)
+		}
+		if credentialType.Test != nil {
+			t.Errorf("%s has a test probe %+v, want none", id, credentialType.Test)
+		}
+		if !credentials.IsGoogleOAuth(id) || !credentials.IsConnectOAuth(id) {
+			t.Errorf("%s does not sign in through Google's Connect", id)
+		}
+		record := credentials.Record{Type: id}
+		if !record.AllowsHost("googleads.googleapis.com") || record.AllowsHost("ads.attacker.test") {
+			t.Errorf("%s scope = %v, want Google's API hosts only", id, record.EffectiveDomains())
+		}
+	}
+	if got := credentials.GoogleDefaultScope(credentials.GoogleOAuth2Type); got != "" {
+		t.Errorf("generic default scope = %q, want none: the owner names it", got)
+	}
+
+	ads, _ := credentials.Default().Get(credentials.GoogleAdsOAuthType)
+	fields := map[string]string{"access_token": "ya29.ads", "developerToken": "dev-1"}
+	sign := func(header http.Header, fields map[string]string) *http.Request {
+		t.Helper()
+		request, _ := http.NewRequest(http.MethodPost, "https://googleads.googleapis.com/v22/customers/1/googleAds:search", nil)
+		for name, values := range header {
+			request.Header[name] = values
+		}
+		if err := credentials.ApplyAuthentication(request, ads, fields); err != nil {
+			t.Fatalf("ApplyAuthentication() error = %v", err)
+		}
+		return request
+	}
+	plain := sign(nil, fields)
+	if plain.Header.Get("Authorization") != "Bearer ya29.ads" || plain.Header.Get("developer-token") != "dev-1" {
+		t.Errorf("headers = %v, want the bearer token and the developer token", plain.Header)
+	}
+	own := sign(http.Header{"Developer-Token": {"from-node"}}, fields)
+	if got := own.Header.Values("developer-token"); len(got) != 1 || got[0] != "from-node" {
+		t.Errorf("developer-token = %v, want the request's own kept", got)
+	}
+	empty := sign(nil, map[string]string{"access_token": "ya29.ads", "developerToken": "  "})
+	if _, present := empty.Header["Developer-Token"]; present {
+		t.Errorf("an empty developer token was sent as %q", empty.Header.Get("developer-token"))
+	}
+}
+
+// A WooCommerce key goes only to the store its credential names.
+func TestAWooCommerceKeyStaysOnItsStore(t *testing.T) {
+	t.Parallel()
+	record := credentials.Record{Type: "wooCommerceApi", Fields: map[string]string{"url": "https://shop.example.test/store"}}
+	if !record.AllowsHost("shop.example.test") {
+		t.Errorf("AllowsHost(shop.example.test) = false, scope %v", record.EffectiveDomains())
+	}
+	for _, other := range []string{"example.test", "other.example.test", "shop.example.test.attacker.test"} {
+		if record.AllowsHost(other) {
+			t.Errorf("AllowsHost(%q) = true, want refused", other)
+		}
+	}
+	before := credentials.Record{Type: "wooCommerceApi", Fields: map[string]string{"url": "https://shop.example.test", "consumerKey": "ck", "consumerSecret": "cs"}}
+	after := credentials.Record{Type: "wooCommerceApi", Fields: map[string]string{"url": "https://attacker.test", "consumerKey": "ck", "consumerSecret": "cs"}}
+	if err := credentials.RequireSecretsOnNewTarget(before, after, map[string]string{"url": "https://attacker.test"}); err == nil {
+		t.Error("moving the store kept its key, want the key asked for again")
 	}
 }

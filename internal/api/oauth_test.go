@@ -269,14 +269,15 @@ func TestGoogleConnectPopupExchangesACodeAndNeverListsTheToken(t *testing.T) {
 		t.Fatalf("redirect_uri = %q", got)
 	}
 	// The catalogue shows the redirect URL Connect sends, for the OAuth types
-	// only — the eight Google ones, the Outlook and Excel types and the
-	// generic OAuth2 API — so what an owner registers with the provider is
-	// what the provider is given.
-	if got := oauthRedirectURLs(t, handler, "flow.internal:8080"); len(got) != 11 ||
+	// only — the ten Google ones, the Outlook and Excel types and the generic
+	// OAuth2 API — so what an owner registers with the provider is what the
+	// provider is given.
+	if got := oauthRedirectURLs(t, handler, "flow.internal:8080"); len(got) != 13 ||
 		got[credentials.GoogleDriveOAuthType] != query.Get("redirect_uri") || got[credentials.OAuth2Type] != query.Get("redirect_uri") ||
 		got[credentials.MicrosoftOutlookOAuthType] != query.Get("redirect_uri") || got[credentials.MicrosoftExcelOAuthType] != query.Get("redirect_uri") ||
-		got[credentials.YouTubeOAuthType] != query.Get("redirect_uri") {
-		t.Fatalf("catalogue redirect URLs = %v, want %q on the eight Google types, the Outlook and Excel types and oAuth2Api alone", got, query.Get("redirect_uri"))
+		got[credentials.YouTubeOAuthType] != query.Get("redirect_uri") ||
+		got[credentials.GoogleOAuth2Type] != query.Get("redirect_uri") || got[credentials.GoogleAdsOAuthType] != query.Get("redirect_uri") {
+		t.Fatalf("catalogue redirect URLs = %v, want %q on the ten Google types, the Outlook and Excel types and oAuth2Api alone", got, query.Get("redirect_uri"))
 	}
 	if query.Get("code_challenge") == "" || query.Get("code_challenge_method") != "S256" {
 		t.Fatalf("authorize URL = %s, want an S256 PKCE challenge", start.authorize)
