@@ -427,7 +427,7 @@ func notionToKilas(node Node) (map[string]any, []Unsupported) {
 	if !expression && resource == nodes.NotionResourceBlock && operation == nodes.NotionOperationGetAll && truthyParameter(parameters["fetchNestedBlocks"]) {
 		issues = append(issues, Unsupported{
 			Severity: SeverityLossy, Field: "fetchNestedBlocks",
-			Reason: "nested blocks are output after their parent, each with its parent in its parent field, and followed at most 10 levels deep",
+			Reason: "nested blocks are followed at most 10 levels deep; a block deeper than that keeps has_children and its children are not read",
 		})
 	}
 	return parameters, issues

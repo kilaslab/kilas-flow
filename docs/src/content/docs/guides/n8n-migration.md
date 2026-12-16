@@ -1285,9 +1285,12 @@ Connections**); Notion answers 404 for anything else.
   following Notion's cursor, and stops at the limit, or with Return All at
   10,000 results, past which it fails rather than read on.
 - **Nested blocks come after their parent.** With Also Fetch Nested Blocks on,
-  each block's children follow it, depth first, as items of their own whose
-  `parent` names the block they sit in, down to 10 levels; a block deeper than
-  that keeps `has_children` and is not read. The import notes this.
+  each block's children follow it, depth first, in one flat list, each with
+  its parent's ID in `parent_id` as n8n outputs them (the asked-for block's
+  own children carry its ID), and the limit counts them all. A child page's
+  content is not read, as in n8n. Unlike n8n, nesting is followed down to 10
+  levels; a block deeper than that keeps `has_children` and is not read. The
+  import notes this.
 - **A rate limit is waited out.** A 429 is retried after the `Retry-After`
   Notion sends (at most a minute) up to four times, and a refusal names
   Notion's status, code and message.
@@ -1604,9 +1607,18 @@ model call. The retriever exports back as `retrieverVectorStore` version 1.
 Without a retriever, the chain reads its reference text from each item's
 context field (`context` by default, set under Options), as before. With one
 attached, the retrieved documents are the reference text and that field is not
-read, which is what n8n's chain does. The System Prompt Template is sent as
-written, and the documents go in the question's turn: n8n's `{context}`
-placeholder is not filled in, so a template that relies on it should drop it.
+read, which is what n8n's chain does. A System Prompt Template that writes
+`{context}` gets the documents (or the context field) there, numbered, and the
+question is then the user turn on its own, as in n8n; `{input}` in it is the
+question, and a template imported from a chain before version 1.5 has its
+`{question}` renamed to `{input}`, as n8n renames it when it runs one. Only
+placeholders written in the template's own text are filled: a `{context}`
+that an expression in the template returns, or that the documents or the
+question contain, stays as text, so data can never move the documents or send
+them twice. Other braces are sent as written; n8n's `{{` and `}}` escapes for a
+literal brace are not undone. A template without `{context}` is sent as
+written and the documents travel in the question's turn, as they do with the
+chain's own default prompt.
 n8n's other retrievers (Contextual Compression, MultiQuery, Workflow Retriever)
 import as blocking placeholders that stay wired to the chain. A retriever edge
 into a node with no retriever port, such as an AI Agent, and a store in a mode
