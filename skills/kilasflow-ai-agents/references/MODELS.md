@@ -14,6 +14,7 @@ that were shipped when this was written.
 | `kilasflow.lmChatOpenRouter` | OpenRouter's catalogue | `openRouterApi` | a resource locator, `{ "__rl": true, "mode": "list", "value": "openai/gpt-4.1-mini" }` |
 | `kilasflow.lmChatAnthropic` | Anthropic, over its own Messages API | `anthropicApi` | a resource locator, `{ "__rl": true, "mode": "list", "value": "claude-opus-5-5" }` |
 | `kilasflow.lmChatAzureOpenAi` | a deployment in an Azure OpenAI resource | `azureOpenAiApi` | a string, the deployment name: `"model": "prod-gpt-4o"` |
+| `kilasflow.lmOpenHuggingFaceInference` | Hugging Face Inference Providers, over the router's OpenAI-compatible chat completions | `huggingFaceApi` | a string, the model ID: `"model": "meta-llama/Llama-3.1-8B-Instruct"` |
 | `kilasflow.chatModel` | any OpenAI-compatible endpoint, by `baseUrl` (Ollama, LM Studio, vLLM, a gateway) | `httpBearerAuth`, optional | a string, `"model": "llama3.1"` |
 
 Read the live definition before you write one: `kilasflow node describe
@@ -57,6 +58,13 @@ kilasflow credential test <credentialId>
   `https://<resourceName>.openai.azure.com/openai/deployments/<model>/chat/completions?api-version=<apiVersion>`
   with the key in the `api-key` header; the default scope is
   `*.openai.azure.com` and `*.cognitiveservices.azure.com`.
+- `huggingFaceApi` holds `apiKey`, an access token allowed to call Inference
+  Providers. The Hugging Face model calls
+  `https://router.huggingface.co/v1/chat/completions` with it as a bearer
+  token; `options.endpointUrl` points it at an OpenAI-compatible server of
+  your own instead (a dedicated Inference Endpoint), whose host must then be
+  in the credential's `allowedDomains`. The model must be a chat model some
+  provider serves; `model:provider` picks the provider.
 - `credential test` calls the provider with the stored key and answers pass or
   fail. It tests the credential, not the model name, the prompt or your quota.
 - A node that names a credential of the wrong type is refused when the graph

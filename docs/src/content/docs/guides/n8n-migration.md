@@ -471,6 +471,7 @@ on.)
 | `n8n-nodes-base.googleSheets` | `kilasflow.googleSheets` |
 | `n8n-nodes-base.notion` | `kilasflow.notion` |
 | `n8n-nodes-base.reddit` | `kilasflow.reddit` |
+| `n8n-nodes-base.apiTemplateIo` | `kilasflow.apiTemplateIo` (images and PDFs) |
 | `n8n-nodes-base.github` | `kilasflow.github` |
 | `n8n-nodes-base.supabase` | `kilasflow.supabase` |
 | `@devlikeapro/n8n-nodes-waha.WAHA` | `pack.waha` |
@@ -1329,6 +1330,37 @@ through the outbound guard, with a User-Agent that names KilasFlow.
   Delete returns `{"success": true}`; a listing outputs one item for each
   entry's data; trending subreddits output one item for each name.
 
+**APITemplate.io** (version 1, its only version) imports with n8n's own
+parameter names: the template ID, the overrides or properties given row by row
+or as JSON (`jsonParameters`, `overridesJson`, `propertiesJson`), Download with
+its output field and file name, and the expressions inside them cross
+unchanged. It signs in with an `apiTemplateIoApi` credential, the account's API
+key, sent as the `X-API-KEY` header to `rest.apitemplate.io` over `https` only.
+n8n's node calls APITemplate.io's version 1 API, which APITemplate.io no longer
+supports; this one calls version 2 (`/v2/create-image`, `/v2/create-pdf`), which
+takes the same bodies.
+
+| Runs | Imports as a placeholder |
+| --- | --- |
+| Image: Create (overrides, an empty list when none are given). PDF: Create (properties, at least one). Download of the file the answer links to into a binary field. | Account: Get. A resource, operation, parameter or option the node does not read. A version other than 1. |
+
+- **Download goes without the key.** The file is fetched from the
+  `download_url` in APITemplate.io's answer through the outbound guard, which
+  refuses a private address, and with no credential: the key is only ever sent
+  to the API. Its name is Options > File Name, or the link's last segment.
+- **A rate limit is waited out.** A `429` is sent again after its
+  `Retry-After` (or 2, 5 and 10 seconds), at most three times and never longer
+  than 30 seconds each.
+- **A refusal carries APITemplate.io's words.** A non-2xx answer, or a `200`
+  whose `status` is `error`, fails the item with APITemplate.io's message,
+  scrubbed of the key.
+- **The template ID is typed.** n8n lists the account's templates in a
+  dropdown; here the field takes the ID from APITemplate.io's Manage
+  Templates page, and an imported ID carries as it was.
+- **Regional hosts are not offered.** The node calls the default
+  `rest.apitemplate.io`; an account that must use a regional host
+  (`rest-de`, `rest-us` and the like) is not served yet.
+
 **GitHub** (versions 1 and 1.1) imports with n8n's own parameter names, so an
 issue, file, release or review node runs as written: the fields, the
 Additional Fields, Edit Fields and filters, and the expressions inside them
@@ -1466,6 +1498,7 @@ to the project's host.
 | `@n8n/n8n-nodes-langchain.lmChatOpenRouter` | `kilasflow.lmChatOpenRouter` |
 | `@n8n/n8n-nodes-langchain.lmChatAnthropic` | `kilasflow.lmChatAnthropic` |
 | `@n8n/n8n-nodes-langchain.lmChatAzureOpenAi` | `kilasflow.lmChatAzureOpenAi` |
+| `@n8n/n8n-nodes-langchain.lmOpenHuggingFaceInference` | `kilasflow.lmOpenHuggingFaceInference` (chat completions) |
 | `@n8n/n8n-nodes-langchain.memoryBufferWindow` | `kilasflow.memoryBuffer` |
 | `@n8n/n8n-nodes-langchain.memoryPostgresChat` | `kilasflow.memoryPostgresChat` |
 | `@n8n/n8n-nodes-langchain.memoryRedisChat` | `kilasflow.memoryRedisChat` |
@@ -1830,6 +1863,22 @@ the OpenAI node's options. The resource name, API version and optional endpoint
 are fields of the `azureOpenAiApi` credential, as in n8n. Only API-key sign-in
 is implemented: a node that signed in with Microsoft Entra ID imports with a
 blocking issue saying to attach an API-key credential.
+
+The Hugging Face Inference Model imports onto a native node of the same name
+with the `huggingFaceApi` credential (the one Embeddings Hugging Face Inference
+uses) and n8n's `model` and options. n8n sent its prompt to Hugging Face's
+text-generation task, which no inference provider serves any more; this node
+sends it to the router's OpenAI-compatible chat completions at
+`https://router.huggingface.co/v1`, so it works under an AI Agent and the chains
+like any other model, streams, and retries a `429`. The import says so on every
+node, because the model has to be a chat (instruct) model some provider serves:
+n8n's default, `mistralai/Mistral-Nemo-Base-2407`, written out when a node names
+none, is a base model, and is likely to need replacing. `maxTokens`,
+`temperature`, `topP`, `frequencyPenalty` and `presencePenalty` carry; `topK`
+is dropped, since chat completions takes none. A custom `endpointUrl` carries
+and is called as an OpenAI-compatible server (`/v1` is added when missing),
+which a dedicated Inference Endpoint is; its host has to be added to the
+credential's Allowed domains first, since anyone can run one.
 
 n8n's OpenAI node (`@n8n/n8n-nodes-langchain.openAi`) imports for the
 operations KilasFlow's OpenAI node runs: messaging a model, reading or drawing

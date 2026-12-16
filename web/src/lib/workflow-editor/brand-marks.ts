@@ -81,6 +81,7 @@ const MARK_BY_TYPE: Record<string, BrandMarkName> = {
 	'kilasflow.lmChatAnthropic': 'claude',
 	'kilasflow.embeddingsMistralCloud': 'mistral',
 	'kilasflow.embeddingsHuggingFaceInference': 'huggingface',
+	'kilasflow.lmOpenHuggingFaceInference': 'huggingface',
 	'kilasflow.embeddingsCohere': 'cohere',
 	'kilasflow.lmChatAzureOpenAi': 'azure',
 	'kilasflow.embeddingsAzureOpenAi': 'azure'

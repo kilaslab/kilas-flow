@@ -194,6 +194,7 @@ the type:
 | `qdrantApi` | the host of the credential's own **Qdrant URL** — your Qdrant server or Qdrant Cloud cluster |
 | `pineconeApi` | `api.pinecone.io` and the index hosts under `pinecone.io`, over `https` only |
 | `openWeatherMapApi` | `api.openweathermap.org` only |
+| `apiTemplateIoApi` | `rest.apitemplate.io` only |
 | `linkedInOAuth2Api` | `*.linkedin.com` and `*.licdn.com`, LinkedIn's API and its image upload hosts |
 | `githubApi` | the host of the credential's own **GitHub server** — `api.github.com` by default, or your GitHub Enterprise Server |
 | `todoistApi` | `api.todoist.com` only |
@@ -219,8 +220,8 @@ owner set, and a workflow editor cannot edit a credential. A list you type
 always **replaces** the default rather than adding to it.
 
 A scope names hosts, not schemes. So `todoistApi`, `googlePalmApi`,
-`virusTotalApi`, `supabaseApi`, `zendeskApi`, `notionApi`, `cloudflareApi` and
-`wooCommerceApi` also refuse to sign a request sent over plain `http://`, to any host but one on
+`virusTotalApi`, `supabaseApi`, `zendeskApi`, `notionApi`, `cloudflareApi`,
+`apiTemplateIoApi` and `wooCommerceApi` also refuse to sign a request sent over plain `http://`, to any host but one on
 this machine (exactly `localhost`, or a loopback address in `127.0.0.0/8` or `::1`, for a local Supabase; a name under `.localhost` is not one), and the
 request is not sent: the secret would otherwise cross the network unencrypted.
 
@@ -512,7 +513,7 @@ every tenant can open every file the server can.
 ## The built-in catalogue
 
 <!-- generated:credential-types -->
-61 credential types ship.
+62 credential types ship.
 <!-- /generated:credential-types -->
 
 They are all declared in one place. The count covers the built-in types only:
@@ -555,11 +556,12 @@ those are not in this table.
 | `azureOpenAiApi` | Azure OpenAI, for the Azure OpenAI Chat Model and Embeddings Azure OpenAI: the resource's API key (sent as `api-key`), its resource name, the API version, and an optional custom endpoint |
 | `cohereApi` | Cohere, for Embeddings Cohere: the API key, sent as a bearer token, and an optional base URL for a gateway |
 | `mistralCloudApi` | Mistral AI, for Embeddings Mistral Cloud: the API key, sent as a bearer token |
-| `huggingFaceApi` | Hugging Face, for Embeddings Hugging Face Inference: an access token allowed to call Inference Providers, sent as a bearer token |
+| `huggingFaceApi` | Hugging Face, for Embeddings Hugging Face Inference and the Hugging Face Inference Model: an access token allowed to call Inference Providers, sent as a bearer token |
 | `serpApi` | SerpAPI, for the SerpAPI tool of an AI Agent: the account's API key, sent as the `api_key` query parameter |
 | `qdrantApi` | Qdrant, for the Qdrant vector store: the server's URL and an optional API key, sent as the `api-key` header; its test lists the collections |
 | `pineconeApi` | Pinecone, for the Pinecone vector store: the project's API key, sent as the `Api-Key` header only to `api.pinecone.io` and to `https` index hosts under `pinecone.io`; its test lists the project's indexes |
 | `openWeatherMapApi` | the OpenWeatherMap node: the account's API key, sent as the `appid` query parameter; its test reads the current weather at 0,0 |
+| `apiTemplateIoApi` | the APITemplate.io node: the account's API key, sent as the `X-API-KEY` header over `https` only; its test lists one template |
 | `linkedInOAuth2Api` | the LinkedIn node: a pasted LinkedIn member access token (scopes `openid`, `profile`, `w_member_social`, and `w_organization_social` for organizations), sent as a bearer token; its test reads `GET https://api.linkedin.com/v2/userinfo`, and a 403 there passes with a note that the person ID must then be set |
 | `googleDriveOAuth2Api` | Google Drive, signed in with OAuth2; the client ID and secret are your own Google Cloud project's or the platform app's |
 | `gmailOAuth2` | Gmail, signed in with OAuth2; the client ID and secret are your own Google Cloud project's or the platform app's |

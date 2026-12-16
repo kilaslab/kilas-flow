@@ -181,6 +181,10 @@ var catalogueAliases = map[string][]string{
 	"kilasflow.rssFeedReadTool":    {"rss", "atom", "feed", "news", "blog"},
 	"pack.telegramTool":            {"bot", "chat", "message", "messenger", "send message"},
 
+	// Later provider and service nodes.
+	"kilasflow.lmOpenHuggingFaceInference": {"hugging face inference model", "hugging face", "huggingface", "inference providers", "llm", "model", "language model", "llama", "mistral", "qwen"},
+	"kilasflow.apiTemplateIo":              {"apitemplate", "api template", "apitemplate.io", "image", "pdf", "generate image", "generate pdf", "template", "banner", "certificate", "invoice"},
+
 	// Import-only: the picker never offers these, so there is nothing to find.
 	"kilasflow.foreignCode": {},
 	"kilasflow.unsupported": {},

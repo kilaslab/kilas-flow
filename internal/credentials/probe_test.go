@@ -520,3 +520,58 @@ func TestTheSupabaseCredentialProbesItsOwnProjectWithTheKeyInApikey(t *testing.T
 		t.Errorf("Redacted() = %v, want the key withheld and the host shown", redacted)
 	}
 }
+
+// An APITemplate.io key is probed by listing one template, sent in the
+// X-API-KEY header and nowhere else; a refused key fails the probe without
+// the key in the message.
+func TestTheAPITemplateIoCredentialProbesWithTheKeyInItsHeader(t *testing.T) {
+	t.Parallel()
+	registered, found := credentials.Default().Get("apiTemplateIoApi")
+	if !found {
+		t.Fatal("apiTemplateIoApi is not registered")
+	}
+	const fixed = "https://rest.apitemplate.io/v2/list-templates?limit=1"
+	if registered.Test == nil || registered.Test.URL != fixed {
+		t.Fatalf("apiTemplateIoApi probe = %#v, want %s", registered.Test, fixed)
+	}
+	var (
+		mu    sync.Mutex
+		paths []string
+		keys  []string
+	)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		paths, keys = append(paths, r.URL.String()), append(keys, r.Header.Get("X-API-KEY"))
+		mu.Unlock()
+		if r.Header.Get("X-API-KEY") != "tpl-key-1" {
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = w.Write([]byte(`{"status":"error","message":"Invalid API key"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"status":"success","templates":[]}`))
+	}))
+	t.Cleanup(server.Close)
+	probe := registered
+	probe.Test = &credentials.TestRequest{URL: strings.Replace(fixed, "https://rest.apitemplate.io", server.URL, 1)}
+	host := strings.Split(endpointOf(t, server.URL), ":")[0]
+
+	fields := map[string]string{"apiKey": "tpl-key-1"}
+	if _, err := credentials.RunTest(context.Background(), probe,
+		credentials.Record{Type: "apiTemplateIoApi", Fields: fields, AllowedDomains: []string{host}}, fields, endpointPolicy(t, server.URL)); err != nil {
+		t.Fatalf("RunTest() = %v, want the probe to pass", err)
+	}
+	wrong := map[string]string{"apiKey": "tpl-revoked-9"}
+	_, err := credentials.RunTest(context.Background(), probe,
+		credentials.Record{Type: "apiTemplateIoApi", Fields: wrong, AllowedDomains: []string{host}}, wrong, endpointPolicy(t, server.URL))
+	if err == nil || !strings.Contains(err.Error(), "401") || strings.Contains(err.Error(), "tpl-revoked-9") {
+		t.Fatalf("RunTest() with a refused key = %v, want the 401 reported without the key", err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(paths) != 2 || paths[0] != "/v2/list-templates?limit=1" || keys[0] != "tpl-key-1" {
+		t.Errorf("probes = %v with keys %v, want the template list signed with X-API-KEY", paths, keys)
+	}
+	if record := (credentials.Record{Type: "apiTemplateIoApi", Fields: fields}); record.AllowsHost("api.apitemplate.io") || !record.AllowsHost("rest.apitemplate.io") {
+		t.Error("the default scope is not the v2 REST host alone")
+	}
+}

@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **140 distinct node types** across **148 type-and-version pairs**: 136 types (142 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **142 distinct node types** across **150 type-and-version pairs**: 138 types (144 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`.
 
@@ -22,6 +22,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.airtable`](#kilasflowairtable) | Airtable | 1 | Database | builtin | — |
 | [`kilasflow.airtableTool`](#kilasflowairtabletool) | Airtable Tool | 1 | AI | builtin | — |
 | [`kilasflow.apiEndpoint`](#kilasflowapiendpoint) | API Endpoint | 1 | Triggers | builtin | — |
+| [`kilasflow.apiTemplateIo`](#kilasflowapitemplateio) | APITemplate.io | 1 | Core | builtin | `n8n-nodes-base.apiTemplateIo` |
 | [`kilasflow.calculator`](#kilasflowcalculator) | Calculator | 1 | Core | builtin | — |
 | [`kilasflow.calculatorTool`](#kilasflowcalculatortool) | Calculator Tool | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.toolCalculator` |
 | [`kilasflow.chainLlm`](#kilasflowchainllm) | Basic LLM Chain | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.chainLlm` |
@@ -87,6 +88,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.lmChatAzureOpenAi`](#kilasflowlmchatazureopenai) | Azure OpenAI Chat Model | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.lmChatAzureOpenAi` |
 | [`kilasflow.lmChatOpenAi`](#kilasflowlmchatopenai) | OpenAI Chat Model | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.lmChatOpenAi` |
 | [`kilasflow.lmChatOpenRouter`](#kilasflowlmchatopenrouter) | OpenRouter Chat Model | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.lmChatOpenRouter` |
+| [`kilasflow.lmOpenHuggingFaceInference`](#kilasflowlmopenhuggingfaceinference) | Hugging Face Inference Model | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.lmOpenHuggingFaceInference` |
 | [`kilasflow.loop`](#kilasflowloop) | Loop Over Items | 1 | Flow | builtin | — |
 | [`kilasflow.manual`](#kilasflowmanual) | Manual Trigger | 1 | Triggers | builtin | `n8n-nodes-base.manualTrigger` |
 | [`kilasflow.markdown`](#kilasflowmarkdown) | Markdown | 1 | Transform | builtin | — |
@@ -317,6 +319,38 @@ Parameters:
 | `options.paramsSchema` | json | no | — | A JSON Schema of type object for the path parameters, such as `{"type":"object","properties":{"id":{"type":"integer"}}}` for `/users/:id`. Values are converted like the query's. |
 | `options.streamNodes` | string | no | — | Comma-separated names of the AI nodes whose text the caller sees as it is generated. Empty streams every AI node in the run; name the one that writes the answer when another, such as a classifier, should stay private. |
 | `options.rateLimit` | number | no | — | How many requests a minute one caller may make to this endpoint; a caller is its API key, or its address when the endpoint takes no key. Further requests get 429 with Retry-After. Empty or 0 is no limit of its own. |
+
+## kilasflow.apiTemplateIo
+
+Generates an image or a PDF from an APITemplate.io template.
+
+| | |
+| --- | --- |
+| Display name | APITemplate.io |
+| Category | Core (transform) |
+| Versions | `1` |
+| Inputs | `main` (main) |
+| Outputs | `main` (main) |
+| Credentials | `apiTemplateIoApi` (required) |
+| n8n equivalent | `n8n-nodes-base.apiTemplateIo` |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `resource` | options | no | `image` |  Options: `image`, `pdf`. |
+| `operation` | options | no | `create` |  Options: `create`. |
+| `imageTemplateId` | string | yes | — | The ID of the image template, as Manage Templates in APITemplate.io shows it. |
+| `pdfTemplateId` | string | yes | — | The ID of the PDF template, as Manage Templates in APITemplate.io shows it. |
+| `jsonParameters` | boolean | no | `false` | Give the overrides or the properties as JSON instead of row by row. |
+| `download` | boolean | no | `false` | Download the file APITemplate.io produced into the item's binary data. |
+| `binaryProperty` | string | yes | `data` | The binary field the downloaded file goes in. |
+| `overridesJson` | json | no | — | The template's objects to change, as a list such as [{"name": "text_1", "text": "hello world"}]. |
+| `propertiesJson` | json | no | — | The data the PDF template renders, as an object such as {"name": "Ann"}. |
+| `overridesUi` | fixedCollection | no | — | One override per object of the template to change, each a set of properties such as name and text. |
+| `propertiesUi` | fixedCollection | no | — | The data the PDF template renders, one property per row. |
+| `options` | collection | no | — |  |
+| `options.fileName` | string | no | — | The downloaded file's name, with its extension, such as report.pdf. Empty keeps the name APITemplate.io gave it. |
 
 ## kilasflow.calculator
 
@@ -2409,6 +2443,37 @@ Parameters:
 | `options.reasoningEffort` | options | no | `medium` | How long a reasoning model may think before it answers. None turns thinking off, which makes a local thinking model many times faster. Options: `none`, `low`, `medium`, `high`. |
 | `options.temperature` | number | no | `0.7` | Lower is less random. Zero is as close to deterministic as the model gets, and is sent as zero rather than treated as unset. |
 | `options.timeout` | number | no | `360000` | How long one model request may wait, in milliseconds. Above this deployment's ceiling the node is refused rather than quietly given less. |
+| `options.topP` | number | no | `1` | Nucleus sampling. Alter this or the temperature, not both. |
+
+## kilasflow.lmOpenHuggingFaceInference
+
+Supplies a model served through Hugging Face Inference Providers to an AI Agent or a chain.
+
+| | |
+| --- | --- |
+| Display name | Hugging Face Inference Model |
+| Category | AI (transform) |
+| Versions | `1` |
+| Inputs | — |
+| Outputs | `model` (ai_languageModel) |
+| Credentials | `huggingFaceApi` (required) |
+| n8n equivalent | `@n8n/n8n-nodes-langchain.lmOpenHuggingFaceInference` |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `notice` | notice | no | — | A model is configuration for an agent or a chain rather than a step of its own. Wire its Model output into their Model input. |
+| `model` | string | yes | `meta-llama/Llama-3.1-8B-Instruct` | A chat (instruct) model on the Hub that an inference provider serves, such as meta-llama/Llama-3.1-8B-Instruct. Add :provider to pin one, such as :together. A base model with no chat template is not served. |
+| `stream` | boolean | no | `true` |  |
+| `options` | collection | no | — | An option you do not add is not sent, so the provider applies its own default. |
+| `options.endpointUrl` | string | no | — | The URL of a dedicated Inference Endpoint or another OpenAI-compatible server to call instead of the router; /v1 is added when it does not end in it. Its host must be in the credential's Allowed domains, which hold only Hugging Face's own hosts until the owner adds it. |
+| `options.frequencyPenalty` | number | no | `0` | Positive values discourage the model from repeating a line it has already produced. |
+| `options.maxTokens` | number | no | `128` | How many tokens the answer may run to. |
+| `options.maxRetries` | number | no | `2` | How many times a rate-limited or failed request is sent again. |
+| `options.presencePenalty` | number | no | `0` | Positive values push the model towards topics it has not raised yet. |
+| `options.temperature` | number | no | `1` | Lower is less random; zero is sent as zero. |
+| `options.timeout` | number | no | `60000` | How long one model request may wait, in milliseconds. Above this deployment's ceiling the node is refused rather than quietly given less. |
 | `options.topP` | number | no | `1` | Nucleus sampling. Alter this or the temperature, not both. |
 
 ## kilasflow.loop

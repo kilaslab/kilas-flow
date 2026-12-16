@@ -509,7 +509,7 @@ func RegisterAll(registry *Registry) error {
 		},
 		{
 			ID: "huggingFaceApi", DisplayName: "Hugging Face",
-			Description: "A Hugging Face access token, for the Embeddings Hugging Face Inference node.",
+			Description: "A Hugging Face access token, for the Embeddings Hugging Face Inference and Hugging Face Inference Model nodes.",
 			Properties: []property.PropertyDefinition{
 				{
 					Key: "apiKey", Label: "Access token", Kind: property.KindString, Required: true,
@@ -806,6 +806,27 @@ func RegisterAll(registry *Registry) error {
 			// geocoding, and the API answers 401 to a key it does not know.
 			Test:           &TestRequest{URL: "https://api.openweathermap.org/data/2.5/weather?lat=0&lon=0"},
 			DefaultDomains: []string{"api.openweathermap.org"},
+		},
+		{
+			// n8n's ID and field key, so an imported APITemplate.io node asks
+			// for the credential it was authored against.
+			ID: "apiTemplateIoApi", DisplayName: "APITemplate.io",
+			Description: "An APITemplate.io API key, for the APITemplate.io node's image and PDF generation.",
+			Properties: []property.PropertyDefinition{
+				{
+					Key: "apiKey", Label: "API key", Kind: property.KindString, Required: true,
+					TypeOptions: &property.TypeOptions{Password: true},
+					Description: "The key shown under API Integration in your APITemplate.io account.",
+				},
+			},
+			Secrets:      []string{"apiKey"},
+			Authenticate: &Authentication{Placement: PlacementHeader, Name: "X-API-KEY", Value: "{{ apiKey }}"},
+			// One template listed: it creates nothing, and the API refuses a
+			// key it does not know.
+			Test:           &TestRequest{URL: "https://rest.apitemplate.io/v2/list-templates?limit=1"},
+			DefaultDomains: []string{"rest.apitemplate.io"},
+			// The key would otherwise cross the network in the clear.
+			HTTPSOnly: true,
 		},
 		{
 			// n8n's ID and field keys, so an imported Supabase node or Supabase

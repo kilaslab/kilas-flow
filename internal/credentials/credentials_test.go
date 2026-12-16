@@ -563,6 +563,8 @@ func TestEveryStoredCredentialTypeStillResolves(t *testing.T) {
 	want["qdrantApi"] = []string{"apiKey", "qdrantUrl"}
 	// The OpenWeatherMap node's key, under n8n's ID and field.
 	want["openWeatherMapApi"] = []string{"accessToken"}
+	// The APITemplate.io node's key, under n8n's ID and field.
+	want["apiTemplateIoApi"] = []string{"apiKey"}
 	// The Supabase Vector Store's project and key, under n8n's ID and fields.
 	want["supabaseApi"] = []string{"host", "serviceRole"}
 	// The Google Calendar and Google Docs types (FEAT-2m24nh), under n8n's IDs.
