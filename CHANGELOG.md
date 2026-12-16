@@ -47,6 +47,20 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   Update, History, Replies, Get, Get Status) onto version 2's names; a
   version 1 setting with no equivalent still imports as a placeholder that
   names it.
+- A **Reddit** node (`kilasflow.reddit`) that creates, gets, lists, searches
+  and deletes posts; creates, lists, replies to and deletes comments; reads
+  the signed-in profile (identity, karma, preferences, trophies), subreddits
+  (about, rules, trending, by keyword) and users (about, overview,
+  submissions, comments, gilded). Listings page with Reddit's `after` cursor
+  up to the limit, a `429` is retried after the reset Reddit's rate-limit
+  headers name, and a refusal carries Reddit's own message. It signs in with
+  a new `redditOAuth2Api` credential, connected with **Connect** against a
+  Reddit web app of your own; requests go only to `oauth.reddit.com`, through
+  the outbound guard, with a User-Agent that names KilasFlow. n8n's
+  `n8n-nodes-base.reddit` (version 1) imports onto it and exports back; an
+  image post, the profile's blocked users, friends and saved items, and any
+  parameter the node does not read import as a placeholder with a blocking
+  issue that names them.
 - An **Execution Data** node (`kilasflow.executionData`) that tags the run it
   is part of with up to 10 key/value pairs — a customer, an order, a ticket —
   each key up to 50 characters and each value up to 255, n8n's limits. Values

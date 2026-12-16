@@ -610,6 +610,8 @@ func TestEveryStoredCredentialTypeStillResolves(t *testing.T) {
 	// The signed-in account's own OneDrive workbooks, connected the same way.
 	want["microsoftExcelOAuth2Api"] = []string{"clientId", "clientSecret", "tenantId", "access_token", "refresh_token",
 		"expiry", "scope", "account"}
+	// A Reddit account under n8n's ID, connected with the same popup.
+	want["redditOAuth2Api"] = []string{"clientId", "clientSecret", "access_token", "refresh_token", "expiry", "scope", "account"}
 	// A Slack app connected to a workspace under n8n's ID, with the same
 	// popup: the bot token, and the user token message search needs.
 	want["slackOAuth2Api"] = []string{"clientId", "clientSecret", "scope", "userScope", "signatureSecret", "access_token",

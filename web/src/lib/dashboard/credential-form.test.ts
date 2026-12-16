@@ -11,6 +11,7 @@ import {
 	isMicrosoftOAuthType,
 	jsonProblem,
 	OAUTH2_TYPE,
+	REDDIT_OAUTH_TYPE,
 	redirectReach,
 	selectOptions,
 	serverWrittenField,
@@ -252,6 +253,17 @@ describe('which credentials sign in through Connect (FEAT-c81kp3)', () => {
 			expect(serverWrittenField('microsoftOutlookOAuth2Api', key)).toBe(true);
 		}
 		expect(serverWrittenField('microsoftOutlookOAuth2Api', 'tenantId')).toBe(false);
+	});
+
+	it('connects the Reddit type with Reddit, as neither Google nor Microsoft, and never shows the fields Connect writes on it', () => {
+		expect(usesConnect(REDDIT_OAUTH_TYPE, {})).toBe(true);
+		expect(isGoogleOAuthType(REDDIT_OAUTH_TYPE)).toBe(false);
+		expect(isMicrosoftOAuthType(REDDIT_OAUTH_TYPE)).toBe(false);
+		for (const key of ['access_token', 'refresh_token', 'expiry', 'account']) {
+			expect(serverWrittenField(REDDIT_OAUTH_TYPE, key)).toBe(true);
+		}
+		expect(serverWrittenField(REDDIT_OAUTH_TYPE, 'clientId')).toBe(false);
+		expect(serverWrittenField(REDDIT_OAUTH_TYPE, 'scope')).toBe(false);
 	});
 
 	it('connects Google Analytics and YouTube like the other Google types, and hides what Connect writes', () => {

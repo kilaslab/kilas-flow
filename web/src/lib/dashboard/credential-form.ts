@@ -198,6 +198,9 @@ const GOOGLE_OAUTH_TYPES = new Set([
 /** The Microsoft credential types, which sign in through Connect with the tenant's Microsoft identity platform endpoints. */
 const MICROSOFT_OAUTH_TYPES = new Set(['microsoftOutlookOAuth2Api', 'microsoftExcelOAuth2Api']);
 
+/** n8n's Reddit credential, which signs in through Connect with Reddit's own endpoints. */
+export const REDDIT_OAUTH_TYPE = 'redditOAuth2Api';
+
 /** n8n's generic OAuth2 credential, whose endpoints are its own fields. */
 export const OAUTH2_TYPE = 'oAuth2Api';
 
@@ -220,17 +223,17 @@ export function isMicrosoftOAuthType(typeID: string): boolean {
 
 /**
  * Whether a credential of this type, holding these values, signs in through
- * the Connect popup: every Google and Microsoft type, Slack's, and a generic OAuth2
+ * the Connect popup: every Google and Microsoft type, Reddit's, Slack's, and a generic OAuth2
  * credential whose grant is authorization code or PKCE. A client-credentials one has nobody to
  * sign in: the server fetches its token. Mirrors credentials.UsesConnect.
  */
 export function usesConnect(typeID: string, values: Record<string, string>): boolean {
-	if (isGoogleOAuthType(typeID) || isMicrosoftOAuthType(typeID) || typeID === SLACK_OAUTH_TYPE) return true;
+	if (isGoogleOAuthType(typeID) || isMicrosoftOAuthType(typeID) || typeID === REDDIT_OAUTH_TYPE || typeID === SLACK_OAUTH_TYPE) return true;
 	return typeID === OAUTH2_TYPE && (values.grantType?.trim() || 'authorizationCode') !== 'clientCredentials';
 }
 
 /** Whether a field of this type holds what the server writes, a token or the signed-in account, so it is never typed. */
 export function serverWrittenField(typeID: string, key: string): boolean {
 	if (typeID === SLACK_OAUTH_TYPE) return SLACK_SERVER_WRITTEN_FIELDS.has(key);
-	return (isGoogleOAuthType(typeID) || isMicrosoftOAuthType(typeID) || typeID === OAUTH2_TYPE) && SERVER_WRITTEN_FIELDS.has(key);
+	return (isGoogleOAuthType(typeID) || isMicrosoftOAuthType(typeID) || typeID === REDDIT_OAUTH_TYPE || typeID === OAUTH2_TYPE) && SERVER_WRITTEN_FIELDS.has(key);
 }

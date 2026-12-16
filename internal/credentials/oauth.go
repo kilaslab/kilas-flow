@@ -529,6 +529,8 @@ func googleIdentityURL(typeID string) string {
 		return "https://www.googleapis.com/calendar/v3/calendars/primary?fields=id"
 	case MicrosoftOutlookOAuthType, MicrosoftExcelOAuthType:
 		return microsoftIdentityURL
+	case RedditOAuthType:
+		return redditIdentityURL
 	case SlackOAuthType:
 		return slackIdentityURL
 	}
@@ -573,6 +575,9 @@ func FetchOAuthAccount(ctx context.Context, client *http.Client, typeID, endpoin
 		return "", fmt.Errorf("account identity request could not be built")
 	}
 	request.Header.Set("Authorization", "Bearer "+accessToken)
+	if IsRedditOAuth(typeID) {
+		request.Header.Set("User-Agent", RedditUserAgent)
+	}
 	response, err := client.Do(request)
 	if err != nil {
 		return "", fmt.Errorf("account identity request failed")
@@ -597,9 +602,18 @@ func FetchOAuthAccount(ctx context.Context, client *http.Client, typeID, endpoin
 		} `json:"user"`
 		Mail              string `json:"mail"`
 		UserPrincipalName string `json:"userPrincipalName"`
+		// Reddit's /api/v1/me names the user, not an address.
+		Name string `json:"name"`
 	}
 	if err := json.Unmarshal(body, &decoded); err != nil {
 		return "", fmt.Errorf("account identity response is not JSON")
+	}
+	if IsRedditOAuth(typeID) {
+		account := redditAccount(decoded.Name)
+		if account == "" {
+			return "", fmt.Errorf("account identity response names no account")
+		}
+		return account, nil
 	}
 	address := ""
 	if IsMicrosoftOAuth(typeID) {

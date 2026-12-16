@@ -122,6 +122,8 @@ type Credentials struct {
 	oauthIdentityURL     string
 	microsoftTokenURL    func(tenant string) string
 	microsoftIdentityURL string
+	redditTokenURL       string
+	redditIdentityURL    string
 	slackTokenURL        string
 	slackIdentityURL     string
 	googleClientID       string

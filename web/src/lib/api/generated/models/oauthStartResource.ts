@@ -9,6 +9,6 @@
 export interface OauthStartResource {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
-  /** The provider's authorization URL: Google's, the Microsoft tenant's, Slack's, or the generic OAuth2 credential's own. Open it with window.open, never in an iframe. */
+  /** The provider's authorization URL: Google's, the Microsoft tenant's, Reddit's, Slack's, or the generic OAuth2 credential's own. Open it with window.open, never in an iframe. */
   authorizeUrl: string;
 }

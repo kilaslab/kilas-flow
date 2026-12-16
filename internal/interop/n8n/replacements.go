@@ -121,10 +121,6 @@ var replacements = map[string]Replacement{
 		Type: "kilasflow.httpRequest",
 		Hint: "Call the X API with the HTTP Request node (kilasflow.httpRequest) and an OAuth2 credential for your X app.",
 	},
-	"n8n-nodes-base.reddit": {
-		Type: "kilasflow.httpRequest",
-		Hint: "Call Reddit's API with the HTTP Request node (kilasflow.httpRequest) and an OAuth2 credential for your Reddit app.",
-	},
 	"n8n-nodes-base.twilio": {
 		Type: "kilasflow.httpRequest",
 		Hint: "Call Twilio's REST API with the HTTP Request node (kilasflow.httpRequest), signed by a basic credential holding the account SID and auth token.",

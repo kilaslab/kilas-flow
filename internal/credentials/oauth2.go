@@ -180,6 +180,9 @@ type OAuth2Client struct {
 	ClientSecret string
 	// ClientAuth is OAuth2ClientAuthHeader or OAuth2ClientAuthBody.
 	ClientAuth string
+	// UserAgent, when set, is the User-Agent the token requests carry, for a
+	// provider that refuses a generic one (Reddit).
+	UserAgent string
 }
 
 // OAuth2ClientFrom reads a generic OAuth2 credential's client. The secret is
@@ -362,6 +365,9 @@ func requestOAuth2Token(ctx context.Context, httpClient *http.Client, check func
 	}
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	request.Header.Set("Accept", "application/json")
+	if client.UserAgent != "" {
+		request.Header.Set("User-Agent", client.UserAgent)
+	}
 	if client.ClientAuth != OAuth2ClientAuthBody && client.ClientSecret != "" {
 		// RFC 6749 section 2.3.1: each half is form-encoded before the pair is
 		// base64'd, so a secret holding a colon cannot split differently.

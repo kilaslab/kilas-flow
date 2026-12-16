@@ -95,12 +95,12 @@ test('the panel says why the placeholder cannot run and what replaces it, and Re
 		name: 'Replace with the suggestion',
 		nodes: [
 			{ id: 'start', name: 'Start', type: 'n8n-nodes-base.manualTrigger', typeVersion: 1, position: [0, 0], parameters: {} },
-			{ id: 'reddit', name: 'Read posts', type: 'n8n-nodes-base.reddit', typeVersion: 1, position: [260, 0], parameters: { resource: 'post', operation: 'getAll' } },
+			{ id: 'twilio', name: 'Send text', type: 'n8n-nodes-base.twilio', typeVersion: 1, position: [260, 0], parameters: { resource: 'sms', operation: 'send' } },
 			{ id: 'end', name: 'End', type: 'n8n-nodes-base.noOp', typeVersion: 1, position: [520, 0], parameters: {} }
 		],
 		connections: {
-			Start: { main: [[{ node: 'Read posts', type: 'main', index: 0 }]] },
-			'Read posts': { main: [[{ node: 'End', type: 'main', index: 0 }]] }
+			Start: { main: [[{ node: 'Send text', type: 'main', index: 0 }]] },
+			'Send text': { main: [[{ node: 'End', type: 'main', index: 0 }]] }
 		}
 	};
 	const response = await fetch(`${server.baseURL}/api/v1/workflows/import`, {
@@ -115,14 +115,14 @@ test('the panel says why the placeholder cannot run and what replaces it, and Re
 	await page.goto(`${server.baseURL}/app/workflows/${imported.workflow.id}`);
 	await expect(page.locator(CANVAS)).toBeVisible();
 
-	await canvasNode(page, 'Read posts').click();
+	await canvasNode(page, 'Send text').click();
 	const summary = page.locator('[data-unsupported-summary]');
 	await expect(summary.getByRole('heading', { name: 'Not available in KilasFlow' })).toBeVisible();
-	await expect(summary.locator('[data-unsupported-origin]')).toHaveText('This was the n8n node n8n-nodes-base.reddit, version 1.');
-	await expect(summary.locator('[data-unsupported-reason]')).toContainText('KilasFlow has no equivalent of the n8n node "n8n-nodes-base.reddit".');
+	await expect(summary.locator('[data-unsupported-origin]')).toHaveText('This was the n8n node n8n-nodes-base.twilio, version 1.');
+	await expect(summary.locator('[data-unsupported-reason]')).toContainText('KilasFlow has no equivalent of the n8n node "n8n-nodes-base.twilio".');
 	const suggestion = summary.locator('[data-unsupported-replacement]');
 	await expect(suggestion.getByRole('heading', { name: 'Suggested replacement' })).toBeVisible();
-	await expect(suggestion).toContainText("Reddit's API with the HTTP Request node (kilasflow.httpRequest)");
+	await expect(suggestion).toContainText("Twilio's REST API with the HTTP Request node (kilasflow.httpRequest)");
 	await expect(summary.locator('input, textarea, select')).toHaveCount(0);
 
 	const replace = summary.getByTestId('replace-node');
@@ -145,11 +145,11 @@ test('the panel says why the placeholder cannot run and what replaces it, and Re
 	await page.keyboard.press('Enter');
 	await expect(picker).toBeHidden();
 
-	const replaced = canvasNode(page, 'Read posts');
+	const replaced = canvasNode(page, 'Send text');
 	await expect(replaced).not.toContainText('Unsupported');
 	await expect(page.getByRole('status').filter({ hasText: 'Replaced with HTTP Request' })).toBeVisible();
 	await expect(page.locator(`${CANVAS} .svelte-flow__edge`)).toHaveCount(2);
-	await expect(page.locator(`${CANVAS} .svelte-flow__edge[aria-label^="Start "][aria-label*=" to Read posts "]`)).toHaveCount(1);
-	await expect(page.locator(`${CANVAS} .svelte-flow__edge[aria-label^="Read posts "][aria-label*=" to End "]`)).toHaveCount(1);
+	await expect(page.locator(`${CANVAS} .svelte-flow__edge[aria-label^="Start "][aria-label*=" to Send text "]`)).toHaveCount(1);
+	await expect(page.locator(`${CANVAS} .svelte-flow__edge[aria-label^="Send text "][aria-label*=" to End "]`)).toHaveCount(1);
 	await expect(page.locator('[data-unsupported-summary]')).toHaveCount(0);
 });
