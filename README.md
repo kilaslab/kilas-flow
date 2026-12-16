@@ -78,8 +78,8 @@ The full list is in the [changelog](CHANGELOG.md). The highlights:
 - Host metadata on workflows, per-tenant limits and usage metering (runs, node
   runs, LLM calls and tokens).
 
-**Nodes and n8n parity**: 131 node types in a default install
-- Apps: GitHub, Airtable, WordPress, YouTube, LinkedIn, Facebook Graph API,
+**Nodes and n8n parity**: 132 node types in a default install
+- Apps: GitHub, Airtable, Supabase rows, WordPress, YouTube, LinkedIn, Facebook Graph API,
   OpenWeatherMap, Google Calendar and Google Docs, Gmail threads, drafts,
   labels and Send and Wait for Response, Google Shared Drives, and HTTP Request
   with generic OAuth2 and multipart bodies.
