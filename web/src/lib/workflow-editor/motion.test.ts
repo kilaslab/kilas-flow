@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	CANVAS_DURATION_FALLBACK_MS,
 	WHEEL_ZOOM_STEP,
+	afterExit,
 	canvasDuration,
 	durationToken,
 	parseCssDuration,
@@ -11,6 +12,7 @@ import {
 	wheelZoomFactor,
 	wheelZoomViewport,
 	zoomAbout,
+	type FrameEnvironment,
 	type MotionEnvironment
 } from './motion.js';
 
@@ -130,5 +132,93 @@ describe('Ctrl/Cmd + wheel zoom clamp (FEAT-zhdxc4 AC3)', () => {
 		expect(next.zoom).toBeCloseTo(1.25);
 		const out = wheelZoomViewport({ x: 0, y: 0, zoom: 1 }, { deltaY: 3, deltaMode: 1, point: { x: 0, y: 0 }, pageHeight: 800 }, { min: 0.1, max: 2 });
 		expect(out.zoom).toBeCloseTo(0.8);
+	});
+});
+
+describe('afterExit', () => {
+	/** A frame clock the test advances by hand. */
+	function frames() {
+		const queue = new Map<number, FrameRequestCallback>();
+		let next = 1;
+		const env: FrameEnvironment = {
+			requestAnimationFrame: (callback) => {
+				queue.set(next, callback);
+				return next++;
+			},
+			cancelAnimationFrame: (handle) => void queue.delete(handle)
+		};
+		const tick = () => {
+			const due = [...queue.values()];
+			queue.clear();
+			for (const callback of due) callback(0);
+		};
+		return { env, tick, pending: () => queue.size };
+	}
+
+	/** An element whose getAnimations() answers what `animations()` holds when it is called. */
+	function element(animations: () => Array<{ playState: string; finished: Promise<unknown> }>): Element {
+		return { getAnimations: () => animations() } as unknown as Element;
+	}
+
+	const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+	it('reads the animations a frame after the exit starts, not before', async () => {
+		const clock = frames();
+		let reads = 0;
+		let finish!: () => void;
+		const exit = { playState: 'running', finished: new Promise<void>((resolve) => (finish = resolve)) };
+		let done = 0;
+		afterExit(
+			element(() => {
+				reads += 1;
+				return [exit];
+			}),
+			() => (done += 1),
+			clock.env
+		);
+		expect(reads).toBe(0);
+		clock.tick();
+		expect(reads).toBe(1);
+		await settle();
+		expect(done).toBe(0);
+		finish();
+		await settle();
+		expect(done).toBe(1);
+	});
+
+	it('ends on the next frame when nothing animates, and ignores finished animations', async () => {
+		const clock = frames();
+		let done = 0;
+		afterExit(element(() => [{ playState: 'finished', finished: new Promise(() => {}) }]), () => (done += 1), clock.env);
+		clock.tick();
+		await settle();
+		expect(done).toBe(1);
+	});
+
+	it('is ended by a cancelled animation too', async () => {
+		const clock = frames();
+		let done = 0;
+		afterExit(element(() => [{ playState: 'running', finished: Promise.reject(new DOMException('aborted', 'AbortError')) }]), () => (done += 1), clock.env);
+		clock.tick();
+		await settle();
+		expect(done).toBe(1);
+	});
+
+	it('never calls back once cancelled, before or after the frame', async () => {
+		const early = frames();
+		let done = 0;
+		const cancelEarly = afterExit(element(() => []), () => (done += 1), early.env);
+		cancelEarly();
+		expect(early.pending()).toBe(0);
+		early.tick();
+
+		const late = frames();
+		let finish!: () => void;
+		const cancelLate = afterExit(element(() => [{ playState: 'running', finished: new Promise<void>((resolve) => (finish = resolve)) }]), () => (done += 1), late.env);
+		late.tick();
+		cancelLate();
+		finish();
+		await settle();
+		expect(done).toBe(0);
 	});
 });

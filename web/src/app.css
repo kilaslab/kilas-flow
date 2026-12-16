@@ -36,6 +36,13 @@
 	--radius-2xl: calc(var(--radius) * 1.8);
 	--radius-3xl: calc(var(--radius) * 2.2);
 	--radius-4xl: calc(var(--radius) * 2.6);
+
+	/* A plain `transition` / `transition-colors` utility with no duration of
+	   its own runs on these: hover and colour feedback, the fast token on the
+	   standard curve (FEAT-zhdxc4 AC1). Tailwind's own were 150ms on
+	   cubic-bezier(0.4, 0, 0.2, 1). */
+	--default-transition-duration: var(--kf-dur-fast);
+	--default-transition-timing-function: var(--kf-ease-standard);
 }
 
 /* Colour utilities are `inline`: `bg-primary` emits `var(--primary)` itself
@@ -706,10 +713,10 @@
 		0 0 0 1px oklch(0 0 0 / 35%),
 		0 1px 2px oklch(0 0 0 / 45%);
 	transition:
-		background-color 120ms ease,
-		border-color 120ms ease,
-		scale 120ms ease,
-		box-shadow 120ms ease;
+		background-color var(--kf-dur-fast) var(--kf-ease-standard),
+		border-color var(--kf-dur-fast) var(--kf-ease-standard),
+		scale var(--kf-dur-fast) var(--kf-ease-standard),
+		box-shadow var(--kf-dur-fast) var(--kf-ease-standard);
 }
 
 .kf-port-attachment {
@@ -1011,8 +1018,8 @@
    one-hundredth-of-a-millisecond !important kill that also took the hover
    and press colours away.
    - The tokens that carry movement drop to 0. --kf-dur-instant (80ms) and
-     --kf-dur-fast (120ms) stay, and Tailwind's default transition comes
-     down to --kf-dur-fast.
+     --kf-dur-fast (120ms) stay, and Tailwind's default transition stays
+     pinned to --kf-dur-fast (@theme already sets it there).
    - Transitions keep their colour and opacity properties only, so a press
      no longer nudges a button and nothing slides or resizes.
    - tw-animate-css's entrances and exits (dialogs, sheets, popovers, menus)
