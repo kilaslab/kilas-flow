@@ -443,6 +443,7 @@ on.)
 | `n8n-nodes-base.wordpress` | `kilasflow.wordpress` |
 | `n8n-nodes-base.microsoftOutlook` | `kilasflow.microsoftOutlook` |
 | `n8n-nodes-base.microsoftExcel` | `kilasflow.microsoftExcel` |
+| `n8n-nodes-base.notion` | `kilasflow.notion` |
 | `n8n-nodes-base.github` | `kilasflow.github` |
 | `n8n-nodes-base.supabase` | `kilasflow.supabase` |
 | `@devlikeapro/n8n-nodes-waha.WAHA` | `pack.waha` |
@@ -1155,6 +1156,51 @@ for Outlook. Connect asks for `Files.ReadWrite`, and the token is sent only to
 - **A range is checked before it is sent.** It must be a cell, a block such as
   `A1:C9` or whole rows such as `2:9`, within Excel's last column (`XFD`) and
   row.
+**Notion** (versions 2 to 2.2) imports with n8n's own parameter names, so a
+database page, page, database or block node runs as written: the IDs and links
+in **By URL**, **By ID** or picked from the list, the property rows, block
+rows, manual conditions, JSON filter, sorts and options, and the expressions
+inside them cross unchanged, and an export writes them back at version 2.2.
+The hidden type n8n stores on each property and condition row says only what
+its `Name|type` key says, so it is left behind and n8n fills it in again. It
+signs in with the `notionApi` credential: an internal integration's secret,
+sent as a bearer token to `api.notion.com` only. Share each page or database
+the workflow reads or writes with the integration in Notion (**⋯ →
+Connections**); Notion answers 404 for anything else.
+
+| Runs | Imports as a placeholder |
+| --- | --- |
+| Database Page: Create (the title, property rows and text blocks), Get, Get Many (no filter, a manual filter matching any or all conditions, or a JSON filter; property and timestamp sorts), Update (property rows and the icon). Page: Create (under a parent page, with text blocks), Get, Archive (moves it to the trash), Search (by title, keeping pages or databases, sorted by last edit). Database: Get, Get Many, Search. Block: Append (paragraphs, headings, bulleted and numbered list items, to-dos, toggles and quotes), Get Many (optionally with nested blocks). | Version 1. An OAuth2 sign-in. The User resource, and an operation not in that list. A property it does not write (formula, rollup, created or edited time or user, unique ID), a mention or equation in rich text, a block type it does not write, a condition its property type does not take, a JSON filter Notion would refuse, Download Files on, or any parameter, row field or option the node does not read. |
+
+- **A database is read through its data source.** The node speaks Notion API
+  version 2026-03-11, where a database holds one or more data sources and the
+  data source holds the properties and pages. A database ID or link, as n8n
+  saved it, is resolved to its data source once per run; the ID of a data
+  source works too. A database with several data sources fails the item and
+  names them, so the workflow can be pointed at one.
+- **Simplify outputs plain values.** A page comes out as its `id`, `name` and
+  `url` and one `property_<name>` per property, the name in snake case: text
+  as text, select and status as the option name, multi-select, people,
+  relations and files as lists of names, IDs and links, a date as its start
+  or, for a range, its start and end, formulas and rollups as their value.
+  Off, the node outputs Notion's whole answer. Notion's answers at 2026-03-11
+  differ from n8n's older version where Notion changed them: `archived` is
+  `in_trash`, and a database's properties are on its data source.
+- **Get Many pages to the limit.** It asks for up to 100 results at a time,
+  following Notion's cursor, and stops at the limit, or with Return All at
+  10,000 results, past which it fails rather than read on.
+- **Nested blocks come after their parent.** With Also Fetch Nested Blocks on,
+  each block's children follow it, depth first, as items of their own whose
+  `parent` names the block they sit in, down to 10 levels; a block deeper than
+  that keeps `has_children` and is not read. The import notes this.
+- **A rate limit is waited out.** A 429 is retried after the `Retry-After`
+  Notion sends (at most a minute) up to four times, and a refusal names
+  Notion's status, code and message.
+- **Filters are checked before they are sent.** A manual condition must name
+  its property as `Name|type` and use a condition that type takes; a JSON
+  filter must be an object of property or timestamp conditions, with `and`
+  and `or` lists of 1 to 100 entries at most two deep.
+
 **GitHub** (versions 1 and 1.1) imports with n8n's own parameter names, so an
 issue, file, release or review node runs as written: the fields, the
 Additional Fields, Edit Fields and filters, and the expressions inside them

@@ -140,6 +140,8 @@ func RegisterAll(registry *node.Registry) error {
 		// an import runs unchanged.
 		microsoftOutlookNode(),
 		microsoftExcelNode(),
+		// Notion pages, databases and blocks, under n8n's parameter names.
+		notionNode(),
 		// LinkedIn posts, under n8n's parameter names.
 		linkedInNode(),
 		// GitHub issues, files, releases, reviews and repositories, under

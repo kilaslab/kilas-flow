@@ -70,6 +70,7 @@ import MousePointerClick from '@lucide/svelte/icons/mouse-pointer-click';
 import Network from '@lucide/svelte/icons/network';
 import Newspaper from '@lucide/svelte/icons/newspaper';
 import NotebookTabs from '@lucide/svelte/icons/notebook-tabs';
+import NotebookText from '@lucide/svelte/icons/notebook-text';
 import OctagonAlert from '@lucide/svelte/icons/octagon-alert';
 import Orbit from '@lucide/svelte/icons/orbit';
 import Pause from '@lucide/svelte/icons/pause';
@@ -293,6 +294,7 @@ const GLYPHS: Record<string, Component> = {
 	network: Network,
 	newspaper: Newspaper,
 	'notebook-tabs': NotebookTabs,
+	'notebook-text': NotebookText,
 	orbit: Orbit,
 	pause: Pause,
 	pencil: PencilLine,

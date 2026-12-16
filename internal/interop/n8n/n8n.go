@@ -938,7 +938,7 @@ var mappings = []mapping{
 	},
 	{
 		n8nType: "n8n-nodes-base.emailReadImap", kilasType: EmailReadImapNodeType, kilasVersion: workflow.V(1),
-		exportTypeVersion: 2.2, publishedVersions: []float64{1, 2, 2.1, 2.2},
+		exportTypeVersion: 2.2, publishedVersions: []float64{2, 2.1, 2.2},
 		toKilas: emailReadImapToKilas, toN8N: emailReadImapToN8N,
 	},
 	// Redis. The node reads n8n's own operations and parameter keys, and an
@@ -1009,6 +1009,16 @@ var mappings = []mapping{
 		n8nType: "n8n-nodes-base.microsoftExcel", kilasType: MicrosoftExcelNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 2.3, publishedVersions: []float64{2, 2.1, 2.2, 2.3},
 		toKilas: microsoftExcelToKilas, toN8N: microsoftExcelToN8N, refuseKilas: refuseUnsupportedExcel,
+	},
+	// Notion pages, databases and blocks under version 2's parameter names
+	// (2 to 2.2), signed with an internal integration's secret. Version 1, an
+	// OAuth2 sign-in, the user resource, and any parameter, property type,
+	// block type or filter the native node would not honour are refused by
+	// name. See notion.go.
+	{
+		n8nType: "n8n-nodes-base.notion", kilasType: "kilasflow.notion", kilasVersion: workflow.V(1),
+		exportTypeVersion: 2.2, publishedVersions: []float64{2, 2.1, 2.2},
+		toKilas: notionToKilas, toN8N: notionToN8N, refuseKilas: refuseUnsupportedNotion,
 	},
 	// LinkedIn posts. The native node reads n8n's names and defaults; another
 	// resource, operation or media category, or an additional field it does
