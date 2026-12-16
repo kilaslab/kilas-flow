@@ -1,3 +1,5 @@
+import type { Locator, Page } from '@playwright/test';
+
 import { test, expect } from '../fixtures';
 import { createCredential } from '../helpers/seed';
 
@@ -13,6 +15,23 @@ async function credentialFields(baseURL: string, name: string): Promise<Record<s
 	return found.fields;
 }
 
+/**
+ * Picks `option` in one of the form's styled selects (FEAT-f3hx3a): the
+ * trigger opens the list and a click picks. The list is portalled to the end
+ * of the body, outside the dialog, so the option is found on the page.
+ */
+async function pick(page: Page, trigger: Locator, option: string): Promise<void> {
+	await trigger.click();
+	await page.getByRole('option', { name: option, exact: true }).click();
+	await expect(page.getByRole('listbox')).toBeHidden();
+	await expect(trigger).toHaveText(option);
+}
+
+/** The dialog's credential Type select: a combobox named exactly "Type", not "Key Type". */
+function typeSelect(dialog: Locator): Locator {
+	return dialog.getByRole('combobox', { name: 'Type', exact: true });
+}
+
 // FEAT-wcr6en: the form renders the control each field's kind names, and what
 // it saves is still a string per field.
 test('the credential form renders selects, number inputs and switches', async ({ page, server }) => {
@@ -20,16 +39,23 @@ test('the credential form renders selects, number inputs and switches', async ({
 	await page.getByRole('button', { name: 'New credential' }).click();
 	const dialog = page.getByRole('dialog');
 
-	await dialog.getByLabel('Type').selectOption({ label: 'PostgreSQL' });
-	const sslMode = dialog.getByLabel('SSL mode');
-	await expect(sslMode).toHaveJSProperty('tagName', 'SELECT');
-	await expect(sslMode).toHaveValue('verify-full');
-	await expect(sslMode.locator('option')).toHaveText([
+	await pick(page, typeSelect(dialog), 'PostgreSQL');
+	// A styled select (FEAT-f3hx3a): a combobox the label names, its value on
+	// data-value, its options in a list that opens from it.
+	const sslMode = dialog.getByRole('combobox', { name: 'SSL mode', exact: true });
+	await expect(sslMode).toHaveAttribute('data-value', 'verify-full');
+	await expect(sslMode).toHaveText('Verify certificate and host (verify-full)');
+	await sslMode.click();
+	await expect(page.getByRole('listbox').getByRole('option')).toHaveText([
 		'Verify certificate and host (verify-full)',
 		'Verify certificate (verify-ca)',
 		'Encrypt without verifying (require)',
 		'Off (disable)'
 	]);
+	// Picking the shown option closes the list and changes nothing.
+	await page.getByRole('option', { name: 'Verify certificate and host (verify-full)', exact: true }).click();
+	await expect(page.getByRole('listbox')).toBeHidden();
+	await expect(sslMode).toHaveAttribute('data-value', 'verify-full');
 	await expect(dialog.getByRole('spinbutton', { name: 'Port' })).toHaveAttribute('type', 'number');
 
 	// Saving with a required field empty names the field, on the field.
@@ -45,7 +71,8 @@ test('the credential form renders selects, number inputs and switches', async ({
 	await dialog.getByRole('textbox', { name: 'Database', exact: true }).fill('app');
 	await dialog.getByRole('textbox', { name: 'User', exact: true }).fill('ada');
 	await dialog.locator('#credential-field-password').fill('hunter2');
-	await sslMode.selectOption('require');
+	await pick(page, sslMode, 'Encrypt without verifying (require)');
+	await expect(sslMode).toHaveAttribute('data-value', 'require');
 	await dialog.getByRole('button', { name: 'Save credential' }).click();
 	await expect(dialog).toBeHidden();
 
@@ -56,7 +83,7 @@ test('the credential form renders selects, number inputs and switches', async ({
 
 	// A boolean field is a switch that stores "true" or "false".
 	await page.getByRole('button', { name: 'New credential' }).click();
-	await dialog.getByLabel('Type').selectOption({ label: 'Redis' });
+	await pick(page, typeSelect(dialog), 'Redis');
 	const ssl = dialog.getByRole('switch', { name: 'SSL', exact: true });
 	await expect(ssl).toHaveAttribute('aria-checked', 'false');
 	await ssl.click();
@@ -74,7 +101,7 @@ test('HTTP Custom Auth JSON is a readable editor that refuses invalid JSON', asy
 	await page.goto(`${server.baseURL}/credentials`);
 	await page.getByRole('button', { name: 'New credential' }).click();
 	const dialog = page.getByRole('dialog');
-	await dialog.getByLabel('Type').selectOption({ label: 'HTTP Custom Auth' });
+	await pick(page, typeSelect(dialog), 'HTTP Custom Auth');
 	await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('E2E Custom');
 
 	// A multi-line code editor, not a masked single line.
@@ -115,7 +142,7 @@ test('a refusal sits under its field, names it by its label, and goes when the f
 	await page.goto(`${server.baseURL}/credentials`);
 	await page.getByRole('button', { name: 'New credential' }).click();
 	const dialog = page.getByRole('dialog');
-	await dialog.getByLabel('Type').selectOption({ label: 'HTTP Header Auth' });
+	await pick(page, typeSelect(dialog), 'HTTP Header Auth');
 	const save = dialog.getByRole('button', { name: 'Save credential' });
 	const name = dialog.getByRole('textbox', { name: 'Name', exact: true });
 	const headerName = dialog.getByRole('textbox', { name: 'Header name', exact: true });
@@ -158,7 +185,7 @@ test('a refusal sits under its field, names it by its label, and goes when the f
 
 	// A refusal only the server can make, about a field that is not one of
 	// the type's own: a SQLite credential names a file and takes no hosts.
-	await dialog.getByLabel('Type').selectOption({ label: 'SQLite file' });
+	await pick(page, typeSelect(dialog), 'SQLite file');
 	await dialog.getByRole('textbox', { name: 'File path', exact: true }).fill('e2e.db');
 	const hosts = dialog.getByRole('textbox', { name: 'Allowed hosts', exact: true });
 	await hosts.fill('db.partner.test');
@@ -178,15 +205,17 @@ test('the JWT form shows the key fields of the chosen key type only', async ({ p
 	await page.goto(`${server.baseURL}/credentials`);
 	await page.getByRole('button', { name: 'New credential' }).click();
 	const dialog = page.getByRole('dialog');
-	await dialog.getByLabel('Type').selectOption({ label: 'JWT Auth' });
+	await pick(page, typeSelect(dialog), 'JWT Auth');
 	const field = (key: string) => dialog.locator(`[data-credential-field="${key}"]`);
+	const keyType = dialog.getByRole('combobox', { name: 'Key Type', exact: true });
 
-	await expect(dialog.getByLabel('Key Type')).toHaveValue('passphrase');
+	await expect(keyType).toHaveAttribute('data-value', 'passphrase');
 	await expect(field('secret')).toBeVisible();
 	await expect(field('publicKey')).toHaveCount(0);
 	await expect(field('privateKey')).toHaveCount(0);
 
-	await dialog.getByLabel('Key Type').selectOption('pemKey');
+	await pick(page, keyType, 'PEM Key');
+	await expect(keyType).toHaveAttribute('data-value', 'pemKey');
 	await expect(field('secret')).toHaveCount(0);
 	await expect(field('publicKey')).toBeVisible();
 	await expect(field('privateKey')).toBeVisible();
@@ -204,7 +233,9 @@ test('a stored value outside the options survives an edit', async ({ page, serve
 	await page.goto(`${server.baseURL}/credentials`);
 	await page.getByRole('listitem').filter({ hasText: 'E2E Legacy Postgres' }).getByRole('button', { name: 'Edit' }).click();
 	const dialog = page.getByRole('dialog');
-	await expect(dialog.getByLabel('SSL mode')).toHaveValue('prefer');
+	const sslMode = dialog.getByRole('combobox', { name: 'SSL mode', exact: true });
+	await expect(sslMode).toHaveAttribute('data-value', 'prefer');
+	await expect(sslMode).toHaveText('prefer (saved value)');
 	await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('E2E Legacy Postgres renamed');
 	await dialog.getByRole('button', { name: 'Save credential' }).click();
 	await expect(dialog).toBeHidden();

@@ -4,6 +4,7 @@
 
 	import type { Field } from '#lib/api/generated/models/index.js';
 	import FieldError from '#lib/components/dashboard/field-error.svelte';
+	import OptionSelect, { type OptionSelectOption } from '#lib/components/dashboard/option-select.svelte';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
@@ -25,6 +26,7 @@
 		value,
 		stored = false,
 		error = null,
+		selectContentClass,
 		onChange
 	}: {
 		field: Field;
@@ -33,6 +35,8 @@
 		stored?: boolean;
 		/** Why the form cannot be saved with this field as it is: the form's own check, or the server's refusal of this field. */
 		error?: string | null;
+		/** Classes for a select's open list: the editor raises it above its dialog. */
+		selectContentClass?: string;
 		onChange: (value: string) => void;
 	} = $props();
 
@@ -51,6 +55,14 @@
 	// choice. Nothing is written until the user changes it.
 	const effective = $derived(value === '' ? (field.default ?? '') : value);
 	const choices = $derived(selectOptions(field, effective));
+	// A field with nothing chosen and no default offers an empty "Choose…"
+	// first, which goes once a value is picked; a stored value the list does
+	// not name is kept as a choice of its own, so an edit does not change it.
+	const selectChoices = $derived<OptionSelectOption[]>([
+		...(effective === '' ? [{ value: '', label: m.credentials_option_choose() }] : []),
+		...choices.options.map((option) => ({ value: option.value, label: option.label })),
+		...(choices.unlisted !== null ? [{ value: choices.unlisted, label: m.credentials_option_unlisted({ value: choices.unlisted }) }] : [])
+	]);
 
 	// The JSON editor is the workflow editor's CodeMirror wrapper. It is loaded
 	// when a JSON field is first shown, so the credentials page does not carry
@@ -108,23 +120,17 @@
 			{field.label}{#if field.required}<span aria-hidden="true" class="text-destructive"> *</span>{/if}
 		</label>
 		{#if control === 'select'}
-			<select
+			<OptionSelect
 				{id}
 				value={effective}
+				options={selectChoices}
 				aria-required={field.required ? 'true' : undefined}
 				aria-invalid={error ? 'true' : undefined}
 				aria-describedby={describes}
-				class="h-7 rounded-md border border-input bg-background px-2 text-xs aria-invalid:border-destructive"
-				onchange={(event) => onChange(event.currentTarget.value)}
-			>
-				{#if effective === ''}<option value="">{m.credentials_option_choose()}</option>{/if}
-				{#each choices.options as option (option.value)}
-					<option value={option.value}>{option.label}</option>
-				{/each}
-				{#if choices.unlisted !== null}
-					<option value={choices.unlisted}>{m.credentials_option_unlisted({ value: choices.unlisted })}</option>
-				{/if}
-			</select>
+				class="w-full text-xs"
+				contentClass={selectContentClass}
+				onchange={(next) => onChange(next)}
+			/>
 		{:else if control === 'json'}
 			<!-- The group carries the hints for both editors: CodeMirror's content
 			     element takes a label but no description. The error is the text
