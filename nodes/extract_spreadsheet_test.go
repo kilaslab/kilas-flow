@@ -190,7 +190,7 @@ func TestExtractFromFileDelimiter(t *testing.T) {
 		"not text":                    {map[string]any{"operation": "csv", "delimiter": 9.0}, "delimiter must be text"},
 		"on the xlsx operation":       {map[string]any{"operation": "xlsx", "delimiter": ";"}, "delimiter needs the csv or auto operation"},
 		"on the default pdf":          {map[string]any{"delimiter": ";"}, "delimiter needs the csv or auto operation"},
-		"an operation it does not do": {map[string]any{"operation": "ods"}, "operation must be pdf, text, json, csv, xlsx, auto or binaryToProperty"},
+		"an operation it does not do": {map[string]any{"operation": "xls"}, "operation must be pdf, text, json, csv, xlsx, ods, auto or binaryToProperty"},
 	} {
 		err := definition.Validate(workflow.Node{Parameters: test.parameters})
 		if (test.needle == "") != (err == nil) || (err != nil && !strings.Contains(err.Error(), test.needle)) {

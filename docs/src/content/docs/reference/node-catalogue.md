@@ -1189,7 +1189,7 @@ Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `operation` | options | yes | `pdf` | PDF extraction reads the text layer only. Image-only scans yield empty text; this node does not OCR. CSV and XLSX produce one item per row with the columns as fields. Detect per file reads each item's file as CSV or XLSX from its media type and the extension on its name (.csv, .tsv, .txt or .xlsx), and fails on a file that says neither, whose media type and name disagree, or that is another format such as .xls or .ods. Options: `pdf`, `text`, `json`, `csv`, `xlsx`, `auto`, `binaryToProperty`. |
+| `operation` | options | yes | `pdf` | PDF extraction reads the text layer only. Image-only scans yield empty text; this node does not OCR. CSV, XLSX and ODS produce one item per row with the columns as fields, from the first sheet of a workbook. Detect per file reads each item's file as CSV or XLSX from its media type and the extension on its name (.csv, .tsv, .txt or .xlsx), and fails on a file that says neither, whose media type and name disagree, or that is another format such as .xls or .ods. Options: `pdf`, `text`, `json`, `csv`, `xlsx`, `ods`, `auto`, `binaryToProperty`. |
 | `binaryPropertyName` | string | no | `data` | The binary property on the incoming item that holds the file. |
 | `destinationKey` | string | no | `text` | JSON field the extracted text is written to. |
 | `delimiter` | string | no | — | The character that separates a CSV file's columns: one character, or \t for a tab. Empty reads commas, or tabs for a tab-separated file (.tsv) when the format is detected. CSV and detect-per-file operations only. |
@@ -1875,7 +1875,7 @@ Parameters:
 
 ## kilasflow.googleSheets
 
-Reads, appends, updates, deletes and clears rows of a Google Sheets tab, signed in with OAuth2 or a Google service account. Creating spreadsheets is not supported.
+Reads, appends, updates, deletes and clears rows of a Google Sheets tab, adds and deletes tabs, and creates and deletes spreadsheets, signed in with OAuth2 or a Google service account.
 
 | | |
 | --- | --- |
@@ -1892,10 +1892,12 @@ Parameters:
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `authentication` | options | no | `oAuth2` | OAuth2 acts as the Google account you connect. A service account acts as itself, on the spreadsheets shared with its address, or as a Workspace user through domain-wide delegation. Options: `serviceAccount`, `oAuth2`. |
-| `resource` | options | no | `sheet` |  Options: `sheet`. |
-| `operation` | options | no | `read` |  Options: `append`, `appendOrUpdate`, `clear`, `delete`, `read`, `update`. |
-| `documentId` | resourceLocator | yes | — | Which spreadsheet this acts on. Modes: `list`, `url`, `id`. |
+| `resource` | options | no | `sheet` |  Options: `spreadsheet`, `sheet`. |
+| `operation` | options | no | `read` | Sheet Within Document: read, append, appendOrUpdate, update, delete (rows or columns), clear, create (add a tab) and remove (delete a tab). Document: create (a new spreadsheet) and deleteSpreadsheet. Options: `append`, `appendOrUpdate`, `clear`, `create`, `delete`, `deleteSpreadsheet`, `remove`, `read`, `update`. |
+| `documentId` | resourceLocator | no | — | Which spreadsheet this acts on. Every operation needs one but creating a spreadsheet, which ignores it. Modes: `list`, `url`, `id`. |
 | `sheetName` | resourceLocator | yes | — | Which tab of the spreadsheet this acts on. Modes: `list`, `url`, `id`, `name`. |
+| `title` | string | no | — | The new spreadsheet's or tab's title. A tab with no title gets Google's next free name (Sheet2, Sheet3…), and a spreadsheet with none is Untitled spreadsheet. |
+| `sheetsUi` | fixedCollection | no | — | The tabs the new spreadsheet starts with. With none it starts with one tab, Sheet1. |
 | `columns` | resourceMapper | no | — | What goes into each column. Automatic maps incoming fields by name; manual sets each column. Update and Append or Update need one column to match rows on; for Update, row_number addresses a row directly. |
 | `filtersUI` | fixedCollection | no | — | Rows whose column holds exactly this text. Without a filter every row is returned. |
 | `combineFilters` | options | no | `AND` | AND needs every filter to match; OR needs one. Options: `AND`, `OR`. |
@@ -1908,6 +1910,13 @@ Parameters:
 | `columnsToDelete` | number | no | `1` |  |
 | `range` | string | no | `A:F` | The range to clear, in A1 notation. A sheet name before ! is ignored: the tab chosen above is used. |
 | `options` | collection | no | — |  |
+| `options.locale` | string | no | — | The new spreadsheet's locale, such as en_US or de_DE, which sets how dates and numbers are shown. Empty uses the account's. |
+| `options.autoRecalc` | options | no | — | How often volatile functions such as NOW and RAND are recalculated. Options: ``, `ON_CHANGE`, `MINUTE`, `HOUR`. |
+| `options.hidden` | boolean | no | `false` | Create the tab hidden. |
+| `options.rightToLeft` | boolean | no | `false` | Lay the tab out right to left. |
+| `options.sheetId` | number | no | — | The gid to give the tab, a whole number not used by another tab. Empty lets Google choose. |
+| `options.index` | number | no | — | Where the tab goes among the others, counted from 0. Empty adds it at the end. |
+| `options.tabColor` | string | no | — | The tab's color as a hex code, such as #0aa55c. |
 | `options.dataLocationOnSheet` | fixedCollection | no | — |  |
 | `options.outputFormatting` | fixedCollection | no | — |  |
 | `options.returnFirstMatch` | boolean | no | `false` | With filters, stop at the first matching row instead of returning every match. |
@@ -1937,10 +1946,12 @@ Parameters:
 | `toolName` | string | no | — | Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
 | `toolDescription` | string | yes | — | What the tool does, written for the model. |
 | `authentication` | options | no | `oAuth2` | OAuth2 acts as the Google account you connect. A service account acts as itself, on the spreadsheets shared with its address, or as a Workspace user through domain-wide delegation. Options: `serviceAccount`, `oAuth2`. |
-| `resource` | options | no | `sheet` |  Options: `sheet`. |
-| `operation` | options | no | `read` |  Options: `append`, `appendOrUpdate`, `clear`, `delete`, `read`, `update`. |
-| `documentId` | resourceLocator | yes | — | Which spreadsheet this acts on. Modes: `list`, `url`, `id`. |
+| `resource` | options | no | `sheet` |  Options: `spreadsheet`, `sheet`. |
+| `operation` | options | no | `read` | Sheet Within Document: read, append, appendOrUpdate, update, delete (rows or columns), clear, create (add a tab) and remove (delete a tab). Document: create (a new spreadsheet) and deleteSpreadsheet. Options: `append`, `appendOrUpdate`, `clear`, `create`, `delete`, `deleteSpreadsheet`, `remove`, `read`, `update`. |
+| `documentId` | resourceLocator | no | — | Which spreadsheet this acts on. Every operation needs one but creating a spreadsheet, which ignores it. Modes: `list`, `url`, `id`. |
 | `sheetName` | resourceLocator | yes | — | Which tab of the spreadsheet this acts on. Modes: `list`, `url`, `id`, `name`. |
+| `title` | string | no | — | The new spreadsheet's or tab's title. A tab with no title gets Google's next free name (Sheet2, Sheet3…), and a spreadsheet with none is Untitled spreadsheet. |
+| `sheetsUi` | fixedCollection | no | — | The tabs the new spreadsheet starts with. With none it starts with one tab, Sheet1. |
 | `columns` | resourceMapper | no | — | What goes into each column. Automatic maps incoming fields by name; manual sets each column. Update and Append or Update need one column to match rows on; for Update, row_number addresses a row directly. |
 | `filtersUI` | fixedCollection | no | — | Rows whose column holds exactly this text. Without a filter every row is returned. |
 | `combineFilters` | options | no | `AND` | AND needs every filter to match; OR needs one. Options: `AND`, `OR`. |
@@ -1953,6 +1964,13 @@ Parameters:
 | `columnsToDelete` | number | no | `1` |  |
 | `range` | string | no | `A:F` | The range to clear, in A1 notation. A sheet name before ! is ignored: the tab chosen above is used. |
 | `options` | collection | no | — |  |
+| `options.locale` | string | no | — | The new spreadsheet's locale, such as en_US or de_DE, which sets how dates and numbers are shown. Empty uses the account's. |
+| `options.autoRecalc` | options | no | — | How often volatile functions such as NOW and RAND are recalculated. Options: ``, `ON_CHANGE`, `MINUTE`, `HOUR`. |
+| `options.hidden` | boolean | no | `false` | Create the tab hidden. |
+| `options.rightToLeft` | boolean | no | `false` | Lay the tab out right to left. |
+| `options.sheetId` | number | no | — | The gid to give the tab, a whole number not used by another tab. Empty lets Google choose. |
+| `options.index` | number | no | — | Where the tab goes among the others, counted from 0. Empty adds it at the end. |
+| `options.tabColor` | string | no | — | The tab's color as a hex code, such as #0aa55c. |
 | `options.dataLocationOnSheet` | fixedCollection | no | — |  |
 | `options.outputFormatting` | fixedCollection | no | — |  |
 | `options.returnFirstMatch` | boolean | no | `false` | With filters, stop at the first matching row instead of returning every match. |
@@ -4114,7 +4132,7 @@ Parameters:
 
 ## kilasflow.whatsApp
 
-Sends WhatsApp messages through Meta's Cloud API: text, media by link or ID, a location, or an approved template with text variables. Media upload and Send and Wait are not in this slice.
+Sends WhatsApp messages through Meta's Cloud API (text, media by link, media ID or from the item's file, a location, or an approved template with text variables) and uploads, resolves, downloads and deletes media. Send and Wait is not in this slice.
 
 | | |
 | --- | --- |
@@ -4130,24 +4148,28 @@ Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `resource` | options | no | `message` |  Options: `message`. |
-| `operation` | options | no | `sendTemplate` | A template can start a conversation; a free-form message is only delivered inside the 24 hours after the recipient last wrote. Options: `send`, `sendTemplate`. |
+| `resource` | options | no | `message` |  Options: `message`, `media`. |
+| `operation` | options | no | `sendTemplate` | Message: Send or Send Template. Media: Upload, Get Media URL (Meta's short-lived address and details, which is what n8n's Download returns), Download (the file itself, as binary data) or Delete. A template can start a conversation; a free-form message is only delivered inside the 24 hours after the recipient last wrote. Options: `send`, `sendTemplate`, `mediaUpload`, `mediaUrlGet`, `mediaDownload`, `mediaUrlDelete`. |
 | `phoneNumberId` | string | yes | — | The Phone number ID from the app's WhatsApp, API Setup page. It is an ID, not the phone number itself. |
 | `recipientPhoneNumber` | string | yes | — | With the country code, for example +62 812 3456 789. Spaces, dashes, brackets and the plus sign are removed before sending. |
 | `messageType` | options | no | `text` |  Options: `text`, `image`, `video`, `audio`, `document`, `location`. |
 | `textBody` | string | no | — |  |
-| `mediaPath` | options | no | `useMediaLink` |  Options: `useMediaLink`, `useMediaId`. |
+| `mediaPath` | options | no | `useMediaLink` | Binary Data uploads the item's file to WhatsApp first and sends it by the media ID Meta returns. Options: `useMediaLink`, `useMediaId`, `useMedian8n`. |
 | `mediaLink` | string | no | — | A public HTTPS address Meta can fetch the media from. |
 | `mediaId` | string | no | — | The ID of media already uploaded to WhatsApp. |
+| `mediaPropertyName` | string | no | `data` | The item's binary field: the file to upload (Upload Media, and Send from Binary Data), or where Download Media puts the file. An upload is at most 25 MiB. |
 | `latitude` | number | no | — |  |
 | `longitude` | number | no | — |  |
 | `template` | string | no | — | An approved template's name and language code, joined by a bar: hello_world\|en_US. |
 | `components` | json | no | — | The template's variables, as `{"component": [{"type": "body", "bodyParameters": {"parameter": [{"type": "text", "text": "…"}]}}]}`. Body and header components with text parameters, and a header image by link, are sent. |
+| `mediaGetId` | string | yes | — | The ID of the media, as a received message's image, audio, video or document object carries it, or as Upload Media returns it. |
+| `mediaDeleteId` | string | yes | — | The ID of uploaded media to delete. |
 | `additionalFields` | collection | no | — |  |
-| `additionalFields.previewUrl` | boolean | no | `false` | Text messages only. |
-| `additionalFields.mediaCaption` | string | no | — | Image, video and document messages. |
-| `additionalFields.mediaFilename` | string | no | — | Document messages: the name the recipient sees. |
-| `additionalFields.nameAndAddress` | json | no | — | Location messages: `{"name": "…", "address": "…"}`. |
+| `additionalFields.previewUrl` | boolean | no | `false` | Send, text messages only. |
+| `additionalFields.mediaCaption` | string | no | — | Send: image, video and document messages. |
+| `additionalFields.mediaFilename` | string | no | — | Send: a document message's name as the recipient sees it, and the uploaded file's name when it comes from binary data. |
+| `additionalFields.nameAndAddress` | json | no | — | Send, location messages: `{"name": "…", "address": "…"}`. |
+| `additionalFields.mediaFileName` | string | no | — | Upload Media: the name the file is uploaded under. The binary field's own file name when empty. |
 
 ## kilasflow.whatsAppTrigger
 

@@ -211,11 +211,10 @@ func TestSheetsImportBlocksWhatItDoesNotImplement(t *testing.T) {
 		credentials string
 		want        string
 	}{
-		"the version 3 shape":      {3, `,"operation":"append","dataMode":"autoMapInputData"`, "", "version 3"},
-		"the spreadsheet resource": {4.7, `,"resource":"spreadsheet","operation":"create"`, "", "resource"},
-		"creating a sheet":         {4.7, `,"operation":"create"`, "", "create"},
-		"removing a sheet":         {4.7, `,"operation":"remove"`, "", "remove"},
-		"an unknown operation":     {4.7, `,"operation":"archive"`, "", "archive"},
+		"the version 3 shape":              {3, `,"operation":"append","dataMode":"autoMapInputData"`, "", "version 3"},
+		"an unknown resource":              {4.7, `,"resource":"folder","operation":"create"`, "", "resource"},
+		"a row operation on a spreadsheet": {4.7, `,"resource":"spreadsheet","operation":"append"`, "", "append"},
+		"an unknown operation":             {4.7, `,"operation":"archive"`, "", "archive"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			raw := sheetsNodeJSON("Sheets", test.version, test.parameters)
@@ -488,5 +487,126 @@ func TestANativeSheetsNodeExportsAtN8NsCurrentVersion(t *testing.T) {
 	}
 	if got := exportedNode(t, exported.Document, "Read").TypeVersion; got != 4.7 {
 		t.Errorf("a node authored here exported at %v, want 4.7", got)
+	}
+}
+
+// sheetsStructureNodeJSON is one n8n Google Sheets node carrying exactly the
+// parameters given, as n8n saves a Document create: no locators at all.
+func sheetsStructureNodeJSON(name string, version any, parameters string) string {
+	return fmt.Sprintf(`{"id":"%s","name":"%s","type":"n8n-nodes-base.googleSheets","typeVersion":%v,"position":[220,0],
+	  "parameters":%s}`,
+		strings.ToLower(strings.ReplaceAll(name, " ", "-")), name, version, parameters)
+}
+
+const sheetsDocumentLocatorJSON = `{"__rl":true,"value":"1AbCdEf","mode":"list","cachedResultName":"Budget",` +
+	`"cachedResultUrl":"https://docs.google.com/spreadsheets/d/1AbCdEf/edit?usp=drivesdk"}`
+
+// The Document resource's create and delete, and the Sheet resource's create
+// and remove, import as the native node's own operations with nothing
+// blocking, as 4.5 and 4.6 save them, and pass the node's own checks.
+func TestSheetsStructureOperationsImport(t *testing.T) {
+	t.Parallel()
+
+	result := importFixture(t, sheetsWorkflow(
+		// n8n leaves create, the Document's default, out of the file.
+		sheetsStructureNodeJSON("New Spreadsheet", 4.5, `{"resource":"spreadsheet","title":"={{ $json.client }} report",
+		  "sheetsUi":{"sheetValues":[{"title":"Leads"},{"title":"Archive","hidden":true}]},
+		  "options":{"locale":"de_DE","autoRecalc":"HOUR"}}`),
+		sheetsStructureNodeJSON("Drop Spreadsheet", 4.6, `{"resource":"spreadsheet","operation":"deleteSpreadsheet",
+		  "documentId":`+sheetsDocumentLocatorJSON+`}`),
+		sheetsStructureNodeJSON("New Tab", 4.6, `{"operation":"create","documentId":`+sheetsDocumentLocatorJSON+`,
+		  "title":"={{ $now.toFormat('yyyy-MM') }}","options":{"hidden":false,"rightToLeft":true,"index":0,"tabColor":"#0aa55c"}}`),
+		sheetsStructureNodeJSON("Unnamed Tab", 4.5, `{"operation":"create","documentId":`+sheetsDocumentLocatorJSON+`}`),
+		sheetsStructureNodeJSON("Drop Tab", 4.5, `{"operation":"remove","documentId":`+sheetsDocumentLocatorJSON+`,
+		  "sheetName":{"__rl":true,"value":"Old","mode":"name"}}`),
+	))
+
+	for _, name := range []string{"New Spreadsheet", "Drop Spreadsheet", "New Tab", "Unnamed Tab", "Drop Tab"} {
+		node := nodeByName(result.Document, name)
+		if node.Type != n8n.GoogleSheetsNodeType {
+			t.Fatalf("%s imported as %q, want the native Google Sheets node", name, node.Type)
+		}
+		if reasons := sheetsBlocking(result, name); len(reasons) != 0 {
+			t.Errorf("%s has blocking issues: %v", name, reasons)
+		}
+		validatesAsSheets(t, node)
+	}
+
+	created := nodeByName(result.Document, "New Spreadsheet").Parameters
+	wantParameter(t, created, "operation", "create")
+	wantParameter(t, created, "title", map[string]any{"mode": "expression", "value": "{{ $json.client }} report"})
+	wantParameter(t, created, "sheetsUi", map[string]any{"sheetValues": []any{
+		map[string]any{"title": "Leads"}, map[string]any{"title": "Archive", "hidden": true},
+	}})
+	wantParameter(t, created, "options", map[string]any{"locale": "de_DE", "autoRecalc": "HOUR"})
+
+	wantParameter(t, nodeByName(result.Document, "Drop Spreadsheet").Parameters, "operation", "deleteSpreadsheet")
+
+	tab := nodeByName(result.Document, "New Tab").Parameters
+	wantParameter(t, tab, "title", map[string]any{"mode": "expression", "value": "{{ $now.toFormat('yyyy-MM') }}"})
+	wantParameter(t, tab, "options", map[string]any{"hidden": false, "rightToLeft": true, "index": 0, "tabColor": "#0aa55c"})
+	// n8n names a tab it was given no title for; the native node would let
+	// Google name it, so the import writes n8n's name down.
+	wantParameter(t, nodeByName(result.Document, "Unnamed Tab").Parameters, "title", "n8n-sheet")
+
+	removed := nodeByName(result.Document, "Drop Tab").Parameters
+	wantParameter(t, removed, "operation", "remove")
+	if sheet, ok := property.ReadLocator(removed["sheetName"]); !ok || sheet.Mode != "name" || sheet.Value != "Old" {
+		t.Errorf("sheetName = %#v, want the tab named Old", removed["sheetName"])
+	}
+}
+
+// The structure operations go back to n8n as they came.
+func TestSheetsStructureOperationsGoBackToN8N(t *testing.T) {
+	t.Parallel()
+	imported := importFixture(t, sheetsWorkflow(
+		sheetsStructureNodeJSON("New Spreadsheet", 4.6, `{"resource":"spreadsheet","operation":"create","title":"Report",
+		  "sheetsUi":{"sheetValues":[{"title":"Leads"}]},"options":{"autoRecalc":"ON_CHANGE"}}`),
+		sheetsStructureNodeJSON("Drop Tab", 4.6, `{"operation":"remove","documentId":`+sheetsDocumentLocatorJSON+`,
+		  "sheetName":{"__rl":true,"value":"={{ $json.tab }}","mode":"name"}}`),
+	))
+	exported, err := n8n.Export(imported.Document, registry(t))
+	if err != nil {
+		t.Fatalf("Export() error = %v", err)
+	}
+	spreadsheet := exportedNode(t, exported.Document, "New Spreadsheet")
+	if spreadsheet.Parameters["resource"] != "spreadsheet" || spreadsheet.Parameters["operation"] != "create" ||
+		spreadsheet.Parameters["title"] != "Report" {
+		t.Errorf("New Spreadsheet exported as %#v", spreadsheet.Parameters)
+	}
+	tab := exportedNode(t, exported.Document, "Drop Tab")
+	locator, _ := tab.Parameters["sheetName"].(map[string]any)
+	if tab.Parameters["operation"] != "remove" || locator["value"] != "={{ $json.tab }}" {
+		t.Errorf("Drop Tab exported as %#v", tab.Parameters)
+	}
+}
+
+// As an AI Agent's tool the node only reads and writes rows, so a tool that
+// creates or deletes a spreadsheet or a tab is imported blocked.
+func TestSheetsToolThatCreatesOrDeletesIsBlocked(t *testing.T) {
+	t.Parallel()
+	for name, parameters := range map[string]string{
+		"a new spreadsheet": `{"resource":"spreadsheet","title":"x"}`,
+		"a new tab":         `{"operation":"create","documentId":` + sheetsDocumentLocatorJSON + `,"title":"x"}`,
+		"a deleted tab": `{"operation":"remove","documentId":` + sheetsDocumentLocatorJSON +
+			`,"sheetName":{"__rl":true,"value":"Old","mode":"name"}}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			fixture := fmt.Sprintf(`{"name":"Agent","nodes":[
+			  {"id":"c","name":"Chat","type":"@n8n/n8n-nodes-langchain.chatTrigger","typeVersion":1.1,"position":[0,0],"parameters":{}},
+			  {"id":"a","name":"Agent","type":"@n8n/n8n-nodes-langchain.agent","typeVersion":1.7,"position":[200,0],"parameters":{}},
+			  {"id":"t","name":"Sheets Tool","type":"n8n-nodes-base.googleSheetsTool","typeVersion":4.5,"position":[200,200],"parameters":%s}],
+			  "connections":{"Chat":{"main":[[{"node":"Agent","type":"main","index":0}]]},
+			    "Sheets Tool":{"ai_tool":[[{"node":"Agent","type":"ai_tool","index":0}]]}}}`, parameters)
+			result := importFixture(t, fixture)
+			found := false
+			for _, issue := range result.Unsupported {
+				found = found || issue.NodeName == "Sheets Tool" && issue.Severity == n8n.SeverityBlocking && issue.Field == "operation"
+			}
+			if !found {
+				t.Errorf("issues = %+v, want a blocking one on the tool's operation", result.Unsupported)
+			}
+		})
 	}
 }

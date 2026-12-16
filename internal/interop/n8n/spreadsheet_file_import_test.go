@@ -99,11 +99,11 @@ func TestSpreadsheetFileRefusesWhatTheNativeNodesDoNot(t *testing.T) {
 	for name, parameters := range map[string]string{
 		"html":          `{"fileFormat":"html"}`,
 		"delimiter":     `{"operation":"fromFile","fileFormat":"csv","options":{"delimiter":";;"}}`,
-		"ods":           `{"operation":"fromFile","fileFormat":"ods"}`,
-		"xls":           `{"operation":"toFile"}`,
+		"xls":           `{"operation":"fromFile","fileFormat":"xls"}`,
+		"xls to file":   `{"operation":"toFile"}`,
 		"rtf":           `{"operation":"toFile","fileFormat":"rtf"}`,
 		"range":         `{"operation":"fromFile","fileFormat":"csv","options":{"range":"A1:C5"}}`,
-		"readAsString":  `{"operation":"fromFile","fileFormat":"xlsx","options":{"readAsString":true}}`,
+		"sheetName":     `{"operation":"fromFile","fileFormat":"xlsx","options":{"sheetName":"Q1"}}`,
 		"rawData":       `{"operation":"toFile","fileFormat":"csv","options":{"rawData":true}}`,
 		"sideEffectOps": `{"operation":"merge"}`,
 	} {
@@ -119,6 +119,8 @@ func TestSpreadsheetFileRefusesWhatTheNativeNodesDoNot(t *testing.T) {
 			needle = "merge"
 		case "delimiter":
 			needle = `delimiter ";;"`
+		case "xls to file":
+			needle = "xls"
 		}
 		if len(blocking) != 1 || !strings.Contains(blocking[0].Reason, needle) {
 			t.Errorf("%s: blocking = %#v, want a reason naming %q", name, blocking, needle)
@@ -439,5 +441,30 @@ func TestExtractFromFileImportCarriesAnExpressionDelimiter(t *testing.T) {
 	compileImported(t, result.Document, registry(t))
 	if returned := exportedLegacyNode(t, result); !reflect.DeepEqual(returned.Parameters["options"], map[string]any{"delimiter": "={{ $json.sep }}"}) {
 		t.Fatalf("exported options = %#v, want the expression back in n8n's dialect", returned.Parameters["options"])
+	}
+}
+
+// Reading an ODS file maps onto Extract From File's ODS operation, with the
+// same note as XLSX that cells come back as text.
+func TestSpreadsheetFileReadingODSMapsOntoTheODSOperation(t *testing.T) {
+	t.Parallel()
+	imported, result := importNode(t, "n8n-nodes-base.spreadsheetFile", 2,
+		`{"operation":"fromFile","fileFormat":"ods","binaryPropertyName":"sheet","options":{"delimiter":";","headerRow":true}}`)
+	if imported.Type != n8n.ExtractFromFileNodeType || imported.Parameters["operation"] != "ods" || imported.Parameters["binaryPropertyName"] != "sheet" {
+		t.Fatalf("imported as %s %#v", imported.Type, imported.Parameters)
+	}
+	if _, carried := imported.Parameters["delimiter"]; carried {
+		t.Errorf("parameters = %#v, want no delimiter on a workbook read", imported.Parameters)
+	}
+	if blocking := blockingFor(result, "Legacy"); len(blocking) != 0 {
+		t.Fatalf("blocking issues %#v, want none", blocking)
+	}
+	lossy, dropped := false, false
+	for _, issue := range result.Unsupported {
+		lossy = lossy || issue.NodeName == "Legacy" && issue.Severity == n8n.SeverityLossy && strings.Contains(issue.Reason, "text")
+		dropped = dropped || issue.NodeName == "Legacy" && issue.Severity == n8n.SeverityDropped && strings.Contains(issue.Reason, "ODS")
+	}
+	if !lossy || !dropped {
+		t.Fatalf("issues = %#v, want the text note and the dropped delimiter", result.Unsupported)
 	}
 }

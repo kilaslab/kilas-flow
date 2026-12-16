@@ -236,6 +236,14 @@ func googleSheetsToolToKilas(node Node) (map[string]any, []Unsupported) {
 		parameters["columns"] = sheetsMapper(original, fromN8NTree)
 	}
 	operation, _ := parameters["operation"].(string)
+	if resource, _ := parameters["resource"].(string); resource == "spreadsheet" || operation == "create" || operation == "remove" {
+		issues = append(issues, Unsupported{
+			Severity: SeverityBlocking, Field: "operation",
+			Reason: "this tool creates or deletes a whole spreadsheet or tab. This server's Google Sheets tool reads and " +
+				"writes the rows of the tab you choose and does not offer a model those operations: use the Google " +
+				"Sheets node as a step for them, before activating.",
+		})
+	}
 	if operation == "clear" {
 		issues = append(issues, Unsupported{
 			Severity: SeverityBlocking, Field: "operation",

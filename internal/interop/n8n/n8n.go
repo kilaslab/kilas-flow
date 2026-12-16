@@ -986,7 +986,7 @@ var mappings = []mapping{
 	{
 		n8nType: "n8n-nodes-base.whatsApp", kilasType: WhatsAppNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1, publishedVersions: []float64{1, 1.1},
-		toKilas: whatsAppToKilas, toN8N: packToN8N, refuseKilas: refuseUnsupportedWhatsApp,
+		toKilas: whatsAppToKilas, toN8N: whatsAppToN8N, refuseKilas: refuseUnsupportedWhatsApp,
 	},
 	{
 		n8nType: "n8n-nodes-base.whatsAppTrigger", kilasType: WhatsAppTriggerNodeType, kilasVersion: workflow.V(1),
@@ -1822,6 +1822,9 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 	mergeCompacted := compactMergeInputs(&source)
 	// And a reranker wire n8n ignores is dropped, as n8n treats it.
 	rerankerIssues := rerankerWireIssues(&source)
+	// A Split In Batches v1/v2 whose context another node reads cannot be
+	// carried; one whose context nobody reads can.
+	rerankerIssues = append(rerankerIssues, splitInBatchesContextIssues(&source)...)
 
 	// A placeholder's declared ports must cover the edges the source workflow
 	// drew, so the arity has to be known before the node is converted — which

@@ -297,14 +297,14 @@ func TestAnUnsupportedChatOperationFailsByNameAndSendsNothing(t *testing.T) {
 		parameters map[string]any
 		want       string
 	}{
-		"slack file upload":     {nodes.NewSlackExecutorAt(policy, stub.URL), nodes.SlackNodeType, nodes.SlackCredentialType, map[string]any{"resource": "file", "operation": "upload"}, "file: upload"},
-		"slack channel create":  {nodes.NewSlackExecutorAt(policy, stub.URL), nodes.SlackNodeType, nodes.SlackCredentialType, map[string]any{"resource": "channel", "operation": "create"}, "channel: create"},
-		"discord member roles":  {nodes.NewDiscordExecutorAt(policy, stub.URL, "http"), nodes.DiscordNodeType, nodes.DiscordBotCredentialType, map[string]any{"resource": "member", "operation": "roleAdd"}, "member: roleAdd"},
-		"whatsapp media upload": {nodes.NewWhatsAppExecutorAt(policy, stub.URL), nodes.WhatsAppNodeType, nodes.WhatsAppCredentialType, map[string]any{"resource": "media", "operation": "mediaUpload"}, "media: mediaUpload"},
+		"slack file upload":      {nodes.NewSlackExecutorAt(policy, stub.URL), nodes.SlackNodeType, nodes.SlackCredentialType, map[string]any{"resource": "file", "operation": "upload"}, "file: upload"},
+		"slack channel create":   {nodes.NewSlackExecutorAt(policy, stub.URL), nodes.SlackNodeType, nodes.SlackCredentialType, map[string]any{"resource": "channel", "operation": "create"}, "channel: create"},
+		"discord member roles":   {nodes.NewDiscordExecutorAt(policy, stub.URL, "http"), nodes.DiscordNodeType, nodes.DiscordBotCredentialType, map[string]any{"resource": "member", "operation": "roleAdd"}, "member: roleAdd"},
+		"whatsapp send and wait": {nodes.NewWhatsAppExecutorAt(policy, stub.URL), nodes.WhatsAppNodeType, nodes.WhatsAppCredentialType, map[string]any{"resource": "message", "operation": "sendAndWait"}, "message: sendAndWait"},
 		"whatsapp contacts": {nodes.NewWhatsAppExecutorAt(policy, stub.URL), nodes.WhatsAppNodeType, nodes.WhatsAppCredentialType,
 			map[string]any{"operation": "send", "phoneNumberId": "1", "recipientPhoneNumber": "2", "messageType": "contacts"}, "contacts"},
-		"whatsapp binary media": {nodes.NewWhatsAppExecutorAt(policy, stub.URL), nodes.WhatsAppNodeType, nodes.WhatsAppCredentialType,
-			map[string]any{"operation": "send", "phoneNumberId": "1", "recipientPhoneNumber": "2", "messageType": "image", "mediaPath": "useMedian8n"}, "useMedian8n"},
+		"whatsapp media from elsewhere": {nodes.NewWhatsAppExecutorAt(policy, stub.URL), nodes.WhatsAppNodeType, nodes.WhatsAppCredentialType,
+			map[string]any{"operation": "send", "phoneNumberId": "1", "recipientPhoneNumber": "2", "messageType": "image", "mediaPath": "useMediaFtp"}, "useMediaFtp"},
 		"whatsapp button component": {nodes.NewWhatsAppExecutorAt(policy, stub.URL), nodes.WhatsAppNodeType, nodes.WhatsAppCredentialType,
 			map[string]any{"operation": "sendTemplate", "phoneNumberId": "1", "recipientPhoneNumber": "2", "template": "t|en",
 				"components": map[string]any{"component": []any{map[string]any{"type": "button"}}}}, "button component"},

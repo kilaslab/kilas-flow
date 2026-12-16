@@ -939,12 +939,15 @@ func RegisterAll(registry *Registry) error {
 		// an import never carries a credential, so nothing depends on those.
 		// The action node reads and writes cells (spreadsheets); the trigger
 		// only reads (spreadsheets.readonly); both list spreadsheets for the
-		// picker (drive.metadata.readonly, a restricted Google scope). The field
-		// stays editable: an operator whose OAuth client is not verified for the
-		// Drive scope can drop it and still use the url and id locator modes.
+		// picker (drive.metadata.readonly, a restricted Google scope). The
+		// action node also deletes spreadsheets, which only Drive does, and
+		// drive.file lets it delete the ones it made or opened and no other
+		// file. The field stays editable: an operator whose OAuth client is not
+		// verified for the Drive scope can drop it and still use the url and id
+		// locator modes.
 		googleSheetsOAuthType(GoogleSheetsOAuthType, "Google Sheets OAuth2",
 			"Connects to Google Sheets. Client ID and secret can be from your Google Cloud project or the platform app.",
-			"https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.metadata.readonly"),
+			"https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.metadata.readonly https://www.googleapis.com/auth/drive.file"),
 		googleSheetsOAuthType(GoogleSheetsTriggerOAuthType, "Google Sheets Trigger OAuth2",
 			"Connects the Google Sheets Trigger. Client ID and secret can be from your Google Cloud project or the platform app.",
 			"https://www.googleapis.com/auth/spreadsheets.readonly https://www.googleapis.com/auth/drive.metadata.readonly"),
@@ -1077,8 +1080,10 @@ func RegisterAll(registry *Registry) error {
 			Authenticate: &Authentication{Placement: PlacementBearer, Value: "{{ accessToken }}"},
 			// A read of the account's own phone numbers: it needs the token and
 			// the account to belong together, and sends nothing to anyone.
-			Test:           &TestRequest{URL: "https://graph.facebook.com/v21.0/{{ businessAccountId }}/phone_numbers"},
-			DefaultDomains: []string{"graph.facebook.com"},
+			Test: &TestRequest{URL: WhatsAppGraphAPIRoot + "/{{ businessAccountId }}/phone_numbers"},
+			// The Graph API, and the host a media ID's download URL names:
+			// Meta hands the file out only to a request carrying this token.
+			DefaultDomains: WhatsAppDefaultDomains,
 		},
 		{
 			// n8n's ID and field key, so an imported Facebook Graph API node asks

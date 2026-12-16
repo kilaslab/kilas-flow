@@ -142,7 +142,7 @@ func TestSplitInBatchesV1WiresTheBodyToTheLoopPort(t *testing.T) {
 	t.Parallel()
 
 	for _, version := range []string{"1", "2"} {
-		result := importFixture(t, splitInBatchesFixture(version))
+		result := importFixture(t, splitInBatchesV1Fixture(version, ""))
 		port := ""
 		for _, connection := range result.Document.Connections {
 			if connection.Target.NodeID == "p" {
@@ -152,16 +152,18 @@ func TestSplitInBatchesV1WiresTheBodyToTheLoopPort(t *testing.T) {
 		if port != "loop" {
 			t.Errorf("typeVersion %s: body port = %q, want loop", version, port)
 		}
-		blocking := false
+		// A loop whose context nobody reads runs as n8n ran it: each batch
+		// through the body, and nothing after the last.
 		for _, issue := range result.Unsupported {
-			if issue.Severity == n8n.SeverityBlocking && strings.Contains(issue.Reason, "noItemsLeft") {
-				blocking = true
+			if issue.Severity == n8n.SeverityBlocking {
+				t.Errorf("typeVersion %s: blocking issue %+v, want none", version, issue)
 			}
 		}
-		if !blocking {
-			t.Errorf("typeVersion %s: unsupported = %#v, want a blocking issue naming the exit that "+
-				"needs rewiring", version, result.Unsupported)
+		loop := nodeByName(result.Document, "Split In Batches")
+		if loop.Type != n8n.LoopNodeType || loop.Parameters["batchSize"] != float64(2) {
+			t.Errorf("typeVersion %s: loop = %s %#v", version, loop.Type, loop.Parameters)
 		}
+		compileImported(t, result.Document, registry(t))
 	}
 
 	// v3 is the shape this server's loop already is: done is 0, loop is 1, and
@@ -197,6 +199,81 @@ func TestSplitInBatchesCarriesTheLoopBound(t *testing.T) {
 	}
 	if loop.Parameters["batchSize"] != float64(2) {
 		t.Errorf("batchSize = %#v, want it carried", loop.Parameters["batchSize"])
+	}
+}
+
+// splitInBatchesV1Fixture is the v1/v2 loop as n8n saves it: one output into
+// the body and the body back into the loop. exit, when set, is the If that
+// leaves the loop on its context, with its true branch to Finished and its
+// false branch back into the loop, the body then feeding the If.
+func splitInBatchesV1Fixture(version, exit string) string {
+	body := `"Process": {"main": [[{"node":"Split In Batches","type":"main","index":0}]]}`
+	ifNode := ""
+	if exit != "" {
+		ifNode = `,{"id":"i","name":"Done?","type":"n8n-nodes-base.if","typeVersion":1,"position":[660,0],
+		  "parameters":{"conditions":{"boolean":[{"value1":"` + exit + `","value2":true}]}}},
+		  {"id":"q","name":"Finished","type":"n8n-nodes-base.noOp","typeVersion":1,"position":[880,0],"parameters":{}}`
+		body = `"Process": {"main": [[{"node":"Done?","type":"main","index":0}]]},
+		  "Done?": {"main": [[{"node":"Finished","type":"main","index":0}],[{"node":"Split In Batches","type":"main","index":0}]]}`
+	}
+	return `{
+	  "name": "Batched",
+	  "nodes": [
+	    {"id":"a","name":"Manual","type":"n8n-nodes-base.manualTrigger","typeVersion":1,"position":[0,0],"parameters":{}},
+	    {"id":"l","name":"Split In Batches","type":"n8n-nodes-base.splitInBatches","typeVersion":` + version + `,
+	     "position":[220,0],"parameters":{"batchSize":2,"options":{}}},
+	    {"id":"p","name":"Process","type":"n8n-nodes-base.set","typeVersion":1,"position":[440,0],
+	     "parameters":{"values":{"boolean":[{"name":"seen","value":true}]},"options":{}}}` + ifNode + `
+	  ],
+	  "connections": {
+	    "Manual": {"main": [[{"node":"Split In Batches","type":"main","index":0}]]},
+	    "Split In Batches": {"main": [[{"node":"Process","type":"main","index":0}]]},
+	    ` + body + `
+	  }
+	}`
+}
+
+// A v1/v2 loop whose context another node reads is blocked, on the loop, with
+// the reader named: n8n's If on noItemsLeft hands its true branch the last
+// batch's output, and the native loop's done output carries every batch's, so
+// no rewiring of the import is the same run.
+func TestSplitInBatchesV1WhoseContextIsReadIsBlocked(t *testing.T) {
+	t.Parallel()
+
+	for name, exit := range map[string]string{
+		"the classic exit":         `={{$node[\"Split In Batches\"].context[\"noItemsLeft\"]}}`,
+		"the batch counter":        `={{ $node[\"Split In Batches\"].context[\"currentRunIndex\"] >= 3 }}`,
+		"the new selector":         `={{ $('Split In Batches').context.noItemsLeft }}`,
+		"a key with no node named": `={{ $node[$json.loopName].context.noItemsLeft }}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			for _, version := range []string{"1", "2"} {
+				result := importFixture(t, splitInBatchesV1Fixture(version, exit))
+				var found []n8n.ImportIssue
+				for _, issue := range result.Unsupported {
+					if issue.Severity == n8n.SeverityBlocking && issue.Field == "typeVersion" {
+						found = append(found, issue)
+					}
+				}
+				if len(found) != 1 || found[0].NodeName != "Split In Batches" ||
+					!strings.Contains(found[0].Reason, `"Done?"`) || !strings.Contains(found[0].Reason, "`done`") ||
+					!strings.Contains(found[0].Reason, "last batch") {
+					t.Errorf("typeVersion %s: issues = %+v, want one on the loop naming the If, done and the last batch", version, result.Unsupported)
+				}
+			}
+		})
+	}
+
+	// v3 keeps no such context either, but its exit is the done output, which
+	// the import wires; only v1 and v2 are checked.
+	result := importFixture(t, strings.Replace(splitInBatchesV1Fixture("1", `={{$node[\"Other Loop\"].context[\"noItemsLeft\"]}}`),
+		`{"id":"a","name":"Manual"`, `{"id":"o","name":"Other Loop","type":"n8n-nodes-base.splitInBatches","typeVersion":3,"position":[0,200],"parameters":{}},
+		{"id":"a","name":"Manual"`, 1))
+	for _, issue := range result.Unsupported {
+		if issue.Severity == n8n.SeverityBlocking && issue.Field == "typeVersion" && issue.NodeName == "Split In Batches" {
+			t.Errorf("issue %+v, want none: the If reads another loop's context", issue)
+		}
 	}
 }
 

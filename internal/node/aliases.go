@@ -91,7 +91,7 @@ var catalogueAliases = map[string][]string{
 	"kilasflow.redis":     {"cache", "key value", "queue", "publish", "subscribe", "database"},
 	"kilasflow.slack":     {"chat", "message", "channel", "notify", "post", "team chat"},
 	"kilasflow.discord":   {"chat", "message", "channel", "notify", "bot", "webhook"},
-	"kilasflow.whatsApp":  {"chat", "message", "messenger", "wa", "template", "meta", "send message"},
+	"kilasflow.whatsApp":  {"chat", "message", "messenger", "wa", "template", "meta", "send message", "media", "voice note", "download media"},
 
 	// Social
 	"kilasflow.facebookGraphApi": {"facebook", "meta", "instagram", "graph", "page", "post", "social media"},

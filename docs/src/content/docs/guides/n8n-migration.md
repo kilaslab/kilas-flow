@@ -103,6 +103,19 @@ empty input adds nothing to an append, and KilasFlow requires every declared
 input to be connected. In any other mode an input's number matters (the branch
 to keep, a join's sides), so an unconnected input there is still reported.
 
+Split In Batches (Loop Over Items) imports onto the loop node at every
+version. Version 3 already has the loop's two outputs, `done` and `loop`.
+Versions 1 and 2 have one output that hands out the next batch each time the
+node runs; it is wired to `loop`, so a body that leads back into the node runs
+once per batch, and the run of that branch ends after the last batch, as in
+n8n. `batchSize` carries. A version 1 or 2 loop whose context another node
+reads (`noItemsLeft`, `currentRunIndex` or `maxRunIndex`, usually an If that
+leaves the loop once `noItemsLeft` is true) is **blocking**, with the readers
+named: the loop keeps no such context, and its `done` output carries every
+batch's body output, where n8n's If handed its true branch the last batch's
+only, so no rewiring would run the same. Connect `done` to what the If's true
+branch reached, delete the If, and check the nodes after it.
+
 ### Execution Data
 
 n8n's Execution Data node ("save custom execution data", versions 1 and 1.1)
@@ -268,8 +281,20 @@ imports as that default.
 - **Compression** zips the listed binary fields into one archive or gzips each,
   and unpacks ZIP and gzip into numbered binary fields. The two formats are told
   apart by their first bytes, and archives are bounded in file count and size.
-- **Spreadsheet File** (legacy) imports for CSV and XLSX only, because the
-  native nodes read and write those. A read that detects the format (n8n's
+- **Extract From File** reads CSV, XLSX and ODS (the first sheet, one item per
+  row, every cell as text, an ODS cell as the value it stores rather than the
+  text it shows: `1234.5`, not `1.234,50 €`), JSON, text and a PDF's text
+  layer. n8n's **Extract From XML** imports as the text read, since n8n moved
+  the file's text into a field and left parsing it to an XML node after it.
+  n8n's text, JSON and XML reads write to `data` unless told otherwise, and
+  the import writes that down where n8n left it out. An Excel 97-2003 workbook
+  (`xls`, the binary format) is **blocking**: no reader for it ships, so save
+  the file as XLSX, ODS or CSV where it is made. A CSV, XLSX or ODS read's
+  `encoding` carries when it is UTF-8 and `readAsString` carries when it is on,
+  since the native readers read UTF-8 and return text; the HTML, iCalendar and
+  RTF reads import blocked.
+- **Spreadsheet File** (legacy) imports for CSV, XLSX and reading ODS, because
+  the native nodes read and write those. A read that detects the format (n8n's
   default, so also a node with no `fileFormat` at all) imports onto Extract
   From File's **detect per file** operation (`auto`). It decides each item's
   reader from the file's media type and the extension on its name: `.csv` and
@@ -284,7 +309,7 @@ imports as that default.
   applied it only to a file labelled `text/csv` and found the separator itself
   for other text files; the import and the export both say so. A read that
   names another format, writing XLS (n8n's writing default) or another format,
-  and options the native nodes lack (`range`, `rawData`, `readAsString`,
+  and options the native nodes lack (`range`, `rawData`, `sheetName`,
   `fromLine`, `headerRow` off and the like) import as a placeholder that says
   why; the same options, or a delimiter that is not one character, block an
   imported n8n Extract From File. `includeEmptyCells` on carries. Every cell
@@ -443,6 +468,7 @@ on.)
 | `n8n-nodes-base.wordpress` | `kilasflow.wordpress` |
 | `n8n-nodes-base.microsoftOutlook` | `kilasflow.microsoftOutlook` |
 | `n8n-nodes-base.microsoftExcel` | `kilasflow.microsoftExcel` |
+| `n8n-nodes-base.googleSheets` | `kilasflow.googleSheets` |
 | `n8n-nodes-base.notion` | `kilasflow.notion` |
 | `n8n-nodes-base.reddit` | `kilasflow.reddit` |
 | `n8n-nodes-base.github` | `kilasflow.github` |
@@ -840,7 +866,7 @@ workflow written by hand that asks for one fails on that node with its name.
 | --- | --- | --- |
 | Slack (versions 1 to 2.5) | Message: Send (`post`) to a channel or a user, as text, blocks or attachments, with thread reply, markdown, link and unfurl switches, a custom bot name and a custom bot photo. Message: Update. Message: Search, with sort, Return All, a limit and Search in Channel. Channel: History and Replies, with Return All, a limit and the Oldest, Latest and Inclusive filters. User: Get, Get Many, Get Status and Get Profile (with Include Labels). Access token or OAuth2 sign-in. Version 1's Send, Update, History, Replies, Get and Get Status, rewritten onto version 2's names. | Message: Delete, Get Permalink, Send and Wait. Every other Channel operation. User: Update Profile, and a member read by username. The File, Reaction, Star and User Group resources. Any other option, such as an ephemeral message. In version 1: posting as the user (`as_user`), the block builder, blocks and attachments together, `parse` other than none, and any other operation or setting. |
 | Discord (version 2) | Message: Send as a bot, to a channel or as a direct message to a user, with embeds, text-to-speech, flags and a reply reference. Send through a webhook, with a custom name and avatar. | Version 1. OAuth2 sign-in. Message: Delete, Get, Get Many, React, Send and Wait. The Channel and Member resources. A message with attached files. |
-| WhatsApp Business Cloud (versions 1 and 1.1) | Message: Send, as text, an image, video, audio or document by link or by media ID, or a location. Message: Send Template, with text variables in the body and header and an image link in the header. | Send and Wait. The Media resource. A contacts message. Media uploaded from the workflow's own files. A template with a button component, or with a currency or date and time variable. |
+| WhatsApp Business Cloud (versions 1 and 1.1) | Message: Send, as text, an image, video, audio or document by link, by media ID or from the item's binary data (uploaded first), or a location. Message: Send Template, with text variables in the body and header and an image link in the header. Media: Upload, Download (`mediaUrlGet`, which returns the media URL), Delete. | Send and Wait. A contacts message. A template with a button component, or with a currency or date and time variable. |
 
 - **Slack reports a refused call with status 200.** The node reads Slack's `ok`
   field and fails with Slack's reason, for example `channel_not_found` or the
@@ -853,8 +879,24 @@ workflow written by hand that asks for one fails on that node with its name.
   node posts only to a webhook address on `discord.com` or `discordapp.com`,
   over HTTPS, whatever the credential holds.
 - **Each token is held to its vendor's host**: `slack.com`, `discord.com` and
-  `graph.facebook.com`. The nodes call those addresses and no parameter can
+  `graph.facebook.com`, and for WhatsApp also `lookaside.fbsbx.com`, the host
+  Meta serves media from. The nodes call those addresses and no parameter can
   change the host. The WhatsApp node calls Graph API version `v21.0`.
+- **WhatsApp media.** n8n's Download (`mediaUrlGet`) returns Meta's answer for
+  the media ID: a download URL valid for a few minutes, the MIME type, SHA-256
+  and size, and the file stays behind it. An imported flow that fetches that
+  URL with an HTTP Request signed with the `whatsAppApi` credential works as
+  in n8n. The node also has its own **Download Media** (`mediaDownload`),
+  which fetches the file itself, with the same token, into the binary field
+  Property Name names; it only fetches over HTTPS from `lookaside.fbsbx.com`,
+  whatever the URL Meta returned says. Exported to n8n it becomes Download,
+  and the export says the file is not fetched there. An upload, from Upload
+  or from a Send with Binary Data, is at most 25 MiB.
+- **WhatsApp rate limits.** A `429` is sent again after Meta's `Retry-After`
+  (at most a minute) up to three times; a refusal names Meta's message, type,
+  code, subcode and trace ID, and an error item carries `code` as Meta's
+  number. n8n's Request Options (batching, timeout, proxy, ignoring
+  certificate errors) are not carried; the import names any that was set.
 - **History is bounded.** Return All stops with an error after 500 pages of 200
   messages, and the same holds for a thread's replies and the member list.
   Narrow a longer history with Oldest and Latest. Search stops at Slack's own
@@ -1186,6 +1228,27 @@ for Outlook. Connect asks for `Files.ReadWrite`, and the token is sent only to
 - **A range is checked before it is sent.** It must be a cell, a block such as
   `A1:C9` or whole rows such as `2:9`, within Excel's last column (`XFD`) and
   row.
+
+**Google Sheets** (version 4 and later) imports with n8n's own parameter names.
+On the Sheet resource it reads, appends, updates (or appends or updates),
+deletes and clears rows, adds a tab (**Create**: title, hidden, right to left,
+the tab's ID, its position and its color) and deletes one (**Delete**, n8n's
+`remove`). On the Document resource it creates a spreadsheet (**Create**:
+title, its first tabs and the `locale` and `autoRecalc` options) and deletes
+one (n8n's `deleteSpreadsheet`), which returns `{"success": true}`. A tab that
+n8n's Create names none for is written down as `n8n-sheet`, n8n's default.
+
+- **Deleting a spreadsheet goes through Google Drive.** The Sheets API has no
+  delete, so the node asks Drive to delete the file, which needs the
+  `drive.file` scope: a Google Sheets OAuth2 credential connected before this
+  scope was added has to be connected again, and only the file's owner can
+  delete it. A service account asks for that scope for the delete alone.
+- **An AI Agent's Google Sheets tool does not create or delete spreadsheets or
+  tabs**, so a `googleSheetsTool` that does is **blocking**.
+- **Version 1 and 2 nodes** are rewritten onto version 4's parameters for the
+  row operations; their tab create and remove, and their spreadsheet resource,
+  are **blocking**, and so is a node with no spreadsheet chosen. A version 3
+  node is **blocking** too.
 
 **Notion** (versions 2 to 2.2) imports with n8n's own parameter names, so a
 database page, page, database or block node runs as written: the IDs and links

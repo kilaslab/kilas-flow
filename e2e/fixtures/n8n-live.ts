@@ -243,7 +243,7 @@ export const MATRIX_EXCLUDED: Record<string, string> = {
 	'kilasflow.discord@2': 'calls the Discord API; unit-covered against a stub in nodes/chatops_test.go',
 	'kilasflow.airtable@1': 'calls the Airtable REST API; unit-covered against a stub in nodes/airtable_test.go',
 	'kilasflow.vectorStorePinecone@1': 'calls the Pinecone API; unit-covered against a stub in nodes/pinecone_test.go',
-	'kilasflow.whatsApp@1': 'calls the Meta Graph API; unit-covered against a stub in nodes/chatops_test.go',
+	'kilasflow.whatsApp@1': 'calls the Meta Graph API; unit-covered against a stub in nodes/chatops_test.go and nodes/whatsapp_test.go',
 	'kilasflow.slackTrigger@1': 'accepts only a Slack-signed request; covered in internal/webhook/chatops_trigger_test.go',
 	'kilasflow.whatsAppTrigger@1': 'accepts only a Meta-signed delivery; covered in internal/webhook/chatops_trigger_test.go',
 	'kilasflow.wordpress@1': 'calls the REST API of a WordPress site; unit-covered against a stand-in in nodes/wordpress_test.go',

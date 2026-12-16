@@ -471,8 +471,8 @@ func TestSheetsNeedsItsCredential(t *testing.T) {
 func TestSheetsRefusesAnOperationItDoesNotImplement(t *testing.T) {
 	setup := newSheetsSetup(t)
 	setup.peopleTab()
-	_, err := setup.runErr(sheetsParams("create", nil), nil)
-	if err == nil || !strings.Contains(err.Error(), "create") {
+	_, err := setup.runErr(sheetsParams("archive", nil), nil)
+	if err == nil || !strings.Contains(err.Error(), "archive") {
 		t.Fatalf("error = %v, want a refusal naming the operation", err)
 	}
 }

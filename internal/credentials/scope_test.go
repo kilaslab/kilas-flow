@@ -41,6 +41,9 @@ func TestAFixedHostCredentialIsConfinedToItsServiceByDefault(t *testing.T) {
 			"webhookUri": "https://discord.com/api/webhooks/1/t",
 		}}, "discord.com"},
 		{"whatsapp", credentials.Record{Type: "whatsAppApi", Fields: map[string]string{"accessToken": "t"}}, "graph.facebook.com"},
+		// Meta hands a WhatsApp media file out only to a request carrying the
+		// same token, at the host the media ID resolves to.
+		{"whatsapp media", credentials.Record{Type: "whatsAppApi", Fields: map[string]string{"accessToken": "t"}}, credentials.WhatsAppMediaHost},
 		// An Airtable token reaches the REST API's one host, not airtable.com.
 		{"airtable", credentials.Record{Type: "airtableTokenApi", Fields: map[string]string{"accessToken": "pat1"}}, "api.airtable.com"},
 		// A LinkedIn token reaches the API and LinkedIn's upload hosts.
