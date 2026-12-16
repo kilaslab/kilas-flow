@@ -171,7 +171,19 @@ func TestNotionShapesImportRunnableAndRoundTrip(t *testing.T) {
 			name:       "list a block's children",
 			version:    2.2,
 			parameters: `{"resource":"block","operation":"getAll","blockId":` + notionPageRL + `,"limit":25}`,
-			want:       map[string]any{"resource": "block", "operation": "getAll", "limit": 25.0},
+			want:       map[string]any{"resource": "block", "operation": "getAll", "limit": 25.0, "simplifyOutput": true},
+		},
+		{
+			name:       "list blocks unsimplified",
+			version:    2.1,
+			parameters: `{"resource":"block","operation":"getAll","blockId":` + notionPageRL + `,"limit":25,"simplifyOutput":false}`,
+			want:       map[string]any{"simplifyOutput": false},
+		},
+		{
+			name:       "list blocks at version 2, which never simplifies",
+			version:    2,
+			parameters: `{"resource":"block","operation":"getAll","blockId":` + notionPageRL + `,"limit":25}`,
+			want:       map[string]any{"simplifyOutput": nil},
 		},
 		{
 			name:       "list nested blocks",
@@ -406,5 +418,60 @@ func TestATemplateShapedNotionWorkflowImportsRunnable(t *testing.T) {
 	filter := nodeByName(result.Document, "Open tasks").Parameters["filters"].(map[string]any)["conditions"].([]any)
 	if len(filter) != 2 || !reflect.DeepEqual(filter[1].(map[string]any)["date"], outlookExpression("{{ $today.toISO() }}")) {
 		t.Errorf("conditions = %#v, want both carried with the expression kept for the node to resolve", filter)
+	}
+}
+
+// Simplify Output is on by default in n8n and off in the native node, so a
+// node authored here lists its blocks as Notion answers them and the export
+// says so; one that simplifies goes out at the n8n default. A node imported
+// at version 2, which has no Simplify Output, is raised to 2.1 once it is set
+// on, the first version that can hold it.
+func TestNotionExportWritesSimplifyOutput(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		name     string
+		version  workflow.TypeVersion
+		simplify any
+		want     any
+		at       float64
+	}{
+		{"authored here, off", workflow.V(1), nil, false, 2.2},
+		{"authored here, on", workflow.V(1), true, nil, 2.2},
+		{"imported at 2, off", workflow.V(2), nil, nil, 2},
+		{"imported at 2, then set on", workflow.V(2), true, nil, 2.1},
+		{"per item", workflow.V(1), "={{ $json.plain }}", "={{ $json.plain }}", 2.2},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			parameters := map[string]any{"resource": "block", "operation": "getAll", "blockId": "x"}
+			if test.simplify != nil {
+				parameters["simplifyOutput"] = test.simplify
+			}
+			exported, err := n8n.Export(workflow.Document{Name: "Blocks", Nodes: []workflow.Node{{
+				ID: "n", Name: "Notion", Type: nodes.NotionNodeType, TypeVersion: test.version, Parameters: parameters,
+			}}}, registry(t))
+			if err != nil {
+				t.Fatalf("Export() error = %v", err)
+			}
+			node := exported.Document.Nodes[0]
+			if node.TypeVersion != test.at {
+				t.Errorf("exported at %v, want %v", node.TypeVersion, test.at)
+			}
+			if got := node.Parameters["simplifyOutput"]; got != test.want {
+				t.Errorf("simplifyOutput = %#v, want %#v", got, test.want)
+			}
+		})
+	}
+
+	// Another operation of the block resource never carries the setting.
+	exported, err := n8n.Export(workflow.Document{Name: "Append", Nodes: []workflow.Node{{
+		ID: "n", Name: "Notion", Type: nodes.NotionNodeType, TypeVersion: workflow.V(1),
+		Parameters: map[string]any{"resource": "block", "operation": "append", "blockId": "x", "simplifyOutput": false},
+	}}}, registry(t))
+	if err != nil {
+		t.Fatalf("Export() error = %v", err)
+	}
+	if _, present := exported.Document.Nodes[0].Parameters["simplifyOutput"]; present {
+		t.Errorf("append exported with simplifyOutput: %v", exported.Document.Nodes[0].Parameters)
 	}
 }

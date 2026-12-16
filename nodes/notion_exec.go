@@ -826,8 +826,12 @@ func (run *notionRun) listBlocks(ir workflow.IRNode) ([]workflow.Item, error) {
 		return nil, err
 	}
 	notionParentID(children, id)
+	var simplify func(map[string]any) map[string]any
+	if outlookTruthy(ir.Parameters["simplifyOutput"]) {
+		simplify = func(block map[string]any) map[string]any { return NotionSimplifyBlock(block, id) }
+	}
 	if !outlookTruthy(ir.Parameters["fetchNestedBlocks"]) {
-		return notionItems(children, nil), nil
+		return notionItems(children, simplify), nil
 	}
 	bound := run.executor.maxResults
 	read := len(children)
@@ -868,7 +872,7 @@ func (run *notionRun) listBlocks(ir workflow.IRNode) ([]workflow.Item, error) {
 	if err := walk(children, 1); err != nil {
 		return nil, err
 	}
-	return notionItems(collected, nil), nil
+	return notionItems(collected, simplify), nil
 }
 
 // notionDescends reports whether a block's children are read: it has some,

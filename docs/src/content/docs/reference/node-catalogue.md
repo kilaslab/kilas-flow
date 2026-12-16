@@ -2956,6 +2956,7 @@ Parameters:
 | `propertiesUi` | fixedCollection | no | — |  |
 | `blockUi` | fixedCollection | no | — | The text blocks to add, in order. |
 | `fetchNestedBlocks` | boolean | no | `false` | Read the children of each block too, down to 10 levels, each right after its parent with the parent's ID in parent_id. The limit counts nested blocks too. |
+| `simplifyOutput` | boolean | no | `false` | Output each block without its created and edited times and creator, with root_id (the block asked for) and its text as plain content: a child page's or database's title, or the block's text joined. A block whose text was in n8n's old text field loses its type object; one with rich_text keeps it beside content. |
 | `returnAll` | boolean | no | `false` | Read every result, 100 to a request, up to 10000, instead of stopping at the limit. |
 | `limit` | number | no | `50` | The most to return. |
 | `filterType` | options | no | `none` |  Options: `none`, `manual`, `json`. |
