@@ -58,6 +58,7 @@ var perItemNodes = map[string]bool{
 	nodes.WordPressNodeType:        true,
 	nodes.MicrosoftOutlookNodeType: true,
 	nodes.MicrosoftExcelNodeType:   true,
+	nodes.NotionNodeType:           true,
 	nodes.ReadWriteFileNodeType:    true,
 	nodes.GitHubNodeType:           true,
 	nodes.SupabaseNodeType:         true,

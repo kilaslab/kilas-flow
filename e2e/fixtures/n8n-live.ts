@@ -247,6 +247,7 @@ export const MATRIX_EXCLUDED: Record<string, string> = {
 		'calls Microsoft Graph with a signed-in account; unit-covered against a stand-in Graph in nodes/microsoft_excel_test.go',
 	'kilasflow.microsoftOutlook@1':
 		'calls Microsoft Graph with a signed-in mailbox; unit-covered against a stand-in Graph in nodes/microsoft_outlook_test.go',
+	'kilasflow.notion@1': "calls Notion's API with an integration secret; unit-covered against a stand-in Notion in nodes/notion_test.go",
 	'kilasflow.linkedIn@1': 'calls the LinkedIn API; unit-covered against a stand-in in nodes/linkedin_test.go',
 	'kilasflow.readWriteFile@1':
 		'needs files.root, which the e2e server leaves empty (the default); unit-covered in nodes/read_write_file_test.go',
