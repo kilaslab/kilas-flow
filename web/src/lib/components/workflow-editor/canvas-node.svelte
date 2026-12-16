@@ -330,7 +330,7 @@
 				aria-label={m.canvas_node_import_badge_aria({ summary: diagnosticSummaryLabel(importIssues), name: node.name })}
 				onclick={() => importReport?.().openReport()}
 			>
-				{#if importSeverity === 'lossy'}<TriangleAlert aria-hidden="true" class="size-2" strokeWidth={3} />{/if}
+				{#if importSeverity === 'lossy'}<TriangleAlert aria-hidden="true" class="size-3.5" />{/if}
 				{importIssues.length}
 			</button>
 		{/if}
@@ -403,7 +403,7 @@
 					aria-label={showOutputLabels ? m.canvas_node_add_after_port_aria({ name: node.name, port: portLabel(port) }) : m.canvas_node_add_after_aria({ name: node.name })}
 					onclick={() => actions?.addFrom(node.id, port.name)}
 				>
-					<Plus aria-hidden="true" class="size-3" />
+					<Plus aria-hidden="true" class="size-3.5" />
 				</button>
 			{/if}
 		{/each}
@@ -437,7 +437,7 @@
 					aria-label={m.canvas_node_attachment_add_aria({ name: node.name, port: portLabel(port) })}
 					onclick={() => actions?.addAttached(node.id, port.name, port.kind)}
 				>
-					<Plus aria-hidden="true" class="size-2.5" />
+					<Plus aria-hidden="true" class="size-3.5" />
 				</button>
 			{/if}
 			<!-- Labels fan across as many rows as the port spacing needs, one row

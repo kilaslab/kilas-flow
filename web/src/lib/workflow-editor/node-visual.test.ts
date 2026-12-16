@@ -346,7 +346,7 @@ describe('nodeChrome', () => {
 		expect(nodeIconBadgeClass('hub')).toContain('border');
 	});
 
-	it('draws the picture large on a tile: half its 68px width on a step or trigger', () => {
+	it('draws a logo large on a tile: half its 68px width on a step or trigger', () => {
 		expect(glyphClass('step')).toBe('size-8');
 		expect(glyphClass('trigger')).toBe('size-8');
 		expect(glyphClass('attachment')).toBe('size-6');

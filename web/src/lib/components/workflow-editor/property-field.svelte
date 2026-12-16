@@ -1109,7 +1109,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 				</div>
 			{/each}
 			<button type="button" class="inline-flex h-6 items-center gap-1 justify-self-start rounded border border-border px-1 text-[0.6875rem] transition-colors hover:bg-muted" onclick={addGroupEntry}>
-				<Plus aria-hidden="true" class="size-3" />{typeOptions.multipleValueButtonText || m.properties_add_group({ group: group.label })}
+				<Plus aria-hidden="true" class="size-3.5" />{typeOptions.multipleValueButtonText || m.properties_add_group({ group: group.label })}
 			</button>
 		</div>
 	{:else if property.kind === 'collection'}
@@ -1127,7 +1127,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 					<p class="text-[0.6875rem] leading-4 text-destructive">{m.properties_collection_unreadable()}</p>
 					<code class="overflow-x-auto rounded border border-input bg-background px-1 py-1 font-mono text-[0.625rem] text-muted-foreground">{unreadableCollection}</code>
 					<button type="button" class="inline-flex h-6 items-center gap-1 justify-self-start rounded border border-border px-1 text-[0.6875rem] transition-colors hover:bg-muted" onclick={() => onChange({})}>
-						<X aria-hidden="true" class="size-3" />{m.workflows_clear()}
+						<X aria-hidden="true" class="size-3.5" />{m.workflows_clear()}
 					</button>
 				</div>
 			{/if}
@@ -1161,7 +1161,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 						{m.properties_stranded_option({ key })}
 					</span>
 					<button type="button" aria-label={`Remove ${key}`} class="grid size-6 place-items-center rounded text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive" onclick={() => onChange(removeOption(value, key))}>
-						<X aria-hidden="true" class="size-3" />
+						<X aria-hidden="true" class="size-3.5" />
 					</button>
 				</div>
 			{/each}
@@ -1217,7 +1217,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 				</div>
 			{/each}
 			<button type="button" class="inline-flex h-6 items-center gap-1 justify-self-start rounded border border-border px-1 text-[0.6875rem] transition-colors hover:bg-muted" onclick={addKeyValue}>
-				<Plus aria-hidden="true" class="size-3" />{m.properties_add_field()}
+				<Plus aria-hidden="true" class="size-3.5" />{m.properties_add_field()}
 			</button>
 		</div>
 	{:else if property.kind === 'assignmentCollection'}
@@ -1262,7 +1262,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 				</div>
 			{/each}
 			<button type="button" class="inline-flex h-6 items-center gap-1 justify-self-start rounded border border-border px-1 text-[0.6875rem] transition-colors hover:bg-muted" onclick={addAssignment}>
-				<Plus aria-hidden="true" class="size-3" />{m.properties_add_field()}
+				<Plus aria-hidden="true" class="size-3.5" />{m.properties_add_field()}
 			</button>
 		</div>
 	{:else if property.kind === 'resourceLocator'}
@@ -1397,7 +1397,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 						{#each undeclaredKeys as key (key)}
 							<span class="inline-flex items-center gap-1 rounded border border-border px-1 py-0 font-mono text-muted-foreground">
 								{key}
-								<button type="button" aria-label={m.properties_remove_property({ label: key })} class="grid size-6 place-items-center rounded transition-colors hover:bg-muted" onclick={() => removeUndeclared(key)}><X class="size-3" aria-hidden="true" /></button>
+								<button type="button" aria-label={m.properties_remove_property({ label: key })} class="grid size-6 place-items-center rounded transition-colors hover:bg-muted" onclick={() => removeUndeclared(key)}><X class="size-3.5" aria-hidden="true" /></button>
 							</span>
 						{/each}
 					</div>
@@ -1457,7 +1457,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 				</div>
 			{/each}
 			<button type="button" class="inline-flex h-6 items-center gap-1 justify-self-start rounded border border-border px-1 text-[0.6875rem] transition-colors hover:bg-muted" onclick={() => writeFilter({ conditions: [...conditionFilter.conditions, newCondition()] })}>
-				<Plus aria-hidden="true" class="size-3" />{m.properties_add_condition()}
+				<Plus aria-hidden="true" class="size-3.5" />{m.properties_add_condition()}
 			</button>
 		</div>
 {:else if codeEditor && typeOptions.editorLanguage}

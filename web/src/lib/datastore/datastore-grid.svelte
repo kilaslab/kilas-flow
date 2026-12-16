@@ -978,7 +978,7 @@
 														disabled={togglingUnique === column.name}
 														onclick={() => toggleUnique(column)}
 													>
-														<KeyRound aria-hidden="true" class="size-3" />
+														<KeyRound aria-hidden="true" class="size-3.5" />
 													</Button>
 												{/if}
 												<Button
@@ -989,7 +989,7 @@
 													aria-label={m.datastores_rename_column_aria({ column: column.name })}
 													onclick={() => startRename(column)}
 												>
-													<Pencil aria-hidden="true" class="size-3" />
+													<Pencil aria-hidden="true" class="size-3.5" />
 												</Button>
 												<Button
 													type="button"
@@ -1002,7 +1002,7 @@
 														deletingColumn = column.name;
 													}}
 												>
-													<Trash2 aria-hidden="true" class="size-3" />
+													<Trash2 aria-hidden="true" class="size-3.5" />
 												</Button>
 											{/if}
 										{/if}
@@ -1051,7 +1051,7 @@
 											<span class="flex max-w-full items-center gap-1">
 												{#if file && actions.download}
 													<button type="button" title={cellHover(row[column.name], column)} aria-label={m.datastores_file_download_aria({ name: file.name, column: column.name, row: rowID })} class="flex min-w-0 items-center gap-1 hover:underline" disabled={busy} onclick={() => void runFileAction(rowID, column.name, () => downloadFileCell(id, rowID, column.name, file), false)}>
-														<Download aria-hidden="true" class="size-3 shrink-0" />
+														<Download aria-hidden="true" class="size-3.5 shrink-0" />
 														<span class="truncate">{file.name}</span>
 														<span class="shrink-0 text-muted-foreground">{formatFileSize(file.size)}</span>
 													</button>
@@ -1062,12 +1062,12 @@
 												{/if}
 												{#if actions.upload}
 													<button type="button" title={busy ? m.datastores_file_uploading() : m.datastores_file_upload()} aria-label={m.datastores_file_upload_aria({ column: column.name, row: rowID })} class="shrink-0 text-muted-foreground hover:text-foreground" disabled={fileBusy !== null} onclick={() => pickFile(rowID, column.name)}>
-														<Upload aria-hidden="true" class="size-3" />
+														<Upload aria-hidden="true" class="size-3.5" />
 													</button>
 												{/if}
 												{#if actions.clear}
 													<button type="button" title={m.datastores_file_clear()} aria-label={m.datastores_file_clear_aria({ column: column.name, row: rowID })} class="shrink-0 text-muted-foreground hover:text-destructive" disabled={fileBusy !== null} onclick={() => void runFileAction(rowID, column.name, () => clearFileCell(id, rowID, column.name), true)}>
-														<X aria-hidden="true" class="size-3" />
+														<X aria-hidden="true" class="size-3.5" />
 													</button>
 												{/if}
 											</span>

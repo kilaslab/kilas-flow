@@ -644,6 +644,31 @@
 	user-select: none;
 }
 
+/* Iconography (FEAT-38je8w): a lucide icon renders at 14, 16 or 20 px only
+   (size-3.5, size-4, size-5; lint:tokens holds the classes to that) and draws
+   a 1.5 px stroke at every one of them. lucide writes stroke-width="2" into a
+   24-unit viewBox, so the line used to thin out or thicken with the icon's
+   size; non-scaling-stroke measures it in CSS pixels instead, which is what
+   lucide's own nonScalingStroke (formerly absoluteStrokeWidth) prop does,
+   applied here once rather than on every icon. :where() keeps it at zero
+   specificity, so a component that needs another stroke still sets one. */
+@layer base {
+	:where(svg.lucide) {
+		stroke-width: 1.5;
+	}
+
+	:where(svg.lucide) :where(*) {
+		vector-effect: non-scaling-stroke;
+	}
+
+	/* Except on the canvas, where a node's glyph is drawn at the tile's size
+	   and zooms with it: a stroke fixed in screen pixels would read heavy
+	   when zoomed out and hairline when zoomed in, so it scales there. */
+	.svelte-flow__viewport :where(svg.lucide) :where(*) {
+		vector-effect: none;
+	}
+}
+
 /* Canvas node states, drawn on the tile rather than on Svelte Flow's wrapper
    (which also holds the label under the tile). Unlayered on purpose: they
    must beat the tile's utility classes, and Svelte Flow's own unlayered
@@ -758,6 +783,16 @@
 	height: 0.625rem;
 }
 
+/* The editor's own controls draw lucide icons: 14 px, on the icon scale, and
+   outlined rather than filled by Svelte Flow's rule for its stock glyphs. */
+.svelte-flow__controls-button svg.lucide {
+	width: 0.875rem;
+	height: 0.875rem;
+	max-width: none;
+	max-height: none;
+	fill: none;
+}
+
 /* v1.6 renders an edge label as an HTML element, not SVG text. The item count
    of a run is read off this pill, so it is set at the canvas micro size. */
 .svelte-flow__edge-label {
@@ -854,8 +889,8 @@
 	align-items: center;
 	justify-content: center;
 	gap: 0.125rem;
-	min-width: 1.125rem;
-	height: 1.125rem;
+	min-width: 1.25rem;
+	height: 1.25rem;
 	padding: 0 0.1875rem;
 	border-radius: 9999px;
 	background: var(--run-badge);
@@ -872,8 +907,8 @@
 
 .kf-run-badge-icon {
 	flex: none;
-	width: 0.6875rem;
-	height: 0.6875rem;
+	width: 0.875rem;
+	height: 0.875rem;
 }
 
 .kf-run-badge-count {
@@ -915,7 +950,6 @@
 	height: 1.25rem;
 	fill: var(--kf-run-warning);
 	stroke: var(--kf-canvas);
-	stroke-width: 2;
 }
 
 [data-run-badge='pin'] {

@@ -651,7 +651,7 @@
 									<span class="inline-flex items-center justify-end gap-1">
 										{#if isStoppableStatus(item.status)}
 											<Button variant="ghost" class="px-2 text-[0.6875rem]" disabled={stoppingID !== null} onclick={() => void stop(item)} aria-label={m.executions_stop_execution({ id: item.id })}>
-												<Square aria-hidden="true" class="size-3" />
+												<Square aria-hidden="true" class="size-3.5" />
 												{stoppingID === item.id ? m.executions_stopping() : m.executions_stop()}
 											</Button>
 										{:else if isFinishedStatus(item.status)}
