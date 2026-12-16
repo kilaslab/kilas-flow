@@ -187,7 +187,7 @@ the type:
 | `slackApi` | `slack.com` only |
 | `discordBotApi` | `discord.com` only |
 | `discordWebhookApi` | `discord.com` and `discordapp.com` |
-| `whatsAppApi` | `graph.facebook.com` only |
+| `whatsAppApi` | `graph.facebook.com`, and `lookaside.fbsbx.com`, where Meta serves the media a media ID resolves to |
 | `airtableTokenApi` | `api.airtable.com` only |
 | `facebookGraphApi` | `graph.facebook.com` and `graph-video.facebook.com` |
 | `serpApi` | `serpapi.com` only |

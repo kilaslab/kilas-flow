@@ -1080,8 +1080,10 @@ func RegisterAll(registry *Registry) error {
 			Authenticate: &Authentication{Placement: PlacementBearer, Value: "{{ accessToken }}"},
 			// A read of the account's own phone numbers: it needs the token and
 			// the account to belong together, and sends nothing to anyone.
-			Test:           &TestRequest{URL: "https://graph.facebook.com/v21.0/{{ businessAccountId }}/phone_numbers"},
-			DefaultDomains: []string{"graph.facebook.com"},
+			Test: &TestRequest{URL: WhatsAppGraphAPIRoot + "/{{ businessAccountId }}/phone_numbers"},
+			// The Graph API, and the host a media ID's download URL names:
+			// Meta hands the file out only to a request carrying this token.
+			DefaultDomains: WhatsAppDefaultDomains,
 		},
 		{
 			// n8n's ID and field key, so an imported Facebook Graph API node asks

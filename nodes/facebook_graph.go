@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"mime/multipart"
@@ -262,8 +263,20 @@ type facebookGraphCall struct {
 }
 
 // facebookGraphUpload is a file sent from the item's binary data.
+//
+// The WhatsApp node uploads media through the same streamed form, so the
+// parts a Graph upload needs beyond the file are named here rather than in
+// either node.
 type facebookGraphUpload struct {
 	field, property string
+	// fileName names the file in the form when set; otherwise the binary
+	// reference's own name is used.
+	fileName string
+	// fields are text parts written before the file, given the media type
+	// the file is sent as. Nil writes none.
+	fields func(mediaType string) [][2]string
+	// tooLargeHint ends the refusal of a file over the upload limit.
+	tooLargeHint string
 }
 
 func (executor *FacebookGraphAPIExecutor) call(ctx context.Context, ir workflow.IRNode, item workflow.Item, request engine.Request) (map[string]any, error) {
@@ -357,7 +370,7 @@ func readFacebookGraphCall(ir workflow.IRNode) (facebookGraphCall, error) {
 		return call, err
 	}
 	if call.method == http.MethodPost && boolValue(parameters["sendBinaryData"]) {
-		upload := facebookGraphUpload{field: facebookGraphDefaultFormField, property: "data"}
+		upload := facebookGraphUpload{field: facebookGraphDefaultFormField, property: "data", tooLargeHint: "a larger video needs Meta's resumable upload"}
 		spec := strings.TrimSpace(textValue(parameters["binaryPropertyName"], "data"))
 		if field, property, named := strings.Cut(spec, ":"); named {
 			upload.field, upload.property = strings.TrimSpace(field), strings.TrimSpace(property)
@@ -536,8 +549,12 @@ func facebookGraphMultipart(ir workflow.IRNode, item workflow.Item, request engi
 		return facebookGraphUploadBody{}, fmt.Errorf("node %q: sends binary field %q, but this run has no binary store", ir.Name, upload.property)
 	}
 	tooLarge := func(size int64) error {
-		return fmt.Errorf("node %q: binary field %q is %d bytes, more than the %d MiB this node uploads in one request; "+
-			"a larger video needs Meta's resumable upload", ir.Name, upload.property, size, facebookGraphMaxUpload>>20)
+		text := fmt.Sprintf("node %q: binary field %q is %d bytes, more than the %d MiB this node uploads in one request",
+			ir.Name, upload.property, size, facebookGraphMaxUpload>>20)
+		if upload.tooLargeHint != "" {
+			text += "; " + upload.tooLargeHint
+		}
+		return errors.New(text)
 	}
 	if reference.Size > facebookGraphMaxUpload {
 		return facebookGraphUploadBody{}, tooLarge(reference.Size)
@@ -571,11 +588,19 @@ func facebookGraphMultipart(ir workflow.IRNode, item workflow.Item, request engi
 		}
 		size, file = int64(len(contents)), bytes.NewReader(contents)
 	}
-	fileName := firstNonEmpty(reference.FileName, resolved.FileName, upload.property)
+	fileName := firstNonEmpty(strings.TrimSpace(upload.fileName), reference.FileName, resolved.FileName, upload.property)
 	mediaType := firstNonEmpty(reference.MediaType, resolved.MediaType, "application/octet-stream")
 
 	var frame bytes.Buffer
 	writer := multipart.NewWriter(&frame)
+	if upload.fields != nil {
+		for _, field := range upload.fields(mediaType) {
+			if err := writer.WriteField(field[0], field[1]); err != nil {
+				_ = stored.Close()
+				return facebookGraphUploadBody{}, fmt.Errorf("node %q: build the upload of binary field %q: %w", ir.Name, upload.property, err)
+			}
+		}
+	}
 	header := textproto.MIMEHeader{}
 	header.Set("Content-Disposition", fmt.Sprintf(`form-data; name="%s"; filename="%s"`,
 		facebookGraphQuoted(upload.field), facebookGraphQuoted(fileName)))
@@ -610,6 +635,9 @@ type facebookGraphFailure struct {
 	request      engine.Request
 	method, path string
 	tokens       []string
+	// action, when set, names the call in a refusal in place of its method
+	// and path: the WhatsApp node's "sending a message".
+	action string
 }
 
 // clean scrubs a text of the node's secrets and of the tokens sent, as
@@ -738,6 +766,9 @@ func (failure facebookGraphFailure) answer(status int, contents []byte) (map[str
 // graphError describes a refused call with the Graph API's own explanation.
 func (failure facebookGraphFailure) graphError(status int, graphError map[string]any, raw []byte, parsed bool) error {
 	text := fmt.Sprintf("node %q: the Graph API answered %d to %s %s", failure.ir.Name, status, failure.method, failure.clean(failure.path))
+	if failure.action != "" {
+		text = fmt.Sprintf("node %q: the Graph API answered %d to %s", failure.ir.Name, status, failure.action)
+	}
 	fields := map[string]any{"httpCode": strconv.Itoa(status)}
 	if graphError != nil {
 		message := strings.TrimSpace(failure.clean(textValue(graphError["message"], "")))

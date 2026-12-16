@@ -159,6 +159,23 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 - The Google Sheets OAuth2 credential's default scope adds `drive.file`, which
   Delete Document needs. A credential connected before this keeps working for
   everything else; connect it again to delete spreadsheets.
+- The WhatsApp Business Cloud node's Media resource: Upload (the item's file,
+  at most 25 MiB), Get Media URL (n8n's Download, `mediaUrlGet`), Delete, and
+  a Download Media of its own that fetches the file into a binary field with
+  the same token, only over HTTPS from Meta's media host. Send takes a media
+  message's file from the item's binary data too, uploading it first. A `429`
+  is waited out for Meta's `Retry-After` up to three times, and a refusal
+  names Meta's message, type, code, subcode and trace ID, with `code` as a
+  number on the error item. n8n's WhatsApp node now imports its Media
+  resource and Send from binary data instead of the placeholder, and drops
+  n8n's Request Options, naming any that was set.
+
+### Changed
+
+- A `whatsAppApi` credential saved with no allowed domains may now also be
+  sent to `lookaside.fbsbx.com`, the host Meta serves WhatsApp media from, so
+  an HTTP Request can fetch the URL Get Media URL returns. The Graph API
+  version the node and the credential's test call is pinned in one place.
 - Importing an n8n OpenAI node on its Assistant or Thread resource now says
   that OpenAI shut the Assistants API down on August 26, 2026, and how to
   rebuild the step with an AI Agent, instead of pointing at an HTTP Request
