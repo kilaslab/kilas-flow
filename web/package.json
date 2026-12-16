@@ -40,7 +40,7 @@
     "mode-watcher": "^1.1.0",
     "orval": "^8.53.0",
     "shadcn-svelte": "^1.8.2",
-    "svelte": "5.60.2",
+    "svelte": "5.61.0",
     "svelte-check": "4.8.0",
     "svelte-sonner": "^1.2.3",
     "tailwind-merge": "^3.7.3",
