@@ -263,6 +263,7 @@ func TestPredefinedServiceCredentialTypesImportAsRunnable(t *testing.T) {
 	for typeID, displayName := range map[string]string{
 		"todoistApi": "Todoist", "googlePalmApi": "Google Gemini (native API)", "virusTotalApi": "VirusTotal",
 		"supabaseApi": "Supabase", "zendeskApi": "Zendesk", "notionApi": "Notion", "cloudflareApi": "Cloudflare",
+		"googleOAuth2Api": "Google OAuth2 API", "googleAdsOAuth2Api": "Google Ads OAuth2", "wooCommerceApi": "WooCommerce",
 	} {
 		t.Run(typeID, func(t *testing.T) {
 			t.Parallel()

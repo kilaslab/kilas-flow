@@ -600,6 +600,9 @@ func TestEveryStoredCredentialTypeStillResolves(t *testing.T) {
 	want["zendeskApi"] = []string{"subdomain", "email", "apiToken"}
 	want["notionApi"] = []string{"apiKey"}
 	want["cloudflareApi"] = []string{"apiToken"}
+	want["wooCommerceApi"] = []string{"url", "consumerKey", "consumerSecret"}
+	want["googleOAuth2Api"] = []string{"clientId", "clientSecret", "access_token", "refresh_token", "expiry", "scope", "account"}
+	want["googleAdsOAuth2Api"] = []string{"clientId", "clientSecret", "access_token", "refresh_token", "expiry", "scope", "account", "developerToken"}
 	// An Outlook mailbox through Microsoft Graph, under n8n's ID; connected
 	// with the same popup as the Google types.
 	want["microsoftOutlookOAuth2Api"] = []string{"clientId", "clientSecret", "tenantId", "access_token", "refresh_token",
