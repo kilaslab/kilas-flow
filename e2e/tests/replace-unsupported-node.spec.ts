@@ -84,3 +84,72 @@ test('Replace puts a real node in the placeholder’s place, keeps its name and 
 	await expect(page.locator(`${CANVAS} .svelte-flow__node`)).toHaveCount(3);
 	await expect(page.locator(`${CANVAS} .svelte-flow__edge`)).toHaveCount(2);
 });
+
+// The importer's replacement table (internal/interop/n8n/replacements.go)
+// names what to use instead of a node it keeps as a placeholder. The
+// placeholder stores that suggestion with its reason, so the panel says the
+// same as the import report, and Replace opens the picker on the suggested
+// node.
+test('the panel says why the placeholder cannot run and what replaces it, and Replace offers that node first', async ({ page, server }) => {
+	const workflow = {
+		name: 'Replace with the suggestion',
+		nodes: [
+			{ id: 'start', name: 'Start', type: 'n8n-nodes-base.manualTrigger', typeVersion: 1, position: [0, 0], parameters: {} },
+			{ id: 'notion', name: 'Read CRM', type: 'n8n-nodes-base.notion', typeVersion: 2.2, position: [260, 0], parameters: { resource: 'databasePage', operation: 'getAll' } },
+			{ id: 'end', name: 'End', type: 'n8n-nodes-base.noOp', typeVersion: 1, position: [520, 0], parameters: {} }
+		],
+		connections: {
+			Start: { main: [[{ node: 'Read CRM', type: 'main', index: 0 }]] },
+			'Read CRM': { main: [[{ node: 'End', type: 'main', index: 0 }]] }
+		}
+	};
+	const response = await fetch(`${server.baseURL}/api/v1/workflows/import`, {
+		method: 'POST',
+		headers: { 'content-type': 'application/json' },
+		body: JSON.stringify({ format: 'n8n', workflow })
+	});
+	expect(response.status).toBe(201);
+	const imported = await response.json();
+
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await page.goto(`${server.baseURL}/app/workflows/${imported.workflow.id}`);
+	await expect(page.locator(CANVAS)).toBeVisible();
+
+	await canvasNode(page, 'Read CRM').click();
+	const summary = page.locator('[data-unsupported-summary]');
+	await expect(summary.getByRole('heading', { name: 'Not available in KilasFlow' })).toBeVisible();
+	await expect(summary.locator('[data-unsupported-origin]')).toHaveText('This was the n8n node n8n-nodes-base.notion, version 2.2.');
+	await expect(summary.locator('[data-unsupported-reason]')).toContainText('KilasFlow has no equivalent of the n8n node "n8n-nodes-base.notion".');
+	const suggestion = summary.locator('[data-unsupported-replacement]');
+	await expect(suggestion.getByRole('heading', { name: 'Suggested replacement' })).toBeVisible();
+	await expect(suggestion).toContainText("Notion's API with the HTTP Request node (kilasflow.httpRequest)");
+	await expect(summary.locator('input, textarea, select')).toHaveCount(0);
+
+	const replace = summary.getByTestId('replace-node');
+	await expect(replace).toHaveAccessibleDescription(/opens with HTTP Request first/);
+	await replace.click();
+
+	const picker = page.getByTestId('node-picker');
+	await expect(picker.getByRole('heading', { name: 'Replace node' })).toBeVisible();
+	const suggested = picker.getByRole('group', { name: 'Suggested' });
+	await expect(suggested.getByRole('option')).toHaveCount(1);
+	await expect(suggested.getByRole('option')).toContainText('HTTP Request');
+	const search = page.locator('#node-picker-search');
+	await expect(search).toBeFocused();
+	await expect(search).toHaveAttribute('aria-activedescendant', /^node-option-kilasflow\.httpRequest@/);
+	// A search is a request for something else: the suggestion steps aside.
+	await page.keyboard.type('No Operation');
+	await expect(picker.getByRole('group', { name: 'Suggested' })).toHaveCount(0);
+	await search.fill('');
+	await expect(search).toHaveAttribute('aria-activedescendant', /^node-option-kilasflow\.httpRequest@/);
+	await page.keyboard.press('Enter');
+	await expect(picker).toBeHidden();
+
+	const replaced = canvasNode(page, 'Read CRM');
+	await expect(replaced).not.toContainText('Unsupported');
+	await expect(page.getByRole('status').filter({ hasText: 'Replaced with HTTP Request' })).toBeVisible();
+	await expect(page.locator(`${CANVAS} .svelte-flow__edge`)).toHaveCount(2);
+	await expect(page.locator(`${CANVAS} .svelte-flow__edge[aria-label^="Start "][aria-label*=" to Read CRM "]`)).toHaveCount(1);
+	await expect(page.locator(`${CANVAS} .svelte-flow__edge[aria-label^="Read CRM "][aria-label*=" to End "]`)).toHaveCount(1);
+	await expect(page.locator('[data-unsupported-summary]')).toHaveCount(0);
+});

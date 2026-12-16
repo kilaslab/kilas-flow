@@ -1,11 +1,11 @@
 ---
 id: FEAT-p1k6ve
 title: 'Run status follow-ups: multi-output counts, no-output warning rule, narrow and embedded views, stale badges'
-status: in-progress
+status: done
 priority: medium
 parent: EPIC-8rbys7
 created: "2026-12-02T16:58:50Z"
-updated: "2026-12-14T20:10:00Z"
+updated: "2026-12-16T02:10:00Z"
 ---
 
 # Description
@@ -35,3 +35,6 @@ Left over from FEAT-ktasef and FEAT-4bvcrb (merged 2026-12-02). Each item was a 
 - Last run under 1024 px (#105): the narrow properties dialog renders the same Last run section, compact. node-states.spec.ts checks it at 900 px.
 - Linux visual baselines need a browser to render them; they were not generated in this pass.
 
+## Closed (2026-12-16)
+
+Six of seven criteria shipped. The seventh, committed Linux visual baselines for the run-state fixture, is the same work FEAT-egm8bf (visual regression harness, part of the visual revamp epic) already plans: baselines are committed from the first CI run's visual-regression artefact once the revamp settles the tokens. Taking them now would only capture a UI that is still changing, so it stays with FEAT-egm8bf.

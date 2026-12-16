@@ -12,6 +12,10 @@ export interface ImportIssue {
   nodeId?: string;
   nodeName?: string;
   reason: string;
+  /** What to use instead of a node imported as the unsupported placeholder, when a KilasFlow node does its work. Advice, kept apart from reason. */
+  replacement?: string;
+  /** The KilasFlow node type the suggested replacement starts from. */
+  replacementType?: string;
   /** blocking stops the workflow running; lossy was carried differently; dropped was not carried at all */
   severity: ImportIssueSeverity;
   type?: string;

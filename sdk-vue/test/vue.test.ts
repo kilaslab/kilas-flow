@@ -33,7 +33,9 @@ function frame(): { iframe: HTMLIFrameElement; win: Window; posted: () => Record
 	const iframe = iframes[0]!;
 	let win = (iframe as unknown as { __fake?: Window }).__fake;
 	if (!win) {
-		win = { postMessage: vi.fn() } as unknown as Window;
+		// Clones like a real postMessage, so a payload that cannot cross a
+		// window boundary (a framework proxy) throws DataCloneError here too.
+		win = { postMessage: vi.fn((data: unknown) => void structuredClone(data)) } as unknown as Window;
 		Object.defineProperty(iframe, 'contentWindow', { value: win, configurable: true });
 		(iframe as unknown as { __fake?: Window }).__fake = win;
 	}
@@ -116,6 +118,30 @@ describe('<KilasFlowEditor> (Vue)', () => {
 		await nextTick();
 		expect(frame().iframe).not.toBe(iframe);
 		expect(frame().iframe.src).toBe(`${ORIGIN}/embed/wf-2`);
+	});
+
+	it('hands a session held in reactive state to the frame as a cloneable copy', async () => {
+		const onError = vi.fn();
+		const state = reactive({ session: session('t1', 'wf-1', { branding: { colors: { primary: '#123456' }, fonts: ['Inter'] } }) });
+		const live = ref(session('t2'));
+		mount(() => h(KilasFlowEditor, { baseUrl: ORIGIN, session: state.session, refreshSession: () => live.value, onError }));
+		const { win, posted } = frame();
+		ready(win);
+		expect(onError).not.toHaveBeenCalled();
+		expect(posted().find((message) => message.type === 'kilasflow:embed-session')).toMatchObject({
+			token: 't1',
+			scopes: ['workflow:read', 'workflow:write'],
+			branding: { colors: { primary: '#123456' }, fonts: ['Inter'] }
+		});
+
+		// A new reactive session from the parent, and one a refresher returns
+		// straight out of a ref: both arrive as proxies.
+		state.session = reactive(session('t3'));
+		await nextTick();
+		send(win, { type: 'kilasflow:session-expiring', workflowId: 'wf-1', expiresAt: 'soon' });
+		await flush();
+		expect(sessionsPosted(posted())).toEqual(['t1', 't3', 't2']);
+		expect(onError).not.toHaveBeenCalled();
 	});
 
 	it('hands over a session that changed while the frame was loading, once it is ready', async () => {

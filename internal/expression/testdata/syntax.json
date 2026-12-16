@@ -1,0 +1,759 @@
+{
+  "comment": "Shared expression-syntax fixture. The server's parser (internal/expression, through Inspect, which `POST /workflows/validate` runs on every expression) and the editor's canvas check (web/src/lib/workflow-editor/expression-syntax.ts, through expressionSyntaxError) both read this file. `server` is whether Inspect accepts the template. `canvas` is whether the editor flags a syntax error, which must only happen where the server refuses. A refusal the canvas leaves alone carries a `note` saying who reports it instead. `nodeNames` is the literal node names the server reports for an accepted template (each once, in order), which the editor's referencedNodeNames must read the same. `message` pins the canvas wording: `end` for one that ends early, otherwise the text quoted after `at`.",
+  "cases": [
+    {
+      "name": "a field read",
+      "template": "{{ $json.name }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "a quoted key with a space",
+      "template": "{{ $json[\"a b\"] }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "optional chaining",
+      "template": "{{ $json.a?.b?.c }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "an optional index",
+      "template": "{{ $json.items?.[0] }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "an optional call",
+      "template": "{{ $json.name.toUpperCase?.() }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "nullish coalescing",
+      "template": "{{ $json.a ?? 'none' }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "?? beside || (JavaScript wants parentheses; neither parser does)",
+      "template": "{{ $json.a ?? $json.b || 'none' }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "a conditional",
+      "template": "{{ $json.n > 1 ? 'many' : 'one' }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "logical and comparison operators",
+      "template": "{{ $json.a < 1 && $json.b >= 2 || !$json.c }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "equality operators",
+      "template": "{{ $json.a === 1 || $json.b !== 'x' || $json.c == null || $json.d != 0 }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "unary minus and plus",
+      "template": "{{ -$json.a + +$json.b - -1 }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "a template literal",
+      "template": "{{ `Hello ${$json.name}!` }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "a template literal inside a placeholder",
+      "template": "{{ `a ${`b ${$json.c}`}` }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "an object literal as the whole body",
+      "template": "{{ { a: 1, b: $json.x } }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "an object with quoted and numeric keys and a trailing comma",
+      "template": "{{ { \"a b\": 1, 2: true, c: null, } }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "an array literal with a trailing comma",
+      "template": "{{ [1, 2, $json.x,] }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "an arrow in map",
+      "template": "{{ $input.all().map(item => item.json.id) }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "an arrow with two parameters",
+      "template": "{{ $json.items.map((x, i) => x + i) }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "an arrow with no parameters, called at once",
+      "template": "{{ (() => $json.a)() }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "an arrow returning an object in parentheses",
+      "template": "{{ $json.items.map(x => ({ id: x.id })) }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "an arrow with an empty object body",
+      "template": "{{ $json.items.map(x => {}) }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "an arrow inside a conditional",
+      "template": "{{ $json.ok ? $json.items.map(x => x.id) : [] }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "a Luxon chain with an object argument",
+      "template": "{{ $now.minus({days: 1}).toISO() }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "a multi-line body",
+      "template": "{{ $json.a\n  + $json.b\n  + 1 }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "a JSON string holding }} inside a string",
+      "template": "{{ JSON.parse('{\"a\":{\"b\":1}}').a.b }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "a spread argument",
+      "template": "{{ Math.max(...$json.values) }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "a reserved word as a field name",
+      "template": "{{ $json.if + $json.for + $json.new }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "a reserved word as an object key",
+      "template": "{{ { if: 1, class: 2 } }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "escaped quotes in strings",
+      "template": "{{ 'it\\'s ' + \"a \\\"q\\\"\" }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "a non-ASCII field name",
+      "template": "{{ $json.café }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "a number with an exponent and a fraction",
+      "template": "{{ 1.5e3 * 0.5 }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "division, not a regular expression",
+      "template": "{{ $json.total / $json.count / 2 }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "text around two placeholders",
+      "template": "Hi {{ $json.name }}, you owe {{ $json.amount }}.",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "no placeholder at all is plain text",
+      "template": "just text",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "a }} inside a string does not end the body",
+      "template": "{{ \"}}\" + $json.a }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "$('Name') read by a literal",
+      "template": "{{ $('Fetch orders').item.json.id }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": [
+        "Fetch orders"
+      ]
+    },
+    {
+      "name": "$items('Name')",
+      "template": "{{ $items('Fetch', 0, 1)[0].json }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": [
+        "Fetch"
+      ]
+    },
+    {
+      "name": "$node['Name'] and $node.Name",
+      "template": "{{ $node[\"Fetch\"].json.id + $node.Other.json.id }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": [
+        "Fetch",
+        "Other"
+      ]
+    },
+    {
+      "name": "$node?.['Name'] and $node?.Name",
+      "template": "{{ $node?.['Fetch'].json.id + $node?.Other.json.id }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": [
+        "Fetch",
+        "Other"
+      ]
+    },
+    {
+      "name": "space between $ or $items and the parenthesis",
+      "template": "{{ $ ('Fetch').item.json.id + $items\t('Other')[0].json.id }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": [
+        "Fetch",
+        "Other"
+      ]
+    },
+    {
+      "name": "each name once, in the order written",
+      "template": "{{ $('B').item.json.x }} {{ $('A').item.json.x + $('B').item.json.y }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": [
+        "B",
+        "A"
+      ]
+    },
+    {
+      "name": "a name built at run time is not a literal",
+      "template": "{{ $('Row ' + $json.n).item.json.x }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "a backtick name with a placeholder is not a literal",
+      "template": "{{ $(`Row ${$json.n}`).item.json.x }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "a $('Name') inside a string is text",
+      "template": "{{ \"use $('X') here\" + $json.a }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "a $('Name') inside a template placeholder is read",
+      "template": "{{ `id: ${$('Fetch').item.json.id}` }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": [
+        "Fetch"
+      ]
+    },
+    {
+      "name": "$node as an arrow parameter is the item, not a node",
+      "template": "{{ $input.all().map($node => $node.json.a + $node['b']) }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "$node in an arrow's parameter list is the item",
+      "template": "{{ $json.list.map((i, $node) => $node.x + $node['y']) }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "the shadow ends with the arrow's body",
+      "template": "{{ $json.list.map($node => $node.a).length + $node['Real'].json.n }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": [
+        "Real"
+      ]
+    },
+    {
+      "name": "the shadow ends at a comma outside the arrow",
+      "template": "{{ $json.list.reduce(($node, x) => $node.a + x, $node.Seed.json.n) }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": [
+        "Seed"
+      ]
+    },
+    {
+      "name": "a conditional inside the arrow's body stays in its shadow",
+      "template": "{{ $json.l.map($node => $node.a ? $node.b : $node['c']).length > 0 ? 1 : $node['Real'].json.n }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": [
+        "Real"
+      ]
+    },
+    {
+      "name": "an arrow as a conditional's branch ends at its colon",
+      "template": "{{ $json.ok ? $node => $node.a : $node.Real }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": [
+        "Real"
+      ]
+    },
+    {
+      "name": "a shadowed $node inside a template placeholder",
+      "template": "{{ $json.list.map($node => `${$node.a} ${$node['b']}`) }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "an arrow parameter named $node leaves $('Name') a node read",
+      "template": "{{ $json.list.map($node => $('Still').item.json.x) }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": [
+        "Still"
+      ]
+    },
+    {
+      "name": "an arrow parameter named $ leaves $('Name') a node read",
+      "template": "{{ $json.list.map($ => $('Still').item.json.x) }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": [
+        "Still"
+      ]
+    },
+    {
+      "name": "a member named by a number",
+      "template": "{{ $json.items.0 }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": [],
+      "note": "The server reads `.0` as a member; JavaScript (and Lezer) call it an error. Not flagged."
+    },
+    {
+      "name": "an arrow whose body is an object without parentheses",
+      "template": "{{ $json.items.map(x => {a: x.id, b: 1}) }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": [],
+      "note": "The server reads the braces as an object; JavaScript reads a block, and the comma is an error there. Not flagged."
+    },
+    {
+      "name": "++ between two values",
+      "template": "{{ $json.a ++ $json.b }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": [],
+      "note": "The server lexes no `++`, so this is `a + +b`; JavaScript reads a postfix `++` followed by a value. Not flagged."
+    },
+    {
+      "name": "-- between two values",
+      "template": "{{ $json.a--1 }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": [],
+      "note": "The server reads `a - -1`; JavaScript reads `a--` then `1`. Not flagged."
+    },
+    {
+      "name": "a reserved word as an arrow parameter",
+      "template": "{{ $json.list.map(new => new.id) }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": [],
+      "note": "The server reads `new` as a name; JavaScript reserves it. Not flagged."
+    },
+    {
+      "name": "null as an arrow parameter",
+      "template": "{{ $json.list.map((null) => 1) }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": [],
+      "note": "The server takes any name in a parameter list. Not flagged."
+    },
+    {
+      "name": "an operator with nothing after it (the ticket's example)",
+      "template": "{{ $json.path + }}",
+      "server": "refuses",
+      "canvas": true,
+      "message": "end"
+    },
+    {
+      "name": "a stray closing parenthesis",
+      "template": "{{ $json.a ) }}",
+      "server": "refuses",
+      "canvas": true,
+      "message": ")"
+    },
+    {
+      "name": "an array that never closes",
+      "template": "{{ [1, 2 }}",
+      "server": "refuses",
+      "canvas": true,
+      "message": "end"
+    },
+    {
+      "name": "two values side by side",
+      "template": "{{ $json.a $json.b }}",
+      "server": "refuses",
+      "canvas": true,
+      "message": "$json.b"
+    },
+    {
+      "name": "a dot with no field name",
+      "template": "{{ $json. }}",
+      "server": "refuses",
+      "canvas": true,
+      "message": "end"
+    },
+    {
+      "name": "a conditional with no else",
+      "template": "{{ $json.a ? 1 }}",
+      "server": "refuses",
+      "canvas": true,
+      "message": "end"
+    },
+    {
+      "name": "an argument left out",
+      "template": "{{ Math.max(1,, 2) }}",
+      "server": "refuses",
+      "canvas": false,
+      "note": "Not JavaScript, but Lezer recovers from an empty argument without an error node; `workflow validate` names it."
+    },
+    {
+      "name": "an unclosed parenthesis",
+      "template": "{{ (1 + 2 }}",
+      "server": "refuses",
+      "canvas": true
+    },
+    {
+      "name": "a statement separator",
+      "template": "{{ $json.a; }}",
+      "server": "refuses",
+      "canvas": true
+    },
+    {
+      "name": "a spread outside a call",
+      "template": "{{ ...$json.a }}",
+      "server": "refuses",
+      "canvas": true
+    },
+    {
+      "name": "an error inside a template placeholder",
+      "template": "{{ `a ${$json.b + }` }}",
+      "server": "refuses",
+      "canvas": true
+    },
+    {
+      "name": "an error over several lines",
+      "template": "{{ $json.a +\n  }}",
+      "server": "refuses",
+      "canvas": true,
+      "message": "end"
+    },
+    {
+      "name": "an error in the second of two placeholders",
+      "template": "{{ $json.a }} and {{ $json.b + }}",
+      "server": "refuses",
+      "canvas": true,
+      "message": "end"
+    },
+    {
+      "name": "a long tail is quoted short",
+      "template": "{{ $json.a ) + $json.someVeryLongFieldName.more }}",
+      "server": "refuses",
+      "canvas": true,
+      "message": ") + $json.someVeryLo…"
+    },
+    {
+      "name": "an empty placeholder",
+      "template": "{{ }}",
+      "server": "refuses",
+      "canvas": false,
+      "note": "The state typing = opens a field on; the required-field rule owns it."
+    },
+    {
+      "name": "an unclosed {{",
+      "template": "{{ $json.a +",
+      "server": "refuses",
+      "canvas": false,
+      "note": "The unbalanced-braces check names it; a body that never closes has no syntax to check."
+    },
+    {
+      "name": "an unclosed {{ after a broken placeholder",
+      "template": "{{ $json.a + }} {{ $json.b",
+      "server": "refuses",
+      "canvas": true,
+      "note": "The canvas names the unclosed {{ first; the field and canvas checks order it before syntax.",
+      "message": "end"
+    },
+    {
+      "name": "assignment",
+      "template": "{{ $json.a = 1 }}",
+      "server": "refuses",
+      "canvas": false,
+      "note": "JavaScript, but the server refuses assignment; `workflow validate` names it."
+    },
+    {
+      "name": "a regular expression",
+      "template": "{{ /ab+c/.test($json.s) }}",
+      "server": "refuses",
+      "canvas": false,
+      "note": "JavaScript; the server's parser has no regular expressions."
+    },
+    {
+      "name": "a comment",
+      "template": "{{ $json.a /* why */ + 1 }}",
+      "server": "refuses",
+      "canvas": false,
+      "note": "JavaScript; the server's lexer has no comments."
+    },
+    {
+      "name": "typeof",
+      "template": "{{ typeof $json.a }}",
+      "server": "refuses",
+      "canvas": false,
+      "note": "JavaScript; the server reads `typeof` as a name followed by another."
+    },
+    {
+      "name": "a function expression",
+      "template": "{{ (function () { return 1 })() }}",
+      "server": "refuses",
+      "canvas": false,
+      "note": "JavaScript; the server has no function keyword."
+    },
+    {
+      "name": "the comma operator",
+      "template": "{{ ($json.a, $json.b) }}",
+      "server": "refuses",
+      "canvas": false,
+      "note": "JavaScript; the server has no comma operator."
+    },
+    {
+      "name": "a bitwise operator",
+      "template": "{{ $json.a & 1 }}",
+      "server": "refuses",
+      "canvas": false,
+      "note": "JavaScript; the server lexes no `&`."
+    },
+    {
+      "name": "$if, which the server does not list",
+      "template": "{{ $if($json.a, 1, 2) }}",
+      "server": "refuses",
+      "canvas": false,
+      "note": "Parses; the server refuses the call because $if is not an allowed function. The field's function check names it."
+    },
+    {
+      "name": "a function the allowlist does not have",
+      "template": "{{ $json.name.hack() }}",
+      "server": "refuses",
+      "canvas": false,
+      "note": "Parses; the server refuses the call. The field's function check names it."
+    },
+    {
+      "name": "$ without a node name",
+      "template": "{{ $.x }}",
+      "server": "refuses",
+      "canvas": false,
+      "note": "JavaScript; the server's $ needs a node name."
+    },
+    {
+      "name": "a numeric member followed by more",
+      "template": "{{ $json.items.0.name }}",
+      "server": "refuses",
+      "canvas": false,
+      "note": "The server's number lexer reads `0.` and then fails; the numeric member keeps the client silent."
+    },
+    {
+      "name": "an error beside a server-only shape",
+      "template": "{{ $json.items.map(x => {a: 1, b: }) }}",
+      "server": "refuses",
+      "canvas": false,
+      "note": "Broken on both sides, but the body holds an object-bodied arrow, which keeps the client silent."
+    },
+    {
+      "name": "NEL at the end of a body",
+      "template": "{{ $json.a\u0085}}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": [],
+      "note": "The server trims a body with Go's unicode.IsSpace, which counts NEL; Lezer would call it an error."
+    },
+    {
+      "name": "a form feed at the start of a body",
+      "template": "{{ \f$json.a }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "Unicode spaces at both ends of a body",
+      "template": "{{\u00a0$json.a\u2028 }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "a form feed inside a body",
+      "template": "{{ $json.a \f+ 1 }}",
+      "server": "refuses",
+      "canvas": true
+    },
+    {
+      "name": "a node read in a spread argument",
+      "template": "{{ Math.max(...$('A').all().map(i => i.json.n)) }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": [
+        "A"
+      ]
+    },
+    {
+      "name": "a $node index in a spread argument",
+      "template": "{{ concat(...$node['A'].json) }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": [
+        "A"
+      ]
+    },
+    {
+      "name": "a node read in a spread argument of a method",
+      "template": "{{ $json.list.concat(...$items(\"B\"), ...$node.C.json) }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": [
+        "B",
+        "C"
+      ]
+    },
+    {
+      "name": "a spread in an array",
+      "template": "{{ [...$items('A')] }}",
+      "server": "refuses",
+      "canvas": false,
+      "note": "The server spreads only call arguments; JavaScript allows it in an array, so `workflow validate` reports it."
+    },
+    {
+      "name": "$() called as a method",
+      "template": "{{ $json.x.$('A') }}",
+      "server": "refuses",
+      "canvas": false,
+      "note": "JavaScript reads a method named $; the server refuses it as a call it does not allow, and `workflow validate` reports it."
+    },
+    {
+      "name": "templates nested 32 deep, the server's bound",
+      "template": "{{ `<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${1}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>` }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "templates nested 33 deep",
+      "template": "{{ `<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${1}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>` }}",
+      "server": "refuses",
+      "canvas": false,
+      "note": "Past maxTemplateNesting the server refuses a body JavaScript reads, so `workflow validate` reports it."
+    },
+    {
+      "name": "templates nested 30 deep, then an operator with no right side",
+      "template": "{{ `<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${1}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>` + }}",
+      "server": "refuses",
+      "canvas": true,
+      "message": "end"
+    },
+    {
+      "name": "templates nested 33 deep, then an operator with no right side",
+      "template": "{{ `<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${1}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>` + }}",
+      "server": "refuses",
+      "canvas": true,
+      "message": "end"
+    }
+  ]
+}

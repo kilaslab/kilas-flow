@@ -152,7 +152,7 @@ anything worth keeping must be exported first.
 
 0.2.0 is the image `ghcr.io/kilaslab/kilasflow:v0.2.0` with
 `@kilaslab/flow-sdk` 0.2.0, and the first published versions of
-`@kilaslab/flow-react` and `@kilaslab/flow-vue`. Until the `v0.2.0` tag
+`@kilaslab/flow-react`, `@kilaslab/flow-vue` and `@kilaslab/flow-svelte`. Until the `v0.2.0` tag
 exists, this section describes what `main` holds. Every change is in the
 [changelog](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md);
 this section is the part of it that asks something of you.
@@ -375,10 +375,11 @@ changelog section that has the full entry.
   the upgrade still verify, so the server can be upgraded before the host
   page. The server-side changes a host sees are in the checklist above:
   credential updates, embed confinement and data table writes.
-- **`@kilaslab/flow-react` and `@kilaslab/flow-vue`** are published for the
-  first time; see [`sdk-react/CHANGELOG.md`](https://github.com/kilaslab/kilas-flow/blob/main/sdk-react/CHANGELOG.md),
-  [`sdk-vue/CHANGELOG.md`](https://github.com/kilaslab/kilas-flow/blob/main/sdk-vue/CHANGELOG.md)
-  and [the React and Vue components](/guides/embedding/#4-mount-the-editor-watch-the-run).
+- **`@kilaslab/flow-react`, `@kilaslab/flow-vue` and `@kilaslab/flow-svelte`**
+  are published for the first time; see [`sdk-react/CHANGELOG.md`](https://github.com/kilaslab/kilas-flow/blob/main/sdk-react/CHANGELOG.md),
+  [`sdk-vue/CHANGELOG.md`](https://github.com/kilaslab/kilas-flow/blob/main/sdk-vue/CHANGELOG.md),
+  [`sdk-svelte/CHANGELOG.md`](https://github.com/kilaslab/kilas-flow/blob/main/sdk-svelte/CHANGELOG.md)
+  and [the React, Vue and Svelte components](/guides/embedding/#4-mount-the-editor-watch-the-run).
   Each names the `@kilaslab/flow-sdk` range it was tested against in
   `peerDependencies`.
 - Pin the image and the SDK at the same version, as
@@ -392,6 +393,7 @@ changelog section that has the full entry.
 | `sdk-v0.2.0` | `@kilaslab/flow-sdk` 0.2.0 |
 | `flow-react-v0.2.0` | `@kilaslab/flow-react` 0.2.0 |
 | `flow-vue-v0.2.0` | `@kilaslab/flow-vue` 0.2.0 |
+| `flow-svelte-v0.2.0` | `@kilaslab/flow-svelte` 0.2.0 |
 
 Each tag publishes one artefact through `.github/workflows/release.yml`; the
 order and pre-flight are under "Releasing" in

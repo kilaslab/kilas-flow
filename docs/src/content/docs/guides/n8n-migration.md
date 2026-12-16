@@ -173,7 +173,7 @@ The Item Lists node's selector decides: its concatenate operation (spelled
 `aggregateItems` in v1 and `concatenateItems` from v3) is Aggregate, split out
 is Split Out, and sort, limit, remove duplicates and summarize are themselves.
 An operation with no mapping — the old append family — imports as a placeholder
-whose reason names the closest native node. The node imports only: it exports
+that names the closest native node as its suggested replacement. The node imports only: it exports
 as the standalone node it became.
 
 Rename Keys carries its `currentKey` and `newKey` rows as written, with dot
@@ -239,9 +239,29 @@ imports as that default.
   and unpacks ZIP and gzip into numbered binary fields. The two formats are told
   apart by their first bytes, and archives are bounded in file count and size.
 - **Spreadsheet File** (legacy) imports for CSV and XLSX only, because the
-  native nodes read and write those. A node that detects the format
-  automatically, or names another, imports as a placeholder that says which
-  format to choose. Cells read from an XLSX file come back as text.
+  native nodes read and write those. A read that detects the format (n8n's
+  default, so also a node with no `fileFormat` at all) imports onto Extract
+  From File's **detect per file** operation (`auto`). It decides each item's
+  reader from the file's media type and the extension on its name: `.csv` and
+  `.txt` read as CSV, `.tsv` as tab-separated CSV, `.xlsx` as a workbook. A
+  file that says neither (a generic media type and no such extension), whose
+  media type and name disagree, or that is another format n8n also read
+  (`.xls`, `.ods`, HTML, RTF) fails its item with the reason named, rather than
+  being guessed. The `delimiter` option carries onto Extract From File's
+  `delimiter` (one character, or `\t` for a tab); a delimiter on an XLSX read
+  has no effect and is reported as not carried. On a detecting read the
+  delimiter splits every file read as CSV, a `.tsv` file included, where n8n
+  applied it only to a file labelled `text/csv` and found the separator itself
+  for other text files; the import and the export both say so. A read that
+  names another format, writing XLS (n8n's writing default) or another format,
+  and options the native nodes lack (`range`, `rawData`, `readAsString`,
+  `fromLine`, `headerRow` off and the like) import as a placeholder that says
+  why; the same options, or a delimiter that is not one character, block an
+  imported n8n Extract From File. `includeEmptyCells` on carries. Every cell
+  comes back as text, and an empty cell as `""` where n8n left the field out
+  unless `includeEmptyCells` was on. A detect-per-file read exports back as the
+  legacy node reading with autodetect, since n8n's Extract From File has no
+  such choice.
 
 - **Edit Image** resizes (all six of n8n's resize options), crops, rotates,
   blurs, adds a border, writes text, lays a second picture over the first
@@ -367,7 +387,8 @@ Some n8n nodes are not gaps. Execute Command, Write Binary File, Local File
 Trigger, SSH and FTP all work on the machine that hosts the engine, and
 KilasFlow runs workflows from many tenants in one engine, so none of them is
 offered. Each imports as a placeholder whose reason says that the absence is
-deliberate and names what to use instead: the Google Drive node for files, the
+deliberate, with a suggested replacement that names what to use instead: the
+Google Drive node for files, the
 HTTP Request node for a service or an API on another machine, a Webhook or
 Google Drive Trigger in place of watching a folder, and a Data table for
 records that need to persist. (Read/Write Files from Disk is the exception,
@@ -592,9 +613,10 @@ written:
   `httpDigestAuth` and `oAuth1Api` have no KilasFlow type, so a node using them
   is blocked with that reason.
 - **Predefined Credential Type** keeps `nodeCredentialType` — `openAiApi`,
-  `googleSheetsOAuth2Api`, `slackApi`, a pack's type — and signs with a
-  credential of exactly that type, placed the way the type places it and held to
-  its allowed hosts. A type KilasFlow does not register, or one that cannot sign
+  `googleSheetsOAuth2Api`, `slackApi`, `githubApi`, `notionApi`, `todoistApi`,
+  `googlePalmApi`, `supabaseApi`, `virusTotalApi`, `zendeskApi`,
+  `cloudflareApi`, a pack's type — and signs with a credential of exactly that
+  type, placed the way the type places it and held to its allowed hosts. A type KilasFlow does not register, or one that cannot sign
   a request (a database, mail or trigger-only type), blocks the node and says
   so: switch it to a generic credential that carries the same secret.
 - **None** sends no credential, whatever is attached.
@@ -614,8 +636,46 @@ streamed from binary storage with its stored name and media type, so it is
 bounded by the binary store's size limit, not held in memory, and the request
 carries a `Content-Length`. A part that names a binary property the item does
 not carry fails the item before anything is sent. A Whisper transcription or a
-document upload therefore imports runnable; `contentType: binaryData` (the whole
-body is one file) is still blocked.
+document upload therefore imports runnable.
+
+**A binary body imports too.** `contentType: binaryData` becomes
+`bodyType: binary`, and `inputDataFieldName` (default `data`) names the item's
+binary property sent as the whole body. The file is streamed from binary storage
+with a `Content-Length`, and its stored media type is the `Content-Type` unless a
+header you set says otherwise. The item fails, naming the property, when it does
+not carry that property, when the server has no binary storage, or when the file
+is larger than `binary.max_bytes`. Export writes `binaryData` back.
+
+**"Using JSON" query and headers import from an expression.** `specifyQuery: json`
+and `specifyHeaders: json` keep n8n's names (`jsonQuery`, `jsonHeaders`). Fixed
+JSON of plain values still becomes key/value rows. An expression — one that
+returns the object (`={{ { "q": $json.term } }}`) or JSON text with templates
+inside — is carried as written and resolved for each item, and so is fixed JSON
+holding a list. A list in the query is written the way n8n's "Array Format in
+Query Parameters" option (`queryParameterArrays`) says, which imports and exports
+under that name: indices (`ids[0]=1&ids[1]=2`) when it is not set, as n8n sends
+it, or brackets (`ids[]=1&ids[]=2`) or repeat (`ids=1&ids=2`). A nested object
+has no query form, so the item fails and says which parameter. A header's value
+must be text, a number or true/false. Text that is not JSON, or JSON that is not
+an object, fails the item by name. The JSON body (`specifyBody: json`) already
+crossed the same way.
+
+The HTTP Request Tool reads them the same way, and a `$fromAI` value stays a
+value. Written into JSON text — `{"q": "{{ $fromAI('q') }}"}` in the query, the
+headers or a JSON body — the model's value is escaped into the string the template
+put it in, so a quote, a backslash or a newline is part of the value and can never
+add a query parameter or a header. A number or boolean argument written where a
+number goes takes only a number or true/false. A template that would let the
+model's value name a key, or whose JSON is only valid once the value fills it (a
+`$fromAI` call outside any string), is refused when the tool is called, naming the
+field; so is one that computes something other than text from the value (its
+length, arithmetic), since where that lands cannot be checked.
+
+**`allowUnauthorizedCerts` no longer blocks.** This server never skips TLS
+verification, so the option is not carried: the import notes that the request
+goes out verified and that an endpoint with a self-signed or private certificate
+fails until its certificate is trusted. A public endpoint runs as before. Export
+writes nothing for it.
 
 **Redis** imports with n8n's own operations and parameter names, so the node's
 parameters cross as written, and it attaches a `redis` credential whose fields
@@ -1612,6 +1672,34 @@ happens:
   activated or run** until the node is replaced.
 - Exporting it back to n8n returns the original node whole. A round trip
   through KilasFlow does not cost you the node.
+- It also records why it cannot run (`reason`) and, where a KilasFlow node does
+  the same work, what to use instead (`replacement`, with the node type in
+  `replacementType`). These are the same words the import report gives: both
+  come from one table in the importer, and they never reach the exported n8n
+  node. A placeholder for a vector store also keeps the store's mode
+  (`replacementParameters`), so the store that replaces it plays the same role.
+- The `reason` and `replacement` text is a snapshot of what the importer said
+  on the day of the import, in English. A later release may word it
+  differently, suggest another node, or import the node outright; the
+  placeholder keeps the old words until you import the workflow again.
+  `replacementType` is the stable part: the editor looks it up in the
+  catalogue it has now, and offers nothing first if that node is gone.
+- A mapped node the importer refuses for one setting (a Slack node at version
+  1, say) suggests its own KilasFlow node, with no sentence: the reason names
+  the setting, and you set the node up again with what it supports.
+
+In the editor, selecting the placeholder shows a read-only summary: the original
+type and version, the reason, the suggested replacement and the original
+settings. **Replace node** opens the node picker with the suggested node at the
+top under *Suggested*; typing a search shows every node as usual. The new node
+takes the placeholder's place, name and note, keeps each connection it has a
+matching port for, and starts with fresh settings, except the stored mode of a
+vector store: replaced by any KilasFlow vector store that runs that mode, a
+Weaviate store that was an agent's tool comes back as a tool, with its agent and
+embeddings wires. One Undo brings the
+placeholder back. A read-only or preview editor shows the summary without the
+button. A placeholder imported by an older release has no stored reason or
+suggestion; import the workflow again to get them.
 
 The placeholder is registered at four arities — one, two, four and eight ports —
 and the import picks the smallest one that covers the edges the source workflow
@@ -1680,6 +1768,37 @@ refuse. The compiler reports only one loop, and only once nothing else in the
 workflow is wrong. The import reports one entry for each separate loop, beside
 whatever else it found. To fix one, remove the edge that closes it, rebuild
 the loop around Loop Over Items, or put a Wait on it.
+
+### Nodes no trigger reaches
+
+n8n saves a workflow with nodes that no trigger leads to: a leftover branch,
+an example placed beside the real flow, an agent with its model and tools that
+nothing feeds, a chain whose trigger was deleted. n8n runs such a workflow and
+never runs those nodes. KilasFlow refuses an *enabled* node no trigger reaches,
+because in a workflow built here it is usually a missing connection. So the
+import switches each such node off and reports it as `lossy`, with `field` set
+to `disabled`:
+
+> This node is not connected to any trigger, so n8n never ran it. It was
+> imported switched off, …
+
+A switched-off node never runs, so the blocking issues about its own setup (a
+credential to attach, a node type with no equivalent) are reported as `lossy`
+instead, and the workflow can be activated. To use such a node, connect it to
+the flow and switch it on: its issues apply again from then on. A node n8n had
+already switched off keeps that flag and gets no note. The import changes
+nothing when no trigger reaches any node besides itself, for example a
+sub-workflow whose Execute Workflow Trigger is missing, or a trigger standing
+alone beside the chain meant to follow it. There the unconnected part is the
+workflow itself, so it stays `blocking` and asks you to connect it. A node that
+n8n reached through a connection the import could not carry is not switched
+off either; it stays `blocking`. Nor is a node with no equivalent that nothing
+feeds, or anything after it: it may be a trigger the import could not carry,
+such as a GitHub Trigger, so its flow stays on and its issue stays `blocking`.
+Export writes a switched-off node with `disabled: true`, so the export is not
+the n8n original: n8n shows those nodes switched off where the original had
+them on, and runs the same, because it never ran them. A node with no
+equivalent goes back exactly as n8n wrote it.
 
 ### Document-level elements
 
@@ -1759,7 +1878,10 @@ and moved on".
 Each issue names the node (`nodeName`, `nodeId`), the original n8n `type` and
 `typeVersion`, and where there is one, the specific `field` — `pinData`,
 `options.queryReplacement`, `retryOnFail`. The `reason` is a full sentence
-written for a person.
+written for a person. An unsupported node's issue also carries the suggested
+`replacement` and its `replacementType` where there is one, in fields of their
+own: the reason is the diagnosis, and advice such as "use the HTTP Request node
+with an OAuth2 credential" is not a missing credential.
 
 The `dropped` severity is also the project's own progress signal. The
 error-handling set was dropped for exactly as long as the runner did not honour

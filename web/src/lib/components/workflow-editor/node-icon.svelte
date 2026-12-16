@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Definition } from '#lib/api/generated/models/index.js';
 	import { nodeVisual } from '#lib/workflow-editor/node-visual.js';
+	import NodeGlyph from './node-glyph.svelte';
 
 	/**
 	 * A node's icon at whatever size the surface needs. The canvas, the picker,
@@ -21,8 +22,10 @@
 	} = $props();
 
 	const visual = $derived(nodeVisual(definition));
-	const box = { sm: 'size-6 rounded-md', md: 'size-7 rounded-lg', lg: 'size-9 rounded-xl' };
-	const glyph = { sm: 'size-3.5', md: 'size-4', lg: 'size-[1.125rem]' };
+	const box = { sm: 'size-6 rounded-md', md: 'size-8 rounded-lg', lg: 'size-10 rounded-xl' };
+	// The picture fills about 60% of its badge: enough for a logo's detail to
+	// read in a picker row, with room for the badge's tint to frame it.
+	const glyph = { sm: 'size-4', md: 'size-5', lg: 'size-6' };
 </script>
 
 <span
@@ -32,13 +35,5 @@
 	class="grid shrink-0 place-items-center border {box[size]}"
 	style={`--node-accent: ${visual.accent}; border-color: color-mix(in oklch, var(--node-accent) 28%, transparent); background: color-mix(in oklch, var(--node-accent) ${muted ? 8 : 14}%, transparent)`}
 >
-	{#if visual.iconURL}
-		<!-- A node that ships its own artwork. Rendered through <img> and never
-		     through {@html}: SVG is an active document format, this editor is
-		     embedded in customer pages, and an <img> gives the browser's own
-		     image sandbox for free. -->
-		<img src={visual.iconURL} alt="" loading="lazy" decoding="async" class={glyph[size]} />
-	{:else}
-		<visual.icon class={glyph[size]} style="color: var(--node-accent)" />
-	{/if}
+	<NodeGlyph {visual} class={glyph[size]} />
 </span>

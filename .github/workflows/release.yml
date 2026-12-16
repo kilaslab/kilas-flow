@@ -3,13 +3,14 @@ name: Release
 # Publishing, for the two namespaces of version tag.
 #
 # Push a tag and this runs; nothing else publishes anything, and pushing a tag is
-# the only way to publish. This file publishes four artefacts, one per tag
+# the only way to publish. This file publishes five artefacts, one per tag
 # namespace:
 #
-#   v*            the container image, via scripts/docker-tags.sh and `make docker-release`
-#   sdk-v*        the @kilaslab/flow-sdk package, via the sdk job below
-#   flow-react-v* the @kilaslab/flow-react package, via the flow-react job
-#   flow-vue-v*   the @kilaslab/flow-vue package, via the flow-vue job
+#   v*             the container image, via scripts/docker-tags.sh and `make docker-release`
+#   sdk-v*         the @kilaslab/flow-sdk package, via the sdk job below
+#   flow-react-v*  the @kilaslab/flow-react package, via the flow-react job
+#   flow-vue-v*    the @kilaslab/flow-vue package, via the flow-vue job
+#   flow-svelte-v* the @kilaslab/flow-svelte package, via the flow-svelte job
 #
 # The wrappers have their own tags rather than riding on sdk-v*: one tag that
 # published three packages could leave the registry half released (the SDK
@@ -42,12 +43,13 @@ name: Release
 
 on:
   push:
-    # `v*` releases the container image; `sdk-v*` the host SDK; `flow-react-v*`
-    # and `flow-vue-v*` the two component wrappers. The namespaces are
-    # disjoint — `v*` cannot match `sdk-v0.1.0` or `flow-vue-v0.1.0`, and no
-    # prefix is a prefix of another — so each tag releases exactly one
-    # artifact, and every job below gates on its own namespace.
-    tags: ["v*", "sdk-v*", "flow-react-v*", "flow-vue-v*"]
+    # `v*` releases the container image; `sdk-v*` the host SDK; `flow-react-v*`,
+    # `flow-vue-v*` and `flow-svelte-v*` the three component wrappers. The
+    # namespaces are disjoint — `v*` cannot match `sdk-v0.1.0` or
+    # `flow-vue-v0.1.0`, and no prefix is a prefix of another — so each tag
+    # releases exactly one artifact, and every job below gates on its own
+    # namespace.
+    tags: ["v*", "sdk-v*", "flow-react-v*", "flow-vue-v*", "flow-svelte-v*"]
 
 # Wider than ci.yml's read-only default, per job rather than at the top, exactly
 # as ci.yml's header asks the p10 publishing tickets to do.
@@ -222,7 +224,7 @@ jobs:
     # Only a flow-react-v* tag publishes @kilaslab/flow-react. Everything below mirrors the sdk
     # job: the same permissions, the same (absent) environment, the same
     # release CLI and dist-tag logic, the same bootstrap credential, so that a
-    # change to one publish job is visibly a change to all three
+    # change to one publish job is visibly a change to all four
     # (release-workflow.test.mjs compares them).
     if: startsWith(github.ref, 'refs/tags/flow-react-v')
     runs-on: ubuntu-latest
@@ -284,7 +286,7 @@ jobs:
       # configured once the package exists, so each wrapper's first publish
       # needs the NPM_TOKEN secret (sdk/RELEASING.md, "One-time owner setup").
       # Delete this step's NPM_TOKEN env and the shell `if` once trusted
-      # publishers exist for all three packages and the secret is removed.
+      # publishers exist for all four packages and the secret is removed.
       - name: Publish @kilaslab/flow-react
         working-directory: sdk-react
         env:
@@ -303,7 +305,7 @@ jobs:
     # Only a flow-vue-v* tag publishes @kilaslab/flow-vue. Everything below mirrors the sdk
     # job: the same permissions, the same (absent) environment, the same
     # release CLI and dist-tag logic, the same bootstrap credential, so that a
-    # change to one publish job is visibly a change to all three
+    # change to one publish job is visibly a change to all four
     # (release-workflow.test.mjs compares them).
     if: startsWith(github.ref, 'refs/tags/flow-vue-v')
     runs-on: ubuntu-latest
@@ -365,9 +367,90 @@ jobs:
       # configured once the package exists, so each wrapper's first publish
       # needs the NPM_TOKEN secret (sdk/RELEASING.md, "One-time owner setup").
       # Delete this step's NPM_TOKEN env and the shell `if` once trusted
-      # publishers exist for all three packages and the secret is removed.
+      # publishers exist for all four packages and the secret is removed.
       - name: Publish @kilaslab/flow-vue
         working-directory: sdk-vue
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+          DIST_TAG: ${{ steps.release.outputs.dist_tag }}
+        run: |
+          if [ -n "$NPM_TOKEN" ]; then
+            umask 077
+            printf '//registry.npmjs.org/:_authToken=%s\n' "$NPM_TOKEN" > "$RUNNER_TEMP/npmrc"
+            export NPM_CONFIG_USERCONFIG="$RUNNER_TEMP/npmrc"
+          fi
+          npm publish --provenance --access public --tag "$DIST_TAG"
+
+  flow-svelte:
+    name: Publish Svelte wrapper
+    # Only a flow-svelte-v* tag publishes @kilaslab/flow-svelte. Everything below mirrors the sdk
+    # job: the same permissions, the same (absent) environment, the same
+    # release CLI and dist-tag logic, the same bootstrap credential, so that a
+    # change to one publish job is visibly a change to all four
+    # (release-workflow.test.mjs compares them).
+    if: startsWith(github.ref, 'refs/tags/flow-svelte-v')
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      # npm provenance, exactly as in the sdk job.
+      id-token: write
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # No Go here, unlike the sdk job: nothing below builds the binary. The
+      # SDK's tests and generated types are the sdk job's gates; this job only
+      # builds sdk/dist, which is plain tsc.
+      - uses: ./.github/actions/js-toolchain
+        with:
+          cache: ''
+
+      # The wrapper imports @kilaslab/flow-sdk through `link:../sdk` and is
+      # checked against the packed SDK, so the SDK is installed first.
+      - name: Install SDK dependencies
+        working-directory: sdk
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Svelte wrapper dependencies
+        working-directory: sdk-svelte
+        run: pnpm install --frozen-lockfile
+
+      - run: node sdk/scripts/release.mjs npm-version
+
+      # The same CLI as the sdk job. The second argument pins the package, so a
+      # tag of another namespace fails here even if the `if:` above changed.
+      # Besides the tag, manifest, changelog, LICENSE and coordinates, for a
+      # wrapper it checks the SDK peer range admits sdk/package.json's version
+      # and that sdk/CHANGELOG.md has nothing under Unreleased.
+      - name: Release facts
+        id: release
+        env:
+          WRAPPER_TAG: ${{ github.ref_name }}
+        run: node sdk/scripts/release.mjs facts "$WRAPPER_TAG" flow-svelte >> "$GITHUB_OUTPUT"
+
+      # The SDK this wrapper was built and tested against must already be on
+      # npm: a read of the public registry, no credential. Fails (and publishes
+      # nothing) when the wrapper tag is pushed before the sdk-v job finished.
+      - name: SDK peer is published
+        run: node sdk/scripts/release.mjs sdk-published
+
+      # One step per target of `make flow-svelte-release-check`, in the same order;
+      # release-workflow.test.mjs asserts the two lists are equal.
+      - run: make sdk-build
+      - run: make wrappers-core-check
+      - run: make flow-svelte-check
+      - run: make flow-svelte-package-check
+
+      # BOOTSTRAP ONLY, as in the sdk job: a trusted publisher can only be
+      # configured once the package exists, so each wrapper's first publish
+      # needs the NPM_TOKEN secret (sdk/RELEASING.md, "One-time owner setup").
+      # Delete this step's NPM_TOKEN env and the shell `if` once trusted
+      # publishers exist for all four packages and the secret is removed.
+      - name: Publish @kilaslab/flow-svelte
+        working-directory: sdk-svelte
         env:
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
           DIST_TAG: ${{ steps.release.outputs.dist_tag }}

@@ -52,7 +52,10 @@ failure: a refused mount, a handshake timeout, or a `refreshSession` that threw.
 `refreshSession` is called on `session-expiring` and `unauthorized`, one at a
 time, and its session is handed to the open frame without a reload. So is a new
 `session` prop for the same workflow, even one that arrives while the frame
-loads. Anything that names a different frame (`baseUrl`, the workflow,
+loads. A session kept in `reactive()` or a `ref()` is fine: the frame is handed
+a plain copy, since `postMessage` cannot clone a reactive proxy. A write into
+the session in place is not watched; pass a new session object instead.
+Anything that names a different frame (`baseUrl`, the workflow,
 `executionId`, `locale`, `title`, `frameClass`, `filters`, the timeouts)
 remounts it.
 

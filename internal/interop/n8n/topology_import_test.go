@@ -21,12 +21,15 @@ func TestImportReportsEveryTopologyRefusalOfTheCompiler(t *testing.T) {
 		name, fixture, node, says string
 	}{
 		{
-			name: "a node no trigger reaches",
+			// A node beside a working flow is switched off on import (see
+			// stranded_import_test.go); a chain beside a trigger that reaches
+			// nothing is the flow itself, so it stays refused.
+			name: "a chain beside a trigger that reaches nothing",
 			fixture: `{"name": "Orphan", "nodes": [
 				{"id": "t", "name": "Start", "type": "n8n-nodes-base.manualTrigger", "typeVersion": 1},
 				{"id": "a", "name": "Shape", "type": "n8n-nodes-base.noOp", "typeVersion": 1},
 				{"id": "b", "name": "Left Behind", "type": "n8n-nodes-base.noOp", "typeVersion": 1}
-			], "connections": {"Start": {"main": [[{"node": "Shape", "type": "main", "index": 0}]]}}}`,
+			], "connections": {"Shape": {"main": [[{"node": "Left Behind", "type": "main", "index": 0}]]}}}`,
 			node: "Left Behind", says: `"Left Behind"`,
 		},
 		{

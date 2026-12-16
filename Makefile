@@ -192,18 +192,21 @@ sdk-test: ## Run the host SDK test suite
 sdk-build: ## Build the host SDK into sdk/dist
 	cd $(SDK_DIR) && pnpm build
 
-# The React and Vue component wrappers (sdk-react/, sdk-vue/) import the SDK
-# through `link:../sdk`, so they need sdk/dist built first. They share one
-# framework-neutral core file, carried byte for byte by both packages so the
-# two components cannot drift; `wrappers-core-check` holds them to it.
+# The React, Vue and Svelte component wrappers (sdk-react/, sdk-vue/,
+# sdk-svelte/) import the SDK through `link:../sdk`, so they need sdk/dist built
+# first. They share one framework-neutral core file, carried byte for byte by
+# every package so the components cannot drift; `wrappers-core-check` holds
+# them to it.
 .PHONY: wrappers-core-check
-wrappers-core-check: ## Fail if the React and Vue wrappers' shared core differs
-	@cmp -s sdk-react/src/core.ts sdk-vue/src/core.ts || { echo "sdk-react/src/core.ts and sdk-vue/src/core.ts differ: edit one, copy it to the other"; exit 1; }
+wrappers-core-check: ## Fail if the React, Vue and Svelte wrappers' shared core differs
+	@cmp -s sdk-react/src/core.ts sdk-vue/src/core.ts || { echo "sdk-react/src/core.ts and sdk-vue/src/core.ts differ: edit one, copy it to the others"; exit 1; }
+	@cmp -s sdk-react/src/core.ts sdk-svelte/src/core.ts || { echo "sdk-react/src/core.ts and sdk-svelte/src/core.ts differ: edit one, copy it to the others"; exit 1; }
 
 .PHONY: wrappers-check
-wrappers-check: wrappers-core-check ## Typecheck, test and build the React and Vue wrappers (needs sdk/dist)
+wrappers-check: wrappers-core-check ## Typecheck, test and build the React, Vue and Svelte wrappers (needs sdk/dist)
 	$(MAKE) flow-react-check
 	$(MAKE) flow-vue-check
+	$(MAKE) flow-svelte-check
 
 .PHONY: flow-react-check
 flow-react-check: ## Typecheck, test and build @kilaslab/flow-react (needs sdk/dist)
@@ -213,10 +216,19 @@ flow-react-check: ## Typecheck, test and build @kilaslab/flow-react (needs sdk/d
 flow-vue-check: ## Typecheck, test and build @kilaslab/flow-vue (needs sdk/dist)
 	cd sdk-vue && pnpm check && pnpm test && pnpm build
 
+# `pnpm check` here is svelte-check (the components and the tests), and the
+# build is svelte-package, which writes .svelte, .js and .d.ts into dist/.
+.PHONY: flow-svelte-check
+flow-svelte-check: ## Typecheck, test and build @kilaslab/flow-svelte (needs sdk/dist)
+	cd sdk-svelte && pnpm check && pnpm test && pnpm build
+
 # Each wrapper as a consumer receives it: pack it and the SDK, unpack both into
 # a scratch project outside the repository, typecheck an import under
 # bundler, node16 and nodenext, and import it at runtime. Offline: the
-# framework is borrowed from the wrapper's own install.
+# framework is borrowed from the wrapper's own install. The Svelte package
+# cannot be imported raw by Node, so its check compiles every shipped
+# component with the consumer's svelte/compiler and runs svelte-check on a
+# host component instead (and typechecks under bundler only; see the script).
 .PHONY: flow-react-package-check
 flow-react-package-check: ## Pack @kilaslab/flow-react and check the tarball as a consumer receives it (needs sdk/dist)
 	node $(SDK_DIR)/scripts/check-wrapper-package.mjs flow-react
@@ -225,9 +237,13 @@ flow-react-package-check: ## Pack @kilaslab/flow-react and check the tarball as 
 flow-vue-package-check: ## Pack @kilaslab/flow-vue and check the tarball as a consumer receives it (needs sdk/dist)
 	node $(SDK_DIR)/scripts/check-wrapper-package.mjs flow-vue
 
+.PHONY: flow-svelte-package-check
+flow-svelte-package-check: ## Pack @kilaslab/flow-svelte and check the tarball as a consumer receives it (needs sdk/dist)
+	node $(SDK_DIR)/scripts/check-wrapper-package.mjs flow-svelte
+
 # The wrappers' release gates, one list each, run by a laptop and by the
-# flow-react / flow-vue jobs of the release workflow (release-workflow.test.mjs
-# holds the two to the same order). Serial for the same reason as
+# flow-react / flow-vue / flow-svelte jobs of the release workflow
+# (release-workflow.test.mjs holds the two to the same order). Serial for the same reason as
 # sdk-release-check: sdk-build removes sdk/dist before compiling it.
 .PHONY: flow-react-release-check
 flow-react-release-check: ## Run every gate a @kilaslab/flow-react release must pass (see sdk/RELEASING.md)
@@ -242,6 +258,13 @@ flow-vue-release-check: ## Run every gate a @kilaslab/flow-vue release must pass
 	$(MAKE) wrappers-core-check
 	$(MAKE) flow-vue-check
 	$(MAKE) flow-vue-package-check
+
+.PHONY: flow-svelte-release-check
+flow-svelte-release-check: ## Run every gate a @kilaslab/flow-svelte release must pass (see sdk/RELEASING.md)
+	$(MAKE) sdk-build
+	$(MAKE) wrappers-core-check
+	$(MAKE) flow-svelte-check
+	$(MAKE) flow-svelte-package-check
 
 # `SDK_VERSION` in sdk/src/version.ts mirrors `version` in sdk/package.json by
 # contract (see docs/src/content/docs/reference/api-contract.md), and the

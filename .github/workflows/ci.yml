@@ -412,14 +412,14 @@ jobs:
       - run: make sdk-example-check
 
   wrappers:
-    name: React and Vue wrappers
+    name: React, Vue and Svelte wrappers
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: ./.github/actions/js-toolchain
 
-      # Both wrappers import @kilaslab/flow-sdk through `link:../sdk`, so the
+      # Every wrapper imports @kilaslab/flow-sdk through `link:../sdk`, so the
       # SDK is installed and built first, exactly as a consumer receives dist/.
       - name: Install SDK dependencies
         working-directory: sdk
@@ -432,6 +432,9 @@ jobs:
       - name: Install Vue wrapper dependencies
         working-directory: sdk-vue
         run: pnpm install --frozen-lockfile
+      - name: Install Svelte wrapper dependencies
+        working-directory: sdk-svelte
+        run: pnpm install --frozen-lockfile
 
       # Shared-core agreement, then typecheck, tests and build for each.
       - run: make wrappers-check
@@ -439,6 +442,7 @@ jobs:
       # the same target its release job runs before publishing.
       - run: make flow-react-package-check
       - run: make flow-vue-package-check
+      - run: make flow-svelte-package-check
 
   smoke:
     name: Smoke

@@ -2337,7 +2337,8 @@ func (tool *httpRequestTool) Invoke(ctx context.Context, arguments json.RawMessa
 	node := tool.node
 	node.Parameters = parameters
 
-	output, err := tool.executor.execute(ctx, node, workflow.NodeInput{"main": {item}}, tool.request, fromAI)
+	output, err := tool.executor.execute(ctx, node, workflow.NodeInput{"main": {item}}, tool.request,
+		&toolFromAICall{arguments: fromAI, template: tool.node.Parameters})
 	if err != nil {
 		return "", err
 	}
