@@ -44,7 +44,9 @@ function frame(): { iframe: HTMLIFrameElement; win: Window; posted: () => Record
 	const iframe = iframes[0]!;
 	let win = (iframe as unknown as { __fake?: Window }).__fake;
 	if (!win) {
-		win = { postMessage: vi.fn() } as unknown as Window;
+		// Clones like a real postMessage, so a payload that cannot cross a
+		// window boundary (a framework proxy) throws DataCloneError here too.
+		win = { postMessage: vi.fn((data: unknown) => void structuredClone(data)) } as unknown as Window;
 		Object.defineProperty(iframe, 'contentWindow', { value: win, configurable: true });
 		(iframe as unknown as { __fake?: Window }).__fake = win;
 	}
@@ -182,12 +184,57 @@ describe('<KilasFlowEditor> (Svelte)', () => {
 		expect(sessionsPosted(posted())).toEqual(['t1', 't2']);
 	});
 
+	it('hands a session held in parent $state to the frame as a cloneable copy, and a write into it in place as a new token', () => {
+		const onError = vi.fn();
+		const { props } = render(KilasFlowEditor, {
+			baseUrl: ORIGIN,
+			session: session('t1', 'wf-1', { branding: { colors: { primary: '#123456' }, fonts: ['Inter'] } }),
+			onError
+		} as Record<string, unknown>);
+		const { iframe, win, posted } = frame();
+		ready(win);
+		expect(onError).not.toHaveBeenCalled();
+		expect(posted().find((message) => message.type === 'kilasflow:embed-session')).toMatchObject({
+			token: 't1',
+			scopes: ['workflow:read', 'workflow:write'],
+			branding: { colors: { primary: '#123456' }, fonts: ['Inter'] }
+		});
+
+		(props.session as EmbedSessionHandle).token = 't2';
+		flushSync();
+		(props.session as EmbedSessionHandle).scopes.push('workflow:run');
+		flushSync();
+		expect(frame().iframe).toBe(iframe);
+		expect(sessionsPosted(posted())).toEqual(['t1', 't2', 't2']);
+		expect(posted().filter((message) => message.type === 'kilasflow:embed-session').at(-1)).toMatchObject({
+			scopes: ['workflow:read', 'workflow:write', 'workflow:run']
+		});
+		expect(onError).not.toHaveBeenCalled();
+	});
+
+	it('hands a refreshed session the host keeps in $state to the frame', async () => {
+		const { props } = render(KilasFlowEditor, { baseUrl: ORIGIN, session: session('t1') } as Record<string, unknown>);
+		props.refreshSession = async () => props.session as EmbedSessionHandle;
+		flushSync();
+		const { win, posted } = frame();
+		ready(win);
+		props.session = session('t2');
+		flushSync();
+		send(win, { type: 'kilasflow:session-expiring', workflowId: 'wf-1', expiresAt: 'soon' });
+		await flush();
+		// The refresher answered with the $state proxy itself: still cloneable.
+		expect(sessionsPosted(posted())).toEqual(['t1', 't2', 't2']);
+	});
+
 	it.each([
 		['baseUrl', 'https://other.example', 'https://other.example/embed/wf-1'],
 		['workflowId', 'wf-7', `${ORIGIN}/embed/wf-7`],
 		['executionId', 'ex 1', `${ORIGIN}/embed/wf-1?execution=ex%201`],
 		['locale', 'id', null],
-		['frameClass', 'other', null]
+		['frameClass', 'other', null],
+		['title', 'Other title', null],
+		['handshakeTimeoutMs', 1234, null],
+		['commandTimeoutMs', 4321, null]
 	])('remounts the frame when %s changes', (name, value, src) => {
 		const { props } = render(KilasFlowEditor, { baseUrl: ORIGIN, session: session() } as Record<string, unknown>);
 		const before = frame().iframe;

@@ -16,7 +16,8 @@ export interface Frame {
 /**
  * Mounts the frame into whatever `container()` returns once the component is
  * in the DOM, remounts it when its identity changes, hands a new `session` to
- * the open frame, and disposes it on teardown.
+ * the open frame (a new object, or a write into a `$state` one), and disposes
+ * it on teardown.
  *
  * `getProps` returns the component's `$props()` object, read lazily: the
  * controller calls back through it on every event, so a new callback or refresher never
@@ -37,9 +38,14 @@ export function useFrame(kind: 'editor' | 'executions', getProps: () => AnyProps
 		handshakeTimeoutMs: props.handshakeTimeoutMs,
 		commandTimeoutMs: kind === 'editor' ? props.commandTimeoutMs : undefined
 	});
+	// A plain copy of the session, read deeply: a parent's `$state` session is
+	// a proxy, which `postMessage` cannot clone, and a write into it in place
+	// (`session.token = fresh`) yields a new copy, so it is handed over just as
+	// a new session object is. Both effects below read this, never the prop.
+	const session = $derived($state.snapshot(props.session));
 	// A string, so a new object with the same contents (a new `filters`
 	// literal, a new session for the same workflow) does not remount.
-	const key = $derived(frameKey(identity(), props.session));
+	const key = $derived(frameKey(identity(), session));
 
 	$effect(() => {
 		// The only dependency: everything else is read untracked below.
@@ -47,7 +53,7 @@ export function useFrame(kind: 'editor' | 'executions', getProps: () => AnyProps
 		const element = container();
 		if (!element) return;
 		const current = untrack(() =>
-			createController({ ...identity(), kind, container: element, session: props.session, callbacks: () => props })
+			createController({ ...identity(), kind, container: element, session, callbacks: () => props })
 		);
 		controller = current;
 		return () => {
@@ -57,8 +63,8 @@ export function useFrame(kind: 'editor' | 'executions', getProps: () => AnyProps
 	});
 
 	$effect(() => {
-		const session = props.session;
-		untrack(() => controller?.updateSession(session));
+		const current = session;
+		untrack(() => controller?.updateSession(current));
 	});
 
 	return {

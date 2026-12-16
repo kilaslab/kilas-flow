@@ -8,7 +8,7 @@
  *   node scripts/release.mjs sdk-published          # refuse a wrapper release before its SDK is on npm
  *
  * `package` is a key of RELEASE_PACKAGES (`flow-sdk`, `flow-react`,
- * `flow-vue`); it defaults to the SDK, so the SDK's own hook and workflow step
+ * `flow-vue`, `flow-svelte`); it defaults to the SDK, so the SDK's own hook and workflow step
  * read as they always have. `facts` finds the package from the tag's prefix;
  * passing the key as well makes it refuse a tag of any other package, which is
  * how a wrapper job states which package it publishes.

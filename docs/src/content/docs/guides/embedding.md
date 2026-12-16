@@ -378,13 +378,17 @@ The repository ships that wrapper for React (`sdk-react/`,
 own tag, starting with `flow-react-v0.2.0`, `flow-vue-v0.2.0` and
 `flow-svelte-v0.2.0`, after the matching `sdk-v` release.
 
-All three take the mount options as props, and both have `refreshSession`: a
+All three take the mount options as props, and all three have `refreshSession`: a
 function that mints a new session on your backend. The component calls it on
 `session-expiring` and `unauthorized` and hands the result to the open frame,
 so the reader's canvas survives the token's expiry with no other host code. A
 new `session` prop for the same workflow is handed over the same way; a session
 for another workflow, or a change to `baseUrl`, `workflowId`, `executionId`,
-`locale` or the list's `filters`, remounts the frame.
+`locale` or the list's `filters`, remounts the frame. The frame is always
+handed a plain copy of the session, so one kept in Vue `reactive()`/`ref()` or
+Svelte `$state` works; the Svelte component also hands over a write into a
+`$state` session in place (`session.token = fresh`), while React and Vue hand
+over only a new session object.
 
 ```tsx
 import { useRef } from 'react';

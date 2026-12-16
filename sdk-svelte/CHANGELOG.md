@@ -22,3 +22,6 @@ was built and tested against.
 - **Additive**: `bind:this` on `<KilasFlowEditor>` reaches `getIframe()`,
   `save()`, `run()` and `focusNode(id)`; on `<KilasFlowExecutions>`,
   `getIframe()`.
+- **Additive**: a session kept in `$state` is read through `$state.snapshot`
+  and handed to the frame as a plain copy, so a write into it in place
+  (`session.token = fresh`) is handed over like a new session object.

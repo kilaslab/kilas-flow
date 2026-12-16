@@ -55,7 +55,11 @@ threw. A new callback is read on the next event and never remounts the frame.
 `refreshSession` is called on `session-expiring` and `unauthorized`, one at a
 time, and its session is handed to the open frame without a reload. So is a new
 `session` prop for the same workflow, even one that arrives while the frame
-loads. Anything that names a different frame (`baseUrl`, the workflow,
+loads, and so is a write into a `$state` session in place
+(`session.token = fresh`): the component reads the session deeply, through
+`$state.snapshot`, and hands the frame a plain copy, so a session kept in
+`$state` works. (The React and Vue components hand over only a new session
+object.) Anything that names a different frame (`baseUrl`, the workflow,
 `executionId`, `locale`, `title`, `frameClass`, `filters`, the timeouts)
 remounts it; `filters` is compared by value, so a new object with the same
 status and trigger keeps the frame. Unmounting the component removes the
