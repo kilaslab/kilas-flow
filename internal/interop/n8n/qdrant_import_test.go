@@ -189,13 +189,22 @@ func TestQdrantImportNamesWhatItDoesNotCarryAndHoldsBackUpdateMode(t *testing.T)
     {"id": "e2"`, 1)
 	result := importFixture(t, fixture)
 	named := map[string]bool{}
+	reranker := ""
 	for _, issue := range result.Unsupported {
 		if issue.NodeName == "Qdrant Tool" {
 			named[issue.Field] = true
+			if issue.Field == "topology" {
+				reranker = issue.Reason
+			}
 		}
 	}
-	if !named["options.embeddingBatchSize"] || !named["useReranker"] {
-		t.Errorf("issues = %#v, want the unknown option and the reranker named", result.Unsupported)
+	// useReranker is carried (FEAT-gt1dor); with no reranker wired to the
+	// store, the store's required Reranker port is what blocks the run.
+	if !named["options.embeddingBatchSize"] || named["useReranker"] || !strings.Contains(reranker, `port "Reranker"`) {
+		t.Errorf("issues = %#v, want the unknown option and the unconnected Reranker port named", result.Unsupported)
+	}
+	if store := nodeByName(result.Document, "Qdrant Tool"); store.Parameters["useReranker"] != true {
+		t.Errorf("useReranker = %#v, want it carried", store.Parameters["useReranker"])
 	}
 
 	update := strings.Replace(qdrantRAGFixture, `"parameters": {"mode": "insert",`, `"parameters": {"mode": "update",`, 1)

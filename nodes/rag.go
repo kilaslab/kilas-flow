@@ -346,7 +346,20 @@ func vectorStoreModeOf(parameters map[string]any) string {
 	}
 }
 
-func vectorStorePortsFor(parameters map[string]any, _ workflow.TypeVersion) ([]workflow.Port, []workflow.Port) {
+func vectorStorePortsFor(parameters map[string]any, version workflow.TypeVersion) ([]workflow.Port, []workflow.Port) {
+	inputs, outputs := vectorStoreModePorts(parameters, version)
+	// A store that searches with Rerank Results on takes a reranker, and
+	// requires one, so a store left without it is refused when it is saved.
+	switch vectorStoreModeOf(parameters) {
+	case VectorModeGetMany, VectorModeRetrieveAsTool, VectorModeRetrieve:
+		if storeUsesReranker(parameters) {
+			inputs = append(append([]workflow.Port(nil), inputs...), rerankerPort())
+		}
+	}
+	return inputs, outputs
+}
+
+func vectorStoreModePorts(parameters map[string]any, _ workflow.TypeVersion) ([]workflow.Port, []workflow.Port) {
 	switch vectorStoreModeOf(parameters) {
 	case VectorModeInsert:
 		if _, hasMode := parameters["mode"]; hasMode {

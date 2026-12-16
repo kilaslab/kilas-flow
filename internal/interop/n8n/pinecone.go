@@ -20,7 +20,7 @@ const VectorStorePineconeNodeType = "kilasflow.vectorStorePinecone"
 // handled on its own: it exists only up to version 1.2.
 var pineconeCarried = map[string]string{
 	"prompt": "query", "topK": "topK", "includeDocumentMetadata": "includeDocumentMetadata",
-	"toolDescription": "toolDescription",
+	"toolDescription": "toolDescription", "useReranker": "useReranker",
 }
 
 // pineconePublishedVersions are the typeVersions n8n's Pinecone store
@@ -123,13 +123,6 @@ func vectorStorePineconeToKilas(node Node) (map[string]any, []Unsupported) {
 		case name == "toolName":
 			// Left behind by an upgrade from 1.2; n8n does not read it at 1.3.
 		case name == "mode" || name == "pineconeIndex" || name == "options":
-		case name == "useReranker" && value == false:
-		case name == "useReranker":
-			issues = append(issues, Unsupported{
-				Severity: SeverityDropped, Field: name,
-				Reason: "the store reranked its matches with a connected reranker, which KilasFlow's Pinecone store does not support; " +
-					"matches come back in Pinecone's own order",
-			})
 		case isEmptyCollection(value):
 		default:
 			issues = append(issues, Unsupported{

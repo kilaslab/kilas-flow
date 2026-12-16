@@ -119,6 +119,7 @@ const VALIDATION_COVERAGE = [
 	'kilasflow.embeddingsCohere@1',
 	'kilasflow.embeddingsMistralCloud@1',
 	'kilasflow.embeddingsHuggingFaceInference@1',
+	'kilasflow.rerankerCohere@1',
 	'kilasflow.memoryBuffer@1',
 	'kilasflow.memoryPostgresChat@1',
 	'kilasflow.memoryRedisChat@1',
@@ -1237,13 +1238,14 @@ test('the agent cluster fails closed without wiring or credentials', async ({ se
 	expect(errorText(azureBareAttempt.body)).toContain('requires a azureOpenAiApi credential');
 	expect(errorText(azureBareAttempt.body)).toContain('model (the deployment name) is required');
 
-	// The provider embeddings sub-nodes, bare: each needs its own credential,
-	// and Azure's deployment has no default.
+	// The provider embeddings sub-nodes and the Cohere reranker, bare: each
+	// needs its own credential, and Azure's deployment has no default.
 	const embeddingsProviders: Array<{ type: string; credential: string }> = [
 		{ type: 'kilasflow.embeddingsAzureOpenAi', credential: 'azureOpenAiApi' },
 		{ type: 'kilasflow.embeddingsCohere', credential: 'cohereApi' },
 		{ type: 'kilasflow.embeddingsMistralCloud', credential: 'mistralCloudApi' },
-		{ type: 'kilasflow.embeddingsHuggingFaceInference', credential: 'huggingFaceApi' }
+		{ type: 'kilasflow.embeddingsHuggingFaceInference', credential: 'huggingFaceApi' },
+		{ type: 'kilasflow.rerankerCohere', credential: 'cohereApi' }
 	];
 	for (const provider of embeddingsProviders) {
 		const bareId = await createWorkflow(server.baseURL, `Coverage ${provider.type} Bare`, [manual(), node('embed', 'Embeddings', provider.type, 1, {})], []);

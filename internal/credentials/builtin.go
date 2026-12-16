@@ -457,7 +457,7 @@ func RegisterAll(registry *Registry) error {
 		// that name.
 		{
 			ID: "cohereApi", DisplayName: "Cohere",
-			Description: "A Cohere API key, for the Embeddings Cohere node.",
+			Description: "A Cohere API key, for the Embeddings Cohere and Reranker Cohere nodes.",
 			Properties: []property.PropertyDefinition{
 				{
 					Key: "apiKey", Label: "API key", Kind: property.KindString, Required: true,

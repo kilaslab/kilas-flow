@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **133 distinct node types** across **141 type-and-version pairs**: 129 types (135 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **134 distinct node types** across **142 type-and-version pairs**: 130 types (136 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`.
 
@@ -107,6 +107,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.redis`](#kilasflowredis) | Redis | 1 | Database | builtin | — |
 | [`kilasflow.removeDuplicates`](#kilasflowremoveduplicates) | Remove Duplicates | 1 | Transform | builtin | — |
 | [`kilasflow.renameKeys`](#kilasflowrenamekeys) | Rename Keys | 1 | Transform | builtin | — |
+| [`kilasflow.rerankerCohere`](#kilasflowrerankercohere) | Reranker Cohere | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.rerankerCohere` |
 | [`kilasflow.respondToWebhook`](#kilasflowrespondtowebhook) | Respond to Webhook | 1 | Core | builtin | `n8n-nodes-base.respondToWebhook` |
 | [`kilasflow.rssFeedRead`](#kilasflowrssfeedread) | RSS Read | 1 | Core | builtin | — |
 | [`kilasflow.rssFeedReadTool`](#kilasflowrssfeedreadtool) | RSS Read Tool | 1 | AI | builtin | — |
@@ -2981,6 +2982,28 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `keys` | fixedCollection | yes | — | The renames, applied in order. A field an item does not have is left alone; a new name that already exists is overwritten. |
 
+## kilasflow.rerankerCohere
+
+Reorders a vector store's matches by how relevant Cohere's rerank model finds each to the query, and keeps the top N. Attach it to a Vector Store with Rerank Results on.
+
+| | |
+| --- | --- |
+| Display name | Reranker Cohere |
+| Category | AI (transform) |
+| Versions | `1` |
+| Inputs | — |
+| Outputs | `reranker` (ai_reranker) |
+| Credentials | `cohereApi` (required) |
+| n8n equivalent | `@n8n/n8n-nodes-langchain.rerankerCohere` |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `notice` | notice | no | — | A reranker is configuration for a vector store rather than a step of its own. Turn on Rerank Results on the store and wire this node's Reranker output into the store's Reranker input. |
+| `modelName` | options | no | `rerank-v3.5` | The Cohere rerank model. Options: `rerank-v3.5`, `rerank-english-v3.0`, `rerank-multilingual-v3.0`. |
+| `topN` | number | no | `3` | How many of the store's matches to keep after reranking, from 1 to 100. The store's own limit is how many candidates are reranked. |
+
 ## kilasflow.respondToWebhook
 
 Sends the response back to whoever called the Webhook trigger.
@@ -3617,6 +3640,7 @@ Parameters:
 | `toolName` | string | no | — | Name the agent calls when mode is retrieve-as-tool. |
 | `toolDescription` | string | no | — | What the vector store tool retrieves, written for the model. |
 | `topK` | number | no | `4` | How many matches a similarity search or retrieve-as-tool call returns. |
+| `useReranker` | boolean | no | `false` | Send the matches a search finds to a connected reranker and keep its top N, most relevant first, each with its relevanceScore. Applies in Get Many, Retrieve as Tool and Retrieve modes; the Limit is how many candidates are reranked. |
 | `query` | string | no | — | The text Get Many searches for, embedded by the connected Embeddings sub-node. Left empty, the first input item's text is used. |
 | `clearStore` | boolean | no | `false` | Empty the collection before an insert writes its documents. |
 | `collection` | string | yes | — | The caller-named collection, scoped to this tenant. Insert creates it with the dimension, distance and index type below when it does not exist yet. |
@@ -3655,6 +3679,7 @@ Parameters:
 | `toolName` | string | no | — |  |
 | `toolDescription` | string | no | — |  |
 | `topK` | number | no | `4` |  |
+| `useReranker` | boolean | no | `false` | Send the matches a search finds to a connected reranker and keep its top N, most relevant first, each with its relevanceScore. Applies in Get Many, Retrieve as Tool and Retrieve modes; the Limit is how many candidates are reranked. |
 | `query` | string | no | — | Search text used with an embeddings sub-node in Get Many mode. |
 
 ## kilasflow.vectorStorePinecone
@@ -3682,6 +3707,7 @@ Parameters:
 | `metadataFilter` | json | no | — | A Pinecone metadata filter every match must satisfy, for example {"genre": {"$eq": "drama"}}. |
 | `query` | string | no | — | Get Many: the text to search for. Empty reads each input item's text. |
 | `topK` | number | no | `4` | How many matches a search returns, from 1 to 100. |
+| `useReranker` | boolean | no | `false` | Send the matches a search finds to a connected reranker and keep its top N, most relevant first, each with its relevanceScore. Applies in Get Many, Retrieve as Tool and Retrieve modes; the Limit is how many candidates are reranked. |
 | `includeDocumentMetadata` | boolean | no | `true` | Get Many: whether each document carries its metadata. |
 | `embeddingBatchSize` | number | no | `200` | Insert: how many documents one embeddings request carries, from 1 to 2048. |
 | `toolName` | string | no | — |  |
@@ -3709,6 +3735,7 @@ Parameters:
 | `qdrantCollection` | resourceLocator | yes | — | The Qdrant collection, by name. Insert creates it when it does not exist. Modes: `list`, `id`. |
 | `prompt` | string | no | — | The search text Get Many embeds with the Embeddings sub-node. Empty reads the first input item's text. |
 | `topK` | number | no | `4` | How many documents a search returns, from 1 to 100. |
+| `useReranker` | boolean | no | `false` | Send the matches a search finds to a connected reranker and keep its top N, most relevant first, each with its relevanceScore. Applies in Get Many, Retrieve as Tool and Retrieve modes; the Limit is how many candidates are reranked. |
 | `toolName` | string | no | — |  |
 | `toolDescription` | string | no | — |  |
 | `options` | collection | no | — |  |
@@ -3742,6 +3769,7 @@ Parameters:
 | `toolName` | string | no | — | Name the agent calls when mode is retrieve-as-tool. |
 | `toolDescription` | string | no | — | What the tool retrieves, written for the model. |
 | `topK` | number | no | `4` | How many matches Get Many or a tool call returns, from 1 to 100. |
+| `useReranker` | boolean | no | `false` | Send the matches a search finds to a connected reranker and keep its top N, most relevant first, each with its relevanceScore. Applies in Get Many, Retrieve as Tool and Retrieve modes; the Limit is how many candidates are reranked. |
 | `query` | string | no | — | The text Get Many searches for, embedded by the connected Embeddings sub-node. Left empty, the first input item's text is used. |
 | `includeDocumentMetadata` | boolean | no | `true` | Return each match's metadata beside its text. |
 

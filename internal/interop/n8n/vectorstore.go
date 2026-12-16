@@ -290,6 +290,7 @@ const n8nInMemoryDefaultKey = "vector_store_key"
 var inMemoryCarriedKeys = map[string]string{
 	"clearStore": "clearStore", "prompt": "query", "topK": "topK",
 	"toolName": "toolName", "toolDescription": "toolDescription",
+	"useReranker": "useReranker",
 }
 
 // refuseInMemoryUpdateMode keeps a store in n8n's update mode from importing
@@ -339,7 +340,6 @@ func vectorStoreInMemoryToKilas(node Node) (map[string]any, []Unsupported) {
 		case name == "mode" || name == "memoryKey":
 		case name == "includeDocumentMetadata" && value == true:
 			// n8n's default, and what this store always does.
-		case name == "useReranker" && value == false:
 		case isEmptyCollection(value):
 		default:
 			issues = append(issues, Unsupported{

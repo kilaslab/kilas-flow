@@ -767,6 +767,7 @@ func VectorStoreNode(unavailable string) node.Definition {
 				Key: "topK", Label: "Top K", Kind: node.PropertyNumber, Default: float64(DefaultVectorTopK),
 				Description: "How many matches a similarity search or retrieve-as-tool call returns.",
 			},
+			useRerankerProperty(),
 			{
 				Key: "query", Label: "Query", Kind: node.PropertyString,
 				Description: "The text Get Many searches for, embedded by the connected Embeddings sub-node. Left empty, the first input item's text is used.",
@@ -1244,6 +1245,19 @@ func (executor *VectorStoreExecutor) executeInsert(ctx context.Context, ir workf
 }
 
 func (executor *VectorStoreExecutor) executeSearch(ctx context.Context, ir workflow.IRNode, tenant, collection string, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
+	reranker, err := storeReranker(ir, input)
+	if err != nil {
+		return nil, err
+	}
+	queryText := strings.TrimSpace(textValue(ir.Parameters["query"], ""))
+	if queryText == "" {
+		if items := input["main"]; len(items) > 0 {
+			queryText = documentText(items[0].JSON, "text")
+		}
+	}
+	if reranker != nil && queryText == "" {
+		return nil, fmt.Errorf("node %q: Rerank Results needs the query as text: set the Query parameter or send a text field", ir.Name)
+	}
 	query, err := vectorNumbers(ir.Parameters["queryVector"])
 	if err != nil || len(query) == 0 {
 		if drafts := documentsFromItems(input["main"]); len(drafts) > 0 && len(drafts[0].Embedding) > 0 {
@@ -1251,12 +1265,6 @@ func (executor *VectorStoreExecutor) executeSearch(ctx context.Context, ir workf
 		}
 	}
 	if len(query) == 0 {
-		queryText := strings.TrimSpace(textValue(ir.Parameters["query"], ""))
-		if queryText == "" {
-			if items := input["main"]; len(items) > 0 {
-				queryText = documentText(items[0].JSON, "text")
-			}
-		}
 		if queryText != "" {
 			if descriptor := embeddingsDescriptorOf(input["embedding"]); descriptor != nil {
 				vector, embedErr := executor.embedder.EmbedQueryFromDescriptor(ctx, ir.Name, descriptor, request, queryText)
@@ -1288,6 +1296,9 @@ func (executor *VectorStoreExecutor) executeSearch(ctx context.Context, ir workf
 			"id": match.ID, "text": match.Content, "metadata": match.Metadata, "distance": match.Distance,
 		})
 	}
+	if encoded, err = executor.embedder.rerankMatchMaps(ctx, ir.Name, reranker, request, queryText, encoded, matchText); err != nil {
+		return nil, err
+	}
 	return workflow.NodeOutput{{{JSON: map[string]any{"collection": collection, "matches": encoded}}}}, nil
 }
 
@@ -1305,6 +1316,9 @@ func (executor *VectorStoreExecutor) executeRetrieveAsTool(ir workflow.IRNode, c
 		topK = DefaultVectorTopK
 	}
 	descriptor := executor.sourceFields(ir, collection, input)
+	if err := withStoreReranker(ir, input, descriptor); err != nil {
+		return nil, err
+	}
 	descriptor["kind"] = toolKindVectorStore
 	descriptor["name"] = name
 	descriptor["description"] = description

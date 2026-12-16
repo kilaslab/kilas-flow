@@ -101,6 +101,7 @@ func vectorStorePineconeNode() node.Definition {
 				Key: "topK", Label: "Top K", Kind: node.PropertyNumber, Default: float64(DefaultVectorTopK),
 				Description: fmt.Sprintf("How many matches a search returns, from 1 to %d.", MaxVectorTopK),
 			},
+			useRerankerProperty(),
 			{
 				Key: "includeDocumentMetadata", Label: "Include metadata", Kind: node.PropertyBoolean, Default: true,
 				Description: "Get Many: whether each document carries its metadata.",

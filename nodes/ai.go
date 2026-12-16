@@ -3600,7 +3600,17 @@ func (executor *AgentExecutor) vectorStoreToolFrom(ir workflow.IRNode, descripto
 		queryName:          textValue(descriptor["queryName"], ""),
 		includeMetadata:    boolParameter(descriptor["includeDocumentMetadata"], true),
 		supabase:           supabase,
+		reranker:           rerankerOf(descriptor),
 	}, nil
+}
+
+// rerankerOf reads the reranker a store descriptor carries, nil for none.
+func rerankerOf(descriptor map[string]any) map[string]any {
+	reranker, _ := descriptor["reranker"].(map[string]any)
+	if textValue(reranker["kind"], "") != rerankerDescriptorKind {
+		return nil
+	}
+	return reranker
 }
 
 type vectorStoreTool struct {
@@ -3625,6 +3635,9 @@ type vectorStoreTool struct {
 	// distanceStrategy is the customer PGVector store's; empty is cosine.
 	distanceStrategy string
 	pinecone         *pineconeToolTarget // the Pinecone store's index, for backend pinecone
+	// reranker, when set, reranks the matches a search finds and keeps its
+	// top N, each with its relevanceScore.
+	reranker map[string]any
 }
 
 func (tool *vectorStoreTool) Definition() ai.ToolDefinition {
@@ -3672,6 +3685,9 @@ func (tool *vectorStoreTool) Invoke(ctx context.Context, arguments json.RawMessa
 		if err != nil {
 			return "", fmt.Errorf("node %q: tool %q: %w", tool.agentNode, tool.name, err)
 		}
+		if found, err = tool.embedder.rerankMatchMaps(ctx, tool.agentNode, tool.reranker, tool.request, query, found, matchText); err != nil {
+			return "", fmt.Errorf("tool %q: %w", tool.name, err)
+		}
 		payload, err := json.Marshal(map[string]any{"matches": found})
 		if err != nil {
 			return "", fmt.Errorf("encode tool result: %w", err)
@@ -3700,6 +3716,9 @@ func (tool *vectorStoreTool) Invoke(ctx context.Context, arguments json.RawMessa
 		encoded = append(encoded, map[string]any{
 			"id": match.ID, "text": match.Content, "metadata": match.Metadata, "distance": match.Distance,
 		})
+	}
+	if encoded, err = tool.embedder.rerankMatchMaps(ctx, tool.agentNode, tool.reranker, tool.request, query, encoded, matchText); err != nil {
+		return "", fmt.Errorf("tool %q: %w", tool.name, err)
 	}
 	payload, err := json.Marshal(map[string]any{"matches": encoded})
 	if err != nil {

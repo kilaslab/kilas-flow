@@ -247,6 +247,22 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   `embeddingsCohere`, `embeddingsMistralCloud` and
   `embeddingsHuggingFaceInference` import onto them and export back
   unchanged.
+- **Vector stores rerank their matches with Cohere.** A new Reranker Cohere
+  sub-node (`kilasflow.rerankerCohere`: `modelName`, `rerank-v3.5` by default,
+  and `topN`, 3 by default, on the existing `cohereApi` credential) plugs into a
+  store's Reranker input. Every store (the built-in one, PGVector, Pinecone,
+  Qdrant and Supabase) has a Rerank Results switch (`useReranker`); turned on in
+  Get Many, Retrieve as Tool or Retrieve (through the Vector Store Tool), the
+  store fetches its limit of candidates, sends their text to Cohere's
+  `/v2/rerank` in one call at the credential's address, and keeps the top N,
+  most relevant first, each with Cohere's score as `relevanceScore` beside the
+  store's own score or distance. No candidates means no call; Cohere's refusal
+  fails the node with its status and message, never the key; an answer naming a
+  document that was not sent, or one twice, is refused. A store with the switch
+  on and no reranker wired is refused when it is saved, naming its Reranker
+  port. n8n's `rerankerCohere` imports onto the node and each store's
+  `useReranker` and `ai_reranker` edge carry, where they were dropped before;
+  both export back unchanged.
 - **Google Sheets signs in with a service account.** The Google Sheets node
   and trigger have a second Authentication choice, Service Account, backed by
   a new `googleApi` credential type (Google Service Account): the account's

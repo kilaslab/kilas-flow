@@ -193,6 +193,11 @@ func RegisterAll(registry *node.Registry) error {
 			return err
 		}
 	}
+	// The Cohere reranker a vector store reranks its matches with
+	// (reranker_cohere.go).
+	if err := registry.Register(rerankerCohereNode()); err != nil {
+		return err
+	}
 	// The import placeholder is registered once per port arity; see
 	// UnsupportedArities for why one definition cannot cover them all.
 	for _, arity := range UnsupportedArities {

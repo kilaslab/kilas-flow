@@ -817,6 +817,12 @@ var mappings = []mapping{
 		n8nType: "@n8n/n8n-nodes-langchain.embeddingsHuggingFaceInference", kilasType: "kilasflow.embeddingsHuggingFaceInference", kilasVersion: workflow.V(1),
 		exportTypeVersion: 1, toKilas: embeddingsHuggingFaceInferenceToKilas, toN8N: embeddingsHuggingFaceInferenceToN8N,
 	},
+	// n8n's Cohere reranker (FEAT-gt1dor), on the native node of the same
+	// name that a store with useReranker on reranks its matches with.
+	{
+		n8nType: "@n8n/n8n-nodes-langchain.rerankerCohere", kilasType: "kilasflow.rerankerCohere", kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, toKilas: rerankerCohereToKilas, toN8N: rerankerCohereToN8N,
+	},
 	{
 		n8nType: "@n8n/n8n-nodes-langchain.documentDefaultDataLoader", kilasType: DocumentLoaderNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1.1, toKilas: packToKilas, toN8N: packToN8N,

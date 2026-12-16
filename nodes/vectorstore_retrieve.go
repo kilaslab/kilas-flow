@@ -42,7 +42,7 @@ func (executor *VectorStoreExecutor) sourceFields(ir workflow.IRNode, collection
 // executeRetrieve hands the store to the node reading its vectorStore port.
 // Nothing is searched here: the reader embeds its own query when it runs.
 func (executor *VectorStoreExecutor) executeRetrieve(ir workflow.IRNode, collection string, input workflow.NodeInput) (workflow.NodeOutput, error) {
-	return retrieveDescriptor(ir, executor.sourceFields(ir, collection, input))
+	return retrieveDescriptor(ir, input, executor.sourceFields(ir, collection, input))
 }
 
 // sourceFields describes a customer PostgreSQL table the same way: table,
@@ -70,15 +70,20 @@ func (executor *VectorStorePGVectorExecutor) sourceFields(ir workflow.IRNode, cf
 // database: the tool that reads the descriptor does, per query, through the
 // same guard every other customer connection goes through.
 func (executor *VectorStorePGVectorExecutor) emitStore(ir workflow.IRNode, cfg pgvectorTableConfig, input workflow.NodeInput) (workflow.NodeOutput, error) {
-	return retrieveDescriptor(ir, executor.sourceFields(ir, cfg, input))
+	return retrieveDescriptor(ir, input, executor.sourceFields(ir, cfg, input))
 }
 
-// retrieveDescriptor wraps a store's fields as the one item its vectorStore
-// port carries. A store with no embeddings is refused here, while the run can
+// retrieveDescriptor wraps a store's fields, and its reranker if it has one,
+// as the one item its vectorStore port carries. A store with no embeddings is refused here, while the run can
 // still name the node to fix, rather than on the first question a model asks.
-func retrieveDescriptor(ir workflow.IRNode, fields map[string]any) (workflow.NodeOutput, error) {
+func retrieveDescriptor(ir workflow.IRNode, input workflow.NodeInput, fields map[string]any) (workflow.NodeOutput, error) {
 	if fields["embeddings"] == nil {
 		return nil, fmt.Errorf("node %q: connect an Embeddings sub-node to the embedding port; the store cannot be queried without one", ir.Name)
+	}
+	// The reranker rides with the store, so whatever queries it reranks the
+	// matches with it.
+	if err := withStoreReranker(ir, input, fields); err != nil {
+		return nil, err
 	}
 	fields["kind"] = vectorStoreSourceKind
 	return workflow.NodeOutput{[]workflow.Item{{JSON: map[string]any{descriptorKey: fields}}}}, nil

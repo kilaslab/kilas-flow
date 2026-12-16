@@ -117,6 +117,7 @@ func vectorStorePGVectorNode() node.Definition {
 			{
 				Key: "topK", Label: "Top K", Kind: node.PropertyNumber, Default: float64(DefaultVectorTopK),
 			},
+			useRerankerProperty(),
 			{
 				Key: "query", Label: "Query", Kind: node.PropertyString,
 				Description: "Search text used with an embeddings sub-node in Get Many mode.",
@@ -262,6 +263,9 @@ func (executor *VectorStorePGVectorExecutor) emitTool(ir workflow.IRNode, cfg pg
 		topK = DefaultVectorTopK
 	}
 	descriptor := executor.sourceFields(ir, cfg, input)
+	if err := withStoreReranker(ir, input, descriptor); err != nil {
+		return nil, err
+	}
 	descriptor["kind"] = toolKindVectorStore
 	descriptor["name"] = name
 	descriptor["description"] = description
@@ -341,6 +345,10 @@ func (executor *VectorStorePGVectorExecutor) search(ctx context.Context, ir work
 	if queryText == "" || descriptor == nil {
 		return nil, fmt.Errorf("node %q: query text and an embeddings sub-node are required", ir.Name)
 	}
+	reranker, err := storeReranker(ir, input)
+	if err != nil {
+		return nil, err
+	}
 	vector, err := executor.embedder.EmbedQueryFromDescriptor(ctx, ir.Name, descriptor, request, queryText)
 	if err != nil {
 		return nil, err
@@ -355,6 +363,9 @@ func (executor *VectorStorePGVectorExecutor) search(ctx context.Context, ir work
 		encoded = append(encoded, map[string]any{
 			"id": match.ID, "text": match.Content, "metadata": match.Metadata, "distance": match.Distance,
 		})
+	}
+	if encoded, err = executor.embedder.rerankMatchMaps(ctx, ir.Name, reranker, request, queryText, encoded, matchText); err != nil {
+		return nil, err
 	}
 	return workflow.NodeOutput{{{JSON: map[string]any{"table": cfg.table, "matches": encoded}}}}, nil
 }

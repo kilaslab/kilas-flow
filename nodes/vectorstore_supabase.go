@@ -116,6 +116,7 @@ func vectorStoreSupabaseNode() node.Definition {
 				Key: "topK", Label: "Limit", Kind: node.PropertyNumber, Default: float64(DefaultVectorTopK),
 				Description: fmt.Sprintf("How many matches Get Many or a tool call returns, from 1 to %d.", MaxVectorTopK),
 			},
+			useRerankerProperty(),
 			{
 				Key: "query", Label: "Prompt", Kind: node.PropertyString,
 				Description: "The text Get Many searches for, embedded by the connected Embeddings sub-node. Left empty, the first input item's text is used.",
@@ -313,7 +314,7 @@ func (executor *VectorStoreSupabaseExecutor) Execute(ctx context.Context, ir wor
 	case VectorModeRetrieveAsTool:
 		return executor.emitTool(ir, cfg, input)
 	case VectorModeRetrieve:
-		return retrieveDescriptor(ir, supabaseSourceFields(ir, cfg, input))
+		return retrieveDescriptor(ir, input, supabaseSourceFields(ir, cfg, input))
 	case VectorModeGetMany:
 		return executor.search(ctx, ir, cfg, input, request)
 	case VectorModeInsert:
@@ -346,6 +347,9 @@ func supabaseSourceFields(ir workflow.IRNode, cfg supabaseStoreConfig, input wor
 
 func (executor *VectorStoreSupabaseExecutor) emitTool(ir workflow.IRNode, cfg supabaseStoreConfig, input workflow.NodeInput) (workflow.NodeOutput, error) {
 	descriptor := supabaseSourceFields(ir, cfg, input)
+	if err := withStoreReranker(ir, input, descriptor); err != nil {
+		return nil, err
+	}
 	if descriptor["embeddings"] == nil {
 		return nil, fmt.Errorf("node %q: connect an Embeddings sub-node to the embedding port; the store cannot be queried without one", ir.Name)
 	}
@@ -431,6 +435,10 @@ func (executor *VectorStoreSupabaseExecutor) search(ctx context.Context, ir work
 	if queryText == "" || descriptor == nil {
 		return nil, fmt.Errorf("node %q: a prompt and an embeddings sub-node are required", ir.Name)
 	}
+	reranker, err := storeReranker(ir, input)
+	if err != nil {
+		return nil, err
+	}
 	vectors, err := executor.embedder.EmbedFromDescriptor(ctx, ir.Name, descriptor, request, []string{queryText})
 	if err != nil {
 		return nil, err
@@ -438,6 +446,9 @@ func (executor *VectorStoreSupabaseExecutor) search(ctx context.Context, ir work
 	matches, err := executor.rest.match(ctx, request, ir.Name, cfg, vectors[0])
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+	}
+	if matches, err = executor.embedder.rerankMatchMaps(ctx, ir.Name, reranker, request, queryText, matches, matchText); err != nil {
+		return nil, err
 	}
 	return workflow.NodeOutput{{{JSON: map[string]any{"table": cfg.table, "matches": matches}}}}, nil
 }

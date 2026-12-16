@@ -1198,11 +1198,12 @@ to the project's host.
 | `@n8n/n8n-nodes-langchain.embeddingsCohere` | `kilasflow.embeddingsCohere` |
 | `@n8n/n8n-nodes-langchain.embeddingsMistralCloud` | `kilasflow.embeddingsMistralCloud` |
 | `@n8n/n8n-nodes-langchain.embeddingsHuggingFaceInference` | `kilasflow.embeddingsHuggingFaceInference` (Hugging Face's own inference only) |
+| `@n8n/n8n-nodes-langchain.rerankerCohere` | `kilasflow.rerankerCohere` (on a store's reranker port) |
 | `@n8n/n8n-nodes-langchain.toolVectorStore` | `kilasflow.vectorStoreTool` |
 | `@n8n/n8n-nodes-langchain.toolCode` | `kilasflow.codeTool` |
 
 An AI cluster's typed edges — `ai_languageModel`, `ai_memory`, `ai_tool`,
-`ai_embedding`, `ai_document`, `ai_vectorStore` — need no translation. n8n keys a
+`ai_embedding`, `ai_document`, `ai_vectorStore`, `ai_reranker` — need no translation. n8n keys a
 connection by its source node, and for a typed channel the source is the sub-node
 and the target is the node it configures, which is the direction KilasFlow
 already uses.
@@ -1301,7 +1302,8 @@ LangChain writes it, so an index n8n filled reads the same. Get Many returns one
 item per match (`document.pageContent`, `document.metadata`, `score`), as n8n
 does, plus a top-level `id`, the Pinecone record's id, which n8n's items do not
 have. A limit is at most 100 matches; a larger one is replaced and
-reported. The reranker (`useReranker`), `options.textField` and any other
+reported. The reranker (`useReranker`) carries, as described under
+**Rerankers** below. `options.textField` and any other
 option without a counterpart are **dropped** and named, and **update** mode
 imports as an unsupported placeholder, since the node has no update by id.
 Export writes version 1.3, or 1.1 or 1.2 for a store imported at that
@@ -1322,8 +1324,8 @@ which arrives unbound like every credential: create one and attach it. The key
 goes only to the URL's host, and a Qdrant on the same host or a private network
 is refused until the operator lists its `host:port` in
 `outbound.allowed_private_endpoints`. A store in update mode imports as an
-unsupported placeholder, and a reranker is not carried. On export the store goes
-back as n8n's Qdrant Vector Store at version 1.3.
+unsupported placeholder; a reranker carries, as described under **Rerankers**
+below. On export the store goes back as n8n's Qdrant Vector Store at version 1.3.
 
 A Supabase Vector Store imports from versions 1 to 1.3 onto
 `kilasflow.vectorStoreSupabase`, which talks to your project's REST API: it
@@ -1342,8 +1344,8 @@ file, so create one and attach it; the key is sent as `apikey`, and a legacy
 differ:
 
 - **Update mode** has no counterpart and imports as an unsupported placeholder.
-- **The reranker** option is dropped and named, and the embedding batch size is
-  ignored: documents go to Supabase in batches of 500 rows.
+- **The embedding batch size** is ignored: documents go to Supabase in batches
+  of 500 rows. The reranker carries, as described under **Rerankers** below.
 - **Load (Get Many)** returns one item holding a `matches` list, each match with
   its `id`, `text`, `metadata`, `similarity` and `distance`, where n8n returns
   one item per document.
@@ -1351,6 +1353,23 @@ differ:
   with its table as a resource locator and the filter as Metadata Filter values;
   a filter value that is not text is written as JSON text, and a filter written
   as an expression is dropped and named.
+
+**Rerankers.** n8n's Reranker Cohere imports onto `kilasflow.rerankerCohere`
+with its `modelName` (`rerank-v3.5` when the node names none) and `topN` (3
+when it names none; a value that is not a whole number from 1 to 100 is
+replaced by 3 and reported as **lossy**). It asks for the `cohereApi`
+credential the Cohere embeddings node uses, and calls `/v2/rerank` at the
+credential's address, `https://api.cohere.com` unless it names another. Every
+store (Simple, PGVector, Pinecone, Qdrant and Supabase) carries `useReranker`
+and the `ai_reranker` edge, and reranks in load (Get Many), retrieve-as-tool
+and retrieve (through the Vector Store Tool), as n8n does: the store's limit is
+how many candidates it fetches, Cohere reranks their text (`pageContent`), and
+the top N are kept, most relevant first. Each kept match carries Cohere's
+score as `relevanceScore`, beside the store's own `score`, `similarity` or
+`distance`, which it keeps as they were; Pinecone's Get Many, which returns one
+item per match, puts it at the top level of each item. A store with
+`useReranker` on and no reranker wired to it imports with a **blocking**
+diagnostic naming its Reranker port. Both export back unchanged.
 
 A Simple Vector Store imports onto the server's own vector store, which runs on
 the default SQLite install. Its memory key becomes the collection, read from
