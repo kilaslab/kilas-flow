@@ -37,6 +37,13 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   PostgreSQL database no longer both spend one Microsoft refresh token, which
   Microsoft rotates and refuses the second time. A refreshed Microsoft token is
   also stored when the run that asked for it is cancelled mid-refresh.
+### Added
+
+- An HMAC Signature credential can sign the whole request: with *Signed
+  Content* set to *Method, path, query and body*, the caller signs
+  `<timestamp>\n<METHOD>\n<path?query>\n<body>`, so a signature opens one
+  address and suits reads and empty bodies. *Body* stays the default, so
+  existing credentials and senders are unchanged.
 
 ## [0.2.0] - 2026-12-16
 

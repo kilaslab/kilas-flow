@@ -301,6 +301,9 @@ func TestHMACAuthenticationIsExplainedNotDeclared(t *testing.T) {
 	if description, _ := operation["description"].(string); !strings.Contains(description, "<timestamp>.<body>") {
 		t.Errorf("the signing rule is not explained: %q", description)
 	}
+	if description, _ := operation["description"].(string); !strings.Contains(description, "<METHOD>") {
+		t.Errorf("the request-signing rule is not explained: %q", description)
+	}
 	if _, ok := at(t, document, "components").(map[string]any)["securitySchemes"]; ok {
 		t.Error("hmac authentication declared a scheme")
 	}

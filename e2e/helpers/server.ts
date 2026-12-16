@@ -20,6 +20,9 @@ export interface E2EServerOptions {
 	// operator surface (tenants and their settings). Everything else then
 	// needs a credential too: mint a tenant key with the operator key.
 	operatorKey?: string;
+	// Chooses each attempt's port. Tests of the harness itself override it;
+	// everything else takes freePort.
+	pickPort?: () => Promise<number>;
 }
 
 // operatorKey mints a key in the shape the binary accepts for
@@ -53,10 +56,28 @@ export interface E2EServer {
 // outbound.allowed_hosts plus outbound.allowed_private_endpoints, and
 // allow_private_networks is never set.
 export async function startServer(options: E2EServerOptions = {}): Promise<E2EServer> {
+	const pickPort = options.pickPort ?? freePort;
+	// A reserved port is only free until the binary binds it, and in that gap
+	// another worker's outbound socket or instance can take it. That shows as
+	// "address already in use" before readiness: boot again on a fresh port.
+	// Any other early exit is a real failure and is thrown at once.
+	for (let attempt = 1; ; attempt += 1) {
+		try {
+			return await bootOnce(options, await pickPort());
+		} catch (error) {
+			if (!(error instanceof PortTakenError) || attempt >= PORT_ATTEMPTS) throw error;
+		}
+	}
+}
+
+const PORT_ATTEMPTS = 5;
+
+class PortTakenError extends Error {}
+
+async function bootOnce(options: E2EServerOptions, port: number): Promise<E2EServer> {
 	const repoDir = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 	const binary = join(repoDir, 'bin', 'kilasflow');
 	const dataDir = await mkdtemp(join(tmpdir(), 'kilasflow-e2e-'));
-	const port = await freePort();
 	const baseURL = `http://127.0.0.1:${port}`;
 	const logPath = join(dataDir, `kilasflow-${port}.log`);
 	const sqliteRoot = join(dataDir, 'sqlite');
@@ -108,6 +129,11 @@ export async function startServer(options: E2EServerOptions = {}): Promise<E2ESe
 	} catch (error) {
 		logStream.end();
 		await stop(child);
+		if (child.exitCode !== null && chunks.join('').includes('address already in use')) {
+			throw new PortTakenError(
+				`port ${port} was taken before KilasFlow bound it; ${error instanceof Error ? error.message : String(error)}`
+			);
+		}
 		throw error;
 	}
 
@@ -129,29 +155,54 @@ export async function startServer(options: E2EServerOptions = {}): Promise<E2ESe
 }
 
 // Reserves a free loopback port by opening and closing a listener, the same
-// pattern scripts/openapi-spec.mjs uses: parallel workers that picked ports
-// blind would collide.
+// pattern scripts/openapi-spec.mjs uses. The port comes from below 32768, under
+// the ephemeral range Linux (32768-60999) and macOS (49152-65535) hand to
+// outbound sockets: a port asked of the kernel with listen(0) comes from that
+// same range, so an instance's own outbound calls (the gateway's proxying to
+// Ollama, a stub's replies) could take it in the gap before the binary binds.
+// startServer still retries if another worker picks the same port.
 export async function freePort(): Promise<number> {
-	const listener = net.createServer();
-	listener.listen(0, '127.0.0.1');
-	await once(listener, 'listening');
-	const address = listener.address();
-	if (!address || typeof address === 'string') throw new Error('Unable to reserve a local port');
-	listener.close();
-	await once(listener, 'close');
-	return address.port;
+	for (let attempt = 0; attempt < 50; attempt += 1) {
+		const candidate = LOW_PORT_MIN + Math.floor(Math.random() * (LOW_PORT_MAX - LOW_PORT_MIN));
+		if (await canListen(candidate)) return candidate;
+	}
+	throw new Error(`Unable to reserve a local port between ${LOW_PORT_MIN} and ${LOW_PORT_MAX}`);
 }
 
+const LOW_PORT_MIN = 20_000;
+const LOW_PORT_MAX = 32_000;
+
+async function canListen(port: number): Promise<boolean> {
+	const listener = net.createServer();
+	const outcome = await new Promise<boolean>((resolveListen) => {
+		listener.once('error', () => resolveListen(false));
+		listener.once('listening', () => resolveListen(true));
+		listener.listen(port, '127.0.0.1');
+	});
+	if (outcome) {
+		listener.close();
+		await once(listener, 'close');
+	}
+	return outcome;
+}
+
+// Readiness needs two signals. The child's own "http server listening" log
+// line proves this process holds the port: without it, a 200 from /ready could
+// come from whatever else bound the port in the gap (another instance), while
+// this child is about to exit on "address already in use". Each probe has its
+// own timeout, so a listener that accepts and never answers cannot hang it.
 async function waitForReady(child: ChildProcess, readyURL: string, logs: string[]): Promise<void> {
 	for (let attempt = 0; attempt < 80; attempt += 1) {
 		if (child.exitCode !== null) {
 			throw new Error(`KilasFlow exited before readiness:\n${logs.join('')}`);
 		}
-		try {
-			const response = await fetch(readyURL);
-			if (response.ok) return;
-		} catch {
-			// The binary is still starting.
+		if (logs.join('').includes('http server listening')) {
+			try {
+				const response = await fetch(readyURL, { signal: AbortSignal.timeout(2_000) });
+				if (response.ok) return;
+			} catch {
+				// The binary is still starting.
+			}
 		}
 		await new Promise((resolveDelay) => setTimeout(resolveDelay, 250));
 	}
