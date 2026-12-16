@@ -146,12 +146,8 @@ var replacements = map[string]Replacement{
 		Type: "kilasflow.httpRequest",
 		Hint: "Call the instance's REST API with the HTTP Request node (kilasflow.httpRequest), signed by a header credential holding its API key.",
 	},
-	// Supabase's database is PostgreSQL, so the database node reads and writes
+	// Supabase's database is PostgreSQL, so the database tool reads and writes
 	// its tables directly.
-	"n8n-nodes-base.supabase": {
-		Type: "kilasflow.postgres",
-		Hint: "A Supabase database is PostgreSQL: the PostgreSQL node (kilasflow.postgres) reads and writes its tables with the project's database connection details.",
-	},
 	"n8n-nodes-base.supabaseTool": {
 		Type: "kilasflow.postgresTool",
 		Hint: "A Supabase database is PostgreSQL: the PostgreSQL Tool (kilasflow.postgresTool) gives an agent its tables with the project's database connection details.",
