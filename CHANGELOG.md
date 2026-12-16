@@ -30,13 +30,6 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ## [Unreleased]
 
-### Fixed
-
-- Microsoft Outlook and Google credentials now refresh under the same
-  cross-replica lease generic OAuth2 credentials use, so two servers sharing a
-  PostgreSQL database no longer both spend one Microsoft refresh token, which
-  Microsoft rotates and refuses the second time. A refreshed Microsoft token is
-  also stored when the run that asked for it is cancelled mid-refresh.
 ### Added
 
 - An HMAC Signature credential can sign the whole request: with *Signed
@@ -44,6 +37,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   `<timestamp>\n<METHOD>\n<path?query>\n<body>`, so a signature opens one
   address and suits reads and empty bodies. *Body* stays the default, so
   existing credentials and senders are unchanged.
+
+### Fixed
+
+- Microsoft Outlook and Google credentials now refresh under the same
+  cross-replica lease generic OAuth2 credentials use, so two servers sharing a
+  PostgreSQL database no longer both spend one Microsoft refresh token, which
+  Microsoft rotates and refuses the second time. A refreshed Microsoft token is
+  also stored when the run that asked for it is cancelled mid-refresh.
 
 ## [0.2.0] - 2026-12-16
 
