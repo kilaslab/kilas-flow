@@ -129,3 +129,28 @@ describe('groupDiagnostics', () => {
 		]);
 	});
 });
+
+describe('groupDiagnostics and the credential types to attach', () => {
+	const unbound = (id: string, credentialTypes: string[] | null): DiagnosticRow => ({
+		severity: 'blocking',
+		nodeId: id,
+		nodeName: id,
+		type: 'n8n-nodes-base.telegram',
+		field: 'credentials',
+		reason: 'imported unbound',
+		credentialTypes
+	});
+
+	it('carries the types on the group, once for its nodes', () => {
+		const groups = groupDiagnostics([unbound('a', ['telegramApi']), unbound('b', ['telegramApi'])]);
+		expect(groups).toHaveLength(1);
+		expect(groups[0].credentialTypes).toEqual(['telegramApi']);
+		expect(groups[0].nodes.map((node) => node.id)).toEqual(['a', 'b']);
+	});
+
+	it('keeps entries apart that offer different types, and leaves the field off one that offers none', () => {
+		const groups = groupDiagnostics([unbound('a', ['telegramApi']), unbound('b', ['httpBearerAuth']), unbound('c', null)]);
+		expect(groups).toHaveLength(3);
+		expect(groups[2].credentialTypes).toBeUndefined();
+	});
+});

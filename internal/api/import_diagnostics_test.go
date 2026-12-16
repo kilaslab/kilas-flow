@@ -18,6 +18,9 @@ type importIssueResponse struct {
 	Type        string  `json:"type,omitempty"`
 	TypeVersion float64 `json:"typeVersion,omitempty"`
 	Reason      string  `json:"reason"`
+	// CredentialTypes is set on the issue about a node imported without its
+	// credential: the local types the editor offers to attach.
+	CredentialTypes []string `json:"credentialTypes,omitempty"`
 }
 
 type importedWorkflowResponse struct {
@@ -139,4 +142,53 @@ func TestAWorkflowBuiltInTheEditorHasNoImportReport(t *testing.T) {
 	requestProblem(t, handler, http.MethodGet, "/api/v1/workflows/wf_missing/diagnostics", nil, http.StatusNotFound)
 	requestProblem(t, handler, http.MethodGet,
 		"/api/v1/workflows/"+created.ID+"/diagnostics?versionId=wfv_missing", nil, http.StatusNotFound)
+}
+
+const n8nTelegramWithCredential = `{
+  "name": "Notify",
+  "nodes": [
+    {"id": "a", "name": "On click", "type": "n8n-nodes-base.manualTrigger", "typeVersion": 1, "position": [0, 0], "parameters": {}},
+    {"id": "b", "name": "Send", "type": "n8n-nodes-base.telegram", "typeVersion": 1.2, "position": [220, 0], "parameters": {"chatId": "1", "text": "hi"},
+     "credentials": {"telegramApi": {"id": "4", "name": "bot"}}}
+  ],
+  "connections": {"On click": {"main": [[{"node": "Send", "type": "main", "index": 0}]]}}
+}`
+
+// The import report's credential entry names the node and the local
+// credential types to attach, in the import response, in the report stored
+// with the revision and in a paste's conversion, so each surface that shows
+// the report can offer the attach action.
+func TestTheCredentialIssueNamesTheNodeAndTheTypesToAttach(t *testing.T) {
+	handler, _, _ := newWorkflowAPI(t)
+
+	credentialIssue := func(issues []importIssueResponse) *importIssueResponse {
+		for index := range issues {
+			if issues[index].Field == "credentials" {
+				return &issues[index]
+			}
+		}
+		return nil
+	}
+	check := func(where string, issue *importIssueResponse) {
+		t.Helper()
+		if issue == nil {
+			t.Fatalf("%s: no credential issue", where)
+		}
+		if issue.NodeID != "b" || !reflect.DeepEqual(issue.CredentialTypes, []string{"telegramApi"}) {
+			t.Errorf("%s: nodeId = %q credentialTypes = %v, want b and [telegramApi]", where, issue.NodeID, issue.CredentialTypes)
+		}
+	}
+
+	imported := importN8nWorkflow(t, handler, n8nTelegramWithCredential)
+	check("import", credentialIssue(imported.Unsupported))
+
+	stored := requestJSON[workflowDiagnosticsResponse](t, handler, http.MethodGet,
+		"/api/v1/workflows/"+imported.Workflow.ID+"/diagnostics", nil, http.StatusOK)
+	check("stored report", credentialIssue(stored.Issues))
+
+	converted := requestJSON[struct {
+		Unsupported []importIssueResponse `json:"unsupported"`
+	}](t, handler, http.MethodPost, "/api/v1/workflows/convert",
+		map[string]any{"format": "n8n", "workflow": json.RawMessage(n8nTelegramWithCredential)}, http.StatusOK)
+	check("convert", credentialIssue(converted.Unsupported))
 }

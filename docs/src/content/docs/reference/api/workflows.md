@@ -291,6 +291,9 @@ Response (skeleton — every field, placeholder values):
 {
   "diagnostics": [
     {
+      "credentialTypes": [
+        "string"
+      ],
       "field": "string",
       "nodeId": "string",
       "nodeName": "string",
@@ -2135,6 +2138,9 @@ Response (skeleton — every field, placeholder values):
   "importedAt": "2026-01-02T15:04:05Z",
   "issues": [
     {
+      "credentialTypes": [
+        "string"
+      ],
       "field": "string",
       "nodeId": "string",
       "nodeName": "string",

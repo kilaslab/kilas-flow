@@ -699,6 +699,7 @@
 			report={importReport}
 			onSelectNode={(nodeID) => editor?.focusNode(nodeID)}
 			canSelectNode={(nodeID) => editor?.hasNode(nodeID) ?? false}
+			credentialHost={editor?.credentialHost() ?? null}
 		/>
 	{/if}
 
