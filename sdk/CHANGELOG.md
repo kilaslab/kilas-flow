@@ -7,6 +7,11 @@ until the server surface it targets is considered stable; see `README.md`.
 
 ## Unreleased
 
+- **Additive**: the generated `ImportIssue` carries `credentialTypes` on the
+  issue saying a node was imported without its credential: the credential
+  types this server registers that can hold what the n8n credential held, on
+  the node type the import landed on.
+
 - **Additive**: the generated `ConvertedFragmentResource` carries
   `workflowReferences` (new `WorkflowReference` and `WorkflowReferenceNode`
   types): each n8n workflow ID that the converted Execute Workflow nodes and

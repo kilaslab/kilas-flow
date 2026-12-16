@@ -200,6 +200,17 @@
   "workflows_diagnostic_more_nodes": "+{count} more",
   "workflows_diagnostic_replacement": "Instead:",
   "workflows_diagnostic_open_node": "Show {name} on the canvas",
+  "workflows_attach_credential": "Attach credential",
+  "workflows_attach_credential_for": "Attach a credential to {nodes}",
+  "workflows_attach_credential_label": "Credential to attach",
+  "workflows_attach_credential_choose": "Choose a credential…",
+  "workflows_attach_credential_all_nodes": "Attached to every node this entry names.",
+  "workflows_attach_credential_none_listed": "No {type} credential yet.",
+  "workflows_attach_credential_create": "Create one",
+  "workflows_attach_credential_resolved": "{name} is attached. Save the workflow to keep it.",
+  "workflows_attach_credential_change": "Change",
+  "workflows_attach_credential_cancel": "Cancel",
+  "workflows_diagnostic_resolved": "Resolved",
   "workflows_import_issues": [
     {
       "declarations": [

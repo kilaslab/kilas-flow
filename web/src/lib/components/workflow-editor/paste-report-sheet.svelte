@@ -4,6 +4,7 @@
 	import type { ImportIssue } from '#lib/api/generated/models/index.js';
 	import * as Sheet from '#lib/components/ui/sheet/index.js';
 	import * as m from '#lib/paraglide/messages.js';
+	import type { CredentialAttachHost } from '#lib/workflow-editor/credential-attach.js';
 	import { settleFocusOnNode } from '#lib/workflow-editor/canvas-focus.js';
 
 	import ImportReport from './import-report.svelte';
@@ -21,7 +22,8 @@
 		workflowName,
 		issues,
 		onSelectNode = null,
-		canSelectNode = () => true
+		canSelectNode = () => true,
+		credentialHost = null
 	}: {
 		open?: boolean;
 		workflowName: string;
@@ -29,6 +31,8 @@
 		/** Shows a pasted node on the canvas; the sheet closes so the node is in sight. */
 		onSelectNode?: ((nodeID: string) => void) | null;
 		canSelectNode?: (nodeID: string) => boolean;
+		/** The editor holding the draft, so an entry's missing credential can be attached from here. */
+		credentialHost?: CredentialAttachHost | null;
 	} = $props();
 
 	// The node a name in the report showed, so closing hands focus to it
@@ -63,7 +67,7 @@
 			<Sheet.Description class="text-xs">{m.editor_paste_report_description({ name: workflowName })}</Sheet.Description>
 		</Sheet.Header>
 		<div class="min-h-0 flex-1 overflow-y-auto p-4">
-			<ImportReport {issues} {workflowName} onSelectNode={onSelectNode ? selectNode : null} {canSelectNode} />
+			<ImportReport {issues} {workflowName} onSelectNode={onSelectNode ? selectNode : null} {canSelectNode} {credentialHost} />
 		</div>
 	</Sheet.Content>
 </Sheet.Root>

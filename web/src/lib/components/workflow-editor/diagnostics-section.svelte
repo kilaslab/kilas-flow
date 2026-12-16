@@ -4,7 +4,10 @@
 
 <script lang="ts">
 	import * as m from '#lib/paraglide/messages.js';
+	import { credentialAttachment, type CredentialAttachHost } from '#lib/workflow-editor/credential-attach.js';
 	import { groupDiagnostics, type DiagnosticGroup, type DiagnosticNode, type DiagnosticRow } from '#lib/workflow-editor/diagnostic-groups.js';
+
+	import AttachCredential from './attach-credential.svelte';
 
 	/**
 	 * The diagnostics of an import or export, by severity, each cause read
@@ -19,10 +22,17 @@
 		issues,
 		emptyNote,
 		onSelectNode = null,
-		canSelectNode = () => true
+		canSelectNode = () => true,
+		credentialHost = null
 	}: {
 		issues: DiagnosticRow[];
 		emptyNote: string;
+		/**
+		 * The editor that owns the draft the report describes. Given, an entry
+		 * saying a node arrived without its credential offers to attach one,
+		 * and reads as resolved once the nodes carry one.
+		 */
+		credentialHost?: CredentialAttachHost | null;
 		/** When given, a named node is a button that shows it on the canvas. */
 		onSelectNode?: ((nodeID: string) => void) | null;
 		/** Whether a node is still there to show: one deleted since stays plain text. */
@@ -96,8 +106,16 @@
 				<ul class="mt-2 divide-y divide-border overflow-hidden rounded-lg border border-border" aria-label={m.workflows_diagnostics_caption({ heading: info.heading() })}>
 					{#each section.groups as group, index (index)}
 						{@const type = typeLabel(group)}
-						<li class="grid min-w-0 gap-1 border-l-2 px-3 py-2 {info.rule}" data-diagnostic data-severity={section.severity}>
-							<p class="text-xs leading-5 wrap-anywhere text-foreground" data-diagnostic-reason>{group.reason}</p>
+						{@const attachment = credentialAttachment(group, credentialHost)}
+						<li
+							class="grid min-w-0 gap-1 border-l-2 px-3 py-2 {attachment?.resolved ? 'border-l-success' : info.rule}"
+							data-diagnostic
+							data-severity={section.severity}
+							data-resolved={attachment?.resolved ? 'true' : undefined}
+						>
+							<p class="text-xs leading-5 wrap-anywhere {attachment?.resolved ? 'text-muted-foreground' : 'text-foreground'}" data-diagnostic-reason>
+								{#if attachment?.resolved}<span class="mr-1 rounded-sm bg-success/10 px-1 font-medium text-success" data-diagnostic-resolved>{m.workflows_diagnostic_resolved()}</span>{/if}{group.reason}
+							</p>
 							{#if group.replacement}
 								<!-- The importer's advice for a placeholder, kept apart from the
 								     reason so the reason stays the diagnosis. -->
@@ -105,6 +123,9 @@
 									<span class="font-medium text-foreground">{m.workflows_diagnostic_replacement()}</span>
 									{group.replacement}
 								</p>
+							{/if}
+							{#if attachment && credentialHost}
+								<AttachCredential {attachment} host={credentialHost} nodesLabel={group.nodes.map(nodeName).join(', ')} />
 							{/if}
 							<dl class="flex min-w-0 flex-wrap gap-x-3 gap-y-1 text-[0.6875rem] leading-4 text-muted-foreground">
 								<div class="flex min-w-0 gap-1">

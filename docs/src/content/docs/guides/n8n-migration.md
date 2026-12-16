@@ -2495,6 +2495,16 @@ practice this is the single largest category of blocking diagnostics on a real
 import, and there is no way around it — the secrets were never in the export
 file in the first place.
 
+The editor does this from the report itself. Open **Import report** in the
+editor's toolbar (or the paste report, for nodes pasted from n8n): an entry
+about a missing credential has **Attach credential**, which lists this
+workspace's credentials of the type the importer named, and offers the same
+**New … credential** form a node's own credential picker opens. The pick goes
+on every node the entry names, exactly as picking it in each node's picker
+would, and the entry then reads as resolved; save the workflow to keep it. The
+API carries the same list as `credentialTypes` on the import issue, so a
+client of its own can offer the same choice.
+
 ### 5. Re-point your webhooks
 
 **Every webhook URL changes, and nothing outside KilasFlow will find out unless

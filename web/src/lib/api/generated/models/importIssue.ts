@@ -8,6 +8,11 @@
 import type { ImportIssueSeverity } from './importIssueSeverity';
 
 export interface ImportIssue {
+  /**
+     * On an issue saying a node was imported without its credential: the credential types this server registers that can hold what the n8n credential held, on the node type it imported as. A client offers credentials of these types to attach to the node.
+     * @nullable
+     */
+  credentialTypes?: string[] | null;
   field?: string;
   nodeId?: string;
   nodeName?: string;

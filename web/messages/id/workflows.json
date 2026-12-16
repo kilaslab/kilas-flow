@@ -200,6 +200,17 @@
   "workflows_diagnostic_more_nodes": "+{count} lainnya",
   "workflows_diagnostic_replacement": "Sebagai gantinya:",
   "workflows_diagnostic_open_node": "Tampilkan {name} di kanvas",
+  "workflows_attach_credential": "Pasang kredensial",
+  "workflows_attach_credential_for": "Pasang kredensial ke {nodes}",
+  "workflows_attach_credential_label": "Kredensial yang dipasang",
+  "workflows_attach_credential_choose": "Pilih kredensial…",
+  "workflows_attach_credential_all_nodes": "Dipasang ke setiap node yang disebut entri ini.",
+  "workflows_attach_credential_none_listed": "Belum ada kredensial {type}.",
+  "workflows_attach_credential_create": "Buat baru",
+  "workflows_attach_credential_resolved": "{name} terpasang. Simpan workflow agar tetap tersimpan.",
+  "workflows_attach_credential_change": "Ganti",
+  "workflows_attach_credential_cancel": "Batal",
+  "workflows_diagnostic_resolved": "Selesai",
   "workflows_import_issues": [
     {
       "declarations": [

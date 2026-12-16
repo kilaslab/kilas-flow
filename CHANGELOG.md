@@ -32,6 +32,17 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- An import report entry that says an n8n node arrived without its
+  credential has an **Attach credential** action in the editor's import
+  report and paste report. It lists this workspace's credentials of the type
+  the importer named (only those the node's own picker would list, so an
+  embedded editor offers only what its host lets it see) and, in the
+  dashboard, the same "New … credential" form the node's picker opens. A pick
+  attaches the credential to every node the entry names, as one undoable
+  edit saved with the draft, and the entry then reads as resolved. The
+  import issue gains `credentialTypes`, the local credential types that can
+  fill the gap on the node type the import landed on.
+
 - A **Hugging Face Inference Model** (`kilasflow.lmOpenHuggingFaceInference`)
   supplies a model served through Hugging Face Inference Providers to an AI
   Agent or a chain, over the router's OpenAI-compatible chat completions
