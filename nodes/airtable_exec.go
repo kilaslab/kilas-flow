@@ -117,6 +117,14 @@ func (executor *AirtableExecutor) execute(ctx context.Context, ir workflow.IRNod
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	if request.FromAIArguments != nil {
+		// Run as an agent's tool form: refused before anything is sent to
+		// Airtable. The agent validated the form already; the executor does
+		// not take its word.
+		if err := refuseWorkspaceToolRun(AirtableToolNodeType, ir); err != nil {
+			return nil, err
+		}
+	}
 	items := input["main"]
 	if len(items) == 0 {
 		return workflow.NodeOutput{nil}, nil

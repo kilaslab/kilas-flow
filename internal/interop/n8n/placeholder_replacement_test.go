@@ -62,14 +62,16 @@ func TestAPlaceholderKeepsItsReasonAndReplacement(t *testing.T) {
 			wantType:  "kilasflow.httpRequest", wantHint: "Twilio's REST API",
 		},
 		{
-			name: "an agent-tool form whose step node imports", nodeType: "n8n-nodes-base.airtableTool", typeVersion: 2.1, parameters: `{}`,
+			name: "an agent-tool form whose step node imports", nodeType: "n8n-nodes-base.notionTool", typeVersion: 2.2, parameters: `{}`,
 			wantCause: "but not its agent-tool form",
-			wantType:  "kilasflow.workflowTool", wantHint: "kilasflow.airtable node",
+			wantType:  "kilasflow.workflowTool", wantHint: "kilasflow.notion node",
 		},
 		{
-			name: "a community node with a native counterpart", nodeType: "n8n-nodes-mcp.mcpClientTool", typeVersion: 1, parameters: `{}`,
+			// The community MCP client's step form: its agent-tool form imports
+			// onto the MCP Client Tool, but a step that calls a server has no
+			// counterpart here.
+			name: "a community node with no counterpart", nodeType: "n8n-nodes-mcp.mcpClient", typeVersion: 1, parameters: `{}`,
 			wantCause: "Install npm package n8n-nodes-mcp",
-			wantType:  "kilasflow.mcpClientTool", wantHint: "streamable HTTP",
 		},
 		{
 			name: "a gap with nothing to suggest", nodeType: "n8n-nodes-base.noSuchNode", typeVersion: 3, parameters: `{}`,

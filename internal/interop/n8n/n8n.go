@@ -771,6 +771,13 @@ var mappings = []mapping{
 		n8nType: "@n8n/n8n-nodes-langchain.mcpClientTool", kilasType: "kilasflow.mcpClientTool", kilasVersion: workflow.V(1),
 		exportTypeVersion: 1.2, toKilas: mcpClientToolToKilas, toN8N: mcpClientToolToN8N,
 	},
+	// The community package n8n-nodes-mcp's MCP Client tool, onto the same
+	// tool (mcp_community.go). importOnly: the official node above is the
+	// export, so a round trip lands on n8n's own MCP Client tool.
+	{
+		n8nType: communityMCPClientToolType, kilasType: "kilasflow.mcpClientTool", kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, toKilas: communityMCPClientToolToKilas, importOnly: true,
+	},
 	{
 		n8nType: "@n8n/n8n-nodes-langchain.embeddingsOpenAi", kilasType: EmbeddingsNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1.2, toKilas: embeddingsOpenAiToKilas, toN8N: packToN8N,
@@ -1529,6 +1536,8 @@ var toolVariants = map[string]toolVariant{
 	// The Google Docs tool is version 2 only: n8n's version-1 Docs node is
 	// not usable as a tool.
 	GoogleDocsNodeType: {kilasType: GoogleDocsToolNodeType, toKilas: googleDocsToolToKilas, publishedVersions: []float64{2}},
+	// The Airtable tool has its base node's versions (2 to 2.2, and 1).
+	AirtableNodeType: {kilasType: AirtableToolNodeType, toKilas: airtableToolToKilas},
 }
 
 // toolVariantMapping derives the import mapping of an n8n <type>Tool from
@@ -1604,7 +1613,7 @@ func toolVariantExportMapping(kilasType string) (mapping, bool) {
 		return mapping{
 			n8nType: base.n8nType + "Tool", kilasType: kilasType, kilasVersion: base.kilasVersion,
 			exportTypeVersion: base.exportTypeVersion, publishedVersions: published,
-			minimumExportVersion: base.minimumExportVersion, toN8N: toN8N,
+			minimumExportVersion: base.minimumExportVersion, exportVersionFor: base.exportVersionFor, toN8N: toN8N,
 		}, true
 	}
 	return mapping{}, false
@@ -1841,6 +1850,10 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 	// broken rather than that a node is unsupported.
 	arityByName := observedArity(source.Connections)
 
+	// A List Tools node of the community MCP client whose server an Execute
+	// Tool node on the same agent offers is switched off, not imported twice.
+	coveredMCPListings := communityMCPListingsCovered(source)
+
 	unsupported := append(make([]Unsupported, 0), rerankerIssues...)
 	nodes := make([]workflow.Node, 0, len(source.Nodes))
 	// n8n connections are keyed by node *name*; KilasFlow's are keyed by ID.
@@ -1954,7 +1967,13 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 		if issue, mismatched := versionIssue(catalog, entry, name, id, node, converted); mismatched {
 			unsupported = append(unsupported, issue)
 		}
-		if issue, referenced := credentialIssue(name, id, node); referenced {
+		// A covered MCP listing is imported switched off, so it runs nothing and
+		// asks for no credential.
+		executor, coveredListing := coveredMCPListings[node.Name]
+		if node.Type != communityMCPClientToolType {
+			coveredListing = false
+		}
+		if issue, referenced := credentialIssue(name, id, node); referenced && !coveredListing {
 			// Blocking, including for GOWA. An unbound credential on a node that
 			// had one in n8n is a node that will call somebody's service
 			// unauthenticated or not at all, and downgrading it to lossy let a
@@ -1965,8 +1984,12 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 			// a node that looks configured and fails at run time.
 			converted.Credentials = nil
 		}
-		if entry.toKilas != nil {
-			parameters, issues := entry.toKilas(node)
+		translate := entry.toKilas
+		if coveredListing {
+			translate = func(node Node) (map[string]any, []Unsupported) { return coveredCommunityMCPListing(node, executor) }
+		}
+		if translate != nil {
+			parameters, issues := translate(node)
 			converted.Parameters = parameters
 			for _, issue := range issues {
 				issue.NodeName = name
@@ -1983,7 +2006,7 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 		// the runtime skips it — passing its input through and never starting a
 		// disabled trigger — so importing it as active would start side effects
 		// nobody asked for. Nothing is reported: the flag crossed intact.
-		converted.Disabled = node.Disabled
+		converted.Disabled = node.Disabled || coveredListing
 		nodes = append(nodes, converted)
 	}
 

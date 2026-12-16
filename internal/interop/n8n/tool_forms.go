@@ -295,6 +295,20 @@ func googleDocsToolToKilas(node Node) (map[string]any, []Unsupported) {
 	return parameters, append(issues, toolFormRefusals(GoogleDocsToolNodeType, parameters)...)
 }
 
+// airtableToolToKilas maps n8n's Airtable tool: the generic tool translation
+// over the Airtable node's own, with the mapper restored from the original so
+// the generic `=` pass cannot read a schema label such as "=total" as an
+// expression, and a blocking issue for what the tool form refuses (the model
+// choosing the base, the table or what kind of call it makes, and columns
+// mapped automatically from the agent's input).
+func airtableToolToKilas(node Node) (map[string]any, []Unsupported) {
+	parameters, issues := toolFormToKilas(mapping{toKilas: airtableToKilas})(node)
+	if original, ok := node.Parameters["columns"].(map[string]any); ok {
+		parameters["columns"] = sheetsMapper(original, fromN8NTree)
+	}
+	return parameters, append(issues, toolFormRefusals(AirtableToolNodeType, parameters)...)
+}
+
 // toolFormRefusals reports, as a blocking issue on the parameter each is
 // about, everything the tool form would refuse when the imported node is
 // validated, so the author learns it at import rather than at activation: one

@@ -13,6 +13,10 @@ import (
 // two in step.
 const AirtableNodeType = "kilasflow.airtable"
 
+// AirtableToolNodeType is the Airtable node as an AI Agent's tool
+// (tool_forms.go), mirrored the same way.
+const AirtableToolNodeType = "kilasflow.airtableTool"
+
 // airtableTokenCredential is the one credential the native node signs in with.
 const airtableTokenCredential = "airtableTokenApi"
 

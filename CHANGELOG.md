@@ -160,6 +160,27 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   `retrieverVectorStore` (version 1) and its `ai_vectorStore` and
   `ai_retriever` edges import and export, so n8n's retrieval-QA templates run
   here.
+- **An Airtable tool for the AI Agent.** `kilasflow.airtableTool` offers the
+  Airtable node to an agent, running the node itself with its token. You
+  choose the base, the table, the operation and the output layout, and on a
+  create, update or upsert the columns, mapped by hand; Typecast, Update All
+  Matches and Ignore Fields From Input stay yours too. The model fills the
+  rest through `$fromAI`: a column's value, a record ID, a search's formula,
+  sort, view, fields and limit. A `$fromAI` or an expression in one of your
+  choices, or automatic mapping on a write, is refused when the node is
+  validated and again before anything is sent to Airtable. n8n's
+  `airtableTool` now imports onto it and exports back at its version;
+  each choice left to the model imports as blocking on its own field.
+- **The community MCP client imports.** n8n's community
+  `n8n-nodes-mcp.mcpClientTool` now imports onto the MCP Client Tool instead
+  of a placeholder. A List Tools node and an Execute Tool node on one agent
+  and one server become one tool that offers the server's tools, with the
+  listing imported switched off; an Execute Tool with a fixed tool name offers
+  only that tool. A command-line (stdio) server stays blocking, since
+  KilasFlow never starts a process for a workflow; an SSE or HTTP server is
+  blocking only until you set its Server URL, which the n8n credential held.
+  A List Tools node alone, fixed tool arguments and the prompt and resource
+  operations import as blocking.
 - The **Google Sheets** node creates and deletes spreadsheets (Document:
   Create with a title, starting tabs, `locale` and `autoRecalc`; Delete
   Document through Google Drive) and adds and deletes tabs (Sheet: Create with

@@ -92,6 +92,15 @@ var toolFormRows = []struct {
 		},
 	},
 	{
+		toolType: nodes.AirtableToolNodeType, baseType: nodes.AirtableNodeType, version: workflow.V(1), source: node.SourceBuiltin,
+		valid: map[string]any{
+			"toolDescription": "Finds a contact.", "operation": "search",
+			"base":            map[string]any{"__rl": true, "mode": "id", "value": "appTESTBASE000001"},
+			"table":           map[string]any{"__rl": true, "mode": "id", "value": "Contacts"},
+			"filterByFormula": formExpression("{{ $fromAI('filter', 'an Airtable formula') }}"),
+		},
+	},
+	{
 		toolType: nodes.TelegramToolNodeType, baseType: telegram.NodeType, version: workflow.V(1), source: node.SourcePack,
 		valid: map[string]any{
 			"toolDescription": "Messages the team.", "resource": "message", "operation": "sendMessage",

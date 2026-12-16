@@ -57,6 +57,7 @@ const MARK_BY_TYPE: Record<string, BrandMarkName> = {
 	'kilasflow.whatsAppTrigger': 'whatsapp',
 	'kilasflow.github': 'github',
 	'kilasflow.airtable': 'airtable',
+	'kilasflow.airtableTool': 'airtable',
 	'kilasflow.notion': 'notion',
 	'kilasflow.wordpress': 'wordpress',
 	'kilasflow.youTube': 'youtube',

@@ -309,7 +309,7 @@ func TestSupabaseBlocksOnWhatIsMissingAndDropsWhatItDoesNotRead(t *testing.T) {
 }
 
 // supabaseTool has no entry among the tool variants, as githubTool and
-// airtableTool have none: it imports as the placeholder, naming its type.
+// notionTool have none: it imports as the placeholder, naming its type.
 func TestSupabaseToolImportsAsAPlaceholder(t *testing.T) {
 	t.Parallel()
 	imported, result := importNode(t, "n8n-nodes-base.supabaseTool", 1, `{"operation":"getAll","tableId":"leads"}`)
