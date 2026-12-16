@@ -710,6 +710,14 @@ var mappings = []mapping{
 		n8nType: "@n8n/n8n-nodes-langchain.lmChatAzureOpenAi", kilasType: "kilasflow.lmChatAzureOpenAi", kilasVersion: workflow.V(1),
 		exportTypeVersion: 1, toKilas: azureOpenAIModelToKilas, toN8N: azureOpenAIModelToN8N,
 	},
+	// Hugging Face's text-completion model, on the native node that calls the
+	// router's OpenAI-compatible chat completions (huggingface_model.go).
+	// n8n publishes version 1 alone.
+	{
+		n8nType: "@n8n/n8n-nodes-langchain.lmOpenHuggingFaceInference", kilasType: "kilasflow.lmOpenHuggingFaceInference", kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, publishedVersions: []float64{1},
+		toKilas: huggingFaceModelToKilas, toN8N: huggingFaceModelToN8N,
+	},
 	{
 		n8nType: "@n8n/n8n-nodes-langchain.memoryBufferWindow", kilasType: "kilasflow.memoryBuffer", kilasVersion: workflow.V(1),
 		exportTypeVersion: 1.3, toKilas: memoryToKilas, toN8N: memoryToN8N,
@@ -1044,6 +1052,14 @@ var mappings = []mapping{
 		exportTypeVersion: 1, publishedVersions: []float64{1},
 		toKilas: kilasFlowToKilas, toN8N: kilasFlowToN8N, refuseKilas: refuseUnsupportedKilasFlow,
 		releasedCredentials: []string{kilasFlowN8NCredential},
+	},
+	// APITemplate.io image and PDF creation under version 1's names, its
+	// only version. The account resource and any parameter the node does not
+	// read are refused by name. See apitemplateio.go.
+	{
+		n8nType: "n8n-nodes-base.apiTemplateIo", kilasType: "kilasflow.apiTemplateIo", kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, publishedVersions: []float64{1},
+		toKilas: apiTemplateIoToKilas, toN8N: apiTemplateIoToN8N, refuseKilas: refuseUnsupportedAPITemplateIo,
 	},
 	// Notion pages, databases and blocks under version 2's parameter names
 	// (2 to 2.2), signed with an internal integration's secret. Version 1, an

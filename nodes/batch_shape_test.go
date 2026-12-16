@@ -68,7 +68,8 @@ var perItemNodes = map[string]bool{
 	nodes.LinkedInNodeType:         true,
 	nodes.GoogleCalendarNodeType:   true, nodes.GoogleDocsNodeType: true,
 	nodes.YouTubeNodeType: true, nodes.ExecutionDataNodeType: true,
-	nodes.KilasFlowNodeType: true,
+	nodes.APITemplateIoNodeType: true,
+	nodes.KilasFlowNodeType:     true,
 }
 
 // Every native node the runner could split into one-item calls is classified,

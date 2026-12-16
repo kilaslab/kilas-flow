@@ -33,6 +33,7 @@ import Database from '@lucide/svelte/icons/database';
 import DatabaseBackup from '@lucide/svelte/icons/database-backup';
 import DatabaseSearch from '@lucide/svelte/icons/database-search';
 import DatabaseZap from '@lucide/svelte/icons/database-zap';
+import FaceGrinning from '@lucide/svelte/icons/face-grinning';
 import FileArchive from '@lucide/svelte/icons/file-archive';
 import FileCode from '@lucide/svelte/icons/file-code';
 import FileDown from '@lucide/svelte/icons/file-down';
@@ -91,6 +92,7 @@ import Sparkles from '@lucide/svelte/icons/sparkles';
 import SquarePlay from '@lucide/svelte/icons/square-play';
 import Split from '@lucide/svelte/icons/split';
 import SquareTerminal from '@lucide/svelte/icons/square-terminal';
+import Stamp from '@lucide/svelte/icons/stamp';
 import StickyNote from '@lucide/svelte/icons/sticky-note';
 import Table from '@lucide/svelte/icons/table';
 import TableProperties from '@lucide/svelte/icons/table-properties';
@@ -235,6 +237,7 @@ const GLYPHS: Record<string, Component> = {
 	// An older name the server may still send for the alert glyph; both map to
 	// the same lucide icon so a cached catalogue and a fresh one agree.
 	'alert-triangle': TriangleAlert,
+	'face-grinning': FaceGrinning,
 	'file-archive': FileArchive,
 	'file-code': FileCode,
 	'file-down': FileDown,
@@ -314,6 +317,7 @@ const GLYPHS: Record<string, Component> = {
 	sparkles: Sparkles,
 	'square-play': SquarePlay,
 	'square-terminal': SquareTerminal,
+	stamp: Stamp,
 	'sticky-note': StickyNote,
 	table: Table,
 	'table-properties': TableProperties,

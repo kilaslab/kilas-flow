@@ -52,6 +52,8 @@ func TestAFixedHostCredentialIsConfinedToItsServiceByDefault(t *testing.T) {
 		{"facebook graph video", credentials.Record{Type: "facebookGraphApi", Fields: map[string]string{"accessToken": "t"}}, "graph-video.facebook.com"},
 		// An OpenWeatherMap key reaches the data API's one host.
 		{"openweathermap", credentials.Record{Type: "openWeatherMapApi", Fields: map[string]string{"accessToken": "k"}}, "api.openweathermap.org"},
+		// An APITemplate.io key reaches the v2 REST API's default host.
+		{"apitemplate.io", credentials.Record{Type: "apiTemplateIoApi", Fields: map[string]string{"apiKey": "k"}}, "rest.apitemplate.io"},
 		// A Supabase key reaches its own project's host and no other.
 		{"supabase", credentials.Record{Type: "supabaseApi", Fields: map[string]string{
 			"host": "https://abcdefghijklm.supabase.co", "serviceRole": "sb_secret_1",

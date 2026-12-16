@@ -37,6 +37,7 @@
         "kilasflow.lmChatAzureOpenAi",
         "kilasflow.lmChatOpenAi",
         "kilasflow.lmChatOpenRouter",
+        "kilasflow.lmOpenHuggingFaceInference",
         "kilasflow.memoryBuffer",
         "kilasflow.outputParser",
         "kilasflow.textSplitter",

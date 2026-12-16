@@ -9,12 +9,13 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the credential-type catalogue a real binary serves at `GET /api/v1/credential-types`, not hand-written.
 
-**61 credential types ship**; a directory node pack can declare more of its own ([credential types in a pack](/reference/node-packs/#credential-types)), and the server that loads it lists those too. The concepts page covers [how a credential is stored, scoped and tested](/concepts/credentials/); this page is the per-type field reference an integrator or editor renders a form from.
+**62 credential types ship**; a directory node pack can declare more of its own ([credential types in a pack](/reference/node-packs/#credential-types)), and the server that loads it lists those too. The concepts page covers [how a credential is stored, scoped and tested](/concepts/credentials/); this page is the per-type field reference an integrator or editor renders a form from.
 
 | ID | Name | Fields | Testable |
 | --- | --- | --- | --- |
 | [`airtableTokenApi`](#airtabletokenapi) | Airtable Personal Access Token | `accessToken` | yes |
 | [`anthropicApi`](#anthropicapi) | Anthropic | `apiKey`, `url` | yes |
+| [`apiTemplateIoApi`](#apitemplateioapi) | APITemplate.io | `apiKey` | yes |
 | [`azureOpenAiApi`](#azureopenaiapi) | Azure OpenAI | `apiKey`, `resourceName`, `apiVersion`, `endpoint` | yes |
 | [`cloudflareApi`](#cloudflareapi) | Cloudflare | `apiToken` | yes |
 | [`cohereApi`](#cohereapi) | Cohere | `apiKey`, `url` | yes |
@@ -97,6 +98,18 @@ An Anthropic API key, for the Anthropic Chat Model and its native Messages API.
 | `url` | no | no | `https://api.anthropic.com` | Leave it empty for Anthropic. Set it to reach the Messages API through a gateway or a proxy. |
 
 An empty allowed-domains list means **the host of `url`** for this type — the address its owner set.
+
+The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
+
+## apiTemplateIoApi
+
+An APITemplate.io API key, for the APITemplate.io node's image and PDF generation.
+
+| Field | Required | Secret | Default | Description |
+| --- | --- | --- | --- | --- |
+| `apiKey` | yes | yes | — | The key shown under API Integration in your APITemplate.io account. |
+
+An empty allowed-domains list means **`rest.apitemplate.io`** for this type.
 
 The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
 
@@ -474,7 +487,7 @@ This type answers `untestable` on the test endpoints — there is no probe that 
 
 ## huggingFaceApi
 
-A Hugging Face access token, for the Embeddings Hugging Face Inference node.
+A Hugging Face access token, for the Embeddings Hugging Face Inference and Hugging Face Inference Model nodes.
 
 | Field | Required | Secret | Default | Description |
 | --- | --- | --- | --- | --- |
