@@ -183,6 +183,7 @@ the type:
 | `wahaApi` | the host of the credential's own **Base URL** |
 | `wordpressApi` | the host of the credential's own **Site URL** |
 | `microsoftOutlookOAuth2Api`, `microsoftExcelOAuth2Api` | `graph.microsoft.com` only |
+| `redditOAuth2Api` | `oauth.reddit.com` only, over `https` only |
 | `slackApi` | `slack.com` only |
 | `discordBotApi` | `discord.com` only |
 | `discordWebhookApi` | `discord.com` and `discordapp.com` |
@@ -511,7 +512,7 @@ every tenant can open every file the server can.
 ## The built-in catalogue
 
 <!-- generated:credential-types -->
-59 credential types ship.
+60 credential types ship.
 <!-- /generated:credential-types -->
 
 They are all declared in one place. The count covers the built-in types only:
@@ -543,6 +544,7 @@ those are not in this table.
 | `wordpressApi` | the WordPress node: the site's URL, a username and an application password, sent as HTTP basic auth; its test reads `GET {url}/wp-json/wp/v2/users/me`. The node refuses an `http://` site URL, which would send the password unencrypted, unless the site is on this machine (`localhost` or a loopback address). n8n's switch to skip certificate checks is not a field, so a credential carrying it is refused |
 | `microsoftOutlookOAuth2Api` | the Microsoft Outlook node, signed in with Connect through the Microsoft identity platform: your own app registration's client ID and secret, and the tenant to sign in under (`common` by default, or `organizations`, `consumers`, a domain or a tenant ID). The token is sent only to Microsoft Graph; the node acts on the signed-in mailbox, or on the shared mailbox named in **User Principal Name** when **Use Shared Mailbox** is on. Its test reads `GET https://graph.microsoft.com/v1.0/me` |
 | `microsoftExcelOAuth2Api` | the Microsoft Excel 365 node, signed in with Connect like the Outlook credential: your own app registration's client ID and secret and the tenant. Connect asks for `Files.ReadWrite`, so the node reaches the workbooks in the signed-in account's own OneDrive. The token is sent only to Microsoft Graph. Its test reads `GET https://graph.microsoft.com/v1.0/me/drive` |
+| `redditOAuth2Api` | the Reddit node, signed in with Connect through Reddit's own sign-in: the client ID and secret of a **web app** you create at reddit.com/prefs/apps with this instance's redirect URL (an installed or script app has no secret and cannot connect). Connect asks for a permanent grant under `identity edit history mysubreddits read submit`, which is what the node's operations need. The token is sent only to `oauth.reddit.com`, and every request, the token requests included, carries the User-Agent `server:kilasflow-reddit:v1 (+https://github.com/kilaslab/kilas-flow)`, which names the software and nothing about who runs it; an HTTP Request signed with the credential gets it too unless it sets its own. Its test reads `GET https://oauth.reddit.com/api/v1/me` |
 | `whatsAppTriggerApi` | the WhatsApp Trigger's checks on Meta's requests: the app secret that signs each delivery and the verify token of the callback handshake; never sent anywhere, so it has no test |
 | `facebookGraphApi` | the Facebook Graph API node: a user, page or system-user access token, sent as the `access_token` query parameter; its test reads `GET https://graph.facebook.com/me` |
 | `openAiApi` | OpenAI |
@@ -761,7 +763,7 @@ Notes:
 credentials, and `POST /api/v1/credentials/{id}/test` tests a stored one.
 `POST /api/v1/credentials/{id}/oauth/start` returns a Google authorization URL,
 a Microsoft one under the credential's tenant for `microsoftOutlookOAuth2Api`
-and `microsoftExcelOAuth2Api`,
+and `microsoftExcelOAuth2Api`, Reddit's for `redditOAuth2Api`,
 or the credential's own for `oAuth2Api`, for the Connect popup (`window.open`, never an iframe). The browser lands on
 `/oauth/callback`, which stores the tokens and posts a message to the opener.
 See the [HTTP API reference](/reference/api/).
@@ -776,7 +778,8 @@ or `drive.file`). `googleCalendarOAuth2Api` reads the primary calendar's id,
 which is the account's address. `microsoftOutlookOAuth2Api` and
 `microsoftExcelOAuth2Api` ask Microsoft
 Graph's `/me` under `User.Read`, and records its mail address or, without
-one, its user principal name. `youTubeOAuth2Api` has no call under its scopes
+one, its user principal name. `redditOAuth2Api` asks Reddit's `/api/v1/me`
+under `identity` and records the username as `u/<name>`. `youTubeOAuth2Api` has no call under its scopes
 that names an address, so it connects without `connectedAs`. No profile scope
 is added. The
 address is stored as the non-secret field `account`. If the call fails, for
@@ -794,7 +797,12 @@ the popup says the credential cannot stay connected, rather than letting the
 next refresh switch it back to the previous account. A Microsoft credential
 always asks for `offline_access`, which is what makes Microsoft issue a refresh
 token, and records the scope it asked for: Microsoft's own answer leaves
-`offline_access` out.
+`offline_access` out. A Reddit credential asks for `duration=permanent`, which
+is what makes Reddit issue a refresh token, and sends no PKCE challenge:
+Reddit documents none, and a web app's code is useless without the client
+secret, which only the server holds. The state is still signed and bound to
+the browser that pressed Connect. Its client authenticates with HTTP Basic at
+Reddit's token endpoint, as Reddit requires.
 A generic `oAuth2Api` credential has no identity call, so the account is never
 known: a reconnect that brings no refresh token clears the stored one too, but
 the credential stays connected on its new access token, because a provider
@@ -982,7 +990,9 @@ a token request, not the grant. Microsoft Outlook and Excel credentials, whose r
 tokens Microsoft rotates, take the same lease, and so do Google ones: Google
 does not rotate its refresh tokens, so there the lease only saves a second
 token request. A rotated token is stored even when the run that asked for it
-is cancelled mid-refresh, since the old one is already retired.
+is cancelled mid-refresh, since the old one is already retired. Reddit
+credentials take the lease too; Reddit keeps the refresh token, so the answer
+carries only a new access token.
 
 ## Google service accounts
 
@@ -1036,6 +1046,7 @@ API is not enabled in the account's Cloud project.
 `internal/credentials/builtin.go` (the built-in types, including Google Drive, Gmail and Google Sheets OAuth2),
 `internal/credentials/oauth2.go` (the generic `oAuth2Api` type, its authorize URL and token requests),
 `internal/credentials/microsoft.go` (the `microsoftOutlookOAuth2Api` and `microsoftExcelOAuth2Api` types, their tenant, endpoints and Connect scopes),
+`internal/credentials/reddit.go` (the `redditOAuth2Api` type, its endpoints, scope and User-Agent),
 `internal/credentials/destination.go` (`TargetFields`, `RequireSecretsOnNewTarget`: which fields say where a secret goes, and the update rule),
 `internal/repository/refresh.go` (renewing an OAuth token on `Resolve`),
 

@@ -65,6 +65,7 @@ import MemoryStick from '@lucide/svelte/icons/memory-stick';
 import Merge from '@lucide/svelte/icons/merge';
 import MessageCircle from '@lucide/svelte/icons/message-circle';
 import MessageCircleMore from '@lucide/svelte/icons/message-circle-more';
+import MessageSquareQuote from '@lucide/svelte/icons/message-square-quote';
 import MessagesSquare from '@lucide/svelte/icons/messages-square';
 import MousePointerClick from '@lucide/svelte/icons/mouse-pointer-click';
 import Network from '@lucide/svelte/icons/network';
@@ -287,6 +288,7 @@ const GLYPHS: Record<string, Component> = {
 	mail: Mail,
 	'message-circle': MessageCircle,
 	'message-circle-more': MessageCircleMore,
+	'message-square-quote': MessageSquareQuote,
 	'messages-square': MessagesSquare,
 	'memory-stick': MemoryStick,
 	'mouse-pointer-click': MousePointerClick,

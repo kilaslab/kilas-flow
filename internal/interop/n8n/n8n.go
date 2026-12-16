@@ -1003,6 +1003,15 @@ var mappings = []mapping{
 		exportTypeVersion: 2.3, publishedVersions: []float64{2, 2.1, 2.2, 2.3},
 		toKilas: microsoftExcelToKilas, toN8N: microsoftExcelToN8N, refuseKilas: refuseUnsupportedExcel,
 	},
+	// Reddit posts, comments, subreddits, users and the signed-in profile,
+	// under version 1's names, its only version. Image posts, the profile's
+	// blocked users, friends and saved items, and any parameter the node does
+	// not read are refused by name. See reddit.go.
+	{
+		n8nType: "n8n-nodes-base.reddit", kilasType: RedditNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, publishedVersions: []float64{1},
+		toKilas: redditToKilas, toN8N: redditToN8N, refuseKilas: refuseUnsupportedReddit,
+	},
 	// LinkedIn posts. The native node reads n8n's names and defaults; another
 	// resource, operation or media category, or an additional field it does
 	// not send, arrives as the placeholder; see linkedin.go.

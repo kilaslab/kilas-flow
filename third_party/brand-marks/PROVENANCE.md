@@ -31,11 +31,11 @@ ships no licence file; its `package.json` declares MIT and its README reads
 
 ## What was copied
 
-- From simple-icons, the single path of each of 22 icons, with the brand colour
+- From simple-icons, the single path of each of 23 icons, with the brand colour
   the package records for it: supabase, googlesheets, gmail, googlecalendar,
   googledocs, googledrive, telegram, discord, whatsapp, github, airtable,
   wordpress, youtube, facebook, redis, postgresql, mysql, sqlite, qdrant,
-  wikipedia, modelcontextprotocol, openrouter.
+  wikipedia, modelcontextprotocol, openrouter, reddit.
 - From Lobe Icons, the single path of `openai.svg`, and the whole of
   `gemini-color.svg`, `claude-color.svg`, `mistral-color.svg`,
   `huggingface-color.svg`, `cohere-color.svg` and `azure-color.svg`, with the
@@ -46,7 +46,7 @@ ships no licence file; its `package.json` declares MIT and its README reads
 copies of the two tarballs and refuses an icon with more than one path or a
 colour document with script, event handlers or external references. The output
 at this version has SHA-256
-`dd745628981c878766a68c026545970b2fb575841717e194b5db5287354aca70`.
+`02be36c9d0ea4ac3f51cd9c2151b1837b6cecd936b567f813aceeec13907138a`.
 
 ## Trademarks
 

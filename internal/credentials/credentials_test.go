@@ -610,6 +610,8 @@ func TestEveryStoredCredentialTypeStillResolves(t *testing.T) {
 	// The signed-in account's own OneDrive workbooks, connected the same way.
 	want["microsoftExcelOAuth2Api"] = []string{"clientId", "clientSecret", "tenantId", "access_token", "refresh_token",
 		"expiry", "scope", "account"}
+	// A Reddit account under n8n's ID, connected with the same popup.
+	want["redditOAuth2Api"] = []string{"clientId", "clientSecret", "access_token", "refresh_token", "expiry", "scope", "account"}
 
 	registry := credentials.NewRegistry()
 	if err := credentials.RegisterAll(registry); err != nil {

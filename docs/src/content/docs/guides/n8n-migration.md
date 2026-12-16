@@ -443,6 +443,7 @@ on.)
 | `n8n-nodes-base.wordpress` | `kilasflow.wordpress` |
 | `n8n-nodes-base.microsoftOutlook` | `kilasflow.microsoftOutlook` |
 | `n8n-nodes-base.microsoftExcel` | `kilasflow.microsoftExcel` |
+| `n8n-nodes-base.reddit` | `kilasflow.reddit` |
 | `n8n-nodes-base.github` | `kilasflow.github` |
 | `n8n-nodes-base.supabase` | `kilasflow.supabase` |
 | `@devlikeapro/n8n-nodes-waha.WAHA` | `pack.waha` |
@@ -1155,6 +1156,41 @@ for Outlook. Connect asks for `Files.ReadWrite`, and the token is sent only to
 - **A range is checked before it is sent.** It must be a cell, a block such as
   `A1:C9` or whole rows such as `2:9`, within Excel's last column (`XFD`) and
   row.
+
+**Reddit** (version 1, its only version) imports with n8n's own parameter
+names, so a node runs as written: the subreddit, title, text, URL, IDs,
+keyword, limit, filters and the expressions inside them cross unchanged, and
+the defaults n8n leaves out of an export (the Post resource, each resource's
+first operation, a text post, a search inside the subreddit, a subreddit's
+About, the profile's Identity and a user's About) are written down. It signs
+in with a `redditOAuth2Api` credential: create a **web app** at
+reddit.com/prefs/apps with this instance's redirect URL, give its client ID
+and secret, and press **Connect**. Requests go only to `oauth.reddit.com`,
+through the outbound guard, with a User-Agent that names KilasFlow.
+
+| Runs | Imports as a placeholder |
+| --- | --- |
+| Post: Create (text or link, with Resubmit), Delete, Get, Get Many (a subreddit's own listing, or Hot, New, Rising or Top), Search (in a subreddit or all of Reddit, with a sort). Post Comment: Create, Get Many (a post's top-level comments), Reply, Delete. Profile: Get (Identity, Karma, Preferences, Trophies). Subreddit: Get (About, Rules), Get Many (trending, by keyword, or popular). User: Get (About, Overview, Submitted, Comments, Gilded). | An image post. The profile's Blocked Users, Friends and Saved. A resource, operation, parameter or option the node does not read. A version other than 1. |
+
+- **Get Many pages with Reddit's `after` cursor.** It asks for up to 100
+  entries at a time, no more than is left of the limit, and stops when Reddit
+  hands out no cursor, or the same one twice. Return All stops with an error
+  after 100 pages rather than reading without end; set a limit.
+- **A rate limit is waited out.** A `429` is sent again after the reset
+  Reddit's `X-Ratelimit-Reset` header names (or `Retry-After`, or 2, 5 and
+  10 seconds), at most three times and never longer than a minute each; a
+  page that spends the allowance makes the next request wait for the reset.
+- **A refusal carries Reddit's words.** A submission Reddit refuses with a
+  `200` and an errors list, such as a subreddit that does not exist, fails
+  the item with Reddit's code and message; other refusals name the status
+  and Reddit's message, scrubbed of the token.
+- **Names and IDs are checked before they are sent.** A subreddit, username,
+  post ID or comment ID that is not one (with or without its `r/`, `u/`,
+  `t3_` or `t1_` prefix) fails the item without a request.
+- **Output.** Create returns what Reddit made (its ID, fullname and URL);
+  Delete returns `{"success": true}`; a listing outputs one item for each
+  entry's data; trending subreddits output one item for each name.
+
 **GitHub** (versions 1 and 1.1) imports with n8n's own parameter names, so an
 issue, file, release or review node runs as written: the fields, the
 Additional Fields, Edit Fields and filters, and the expressions inside them

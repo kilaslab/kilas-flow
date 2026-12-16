@@ -22,7 +22,7 @@ const siArr = Array.isArray(siData) ? siData : siData.icons;
 const siVersion = JSON.parse(readFileSync(SI + '/package.json', 'utf8')).version;
 const lobeVersion = JSON.parse(readFileSync(LOBE_ROOT + '/package.json', 'utf8')).version;
 
-const mono = ['supabase','googlesheets','gmail','googlecalendar','googledocs','googledrive','telegram','discord','whatsapp','github','airtable','wordpress','youtube','facebook','redis','postgresql','mysql','sqlite','qdrant','wikipedia','modelcontextprotocol','openrouter'];
+const mono = ['supabase','googlesheets','gmail','googlecalendar','googledocs','googledrive','telegram','discord','whatsapp','github','airtable','wordpress','youtube','facebook','redis','postgresql','mysql','sqlite','qdrant','wikipedia','modelcontextprotocol','openrouter','reddit'];
 const lobeMono = { openai: { title: 'OpenAI', hex: '000000' } };
 const lobeColor = { gemini: 'Google Gemini', claude: 'Claude', mistral: 'Mistral AI', huggingface: 'Hugging Face', cohere: 'Cohere', azure: 'Azure' };
 

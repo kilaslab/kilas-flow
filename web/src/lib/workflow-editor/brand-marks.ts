@@ -73,6 +73,7 @@ const MARK_BY_TYPE: Record<string, BrandMarkName> = {
 	'kilasflow.mcpClientTool': 'modelcontextprotocol',
 	'kilasflow.mcpTrigger': 'modelcontextprotocol',
 	'kilasflow.lmChatOpenRouter': 'openrouter',
+	'kilasflow.reddit': 'reddit',
 	'kilasflow.openAi': 'openai',
 	'kilasflow.lmChatOpenAi': 'openai',
 	'kilasflow.lmChatAnthropic': 'claude',

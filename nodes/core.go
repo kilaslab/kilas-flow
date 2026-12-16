@@ -139,6 +139,9 @@ func RegisterAll(registry *node.Registry) error {
 		// an import runs unchanged.
 		microsoftOutlookNode(),
 		microsoftExcelNode(),
+		// Reddit posts, comments, subreddits, users and the profile, under
+		// n8n's parameter names.
+		redditNode(),
 		// LinkedIn posts, under n8n's parameter names.
 		linkedInNode(),
 		// GitHub issues, files, releases, reviews and repositories, under

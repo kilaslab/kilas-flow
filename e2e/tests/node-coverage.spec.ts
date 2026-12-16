@@ -228,6 +228,10 @@ const EXCLUDED: Record<string, string> = {
 	// the loopback stub cannot stand in for; unit-covered against an
 	// in-process LinkedIn.
 	'kilasflow.linkedIn@1': 'calls api.linkedin.com only; unit-covered in nodes/linkedin_test.go',
+	// Reddit calls oauth.reddit.com with a token from Reddit's sign-in, which
+	// the loopback stub cannot stand in for; unit-covered against a stand-in
+	// Reddit that checks every request.
+	'kilasflow.reddit@1': 'calls oauth.reddit.com only; unit-covered in nodes/reddit_test.go',
 	// Read/Write Files from Disk is off unless the operator sets files.root,
 	// which the harness server leaves at its empty default; unit-covered
 	// against a temporary root, escapes and tenant isolation included.

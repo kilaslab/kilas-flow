@@ -250,6 +250,8 @@ export const MATRIX_EXCLUDED: Record<string, string> = {
 	'kilasflow.microsoftOutlook@1':
 		'calls Microsoft Graph with a signed-in mailbox; unit-covered against a stand-in Graph in nodes/microsoft_outlook_test.go',
 	'kilasflow.linkedIn@1': 'calls the LinkedIn API; unit-covered against a stand-in in nodes/linkedin_test.go',
+	'kilasflow.reddit@1':
+		'calls oauth.reddit.com with a signed-in account; unit-covered against a stand-in Reddit in nodes/reddit_test.go',
 	'kilasflow.readWriteFile@1':
 		'needs files.root, which the e2e server leaves empty (the default); unit-covered in nodes/read_write_file_test.go',
 	'kilasflow.youTube@1': 'calls the YouTube Data API on googleapis.com only; unit-covered against a fake in nodes/youtube_test.go',

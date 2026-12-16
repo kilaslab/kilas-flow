@@ -199,6 +199,11 @@ type Deps struct {
 	// MicrosoftIdentityURL overrides Microsoft Graph's /me call that names the
 	// connected account, in tests. Empty means Graph itself.
 	MicrosoftIdentityURL string
+	// RedditTokenURL and RedditIdentityURL override Reddit's token endpoint
+	// and the /api/v1/me call that names the connected account, in tests.
+	// Empty means Reddit itself.
+	RedditTokenURL    string
+	RedditIdentityURL string
 	// OAuthHTTP is the client used to exchange and refresh Google tokens.
 	OAuthHTTP *http.Client
 }
