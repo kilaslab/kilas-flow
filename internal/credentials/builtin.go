@@ -991,6 +991,9 @@ func RegisterAll(registry *Registry) error {
 		// with the same Connect popup as the Google types.
 		microsoftOutlookOAuthType(),
 		microsoftExcelOAuthType(),
+		// n8n's Reddit type, signed in through Reddit's own endpoints with
+		// the same Connect popup.
+		redditOAuthType(),
 		// The chat-ops types (FEAT-wzfz3d), under n8n's own IDs and field keys so
 		// an imported workflow asks for a credential of exactly the name it was
 		// authored against. Each is confined to its vendor's API host by

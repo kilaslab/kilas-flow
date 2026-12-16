@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the credential-type catalogue a real binary serves at `GET /api/v1/credential-types`, not hand-written.
 
-**59 credential types ship**; a directory node pack can declare more of its own ([credential types in a pack](/reference/node-packs/#credential-types)), and the server that loads it lists those too. The concepts page covers [how a credential is stored, scoped and tested](/concepts/credentials/); this page is the per-type field reference an integrator or editor renders a form from.
+**60 credential types ship**; a directory node pack can declare more of its own ([credential types in a pack](/reference/node-packs/#credential-types)), and the server that loads it lists those too. The concepts page covers [how a credential is stored, scoped and tested](/concepts/credentials/); this page is the per-type field reference an integrator or editor renders a form from.
 
 | ID | Name | Fields | Testable |
 | --- | --- | --- | --- |
@@ -56,6 +56,7 @@ sidebar:
 | [`pineconeApi`](#pineconeapi) | Pinecone | `apiKey` | yes |
 | [`postgres`](#postgres) | PostgreSQL | `host`, `port`, `database`, `user`, `password`, `sslMode` | yes |
 | [`qdrantApi`](#qdrantapi) | Qdrant | `apiKey`, `qdrantUrl` | yes |
+| [`redditOAuth2Api`](#redditoauth2api) | Reddit OAuth2 API | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope`, `account` | yes |
 | [`redis`](#redis) | Redis | `password`, `user`, `host`, `port`, `database`, `ssl`, `disableTlsVerification` | yes |
 | [`serpApi`](#serpapi) | SerpAPI | `apiKey` | yes |
 | [`slackApi`](#slackapi) | Slack | `accessToken`, `signatureSecret` | yes |
@@ -706,6 +707,24 @@ A Qdrant instance, for the Qdrant vector store: its URL and, when the instance h
 | `qdrantUrl` | yes | no | — | Where the instance's REST API is, for example https://xyz.eu-central-1-0.aws.cloud.qdrant.io:6333 or http://localhost:6333. |
 
 An empty allowed-domains list means **the host of `qdrantUrl`** for this type — the address its owner set.
+
+The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
+
+## redditOAuth2Api
+
+Connects to a Reddit account. Create a "web app" at reddit.com/prefs/apps with this instance's redirect URL, then enter its client ID (under the app's name) and secret and press Connect.
+
+| Field | Required | Secret | Default | Description |
+| --- | --- | --- | --- | --- |
+| `clientId` | yes | no | — | The ID shown under your Reddit app's name. |
+| `clientSecret` | yes | yes | — | Your Reddit app's secret. Only a "web app" has one; an installed or script app cannot connect here. |
+| `access_token` | no | yes | — | Filled by Connect. Do not paste tokens. |
+| `refresh_token` | no | yes | — |  |
+| `expiry` | no | no | — | RFC3339 timestamp written by Connect. |
+| `scope` | no | no | `identity edit history mysubreddits read submit` | Reddit scopes to ask for, separated by spaces. Change them and press Connect again to sign in under the new ones. |
+| `account` | no | no | — | The signed-in Reddit user. Written by Connect; a value sent by a client is ignored. |
+
+An empty allowed-domains list means **`oauth.reddit.com`** for this type.
 
 The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
 

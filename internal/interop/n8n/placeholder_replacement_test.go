@@ -57,9 +57,9 @@ func TestAPlaceholderKeepsItsReasonAndReplacement(t *testing.T) {
 			wantType:  "kilasflow.httpRequest", wantHint: "HTTP Request node (kilasflow.httpRequest)",
 		},
 		{
-			name: "a service with an API and no node", nodeType: "n8n-nodes-base.reddit", typeVersion: 1, parameters: `{"resource":"post"}`,
-			wantCause: `no equivalent of the n8n node "n8n-nodes-base.reddit"`,
-			wantType:  "kilasflow.httpRequest", wantHint: "Reddit's API",
+			name: "a service with an API and no node", nodeType: "n8n-nodes-base.twilio", typeVersion: 1, parameters: `{"resource":"sms"}`,
+			wantCause: `no equivalent of the n8n node "n8n-nodes-base.twilio"`,
+			wantType:  "kilasflow.httpRequest", wantHint: "Twilio's REST API",
 		},
 		{
 			name: "an agent-tool form whose step node imports", nodeType: "n8n-nodes-base.airtableTool", typeVersion: 2.1, parameters: `{}`,
@@ -147,19 +147,19 @@ func TestAPlaceholderWithAReplacementExportsTheOriginalNodeUnchanged(t *testing.
 	  "name": "Round trip",
 	  "nodes": [
 	    {"id":"a","name":"Manual","type":"n8n-nodes-base.manualTrigger","typeVersion":1,"position":[0,0],"parameters":{}},
-	    {"id":"b","name":"Reddit","type":"n8n-nodes-base.reddit","typeVersion":1,"position":[220,40],
-	     "parameters":{"resource":"post","operation":"getAll","subreddit":"golang","returnAll":true,"filters":{}},
-	     "credentials":{"redditOAuth2Api":{"id":"7","name":"Reddit account"}},
-	     "notes":"reads the subreddit","notesInFlow":true,"retryOnFail":true,"maxTries":3,"onError":"continueRegularOutput"},
+	    {"id":"b","name":"Twilio","type":"n8n-nodes-base.twilio","typeVersion":1,"position":[220,40],
+	     "parameters":{"resource":"sms","operation":"send","from":"+15550000001","to":"+15550000002","message":"hi"},
+	     "credentials":{"twilioApi":{"id":"7","name":"Twilio account"}},
+	     "notes":"texts the on-call","notesInFlow":true,"retryOnFail":true,"maxTries":3,"onError":"continueRegularOutput"},
 	    {"id":"c","name":"Shell","type":"n8n-nodes-base.executeCommand","typeVersion":1,"position":[440,40],"parameters":{"command":"echo hi"}}
 	  ],
 	  "connections": {
-	    "Manual": {"main": [[{"node":"Reddit","type":"main","index":0}]]},
-	    "Reddit": {"main": [[{"node":"Shell","type":"main","index":0}]]}
+	    "Manual": {"main": [[{"node":"Twilio","type":"main","index":0}]]},
+	    "Twilio": {"main": [[{"node":"Shell","type":"main","index":0}]]}
 	  }
 	}`
 	result := importFixture(t, source)
-	for _, name := range []string{"Reddit", "Shell"} {
+	for _, name := range []string{"Twilio", "Shell"} {
 		if node := nodeByName(result.Document, name); placeholderText(t, node, "replacementType") == "" {
 			t.Fatalf("%s carries no replacement, so this test proves nothing", name)
 		}
@@ -192,8 +192,8 @@ func TestAPlaceholderWithAReplacementExportsTheOriginalNodeUnchanged(t *testing.
 			t.Errorf("exported %v\n got: %#v\nwant: %#v", original["name"], got, original)
 		}
 	}
-	if len(exported.Document.Connections["Reddit"]["main"]) != 1 {
-		t.Errorf("connections = %#v, want the wire from Reddit kept", exported.Document.Connections)
+	if len(exported.Document.Connections["Twilio"]["main"]) != 1 {
+		t.Errorf("connections = %#v, want the wire from Twilio kept", exported.Document.Connections)
 	}
 
 	// And back again: a second import stores the same explanation, so a
@@ -203,7 +203,7 @@ func TestAPlaceholderWithAReplacementExportsTheOriginalNodeUnchanged(t *testing.
 		t.Fatal(err)
 	}
 	again := importFixture(t, string(encoded))
-	for _, name := range []string{"Reddit", "Shell"} {
+	for _, name := range []string{"Twilio", "Shell"} {
 		first, second := nodeByName(result.Document, name), nodeByName(again.Document, name)
 		for _, key := range []string{"reason", "replacement", "replacementType"} {
 			if !reflect.DeepEqual(first.Parameters[key], second.Parameters[key]) {
@@ -290,8 +290,8 @@ func TestAVectorStorePlaceholderKeepsTheModeForItsSuggestion(t *testing.T) {
 	}
 
 	// A store whose suggestion carries nothing stores nothing.
-	plain := nodeByName(importFixture(t, legacyNodeFixture("n8n-nodes-base.reddit", 1, `{}`)).Document, "Legacy")
+	plain := nodeByName(importFixture(t, legacyNodeFixture("n8n-nodes-base.twilio", 1, `{}`)).Document, "Legacy")
 	if _, present := plain.Parameters["replacementParameters"]; present {
-		t.Fatalf("reddit placeholder stores replacementParameters %#v, want none", plain.Parameters["replacementParameters"])
+		t.Fatalf("twilio placeholder stores replacementParameters %#v, want none", plain.Parameters["replacementParameters"])
 	}
 }

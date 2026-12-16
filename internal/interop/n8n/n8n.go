@@ -1010,6 +1010,15 @@ var mappings = []mapping{
 		exportTypeVersion: 2.3, publishedVersions: []float64{2, 2.1, 2.2, 2.3},
 		toKilas: microsoftExcelToKilas, toN8N: microsoftExcelToN8N, refuseKilas: refuseUnsupportedExcel,
 	},
+	// Reddit posts, comments, subreddits, users and the signed-in profile,
+	// under version 1's names, its only version. Image posts, the profile's
+	// blocked users, friends and saved items, and any parameter the node does
+	// not read are refused by name. See reddit.go.
+	{
+		n8nType: "n8n-nodes-base.reddit", kilasType: RedditNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, publishedVersions: []float64{1},
+		toKilas: redditToKilas, toN8N: redditToN8N, refuseKilas: refuseUnsupportedReddit,
+	},
 	// Notion pages, databases and blocks under version 2's parameter names
 	// (2 to 2.2), signed with an internal integration's secret. Version 1, an
 	// OAuth2 sign-in, the user resource, and any parameter, property type,

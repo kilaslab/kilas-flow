@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **138 distinct node types** across **146 type-and-version pairs**: 134 types (140 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **139 distinct node types** across **147 type-and-version pairs**: 135 types (141 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`.
 
@@ -107,6 +107,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.postgres`](#kilasflowpostgres) | PostgreSQL | 1, 2 | Database | builtin | `n8n-nodes-base.postgres` |
 | [`kilasflow.postgresTool`](#kilasflowpostgrestool) | PostgreSQL Tool | 2 | AI | builtin | — |
 | [`kilasflow.readWriteFile`](#kilasflowreadwritefile) | Read/Write Files from Disk | 1 | Files | builtin | — |
+| [`kilasflow.reddit`](#kilasflowreddit) | Reddit | 1 | Communication | builtin | — |
 | [`kilasflow.redis`](#kilasflowredis) | Redis | 1 | Database | builtin | — |
 | [`kilasflow.removeDuplicates`](#kilasflowremoveduplicates) | Remove Duplicates | 1 | Transform | builtin | — |
 | [`kilasflow.renameKeys`](#kilasflowrenamekeys) | Rename Keys | 1 | Transform | builtin | — |
@@ -3031,6 +3032,50 @@ Parameters:
 | `options.literalBrackets` | boolean | no | `true` | Match [ ] and ( ) as the characters themselves. Off, [abc] matches one of the characters, and a (a\|b) group is refused rather than expanded. |
 | `options.allowNoMatch` | boolean | no | `false` | Return no items for a selector that matches no file, instead of failing the item. n8n's version 1 of this node behaves this way. |
 | `options.append` | boolean | no | `false` | Add to the end of an existing file instead of replacing it. |
+
+## kilasflow.reddit
+
+Creates, reads, searches and deletes posts, writes, reads and deletes comments, and reads subreddits, users and the signed-in account, through Reddit's API with a Reddit OAuth2 credential.
+
+| | |
+| --- | --- |
+| Display name | Reddit |
+| Category | Communication (output) |
+| Versions | `1` |
+| Inputs | `main` (main) |
+| Outputs | `main` (main) |
+| Credentials | `redditOAuth2Api` (required) |
+| n8n equivalent | — |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `resource` | options | no | `post` |  Options: `post`, `postComment`, `profile`, `subreddit`, `user`. |
+| `operation` | options | no | `create` | Post: create, delete, get, getAll, search. Post Comment: create, getAll, delete, reply. Profile and User: get. Subreddit: get, getAll. Options: `create`, `delete`, `get`, `getAll`, `reply`, `search`. |
+| `location` | options | no | `subreddit` | Search one subreddit, or the whole of Reddit. Options: `allReddit`, `subreddit`. |
+| `subreddit` | string | no | — | The subreddit's name, without r/. A search of All Reddit ignores it. |
+| `kind` | options | no | `self` |  Options: `self`, `link`. |
+| `title` | string | yes | — | The post's title, up to 300 characters. |
+| `url` | string | no | — | The address a link post points to. |
+| `text` | string | no | — | The body of a text post, in Markdown. |
+| `resubmit` | boolean | no | `false` | Post the link even if it was posted to the subreddit before; otherwise Reddit refuses it. |
+| `postId` | string | no | — | The post's ID, as in its address: /r/<subreddit>/comments/<post ID>/<title>. A t3_ prefix is read as well. |
+| `keyword` | string | no | — | What to search for. |
+| `commentText` | string | no | — | The comment, in Markdown. |
+| `commentId` | string | no | — | The comment's ID. A t1_ prefix is read as well. |
+| `replyText` | string | no | — | The reply, in Markdown. |
+| `content` | options | no | `about` |  Options: `about`, `rules`. |
+| `trending` | boolean | no | `false` | List the subreddits Reddit marks as trending instead of the popular ones or those matching a keyword. |
+| `username` | string | no | — | The user's name, without u/. |
+| `details` | options | no | — | What to read. Profile: identity (when empty), karma, prefs or trophies of the signed-in account. User: about (when empty), comments, gilded, overview or submitted. Options: `about`, `comments`, `gilded`, `identity`, `karma`, `overview`, `prefs`, `submitted`, `trophies`. |
+| `returnAll` | boolean | no | `false` | Read every result, 100 to a request, instead of stopping at the limit. Post Get Many and Search, Post Comment Get Many, Subreddit Get Many and User Get (but About) only. |
+| `limit` | number | no | `100` | The most to return. |
+| `filters` | collection | no | — |  |
+| `filters.category` | options | no | `top` | The order a subreddit's posts are read in. Without it, Reddit's own order for the subreddit, hot. Options: `hot`, `new`, `rising`, `top`. |
+| `filters.keyword` | string | no | — | Subreddits matching this; without it, the popular ones. Subreddit Get Many only. |
+| `additionalFields` | collection | no | — |  |
+| `additionalFields.sort` | options | no | `relevance` |  Options: `comments`, `hot`, `new`, `relevance`, `top`. |
 
 ## kilasflow.redis
 

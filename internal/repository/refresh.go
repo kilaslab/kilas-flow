@@ -45,6 +45,9 @@ type RefreshingCredentialStore struct {
 	// MicrosoftTokenURL replaces the Microsoft identity platform's token
 	// endpoint in tests; nil in production.
 	MicrosoftTokenURL func(tenant string) string
+	// RedditTokenURL replaces Reddit's token endpoint in tests; empty in
+	// production.
+	RedditTokenURL string
 }
 
 // RenewalLeases is the cross-process claim a refresh is made under: the
@@ -163,7 +166,7 @@ func (store *RefreshingCredentialStore) Resolve(ctx context.Context, tenant Tena
 	return store.renew(ctx, tenant, credentialID, connectRenewal{store})
 }
 
-// refreshConnectToken refreshes a Google or Microsoft Connect credential's
+// refreshConnectToken refreshes a Google, Microsoft or Reddit Connect credential's
 // access token and stores the answer. The caller holds the credential's lock
 // and, when there is one, the lease on its refresh token.
 func (store *RefreshingCredentialStore) refreshConnectToken(ctx context.Context, tenant TenantScope, credentialID string, record credentials.Record, fields map[string]string) (credentials.Record, map[string]string, error) {
@@ -171,7 +174,15 @@ func (store *RefreshingCredentialStore) refreshConnectToken(ctx context.Context,
 	clientSecret := strings.TrimSpace(fields["clientSecret"])
 	tokenURL := store.tokenURL
 	provider := "google"
-	if credentials.IsMicrosoftOAuth(record.Type) {
+	if credentials.IsRedditOAuth(record.Type) {
+		// A Reddit credential names its own web app, and every refresh goes
+		// to Reddit's one token endpoint.
+		provider = "reddit"
+		tokenURL = store.RedditTokenURL
+		if tokenURL == "" {
+			tokenURL = credentials.RedditTokenURL
+		}
+	} else if credentials.IsMicrosoftOAuth(record.Type) {
 		// A Microsoft credential always names its own app: there is no
 		// platform client for it, and its token endpoint is its tenant's.
 		provider = "microsoft"
@@ -195,7 +206,16 @@ func (store *RefreshingCredentialStore) refreshConnectToken(ctx context.Context,
 	if store.client == nil {
 		return credentials.Record{}, nil, fmt.Errorf("oauth http client is not configured")
 	}
-	token, err := credentials.RefreshGoogleToken(store.client, tokenURL, clientID, clientSecret, refreshToken)
+	var token map[string]string
+	var err error
+	if credentials.IsRedditOAuth(record.Type) {
+		// Not cancelled with the run, for the reason the write below is not:
+		// an answer Reddit sent and nobody stored could leave a rotated
+		// refresh token behind.
+		token, err = credentials.RefreshRedditToken(context.WithoutCancel(ctx), store.client, tokenURL, clientID, clientSecret, refreshToken)
+	} else {
+		token, err = credentials.RefreshGoogleToken(store.client, tokenURL, clientID, clientSecret, refreshToken)
+	}
 	if err != nil {
 		return credentials.Record{}, nil, fmt.Errorf("refresh %s token: %w", provider, err)
 	}
@@ -269,7 +289,7 @@ func (r oAuth2Renewal) describe(record credentials.Record) string {
 	return fmt.Sprintf("oauth2 credential %q", record.Name)
 }
 
-// connectRenewal is a Google or Microsoft Connect credential. Microsoft
+// connectRenewal is a Google, Microsoft or Reddit Connect credential. Microsoft
 // rotates refresh tokens, so two replicas spending one would leave one of
 // them, or the credential, holding a retired token; Google keeps its refresh
 // token, and the lease then only saves the second token request.
@@ -288,6 +308,9 @@ func (r connectRenewal) fetch(ctx context.Context, tenant TenantScope, credentia
 }
 
 func (r connectRenewal) describe(record credentials.Record) string {
+	if credentials.IsRedditOAuth(record.Type) {
+		return fmt.Sprintf("reddit credential %q", record.Name)
+	}
 	if credentials.IsMicrosoftOAuth(record.Type) {
 		return fmt.Sprintf("microsoft credential %q", record.Name)
 	}
