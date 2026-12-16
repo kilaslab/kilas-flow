@@ -27,14 +27,20 @@ const AuthHMAC = "hmacAuth"
 // request time as well as by the credential form, because a credential written
 // through the API or imported from elsewhere reaches this code unchecked.
 const (
-	hmacDefaultHeader          = "X-Signature"
-	hmacDefaultTolerance       = 300 * time.Second
-	hmacMaxTolerance           = time.Hour
-	hmacFieldSecret            = "secret"
-	hmacFieldSignatureHeader   = "signatureHeader"
-	hmacFieldAlgorithm         = "algorithm"
-	hmacFieldTimestampHeader   = "timestampHeader"
-	hmacFieldToleranceSeconds  = "tolerance"
+	hmacDefaultHeader         = "X-Signature"
+	hmacDefaultTolerance      = 300 * time.Second
+	hmacMaxTolerance          = time.Hour
+	hmacFieldSecret           = "secret"
+	hmacFieldSignatureHeader  = "signatureHeader"
+	hmacFieldAlgorithm        = "algorithm"
+	hmacFieldTimestampHeader  = "timestampHeader"
+	hmacFieldToleranceSeconds = "tolerance"
+	hmacFieldSignedContent    = "signedContent"
+	// hmacSignBody signs the body alone (with the timestamp, when there is
+	// one); hmacSignRequest also signs the method and the request target, so
+	// a signature names one call to one address.
+	hmacSignBody               = "body"
+	hmacSignRequest            = "request"
 	errHMACSignatureMismatched = "The request signature does not match."
 )
 
@@ -71,6 +77,16 @@ func (handler *Handler) verifyHMACSignature(r *http.Request, fields map[string]s
 	if err != nil {
 		return http.StatusInternalServerError, err
 	}
+	signsRequest := false
+	switch strings.ToLower(strings.TrimSpace(fields[hmacFieldSignedContent])) {
+	case "", hmacSignBody:
+	case hmacSignRequest:
+		signsRequest = true
+	default:
+		// Refused for the reason an unknown algorithm is: guessing would
+		// either open the endpoint or refuse every caller without saying why.
+		return http.StatusInternalServerError, errors.New("This endpoint's signing credential names signed content that is not one of body or request.")
+	}
 
 	header := strings.TrimSpace(fields[hmacFieldSignatureHeader])
 	if header == "" {
@@ -106,12 +122,14 @@ func (handler *Handler) verifyHMACSignature(r *http.Request, fields map[string]s
 	// request with an empty body carries the same signature: once one has been
 	// seen it would open the endpoint to any method, path and query for as long
 	// as the secret lasts. Senders that sign the body alone always send one.
-	if timestampHeader == "" && len(raw) == 0 {
+	if timestampHeader == "" && len(raw) == 0 && !signsRequest {
 		return http.StatusUnauthorized, errors.New("This endpoint's signature covers the body alone, so it needs a non-empty body: send one, or sign with a timestamp.")
 	}
 
 	mac := hmac.New(newHash, []byte(secret))
-	if timestampHeader != "" {
+	if signsRequest {
+		mac.Write([]byte(requestSigningPrefix(r, timestamp)))
+	} else if timestampHeader != "" {
 		mac.Write([]byte(timestamp))
 		mac.Write([]byte{'.'})
 	}
@@ -151,9 +169,41 @@ func (handler *Handler) verifyHMACSignature(r *http.Request, fields map[string]s
 		// The window is twice the largest tolerance a credential may set, not
 		// this one's: a timestamp is accepted that far either side of now, and
 		// a tolerance raised after the claim must not reopen the request.
-		withSignedDelivery(r, signedDeliveryID(expected, len(raw) == 0, r), 2*hmacMaxTolerance)
+		//
+		// A signature over the request already names its address, so there
+		// the digest alone is the name, as it is with a body.
+		withSignedDelivery(r, signedDeliveryID(expected, len(raw) == 0 && !signsRequest, r), 2*hmacMaxTolerance)
 	}
 	return 0, nil
+}
+
+// requestSigningPrefix is what a request-signing credential's signature covers
+// ahead of the body: the timestamp when there is one, the method and the
+// request target, each ended by a newline. None of them can hold a newline, so
+// no bytes can move between them and the body without changing the digest:
+//
+//	<timestamp>\n<METHOD>\n<path>[?<query>]\n<body>
+//
+// The target is the one the request line carried, exactly as sent, so the
+// caller signs the string it sends rather than a normalised form it would have
+// to reproduce; a proxy that rewrites the path in front of KilasFlow has to
+// leave it as the caller signed it.
+func requestSigningPrefix(r *http.Request, timestamp string) string {
+	var prefix strings.Builder
+	if timestamp != "" {
+		prefix.WriteString(timestamp)
+		prefix.WriteByte('\n')
+	}
+	prefix.WriteString(strings.ToUpper(r.Method))
+	prefix.WriteByte('\n')
+	target := r.RequestURI
+	if target == "" {
+		// A request built in-process rather than read off the wire.
+		target = r.URL.RequestURI()
+	}
+	prefix.WriteString(target)
+	prefix.WriteByte('\n')
+	return prefix.String()
 }
 
 // signedDelivery is the identifier a verified timestamped signature gives its

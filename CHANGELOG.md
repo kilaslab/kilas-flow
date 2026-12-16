@@ -30,6 +30,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ## [Unreleased]
 
+### Added
+
+- An HMAC Signature credential can sign the whole request: with *Signed
+  Content* set to *Method, path, query and body*, the caller signs
+  `<timestamp>\n<METHOD>\n<path?query>\n<body>`, so a signature opens one
+  address and suits reads and empty bodies. *Body* stays the default, so
+  existing credentials and senders are unchanged.
+
 ## [0.2.0] - 2026-12-16
 
 ### Upgrading from 0.1.0

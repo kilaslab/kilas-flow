@@ -296,6 +296,7 @@ request made with it. Attach an **HMAC Signature** credential (`hmacAuth`):
 | Algorithm | HMAC-SHA256 | HMAC-SHA256 or HMAC-SHA512. |
 | Timestamp Header | `X-Signature-Timestamp` | Where the caller puts the time it signed, in unix seconds. Empty for senders that sign the body alone. |
 | Tolerance (seconds) | 300 | How far that time may be from the server's clock, 1 to 3600. |
+| Signed Content | Body | **Body**, or **Method, path, query and body** to sign the request too (below). |
 
 The caller signs `<timestamp>.<body>`, the timestamp, a dot and the exact
 bytes of the body, and sends the hex digest, bare or as `sha256=<hex>`
@@ -314,6 +315,22 @@ With the timestamp header left empty the signature covers the body alone,
 which is what GitHub-style senders do (put `X-Hub-Signature-256` in *Signature
 Header*).
 
+With *Signed Content* set to **Method, path, query and body**, the caller signs
+the request as well, one part per line: the timestamp (left out when there is
+no timestamp header), the method in capitals, the path and query exactly as it
+sends them, and the body.
+
+```bash
+target="/endpoints/$HANDLE/v1/users/7?expand=team"
+sig=$(printf '%s\n%s\n%s\n' "$ts" GET "$target" | openssl dgst -sha256 -hmac "$SECRET" -hex | sed 's/^.* //')
+curl "$KILASFLOW$target" -H "X-Signature-Timestamp: $ts" -H "X-Signature: sha256=$sig"
+```
+
+That signature opens only `GET` on that one path and query, so it suits reads
+and calls with an empty body. The query is signed as sent, so the caller must
+send it in the order it signed it, and a proxy in front of KilasFlow must pass
+the path on unchanged.
+
 | Request | Answer |
 | --- | --- |
 | No signature, or no timestamp when one is required | 401 |
@@ -329,13 +346,14 @@ The signature is checked over the bytes as they arrived, and the workflow then
 reads the same body. The signature header is withheld from the stored run, by
 the name the credential gives it.
 
-The signature covers the body, as the services that send signed webhooks do,
-so know what it does not cover:
+With *Signed Content* left on **Body**, the signature covers the body, as the
+services that send signed webhooks do, so know what it does not cover:
 
 - **The method, path and query are not signed.** Put everything the
-  workflow acts on in the body, and use HMAC for `POST` endpoints that receive
-  events; for reads, use API keys.
-- **A timestamped request runs once.** Sent again while its timestamp is
+  workflow acts on in the body, or sign the request too with *Signed
+  Content*; for reads without that, use API keys.
+- **A timestamped request runs once.** (With the request signed, the
+  signature alone names it, address included.) Sent again while its timestamp is
   still inside the tolerance, it is answered as a duplicate and runs nothing.
   With a body, the same signature is the same request whatever method, path
   or query it arrives with, so a captured request cannot be replayed under
@@ -353,7 +371,8 @@ so know what it does not cover:
   signed body stays valid for good and two identical bodies both run, since
   nothing tells a replay from a second genuine event. For the same reason
   such an endpoint refuses an empty body: its signature would be the same on
-  every request. Use the timestamp whenever the sender can, or make the
+  every request. A request-signing credential accepts one, since its
+  signature names one method and address. Use the timestamp whenever the sender can, or make the
   workflow idempotent.
 - **A signature is valid on every endpoint that uses the same credential**, so
   give each sender its own.

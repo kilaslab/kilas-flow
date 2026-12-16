@@ -32,7 +32,7 @@ sidebar:
 | [`googlePalmApi`](#googlepalmapi) | Google Gemini (native API) | `host`, `apiKey` | yes |
 | [`googleSheetsOAuth2Api`](#googlesheetsoauth2api) | Google Sheets OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope`, `account` | yes |
 | [`googleSheetsTriggerOAuth2Api`](#googlesheetstriggeroauth2api) | Google Sheets Trigger OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope`, `account` | yes |
-| [`hmacAuth`](#hmacauth) | HMAC Signature | `secret`, `signatureHeader`, `algorithm`, `timestampHeader`, `tolerance` | no |
+| [`hmacAuth`](#hmacauth) | HMAC Signature | `secret`, `signatureHeader`, `algorithm`, `timestampHeader`, `tolerance`, `signedContent` | no |
 | [`httpBasicAuth`](#httpbasicauth) | HTTP Basic Auth | `user`, `password` | no |
 | [`httpBearerAuth`](#httpbearerauth) | HTTP Bearer Auth | `token` | no |
 | [`httpCustomAuth`](#httpcustomauth) | HTTP Custom Auth | `json` | no |
@@ -358,8 +358,9 @@ Holds the shared secret that verifies HMAC-signed requests arriving at an API en
 | `secret` | yes | yes | — | The shared secret the caller signs each request with. |
 | `signatureHeader` | yes | no | `X-Signature` | The header carrying the hex digest, bare or prefixed as sha256=… or sha512=…. |
 | `algorithm` | yes | no | `sha256` |  |
-| `timestampHeader` | no | no | `X-Signature-Timestamp` | The header carrying the time of signing in unix seconds. The signature then covers "<timestamp>.<body>", and a request signed outside the tolerance is refused, so a captured request cannot be replayed later. Leave empty for senders that sign the body alone. |
+| `timestampHeader` | no | no | `X-Signature-Timestamp` | The header carrying the time of signing in unix seconds. The signature then covers "<timestamp>.<body>" (with Signed Content set to the request, a first "<timestamp>\n" line), and a request signed outside the tolerance is refused, so a captured request cannot be replayed later. Leave empty for senders that sign the body alone. |
 | `tolerance` | no | no | `300` | How far the timestamp may be from this server's clock, 1 to 3600. Defaults to 300. |
+| `signedContent` | no | no | `body` | What the signature covers. Body is what webhook senders sign. Method, path, query and body signs "<timestamp>\n<METHOD>\n<path?query>\n<body>" (no timestamp line without a timestamp header), so a signature only opens the one address it was made for. |
 
 An empty allowed-domains list means **any host** for this type: scope it before giving it to a caller who can choose where a request goes.
 

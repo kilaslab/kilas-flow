@@ -361,3 +361,55 @@ func TestAPIEndpointRefusesASignedRequestItCannotCheckForReplay(t *testing.T) {
 		t.Errorf("a request that could not be checked queued a run (%d queued, want %d)", h.queuedCount(), runs)
 	}
 }
+
+// With Signed Content set to the request, a signature opens the one method and
+// target it was made for: the same signature under an added query is refused
+// before anything queues, the exact request again is a duplicate, and an empty
+// body is a call of its own at each address.
+func TestAPIEndpointSignedOverTheRequestOpensOneAddress(t *testing.T) {
+	h := newHarness(t)
+	const secret = "request-signing-secret-41"
+	credential, err := h.credentials.Create(context.Background(), h.tenant, credentials.Record{
+		Name: "Request signer", Type: "hmacAuth", Fields: map[string]string{
+			"secret": secret, "signatureHeader": "X-Signature", "algorithm": "sha256",
+			"timestampHeader": "X-Signature-Timestamp", "tolerance": "300", "signedContent": "request",
+		},
+	})
+	if err != nil {
+		t.Fatalf("Create() credential error = %v", err)
+	}
+	router, base := h.signedEndpoint(t, credential.ID)
+	stamp := strconv.FormatInt(time.Now().Unix(), 10)
+	sign := func(target, body string) string {
+		mac := hmac.New(sha256.New, []byte(secret))
+		mac.Write([]byte(stamp + "\nPOST\n" + base + target + "\n" + body))
+		return "sha256=" + hex.EncodeToString(mac.Sum(nil))
+	}
+	send := func(target, body, signature string) *httptest.ResponseRecorder {
+		request := httptest.NewRequest(http.MethodPost, base+target, strings.NewReader(body))
+		request.Header.Set("X-Signature", signature)
+		request.Header.Set("X-Signature-Timestamp", stamp)
+		return h.serveWhileDraining(router, request)
+	}
+
+	const body = `{"event":"order.synced"}`
+	runs := h.queuedCount()
+	signature := sign("/v1/hooks?shop=1", body)
+	if first := send("/v1/hooks?shop=1", body, signature); first.Code != http.StatusAccepted {
+		t.Fatalf("the signed request = %d %s, want 202", first.Code, first.Body)
+	}
+	if moved := send("/v1/hooks?shop=2", body, signature); moved.Code != http.StatusUnauthorized {
+		t.Errorf("the signature under another query = %d %s, want 401", moved.Code, moved.Body)
+	}
+	if again := send("/v1/hooks?shop=1", body, signature); !strings.Contains(again.Body.String(), `"duplicate":true`) {
+		t.Errorf("the exact request again = %d %s, want a duplicate answer", again.Code, again.Body)
+	}
+	for _, target := range []string{"/v1/hooks?shop=1", "/v1/hooks?shop=2"} {
+		if recorder := send(target, "", sign(target, "")); recorder.Code != http.StatusAccepted {
+			t.Errorf("an empty body to %s = %d %s, want 202", target, recorder.Code, recorder.Body)
+		}
+	}
+	if h.queuedCount() != runs+3 {
+		t.Errorf("queued %d runs, want %d", h.queuedCount(), runs+3)
+	}
+}
