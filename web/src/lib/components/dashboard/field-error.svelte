@@ -17,7 +17,7 @@
 
 {#if text}
 	<p {id} data-field-error class="flex items-start gap-1 text-xs leading-5 text-destructive">
-		<CircleAlert aria-hidden="true" class="mt-1 size-3 shrink-0" />
+		<CircleAlert aria-hidden="true" class="mt-1 size-3.5 shrink-0" />
 		<span class="min-w-0 break-words">{text}</span>
 	</p>
 {/if}

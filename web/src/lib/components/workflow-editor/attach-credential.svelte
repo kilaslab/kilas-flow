@@ -126,7 +126,7 @@
 					data-testid="attach-credential"
 					onclick={() => void show()}
 				>
-					<KeyRound aria-hidden="true" class="size-3" />{m.workflows_attach_credential()}
+					<KeyRound aria-hidden="true" class="size-3.5" />{m.workflows_attach_credential()}
 				</Button>
 			</div>
 		{:else}

@@ -340,7 +340,7 @@
 					<li>
 						<a class="inline-flex items-center gap-1 text-(--kf-accent-text) underline underline-offset-2" href={link.href} target="_blank" rel="noreferrer">
 							{link.label()}
-							<ExternalLink aria-hidden="true" class="size-3" />
+							<ExternalLink aria-hidden="true" class="size-3.5" />
 							<span class="sr-only">{m.nav_help_opens_new_tab()}</span>
 						</a>
 					</li>

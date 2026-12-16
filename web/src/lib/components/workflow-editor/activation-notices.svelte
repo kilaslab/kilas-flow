@@ -91,9 +91,9 @@
 									onclick={() => void copy(notice)}
 								>
 									{#if copiedKey === notice.key && !copyFailed}
-										<Check aria-hidden="true" class="size-3" />{m.workflows_copied()}
+										<Check aria-hidden="true" class="size-3.5" />{m.workflows_copied()}
 									{:else}
-										<Copy aria-hidden="true" class="size-3" />{m.workflows_copy_url()}
+										<Copy aria-hidden="true" class="size-3.5" />{m.workflows_copy_url()}
 									{/if}
 									<!-- Every notice carries an identical button, so the node is
 									     what tells a screen-reader user which URL they are about

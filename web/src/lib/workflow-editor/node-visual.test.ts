@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Definition, Node, Port } from '#lib/api/generated/models/index.js';
 
-import { BUILTIN_GLYPHS, FALLBACK_GLYPH, TILE, attachmentLabelRows, attachmentPorts, friendlyOriginalType, mainPorts, nodeChromeBorder, nodeChromeShadow, nodeCategory, nodeIconBadgeClass, nodeIconHasBadge, nodeGlyphKind, glyphClass, nodeShape, nodeSubtitle, nodeVisual, placeholderDefinition, portOffset } from './node-visual';
+import { BUILTIN_GLYPHS, FALLBACK_GLYPH, GLYPH_ICON_CLASS, TILE, attachmentLabelRows, attachmentPorts, friendlyOriginalType, mainPorts, nodeChromeBorder, nodeChromeShadow, nodeCategory, nodeIconBadgeClass, nodeIconHasBadge, nodeGlyphKind, glyphClass, nodeShape, nodeSubtitle, nodeVisual, placeholderDefinition, portOffset } from './node-visual';
 
 const MAIN: Port = { name: 'main', kind: 'main' };
 
@@ -346,11 +346,15 @@ describe('nodeChrome', () => {
 		expect(nodeIconBadgeClass('hub')).toContain('border');
 	});
 
-	it('draws the picture large on a tile: half its 68px width on a step or trigger', () => {
+	it('draws a logo large on a tile: half its 68px width on a step or trigger', () => {
 		expect(glyphClass('step')).toBe('size-8');
 		expect(glyphClass('trigger')).toBe('size-8');
 		expect(glyphClass('attachment')).toBe('size-6');
 		expect(glyphClass('hub')).toBe('size-5');
+	});
+
+	it('draws a lucide glyph at 20 px on every tile, the top of the icon scale (FEAT-38je8w)', () => {
+		expect(GLYPH_ICON_CLASS).toBe('size-5');
 	});
 
 	it('gives a brand node its logo and a generic node none', () => {

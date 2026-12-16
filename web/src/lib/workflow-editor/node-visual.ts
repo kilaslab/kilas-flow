@@ -451,6 +451,13 @@ export function glyphClass(shape: NodeShape): string {
 	return 'size-5';
 }
 
+/**
+ * The lucide glyph on every canvas tile: 20 px, the top of the icon scale
+ * (FEAT-38je8w), whatever the silhouette. A logo or served artwork keeps the
+ * larger box glyphClass gives it.
+ */
+export const GLYPH_ICON_CLASS = 'size-5';
+
 /** Even spacing for `count` ports along one edge of a tile, as a percentage. */
 export function portOffset(index: number, count: number): string {
 	return `${((index + 1) / (count + 1)) * 100}%`;

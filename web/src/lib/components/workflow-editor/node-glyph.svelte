@@ -17,8 +17,16 @@
 	 * ship, bound as an attribute, and every SVG document (a pack's artwork, a
 	 * full-colour logo) goes through <img>, which gives it the browser's image
 	 * sandbox. The editor is embedded in customer pages, so that matters.
+	 *
+	 * `class` sizes a logo or served artwork; `iconClass` sizes the lucide
+	 * glyph, which keeps to the icon scale (14, 16 or 20 px, FEAT-38je8w) and
+	 * so may be smaller than the logo drawn in the same place.
 	 */
-	let { visual, class: className = 'size-4' }: { visual: NodeVisual; class?: string } = $props();
+	let {
+		visual,
+		class: className = 'size-4',
+		iconClass = className
+	}: { visual: NodeVisual; class?: string; iconClass?: string } = $props();
 	const kind = $derived(nodeGlyphKind(visual));
 </script>
 
@@ -31,7 +39,6 @@
 {:else if kind === 'artwork' && visual.iconURL}
 	<img src={visual.iconURL} alt="" loading="lazy" decoding="async" class={className} />
 {:else}
-	<!-- 1.75 rather than lucide's 2: at the 24-32px the canvas draws a glyph,
-	     the default stroke reads heavy and blurs its inner detail. -->
-	<visual.icon class={className} style="color: var(--node-accent)" strokeWidth={1.75} aria-hidden="true" />
+	<!-- Stroke comes from the global lucide rule in app.css (1.5 px, non-scaling). -->
+	<visual.icon class={iconClass} style="color: var(--node-accent)" aria-hidden="true" />
 {/if}

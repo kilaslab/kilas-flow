@@ -390,7 +390,7 @@
 					<!-- A refusal already shown under the field is not said twice. -->
 					{#if previewError && !errors.of('cron')}
 						<p class="flex items-start gap-1 text-destructive">
-							<CircleAlert aria-hidden="true" class="mt-1 size-3 shrink-0" />
+							<CircleAlert aria-hidden="true" class="mt-1 size-3.5 shrink-0" />
 							<span class="min-w-0 break-words">{previewError}</span>
 						</p>
 					{:else if preview && !previewError}

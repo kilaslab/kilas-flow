@@ -283,6 +283,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   Notion 2.1 or 2.2 writes down n8n's default (on); a saved Simplify Output
   used to make the node a placeholder, and an unsaved one listed blocks
   unsimplified.
+- Icons come in three sizes, 14, 16 and 20 px, and draw the same 1.5 px
+  line at each of them, instead of a 2-unit stroke that thinned or thickened
+  with the icon. The 12 px icons (compact buttons, copy and remove actions,
+  the chat panel's tool rows, the datastore grid's column and file actions)
+  are 14 px now, and so are the canvas zoom controls (10 px before) and the
+  glyphs in a node's run badge, which grows from 18 to 20 px to hold them. A
+  generic node draws its glyph at 20 px on every tile; a service's logo keeps
+  its size. `pnpm lint:tokens` fails on any other icon size.
 
 ### Fixed
 

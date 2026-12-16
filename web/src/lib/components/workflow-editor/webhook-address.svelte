@@ -62,9 +62,9 @@
 			<code class="min-w-0 flex-1 break-all rounded border border-border bg-muted/40 px-1 py-1 font-mono text-[0.6875rem] leading-4 select-all" data-testid="webhook-url">{address.url}</code>
 			<Button type="button" variant="outline" class="shrink-0 px-2 text-[0.6875rem]" onclick={() => void copy(address.url)}>
 				{#if copied && !copyFailed}
-					<Check aria-hidden="true" class="size-3" />{m.workflows_copied()}
+					<Check aria-hidden="true" class="size-3.5" />{m.workflows_copied()}
 				{:else}
-					<Copy aria-hidden="true" class="size-3" />{m.workflows_copy_url()}
+					<Copy aria-hidden="true" class="size-3.5" />{m.workflows_copy_url()}
 				{/if}
 			</Button>
 		</div>
