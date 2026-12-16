@@ -585,6 +585,11 @@ export interface Condition {
   values?: unknown[] | null;
 }
 
+/**
+ * Maps an n8n workflow ID to the KilasFlow workflow ID that replaces it. An Execute Workflow node or workflow tool calling a mapped ID imports calling the KilasFlow workflow, which must exist in this tenant
+ */
+export type ConvertFragmentInputBodyWorkflowIds = {[key: string]: string};
+
 export interface ConvertFragmentInputBody {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
@@ -592,6 +597,8 @@ export interface ConvertFragmentInputBody {
   format?: string;
   /** n8n JSON copied from an n8n canvas, or an n8n workflow export */
   workflow: unknown;
+  /** Maps an n8n workflow ID to the KilasFlow workflow ID that replaces it. An Execute Workflow node or workflow tool calling a mapped ID imports calling the KilasFlow workflow, which must exist in this tenant */
+  workflowIds?: ConvertFragmentInputBodyWorkflowIds;
 }
 
 /**
@@ -1676,6 +1683,11 @@ export const ExecutionSummaryActorKind = {
   embed: 'embed',
 } as const;
 
+/**
+ * Key/value pairs an Execution Data node saved on this run, such as a customer or order ID. Absent when none was saved.
+ */
+export type ExecutionSummaryCustomData = {[key: string]: string};
+
 export interface ExecutionSummary {
   /** Who queued this run, for a manual run or a retry: the host's identifier for an embed session's user, host-asserted and not verified. Absent for trigger-started runs and runs queued before attribution. */
   actorId?: string;
@@ -1685,6 +1697,8 @@ export interface ExecutionSummary {
   actorKind?: ExecutionSummaryActorKind;
   /** Who queued this run, for a manual run or a retry: the email address, API key name, or embed display name, where one is known. Absent for trigger-started runs and runs queued before attribution. */
   actorLabel?: string;
+  /** Key/value pairs an Execution Data node saved on this run, such as a customer or order ID. Absent when none was saved. */
+  customData?: ExecutionSummaryCustomData;
   /** Wall-clock duration in milliseconds, once the execution has finished */
   durationMs?: number;
   finishedAt?: string;
@@ -1777,6 +1791,11 @@ export const ExecutionResourceActorKind = {
 } as const;
 
 /**
+ * Key/value pairs an Execution Data node saved on this run, such as a customer or order ID: at most 10, keys of up to 50 characters, values of up to 255. Absent when none was saved.
+ */
+export type ExecutionResourceCustomData = {[key: string]: string};
+
+/**
  * Whether a partial run executed its destination node (inclusive) or only the nodes before it (exclusive).
  */
 export type ExecutionResourceDestinationMode = typeof ExecutionResourceDestinationMode[keyof typeof ExecutionResourceDestinationMode];
@@ -1801,6 +1820,8 @@ export interface ExecutionResource {
   /** The approval page, for a run waiting on an approval only */
   approvalUrl?: string;
   cancellationRequestedAt?: string;
+  /** Key/value pairs an Execution Data node saved on this run, such as a customer or order ID: at most 10, keys of up to 50 characters, values of up to 255. Absent when none was saved. */
+  customData?: ExecutionResourceCustomData;
   /** Whether a partial run executed its destination node (inclusive) or only the nodes before it (exclusive). */
   destinationMode?: ExecutionResourceDestinationMode;
   /** The node a partial manual run stopped at: only that node and what it needed ran. Absent for a run of the whole graph. */
@@ -1919,6 +1940,11 @@ export interface HealthOutputBody {
   version: string;
 }
 
+/**
+ * Maps an n8n workflow ID to the KilasFlow workflow ID that replaces it. An Execute Workflow node or workflow tool calling a mapped ID imports calling the KilasFlow workflow, which must exist in this tenant
+ */
+export type ImportWorkflowInputBodyWorkflowIds = {[key: string]: string};
+
 export interface ImportWorkflowInputBody {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
@@ -1928,6 +1954,8 @@ export interface ImportWorkflowInputBody {
   name?: string;
   /** An n8n workflow JSON document */
   workflow: unknown;
+  /** Maps an n8n workflow ID to the KilasFlow workflow ID that replaces it. An Execute Workflow node or workflow tool calling a mapped ID imports calling the KilasFlow workflow, which must exist in this tenant */
+  workflowIds?: ImportWorkflowInputBodyWorkflowIds;
 }
 
 export interface WebhookRouteResource {
@@ -3348,6 +3376,12 @@ export type ListExecutionsParams = {
   limit?: number;
   /** Opaque cursor from a previous listing's nextCursor */
   cursor?: string;
+  /**
+   * Keep only executions whose custom data, saved by an Execution Data node, matches: key=value for that exact value, or a bare key for any value. Repeat the parameter to require several (all must match). Keys and values compare exactly, case included.
+   * @maxItems 10
+   * @nullable
+   */
+  customData?: string[] | null;
 };
 
 export type GetExecutionBinaryParams = {

@@ -42,6 +42,35 @@
       ]
     },
     {
+      "type": "kilasflow.chainRetrievalQa",
+      "version": 1,
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "model",
+          "kind": "ai_languageModel",
+          "displayName": "Chat Model",
+          "required": true,
+          "maxConnections": 1
+        },
+        {
+          "name": "retriever",
+          "kind": "ai_retriever",
+          "displayName": "Retriever",
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
       "type": "kilasflow.chatTrigger",
       "version": 1,
       "inputs": null,
@@ -202,6 +231,26 @@
         {
           "name": "main",
           "kind": "main"
+        }
+      ]
+    },
+    {
+      "type": "kilasflow.retrieverVectorStore",
+      "version": 1,
+      "inputs": [
+        {
+          "name": "vectorStore",
+          "kind": "ai_vectorStore",
+          "displayName": "Vector Store",
+          "required": true,
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "retriever",
+          "kind": "ai_retriever",
+          "displayName": "Retriever"
         }
       ]
     },
@@ -1479,6 +1528,117 @@
           },
           {
             "id": "n8n-c6",
+            "kind": "ai_embedding",
+            "source": {
+              "nodeId": "e",
+              "port": "embedding"
+            },
+            "target": {
+              "nodeId": "s",
+              "port": "embedding"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "retrieve store under a Vector Store Retriever",
+      "document": {
+        "nodes": [
+          {
+            "id": "t",
+            "name": "When chat message received",
+            "type": "kilasflow.chatTrigger",
+            "typeVersion": 1.1
+          },
+          {
+            "id": "q",
+            "name": "Question and Answer Chain",
+            "type": "kilasflow.chainRetrievalQa",
+            "typeVersion": 1.4
+          },
+          {
+            "id": "c",
+            "name": "OpenAI Chat Model",
+            "type": "kilasflow.lmChatOpenAi",
+            "typeVersion": 1.1
+          },
+          {
+            "id": "r",
+            "name": "Vector Store Retriever",
+            "type": "kilasflow.retrieverVectorStore",
+            "typeVersion": 1
+          },
+          {
+            "id": "s",
+            "name": "Store",
+            "type": "kilasflow.vectorStorePGVector",
+            "typeVersion": 1,
+            "parameters": {
+              "mode": "retrieve"
+            }
+          },
+          {
+            "id": "e",
+            "name": "Embeddings OpenAI",
+            "type": "kilasflow.embeddings",
+            "typeVersion": 1.2,
+            "parameters": {
+              "mode": "cluster"
+            }
+          }
+        ],
+        "connections": [
+          {
+            "id": "n8n-c1",
+            "kind": "main",
+            "source": {
+              "nodeId": "t",
+              "port": "main"
+            },
+            "target": {
+              "nodeId": "q",
+              "port": "main"
+            }
+          },
+          {
+            "id": "n8n-c2",
+            "kind": "ai_languageModel",
+            "source": {
+              "nodeId": "c",
+              "port": "model"
+            },
+            "target": {
+              "nodeId": "q",
+              "port": "model"
+            }
+          },
+          {
+            "id": "n8n-c3",
+            "kind": "ai_retriever",
+            "source": {
+              "nodeId": "r",
+              "port": "retriever"
+            },
+            "target": {
+              "nodeId": "q",
+              "port": "retriever"
+            }
+          },
+          {
+            "id": "n8n-c4",
+            "kind": "ai_vectorStore",
+            "source": {
+              "nodeId": "s",
+              "port": "vectorStore"
+            },
+            "target": {
+              "nodeId": "r",
+              "port": "vectorStore"
+            }
+          },
+          {
+            "id": "n8n-c5",
             "kind": "ai_embedding",
             "source": {
               "nodeId": "e",

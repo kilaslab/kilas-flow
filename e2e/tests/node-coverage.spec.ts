@@ -53,6 +53,7 @@ const RUN_COVERAGE = [
 	'kilasflow.jsCode@1',
 	'kilasflow.calculator@1',
 	'kilasflow.stickyNote@1',
+	'kilasflow.executionData@1',
 	'kilasflow.loop@1',
 	'kilasflow.telegramTrigger@1',
 	'kilasflow.aggregate@1',
@@ -137,6 +138,7 @@ const VALIDATION_COVERAGE = [
 	'kilasflow.vectorStoreQdrant@1',
 	'kilasflow.vectorStoreSupabase@1',
 	'kilasflow.vectorStoreTool@1',
+	'kilasflow.retrieverVectorStore@1',
 	'kilasflow.googleDrive@1',
 	'kilasflow.googleDriveTrigger@1',
 	'kilasflow.gmail@1',
@@ -999,6 +1001,36 @@ test('a sticky note saves and runs without affecting the result', async ({ serve
 	expect(itemJson(record, 'out')).toMatchObject({ v: 'sticky-ok' });
 });
 
+test('execution data tags the run, and the executions API filters by it', async ({ server }) => {
+	const workflowId = await createWorkflow(
+		server.baseURL,
+		'Coverage Execution Data',
+		[
+			manual(),
+			setter('order', 'A-7'),
+			node('tag', 'Tag', 'kilasflow.executionData', 1, {
+				dataToSave: {
+					values: [
+						{ key: 'orderId', value: { mode: 'expression', value: '{{ $json.v }}' } },
+						{ key: 'customer', value: 'c42' }
+					]
+				}
+			})
+		],
+		[conn('c1', 'manual', 'main', 'order', 'main'), conn('c2', 'order', 'main', 'tag', 'main')]
+	);
+	const record = await runToSuccess(server.baseURL, workflowId);
+	// The items pass through unchanged; the pairs are on the execution.
+	expect(itemJson(record, 'tag')).toMatchObject({ v: 'A-7' });
+	expect(record.customData).toEqual({ orderId: 'A-7', customer: 'c42' });
+
+	const tagged = await api(server.baseURL, 'GET', `/executions?workflowId=${workflowId}&customData=orderId%3DA-7`, undefined, 200);
+	expect((tagged.items as any[]).map((item) => item.id)).toEqual([record.id]);
+	expect(tagged.items[0].customData).toEqual({ orderId: 'A-7', customer: 'c42' });
+	const other = await api(server.baseURL, 'GET', `/executions?workflowId=${workflowId}&customData=orderId%3DA-8`, undefined, 200);
+	expect(other.items).toEqual([]);
+});
+
 test('a sub-workflow call runs the published callee', async ({ server }) => {
 	const calleeId = await createWorkflow(server.baseURL, 'Coverage Callee', [manual(), setter('out', 'callee-ok')], [
 		conn('c1', 'manual', 'main', 'out', 'main')
@@ -1320,6 +1352,12 @@ test('the agent cluster fails closed without wiring or credentials', async ({ se
 	const vsToolAttempt = await startRun(server.baseURL, vsToolId);
 	expect(vsToolAttempt.status).toBe(422);
 	expect(errorText(vsToolAttempt.body)).toContain('toolDescription is required');
+	// The Vector Store Retriever hands a retrieve-mode store to the Question and
+	// Answer Chain, which needs a live LLM to run; a bare one names its store.
+	const retrieverId = await createWorkflow(server.baseURL, 'Coverage Vector Store Retriever Bare', [manual(), node('retriever', 'Retriever', 'kilasflow.retrieverVectorStore', 1, {})], []);
+	const retrieverAttempt = await startRun(server.baseURL, retrieverId);
+	expect(retrieverAttempt.status).toBe(422);
+	expect(errorText(retrieverAttempt.body)).toContain('requires a connection on port "Vector Store"');
 });
 
 test('datastore rows insert and read back headless', async ({ server }) => {

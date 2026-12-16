@@ -5,6 +5,7 @@
  * Embeddable workflow automation engine. Every operation available in the editor is available here: the canvas is a client of this API, not the owner of workflow state.
  * OpenAPI spec version: 0.1.0-dev
  */
+import type { ConvertFragmentInputBodyWorkflowIds } from './convertFragmentInputBodyWorkflowIds';
 
 export interface ConvertFragmentInputBody {
   /** A URL to the JSON Schema for this object. */
@@ -13,4 +14,6 @@ export interface ConvertFragmentInputBody {
   format?: string;
   /** n8n JSON copied from an n8n canvas, or an n8n workflow export */
   workflow: unknown;
+  /** Maps an n8n workflow ID to the KilasFlow workflow ID that replaces it. An Execute Workflow node or workflow tool calling a mapped ID imports calling the KilasFlow workflow, which must exist in this tenant */
+  workflowIds?: ConvertFragmentInputBodyWorkflowIds;
 }

@@ -32,6 +32,21 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- An **Execution Data** node (`kilasflow.executionData`) that tags the run it
+  is part of with up to 10 key/value pairs — a customer, an order, a ticket —
+  each key up to 50 characters and each value up to 255, n8n's limits. Values
+  are expressions resolved per item, the last item's value wins, and the
+  items pass through unchanged. The pairs are kept with the execution (and
+  deleted with it, by retention and by a tenant purge), returned as
+  `customData` by `GET /executions` and `GET /executions/{id}`, and
+  filterable with a repeatable `GET /executions?customData=key=value` (or a
+  bare `key` for any value), always within the caller's tenant. The
+  executions list shows them as chips and takes a custom data filter; the
+  run's page links each pair to the other runs tagged with it. n8n's
+  `n8n-nodes-base.executionData` (versions 1 and 1.1) imports onto it and
+  exports back. Unlike n8n, an eleventh key or an invalid resolved key fails
+  the node instead of being dropped silently, and `$execution.customData`
+  cannot be read inside the run.
 - Three more credential types an HTTP Request signs with in *Predefined
   Credential Type* mode, under n8n's IDs, so n8n templates that use them
   import as runnable: `googleOAuth2Api` (Google sign-in under the scopes you
@@ -55,6 +70,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   `<timestamp>\n<METHOD>\n<path?query>\n<body>`, so a signature opens one
   address and suits reads and empty bodies. *Body* stays the default, so
   existing credentials and senders are unchanged.
+- n8n import takes `workflowIds`, a map from n8n workflow IDs to KilasFlow
+  workflows, so a set of workflows that call each other can be moved
+  together: an Execute Workflow node or AI workflow tool that calls a mapped
+  ID imports calling the KilasFlow workflow, without a blocking entry. The
+  convert (paste) endpoint takes the same map.
 - A Microsoft Excel 365 node and a `microsoftExcelOAuth2Api` credential
   connected with your own Entra app: list workbooks and sheets, add a sheet,
   read a sheet's or a table's rows, read a table's columns, look rows up and
@@ -73,6 +93,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   Notion node (versions 2 to 2.2) imports onto it; version 1, an OAuth2
   sign-in, the user resource, and any property type, block type, filter or
   option the node would not honour import as the placeholder with the reason.
+- A Vector Store Retriever node (`kilasflow.retrieverVectorStore`) that
+  hands a store in Retrieve mode to the Question and Answer Chain, which now
+  has an optional retriever input. With a retriever attached, the chain
+  searches the store with each item's question, answers from the Top K
+  documents found (4 by default, at most 100) and no longer reads the item's
+  context field; without one it reads that field as before. n8n's
+  `retrieverVectorStore` (version 1) and its `ai_vectorStore` and
+  `ai_retriever` edges import and export, so n8n's retrieval-QA templates run
+  here.
 
 ### Changed
 
@@ -87,6 +116,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   PostgreSQL database no longer both spend one Microsoft refresh token, which
   Microsoft rotates and refuses the second time. A refreshed Microsoft token is
   also stored when the run that asked for it is cancelled mid-refresh.
+- An imported AI workflow tool that called an n8n workflow ID now says so as
+  a blocking entry, as the Execute Workflow node does; it used to import clean
+  and fail when the agent picked the tool. An Execute Workflow node that takes
+  its sub-workflow from JSON, a file or a URL is reported too.
 
 ## [0.2.0] - 2026-12-16
 

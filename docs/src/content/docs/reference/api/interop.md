@@ -32,6 +32,7 @@ Request fields:
 | `format` | no | `string` | Only "n8n" is supported |
 | `name` | no | `string` | Overrides the imported workflow's name |
 | `workflow` | yes |  | An n8n workflow JSON document |
+| `workflowIds` | no | `object` | Maps an n8n workflow ID to the KilasFlow workflow ID that replaces it. An Execute Workflow node or workflow tool calling a mapped ID imports calling the KilasFlow workflow, which must exist in this tenant |
 
 Responses:
 
@@ -167,6 +168,7 @@ Request fields:
 | --- | --- | --- | --- |
 | `format` | no | `string` | Only "n8n" is supported |
 | `workflow` | yes |  | n8n JSON copied from an n8n canvas, or an n8n workflow export |
+| `workflowIds` | no | `object` | Maps an n8n workflow ID to the KilasFlow workflow ID that replaces it. An Execute Workflow node or workflow tool calling a mapped ID imports calling the KilasFlow workflow, which must exist in this tenant |
 
 Responses:
 

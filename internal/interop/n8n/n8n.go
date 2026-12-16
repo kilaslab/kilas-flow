@@ -338,6 +338,16 @@ var mappings = []mapping{
 		n8nType: "n8n-nodes-base.stopAndError", kilasType: StopAndErrorNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1, toKilas: stopAndErrorToKilas, toN8N: stopAndErrorToN8N,
 	},
+	// Execution Data ("save custom execution data"). Both of n8n's versions
+	// read the same dataToSave rows, so a node imported at 1.1 goes back at
+	// 1.1. Every other node is written at 1, the version the published
+	// templates use, so the common import comes back unchanged.
+	{
+		n8nType: "n8n-nodes-base.executionData", kilasType: ExecutionDataNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, publishedVersions: []float64{1, 1.1},
+		toKilas: executionDataToKilas, toN8N: executionDataToN8N,
+		refuseKilas: refuseUnsupportedExecutionDataOperation,
+	},
 	// The Form Trigger. Both spellings: the community package published it as
 	// `n8n-nodes-base.formTrigger` before it was folded into core, and an
 	// exported workflow may name either.
@@ -783,6 +793,13 @@ var mappings = []mapping{
 	{
 		n8nType: "@n8n/n8n-nodes-langchain.toolVectorStore", kilasType: VectorStoreToolNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1, toKilas: toolVectorStoreToKilas, toN8N: toolVectorStoreToN8N,
+	},
+	// n8n's Vector Store Retriever, the sub-node between a retrieve-mode
+	// store and the Question and Answer Chain. n8n publishes version 1 only.
+	{
+		n8nType: "@n8n/n8n-nodes-langchain.retrieverVectorStore", kilasType: RetrieverVectorStoreNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, publishedVersions: []float64{1},
+		toKilas: retrieverVectorStoreToKilas, toN8N: retrieverVectorStoreToN8N,
 	},
 	// n8n's Simple Vector Store, onto this server's own store. The version
 	// written on export is the last one whose memory key is a plain string.

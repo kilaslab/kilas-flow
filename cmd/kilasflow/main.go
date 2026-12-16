@@ -863,6 +863,9 @@ func run(args []string) error {
 		// $getWorkflowStaticData, saved after its successful production runs.
 		StaticData: repository.NewStaticDataStore(db.DB),
 		Dedupe:     repository.NewDedupeStore(db.DB),
+		// What Execution Data nodes save about their runs, beside the
+		// executions themselves so it is read, filtered and deleted with them.
+		CustomData: executions,
 		// Which terminal-execution log lines are written (log.execution_level):
 		// info for every run, warn for failed runs only, off for none.
 		ExecutionLogLevel: cfg.Log.ExecutionLevel,

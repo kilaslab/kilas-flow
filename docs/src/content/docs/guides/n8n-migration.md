@@ -94,6 +94,7 @@ a Schedule Trigger.
 | `n8n-nodes-base.dateTime` | `kilasflow.dateTime` |
 | `n8n-nodes-base.executeWorkflow` | `kilasflow.executeWorkflow` |
 | `n8n-nodes-base.stickyNote` | `kilasflow.stickyNote` |
+| `n8n-nodes-base.executionData` | `kilasflow.executionData` |
 
 A Merge that appends (n8n's default mode) and declares more inputs than are
 connected imports with the unconnected inputs removed and the connected ones
@@ -101,6 +102,22 @@ renumbered in their original order, with one `lossy` note naming them: an
 empty input adds nothing to an append, and KilasFlow requires every declared
 input to be connected. In any other mode an input's number matters (the branch
 to keep, a join's sides), so an unconnected input there is still reported.
+
+### Execution Data
+
+n8n's Execution Data node ("save custom execution data", versions 1 and 1.1)
+imports onto `kilasflow.executionData` with its `dataToSave` rows as they are,
+expressions included, and exports back as n8n's node at the version it was
+authored at (1 for a node authored here). Its one operation, `save`, is what
+the KilasFlow node does, so the node has no operation field; a node naming any
+other operation imports as an unsupported placeholder. The saved pairs show on
+the run and filter the executions list and `GET /executions?customData=key=value`,
+as [the execution model](/concepts/execution-model/#custom-execution-data)
+describes. The limits are n8n's — 10 pairs, 50-character keys of letters, digits
+and `_`, 255-character values — with two differences: an eleventh key or a key
+an expression resolves to something invalid fails the node, where n8n dropped
+or cut it silently, and `$execution.customData` cannot be read back inside the
+run.
 
 ### Respond to Webhook
 
@@ -1350,10 +1367,12 @@ to the project's host.
 | `@n8n/n8n-nodes-langchain.embeddingsHuggingFaceInference` | `kilasflow.embeddingsHuggingFaceInference` (Hugging Face's own inference only) |
 | `@n8n/n8n-nodes-langchain.rerankerCohere` | `kilasflow.rerankerCohere` (on a store's reranker port) |
 | `@n8n/n8n-nodes-langchain.toolVectorStore` | `kilasflow.vectorStoreTool` |
+| `@n8n/n8n-nodes-langchain.retrieverVectorStore` | `kilasflow.retrieverVectorStore` (version 1, into a Question and Answer Chain) |
+| `@n8n/n8n-nodes-langchain.chainRetrievalQa` | `kilasflow.chainRetrievalQa` |
 | `@n8n/n8n-nodes-langchain.toolCode` | `kilasflow.codeTool` |
 
 An AI cluster's typed edges — `ai_languageModel`, `ai_memory`, `ai_tool`,
-`ai_embedding`, `ai_document`, `ai_vectorStore`, `ai_reranker` — need no translation. n8n keys a
+`ai_embedding`, `ai_document`, `ai_vectorStore`, `ai_reranker`, `ai_retriever` — need no translation. n8n keys a
 connection by its source node, and for a typed channel the source is the sub-node
 and the target is the node it configures, which is the direction KilasFlow
 already uses.
@@ -1402,6 +1421,33 @@ chat model from the documents it retrieves; at n8n version 1 its tool name is th
 yet draw the ports a store's mode gives it: a retrieve store is drawn with a main
 input and output rather than its embedding input and vector-store output. The
 imported edges are there and run all the same.
+
+**Question and Answer Chain with a Vector Store Retriever.** n8n's
+retrieval-QA templates wire a store in retrieve mode into a Vector Store
+Retriever (`ai_vectorStore`) and the retriever into the Question and Answer
+Chain (`ai_retriever`). All three import as they are, with the store's
+embeddings and the chain's chat model, and the chain runs against the store:
+for every item it searches the store with the item's question, takes the Top K
+closest documents (4 by default, at most 100) and answers from them. The
+retriever searches through the store's own guards, so the tenant, the outbound
+policy and a reranker on the store apply as they do for the Vector Store Tool. A
+Top K that is not a whole number from 1 to 100 imports as the default with a
+**lossy** diagnostic. When nothing in the store matches, the model is still
+asked, with a note that no document matched, so the answer comes in the
+question's language. A store that fails the search fails the node before any
+model call. The retriever exports back as `retrieverVectorStore` version 1.
+
+Without a retriever, the chain reads its reference text from each item's
+context field (`context` by default, set under Options), as before. With one
+attached, the retrieved documents are the reference text and that field is not
+read, which is what n8n's chain does. The System Prompt Template is sent as
+written, and the documents go in the question's turn: n8n's `{context}`
+placeholder is not filled in, so a template that relies on it should drop it.
+n8n's other retrievers (Contextual Compression, MultiQuery, Workflow Retriever)
+import as blocking placeholders that stay wired to the chain. A retriever edge
+into a node with no retriever port, such as an AI Agent, and a store in a mode
+other than retrieve under a retriever, are held back with an issue rather than
+drawn.
 
 The store's options carry over as follows. **Column names**
 (`options.columnNames`: id, vector, content and metadata) become the node's
@@ -2080,6 +2126,30 @@ back as `422` with the exact reason. Anything else comes back as `201` with a
 The report is part of a **success** response, not an error. An import that
 carried most of a workflow and named the rest is far more useful than one that
 refused the whole file over a single node.
+
+**Workflows that call other workflows.** An Execute Workflow node or an AI
+workflow tool names its sub-workflow by its n8n workflow ID, which means
+nothing on this server, so on its own each such call imports with a blocking
+`workflowId` entry. To move a set of workflows together, import each
+sub-workflow first, note the `workflow.id` it was given, and import the caller
+with `workflowIds`, a map from n8n workflow IDs to those KilasFlow IDs:
+
+```bash
+curl -sS -X POST https://your-host/api/v1/workflows/import \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY" \
+  -H 'Content-Type: application/json' \
+  -d "$(jq -n --slurpfile wf ./caller.json \
+        '{format:"n8n", workflow:$wf[0], workflowIds:{"aBc123XyZ":"wf_01J…"}}')"
+```
+
+A call that names a mapped ID, picked by ID, from n8n's list or as an n8n
+workflow URL, imports calling the KilasFlow workflow, and its entry goes. An
+ID the map leaves out keeps its entry, and `{{ $workflow.id }}` needs no map.
+Every KilasFlow workflow in the map must exist in your workspace, or the
+import answers `422` and saves nothing. A sub-workflow typed into the node as
+JSON, or read from a file or a URL, still imports blocked: save it as a
+workflow and point the node at it. `POST /api/v1/workflows/convert` takes the
+same map.
 
 **Pasting instead of importing.** Nodes copied on an n8n canvas can be pasted
 straight onto a KilasFlow canvas. The editor sends them to

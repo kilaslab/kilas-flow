@@ -133,6 +133,8 @@ export const STUB_EXECUTED = [
 	'kilasflow.stopAndError@1',
 	'kilasflow.formTrigger@1',
 	'kilasflow.form@1',
+	// Run to success and filtered by in node-coverage.spec.ts.
+	'kilasflow.executionData@1',
 	'pack.telegram@1',
 	'pack.waha@202409',
 	'pack.waha@202502',
@@ -176,6 +178,7 @@ export const EDITOR_VALIDATED = [
 	'kilasflow.embeddingsMistralCloud@1',
 	'kilasflow.embeddingsHuggingFaceInference@1',
 	'kilasflow.rerankerCohere@1',
+	'kilasflow.retrieverVectorStore@1',
 	'kilasflow.vectorStore@1',
 	'kilasflow.vectorStorePGVector@1',
 	'kilasflow.vectorStoreQdrant@1',

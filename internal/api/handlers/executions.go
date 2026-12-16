@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -11,6 +12,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/sse"
@@ -235,6 +237,9 @@ type listExecutionsInput struct {
 	StartedBefore time.Time `query:"startedBefore" doc:"Only list executions that started before this RFC 3339 time"`
 	Limit         int       `query:"limit" minimum:"1" maximum:"100" doc:"Maximum executions to return (default 25)"`
 	Cursor        string    `query:"cursor" doc:"Opaque cursor from a previous listing's nextCursor"`
+	// CustomData matches what an Execution Data node saved on the run, the
+	// way the workflow list's metadata filter matches host metadata.
+	CustomData []string `query:"customData,explode" maxItems:"10" doc:"Keep only executions whose custom data, saved by an Execution Data node, matches: key=value for that exact value, or a bare key for any value. Repeat the parameter to require several (all must match). Keys and values compare exactly, case included."`
 }
 
 type executionListOutput struct {
@@ -260,6 +265,7 @@ type ExecutionSummary struct {
 	ActorLabel        string            `json:"actorLabel,omitempty" doc:"Who queued this run, for a manual run or a retry: the email address, API key name, or embed display name, where one is known. Absent for trigger-started runs and runs queued before attribution."`
 	ActorKeyID        string            `json:"actorKeyId,omitempty" doc:"Who queued this run, for a manual run or a retry: the identifier of the API key. Absent for trigger-started runs and runs queued before attribution."`
 	ActorID           string            `json:"actorId,omitempty" doc:"Who queued this run, for a manual run or a retry: the host's identifier for an embed session's user, host-asserted and not verified. Absent for trigger-started runs and runs queued before attribution."`
+	CustomData        map[string]string `json:"customData,omitempty" doc:"Key/value pairs an Execution Data node saved on this run, such as a customer or order ID. Absent when none was saved."`
 }
 
 // ExecutionListResource is one page of execution history, newest first.
@@ -739,12 +745,20 @@ func (handler *Executions) List(ctx context.Context, input *listExecutionsInput)
 		}
 		filter.Trigger = trigger
 	}
+	matches, err := customDataMatches(input.CustomData)
+	if err != nil {
+		return nil, err
+	}
+	filter.CustomData = matches
 
 	page, err := handler.history.List(ctx, handler.tenants.Resolve(ctx), filter)
 	// A cursor the client did not receive from this API is a bad request, not a
 	// server fault, so it must not be reported as a 500.
 	if errors.Is(err, repository.ErrInvalidCursor) {
 		return nil, huma.Error400BadRequest("execution cursor is invalid")
+	}
+	if repository.IsInvalidCustomDataMatch(err) {
+		return nil, huma.Error422UnprocessableEntity(err.Error())
 	}
 	if err != nil {
 		return nil, serverProblem(ctx, "execution listing failed", err)
@@ -756,6 +770,44 @@ func (handler *Executions) List(ctx context.Context, input *listExecutionsInput)
 	}
 	return &executionListOutput{Body: resource}, nil
 }
+
+// customDataMatches reads the customData query conditions: key=value for that
+// exact value, or a bare key for any value. A condition that could never match
+// a saved pair — a key no Execution Data node can save, or a value longer than
+// a saved value can be — is refused rather than answered with an empty page.
+func customDataMatches(conditions []string) ([]repository.CustomDataMatch, error) {
+	if len(conditions) == 0 {
+		return nil, nil
+	}
+	matches := make([]repository.CustomDataMatch, 0, len(conditions))
+	problem := &huma.ErrorModel{Status: http.StatusUnprocessableEntity, Title: http.StatusText(http.StatusUnprocessableEntity)}
+	for index, condition := range conditions {
+		key, value, hasValue := strings.Cut(condition, "=")
+		location := fmt.Sprintf("query.customData[%d]", index)
+		if !execution.ValidCustomDataKey(key) {
+			problem.Errors = append(problem.Errors, &huma.ErrorDetail{
+				Message: fmt.Sprintf("custom data filter %q must be key=value or key, with a key of 1 to %d characters from A-Z, a-z, 0-9 and _",
+					condition, execution.MaxCustomDataKeyLength),
+				Location: location,
+			})
+			continue
+		}
+		if utf8.RuneCountInString(value) > execution.MaxCustomDataValueLength {
+			problem.Errors = append(problem.Errors, &huma.ErrorDetail{
+				Message:  fmt.Sprintf("custom data filter value of %q must not be longer than %d characters", key, execution.MaxCustomDataValueLength),
+				Location: location,
+			})
+			continue
+		}
+		matches = append(matches, repository.CustomDataMatch{Key: key, Value: value, AnyValue: !hasValue})
+	}
+	if len(problem.Errors) > 0 {
+		problem.Detail = problem.Errors[0].Message
+		return nil, problem
+	}
+	return matches, nil
+}
+
 func parseExecutionStatus(value string) (execution.Status, bool) {
 	switch status := execution.Status(value); status {
 	case execution.StatusQueued, execution.StatusRunning, execution.StatusCancelling,

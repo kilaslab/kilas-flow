@@ -599,6 +599,11 @@ func (env *purgeEnv) seedTenant(id string) *tenantSeed {
 	env.insertNodeRun(seed)
 	env.insertWait(seed)
 	env.insertPlan(seed)
+	// What the run's workflow saved about it with an Execution Data node,
+	// carrying the tenant's marker so a leftover row is found by value.
+	if _, err := env.executions.MergeCustomData(ctx, tenant, seed.executionID, map[string]string{"orderId": seed.cell}); err != nil {
+		env.t.Fatalf("MergeCustomData(%s) error = %v", id, err)
+	}
 
 	if _, _, err := env.workflows.ClaimDelivery(ctx, id, seed.route, "delivery-"+id, seed.executionID, repository.DefaultDeliveryWindow); err != nil {
 		env.t.Fatalf("ClaimDelivery(%s) error = %v", id, err)

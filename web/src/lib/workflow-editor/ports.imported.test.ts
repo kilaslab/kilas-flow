@@ -71,9 +71,9 @@ function workflowNamed(name: string): Document {
 const none = { nodeIDs: new Set<string>(), edgeIDs: new Set<string>() };
 
 describe('imported n8n RAG workflows on the canvas', () => {
-	it('reads the six fixtures the importer produced', () => {
-		expect(golden.workflows.map((workflow) => workflow.name)).toHaveLength(6);
-		for (const workflow of golden.workflows) expect(workflow.document.connections?.length).toBeGreaterThan(5);
+	it('reads the seven fixtures the importer produced', () => {
+		expect(golden.workflows.map((workflow) => workflow.name)).toHaveLength(7);
+		for (const workflow of golden.workflows) expect(workflow.document.connections?.length).toBeGreaterThanOrEqual(5);
 	});
 
 	for (const { name, document: slim } of golden.workflows) {
@@ -107,6 +107,15 @@ describe('imported n8n RAG workflows on the canvas', () => {
 		// typed ports, and its items go to the loader.
 		expect(handles('Postgres PGVector Store')).toEqual({ inputs: ['embedding', 'document'], outputs: ['main'] });
 		expect(handles('Default Data Loader').inputs).toEqual(expect.arrayContaining(['main', 'splitter']));
+	});
+
+	it('draws the question-and-answer side: a retrieve store into a Vector Store Retriever into the chain', () => {
+		const canvas = documentFromCanvas(workflowNamed('retrieve store under a Vector Store Retriever'), definitions);
+		const handles = (name: string) => handlesOf(canvas.nodes.find((node) => node.data.workflowNode.name === name)!);
+
+		expect(handles('Store')).toEqual({ inputs: ['embedding'], outputs: ['vectorStore'] });
+		expect(handles('Vector Store Retriever')).toEqual({ inputs: ['vectorStore'], outputs: ['retriever'] });
+		expect(handles('Question and Answer Chain').inputs).toEqual(expect.arrayContaining(['main', 'model', 'retriever']));
 	});
 
 	it('keeps the connection and redraws the handles when the mode of an imported store changes', () => {
