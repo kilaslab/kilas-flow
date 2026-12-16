@@ -117,10 +117,6 @@ var replacements = map[string]Replacement{
 	// most-viewed templates use them (templates/COVERAGE.md). Each has a public
 	// HTTP API that the HTTP Request node reaches with one of its generic
 	// credentials (basic, header, bearer, query or OAuth2).
-	"n8n-nodes-base.linkedIn": {
-		Type: "kilasflow.httpRequest",
-		Hint: "Post through LinkedIn's REST API with the HTTP Request node (kilasflow.httpRequest) and an OAuth2 credential for your LinkedIn app.",
-	},
 	"n8n-nodes-base.twitter": {
 		Type: "kilasflow.httpRequest",
 		Hint: "Call the X API with the HTTP Request node (kilasflow.httpRequest) and an OAuth2 credential for your X app.",
@@ -128,10 +124,6 @@ var replacements = map[string]Replacement{
 	"n8n-nodes-base.notion": {
 		Type: "kilasflow.httpRequest",
 		Hint: "Call Notion's API with the HTTP Request node (kilasflow.httpRequest), signed by a bearer credential holding a Notion integration token, with the Notion-Version header set.",
-	},
-	"n8n-nodes-base.microsoftOutlook": {
-		Type: "kilasflow.httpRequest",
-		Hint: "Call Microsoft Graph's mail API with the HTTP Request node (kilasflow.httpRequest) and an OAuth2 credential; where the mailbox allows SMTP and IMAP, Send Email (kilasflow.emailSend) and the Email Trigger (kilasflow.emailReadImap) also work.",
 	},
 	"n8n-nodes-base.microsoftExcel": {
 		Type: "kilasflow.httpRequest",
