@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the credential-type catalogue a real binary serves at `GET /api/v1/credential-types`, not hand-written.
 
-**55 credential types ship**; a directory node pack can declare more of its own ([credential types in a pack](/reference/node-packs/#credential-types)), and the server that loads it lists those too. The concepts page covers [how a credential is stored, scoped and tested](/concepts/credentials/); this page is the per-type field reference an integrator or editor renders a form from.
+**58 credential types ship**; a directory node pack can declare more of its own ([credential types in a pack](/reference/node-packs/#credential-types)), and the server that loads it lists those too. The concepts page covers [how a credential is stored, scoped and tested](/concepts/credentials/); this page is the per-type field reference an integrator or editor renders a form from.
 
 | ID | Name | Fields | Testable |
 | --- | --- | --- | --- |
@@ -23,12 +23,14 @@ sidebar:
 | [`facebookGraphApi`](#facebookgraphapi) | Facebook Graph API | `accessToken` | yes |
 | [`githubApi`](#githubapi) | GitHub | `server`, `user`, `accessToken` | yes |
 | [`gmailOAuth2`](#gmailoauth2) | Gmail OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope`, `account` | yes |
+| [`googleAdsOAuth2Api`](#googleadsoauth2api) | Google Ads OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope`, `account`, `developerToken` | no |
 | [`googleAnalyticsOAuth2Api`](#googleanalyticsoauth2api) | Google Analytics OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope`, `account` | yes |
 | [`googleApi`](#googleapi) | Google Service Account | `email`, `privateKey`, `delegatedEmail` | yes |
 | [`googleCalendarOAuth2Api`](#googlecalendaroauth2api) | Google Calendar OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope`, `account` | yes |
 | [`googleDocsOAuth2Api`](#googledocsoauth2api) | Google Docs OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope`, `account` | yes |
 | [`googleDriveOAuth2Api`](#googledriveoauth2api) | Google Drive OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope`, `account` | yes |
 | [`googleGeminiApi`](#googlegeminiapi) | Google Gemini | `apiKey` | yes |
+| [`googleOAuth2Api`](#googleoauth2api) | Google OAuth2 API | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope`, `account` | no |
 | [`googlePalmApi`](#googlepalmapi) | Google Gemini (native API) | `host`, `apiKey` | yes |
 | [`googleSheetsOAuth2Api`](#googlesheetsoauth2api) | Google Sheets OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope`, `account` | yes |
 | [`googleSheetsTriggerOAuth2Api`](#googlesheetstriggeroauth2api) | Google Sheets Trigger OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope`, `account` | yes |
@@ -65,6 +67,7 @@ sidebar:
 | [`wahaApi`](#wahaapi) | WAHA | `baseUrl`, `apiKey` | no |
 | [`whatsAppApi`](#whatsappapi) | WhatsApp Business Cloud | `accessToken`, `businessAccountId` | yes |
 | [`whatsAppTriggerApi`](#whatsapptriggerapi) | WhatsApp Trigger | `clientId`, `clientSecret`, `verifyToken` | no |
+| [`wooCommerceApi`](#woocommerceapi) | WooCommerce | `url`, `consumerKey`, `consumerSecret` | yes |
 | [`wordpressApi`](#wordpressapi) | WordPress | `url`, `username`, `password` | yes |
 | [`youTubeOAuth2Api`](#youtubeoauth2api) | YouTube OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope`, `account` | yes |
 | [`zendeskApi`](#zendeskapi) | Zendesk | `subdomain`, `email`, `apiToken` | yes |
@@ -202,6 +205,25 @@ An empty allowed-domains list means **`googleapis.com`, `*.googleapis.com`, `acc
 
 The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
 
+## googleAdsOAuth2Api
+
+Connects to the Google Ads API. Client ID and secret can be from your Google Cloud project or the platform app; the developer token is your Google Ads manager account's.
+
+| Field | Required | Secret | Default | Description |
+| --- | --- | --- | --- | --- |
+| `clientId` | no | no | — | From your Google Cloud OAuth client. Leave empty to use the platform client (KILASFLOW_GOOGLE_CLIENT_ID). |
+| `clientSecret` | no | yes | — | From your Google Cloud OAuth client. Leave empty to use the platform client. |
+| `access_token` | no | yes | — | Filled by Connect. Do not paste tokens. |
+| `refresh_token` | no | yes | — |  |
+| `expiry` | no | no | — | RFC3339 timestamp written by Connect. |
+| `scope` | no | no | `https://www.googleapis.com/auth/adwords` |  |
+| `account` | no | no | — | Email address of the signed-in Google account. Written by Connect; a value sent by a client is ignored. |
+| `developerToken` | yes | yes | — | From the API Center of your Google Ads manager account. Sent as the developer-token header unless a request sets its own. |
+
+An empty allowed-domains list means **`googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.google.com`, `googleusercontent.com`, `*.googleusercontent.com`** for this type.
+
+This type answers `untestable` on the test endpoints — there is no probe that proves it.
+
 ## googleAnalyticsOAuth2Api
 
 Connects to Google Analytics, read only. Client ID and secret can be from your Google Cloud project or the platform app.
@@ -299,6 +321,24 @@ A Google AI Studio API key for the Gemini models.
 An empty allowed-domains list means **`generativelanguage.googleapis.com`** for this type.
 
 The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
+
+## googleOAuth2Api
+
+Connects to any Google API under the scopes you list. Client ID and secret can be from your Google Cloud project or the platform app.
+
+| Field | Required | Secret | Default | Description |
+| --- | --- | --- | --- | --- |
+| `clientId` | no | no | — | From your Google Cloud OAuth client. Leave empty to use the platform client (KILASFLOW_GOOGLE_CLIENT_ID). |
+| `clientSecret` | no | yes | — | From your Google Cloud OAuth client. Leave empty to use the platform client. |
+| `access_token` | no | yes | — | Filled by Connect. Do not paste tokens. |
+| `refresh_token` | no | yes | — |  |
+| `expiry` | no | no | — | RFC3339 timestamp written by Connect. |
+| `scope` | yes | no | — | The Google OAuth scopes to ask for, separated by spaces, such as https://www.googleapis.com/auth/webmasters.readonly. Connect asks Google for exactly these; change them and press Connect again to sign in under the new ones. |
+| `account` | no | no | — | Email address of the signed-in Google account. Written by Connect; a value sent by a client is ignored. |
+
+An empty allowed-domains list means **`googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.google.com`, `googleusercontent.com`, `*.googleusercontent.com`** for this type.
+
+This type answers `untestable` on the test endpoints — there is no probe that proves it.
 
 ## googlePalmApi
 
@@ -810,6 +850,20 @@ What the WhatsApp Trigger checks Meta's requests with: the app secret that signs
 An empty allowed-domains list means **any host** for this type: scope it before giving it to a caller who can choose where a request goes.
 
 This type answers `untestable` on the test endpoints — there is no probe that proves it.
+
+## wooCommerceApi
+
+A WooCommerce store's address and REST API key, sent as basic auth over https to the store's REST API.
+
+| Field | Required | Secret | Default | Description |
+| --- | --- | --- | --- | --- |
+| `url` | yes | no | — | The address WordPress and WooCommerce are installed at, such as https://shop.example.com. The key is sent only to this host, and only over https:// (http:// only to a store on this machine). |
+| `consumerKey` | yes | yes | — | From WooCommerce, Settings, Advanced, REST API, in the form ck_…. |
+| `consumerSecret` | yes | yes | — | The secret shown once beside the consumer key, in the form cs_…. |
+
+An empty allowed-domains list means **the host of `url`** for this type — the address its owner set.
+
+The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
 
 ## wordpressApi
 

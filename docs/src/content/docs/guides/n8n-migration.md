@@ -615,7 +615,8 @@ written:
 - **Predefined Credential Type** keeps `nodeCredentialType` — `openAiApi`,
   `googleSheetsOAuth2Api`, `slackApi`, `githubApi`, `notionApi`, `todoistApi`,
   `googlePalmApi`, `supabaseApi`, `virusTotalApi`, `zendeskApi`,
-  `cloudflareApi`, a pack's type — and signs with a credential of exactly that
+  `cloudflareApi`, `googleOAuth2Api`, `googleAdsOAuth2Api`, `wooCommerceApi`,
+  a pack's type — and signs with a credential of exactly that
   type, placed the way the type places it and held to its allowed hosts. A type KilasFlow does not register, or one that cannot sign
   a request (a database, mail or trigger-only type), blocks the node and says
   so: switch it to a generic credential that carries the same secret.

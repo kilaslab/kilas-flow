@@ -734,6 +734,42 @@ func RegisterAll(registry *Registry) error {
 			HTTPSOnly:      true,
 		},
 		{
+			// A WooCommerce REST API key pair, under n8n's ID and field keys.
+			// WooCommerce reads a key over https as basic auth (consumer key
+			// as the user, consumer secret as the password). n8n's option to
+			// put the pair in the query string instead is not offered: it
+			// writes both secrets into every URL, and so into every log line
+			// and error message that quotes one.
+			ID: "wooCommerceApi", DisplayName: "WooCommerce",
+			Description: "A WooCommerce store's address and REST API key, sent as basic auth over https to the store's REST API.",
+			Properties: []property.PropertyDefinition{
+				{
+					Key: "url", Label: "Store URL", Kind: property.KindString, Required: true,
+					Description: "The address WordPress and WooCommerce are installed at, such as https://shop.example.com. " +
+						"The key is sent only to this host, and only over https:// (http:// only to a store on this machine).",
+				},
+				{
+					Key: "consumerKey", Label: "Consumer key", Kind: property.KindString, Required: true,
+					TypeOptions: &property.TypeOptions{Password: true},
+					Description: "From WooCommerce, Settings, Advanced, REST API, in the form ck_….",
+				},
+				{
+					Key: "consumerSecret", Label: "Consumer secret", Kind: property.KindString, Required: true,
+					TypeOptions: &property.TypeOptions{Password: true},
+					Description: "The secret shown once beside the consumer key, in the form cs_….",
+				},
+			},
+			Secrets:      []string{"consumerKey", "consumerSecret"},
+			Authenticate: &Authentication{Placement: PlacementBasic, User: "consumerKey", Password: "consumerSecret"},
+			// One product: a read any key with read access may make, and 401
+			// for a key the store does not know.
+			Test: &TestRequest{URL: "{{ url }}/wp-json/wc/v3/products?per_page=1"},
+			// Self-hosted, so the store the owner named is the one host the
+			// key may go to.
+			DefaultDomainsFrom: "url",
+			HTTPSOnly:          true,
+		},
+		{
 			ID: "serpApi", DisplayName: "SerpAPI",
 			Description: "A SerpAPI key, for the SerpAPI tool's Google searches. The id and field are n8n's, so an imported node asks for the same credential.",
 			Properties: []property.PropertyDefinition{
@@ -943,6 +979,11 @@ func RegisterAll(registry *Registry) error {
 		googleAnalyticsOAuthType(GoogleAnalyticsOAuthType, "Google Analytics OAuth2",
 			"Connects to Google Analytics, read only. Client ID and secret can be from your Google Cloud project or the platform app.",
 			"https://www.googleapis.com/auth/analytics.readonly"),
+		// n8n's generic Google type, whose scopes are the owner's, and its
+		// Google Ads type, which adds the developer token: n8n's templates
+		// sign HTTP Request calls with both (Predefined Credential Type).
+		googleGenericOAuthType(),
+		googleAdsOAuthType(),
 		// n8n's generic OAuth2 client (FEAT-c81kp3), under its ID and field
 		// keys, for the HTTP Request node's escape hatch to any OAuth2 API.
 		oAuth2CredentialType(),
