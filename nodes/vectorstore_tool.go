@@ -250,27 +250,9 @@ func (tool *vectorStoreAnswerTool) Invoke(ctx context.Context, arguments json.Ra
 	if question == "" {
 		return "", fmt.Errorf("node %q: tool %q: query is required", tool.agentNode, tool.name)
 	}
-	query, err := json.Marshal(map[string]string{"query": question})
-	if err != nil {
-		return "", fmt.Errorf("node %q: tool %q: %w", tool.agentNode, tool.name, err)
-	}
-	raw, err := tool.retriever.Invoke(ctx, query)
+	passages, err := retrievedPassages(ctx, tool.retriever, question, fmt.Sprintf("node %q: tool %q", tool.agentNode, tool.name))
 	if err != nil {
 		return "", err
-	}
-	var found struct {
-		Matches []struct {
-			Text string `json:"text"`
-		} `json:"matches"`
-	}
-	if err := json.Unmarshal([]byte(raw), &found); err != nil {
-		return "", fmt.Errorf("node %q: tool %q: read the retrieved documents: %w", tool.agentNode, tool.name, err)
-	}
-	passages := make([]string, 0, len(found.Matches))
-	for _, match := range found.Matches {
-		if text := strings.TrimSpace(match.Text); text != "" {
-			passages = append(passages, text)
-		}
 	}
 	// Nothing to answer from: say so rather than spend a model call asking
 	// the model to say it.
@@ -280,20 +262,7 @@ func (tool *vectorStoreAnswerTool) Invoke(ctx context.Context, arguments json.Ra
 
 	var prompt strings.Builder
 	prompt.WriteString("Reference passages:\n")
-	budget := maxVectorAnswerPassageBytes
-	for index, passage := range passages {
-		if budget <= 0 {
-			prompt.WriteString("\n[Further passages were left out: the reference text is capped at 64 KiB.]\n")
-			break
-		}
-		if len(passage) > budget {
-			passage = strings.ToValidUTF8(passage[:budget], "") + " [cut: the reference text is capped at 64 KiB]"
-			budget = 0
-		} else {
-			budget -= len(passage)
-		}
-		fmt.Fprintf(&prompt, "\n[%d] %s\n", index+1, passage)
-	}
+	writeReferencePassages(&prompt, passages)
 	prompt.WriteString("\nQuestion: ")
 	prompt.WriteString(question)
 

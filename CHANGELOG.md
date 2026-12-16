@@ -81,6 +81,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   append rows to a sheet or a table, in the signed-in account's OneDrive.
   n8n's Microsoft Excel node (versions 1 to 2.3) imports onto it; the
   operations it lacks import as the placeholder.
+- A Vector Store Retriever node (`kilasflow.retrieverVectorStore`) that
+  hands a store in Retrieve mode to the Question and Answer Chain, which now
+  has an optional retriever input. With a retriever attached, the chain
+  searches the store with each item's question, answers from the Top K
+  documents found (4 by default, at most 100) and no longer reads the item's
+  context field; without one it reads that field as before. n8n's
+  `retrieverVectorStore` (version 1) and its `ai_vectorStore` and
+  `ai_retriever` edges import and export, so n8n's retrieval-QA templates run
+  here.
 
 ### Changed
 
