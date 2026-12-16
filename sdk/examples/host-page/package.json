@@ -8,6 +8,6 @@
     "start": "node server.mjs"
   },
   "dependencies": {
-    "@kilaslab/flow-sdk": "0.1.0"
+    "@kilaslab/flow-sdk": "0.2.0"
   }
 }

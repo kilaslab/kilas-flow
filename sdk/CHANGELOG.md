@@ -7,6 +7,8 @@ until the server surface it targets is considered stable; see `README.md`.
 
 ## Unreleased
 
+## 0.2.0
+
 - **Additive**: data table file cells. `DatastoreColumnType` gains `file`
   and `DatastoreColumn` gains `accept`. The new `uploadDatastoreFile(datastoreId,
   rowId, column, file, { name, contentType })` puts a `Blob`, `ArrayBuffer`
@@ -154,6 +156,11 @@ until the server surface it targets is considered stable; see `README.md`.
   `WorkflowResource`, `WorkflowSummary`, `PublishEventMatch` and
   `PublishEventFilter` gain `metadata`; a server without it leaves the field
   out.
+
+## 0.1.0
+
+First published release.
+
 - **Additive**: the generated types gain `AICallLog`, `AICall`,
   `AICallMessage`, `AICallToolRequest` and `AICallUsage`, and
   `ExecutionNodeRunResource` gains `aiLog`: the model and tool calls an AI
@@ -271,10 +278,6 @@ until the server surface it targets is considered stable; see `README.md`.
   The editor validates it against the catalog list it ships and ignores a tag
   it does not carry, so an unknown locale leaves the editor in its base locale
   rather than failing the handshake.
-
-## 0.1.0
-
-First published release.
 
 - **Additive**: the full operation surface — workflows and versions (including
   diagnostics), executions, credentials, API keys, schedules, node catalogue,

@@ -50,3 +50,7 @@ is not on main yet and is left as a `TODO(#277)` comment in both files. Still
 the owner's: picking the versions, moving `[Unreleased]` under `[0.2.0]`
 (and the SDK changelogs under `## 0.2.0`), pushing the tags, and the install
 page's version.
+
+# Progress (2026-12-16)
+
+Pre-flight done in one commit on `main` (chore/release-0.2.0): `@kilaslab/flow-sdk`, `@kilaslab/flow-react`, `@kilaslab/flow-vue` and the new `@kilaslab/flow-svelte` are `0.2.0` with SDK peer `^0.2.0`; the root CHANGELOG's `[Unreleased]` is `[0.2.0] - 2026-12-16`; the package changelogs have `## 0.2.0`; the install, embed-quickstart and deploy guides name `v0.2.0` (#289). Every release gate passes locally. Still the owner's: pushing the tags `v0.2.0`, `sdk-v0.2.0`, then `flow-react-v0.2.0`, `flow-vue-v0.2.0`, `flow-svelte-v0.2.0` (CONTRIBUTING "Releasing"), and the `NPM_TOKEN` bootstrap secret for the three wrappers' first publish.

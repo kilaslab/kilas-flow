@@ -79,13 +79,14 @@ The full list is in the [changelog](CHANGELOG.md). The highlights:
 - Host metadata on workflows, per-tenant limits and usage metering (runs, node
   runs, LLM calls and tokens).
 
-**Nodes and n8n parity**: 132 node types in a default install
+**Nodes and n8n parity**: 133 node types in a default install
 - Apps: GitHub, Airtable, Supabase rows, WordPress, YouTube, LinkedIn, Facebook Graph API,
   OpenWeatherMap, Google Calendar and Google Docs, Gmail threads, drafts,
   labels and Send and Wait for Response, Google Shared Drives, and HTTP Request
   with generic OAuth2 and multipart bodies.
 - AI: Anthropic and Azure OpenAI chat models; Azure OpenAI, Cohere, Mistral and
-  Hugging Face embeddings; Pinecone, Qdrant and Supabase vector stores;
+  Hugging Face embeddings; Pinecone, Qdrant and Supabase vector stores, with
+  Cohere reranking on every store;
   Postgres and Redis chat memory; SerpAPI, Wikipedia, Think and Code tools; the
   MCP Server Trigger; a Summarization Chain that imports from n8n; text
   splitters; images, speech and translation in the OpenAI node.
@@ -97,7 +98,8 @@ The full list is in the [changelog](CHANGELOG.md). The highlights:
 **Editor**
 - An n8n-style node view: Input, parameters and Output side by side, run data
   as a table, JSON or schema, and fields you drag into parameters.
-- Expressions show their result and flag unknown nodes as you type; empty
+- Expressions show their result and flag unknown nodes and JavaScript syntax
+  errors as you type; empty
   required fields are marked while you edit.
 - Replace an unsupported node from an import in place, follow one item through
   a node, and view or download the files a run produced.

@@ -574,9 +574,6 @@ describe('wrapperSdkProblems', () => {
 	it('refuses an SDK with unreleased changelog entries', () => {
 		const unreleased = ['## Unreleased', '', '- **Additive**: new method', '', '## 0.2.0', '', '- **Additive**: x'].join('\n');
 		expect(wrapperSdkProblems(base, pkg, '0.2.0', unreleased).join('\n')).toContain('1 bullet(s) under ## Unreleased');
-		// The real SDK changelog has unreleased work on main today, which is why
-		// the CLI test below expects facts to refuse a wrapper tag.
-		expect(wrapperSdkProblems(base, pkg, '0.2.0', realChangelog).join('\n')).toContain('under ## Unreleased');
 	});
 
 	it.each([
@@ -624,11 +621,14 @@ describe('release CLI for the wrappers', () => {
 		expect(result.stderr).toContain('releases @kilaslab/flow-react, not @kilaslab/flow-vue');
 	});
 
-	it('facts for a wrapper tag runs the wrapper rules (and refuses while the SDK has unreleased entries)', async () => {
-		const result = await runCli(['facts', `flow-vue-v${wrapperManifests['flow-vue'].version}`, 'flow-vue'], {});
+	it('facts for a wrapper tag reads the wrapper, not the SDK', async () => {
+		// Whether this tree is release-ready depends on the day (main gains
+		// ## Unreleased bullets between releases), so the refusal asserted here is
+		// one that holds on any day: a tag naming a version the wrapper is not.
+		const result = await runCli(['facts', 'flow-vue-v0.0.0', 'flow-vue'], {});
 		expect(result.code).toBe(1);
-		expect(result.stderr).toContain('sdk-vue/CHANGELOG.md');
-		expect(result.stderr).toContain('under ## Unreleased');
+		expect(result.stdout).toBe('');
+		expect(result.stderr).toContain('sdk-vue/package.json');
 	});
 
 	/** A stand-in `npm` on PATH that answers `npm view` with the given stdout and exit code. */
@@ -744,6 +744,19 @@ describe('release CLI facts for a wrapper, on a release-ready tree', () => {
 				expect(result.code, tag).toBe(1);
 				expect(result.stdout, tag).toBe('');
 			}
+		} finally {
+			await rm(root, { recursive: true, force: true });
+		}
+	});
+
+	it.each(wrappers)('$key: refused while the SDK has bullets under ## Unreleased', async (pkg) => {
+		const sdkChangelog = `# Changelog\n\n## Unreleased\n\n- **Additive**: new method\n\n## ${sdkVersion}\n\n- **Additive**: the SDK.\n`;
+		const root = await stage(pkg.key, '0.1.0', { sdkChangelog });
+		try {
+			const result = await facts(root, [`${pkg.tagPrefix}0.1.0`, pkg.key]);
+			expect(result.code).toBe(1);
+			expect(result.stdout).toBe('');
+			expect(result.stderr).toContain('1 bullet(s) under ## Unreleased');
 		} finally {
 			await rm(root, { recursive: true, force: true });
 		}

@@ -12,7 +12,7 @@
  * served path prefix, never anything less. See
  * `docs/src/content/docs/reference/api-contract.md` for the full contract.
  */
-export const SDK_VERSION = '0.1.0';
+export const SDK_VERSION = '0.2.0';
 
 /** The API version this SDK targets. Tracks the `/api/v1` path prefix. */
 export const API_VERSION = 'v1';

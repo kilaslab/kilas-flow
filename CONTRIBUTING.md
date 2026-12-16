@@ -225,10 +225,9 @@ Never `git push --tags`, and never move a published tag: fix forward.
 
 1. Versions: `sdk/package.json` `version`, `sdk/src/version.ts` `SDK_VERSION`
    and the `@kilaslab/flow-sdk` pin in `sdk/examples/host-page/package.json`
-   together; each wrapper's `version` (all three are `0.1.0` until then), and
-   its `peerDependencies` range for `@kilaslab/flow-sdk` set to admit the new
-   SDK (`^0.2.0`; all three wrappers still say `^0.1.0`, which is what lets
-   their gates pass against the `0.1.0` SDK on `main` until then).
+   together; each wrapper's `version`, and its `peerDependencies` range for
+   `@kilaslab/flow-sdk` set to admit the new SDK (`^0.2.0`). For 0.2.0 this
+   is done: the SDK and all three wrappers are `0.2.0` on `main`.
 2. Changelogs: root `CHANGELOG.md` `[Unreleased]` moves under `[0.2.0]`;
    `sdk/CHANGELOG.md`, `sdk-react/CHANGELOG.md`, `sdk-vue/CHANGELOG.md` and
    `sdk-svelte/CHANGELOG.md` move

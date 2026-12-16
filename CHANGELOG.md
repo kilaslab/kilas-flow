@@ -8,7 +8,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 - **Releases.** The first release is `v0.1.0` (the image
   `ghcr.io/kilaslab/kilasflow:v0.1.0`) with `sdk-v0.1.0` (`@kilaslab/flow-sdk`
-  0.1.0 on npm), cut on 2026-12-07. `[0.1.0]` holds everything before it.
+  0.1.0 on npm), cut on 2026-12-07; `[0.1.0]` holds everything before it.
+  `[0.2.0]` is `v0.2.0` with `sdk-v0.2.0` and the first `flow-react-v0.2.0`,
+  `flow-vue-v0.2.0` and `flow-svelte-v0.2.0` (`@kilaslab/flow-react`,
+  `@kilaslab/flow-vue` and `@kilaslab/flow-svelte` 0.2.0), cut on 2026-12-16.
 - A change a user can observe gets its entry under `[Unreleased]` in the pull
   request that makes it, under one of `Added`, `Changed`, `Deprecated`,
   `Removed`, `Fixed` or `Security`.
@@ -26,6 +29,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   product.
 
 ## [Unreleased]
+
+## [0.2.0] - 2026-12-16
 
 ### Upgrading from 0.1.0
 
@@ -208,8 +213,8 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   Pinecone Vector Store imports at versions 1 to 1.3 in its insert, load,
   retrieve and retrieve-as-tool modes and exports at 1.3 (the tool named by the
   node from 1.3, by `toolName` before); the metadata filter follows n8n's
-  precedence, rows over JSON; update mode, the reranker and options with no
-  counterpart are reported by name. Get Many items carry a top-level `id`
+  precedence, rows over JSON; update mode and options with no counterpart are
+  reported by name. Get Many items carry a top-level `id`
   that n8n's do not.
 - **Supabase Vector Store.** `kilasflow.vectorStoreSupabase` keeps
   documents in a table of your Supabase project through its REST API: insert
@@ -222,7 +227,7 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   a refusal fails with Supabase's message and never the key. A table or
   function name that is not a plain identifier is refused before any call.
   n8n's Supabase Vector Store imports from versions 1 to 1.3 and exports back;
-  update mode imports as a placeholder and the reranker is dropped and named.
+  update mode imports as a placeholder.
 - **Summarization Chain imports from n8n and chunks long text.** Version 2 of
   `kilasflow.chainSummarization` writes one summary per item from the item's
   text values (or a text you name) or from a Default Data Loader on its

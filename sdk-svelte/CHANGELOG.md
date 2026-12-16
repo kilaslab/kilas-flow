@@ -8,6 +8,8 @@ was built and tested against.
 
 ## Unreleased
 
+## 0.2.0
+
 - **Additive**: `<KilasFlowEditor>` is a Svelte 5 component that mounts the
   embedded workflow editor with `mountWorkflowEditor` from
   `@kilaslab/flow-sdk/browser`, with a typed prop for every mount option and a
