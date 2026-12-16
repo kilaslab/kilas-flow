@@ -45,6 +45,9 @@ type RefreshingCredentialStore struct {
 	// MicrosoftTokenURL replaces the Microsoft identity platform's token
 	// endpoint in tests; nil in production.
 	MicrosoftTokenURL func(tenant string) string
+	// SlackTokenURL replaces Slack's oauth.v2.access in tests; empty in
+	// production.
+	SlackTokenURL string
 }
 
 // RenewalLeases is the cross-process claim a refresh is made under: the
@@ -156,17 +159,29 @@ func (store *RefreshingCredentialStore) Resolve(ctx context.Context, tenant Tena
 		}
 		return store.renewOAuth2(ctx, tenant, credentialID)
 	}
-	if !credentials.IsConnectOAuth(record.Type) || !credentials.TokenNeedsRefresh(fields, time.Now().UTC()) {
+	if !credentials.IsConnectOAuth(record.Type) || !connectNeedsToken(record.Type, fields, time.Now().UTC()) {
 		return record, fields, nil
 	}
 
 	return store.renew(ctx, tenant, credentialID, connectRenewal{store})
 }
 
-// refreshConnectToken refreshes a Google or Microsoft Connect credential's
-// access token and stores the answer. The caller holds the credential's lock
-// and, when there is one, the lease on its refresh token.
+// connectNeedsToken reports whether a Connect credential's token is close to
+// expiry: either of a Slack credential's two, the one of any other.
+func connectNeedsToken(typeID string, fields map[string]string, now time.Time) bool {
+	if credentials.IsSlackOAuth(typeID) {
+		return credentials.SlackTokenNeedsRefresh(fields, now)
+	}
+	return credentials.TokenNeedsRefresh(fields, now)
+}
+
+// refreshConnectToken refreshes a Google, Microsoft or Slack Connect
+// credential's access token and stores the answer. The caller holds the
+// credential's lock and, when there is one, the lease on its refresh token.
 func (store *RefreshingCredentialStore) refreshConnectToken(ctx context.Context, tenant TenantScope, credentialID string, record credentials.Record, fields map[string]string) (credentials.Record, map[string]string, error) {
+	if credentials.IsSlackOAuth(record.Type) {
+		return store.refreshSlackTokens(ctx, tenant, credentialID, record, fields)
+	}
 	clientID := strings.TrimSpace(fields["clientId"])
 	clientSecret := strings.TrimSpace(fields["clientSecret"])
 	tokenURL := store.tokenURL
@@ -224,6 +239,59 @@ func (store *RefreshingCredentialStore) refreshConnectToken(ctx context.Context,
 	return updated, merged, nil
 }
 
+// refreshSlackTokens renews a rotating Slack credential's bot token and its
+// user token, each with its own refresh token, and stores what Slack issued.
+//
+// Slack retires a refresh token the moment it answers, so the request and
+// the write are not cancelled with the run, and what was renewed is stored
+// even when the other token's refresh then failed.
+func (store *RefreshingCredentialStore) refreshSlackTokens(ctx context.Context, tenant TenantScope, credentialID string, record credentials.Record, fields map[string]string) (credentials.Record, map[string]string, error) {
+	clientID := strings.TrimSpace(fields["clientId"])
+	clientSecret := strings.TrimSpace(fields["clientSecret"])
+	if clientID == "" || clientSecret == "" {
+		return credentials.Record{}, nil, fmt.Errorf("slack credential %q cannot refresh: set its client id and secret and connect it again", record.Name)
+	}
+	if store.client == nil {
+		return credentials.Record{}, nil, fmt.Errorf("oauth http client is not configured")
+	}
+	tokenURL := store.SlackTokenURL
+	if tokenURL == "" {
+		tokenURL = credentials.SlackTokenURL
+	}
+	renewCtx := context.WithoutCancel(ctx)
+	token, refreshErr := credentials.RefreshSlackTokens(renewCtx, store.client, tokenURL, clientID, clientSecret, fields, time.Now().UTC())
+	if len(token) == 0 {
+		if refreshErr != nil {
+			return credentials.Record{}, nil, fmt.Errorf("refresh slack token: %w: connect the credential again", refreshErr)
+		}
+		return record, fields, nil
+	}
+	merged := credentials.MergeGoogleToken(fields, token)
+	// Only what Slack returned is written, for the reason the Google path
+	// gives: Update merges it over the stored payload.
+	updated, err := store.CredentialRepository.Update(renewCtx, tenant, credentialID, credentials.Record{
+		Name: record.Name, Type: record.Type, Fields: token, AllowedDomains: record.AllowedDomains,
+	})
+	if err != nil {
+		return credentials.Record{}, nil, fmt.Errorf("store refreshed slack token: %w", err)
+	}
+	if refreshErr != nil {
+		return credentials.Record{}, nil, fmt.Errorf("refresh slack token: %w: connect the credential again", refreshErr)
+	}
+	return updated, merged, nil
+}
+
+// renewalLeaseToken is what a renewal's lease is keyed on: the refresh token
+// it spends, and a Slack credential's user refresh token beside it, since
+// either may be the one that rotates.
+func renewalLeaseToken(fields map[string]string) string {
+	token := strings.TrimSpace(fields["refresh_token"])
+	if user := strings.TrimSpace(fields["user_refresh_token"]); user != "" {
+		token += "\n" + user
+	}
+	return token
+}
+
 // microsoftTokenURL is a tenant's token endpoint, or the stand-in a test set.
 func (store *RefreshingCredentialStore) microsoftTokenURL(tenant string) string {
 	if store.MicrosoftTokenURL != nil {
@@ -276,11 +344,16 @@ func (r oAuth2Renewal) describe(record credentials.Record) string {
 type connectRenewal struct{ store *RefreshingCredentialStore }
 
 func (r connectRenewal) needsToken(fields map[string]string, now time.Time) bool {
+	// The type is not in the fields; a Slack credential's user token is
+	// judged alongside its bot token, and only a Slack credential has one.
+	if strings.TrimSpace(fields["user_refresh_token"]) != "" {
+		return credentials.SlackTokenNeedsRefresh(fields, now)
+	}
 	return credentials.TokenNeedsRefresh(fields, now)
 }
 
 func (r connectRenewal) unleased(fields map[string]string) bool {
-	return strings.TrimSpace(fields["refresh_token"]) == ""
+	return renewalLeaseToken(fields) == ""
 }
 
 func (r connectRenewal) fetch(ctx context.Context, tenant TenantScope, credentialID string, record credentials.Record, fields map[string]string) (credentials.Record, map[string]string, error) {
@@ -288,6 +361,9 @@ func (r connectRenewal) fetch(ctx context.Context, tenant TenantScope, credentia
 }
 
 func (r connectRenewal) describe(record credentials.Record) string {
+	if credentials.IsSlackOAuth(record.Type) {
+		return fmt.Sprintf("slack credential %q", record.Name)
+	}
 	if credentials.IsMicrosoftOAuth(record.Type) {
 		return fmt.Sprintf("microsoft credential %q", record.Name)
 	}
@@ -327,7 +403,7 @@ func (store *RefreshingCredentialStore) renew(ctx context.Context, tenant Tenant
 		if kind.unleased(fields) {
 			return kind.fetch(ctx, tenant, credentialID, record, fields)
 		}
-		refreshToken := strings.TrimSpace(fields["refresh_token"])
+		refreshToken := renewalLeaseToken(fields)
 		if store.claimHook != nil {
 			store.claimHook()
 		}
@@ -375,7 +451,7 @@ func (store *RefreshingCredentialStore) refreshHeld(ctx context.Context, tenant 
 	if !kind.needsToken(fields, time.Now().UTC()) {
 		return record, fields, true, nil
 	}
-	if strings.TrimSpace(fields["refresh_token"]) != refreshToken || kind.unleased(fields) {
+	if renewalLeaseToken(fields) != refreshToken || kind.unleased(fields) {
 		return credentials.Record{}, nil, false, nil
 	}
 	record, fields, err = kind.fetch(ctx, tenant, credentialID, record, fields)

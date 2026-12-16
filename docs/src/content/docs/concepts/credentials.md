@@ -511,7 +511,7 @@ every tenant can open every file the server can.
 ## The built-in catalogue
 
 <!-- generated:credential-types -->
-59 credential types ship.
+60 credential types ship.
 <!-- /generated:credential-types -->
 
 They are all declared in one place. The count covers the built-in types only:
@@ -536,7 +536,8 @@ those are not in this table.
 | `redis` | Redis connections from a workflow — host, port, database number, an optional user and password, and TLS; its test is a login and a `PING`, and the host goes through the same outbound guard as a database host |
 | `telegramApi` | Telegram Bot API |
 | `wahaApi` | WAHA |
-| `slackApi` | Slack: a bot token for the Slack node, and the app's signing secret, which the Slack Trigger checks every request against |
+| `slackApi` | Slack: a bot token for the Slack node, and the app's signing secret, which the Slack Trigger checks every request against. A user token (`xoxp-`) works too, and message search needs one |
+| `slackOAuth2Api` | the Slack node, signed in with Connect through Slack's OAuth v2: your Slack app's client ID and secret, the bot scopes, and optional user scopes (`search:read` by default). Connect stores the bot token, which the node posts and reads with, and the user token Slack grants for the user scopes, which message search is sent with. Both are sent only to `slack.com`. Its test calls `auth.test`. See [Slack Connect](#slack-connect) |
 | `discordBotApi` | Discord, as a bot: the application's bot token |
 | `discordWebhookApi` | Discord, through one channel's webhook: the webhook URL, which is the whole secret |
 | `whatsAppApi` | WhatsApp Business Cloud: a Meta access token and the business account ID |
@@ -761,7 +762,7 @@ Notes:
 credentials, and `POST /api/v1/credentials/{id}/test` tests a stored one.
 `POST /api/v1/credentials/{id}/oauth/start` returns a Google authorization URL,
 a Microsoft one under the credential's tenant for `microsoftOutlookOAuth2Api`
-and `microsoftExcelOAuth2Api`,
+and `microsoftExcelOAuth2Api`, Slack's for `slackOAuth2Api`,
 or the credential's own for `oAuth2Api`, for the Connect popup (`window.open`, never an iframe). The browser lands on
 `/oauth/callback`, which stores the tokens and posts a message to the opener.
 See the [HTTP API reference](/reference/api/).
@@ -777,7 +778,9 @@ which is the account's address. `microsoftOutlookOAuth2Api` and
 `microsoftExcelOAuth2Api` ask Microsoft
 Graph's `/me` under `User.Read`, and records its mail address or, without
 one, its user principal name. `youTubeOAuth2Api` has no call under its scopes
-that names an address, so it connects without `connectedAs`. No profile scope
+that names an address, so it connects without `connectedAs`. `slackOAuth2Api`
+calls Slack's `auth.test` with the bot token and records the workspace and the
+bot's user name, as `Workspace (bot-name)`. No profile scope
 is added. The
 address is stored as the non-secret field `account`. If the call fails, for
 example because the Drive scope was removed from a Sheets credential or
@@ -983,6 +986,39 @@ tokens Microsoft rotates, take the same lease, and so do Google ones: Google
 does not rotate its refresh tokens, so there the lease only saves a second
 token request. A rotated token is stored even when the run that asked for it
 is cancelled mid-refresh, since the old one is already retired.
+
+## Slack Connect
+
+`slackOAuth2Api` connects a Slack app you create at api.slack.com/apps. Add the
+**OAuth Redirect URL** the credential form shows under the app's **OAuth &
+Permissions**. Slack accepts only `https` redirect URLs, so set
+`server.public_url` to an `https` address first.
+
+Connect sends the person to `https://slack.com/oauth/v2/authorize` with the
+**Bot scopes** field as `scope` and the **User scopes** field as
+`user_scope`. The bot scopes default to what the Slack node's operations call:
+`chat:write`, `chat:write.customize`, the `channels`, `groups`, `im` and `mpim`
+history and read scopes, `users:read` and `users.profile:read`. The user scopes
+default to `search:read`, which message search needs; clear the field and save
+to ask for none. The callback exchanges the code at `oauth.v2.access` with the
+client ID and secret, and stores the bot token as `access_token` and the user
+token, when Slack grants one, as `user_access_token`. Slack answers a refused
+exchange with `200` and `ok: false`; the popup shows Slack's error code.
+
+The authorization request does not use PKCE. Slack offers PKCE only to apps
+declared public clients, a change Slack does not let an app undo, and gives
+their refresh tokens a 30-day life. A server-side app keeps its client secret,
+and the code is useless without it. The `state` is signed and bound to the
+browser that started Connect, as for Google.
+
+Slack tokens do not expire unless the app has **token rotation** turned on.
+With rotation, Slack issues each token with a refresh token and a 12-hour
+life, and both the bot and the user token rotate on their own schedules. The
+server refreshes whichever is within two minutes of expiring, before a run sends
+it, at `oauth.v2.access` with `grant_type=refresh_token`. Slack's refresh
+tokens are single-use, so a renewal takes the same lease as Microsoft's, and a
+token Slack has already rotated is stored even when the other one's refresh
+fails. Without rotation nothing is refreshed.
 
 ## Google service accounts
 

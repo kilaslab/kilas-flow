@@ -1002,7 +1002,7 @@ func RegisterAll(registry *Registry) error {
 				{
 					Key: "accessToken", Label: "Access token", Kind: property.KindString, Required: true,
 					TypeOptions: &property.TypeOptions{Password: true},
-					Description: "The Bot User OAuth Token from your Slack app's OAuth & Permissions page, in the form xoxb-…",
+					Description: "The Bot User OAuth Token from your Slack app's OAuth & Permissions page, in the form xoxb-…, or its User OAuth Token (xoxp-…). Message search takes only a user token.",
 				},
 				{
 					Key: "signatureSecret", Label: "Signing secret", Kind: property.KindString,
@@ -1018,6 +1018,9 @@ func RegisterAll(registry *Registry) error {
 			Test:           &TestRequest{Method: "POST", URL: "https://slack.com/api/auth.test", ExpectJSONTrue: "ok"},
 			DefaultDomains: []string{"slack.com"},
 		},
+		// n8n's Slack OAuth type, signed in through Slack's OAuth v2 install
+		// flow with the same Connect popup.
+		slackOAuthType(),
 		{
 			ID: "discordBotApi", DisplayName: "Discord Bot",
 			Description: "A Discord application's bot token.",

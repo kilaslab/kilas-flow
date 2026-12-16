@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the credential-type catalogue a real binary serves at `GET /api/v1/credential-types`, not hand-written.
 
-**59 credential types ship**; a directory node pack can declare more of its own ([credential types in a pack](/reference/node-packs/#credential-types)), and the server that loads it lists those too. The concepts page covers [how a credential is stored, scoped and tested](/concepts/credentials/); this page is the per-type field reference an integrator or editor renders a form from.
+**60 credential types ship**; a directory node pack can declare more of its own ([credential types in a pack](/reference/node-packs/#credential-types)), and the server that loads it lists those too. The concepts page covers [how a credential is stored, scoped and tested](/concepts/credentials/); this page is the per-type field reference an integrator or editor renders a form from.
 
 | ID | Name | Fields | Testable |
 | --- | --- | --- | --- |
@@ -59,6 +59,7 @@ sidebar:
 | [`redis`](#redis) | Redis | `password`, `user`, `host`, `port`, `database`, `ssl`, `disableTlsVerification` | yes |
 | [`serpApi`](#serpapi) | SerpAPI | `apiKey` | yes |
 | [`slackApi`](#slackapi) | Slack | `accessToken`, `signatureSecret` | yes |
+| [`slackOAuth2Api`](#slackoauth2api) | Slack OAuth2 API | `clientId`, `clientSecret`, `scope`, `userScope`, `signatureSecret`, `access_token`, `refresh_token`, `expiry`, `user_access_token`, `user_refresh_token`, `user_expiry`, `account` | yes |
 | [`smtp`](#smtp) | SMTP | `user`, `password`, `host`, `port`, `secure`, `disableStartTls` | yes |
 | [`sqlite`](#sqlite) | SQLite file | `path` | yes |
 | [`supabaseApi`](#supabaseapi) | Supabase | `host`, `serviceRole` | yes |
@@ -745,8 +746,31 @@ A Slack app's bot token, and the signing secret the Slack Trigger verifies reque
 
 | Field | Required | Secret | Default | Description |
 | --- | --- | --- | --- | --- |
-| `accessToken` | yes | yes | — | The Bot User OAuth Token from your Slack app's OAuth & Permissions page, in the form xoxb-… |
+| `accessToken` | yes | yes | — | The Bot User OAuth Token from your Slack app's OAuth & Permissions page, in the form xoxb-…, or its User OAuth Token (xoxp-…). Message search takes only a user token. |
 | `signatureSecret` | no | yes | — | The Signing Secret from your Slack app's Basic Information page. The Slack Trigger refuses every request without it; the Slack node does not use it. |
+
+An empty allowed-domains list means **`slack.com`** for this type.
+
+The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
+
+## slackOAuth2Api
+
+Connects a Slack app to a workspace. Create an app at api.slack.com/apps, add this instance's redirect URL under OAuth & Permissions (Slack requires https), then enter its client ID and secret and press Connect.
+
+| Field | Required | Secret | Default | Description |
+| --- | --- | --- | --- | --- |
+| `clientId` | yes | no | — | From your Slack app's Basic Information page. |
+| `clientSecret` | yes | yes | — | From your Slack app's Basic Information page. |
+| `scope` | no | no | `chat:write chat:write.customize channels:read channels:history groups:read groups:history im:history mpim:history users:read users.profile:read` | Bot token scopes to ask for, separated by spaces or commas. The Slack node acts as the app's bot with them. |
+| `userScope` | no | no | `search:read` | User token scopes to ask for besides, separated by spaces or commas. Message search needs search:read, which Slack grants only to a user token. Leave it empty to connect the bot alone. |
+| `signatureSecret` | no | yes | — | From your Slack app's Basic Information page, as n8n's credential has it. The Slack node does not use it. |
+| `access_token` | no | yes | — | Filled by Connect. Do not paste tokens. |
+| `refresh_token` | no | yes | — | Filled by Connect when the app has token rotation on. |
+| `expiry` | no | no | — | RFC3339 timestamp written by Connect when the app has token rotation on. |
+| `user_access_token` | no | yes | — | Filled by Connect when user scopes were granted. |
+| `user_refresh_token` | no | yes | — |  |
+| `user_expiry` | no | no | — |  |
+| `account` | no | no | — | The workspace and bot Connect signed in as. Written by Connect; a value sent by a client is ignored. |
 
 An empty allowed-domains list means **`slack.com`** for this type.
 

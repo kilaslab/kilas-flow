@@ -237,11 +237,21 @@ func OAuthConnected(record Record) (connected, isOAuth bool) {
 	if !IsConnectOAuth(record.Type) {
 		return false, false
 	}
+	// A Slack app issues a refresh token only when it rotates tokens; one
+	// that does not holds a token that never expires. Either way the bot
+	// token is what Connect wrote.
+	connectedBy := "refresh_token"
+	if IsSlackOAuth(record.Type) {
+		connectedBy = "access_token"
+	}
 	if record.SetSecrets == nil {
+		if IsSlackOAuth(record.Type) {
+			return strings.TrimSpace(record.Fields[GoogleAccountField]) != "" || strings.TrimSpace(record.Fields["expiry"]) != "", true
+		}
 		return strings.TrimSpace(record.Fields["expiry"]) != "", true
 	}
 	for _, key := range record.SetSecrets {
-		if key == "refresh_token" {
+		if key == connectedBy {
 			return true, true
 		}
 	}
@@ -519,6 +529,8 @@ func googleIdentityURL(typeID string) string {
 		return "https://www.googleapis.com/calendar/v3/calendars/primary?fields=id"
 	case MicrosoftOutlookOAuthType, MicrosoftExcelOAuthType:
 		return microsoftIdentityURL
+	case SlackOAuthType:
+		return slackIdentityURL
 	}
 	return ""
 }
@@ -540,6 +552,11 @@ func FetchGoogleAccount(ctx context.Context, client *http.Client, typeID, endpoi
 func FetchOAuthAccount(ctx context.Context, client *http.Client, typeID, endpoint, accessToken string) (string, error) {
 	if client == nil {
 		return "", fmt.Errorf("account identity http client is not configured")
+	}
+	if IsSlackOAuth(typeID) {
+		// auth.test names a workspace, not an address, and answers 200 to a
+		// token it refused.
+		return fetchSlackAccount(ctx, client, endpoint, accessToken)
 	}
 	if strings.TrimSpace(endpoint) == "" {
 		endpoint = googleIdentityURL(typeID)
@@ -650,6 +667,10 @@ func ForgetStaleGoogleAccount(typeID string, stored, merged map[string]string) {
 		return
 	}
 	disconnected := strings.TrimSpace(merged["refresh_token"]) == ""
+	if IsSlackOAuth(typeID) {
+		// A Slack app that does not rotate tokens has no refresh token.
+		disconnected = strings.TrimSpace(merged["access_token"]) == ""
+	}
 	clientChanged := strings.TrimSpace(merged["clientId"]) != strings.TrimSpace(stored["clientId"])
 	if disconnected || clientChanged {
 		merged[GoogleAccountField] = ""

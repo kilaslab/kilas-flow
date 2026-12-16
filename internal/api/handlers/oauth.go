@@ -117,17 +117,17 @@ type oauthStartOutput struct {
 }
 
 type oauthStartResource struct {
-	AuthorizeURL string `json:"authorizeUrl" doc:"The provider's authorization URL: Google's, the Microsoft tenant's, or the generic OAuth2 credential's own. Open it with window.open, never in an iframe."`
+	AuthorizeURL string `json:"authorizeUrl" doc:"The provider's authorization URL: Google's, the Microsoft tenant's, Slack's, or the generic OAuth2 credential's own. Open it with window.open, never in an iframe."`
 }
 
 func (handler *Credentials) registerOAuth(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "start-credential-oauth", Method: http.MethodPost, Path: "/credentials/{id}/oauth/start",
 		Summary: "Start OAuth Connect",
-		Description: "Returns the authorization URL for this credential: Google's for a Google type, the tenant's Microsoft identity platform endpoint for a Microsoft type, the credential's own Authorization URL for a generic OAuth2 credential (oAuth2Api) whose grant is authorization code or PKCE. " +
+		Description: "Returns the authorization URL for this credential: Google's for a Google type, the tenant's Microsoft identity platform endpoint for a Microsoft type, Slack's for the Slack OAuth2 type, the credential's own Authorization URL for a generic OAuth2 credential (oAuth2Api) whose grant is authorization code or PKCE. " +
 			"Open it in a popup (window.open), not an iframe: providers block OAuth inside frames. " +
 			"The response also sets an HttpOnly cookie that binds the sign-in to this browser: the callback completes only in the browser that made this request, and only once. " +
-			"The authorization request uses PKCE (S256).",
+			"The authorization request uses PKCE (S256), except Slack's: Slack offers PKCE only to apps declared public clients, and its code is useless without the client secret only the server holds.",
 		Tags: []string{"Credentials"},
 	}, handler.StartOAuth)
 }
@@ -256,9 +256,13 @@ func oauthNonceCookieName(nonceHash string) string {
 	return oauthNonceCookiePrefix + nonceHash
 }
 
-// connectAuthorizeURL is the consent URL of a provider-fixed type: the
-// Microsoft tenant's for a Microsoft type, Google's otherwise.
+// connectAuthorizeURL is the consent URL of a provider-fixed type: Slack's
+// for the Slack type, the Microsoft tenant's for a Microsoft type, Google's
+// otherwise.
 func connectAuthorizeURL(typeID string, fields map[string]string, clientID, redirect, scope, state, challenge string) string {
+	if credentials.IsSlackOAuth(typeID) {
+		return credentials.SlackAuthorizeURL(clientID, redirect, scope, credentials.SlackUserScope(fields), state)
+	}
 	if credentials.IsMicrosoftOAuth(typeID) {
 		tenant, _ := credentials.MicrosoftTenant(fields)
 		return credentials.MicrosoftAuthorizeURL(tenant, clientID, redirect, scope, state, challenge)
@@ -267,9 +271,17 @@ func connectAuthorizeURL(typeID string, fields map[string]string, clientID, redi
 }
 
 // oauthClient is the OAuth client a credential connects through. A Microsoft
-// credential names its own app registration and a valid tenant; there is no
-// platform client for Microsoft.
+// credential names its own app registration and a valid tenant, and a Slack
+// one its own Slack app; there is no platform client for either.
 func (handler *Credentials) oauthClient(typeID string, fields map[string]string) (clientID, clientSecret string, err error) {
+	if credentials.IsSlackOAuth(typeID) {
+		clientID = strings.TrimSpace(fields["clientId"])
+		clientSecret = strings.TrimSpace(fields["clientSecret"])
+		if clientID == "" || clientSecret == "" {
+			return "", "", fmt.Errorf("set the client id and secret of your Slack app on this credential")
+		}
+		return clientID, clientSecret, nil
+	}
 	if !credentials.IsMicrosoftOAuth(typeID) {
 		return handler.googleClient(typeID, fields)
 	}
@@ -286,6 +298,12 @@ func (handler *Credentials) oauthClient(typeID string, fields map[string]string)
 
 // tokenURL is where a credential type's code is exchanged.
 func (handler *Credentials) tokenURL(typeID string, fields map[string]string) string {
+	if credentials.IsSlackOAuth(typeID) {
+		if handler.slackTokenURL != "" {
+			return handler.slackTokenURL
+		}
+		return credentials.SlackTokenURL
+	}
 	if credentials.IsMicrosoftOAuth(typeID) {
 		tenant, _ := credentials.MicrosoftTenant(fields)
 		if handler.microsoftTokenURL != nil {
@@ -300,6 +318,14 @@ func (handler *Credentials) tokenURL(typeID string, fields map[string]string) st
 // connected account, for tests.
 func (handler *Credentials) WithMicrosoftIdentityURL(endpoint string) *Credentials {
 	handler.microsoftIdentityURL = endpoint
+	return handler
+}
+
+// WithSlackEndpoints replaces Slack's oauth.v2.access and the auth.test call
+// that names the connected workspace, for tests. Empty keeps Slack's own.
+func (handler *Credentials) WithSlackEndpoints(tokenURL, identityURL string) *Credentials {
+	handler.slackTokenURL = tokenURL
+	handler.slackIdentityURL = identityURL
 	return handler
 }
 
@@ -420,8 +446,15 @@ func (handler *Credentials) OAuthCallback() http.Handler {
 			writeOAuthResult(w, false, err.Error(), state.Origin)
 			return
 		}
-		verifier := credentials.PKCEVerifier(handler.oauthSigningKey, nonce)
-		token, err := credentials.ExchangeGoogleCode(handler.oauthHTTP, handler.tokenURL(record.Type, fields), clientID, clientSecret, redirect, code, verifier)
+		var token map[string]string
+		if credentials.IsSlackOAuth(record.Type) {
+			// Slack was sent no PKCE challenge, so it is given no verifier;
+			// the client secret authenticates the exchange.
+			token, err = credentials.ExchangeSlackCode(r.Context(), handler.oauthHTTP, handler.tokenURL(record.Type, fields), clientID, clientSecret, redirect, code)
+		} else {
+			verifier := credentials.PKCEVerifier(handler.oauthSigningKey, nonce)
+			token, err = credentials.ExchangeGoogleCode(handler.oauthHTTP, handler.tokenURL(record.Type, fields), clientID, clientSecret, redirect, code, verifier)
+		}
 		if err != nil {
 			writeOAuthResult(w, false, err.Error(), state.Origin)
 			return
@@ -434,6 +467,9 @@ func (handler *Credentials) OAuthCallback() http.Handler {
 		identityURL := handler.oauthIdentityURL
 		if credentials.IsMicrosoftOAuth(record.Type) {
 			identityURL = handler.microsoftIdentityURL
+		}
+		if credentials.IsSlackOAuth(record.Type) {
+			identityURL = handler.slackIdentityURL
 		}
 		account, err := credentials.FetchOAuthAccount(r.Context(), handler.oauthHTTP, record.Type, identityURL, token["access_token"])
 		if err != nil {
@@ -451,8 +487,10 @@ func (handler *Credentials) OAuthCallback() http.Handler {
 		// when it is known to be the same account's (Google issues one only on
 		// the first consent). Kept for another account, the next refresh
 		// would silently switch the credential back to the old one.
+		// Slack's exchange writes every token field, empty ones included, so
+		// nothing of an earlier sign-in survives it and nothing is orphaned.
 		orphaned := false
-		if strings.TrimSpace(token["refresh_token"]) == "" && strings.TrimSpace(fields["refresh_token"]) != "" &&
+		if !credentials.IsSlackOAuth(record.Type) && strings.TrimSpace(token["refresh_token"]) == "" && strings.TrimSpace(fields["refresh_token"]) != "" &&
 			!credentials.SameOAuthAccount(fields[credentials.GoogleAccountField], account) {
 			token["refresh_token"] = ""
 			orphaned = true

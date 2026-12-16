@@ -3357,7 +3357,7 @@ Parameters:
 
 ## kilasflow.slack
 
-Posts and updates Slack messages and reads a channel's history. Other Slack resources are not in this slice.
+Posts, updates and searches Slack messages, reads a channel's history and a thread's replies, and reads members, their presence and their profiles. Other Slack resources are not in this slice.
 
 | | |
 | --- | --- |
@@ -3366,23 +3366,26 @@ Posts and updates Slack messages and reads a channel's history. Other Slack reso
 | Versions | `2` |
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
-| Credentials | `slackApi` (required) |
+| Credentials | `slackApi` (required), `slackOAuth2Api` (required) |
 | n8n equivalent | — |
 
 Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `resource` | options | no | `message` |  Options: `message`, `channel`. |
-| `operation` | options | no | `post` | Send and Update belong to the Message resource; History belongs to Channel. Options: `post`, `update`, `history`. |
+| `authentication` | options | no | `accessToken` | An access token pasted from the Slack app's settings, or the app connected to the workspace with Connect. OAuth2 acts as the app's bot, and searches with the user token Connect was granted. Options: `accessToken`, `oAuth2`. |
+| `resource` | options | no | `message` |  Options: `message`, `channel`, `user`. |
+| `operation` | options | no | `post` | Send, Update and Search belong to the Message resource; History and Replies to Channel; Get, Get Many, Get Status and Get Profile to User. Options: `post`, `update`, `search`, `history`, `replies`, `info`, `getAll`, `getPresence`, `getProfile`. |
 | `select` | options | no | `channel` |  Options: `channel`, `user`. |
 | `channelId` | resourceLocator | no | — | The channel to act on. The bot must be a member of it. Modes: `id`, `name`, `url`. |
-| `user` | resourceLocator | no | — | The member to message directly. Modes: `id`, `username`. |
-| `ts` | string | no | — | The timestamp of the message to update, as Slack returned it, for example 1663233118.856619. |
+| `user` | resourceLocator | no | — | The member to read, or to message directly when Send Message To is User. Modes: `id`, `username`. |
+| `ts` | string | no | — | The timestamp of the message to update, or of the thread's parent message, as Slack returned it, for example 1663233118.856619. |
+| `query` | string | no | — | What to search for, in Slack's search syntax. Slack searches with a user token only: an OAuth2 credential's user token, or an access token that is a user token (xoxp-) with the search:read scope. |
+| `sort` | options | no | `desc` |  Options: `desc`, `asc`, `relevance`. |
 | `messageType` | options | no | `text` |  Options: `text`, `block`, `attachment`. |
 | `text` | string | no | — | The message, in Slack's mrkdwn. With blocks or attachments it is the fallback shown in notifications. |
 | `blocksUi` | json | no | — | Block Kit JSON: either a list of blocks or an object with a `blocks` list, as Slack's Block Kit Builder writes it. |
-| `attachments` | json | no | — | A list of Slack attachment objects. |
+| `attachments` | json | no | — | A list of Slack attachment objects. An attachment's fields may be a list, or n8n's `{"item": [...]}` collection of them. |
 | `otherOptions` | collection | no | — |  |
 | `otherOptions.thread_ts` | json | no | — | `{"replyValues": {"thread_ts": "…", "reply_broadcast": false}}`: the timestamp of the message to reply to, and whether the reply is also shown in the channel. |
 | `otherOptions.mrkdwn` | boolean | no | `true` |  |
@@ -3395,11 +3398,14 @@ Parameters:
 | `updateFields.link_names` | boolean | no | `false` |  |
 | `updateFields.parse` | options | no | `none` |  Options: `none`, `full`. |
 | `returnAll` | boolean | no | `false` |  |
-| `limit` | number | no | `100` | How many messages to return, newest first. |
+| `limit` | number | no | `100` | How many to return: messages (a channel's newest first), members or search matches. |
 | `filters` | collection | no | — |  |
 | `filters.inclusive` | boolean | no | `false` | Include messages whose timestamp equals Latest or Oldest. |
 | `filters.latest` | string | no | — | Only messages up to this moment: a date and time, or a Slack timestamp. |
 | `filters.oldest` | string | no | — | Only messages from this moment on: a date and time, or a Slack timestamp. |
+| `options` | collection | no | — |  |
+| `options.searchChannel` | json | no | — | Message search only: a list of channels, by name (#general) or ID, to search in. Each is added to the query as in:. |
+| `options.include_labels` | boolean | no | `false` | Get Profile only: include the labels of the workspace's custom profile fields. |
 
 ## kilasflow.slackTrigger
 

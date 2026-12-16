@@ -199,6 +199,11 @@ type Deps struct {
 	// MicrosoftIdentityURL overrides Microsoft Graph's /me call that names the
 	// connected account, in tests. Empty means Graph itself.
 	MicrosoftIdentityURL string
+	// SlackTokenURL and SlackIdentityURL override Slack's oauth.v2.access and
+	// the auth.test call that names the connected workspace, in tests. Empty
+	// means Slack itself.
+	SlackTokenURL    string
+	SlackIdentityURL string
 	// OAuthHTTP is the client used to exchange and refresh Google tokens.
 	OAuthHTTP *http.Client
 }

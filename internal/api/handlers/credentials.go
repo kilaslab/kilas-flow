@@ -122,6 +122,8 @@ type Credentials struct {
 	oauthIdentityURL     string
 	microsoftTokenURL    func(tenant string) string
 	microsoftIdentityURL string
+	slackTokenURL        string
+	slackIdentityURL     string
 	googleClientID       string
 	googleClientSecret   string
 	// oauthStates records used Connect states so each callback runs once. Set
