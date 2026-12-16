@@ -297,4 +297,3 @@ func TestRemoveDuplicatesComparesWhatItWasToldTo(t *testing.T) {
 		t.Fatalf("kept %d items, want the two distinct ids", len(except[0]))
 	}
 }
-
