@@ -202,6 +202,7 @@ artefact. The full procedure, including the one-time npm setup, is
 | `sdk-v0.2.0` | `@kilaslab/flow-sdk` 0.2.0 | any time |
 | `flow-react-v0.2.0` | `@kilaslab/flow-react` 0.2.0 | after the `sdk-v0.2.0` run is green |
 | `flow-vue-v0.2.0` | `@kilaslab/flow-vue` 0.2.0 | after the `sdk-v0.2.0` run is green |
+| `flow-svelte-v0.2.0` | `@kilaslab/flow-svelte` 0.2.0 | after the `sdk-v0.2.0` run is green |
 
 The wrapper versions are independent of the SDK's; `0.2.0` above assumes you
 release them alongside it. A wrapper job refuses to publish until the SDK
@@ -215,6 +216,7 @@ git tag -a sdk-v0.2.0 -m "@kilaslab/flow-sdk 0.2.0"   && git push origin sdk-v0.
 # once the sdk-v0.2.0 run is green:
 git tag -a flow-react-v0.2.0 -m "@kilaslab/flow-react 0.2.0" && git push origin flow-react-v0.2.0
 git tag -a flow-vue-v0.2.0 -m "@kilaslab/flow-vue 0.2.0"     && git push origin flow-vue-v0.2.0
+git tag -a flow-svelte-v0.2.0 -m "@kilaslab/flow-svelte 0.2.0" && git push origin flow-svelte-v0.2.0
 ```
 
 Never `git push --tags`, and never move a published tag: fix forward.
@@ -223,23 +225,29 @@ Never `git push --tags`, and never move a published tag: fix forward.
 
 1. Versions: `sdk/package.json` `version`, `sdk/src/version.ts` `SDK_VERSION`
    and the `@kilaslab/flow-sdk` pin in `sdk/examples/host-page/package.json`
-   together; each wrapper's `version`, and its `peerDependencies` range for
-   `@kilaslab/flow-sdk` set to admit the new SDK (`^0.2.0`).
+   together; each wrapper's `version` (`sdk-svelte/` is already `0.2.0`), and
+   its `peerDependencies` range for `@kilaslab/flow-sdk` set to admit the new
+   SDK (`^0.2.0`; all three wrappers still say `^0.1.0`, which is what lets
+   their gates pass against the `0.1.0` SDK on `main` until then).
 2. Changelogs: root `CHANGELOG.md` `[Unreleased]` moves under `[0.2.0]`;
-   `sdk/CHANGELOG.md`, `sdk-react/CHANGELOG.md` and `sdk-vue/CHANGELOG.md` move
+   `sdk/CHANGELOG.md`, `sdk-react/CHANGELOG.md`, `sdk-vue/CHANGELOG.md` and
+   `sdk-svelte/CHANGELOG.md` move
    their `## Unreleased` bullets under `## 0.2.0`, every bullet labelled
    **Additive**, **Fix** or **Breaking**. A wrapper release is refused while
    `sdk/CHANGELOG.md` still has bullets under `## Unreleased`.
 3. Gates, all green locally: `make sdk-release-check`,
-   `make flow-react-release-check`, `make flow-vue-release-check`, and the
-   release-file checks `node sdk/scripts/release.mjs facts sdk-v0.2.0`,
-   `node sdk/scripts/release.mjs facts flow-react-v0.2.0 flow-react` and
-   `node sdk/scripts/release.mjs facts flow-vue-v0.2.0 flow-vue`.
+   `make flow-react-release-check`, `make flow-vue-release-check`,
+   `make flow-svelte-release-check`, and the release-file checks
+   `node sdk/scripts/release.mjs facts sdk-v0.2.0`,
+   `node sdk/scripts/release.mjs facts flow-react-v0.2.0 flow-react`,
+   `node sdk/scripts/release.mjs facts flow-vue-v0.2.0 flow-vue` and
+   `node sdk/scripts/release.mjs facts flow-svelte-v0.2.0 flow-svelte`.
 4. `main` CI green on that commit, including e2e: the release jobs re-run the
    package gates but not e2e.
 5. npm: the `NPM_TOKEN` bootstrap secret exists if any package is being
    published for the first time (the wrappers' first release needs it), and
-   the tag ruleset covers `v*`, `sdk-v*`, `flow-react-v*` and `flow-vue-v*`.
+   the tag ruleset covers `v*`, `sdk-v*`, `flow-react-v*`, `flow-vue-v*` and
+   `flow-svelte-v*`.
 
 After publishing, verify with `npm view <package>@<version> version dist-tags`
 and `make sdk-verify-published`, then flip the "not published yet" sentences

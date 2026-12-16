@@ -69,8 +69,9 @@ The full list is in the [changelog](CHANGELOG.md). The highlights:
   generated.
 
 **Embedding**
-- `@kilaslab/flow-react` and `@kilaslab/flow-vue`: `<KilasFlowEditor>` and
-  `<KilasFlowExecutions>`, with a token refresh that keeps the canvas open.
+- `@kilaslab/flow-react`, `@kilaslab/flow-vue` and `@kilaslab/flow-svelte`:
+  `<KilasFlowEditor>` and `<KilasFlowExecutions>`, with a token refresh that
+  keeps the canvas open.
 - Workspace-scoped embed sessions: a customer's folder of workflows, keyed by
   your own metadata.
 - An embeddable data table grid (`mountDatastore`), run history in the embed,
@@ -296,6 +297,8 @@ const refresh = () => fetch('/api/kilasflow/session', { method: 'POST' }).then((
 ```
 </details>
 
+**Svelte 5**: `npm install @kilaslab/flow-svelte @kilaslab/flow-sdk svelte` gives the same two components, with callback props (`onWorkflowSaved`) and `bind:this` for `save()`; see [`sdk-svelte/README.md`](sdk-svelte/README.md).
+
 <details>
 <summary><strong>Any framework</strong>: <code>npm install @kilaslab/flow-sdk</code></summary>
 
@@ -365,6 +368,7 @@ web/             the SvelteKit editor, embedded into the binary at build time
 sdk/             @kilaslab/flow-sdk, the TypeScript host SDK
 sdk-react/       @kilaslab/flow-react, React components for embedding
 sdk-vue/         @kilaslab/flow-vue, Vue 3 components for embedding
+sdk-svelte/      @kilaslab/flow-svelte, Svelte 5 components for embedding
 sidecar/         the JavaScript sidecar for n8n community nodes
 skills/          agent skills bundled into the binary
 docs/            the documentation site

@@ -1,9 +1,9 @@
 /**
  * The framework-neutral half of the KilasFlow component wrappers.
  *
- * `@kilaslab/flow-react` and `@kilaslab/flow-vue` carry this file byte for
- * byte (`make wrappers-core-check` holds them to it), so the two components
- * behave the same: what remounts the frame, what only swaps its token, how a
+ * `@kilaslab/flow-react`, `@kilaslab/flow-vue` and `@kilaslab/flow-svelte`
+ * carry this file byte for byte (`make wrappers-core-check` holds them to it),
+ * so the components behave the same: what remounts the frame, what only swaps its token, how a
  * token refresh is deduplicated, and which callback each editor event reaches.
  * The framework files only map their lifecycle and their props onto it.
  */

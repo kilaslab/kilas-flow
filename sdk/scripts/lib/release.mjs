@@ -21,6 +21,12 @@
  *   sdk-vX.Y.Z         @kilaslab/flow-sdk    (sdk/)
  *   flow-react-vX.Y.Z  @kilaslab/flow-react  (sdk-react/)
  *   flow-vue-vX.Y.Z    @kilaslab/flow-vue    (sdk-vue/)
+ *   flow-svelte-vX.Y.Z @kilaslab/flow-svelte (sdk-svelte/)
+ *
+ * `entry` is the export condition that names a subpath's code. A Svelte
+ * component library ships its `.svelte` sources for the host's compiler, so
+ * its entry is the `svelte` condition (what vite-plugin-svelte and SvelteKit
+ * resolve), not `import`; Node cannot load it raw.
  *
  * The wrappers are published from their own tags rather than from `sdk-v*`
  * because a tag that published three packages could leave the registry half
@@ -28,7 +34,7 @@
  * wrapper-only fix should not need an SDK release. What ties a wrapper to the
  * SDK is checked instead: `wrapperSdkProblems` below, and the `sdk-published`
  * command of the CLI. No prefix is a prefix of another, and none starts with
- * `v`, so the image namespace (`v*`) stays disjoint from all three.
+ * `v`, so the image namespace (`v*`) stays disjoint from all four.
  */
 export const RELEASE_PACKAGES = Object.freeze({
 	'flow-sdk': Object.freeze({
@@ -37,7 +43,8 @@ export const RELEASE_PACKAGES = Object.freeze({
 		dir: 'sdk',
 		tagPrefix: 'sdk-v',
 		subpaths: Object.freeze(['.', './server', './browser']),
-		framework: null
+		framework: null,
+		entry: 'import'
 	}),
 	'flow-react': Object.freeze({
 		key: 'flow-react',
@@ -45,7 +52,8 @@ export const RELEASE_PACKAGES = Object.freeze({
 		dir: 'sdk-react',
 		tagPrefix: 'flow-react-v',
 		subpaths: Object.freeze(['.']),
-		framework: 'react'
+		framework: 'react',
+		entry: 'import'
 	}),
 	'flow-vue': Object.freeze({
 		key: 'flow-vue',
@@ -53,7 +61,17 @@ export const RELEASE_PACKAGES = Object.freeze({
 		dir: 'sdk-vue',
 		tagPrefix: 'flow-vue-v',
 		subpaths: Object.freeze(['.']),
-		framework: 'vue'
+		framework: 'vue',
+		entry: 'import'
+	}),
+	'flow-svelte': Object.freeze({
+		key: 'flow-svelte',
+		name: '@kilaslab/flow-svelte',
+		dir: 'sdk-svelte',
+		tagPrefix: 'flow-svelte-v',
+		subpaths: Object.freeze(['.']),
+		framework: 'svelte',
+		entry: 'svelte'
 	})
 });
 
@@ -220,12 +238,12 @@ export function changelogProblems(text, version) {
 	return problems;
 }
 
-/** Every `types`/`import` target the exports map points at, repo-relative. */
+/** Every `types`/`import`/`svelte` target the exports map points at, repo-relative. */
 function exportsTargets(manifest) {
 	const targets = new Set();
 	for (const entry of Object.values(manifest.exports ?? {})) {
 		if (typeof entry !== 'object' || entry === null) continue;
-		for (const value of [entry.types, entry.import]) {
+		for (const value of [entry.types, entry.import, entry.svelte]) {
 			if (typeof value === 'string') targets.add(value.replace(/^\.\//, ''));
 		}
 	}
@@ -239,14 +257,17 @@ function normalisePackedPath(path) {
 
 /**
  * Whether one path may appear in the tarball: the four root files, or a
- * compiled `.js`/`.d.ts` under `dist/`. Maps, tests, dot-segments (`.tmp`,
- * `.tsbuildinfo`) and anything unbuilt are all leaks.
+ * compiled `.js`/`.d.ts` under `dist/` (and, for a Svelte package, the
+ * `.svelte` components `svelte-package` writes there for the host's compiler).
+ * Maps, tests, dot-segments (`.tmp`, `.tsbuildinfo`) and anything unbuilt are
+ * all leaks.
  */
-function isPackable(path) {
+function isPackable(path, pkg) {
 	if (ROOT_FILES.includes(path)) return true;
 	if (!path.startsWith('dist/')) return false;
 	if (path.endsWith('.map') || path.includes('.test.')) return false;
 	if (path.split('/').some((segment) => segment.startsWith('.'))) return false;
+	if (pkg.framework === 'svelte' && /^dist\/.+\.svelte$/.test(path)) return true;
 	return /^dist\/.+\.(?:js|d\.ts)$/.test(path);
 }
 
@@ -256,7 +277,7 @@ function isPackable(path) {
  * fails only for consumers on `moduleResolution: node16`, which is not the
  * setting the author tests on.
  */
-export function packProblems(paths, manifest) {
+export function packProblems(paths, manifest, pkg = SDK_PACKAGE) {
 	const present = new Set(paths.map(normalisePackedPath));
 	const problems = [];
 
@@ -264,7 +285,7 @@ export function packProblems(paths, manifest) {
 		if (!present.has(path)) problems.push(`missing from tarball: ${path}`);
 	}
 	for (const path of present) {
-		if (!isPackable(path)) problems.push(`unexpected file in tarball: ${path}`);
+		if (!isPackable(path, pkg)) problems.push(`unexpected file in tarball: ${path}`);
 	}
 
 	return problems;
@@ -321,8 +342,9 @@ export function manifestProblems(manifest, canonicalSource, pkg = SDK_PACKAGE) {
 		if (typeof entry?.types !== 'string' || !/^\.\/dist\/.+\.d\.ts$/.test(entry.types)) {
 			problems.push(`exports["${subpath}"].types must name a declaration file under ./dist/, found ${shown(entry?.types)}`);
 		}
-		if (typeof entry?.import !== 'string' || !/^\.\/dist\/.+\.js$/.test(entry.import)) {
-			problems.push(`exports["${subpath}"].import must name a module under ./dist/, found ${shown(entry?.import)}`);
+		const code = entry?.[pkg.entry];
+		if (typeof code !== 'string' || !/^\.\/dist\/.+\.js$/.test(code)) {
+			problems.push(`exports["${subpath}"].${pkg.entry} must name a module under ./dist/, found ${shown(code)}`);
 		}
 	}
 

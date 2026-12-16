@@ -13,15 +13,17 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   request that makes it, under one of `Added`, `Changed`, `Deprecated`,
   `Removed`, `Fixed` or `Security`.
 - Cutting a release moves `[Unreleased]`'s entries under the new version's own
-  heading. Four tag namespaces exist and each publishes exactly one artefact:
+  heading. Five tag namespaces exist and each publishes exactly one artefact:
   `vX.Y.Z` publishes the container image, `sdk-vX.Y.Z` publishes
-  `@kilaslab/flow-sdk`, and `flow-react-vX.Y.Z` and `flow-vue-vX.Y.Z` publish
-  `@kilaslab/flow-react` and `@kilaslab/flow-vue`. What each one does is in
+  `@kilaslab/flow-sdk`, and `flow-react-vX.Y.Z`, `flow-vue-vX.Y.Z` and
+  `flow-svelte-vX.Y.Z` publish `@kilaslab/flow-react`, `@kilaslab/flow-vue`
+  and `@kilaslab/flow-svelte`. What each one does is in
   `.github/workflows/release.yml`; the steps are under "Releasing" in
   [`CONTRIBUTING.md`](CONTRIBUTING.md).
-- The SDK and the two wrappers keep their own histories in
-  [`sdk/CHANGELOG.md`](sdk/CHANGELOG.md), `sdk-react/CHANGELOG.md` and
-  `sdk-vue/CHANGELOG.md`; this file is the product.
+- The SDK and the three wrappers keep their own histories in
+  [`sdk/CHANGELOG.md`](sdk/CHANGELOG.md), `sdk-react/CHANGELOG.md`,
+  `sdk-vue/CHANGELOG.md` and `sdk-svelte/CHANGELOG.md`; this file is the
+  product.
 
 ## [Unreleased]
 
@@ -43,9 +45,18 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 - MCP tools `workflow_get-version`, `workflow_publish-events` take underscores.
 - MCP drops `auth_login`; `auth_logout`, `skills_install` need `confirm: true`.
 - Embed sessions and workflow-bound keys act on their own workflow's runs only.
-- The SDK has no breaking change; `@kilaslab/flow-react` and `flow-vue` are new.
+- The SDK has no breaking change; `@kilaslab/flow-react`, `flow-vue` and `flow-svelte` are new.
 
 ### Added
+- **Svelte components for embedding.** `sdk-svelte/` (`@kilaslab/flow-svelte`,
+  Svelte 5) mirrors the React and Vue wrappers: `<KilasFlowEditor>` and
+  `<KilasFlowExecutions>` over `mountWorkflowEditor` and `mountExecutions`,
+  the mount options as props, a callback prop for every editor event,
+  `refreshSession`, and `save()`, `run()` and `focusNode(id)` through
+  `bind:this`. It carries the same shared core (`make wrappers-core-check`),
+  runs in CI's wrappers job (`make flow-svelte-check`,
+  `make flow-svelte-package-check`) and publishes from its own
+  `flow-svelte-vX.Y.Z` tag through the release workflow's `flow-svelte` job.
 - **HTTP Request sends a binary file as its body and builds its query and
   headers from a JSON expression.** `bodyType: binary` streams the item's
   binary property (`inputDataFieldName`, default `data`) as the whole body,

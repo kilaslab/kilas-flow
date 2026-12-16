@@ -398,22 +398,24 @@ describe('release CLI', () => {
 });
 
 /**
- * The component wrappers, `@kilaslab/flow-react` and `@kilaslab/flow-vue`:
+ * The component wrappers, `@kilaslab/flow-react`, `@kilaslab/flow-vue` and
+ * `@kilaslab/flow-svelte`:
  * the same rules as the SDK, read through the same functions with the
  * package's own entry in RELEASE_PACKAGES, plus the rules that tie a wrapper
  * to the SDK it was built against.
  */
-const wrappers = ['flow-react', 'flow-vue'].map((key) => RELEASE_PACKAGES[key]);
+const wrappers = ['flow-react', 'flow-vue', 'flow-svelte'].map((key) => RELEASE_PACKAGES[key]);
 const wrapperManifests = Object.fromEntries(
 	await Promise.all(wrappers.map(async (pkg) => [pkg.key, await readJson(join(repoDir, pkg.dir, 'package.json'))]))
 );
 
 describe('release packages and tag namespaces', () => {
-	it('names the three npm packages, each with its own directory and tag prefix', () => {
-		expect(Object.values(RELEASE_PACKAGES).map(({ name, dir, tagPrefix }) => [name, dir, tagPrefix])).toEqual([
-			['@kilaslab/flow-sdk', 'sdk', 'sdk-v'],
-			['@kilaslab/flow-react', 'sdk-react', 'flow-react-v'],
-			['@kilaslab/flow-vue', 'sdk-vue', 'flow-vue-v']
+	it('names the four npm packages, each with its own directory, tag prefix and entry condition', () => {
+		expect(Object.values(RELEASE_PACKAGES).map(({ name, dir, tagPrefix, entry }) => [name, dir, tagPrefix, entry])).toEqual([
+			['@kilaslab/flow-sdk', 'sdk', 'sdk-v', 'import'],
+			['@kilaslab/flow-react', 'sdk-react', 'flow-react-v', 'import'],
+			['@kilaslab/flow-vue', 'sdk-vue', 'flow-vue-v', 'import'],
+			['@kilaslab/flow-svelte', 'sdk-svelte', 'flow-svelte-v', 'svelte']
 		]);
 	});
 
@@ -421,6 +423,7 @@ describe('release packages and tag namespaces', () => {
 		expect(releasePackageForTag('sdk-v0.2.0')?.key).toBe('flow-sdk');
 		expect(releasePackageForTag('flow-react-v0.2.0')?.key).toBe('flow-react');
 		expect(releasePackageForTag('flow-vue-v0.2.0-rc.1')?.key).toBe('flow-vue');
+		expect(releasePackageForTag('flow-svelte-v0.2.0')?.key).toBe('flow-svelte');
 		expect(releasePackageForTag('v0.2.0')).toBeNull();
 		expect(releasePackageForTag(undefined)).toBeNull();
 	});
@@ -428,7 +431,8 @@ describe('release packages and tag namespaces', () => {
 	it('parses a wrapper tag with its own prefix and refuses the other namespaces', () => {
 		expect(parseReleaseTag('flow-react-v0.2.0', 'flow-react-v')).toEqual({ version: '0.2.0', prerelease: null });
 		expect(parseReleaseTag('flow-vue-v0.2.0-rc.1', 'flow-vue-v')).toEqual({ version: '0.2.0-rc.1', prerelease: 'rc.1' });
-		for (const ref of ['sdk-v0.2.0', 'flow-react-v0.2', 'flow-react-v0.2.0; true', 'flow-vue-v0.2.0']) {
+		expect(parseReleaseTag('flow-svelte-v0.2.0', 'flow-svelte-v')).toEqual({ version: '0.2.0', prerelease: null });
+		for (const ref of ['sdk-v0.2.0', 'flow-react-v0.2', 'flow-react-v0.2.0; true', 'flow-vue-v0.2.0', 'flow-svelte-v0.2.0']) {
 			expect(() => parseReleaseTag(ref, 'flow-react-v')).toThrow(`cannot parse release tag "${ref}"`);
 		}
 	});
@@ -517,11 +521,35 @@ describe.each(wrappers)('$name manifest', (pkg) => {
 		const intended = ['package.json', 'README.md', 'CHANGELOG.md', 'LICENSE', 'dist/index.js', 'dist/index.d.ts', 'dist/core.js', 'dist/core.d.ts'].map(
 			(path) => `package/${path}`
 		);
-		expect(packProblems(intended, wrapper)).toEqual([]);
-		expect(packProblems([...intended, 'package/src/core.ts'], wrapper)).toContain('unexpected file in tarball: src/core.ts');
+		expect(packProblems(intended, wrapper, pkg)).toEqual([]);
+		expect(packProblems([...intended, 'package/src/core.ts'], wrapper, pkg)).toContain('unexpected file in tarball: src/core.ts');
+		// Only a Svelte package ships components for the host's compiler.
+		const component = packProblems([...intended, 'package/dist/KilasFlowEditor.svelte'], wrapper, pkg);
+		if (pkg.framework === 'svelte') expect(component).toEqual([]);
+		else expect(component).toContain('unexpected file in tarball: dist/KilasFlowEditor.svelte');
+		expect(packProblems([...intended, 'package/src/KilasFlowEditor.svelte'], wrapper, pkg)).toContain(
+			'unexpected file in tarball: src/KilasFlowEditor.svelte'
+		);
 		expect(packProblems(intended.filter((path) => path !== 'package/dist/index.d.ts'), wrapper)).toContain(
 			'missing from tarball: dist/index.d.ts'
 		);
+	});
+});
+
+describe('the Svelte package entry condition', () => {
+	const pkg = RELEASE_PACKAGES['flow-svelte'];
+	const wrapper = wrapperManifests['flow-svelte'];
+
+	it('names its code under the svelte condition, which the tarball must carry', () => {
+		expect(wrapper.exports['.'].svelte).toBe('./dist/index.js');
+		const withoutSvelte = { ...wrapper, exports: { '.': { types: './dist/index.d.ts', import: './dist/index.js' } } };
+		expect(manifestProblems(withoutSvelte, canonicalSource, pkg).join('\n')).toContain('exports["."].svelte must name a module under ./dist/');
+		// The other packages still need import, and are not satisfied by svelte alone.
+		const react = RELEASE_PACKAGES['flow-react'];
+		const svelteOnly = { ...wrapperManifests['flow-react'], exports: { '.': { types: './dist/index.d.ts', svelte: './dist/index.js' } } };
+		expect(manifestProblems(svelteOnly, canonicalSource, react).join('\n')).toContain('exports["."].import must name a module under ./dist/');
+		const files = ['package.json', 'README.md', 'CHANGELOG.md', 'LICENSE', 'dist/index.d.ts'].map((path) => `package/${path}`);
+		expect(packProblems(files, wrapper, pkg)).toContain('missing from tarball: dist/index.js');
 	});
 });
 
