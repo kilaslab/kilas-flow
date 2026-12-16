@@ -7,6 +7,12 @@ until the server surface it targets is considered stable; see `README.md`.
 
 ## Unreleased
 
+- **Additive**: the generated `ConvertedFragmentResource` carries
+  `workflowReferences` (new `WorkflowReference` and `WorkflowReferenceNode`
+  types): each n8n workflow ID that the converted Execute Workflow nodes and
+  workflow tools call, the nodes that call it, and the `workflowId` the
+  request's `workflowIds` map sends it to, if any.
+
 - **Additive**: `listExecutions` and `iterateExecutions` take
   `customData: { orderId: 'A-7', customer: true }`, sent as the repeated
   `customData` query parameter: a string keeps runs an Execution Data node

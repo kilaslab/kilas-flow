@@ -114,6 +114,18 @@
   "workflows_error_url_invalid": "Masukkan alamat lengkap yang diawali http:// atau https://.",
   "workflows_error_url_unreachable": "Alamat itu tidak dapat dibaca dari halaman ini. Mungkin sedang tidak aktif, atau situsnya tidak mengizinkan halaman lain membacanya. Unduh berkasnya lalu pilih di atas.",
   "workflows_error_url_status": "Alamat itu menjawab {status}. Periksa tautannya lalu coba lagi.",
+  "workflows_called_title": "Workflow yang dipanggil",
+  "workflows_called_hint": "Node Execute Workflow dan workflow tool memanggil workflow n8n ini lewat ID. Pilih workflow KilasFlow pengganti masing-masing; panggilan yang tidak dipetakan diimpor dalam keadaan terblokir.",
+  "workflows_called_none": "Workflow ini tidak memanggil workflow lain.",
+  "workflows_called_checking": "Memeriksa workflow yang dipanggil…",
+  "workflows_called_label": "Workflow n8n {id}",
+  "workflows_called_by": "Dipanggil oleh {nodes}",
+  "workflows_called_unmapped": "Tidak dipetakan (impor terblokir)",
+  "workflows_called_status_checking": "Memeriksa pemetaan…",
+  "workflows_called_status_mapped": "Dipetakan: panggilan ini diimpor mengarah ke workflow ini.",
+  "workflows_called_status_blocked": "Dipetakan, tetapi panggilan ini masih terblokir oleh masalah lain yang disebut di laporan impor.",
+  "workflows_called_no_workflows": "Belum ada workflow di workspace ini untuk dipilih. Impor dulu workflow yang dipanggil, lalu workflow ini.",
+  "workflows_called_cap": "Maksimal {max} workflow bisa dipetakan dalam satu impor.",
   "workflows_report_blocking": [
     {
       "declarations": [

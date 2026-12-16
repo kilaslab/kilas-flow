@@ -2074,7 +2074,18 @@ Every KilasFlow workflow in the map must exist in your workspace, or the
 import answers `422` and saves nothing. A sub-workflow typed into the node as
 JSON, or read from a file or a URL, still imports blocked: save it as a
 workflow and point the node at it. `POST /api/v1/workflows/convert` takes the
-same map.
+same map, and its `workflowReferences` lists the n8n workflow IDs a document
+calls, each with the nodes that call it and the KilasFlow workflow the map
+sends it to, so you can see what to map before you import.
+
+In the dashboard, **Import n8n** does this for you. Once you choose a file,
+enter a URL or paste the export, the dialog previews it and, under **Called
+workflows**, lists each n8n workflow ID it calls with the nodes that call it.
+Pick the KilasFlow workflow that replaces each one (import the sub-workflows
+first, so they are there to pick); the preview runs again with your map and
+says whether each call is now mapped or still blocked by something else, and
+**Import workflow** sends the map as `workflowIds`. An ID left on *Not mapped*
+imports blocked as above. One import maps at most 200 IDs.
 
 **Pasting instead of importing.** Nodes copied on an n8n canvas can be pasted
 straight onto a KilasFlow canvas. The editor sends them to
