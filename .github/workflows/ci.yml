@@ -356,6 +356,14 @@ jobs:
         if: always()
         run: make generate-docs-facts-check
 
+      # The host SDK reference is rendered from sdk/src and sdk/package.json by
+      # scripts/generate-sdk-reference.mjs, so a version bump or a new client
+      # method cannot leave the page describing the old SDK. Node only, reading
+      # source files; no dependencies.
+      - name: Docs SDK reference
+        if: always()
+        run: make generate-sdk-reference-check
+
       # The documentation's code blocks, held to the product the same way: the
       # SDK calls on the embed quickstart and the SaaS playbook are type-checked
       # against the SDK's sources, the blocks quoted from the reference host are

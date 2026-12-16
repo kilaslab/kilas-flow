@@ -7,7 +7,7 @@ sidebar:
 
 <!-- Generated from sdk/src and sdk/package.json by scripts/generate-sdk-reference.mjs — do not edit by hand. -->
 
-> **Generated reference — `@kilaslab/flow-sdk` `0.1.0`.** Produced from the SDK's committed source (JSDoc included), not hand-written. To regenerate, run `make generate-sdk-reference`. The guide is [Using the host SDK](/guides/sdk/).
+> **Generated reference — `@kilaslab/flow-sdk` `0.2.0`.** Produced from the SDK's committed source (JSDoc included), not hand-written. To regenerate, run `make generate-sdk-reference`. The guide is [Using the host SDK](/guides/sdk/).
 
 The SDK is ESM-only, with no runtime dependencies. Install it with `npm install @kilaslab/flow-sdk`; the [install instructions](/guides/sdk/#install) cover the other paths.
 
@@ -412,7 +412,7 @@ Publishes one host event: the recommended host → workflow path.
 #### `listExecutions`
 
 ```ts
-listExecutions(query: ExecutionListQuery = {}, signal?: AbortSignal): Promise<ExecutionListResource>
+async listExecutions(query: ExecutionListQuery = {}, signal?: AbortSignal): Promise<ExecutionListResource>
 ```
 
 #### `getExecution`
