@@ -833,6 +833,7 @@ func TestSupportedMappingsAreAdvertisedExplicitly(t *testing.T) {
 		"n8n-nodes-base.microsoftOutlook ↔ kilasflow.microsoftOutlook",
 		"n8n-nodes-base.moveBinaryData ↔ kilasflow.extractFromFile",
 		"n8n-nodes-base.mySql ↔ kilasflow.mysql",
+		"n8n-nodes-base.n8n ↔ kilasflow.kilasflow",
 		"n8n-nodes-base.noOp ↔ kilasflow.noOp",
 		"n8n-nodes-base.notion ↔ kilasflow.notion",
 		"n8n-nodes-base.openWeatherMap ↔ kilasflow.openWeatherMap",

@@ -31,6 +31,9 @@ func RegisterAll(registry *node.Registry) error {
 		errorTriggerNode(),
 		stopAndErrorNode(),
 		executionDataNode(),
+		// The workspace's own workflows and executions: n8n's "n8n" node,
+		// turned inward.
+		kilasFlowNode(),
 		respondToWebhookNode(),
 		scheduleTrigger(),
 		hostEventTrigger(),

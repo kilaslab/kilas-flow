@@ -45,6 +45,11 @@ import (
 //     workflow uses is inside that authority (§3 of the agent-surface design).
 //     What is not inside it is reading a secret, which no endpoint of the
 //     tenant's own does either.
+//   - Both are held to the KilasFlow node's rule (nodes.ConfinedWorkspaceIssues).
+//     A run carries no caller, so the node would otherwise act with the
+//     tenant's whole authority for a caller with less: an embed session and
+//     a key bound to one workflow may not place the node at all, and a
+//     tenant-wide scoped key may place it only to read.
 //   - Both may not use a document that attaches an unscoped credential, one that
 //     would follow a request to any host. Either caller may edit where a request
 //     goes — an HTTP node's URL, a model node's base URL — so a credential with
@@ -94,6 +99,8 @@ func confinedDocumentProblem(ctx context.Context, store repository.CredentialRep
 		}
 		issues = nodes.EmbedScopeIssues(document, session.Confinement)
 		visible = session.Confinement.AllowsCredential
+	} else {
+		issues = nodes.ConfinedWorkspaceIssues(document, keyWorkspaceConfinement(ctx), "an agent token")
 	}
 	unscoped, err := nodes.UnscopedCredentialIssues(document, func(credentialID string) (credentials.Record, bool, error) {
 		if !visible(credentialID) {
@@ -123,6 +130,19 @@ func confinedDocumentProblem(ctx context.Context, store repository.CredentialRep
 		return nil
 	}
 	return huma.Error403Forbidden(caller + " cannot use that workflow document: " + strings.Join(issues, "; "))
+}
+
+// keyWorkspaceConfinement is what a scoped key may do with the KilasFlow node.
+// A key bound to one workflow is confined to that workflow's own runs, so it
+// may not place a node that reaches the others; a tenant-wide key may read the
+// whole tenant through the API, so the node may too, but it may not change
+// activation or delete an execution, which the API keeps for the tenant-wide
+// key (embed.NormalizeKeyScopes, and the execution delete route).
+func keyWorkspaceConfinement(ctx context.Context) nodes.KilasFlowConfinement {
+	if principal, found := auth.PrincipalFrom(ctx); found && strings.TrimSpace(principal.WorkflowID) != "" {
+		return nodes.KilasFlowRefused
+	}
+	return nodes.KilasFlowReadOnly
 }
 
 // errNoCredentialStore marks a document check run by a handler with no

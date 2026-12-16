@@ -95,6 +95,7 @@ a Schedule Trigger.
 | `n8n-nodes-base.executeWorkflow` | `kilasflow.executeWorkflow` |
 | `n8n-nodes-base.stickyNote` | `kilasflow.stickyNote` |
 | `n8n-nodes-base.executionData` | `kilasflow.executionData` |
+| `n8n-nodes-base.n8n` | `kilasflow.kilasflow` |
 
 A Merge that appends (n8n's default mode) and declares more inputs than are
 connected imports with the unconnected inputs removed and the connected ones
@@ -131,6 +132,68 @@ and `_`, 255-character values — with two differences: an eleventh key or a key
 an expression resolves to something invalid fails the node, where n8n dropped
 or cut it silently, and `$execution.customData` cannot be read back inside the
 run.
+
+### KilasFlow (n8n's "n8n" node)
+
+n8n's n8n node (version 1, its only version) calls an n8n instance's public
+API with an `n8nApi` credential. It imports onto `kilasflow.kilasflow`, which
+does the same work on **the workspace the workflow is imported into** — the
+tenant it belongs to — through the server's own stores and activation path. It
+makes no HTTP request and takes no credential, so the `n8nApi` credential is
+left behind with a `lossy` note rather than a blocking one, and each request
+option a user set (timeout, proxy, batching) is reported as `dropped`.
+
+| Runs | Refused at import (placeholder, `blocking`) |
+| --- | --- |
+| Workflow: Get Many (filters: active or inactive, every one of a comma-separated list of tags, a name the workflow's contains, ignoring case), Get, Activate, Deactivate. Execution: Get Many (filters: workflow, status), Get, Delete. Include Execution Details on an execution read. | Workflow Create, Update, Delete and Get Version. The Audit, Credential, Project and User resources. A workflow listing filtered by project. Activate with a chosen version, name or description. A resource or operation chosen by expression. A parameter the node does not read. A version other than 1. |
+
+The parameter names are n8n's, with two changes: the execution option n8n
+stores as `activeWorkflows` (labelled Include Execution Details) is
+`includeData`, and an execution listing's workflow filter is a plain workflow
+ID. A workflow listing with no Return All imports with Return All on, as n8n
+lists every workflow by default; this node's own default is a limit of 100.
+Return All stops at 1,000 matches and fails the node beyond that, so narrow the
+filters or set a limit; a Limit is at most 250, as in n8n.
+
+A workflow named by its n8n ID (in the Workflow field, or an execution
+listing's workflow filter) imports **blocking**, as a sub-workflow call does:
+that ID names a workflow on the n8n instance. Map it when importing
+(`workflowIds`, which lists these references beside the sub-workflow calls) or
+set the KilasFlow workflow afterwards. `={{ $workflow.id }}` — the workflow
+itself — carries across as it is.
+
+The output is this server's own objects, which the import notes as `lossy`: a
+workflow's tags are names, its nodes and connections are a KilasFlow document,
+and an execution's `status` reads `succeeded`, `failed`, `waiting`, `running`,
+`queued` or `cancelled` where n8n's read `success` or `error`, with the run's
+input, output and node runs under `data` when Include Execution Details is on.
+Check the expressions that read it.
+
+What the node will not do, and why:
+
+- **No workflow create, update or delete.** A run has no caller behind it, so
+  a document a workflow wrote would skip the checks the API makes of whoever
+  saves one (an embed session's or an agent token's confinement), and deleting
+  a workflow is the tenant-wide key's alone. Create and change workflows
+  through the API or by importing them.
+- **Another workspace is unreachable.** The runtime binds the node to the
+  run's own tenant before the node sees it; an ID from another tenant reads as
+  one that does not exist.
+- **Activation is the API's.** Activate and Deactivate run the same checks and
+  trigger registration as `POST /workflows/{id}/activate` and `/deactivate`,
+  and the workflow's publish history names the run that did it. A run that
+  deactivates its own workflow finishes: it keeps the revision it started
+  with, and only new runs stop.
+- **Delete is the API's.** Only a finished execution (succeeded, failed or
+  cancelled) is deleted, with its stored files; the run's own execution, and
+  any run waiting on it, is still running and is refused.
+- **Confined callers.** An embed session, and an agent token bound to one
+  workflow, cannot save or run a workflow that holds the node at all — not
+  even one the owner published — because it reaches every workflow of the
+  workspace. A tenant-wide agent token may use it to read, but not to
+  activate, deactivate or delete, or with an operation chosen by expression.
+  To give an embedded workflow this power, put the node in a workflow of your
+  own and grant that workflow to the session as a sub-workflow.
 
 ### Respond to Webhook
 

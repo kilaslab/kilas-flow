@@ -191,6 +191,23 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   sheet, one item per row). n8n's Extract From File imports its ODS read, and
   its XML read as the text read that it is; an XLS read is blocking with what
   to save the file as. The legacy Spreadsheet File node's ODS read imports too.
+- A **KilasFlow** node (`kilasflow.kilasflow`) that manages the workspace the
+  workflow belongs to: Workflow Get Many (filtered by active state, every one
+  of a list of tags, and a name it contains), Get, Activate and Deactivate;
+  Execution Get Many (by workflow and status), Get (with its run data on
+  request) and Delete. It needs no credential and makes no HTTP call, and it
+  cannot reach another tenant: an ID from one reads as not found. Activation
+  runs the API's own checks and trigger registration, and the workflow's
+  publish history names the run (`actorKind` `workflow`); a run that
+  deactivates its own workflow finishes on the revision it started with.
+  Delete removes finished executions only, as the API does. Return All stops
+  at 1,000 matches and a limit at 250. Workflow create, update and delete are
+  left out on purpose: a run has no caller behind it to check. n8n's n8n node
+  (version 1) imports onto it, its `n8nApi` credential left behind with a
+  note, its request options dropped by name, and a workflow it names by n8n ID
+  blocking until set or mapped (`workflowIds` now lists those too); the
+  Audit, Credential, Project and User resources and workflow create, update,
+  delete and Get Version stay placeholders with the reason.
 
 ### Changed
 
@@ -260,6 +277,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   a blocking entry, as the Execute Workflow node does; it used to import clean
   and fail when the agent picked the tool. An Execute Workflow node that takes
   its sub-workflow from JSON, a file or a URL is reported too.
+
+### Security
+
+- An embed session, and an agent token bound to one workflow, cannot save,
+  publish, activate, run or retry a workflow holding the KilasFlow node, the
+  owner's published revision included; a tenant-wide agent token may use it
+  only to list and read. The node reaches every workflow and execution of the
+  workspace, and a run carries no caller of its own.
 
 ## [0.2.0] - 2026-12-16
 

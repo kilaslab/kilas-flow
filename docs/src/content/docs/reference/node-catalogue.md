@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **142 distinct node types** across **150 type-and-version pairs**: 138 types (144 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **143 distinct node types** across **151 type-and-version pairs**: 139 types (145 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`.
 
@@ -82,6 +82,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.if`](#kilasflowif) | IF | 1 | Core | builtin | `n8n-nodes-base.if` |
 | [`kilasflow.informationExtractor`](#kilasflowinformationextractor) | Information Extractor | 1 | AI | builtin | — |
 | [`kilasflow.jsCode`](#kilasflowjscode) | Code (JavaScript) | 1 | Core | builtin | — |
+| [`kilasflow.kilasflow`](#kilasflowkilasflow) | KilasFlow | 1 | Core | builtin | — |
 | [`kilasflow.limit`](#kilasflowlimit) | Limit | 1 | Flow | builtin | — |
 | [`kilasflow.linkedIn`](#kilasflowlinkedin) | LinkedIn | 1 | Communication | builtin | `n8n-nodes-base.linkedIn` |
 | [`kilasflow.lmChatAnthropic`](#kilasflowlmchatanthropic) | Anthropic Chat Model | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.lmChatAnthropic` |
@@ -2262,6 +2263,39 @@ for (const item of items) {
 return items;
 ` | The body of an async function: `await` works, and what it returns becomes the node's items. require() offers crypto, lodash, luxon, util, buffer and url; there is no npm, filesystem or Node.js process. this.helpers.httpRequest is sent by the server under its egress policy. |
 | `scriptTimeoutSeconds` | number | no | `10` | Bounds the code's own running time. It can lower the server's limit, never raise it. |
+
+## kilasflow.kilasflow
+
+Lists, reads, activates and deactivates this workspace's workflows, and lists, reads and deletes its executions. It acts on the workspace the workflow belongs to, needs no credential, and cannot reach another workspace.
+
+| | |
+| --- | --- |
+| Display name | KilasFlow |
+| Category | Core (transform) |
+| Versions | `1` |
+| Inputs | `main` (main) |
+| Outputs | `main` (main) |
+| Credentials | — |
+| n8n equivalent | — |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `resource` | options | no | `workflow` |  Options: `execution`, `workflow`. |
+| `operation` | options | no | `getAll` | Workflow: getAll, get, activate, deactivate. Execution: getAll, get, delete. Options: `activate`, `deactivate`, `delete`, `get`, `getAll`. |
+| `workflowId` | resourceLocator | yes | — | A workflow of this workspace. Activating pins its latest revision, as the dashboard's Activate does; deactivating keeps the pinned revision. A workflow may deactivate itself: the run carries on to its end, and no new run starts. Modes: `list`, `id`. |
+| `executionId` | string | yes | — | An execution of this workspace. Only a finished execution (succeeded, failed or cancelled) can be deleted, so a run cannot delete itself or a run that called it. |
+| `returnAll` | boolean | no | `false` | Return every match, up to 1000. More than that fails the node: narrow the filters or set a limit. |
+| `limit` | number | no | `100` | The most to return. |
+| `filters` | collection | no | — |  |
+| `filters.activeWorkflows` | boolean | no | `true` | On, only active workflows; off, only inactive ones. Leave it out for both. Workflow Get Many only. |
+| `filters.tags` | string | no | — | Only workflows carrying every one of these tags, separated by commas; case is ignored. Workflow Get Many only. |
+| `filters.name` | string | no | — | Only workflows whose name contains this, ignoring case. Workflow Get Many only. |
+| `filters.workflowId` | string | no | — | Only executions of this workflow. Execution Get Many only. |
+| `filters.status` | options | no | `success` | Only executions in this state. Running includes a run being cancelled. Execution Get Many only. Options: `cancelled`, `error`, `queued`, `running`, `success`, `waiting`. |
+| `options` | collection | no | — |  |
+| `options.includeData` | boolean | no | `false` | Add the execution's input, output and error, and every node run with its input and output. |
 
 ## kilasflow.limit
 
