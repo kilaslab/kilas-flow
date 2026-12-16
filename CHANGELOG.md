@@ -46,6 +46,21 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 - The SDK has no breaking change; `@kilaslab/flow-react` and `flow-vue` are new.
 
 ### Added
+- **Brand nodes draw the service's own logo, and every node icon is sharper.**
+  Supabase, Gmail, Google Sheets, Calendar, Docs and Drive, Gemini, OpenAI,
+  Anthropic, Postgres, MySQL, Redis, Telegram, WhatsApp, Discord, GitHub and
+  the rest of the 29 services with a logo under a licence this project can
+  ship now show that logo on the canvas, in the node picker and in the
+  inspector, instead of a generic glyph; an app's tool and trigger variants
+  draw the same logo. One-colour logos keep their brand colour (a near-black
+  one is drawn in the theme's text colour so it stays visible on the dark
+  theme); Gemini, Claude, Mistral, Hugging Face, Cohere and Azure keep their
+  full colours. On a step or trigger tile the picture is now drawn straight on
+  the tile at half its width instead of small inside a tinted badge, and lucide
+  glyphs use a lighter stroke so their detail reads at that size. Logos come
+  from Simple Icons (CC0) and Lobe Icons (MIT); see
+  `third_party/brand-marks/PROVENANCE.md`. Slack, LinkedIn, Outlook, Pinecone,
+  OpenWeatherMap and SerpAPI keep their glyph for now.
 - **Extract From File detects CSV or XLSX per file, and the legacy Spreadsheet
   File node's default read imports.** `kilasflow.extractFromFile` has a new
   `auto` operation that reads each item's file as CSV (`.csv`, `.txt`; `.tsv`

@@ -32,12 +32,14 @@
 		nodeChromeBorder,
 		nodeChromeShadow,
 		nodeIconBadgeClass,
+		nodeIconHasBadge,
 		nodeShape,
 		nodeSubtitle,
 		nodeVisual,
 		placeholderDefinition,
 		portOffset
 	} from '#lib/workflow-editor/node-visual.js';
+	import NodeGlyph from './node-glyph.svelte';
 	import { noteShownInFlow } from '#lib/workflow-editor/node-state.js';
 	import { portLabel, resolvedPorts } from '#lib/workflow-editor/ports.js';
 	import { getRunOverlay } from '#lib/workflow-editor/run-overlay.svelte.js';
@@ -294,13 +296,9 @@
 		>
 			<span
 				class={nodeIconBadgeClass(visual.shape)}
-				style="border-color: color-mix(in oklch, var(--node-accent) 32%, transparent); background: color-mix(in oklch, var(--node-accent) 16%, transparent)"
+				style={nodeIconHasBadge(visual.shape) ? 'border-color: color-mix(in oklch, var(--node-accent) 32%, transparent); background: color-mix(in oklch, var(--node-accent) 16%, transparent)' : undefined}
 			>
-				{#if visual.iconURL}
-					<img src={visual.iconURL} alt="" loading="lazy" decoding="async" class={glyphClass(visual.shape)} />
-				{:else}
-					<visual.icon class={glyphClass(visual.shape)} style="color: var(--node-accent)" aria-hidden="true" />
-				{/if}
+				<NodeGlyph {visual} class={glyphClass(visual.shape)} />
 			</span>
 			{#if visual.shape === 'hub'}
 				<span class="truncate text-xs font-semibold leading-tight {node.disabled ? 'line-through' : ''}">{node.name}{#if node.disabled}<span class="sr-only"> ({m.canvas_node_disabled()})</span>{/if}</span>
