@@ -5367,39 +5367,98 @@ func summarizeToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	return written, nil
 }
 
-// removeDuplicatesToKilas carries the local operation and names the durable one.
+// removeDuplicatesToKilas carries all three operations: within one input,
+// against what earlier executions let through, and clearing that history.
+// n8n keeps the history's scope and size under options; here they are
+// top-level fields.
 func removeDuplicatesToKilas(node Node) (map[string]any, []Unsupported) {
 	issues := make([]Unsupported, 0)
 	operation := defaultString(stringParameter(node.Parameters, "operation"), "removeDuplicateInputItems")
-	if operation != "removeDuplicateInputItems" {
+	converted := map[string]any{"operation": operation}
+	switch operation {
+	case "removeDuplicateInputItems":
+		if compare := stringParameter(node.Parameters, "compare"); compare != "" {
+			converted["compare"] = compare
+		}
+		for _, key := range []string{"fieldsToExclude", "fieldsToCompare"} {
+			if fields := stringParameter(node.Parameters, key); fields != "" {
+				converted[key] = fields
+			}
+		}
+		return converted, issues
+	case "removeItemsSeenInPreviousExecutions", "clearDeduplicationHistory":
+	default:
 		return map[string]any{"operation": "removeDuplicateInputItems"}, append(issues, Unsupported{
 			Severity: SeverityBlocking, Field: "operation",
-			Reason: "this node removed items seen in previous executions, which needs durable per-workflow state KilasFlow does not have yet; it was imported as removing duplicates within one run",
+			Reason: fmt.Sprintf("operation %q is not one KilasFlow knows; it was imported as removing duplicates within one run", operation),
 		})
 	}
 
-	converted := map[string]any{"operation": operation}
-	if compare := stringParameter(node.Parameters, "compare"); compare != "" {
-		converted["compare"] = compare
+	options, _ := node.Parameters["options"].(map[string]any)
+	if scope := stringParameter(options, "scope"); scope != "" {
+		converted["scope"] = scope
 	}
-	for _, key := range []string{"fieldsToExclude", "fieldsToCompare"} {
-		if fields := stringParameter(node.Parameters, key); fields != "" {
-			converted[key] = fields
+	if operation == "clearDeduplicationHistory" {
+		if mode := stringParameter(node.Parameters, "mode"); mode != "" {
+			converted["mode"] = mode
+		}
+		return converted, issues
+	}
+	logic := defaultString(stringParameter(node.Parameters, "logic"), "removeItemsWithAlreadySeenKeys")
+	converted["logic"] = logic
+	valueKey := map[string]string{
+		"removeItemsWithAlreadySeenKeys":      "dedupeValue",
+		"removeItemsUpToStoredIncrementalKey": "incrementalDedupeValue",
+		"removeItemsUpToStoredDate":           "dateDedupeValue",
+	}[logic]
+	if valueKey == "" {
+		return converted, append(issues, Unsupported{
+			Severity: SeverityBlocking, Field: "logic",
+			Reason: fmt.Sprintf("deduplication logic %q is not one KilasFlow knows", logic),
+		})
+	}
+	if value, ok := node.Parameters[valueKey]; ok && value != nil && value != "" {
+		converted[valueKey] = fromN8NValue(value)
+	}
+	if logic == "removeItemsWithAlreadySeenKeys" {
+		if size, ok := numberParameter(options, "historySize"); ok {
+			converted["historySize"] = size
+		} else if raw, present := options["historySize"]; present {
+			converted["historySize"] = fromN8NValue(raw)
 		}
 	}
 	return converted, issues
 }
 
 func removeDuplicatesToN8N(node workflow.Node) (map[string]any, []Lossy) {
-	written := map[string]any{
-		"operation": defaultString(stringParameter(node.Parameters, "operation"), "removeDuplicateInputItems"),
-		"options":   map[string]any{},
+	operation := defaultString(stringParameter(node.Parameters, "operation"), "removeDuplicateInputItems")
+	written := map[string]any{"operation": operation, "options": map[string]any{}}
+	if operation == "removeDuplicateInputItems" {
+		for _, key := range []string{"compare", "fieldsToExclude", "fieldsToCompare"} {
+			if value := stringParameter(node.Parameters, key); value != "" {
+				written[key] = value
+			}
+		}
+		return written, nil
 	}
-	for _, key := range []string{"compare", "fieldsToExclude", "fieldsToCompare"} {
+	options := map[string]any{}
+	if scope := stringParameter(node.Parameters, "scope"); scope != "" {
+		options["scope"] = scope
+	}
+	for _, key := range []string{"logic", "mode"} {
 		if value := stringParameter(node.Parameters, key); value != "" {
 			written[key] = value
 		}
 	}
+	for _, key := range []string{"dedupeValue", "incrementalDedupeValue", "dateDedupeValue"} {
+		if value, ok := node.Parameters[key]; ok && value != nil && value != "" {
+			written[key] = toN8NValue(value)
+		}
+	}
+	if size, ok := node.Parameters["historySize"]; ok && size != nil {
+		options["historySize"] = toN8NValue(size)
+	}
+	written["options"] = options
 	return written, nil
 }
 
