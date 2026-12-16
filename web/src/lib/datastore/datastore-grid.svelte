@@ -31,6 +31,7 @@
 		RowListOutputBodyItemsItem
 	} from '#lib/api/generated/models/index.js';
 	import FieldError from '#lib/components/dashboard/field-error.svelte';
+	import FilePicker from '#lib/components/dashboard/file-picker.svelte';
 	import ListStates from '#lib/components/dashboard/list-states.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
@@ -877,7 +878,7 @@
 				oninput={(event) => (search = event.currentTarget.value)}
 			/>
 			<GridFilterBar columns={headers} active={appliedConditions.length} onApply={applyFilter} />
-			<p class="text-xs text-muted-foreground" role="status">
+			<p class="text-xs tabular-nums text-muted-foreground" role="status">
 				{total === null
 					? m.datastores_rows_on_page({ count: rows.items.length })
 					: m.datastores_rows_of_total({ count: rows.items.length, total })}
@@ -1399,11 +1400,10 @@
 		{:else}
 			<div class="grid gap-2">
 				<label for="transfer-file" class="text-xs font-medium">{m.datastores_csv_file_label()}</label>
-				<input
+				<FilePicker
 					id="transfer-file"
-					type="file"
 					accept=".csv,text/csv"
-					class="text-xs"
+					fileName={transferFile?.name ?? null}
 					onchange={(event) => {
 						transferFile = event.currentTarget.files?.[0] ?? null;
 						transferError = null;

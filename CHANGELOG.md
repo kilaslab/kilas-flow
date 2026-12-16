@@ -245,6 +245,17 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   now counts nested blocks too and reading stops once it is reached, every
   block read at any depth counts towards the 10,000 bound, and a child page's
   own content is no longer read.
+- The dashboard's filters are the app's own styled select instead of the
+  browser's native one: State, Tag and Sort on the workflow list, Status and
+  Workflow on the executions list, the status filter of a workflow's
+  Executions view, and the workflow map in the n8n import dialog. Each opens
+  with Enter, Space or the arrow keys, moves with the arrows, picks with
+  Enter and closes with Escape, and writes the same URL query as before. The
+  n8n import dialog's file and the data table's CSV import are a "Choose
+  file" button with the chosen file's name beside it, still the native file
+  input underneath (Tab reaches it, Enter or Space opens the picker), and a
+  file can be dropped on it. Durations, revisions and column counts in the
+  dashboard lists are right-aligned tabular figures.
 
 ### Fixed
 

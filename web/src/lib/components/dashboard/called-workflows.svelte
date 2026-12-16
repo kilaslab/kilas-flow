@@ -1,4 +1,5 @@
 <script lang="ts">
+	import OptionSelect, { type OptionSelectOption } from '#lib/components/dashboard/option-select.svelte';
 	import type { WorkflowReference } from '#lib/api/generated/models/index.js';
 	import { MAX_WORKFLOW_ID_MAPPINGS, type WorkflowIdChoices } from '#lib/dashboard/workflow-id-map.js';
 	import * as m from '#lib/paraglide/messages.js';
@@ -35,8 +36,10 @@
 		onChoose: (n8nWorkflowId: string, workflowId: string) => void;
 	} = $props();
 
-	const selectClass =
-		'h-7 w-full min-w-0 rounded-lg border border-input bg-transparent px-2 text-sm transition-colors hover:border-(--kf-border-hover) focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50';
+	const options = $derived<OptionSelectOption[]>([
+		{ value: '', label: m.workflows_called_unmapped() },
+		...workflows.map((workflow) => ({ value: workflow.id, label: workflow.name }))
+	]);
 
 	function rowStatus(id: string): string | null {
 		const chosen = choices[id] ?? '';
@@ -66,19 +69,15 @@
 				{@const status = rowStatus(id)}
 				<li class="grid gap-1">
 					<label for="called-workflow-{index}" class="min-w-0 truncate font-mono text-xs">{m.workflows_called_label({ id })}</label>
-					<select
+					<OptionSelect
 						id="called-workflow-{index}"
-						class={selectClass}
+						class="w-full"
 						value={chosen}
+						{options}
 						disabled={atCap && !chosen}
 						aria-describedby="called-workflow-{index}-by{status ? ` called-workflow-${index}-status` : ''}"
-						onchange={(event) => onChoose(id, event.currentTarget.value)}
-					>
-						<option value="">{m.workflows_called_unmapped()}</option>
-						{#each workflows as workflow (workflow.id)}
-							<option value={workflow.id}>{workflow.name}</option>
-						{/each}
-					</select>
+						onchange={(next) => onChoose(id, next)}
+					/>
 					<p id="called-workflow-{index}-by" class="min-w-0 truncate text-xs text-muted-foreground">
 						{m.workflows_called_by({ nodes: (reference.nodes ?? []).map((node) => node.name).join(', ') })}
 					</p>
