@@ -1742,6 +1742,10 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 		name = "Imported workflow"
 	}
 
+	// Before anything reads the connections: an appending Merge's unwired
+	// inputs are closed up, which renumbers edges into it.
+	mergeCompacted := compactMergeInputs(&source)
+
 	// A placeholder's declared ports must cover the edges the source workflow
 	// drew, so the arity has to be known before the node is converted — which
 	// means reading the connections first. Getting this wrong is not a subtle
@@ -1791,6 +1795,12 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 		// fields too: its capsule is rebuilt from the decoded node, so what
 		// could not be read is not in it either.
 		unsupported = append(unsupported, unreadableIssues(name, id, node)...)
+		if note, compacted := mergeCompacted[node.Name]; compacted {
+			unsupported = append(unsupported, ImportIssue{
+				Severity: SeverityLossy, NodeName: name, NodeID: id, Field: "numberInputs",
+				Type: node.Type, TypeVersion: sourceTypeVersion(node.TypeVersion), Reason: note,
+			})
+		}
 
 		entry, supported := byN8NType(node.Type, catalog)
 		if !supported {

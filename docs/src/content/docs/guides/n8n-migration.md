@@ -95,6 +95,13 @@ a Schedule Trigger.
 | `n8n-nodes-base.executeWorkflow` | `kilasflow.executeWorkflow` |
 | `n8n-nodes-base.stickyNote` | `kilasflow.stickyNote` |
 
+A Merge that appends (n8n's default mode) and declares more inputs than are
+connected imports with the unconnected inputs removed and the connected ones
+renumbered in their original order, with one `lossy` note naming them: an
+empty input adds nothing to an append, and KilasFlow requires every declared
+input to be connected. In any other mode an input's number matters (the branch
+to keep, a join's sides), so an unconnected input there is still reported.
+
 ### Respond to Webhook
 
 Every `respondWith` mode imports except `jwt`, which is blocking: this server
