@@ -163,7 +163,7 @@
 						>
 							{datastore.name}
 						</a>
-						<span class="shrink-0 text-xs text-muted-foreground">
+						<span class="min-w-20 shrink-0 text-right text-xs tabular-nums text-muted-foreground" data-testid="datastore-column-count">
 							{m.datastores_column_count({ count: columnCount })}
 						</span>
 						<Button

@@ -15,6 +15,7 @@
 	import ExecutionCustomData from '#lib/components/dashboard/execution-custom-data.svelte';
 	import ExecutionDeleteDialog from '#lib/components/dashboard/execution-delete-dialog.svelte';
 	import FieldError from '#lib/components/dashboard/field-error.svelte';
+	import OptionSelect, { type OptionSelectOption } from '#lib/components/dashboard/option-select.svelte';
 	import ListStates from '#lib/components/dashboard/list-states.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dropdown from '#lib/components/ui/dropdown-menu/index.js';
@@ -34,6 +35,7 @@
 	} from '#lib/dashboard/cursor-page.js';
 	import {
 		EXECUTION_STATUSES,
+		type ExecutionStatusFilter,
 		HEAD_POLL_INTERVAL_MS,
 		buildExecutionSearch,
 		buildListExecutionsParams,
@@ -172,6 +174,21 @@
 	// the end can say an id is not in it.
 	const workflowsLoaded = $derived(!workflowsLoading && !workflowsFailed);
 	const workflowFilterOptions = $derived(filterWorkflowOptions(workflowRows, workflowSearch));
+	const statusOptions = $derived<OptionSelectOption<ExecutionStatusFilter>[]>([
+		{ value: '', label: m.executions_all_statuses() },
+		...EXECUTION_STATUSES.map((option) => ({ value: option, label: statusLabel(option) }))
+	]);
+	// The chosen workflow stays listed when the search leaves it out, so
+	// narrowing the list never blanks the field that says what is filtered.
+	const workflowSelectOptions = $derived.by<OptionSelectOption[]>(() => {
+		const shown = workflowFilterOptions.some((workflow) => workflow.id === workflowID)
+			? workflowFilterOptions
+			: [...workflowFilterOptions, ...workflowRows.filter((workflow) => workflow.id === workflowID)];
+		return [
+			{ value: '', label: m.executions_all_workflows() },
+			...shown.map((workflow) => ({ value: workflow.id, label: workflow.name }))
+		];
+	});
 
 	// A failure with rows behind it came from "Load more" — load() empties the
 	// page before it records one, so a first-load failure never reaches here.
@@ -480,21 +497,11 @@
 	<div class="mt-6 flex flex-wrap items-end gap-x-3 gap-y-1">
 		<div class="grid gap-1">
 			<label for="execution-status" class="text-xs font-medium text-muted-foreground">{m.executions_status()}</label>
-			<select id="execution-status" bind:value={status} class="h-7 min-w-36 rounded-md border border-input bg-background px-1 text-xs">
-				<option value="">{m.executions_all_statuses()}</option>
-				{#each EXECUTION_STATUSES as option (option)}
-					<option value={option}>{statusLabel(option)}</option>
-				{/each}
-			</select>
+			<OptionSelect id="execution-status" bind:value={status} options={statusOptions} class="min-w-36" />
 		</div>
 		<div class="grid gap-1">
 			<label for="execution-workflow" class="text-xs font-medium text-muted-foreground">{m.executions_workflow()}</label>
-			<select id="execution-workflow" bind:value={workflowID} class="h-7 min-w-44 max-w-64 rounded-md border border-input bg-background px-1 text-xs">
-				<option value="">{m.executions_all_workflows()}</option>
-				{#each workflowFilterOptions as workflow (workflow.id)}
-					<option value={workflow.id}>{workflow.name}</option>
-				{/each}
-			</select>
+			<OptionSelect id="execution-workflow" bind:value={workflowID} options={workflowSelectOptions} class="min-w-44 max-w-64" contentClass="max-w-96" />
 		</div>
 		{#if workflowRows.length > 8}
 			<div class="grid gap-1">
@@ -599,7 +606,7 @@
 							     of pushing the actions out of the frame. -->
 							<Table.Head scope="col" class="w-full">{m.executions_workflow()}</Table.Head>
 							<Table.Head scope="col">{m.executions_started()}</Table.Head>
-							<Table.Head scope="col">{m.executions_duration()}</Table.Head>
+							<Table.Head scope="col" class="text-right">{m.executions_duration()}</Table.Head>
 							<Table.Head scope="col">{m.executions_trigger()}</Table.Head>
 							<Table.Head scope="col" class="sticky right-0 bg-card"><span class="sr-only">{m.executions_actions()}</span></Table.Head>
 						</Table.Row>
@@ -634,7 +641,7 @@
 									</span>
 								</Table.Cell>
 								<Table.Cell class="px-3 py-0 text-muted-foreground">{formatTimestamp(item.startedAt)}</Table.Cell>
-								<Table.Cell class="px-3 py-0 tabular-nums text-muted-foreground">{formatDuration(item.durationMs ?? null)}</Table.Cell>
+								<Table.Cell class="px-3 py-0 text-right tabular-nums text-muted-foreground" data-testid="execution-duration">{formatDuration(item.durationMs ?? null)}</Table.Cell>
 								<Table.Cell class="px-3 py-0 text-muted-foreground">{statusLabel(item.trigger)}</Table.Cell>
 								<!-- Sticky, so the row's controls stay in the frame when
 								     the table is narrower than its columns. The fill is

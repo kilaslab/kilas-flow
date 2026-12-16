@@ -133,14 +133,19 @@ test('the status filter narrows the list and the pane follows it', async ({ page
 	const filter = page.getByTestId('workflow-runs-status');
 	// Wide enough to show "All statuses" whole, beside Auto-refresh or above it.
 	expect((await filter.boundingBox())!.width).toBeGreaterThanOrEqual(112);
-	await filter.selectOption('succeeded');
+	// A styled select (FEAT-f3hx3a): the trigger opens the list, an option
+	// picks. dashboard-styled-controls.spec.ts drives it from the keyboard.
+	await filter.click();
+	await page.getByRole('option', { name: 'Succeeded', exact: true }).click();
+	await expect(filter).toHaveText('Succeeded');
 	await expect(page.getByTestId('workflow-runs-empty')).toContainText('No run of this workflow has that status.');
 	await expect(page.locator(card)).toHaveCount(0);
 	// The failed run is not in the filtered list, so the pane lets it go.
 	await expect(page).toHaveURL(runsURL(workflow.id));
 	await expect(page.getByTestId('execution-detail')).toHaveCount(0);
 
-	await filter.selectOption('failed');
+	await filter.click();
+	await page.getByRole('option', { name: 'Failed', exact: true }).click();
 	await expect(page.locator(card)).toHaveCount(1);
 	await expect(page).toHaveURL(runsURL(workflow.id, failed));
 	await expect(page.getByTestId('execution-detail')).toContainText(failed);

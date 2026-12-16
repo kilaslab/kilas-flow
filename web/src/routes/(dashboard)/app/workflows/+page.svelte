@@ -16,6 +16,7 @@
 	} from '#lib/api/generated/workflows/workflows.js';
 	import type { WorkflowDocumentInput, WorkflowSummary } from '#lib/api/generated/models/index.js';
 	import FieldError from '#lib/components/dashboard/field-error.svelte';
+	import OptionSelect, { type OptionSelectOption } from '#lib/components/dashboard/option-select.svelte';
 	import ListStates from '#lib/components/dashboard/list-states.svelte';
 	import WorkflowTagChips from '#lib/components/dashboard/workflow-tag-chips.svelte';
 	import ActivationNotices from '#lib/components/workflow-editor/activation-notices.svelte';
@@ -41,7 +42,9 @@
 		tagProblemMessage,
 		WORKFLOWS_PER_PAGE,
 		workflowCountLabel,
-		workflowTagOptions
+		workflowTagOptions,
+		type WorkflowActiveFilter,
+		type WorkflowSort
 	} from '#lib/dashboard/workflow-list.js';
 	import { DRAIN_PAGE_LIMIT, drainPages, headerCursor, readPage, type CursorPage } from '#lib/dashboard/cursor-page.js';
 	import { describedBy, focusFirstInvalid, FormErrors } from '#lib/dashboard/form-errors.svelte.js';
@@ -145,6 +148,22 @@
 		const known = options.some((tag) => tag.toLowerCase() === tagFilter);
 		return tagFilter && !known ? [...options, tagFilter] : options;
 	});
+	const activeOptions = $derived<OptionSelectOption<WorkflowActiveFilter>[]>([
+		{ value: 'all', label: m.workflows_state_all() },
+		{ value: 'active', label: m.workflows_state_active() },
+		{ value: 'draft', label: m.workflows_state_draft() }
+	]);
+	// The option values are the tags' lower-case keys; the label keeps the case
+	// the workspace wrote them in.
+	const tagSelectOptions = $derived<OptionSelectOption[]>([
+		{ value: '', label: m.workflows_tag_filter_all() },
+		...tagOptions.map((tag) => ({ value: tag.toLowerCase(), label: tag }))
+	]);
+	const sortOptions = $derived<OptionSelectOption<WorkflowSort>[]>([
+		{ value: 'updated', label: m.workflows_sort_updated() },
+		{ value: 'created', label: m.workflows_sort_created() },
+		{ value: 'name', label: m.workflows_sort_name() }
+	]);
 	const paged = $derived(pageWorkflows(filtered, listPage));
 	// A delete on the last page clamps to the page that still has rows,
 	// rather than stranding the user on an empty numbered page.
@@ -485,30 +504,17 @@
 		</div>
 		<div class="grid gap-1">
 			<label for="workflow-active" class="text-xs font-medium text-muted-foreground">{m.workflows_state_label()}</label>
-			<select id="workflow-active" bind:value={activeFilter} class="h-7 rounded-md border border-input bg-background px-1 text-xs" onchange={() => (listPage = 1)}>
-				<option value="all">{m.workflows_state_all()}</option>
-				<option value="active">{m.workflows_state_active()}</option>
-				<option value="draft">{m.workflows_state_draft()}</option>
-			</select>
+			<OptionSelect id="workflow-active" bind:value={activeFilter} options={activeOptions} class="min-w-28" onchange={() => (listPage = 1)} />
 		</div>
 		{#if tagOptions.length > 0}
 			<div class="grid gap-1">
 				<label for="workflow-tag" class="text-xs font-medium text-muted-foreground">{m.workflows_tag_filter_label()}</label>
-				<select id="workflow-tag" bind:value={tagFilter} class="h-7 max-w-40 rounded-md border border-input bg-background px-1 text-xs" onchange={() => (listPage = 1)}>
-					<option value="">{m.workflows_tag_filter_all()}</option>
-					{#each tagOptions as tag (tag.toLowerCase())}
-						<option value={tag.toLowerCase()}>{tag}</option>
-					{/each}
-				</select>
+				<OptionSelect id="workflow-tag" bind:value={tagFilter} options={tagSelectOptions} class="min-w-28 max-w-40" onchange={() => (listPage = 1)} />
 			</div>
 		{/if}
 		<div class="grid gap-1">
 			<label for="workflow-sort" class="text-xs font-medium text-muted-foreground">{m.workflows_sort_label()}</label>
-			<select id="workflow-sort" bind:value={sort} class="h-7 rounded-md border border-input bg-background px-1 text-xs" onchange={() => (listPage = 1)}>
-				<option value="updated">{m.workflows_sort_updated()}</option>
-				<option value="created">{m.workflows_sort_created()}</option>
-				<option value="name">{m.workflows_sort_name()}</option>
-			</select>
+			<OptionSelect id="workflow-sort" bind:value={sort} options={sortOptions} class="min-w-28" onchange={() => (listPage = 1)} />
 		</div>
 	</div>
 	{#if bulkError}
@@ -554,7 +560,7 @@
 			<ul aria-label={m.nav_workflows()} class="divide-y divide-border">
 				<li class="flex items-center gap-3 border-b border-border bg-muted/40 px-3 py-1">
 					<input type="checkbox" checked={rows.length > 0 && rows.every((entry) => selected.has(entry.id))} onchange={(event) => togglePage(event.currentTarget.checked)} aria-label={m.workflows_select_all()} class="size-3.5 accent-primary" />
-					<span class="text-[0.6875rem] text-muted-foreground">{workflowCountLabel(filtered.length, allRows.length)} · {m.workflows_page_of({ page: currentPage, pages: totalPages })}</span>
+					<span class="text-[0.6875rem] tabular-nums text-muted-foreground">{workflowCountLabel(filtered.length, allRows.length)} · {m.workflows_page_of({ page: currentPage, pages: totalPages })}</span>
 					{#if totalPages > 1}
 						<span class="ml-auto flex items-center gap-1">
 							<Button variant="ghost" class="h-6 px-2 text-xs" disabled={currentPage <= 1} onclick={() => (listPage = currentPage - 1)}>{m.workflows_previous()}</Button>
@@ -571,7 +577,9 @@
 								<WorkflowTagChips tags={workflow.tags ?? []} />
 								<span class="hidden shrink-0 text-[0.6875rem] text-muted-foreground sm:inline">{workflow.active ? m.workflows_state_active() : m.workflows_state_draft()}</span>
 								<span class="sr-only sm:hidden">{workflow.active ? m.workflows_state_active() : m.workflows_state_draft()}</span>
-								<span class="hidden shrink-0 font-mono text-[0.6875rem] text-muted-foreground md:inline">
+								<!-- A fixed width, right-aligned: revision numbers of different
+								     lengths line up down the list like a column. -->
+								<span class="hidden min-w-10 shrink-0 text-right font-mono text-[0.6875rem] tabular-nums text-muted-foreground md:inline-block" data-testid="workflow-revision">
 									<span class="sr-only">{m.workflows_revision_label()}{' '}</span>{m.workflows_revision_abbrev()}{workflow.latestRevision}
 								</span>
 								<span class="hidden shrink-0 text-[0.6875rem] text-muted-foreground lg:inline" title={workflow.updatedAt}>
@@ -608,7 +616,7 @@
 			{#if totalPages > 1}
 				<div class="mt-4 flex items-center justify-center gap-2">
 					<Button variant="outline" disabled={currentPage <= 1} onclick={() => (listPage = currentPage - 1)}>{m.workflows_previous()}</Button>
-					<span class="text-xs text-muted-foreground">{m.workflows_page_of({ page: currentPage, pages: totalPages })} · {workflowCountLabel(filtered.length, allRows.length)}</span>
+					<span class="text-xs tabular-nums text-muted-foreground">{m.workflows_page_of({ page: currentPage, pages: totalPages })} · {workflowCountLabel(filtered.length, allRows.length)}</span>
 					<Button variant="outline" disabled={currentPage >= totalPages} onclick={() => (listPage = currentPage + 1)}>{m.workflows_next()}</Button>
 				</div>
 			{/if}

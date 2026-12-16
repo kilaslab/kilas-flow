@@ -10,6 +10,7 @@
 	import { createGetWorkflow } from '#lib/api/generated/workflows/workflows.js';
 	import type { ExecutionSummary, WorkflowResource } from '#lib/api/generated/models/index.js';
 	import ExecutionDetail from '#lib/components/dashboard/execution-detail.svelte';
+	import OptionSelect, { type OptionSelectOption } from '#lib/components/dashboard/option-select.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import WorkflowViewTabs from '#lib/components/workflow-editor/workflow-view-tabs.svelte';
 	import { appendPageIfCurrent, canLoadMore, emptyPage, mergeHead, readPage, type CursorPage } from '#lib/dashboard/cursor-page.js';
@@ -48,6 +49,10 @@
 	}));
 
 	let status = $state<ExecutionStatusFilter>('');
+	const statusOptions = $derived<OptionSelectOption<ExecutionStatusFilter>[]>([
+		{ value: '', label: m.executions_all_statuses() },
+		...EXECUTION_STATUSES.map((option) => ({ value: option, label: statusLabel(option) }))
+	]);
 	const filters = $derived<ExecutionFilters>({ ...NO_EXECUTION_FILTERS, workflowId, status });
 	let autoRefresh = $state(true);
 	let tabHidden = $state(false);
@@ -235,15 +240,10 @@
 			<aside class="flex max-h-72 shrink-0 flex-col border-b border-border md:max-h-none md:w-80 md:border-r md:border-b-0">
 				<!-- Wraps rather than squeezing the select until its value is cut off. -->
 				<div class="flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-3 py-2">
-					<label class="flex flex-1 items-center gap-2 text-xs text-muted-foreground">
-						<span class="shrink-0">{m.workflow_runs_status_filter()}</span>
-						<select bind:value={status} class="h-7 min-w-28 flex-1 rounded-md border border-input bg-background px-2 text-xs text-foreground" data-testid="workflow-runs-status">
-							<option value="">{m.executions_all_statuses()}</option>
-							{#each EXECUTION_STATUSES as option (option)}
-								<option value={option}>{statusLabel(option)}</option>
-							{/each}
-						</select>
-					</label>
+					<div class="flex flex-1 items-center gap-2">
+						<label for="workflow-runs-status" class="shrink-0 text-xs text-muted-foreground">{m.workflow_runs_status_filter()}</label>
+						<OptionSelect id="workflow-runs-status" bind:value={status} options={statusOptions} class="min-w-28 flex-1" data-testid="workflow-runs-status" />
+					</div>
 					<label class="inline-flex shrink-0 cursor-pointer items-center gap-1 text-xs text-muted-foreground has-checked:text-foreground" title={m.executions_auto_refresh()}>
 						<input type="checkbox" bind:checked={autoRefresh} class="size-3.5 accent-primary" data-testid="workflow-runs-auto-refresh" />
 						<span class="sr-only lg:not-sr-only">{m.executions_auto_refresh()}</span>
@@ -289,7 +289,7 @@
 										<span class="block truncate text-[0.8125rem] font-medium tabular-nums">{formatTimestamp(run.startedAt)}</span>
 										<span class="mt-1 flex items-center gap-1 text-[0.6875rem] text-muted-foreground">
 											{#if Icon}<Icon aria-hidden="true" class="size-3.5 shrink-0 {run.status === 'running' ? 'animate-spin motion-reduce:animate-none' : ''}" />{/if}
-											<span class="truncate">
+											<span class="truncate tabular-nums">
 												{run.durationMs !== undefined ? m.workflow_runs_status_in({ status: statusLabel(run.status), duration: formatDuration(run.durationMs) }) : statusLabel(run.status)}{#if run.retryOf}{' · '}{m.workflow_runs_retry_badge()}{/if}
 											</span>
 										</span>
