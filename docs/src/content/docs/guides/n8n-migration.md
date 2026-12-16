@@ -176,6 +176,19 @@ An operation with no mapping — the old append family — imports as a placehol
 that names the closest native node as its suggested replacement. The node imports only: it exports
 as the standalone node it became.
 
+Remove Duplicates carries all three of its operations. **Remove Items
+Processed in Previous Executions** keeps its history in the server's database,
+per workflow, so it holds across runs and across replicas: when two runs of the
+workflow see the same value at once, exactly one of them lets it through. Each
+value is stored as a SHA-256 digest, never as itself. Its three logics carry
+(new value, number higher than any before, later date), and so do its
+**Scope** (this node's own history, or one the workflow's nodes share) and
+**History Size** (default 10,000; the oldest values are forgotten first). The
+history the n8n instance had is not carried, so the first run after import lets
+everything through once. Manual runs from the editor read and write the same
+history as production runs, as in n8n; **Clear Deduplication History** empties
+it. Deleting the workflow deletes its history.
+
 Rename Keys carries its `currentKey` and `newKey` rows as written, with dot
 notation reaching nested fields. Its regular-expression replacement list is not
 carried, and the import says so as a blocking issue rather than dropping it

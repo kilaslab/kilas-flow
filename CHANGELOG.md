@@ -32,6 +32,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- Remove Duplicates can drop items that earlier executions of the workflow
+  already let through (n8n's **Remove Items Processed in Previous
+  Executions**), by new value, by a number higher than any before or by a
+  later date, per node or shared by the workflow, and can clear that history.
+  The history is kept in the database as SHA-256 digests, so it holds across
+  runs and replicas, and two runs seeing the same value at once let it through
+  once. n8n workflows using these operations now import without a blocking
+  issue. Boot applies migration `000053_dedupe_history`, which only adds the
+  `dedupe_keys` and `dedupe_marks` tables.
 - An HMAC Signature credential can sign the whole request: with *Signed
   Content* set to *Method, path, query and body*, the caller signs
   `<timestamp>\n<METHOD>\n<path?query>\n<body>`, so a signature opens one

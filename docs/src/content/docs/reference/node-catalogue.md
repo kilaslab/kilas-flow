@@ -3003,7 +3003,7 @@ Parameters:
 
 ## kilasflow.removeDuplicates
 
-Drops items that repeat within this run.
+Drops items that repeat within this run, or that earlier runs of the workflow already let through.
 
 | | |
 | --- | --- |
@@ -3019,10 +3019,16 @@ Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `operation` | options | no | `removeDuplicateInputItems` | n8n can also remove items seen in *previous* executions, which needs durable per-workflow state this deployment does not have yet. Options: `removeDuplicateInputItems`. |
+| `operation` | options | no | `removeDuplicateInputItems` |  Options: `removeDuplicateInputItems`, `removeItemsSeenInPreviousExecutions`, `clearDeduplicationHistory`. |
 | `compare` | options | no | `allFields` |  Options: `allFields`, `allFieldsExcept`, `selectedFields`. |
 | `fieldsToExclude` | string | no | — |  |
 | `fieldsToCompare` | string | no | — |  |
+| `logic` | options | no | `removeItemsWithAlreadySeenKeys` |  Options: `removeItemsWithAlreadySeenKeys`, `removeItemsUpToStoredIncrementalKey`, `removeItemsUpToStoredDate`. |
+| `dedupeValue` | string | yes | — | An expression giving each item's value, such as {{ $json.id }}. An item whose value an earlier run let through is dropped. |
+| `incrementalDedupeValue` | number | yes | — | An expression giving each item's number. Only items with a number higher than any an earlier run let through are kept. |
+| `dateDedupeValue` | dateTime | yes | — | An expression giving each item's date. Only items dated later than any an earlier run let through are kept. |
+| `scope` | options | no | `node` | Node keeps this node's own history. Workflow shares one history with every Remove Duplicates node of the workflow that also uses Workflow. Options: `node`, `workflow`. |
+| `historySize` | number | no | `10000` | How many values to remember. The oldest are forgotten first, and an item whose value was forgotten is let through again. |
 
 ## kilasflow.renameKeys
 

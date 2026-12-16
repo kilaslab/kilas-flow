@@ -566,6 +566,15 @@ func (env *purgeEnv) seedTenant(id string) *tenantSeed {
 		env.t.Fatalf("SaveStaticData(%s) error = %v", id, err)
 	}
 
+	// What its Remove Duplicates nodes remember of earlier runs.
+	dedupe := repository.NewDedupeStore(env.db.DB)
+	if _, err := dedupe.ClaimDedupeKeys(ctx, tenant, stored.ID, "node:dedupe", []string{seed.cell}, 10); err != nil {
+		env.t.Fatalf("ClaimDedupeKeys(%s) error = %v", id, err)
+	}
+	if _, err := dedupe.SwapDedupeMark(ctx, tenant, stored.ID, "workflow", "incremental", "", false, "7"); err != nil {
+		env.t.Fatalf("SwapDedupeMark(%s) error = %v", id, err)
+	}
+
 	// A workflow the tenant deleted before the tenant itself. workflowModel
 	// soft-deletes, so a purge that only stamps deleted_at would leave the
 	// customer's workflow name in the table.

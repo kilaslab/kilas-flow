@@ -2727,15 +2727,71 @@ func TestAnUnsupportedSortComparatorRefusesAtImportInTheSameWords(t *testing.T) 
 }
 
 // Removing items seen in previous executions needs durable per-workflow state.
-func TestRemoveDuplicatesAcrossExecutionsIsNamedOnImport(t *testing.T) {
+// Removing items seen in previous executions imports as itself, in each of
+// its three forms, with n8n's options lifted to top-level fields, and goes
+// back to n8n as n8n wrote it.
+func TestRemoveDuplicatesAcrossExecutionsImportsAndExports(t *testing.T) {
 	t.Parallel()
 
-	result := importFixture(t, `{"name":"D","nodes":[{"id":"a","name":"Dedupe","type":"n8n-nodes-base.removeDuplicates","typeVersion":2,"position":[0,0],"parameters":{"operation":"removeItemsSeenInPreviousExecutions"}}],"connections":{}}`)
-	if !hasReason(result.Unsupported, "previous executions") {
-		t.Fatalf("unsupported = %#v, want the missing capability named", result.Unsupported)
+	result := importFixture(t, `{"name":"D","nodes":[
+	  {"id":"a","name":"Seen","type":"n8n-nodes-base.removeDuplicates","typeVersion":2,"position":[0,0],
+	   "parameters":{"operation":"removeItemsSeenInPreviousExecutions","dedupeValue":"={{ $json.id }}","options":{"scope":"workflow","historySize":500}}},
+	  {"id":"b","name":"Higher","type":"n8n-nodes-base.removeDuplicates","typeVersion":2,"position":[200,0],
+	   "parameters":{"operation":"removeItemsSeenInPreviousExecutions","logic":"removeItemsUpToStoredIncrementalKey","incrementalDedupeValue":"={{ $json.n }}","options":{}}},
+	  {"id":"c","name":"Later","type":"n8n-nodes-base.removeDuplicates","typeVersion":2,"position":[400,0],
+	   "parameters":{"operation":"removeItemsSeenInPreviousExecutions","logic":"removeItemsUpToStoredDate","dateDedupeValue":"={{ $json.at }}"}},
+	  {"id":"d","name":"Forget","type":"n8n-nodes-base.removeDuplicates","typeVersion":2,"position":[600,0],
+	   "parameters":{"operation":"clearDeduplicationHistory","mode":"cleanDatabase","options":{"scope":"workflow"}}}
+	],"connections":{}}`)
+	for _, issue := range result.Unsupported {
+		// The fixture has no trigger: only the nodes' own issues count.
+		if issue.Severity == n8n.SeverityBlocking && issue.Field != "topology" {
+			t.Errorf("a blocking issue for an operation that now runs: %#v", issue)
+		}
 	}
-	// And it imports as the local operation rather than as something that
-	// cannot run at all.
+	seen := nodeByName(result.Document, "Seen").Parameters
+	if seen["operation"] != "removeItemsSeenInPreviousExecutions" || seen["logic"] != "removeItemsWithAlreadySeenKeys" ||
+		seen["scope"] != "workflow" || seen["historySize"] != float64(500) {
+		t.Errorf("Seen = %#v", seen)
+	}
+	if value, _ := seen["dedupeValue"].(map[string]any); value["mode"] != "expression" || value["value"] != "{{ $json.id }}" {
+		t.Errorf("dedupeValue = %#v, want an expression", seen["dedupeValue"])
+	}
+	higher := nodeByName(result.Document, "Higher").Parameters
+	if higher["logic"] != "removeItemsUpToStoredIncrementalKey" || higher["incrementalDedupeValue"] == nil || higher["historySize"] != nil {
+		t.Errorf("Higher = %#v", higher)
+	}
+	if later := nodeByName(result.Document, "Later").Parameters; later["logic"] != "removeItemsUpToStoredDate" || later["dateDedupeValue"] == nil {
+		t.Errorf("Later = %#v", later)
+	}
+	if forget := nodeByName(result.Document, "Forget").Parameters; forget["operation"] != "clearDeduplicationHistory" || forget["scope"] != "workflow" || forget["mode"] != "cleanDatabase" {
+		t.Errorf("Forget = %#v", forget)
+	}
+
+	exported, err := n8n.Export(result.Document, registry(t))
+	if err != nil {
+		t.Fatalf("Export() error = %v", err)
+	}
+	for _, node := range exported.Document.Nodes {
+		if node.Name != "Seen" {
+			continue
+		}
+		options, _ := node.Parameters["options"].(map[string]any)
+		if node.Parameters["dedupeValue"] != "={{ $json.id }}" || options["scope"] != "workflow" || options["historySize"] != float64(500) {
+			t.Errorf("exported Seen = %#v", node.Parameters)
+		}
+	}
+}
+
+// An operation n8n may add later is named, and the node imports as the local
+// form rather than as something that cannot run at all.
+func TestRemoveDuplicatesNamesAnOperationItDoesNotKnow(t *testing.T) {
+	t.Parallel()
+
+	result := importFixture(t, `{"name":"D","nodes":[{"id":"a","name":"Dedupe","type":"n8n-nodes-base.removeDuplicates","typeVersion":2,"position":[0,0],"parameters":{"operation":"somethingNew"}}],"connections":{}}`)
+	if !hasReason(result.Unsupported, "somethingNew") {
+		t.Fatalf("unsupported = %#v, want the operation named", result.Unsupported)
+	}
 	if got := nodeByName(result.Document, "Dedupe").Parameters["operation"]; got != "removeDuplicateInputItems" {
 		t.Errorf("operation = %#v, want the local form", got)
 	}
