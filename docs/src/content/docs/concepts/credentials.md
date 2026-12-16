@@ -971,8 +971,11 @@ and sends nothing. The renewal compares that expiry with each replica's own
 clock, so replicas whose clocks disagree by more than about a minute and a
 half can still overlap; keep them synchronised. Client-credentials tokens take
 no lease: fetching one spends nothing, so two replicas fetching one each cost
-a token request, not the grant. Google refresh tokens are not rotated and keep
-the per-process lock only.
+a token request, not the grant. Microsoft Outlook credentials, whose refresh
+tokens Microsoft rotates, take the same lease, and so do Google ones: Google
+does not rotate its refresh tokens, so there the lease only saves a second
+token request. A rotated token is stored even when the run that asked for it
+is cancelled mid-refresh, since the old one is already retired.
 
 ## Google service accounts
 

@@ -82,9 +82,9 @@ func WithTokenURLPolicy(policy safehttp.Policy) RefreshOption {
 	return func(store *RefreshingCredentialStore) { store.checkURL = policy.CheckURL }
 }
 
-// WithRenewalLease makes a generic OAuth2 refresh spend its refresh token
-// under a claim every process sharing the database sees, not only this
-// process's lock.
+// WithRenewalLease makes a refresh of a generic OAuth2, Microsoft or Google
+// credential spend its refresh token under a claim every process sharing the
+// database sees, not only this process's lock.
 //
 // A provider that rotates refresh tokens retires the old one the moment it
 // answers, and some (those with reuse detection) revoke the whole grant when
@@ -139,7 +139,8 @@ func skipsTokenRenewal(ctx context.Context) bool {
 
 // Resolve decrypts the payload and, for Google and Microsoft OAuth types,
 // refreshes the access token when it is within two minutes of expiry; a
-// generic OAuth2 credential is renewed by renewOAuth2. A context marked with
+// generic OAuth2 credential is renewed by renewOAuth2; both go through renew,
+// under the credential's lock and the renewal lease. A context marked with
 // WithoutTokenRenewal reads the payload as stored.
 func (store *RefreshingCredentialStore) Resolve(ctx context.Context, tenant TenantScope, credentialID string) (credentials.Record, map[string]string, error) {
 	record, fields, err := store.CredentialRepository.Resolve(ctx, tenant, credentialID)
@@ -159,18 +160,13 @@ func (store *RefreshingCredentialStore) Resolve(ctx context.Context, tenant Tena
 		return record, fields, nil
 	}
 
-	lock := store.lockFor(credentialID)
-	lock.Lock()
-	defer lock.Unlock()
+	return store.renew(ctx, tenant, credentialID, connectRenewal{store})
+}
 
-	record, fields, err = store.CredentialRepository.Resolve(ctx, tenant, credentialID)
-	if err != nil {
-		return credentials.Record{}, nil, err
-	}
-	if !credentials.TokenNeedsRefresh(fields, time.Now().UTC()) {
-		return record, fields, nil
-	}
-
+// refreshConnectToken refreshes a Google or Microsoft Connect credential's
+// access token and stores the answer. The caller holds the credential's lock
+// and, when there is one, the lease on its refresh token.
+func (store *RefreshingCredentialStore) refreshConnectToken(ctx context.Context, tenant TenantScope, credentialID string, record credentials.Record, fields map[string]string) (credentials.Record, map[string]string, error) {
 	clientID := strings.TrimSpace(fields["clientId"])
 	clientSecret := strings.TrimSpace(fields["clientSecret"])
 	tokenURL := store.tokenURL
@@ -179,11 +175,11 @@ func (store *RefreshingCredentialStore) Resolve(ctx context.Context, tenant Tena
 		// A Microsoft credential always names its own app: there is no
 		// platform client for it, and its token endpoint is its tenant's.
 		provider = "microsoft"
-		tenant, valid := credentials.MicrosoftTenant(fields)
+		tenantID, valid := credentials.MicrosoftTenant(fields)
 		if !valid {
 			return credentials.Record{}, nil, fmt.Errorf("microsoft credential %q names a tenant that is not one: fix it and connect it again", record.Name)
 		}
-		tokenURL = store.microsoftTokenURL(tenant)
+		tokenURL = store.microsoftTokenURL(tenantID)
 	} else {
 		if clientID == "" {
 			clientID = strings.TrimSpace(store.platformClientID)
@@ -210,15 +206,20 @@ func (store *RefreshingCredentialStore) Resolve(ctx context.Context, tenant Tena
 		delete(token, "scope")
 	}
 	merged := credentials.MergeGoogleToken(fields, token)
-	// Only what Google returned is written. Update merges it over the stored
-	// payload, so a field that holds an ext:// reference keeps the reference;
-	// writing back the resolved map would seal the manager's plaintext into
-	// the row in its place.
-	updated, err := store.CredentialRepository.Update(ctx, tenant, credentialID, credentials.Record{
+	// Only what the provider returned is written. Update merges it over the
+	// stored payload, so a field that holds an ext:// reference keeps the
+	// reference; writing back the resolved map would seal the manager's
+	// plaintext into the row in its place.
+	//
+	// The write is not cancelled with the run that asked for it: Microsoft
+	// rotates refresh tokens and has retired the old one the moment it
+	// answers, so a run stopped between that answer and the write would leave
+	// the credential holding a refresh token Microsoft no longer accepts.
+	updated, err := store.CredentialRepository.Update(context.WithoutCancel(ctx), tenant, credentialID, credentials.Record{
 		Name: record.Name, Type: record.Type, Fields: token, AllowedDomains: record.AllowedDomains,
 	})
 	if err != nil {
-		return credentials.Record{}, nil, fmt.Errorf("store refreshed google token: %w", err)
+		return credentials.Record{}, nil, fmt.Errorf("store refreshed %s token: %w", provider, err)
 	}
 	return updated, merged, nil
 }
@@ -231,16 +232,82 @@ func (store *RefreshingCredentialStore) microsoftTokenURL(tenant string) string 
 	return credentials.MicrosoftTokenURL(tenant)
 }
 
-// renewOAuth2 fetches a generic OAuth2 credential's token: a refresh for an
+// renewal is what renew needs to know about one family of OAuth credentials:
+// when its token needs renewing, when a renewal spends nothing a lease would
+// guard, how to renew, and how to name the credential in an error.
+type renewal interface {
+	needsToken(fields map[string]string, now time.Time) bool
+	// unleased reports a renewal that spends no refresh token: a fetch that
+	// costs a token request at worst, or one that can only fail.
+	unleased(fields map[string]string) bool
+	fetch(ctx context.Context, tenant TenantScope, credentialID string, record credentials.Record, fields map[string]string) (credentials.Record, map[string]string, error)
+	describe(record credentials.Record) string
+}
+
+// oAuth2Renewal is a generic OAuth2 credential: a refresh for an
 // authorization-code or PKCE credential, a new client-credentials token for
-// the machine-to-machine grant. It holds the credential's lock and reads the
-// row again under it, so concurrent runs in this process fetch one token
-// between them; a refresh also takes the cross-process lease, when there is
-// one, so concurrent runs on other replicas do too (WithRenewalLease).
+// the machine-to-machine grant.
+type oAuth2Renewal struct{ store *RefreshingCredentialStore }
+
+func (r oAuth2Renewal) needsToken(fields map[string]string, now time.Time) bool {
+	return credentials.OAuth2NeedsToken(fields, now)
+}
+
+func (r oAuth2Renewal) unleased(fields map[string]string) bool {
+	// A client-credentials token spends nothing, so two replicas fetching one
+	// each cost a token request, never the grant. With no refresh token there
+	// is nothing to spend: the fetch answers that it must be connected again.
+	return credentials.OAuth2Grant(fields) == credentials.OAuth2GrantClientCredentials ||
+		strings.TrimSpace(fields["refresh_token"]) == ""
+}
+
+func (r oAuth2Renewal) fetch(ctx context.Context, tenant TenantScope, credentialID string, record credentials.Record, fields map[string]string) (credentials.Record, map[string]string, error) {
+	return r.store.fetchOAuth2Token(ctx, tenant, credentialID, record, fields)
+}
+
+func (r oAuth2Renewal) describe(record credentials.Record) string {
+	return fmt.Sprintf("oauth2 credential %q", record.Name)
+}
+
+// connectRenewal is a Google or Microsoft Connect credential. Microsoft
+// rotates refresh tokens, so two replicas spending one would leave one of
+// them, or the credential, holding a retired token; Google keeps its refresh
+// token, and the lease then only saves the second token request.
+type connectRenewal struct{ store *RefreshingCredentialStore }
+
+func (r connectRenewal) needsToken(fields map[string]string, now time.Time) bool {
+	return credentials.TokenNeedsRefresh(fields, now)
+}
+
+func (r connectRenewal) unleased(fields map[string]string) bool {
+	return strings.TrimSpace(fields["refresh_token"]) == ""
+}
+
+func (r connectRenewal) fetch(ctx context.Context, tenant TenantScope, credentialID string, record credentials.Record, fields map[string]string) (credentials.Record, map[string]string, error) {
+	return r.store.refreshConnectToken(ctx, tenant, credentialID, record, fields)
+}
+
+func (r connectRenewal) describe(record credentials.Record) string {
+	if credentials.IsMicrosoftOAuth(record.Type) {
+		return fmt.Sprintf("microsoft credential %q", record.Name)
+	}
+	return fmt.Sprintf("google credential %q", record.Name)
+}
+
+// renewOAuth2 fetches a generic OAuth2 credential's token under renew.
+func (store *RefreshingCredentialStore) renewOAuth2(ctx context.Context, tenant TenantScope, credentialID string) (credentials.Record, map[string]string, error) {
+	return store.renew(ctx, tenant, credentialID, oAuth2Renewal{store})
+}
+
+// renew renews one credential's token. It holds the credential's lock and
+// reads the row again under it, so concurrent runs in this process fetch one
+// token between them; spending a refresh token also takes the cross-process
+// lease, when there is one, so concurrent runs on other replicas do too
+// (WithRenewalLease).
 //
 // An error names the credential and what to do, never a token, the secret or
-// the token endpoint's body: RequestOAuth2Token keeps all three out of its own.
-func (store *RefreshingCredentialStore) renewOAuth2(ctx context.Context, tenant TenantScope, credentialID string) (credentials.Record, map[string]string, error) {
+// the token endpoint's body: the token requests keep all three out of theirs.
+func (store *RefreshingCredentialStore) renew(ctx context.Context, tenant TenantScope, credentialID string, kind renewal) (credentials.Record, map[string]string, error) {
 	lock := store.lockFor(credentialID)
 	lock.Lock()
 	defer lock.Unlock()
@@ -254,32 +321,25 @@ func (store *RefreshingCredentialStore) renewOAuth2(ctx context.Context, tenant 
 		if err != nil {
 			return credentials.Record{}, nil, err
 		}
-		if !credentials.OAuth2NeedsToken(fields, time.Now().UTC()) {
+		if !kind.needsToken(fields, time.Now().UTC()) {
 			return record, fields, nil
 		}
-		if credentials.OAuth2Grant(fields) == credentials.OAuth2GrantClientCredentials {
-			// No lease: a client-credentials token spends nothing, so two
-			// replicas fetching one each cost a token request, never the grant.
-			return store.fetchOAuth2Token(ctx, tenant, credentialID, record, fields)
+		if kind.unleased(fields) {
+			return kind.fetch(ctx, tenant, credentialID, record, fields)
 		}
 		refreshToken := strings.TrimSpace(fields["refresh_token"])
-		if refreshToken == "" {
-			// Nothing to spend, so nothing to lease: this answers that the
-			// credential has to be connected again.
-			return store.fetchOAuth2Token(ctx, tenant, credentialID, record, fields)
-		}
 		if store.claimHook != nil {
 			store.claimHook()
 		}
 		release, held, err := store.claimRefresh(ctx, tenant, credentialID, refreshToken)
 		if err != nil {
-			return credentials.Record{}, nil, fmt.Errorf("oauth2 credential %q: could not claim the token refresh: %w", record.Name, err)
+			return credentials.Record{}, nil, fmt.Errorf("%s: could not claim the token refresh: %w", kind.describe(record), err)
 		}
 		if !held {
 			// Another process is spending this refresh token. Its answer is
 			// written to the row, and the next read here finds it.
 			if time.Now().After(waitUntil) {
-				return credentials.Record{}, nil, fmt.Errorf("oauth2 credential %q: another server has been refreshing its token for too long; try again", record.Name)
+				return credentials.Record{}, nil, fmt.Errorf("%s: another server has been refreshing its token for too long; try again", kind.describe(record))
 			}
 			timer := time.NewTimer(store.leasePoll)
 			select {
@@ -290,7 +350,7 @@ func (store *RefreshingCredentialStore) renewOAuth2(ctx context.Context, tenant 
 			}
 			continue
 		}
-		record, fields, done, err := store.refreshHeld(ctx, tenant, credentialID, refreshToken)
+		record, fields, done, err := store.refreshHeld(ctx, tenant, credentialID, refreshToken, kind)
 		release()
 		if err != nil || done {
 			return record, fields, err
@@ -307,19 +367,18 @@ func (store *RefreshingCredentialStore) renewOAuth2(ctx context.Context, tenant 
 // lease's to spend — a third process may hold the successor's lease — so done
 // is false and the caller starts over, under the successor's own lease. A
 // token that needs nothing any more is simply returned.
-func (store *RefreshingCredentialStore) refreshHeld(ctx context.Context, tenant TenantScope, credentialID, refreshToken string) (credentials.Record, map[string]string, bool, error) {
+func (store *RefreshingCredentialStore) refreshHeld(ctx context.Context, tenant TenantScope, credentialID, refreshToken string, kind renewal) (credentials.Record, map[string]string, bool, error) {
 	record, fields, err := store.CredentialRepository.Resolve(ctx, tenant, credentialID)
 	if err != nil {
 		return credentials.Record{}, nil, true, err
 	}
-	if !credentials.OAuth2NeedsToken(fields, time.Now().UTC()) {
+	if !kind.needsToken(fields, time.Now().UTC()) {
 		return record, fields, true, nil
 	}
-	if strings.TrimSpace(fields["refresh_token"]) != refreshToken ||
-		credentials.OAuth2Grant(fields) == credentials.OAuth2GrantClientCredentials {
+	if strings.TrimSpace(fields["refresh_token"]) != refreshToken || kind.unleased(fields) {
 		return credentials.Record{}, nil, false, nil
 	}
-	record, fields, err = store.fetchOAuth2Token(ctx, tenant, credentialID, record, fields)
+	record, fields, err = kind.fetch(ctx, tenant, credentialID, record, fields)
 	return record, fields, true, err
 }
 

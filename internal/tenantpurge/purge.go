@@ -216,7 +216,7 @@ func (s *Service) steps() []step {
 			name: "definitions",
 			tables: []string{
 				"secret_bindings", "variables", "credentials", "credential_events", "workflow_versions", "workflow_publish_events",
-				"workflow_static_data", "workflow_tags", "workflow_metadata", "chat_memory_messages", "workflows", "outbound_events", "usage_days", "usage_model_days",
+				"workflow_static_data", "dedupe_keys", "dedupe_marks", "workflow_tags", "workflow_metadata", "chat_memory_messages", "workflows", "outbound_events", "usage_days", "usage_model_days",
 			},
 			run: func(ctx context.Context, tenant repository.TenantScope, _ *Result) (map[string]int64, error) {
 				return s.rows.PurgeDefinitions(ctx, tenant)
