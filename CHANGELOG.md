@@ -75,6 +75,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   together: an Execute Workflow node or AI workflow tool that calls a mapped
   ID imports calling the KilasFlow workflow, without a blocking entry. The
   convert (paste) endpoint takes the same map.
+- The n8n import dialog maps called workflows: once a file, URL or paste is
+  given, it previews the document through `POST /api/v1/workflows/convert`
+  and lists, under **Called workflows**, each n8n workflow ID that an Execute
+  Workflow node or AI workflow tool calls, with the nodes that call it and a
+  picker of this workspace's workflows. Each pick previews again and is sent
+  as `workflowIds` on import (at most 200). The convert response gains
+  `workflowReferences`, those IDs with the KilasFlow workflow the request's
+  map sends each to.
 - A Microsoft Excel 365 node and a `microsoftExcelOAuth2Api` credential
   connected with your own Entra app: list workbooks and sheets, add a sheet,
   read a sheet's or a table's rows, read a table's columns, look rows up and

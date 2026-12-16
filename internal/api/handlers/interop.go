@@ -55,6 +55,10 @@ type ConvertedFragmentResource struct {
 	Nodes       []workflow.Node       `json:"nodes"`
 	Connections []workflow.Connection `json:"connections"`
 	Unsupported []n8n.ImportIssue     `json:"unsupported"`
+	// WorkflowReferences lists the n8n workflow IDs the pasted sub-workflow
+	// calls name, mapped or not, so a caller can offer a workflowIds map
+	// before it imports: the dashboard's import dialog previews through here.
+	WorkflowReferences []n8n.WorkflowReference `json:"workflowReferences" doc:"The n8n workflow IDs that Execute Workflow nodes and workflow tools call, each once, with the KilasFlow workflow the request's workflowIds map sends it to"`
 }
 
 // ExportedWorkflowResource is n8n-compatible JSON plus what it could not carry.
@@ -299,6 +303,7 @@ func (handler *Interop) ConvertFragment(ctx context.Context, input *convertFragm
 	}
 	converted := ConvertedFragmentResource{
 		Nodes: result.Document.Nodes, Connections: result.Document.Connections, Unsupported: result.Unsupported,
+		WorkflowReferences: result.WorkflowReferences,
 	}
 	if converted.Nodes == nil {
 		converted.Nodes = []workflow.Node{}
@@ -308,6 +313,9 @@ func (handler *Interop) ConvertFragment(ctx context.Context, input *convertFragm
 	}
 	if converted.Unsupported == nil {
 		converted.Unsupported = []n8n.ImportIssue{}
+	}
+	if converted.WorkflowReferences == nil {
+		converted.WorkflowReferences = []n8n.WorkflowReference{}
 	}
 	return &convertFragmentOutput{Body: converted}, nil
 }

@@ -299,6 +299,8 @@ export * from './workflowDocumentInputSettings';
 export * from './workflowPublishEventResource';
 export * from './workflowPublishEventResourceAction';
 export * from './workflowPublishEventResourceActorKind';
+export * from './workflowReference';
+export * from './workflowReferenceNode';
 export * from './workflowResource';
 export * from './workflowResourceMetadata';
 export * from './workflowSavedEvent';

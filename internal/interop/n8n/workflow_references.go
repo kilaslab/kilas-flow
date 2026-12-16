@@ -27,6 +27,7 @@ func ImportWith(payload []byte, catalog workflow.Catalog, options ImportOptions)
 	if err != nil {
 		return ImportResult{}, err
 	}
+	result.WorkflowReferences = workflowReferences(result.Document, options.WorkflowIDs)
 	resolveWorkflowReferences(&result, options.WorkflowIDs)
 	return result, nil
 }
@@ -37,8 +38,56 @@ func ImportFragmentWith(payload []byte, catalog workflow.Catalog, options Import
 	if err != nil {
 		return ImportResult{}, err
 	}
+	result.WorkflowReferences = workflowReferences(result.Document, options.WorkflowIDs)
 	resolveWorkflowReferences(&result, options.WorkflowIDs)
 	return result, nil
+}
+
+// WorkflowReference is one n8n workflow ID that sub-workflow calls in an
+// imported document name, so a caller can offer to map it before importing.
+type WorkflowReference struct {
+	// N8NWorkflowID is the ID as the map takes it: read from a locator, a
+	// string or an n8n workflow URL.
+	N8NWorkflowID string `json:"n8nWorkflowId" doc:"The n8n workflow ID, as a workflowIds key takes it"`
+	// Nodes are the Execute Workflow nodes and workflow tools that call it,
+	// in document order.
+	Nodes []WorkflowReferenceNode `json:"nodes" doc:"The Execute Workflow nodes and workflow tools that call it"`
+	// WorkflowID is the KilasFlow workflow the request's map sends it to,
+	// empty when the map does not name it.
+	WorkflowID string `json:"workflowId,omitempty" doc:"The KilasFlow workflow the request's workflowIds map sends this ID to; absent when unmapped"`
+}
+
+// WorkflowReferenceNode is one node that calls a referenced workflow.
+type WorkflowReferenceNode struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// workflowReferences lists the n8n workflow IDs the document's sub-workflow
+// calls name, by the rule resolveWorkflowReferences maps them by, so what is
+// offered for mapping is exactly what a map would change. Each ID is listed
+// once, in the order it first appears. It reads the document before the map
+// rewrites it.
+func workflowReferences(document workflow.Document, mapped map[string]string) []WorkflowReference {
+	references := []WorkflowReference{}
+	index := map[string]int{}
+	for _, node := range document.Nodes {
+		if node.Type != ExecuteWorkflowNodeType && node.Type != WorkflowToolNodeType {
+			continue
+		}
+		id := n8nWorkflowReferenceID(node.Parameters["workflowId"])
+		if id == "" {
+			continue
+		}
+		at, seen := index[id]
+		if !seen {
+			at = len(references)
+			index[id] = at
+			references = append(references, WorkflowReference{N8NWorkflowID: id, WorkflowID: mapped[id]})
+		}
+		references[at].Nodes = append(references[at].Nodes, WorkflowReferenceNode{ID: node.ID, Name: node.Name})
+	}
+	return references
 }
 
 // resolveWorkflowReferences points each sub-workflow call whose n8n ID is

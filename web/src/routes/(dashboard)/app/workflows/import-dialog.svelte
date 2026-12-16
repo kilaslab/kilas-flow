@@ -1,19 +1,29 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { onDestroy, untrack } from 'svelte';
 	import Upload from '@lucide/svelte/icons/upload';
 
 	import { message } from '#lib/api/http.js';
-	import { importWorkflow } from '#lib/api/generated/interop/interop.js';
-	import type { ImportedWorkflowResource } from '#lib/api/generated/models/index.js';
+	import { convertWorkflowFragment, importWorkflow } from '#lib/api/generated/interop/interop.js';
+	import type { ConvertedFragmentResource, ImportedWorkflowResource } from '#lib/api/generated/models/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
-	import { fetchImportText, ImportUrlError } from '#lib/dashboard/import-url.js';
+	import { fetchImportText, ImportUrlError, parseImportUrl } from '#lib/dashboard/import-url.js';
 	import { unwrapTemplate } from '#lib/dashboard/template-envelope.js';
+	import {
+		atMappingCap,
+		blockedReferences,
+		importRequest,
+		PreviewScheduler,
+		previewRequest,
+		type WorkflowIdChoices
+	} from '#lib/dashboard/workflow-id-map.js';
 	import * as m from '#lib/paraglide/messages.js';
 
 	import ImportReport from '#lib/components/workflow-editor/import-report.svelte';
+	import CalledWorkflows from '#lib/components/dashboard/called-workflows.svelte';
 
 	/**
 	 * n8n import beside workflow creation: a file upload, a URL and a paste box
@@ -27,8 +37,23 @@
 	 * it does is take a workflow out of an n8n template download's envelope
 	 * (#lib/dashboard/template-envelope), which the importer read as a
 	 * workflow with no nodes.
+	 *
+	 * Once there is a document, it is also previewed through the convert
+	 * endpoint, which saves nothing. The preview lists the n8n workflow IDs
+	 * that Execute Workflow nodes and workflow tools call, and the "Called
+	 * workflows" section lets each be mapped to a workflow of this workspace;
+	 * the map is previewed again as it changes and sent with the import as
+	 * `workflowIds`. A document the preview cannot read shows no section: the
+	 * import itself is what reports why.
 	 */
-	let { onImported }: { onImported: () => void } = $props();
+	let {
+		onImported,
+		workflows = []
+	}: {
+		onImported: () => void;
+		/** This workspace's workflows, offered as the targets of the map. */
+		workflows?: readonly { id: string; name: string }[];
+	} = $props();
 
 	let open = $state(false);
 	let fileName = $state<string | null>(null);
@@ -40,6 +65,42 @@
 	let importing = $state(false);
 	let result = $state<ImportedWorkflowResource | null>(null);
 	let fileInput = $state<HTMLInputElement | null>(null);
+	let choices = $state<WorkflowIdChoices>({});
+	let preview = $state<ConvertedFragmentResource | null>(null);
+	let previewing = $state(false);
+	let previewProblem = $state<string | null>(null);
+	// The last URL read for a preview, so picking a mapping does not fetch
+	// the address again.
+	let fetchedUrl: { url: string; text: string } | null = null;
+	type PreviewAnswer =
+		| { result: ConvertedFragmentResource | null }
+		| { failure: unknown; mapped: boolean };
+	const scheduler = new PreviewScheduler<PreviewAnswer>(350, (outcome) => {
+		previewing = false;
+		const answer: PreviewAnswer = 'value' in outcome ? outcome.value : { failure: outcome.error, mapped: false };
+		if ('result' in answer) {
+			preview = answer.result;
+			previewProblem = null;
+		} else if (answer.mapped) {
+			// A refused map (a picked workflow deleted meanwhile, say) keeps
+			// the rows on screen with the server's reason.
+			previewProblem = message(answer.failure);
+		} else {
+			// A document the importer or the URL refuses has nothing to map,
+			// and the import itself says why.
+			preview = null;
+			previewProblem = null;
+		}
+	});
+	onDestroy(() => scheduler.cancel());
+
+	const references = $derived(preview?.workflowReferences ?? null);
+	const sortedWorkflows = $derived([...workflows].sort((a, b) => a.name.localeCompare(b.name)));
+	const blocked = $derived(blockedReferences(references ?? [], preview?.unsupported ?? []));
+	const confirmed = $derived(
+		Object.fromEntries((references ?? []).filter((r) => r.workflowId).map((r) => [r.n8nWorkflowId, r.workflowId ?? '']))
+	);
+	const mappingCapped = $derived(atMappingCap(choices, references ?? []));
 	// The report used to open scrolled to the bottom: the focus trap lands
 	// on the first focusable element, which is the closing "Open" button.
 	// Scrolling the dialog back to the top keeps the verdict on screen.
@@ -56,6 +117,67 @@
 		if (result) dialogScroll?.scrollTo({ top: 0 });
 	});
 
+	/** The document as the importer would get it, or null when there is none to read. */
+	async function previewDocument(source: { file: string | null; url: string; pasted: string }): Promise<unknown> {
+		let raw: string;
+		if (source.file !== null) {
+			raw = source.file;
+		} else if (source.url.trim() !== '') {
+			if (!parseImportUrl(source.url)) return null;
+			if (fetchedUrl?.url !== source.url) {
+				fetchedUrl = { url: source.url, text: await fetchImportText(source.url) };
+			}
+			raw = fetchedUrl.text;
+		} else {
+			raw = source.pasted;
+		}
+		if (!raw.trim()) return null;
+		try {
+			return unwrapTemplate(JSON.parse(raw)).workflow;
+		} catch {
+			return null;
+		}
+	}
+
+	// Previews the document again whenever it or the map changes.
+	$effect(() => {
+		if (!open || result) return;
+		const source = { file: fileText, url, pasted };
+		const picked = { ...choices };
+		if (source.file === null && !source.url.trim() && !source.pasted.trim()) {
+			scheduler.cancel();
+			untrack(() => {
+				preview = null;
+				previewProblem = null;
+				previewing = false;
+			});
+			return;
+		}
+		const request = untrack(() => previewRequest(null, picked, references ?? []));
+		const mapped = request.workflowIds !== undefined;
+		untrack(() => (previewing = true));
+		scheduler.request(async (): Promise<PreviewAnswer> => {
+			let workflow: unknown;
+			try {
+				workflow = await previewDocument(source);
+			} catch (failure) {
+				return { failure, mapped: false };
+			}
+			if (workflow == null) return { result: null };
+			try {
+				const response = await convertWorkflowFragment({ ...request, workflow });
+				if (response.status !== 200) throw new Error(m.workflows_unexpected_import());
+				return { result: response.data };
+			} catch (failure) {
+				return { failure, mapped };
+			}
+		});
+	});
+
+	function choose(n8nWorkflowId: string, workflowId: string) {
+		choices = { ...choices, [n8nWorkflowId]: workflowId };
+	}
+
 	function reset() {
 		fileName = null;
 		fileText = null;
@@ -65,6 +187,12 @@
 		error = null;
 		importing = false;
 		result = null;
+		choices = {};
+		preview = null;
+		previewing = false;
+		previewProblem = null;
+		fetchedUrl = null;
+		scheduler.cancel();
 		if (fileInput) fileInput.value = '';
 	}
 
@@ -139,11 +267,9 @@
 			}
 			const template = unwrapTemplate(document);
 			const chosenName = name.trim() || template.name;
-			const response = await importWorkflow({
-				format: 'n8n',
-				workflow: template.workflow,
-				...(chosenName ? { name: chosenName } : {})
-			});
+			const response = await importWorkflow(
+				importRequest(template.workflow, chosenName || undefined, choices, references ?? [])
+			);
 			if (response.status !== 201) throw new Error(m.workflows_unexpected_import());
 			result = response.data;
 			onImported();
@@ -257,6 +383,17 @@
 					<label for="import-name" class="text-sm font-medium">{m.workflows_name_label()} <span class="font-normal text-muted-foreground">{m.workflows_optional()}</span></label>
 					<Input id="import-name" bind:value={name} placeholder={m.workflows_name_default_placeholder()} />
 				</div>
+				<CalledWorkflows
+					{references}
+					{choices}
+					workflows={sortedWorkflows}
+					{blocked}
+					{confirmed}
+					checking={previewing}
+					atCap={mappingCapped}
+					problem={previewProblem}
+					onChoose={choose}
+				/>
 				{#if error}
 					<p role="alert" class="text-sm text-destructive">{error}</p>
 				{/if}

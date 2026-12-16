@@ -1754,6 +1754,10 @@ func workflowOnlyField(field string) bool {
 type ImportResult struct {
 	Document    workflow.Document
 	Unsupported []Unsupported
+	// WorkflowReferences is every n8n workflow ID the document's sub-workflow
+	// calls name, as ImportWith and ImportFragmentWith read it before any map
+	// is applied. Import and ImportFragment leave it empty.
+	WorkflowReferences []WorkflowReference
 }
 
 // Import converts n8n workflow JSON into a canonical KilasFlow document.

@@ -427,7 +427,7 @@
 			</p>
 		{/snippet}
 		{#snippet actions()}
-			<ImportDialog onImported={() => void loadWorkflows()} />
+			<ImportDialog workflows={allRows} onImported={() => void loadWorkflows()} />
 			<Dialog.Root bind:open={createOpen} onOpenChange={(open) => !open && resetCreateDialog()}>
 			<Dialog.Trigger>
 				{#snippet child({ props })}
@@ -544,7 +544,7 @@
 							<FilePlus2 aria-hidden="true" />
 							{m.workflows_new()}
 						</Button>
-						<ImportDialog onImported={() => void loadWorkflows()} />
+						<ImportDialog workflows={allRows} onImported={() => void loadWorkflows()} />
 					</div>
 				{:else}
 					<Button class="mt-3" variant="outline" onclick={resetListQuery}>{m.workflows_clear_filters()}</Button>
