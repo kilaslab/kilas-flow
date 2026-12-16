@@ -46,6 +46,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   `<timestamp>\n<METHOD>\n<path?query>\n<body>`, so a signature opens one
   address and suits reads and empty bodies. *Body* stays the default, so
   existing credentials and senders are unchanged.
+- n8n import takes `workflowIds`, a map from n8n workflow IDs to KilasFlow
+  workflows, so a set of workflows that call each other can be moved
+  together: an Execute Workflow node or AI workflow tool that calls a mapped
+  ID imports calling the KilasFlow workflow, without a blocking entry. The
+  convert (paste) endpoint takes the same map.
 
 ### Fixed
 
@@ -54,6 +59,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   PostgreSQL database no longer both spend one Microsoft refresh token, which
   Microsoft rotates and refuses the second time. A refreshed Microsoft token is
   also stored when the run that asked for it is cancelled mid-refresh.
+- An imported AI workflow tool that called an n8n workflow ID now says so as
+  a blocking entry, as the Execute Workflow node does; it used to import clean
+  and fail when the agent picked the tool. An Execute Workflow node that takes
+  its sub-workflow from JSON, a file or a URL is reported too.
 
 ## [0.2.0] - 2026-12-16
 

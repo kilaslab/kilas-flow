@@ -585,6 +585,11 @@ export interface Condition {
   values?: unknown[] | null;
 }
 
+/**
+ * Maps an n8n workflow ID to the KilasFlow workflow ID that replaces it. An Execute Workflow node or workflow tool calling a mapped ID imports calling the KilasFlow workflow, which must exist in this tenant
+ */
+export type ConvertFragmentInputBodyWorkflowIds = {[key: string]: string};
+
 export interface ConvertFragmentInputBody {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
@@ -592,6 +597,8 @@ export interface ConvertFragmentInputBody {
   format?: string;
   /** n8n JSON copied from an n8n canvas, or an n8n workflow export */
   workflow: unknown;
+  /** Maps an n8n workflow ID to the KilasFlow workflow ID that replaces it. An Execute Workflow node or workflow tool calling a mapped ID imports calling the KilasFlow workflow, which must exist in this tenant */
+  workflowIds?: ConvertFragmentInputBodyWorkflowIds;
 }
 
 /**
@@ -1919,6 +1926,11 @@ export interface HealthOutputBody {
   version: string;
 }
 
+/**
+ * Maps an n8n workflow ID to the KilasFlow workflow ID that replaces it. An Execute Workflow node or workflow tool calling a mapped ID imports calling the KilasFlow workflow, which must exist in this tenant
+ */
+export type ImportWorkflowInputBodyWorkflowIds = {[key: string]: string};
+
 export interface ImportWorkflowInputBody {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
@@ -1928,6 +1940,8 @@ export interface ImportWorkflowInputBody {
   name?: string;
   /** An n8n workflow JSON document */
   workflow: unknown;
+  /** Maps an n8n workflow ID to the KilasFlow workflow ID that replaces it. An Execute Workflow node or workflow tool calling a mapped ID imports calling the KilasFlow workflow, which must exist in this tenant */
+  workflowIds?: ImportWorkflowInputBodyWorkflowIds;
 }
 
 export interface WebhookRouteResource {
