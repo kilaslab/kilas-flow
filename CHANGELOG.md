@@ -1282,6 +1282,16 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Fixed
 
+- **An n8n Merge with unconnected inputs imports runnable when it appends.**
+  n8n lets a Merge declare more inputs than are wired (say ten inputs fed by
+  nine RSS reads) and, in append mode, adds nothing for an empty one; the
+  import refused those workflows because KilasFlow requires every declared
+  input to be connected. An appending Merge now imports with its connected
+  inputs renumbered 1..n in their original order and `numberInputs` set to n,
+  with one `lossy` note, so it appends the same items in the same order and
+  exports that way. Other modes, where an input's number decides the result,
+  keep the gap and the compiler's refusal, and so does a switched-off Merge
+  or one wired into an input past those it declares.
 - **A webhook test no longer fails at random.** The check that a failed MCP
   tool's answer leaks nothing looked for the text `500` in the whole answer,
   including the random execution id it had just verified, so it failed whenever
