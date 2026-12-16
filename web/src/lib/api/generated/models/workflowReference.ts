@@ -11,7 +11,7 @@ export interface WorkflowReference {
   /** The n8n workflow ID, as a workflowIds key takes it */
   n8nWorkflowId: string;
   /**
-     * The Execute Workflow nodes and workflow tools that call it
+     * The Execute Workflow nodes, workflow tools and KilasFlow nodes that name it
      * @nullable
      */
   nodes: WorkflowReferenceNode[] | null;

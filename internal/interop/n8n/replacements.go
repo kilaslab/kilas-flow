@@ -129,11 +129,6 @@ var replacements = map[string]Replacement{
 		Type: "kilasflow.httpRequest",
 		Hint: "Read Hacker News's public API with the HTTP Request node (kilasflow.httpRequest); it needs no credential.",
 	},
-	// The n8n node that manages an n8n instance's own workflows and runs.
-	"n8n-nodes-base.n8n": {
-		Type: "kilasflow.httpRequest",
-		Hint: "Call the instance's REST API with the HTTP Request node (kilasflow.httpRequest), signed by a header credential holding its API key.",
-	},
 	// Supabase's database is PostgreSQL, so the database tool reads and writes
 	// its tables directly.
 	"n8n-nodes-base.supabaseTool": {

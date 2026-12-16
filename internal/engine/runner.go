@@ -496,6 +496,11 @@ type Request struct {
 	// the execution Execution names. Nil means this server keeps no custom
 	// execution data, and such a node fails saying so.
 	CustomData CustomDataStore
+	// Workspace is the tenant this run belongs to, its workflows and
+	// executions, for the KilasFlow node. The runtime binds it to
+	// Execution's tenant; nil means this server lets no workflow manage its
+	// workspace, and such a node fails saying so.
+	Workspace Workspace
 	// FromAIArguments is what an AI agent supplied for the one tool call this
 	// request serves, when an agent runs an ordinary node's executor as a tool.
 	// ExpressionContext hands it to every expression the node resolves, so
@@ -2457,6 +2462,7 @@ func cloneRequest(request Request) Request {
 		StaticData: request.StaticData,
 		Dedupe:     request.Dedupe,
 		CustomData: request.CustomData,
+		Workspace:  request.Workspace,
 		Env:        make(map[string]string, len(request.Env)),
 		// Shared, not copied: nothing writes the map once the run starts.
 		Vars:        request.Vars,

@@ -7,7 +7,7 @@
  */
 
 /**
- * What kind of caller acted: user for a signed-in person, key for an API key, embed for an embed session. Absent when the publish predates attribution or arrived unauthenticated.
+ * What kind of caller acted: user for a signed-in person, key for an API key, embed for an embed session, workflow for a run of a workflow that activated or deactivated this one through the KilasFlow node (actorLabel names the workflow and execution). Absent when the publish predates attribution or arrived unauthenticated.
  */
 export type WorkflowPublishEventResourceActorKind = typeof WorkflowPublishEventResourceActorKind[keyof typeof WorkflowPublishEventResourceActorKind];
 
@@ -16,4 +16,5 @@ export const WorkflowPublishEventResourceActorKind = {
   user: 'user',
   key: 'key',
   embed: 'embed',
+  workflow: 'workflow',
 } as const;

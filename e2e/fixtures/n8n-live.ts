@@ -135,6 +135,8 @@ export const STUB_EXECUTED = [
 	'kilasflow.form@1',
 	// Run to success and filtered by in node-coverage.spec.ts.
 	'kilasflow.executionData@1',
+	// Lists and reads the workspace's own workflows in node-coverage.spec.ts.
+	'kilasflow.kilasflow@1',
 	'pack.telegram@1',
 	'pack.waha@202409',
 	'pack.waha@202502',

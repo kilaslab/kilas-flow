@@ -102,6 +102,10 @@ type ServiceDeps struct {
 	// CustomData keeps the key/value pairs Execution Data nodes save on their
 	// executions. Nil leaves such a node failing with a message that says why.
 	CustomData CustomDataStore
+	// WorkflowManager lists, reads, activates and deactivates the tenant's
+	// workflows for the KilasFlow node, through the API's activation path.
+	// Nil leaves such a node failing with a message that says why.
+	WorkflowManager WorkflowManager
 	// Events receives standardized execution events. It is optional: delivery
 	// must never be a prerequisite for durable persistence or for a run to
 	// succeed, so a nil broker simply publishes nothing.
@@ -220,6 +224,7 @@ type Service struct {
 	staticData             StaticDataStore
 	dedupe                 DedupeStore
 	customData             CustomDataStore
+	workflowManager        WorkflowManager
 	events                 *events.Broker
 	metrics                metrics.Observer
 	environment            map[string]string
@@ -304,6 +309,7 @@ func NewService(deps ServiceDeps) (*Service, error) {
 		staticData:             deps.StaticData,
 		dedupe:                 deps.Dedupe,
 		customData:             deps.CustomData,
+		workflowManager:        deps.WorkflowManager,
 		events:                 deps.Events,
 		environment:            environment,
 		variables:              deps.Variables,

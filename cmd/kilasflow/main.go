@@ -22,6 +22,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/activation"
 	"github.com/kilaslab/kilas-flow/internal/ai"
 	"github.com/kilaslab/kilas-flow/internal/api"
 	"github.com/kilaslab/kilas-flow/internal/api/handlers"
@@ -850,6 +851,30 @@ func run(args []string) error {
 		ratelimit.BucketEvents:  cfg.RateLimit.EventsPerMinute,
 	}).WithOverrides(ratelimit.SettingsOverrides{Cache: tenantSettings})
 	metricsRegistry := newMetricsRegistry(cfg)
+	// The trigger coordinator is built before the runtime because three
+	// collaborators need it: the workflow handler activates and deactivates
+	// through it, the KilasFlow node does the same from inside a run (on a
+	// worker-only process too), and a tenant deletion stops a tenant's
+	// triggers through the same coordinator, so the hooks it resolves are the
+	// ones the activation registered.
+	triggerCoordinator := webhook.NewCoordinator(
+		webhookLifecycles, workflows, outboundPolicy(cfg.Outbound),
+		func(tenantID string) engine.CredentialResolver {
+			return engine.NewTenantCredentials(credentialsRepo, repository.TenantScope{ID: tenantID})
+		},
+		cfg.Server.PublicURL, log,
+	)
+	// What a trigger's registration captures — a subscription id, the secret a
+	// service signs with — is kept on its route, sealed with the credential
+	// cipher, and the webhook boundary reads it back when a delivery is
+	// verified. Set here, before the listener opens, on the store both of them
+	// already hold. With no key there is no state at all, and a trigger that
+	// captures is refused before it registers rather than after, when the id it
+	// could not keep would leave a registration nothing can remove.
+	workflows.WithLifecycleState(credentialCipher)
+	if credentialCipher != nil {
+		triggerCoordinator.WithState(workflows)
+	}
 	runtime, err := engine.NewService(engine.ServiceDeps{
 		Logger:      log,
 		Executions:  executions,
@@ -866,6 +891,9 @@ func run(args []string) error {
 		// What Execution Data nodes save about their runs, beside the
 		// executions themselves so it is read, filtered and deleted with them.
 		CustomData: executions,
+		// The KilasFlow node's workflows: listed and read from the store, and
+		// switched on and off through the API's own activation path.
+		WorkflowManager: activation.New(workflows, nodeRegistry, triggerCoordinator),
 		// Which terminal-execution log lines are written (log.execution_level):
 		// info for every run, warn for failed runs only, off for none.
 		ExecutionLogLevel: cfg.Log.ExecutionLevel,
@@ -1119,29 +1147,6 @@ func run(args []string) error {
 		<-ctx.Done()
 		logWorkersDrained(log, <-workersDrained)
 		return nil
-	}
-	// The trigger coordinator is built here rather than inline in the Deps
-	// literal below because two collaborators need it: the workflow handler
-	// activates and deactivates through it, and a tenant deletion stops a
-	// tenant's triggers through the same coordinator, so the hooks it resolves
-	// are the ones the activation registered.
-	triggerCoordinator := webhook.NewCoordinator(
-		webhookLifecycles, workflows, outboundPolicy(cfg.Outbound),
-		func(tenantID string) engine.CredentialResolver {
-			return engine.NewTenantCredentials(credentialsRepo, repository.TenantScope{ID: tenantID})
-		},
-		cfg.Server.PublicURL, log,
-	)
-	// What a trigger's registration captures — a subscription id, the secret a
-	// service signs with — is kept on its route, sealed with the credential
-	// cipher, and the webhook boundary reads it back when a delivery is
-	// verified. Set here, before the listener opens, on the store both of them
-	// already hold. With no key there is no state at all, and a trigger that
-	// captures is refused before it registers rather than after, when the id it
-	// could not keep would leave a registration nothing can remove.
-	workflows.WithLifecycleState(credentialCipher)
-	if credentialCipher != nil {
-		triggerCoordinator.WithState(workflows)
 	}
 	// The tenant purge is the one place that deletes across every store, so it
 	// is assembled from their own purge boundaries rather than reached through

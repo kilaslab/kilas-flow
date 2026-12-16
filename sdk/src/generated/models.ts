@@ -638,7 +638,7 @@ export interface WorkflowReference {
   /** The n8n workflow ID, as a workflowIds key takes it */
   n8nWorkflowId: string;
   /**
-     * The Execute Workflow nodes and workflow tools that call it
+     * The Execute Workflow nodes, workflow tools and KilasFlow nodes that name it
      * @nullable
      */
   nodes: WorkflowReferenceNode[] | null;
@@ -3053,7 +3053,7 @@ export const WorkflowPublishEventResourceAction = {
 } as const;
 
 /**
- * What kind of caller acted: user for a signed-in person, key for an API key, embed for an embed session. Absent when the publish predates attribution or arrived unauthenticated.
+ * What kind of caller acted: user for a signed-in person, key for an API key, embed for an embed session, workflow for a run of a workflow that activated or deactivated this one through the KilasFlow node (actorLabel names the workflow and execution). Absent when the publish predates attribution or arrived unauthenticated.
  */
 export type WorkflowPublishEventResourceActorKind = typeof WorkflowPublishEventResourceActorKind[keyof typeof WorkflowPublishEventResourceActorKind];
 
@@ -3062,6 +3062,7 @@ export const WorkflowPublishEventResourceActorKind = {
   user: 'user',
   key: 'key',
   embed: 'embed',
+  workflow: 'workflow',
 } as const;
 
 export interface WorkflowPublishEventResource {
@@ -3072,7 +3073,7 @@ export interface WorkflowPublishEventResource {
   actorId?: string;
   /** Identifier of the API key that acted. Absent for a session. */
   actorKeyId?: string;
-  /** What kind of caller acted: user for a signed-in person, key for an API key, embed for an embed session. Absent when the publish predates attribution or arrived unauthenticated. */
+  /** What kind of caller acted: user for a signed-in person, key for an API key, embed for an embed session, workflow for a run of a workflow that activated or deactivated this one through the KilasFlow node (actorLabel names the workflow and execution). Absent when the publish predates attribution or arrived unauthenticated. */
   actorKind?: WorkflowPublishEventResourceActorKind;
   /** The actor's email address, API key name, or the display name a host gave its embed session's user, where one is known */
   actorLabel?: string;

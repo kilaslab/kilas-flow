@@ -269,6 +269,12 @@ type mapping struct {
 	exportOnly bool
 	// importOnly marks an n8n node with no faithful export.
 	importOnly bool
+	// releasedCredentials are n8n credential types the target needs no
+	// counterpart of, because it acts without one here: the KilasFlow node
+	// acts on its own workspace where n8n's called an instance with an API
+	// key. They are left behind without the blocking issue an unbound
+	// credential otherwise raises; the translator says what became of each.
+	releasedCredentials []string
 }
 
 // SupportedMappings is the advertised subset, in stable order.
@@ -1020,6 +1026,17 @@ var mappings = []mapping{
 		n8nType: "n8n-nodes-base.reddit", kilasType: RedditNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1, publishedVersions: []float64{1},
 		toKilas: redditToKilas, toN8N: redditToN8N, refuseKilas: refuseUnsupportedReddit,
+	},
+	// n8n's own node, which calls an n8n instance's API, turned inward: the
+	// workflows and executions of the workspace the workflow is imported
+	// into, with no credential. Workflow create, update, delete and
+	// getVersion, every other resource, and any parameter the node does not
+	// read are refused by name. See kilasflow.go.
+	{
+		n8nType: "n8n-nodes-base.n8n", kilasType: KilasFlowNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, publishedVersions: []float64{1},
+		toKilas: kilasFlowToKilas, toN8N: kilasFlowToN8N, refuseKilas: refuseUnsupportedKilasFlow,
+		releasedCredentials: []string{kilasFlowN8NCredential},
 	},
 	// Notion pages, databases and blocks under version 2's parameter names
 	// (2 to 2.2), signed with an internal integration's secret. Version 1, an
@@ -1938,7 +1955,7 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 		if issue, mismatched := versionIssue(catalog, entry, name, id, node, converted); mismatched {
 			unsupported = append(unsupported, issue)
 		}
-		if issue, referenced := credentialIssue(name, id, node); referenced {
+		if issue, referenced := credentialIssue(name, id, withoutCredentials(node, entry.releasedCredentials)); referenced {
 			// Blocking, including for GOWA. An unbound credential on a node that
 			// had one in n8n is a node that will call somebody's service
 			// unauthenticated or not at all, and downgrading it to lossy let a
@@ -3952,6 +3969,22 @@ func credentialIssue(name, id string, node Node) (ImportIssue, bool) {
 			"this node used %s in n8n. Credential identifiers belong to the instance they came from, so the node was imported unbound: %s before activating.",
 			strings.Join(described, ", "), strings.Join(advice, "; ")),
 	}, true
+}
+
+// withoutCredentials is a node with the named credential types taken off, the
+// node itself left as it was.
+func withoutCredentials(node Node, released []string) Node {
+	if len(released) == 0 || len(node.Credentials) == 0 {
+		return node
+	}
+	kept := make(map[string]any, len(node.Credentials))
+	for credentialType, reference := range node.Credentials {
+		if !slices.Contains(released, credentialType) {
+			kept[credentialType] = reference
+		}
+	}
+	node.Credentials = kept
+	return node
 }
 
 // webhookPathIssue gives an imported trigger the route label KilasFlow needs.

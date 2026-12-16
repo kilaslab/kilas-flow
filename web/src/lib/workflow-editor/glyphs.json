@@ -40,6 +40,7 @@
   "file-text": "FileText",
   "filter": "Filter",
   "folder": "Folder",
+  "folder-cog": "FolderCog",
   "folder-open": "FolderOpen",
   "form": "ClipboardList",
   "git-branch": "Split",
