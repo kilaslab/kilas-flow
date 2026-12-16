@@ -113,6 +113,7 @@ var catalogueAliases = map[string][]string{
 	"kilasflow.github":           {"git", "repository", "repo", "issue", "pull request", "release", "commit", "code review"},
 	"kilasflow.microsoftExcel":   {"excel", "spreadsheet", "workbook", "sheet", "onedrive", "office 365", "microsoft 365", "graph", "rows", "table"},
 	"kilasflow.reddit":           {"reddit", "subreddit", "post", "comment", "social", "forum", "community", "karma"},
+	"kilasflow.notion":           {"notion", "wiki", "notes", "database", "page", "block", "docs", "knowledge base", "tasks"},
 	"kilasflow.microsoftOutlook": {"outlook", "office 365", "microsoft 365", "exchange", "email", "mail", "graph"},
 	"kilasflow.supabase":         {"postgres", "postgrest", "database", "table", "rows", "row", "sql", "db"},
 
@@ -157,6 +158,8 @@ var catalogueAliases = map[string][]string{
 	"kilasflow.embeddingsHuggingFaceInference": {"embeddings hugging face inference", "hugging face", "huggingface", "sentence transformers", "vector", "embed", "rag"},
 	// The reranker a vector store reranks its matches with
 	"kilasflow.rerankerCohere": {"reranker cohere", "rerank", "cohere", "relevance", "sort", "rag"},
+	// The retriever that hands a vector store to the Question and Answer Chain
+	"kilasflow.retrieverVectorStore": {"vector store retriever", "retriever", "retrieval", "rag", "knowledge base", "documents"},
 
 	// AI tools
 	"kilasflow.httpTool":           {"api", "rest", "url", "call"},

@@ -14,6 +14,10 @@ import (
 // TestMirroredNodeTypesMatchTheNodePack keeps the two in step.
 const VectorStoreToolNodeType = "kilasflow.vectorStoreTool"
 
+// RetrieverVectorStoreNodeType is the Vector Store Retriever's canonical type,
+// mirrored from nodes.RetrieverVectorStoreNodeType.
+const RetrieverVectorStoreNodeType = "kilasflow.retrieverVectorStore"
+
 // n8nPGVectorDefaultTable is the table n8n's PGVector store reads and writes
 // when the node names none, and when it names an empty string.
 const n8nPGVectorDefaultTable = "n8n_vectors"
@@ -244,23 +248,53 @@ func toolVectorStoreToKilas(node Node) (map[string]any, []Unsupported) {
 		})
 	}
 
-	// The limit is read as the node validates it: a whole number from 1 to
-	// the store's search bound. Anything else is reported and replaced by the
-	// default, never rounded or clamped into a number nobody chose.
-	parameters["topK"] = float64(nodes.DefaultVectorTopK)
-	if raw, present := node.Parameters["topK"]; present {
-		topK, ok := numberParameter(node.Parameters, "topK")
-		if ok && topK == math.Trunc(topK) && topK >= 1 && topK <= nodes.MaxVectorTopK {
-			parameters["topK"] = topK
-		} else {
-			issues = append(issues, Unsupported{
-				Severity: SeverityLossy, Field: "topK",
-				Reason: fmt.Sprintf("the limit %v is not a whole number from 1 to %d, which this tool needs; it retrieves %d documents per question until you set one",
-					raw, nodes.MaxVectorTopK, nodes.DefaultVectorTopK),
-			})
-		}
+	topK, issue := importedTopK(node, "tool")
+	parameters["topK"] = topK
+	if issue != nil {
+		issues = append(issues, *issue)
 	}
 	return parameters, issues
+}
+
+// importedTopK reads a node's topK as the KilasFlow node validates it: a
+// whole number from 1 to the store's search bound. Anything else is reported
+// and replaced by the default, never rounded or clamped into a number nobody
+// chose. An absent topK is n8n's own default, which is the default here too.
+func importedTopK(node Node, noun string) (float64, *Unsupported) {
+	raw, present := node.Parameters["topK"]
+	if !present {
+		return float64(nodes.DefaultVectorTopK), nil
+	}
+	topK, ok := numberParameter(node.Parameters, "topK")
+	if ok && topK == math.Trunc(topK) && topK >= 1 && topK <= nodes.MaxVectorTopK {
+		return topK, nil
+	}
+	return float64(nodes.DefaultVectorTopK), &Unsupported{
+		Severity: SeverityLossy, Field: "topK",
+		Reason: fmt.Sprintf("the limit %v is not a whole number from 1 to %d, which this %s needs; it retrieves %d documents per question until you set one",
+			raw, nodes.MaxVectorTopK, noun, nodes.DefaultVectorTopK),
+	}
+}
+
+// retrieverVectorStoreToKilas maps n8n's Vector Store Retriever. Its one
+// parameter is the limit; the store it reads and the chain it feeds are its
+// ai_vectorStore and ai_retriever edges, which resolve onto the retriever's
+// own ports without translation.
+func retrieverVectorStoreToKilas(node Node) (map[string]any, []Unsupported) {
+	topK, issue := importedTopK(node, "retriever")
+	if issue != nil {
+		return map[string]any{"topK": topK}, []Unsupported{*issue}
+	}
+	return map[string]any{"topK": topK}, nil
+}
+
+// retrieverVectorStoreToN8N writes the retriever back with its limit.
+func retrieverVectorStoreToN8N(node workflow.Node) (map[string]any, []Lossy) {
+	parameters := map[string]any{}
+	if topK, ok := numberParameter(node.Parameters, "topK"); ok {
+		parameters["topK"] = topK
+	}
+	return parameters, nil
 }
 
 // toolVectorStoreToN8N writes the tool back at version 1, the version that

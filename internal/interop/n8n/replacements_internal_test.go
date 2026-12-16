@@ -204,8 +204,8 @@ func TestAVectorStoreSuggestionKeepsTheStoresMode(t *testing.T) {
 	}
 
 	// A suggestion for anything else carries no parameters.
-	if got := unmappedReplacement("n8n-nodes-base.notion").parametersFor(Node{Parameters: map[string]any{"mode": "insert"}}); got != nil {
-		t.Errorf("notion parametersFor() = %#v, want none", got)
+	if got := unmappedReplacement("n8n-nodes-base.twilio").parametersFor(Node{Parameters: map[string]any{"mode": "insert"}}); got != nil {
+		t.Errorf("twilio parametersFor() = %#v, want none", got)
 	}
 }
 

@@ -95,6 +95,7 @@ func RegisterAll(registry *node.Registry) error {
 		vectorStoreQdrantNode(),
 		vectorStoreSupabaseNode(),
 		vectorStoreToolNode(),
+		retrieverVectorStoreNode(),
 		googleDriveNode(),
 		googleDriveTrigger(),
 		gmailNode(),
@@ -142,6 +143,8 @@ func RegisterAll(registry *node.Registry) error {
 		// Reddit posts, comments, subreddits, users and the profile, under
 		// n8n's parameter names.
 		redditNode(),
+		// Notion pages, databases and blocks, under n8n's parameter names.
+		notionNode(),
 		// LinkedIn posts, under n8n's parameter names.
 		linkedInNode(),
 		// GitHub issues, files, releases, reviews and repositories, under

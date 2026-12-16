@@ -1118,12 +1118,23 @@
               "array",
               "null"
             ]
+          },
+          "workflowReferences": {
+            "description": "The n8n workflow IDs that Execute Workflow nodes and workflow tools call, each once, with the KilasFlow workflow the request's workflowIds map sends it to",
+            "items": {
+              "$ref": "#/components/schemas/WorkflowReference"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           }
         },
         "required": [
           "nodes",
           "connections",
-          "unsupported"
+          "unsupported",
+          "workflowReferences"
         ],
         "type": "object"
       },
@@ -7518,6 +7529,50 @@
           "versionId",
           "action",
           "createdAt"
+        ],
+        "type": "object"
+      },
+      "WorkflowReference": {
+        "additionalProperties": false,
+        "properties": {
+          "n8nWorkflowId": {
+            "description": "The n8n workflow ID, as a workflowIds key takes it",
+            "type": "string"
+          },
+          "nodes": {
+            "description": "The Execute Workflow nodes and workflow tools that call it",
+            "items": {
+              "$ref": "#/components/schemas/WorkflowReferenceNode"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "workflowId": {
+            "description": "The KilasFlow workflow the request's workflowIds map sends this ID to; absent when unmapped",
+            "type": "string"
+          }
+        },
+        "required": [
+          "n8nWorkflowId",
+          "nodes"
+        ],
+        "type": "object"
+      },
+      "WorkflowReferenceNode": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
         ],
         "type": "object"
       },

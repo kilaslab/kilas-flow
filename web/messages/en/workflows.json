@@ -114,6 +114,18 @@
   "workflows_error_url_invalid": "Enter a full address that starts with http:// or https://.",
   "workflows_error_url_unreachable": "That address could not be read from this page. It may be down, or its site may not let other pages read it. Download the file and choose it above instead.",
   "workflows_error_url_status": "The address answered {status}. Check the link and retry.",
+  "workflows_called_title": "Called workflows",
+  "workflows_called_hint": "Execute Workflow nodes and workflow tools call these n8n workflows by ID. Pick the KilasFlow workflow that replaces each one; an unmapped call imports blocked.",
+  "workflows_called_none": "This workflow calls no other workflows.",
+  "workflows_called_checking": "Checking which workflows this calls…",
+  "workflows_called_label": "n8n workflow {id}",
+  "workflows_called_by": "Called by {nodes}",
+  "workflows_called_unmapped": "Not mapped (imports blocked)",
+  "workflows_called_status_checking": "Checking the map…",
+  "workflows_called_status_mapped": "Mapped: the call imports pointing at this workflow.",
+  "workflows_called_status_blocked": "Mapped, but the call is still blocked by another problem the import report names.",
+  "workflows_called_no_workflows": "This workspace has no workflows to pick yet. Import the called workflows first, then this one.",
+  "workflows_called_cap": "At most {max} workflows can be mapped in one import.",
   "workflows_report_blocking": [
     {
       "declarations": [

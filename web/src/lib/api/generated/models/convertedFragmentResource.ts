@@ -8,6 +8,7 @@
 import type { Connection } from './connection';
 import type { ImportIssue } from './importIssue';
 import type { Node } from './node';
+import type { WorkflowReference } from './workflowReference';
 
 export interface ConvertedFragmentResource {
   /** A URL to the JSON Schema for this object. */
@@ -18,4 +19,9 @@ export interface ConvertedFragmentResource {
   nodes: Node[] | null;
   /** @nullable */
   unsupported: ImportIssue[] | null;
+  /**
+     * The n8n workflow IDs that Execute Workflow nodes and workflow tools call, each once, with the KilasFlow workflow the request's workflowIds map sends it to
+     * @nullable
+     */
+  workflowReferences: WorkflowReference[] | null;
 }

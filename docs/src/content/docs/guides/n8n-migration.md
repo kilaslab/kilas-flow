@@ -443,6 +443,7 @@ on.)
 | `n8n-nodes-base.wordpress` | `kilasflow.wordpress` |
 | `n8n-nodes-base.microsoftOutlook` | `kilasflow.microsoftOutlook` |
 | `n8n-nodes-base.microsoftExcel` | `kilasflow.microsoftExcel` |
+| `n8n-nodes-base.notion` | `kilasflow.notion` |
 | `n8n-nodes-base.reddit` | `kilasflow.reddit` |
 | `n8n-nodes-base.github` | `kilasflow.github` |
 | `n8n-nodes-base.supabase` | `kilasflow.supabase` |
@@ -1157,6 +1158,51 @@ for Outlook. Connect asks for `Files.ReadWrite`, and the token is sent only to
   `A1:C9` or whole rows such as `2:9`, within Excel's last column (`XFD`) and
   row.
 
+**Notion** (versions 2 to 2.2) imports with n8n's own parameter names, so a
+database page, page, database or block node runs as written: the IDs and links
+in **By URL**, **By ID** or picked from the list, the property rows, block
+rows, manual conditions, JSON filter, sorts and options, and the expressions
+inside them cross unchanged, and an export writes them back at version 2.2.
+The hidden type n8n stores on each property and condition row says only what
+its `Name|type` key says, so it is left behind and n8n fills it in again. It
+signs in with the `notionApi` credential: an internal integration's secret,
+sent as a bearer token to `api.notion.com` only. Share each page or database
+the workflow reads or writes with the integration in Notion (**⋯ →
+Connections**); Notion answers 404 for anything else.
+
+| Runs | Imports as a placeholder |
+| --- | --- |
+| Database Page: Create (the title, property rows and text blocks), Get, Get Many (no filter, a manual filter matching any or all conditions, or a JSON filter; property and timestamp sorts), Update (property rows and the icon). Page: Create (under a parent page, with text blocks), Get, Archive (moves it to the trash), Search (by title, keeping pages or databases, sorted by last edit). Database: Get, Get Many, Search. Block: Append (paragraphs, headings, bulleted and numbered list items, to-dos, toggles and quotes), Get Many (optionally with nested blocks). | Version 1. An OAuth2 sign-in. The User resource, and an operation not in that list. A property it does not write (formula, rollup, created or edited time or user, unique ID), a mention or equation in rich text, a block type it does not write, a condition its property type does not take, a JSON filter Notion would refuse, Download Files on, or any parameter, row field or option the node does not read. |
+
+- **A database is read through its data source.** The node speaks Notion API
+  version 2026-03-11, where a database holds one or more data sources and the
+  data source holds the properties and pages. A database ID or link, as n8n
+  saved it, is resolved to its data source once per run; the ID of a data
+  source works too. A database with several data sources fails the item and
+  names them, so the workflow can be pointed at one.
+- **Simplify outputs plain values.** A page comes out as its `id`, `name` and
+  `url` and one `property_<name>` per property, the name in snake case: text
+  as text, select and status as the option name, multi-select, people,
+  relations and files as lists of names, IDs and links, a date as its start
+  or, for a range, its start and end, formulas and rollups as their value.
+  Off, the node outputs Notion's whole answer. Notion's answers at 2026-03-11
+  differ from n8n's older version where Notion changed them: `archived` is
+  `in_trash`, and a database's properties are on its data source.
+- **Get Many pages to the limit.** It asks for up to 100 results at a time,
+  following Notion's cursor, and stops at the limit, or with Return All at
+  10,000 results, past which it fails rather than read on.
+- **Nested blocks come after their parent.** With Also Fetch Nested Blocks on,
+  each block's children follow it, depth first, as items of their own whose
+  `parent` names the block they sit in, down to 10 levels; a block deeper than
+  that keeps `has_children` and is not read. The import notes this.
+- **A rate limit is waited out.** A 429 is retried after the `Retry-After`
+  Notion sends (at most a minute) up to four times, and a refusal names
+  Notion's status, code and message.
+- **Filters are checked before they are sent.** A manual condition must name
+  its property as `Name|type` and use a condition that type takes; a JSON
+  filter must be an object of property or timestamp conditions, with `and`
+  and `or` lists of 1 to 100 entries at most two deep.
+
 **Reddit** (version 1, its only version) imports with n8n's own parameter
 names, so a node runs as written: the subreddit, title, text, URL, IDs,
 keyword, limit, filters and the expressions inside them cross unchanged, and
@@ -1357,10 +1403,12 @@ to the project's host.
 | `@n8n/n8n-nodes-langchain.embeddingsHuggingFaceInference` | `kilasflow.embeddingsHuggingFaceInference` (Hugging Face's own inference only) |
 | `@n8n/n8n-nodes-langchain.rerankerCohere` | `kilasflow.rerankerCohere` (on a store's reranker port) |
 | `@n8n/n8n-nodes-langchain.toolVectorStore` | `kilasflow.vectorStoreTool` |
+| `@n8n/n8n-nodes-langchain.retrieverVectorStore` | `kilasflow.retrieverVectorStore` (version 1, into a Question and Answer Chain) |
+| `@n8n/n8n-nodes-langchain.chainRetrievalQa` | `kilasflow.chainRetrievalQa` |
 | `@n8n/n8n-nodes-langchain.toolCode` | `kilasflow.codeTool` |
 
 An AI cluster's typed edges — `ai_languageModel`, `ai_memory`, `ai_tool`,
-`ai_embedding`, `ai_document`, `ai_vectorStore`, `ai_reranker` — need no translation. n8n keys a
+`ai_embedding`, `ai_document`, `ai_vectorStore`, `ai_reranker`, `ai_retriever` — need no translation. n8n keys a
 connection by its source node, and for a typed channel the source is the sub-node
 and the target is the node it configures, which is the direction KilasFlow
 already uses.
@@ -1409,6 +1457,33 @@ chat model from the documents it retrieves; at n8n version 1 its tool name is th
 yet draw the ports a store's mode gives it: a retrieve store is drawn with a main
 input and output rather than its embedding input and vector-store output. The
 imported edges are there and run all the same.
+
+**Question and Answer Chain with a Vector Store Retriever.** n8n's
+retrieval-QA templates wire a store in retrieve mode into a Vector Store
+Retriever (`ai_vectorStore`) and the retriever into the Question and Answer
+Chain (`ai_retriever`). All three import as they are, with the store's
+embeddings and the chain's chat model, and the chain runs against the store:
+for every item it searches the store with the item's question, takes the Top K
+closest documents (4 by default, at most 100) and answers from them. The
+retriever searches through the store's own guards, so the tenant, the outbound
+policy and a reranker on the store apply as they do for the Vector Store Tool. A
+Top K that is not a whole number from 1 to 100 imports as the default with a
+**lossy** diagnostic. When nothing in the store matches, the model is still
+asked, with a note that no document matched, so the answer comes in the
+question's language. A store that fails the search fails the node before any
+model call. The retriever exports back as `retrieverVectorStore` version 1.
+
+Without a retriever, the chain reads its reference text from each item's
+context field (`context` by default, set under Options), as before. With one
+attached, the retrieved documents are the reference text and that field is not
+read, which is what n8n's chain does. The System Prompt Template is sent as
+written, and the documents go in the question's turn: n8n's `{context}`
+placeholder is not filled in, so a template that relies on it should drop it.
+n8n's other retrievers (Contextual Compression, MultiQuery, Workflow Retriever)
+import as blocking placeholders that stay wired to the chain. A retriever edge
+into a node with no retriever port, such as an AI Agent, and a store in a mode
+other than retrieve under a retriever, are held back with an issue rather than
+drawn.
 
 The store's options carry over as follows. **Column names**
 (`options.columnNames`: id, vector, content and metadata) become the node's
@@ -2110,7 +2185,18 @@ Every KilasFlow workflow in the map must exist in your workspace, or the
 import answers `422` and saves nothing. A sub-workflow typed into the node as
 JSON, or read from a file or a URL, still imports blocked: save it as a
 workflow and point the node at it. `POST /api/v1/workflows/convert` takes the
-same map.
+same map, and its `workflowReferences` lists the n8n workflow IDs a document
+calls, each with the nodes that call it and the KilasFlow workflow the map
+sends it to, so you can see what to map before you import.
+
+In the dashboard, **Import n8n** does this for you. Once you choose a file,
+enter a URL or paste the export, the dialog previews it and, under **Called
+workflows**, lists each n8n workflow ID it calls with the nodes that call it.
+Pick the KilasFlow workflow that replaces each one (import the sub-workflows
+first, so they are there to pick); the preview runs again with your map and
+says whether each call is now mapped or still blocked by something else, and
+**Import workflow** sends the map as `workflowIds`. An ID left on *Not mapped*
+imports blocked as above. One import maps at most 200 IDs.
 
 **Pasting instead of importing.** Nodes copied on an n8n canvas can be pasted
 straight onto a KilasFlow canvas. The editor sends them to

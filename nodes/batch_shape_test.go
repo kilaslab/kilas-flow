@@ -59,6 +59,7 @@ var perItemNodes = map[string]bool{
 	nodes.MicrosoftOutlookNodeType: true,
 	nodes.MicrosoftExcelNodeType:   true,
 	nodes.RedditNodeType:           true,
+	nodes.NotionNodeType:           true,
 	nodes.ReadWriteFileNodeType:    true,
 	nodes.GitHubNodeType:           true,
 	nodes.SupabaseNodeType:         true,

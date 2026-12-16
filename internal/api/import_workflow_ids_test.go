@@ -127,3 +127,47 @@ func TestConvertMapsASubWorkflowCall(t *testing.T) {
 		}
 	}
 }
+
+// The convert response lists the n8n workflow IDs the document calls, so the
+// import dialog can offer a map before anything is saved, and says which one
+// the request's map already sends where.
+func TestConvertListsTheCalledWorkflowIDs(t *testing.T) {
+	handler, _, _ := newWorkflowAPI(t)
+	type reference struct {
+		N8NWorkflowID string `json:"n8nWorkflowId"`
+		WorkflowID    string `json:"workflowId"`
+		Nodes         []struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+		} `json:"nodes"`
+	}
+	type converted struct {
+		WorkflowReferences []reference `json:"workflowReferences"`
+	}
+	unmapped := requestJSON[converted](t, handler, http.MethodPost, "/api/v1/workflows/convert", map[string]any{
+		"format": "n8n", "workflow": json.RawMessage(n8nCaller),
+	}, http.StatusOK)
+	if len(unmapped.WorkflowReferences) != 1 {
+		t.Fatalf("workflowReferences = %+v, want one", unmapped.WorkflowReferences)
+	}
+	only := unmapped.WorkflowReferences[0]
+	if only.N8NWorkflowID != "n8nEnrich" || only.WorkflowID != "" || len(only.Nodes) != 1 || only.Nodes[0].Name != "Enrich it" {
+		t.Errorf("unmapped reference = %+v, want n8nEnrich called by Enrich it, unmapped", only)
+	}
+
+	sub := importN8nWorkflow(t, handler, n8nSubWorkflow)
+	mapped := requestJSON[converted](t, handler, http.MethodPost, "/api/v1/workflows/convert", map[string]any{
+		"format": "n8n", "workflow": json.RawMessage(n8nCaller),
+		"workflowIds": map[string]string{"n8nEnrich": sub.Workflow.ID},
+	}, http.StatusOK)
+	if len(mapped.WorkflowReferences) != 1 || mapped.WorkflowReferences[0].WorkflowID != sub.Workflow.ID {
+		t.Errorf("mapped workflowReferences = %+v, want n8nEnrich sent to %s", mapped.WorkflowReferences, sub.Workflow.ID)
+	}
+
+	plain := requestJSON[map[string]any](t, handler, http.MethodPost, "/api/v1/workflows/convert", map[string]any{
+		"format": "n8n", "workflow": json.RawMessage(n8nSubWorkflow),
+	}, http.StatusOK)
+	if references, ok := plain["workflowReferences"].([]any); !ok || len(references) != 0 {
+		t.Errorf("workflowReferences = %v, want an empty list for a workflow that calls none", plain["workflowReferences"])
+	}
+}

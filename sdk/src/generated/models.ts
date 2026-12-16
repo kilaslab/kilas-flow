@@ -629,6 +629,23 @@ export interface ImportIssue {
   typeVersion?: number;
 }
 
+export interface WorkflowReferenceNode {
+  id: string;
+  name: string;
+}
+
+export interface WorkflowReference {
+  /** The n8n workflow ID, as a workflowIds key takes it */
+  n8nWorkflowId: string;
+  /**
+     * The Execute Workflow nodes and workflow tools that call it
+     * @nullable
+     */
+  nodes: WorkflowReferenceNode[] | null;
+  /** The KilasFlow workflow the request's workflowIds map sends this ID to; absent when unmapped */
+  workflowId?: string;
+}
+
 export interface ConvertedFragmentResource {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
@@ -638,6 +655,11 @@ export interface ConvertedFragmentResource {
   nodes: Node[] | null;
   /** @nullable */
   unsupported: ImportIssue[] | null;
+  /**
+     * The n8n workflow IDs that Execute Workflow nodes and workflow tools call, each once, with the KilasFlow workflow the request's workflowIds map sends it to
+     * @nullable
+     */
+  workflowReferences: WorkflowReference[] | null;
 }
 
 export interface CreateAPIKeyInputBody {

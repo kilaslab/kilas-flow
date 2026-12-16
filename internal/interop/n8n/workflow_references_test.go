@@ -1,6 +1,8 @@
 package n8n_test
 
 import (
+	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/interop/n8n"
@@ -156,5 +158,67 @@ func TestPastedSubWorkflowCallsMapToo(t *testing.T) {
 	}
 	if issues := workflowIDIssues(result); len(issues["By ID"]) != 0 {
 		t.Errorf("By ID: issues %v, want none once mapped", issues["By ID"])
+	}
+}
+
+// The calls a map could change are listed before it is applied: each n8n ID
+// once, in the order it first appears, with every node that calls it, however
+// n8n named it. A self-reference, an expression and a workflow typed into the
+// node name no ID, so none is listed.
+func TestWorkflowReferencesListEachCalledN8NIDOnce(t *testing.T) {
+	t.Parallel()
+	fixture := strings.Replace(subWorkflowCallerFixture, `{"id":"m",`, `{"id":"x","name":"Again by ID","type":"n8n-nodes-base.executeWorkflow","typeVersion":1.2,"position":[200,200],"parameters":{
+      "workflowId":"n8nAAA","options":{}}},
+    {"id":"y","name":"From expression","type":"n8n-nodes-base.executeWorkflow","typeVersion":1.2,"position":[400,200],"parameters":{
+      "workflowId":{"__rl":true,"mode":"id","value":"={{ $json.target }}"},"options":{}}},
+    {"id":"m",`, 1)
+	result, err := n8n.ImportFragmentWith([]byte(fixture), registry(t), n8n.ImportOptions{
+		WorkflowIDs: map[string]string{"n8nBBB": "kf-b"},
+	})
+	if err != nil {
+		t.Fatalf("ImportFragmentWith() error = %v", err)
+	}
+	type row struct{ id, target, nodes string }
+	got := []row{}
+	for _, reference := range result.WorkflowReferences {
+		names := []string{}
+		for _, node := range reference.Nodes {
+			names = append(names, node.Name)
+		}
+		got = append(got, row{reference.N8NWorkflowID, reference.WorkflowID, strings.Join(names, ",")})
+	}
+	want := []row{
+		{"n8nAAA", "", "By ID,Again by ID"},
+		{"n8nBBB", "kf-b", "From list"},
+		{"n8nCCC", "", "By URL"},
+		{"n8nZZZ", "", "Unmapped"},
+		{"n8nDDD", "", "Lookup tool"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("WorkflowReferences =\n%v\nwant\n%v", got, want)
+	}
+	// Read before the map rewrote the call, which now names kf-b.
+	if got := calledWorkflow(t, result, "From list"); got != "kf-b" {
+		t.Errorf("From list calls %v, want kf-b", got)
+	}
+}
+
+// A whole-workflow import lists them too, and a document that calls nothing
+// lists none.
+func TestWorkflowReferencesOnImport(t *testing.T) {
+	t.Parallel()
+	result, err := n8n.ImportWith([]byte(subWorkflowCallerFixture), registry(t), n8n.ImportOptions{})
+	if err != nil {
+		t.Fatalf("ImportWith() error = %v", err)
+	}
+	if len(result.WorkflowReferences) != 5 {
+		t.Errorf("WorkflowReferences = %v, want 5 IDs", result.WorkflowReferences)
+	}
+	none, err := n8n.ImportWith([]byte(`{"name":"Plain","nodes":[{"id":"t","name":"Start","type":"n8n-nodes-base.manualTrigger","typeVersion":1,"position":[0,0],"parameters":{}}],"connections":{}}`), registry(t), n8n.ImportOptions{})
+	if err != nil {
+		t.Fatalf("ImportWith() error = %v", err)
+	}
+	if none.WorkflowReferences == nil || len(none.WorkflowReferences) != 0 {
+		t.Errorf("WorkflowReferences = %#v, want an empty list", none.WorkflowReferences)
 	}
 }

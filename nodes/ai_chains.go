@@ -11,10 +11,10 @@
 // rather than copied, so a chain's retries, events, call log and time bounds
 // are the chain's, from one home.
 //
-// The Q&A chain takes its reference text from the item rather than a
-// retriever sub-node: the retriever is deliberately out of scope (FEAT-gcq50s
-// excludes it), and a question with the reference text beside it is the shape
-// an imported template reduces to once its retriever is dropped.
+// The Q&A chain answers from a Vector Store Retriever on its retriever port
+// when one is attached, retrieving the closest documents for each question.
+// Without one it reads its reference text from a field on the item, which is
+// how a graph built here without a store gives it context.
 package nodes
 
 import (
@@ -116,6 +116,11 @@ func chainModelInputs() []workflow.Port {
 // for the retries and bounds, five thin prompt assemblies above it.
 type RootChainExecutor struct {
 	chain *ChainExecutor
+	// retrieval is the agent executor whose store search the Q&A chain's
+	// retriever runs through, so a store answers a chain with the same
+	// tenant, guards and policy it answers an agent with. Nil on an executor
+	// built without one, which then refuses a retriever by name.
+	retrieval *AgentExecutor
 }
 
 // NewRootChainExecutor builds the executor from the deployment's outbound
@@ -123,6 +128,12 @@ type RootChainExecutor struct {
 // takes from composition.
 func NewRootChainExecutor(policy safehttp.Policy, ceiling time.Duration) *RootChainExecutor {
 	return &RootChainExecutor{chain: NewChainExecutor(policy, ceiling)}
+}
+
+// withRetrieval lets the Q&A chain search vector stores through agent.
+func (executor *RootChainExecutor) withRetrieval(agent *AgentExecutor) *RootChainExecutor {
+	executor.retrieval = agent
+	return executor
 }
 
 // resolveChainModel reads the one model descriptor the model port accepts and
@@ -782,13 +793,13 @@ func chainRetrievalQaNode() node.Definition {
 		Type:        ChainRetrievalQaNodeType,
 		Version:     workflow.V(1),
 		DisplayName: "Question and Answer Chain",
-		Description: "Answers a question with a chat model, from reference text carried on the item.",
+		Description: "Answers a question with a chat model, from documents a retriever finds or reference text carried on the item.",
 		Category:    "AI",
 		Group:       []node.NodeGroup{node.GroupTransform},
 		Icon:        &node.NodeIcon{Light: "qa"},
 		IconLight:   chainArtwork("qa"),
 		IconColor:   "#0ea5e9",
-		Inputs:      chainModelInputs(),
+		Inputs:      qaChainInputs(),
 		Outputs:     mainOutput(),
 		Parameters: []node.PropertyDefinition{
 			{
@@ -807,7 +818,7 @@ func chainRetrievalQaNode() node.Definition {
 					},
 					{
 						Key: "contextField", Label: "Context Field", Kind: node.PropertyString, Default: "context",
-						Description: "The item field holding the reference text: a string, or a list of strings. An item without it is answered from the question alone.",
+						Description: "The item field holding the reference text: a string, or a list of strings. An item without it is answered from the question alone. Not read when a retriever is attached: the retrieved documents are the reference text then.",
 					},
 				},
 			},
@@ -815,6 +826,15 @@ func chainRetrievalQaNode() node.Definition {
 		SharedSettings: sharedSettings(),
 		ExecutorID:     ChainRetrievalQaExecutorID,
 	}
+}
+
+// qaChainInputs is the root chains' ports plus an optional retriever. Left
+// empty, the chain answers from the item's context field, as it did before it
+// had a retriever.
+func qaChainInputs() []workflow.Port {
+	return append(chainModelInputs(), workflow.Port{
+		Name: "retriever", DisplayName: "Retriever", Kind: workflow.ConnectionRetriever, MaxConnections: 1,
+	})
 }
 
 // qaContext reads the reference text the item carries. A string arrives as
@@ -852,8 +872,19 @@ func qaContext(item workflow.Item, field string) (string, error) {
 // executeChainRetrievalQa runs the Q&A chain: one call per item, the question
 // and the reference text in one prompt, the answer as plain text under
 // `text`, the Basic LLM Chain's own key.
+//
+// With a retriever attached, the reference text is the documents it finds for
+// each item's question, and the item's context field is not read: a chain
+// wired to a store answers from the store, as n8n's does, whatever else the
+// item happens to carry. Without one, the context field is the reference text.
 func (executor *RootChainExecutor) executeChainRetrievalQa(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
 	model, err := executor.resolveChainModel(ctx, ir, input, request)
+	if err != nil {
+		return nil, err
+	}
+	// The retriever is resolved before the first item, so a misconfigured
+	// store fails the run before any model call is spent.
+	search, retrieverName, err := executor.qaRetriever(ir, input, request)
 	if err != nil {
 		return nil, err
 	}
@@ -877,6 +908,33 @@ func (executor *RootChainExecutor) executeChainRetrievalQa(ctx context.Context, 
 			return nil, fmt.Errorf("node %q: the question is empty; set prompt or give the item a %s field", ir.Name, defaultChainInputField)
 		}
 		var prompt strings.Builder
+		if search != nil {
+			passages, err := retrievedPassages(ctx, search, question, fmt.Sprintf("node %q: retriever %q", ir.Name, retrieverName))
+			if err != nil {
+				return nil, err
+			}
+			prompt.WriteString("Reference text:\n")
+			if len(passages) == 0 {
+				// Still asked, so the answer comes in the question's own
+				// language; the system turn tells the model to say it does
+				// not know.
+				prompt.WriteString("\n(No stored document matched this question.)\n")
+			} else {
+				writeReferencePassages(&prompt, passages)
+			}
+			prompt.WriteString("\nQuestion: ")
+			prompt.WriteString(question)
+			answer, err := executor.chain.completeChainItem(ctx, ir, request, calls, model,
+				chainModelRequest(model, []ai.Message{
+					{Role: ai.RoleSystem, Content: system},
+					{Role: ai.RoleUser, Content: prompt.String()},
+				}), nil, 0, false)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, answer)
+			continue
+		}
 		context, contextErr := qaContext(item, contextField)
 		if contextErr != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, contextErr)
@@ -900,6 +958,22 @@ func (executor *RootChainExecutor) executeChainRetrievalQa(ctx context.Context, 
 		out = append(out, answer)
 	}
 	return workflow.NodeOutput{out}, nil
+}
+
+// qaRetriever reads the retriever port: nil when nothing is attached, else
+// the store search the chain runs per question and the retriever's name.
+func (executor *RootChainExecutor) qaRetriever(ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (ai.Tool, string, error) {
+	descriptor, found, err := soleDescriptor(input["retriever"], "retriever")
+	if err != nil {
+		return nil, "", fmt.Errorf("node %q: %w", ir.Name, err)
+	}
+	if !found {
+		return nil, "", nil
+	}
+	if executor.retrieval == nil {
+		return nil, "", fmt.Errorf("node %q: a retriever is attached, but this server runs the chain without vector store retrieval", ir.Name)
+	}
+	return executor.retrieval.retrieverFrom(ir, descriptor, request)
 }
 
 // ---------------------------------------------------------------- Sentiment
@@ -1001,7 +1075,8 @@ func (executor *RootChainExecutor) executeSentimentAnalysis(ctx context.Context,
 
 // chainArtwork is the small monochrome mark each chain ships as its own
 // artwork, in the stroke idiom the editor's builtin glyphs draw in. No shipped
-// glyph is free for these five, so each draws its own.
+// glyph is free for these five, so each draws its own; the Vector Store
+// Retriever that feeds the Q&A chain draws one here too.
 func chainArtwork(key string) *node.IconAsset {
 	marks := map[string]string{
 		// Braces with a spark: structured data pulled out of text.
@@ -1014,6 +1089,8 @@ func chainArtwork(key string) *node.IconAsset {
 		"sentiment": `<circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/>`,
 		// A bubble with a question in it.
 		"qa": `<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/><path d="M9.9 9a2.1 2.1 0 1 1 3.4 1.7c-.8.6-1.3 1-1.3 1.9"/><line x1="12" y1="15.5" x2="12.01" y2="15.5"/>`,
+		// A stack of records under a lens: documents looked up.
+		"retriever": `<ellipse cx="9" cy="5" rx="6" ry="2.5"/><path d="M3 5v10c0 1.4 2.7 2.5 6 2.5"/><path d="M15 5v3.5"/><path d="M3 10c0 1.4 2.7 2.5 6 2.5"/><circle cx="16.5" cy="15.5" r="3.5"/><path d="M19 18l2.5 2.5"/>`,
 	}
 	body, drawn := marks[key]
 	if !drawn {

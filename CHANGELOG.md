@@ -89,12 +89,41 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   together: an Execute Workflow node or AI workflow tool that calls a mapped
   ID imports calling the KilasFlow workflow, without a blocking entry. The
   convert (paste) endpoint takes the same map.
+- The n8n import dialog maps called workflows: once a file, URL or paste is
+  given, it previews the document through `POST /api/v1/workflows/convert`
+  and lists, under **Called workflows**, each n8n workflow ID that an Execute
+  Workflow node or AI workflow tool calls, with the nodes that call it and a
+  picker of this workspace's workflows. Each pick previews again and is sent
+  as `workflowIds` on import (at most 200). The convert response gains
+  `workflowReferences`, those IDs with the KilasFlow workflow the request's
+  map sends each to.
 - A Microsoft Excel 365 node and a `microsoftExcelOAuth2Api` credential
   connected with your own Entra app: list workbooks and sheets, add a sheet,
   read a sheet's or a table's rows, read a table's columns, look rows up and
   append rows to a sheet or a table, in the signed-in account's OneDrive.
   n8n's Microsoft Excel node (versions 1 to 2.3) imports onto it; the
   operations it lacks import as the placeholder.
+- A Notion node, signed with the existing `notionApi` credential (an internal
+  integration's secret): create, read, query and update database pages (with
+  a manual or JSON filter, sorts, and paging to the limit or every result),
+  create, read, trash and search pages, read, list and search databases, and
+  list a block's children (optionally nested, at most 10 levels deep) or
+  append text blocks. Simplify outputs each page's plain property values;
+  off, Notion's whole answer. It speaks Notion API version 2026-03-11, reads a
+  database ID as before and queries its data source, waits out a 429 for the
+  `Retry-After` Notion gives, and names Notion's own error message. n8n's
+  Notion node (versions 2 to 2.2) imports onto it; version 1, an OAuth2
+  sign-in, the user resource, and any property type, block type, filter or
+  option the node would not honour import as the placeholder with the reason.
+- A Vector Store Retriever node (`kilasflow.retrieverVectorStore`) that
+  hands a store in Retrieve mode to the Question and Answer Chain, which now
+  has an optional retriever input. With a retriever attached, the chain
+  searches the store with each item's question, answers from the Top K
+  documents found (4 by default, at most 100) and no longer reads the item's
+  context field; without one it reads that field as before. n8n's
+  `retrieverVectorStore` (version 1) and its `ai_vectorStore` and
+  `ai_retriever` edges import and export, so n8n's retrieval-QA templates run
+  here.
 
 ### Changed
 

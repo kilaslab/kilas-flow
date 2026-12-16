@@ -184,6 +184,7 @@ Fields of the `ConvertedFragmentResource` body:
 | `connections` | yes | `array or null` | — |
 | `nodes` | yes | `array or null` | — |
 | `unsupported` | yes | `array or null` | — |
+| `workflowReferences` | yes | `array or null` | The n8n workflow IDs that Execute Workflow nodes and workflow tools call, each once, with the KilasFlow workflow the request's workflowIds map sends it to |
 
 Request (minimal — required fields only):
 
@@ -238,6 +239,18 @@ Response (skeleton — every field, placeholder values):
       "severity": "blocking",
       "type": "string",
       "typeVersion": 1
+    }
+  ],
+  "workflowReferences": [
+    {
+      "n8nWorkflowId": "string",
+      "nodes": [
+        {
+          "id": "string",
+          "name": "string"
+        }
+      ],
+      "workflowId": "string"
     }
   ]
 }

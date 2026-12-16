@@ -121,6 +121,7 @@ func importedPortsFixtures(t *testing.T) []struct{ name, source string } {
 		{"n8n_rag_5908.json", read("n8n_rag_5908.json")},
 		{"insert store: items arrive on the loader", insertStoreFixture},
 		{"retrieve store under a Vector Store Tool", vectorStoreToolWorkflow("1", `{"name": "hr_employee_policies", "description": "data for HR"}`)},
+		{"retrieve store under a Vector Store Retriever", qaRetrieverWorkflow(qaRetrieverStores[1].node, `{"topK": 6}`)},
 	}
 }
 
