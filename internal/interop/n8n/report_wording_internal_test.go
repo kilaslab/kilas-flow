@@ -71,8 +71,8 @@ func TestThePlaceholderReportReasonIsPinned(t *testing.T) {
 		{
 			// A plain gap whose suggestion mentions a credential, the case the
 			// e2e library report's classifier reads first.
-			name: "a node with no equivalent", nodeType: "n8n-nodes-base.microsoftExcel",
-			wantReason: `KilasFlow has no equivalent of the n8n node "n8n-nodes-base.microsoftExcel". ` +
+			name: "a node with no equivalent", nodeType: "n8n-nodes-base.reddit",
+			wantReason: `KilasFlow has no equivalent of the n8n node "n8n-nodes-base.reddit". ` +
 				"It was imported as an unsupported placeholder: the workflow can be edited, but it cannot run until this node is replaced.",
 			wantType: "kilasflow.httpRequest",
 		},

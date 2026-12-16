@@ -137,6 +137,7 @@ func RegisterAll(registry *node.Registry) error {
 		// Outlook mail through Microsoft Graph, under n8n's parameter names so
 		// an import runs unchanged.
 		microsoftOutlookNode(),
+		microsoftExcelNode(),
 		// LinkedIn posts, under n8n's parameter names.
 		linkedInNode(),
 		// GitHub issues, files, releases, reviews and repositories, under

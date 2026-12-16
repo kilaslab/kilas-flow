@@ -60,6 +60,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   together: an Execute Workflow node or AI workflow tool that calls a mapped
   ID imports calling the KilasFlow workflow, without a blocking entry. The
   convert (paste) endpoint takes the same map.
+- A Microsoft Excel 365 node and a `microsoftExcelOAuth2Api` credential
+  connected with your own Entra app: list workbooks and sheets, add a sheet,
+  read a sheet's or a table's rows, read a table's columns, look rows up and
+  append rows to a sheet or a table, in the signed-in account's OneDrive.
+  n8n's Microsoft Excel node (versions 1 to 2.3) imports onto it; the
+  operations it lacks import as the placeholder.
 
 ### Changed
 

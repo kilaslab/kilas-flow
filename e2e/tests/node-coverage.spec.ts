@@ -221,6 +221,7 @@ const EXCLUDED: Record<string, string> = {
 	// Outlook calls graph.microsoft.com with a token from Microsoft's sign-in,
 	// which the loopback stub cannot stand in for; unit-covered against a
 	// stand-in Graph that checks every request.
+	'kilasflow.microsoftExcel@1': 'calls Microsoft Graph only; unit-covered in nodes/microsoft_excel_test.go',
 	'kilasflow.microsoftOutlook@1': 'calls Microsoft Graph only; unit-covered in nodes/microsoft_outlook_test.go',
 	// LinkedIn calls api.linkedin.com and LinkedIn's upload hosts only, which
 	// the loopback stub cannot stand in for; unit-covered against an

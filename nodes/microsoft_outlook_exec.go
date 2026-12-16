@@ -711,10 +711,14 @@ func outlookStatusError(ir workflow.IRNode, request engine.Request, mailbox outl
 	case response.StatusCode == http.StatusUnauthorized:
 		message += "; the sign-in has expired or was revoked: open the credential and press Connect again"
 	case response.StatusCode == http.StatusForbidden:
-		message += "; the credential's scope does not allow this (mail needs Mail.ReadWrite, and sending Mail.Send)"
+		if mailbox.credential.Type == MicrosoftExcelCredentialType {
+			message += "; the credential's scope does not allow this, or the account cannot open this workbook (workbooks need Files.ReadWrite)"
+		} else {
+			message += "; the credential's scope does not allow this (mail needs Mail.ReadWrite, and sending Mail.Send)"
+		}
 	case response.StatusCode == http.StatusTooManyRequests:
 		if after := strings.TrimSpace(response.Header.Get("Retry-After")); after != "" {
-			message += fmt.Sprintf("; Microsoft is rate limiting this mailbox and asked for %s seconds before a retry", truncateUTF8(after, 12))
+			message += fmt.Sprintf("; Microsoft is rate limiting this account and asked for %s seconds before a retry", truncateUTF8(after, 12))
 		}
 	}
 	if detail != "" {
