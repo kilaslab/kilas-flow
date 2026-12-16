@@ -46,6 +46,23 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 - The SDK has no breaking change; `@kilaslab/flow-react` and `flow-vue` are new.
 
 ### Added
+- **HTTP Request sends a binary file as its body and builds its query and
+  headers from a JSON expression.** `bodyType: binary` streams the item's
+  binary property (`inputDataFieldName`, default `data`) as the whole body,
+  typed by its media type unless a header sets one and bounded by
+  `binary.max_bytes`. `specifyQuery: json` and `specifyHeaders: json` take a
+  JSON object or an expression returning one, resolved per item, in the node
+  and in the HTTP Request Tool; a list in the query is written as
+  `queryParameterArrays` says (indices, n8n's default, or brackets or
+  repeat), and a nested object fails the item. In the tool, a `$fromAI`
+  value spliced into JSON text (query, headers or a JSON body) stays a value:
+  it is escaped into the string the template put it in, and a template whose
+  model value could add, drop or rename a key, or set an unnamed header, is
+  refused. n8n's `contentType: binaryData` and
+  expression-built `jsonQuery` / `jsonHeaders` now import runnable with
+  their `queryParameterArrays` option, and
+  `allowUnauthorizedCerts` imports with a note instead of blocking: requests
+  still verify certificates.
 - **Seven more credential types an HTTP Request can sign with.** n8n
   templates that set Predefined Credential Type to `todoistApi`,
   `googlePalmApi`, `virusTotalApi`, `supabaseApi`, `zendeskApi`, `notionApi` or

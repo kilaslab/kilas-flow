@@ -616,8 +616,46 @@ streamed from binary storage with its stored name and media type, so it is
 bounded by the binary store's size limit, not held in memory, and the request
 carries a `Content-Length`. A part that names a binary property the item does
 not carry fails the item before anything is sent. A Whisper transcription or a
-document upload therefore imports runnable; `contentType: binaryData` (the whole
-body is one file) is still blocked.
+document upload therefore imports runnable.
+
+**A binary body imports too.** `contentType: binaryData` becomes
+`bodyType: binary`, and `inputDataFieldName` (default `data`) names the item's
+binary property sent as the whole body. The file is streamed from binary storage
+with a `Content-Length`, and its stored media type is the `Content-Type` unless a
+header you set says otherwise. The item fails, naming the property, when it does
+not carry that property, when the server has no binary storage, or when the file
+is larger than `binary.max_bytes`. Export writes `binaryData` back.
+
+**"Using JSON" query and headers import from an expression.** `specifyQuery: json`
+and `specifyHeaders: json` keep n8n's names (`jsonQuery`, `jsonHeaders`). Fixed
+JSON of plain values still becomes key/value rows. An expression — one that
+returns the object (`={{ { "q": $json.term } }}`) or JSON text with templates
+inside — is carried as written and resolved for each item, and so is fixed JSON
+holding a list. A list in the query is written the way n8n's "Array Format in
+Query Parameters" option (`queryParameterArrays`) says, which imports and exports
+under that name: indices (`ids[0]=1&ids[1]=2`) when it is not set, as n8n sends
+it, or brackets (`ids[]=1&ids[]=2`) or repeat (`ids=1&ids=2`). A nested object
+has no query form, so the item fails and says which parameter. A header's value
+must be text, a number or true/false. Text that is not JSON, or JSON that is not
+an object, fails the item by name. The JSON body (`specifyBody: json`) already
+crossed the same way.
+
+The HTTP Request Tool reads them the same way, and a `$fromAI` value stays a
+value. Written into JSON text — `{"q": "{{ $fromAI('q') }}"}` in the query, the
+headers or a JSON body — the model's value is escaped into the string the template
+put it in, so a quote, a backslash or a newline is part of the value and can never
+add a query parameter or a header. A number or boolean argument written where a
+number goes takes only a number or true/false. A template that would let the
+model's value name a key, or whose JSON is only valid once the value fills it (a
+`$fromAI` call outside any string), is refused when the tool is called, naming the
+field; so is one that computes something other than text from the value (its
+length, arithmetic), since where that lands cannot be checked.
+
+**`allowUnauthorizedCerts` no longer blocks.** This server never skips TLS
+verification, so the option is not carried: the import notes that the request
+goes out verified and that an endpoint with a self-signed or private certificate
+fails until its certificate is trusted. A public endpoint runs as before. Export
+writes nothing for it.
 
 **Redis** imports with n8n's own operations and parameter names, so the node's
 parameters cross as written, and it attaches a `redis` credential whose fields
