@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Definition, Node, Port } from '#lib/api/generated/models/index.js';
 
-import { BUILTIN_GLYPHS, FALLBACK_GLYPH, TILE, attachmentLabelRows, attachmentPorts, friendlyOriginalType, mainPorts, nodeChromeBorder, nodeChromeShadow, nodeCategory, nodeIconBadgeClass, nodeShape, nodeSubtitle, nodeVisual, placeholderDefinition, portOffset } from './node-visual';
+import { BUILTIN_GLYPHS, FALLBACK_GLYPH, TILE, attachmentLabelRows, attachmentPorts, friendlyOriginalType, mainPorts, nodeChromeBorder, nodeChromeShadow, nodeCategory, nodeIconBadgeClass, nodeIconHasBadge, glyphClass, nodeShape, nodeSubtitle, nodeVisual, placeholderDefinition, portOffset } from './node-visual';
 
 const MAIN: Port = { name: 'main', kind: 'main' };
 
@@ -336,11 +336,31 @@ describe('nodeChrome', () => {
 		expect(nodeChromeShadow({ invalid: true })).toContain('var(--kf-run-error)');
 	});
 
-	it('sizes the icon badge per silhouette', () => {
-		expect(nodeIconBadgeClass('step')).toContain('size-9');
-		expect(nodeIconBadgeClass('trigger')).toContain('rounded-lg');
+	it('draws a step, trigger or attachment picture on the tile itself, and only a hub in a badge', () => {
+		for (const shape of ['step', 'trigger', 'attachment'] as const) {
+			expect(nodeIconHasBadge(shape)).toBe(false);
+			expect(nodeIconBadgeClass(shape)).not.toContain('border');
+		}
+		expect(nodeIconHasBadge('hub')).toBe(true);
 		expect(nodeIconBadgeClass('hub')).toContain('size-8');
-		expect(nodeIconBadgeClass('attachment')).toContain('rounded-full');
+		expect(nodeIconBadgeClass('hub')).toContain('border');
+	});
+
+	it('draws the picture large on a tile: half its 68px width on a step or trigger', () => {
+		expect(glyphClass('step')).toBe('size-8');
+		expect(glyphClass('trigger')).toBe('size-8');
+		expect(glyphClass('attachment')).toBe('size-6');
+		expect(glyphClass('hub')).toBe('size-5');
+	});
+
+	it('gives a brand node its logo and a generic node none, and a pack’s own artwork wins over both', () => {
+		const d = definition([{ name: 'main', kind: 'main' } as Port], [{ name: 'main', kind: 'main' } as Port], 'Productivity');
+		const sheets = nodeVisual({ ...d, type: 'kilasflow.googleSheets', icon: { light: 'builtin:sheet' } });
+		expect(sheets.brand?.name).toBe('googlesheets');
+		const http = nodeVisual({ ...d, type: 'kilasflow.httpRequest', icon: { light: 'builtin:globe' } });
+		expect(http.brand).toBeNull();
+		const pack = nodeVisual({ ...d, type: 'kilasflow.googleSheets', icon: { light: 'sheets.svg' }, version: 2 });
+		expect(pack.iconURL).not.toBeNull();
 	});
 
 	it('keeps TILE silhouettes available for both editor and replay', () => {
