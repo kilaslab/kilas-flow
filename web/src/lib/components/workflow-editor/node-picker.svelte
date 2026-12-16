@@ -97,13 +97,32 @@
 	// stylesheet turned them off. Reopening mid-exit cancels the wait.
 	$effect(() => {
 		if (!leaving || !dialogElement) return;
+		const element = dialogElement;
 		let cancelled = false;
-		const exits = typeof dialogElement.getAnimations === 'function' ? dialogElement.getAnimations().map((animation) => animation.finished) : [];
-		void Promise.allSettled(exits).then(() => {
+		const finish = () => {
 			if (cancelled || open) return;
 			present = false;
 			leaving = false;
+		};
+		// A frame first, so the exit classes have been styled and the exit
+		// animation is among the element's animations when it is read.
+		const nextFrame = globalThis.requestAnimationFrame ?? ((callback: FrameRequestCallback) => setTimeout(() => callback(0), 16) as unknown as number);
+		const cancelFrame = globalThis.cancelAnimationFrame ?? ((handle: number) => clearTimeout(handle));
+		const frame = nextFrame(() => {
+			const exits =
+				typeof element.getAnimations === 'function'
+					? element
+							.getAnimations()
+							.filter((animation) => animation.playState !== 'finished')
+							.map((animation) => animation.finished)
+					: [];
+			void Promise.allSettled(exits).then(finish);
 		});
+		return () => {
+			cancelled = true;
+			cancelFrame(frame);
+		};
+	});
 		return () => {
 			cancelled = true;
 		};
