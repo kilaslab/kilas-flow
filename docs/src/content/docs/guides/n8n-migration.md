@@ -840,7 +840,7 @@ workflow written by hand that asks for one fails on that node with its name.
 | --- | --- | --- |
 | Slack (versions 1 to 2.5) | Message: Send (`post`) to a channel or a user, as text, blocks or attachments, with thread reply, markdown, link and unfurl switches, a custom bot name and a custom bot photo. Message: Update. Message: Search, with sort, Return All, a limit and Search in Channel. Channel: History and Replies, with Return All, a limit and the Oldest, Latest and Inclusive filters. User: Get, Get Many, Get Status and Get Profile (with Include Labels). Access token or OAuth2 sign-in. Version 1's Send, Update, History, Replies, Get and Get Status, rewritten onto version 2's names. | Message: Delete, Get Permalink, Send and Wait. Every other Channel operation. User: Update Profile, and a member read by username. The File, Reaction, Star and User Group resources. Any other option, such as an ephemeral message. In version 1: posting as the user (`as_user`), the block builder, blocks and attachments together, `parse` other than none, and any other operation or setting. |
 | Discord (version 2) | Message: Send as a bot, to a channel or as a direct message to a user, with embeds, text-to-speech, flags and a reply reference. Send through a webhook, with a custom name and avatar. | Version 1. OAuth2 sign-in. Message: Delete, Get, Get Many, React, Send and Wait. The Channel and Member resources. A message with attached files. |
-| WhatsApp Business Cloud (versions 1 and 1.1) | Message: Send, as text, an image, video, audio or document by link or by media ID, or a location. Message: Send Template, with text variables in the body and header and an image link in the header. | Send and Wait. The Media resource. A contacts message. Media uploaded from the workflow's own files. A template with a button component, or with a currency or date and time variable. |
+| WhatsApp Business Cloud (versions 1 and 1.1) | Message: Send, as text, an image, video, audio or document by link, by media ID or from the item's binary data (uploaded first), or a location. Message: Send Template, with text variables in the body and header and an image link in the header. Media: Upload, Download (`mediaUrlGet`, which returns the media URL), Delete. | Send and Wait. A contacts message. A template with a button component, or with a currency or date and time variable. |
 
 - **Slack reports a refused call with status 200.** The node reads Slack's `ok`
   field and fails with Slack's reason, for example `channel_not_found` or the
@@ -853,8 +853,24 @@ workflow written by hand that asks for one fails on that node with its name.
   node posts only to a webhook address on `discord.com` or `discordapp.com`,
   over HTTPS, whatever the credential holds.
 - **Each token is held to its vendor's host**: `slack.com`, `discord.com` and
-  `graph.facebook.com`. The nodes call those addresses and no parameter can
+  `graph.facebook.com`, and for WhatsApp also `lookaside.fbsbx.com`, the host
+  Meta serves media from. The nodes call those addresses and no parameter can
   change the host. The WhatsApp node calls Graph API version `v21.0`.
+- **WhatsApp media.** n8n's Download (`mediaUrlGet`) returns Meta's answer for
+  the media ID: a download URL valid for a few minutes, the MIME type, SHA-256
+  and size, and the file stays behind it. An imported flow that fetches that
+  URL with an HTTP Request signed with the `whatsAppApi` credential works as
+  in n8n. The node also has its own **Download Media** (`mediaDownload`),
+  which fetches the file itself, with the same token, into the binary field
+  Property Name names; it only fetches over HTTPS from `lookaside.fbsbx.com`,
+  whatever the URL Meta returned says. Exported to n8n it becomes Download,
+  and the export says the file is not fetched there. An upload, from Upload
+  or from a Send with Binary Data, is at most 25 MiB.
+- **WhatsApp rate limits.** A `429` is sent again after Meta's `Retry-After`
+  (at most a minute) up to three times; a refusal names Meta's message, type,
+  code, subcode and trace ID, and an error item carries `code` as Meta's
+  number. n8n's Request Options (batching, timeout, proxy, ignoring
+  certificate errors) are not carried; the import names any that was set.
 - **History is bounded.** Return All stops with an error after 500 pages of 200
   messages, and the same holds for a thread's replies and the member list.
   Narrow a longer history with Oldest and Latest. Search stops at Slack's own
