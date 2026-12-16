@@ -258,7 +258,9 @@ func describe(binding repository.WebhookBinding, pattern apiroute.Pattern, names
 		operation["description"] = "Every request is signed. Send a hex HMAC (SHA-256 or SHA-512, as the endpoint's owner tells you) " +
 			"of the exact request body, keyed with the secret they give you, in their signature header. When they also name a " +
 			"timestamp header, send the current unix time in it and sign \"<timestamp>.<body>\" instead; a request whose " +
-			"timestamp is outside the window they set is refused."
+			"timestamp is outside the window they set is refused. When they say the request is signed as well as the body, " +
+			"sign \"<timestamp>\\n<METHOD>\\n<path and query, exactly as sent>\\n<body>\", leaving out the timestamp line " +
+			"when there is no timestamp header."
 		operation["x-kilasflow-auth"] = "hmac"
 		responses["401"] = problemResponse("The signature or its timestamp is missing, stale or does not match the body.", "Problem")
 	default:

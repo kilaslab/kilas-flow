@@ -122,13 +122,23 @@ func RegisterAll(registry *Registry) error {
 				},
 				{
 					Key: "timestampHeader", Label: "Timestamp Header", Kind: property.KindString, Default: "X-Signature-Timestamp",
-					Description: "The header carrying the time of signing in unix seconds. The signature then covers \"<timestamp>.<body>\", " +
+					Description: "The header carrying the time of signing in unix seconds. The signature then covers \"<timestamp>.<body>\" (with Signed Content set to the request, a first \"<timestamp>\\n\" line), " +
 						"and a request signed outside the tolerance is refused, so a captured request cannot be replayed later. " +
 						"Leave empty for senders that sign the body alone.",
 				},
 				{
 					Key: "tolerance", Label: "Tolerance (seconds)", Kind: property.KindNumber, Default: "300",
 					Description: "How far the timestamp may be from this server's clock, 1 to 3600. Defaults to 300.",
+				},
+				{
+					Key: "signedContent", Label: "Signed Content", Kind: property.KindOptions, Default: "body",
+					Options: []property.PropertyOption{
+						{Label: "Body", Value: "body"},
+						{Label: "Method, path, query and body", Value: "request"},
+					},
+					Description: "What the signature covers. Body is what webhook senders sign. " +
+						"Method, path, query and body signs \"<timestamp>\\n<METHOD>\\n<path?query>\\n<body>\" " +
+						"(no timestamp line without a timestamp header), so a signature only opens the one address it was made for.",
 				},
 			},
 			Secrets: []string{"secret"},

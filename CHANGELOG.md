@@ -41,6 +41,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   once. n8n workflows using these operations now import without a blocking
   issue. Boot applies migration `000053_dedupe_history`, which only adds the
   `dedupe_keys` and `dedupe_marks` tables.
+- An HMAC Signature credential can sign the whole request: with *Signed
+  Content* set to *Method, path, query and body*, the caller signs
+  `<timestamp>\n<METHOD>\n<path?query>\n<body>`, so a signature opens one
+  address and suits reads and empty bodies. *Body* stays the default, so
+  existing credentials and senders are unchanged.
 
 ## [0.2.0] - 2026-12-16
 
