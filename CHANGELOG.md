@@ -32,6 +32,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- Three more credential types an HTTP Request signs with in *Predefined
+  Credential Type* mode, under n8n's IDs, so n8n templates that use them
+  import as runnable: `googleOAuth2Api` (Google sign-in under the scopes you
+  list; Connect refuses to start with none), `googleAdsOAuth2Api` (Google
+  sign-in under `adwords`, plus the developer token sent as the
+  `developer-token` header unless a request sets its own) and
+  `wooCommerceApi` (a store's consumer key and secret as basic auth, over
+  `https` only, to the store's own host). A credential-type default header
+  drawn from an empty field is no longer sent.
 - Remove Duplicates can drop items that earlier executions of the workflow
   already let through (n8n's **Remove Items Processed in Previous
   Executions**), by new value, by a number higher than any before or by a
@@ -52,6 +61,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   ID imports calling the KilasFlow workflow, without a blocking entry. The
   convert (paste) endpoint takes the same map.
 
+### Changed
+
+- Importing an n8n OpenAI node on its Assistant or Thread resource now says
+  that OpenAI shut the Assistants API down on August 26, 2026, and how to
+  rebuild the step with an AI Agent, instead of pointing at an HTTP Request
+  that would call the retired endpoint.
 ### Fixed
 
 - Microsoft Outlook and Google credentials now refresh under the same

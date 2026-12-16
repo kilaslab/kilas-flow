@@ -179,6 +179,12 @@ func (handler *Credentials) StartOAuth(ctx context.Context, input *oauthStartInp
 		// Gmail and Drive: a Sheets credential saved without a scope must not
 		// ask for Drive. A Microsoft one always asks for offline_access.
 		scope = credentials.ConnectScope(record.Type, fields)
+		// A type with no default scope (the generic Google one) asks for
+		// whatever its owner typed; with nothing typed, Google would refuse
+		// the popup with an error the owner cannot act on.
+		if strings.TrimSpace(scope) == "" {
+			return nil, huma.Error422UnprocessableEntity("this credential lists no scopes: enter the Google OAuth scopes it should ask for, save it, then press Connect")
+		}
 	}
 	origin := strings.TrimSpace(input.Origin)
 	if origin == "" {

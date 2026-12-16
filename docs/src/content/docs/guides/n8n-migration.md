@@ -628,7 +628,8 @@ written:
 - **Predefined Credential Type** keeps `nodeCredentialType` — `openAiApi`,
   `googleSheetsOAuth2Api`, `slackApi`, `githubApi`, `notionApi`, `todoistApi`,
   `googlePalmApi`, `supabaseApi`, `virusTotalApi`, `zendeskApi`,
-  `cloudflareApi`, a pack's type — and signs with a credential of exactly that
+  `cloudflareApi`, `googleOAuth2Api`, `googleAdsOAuth2Api`, `wooCommerceApi`,
+  a pack's type — and signs with a credential of exactly that
   type, placed the way the type places it and held to its allowed hosts. A type KilasFlow does not register, or one that cannot sign
   a request (a database, mail or trigger-only type), blocks the node and says
   so: switch it to a generic credential that carries the same secret.
@@ -1575,6 +1576,15 @@ the OpenAI node's options. The resource name, API version and optional endpoint
 are fields of the `azureOpenAiApi` credential, as in n8n. Only API-key sign-in
 is implemented: a node that signed in with Microsoft Entra ID imports with a
 blocking issue saying to attach an API-key credential.
+
+n8n's OpenAI node (`@n8n/n8n-nodes-langchain.openAi`) imports for the
+operations KilasFlow's OpenAI node runs: messaging a model, reading or drawing
+an image, and transcribing, translating or speaking audio. Its **Assistant** and
+**Thread** resources call OpenAI's Assistants API, which OpenAI shut down on
+August 26, 2026, so they fail in n8n too; the import blocks them and says to
+rebuild the step as an AI Agent with an OpenAI Chat Model, the assistant's
+instructions as the agent's system message, its file search as a vector store
+tool and its conversation as a chat memory.
 
 **A node's agent-tool form imports as the same node's tool.** n8n offers a node
 to an agent as its own type with `Tool` appended, at the node's own versions,

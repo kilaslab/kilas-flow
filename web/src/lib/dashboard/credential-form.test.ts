@@ -248,4 +248,14 @@ describe('which credentials sign in through Connect (FEAT-c81kp3)', () => {
 			expect(serverWrittenField(typeID, 'refresh_token')).toBe(true);
 		}
 	});
+
+	it('connects the generic Google and Google Ads types, and lets the owner edit their scope and developer token', () => {
+		for (const typeID of ['googleOAuth2Api', 'googleAdsOAuth2Api']) {
+			expect(isGoogleOAuthType(typeID)).toBe(true);
+			expect(usesConnect(typeID, {})).toBe(true);
+			expect(serverWrittenField(typeID, 'access_token')).toBe(true);
+			expect(serverWrittenField(typeID, 'scope')).toBe(false);
+		}
+		expect(serverWrittenField('googleAdsOAuth2Api', 'developerToken')).toBe(false);
+	});
 });
