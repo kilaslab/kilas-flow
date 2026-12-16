@@ -330,6 +330,14 @@ The messages a node can add, as the server writes them (`%s` is the node's name,
 | A sub-workflow outside the grant | `node %s calls workflow %s, which this embed session was not granted` |
 | A sub-workflow chosen by an expression | `node %s chooses its sub-workflow with an expression, which this embed session cannot be confined to` |
 | An error workflow outside the grant | `settings.errorWorkflow names workflow %s, which this embed session was not granted` |
+| A KilasFlow node, whatever the grant | `node %s is a KilasFlow node, which reaches every workflow and execution of the workspace, and an embed session cannot use one` |
+
+The KilasFlow node lists, reads and changes every workflow and execution of the
+workspace, so no grant lets a session place it, nor run a revision that holds
+one, the owner's published revision included. To let an embedded workflow manage
+the workspace, put the node in a workflow of your own and grant that workflow as
+a sub-workflow. An agent token bound to one workflow is refused the node the same
+way; a tenant-wide agent token may use it only to read.
 
 An unscoped credential on a node that sends requests is refused too, with its own
 sentence; see [credentials in a confined caller's

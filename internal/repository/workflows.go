@@ -315,6 +315,18 @@ type WorkflowFilter struct {
 	// Tag keeps only the workflows whose latest revision carries this tag.
 	// Matching ignores case and surrounding whitespace; empty means no filter.
 	Tag string
+	// Tags keeps only the workflows whose latest revision carries every one
+	// of these tags (AND), each matched as Tag is. Empty means no filter. It
+	// is what the KilasFlow node's tag filter reads, n8n's "workflows with
+	// all of these tags".
+	Tags []string
+	// Active keeps only the active workflows when it points at true, and
+	// only the inactive ones when it points at false. Nil means both.
+	Active *bool
+	// Name keeps only the workflows whose name contains this text, ignoring
+	// case (of ASCII letters on SQLite, whose LOWER folds no others).
+	// Surrounding whitespace is ignored; empty means no filter.
+	Name string
 	// Metadata keeps only the workflows whose host metadata satisfies every
 	// match (AND). Empty means no filter.
 	Metadata []MetadataMatch
@@ -370,12 +382,25 @@ func (store *GORMWorkflowStore) ListSummaries(ctx context.Context, tenant Tenant
 	}
 
 	query := store.db.WithContext(ctx).Model(&workflowModel{}).Where("tenant_id = ?", tenant.ID)
-	if key := workflow.TagKey(strings.TrimSpace(filter.Tag)); key != "" {
+	for _, tag := range append([]string{filter.Tag}, filter.Tags...) {
+		key := workflow.TagKey(strings.TrimSpace(tag))
+		if key == "" {
+			continue
+		}
 		// A subquery over the tag index, built from the model so the table
-		// prefix applies. It narrows the set before the cursor and the limit.
+		// prefix applies. It narrows the set before the cursor and the limit,
+		// and one per tag makes several tags an AND.
 		tagged := store.db.WithContext(ctx).Model(&workflowTagModel{}).
 			Select("workflow_id").Where("tenant_id = ? AND tag_key = ?", tenant.ID, key)
 		query = query.Where("id IN (?)", tagged)
+	}
+	if filter.Active != nil {
+		query = query.Where("active = ?", *filter.Active)
+	}
+	if name := strings.TrimSpace(filter.Name); name != "" {
+		// LIKE with the pattern's own wildcards escaped, so a name holding %
+		// or _ matches only itself. Both drivers read the ESCAPE clause.
+		query = query.Where(`LOWER(name) LIKE ? ESCAPE '\'`, "%"+escapeLike(strings.ToLower(name))+"%")
 	}
 	query, err := whereMetadataMatches(store.db.WithContext(ctx), query, tenant.ID, filter.Metadata)
 	if err != nil {
@@ -423,6 +448,12 @@ func (store *GORMWorkflowStore) ListSummaries(ctx context.Context, tenant Tenant
 		})
 	}
 	return page, nil
+}
+
+// escapeLike makes text match itself inside a LIKE pattern whose escape
+// character is a backslash.
+func escapeLike(text string) string {
+	return strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(text)
 }
 
 // encodeWorkflowCursor pins the last (updated_at, id) pair seen.

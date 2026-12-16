@@ -54,6 +54,7 @@ const RUN_COVERAGE = [
 	'kilasflow.calculator@1',
 	'kilasflow.stickyNote@1',
 	'kilasflow.executionData@1',
+	'kilasflow.kilasflow@1',
 	'kilasflow.loop@1',
 	'kilasflow.telegramTrigger@1',
 	'kilasflow.aggregate@1',
@@ -1039,6 +1040,32 @@ test('execution data tags the run, and the executions API filters by it', async 
 	expect(tagged.items[0].customData).toEqual({ orderId: 'A-7', customer: 'c42' });
 	const other = await api(server.baseURL, 'GET', `/executions?workflowId=${workflowId}&customData=orderId%3DA-8`, undefined, 200);
 	expect(other.items).toEqual([]);
+});
+
+test("the KilasFlow node lists and reads the workspace's own workflows", async ({ server }) => {
+	const targetId = await createWorkflow(server.baseURL, 'Coverage KilasFlow Target', [manual(), setter('out', 'target')], [
+		conn('c1', 'manual', 'main', 'out', 'main')
+	]);
+	const workflowId = await createWorkflow(
+		server.baseURL,
+		'Coverage KilasFlow',
+		[
+			manual(),
+			node('list', 'List', 'kilasflow.kilasflow', 1, { returnAll: true, filters: { name: 'kilasflow target' } }),
+			node('read', 'Read', 'kilasflow.kilasflow', 1, {
+				operation: 'get',
+				workflowId: { __rl: true, mode: 'id', value: { mode: 'expression', value: '{{ $json.id }}' } }
+			})
+		],
+		[conn('c1', 'manual', 'main', 'list', 'main'), conn('c2', 'list', 'main', 'read', 'main')]
+	);
+	const record = await runToSuccess(server.baseURL, workflowId);
+	// The name filter ignores case, and the listing is this workspace's alone.
+	const listed = nodeRun(record, 'list').output[0] as any[];
+	expect(listed.map((item) => item.json.id)).toContain(targetId);
+	expect(listed.every((item) => item.json.name === 'Coverage KilasFlow Target')).toBe(true);
+	const read = (nodeRun(record, 'read').output[0] as any[]).find((item) => item.json.id === targetId);
+	expect(read?.json).toMatchObject({ name: 'Coverage KilasFlow Target', active: false });
 });
 
 test('a sub-workflow call runs the published callee', async ({ server }) => {

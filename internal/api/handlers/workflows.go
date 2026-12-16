@@ -10,9 +10,9 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/kilaslab/kilas-flow/internal/activation"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/idempotency"
-	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/ratelimit"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/webhook"
@@ -239,7 +239,7 @@ type WorkflowPublishEventResource struct {
 	VersionID  string    `json:"versionId" doc:"For a restore, the revision that was restored from"`
 	Action     string    `json:"action" enum:"published,unpublished,restored"`
 	Actor      string    `json:"actor,omitempty" doc:"Who acted, where the actor is known"`
-	ActorKind  string    `json:"actorKind,omitempty" enum:"user,key,embed" doc:"What kind of caller acted: user for a signed-in person, key for an API key, embed for an embed session. Absent when the publish predates attribution or arrived unauthenticated."`
+	ActorKind  string    `json:"actorKind,omitempty" enum:"user,key,embed,workflow" doc:"What kind of caller acted: user for a signed-in person, key for an API key, embed for an embed session, workflow for a run of a workflow that activated or deactivated this one through the KilasFlow node (actorLabel names the workflow and execution). Absent when the publish predates attribution or arrived unauthenticated."`
 	ActorLabel string    `json:"actorLabel,omitempty" doc:"The actor's email address, API key name, or the display name a host gave its embed session's user, where one is known"`
 	ActorKeyID string    `json:"actorKeyId,omitempty" doc:"Identifier of the API key that acted. Absent for a session."`
 	ActorID    string    `json:"actorId,omitempty" doc:"The host's identifier for the user an embed session acted for, as the host asserted it when minting the session. Not verified by KilasFlow. Absent for every other kind."`
@@ -957,7 +957,7 @@ func (handler *Workflows) Delete(ctx context.Context, input *workflowPathInput) 
 			return nil, handler.problem(ctx, err)
 		}
 		if stored.Active {
-			handler.triggers.Deactivated(ctx, tenant.ID, input.ID, handler.lifecycleIDs())
+			handler.triggers.Deactivated(ctx, tenant.ID, input.ID, handler.lifecycle().LifecycleIDs())
 		}
 	}
 	if err := handler.workflows.Delete(ctx, tenant, input.ID); err != nil {
@@ -988,30 +988,25 @@ func (handler *Workflows) Activate(ctx context.Context, input *workflowWriteInpu
 		return nil, err
 	}
 	tenant := handler.tenant(ctx)
-	auditedCtx := audited(ctx, input.SkillsUsed)
-	stored, err := handler.workflows.Activate(auditedCtx, tenant, input.ID, workflow.CatalogFor(handler.catalog, tenant.ID))
+	// The one activation path, the KilasFlow node's too: the repository's
+	// checks, then the trigger hooks after the commit, never inside it — a
+	// remote call can block for seconds against somebody else's API while
+	// holding a row lock, and it cannot be rolled back. The brief window where
+	// the workflow is active but the service has not been told is harmless:
+	// an unregistered webhook delivers nothing.
+	stored, notices, err := handler.lifecycle().Activate(audited(ctx, input.SkillsUsed), tenant, input.ID)
+	var triggerErr *activation.TriggerError
+	if errors.As(err, &triggerErr) {
+		// Half-registered is worse than inactive, because the user believes
+		// the workflow is listening, so it was rolled back.
+		if !triggerErr.RolledBack {
+			return nil, huma.Error500InternalServerError(
+				"a trigger could not register and the workflow could not be rolled back", triggerErr.Err)
+		}
+		return nil, huma.Error502BadGateway(triggerErr.Err.Error())
+	}
 	if err != nil {
 		return nil, handler.problem(ctx, err)
-	}
-
-	// Lifecycle hooks run after the commit, never inside it. A remote call can
-	// block for seconds against somebody else's API while holding a row lock,
-	// and it cannot be rolled back — un-calling setWebhook is another network
-	// call. The brief window where the workflow is active but the service has
-	// not been told is harmless: an unregistered webhook delivers nothing.
-	var notices []webhook.Notice
-	if handler.triggers != nil {
-		activationNotices, err := handler.triggers.Activated(ctx, tenant.ID, stored.ID, handler.lifecycleIDs())
-		if err != nil {
-			// Half-registered is worse than inactive, because the user believes
-			// the workflow is listening.
-			if _, deactivateErr := handler.workflows.Deactivate(auditedCtx, tenant, stored.ID); deactivateErr != nil {
-				return nil, huma.Error500InternalServerError(
-					"a trigger could not register and the workflow could not be rolled back", err)
-			}
-			return nil, huma.Error502BadGateway(err.Error())
-		}
-		notices = activationNotices
 	}
 	// The workflow is active either way. A notice is a thing the user now has
 	// to do — paste a URL into someone else's console — and an activation that
@@ -1054,33 +1049,23 @@ func (handler *Workflows) Deactivate(ctx context.Context, input *workflowWriteIn
 	if err := handler.available(false); err != nil {
 		return nil, err
 	}
-	tenant := handler.tenant(ctx)
-	// Unregistering runs *before* the bindings are dropped, because the hook
-	// needs the route to tell the service which registration to remove.
-	if handler.triggers != nil {
-		handler.triggers.Deactivated(ctx, tenant.ID, input.ID, handler.lifecycleIDs())
-	}
-	stored, err := handler.workflows.Deactivate(audited(ctx, input.SkillsUsed), tenant, input.ID)
+	// Unregistering runs before the bindings are dropped; see
+	// activation.Manager.Deactivate.
+	stored, err := handler.lifecycle().Deactivate(audited(ctx, input.SkillsUsed), handler.tenant(ctx), input.ID)
 	if err != nil {
 		return nil, handler.problem(ctx, err)
 	}
 	return &workflowOutput{Body: workflowResource(ctx, stored)}, nil
 }
 
-// lifecycleIDs maps a trigger node type to the lifecycle hook it declares, read
-// from the catalogue so no node type name appears here.
-func (handler *Workflows) lifecycleIDs() map[string]string {
-	declared := map[string]string{}
-	lister, ok := handler.catalog.(interface{ List() []node.Definition })
-	if !ok {
-		return declared
+// lifecycle is the activation path this handler switches workflows by, the
+// one the KilasFlow node uses too.
+func (handler *Workflows) lifecycle() *activation.Manager {
+	var triggers activation.Triggers
+	if handler.triggers != nil {
+		triggers = handler.triggers
 	}
-	for _, definition := range lister.List() {
-		if definition.LifecycleID != "" {
-			declared[definition.Type] = definition.LifecycleID
-		}
-	}
-	return declared
+	return activation.New(handler.workflows, handler.catalog, triggers)
 }
 
 // Run validates the latest draft and records a queued manual request. The

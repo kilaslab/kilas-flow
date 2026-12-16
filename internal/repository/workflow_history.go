@@ -50,6 +50,10 @@ const (
 	ActorKindUser  = "user"
 	ActorKindKey   = "key"
 	ActorKindEmbed = "embed"
+	// ActorKindWorkflow is a run of a workflow that changed another workflow,
+	// or itself, through the KilasFlow node. Its label names the workflow and
+	// the execution; no person or key stands behind it but the tenant's own.
+	ActorKindWorkflow = "workflow"
 )
 
 // Actor is the identity a workflow write is attributed to.

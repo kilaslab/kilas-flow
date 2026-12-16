@@ -93,7 +93,8 @@ func ErrorWorkflowTarget(document workflow.Document) string {
 func EmbedScopeIssues(document workflow.Document, confinement embed.Confinement) []string {
 	var issues []string
 	for _, node := range document.Nodes {
-		if !EmbedAllowsNodeType(confinement, node.Type) {
+		// Refused below whatever the confinement grants, with its own reason.
+		if node.Type != KilasFlowNodeType && !EmbedAllowsNodeType(confinement, node.Type) {
 			issues = append(issues, fmt.Sprintf(
 				"node %s is a %s node, which this embed session may not use",
 				embedNodeLabel(node), node.Type))
@@ -114,6 +115,12 @@ func EmbedScopeIssues(document workflow.Document, confinement embed.Confinement)
 			issues = append(issues, datastoreTargetIssues(node, confinement)...)
 		}
 	}
+	// The KilasFlow node reaches the whole workspace, which no session is
+	// confined to, so no grant lets one place it: not even an owner's
+	// published revision that holds one. An owner who wants a session's
+	// workflow to manage the workspace puts the node in a workflow of their
+	// own and grants that as a sub-workflow, where they chose what it does.
+	issues = append(issues, ConfinedWorkspaceIssues(document, KilasFlowRefused, "an embed session")...)
 	// The same walk the confinement is minted from, so a node type that calls a
 	// workflow cannot be bounded at mint time and unchecked here, or the other
 	// way round.

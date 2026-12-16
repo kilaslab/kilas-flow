@@ -35,6 +35,7 @@ var runCallsThatAddNoShippedNode = map[string]string{
 	"hostevents.Extract":           "reads the definitions to find host-event subscriptions; it registers nothing",
 	"loadoptions.HostEvents":       "reads the definitions to offer a host-event trigger's picker the packs' catalogues; it registers nothing",
 	"nodes.WithNodeCatalog":        "hands the agent the catalogue it reads a tool form's base node from; it registers nothing",
+	"activation.New":               "hands the KilasFlow node's activation path the catalogue it checks a workflow against; it registers nothing",
 	"(registry).ApplyVisibility":   "narrows who may see definitions that are already registered",
 	"(registry).ApplyAvailability": "hides built-ins that are already registered from some tenants, through nodes.allow and nodes.deny",
 	"(registry).RegisterSettings":  "registers the tenant-settings \"nodes\" section; it adds no node definition",
