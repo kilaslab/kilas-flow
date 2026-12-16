@@ -15,7 +15,7 @@ func TestConnectAsksForTheSheetsScopeWhenTheCredentialSavedNone(t *testing.T) {
 		typeID string
 		want   string
 	}{
-		{credentials.GoogleSheetsOAuthType, "https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.metadata.readonly"},
+		{credentials.GoogleSheetsOAuthType, "https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.metadata.readonly https://www.googleapis.com/auth/drive.file"},
 		{credentials.GoogleSheetsTriggerOAuthType, "https://www.googleapis.com/auth/spreadsheets.readonly https://www.googleapis.com/auth/drive.metadata.readonly"},
 		{credentials.GoogleDriveOAuthType, "https://www.googleapis.com/auth/drive"},
 		{credentials.GmailOAuthType, "https://www.googleapis.com/auth/gmail.modify"},

@@ -1024,8 +1024,9 @@ less is used once and not kept. Concurrent runs that need the same token wait
 for one exchange instead of each making their own.
 
 The scopes are the least each call needs: `spreadsheets` for the Google Sheets
-node and its pickers, `spreadsheets.readonly` for the trigger and its pickers, and
-`drive.metadata.readonly` to list spreadsheets in the picker. They are decided
+node and its pickers, `spreadsheets.readonly` for the trigger and its pickers,
+`drive.metadata.readonly` to list spreadsheets in the picker, and `drive.file`
+for the node's Delete Document, which Google Drive carries out. They are decided
 by the node, never by the credential. With domain-wide delegation the Workspace
 admin must authorize the client ID for each scope used. A service account sees
 only the spreadsheets shared with its address unless it impersonates a user.

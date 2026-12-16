@@ -939,12 +939,15 @@ func RegisterAll(registry *Registry) error {
 		// an import never carries a credential, so nothing depends on those.
 		// The action node reads and writes cells (spreadsheets); the trigger
 		// only reads (spreadsheets.readonly); both list spreadsheets for the
-		// picker (drive.metadata.readonly, a restricted Google scope). The field
-		// stays editable: an operator whose OAuth client is not verified for the
-		// Drive scope can drop it and still use the url and id locator modes.
+		// picker (drive.metadata.readonly, a restricted Google scope). The
+		// action node also deletes spreadsheets, which only Drive does, and
+		// drive.file lets it delete the ones it made or opened and no other
+		// file. The field stays editable: an operator whose OAuth client is not
+		// verified for the Drive scope can drop it and still use the url and id
+		// locator modes.
 		googleSheetsOAuthType(GoogleSheetsOAuthType, "Google Sheets OAuth2",
 			"Connects to Google Sheets. Client ID and secret can be from your Google Cloud project or the platform app.",
-			"https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.metadata.readonly"),
+			"https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.metadata.readonly https://www.googleapis.com/auth/drive.file"),
 		googleSheetsOAuthType(GoogleSheetsTriggerOAuthType, "Google Sheets Trigger OAuth2",
 			"Connects the Google Sheets Trigger. Client ID and secret can be from your Google Cloud project or the platform app.",
 			"https://www.googleapis.com/auth/spreadsheets.readonly https://www.googleapis.com/auth/drive.metadata.readonly"),

@@ -72,6 +72,21 @@ const (
 	SheetsOperationDelete         = "delete"
 	SheetsOperationRead           = "read"
 	SheetsOperationUpdate         = "update"
+	// SheetsOperationCreate adds a tab to a spreadsheet on the sheet resource,
+	// and makes a new spreadsheet on the spreadsheet resource: n8n spells both
+	// create.
+	SheetsOperationCreate = "create"
+	// SheetsOperationRemove deletes a whole tab (n8n's "Delete" of a sheet).
+	SheetsOperationRemove = "remove"
+	// SheetsOperationDeleteSpreadsheet deletes a whole spreadsheet.
+	SheetsOperationDeleteSpreadsheet = "deleteSpreadsheet"
+)
+
+// The resources, n8n's values: the tabs and rows of a spreadsheet, or the
+// spreadsheet itself (n8n labels it Document).
+const (
+	SheetsResourceSheet       = "sheet"
+	SheetsResourceSpreadsheet = "spreadsheet"
 )
 
 // Trigger events, using n8n's value strings. The update event is spelt
@@ -143,6 +158,36 @@ func sheetsSheetLocator(credentialType string) node.PropertyDefinition {
 	}
 }
 
+// sheetsSpreadsheetCreate shows a property for creating a spreadsheet only.
+func sheetsSpreadsheetCreate() node.Visibility {
+	return node.Visibility{Show: []node.Condition{
+		{Key: "resource", Values: []any{SheetsResourceSpreadsheet}},
+		{Key: "operation", Values: []any{SheetsOperationCreate}},
+	}}
+}
+
+// sheetsActionDocumentLocator is the action node's spreadsheet picker. Every
+// operation but creating a spreadsheet needs it, and a visibility rule cannot
+// say "not this resource with this operation", so the requirement is the
+// validator's (validateGoogleSheetsConfiguration) rather than the property's.
+func sheetsActionDocumentLocator() node.PropertyDefinition {
+	locator := sheetsDocumentLocator(GoogleSheetsCredentialType)
+	locator.Required = false
+	locator.Description = "Which spreadsheet this acts on. Every operation needs one but creating a spreadsheet, which ignores it."
+	return locator
+}
+
+// sheetsActionSheetLocator is the action node's tab picker, hidden where no
+// existing tab is named: a spreadsheet's own operations and adding a tab.
+func sheetsActionSheetLocator() node.PropertyDefinition {
+	locator := sheetsSheetLocator(GoogleSheetsCredentialType)
+	locator.DisplayOptions = node.Visibility{Hide: []node.Condition{
+		{Key: "resource", Values: []any{SheetsResourceSpreadsheet}},
+		{Key: "operation", Values: []any{SheetsOperationCreate}},
+	}}
+	return locator
+}
+
 // googleSheetsNode is the action node.
 func googleSheetsNode() node.Definition {
 	shownFor := sheetsShownFor
@@ -150,7 +195,8 @@ func googleSheetsNode() node.Definition {
 		Type:        GoogleSheetsNodeType,
 		Version:     workflow.V(1),
 		DisplayName: "Google Sheets",
-		Description: "Reads, appends, updates, deletes and clears rows of a Google Sheets tab, signed in with OAuth2 or a Google service account. Creating spreadsheets is not supported.",
+		Description: "Reads, appends, updates, deletes and clears rows of a Google Sheets tab, adds and deletes tabs, and creates and deletes spreadsheets, " +
+			"signed in with OAuth2 or a Google service account.",
 		Category:    "Files",
 		Group:       []node.NodeGroup{node.GroupOutput},
 		Icon:        &node.NodeIcon{Light: "builtin:sheet"},
@@ -162,8 +208,11 @@ func googleSheetsNode() node.Definition {
 		Parameters: []node.PropertyDefinition{
 			sheetsAuthentication(SheetsAuthOAuth2),
 			{
-				Key: "resource", Label: "Resource", Kind: node.PropertyOptions, Default: "sheet",
-				Options: []node.PropertyOption{{Label: "Sheet Within Document", Value: "sheet"}},
+				Key: "resource", Label: "Resource", Kind: node.PropertyOptions, Default: SheetsResourceSheet,
+				Options: []node.PropertyOption{
+					{Label: "Document", Value: SheetsResourceSpreadsheet},
+					{Label: "Sheet Within Document", Value: SheetsResourceSheet},
+				},
 			},
 			{
 				Key: "operation", Label: "Operation", Kind: node.PropertyOptions, Default: SheetsOperationRead,
@@ -171,13 +220,37 @@ func googleSheetsNode() node.Definition {
 					{Label: "Append Row", Value: SheetsOperationAppend},
 					{Label: "Append or Update Row", Value: SheetsOperationAppendOrUpdate},
 					{Label: "Clear", Value: SheetsOperationClear},
+					{Label: "Create", Value: SheetsOperationCreate},
 					{Label: "Delete Rows or Columns", Value: SheetsOperationDelete},
+					{Label: "Delete Document", Value: SheetsOperationDeleteSpreadsheet},
+					{Label: "Delete Sheet", Value: SheetsOperationRemove},
 					{Label: "Get Row(s)", Value: SheetsOperationRead},
 					{Label: "Update Row", Value: SheetsOperationUpdate},
 				},
+				Description: "Sheet Within Document: read, append, appendOrUpdate, update, delete (rows or columns), clear, " +
+					"create (add a tab) and remove (delete a tab). Document: create (a new spreadsheet) and deleteSpreadsheet.",
 			},
-			sheetsDocumentLocator(GoogleSheetsCredentialType),
-			sheetsSheetLocator(GoogleSheetsCredentialType),
+			sheetsActionDocumentLocator(),
+			sheetsActionSheetLocator(),
+			{
+				Key: "title", Label: "Title", Kind: node.PropertyString,
+				Description: "The new spreadsheet's or tab's title. A tab with no title gets Google's next free name (Sheet2, Sheet3…), " +
+					"and a spreadsheet with none is Untitled spreadsheet.",
+				VisibleWhen: shownFor(SheetsOperationCreate),
+			},
+			{
+				Key: "sheetsUi", Label: "Sheets", Kind: node.PropertyFixedCollection,
+				TypeOptions: &node.TypeOptions{MultipleValues: true, MultipleValueButtonText: "Add sheet"},
+				Description: "The tabs the new spreadsheet starts with. With none it starts with one tab, Sheet1.",
+				Groups: []node.PropertyGroup{{
+					Key: "sheetValues", Label: "Sheet",
+					Fields: []node.PropertyDefinition{
+						{Key: "title", Label: "Title", Kind: node.PropertyString},
+						{Key: "hidden", Label: "Hidden", Kind: node.PropertyBoolean, Default: false},
+					},
+				}},
+				DisplayOptions: sheetsSpreadsheetCreate(),
+			},
 			{
 				Key: "columns", Label: "Columns", Kind: node.PropertyResourceMapper,
 				Mapper: &node.ResourceMapperDeclaration{
@@ -288,13 +361,47 @@ func googleSheetsNode() node.Definition {
 // group is a fixed collection under a `values` key.
 func sheetsOptionsCollection() node.PropertyDefinition {
 	readOnly := node.Visibility{Show: []node.Condition{{Key: "operation", Values: []any{SheetsOperationRead}}}}
+	// A tab's options are shown for create on the sheet resource. Hide reads an
+	// absent resource as not matching, so a node that never named one (the
+	// sheet resource, n8n's default) still shows them.
+	tabCreate := node.Visibility{
+		Show: []node.Condition{{Key: "operation", Values: []any{SheetsOperationCreate}}},
+		Hide: []node.Condition{{Key: "resource", Values: []any{SheetsResourceSpreadsheet}}},
+	}
 	writes := node.Visibility{Show: []node.Condition{{Key: "operation", Values: []any{
 		SheetsOperationAppend, SheetsOperationAppendOrUpdate, SheetsOperationUpdate,
 	}}}}
 	return node.PropertyDefinition{
 		Key: "options", Label: "Options", Kind: node.PropertyCollection,
-		VisibleWhen: sheetsShownFor(SheetsOperationRead, SheetsOperationAppend, SheetsOperationAppendOrUpdate, SheetsOperationUpdate),
+		VisibleWhen: sheetsShownFor(SheetsOperationRead, SheetsOperationAppend, SheetsOperationAppendOrUpdate, SheetsOperationUpdate,
+			SheetsOperationCreate),
 		Fields: []node.PropertyDefinition{
+			{
+				Key: "locale", Label: "Locale", Kind: node.PropertyString,
+				Description:    "The new spreadsheet's locale, such as en_US or de_DE, which sets how dates and numbers are shown. Empty uses the account's.",
+				DisplayOptions: sheetsSpreadsheetCreate(),
+			},
+			{
+				Key: "autoRecalc", Label: "Recalculation Interval", Kind: node.PropertyOptions, Default: "",
+				Options: []node.PropertyOption{
+					{Label: "Default", Value: ""},
+					{Label: "On Change", Value: "ON_CHANGE"},
+					{Label: "Minute", Value: "MINUTE"},
+					{Label: "Hour", Value: "HOUR"},
+				},
+				Description:    "How often volatile functions such as NOW and RAND are recalculated.",
+				DisplayOptions: sheetsSpreadsheetCreate(),
+			},
+			{Key: "hidden", Label: "Hidden", Kind: node.PropertyBoolean, Default: false,
+				Description: "Create the tab hidden.", DisplayOptions: tabCreate},
+			{Key: "rightToLeft", Label: "Right To Left", Kind: node.PropertyBoolean, Default: false,
+				Description: "Lay the tab out right to left.", DisplayOptions: tabCreate},
+			{Key: "sheetId", Label: "Sheet ID", Kind: node.PropertyNumber,
+				Description: "The gid to give the tab, a whole number not used by another tab. Empty lets Google choose.", DisplayOptions: tabCreate},
+			{Key: "index", Label: "Sheet Index", Kind: node.PropertyNumber,
+				Description: "Where the tab goes among the others, counted from 0. Empty adds it at the end.", DisplayOptions: tabCreate},
+			{Key: "tabColor", Label: "Tab Color", Kind: node.PropertyString,
+				Description: "The tab's color as a hex code, such as #0aa55c.", DisplayOptions: tabCreate},
 			{
 				Key: "dataLocationOnSheet", Label: "Data Location on Sheet", Kind: node.PropertyFixedCollection,
 				DisplayOptions: readOnly,
@@ -500,22 +607,42 @@ func validateGoogleSheetsConfiguration(n workflow.Node) error {
 		return fmt.Errorf("authentication %q is not supported: Google Sheets signs in with OAuth2 (oAuth2) "+
 			"or a service account (serviceAccount)", authentication)
 	}
-	if resource := sheetsLiteral(n.Parameters, "resource"); resource != "" && resource != "sheet" {
-		return fmt.Errorf("resource %q is not supported: this node works on the rows of a sheet, not on spreadsheets themselves", resource)
-	}
+	resource := sheetsLiteral(n.Parameters, "resource")
 	operation := sheetsLiteral(n.Parameters, "operation")
-	switch operation {
-	case "", SheetsOperationRead, SheetsOperationAppend, SheetsOperationAppendOrUpdate,
-		SheetsOperationUpdate, SheetsOperationDelete, SheetsOperationClear:
+	_, operationIsExpression := n.Parameters["operation"].(map[string]any)
+	switch resource {
+	case "", SheetsResourceSheet:
+		resource = SheetsResourceSheet
+		switch operation {
+		case "", SheetsOperationRead, SheetsOperationAppend, SheetsOperationAppendOrUpdate,
+			SheetsOperationUpdate, SheetsOperationDelete, SheetsOperationClear, SheetsOperationCreate, SheetsOperationRemove:
+		default:
+			if !operationIsExpression {
+				return fmt.Errorf("operation %q is not supported on a sheet: use read, append, appendOrUpdate, update, delete, clear, create or remove", operation)
+			}
+		}
+	case SheetsResourceSpreadsheet:
+		switch operation {
+		case "":
+			// n8n's default for a spreadsheet is create.
+			operation = SheetsOperationCreate
+		case SheetsOperationCreate, SheetsOperationDeleteSpreadsheet:
+		default:
+			if !operationIsExpression {
+				return fmt.Errorf("operation %q is not supported on a spreadsheet: use create or deleteSpreadsheet", operation)
+			}
+		}
 	default:
-		if _, isExpression := n.Parameters["operation"].(map[string]any); !isExpression {
-			return fmt.Errorf("operation %q is not supported: use read, append, appendOrUpdate, update, delete or clear", operation)
+		if _, isExpression := n.Parameters["resource"].(map[string]any); !isExpression {
+			return fmt.Errorf("resource %q is not supported: use sheet (the tabs and rows of a spreadsheet) or spreadsheet", resource)
 		}
 	}
-	if !property.LocatorIsSet(n.Parameters["documentId"]) {
+	creatingSpreadsheet := resource == SheetsResourceSpreadsheet && operation == SheetsOperationCreate
+	if !creatingSpreadsheet && !property.LocatorIsSet(n.Parameters["documentId"]) {
 		return fmt.Errorf("documentId is not set: choose the spreadsheet, or give its ID or link")
 	}
-	if !property.LocatorIsSet(n.Parameters["sheetName"]) {
+	namesTab := resource == SheetsResourceSheet && operation != SheetsOperationCreate
+	if namesTab && !property.LocatorIsSet(n.Parameters["sheetName"]) {
 		return fmt.Errorf("sheetName is not set: choose the tab, or give its name or gid")
 	}
 	if operation == SheetsOperationUpdate || operation == SheetsOperationAppendOrUpdate {

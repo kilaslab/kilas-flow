@@ -31,6 +31,8 @@ var (
 	kindCSV  = spreadsheetKind{format: ExtractOperationCSV, readable: true}
 	kindTSV  = spreadsheetKind{format: ExtractOperationCSV, tabs: true, readable: true}
 	kindXLSX = spreadsheetKind{format: ExtractOperationXLSX, readable: true}
+	// kindODS is read by the ODS operation, not by detect per file.
+	kindODS = unreadableKind("an ODS spreadsheet")
 )
 
 func unreadableKind(name string) spreadsheetKind { return spreadsheetKind{format: name} }
@@ -44,7 +46,7 @@ var spreadsheetMediaTypes = map[string]spreadsheetKind{
 	"text/comma-separated-values": kindCSV,
 	"text/tab-separated-values":   kindTSV,
 	"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": kindXLSX,
-	"application/vnd.oasis.opendocument.spreadsheet":                    unreadableKind("an ODS spreadsheet"),
+	"application/vnd.oasis.opendocument.spreadsheet":                    kindODS,
 	"application/vnd.ms-excel.sheet.macroenabled.12":                    unreadableKind("a macro-enabled XLSM workbook"),
 	"application/vnd.ms-excel.sheet.binary.macroenabled.12":             unreadableKind("a binary XLSB workbook"),
 	"application/vnd.apple.numbers":                                     unreadableKind("a Numbers spreadsheet"),
@@ -74,7 +76,7 @@ var spreadsheetExtensions = map[string]spreadsheetKind{
 	".xls":     unreadableKind("an Excel 97-2003 workbook (.xls)"),
 	".xlsm":    unreadableKind("a macro-enabled XLSM workbook"),
 	".xlsb":    unreadableKind("a binary XLSB workbook"),
-	".ods":     unreadableKind("an ODS spreadsheet"),
+	".ods":     kindODS,
 	".numbers": unreadableKind("a Numbers spreadsheet"),
 	".json":    unreadableKind("JSON"),
 	".pdf":     unreadableKind("a PDF"),
@@ -135,6 +137,11 @@ func detectSpreadsheetFormat(fileName, mediaType string) (string, bool, error) {
 			describe, spreadsheetAutoAdvice)
 	}
 	if !chosen.readable {
+		if chosen == kindODS {
+			// Detect per file chooses between CSV and XLSX only; the ODS
+			// reader is an operation of its own.
+			return "", false, fmt.Errorf("the file %s is %s, which detect per file does not read: it reads CSV and XLSX; choose the ODS operation to read it", describe, chosen.format)
+		}
 		return "", false, fmt.Errorf("the file %s is %s, which Extract From File does not read: it reads CSV and XLSX; save the file as one of those", describe, chosen.format)
 	}
 	return chosen.format, chosen.tabs, nil

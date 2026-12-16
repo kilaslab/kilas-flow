@@ -52,8 +52,9 @@ func TestEveryGoogleCredentialTypeIsRecognisedAsGoogleOAuth(t *testing.T) {
 //
 // The two Sheets types ask for the least that works, because an imported
 // workflow never carries a credential, so nobody is relying on n8n's broader
-// list: the action node reads and writes cells (spreadsheets); the trigger only
-// reads (spreadsheets.readonly); both list spreadsheets for the picker
+// list: the action node reads and writes cells (spreadsheets) and deletes the
+// spreadsheets it made or opened (drive.file); the trigger only reads
+// (spreadsheets.readonly); both list spreadsheets for the picker
 // (drive.metadata.readonly).
 func TestGoogleDefaultScopeIsThePerTypeScope(t *testing.T) {
 	t.Parallel()
@@ -67,6 +68,7 @@ func TestGoogleDefaultScopeIsThePerTypeScope(t *testing.T) {
 		{credentials.GoogleSheetsOAuthType, []string{
 			"https://www.googleapis.com/auth/spreadsheets",
 			"https://www.googleapis.com/auth/drive.metadata.readonly",
+			"https://www.googleapis.com/auth/drive.file",
 		}},
 		{credentials.GoogleSheetsTriggerOAuthType, []string{
 			"https://www.googleapis.com/auth/spreadsheets.readonly",
@@ -100,9 +102,12 @@ func TestEveryCallTheSheetsNodesMakeIsCoveredByTheirDefaultScope(t *testing.T) {
 	readCells := accepted("drive", "drive.readonly", "drive.file", "spreadsheets", "spreadsheets.readonly")
 	writeCells := accepted("drive", "drive.file", "spreadsheets")
 	listFiles := accepted("drive", "drive.appdata", "drive.file", "drive.metadata", "drive.metadata.readonly", "drive.photos.readonly", "drive.readonly")
+	createSpreadsheet := accepted("drive", "drive.file", "spreadsheets")
+	deleteFile := accepted("drive", "drive.appdata", "drive.file")
 
 	// What the action node does: read the tab list and cells, write cells, grow
-	// or shrink the grid, clear.
+	// or shrink the grid, clear, add and delete tabs, create a spreadsheet and
+	// delete one.
 	node := map[string][]string{
 		"spreadsheets.get":                readCells,
 		"spreadsheets.values.get":         readCells,
@@ -111,6 +116,8 @@ func TestEveryCallTheSheetsNodesMakeIsCoveredByTheirDefaultScope(t *testing.T) {
 		"spreadsheets.values.batchUpdate": writeCells,
 		"spreadsheets.values.clear":       writeCells,
 		"spreadsheets.batchUpdate":        writeCells,
+		"spreadsheets.create":             createSpreadsheet,
+		"drive.files.delete":              deleteFile,
 		"drive.files.list (picker)":       listFiles,
 		"drive.about.get (Test button)":   listFiles,
 	}

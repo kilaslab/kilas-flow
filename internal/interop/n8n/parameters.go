@@ -4614,11 +4614,13 @@ func extractFromFileToKilas(node Node) (map[string]any, []Unsupported) {
 		converted = map[string]any{}
 	}
 	// n8n keeps the CSV delimiter among the options; the native node has it
-	// as a parameter of its own. A CSV or XLSX read's other options are the
-	// ones the legacy Spreadsheet File node has, and one the native readers do
-	// not implement blocks the node, because the run would read other data.
-	readsCSV := converted["operation"] == nil || strings.ToLower(strings.TrimSpace(fmt.Sprint(converted["operation"]))) == "csv"
-	readsSpreadsheet := readsCSV || strings.ToLower(strings.TrimSpace(fmt.Sprint(converted["operation"]))) == "xlsx"
+	// as a parameter of its own. A CSV, XLSX or ODS read's other options are
+	// the ones the legacy Spreadsheet File node has, and one the native
+	// readers do not implement blocks the node, because the run would read
+	// other data.
+	sourceOperation := strings.ToLower(strings.TrimSpace(fmt.Sprint(converted["operation"])))
+	readsCSV := converted["operation"] == nil || sourceOperation == "csv"
+	readsSpreadsheet := readsCSV || sourceOperation == "xlsx" || sourceOperation == "ods"
 	rawOptions, _ := node.Parameters["options"].(map[string]any)
 	// Read before the lift below, which may share the map.
 	rawDelimiter := rawOptions["delimiter"]
@@ -4674,7 +4676,19 @@ func extractFromFileToKilas(node Node) (map[string]any, []Unsupported) {
 		// n8n spells the JSON operation `fromJson`; a template such as 3647
 		// uses it and the node runs it.
 		converted["operation"] = "json"
-	case "csv", "xlsx", "binarytoproperty", "binarytopropery":
+	case "xml":
+		// n8n's Extract From XML moves the file's text into a field, as the
+		// text operation does; turning it into JSON is the XML node's job,
+		// which the templates chain after it.
+		converted["operation"] = "text"
+	case "xls":
+		issues = append(issues, Unsupported{
+			Severity: SeverityBlocking,
+			Field:    "operation",
+			Reason: "this Extract From File reads an Excel 97-2003 workbook (.xls, the binary BIFF format), which this server has no reader for: " +
+				"it reads XLSX, ODS and CSV. Save the file in one of those formats where it is made and choose that operation, or the run fails",
+		})
+	case "csv", "xlsx", "ods", "binarytoproperty", "binarytopropery":
 		// n8n spells the operation binaryToPropery (one r); both spellings
 		// normalise to the canonical one the node declares.
 		converted["operation"] = "binarytoproperty"
@@ -4685,8 +4699,17 @@ func extractFromFileToKilas(node Node) (map[string]any, []Unsupported) {
 		issues = append(issues, Unsupported{
 			Severity: SeverityBlocking,
 			Field:    "operation",
-			Reason:   fmt.Sprintf("this Extract From File reads %q, which this server has no reader for; rebuild the step around an operation the node runs (csv, xlsx, json, text, pdf or binaryToProperty) or the run fails", strings.TrimSpace(fmt.Sprint(raw))),
+			Reason:   fmt.Sprintf("this Extract From File reads %q, which this server has no reader for; rebuild the step around an operation the node runs (csv, xlsx, ods, json, text, xml, pdf or binaryToProperty) or the run fails", strings.TrimSpace(fmt.Sprint(raw))),
 		})
+	}
+	// n8n's text, JSON and XML reads write to the field named data unless
+	// told otherwise, and leave that default out of the file; the native
+	// node's own default is text, the field a PDF read fills in both. Writing
+	// n8n's default down keeps every later $json.data pointing at the file.
+	if operation := converted["operation"]; operation == "text" || operation == "json" {
+		if _, named := converted["destinationKey"]; !named {
+			converted["destinationKey"] = "data"
+		}
 	}
 	return converted, issues
 }
@@ -5005,20 +5028,10 @@ func splitInBatchesToKilas(node Node) (map[string]any, []Unsupported) {
 			})
 		}
 	}
-	if node.TypeVersion < 3 {
-		// Blocking rather than lossy: the batch body keeps running, but the
-		// branch the loop used to leave on never fires — a truncated workflow
-		// that reports success is worse than one that refuses to start.
-		issues = append(issues, Unsupported{
-			Severity: SeverityBlocking, Field: "typeVersion",
-			Reason: fmt.Sprintf("this cycle is an n8n Split In Batches v%g, whose single output emits each "+
-				"batch and whose loop ends on an If node reading $node[…].context[\"noItemsLeft\"]. "+
-				"KilasFlow's loop ends by itself: the batch output was wired to `loop`, so reconnect this "+
-				"node's `done` output to whatever the If's true branch reached, and delete the noItemsLeft "+
-				"test — the items collected by the body leave on `done` once the batches run out",
-				node.TypeVersion),
-		})
-	}
+	// A v1 or v2 node's single output is wired to `loop` (legacyOutputPort),
+	// and the import blocks one whose context another node reads
+	// (splitInBatchesContextIssues): both are decided from the whole
+	// workflow, which this function does not see.
 	return converted, issues
 }
 

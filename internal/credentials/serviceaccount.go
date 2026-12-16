@@ -69,14 +69,16 @@ const (
 
 // The scopes the Google Sheets node asks a service-account token for. A
 // token is minted per call kind, with the least that call needs: Sheets calls
-// for the action node, read-only Sheets calls for the trigger, and Drive file
-// names for the spreadsheet picker. They mirror the Sheets OAuth types'
-// defaults, split by call so that domain-wide delegation granted for Sheets
-// alone still works for the node.
+// for the action node, read-only Sheets calls for the trigger, Drive file
+// names for the spreadsheet picker, and the files the app made or opened for
+// deleting a spreadsheet, which only Drive can do. They mirror the Sheets OAuth
+// types' defaults, split by call so that domain-wide delegation granted for
+// Sheets alone still works for every other operation of the node.
 const (
 	GoogleSheetsScope         = "https://www.googleapis.com/auth/spreadsheets"
 	GoogleSheetsReadonlyScope = "https://www.googleapis.com/auth/spreadsheets.readonly"
 	GoogleDriveMetadataScope  = "https://www.googleapis.com/auth/drive.metadata.readonly"
+	GoogleDriveFileScope      = "https://www.googleapis.com/auth/drive.file"
 )
 
 // googleServiceAccountProbeURL is the call the Test button makes with a fresh

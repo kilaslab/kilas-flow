@@ -15,10 +15,13 @@ import (
 // a model can be offered of a spreadsheet is narrower than what a workflow step
 // does with it, and the rules below are that difference.
 //
-// Operations. read (the default), append, appendOrUpdate, update and delete.
-// clear is not offered: it empties a whole tab or a range in one call and has
-// no row to bound it, so a model steered by text in a cell, or simply wrong,
-// would lose a table in one step. delete is offered because its reach is what
+// Operations. read (the default), append, appendOrUpdate, update and delete,
+// on the sheet resource only. Creating and deleting spreadsheets and tabs
+// (the spreadsheet resource, create and remove) is not offered: a deleted tab
+// or spreadsheet takes a whole table with it. clear is not offered either: it
+// empties a whole tab or a range in one call and has no row to bound it, so a
+// model steered by text in a cell, or simply wrong, would lose a table in one
+// step. delete is offered because its reach is what
 // the author fixes: whether rows or columns, and how many, are not the
 // model's, so one call removes a span of known size and the model picks only
 // where it starts.
@@ -48,6 +51,12 @@ var sheetsToolStructuralKeys = []string{
 // ones.
 func validateGoogleSheetsTool(n workflow.Node) error {
 	operation := sheetsLiteral(n.Parameters, "operation")
+	if resource := sheetsLiteral(n.Parameters, "resource"); resource == SheetsResourceSpreadsheet {
+		return errSheetsToolStructure
+	}
+	if operation == SheetsOperationCreate || operation == SheetsOperationRemove {
+		return errSheetsToolStructure
+	}
 	if operation == SheetsOperationClear {
 		return fmt.Errorf("operation clear is not offered to an AI Agent: it empties a whole tab or range in one call. " +
 			"Use delete to remove rows of a size you set, or use the Google Sheets node as a step")
@@ -63,6 +72,12 @@ func validateGoogleSheetsTool(n workflow.Node) error {
 	}
 	return refuseSheetsToolAutoMapping(operation, n.Parameters)
 }
+
+// errSheetsToolStructure: creating and deleting whole spreadsheets and tabs
+// is not a model's to choose. A deleted tab or spreadsheet takes every row with
+// it, and one a model creates on every call fills the account.
+var errSheetsToolStructure = fmt.Errorf("creating or deleting a spreadsheet or a tab is not offered to an AI Agent: " +
+	"a tool reads and writes the rows of the tab you choose. Use the Google Sheets node as a step to create or delete them")
 
 // errSheetsToolDeletesColumns: a start column the model chooses can be the one
 // that holds the column names, and a deleted column takes its whole history

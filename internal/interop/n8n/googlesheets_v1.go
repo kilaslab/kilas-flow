@@ -216,8 +216,9 @@ func googleSheetsV1ToKilas(node Node) (map[string]any, []Unsupported) {
 	if resource := stringParameter(source, "resource"); resource != "" && resource != "sheet" {
 		parameters["resource"] = resource
 		issues = append(issues, sheetsV1Blocking("resource", fmt.Sprintf(
-			"this node worked on the %q resource, which this server does not implement: it reads and writes the rows of a sheet, "+
-				"and does not create or delete spreadsheets.", resource)))
+			"this node worked on the %q resource the version %s way, which this importer does not translate: the native "+
+				"node creates and deletes spreadsheets with version 4's parameters, so choose the operation and set it up "+
+				"there.", resource, formatN8NVersion(version))))
 		return parameters, issues
 	}
 
@@ -241,7 +242,9 @@ func googleSheetsV1ToKilas(node Node) (map[string]any, []Unsupported) {
 	case "create", "remove":
 		parameters["operation"] = operation
 		issues = append(issues, sheetsV1Blocking("operation", fmt.Sprintf(
-			"this node ran the operation %q, which creates or deletes a whole sheet and which this server does not implement.", operation)))
+			"this node ran the operation %q, which adds or deletes a whole tab the version %s way, and this importer does "+
+				"not translate it: the native node's create and remove take version 4's parameters, so set the step up there.",
+			operation, formatN8NVersion(version))))
 		return parameters, issues
 	default:
 		parameters["operation"] = fromN8NValue(source["operation"])
