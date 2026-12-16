@@ -37,7 +37,7 @@ func TestChatOpsImportAgreesWithTheNodes(t *testing.T) {
 		return imported.Type != n8n.UnsupportedNodeType
 	}
 	for _, resource := range []string{"message", "channel", "file", "reaction", "star", "user", "userGroup"} {
-		for _, operation := range []string{"post", "update", "history", "delete", "getPermalink", "search", "sendAndWait", "create", "archive", "get", "getAll", "upload"} {
+		for _, operation := range []string{"post", "update", "history", "replies", "delete", "getPermalink", "search", "sendAndWait", "create", "archive", "get", "getAll", "info", "getPresence", "getProfile", "updateProfile", "upload"} {
 			parameters := `{"resource":"` + resource + `","operation":"` + operation + `"}`
 			if got, want := imports("n8n-nodes-base.slack", 2.3, parameters), nodes.SlackSupports(resource, operation); got != want {
 				t.Errorf("slack %s: %s imports as the node = %v, and the node runs it = %v", resource, operation, got, want)
@@ -113,8 +113,20 @@ func TestChatOpsNodesRefuseWhatTheNativeNodesDoNotRun(t *testing.T) {
 		parameters string
 		names      string
 	}{
-		"slack version 1":           {"n8n-nodes-base.slack", 1, `{"channel":"#general","text":"hi"}`, "version 1"},
-		"slack oauth":               {"n8n-nodes-base.slack", 2.3, `{"authentication":"oAuth2","text":"hi"}`, "OAuth2"},
+		"slack version 1 as user":   {"n8n-nodes-base.slack", 1, `{"channel":"#general","text":"hi","as_user":true}`, "as_user"},
+		"slack version 1 archive":   {"n8n-nodes-base.slack", 1, `{"resource":"channel","operation":"archive","channelId":"C0123456789"}`, "channel: archive"},
+		"slack version 1 ephemeral": {"n8n-nodes-base.slack", 1, `{"operation":"postEphemeral","channel":"C0123456789","user":"U1","text":"hi"}`, "message: postEphemeral"},
+		"slack version 1 builder":   {"n8n-nodes-base.slack", 1, `{"channel":"C0123456789","blocksUi":{"blocksValues":[{"type":"section"}]}}`, "block builder"},
+		"slack version 1 both":      {"n8n-nodes-base.slack", 1, `{"channel":"C0123456789","jsonParameters":true,"blocksJson":"[]x","attachmentsJson":"[{}]"}`, "blocks and attachments together"},
+		"slack version 1 unknown":   {"n8n-nodes-base.slack", 1, `{"channel":"C0123456789","text":"hi","otherOptions":{"ephemeral":true}}`, "ephemeral"},
+		"slack version 1 parse":     {"n8n-nodes-base.slack", 1, `{"channel":"C0123456789","text":"hi","otherOptions":{"parse":"full"}}`, "parse"},
+		"slack version 1 stray key": {"n8n-nodes-base.slack", 1, `{"channel":"C0123456789","text":"hi","icon":"x"}`, "icon"},
+		"slack version 1 picked":    {"n8n-nodes-base.slack", 1, `{"operation":"={{ $json.op }}","channel":"C0123456789"}`, "expression"},
+		"slack other sign-in":       {"n8n-nodes-base.slack", 2.3, `{"authentication":"webhook","text":"hi"}`, "webhook"},
+		"slack member by username":  {"n8n-nodes-base.slack", 2.3, `{"resource":"user","operation":"info","user":{"__rl":true,"mode":"username","value":"ada"}}`, "username"},
+		"slack update profile":      {"n8n-nodes-base.slack", 2.3, `{"resource":"user","operation":"updateProfile"}`, "user: updateProfile"},
+		"slack search option":       {"n8n-nodes-base.slack", 2.3, `{"resource":"message","operation":"search","query":"x","options":{"highlight":true}}`, "highlight"},
+		"slack replies filter":      {"n8n-nodes-base.slack", 2.3, `{"resource":"channel","operation":"replies","ts":"1.2","filters":{"cursor":"x"}}`, "cursor"},
 		"slack file upload":         {"n8n-nodes-base.slack", 2.3, `{"resource":"file","operation":"upload"}`, "file"},
 		"slack message delete":      {"n8n-nodes-base.slack", 2.3, `{"resource":"message","operation":"delete"}`, "message: delete"},
 		"slack send and wait":       {"n8n-nodes-base.slack", 2.3, `{"resource":"message","operation":"sendAndWait"}`, "message: sendAndWait"},
@@ -158,8 +170,8 @@ func TestChatOpsNodesImportWithTheirParametersIntact(t *testing.T) {
 	if slack.Parameters["resource"] != "message" || slack.Parameters["operation"] != "post" {
 		t.Errorf("slack resource and operation = %v: %v, want n8n's defaults written down", slack.Parameters["resource"], slack.Parameters["operation"])
 	}
-	if _, kept := slack.Parameters["authentication"]; kept {
-		t.Error("the connection selector was kept, and the node has one connection type")
+	if slack.Parameters["authentication"] != "accessToken" {
+		t.Errorf("authentication = %v, want the access token kept", slack.Parameters["authentication"])
 	}
 	if locator, _ := slack.Parameters["channelId"].(map[string]any); locator["mode"] != "name" || locator["value"] != "={{ $json.channel }}" {
 		t.Errorf("channelId = %#v, want n8n's locator as written", slack.Parameters["channelId"])

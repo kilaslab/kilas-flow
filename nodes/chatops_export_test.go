@@ -18,6 +18,13 @@ func NewSlackExecutorAt(policy safehttp.Policy, root string) *SlackExecutor {
 	return executor
 }
 
+// WithSleep replaces the wait before a rate-limited Slack call is sent
+// again, so a test records it instead of waiting.
+func (executor *SlackExecutor) WithSleep(sleep func(context.Context, time.Duration) error) *SlackExecutor {
+	executor.sleep = sleep
+	return executor
+}
+
 func NewDiscordExecutorAt(policy safehttp.Policy, root, webhookScheme string, webhookHosts ...string) *DiscordExecutor {
 	executor := NewDiscordExecutor(policy)
 	executor.api.root = strings.TrimRight(root, "/")

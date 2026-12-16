@@ -2,6 +2,7 @@ package n8n
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -49,12 +50,13 @@ func unknownKeys(collection any, known map[string]bool) []string {
 
 // slackOperations are the resource and operation pairs the native node runs.
 var slackOperations = map[string]map[string]bool{
-	"message": {"post": true, "update": true},
-	"channel": {"history": true},
+	"message": {"post": true, "update": true, "search": true},
+	"channel": {"history": true, "replies": true},
+	"user":    {"info": true, "getAll": true, "getPresence": true, "getProfile": true},
 }
 
 // n8n's default operation for each Slack resource this file reads.
-var slackDefaultOperation = map[string]string{"message": "post", "channel": "create"}
+var slackDefaultOperation = map[string]string{"message": "post", "channel": "create", "user": "info"}
 
 // The options the native node sends. includeLinkToWorkflow is n8n's own
 // attribution line and is handled apart, in slackToKilas.
@@ -63,17 +65,44 @@ var (
 		"includeLinkToWorkflow": true, "thread_ts": true, "mrkdwn": true, "link_names": true,
 		"unfurl_links": true, "unfurl_media": true, "sendAsUser": true, "botProfile": true,
 	}
-	slackUpdateFields   = map[string]bool{"link_names": true, "parse": true}
-	slackHistoryFilters = map[string]bool{"inclusive": true, "latest": true, "oldest": true}
+	slackUpdateFields    = map[string]bool{"link_names": true, "parse": true}
+	slackHistoryFilters  = map[string]bool{"inclusive": true, "latest": true, "oldest": true}
+	slackSearchOptions   = map[string]bool{"searchChannel": true}
+	slackProfileOptions  = map[string]bool{"include_labels": true}
+	slackMemberReads     = map[string]bool{"info": true, "getPresence": true, "getProfile": true}
+	slackPagedOperations = map[string]bool{"replies": true, "getAll": true, "search": true}
+	// slackActsAsAuthor are the operations whose result depends on whose
+	// token is sent: who a message shows as from, and which channels are read.
+	slackActsAsAuthor = map[string]bool{"post": true, "update": true, "history": true, "replies": true}
 )
 
-func refuseUnsupportedSlack(node Node) string {
-	const runs = "it sends and updates messages and reads a channel's history"
-	if node.TypeVersion > 0 && node.TypeVersion < 2 {
-		return "this Slack node is version 1, whose parameters KilasFlow's Slack node does not read: recreate it as a version 2 node" + chatOpsRefusalTail
+const slackRuns = "it sends, updates and searches messages, reads a channel's history and a thread's replies, and reads members, their status and their profiles"
+
+// slackV1 is true for n8n's version 1 Slack node, whose parameters have other
+// names; slackV1ToV2 rewrites the ones that map onto the native node.
+func slackV1(node Node) bool {
+	return node.TypeVersion > 0 && node.TypeVersion < 2
+}
+
+// slackImportVersion lands a version 1 node, rewritten onto version 2's
+// names, at version 2: the first version whose parameters it now holds.
+func slackImportVersion(node Node) workflow.TypeVersion {
+	if slackV1(node) {
+		return workflow.V(2)
 	}
-	if authentication, _ := chatSelector(node, "authentication", "accessToken"); authentication == "oAuth2" {
-		return "this Slack node signs in with OAuth2, and KilasFlow's Slack node uses a bot token credential (slackApi)" + chatOpsRefusalTail
+	return workflow.TypeVersion{}
+}
+
+func refuseUnsupportedSlack(node Node) string {
+	if slackV1(node) {
+		translated, refusal := slackV1ToV2(node)
+		if refusal != "" {
+			return refusal
+		}
+		node = translated
+	}
+	if authentication, expression := chatSelector(node, "authentication", "accessToken"); !expression && authentication != "accessToken" && authentication != "oAuth2" {
+		return fmt.Sprintf("this Slack node signs in with %q, and KilasFlow's Slack node signs in with an access token (slackApi) or OAuth2 (slackOAuth2Api)", authentication) + chatOpsRefusalTail
 	}
 	resource, resourceIsExpression := chatSelector(node, "resource", "message")
 	if resourceIsExpression {
@@ -81,13 +110,13 @@ func refuseUnsupportedSlack(node Node) string {
 	}
 	operation, operationIsExpression := chatSelector(node, "operation", slackDefaultOperation[resource])
 	if _, known := slackOperations[resource]; !known {
-		return fmt.Sprintf("this Slack node works on the %s resource, which KilasFlow's Slack node does not: %s", resource, runs) + chatOpsRefusalTail
+		return fmt.Sprintf("this Slack node works on the %s resource, which KilasFlow's Slack node does not: %s", resource, slackRuns) + chatOpsRefusalTail
 	}
 	if operationIsExpression {
 		return ""
 	}
 	if !slackOperations[resource][operation] {
-		return fmt.Sprintf("this Slack node runs %s: %s, which KilasFlow's Slack node does not: %s", resource, operation, runs) + chatOpsRefusalTail
+		return fmt.Sprintf("this Slack node runs %s: %s, which KilasFlow's Slack node does not: %s", resource, operation, slackRuns) + chatOpsRefusalTail
 	}
 	var unknown []string
 	switch operation {
@@ -95,16 +124,33 @@ func refuseUnsupportedSlack(node Node) string {
 		unknown = unknownKeys(node.Parameters["otherOptions"], slackPostOptions)
 	case "update":
 		unknown = append(unknownKeys(node.Parameters["otherOptions"], slackPostOptions), unknownKeys(node.Parameters["updateFields"], slackUpdateFields)...)
-	case "history":
+	case "history", "replies":
 		unknown = unknownKeys(node.Parameters["filters"], slackHistoryFilters)
+	case "search":
+		unknown = unknownKeys(node.Parameters["options"], slackSearchOptions)
+	case "getProfile":
+		unknown = unknownKeys(node.Parameters["options"], slackProfileOptions)
 	}
 	if len(unknown) > 0 {
 		return "this Slack node sets the option " + strings.Join(unknown, ", ") + ", which KilasFlow's Slack node does not implement" + chatOpsRefusalTail
+	}
+	if slackMemberReads[operation] {
+		if locator, _ := node.Parameters["user"].(map[string]any); locator != nil && locator["mode"] == "username" {
+			return "this Slack node reads a member by username, and Slack's users methods read a member by ID (U0123456789): " +
+				"set the user by ID" + chatOpsRefusalTail
+		}
 	}
 	return ""
 }
 
 func slackToKilas(node Node) (map[string]any, []Unsupported) {
+	v1 := slackV1(node)
+	if v1 {
+		// refuseUnsupportedSlack has already refused what does not translate.
+		if translated, refusal := slackV1ToV2(node); refusal == "" {
+			node = translated
+		}
+	}
 	parameters, _ := packToKilas(node)
 	if parameters == nil {
 		parameters = map[string]any{}
@@ -116,16 +162,29 @@ func slackToKilas(node Node) (map[string]any, []Unsupported) {
 		parameters["resource"] = "message"
 	}
 	if _, present := parameters["operation"]; !present {
-		parameters["operation"] = "post"
+		resource, _ := parameters["resource"].(string)
+		parameters["operation"] = defaultString(slackDefaultOperation[resource], "post")
 	}
-	// One connection type here, so the selector has nothing to select.
-	delete(parameters, "authentication")
+	operation, _ := parameters["operation"].(string)
+
+	// n8n's own default is the access token; an OAuth2 node keeps its
+	// selector and so asks for the slackOAuth2Api credential.
+	if _, present := parameters["authentication"]; !present {
+		parameters["authentication"] = "accessToken"
+	} else if authentication, _ := parameters["authentication"].(string); authentication == "oAuth2" && slackActsAsAuthor[operation] {
+		issues = append(issues, Unsupported{
+			Severity: SeverityLossy, Field: "authentication",
+			Reason: "n8n's Slack OAuth2 credential acted as the person who connected it; this server's Slack OAuth2 credential acts as the app's bot, " +
+				"so what this node sends shows the bot as its author and it reads only the channels the bot is in. Invite the bot to those channels before activating.",
+		})
+	}
 
 	// n8n adds a line crediting the workflow to every message unless the
 	// option is switched off, and its default is on. This server never adds
 	// one, which is said once rather than left for the first message to show.
+	// Version 1 had no such line.
 	options, _ := node.Parameters["otherOptions"].(map[string]any)
-	if operation, _ := parameters["operation"].(string); operation == "post" {
+	if operation == "post" && !v1 {
 		if include, set := options["includeLinkToWorkflow"].(bool); !set || include {
 			issues = append(issues, Unsupported{
 				Severity: SeverityDropped, Field: "otherOptions.includeLinkToWorkflow",
@@ -133,17 +192,275 @@ func slackToKilas(node Node) (map[string]any, []Unsupported) {
 			})
 		}
 	}
-	if options != nil {
-		kept := make(map[string]any, len(options))
-		for key, value := range options {
+	if source, ok := parameters["otherOptions"].(map[string]any); ok {
+		kept := make(map[string]any, len(source))
+		for key, value := range source {
 			if key != "includeLinkToWorkflow" {
 				kept[key] = value
 			}
 		}
 		parameters["otherOptions"] = kept
 	}
+
+	// n8n leaves a limit at its default out of the file, and this node's
+	// default may not be n8n's for the operation.
+	if slackPagedOperations[operation] {
+		returnAll, _ := parameters["returnAll"].(bool)
+		if _, present := parameters["limit"]; !present && !returnAll {
+			issues = append(issues, Unsupported{
+				Severity: SeverityLossy, Field: "limit",
+				Reason: "the limit was left at n8n's default, which the file does not record; this server's Slack node returns up to 100. Set Limit before activating if it should be another number.",
+			})
+		}
+	}
 	return parameters, issues
 }
+
+// --- Slack version 1 -----------------------------------------------------------
+
+// slackV1Parameters are the version 1 operations that map onto the native
+// node, with the version 1 parameters each reads. Anything else set on the
+// node is refused by name rather than dropped.
+var slackV1Parameters = map[string]map[string][]string{
+	"message": {
+		"post":   {"channel", "text", "as_user", "attachments", "blocksUi", "jsonParameters", "attachmentsJson", "blocksJson", "otherOptions"},
+		"update": {"channelId", "ts", "text", "updateFields"},
+	},
+	"channel": {
+		"history": {"channelId", "returnAll", "limit", "filters"},
+		"replies": {"channelId", "ts", "returnAll", "limit", "filters"},
+	},
+	"user": {
+		"info":        {"user"},
+		"getPresence": {"user"},
+	},
+}
+
+// slackV1DefaultOperation is version 1's default operation per resource.
+var slackV1DefaultOperation = map[string]string{"message": "post", "channel": "create", "user": "info"}
+
+// slackConversationID is a conversation ID as Slack writes it.
+var slackConversationID = regexp.MustCompile(`^[CDG][A-Z0-9]{8,}$`)
+
+const slackV1Refusal = "this Slack node is version 1, and "
+
+// slackV1ToV2 rewrites a version 1 node onto the version 2 names the native
+// node reads, or says why it cannot. Version 1 sent what it was given to the
+// same Web API methods, so a name that is only spelled differently maps; a
+// setting with no equivalent refuses the node.
+func slackV1ToV2(node Node) (Node, string) {
+	source := node.Parameters
+	resource, resourceIsExpression := chatSelector(node, "resource", "message")
+	operation, operationIsExpression := chatSelector(node, "operation", slackV1DefaultOperation[resource])
+	if resourceIsExpression || operationIsExpression {
+		return node, slackV1Refusal + "it picks its resource or operation with an expression, which the import cannot translate to the native node's names: " +
+			"set them, or recreate the node as a version 2 node" + chatOpsRefusalTail
+	}
+	keys, known := slackV1Parameters[resource][operation]
+	if !known {
+		return node, fmt.Sprintf(slackV1Refusal+"it runs %s: %s, which KilasFlow's Slack node does not: %s", resource, operation, slackRuns) + chatOpsRefusalTail
+	}
+	allowed := map[string]bool{"resource": true, "operation": true, "authentication": true}
+	for _, key := range keys {
+		allowed[key] = true
+	}
+	unknown := make([]string, 0)
+	for _, key := range sortedKeys(source) {
+		if !allowed[key] && !slackV1Unset(source[key]) {
+			unknown = append(unknown, key)
+		}
+	}
+	if len(unknown) > 0 {
+		return node, slackV1Refusal + "it sets " + strings.Join(unknown, ", ") + ", which KilasFlow's Slack node has no equivalent for" + chatOpsRefusalTail
+	}
+	if slackV1Set(source["as_user"]) {
+		return node, slackV1Refusal + "it posts as the signed-in user (as_user), which KilasFlow's Slack node does not: it posts as the app" + chatOpsRefusalTail
+	}
+
+	parameters := map[string]any{"resource": resource, "operation": operation}
+	if authentication, present := source["authentication"]; present {
+		parameters["authentication"] = authentication
+	}
+	copyKeys := func(keys ...string) {
+		for _, key := range keys {
+			if value, present := source[key]; present {
+				parameters[key] = value
+			}
+		}
+	}
+	switch operation {
+	case "post":
+		parameters["select"] = "channel"
+		parameters["channelId"] = slackV1Locator(source["channel"], true)
+		copyKeys("text")
+		if refusal := slackV1Content(source, parameters); refusal != "" {
+			return node, refusal
+		}
+		options, refusal := slackV1Options(source["otherOptions"])
+		if refusal != "" {
+			return node, refusal
+		}
+		if len(options) > 0 {
+			parameters["otherOptions"] = options
+		}
+	case "update":
+		parameters["channelId"] = slackV1Locator(source["channelId"], true)
+		parameters["messageType"] = "text"
+		copyKeys("ts", "text")
+		fields, _ := source["updateFields"].(map[string]any)
+		kept := make(map[string]any, len(fields))
+		for _, key := range sortedKeys(fields) {
+			switch {
+			case key == "as_user":
+				if slackV1Set(fields[key]) {
+					return node, slackV1Refusal + "it updates the message as the signed-in user (as_user), which KilasFlow's Slack node does not: it acts as the app" + chatOpsRefusalTail
+				}
+			case slackUpdateFields[key]:
+				kept[key] = fields[key]
+			case !slackV1Unset(fields[key]):
+				return node, slackV1Refusal + "it sets the update field " + key + ", which KilasFlow's Slack node does not implement" + chatOpsRefusalTail
+			}
+		}
+		if len(kept) > 0 {
+			parameters["updateFields"] = kept
+		}
+	case "history", "replies":
+		parameters["channelId"] = slackV1Locator(source["channelId"], true)
+		copyKeys("ts", "returnAll", "limit", "filters")
+	case "info", "getPresence":
+		parameters["user"] = slackV1Locator(source["user"], false)
+	}
+	translated := node
+	translated.Parameters = parameters
+	return translated, ""
+}
+
+// slackV1Content sets the message type from version 1's attachments and
+// blocks. Version 1 read JSON text when jsonParameters was on and its
+// builders when it was off, and ignored the other pair.
+func slackV1Content(source, parameters map[string]any) string {
+	parameters["messageType"] = "text"
+	if jsonParameters, _ := source["jsonParameters"].(bool); jsonParameters {
+		blocks, attachments := slackV1Set(source["blocksJson"]), slackV1Set(source["attachmentsJson"])
+		switch {
+		case blocks && attachments:
+			return slackV1Refusal + "it sends blocks and attachments together, and KilasFlow's Slack node sends one or the other: " +
+				"move the attachments into blocks, or the blocks into attachments" + chatOpsRefusalTail
+		case blocks:
+			parameters["messageType"] = "block"
+			parameters["blocksUi"] = source["blocksJson"]
+		case attachments:
+			parameters["messageType"] = "attachment"
+			parameters["attachments"] = source["attachmentsJson"]
+		}
+		return ""
+	}
+	if slackV1Set(source["blocksUi"]) {
+		return slackV1Refusal + "it builds its blocks with version 1's block builder, which KilasFlow's Slack node does not read: " +
+			"paste the blocks as Block Kit JSON" + chatOpsRefusalTail
+	}
+	if slackV1Set(source["attachments"]) {
+		parameters["messageType"] = "attachment"
+		parameters["attachments"] = source["attachments"]
+	}
+	return ""
+}
+
+// slackV1Options rewrites version 1's other options onto version 2's.
+func slackV1Options(raw any) (map[string]any, string) {
+	source, _ := raw.(map[string]any)
+	options := make(map[string]any)
+	for _, key := range sortedKeys(source) {
+		value := source[key]
+		switch key {
+		case "mrkdwn", "link_names", "unfurl_links", "unfurl_media":
+			options[key] = value
+		case "thread_ts", "reply_broadcast", "icon_emoji", "icon_url":
+			// Below: each pair is one version 2 option.
+		case "username":
+			if slackV1Set(value) {
+				options["sendAsUser"] = value
+			}
+		case "as_user":
+			if slackV1Set(value) {
+				return nil, slackV1Refusal + "it posts as the signed-in user (as_user), which KilasFlow's Slack node does not: it posts as the app" + chatOpsRefusalTail
+			}
+		case "parse":
+			if text, _ := value.(string); strings.TrimSpace(text) != "" && text != "none" {
+				return nil, slackV1Refusal + fmt.Sprintf("it sets parse to %q, which KilasFlow's Slack node does not send with a new message", text) + chatOpsRefusalTail
+			}
+		default:
+			if !slackV1Unset(value) {
+				return nil, slackV1Refusal + "it sets the option " + key + ", which KilasFlow's Slack node does not implement" + chatOpsRefusalTail
+			}
+		}
+	}
+	if slackV1Set(source["thread_ts"]) {
+		reply := map[string]any{"thread_ts": source["thread_ts"]}
+		if slackV1Set(source["reply_broadcast"]) {
+			reply["reply_broadcast"] = source["reply_broadcast"]
+		}
+		options["thread_ts"] = map[string]any{"replyValues": reply}
+	}
+	emoji, link := slackV1Set(source["icon_emoji"]), slackV1Set(source["icon_url"])
+	if emoji || link {
+		photo := map[string]any{"profilePhotoType": "image"}
+		if emoji {
+			photo["profilePhotoType"] = "emoji"
+			photo["icon_emoji"] = source["icon_emoji"]
+		}
+		if link {
+			photo["icon_url"] = source["icon_url"]
+		}
+		options["botProfile"] = map[string]any{"imageValues": photo}
+	}
+	return options, ""
+}
+
+// slackV1Locator wraps version 1's plain channel or user text in version 2's
+// locator. The value is sent to Slack as it was; the mode only says what it
+// looks like, so the editor shows it under the right heading.
+func slackV1Locator(raw any, channel bool) any {
+	text, ok := raw.(string)
+	if !ok {
+		return raw
+	}
+	mode := "id"
+	if channel && !strings.HasPrefix(text, "=") && !slackConversationID.MatchString(strings.TrimSpace(text)) {
+		mode = "name"
+	}
+	return map[string]any{"__rl": true, "mode": mode, "value": text}
+}
+
+// slackV1Unset is true for a value that sets nothing: absent, empty, false,
+// or a collection of such values.
+func slackV1Unset(value any) bool {
+	switch typed := value.(type) {
+	case nil:
+		return true
+	case string:
+		return strings.TrimSpace(typed) == ""
+	case bool:
+		return !typed
+	case []any:
+		for _, entry := range typed {
+			if !slackV1Unset(entry) {
+				return false
+			}
+		}
+		return true
+	case map[string]any:
+		for _, entry := range typed {
+			if !slackV1Unset(entry) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
+}
+
+func slackV1Set(value any) bool { return !slackV1Unset(value) }
 
 // slackTriggerOptions are the trigger options the native trigger applies.
 var slackTriggerOptions = map[string]bool{"userIds": true}
