@@ -192,14 +192,27 @@ func runInternalStoreGetMany(t *testing.T, vectors nodes.VectorStore, reranker *
 	t.Helper()
 	ctx := context.Background()
 	tenant := agentExecution().TenantID
-	if _, err := vectors.EnsureCollection(ctx, tenant, "kb", 2, "cosine", "hnsw"); err != nil {
+	// 384 is the smallest width the PostgreSQL store keeps a table for; the
+	// SQLite store takes any width, so both run the same vectors.
+	const width = 384
+	if _, err := vectors.EnsureCollection(ctx, tenant, "kb", width, "cosine", "hnsw"); err != nil {
 		t.Fatalf("EnsureCollection() = %v", err)
 	}
-	embeddings := [][]float64{{1, 0}, {1, 0.2}, {1, 0.5}}
+	vector := func(first, second float64) []float64 {
+		values := make([]float64, width)
+		values[0], values[1] = first, second
+		return values
+	}
+	embeddings := [][]float64{vector(1, 0), vector(1, 0.2), vector(1, 0.5)}
 	documents := make([]nodes.VectorDocument, 0, len(rerankCandidates))
 	for index, text := range rerankCandidates {
 		documents = append(documents, nodes.VectorDocument{ID: fmt.Sprintf("doc-%d", index+1), Content: text, Embedding: embeddings[index]})
 	}
+	queryVector := make([]any, width)
+	for index := range queryVector {
+		queryVector[index] = 0.0
+	}
+	queryVector[0] = 1.0
 	if err := vectors.Insert(ctx, tenant, "kb", documents); err != nil {
 		t.Fatalf("Insert() = %v", err)
 	}
@@ -207,7 +220,7 @@ func runInternalStoreGetMany(t *testing.T, vectors nodes.VectorStore, reranker *
 	output, err := executor.Execute(ctx, workflow.IRNode{
 		ID: "store", Name: "Vector Store", Type: nodes.VectorStoreNodeType, TypeVersion: workflow.V(1),
 		Parameters: map[string]any{
-			"mode": "load", "collection": "kb", "query": rerankQuery, "queryVector": []any{1.0, 0.0},
+			"mode": "load", "collection": "kb", "query": rerankQuery, "queryVector": queryVector,
 			"topK": float64(3), "useReranker": true,
 		},
 	}, workflow.NodeInput{"reranker": {rerankerItem()}}, engine.Request{
