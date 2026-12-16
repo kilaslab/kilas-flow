@@ -476,3 +476,51 @@ func TestChainRetrievalQaCompileRefusesAMisfitRetrieverCluster(t *testing.T) {
 		t.Errorf("Compile(a chain with no retriever) = %v, want it to compile", err)
 	}
 }
+
+// TestChainRetrievalQaPlacesRetrievedDocumentsInTheContextSlot: with a
+// retriever attached, a template's {context} receives the numbered documents
+// found for the item's question, the user turn is the question alone, and an
+// empty search fills the slot with nothing.
+func TestChainRetrievalQaPlacesRetrievedDocumentsInTheContextSlot(t *testing.T) {
+	t.Parallel()
+
+	provider := newAnswerToolProvider(t, []string{assistantAnswer("Twenty days.")})
+	store := &retrieverStore{matches: []nodes.VectorMatch{
+		{ID: "doc-1", Content: "Paid leave is 20 days per calendar year.", Distance: 0.1},
+		{ID: "doc-2", Content: "Leave requests go to your manager.", Distance: 0.2},
+	}}
+	_, err := runQAWithRetriever(t, provider, store, 2, map[string]any{
+		"prompt":  "How many days of leave?",
+		"options": map[string]any{"systemPromptTemplate": "Use only this.\nContext: {context}"},
+	}, workflow.Item{JSON: map[string]any{"context": "IGNORED ITEM CONTEXT"}})
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	chats := provider.recordedChats()
+	if len(chats) != 1 {
+		t.Fatalf("chat calls = %d, want one", len(chats))
+	}
+	messages, _ := answerToolChatMessages(t, chats[0])
+	system, _ := messages[0]["content"].(string)
+	user, _ := messages[1]["content"].(string)
+	want := "Use only this.\nContext: [1] Paid leave is 20 days per calendar year.\n\n[2] Leave requests go to your manager."
+	if system != want {
+		t.Errorf("system = %q, want %q", system, want)
+	}
+	if user != "How many days of leave?" {
+		t.Errorf("user = %q, want the question alone", user)
+	}
+
+	empty := newAnswerToolProvider(t, []string{assistantAnswer("I don't know.")})
+	_, err = runQAWithRetriever(t, empty, &retrieverStore{}, 2, map[string]any{
+		"prompt":  "How many days of leave?",
+		"options": map[string]any{"systemPromptTemplate": "Context: {context}|"},
+	}, workflow.Item{JSON: map[string]any{}})
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	messages, _ = answerToolChatMessages(t, empty.recordedChats()[0])
+	if system, _ := messages[0]["content"].(string); system != "Context: |" {
+		t.Errorf("system = %q, want an empty slot for an empty search", system)
+	}
+}

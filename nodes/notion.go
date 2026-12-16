@@ -334,7 +334,8 @@ func notionNode() node.Definition {
 		}}),
 		{
 			Key: "fetchNestedBlocks", Label: "Also Fetch Nested Blocks", Kind: node.PropertyBoolean, Default: false,
-			Description:    fmt.Sprintf("Read the children of each block too, down to %d levels, after their parent.", notionMaxDepth),
+			Description: fmt.Sprintf("Read the children of each block too, down to %d levels, each right after its parent "+
+				"with the parent's ID in parent_id. The limit counts nested blocks too.", notionMaxDepth),
 			DisplayOptions: notionShown(blocks, NotionOperationGetAll),
 		},
 		{

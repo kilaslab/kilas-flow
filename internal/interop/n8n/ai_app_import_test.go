@@ -260,6 +260,41 @@ func TestTheRootChainsImportOntoTheirNodes(t *testing.T) {
 			},
 		},
 		{
+			name: "question and answer keeps the context slot of its template", n8nType: "@n8n/n8n-nodes-langchain.chainRetrievalQa",
+			typeVersion: 1.7, wantType: n8n.ChainRetrievalQaType,
+			parameters: `{"promptType":"define","text":"={{ $json.q }}","options":{"systemPromptTemplate":"=Answer in {{ $json.lang }}. {question}\nContext: {context}"}}`,
+			check: func(t *testing.T, node workflow.Node) {
+				options, _ := node.Parameters["options"].(map[string]any)
+				marker, isMap := options["systemPromptTemplate"].(map[string]any)
+				if !isMap || marker["mode"] != "expression" || marker["value"] != "Answer in {{ $json.lang }}. {question}\nContext: {context}" {
+					t.Fatalf("systemPromptTemplate = %#v, want the template carried as written from version 1.5 on", options["systemPromptTemplate"])
+				}
+			},
+		},
+		{
+			name: "question and answer before 1.5 renames its question slot", n8nType: "@n8n/n8n-nodes-langchain.chainRetrievalQa",
+			typeVersion: 1.4, wantType: n8n.ChainRetrievalQaType,
+			parameters: `{"query":"={{ $json.q }}","options":{"systemPromptTemplate":"Context: {context}\nQ: {question} (again: {question})"}}`,
+			check: func(t *testing.T, node workflow.Node) {
+				options, _ := node.Parameters["options"].(map[string]any)
+				if options["systemPromptTemplate"] != "Context: {context}\nQ: {input} (again: {question})" {
+					t.Fatalf("systemPromptTemplate = %#v, want the first {question} renamed to {input}", options["systemPromptTemplate"])
+				}
+			},
+		},
+		{
+			name: "question and answer before 1.5 renames only in the template's own text", n8nType: "@n8n/n8n-nodes-langchain.chainRetrievalQa",
+			typeVersion: 1.3, wantType: n8n.ChainRetrievalQaType,
+			parameters: `{"query":"q","options":{"systemPromptTemplate":"={{ $json['{question}'] }} asks {question}: {context}"}}`,
+			check: func(t *testing.T, node workflow.Node) {
+				options, _ := node.Parameters["options"].(map[string]any)
+				marker, _ := options["systemPromptTemplate"].(map[string]any)
+				if marker["value"] != "{{ $json['{question}'] }} asks {input}: {context}" {
+					t.Fatalf("systemPromptTemplate = %#v, want the expression untouched and the literal renamed", options["systemPromptTemplate"])
+				}
+			},
+		},
+		{
 			name: "sentiment analysis keeps its default scale", n8nType: "@n8n/n8n-nodes-langchain.sentimentAnalysis",
 			typeVersion: 1.1, wantType: n8n.SentimentAnalysisType,
 			parameters: `{"inputText":"={{ $json.chatInput }}"}`,

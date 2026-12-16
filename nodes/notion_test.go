@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -1115,6 +1116,174 @@ func TestNotionReadsNestedBlocksToTheDepthBound(t *testing.T) {
 		nil, func(executor *nodes.NotionExecutor) { executor.SetBounds(3, 10) })
 	if err == nil || !strings.Contains(err.Error(), "nested blocks passed 3") {
 		t.Fatalf("error = %v, want the bound named", err)
+	}
+}
+
+// notionTreeStub answers /blocks/{id}/children from a tree, two blocks to a
+// page so a list of children is read across cursors, and refuses the first
+// read of each block named in limited with a 429.
+func notionTreeStub(t *testing.T, tree map[string][]any, limited ...string) *fakeNotion {
+	t.Helper()
+	var mu sync.Mutex
+	refuse := map[string]bool{}
+	for _, id := range limited {
+		refuse[id] = true
+	}
+	return newFakeNotion(t, func(call notionCall) (int, any, http.Header) {
+		id := strings.TrimSuffix(strings.TrimPrefix(call.Path, "/blocks/"), "/children")
+		mu.Lock()
+		if refuse[id] {
+			refuse[id] = false
+			mu.Unlock()
+			header := http.Header{}
+			header.Set("Retry-After", "1")
+			return http.StatusTooManyRequests, map[string]any{"object": "error", "status": 429, "code": "rate_limited", "message": "slow down"}, header
+		}
+		mu.Unlock()
+		size, _ := strconv.Atoi(call.Query.Get("page_size"))
+		size = min(size, 2)
+		start, _ := strconv.Atoi(call.Query.Get("start_cursor"))
+		children := tree[id]
+		end := min(start+size, len(children))
+		answer := map[string]any{"object": "list", "results": children[start:end], "has_more": end < len(children), "next_cursor": nil}
+		if end < len(children) {
+			answer["next_cursor"] = strconv.Itoa(end)
+		}
+		return http.StatusOK, answer, nil
+	})
+}
+
+func notionTreeBlock(id, kind string, nested bool) map[string]any {
+	return map[string]any{
+		"object": "block", "id": id, "type": kind, "has_children": nested,
+		"parent": map[string]any{"type": "block_id", "block_id": "as Notion gives it"},
+	}
+}
+
+// Nested blocks come as one flat list, each right after its parent and with
+// its parent's ID in parent_id, as n8n's node outputs them: depth first past
+// two levels, across pages of children at every depth, through a rate limit
+// on a nested read, and never into a child page.
+func TestNotionNestsBlocksAsAFlatListWithTheirParentID(t *testing.T) {
+	t.Parallel()
+	tree := map[string][]any{
+		notionBlock: {notionTreeBlock("a", "toggle", true), notionTreeBlock("b", "paragraph", false), notionTreeBlock("p", "child_page", true)},
+		"a":         {notionTreeBlock("a1", "toggle", true), notionTreeBlock("a2", "paragraph", false), notionTreeBlock("a3", "paragraph", false)},
+		"a1":        {notionTreeBlock("a1x", "toggle", true)},
+		"a1x":       {notionTreeBlock("a1x1", "paragraph", false), notionTreeBlock("a1x2", "paragraph", false), notionTreeBlock("a1x3", "paragraph", false)},
+		"p":         {notionTreeBlock("never", "paragraph", false)},
+	}
+	fake := notionTreeStub(t, tree, "a1x")
+	output, waits, err := runNotion(t, fake, map[string]any{
+		"resource": "block", "operation": "getAll", "blockId": notionBlock, "fetchNestedBlocks": true, "returnAll": true,
+	}, nil)
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	type row struct{ id, parent any }
+	got := []row{}
+	for _, block := range notionJSON(output) {
+		got = append(got, row{block["id"], block["parent_id"]})
+		if parent := notionMap(block["parent"]); parent["block_id"] != "as Notion gives it" {
+			t.Errorf("block %v parent = %v, want Notion's own parent field kept", block["id"], block["parent"])
+		}
+	}
+	want := []row{
+		{"a", notionBlock}, {"a1", "a"}, {"a1x", "a1"},
+		{"a1x1", "a1x"}, {"a1x2", "a1x"}, {"a1x3", "a1x"},
+		{"a2", "a"}, {"a3", "a"},
+		{"b", notionBlock}, {"p", notionBlock},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("blocks = %v\nwant   %v", got, want)
+	}
+	for _, path := range fake.paths(t) {
+		if path == "GET /blocks/p/children" {
+			t.Fatalf("calls = %v, want a child page's own content left unread", fake.paths(t))
+		}
+	}
+	if got := waits.All(); !reflect.DeepEqual(got, []time.Duration{time.Second}) {
+		t.Fatalf("waits = %v, want the nested read's Retry-After waited out once", got)
+	}
+	// Two pages of the root's children, two of a's, one refused and two read
+	// of a1x's, one of a1's.
+	if calls := len(fake.received()); calls != 8 {
+		t.Fatalf("calls = %d (%v), want 8", calls, fake.paths(t))
+	}
+
+	// Off, the asked-for block's own children carry parent_id too.
+	plain := notionTreeStub(t, tree)
+	output, _, err = runNotion(t, plain, map[string]any{"resource": "block", "operation": "getAll", "blockId": notionBlock, "returnAll": true}, nil)
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	if blocks := notionJSON(output); len(blocks) != 3 || blocks[0]["parent_id"] != notionBlock {
+		t.Fatalf("blocks = %v, want the three children with the asked-for block as parent_id", blocks)
+	}
+}
+
+// The limit counts nested blocks as well, and no list is read past it.
+func TestNotionLimitCountsNestedBlocks(t *testing.T) {
+	t.Parallel()
+	tree := map[string][]any{
+		notionBlock: {notionTreeBlock("a", "toggle", true), notionTreeBlock("b", "toggle", true)},
+		"a":         {notionTreeBlock("a1", "toggle", true), notionTreeBlock("a2", "paragraph", false), notionTreeBlock("a3", "paragraph", false)},
+		"a1":        {notionTreeBlock("a1x", "paragraph", false)},
+		"b":         {notionTreeBlock("never", "paragraph", false)},
+	}
+	fake := notionTreeStub(t, tree)
+	output, _, err := runNotion(t, fake, map[string]any{
+		"resource": "block", "operation": "getAll", "blockId": notionBlock, "fetchNestedBlocks": true, "limit": 4,
+	}, nil)
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	ids := []any{}
+	for _, block := range notionJSON(output) {
+		ids = append(ids, block["id"])
+	}
+	if !reflect.DeepEqual(ids, []any{"a", "a1", "a1x", "a2"}) {
+		t.Fatalf("blocks = %v, want the first four in tree order", ids)
+	}
+	calls := fake.received()
+	sizes := []string{}
+	for _, call := range calls {
+		sizes = append(sizes, call.Path+"?"+call.Query.Get("page_size"))
+	}
+	want := []string{
+		"/blocks/" + notionBlock + "/children?4", "/blocks/a/children?3", "/blocks/a/children?1", "/blocks/a1/children?2",
+	}
+	if !reflect.DeepEqual(sizes, want) {
+		t.Fatalf("requests = %v\nwant     %v", sizes, want)
+	}
+}
+
+// Every block read at any depth counts towards the run's bound, and a list
+// of children is not read past it: the tree is refused by name, with the
+// requests it took bounded by the blocks it read.
+func TestNotionBoundCountsEveryNestedBlock(t *testing.T) {
+	t.Parallel()
+	wide := make([]any, 0, 40)
+	for index := range 40 {
+		wide = append(wide, notionTreeBlock(fmt.Sprintf("w%d", index), "paragraph", false))
+	}
+	tree := map[string][]any{
+		notionBlock: {notionTreeBlock("a", "toggle", true)},
+		"a":         {notionTreeBlock("b", "toggle", true)},
+		"b":         {notionTreeBlock("c", "toggle", true)},
+		"c":         wide,
+	}
+	fake := notionTreeStub(t, tree)
+	_, _, err := runNotionWith(t, fake, map[string]any{
+		"resource": "block", "operation": "getAll", "blockId": notionBlock, "fetchNestedBlocks": true, "returnAll": true,
+	}, nil, func(executor *nodes.NotionExecutor) { executor.SetBounds(8, 10) })
+	if err == nil || !strings.Contains(err.Error(), "nested blocks passed 8") {
+		t.Fatalf("error = %v, want the bound named", err)
+	}
+	// Root, a and b are one request each; c's 40 children are read two to a
+	// page only until one more than the bound's remaining 5 is in hand.
+	if calls := len(fake.received()); calls != 6 {
+		t.Fatalf("calls = %d (%v), want 6", calls, fake.paths(t))
 	}
 }
 

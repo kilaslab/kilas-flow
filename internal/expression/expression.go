@@ -320,6 +320,10 @@ func Evaluate(template string, ctx Context) (any, error) {
 type segment struct {
 	text         string
 	isExpression bool
+	// raw is the segment exactly as written, delimiters included, so a
+	// caller that rewrites the literal text can put every expression back
+	// byte for byte.
+	raw string
 }
 
 // plainValue converts an evaluated value into one a parameter can carry.
@@ -427,19 +431,21 @@ func split(template string) ([]segment, error) {
 		start := strings.Index(rest, "{{")
 		if start < 0 {
 			if rest != "" {
-				segments = append(segments, segment{text: rest})
+				segments = append(segments, segment{text: rest, raw: rest})
 			}
 			break
 		}
 		if start > 0 {
-			segments = append(segments, segment{text: rest[:start]})
+			segments = append(segments, segment{text: rest[:start], raw: rest[:start]})
 		}
 		remainder := rest[start+2:]
 		end, found := closingBraces(remainder)
 		if !found {
 			return nil, fmt.Errorf("expression is missing its closing }}")
 		}
-		segments = append(segments, segment{text: strings.TrimSpace(remainder[:end]), isExpression: true})
+		segments = append(segments, segment{
+			text: strings.TrimSpace(remainder[:end]), isExpression: true, raw: rest[start : start+2+end+2],
+		})
 		rest = remainder[end+2:]
 	}
 	if len(segments) == 0 {

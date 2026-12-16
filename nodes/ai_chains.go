@@ -378,7 +378,6 @@ func (executor *RootChainExecutor) executeInformationExtractor(ctx context.Conte
 		return nil, err
 	}
 	schema := extractorSchema(attributes)
-	system := chainSystemPrompt(ir.Parameters, extractorSystemPrompt)
 
 	items := input["main"]
 	if len(items) == 0 {
@@ -400,7 +399,7 @@ func (executor *RootChainExecutor) executeInformationExtractor(ctx context.Conte
 		prompt.WriteString("Extract the requested attributes from the text below.\n\nText:\n")
 		prompt.WriteString(text)
 		messages := withFormatInstructions(
-			[]ai.Message{{Role: ai.RoleSystem, Content: system}, {Role: ai.RoleUser, Content: prompt.String()}},
+			[]ai.Message{{Role: ai.RoleSystem, Content: chainSystemPrompt(resolved, extractorSystemPrompt)}, {Role: ai.RoleUser, Content: prompt.String()}},
 			ai.FormatInstructions(schema),
 		)
 		answer, err := executor.chain.completeChainItem(ctx, ir, request, calls, model,
@@ -604,7 +603,6 @@ func (executor *RootChainExecutor) executeTextClassifier(ctx context.Context, ir
 			}
 		}
 	}
-	system := chainSystemPrompt(ir.Parameters, classifierSystemPrompt)
 	schema := classifierSchema(categories)
 	ports := map[string]int{}
 	for index, category := range categories {
@@ -630,7 +628,7 @@ func (executor *RootChainExecutor) executeTextClassifier(ctx context.Context, ir
 			return nil, fmt.Errorf("node %q: the text to classify is empty; set inputText or give the item a %s field", ir.Name, defaultChainInputField)
 		}
 		messages := withFormatInstructions(
-			[]ai.Message{{Role: ai.RoleSystem, Content: system}, {Role: ai.RoleUser, Content: classifierPrompt(categories, text)}},
+			[]ai.Message{{Role: ai.RoleSystem, Content: chainSystemPrompt(resolved, classifierSystemPrompt)}, {Role: ai.RoleUser, Content: classifierPrompt(categories, text)}},
 			ai.FormatInstructions(schema),
 		)
 		answer, err := executor.chain.completeChainItem(ctx, ir, request, calls, model,
@@ -731,18 +729,22 @@ func (executor *RootChainExecutor) executeChainSummarization(ctx context.Context
 	if err != nil {
 		return nil, err
 	}
-	system := chainSystemPrompt(ir.Parameters, summarySystemPrompt)
 
 	items := input["main"]
 	if len(items) == 0 {
 		items = []workflow.Item{{JSON: map[string]any{}}}
 	}
 	texts := make([]string, 0, len(items))
+	// Each item's system turn, its expressions evaluated against that item;
+	// the one call that answers for every item takes the first item's, as
+	// n8n evaluates a node-wide parameter against item 0.
+	systems := make([]string, 0, len(items))
 	for index, item := range items {
 		resolved, err := expression.Resolve(ir.Parameters, expressionContext(item, input, request, index))
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
+		systems = append(systems, chainSystemPrompt(resolved, summarySystemPrompt))
 		text := chainInputText(resolved, "textToSummarize", item)
 		if text == "" {
 			return nil, fmt.Errorf("node %q: the text to summarize is empty; set textToSummarize or give the item a %s field", ir.Name, defaultChainInputField)
@@ -760,7 +762,7 @@ func (executor *RootChainExecutor) executeChainSummarization(ctx context.Context
 		prompt.WriteString(strings.Join(texts, "\n\n---\n\n"))
 		answer, err := executor.chain.completeChainItem(ctx, ir, request, calls, model,
 			chainModelRequest(model, []ai.Message{
-				{Role: ai.RoleSystem, Content: system},
+				{Role: ai.RoleSystem, Content: systems[0]},
 				{Role: ai.RoleUser, Content: prompt.String()},
 			}), nil, 0, false)
 		if err != nil {
@@ -774,7 +776,7 @@ func (executor *RootChainExecutor) executeChainSummarization(ctx context.Context
 		calls.BeginItem(index)
 		answer, err := executor.chain.completeChainItem(ctx, ir, request, calls, model,
 			chainModelRequest(model, []ai.Message{
-				{Role: ai.RoleSystem, Content: system},
+				{Role: ai.RoleSystem, Content: systems[index]},
 				{Role: ai.RoleUser, Content: "Summarize the following text.\n\nText:\n" + text},
 			}), nil, 0, false)
 		if err != nil {
@@ -813,8 +815,11 @@ func chainRetrievalQaNode() node.Definition {
 				Fields: []node.PropertyDefinition{
 					{
 						Key: "systemPromptTemplate", Label: "System Prompt Template", Kind: node.PropertyString,
-						Default:     qaSystemPrompt,
-						Description: "The system turn sent before the question. Supports expressions.",
+						Default: qaSystemPrompt,
+						Description: "The system turn sent before the question. Supports expressions. Write {context} where the " +
+							"retrieved documents (or the context field) go, and the question is then sent alone as the user turn; " +
+							"{input} is the question. Without {context}, the reference text travels beside the question in the user turn. " +
+							"Only {context} and {input} written in the template's own text are filled, never ones an expression returns.",
 					},
 					{
 						Key: "contextField", Label: "Context Field", Kind: node.PropertyString, Default: "context",
@@ -877,6 +882,12 @@ func qaContext(item workflow.Item, field string) (string, error) {
 // each item's question, and the item's context field is not read: a chain
 // wired to a store answers from the store, as n8n's does, whatever else the
 // item happens to carry. Without one, the context field is the reference text.
+//
+// Where the reference text goes is the system prompt's to say. A template the
+// author wrote with `{context}` in it gets the reference text there and the
+// question alone as the user turn, as n8n's chain sends it; `{input}` there
+// is the question. A template without `{context}`, and the chain's own
+// default, keep the reference text in the user turn beside the question.
 func (executor *RootChainExecutor) executeChainRetrievalQa(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
 	model, err := executor.resolveChainModel(ctx, ir, input, request)
 	if err != nil {
@@ -888,7 +899,10 @@ func (executor *RootChainExecutor) executeChainRetrievalQa(ctx context.Context, 
 	if err != nil {
 		return nil, err
 	}
-	system := chainSystemPrompt(ir.Parameters, qaSystemPrompt)
+	template, err := qaSystemTemplateOf(ir.Parameters)
+	if err != nil {
+		return nil, fmt.Errorf("node %q: System Prompt Template: %w", ir.Name, err)
+	}
 	contextField := strings.TrimSpace(textValue(mapValue(ir.Parameters[modelOptionsKey])["contextField"], "context"))
 
 	items := input["main"]
@@ -899,7 +913,8 @@ func (executor *RootChainExecutor) executeChainRetrievalQa(ctx context.Context, 
 	calls := chainCallLog(request)
 	for index, item := range items {
 		calls.BeginItem(index)
-		resolved, err := expression.Resolve(ir.Parameters, expressionContext(item, input, request, index))
+		evaluation := expressionContext(item, input, request, index)
+		resolved, err := expression.Resolve(ir.Parameters, evaluation)
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
@@ -907,50 +922,45 @@ func (executor *RootChainExecutor) executeChainRetrievalQa(ctx context.Context, 
 		if question == "" {
 			return nil, fmt.Errorf("node %q: the question is empty; set prompt or give the item a %s field", ir.Name, defaultChainInputField)
 		}
-		var prompt strings.Builder
+		// reference is the reference text as the user turn carries it;
+		// filled is the same documents as a {context} slot receives them.
+		var reference, filled string
 		if search != nil {
 			passages, err := retrievedPassages(ctx, search, question, fmt.Sprintf("node %q: retriever %q", ir.Name, retrieverName))
 			if err != nil {
 				return nil, err
 			}
-			prompt.WriteString("Reference text:\n")
+			var written strings.Builder
 			if len(passages) == 0 {
 				// Still asked, so the answer comes in the question's own
 				// language; the system turn tells the model to say it does
 				// not know.
-				prompt.WriteString("\n(No stored document matched this question.)\n")
+				written.WriteString("\n(No stored document matched this question.)\n")
 			} else {
-				writeReferencePassages(&prompt, passages)
+				writeReferencePassages(&written, passages)
+				filled = strings.TrimSpace(written.String())
 			}
-			prompt.WriteString("\nQuestion: ")
-			prompt.WriteString(question)
-			answer, err := executor.chain.completeChainItem(ctx, ir, request, calls, model,
-				chainModelRequest(model, []ai.Message{
-					{Role: ai.RoleSystem, Content: system},
-					{Role: ai.RoleUser, Content: prompt.String()},
-				}), nil, 0, false)
-			if err != nil {
-				return nil, err
-			}
-			out = append(out, answer)
-			continue
-		}
-		context, contextErr := qaContext(item, contextField)
-		if contextErr != nil {
-			return nil, fmt.Errorf("node %q: %w", ir.Name, contextErr)
-		}
-		if context != "" {
-			prompt.WriteString("Reference text:\n")
-			prompt.WriteString(context)
-			prompt.WriteString("\n\nQuestion: ")
-			prompt.WriteString(question)
+			reference = "Reference text:\n" + written.String() + "\nQuestion: " + question
 		} else {
-			prompt.WriteString(question)
+			context, contextErr := qaContext(item, contextField)
+			if contextErr != nil {
+				return nil, fmt.Errorf("node %q: %w", ir.Name, contextErr)
+			}
+			filled = context
+			if context != "" {
+				reference = "Reference text:\n" + context + "\n\nQuestion: " + question
+			} else {
+				reference = question
+			}
+		}
+		system, user, err := template.turns(evaluation, filled, question, reference)
+		if err != nil {
+			return nil, fmt.Errorf("node %q: System Prompt Template: %w", ir.Name, err)
 		}
 		answer, err := executor.chain.completeChainItem(ctx, ir, request, calls, model,
 			chainModelRequest(model, []ai.Message{
 				{Role: ai.RoleSystem, Content: system},
-				{Role: ai.RoleUser, Content: prompt.String()},
+				{Role: ai.RoleUser, Content: user},
 			}), nil, 0, false)
 		if err != nil {
 			return nil, err
@@ -958,6 +968,80 @@ func (executor *RootChainExecutor) executeChainRetrievalQa(ctx context.Context, 
 		out = append(out, answer)
 	}
 	return workflow.NodeOutput{out}, nil
+}
+
+// The Q&A chain's system prompt slots, spelled as n8n's template spells them.
+const (
+	qaContextSlot = "{context}"
+	qaInputSlot   = "{input}"
+)
+
+// qaSystemTemplate is the Q&A chain's system prompt as the author wrote it,
+// before any item is read: the text, whether it is an expression, and
+// whether its own literal text places the reference text.
+type qaSystemTemplate struct {
+	text       string
+	expression bool
+	// custom is false for the chain's own default prompt.
+	custom bool
+	// placesContext is true when the author's literal text holds {context}.
+	// It is decided from what the author wrote, never from what an
+	// expression returns, so data read from an item can't move the
+	// documents into the system turn or send them twice.
+	placesContext bool
+}
+
+// qaSystemTemplateOf reads the Options collection's template from the
+// unresolved parameters, where an expression is still its marker.
+func qaSystemTemplateOf(parameters map[string]any) (qaSystemTemplate, error) {
+	raw := mapValue(parameters[modelOptionsKey])["systemPromptTemplate"]
+	template := qaSystemTemplate{}
+	switch {
+	case expression.IsExpression(raw):
+		template.text, _ = raw.(map[string]any)["value"].(string)
+		template.expression = true
+	default:
+		text, isText := raw.(string)
+		if !isText {
+			text = textValue(raw, "")
+		}
+		template.text = text
+	}
+	if strings.TrimSpace(template.text) == "" {
+		return qaSystemTemplate{text: qaSystemPrompt}, nil
+	}
+	template.custom = true
+	slots, err := expression.LiteralSlots(template.text, template.expression, qaContextSlot)
+	if err != nil {
+		return qaSystemTemplate{}, err
+	}
+	template.placesContext = slots[qaContextSlot]
+	return template, nil
+}
+
+// turns builds one item's system and user turns. filled is the reference
+// text a {context} slot receives; reference is the user turn that carries
+// the reference text itself, used when the template does not place it.
+func (template qaSystemTemplate) turns(evaluation expression.Context, filled, question, reference string) (string, string, error) {
+	if !template.custom {
+		return template.text, reference, nil
+	}
+	system, err := expression.FillSlots(template.text, template.expression, map[string]string{
+		qaContextSlot: filled,
+		qaInputSlot:   question,
+	}, evaluation)
+	if err != nil {
+		return "", "", err
+	}
+	if strings.TrimSpace(system) == "" {
+		// An expression that rendered nothing leaves the chain's own system
+		// turn, as an empty template does.
+		system = qaSystemPrompt
+	}
+	if template.placesContext {
+		return system, question, nil
+	}
+	return system, reference, nil
 }
 
 // qaRetriever reads the retriever port: nil when nothing is attached, else
@@ -1040,7 +1124,6 @@ func (executor *RootChainExecutor) executeSentimentAnalysis(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	system := chainSystemPrompt(ir.Parameters, sentimentSystemPrompt)
 	schema := sentimentSchema()
 
 	items := input["main"]
@@ -1060,7 +1143,7 @@ func (executor *RootChainExecutor) executeSentimentAnalysis(ctx context.Context,
 			return nil, fmt.Errorf("node %q: the text to analyse is empty; set inputText or give the item a %s field", ir.Name, defaultChainInputField)
 		}
 		messages := withFormatInstructions(
-			[]ai.Message{{Role: ai.RoleSystem, Content: system}, {Role: ai.RoleUser, Content: "Analyse the sentiment of the text below.\n\nText:\n" + text}},
+			[]ai.Message{{Role: ai.RoleSystem, Content: chainSystemPrompt(resolved, sentimentSystemPrompt)}, {Role: ai.RoleUser, Content: "Analyse the sentiment of the text below.\n\nText:\n" + text}},
 			ai.FormatInstructions(schema),
 		)
 		answer, err := executor.chain.completeChainItem(ctx, ir, request, calls, model,

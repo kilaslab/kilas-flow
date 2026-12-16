@@ -800,9 +800,18 @@ func (run *notionRun) appendChunks(ir workflow.IRNode, id string, blocks []any) 
 }
 
 // listBlocks reads a block's children in order and, with Also Fetch Nested
-// Blocks, each child's own children after it, depth first, down to the
-// depth bound. The limit counts the block's own children; nested ones come
-// with them, within the run's bound on results.
+// Blocks, each child's own children after it, depth first, down to the depth
+// bound: one flat list, as n8n's node outputs it. Every block carries
+// parent_id, the ID of the block it was read under (the asked-for block for
+// its own children), as n8n's does; Notion's own parent field is kept too.
+//
+// The limit counts every block output, nested ones included, as n8n's does,
+// and reading stops as soon as it is reached. Every block read, at any depth,
+// counts towards the run's bound on results, and a list of children is never
+// read past what the limit or that bound still allows, so a deep or wide tree
+// costs at most a bounded number of requests. A child page's or an
+// unsupported block's children are not read: they are another page's content
+// or nothing Notion will list.
 func (run *notionRun) listBlocks(ir workflow.IRNode) ([]workflow.Item, error) {
 	id, err := notionIDParameter(ir, "blockId", "block", true)
 	if err != nil {
@@ -816,30 +825,40 @@ func (run *notionRun) listBlocks(ir workflow.IRNode) ([]workflow.Item, error) {
 	if err != nil {
 		return nil, err
 	}
+	notionParentID(children, id)
 	if !outlookTruthy(ir.Parameters["fetchNestedBlocks"]) {
 		return notionItems(children, nil), nil
 	}
+	bound := run.executor.maxResults
+	read := len(children)
 	collected := []map[string]any{}
-	total := len(children)
+	full := func() bool { return limit > 0 && len(collected) >= limit }
 	var walk func(blocks []map[string]any, depth int) error
 	walk = func(blocks []map[string]any, depth int) error {
 		for _, block := range blocks {
+			if full() {
+				return nil
+			}
 			collected = append(collected, block)
-			if !outlookTruthy(block["has_children"]) || depth >= run.executor.maxDepth {
+			if !notionDescends(block) || depth >= run.executor.maxDepth || full() {
 				continue
 			}
 			child, _ := block["id"].(string)
-			if child == "" {
-				continue
+			// One more than the bound allows is asked for, so a tree that
+			// passes it is named rather than cut short silently.
+			want := bound - read + 1
+			if limit > 0 {
+				want = min(want, limit-len(collected))
 			}
-			nested, err := run.children(ir, child, 0)
+			nested, err := run.children(ir, child, want)
 			if err != nil {
 				return err
 			}
-			total += len(nested)
-			if total > run.executor.maxResults {
-				return fmt.Errorf("node %q: the nested blocks passed %d, the most one run of this node reads", ir.Name, run.executor.maxResults)
+			read += len(nested)
+			if read > bound {
+				return fmt.Errorf("node %q: the nested blocks passed %d, the most one run of this node reads; set a limit", ir.Name, bound)
 			}
+			notionParentID(nested, child)
 			if err := walk(nested, depth+1); err != nil {
 				return err
 			}
@@ -850,6 +869,33 @@ func (run *notionRun) listBlocks(ir workflow.IRNode) ([]workflow.Item, error) {
 		return nil, err
 	}
 	return notionItems(collected, nil), nil
+}
+
+// notionDescends reports whether a block's children are read: it has some,
+// it has an ID to ask with, and it is not a child page or a block Notion
+// does not support, whose children n8n's node does not read either.
+func notionDescends(block map[string]any) bool {
+	if !outlookTruthy(block["has_children"]) {
+		return false
+	}
+	if id, _ := block["id"].(string); id == "" {
+		return false
+	}
+	switch block["type"] {
+	case "child_page", "unsupported":
+		return false
+	}
+	return true
+}
+
+// notionParentID sets parent_id on each block to the ID it was read under,
+// unless Notion's answer already has one of its own.
+func notionParentID(blocks []map[string]any, parent string) {
+	for _, block := range blocks {
+		if _, present := block["parent_id"]; !present {
+			block["parent_id"] = parent
+		}
+	}
 }
 
 func (run *notionRun) children(ir workflow.IRNode, id string, limit int) ([]map[string]any, error) {

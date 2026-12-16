@@ -239,7 +239,30 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   that OpenAI shut the Assistants API down on August 26, 2026, and how to
   rebuild the step with an AI Agent, instead of pointing at an HTTP Request
   that would call the retired endpoint.
+- The Notion node's Block: Get Many outputs each block with `parent_id`, the
+  ID of the block it was read under (the asked-for block for its own
+  children), as n8n's node does. With Also Fetch Nested Blocks on, the limit
+  now counts nested blocks too and reading stops once it is reached, every
+  block read at any depth counts towards the 10,000 bound, and a child page's
+  own content is no longer read.
+
 ### Fixed
+
+- The Question and Answer Chain fills `{context}` in a custom System Prompt
+  Template with the retrieved documents (or the item's context field) and
+  then sends the question alone as the user turn, as n8n's chain does;
+  `{input}` there is the question. Only placeholders written in the template's
+  own text are filled, never ones an expression returns. A template without
+  `{context}` keeps the reference text beside the question as before. An
+  expression in the template is now evaluated per item; it used to be sent to
+  the model as its unevaluated marker. Importing a chain before version 1.5
+  renames its template's `{question}` to `{input}`, as n8n does when it runs
+  one.
+- The Information Extractor, Text Classifier, Summarization Chain (version 1)
+  and Sentiment Analysis now evaluate an expression in their System Prompt
+  Template for each item; it used to reach the model as the unevaluated
+  expression. The Summarization Chain's together mode makes one call and
+  takes the first item's value.
 
 - An imported n8n Extract From File text or JSON read with no destination
   field now writes to `data`, n8n's default, instead of the native node's
