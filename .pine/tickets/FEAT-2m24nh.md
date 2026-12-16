@@ -106,3 +106,21 @@ and `githubTrigger` are not mapped, the owner/repository have no list-mode
 picker, and the template coverage baseline was not regenerated (the n8n
 template fixtures cannot be synced here). Still open on this ticket: Notion,
 Supabase and HubSpot.
+
+## Progress (2026-12-15, Supabase)
+
+Supabase shipped as a native node, `kilasflow.supabase`, rather than a pack:
+it reuses the `supabaseApi` credential of the Supabase Vector Store (host and
+secret or service role key, with its test probe) and goes through the
+outbound policy, so the key only reaches the project's host; no redirect is
+followed. It runs n8n v1's row resource: create, get, getAll, update and
+delete against PostgREST, with built filters (eq, neq, gt, gte, lt, lte,
+like, ilike, is, full text with fts/plfts/phfts/wfts; any or all), string
+filters with `$N` parameters substituted as values, auto-map or
+define-below rows, a custom schema through the profile headers, and Get Many
+paged by offset until an empty page (Return All capped at 100,000 rows).
+`n8n-nodes-base.supabase` imports onto it and exports back at 1; OAuth2
+imports set to Secret Key with a blocking issue. Remaining for Supabase:
+`supabaseTool` (agent-tool form) still imports as a placeholder, there is
+no table or column picker, and the template coverage baseline was not
+regenerated here. Still open on this ticket: Notion and HubSpot.

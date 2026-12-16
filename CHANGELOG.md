@@ -359,6 +359,33 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   a blocking issue to attach a token, a missing required field blocks until
   it is set, and a resource, an operation or a field the node does not send
   imports as the placeholder naming it.
+- **Supabase node.** `kilasflow.supabase` creates, gets, lists, updates and
+  deletes the rows of a table through a Supabase project's REST API
+  (PostgREST), signing in with the `supabaseApi` credential the Supabase
+  Vector Store uses (the key held to the project's host, sent as a bearer
+  token too when it is a legacy JWT). Filters are built from conditions (eq,
+  neq, gt, gte, lt, lte, like, ilike, is, full text with any of the four
+  search functions) matching any or all of them, or written as a PostgREST
+  query string whose `$1`, `$2` parameters go in as values, and only where a
+  value goes; a column or value
+  PostgREST would read as structure is quoted, and every part is
+  percent-encoded. Rows are sent by auto-mapping the item, less the inputs to
+  ignore, or column by column; a custom schema goes in the profile headers;
+  the table name is read per item and must stay one path segment. Get Many
+  pages a thousand rows at a time until a page comes back empty, so a project
+  whose max-rows setting answers short pages is still read in full, and
+  Return All fails past 100,000 rows. An update or delete whose filter
+  chooses no row by any column, or filters an embedded resource, is refused
+  rather than sent. Refusals name the
+  table and the operation with PostgREST's code, message, details and hint,
+  say an unknown table was not found (and when a custom schema is needed),
+  and keep the key out; no redirect is followed. n8n's Supabase node (version
+  1) imports with its defaults written down and exports back as it came;
+  OAuth2 imports set to Secret Key with a blocking issue naming the project's
+  URL, a missing table, select condition or write filter blocks until it is
+  set, and an operation, filter mode, condition or search function the node
+  does not send imports as the placeholder naming it. `supabaseTool` still
+  imports as a placeholder.
 - **Facebook Graph API node.** `kilasflow.facebookGraphApi` sends a GET,
   POST or DELETE to a Graph API node and edge, or to the API's root for a
   batch, on `graph.facebook.com` or `graph-video.facebook.com`, with the fields
@@ -1123,6 +1150,25 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   Tools to expose.
 
 ### Changed
+- **An n8n import switches off the nodes no trigger reaches, instead of
+  refusing the workflow.** n8n saves and runs a workflow with nodes left beside
+  its flow (a leftover branch, an example, a chain whose trigger was deleted,
+  an agent nothing feeds with its model and tools) and never runs them. The
+  importer now imports each such node switched off, with one `lossy` note
+  saying it is not connected to any trigger, so n8n never ran it; blocking
+  issues about that node's own configuration (a credential to attach, an
+  unsupported-node placeholder) become `lossy`, because a node that never runs
+  cannot stop the workflow. It only does this when a trigger reaches at least
+  one other node, and never for a node that an edge the import could not carry
+  would have reached, or for an unsupported node that nothing feeds and what
+  follows it, since that may be a trigger the import could not carry (a GitHub
+  Trigger, say), whose issue keeps blocking; a node n8n had already switched
+  off keeps its own flag and gets no note. Export writes the switched-off nodes
+  with `disabled: true`, so they show switched off in n8n. The compiler accepts a disabled node no trigger reaches,
+  leaving it out of the input, port, tool-name and loop checks, and a manual
+  run leaves it out of the graph, so it never runs and an edge out of it cannot
+  hold up the node it feeds. An enabled node no trigger reaches is still
+  refused as disconnected, so a workflow built here is checked as before.
 - **A required field is reported once, by its label, and the badge and the
   run agree on what "empty" means.** A required parameter now counts as
   missing when it is absent, blank text, an expression with nothing to
@@ -1296,6 +1342,21 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   restart forgets the conversation.
 
 ### Fixed
+
+- **An n8n Merge with unconnected inputs imports runnable when it appends.**
+  n8n lets a Merge declare more inputs than are wired (say ten inputs fed by
+  nine RSS reads) and, in append mode, adds nothing for an empty one; the
+  import refused those workflows because KilasFlow requires every declared
+  input to be connected. An appending Merge now imports with its connected
+  inputs renumbered 1..n in their original order and `numberInputs` set to n,
+  with one `lossy` note, so it appends the same items in the same order and
+  exports that way. Other modes, where an input's number decides the result,
+  keep the gap and the compiler's refusal, and so does a switched-off Merge
+  or one wired into an input past those it declares.
+- **A webhook test no longer fails at random.** The check that a failed MCP
+  tool's answer leaks nothing looked for the text `500` in the whole answer,
+  including the random execution id it had just verified, so it failed whenever
+  that id happened to contain `500`. It now reads the answer without the id.
 - **A Google Analytics credential has its Connect button in the dashboard.**
   The credential editor did not count `googleAnalyticsOAuth2Api` as a Google
   type, so it showed no Connect button and showed the token fields Connect
