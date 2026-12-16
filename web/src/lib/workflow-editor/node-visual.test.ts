@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Definition, Node, Port } from '#lib/api/generated/models/index.js';
 
-import { BUILTIN_GLYPHS, FALLBACK_GLYPH, TILE, attachmentLabelRows, attachmentPorts, friendlyOriginalType, mainPorts, nodeChromeBorder, nodeChromeShadow, nodeCategory, nodeIconBadgeClass, nodeIconHasBadge, glyphClass, nodeShape, nodeSubtitle, nodeVisual, placeholderDefinition, portOffset } from './node-visual';
+import { BUILTIN_GLYPHS, FALLBACK_GLYPH, TILE, attachmentLabelRows, attachmentPorts, friendlyOriginalType, mainPorts, nodeChromeBorder, nodeChromeShadow, nodeCategory, nodeIconBadgeClass, nodeIconHasBadge, nodeGlyphKind, glyphClass, nodeShape, nodeSubtitle, nodeVisual, placeholderDefinition, portOffset } from './node-visual';
 
 const MAIN: Port = { name: 'main', kind: 'main' };
 
@@ -353,14 +353,32 @@ describe('nodeChrome', () => {
 		expect(glyphClass('hub')).toBe('size-5');
 	});
 
-	it('gives a brand node its logo and a generic node none, and a pack’s own artwork wins over both', () => {
+	it('gives a brand node its logo and a generic node none', () => {
 		const d = definition([{ name: 'main', kind: 'main' } as Port], [{ name: 'main', kind: 'main' } as Port], 'Productivity');
 		const sheets = nodeVisual({ ...d, type: 'kilasflow.googleSheets', icon: { light: 'builtin:sheet' } });
 		expect(sheets.brand?.name).toBe('googlesheets');
+		expect(nodeGlyphKind(sheets)).toBe('brand-mono');
 		const http = nodeVisual({ ...d, type: 'kilasflow.httpRequest', icon: { light: 'builtin:globe' } });
 		expect(http.brand).toBeNull();
-		const pack = nodeVisual({ ...d, type: 'kilasflow.googleSheets', icon: { light: 'sheets.svg' }, version: 2 });
-		expect(pack.iconURL).not.toBeNull();
+		expect(nodeGlyphKind(http)).toBe('glyph');
+	});
+
+	it('draws the logo over a first-party node’s drawn stand-in, and leaves other served artwork alone', () => {
+		const d = definition([{ name: 'main', kind: 'main' } as Port], [{ name: 'main', kind: 'main' } as Port], 'AI');
+		// Gemini and OpenAI serve a hand-drawn mark from the icon route.
+		const gemini = nodeVisual({ ...d, type: 'kilasflow.googleGemini', icon: { light: 'gemini' } });
+		expect(gemini.iconURL).not.toBeNull();
+		expect(nodeGlyphKind(gemini)).toBe('brand-color');
+		const openai = nodeVisual({ ...d, type: 'kilasflow.openAi', icon: { light: 'openai' } });
+		expect(nodeGlyphKind(openai)).toBe('brand-mono');
+		const facebook = nodeVisual({ ...d, type: 'kilasflow.facebookGraphApi', icon: { light: 'facebookGraph' } });
+		expect(nodeGlyphKind(facebook)).toBe('brand-mono');
+		// No logo: served artwork stays, as for a pack's node or an RSS feed.
+		const rss = nodeVisual({ ...d, type: 'kilasflow.rssFeedRead', icon: { light: 'rssFeed' } });
+		expect(rss.brand).toBeNull();
+		expect(nodeGlyphKind(rss)).toBe('artwork');
+		const pack = nodeVisual({ ...d, type: 'acme.widget', icon: { light: 'widget.svg' } });
+		expect(nodeGlyphKind(pack)).toBe('artwork');
 	});
 
 	it('keeps TILE silhouettes available for both editor and replay', () => {
