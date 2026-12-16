@@ -8623,7 +8623,11 @@ func chainRetrievalQaToKilas(node Node) (map[string]any, []Unsupported) {
 		if collection, isCollection := options.(map[string]any); isCollection {
 			carried := map[string]any{}
 			if value, present := collection["systemPromptTemplate"]; present {
-				carried["systemPromptTemplate"] = fromN8NValue(value)
+				template, issue := legacyQaQuestionSlot(node, fromN8NValue(value))
+				carried["systemPromptTemplate"] = template
+				if issue != nil {
+					issues = append(issues, *issue)
+				}
 			}
 			if len(carried) > 0 {
 				converted["options"] = carried
@@ -8631,6 +8635,47 @@ func chainRetrievalQaToKilas(node Node) (map[string]any, []Unsupported) {
 		}
 	}
 	return converted, issues
+}
+
+// legacyQaQuestionSlot renames the question's slot in a template written for
+// the chain's versions before 1.5, which spelled it {question}; n8n renames it
+// to {input} when it runs one of those versions, once, at its first place.
+// The rename is made here, in the template's own text and never inside an
+// expression's code, so the chain fills the slot the version had in mind.
+func legacyQaQuestionSlot(node Node, template any) (any, *Unsupported) {
+	if node.TypeVersion == 0 || node.TypeVersion >= 1.5 {
+		return template, nil
+	}
+	const legacy, current = "{question}", "{input}"
+	if text, isText := template.(string); isText {
+		return strings.Replace(text, legacy, current, 1), nil
+	}
+	marker, isMarker := template.(map[string]any)
+	if !isMarker {
+		return template, nil
+	}
+	text, _ := marker["value"].(string)
+	renamed := false
+	rewritten, err := expression.RewriteLiterals(text, func(literal string) string {
+		if renamed || !strings.Contains(literal, legacy) {
+			return literal
+		}
+		renamed = true
+		return strings.Replace(literal, legacy, current, 1)
+	})
+	if err != nil {
+		return template, &Unsupported{
+			Severity: SeverityLossy, Field: "options.systemPromptTemplate",
+			Reason: "this template's {question} placeholder could not be renamed to {input} because its expression does not " +
+				"parse; fix the expression, then write {input} where the question goes",
+		}
+	}
+	copied := make(map[string]any, len(marker))
+	for key, value := range marker {
+		copied[key] = value
+	}
+	copied["value"] = rewritten
+	return copied, nil
 }
 
 // chainRetrievalQaToN8N writes the chain back with the newest version's key.
