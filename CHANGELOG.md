@@ -41,11 +41,28 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   `wooCommerceApi` (a store's consumer key and secret as basic auth, over
   `https` only, to the store's own host). A credential-type default header
   drawn from an empty field is no longer sent.
+- Remove Duplicates can drop items that earlier executions of the workflow
+  already let through (n8n's **Remove Items Processed in Previous
+  Executions**), by new value, by a number higher than any before or by a
+  later date, per node or shared by the workflow, and can clear that history.
+  The history is kept in the database as SHA-256 digests, so it holds across
+  runs and replicas, and two runs seeing the same value at once let it through
+  once. n8n workflows using these operations now import without a blocking
+  issue. Boot applies migration `000053_dedupe_history`, which only adds the
+  `dedupe_keys` and `dedupe_marks` tables.
 - An HMAC Signature credential can sign the whole request: with *Signed
   Content* set to *Method, path, query and body*, the caller signs
   `<timestamp>\n<METHOD>\n<path?query>\n<body>`, so a signature opens one
   address and suits reads and empty bodies. *Body* stays the default, so
   existing credentials and senders are unchanged.
+
+### Fixed
+
+- Microsoft Outlook and Google credentials now refresh under the same
+  cross-replica lease generic OAuth2 credentials use, so two servers sharing a
+  PostgreSQL database no longer both spend one Microsoft refresh token, which
+  Microsoft rotates and refuses the second time. A refreshed Microsoft token is
+  also stored when the run that asked for it is cancelled mid-refresh.
 
 ## [0.2.0] - 2026-12-16
 

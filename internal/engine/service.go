@@ -96,6 +96,9 @@ type ServiceDeps struct {
 	// StaticData keeps each workflow's static data between runs. Nil keeps
 	// it only for the length of one execution.
 	StaticData StaticDataStore
+	// Dedupe keeps what Remove Duplicates nodes saw in earlier executions.
+	// Nil leaves such a node failing with a message that says why.
+	Dedupe DedupeStore
 	// Events receives standardized execution events. It is optional: delivery
 	// must never be a prerequisite for durable persistence or for a run to
 	// succeed, so a nil broker simply publishes nothing.
@@ -212,6 +215,7 @@ type Service struct {
 	runner                 *Runner
 	credentials            CredentialStore
 	staticData             StaticDataStore
+	dedupe                 DedupeStore
 	events                 *events.Broker
 	metrics                metrics.Observer
 	environment            map[string]string
@@ -294,6 +298,7 @@ func NewService(deps ServiceDeps) (*Service, error) {
 		runner:                 deps.Runner,
 		credentials:            deps.Credentials,
 		staticData:             deps.StaticData,
+		dedupe:                 deps.Dedupe,
 		events:                 deps.Events,
 		environment:            environment,
 		variables:              deps.Variables,

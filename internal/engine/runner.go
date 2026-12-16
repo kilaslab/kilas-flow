@@ -488,6 +488,10 @@ type Request struct {
 	// every node that reads it. The runner gives a request without one an
 	// empty handle that lives as long as the run.
 	StaticData *StaticData
+	// Dedupe keeps what Remove Duplicates nodes saw in earlier executions of
+	// the workflow, under Execution's tenant and workflow. Nil means this
+	// server keeps no such history, and a node that needs it fails saying so.
+	Dedupe DedupeStore
 	// FromAIArguments is what an AI agent supplied for the one tool call this
 	// request serves, when an agent runs an ordinary node's executor as a tool.
 	// ExpressionContext hands it to every expression the node resolves, so
@@ -2447,6 +2451,7 @@ func cloneRequest(request Request) Request {
 		// Shared, not copied: every node run of the execution reads and
 		// writes the one handle.
 		StaticData: request.StaticData,
+		Dedupe:     request.Dedupe,
 		Env:        make(map[string]string, len(request.Env)),
 		// Shared, not copied: nothing writes the map once the run starts.
 		Vars:        request.Vars,
