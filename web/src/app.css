@@ -660,6 +660,13 @@
 	:where(svg.lucide) :where(*) {
 		vector-effect: non-scaling-stroke;
 	}
+
+	/* Except on the canvas, where a node's glyph is drawn at the tile's size
+	   and zooms with it: a stroke fixed in screen pixels would read heavy
+	   when zoomed out and hairline when zoomed in, so it scales there. */
+	.svelte-flow__viewport :where(svg.lucide) :where(*) {
+		vector-effect: none;
+	}
 }
 
 /* Canvas node states, drawn on the tile rather than on Svelte Flow's wrapper

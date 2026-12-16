@@ -22,7 +22,6 @@
 		worstSeverity
 	} from '#lib/workflow-editor/import-diagnostics.js';
 	import {
-		GLYPH_ICON_CLASS,
 		TILE,
 		attachmentLabelRows,
 		attachmentPorts,
@@ -299,7 +298,7 @@
 				class={nodeIconBadgeClass(visual.shape)}
 				style={nodeIconHasBadge(visual.shape) ? 'border-color: color-mix(in oklch, var(--node-accent) 32%, transparent); background: color-mix(in oklch, var(--node-accent) 16%, transparent)' : undefined}
 			>
-				<NodeGlyph {visual} class={glyphClass(visual.shape)} iconClass={GLYPH_ICON_CLASS} />
+				<NodeGlyph {visual} class={glyphClass(visual.shape)} />
 			</span>
 			{#if visual.shape === 'hub'}
 				<span class="truncate text-xs font-semibold leading-tight {node.disabled ? 'line-through' : ''}">{node.name}{#if node.disabled}<span class="sr-only"> ({m.canvas_node_disabled()})</span>{/if}</span>

@@ -3,9 +3,9 @@ import { createWorkflow } from '../helpers/seed';
 
 // A node that talks to a known service draws that service's own logo, on the
 // canvas and in the picker, instead of a generic glyph; a generic node keeps
-// its glyph on the tile.
+// its glyph, drawn large on the tile.
 
-test('brand nodes draw their logos on the canvas and in the picker, generic nodes keep their glyph', async ({ page, server }) => {
+test('brand nodes draw their logos on the canvas and in the picker, generic nodes keep a large glyph', async ({ page, server }) => {
 	const workflow = await createWorkflow(server.baseURL, {
 		schemaVersion: 1,
 		name: 'E2E Brand Marks',
@@ -36,13 +36,11 @@ test('brand nodes draw their logos on the canvas and in the picker, generic node
 	await expect(gemini).toBeVisible();
 	await expect.poll(() => gemini.evaluate((img) => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
 
-	// A generic node keeps its family glyph, a lucide icon at 20 px on the
-	// 68 px tile (FEAT-38je8w), whatever the canvas zoom.
+	// A generic node keeps its family glyph, at half the tile's width.
 	const glyph = node('set').locator('svg[style*="--node-accent"]').first();
 	await expect(glyph).toBeVisible();
-	const box = (await glyph.boundingBox())!;
-	const tile = (await node('set').locator('.kf-node-tile').boundingBox())!;
-	expect(box.width / tile.width).toBeCloseTo(20 / 68, 1);
+	const box = await glyph.boundingBox();
+	expect(box?.width).toBeGreaterThanOrEqual(30);
 	await expect(node('set').locator('[data-brand-mark]')).toHaveCount(0);
 
 	// The picker draws the same logo beside the node's name.

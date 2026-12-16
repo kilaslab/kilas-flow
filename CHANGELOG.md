@@ -288,9 +288,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   with the icon. The 12 px icons (compact buttons, copy and remove actions,
   the chat panel's tool rows, the datastore grid's column and file actions)
   are 14 px now, and so are the canvas zoom controls (10 px before) and the
-  glyphs in a node's run badge, which grows from 18 to 20 px to hold them. A
-  generic node draws its glyph at 20 px on every tile; a service's logo keeps
-  its size. `pnpm lint:tokens` fails on any other icon size.
+  glyphs in a node's run badge, which grows from 18 to 20 px to hold them.
+  A node's glyph on the canvas keeps its tile size and zooms with the canvas,
+  so its line scales with it. `pnpm lint:tokens` fails on any other icon
+  size.
 
 ### Fixed
 

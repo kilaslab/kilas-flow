@@ -5,7 +5,6 @@
 	import type { EditorFlowNode } from '#lib/workflow-editor/document.js';
 	import { runCaption, runState } from '#lib/workflow-editor/execution.js';
 	import {
-		GLYPH_ICON_CLASS,
 		TILE,
 		attachmentPorts,
 		friendlyOriginalType,
@@ -96,7 +95,7 @@
 			class={nodeIconBadgeClass(visual.shape)}
 			style={nodeIconHasBadge(visual.shape) ? 'border-color: color-mix(in oklch, var(--node-accent) 32%, transparent); background: color-mix(in oklch, var(--node-accent) 16%, transparent)' : undefined}
 		>
-			<NodeGlyph {visual} class={glyphClass(visual.shape)} iconClass={GLYPH_ICON_CLASS} />
+			<NodeGlyph {visual} class={glyphClass(visual.shape)} />
 		</span>
 		{#if visual.shape === 'hub'}
 			<span class="truncate text-xs font-semibold leading-tight {node.disabled ? 'line-through' : ''}">{node.name}</span>
