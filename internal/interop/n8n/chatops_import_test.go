@@ -61,7 +61,9 @@ func TestChatOpsImportAgreesWithTheNodes(t *testing.T) {
 		}
 	}
 	for _, resource := range []string{"message", "media"} {
-		for _, operation := range []string{"send", "sendTemplate", "sendAndWait", "mediaUpload", "mediaUrlGet", "mediaDelete"} {
+		// Download Media is the node's own operation and n8n's node never
+		// names it, so it is not asked here.
+		for _, operation := range []string{"send", "sendTemplate", "sendAndWait", "mediaUpload", "mediaUrlGet", "mediaUrlDelete", "mediaDelete"} {
 			parameters := `{"resource":"` + resource + `","operation":"` + operation + `"}`
 			if got, want := imports("n8n-nodes-base.whatsApp", 1.1, parameters), nodes.WhatsAppSupports(resource, operation); got != want {
 				t.Errorf("whatsApp %s: %s imports as the node = %v, and the node runs it = %v", resource, operation, got, want)
@@ -72,6 +74,17 @@ func TestChatOpsImportAgreesWithTheNodes(t *testing.T) {
 		parameters := `{"operation":"send","messageType":"` + messageType + `"}`
 		if got, want := imports("n8n-nodes-base.whatsApp", 1.1, parameters), nodes.WhatsAppSendsType(messageType); got != want {
 			t.Errorf("whatsApp %s message imports as the node = %v, and the node sends it = %v", messageType, got, want)
+		}
+	}
+	for _, source := range []string{"useMediaLink", "useMediaId", "useMedian8n", "useMediaUrl"} {
+		parameters := `{"operation":"send","messageType":"image","mediaPath":"` + source + `"}`
+		if got, want := imports("n8n-nodes-base.whatsApp", 1.1, parameters), nodes.WhatsAppSendsMediaFrom(source); got != want {
+			t.Errorf("whatsApp media from %s imports as the node = %v, and the node sends it = %v", source, got, want)
+		}
+	}
+	for _, resource := range []string{"message", "media"} {
+		if got, want := n8n.WhatsAppDefaultOperation(resource), nodes.WhatsAppDefaultOperation(resource); got != want {
+			t.Errorf("whatsApp %s: the adapter's default operation is %q and the node's %q", resource, got, want)
 		}
 	}
 	for _, component := range []map[string]any{
@@ -112,10 +125,10 @@ func TestChatOpsNodesRefuseWhatTheNativeNodesDoNotRun(t *testing.T) {
 		"discord default resource":  {"n8n-nodes-base.discord", 2, `{}`, "channel"},
 		"discord delete message":    {"n8n-nodes-base.discord", 2, `{"resource":"message","operation":"deleteMessage"}`, "message: deleteMessage"},
 		"discord files":             {"n8n-nodes-base.discord", 2, `{"resource":"message","operation":"send","files":{"values":[{"inputFieldName":"data"}]}}`, "files"},
-		"whatsapp media resource":   {"n8n-nodes-base.whatsApp", 1.1, `{"resource":"media","operation":"mediaUpload"}`, "media: mediaUpload"},
+		"whatsapp media download":   {"n8n-nodes-base.whatsApp", 1.1, `{"resource":"media","operation":"mediaDownload"}`, "media: mediaDownload"},
 		"whatsapp send and wait":    {"n8n-nodes-base.whatsApp", 1.1, `{"operation":"sendAndWait"}`, "message: sendAndWait"},
 		"whatsapp contacts":         {"n8n-nodes-base.whatsApp", 1.1, `{"operation":"send","messageType":"contacts"}`, "contacts"},
-		"whatsapp binary media":     {"n8n-nodes-base.whatsApp", 1.1, `{"operation":"send","messageType":"image","mediaPath":"useMedian8n"}`, "uploads its media"},
+		"whatsapp media source":     {"n8n-nodes-base.whatsApp", 1.1, `{"operation":"send","messageType":"image","mediaPath":"useMediaUrl"}`, "useMediaUrl"},
 		"whatsapp button component": {"n8n-nodes-base.whatsApp", 1.1, `{"operation":"sendTemplate","template":"t|en","components":{"component":[{"type":"button","sub_type":"url"}]}}`, "button component"},
 	} {
 		imported, result := importNode(t, test.nodeType, test.version, test.parameters)

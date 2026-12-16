@@ -3,6 +3,8 @@ package n8n
 import (
 	"fmt"
 	"strings"
+
+	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
 // The chat-ops nodes' canonical types, mirrored from the nodes package for the
@@ -243,24 +245,47 @@ func discordToKilas(node Node) (map[string]any, []Unsupported) {
 
 // --- WhatsApp Business Cloud ---------------------------------------------------
 
+// whatsAppOperations are n8n's resource and operation pairs the native node
+// runs. Download Media is this server's own operation and no n8n node names
+// it, so it is not here.
+var whatsAppOperations = map[string]map[string]bool{
+	"message": {"send": true, "sendTemplate": true},
+	"media":   {"mediaUpload": true, "mediaUrlGet": true, "mediaUrlDelete": true},
+}
+
+// n8n's default operation for each WhatsApp resource.
+var whatsAppDefaultOperation = map[string]string{"message": "sendTemplate", "media": "mediaUpload"}
+
+// WhatsAppDefaultOperation is the operation an n8n WhatsApp node of a resource
+// runs when it names none. TestChatOpsImportAgreesWithTheNodes holds it to
+// the node's own.
+func WhatsAppDefaultOperation(resource string) string {
+	return whatsAppDefaultOperation[resource]
+}
+
 var (
 	whatsAppMessageTypes = map[string]bool{
 		"text": true, "image": true, "video": true, "audio": true, "document": true, "location": true,
 	}
-	whatsAppMediaSources     = map[string]bool{"useMediaLink": true, "useMediaId": true}
+	whatsAppMediaSources = map[string]bool{"useMediaLink": true, "useMediaId": true, "useMedian8n": true}
+	// The Additional Fields the node reads: Send's, and Upload's file name,
+	// which n8n spells mediaFileName where Send's is mediaFilename.
 	whatsAppAdditionalFields = map[string]bool{
-		"previewUrl": true, "mediaCaption": true, "mediaFilename": true, "nameAndAddress": true,
+		"previewUrl": true, "mediaCaption": true, "mediaFilename": true, "nameAndAddress": true, "mediaFileName": true,
 	}
 )
 
 func refuseUnsupportedWhatsApp(node Node) string {
-	const runs = "it sends text, media by link or media ID, a location, and templates with text variables"
+	const runs = "it sends text, media by link, media ID or from binary data, a location, and templates with text variables, and uploads, gets the URL of and deletes media"
 	resource, resourceIsExpression := chatSelector(node, "resource", "message")
-	operation, operationIsExpression := chatSelector(node, "operation", "sendTemplate")
-	if resourceIsExpression || operationIsExpression {
+	if resourceIsExpression {
 		return ""
 	}
-	if resource != "message" || (operation != "send" && operation != "sendTemplate") {
+	operation, operationIsExpression := chatSelector(node, "operation", whatsAppDefaultOperation[resource])
+	if operationIsExpression {
+		return ""
+	}
+	if !whatsAppOperations[resource][operation] {
 		return fmt.Sprintf("this WhatsApp node runs %s: %s, which KilasFlow's WhatsApp node does not: %s", resource, operation, runs) + chatOpsRefusalTail
 	}
 	if operation == "sendTemplate" {
@@ -274,13 +299,15 @@ func refuseUnsupportedWhatsApp(node Node) string {
 		}
 		return ""
 	}
-	messageType, typeIsExpression := chatSelector(node, "messageType", "text")
-	if !typeIsExpression && !whatsAppMessageTypes[messageType] {
-		return fmt.Sprintf("this WhatsApp node sends a %s message, which KilasFlow's WhatsApp node does not: %s", messageType, runs) + chatOpsRefusalTail
-	}
-	if !typeIsExpression && messageType != "text" && messageType != "location" {
-		if source, sourceIsExpression := chatSelector(node, "mediaPath", "useMediaLink"); !sourceIsExpression && !whatsAppMediaSources[source] {
-			return "this WhatsApp node uploads its media from the workflow's own files, which KilasFlow's WhatsApp node does not: " + runs + chatOpsRefusalTail
+	if operation == "send" {
+		messageType, typeIsExpression := chatSelector(node, "messageType", "text")
+		if !typeIsExpression && !whatsAppMessageTypes[messageType] {
+			return fmt.Sprintf("this WhatsApp node sends a %s message, which KilasFlow's WhatsApp node does not: %s", messageType, runs) + chatOpsRefusalTail
+		}
+		if !typeIsExpression && messageType != "text" && messageType != "location" {
+			if source, sourceIsExpression := chatSelector(node, "mediaPath", "useMediaLink"); !sourceIsExpression && !whatsAppMediaSources[source] {
+				return "this WhatsApp node takes its media from " + source + ", which KilasFlow's WhatsApp node does not: " + runs + chatOpsRefusalTail
+			}
 		}
 	}
 	if unknown := unknownKeys(node.Parameters["additionalFields"], whatsAppAdditionalFields); len(unknown) > 0 {
@@ -310,19 +337,86 @@ func whatsAppComponentRefusal(component map[string]any) string {
 	return ""
 }
 
+// whatsAppRequestOptions says what each of n8n's Request Options becomes. n8n
+// adds the collection to every node it routes declaratively, the WhatsApp
+// node among them; the native node has none of it.
+var whatsAppRequestOptions = map[string]string{
+	"batching":               "the node sends one request per item, one after another",
+	"timeout":                "the instance's outbound timeout applies",
+	"proxy":                  "requests leave through the instance's own egress",
+	"allowUnauthorizedCerts": "Meta's certificates are always verified",
+}
+
 func whatsAppToKilas(node Node) (map[string]any, []Unsupported) {
 	parameters, _ := packToKilas(node)
 	if parameters == nil {
 		parameters = map[string]any{}
 	}
+	resource, _ := parameters["resource"].(string)
 	if _, present := parameters["resource"]; !present {
-		parameters["resource"] = "message"
+		resource = "message"
+		parameters["resource"] = resource
 	}
 	if _, present := parameters["operation"]; !present {
-		parameters["operation"] = "sendTemplate"
+		parameters["operation"] = defaultString(whatsAppDefaultOperation[resource], "sendTemplate")
 	}
-	return parameters, nil
+	var issues []Unsupported
+	if options, isObject := node.Parameters["requestOptions"].(map[string]any); isObject {
+		for _, key := range sortedKeys(options) {
+			if ignorableRequestOption(options[key]) {
+				continue
+			}
+			reason, known := whatsAppRequestOptions[key]
+			if !known {
+				reason = "the node has no such setting"
+			}
+			issues = append(issues, Unsupported{
+				Severity: SeverityDropped, Field: "requestOptions." + key,
+				Reason: fmt.Sprintf("n8n's request option %q is not carried: %s", key, reason),
+			})
+		}
+	}
+	delete(parameters, "requestOptions")
+	return parameters, issues
 }
+
+// ignorableRequestOption is a Request Options member left at nothing: false,
+// empty, or an empty object, which is how n8n writes the collection when
+// nobody opened it.
+func ignorableRequestOption(value any) bool {
+	if object, isObject := value.(map[string]any); isObject {
+		for _, member := range object {
+			if !ignorableRequestOption(member) {
+				return false
+			}
+		}
+		return true
+	}
+	return ignorableMarkdownOption(value)
+}
+
+// whatsAppToN8N writes the node back in n8n's shape. Download Media has no
+// n8n counterpart: it goes out as n8n's Download, which returns the media
+// URL and not the file, and the export says so.
+func whatsAppToN8N(node workflow.Node) (map[string]any, []Lossy) {
+	parameters, _ := packToN8N(node)
+	if parameters == nil {
+		return nil, nil
+	}
+	if operation, _ := parameters["operation"].(string); operation != whatsAppMediaDownload {
+		return parameters, nil
+	}
+	parameters["operation"] = "mediaUrlGet"
+	delete(parameters, "mediaPropertyName")
+	return parameters, []Lossy{{
+		Severity: SeverityLossy, Field: "operation",
+		Reason: "n8n's WhatsApp node has no Download Media: it was exported as Download, which returns the media URL; " +
+			"add an HTTP Request node that fetches that URL with the WhatsApp credential to get the file",
+	}}
+}
+
+// whatsAppMediaDownload is the native node's own Download Media operation.
+const whatsAppMediaDownload = "mediaDownload"
 
 func whatsAppTriggerToKilas(node Node) (map[string]any, []Unsupported) {
 	parameters, _ := packToKilas(node)

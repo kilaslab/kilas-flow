@@ -977,7 +977,7 @@ var mappings = []mapping{
 	{
 		n8nType: "n8n-nodes-base.whatsApp", kilasType: WhatsAppNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1, publishedVersions: []float64{1, 1.1},
-		toKilas: whatsAppToKilas, toN8N: packToN8N, refuseKilas: refuseUnsupportedWhatsApp,
+		toKilas: whatsAppToKilas, toN8N: whatsAppToN8N, refuseKilas: refuseUnsupportedWhatsApp,
 	},
 	{
 		n8nType: "n8n-nodes-base.whatsAppTrigger", kilasType: WhatsAppTriggerNodeType, kilasVersion: workflow.V(1),

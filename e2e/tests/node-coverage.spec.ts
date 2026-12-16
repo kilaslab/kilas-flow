@@ -213,7 +213,7 @@ const EXCLUDED: Record<string, string> = {
 	// which the loopback stub cannot stand in for.
 	'kilasflow.vectorStorePinecone@1': 'calls pinecone.io only; unit-covered in nodes/pinecone_test.go',
 	'kilasflow.whatsApp@1':
-		'calls graph.facebook.com only; unit-covered in nodes/chatops_test.go and nodes/chatops_template_run_test.go',
+		'calls graph.facebook.com and lookaside.fbsbx.com only; unit-covered in nodes/chatops_test.go, nodes/whatsapp_test.go and nodes/chatops_template_run_test.go',
 	'kilasflow.slackTrigger@1': 'needs a request Slack signed; covered in internal/webhook/chatops_trigger_test.go',
 	'kilasflow.whatsAppTrigger@1': 'needs a request Meta signed; covered in internal/webhook/chatops_trigger_test.go',
 	// WordPress calls the REST API of the site its credential names, which the

@@ -4068,7 +4068,7 @@ Parameters:
 
 ## kilasflow.whatsApp
 
-Sends WhatsApp messages through Meta's Cloud API: text, media by link or ID, a location, or an approved template with text variables. Media upload and Send and Wait are not in this slice.
+Sends WhatsApp messages through Meta's Cloud API (text, media by link, media ID or from the item's file, a location, or an approved template with text variables) and uploads, resolves, downloads and deletes media. Send and Wait is not in this slice.
 
 | | |
 | --- | --- |
@@ -4084,24 +4084,28 @@ Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `resource` | options | no | `message` |  Options: `message`. |
-| `operation` | options | no | `sendTemplate` | A template can start a conversation; a free-form message is only delivered inside the 24 hours after the recipient last wrote. Options: `send`, `sendTemplate`. |
+| `resource` | options | no | `message` |  Options: `message`, `media`. |
+| `operation` | options | no | `sendTemplate` | Message: Send or Send Template. Media: Upload, Get Media URL (Meta's short-lived address and details, which is what n8n's Download returns), Download (the file itself, as binary data) or Delete. A template can start a conversation; a free-form message is only delivered inside the 24 hours after the recipient last wrote. Options: `send`, `sendTemplate`, `mediaUpload`, `mediaUrlGet`, `mediaDownload`, `mediaUrlDelete`. |
 | `phoneNumberId` | string | yes | — | The Phone number ID from the app's WhatsApp, API Setup page. It is an ID, not the phone number itself. |
 | `recipientPhoneNumber` | string | yes | — | With the country code, for example +62 812 3456 789. Spaces, dashes, brackets and the plus sign are removed before sending. |
 | `messageType` | options | no | `text` |  Options: `text`, `image`, `video`, `audio`, `document`, `location`. |
 | `textBody` | string | no | — |  |
-| `mediaPath` | options | no | `useMediaLink` |  Options: `useMediaLink`, `useMediaId`. |
+| `mediaPath` | options | no | `useMediaLink` | Binary Data uploads the item's file to WhatsApp first and sends it by the media ID Meta returns. Options: `useMediaLink`, `useMediaId`, `useMedian8n`. |
 | `mediaLink` | string | no | — | A public HTTPS address Meta can fetch the media from. |
 | `mediaId` | string | no | — | The ID of media already uploaded to WhatsApp. |
+| `mediaPropertyName` | string | no | `data` | The item's binary field: the file to upload (Upload Media, and Send from Binary Data), or where Download Media puts the file. An upload is at most 25 MiB. |
 | `latitude` | number | no | — |  |
 | `longitude` | number | no | — |  |
 | `template` | string | no | — | An approved template's name and language code, joined by a bar: hello_world\|en_US. |
 | `components` | json | no | — | The template's variables, as `{"component": [{"type": "body", "bodyParameters": {"parameter": [{"type": "text", "text": "…"}]}}]}`. Body and header components with text parameters, and a header image by link, are sent. |
+| `mediaGetId` | string | yes | — | The ID of the media, as a received message's image, audio, video or document object carries it, or as Upload Media returns it. |
+| `mediaDeleteId` | string | yes | — | The ID of uploaded media to delete. |
 | `additionalFields` | collection | no | — |  |
-| `additionalFields.previewUrl` | boolean | no | `false` | Text messages only. |
-| `additionalFields.mediaCaption` | string | no | — | Image, video and document messages. |
-| `additionalFields.mediaFilename` | string | no | — | Document messages: the name the recipient sees. |
-| `additionalFields.nameAndAddress` | json | no | — | Location messages: `{"name": "…", "address": "…"}`. |
+| `additionalFields.previewUrl` | boolean | no | `false` | Send, text messages only. |
+| `additionalFields.mediaCaption` | string | no | — | Send: image, video and document messages. |
+| `additionalFields.mediaFilename` | string | no | — | Send: a document message's name as the recipient sees it, and the uploaded file's name when it comes from binary data. |
+| `additionalFields.nameAndAddress` | json | no | — | Send, location messages: `{"name": "…", "address": "…"}`. |
+| `additionalFields.mediaFileName` | string | no | — | Upload Media: the name the file is uploaded under. The binary field's own file name when empty. |
 
 ## kilasflow.whatsAppTrigger
 
