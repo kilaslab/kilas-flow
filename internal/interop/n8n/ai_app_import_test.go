@@ -93,6 +93,10 @@ func TestTheOpenAiAppNodeRefusesTheOperationsItCannotRun(t *testing.T) {
 		typeVersion float64
 		parameters  string
 		wantNeedle  string
+		// wantShutdown says whether the reason names OpenAI's shutdown of
+		// the Assistants API, which only the assistant and thread
+		// resources call.
+		wantShutdown bool
 	}{
 		{
 			name: "v2 message a model is the responses protocol", typeVersion: 2.3,
@@ -108,7 +112,15 @@ func TestTheOpenAiAppNodeRefusesTheOperationsItCannotRun(t *testing.T) {
 		},
 		{
 			name: "an assistant with no operation messages it", typeVersion: 1.8,
-			parameters: `{"resource":"assistant"}`, wantNeedle: "assistant/message",
+			parameters: `{"resource":"assistant"}`, wantNeedle: "assistant/message", wantShutdown: true,
+		},
+		{
+			name: "creating an assistant", typeVersion: 1.8,
+			parameters: `{"resource":"assistant","operation":"create","modelId":"gpt-4o"}`, wantNeedle: "assistant/create", wantShutdown: true,
+		},
+		{
+			name: "a v1 thread", typeVersion: 1,
+			parameters: `{"resource":"thread","operation":"message"}`, wantNeedle: "thread/message", wantShutdown: true,
 		},
 		{
 			name: "v2 conversations", typeVersion: 2.1,
@@ -130,6 +142,11 @@ func TestTheOpenAiAppNodeRefusesTheOperationsItCannotRun(t *testing.T) {
 			blocking := blockingFor(result, "Legacy")
 			if len(blocking) != 1 || !strings.Contains(blocking[0].Reason, test.wantNeedle) {
 				t.Fatalf("blocking issues = %#v, want the reason naming %q", blocking, test.wantNeedle)
+			}
+			shutdown := strings.Contains(blocking[0].Reason, "shut down on August 26, 2026") &&
+				strings.Contains(blocking[0].Reason, "AI Agent")
+			if shutdown != test.wantShutdown {
+				t.Errorf("reason %q names the Assistants API shutdown = %v, want %v", blocking[0].Reason, shutdown, test.wantShutdown)
 			}
 		})
 	}
