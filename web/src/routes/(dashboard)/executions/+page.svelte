@@ -12,6 +12,7 @@
 	import { cancelExecution, listExecutions } from '#lib/api/generated/executions/executions.js';
 	import { listWorkflows } from '#lib/api/generated/workflows/workflows.js';
 	import type { ExecutionSummary, WorkflowSummary } from '#lib/api/generated/models/index.js';
+	import ExecutionCustomData from '#lib/components/dashboard/execution-custom-data.svelte';
 	import ExecutionDeleteDialog from '#lib/components/dashboard/execution-delete-dialog.svelte';
 	import FieldError from '#lib/components/dashboard/field-error.svelte';
 	import ListStates from '#lib/components/dashboard/list-states.svelte';
@@ -36,6 +37,7 @@
 		HEAD_POLL_INTERVAL_MS,
 		buildExecutionSearch,
 		buildListExecutionsParams,
+		customDataConditionProblem,
 		deletableSelection,
 		executionListSummary,
 		filterWorkflowOptions,
@@ -44,6 +46,7 @@
 		isDeletedWorkflow,
 		isFinishedStatus,
 		isStoppableStatus,
+		normalizeCustomDataCondition,
 		parseExecutionFilters,
 		shouldPollHead,
 		type ExecutionFilters,
@@ -98,7 +101,7 @@
 		void loadWorkflowNames();
 	});
 
-	// Filters live in the URL (?status=&workflowId=&from=&to=) so a view
+	// Filters live in the URL (?status=&workflowId=&from=&to=&customData=) so a view
 	// survives reload and can be linked. `replaceState` on change keeps the
 	// back button for navigation rather than for every keystroke of a filter.
 	// A link with ?workflowId=<id> (from a shared URL or the workflow list's
@@ -110,7 +113,14 @@
 	// hold them: the viewer's own calendar days.
 	let from = $state(parseExecutionFilters(route.url.search).from);
 	let to = $state(parseExecutionFilters(route.url.search).to);
-	const filters = $derived<ExecutionFilters>({ status, workflowId: workflowID, from, to });
+	// The custom data condition the list is filtered by, and the text the
+	// field holds. The field is applied when it is committed (Enter or
+	// leaving it), not on every keystroke, and only when it could match:
+	// a condition the API would refuse is said under the field instead.
+	let customData = $state(parseExecutionFilters(route.url.search).customData);
+	let customDataText = $state(customData);
+	const customDataProblem = $derived(customDataConditionProblem(normalizeCustomDataCondition(customDataText)));
+	const filters = $derived<ExecutionFilters>({ status, workflowId: workflowID, from, to, customData });
 	// A range that ends before it begins is said under the field and not sent:
 	// the API would refuse it, and the list would trade its rows for an error.
 	const rangeBackwards = $derived(isBackwardsDateRange({ from, to }));
@@ -405,6 +415,15 @@
 		workflowSearch = '';
 		from = '';
 		to = '';
+		customData = '';
+		customDataText = '';
+	}
+
+	function applyCustomData() {
+		const condition = normalizeCustomDataCondition(customDataText);
+		if (customDataConditionProblem(condition) !== null) return;
+		customDataText = condition;
+		customData = condition;
 	}
 </script>
 
@@ -494,6 +513,23 @@
 			<label for="execution-to" class="text-xs font-medium text-muted-foreground">{m.executions_started_to()}</label>
 			<input id="execution-to" type="date" bind:value={to} min={from || undefined} aria-invalid={rangeBackwards ? 'true' : undefined} aria-describedby={rangeBackwards ? 'execution-to-error' : undefined} class="h-7 rounded-md border border-input bg-background px-2 text-xs aria-invalid:border-destructive" />
 		</div>
+		<div class="grid gap-1">
+			<label for="execution-custom-data" class="text-xs font-medium text-muted-foreground">{m.executions_custom_data()}</label>
+			<input
+				id="execution-custom-data"
+				type="search"
+				bind:value={customDataText}
+				onchange={applyCustomData}
+				placeholder={m.executions_custom_data_placeholder()}
+				title={m.executions_custom_data_hint()}
+				spellcheck="false"
+				autocomplete="off"
+				aria-invalid={customDataProblem ? 'true' : undefined}
+				aria-describedby={customDataProblem ? 'execution-custom-data-error' : undefined}
+				class="h-7 w-44 rounded-md border border-input bg-background px-2 font-mono text-xs aria-invalid:border-destructive"
+				data-testid="execution-custom-data-filter"
+			/>
+		</div>
 		{#if filtersActive}
 			<Button variant="ghost" onclick={clearFilters}>{m.executions_clear_filters()}</Button>
 		{/if}
@@ -502,6 +538,14 @@
 		     push its neighbours along the row. -->
 		{#if rangeBackwards}
 			<div class="basis-full"><FieldError id="execution-to-error" text={m.executions_date_range_backwards()} /></div>
+		{/if}
+		{#if customDataProblem}
+			<div class="basis-full">
+				<FieldError
+					id="execution-custom-data-error"
+					text={customDataProblem === 'key' ? m.executions_custom_data_invalid_key() : m.executions_custom_data_invalid_value()}
+				/>
+			</div>
 		{/if}
 	</div>
 
@@ -583,6 +627,7 @@
 											<span class="shrink-0 rounded border border-border bg-muted px-1 py-0 text-[0.625rem] font-medium text-muted-foreground">{m.executions_deleted()}</span>
 										{/if}
 										<span class="min-w-10 shrink-[9999] truncate font-mono text-[0.6875rem] text-muted-foreground" title={item.id}>{item.id}</span>
+										<span class="hidden min-w-0 shrink sm:flex"><ExecutionCustomData data={item.customData} limit={2} /></span>
 										{#if item.retryOf}
 											<a href={`/executions/${item.retryOf}`} class="shrink-0 rounded text-[0.6875rem] text-muted-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" aria-label={m.executions_open_original({ id: item.retryOf })} data-testid="retry-of">{m.executions_retry_of()} <span class="hidden font-mono xl:inline">{tailOf(item.retryOf)}</span></a>
 										{/if}

@@ -238,6 +238,13 @@ export interface ExecutionListQuery {
 	startedBefore?: string;
 	limit?: number;
 	cursor?: string;
+	/**
+	 * Keep only executions whose custom data, saved by an Execution Data
+	 * node, matches: a string value keeps runs whose key holds exactly that
+	 * value, `true` keeps any run that saved the key at all, and every key
+	 * must match. At most 10 keys; keys and values compare exactly.
+	 */
+	customData?: Record<string, string | true>;
 }
 
 /** Options for retrying an execution. */
@@ -283,6 +290,21 @@ function metadataFilter(metadata: Record<string, string | true> | undefined): st
 	return Object.entries(metadata).map(([key, value]) => {
 		if (key.includes('=')) {
 			throw new Error(`listWorkflows metadata key ${JSON.stringify(key)} cannot hold "=": no metadata key can`);
+		}
+		return value === true ? key : `${key}=${value}`;
+	});
+}
+
+/**
+ * The repeated `customData` query parameter for `listExecutions`, in the
+ * shape {@link metadataFilter} writes. A key holding `=` is refused for the
+ * same reason: no saved key can hold one.
+ */
+function customDataFilter(customData: Record<string, string | true> | undefined): string[] | undefined {
+	if (customData === undefined) return undefined;
+	return Object.entries(customData).map(([key, value]) => {
+		if (key.includes('=')) {
+			throw new Error(`listExecutions customData key ${JSON.stringify(key)} cannot hold "=": no custom data key can`);
 		}
 		return value === true ? key : `${key}=${value}`;
 	});
@@ -957,8 +979,12 @@ export class KilasFlowClient {
 
 	// --- Executions ----------------------------------------------------------
 
-	listExecutions(query: ExecutionListQuery = {}, signal?: AbortSignal): Promise<ExecutionListResource> {
-		return this.#transport.request('GET', '/executions', { query: { ...query }, signal });
+	async listExecutions(query: ExecutionListQuery = {}, signal?: AbortSignal): Promise<ExecutionListResource> {
+		const { customData, ...rest } = query;
+		return this.#transport.request('GET', '/executions', {
+			query: { ...rest, customData: customDataFilter(customData) },
+			signal
+		});
 	}
 
 	getExecution(executionId: string, signal?: AbortSignal): Promise<ExecutionResource> {

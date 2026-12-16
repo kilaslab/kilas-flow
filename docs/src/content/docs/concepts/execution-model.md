@@ -507,6 +507,78 @@ all pinned by executions therefore stays above `history.max_versions` for as lon
 as those executions exist — indefinitely on a default install, where nothing
 prunes them.
 
+### Custom execution data
+
+A run can tag itself. The **Execution Data** node (`kilasflow.executionData`,
+n8n's "save custom execution data") saves key/value pairs on the execution it
+runs in — the customer, order or ticket the run was for — so the history can be
+searched by what the run was *about* rather than by when it started. It is the
+tool for a SaaS host that runs one workflow for many of its own customers and
+needs to answer "show me every run for customer `c42`".
+
+The node passes its items through unchanged. Every row's key and value are
+resolved against every item, so a value can be an expression such as
+`{{ $json.orderId }}`; when several items set one key, the last item's value is
+the one saved. A later Execution Data node in the same run adds to what is
+there and overwrites a key it sets again. The pairs are written to the database
+the moment the node runs, so they stay on a run that a later node fails, and on
+one that waits.
+
+The limits are n8n's:
+
+| | Limit | What happens past it |
+| --- | --- | --- |
+| Pairs per execution | 10 | The node that would save an eleventh key fails. One node with more than 10 rows fails validation. |
+| Key | 1 to 50 characters from `A-Z`, `a-z`, `0-9` and `_` | A key written as text is a validation error; a key an expression resolves to fails the node. |
+| Value | 255 characters | Cut to 255 characters. A value written as text that is longer is a validation error. |
+
+A value is text: a number or a boolean is saved as its literal (`12.5`,
+`true`), a missing value as empty text, and an object or a list fails the node,
+because it has no one text a filter could match. A value under a key that names
+a secret — `token`, `password`, `apiKey` and the rest of
+[`internal/execution`'s rules](#what-gets-recorded) — is stored as `[redacted]`.
+
+The pairs come back as `customData` on `GET /executions/{id}` and on every row
+of `GET /executions`, and `GET /executions` filters by them with a repeatable
+`customData` parameter:
+
+```bash
+# Runs tagged orderId=A-7
+curl -G "$KILASFLOW_HOST/api/v1/executions" --data-urlencode 'customData=orderId=A-7'
+
+# Runs for customer c42 that saved any orderId at all
+curl -G "$KILASFLOW_HOST/api/v1/executions" \
+  --data-urlencode 'customData=customer=c42' --data-urlencode 'customData=orderId'
+```
+
+Each condition is `key=value` for that exact value or a bare `key` for any
+value; everything after the first `=` is the value, so a value may itself hold
+`=`. Several conditions must all match, at most 10 of them, and keys and values
+compare exactly, case included. A condition no saved pair could match — a key
+outside the alphabet above, a value longer than 255 characters — is refused
+with `422`, located at `query.customData[i]`, rather than answered with an
+empty page. The filter combines with the others (`workflowId`, `status`,
+`startedAfter`…) and is always scoped to the caller's tenant; an embed session
+or scoped key bound to one workflow still has to name that workflow, as for any
+listing. The SDK's `listExecutions` takes the same filter as
+`customData: { orderId: 'A-7', customer: true }`.
+
+In the dashboard the pairs show as chips on each row of the executions list and
+on the run's page, where each chip links to the other runs tagged with it, and
+the list's **Custom data** field takes one condition in the same `key=value`
+form.
+
+The pairs are stored one row per key in `execution_custom_data`, indexed by
+tenant, key and value, and they go with their execution: a delete, a retention
+prune, a run a workflow says not to keep, and a tenant purge all remove them.
+
+Two differences from n8n, both refusals where n8n is silent: n8n drops an
+eleventh key without a word and cuts a long or badly formed key, where
+KilasFlow fails the node, because a run that silently lost the customer it was
+tagged with cannot be found again. And the pairs are not readable from inside
+the run: `$execution.customData` is not an expression here, so a workflow that
+reads back what it saved in a Code node does not carry.
+
 ## The event stream
 
 `GET /api/v1/executions/{id}/events` is a server-sent event stream fed by an
@@ -682,5 +754,6 @@ lease), `internal/repository/execution_retention.go` (the execution pruner),
 `internal/repository/execution_unsaved.go` and `internal/engine/execution_saving.go`
 (runs a workflow says not to keep),
 `internal/workflow/compiler.go` (validation and the IR),
-`internal/execution/records.go` (what is persisted), `internal/events/events.go`
-(the event contract and the broker).
+`internal/execution/records.go` (what is persisted), `nodes/execution_data.go`
+and `internal/repository/execution_custom_data.go` (custom execution data),
+`internal/events/events.go` (the event contract and the broker).

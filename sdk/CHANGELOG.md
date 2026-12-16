@@ -7,6 +7,14 @@ until the server surface it targets is considered stable; see `README.md`.
 
 ## Unreleased
 
+- **Additive**: `listExecutions` and `iterateExecutions` take
+  `customData: { orderId: 'A-7', customer: true }`, sent as the repeated
+  `customData` query parameter: a string keeps runs an Execution Data node
+  tagged with that exact value, `true` any run that saved the key, and every
+  key must match. A key holding `=` is refused before anything is sent. The
+  generated `ExecutionSummary` and `ExecutionResource` carry the saved pairs as
+  `customData`. Calls without the filter are unchanged.
+
 ## 0.2.0
 
 - **Additive**: data table file cells. `DatastoreColumnType` gains `file`

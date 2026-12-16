@@ -488,6 +488,7 @@ func (service *Service) newRequest(record execution.Record, document workflow.Do
 		Workflows:   service,
 		StaticData:  service.staticDataFor(record),
 		Dedupe:      service.dedupe,
+		CustomData:  service.customData,
 		Env:         service.environment,
 		Credentials: &tenantCredentials{store: service.credentials, tenant: repository.TenantScope{ID: record.TenantID}},
 		// Node runs are timed on the service's clock, the one a test moves.

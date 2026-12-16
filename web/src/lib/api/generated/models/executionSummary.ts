@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0-dev
  */
 import type { ExecutionSummaryActorKind } from './executionSummaryActorKind';
+import type { ExecutionSummaryCustomData } from './executionSummaryCustomData';
 
 export interface ExecutionSummary {
   /** Who queued this run, for a manual run or a retry: the host's identifier for an embed session's user, host-asserted and not verified. Absent for trigger-started runs and runs queued before attribution. */
@@ -16,6 +17,8 @@ export interface ExecutionSummary {
   actorKind?: ExecutionSummaryActorKind;
   /** Who queued this run, for a manual run or a retry: the email address, API key name, or embed display name, where one is known. Absent for trigger-started runs and runs queued before attribution. */
   actorLabel?: string;
+  /** Key/value pairs an Execution Data node saved on this run, such as a customer or order ID. Absent when none was saved. */
+  customData?: ExecutionSummaryCustomData;
   /** Wall-clock duration in milliseconds, once the execution has finished */
   durationMs?: number;
   finishedAt?: string;
