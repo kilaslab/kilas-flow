@@ -1432,6 +1432,11 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Fixed
 
+- **The template coverage scoreboard counts an HTTP Request's predefined
+  credential as attachable.** An HTTP Request in Predefined Credential Type mode
+  takes the one signing type it names (OpenAI, Mistral and the rest), and the
+  compiler already accepted it, but the scoreboard only looked at the node's
+  fixed credential list and counted those templates as blocked.
 - **An n8n Merge with unconnected inputs imports runnable when it appends.**
   n8n lets a Merge declare more inputs than are wired (say ten inputs fed by
   nine RSS reads) and, in append mode, adds nothing for an empty one; the
