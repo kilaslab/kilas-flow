@@ -10,6 +10,7 @@ import BookOpen from '@lucide/svelte/icons/book-open';
 import Box from '@lucide/svelte/icons/box';
 import Boxes from '@lucide/svelte/icons/boxes';
 import Braces from '@lucide/svelte/icons/braces';
+import BriefcaseBusiness from '@lucide/svelte/icons/briefcase-business';
 import Brain from '@lucide/svelte/icons/brain';
 import Calculator from '@lucide/svelte/icons/calculator';
 import CalendarClock from '@lucide/svelte/icons/calendar-clock';
@@ -50,6 +51,7 @@ import Headset from '@lucide/svelte/icons/headset';
 import Hexagon from '@lucide/svelte/icons/hexagon';
 import History from '@lucide/svelte/icons/history';
 import ImageIcon from '@lucide/svelte/icons/image';
+import Inbox from '@lucide/svelte/icons/inbox';
 import KeyRound from '@lucide/svelte/icons/key-round';
 import Layers from '@lucide/svelte/icons/layers';
 import LayoutTemplate from '@lucide/svelte/icons/layout-template';
@@ -217,6 +219,7 @@ const GLYPHS: Record<string, Component> = {
 	box: Box,
 	boxes: Boxes,
 	braces: Braces,
+	'briefcase-business': BriefcaseBusiness,
 	brain: Brain,
 	// An older name the server may still send for the alert glyph; both map to
 	// the same lucide icon so a cached catalogue and a fresh one agree.
@@ -266,6 +269,7 @@ const GLYPHS: Record<string, Component> = {
 	hexagon: Hexagon,
 	history: History,
 	image: ImageIcon,
+	inbox: Inbox,
 	'key-round': KeyRound,
 	layers: Layers,
 	lightbulb: Lightbulb,

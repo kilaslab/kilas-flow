@@ -182,6 +182,7 @@ the type:
 | `telegramApi` | the host of the credential's own **Base URL** — `api.telegram.org` by default, or your local Bot API server |
 | `wahaApi` | the host of the credential's own **Base URL** |
 | `wordpressApi` | the host of the credential's own **Site URL** |
+| `microsoftOutlookOAuth2Api` | `graph.microsoft.com` only |
 | `slackApi` | `slack.com` only |
 | `discordBotApi` | `discord.com` only |
 | `discordWebhookApi` | `discord.com` and `discordapp.com` |
@@ -192,6 +193,7 @@ the type:
 | `qdrantApi` | the host of the credential's own **Qdrant URL** — your Qdrant server or Qdrant Cloud cluster |
 | `pineconeApi` | `api.pinecone.io` and the index hosts under `pinecone.io`, over `https` only |
 | `openWeatherMapApi` | `api.openweathermap.org` only |
+| `linkedInOAuth2Api` | `*.linkedin.com` and `*.licdn.com`, LinkedIn's API and its image upload hosts |
 | `supabaseApi` | the host of the credential's own **Host** — your project's address, so the service-role key never leaves it |
 | `httpBasicAuth`, `httpHeaderAuth`, `httpBearerAuth`, `httpQueryAuth`, `httpCustomAuth`, and any pack type with no default | any host |
 | `githubApi` | the host of the credential's own **GitHub server** — `api.github.com` by default, or your GitHub Enterprise Server |
@@ -497,7 +499,7 @@ every tenant can open every file the server can.
 ## The built-in catalogue
 
 <!-- generated:credential-types -->
-47 credential types ship.
+49 credential types ship.
 <!-- /generated:credential-types -->
 
 They are all declared in one place. The count covers the built-in types only:
@@ -527,6 +529,7 @@ those are not in this table.
 | `discordWebhookApi` | Discord, through one channel's webhook: the webhook URL, which is the whole secret |
 | `whatsAppApi` | WhatsApp Business Cloud: a Meta access token and the business account ID |
 | `wordpressApi` | the WordPress node: the site's URL, a username and an application password, sent as HTTP basic auth; its test reads `GET {url}/wp-json/wp/v2/users/me`. The node refuses an `http://` site URL, which would send the password unencrypted, unless the site is on this machine (`localhost` or a loopback address). n8n's switch to skip certificate checks is not a field, so a credential carrying it is refused |
+| `microsoftOutlookOAuth2Api` | the Microsoft Outlook node, signed in with Connect through the Microsoft identity platform: your own app registration's client ID and secret, and the tenant to sign in under (`common` by default, or `organizations`, `consumers`, a domain or a tenant ID). The token is sent only to Microsoft Graph; the node acts on the signed-in mailbox, or on the shared mailbox named in **User Principal Name** when **Use Shared Mailbox** is on. Its test reads `GET https://graph.microsoft.com/v1.0/me` |
 | `whatsAppTriggerApi` | the WhatsApp Trigger's checks on Meta's requests: the app secret that signs each delivery and the verify token of the callback handshake; never sent anywhere, so it has no test |
 | `facebookGraphApi` | the Facebook Graph API node: a user, page or system-user access token, sent as the `access_token` query parameter; its test reads `GET https://graph.facebook.com/me` |
 | `openAiApi` | OpenAI |
@@ -541,6 +544,7 @@ those are not in this table.
 | `qdrantApi` | Qdrant, for the Qdrant vector store: the server's URL and an optional API key, sent as the `api-key` header; its test lists the collections |
 | `pineconeApi` | Pinecone, for the Pinecone vector store: the project's API key, sent as the `Api-Key` header only to `api.pinecone.io` and to `https` index hosts under `pinecone.io`; its test lists the project's indexes |
 | `openWeatherMapApi` | the OpenWeatherMap node: the account's API key, sent as the `appid` query parameter; its test reads the current weather at 0,0 |
+| `linkedInOAuth2Api` | the LinkedIn node: a pasted LinkedIn member access token (scopes `openid`, `profile`, `w_member_social`, and `w_organization_social` for organizations), sent as a bearer token; its test reads `GET https://api.linkedin.com/v2/userinfo`, and a 403 there passes with a note that the person ID must then be set |
 | `supabaseApi` | a Supabase project, for the Supabase Vector Store: the project URL and its service role or secret key, sent as `apikey` (and, for a legacy JWT key, also as a bearer token); the key bypasses row-level security, so it is held to the project's host on every call and every redirect; its test reads the project's REST root |
 | `googleDriveOAuth2Api` | Google Drive, signed in with OAuth2; the client ID and secret are your own Google Cloud project's or the platform app's |
 | `gmailOAuth2` | Gmail, signed in with OAuth2; the client ID and secret are your own Google Cloud project's or the platform app's |
@@ -733,8 +737,9 @@ Notes:
 `POST /api/v1/credential-types/{type}/test` tests a payload before it is saved.
 `GET`, `POST`, `PUT` and `DELETE` on `/api/v1/credentials` manage stored
 credentials, and `POST /api/v1/credentials/{id}/test` tests a stored one.
-`POST /api/v1/credentials/{id}/oauth/start` returns a Google authorization URL
-for the Connect popup (`window.open`, never an iframe). The browser lands on
+`POST /api/v1/credentials/{id}/oauth/start` returns a Google authorization URL,
+a Microsoft one under the credential's tenant for `microsoftOutlookOAuth2Api`,
+or the credential's own for `oAuth2Api`, for the Connect popup (`window.open`, never an iframe). The browser lands on
 `/oauth/callback`, which stores the tokens and posts a message to the opener.
 See the [HTTP API reference](/reference/api/).
 
@@ -745,15 +750,31 @@ credential already has: the Gmail profile for `gmailOAuth2`, and Drive's
 `about` call for `googleDriveOAuth2Api`, both Sheets types and
 `googleDocsOAuth2Api` (their default scope includes `drive.metadata.readonly`
 or `drive.file`). `googleCalendarOAuth2Api` reads the primary calendar's id,
-which is the account's address. `youTubeOAuth2Api` has no call under its
-scopes that names an address, so it connects without `connectedAs`. No
-profile scope is added. The
+which is the account's address. `microsoftOutlookOAuth2Api` asks Microsoft
+Graph's `/me` under `User.Read`, and records its mail address or, without
+one, its user principal name. `youTubeOAuth2Api` has no call under its scopes
+that names an address, so it connects without `connectedAs`. No profile scope
+is added. The
 address is stored as the non-secret field `account`. If the call fails, for
 example because the Drive scope was removed from a Sheets credential or
 `outbound.allowed_hosts` does not admit the Google API host, the credential
 is still connected and `connectedAs` is left out. The address is cleared when
 the refresh token is cleared or the client ID changes. Only Connect writes
 it: an `account` sent on create or update is ignored.
+
+A reconnect that brings no refresh token keeps the stored one only when the
+account it signed in as is known to be the one recorded (Google issues a
+refresh token on the first consent alone). Signed in as another account, or
+one the identity call could not name, the stored refresh token is cleared and
+the popup says the credential cannot stay connected, rather than letting the
+next refresh switch it back to the previous account. A Microsoft credential
+always asks for `offline_access`, which is what makes Microsoft issue a refresh
+token, and records the scope it asked for: Microsoft's own answer leaves
+`offline_access` out.
+A generic `oAuth2Api` credential has no identity call, so the account is never
+known: a reconnect that brings no refresh token clears the stored one too, but
+the credential stays connected on its new access token, because a provider
+need not issue refresh tokens at all.
 
 A refused credential answers `422` with `errors[].location` naming the body
 field: `body.name`, `body.type`, `body.allowedDomains` or `body.fields.<key>`.
@@ -987,6 +1008,7 @@ API is not enabled in the account's Cloud project.
 `Authentication`, `ApplyAuthentication`, `RunTest`),
 `internal/credentials/builtin.go` (the built-in types, including Google Drive, Gmail and Google Sheets OAuth2),
 `internal/credentials/oauth2.go` (the generic `oAuth2Api` type, its authorize URL and token requests),
+`internal/credentials/microsoft.go` (the `microsoftOutlookOAuth2Api` type, its tenant, endpoints and Connect scope),
 `internal/credentials/destination.go` (`TargetFields`, `RequireSecretsOnNewTarget`: which fields say where a secret goes, and the update rule),
 `internal/repository/refresh.go` (renewing an OAuth token on `Resolve`),
 

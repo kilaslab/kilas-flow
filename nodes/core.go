@@ -134,6 +134,11 @@ func RegisterAll(registry *node.Registry) error {
 		// WordPress posts and pages, under n8n's parameter names so an import
 		// runs unchanged.
 		wordPressNode(),
+		// Outlook mail through Microsoft Graph, under n8n's parameter names so
+		// an import runs unchanged.
+		microsoftOutlookNode(),
+		// LinkedIn posts, under n8n's parameter names.
+		linkedInNode(),
 		// GitHub issues, files, releases, reviews and repositories, under
 		// n8n's parameter names so an import runs unchanged.
 		gitHubNode(),

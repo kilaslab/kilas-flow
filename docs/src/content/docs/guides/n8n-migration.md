@@ -384,6 +384,7 @@ on.)
 | `n8n-nodes-base.whatsApp` | `kilasflow.whatsApp` |
 | `n8n-nodes-base.airtable` | `kilasflow.airtable` |
 | `n8n-nodes-base.wordpress` | `kilasflow.wordpress` |
+| `n8n-nodes-base.microsoftOutlook` | `kilasflow.microsoftOutlook` |
 | `n8n-nodes-base.github` | `kilasflow.github` |
 | `@devlikeapro/n8n-nodes-waha.WAHA` | `pack.waha` |
 | `n8n-nodes-waha.WAHA` | `pack.waha` |
@@ -678,6 +679,54 @@ signs in with an **OpenWeatherMap** credential (`openWeatherMapApi`, field
 The OpenWeatherMap Tool form for an AI Agent is not mapped and imports as a
 placeholder.
 
+**LinkedIn** (version 1) imports with n8n's own parameter names and defaults,
+and goes back out as it came. It creates a post as a person or as an
+organization, with text alone (`NONE`), a link to an article (`ARTICLE`:
+Original URL, title, description and an optional thumbnail uploaded from the
+item) or one image from the item's binary field (`IMAGE`, with an optional
+title), through LinkedIn's versioned Posts and Images APIs. Each item gives one
+output item, `{"urn": "urn:li:share:…"}`, the new post's URN as n8n gives it.
+It signs in with a **LinkedIn OAuth2** credential (`linkedInOAuth2Api`, field
+`accessToken`), held to `*.linkedin.com` and `*.licdn.com`.
+
+- **The token is pasted, not connected.** n8n runs LinkedIn's sign-in flow to
+  fill its credential; here you paste a member access token for your LinkedIn
+  app (for example from the OAuth token tool in LinkedIn's developer portal)
+  granted `openid`, `profile` and `w_member_social`, plus
+  `w_organization_social` to post as a page you administer. LinkedIn's member
+  tokens last about 60 days and must then be pasted again; there is no Connect
+  button for LinkedIn yet. Both of n8n's authentication choices, Standard and
+  Community Management (a token issued to that app), import onto this one
+  credential, and every imported LinkedIn node carries a note saying so, with
+  the scopes the node as written needs.
+- **The person may be left empty.** n8n requires the person; an empty one here
+  posts as the member the token belongs to, read from LinkedIn's userinfo
+  (which needs `openid` and `profile`). A person may be the member ID or a
+  `urn:li:person:` URN, and an organization its number or a
+  `urn:li:organization:` URN.
+- **The image upload goes only to LinkedIn.** The token is sent to the upload
+  address LinkedIn hands out only when it is `https` on `linkedin.com` or
+  `licdn.com`; any other address fails the item before a byte is sent, and no
+  post is made. A file above 32 MiB is refused.
+- **The text is escaped as n8n escapes it.** The characters LinkedIn's post
+  markup reserves (`| { } @ [ ] ( ) < > \ * _ ~`) show as typed; a `#` that
+  opens a word (`#launch`) still starts a hashtag, and any other `#` (`C#`,
+  `# `) is escaped so it shows as typed.
+- **API version.** Requests carry `LinkedIn-Version: 202604` and
+  `X-Restli-Protocol-Version: 2.0.0`. LinkedIn retires a version about a year
+  on and then answers 426; the node's **LinkedIn API Version** setting moves it
+  to a newer one. The setting is not exported to n8n.
+- **A refusal fails the item** with LinkedIn's status, code and message and a
+  hint (an expired token, a missing scope, a retired version), never the
+  token. Redirects are not followed, so a post is never repeated as a read.
+- **What is refused.** Another resource, operation, media category or
+  authentication, and an additional field the node does not send, import as
+  the blocking placeholder. An article with no Original URL, an organization
+  post naming no organization, and a visibility other than `PUBLIC` or
+  `CONNECTIONS` import as the node and block activation until fixed. The API
+  version must be `YYYYMM` with a month from 01 to 12. An organization's post is always
+  public, as in n8n; a member's visibility set on one is noted.
+
 **Slack, Discord and WhatsApp Business Cloud** import with n8n's own parameter
 names, so a node these cover runs as it was written: the channel and user
 locators, the options collections and the expressions inside them cross
@@ -935,6 +984,48 @@ site's admin), sent as HTTP basic auth and held to the site URL's host.
   lists Delete for pages only, so the export says the operation will not show
   among a post's operations there.
 
+
+**Microsoft Outlook** imports onto a node that reads mail through Microsoft
+Graph under version 2's parameter names, so a version 2 or 2.1 node runs as
+written: the message, draft and folder IDs (typed, picked from n8n's list,
+or given as an Outlook web link), the recipients, the Additional Fields and Update Fields,
+the Filters and Search of Get Many, the options and the expressions inside them
+cross unchanged, and an export writes them back as they came, at version 2.1
+for a node that came in at version 1. It signs in with a
+`microsoftOutlookOAuth2Api` credential: press **Connect** after giving your own
+Microsoft Entra app registration's client ID and secret, and the tenant to
+sign in under (`common` unless you set one; the app's redirect URI is the one
+the credential form shows). The token is sent only to `graph.microsoft.com`.
+The node acts on the signed-in mailbox, or on the shared mailbox named on the
+credential.
+
+| Runs | Imports as a placeholder |
+| --- | --- |
+| Message: Get, Get Many, Update (read, categories, importance, recipients, subject, body), Move, Delete, Reply (to all or the sender, sent or kept as a draft, with attachments) and Send (with attachments up to 3 MB, custom headers, and Save to Sent Items). Draft: Create and Send. Folder: Get Many. Folder Message: Get Many. Download Attachments puts each file attachment in the item's binary data, one at a time up to `binary.max_bytes`, and names an attached Outlook item or link, which is not a file, under `skippedAttachments`. | Signing in with the Microsoft OAuth2 (Graph) credential or a service principal, and so the Mailbox picker. The Calendar, Contact, Event and Message Attachment resources. Send and Wait for Response. Draft Get, Update and Delete. Folder Create, Get, Update and Delete. Get MIME Content and Include Child Folders. A field or filter the node does not send, and a body (Body Content or its type) on a reply to everyone, whose text is its message. |
+
+- **Version 1 is rewritten where it reads the same.** Its Send, Update, Move,
+  Delete, Draft Create, Folder and Folder Message Get Many and Reply All
+  import as version 2: Fields becomes the Fields output, Filter becomes a
+  custom filter, a prefix for attachments switches Download Attachments on, a
+  reply's comment becomes its message and Send off keeps it as a draft, and a
+  draft's message ID becomes its draft ID. A version 1 reply to the sender
+  only, which sends its comment together with a rewritten message, Get MIME
+  Content, attachments, the folder operations beside Get Many, attachment
+  download on a single Get (which in n8n stops after the first item) and a
+  field list given as an expression import as the placeholder.
+- **Get Many pages to the limit.** It asks for up to 100 messages at a time and
+  follows Graph's next link until the limit, or until everything with Return
+  All, for at most 100 pages. A next link that leaves Microsoft Graph is not
+  followed.
+- **A custom filter is grouped.** Joined to the other filters it is put in
+  parentheses, so an `or` in it cannot loosen them.
+- **Update checks every field before it moves the message**, so a field it
+  refuses leaves the message where it was.
+- **Search refuses a double quote.** Graph's `$search` takes the search as one
+  quoted phrase, so a search holding `"` fails the item rather than changing
+  the query.
+- **A write is not sent on through a redirect**, and a refusal names Graph's
+  status, error code and message, with the token scrubbed.
 **GitHub** (versions 1 and 1.1) imports with n8n's own parameter names, so an
 issue, file, release or review node runs as written: the fields, the
 Additional Fields, Edit Fields and filters, and the expressions inside them

@@ -193,6 +193,9 @@ const GOOGLE_OAUTH_TYPES = new Set([
 	'youTubeOAuth2Api'
 ]);
 
+/** The Microsoft credential types, which sign in through Connect with the tenant's Microsoft identity platform endpoints. */
+const MICROSOFT_OAUTH_TYPES = new Set(['microsoftOutlookOAuth2Api']);
+
 /** n8n's generic OAuth2 credential, whose endpoints are its own fields. */
 export const OAUTH2_TYPE = 'oAuth2Api';
 
@@ -203,18 +206,22 @@ export function isGoogleOAuthType(typeID: string): boolean {
 	return GOOGLE_OAUTH_TYPES.has(typeID);
 }
 
+export function isMicrosoftOAuthType(typeID: string): boolean {
+	return MICROSOFT_OAUTH_TYPES.has(typeID);
+}
+
 /**
  * Whether a credential of this type, holding these values, signs in through
- * the Connect popup: every Google type, and a generic OAuth2 credential whose
- * grant is authorization code or PKCE. A client-credentials one has nobody to
+ * the Connect popup: every Google and Microsoft type, and a generic OAuth2
+ * credential whose grant is authorization code or PKCE. A client-credentials one has nobody to
  * sign in: the server fetches its token. Mirrors credentials.UsesConnect.
  */
 export function usesConnect(typeID: string, values: Record<string, string>): boolean {
-	if (isGoogleOAuthType(typeID)) return true;
+	if (isGoogleOAuthType(typeID) || isMicrosoftOAuthType(typeID)) return true;
 	return typeID === OAUTH2_TYPE && (values.grantType?.trim() || 'authorizationCode') !== 'clientCredentials';
 }
 
 /** Whether a field of this type holds what the server writes, a token or the signed-in account, so it is never typed. */
 export function serverWrittenField(typeID: string, key: string): boolean {
-	return (isGoogleOAuthType(typeID) || typeID === OAUTH2_TYPE) && SERVER_WRITTEN_FIELDS.has(key);
+	return (isGoogleOAuthType(typeID) || isMicrosoftOAuthType(typeID) || typeID === OAUTH2_TYPE) && SERVER_WRITTEN_FIELDS.has(key);
 }

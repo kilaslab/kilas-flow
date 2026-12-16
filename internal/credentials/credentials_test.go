@@ -586,10 +586,16 @@ func TestEveryStoredCredentialTypeStillResolves(t *testing.T) {
 	// A WordPress site and its application password, under n8n's ID and
 	// fields, without n8n's switch that skips certificate checks.
 	want["wordpressApi"] = []string{"url", "username", "password"}
+	// A LinkedIn access token, under n8n's ID.
+	want["linkedInOAuth2Api"] = []string{"accessToken"}
 	// The types an HTTP Request in Predefined Credential Type mode signs
 	// with in n8n's templates (FEAT-c81kp3), under n8n's IDs and fields.
 	want["githubApi"] = []string{"server", "user", "accessToken"}
 	want["googleAnalyticsOAuth2Api"] = []string{"clientId", "clientSecret", "access_token", "refresh_token", "expiry", "scope", "account"}
+	// An Outlook mailbox through Microsoft Graph, under n8n's ID; connected
+	// with the same popup as the Google types.
+	want["microsoftOutlookOAuth2Api"] = []string{"clientId", "clientSecret", "tenantId", "access_token", "refresh_token",
+		"expiry", "scope", "useShared", "userPrincipalName", "account"}
 
 	registry := credentials.NewRegistry()
 	if err := credentials.RegisterAll(registry); err != nil {

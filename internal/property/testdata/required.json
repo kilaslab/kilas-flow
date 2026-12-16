@@ -1,0 +1,204 @@
+{
+  "comment": "Shared required-field fixture. The compiler (internal/property/required.go and the node registry's visibleRequiredParameters) and the editor's live check (web/src/lib/workflow-editor/required-parameters.ts) both read this file, so a field the canvas marks as empty is exactly one a run is refused for. `values` pins when one stored value leaves a required property unfilled; a case with no `value` key is the parameter left out of the node. `nodes` pins which required parameters a whole node is asked for, in declaration order. `blankCharacters` is every character blank text may consist of, and no other: Go's unicode.IsSpace set plus U+FEFF, because Go's and JavaScript's own trims disagree on U+0085 and U+FEFF; both sides check every code point against it.",
+  "blankCharacters": "\t\n\u000b\f\r \u0085\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff",
+  "values": [
+    { "name": "an absent value is missing", "property": { "kind": "string" }, "missing": true },
+    { "name": "null is missing", "property": { "kind": "string" }, "value": null, "missing": true },
+    { "name": "empty text is missing", "property": { "kind": "string" }, "value": "", "missing": true },
+    { "name": "text of only spaces is missing", "property": { "kind": "string" }, "value": " \n\t ", "missing": true },
+    { "name": "text is filled", "property": { "kind": "string" }, "value": "https://example.com", "missing": false },
+    { "name": "the text 0 is filled", "property": { "kind": "string" }, "value": "0", "missing": false },
+    { "name": "an expression with a body is filled", "property": { "kind": "string" }, "value": { "mode": "expression", "value": "{{ $json.url }}" }, "missing": false },
+    { "name": "an expression that evaluates to nothing visible is still filled", "property": { "kind": "string" }, "value": { "mode": "expression", "value": "{{ '' }}" }, "missing": false },
+    { "name": "an empty expression is missing", "property": { "kind": "string" }, "value": { "mode": "expression", "value": "" }, "missing": true },
+    { "name": "an expression of only spaces is missing", "property": { "kind": "string" }, "value": { "mode": "expression", "value": "   " }, "missing": true },
+    { "name": "text of only U+0085 (next line, Go's white space) is missing", "property": { "kind": "string" }, "value": "\u0085", "missing": true },
+    { "name": "text of only U+FEFF (byte-order mark, JavaScript's white space) is missing", "property": { "kind": "string" }, "value": "\ufeff", "missing": true },
+    { "name": "text of every blank character is missing", "property": { "kind": "string" }, "value": "\t\n\u000b\f\r \u0085\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff", "missing": true },
+    { "name": "text of only a zero-width space is filled (U+200B is not blank on either side)", "property": { "kind": "string" }, "value": "\u200b", "missing": false },
+    { "name": "the empty expression the editor opens on = is missing", "property": { "kind": "string" }, "value": { "mode": "expression", "value": "{{  }}" }, "missing": true },
+    { "name": "an expression of empty braces is missing", "property": { "kind": "string" }, "value": { "mode": "expression", "value": "{{}}" }, "missing": true },
+    { "name": "an expression of = alone is missing", "property": { "kind": "string" }, "value": { "mode": "expression", "value": "=" }, "missing": true },
+    { "name": "an expression of ={{ }} is missing", "property": { "kind": "string" }, "value": { "mode": "expression", "value": "={{ }}" }, "missing": true },
+    { "name": "an expression of several empty placeholders and blanks is missing", "property": { "kind": "string" }, "value": { "mode": "expression", "value": " {{ }}\n{{\u00a0}} " }, "missing": true },
+    { "name": "an expression with text beside an empty placeholder is filled", "property": { "kind": "string" }, "value": { "mode": "expression", "value": "id-{{ }}" }, "missing": false },
+    { "name": "an expression with one filled placeholder among empty ones is filled", "property": { "kind": "string" }, "value": { "mode": "expression", "value": "{{ }}{{ $json.id }}" }, "missing": false },
+    { "name": "an expression with unclosed braces is filled", "property": { "kind": "string" }, "value": { "mode": "expression", "value": "{{ " }, "missing": false },
+    { "name": "an expression with == is filled", "property": { "kind": "string" }, "value": { "mode": "expression", "value": "==" }, "missing": false },
+    { "name": "fixed text ={{ }} is filled: only an expression's body is read as a template", "property": { "kind": "string" }, "value": "={{ }}", "missing": false },
+    { "name": "fixed text = is filled", "property": { "kind": "string" }, "value": "=", "missing": false },
+    { "name": "an empty expression in a locator is missing", "property": { "kind": "resourceLocator" }, "value": { "__rl": true, "mode": "id", "value": { "mode": "expression", "value": "{{ }}" } }, "missing": true },
+    { "name": "an n8n-style expression string is filled", "property": { "kind": "string" }, "value": "={{ $json.url }}", "missing": false },
+    { "name": "the number 0 is filled", "property": { "kind": "number" }, "value": 0, "missing": false },
+    { "name": "a number is filled", "property": { "kind": "number" }, "value": 7, "missing": false },
+    { "name": "false is filled", "property": { "kind": "boolean" }, "value": false, "missing": false },
+    { "name": "true is filled", "property": { "kind": "boolean" }, "value": true, "missing": false },
+    { "name": "an empty dateTime is missing", "property": { "kind": "dateTime" }, "value": "", "missing": true },
+    { "name": "empty JSON text is missing", "property": { "kind": "json" }, "value": "  ", "missing": true },
+    { "name": "an empty JSON object is filled", "property": { "kind": "json" }, "value": {}, "missing": false },
+    { "name": "an empty multi-select is missing", "property": { "kind": "multiOptions" }, "value": [], "missing": true },
+    { "name": "a multi-select with a choice is filled", "property": { "kind": "multiOptions" }, "value": ["message"], "missing": false },
+    { "name": "an empty list is missing whatever the kind", "property": { "kind": "json" }, "value": [], "missing": true },
+    { "name": "an empty collection is filled: its fields are the node's to check", "property": { "kind": "collection" }, "value": {}, "missing": false },
+    { "name": "a single fixedCollection is filled even when empty", "property": { "kind": "fixedCollection" }, "value": {}, "missing": false },
+    { "name": "a list fixedCollection with no groups is missing", "property": { "kind": "fixedCollection", "typeOptions": { "multipleValues": true } }, "value": {}, "missing": true },
+    { "name": "a list fixedCollection whose group is empty is missing", "property": { "kind": "fixedCollection", "typeOptions": { "multipleValues": true } }, "value": { "categories": [] }, "missing": true },
+    { "name": "a list fixedCollection whose group is null is missing", "property": { "kind": "fixedCollection", "typeOptions": { "multipleValues": true } }, "value": { "categories": null }, "missing": true },
+    { "name": "a list fixedCollection with one entry is filled", "property": { "kind": "fixedCollection", "typeOptions": { "multipleValues": true } }, "value": { "categories": [{ "category": "spam" }] }, "missing": false },
+    { "name": "a list fixedCollection with an entry in any group is filled", "property": { "kind": "fixedCollection", "typeOptions": { "multipleValues": true } }, "value": { "first": [], "second": [{}] }, "missing": false },
+    { "name": "a list fixedCollection stored as an empty list is missing", "property": { "kind": "fixedCollection", "typeOptions": { "multipleValues": true } }, "value": [], "missing": true },
+    { "name": "a list fixedCollection holding an expression is filled", "property": { "kind": "fixedCollection", "typeOptions": { "multipleValues": true } }, "value": { "mode": "expression", "value": "{{ $json.rows }}" }, "missing": false },
+    { "name": "a conditions set is filled: its rows are the node's to check", "property": { "kind": "conditions" }, "value": { "combinator": "and", "conditions": [] }, "missing": false },
+    { "name": "a locator with an empty value is missing", "property": { "kind": "resourceLocator" }, "value": { "__rl": true, "mode": "list", "value": "" }, "missing": true },
+    { "name": "a locator with a value of only spaces is missing", "property": { "kind": "resourceLocator" }, "value": { "__rl": true, "mode": "id", "value": "  " }, "missing": true },
+    { "name": "a locator with a null value is missing", "property": { "kind": "resourceLocator" }, "value": { "__rl": true, "mode": "id", "value": null }, "missing": true },
+    { "name": "a locator with no value is missing", "property": { "kind": "resourceLocator" }, "value": { "__rl": true, "mode": "list" }, "missing": true },
+    { "name": "a locator with a chosen value is filled", "property": { "kind": "resourceLocator" }, "value": { "__rl": true, "mode": "list", "value": "wf_1", "cachedResultName": "Enrichment" }, "missing": false },
+    { "name": "a locator with a numeric value is filled", "property": { "kind": "resourceLocator" }, "value": { "__rl": true, "mode": "id", "value": 7 }, "missing": false },
+    { "name": "a locator whose value is an expression is filled", "property": { "kind": "resourceLocator" }, "value": { "__rl": true, "mode": "id", "value": { "mode": "expression", "value": "{{ $json.id }}" } }, "missing": false },
+    { "name": "a locator whose value is an empty expression is missing", "property": { "kind": "resourceLocator" }, "value": { "__rl": true, "mode": "id", "value": { "mode": "expression", "value": "" } }, "missing": true },
+    { "name": "a locator field holding an expression is filled", "property": { "kind": "resourceLocator" }, "value": { "mode": "expression", "value": "{{ $json.id }}" }, "missing": false },
+    { "name": "a locator field holding a bare string is filled", "property": { "kind": "resourceLocator" }, "value": "wf_1", "missing": false },
+    { "name": "a locator field holding an object that is not a locator is missing", "property": { "kind": "resourceLocator" }, "value": { "mode": "id", "value": "wf_1" }, "missing": true }
+  ],
+  "nodes": [
+    {
+      "name": "a required field with no default is asked for when absent",
+      "properties": [{ "key": "url", "label": "URL", "kind": "string", "required": true }],
+      "parameters": {},
+      "missing": ["url"]
+    },
+    {
+      "name": "a required field with no default is asked for when blank",
+      "properties": [{ "key": "url", "label": "URL", "kind": "string", "required": true }],
+      "parameters": { "url": "  " },
+      "missing": ["url"]
+    },
+    {
+      "name": "a filled required field is not asked for",
+      "properties": [{ "key": "url", "label": "URL", "kind": "string", "required": true }],
+      "parameters": { "url": "https://example.com" },
+      "missing": []
+    },
+    {
+      "name": "an optional field is never asked for",
+      "properties": [{ "key": "note", "label": "Note", "kind": "string", "required": false }],
+      "parameters": { "note": "" },
+      "missing": []
+    },
+    {
+      "name": "a required field with a default is not asked for: the node runs on the default when it is absent",
+      "properties": [{ "key": "method", "label": "Method", "kind": "options", "required": true, "default": "GET" }],
+      "parameters": {},
+      "missing": []
+    },
+    {
+      "name": "a required field with a default is not asked for even when stored blank",
+      "properties": [{ "key": "cursor", "label": "Cursor", "kind": "string", "required": true, "default": "" }],
+      "parameters": { "cursor": "" },
+      "missing": []
+    },
+    {
+      "name": "a notice is never asked for",
+      "properties": [{ "key": "hint", "label": "Hint", "kind": "notice", "required": true }],
+      "parameters": {},
+      "missing": []
+    },
+    {
+      "name": "a required field its configuration hides is not asked for",
+      "properties": [
+        { "key": "method", "label": "Method", "kind": "options", "required": true, "default": "GET" },
+        { "key": "body", "label": "Body", "kind": "string", "required": true, "displayOptions": { "show": [{ "key": "method", "values": ["POST"] }] } }
+      ],
+      "parameters": { "method": "GET" },
+      "missing": []
+    },
+    {
+      "name": "a required field its configuration shows is asked for",
+      "properties": [
+        { "key": "method", "label": "Method", "kind": "options", "required": true, "default": "GET" },
+        { "key": "body", "label": "Body", "kind": "string", "required": true, "displayOptions": { "show": [{ "key": "method", "values": ["POST"] }] } }
+      ],
+      "parameters": { "method": "POST" },
+      "missing": ["body"]
+    },
+    {
+      "name": "visibility reads a sibling's default when the sibling is absent",
+      "properties": [
+        { "key": "method", "label": "Method", "kind": "options", "required": true, "default": "POST" },
+        { "key": "body", "label": "Body", "kind": "string", "required": true, "displayOptions": { "show": [{ "key": "method", "values": ["POST"] }] } }
+      ],
+      "parameters": {},
+      "missing": ["body"]
+    },
+    {
+      "name": "an expression in the controlling field shows the dependent one",
+      "properties": [
+        { "key": "method", "label": "Method", "kind": "options", "required": true, "default": "GET" },
+        { "key": "body", "label": "Body", "kind": "string", "required": true, "displayOptions": { "show": [{ "key": "method", "values": ["POST"] }] } }
+      ],
+      "parameters": { "method": { "mode": "expression", "value": "{{ $json.method }}" } },
+      "missing": ["body"]
+    },
+    {
+      "name": "the shorthand visibleWhen rule hides as displayOptions does",
+      "properties": [
+        { "key": "resource", "label": "Resource", "kind": "options", "required": true, "default": "chat" },
+        { "key": "chatId", "label": "Chat ID", "kind": "string", "required": true, "visibleWhen": [{ "key": "resource", "values": ["message"] }] }
+      ],
+      "parameters": {},
+      "missing": []
+    },
+    {
+      "name": "a rule on the type version decides visibility",
+      "properties": [
+        { "key": "legacy", "label": "Legacy", "kind": "string", "required": true, "displayOptions": { "show": [{ "key": "@version", "values": [1] }] } }
+      ],
+      "parameters": {},
+      "typeVersion": "2",
+      "missing": []
+    },
+    {
+      "name": "a required list is asked for even with an element default, until it has an entry",
+      "properties": [
+        { "key": "categories", "label": "Categories", "kind": "fixedCollection", "required": true, "default": {}, "typeOptions": { "multipleValues": true } }
+      ],
+      "parameters": { "categories": { "categories": [] } },
+      "missing": ["categories"]
+    },
+    {
+      "name": "a required list with an entry is not asked for",
+      "properties": [
+        { "key": "categories", "label": "Categories", "kind": "fixedCollection", "required": true, "default": {}, "typeOptions": { "multipleValues": true } }
+      ],
+      "parameters": { "categories": { "categories": [{ "category": "spam" }] } },
+      "missing": []
+    },
+    {
+      "name": "a locator with nothing chosen is asked for",
+      "properties": [{ "key": "documentId", "label": "Document", "kind": "resourceLocator", "required": true }],
+      "parameters": { "documentId": { "__rl": true, "mode": "list", "value": "" } },
+      "missing": ["documentId"]
+    },
+    {
+      "name": "numbers, booleans and objects that hold a value are not asked for",
+      "properties": [
+        { "key": "latitude", "label": "Latitude", "kind": "number", "required": true },
+        { "key": "star", "label": "Star", "kind": "boolean", "required": true },
+        { "key": "options", "label": "Options", "kind": "collection", "required": true }
+      ],
+      "parameters": { "latitude": 0, "star": false, "options": {} },
+      "missing": []
+    },
+    {
+      "name": "several missing fields come back in declaration order",
+      "properties": [
+        { "key": "toolDescription", "label": "Tool Description", "kind": "string", "required": true },
+        { "key": "method", "label": "Method", "kind": "options", "required": true, "default": "GET" },
+        { "key": "url", "label": "URL", "kind": "string", "required": true }
+      ],
+      "parameters": { "url": "" },
+      "missing": ["toolDescription", "url"]
+    }
+  ]
+}

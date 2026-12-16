@@ -145,7 +145,7 @@
 	import { withVariant, type CatalogEntry } from '#lib/workflow-editor/catalog.js';
 	import { createPortSettler } from '#lib/workflow-editor/port-settle.js';
 	import type { CanvasShortcut } from '#lib/workflow-editor/shortcuts.js';
-	import { requiredParameterIssues } from '#lib/workflow-editor/required-parameters.js';
+	import { mergeRequiredIssues, requiredParameterIssues } from '#lib/workflow-editor/required-parameters.js';
 	import { expressionIssues } from '#lib/workflow-editor/expression-issues.js';
 	import type { CanvasValidationIssue } from '#lib/workflow-editor/validation.js';
 	import { runOverlayViews } from '#lib/workflow-editor/event-stream.svelte.js';
@@ -478,17 +478,19 @@
 	// Offered once the types are in: the form needs the type's fields and
 	// name, and a failed read leaves the picker pointing at Credentials.
 	const offerCredentialCreate = $derived(canCreateCredentials && !locked && (credentialTypes.data?.length ?? 0) > 0);
-	const issues = $derived([...saveIssues, ...hostIssues, ...historyIssues]);
 	// Required fields left empty, found while editing rather than when a run is
-	// refused. They go on the canvas only, as the node badge; the list above the
-	// canvas stays the server's. They come first so a server issue for the same
-	// node, which says more, is the one its badge shows.
+	// refused, one issue per field. They go on the canvas as the node badge;
+	// the list above the canvas stays the server's, except that a field the
+	// server and the live check both report is listed once, readably, and
+	// leaves the list as soon as it is filled (mergeRequiredIssues).
 	const requiredIssues = $derived(requiredParameterIssues(displayed, definitions));
+	const mergedIssues = $derived(mergeRequiredIssues([...saveIssues, ...hostIssues, ...historyIssues], requiredIssues, displayed, definitions));
+	const issues = $derived(mergedIssues.list);
 	// Expressions that fail on every item (an unclosed {{, an unknown root, a
 	// node name the workflow does not have), on the same badge and ranked
 	// below an empty required field, which stops the node first.
 	const expressionProblems = $derived(expressionIssues(displayed, definitions));
-	const canvasIssues = $derived([...expressionProblems, ...requiredIssues, ...issues]);
+	const canvasIssues = $derived([...expressionProblems, ...mergedIssues.canvas]);
 
 	const dirty = $derived(!workflowDocumentEquals(document, draft));
 	// Unsaved changes make Save the toolbar's primary action (see the toolbar).
@@ -2023,7 +2025,7 @@
 	let testRuns = $state(false);
 	async function announceRefusal(withToast: boolean) {
 		await tick();
-		const blocking = hostIssues;
+		const blocking = mergeRequiredIssues(hostIssues, requiredIssues, displayed, definitions).list;
 		if (blocking.length === 0) return;
 		runRefused = true;
 		if (!withToast) return;
