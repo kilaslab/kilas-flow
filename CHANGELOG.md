@@ -245,6 +245,13 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   now counts nested blocks too and reading stops once it is reached, every
   block read at any depth counts towards the 10,000 bound, and a child page's
   own content is no longer read.
+- The Notion node's Block: Get Many has Simplify Output, off by default: each
+  block gets `root_id`, loses its created and edited times and creator, and
+  has its text as `content`, as n8n's node gives it from version 2.1. A
+  rich_text block keeps its type object beside `content`. Importing n8n's
+  Notion 2.1 or 2.2 writes down n8n's default (on); a saved Simplify Output
+  used to make the node a placeholder, and an unsaved one listed blocks
+  unsimplified.
 
 ### Fixed
 

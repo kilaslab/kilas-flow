@@ -1346,3 +1346,85 @@ func TestNotionNodeValidatesItsSelectors(t *testing.T) {
 		}
 	}
 }
+
+// Simplify Output gives each listed block n8n's simplified shape: root_id,
+// no times or creator, and its text as content. A child page's title and a
+// block in Notion's old text field replace the type object; a rich_text
+// block keeps it beside content; a block with no text is only trimmed.
+func TestNotionSimplifiesListedBlocks(t *testing.T) {
+	t.Parallel()
+	stamp := func(block map[string]any, body map[string]any) map[string]any {
+		block["created_time"] = "2026-12-01T00:00:00.000Z"
+		block["last_edited_time"] = "2026-12-02T00:00:00.000Z"
+		block["created_by"] = map[string]any{"object": "user", "id": "u"}
+		if body != nil {
+			block[block["type"].(string)] = body
+		}
+		return block
+	}
+	richText := func(parts ...string) []any {
+		list := []any{}
+		for _, part := range parts {
+			list = append(list, map[string]any{"type": "text", "plain_text": part})
+		}
+		return list
+	}
+	tree := map[string][]any{
+		notionBlock: {
+			stamp(notionTreeBlock("para", "paragraph", true), map[string]any{"rich_text": richText("Hello, ", "world"), "color": "default"}),
+			stamp(notionTreeBlock("page", "child_page", false), map[string]any{"title": "Meeting notes"}),
+			stamp(notionTreeBlock("old", "code", false), map[string]any{"text": richText("x := 1"), "language": "go"}),
+			stamp(notionTreeBlock("rule", "divider", false), map[string]any{}),
+		},
+		"para": {stamp(notionTreeBlock("inner", "to_do", false), map[string]any{"rich_text": richText("Reply"), "checked": true})},
+	}
+	output, _, err := runNotion(t, notionTreeStub(t, tree), map[string]any{
+		"resource": "block", "operation": "getAll", "blockId": notionBlock, "returnAll": true,
+		"fetchNestedBlocks": true, "simplifyOutput": true,
+	}, nil)
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	blocks := notionJSON(output)
+	if len(blocks) != 5 {
+		t.Fatalf("blocks = %v, want five", blocks)
+	}
+	byID := map[string]map[string]any{}
+	for _, block := range blocks {
+		for _, gone := range []string{"created_time", "last_edited_time", "created_by"} {
+			if _, present := block[gone]; present {
+				t.Errorf("block %v keeps %s", block["id"], gone)
+			}
+		}
+		if block["root_id"] != notionBlock {
+			t.Errorf("block %v root_id = %v, want the block asked for", block["id"], block["root_id"])
+		}
+		byID[block["id"].(string)] = block
+	}
+	if para := byID["para"]; para["content"] != "Hello, world" || notionMap(para["paragraph"])["color"] != "default" {
+		t.Errorf("paragraph = %v, want content beside its paragraph object", para)
+	}
+	if page := byID["page"]; page["content"] != "Meeting notes" || page["child_page"] != nil {
+		t.Errorf("child page = %v, want its title as content in place of child_page", page)
+	}
+	if old := byID["old"]; old["content"] != "x := 1" || old["code"] != nil {
+		t.Errorf("old-style code = %v, want its text as content in place of code", old)
+	}
+	if rule := byID["rule"]; rule["content"] != nil || rule["divider"] == nil {
+		t.Errorf("divider = %v, want it only trimmed", rule)
+	}
+	if inner := byID["inner"]; inner["content"] != "Reply" || inner["parent_id"] != "para" {
+		t.Errorf("nested to-do = %v, want content and its own parent_id", inner)
+	}
+
+	// Off, the blocks are Notion's answer with parent_id added.
+	output, _, err = runNotion(t, notionTreeStub(t, tree), map[string]any{
+		"resource": "block", "operation": "getAll", "blockId": notionBlock, "returnAll": true,
+	}, nil)
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	if first := notionJSON(output)[0]; first["created_time"] == nil || first["content"] != nil || first["root_id"] != nil {
+		t.Errorf("unsimplified block = %v, want Notion's own fields", first)
+	}
+}
