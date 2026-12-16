@@ -473,16 +473,45 @@ test.describe('with motion', () => {
 		const loaf = await page.evaluate(() => (window as unknown as { __kfLoaf: string[] }).__kfLoaf);
 		console.log(`[motion] long animation frames during the open:\n${loaf.join('\n')}`);
 
-		// Diagnostic: the same open with no pan (the trigger stays in view).
-		await page.keyboard.press('Escape');
+		// Diagnostic: per-frame deltas over 20 ms, for each phase.
+		const deltas = () =>
+			page.evaluate(() => {
+				const f = (window as unknown as { __kfFrames: { frames: number[] } }).__kfFrames.frames;
+				const out: number[] = [];
+				for (let i = 1; i < f.length; i += 1) if (f[i] - f[i - 1] > 20) out.push(Math.round(f[i] - f[i - 1]));
+				return out.join(',');
+			});
+		const loafs = () => page.evaluate(() => (window as unknown as { __kfLoaf: string[] }).__kfLoaf.join('\n'));
+		console.log(`[motion] A pan+open deltas>20: ${await deltas()}`);
+
+		// B: close the inspector, fit, then a pure viewport animation (zoom out).
+		await page.locator('.svelte-flow__pane').click({ position: { x: 20, y: 20 } });
+		await expect(page.getByRole('region', { name: 'Step 99 properties' })).toHaveCount(0);
+		await page.keyboard.press('1');
 		await page.waitForTimeout(span);
 		await sample();
-		await page.locator(`${CANVAS} .svelte-flow__node[data-id="n1"]`).click();
-		await expect(page.getByRole('region', { name: 'Step 1 properties' })).toBeVisible();
+		await page.getByTestId('zoom-out').click();
+		await page.waitForTimeout(span);
+		const zoomOnly = await longFrames(span);
+		console.log(`[motion] B zoom only: ${zoomOnly.long} of ${zoomOnly.counted}; deltas>20: ${await deltas()}\n${await loafs()}`);
+
+		// C: fit again, then open on the trigger, which stays in view: no pan.
+		await page.keyboard.press('1');
+		await page.waitForTimeout(span);
+		await sample();
+		await page.locator(`${CANVAS} .svelte-flow__node[data-id="n0"]`).click();
+		await expect(page.getByRole('region', { name: 'Manual Trigger properties' })).toBeVisible();
 		await page.waitForTimeout(span);
 		const still = await longFrames(span);
-		const loafStill = await page.evaluate(() => (window as unknown as { __kfLoaf: string[] }).__kfLoaf);
-		console.log(`[motion] no-pan open: ${still.long} of ${still.counted}\n${loafStill.join('\n')}`);
+		console.log(`[motion] C open without pan: ${still.long} of ${still.counted}; deltas>20: ${await deltas()}\n${await loafs()}`);
+
+		// D: with the inspector open, select another visible node (swap, no resize).
+		await sample();
+		await page.locator(`${CANVAS} .svelte-flow__node[data-id="n2"]`).click();
+		await expect(page.getByRole('region', { name: 'Step 2 properties' })).toBeVisible();
+		await page.waitForTimeout(span);
+		const swap = await longFrames(span);
+		console.log(`[motion] D swap: ${swap.long} of ${swap.counted}; deltas>20: ${await deltas()}\n${await loafs()}`);
 
 		const note = `${opening.long} of ${opening.counted} frames over 33 ms while the inspector opened (idle: ${idle.long} of ${idle.counted})`;
 		testInfo.annotations.push({ type: 'long frames', description: note });
