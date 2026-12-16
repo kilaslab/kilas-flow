@@ -1,4 +1,5 @@
 <script lang="ts">
+	import OptionSelect from '#lib/components/dashboard/option-select.svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import { currentLocale, localeOptions, rememberLocale, setLocale } from '#lib/i18n/locale.svelte.js';
 
@@ -10,22 +11,20 @@
 	 * missing from the one screen where a user reads the most copy. The mobile
 	 * sheet renders the same component, so small viewports reach it too.
 	 *
-	 * A native `<select>` is the pattern the editor already uses for its
-	 * pickers, and it needs no scripting to open: the choice applies on change,
-	 * through the one module that owns the locale.
+	 * It is the dashboard's styled select (OptionSelect, FEAT-f3hx3a), so its
+	 * list follows the theme rather than drawing the operating system's menu
+	 * in the dark theme. The trigger is a combobox named "Language"; a choice
+	 * applies as soon as it is picked, through the one module that owns the
+	 * locale.
 	 */
 </script>
 
-<select
+<OptionSelect
 	aria-label={m.common_language()}
 	value={currentLocale()}
-	onchange={(event) => {
-		const next = event.currentTarget.value;
+	options={localeOptions()}
+	onchange={(next) => {
 		if (setLocale(next)) rememberLocale(next);
 	}}
-	class="h-7 w-full rounded-md border border-sidebar-border bg-sidebar px-2 text-xs text-sidebar-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sidebar-ring"
->
-	{#each localeOptions() as option (option.value)}
-		<option value={option.value}>{option.label}</option>
-	{/each}
-</select>
+	class="w-full border-sidebar-border bg-sidebar text-sidebar-foreground dark:bg-sidebar focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sidebar-ring"
+/>

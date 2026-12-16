@@ -13,7 +13,9 @@ test('the dashboard editor renders a second locale', async ({ page, server }) =>
 	await page.goto(`${server.baseURL}/app/workflows`);
 	// The sidebar switcher, not the header: (dashboard)/+layout.svelte hides the
 	// header at `lg`, and the sidebar is the reachable control.
-	await page.getByLabel('Language').selectOption('id');
+	// A styled select (FEAT-f3hx3a): the combobox opens the list, a click picks.
+	await page.getByRole('combobox', { name: 'Language', exact: true }).click();
+	await page.getByRole('option', { name: 'Bahasa Indonesia', exact: true }).click();
 
 	await expect(page.locator('html')).toHaveAttribute('lang', 'id');
 	await expect(page.getByRole('link', { name: 'Alur kerja', exact: true })).toBeVisible();

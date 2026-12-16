@@ -18,38 +18,61 @@ function html(field: Field, value: string, extra: { stored?: boolean; error?: st
 const base = { required: false, secret: false } as const;
 
 describe('a credential field renders the control its kind names (FEAT-wcr6en)', () => {
-	it('renders an options field as a labelled select showing the stored value', () => {
-		const markup = html(
-			{
-				...base,
-				key: 'sslMode',
-				label: 'SSL mode',
-				kind: 'options',
-				default: 'verify-full',
-				options: [
-					{ label: 'verify-full', value: 'verify-full' },
-					{ label: 'disable', value: 'disable' }
-				]
-			},
-			'disable'
-		);
+	// FEAT-f3hx3a: the select is the dashboard's styled one (OptionSelect), a
+	// combobox button the label names, so its list follows the dark theme.
+	const sslMode: Field = {
+		...base,
+		key: 'sslMode',
+		label: 'SSL mode',
+		kind: 'options',
+		default: 'verify-full',
+		options: [
+			{ label: 'verify-full', value: 'verify-full' },
+			{ label: 'disable', value: 'disable' }
+		]
+	};
+	const trigger = (markup: string) => markup.match(/<button[^>]*>/)?.[0] ?? '';
+	const shown = (markup: string) => markup.match(/<span data-slot="select-value"[^>]*>([^<]*)<\/span>/)?.[1];
+
+	it('renders an options field as a labelled styled select showing the stored value', () => {
+		const markup = html(sslMode, 'disable');
 		expect(markup).toMatch(/<label[^>]*for="credential-field-sslMode"/);
-		expect(markup).toMatch(/<select[^>]*id="credential-field-sslMode"/);
-		expect(markup).toMatch(/<option value="disable" selected[^>]*>disable<\/option>/);
+		expect(markup).not.toContain('<select');
+		expect(trigger(markup)).toContain('id="credential-field-sslMode"');
+		expect(trigger(markup)).toContain('role="combobox"');
+		expect(trigger(markup)).toContain('data-value="disable"');
+		expect(shown(markup)).toBe('disable');
 		expect(markup).not.toContain('type="text"');
 	});
 
 	it('shows the default for an empty options field, and keeps a stored value the list does not name', () => {
-		const field: Field = {
-			...base,
-			key: 'sslMode',
-			label: 'SSL mode',
-			kind: 'options',
-			default: 'verify-full',
-			options: [{ label: 'verify-full', value: 'verify-full' }]
-		};
-		expect(html(field, '')).toMatch(/<option value="verify-full" selected/);
-		expect(html(field, 'prefer')).toMatch(/<option value="prefer" selected[^>]*>prefer \(saved value\)<\/option>/);
+		const field: Field = { ...sslMode, options: [{ label: 'verify-full', value: 'verify-full' }] };
+		expect(trigger(html(field, ''))).toContain('data-value="verify-full"');
+		const legacy = html(field, 'prefer');
+		expect(trigger(legacy)).toContain('data-value="prefer"');
+		expect(shown(legacy)).toBe('prefer (saved value)');
+	});
+
+	it('offers an empty "Choose…" only while a field with no default has nothing chosen', () => {
+		const noDefault: Field = { ...sslMode, default: undefined };
+		const empty = html({ ...noDefault, required: true }, '');
+		expect(trigger(empty)).toContain('data-value=""');
+		expect(shown(empty)).toBe('Choose…');
+		// Shown as a value, not as a placeholder: the prefix keeps it chosen.
+		expect(trigger(empty)).not.toMatch(/\sdata-placeholder(=|\s|>)/);
+		const chosen = html({ ...noDefault, required: true }, 'disable');
+		expect(shown(chosen)).toBe('disable');
+	});
+
+	it('ties required, the refusal and the description to the select trigger', () => {
+		const markup = html({ ...sslMode, required: true, description: 'How the connection is encrypted.' }, '', { error: 'Choose SSL mode.' });
+		const button = trigger(markup);
+		expect(button).toContain('aria-required="true"');
+		expect(button).toContain('aria-invalid="true"');
+		expect(button).toContain('aria-describedby="credential-field-sslMode-error credential-field-sslMode-description"');
+		const optional = trigger(html(sslMode, ''));
+		expect(optional).not.toMatch(/\saria-required=/);
+		expect(optional).not.toMatch(/\saria-invalid=/);
 	});
 
 	it('renders a number field as a number input', () => {

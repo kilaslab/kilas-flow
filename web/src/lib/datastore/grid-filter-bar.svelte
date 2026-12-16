@@ -3,6 +3,7 @@
 	import Plus from '@lucide/svelte/icons/plus';
 	import X from '@lucide/svelte/icons/x';
 
+	import OptionSelect from '#lib/components/dashboard/option-select.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import * as m from '#lib/paraglide/messages.js';
@@ -90,6 +91,16 @@
 	function columnOf(row: FilterRow): GridColumn | undefined {
 		return columns.find((candidate) => candidate.name === row.column);
 	}
+
+	const matchOptions = $derived<{ value: FilterMatch; label: string }[]>([
+		{ value: 'and', label: m.datastores_filter_match_all() },
+		{ value: 'or', label: m.datastores_filter_match_any() }
+	]);
+	const columnOptions = $derived(columns.map((column) => ({ value: column.name, label: column.name })));
+
+	function conditionOptions(column: GridColumn | undefined): { value: FilterConditionName; label: string }[] {
+		return (column ? conditionsFor(column) : []).map((condition) => ({ value: condition, label: conditionLabel(condition) }));
+	}
 </script>
 
 <div class="contents">
@@ -110,10 +121,7 @@
 			{#if rows.length > 1}
 				<div class="flex items-center gap-2 text-xs">
 					<label for="datastore-filter-match" class="text-muted-foreground">{m.datastores_filter_match_label()}</label>
-					<select id="datastore-filter-match" bind:value={match} class="h-7 rounded-md border border-input bg-background px-1 text-xs">
-						<option value="and">{m.datastores_filter_match_all()}</option>
-						<option value="or">{m.datastores_filter_match_any()}</option>
-					</select>
+					<OptionSelect id="datastore-filter-match" bind:value={match} options={matchOptions} />
 				</div>
 			{/if}
 			<ul class="grid gap-2">
@@ -121,27 +129,20 @@
 					{@const column = columnOf(row)}
 					<li class="flex flex-wrap items-center gap-2">
 						<label for={`filter-column-${row.id}`} class="sr-only">{m.datastores_filter_column_aria({ index: index + 1 })}</label>
-						<select
+						<OptionSelect
 							id={`filter-column-${row.id}`}
 							value={row.column}
-							class="h-7 max-w-44 rounded-md border border-input bg-background px-1 text-xs"
-							onchange={(event) => setColumn(row.id, event.currentTarget.value)}
-						>
-							{#each columns as option (option.name)}
-								<option value={option.name}>{option.name}</option>
-							{/each}
-						</select>
+							options={columnOptions}
+							class="max-w-44"
+							onchange={(next) => setColumn(row.id, next)}
+						/>
 						<label for={`filter-condition-${row.id}`} class="sr-only">{m.datastores_filter_condition_aria({ index: index + 1 })}</label>
-						<select
+						<OptionSelect
 							id={`filter-condition-${row.id}`}
 							value={row.condition}
-							class="h-7 rounded-md border border-input bg-background px-1 text-xs"
-							onchange={(event) => update(row.id, { condition: event.currentTarget.value as FilterConditionName })}
-						>
-							{#each column ? conditionsFor(column) : [] as condition (condition)}
-								<option value={condition}>{conditionLabel(condition)}</option>
-							{/each}
-						</select>
+							options={conditionOptions(column)}
+							onchange={(next) => update(row.id, { condition: next })}
+						/>
 						{#if needsValue(row.condition)}
 							<Input
 								value={row.value}

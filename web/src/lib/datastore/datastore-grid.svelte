@@ -32,6 +32,7 @@
 	} from '#lib/api/generated/models/index.js';
 	import FieldError from '#lib/components/dashboard/field-error.svelte';
 	import FilePicker from '#lib/components/dashboard/file-picker.svelte';
+	import OptionSelect from '#lib/components/dashboard/option-select.svelte';
 	import ListStates from '#lib/components/dashboard/list-states.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
@@ -1157,17 +1158,13 @@
 							oninput={(event) => (draft = { ...draft, [column.name]: event.currentTarget.value })}
 						/>
 					{:else if kind === 'options'}
-						<select
+						<OptionSelect
 							id={`row-field-${column.name}`}
 							value={draft[column.name] ?? ''}
-							onchange={(event) => (draft = { ...draft, [column.name]: event.currentTarget.value })}
-							class="h-7 rounded-md border border-input bg-background px-2 text-xs"
-						>
-							<option value="">{m.datastores_choose_option()}</option>
-							{#each column.options ?? [] as option (option)}
-								<option value={option}>{option}</option>
-							{/each}
-						</select>
+							options={[{ value: '', label: m.datastores_choose_option() }, ...(column.options ?? []).map((option) => ({ value: option, label: option }))]}
+							class="w-full"
+							onchange={(next) => (draft = { ...draft, [column.name]: next })}
+						/>
 					{:else if kind === 'json'}
 						<textarea
 							id={`row-field-${column.name}`}
@@ -1229,18 +1226,15 @@
 			</div>
 			<div class="grid gap-2">
 				<label for="column-type" class="text-sm font-medium">{m.datastores_type_label()}</label>
-				<select
+				<OptionSelect
 					id="column-type"
 					bind:value={columnType}
+					options={COLUMN_TYPES.map((option) => ({ value: option, label: option }))}
 					aria-invalid={columnErrors.of('type') ? 'true' : undefined}
 					aria-describedby={describedBy(columnErrors.of('type') && 'column-type-error')}
 					onchange={() => columnErrors.clear('type')}
-					class="rounded-md border border-input bg-background px-2 text-xs aria-invalid:border-destructive"
-				>
-					{#each COLUMN_TYPES as option (option)}
-						<option value={option}>{option}</option>
-					{/each}
-				</select>
+					class="w-full"
+				/>
 				<FieldError id="column-type-error" text={columnErrors.of('type')} />
 			</div>
 			{#if columnFields.options}
@@ -1279,19 +1273,15 @@
 			{#if columnFields.references}
 				<div class="grid gap-2">
 					<label for="column-references" class="text-sm font-medium">{m.datastores_references_label()}</label>
-					<select
+					<OptionSelect
 						id="column-references"
 						bind:value={columnReferences}
+						options={[{ value: '', label: m.datastores_references_choose() }, ...referenceTargets.map((target) => ({ value: target.id, label: target.name }))]}
 						aria-invalid={columnErrors.of('references') ? 'true' : undefined}
 						aria-describedby={describedBy(columnErrors.of('references') && 'column-references-error', 'column-references-hint')}
 						onchange={() => columnErrors.clear('references')}
-						class="h-7 rounded-md border border-input bg-background px-2 text-xs aria-invalid:border-destructive"
-					>
-						<option value="">{m.datastores_references_choose()}</option>
-						{#each referenceTargets as target (target.id)}
-							<option value={target.id}>{target.name}</option>
-						{/each}
-					</select>
+						class="w-full"
+					/>
 					<FieldError id="column-references-error" text={columnErrors.of('references')} />
 					<p id="column-references-hint" class="text-xs leading-5 text-muted-foreground">{m.datastores_references_hint()}</p>
 				</div>

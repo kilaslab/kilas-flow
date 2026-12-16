@@ -267,6 +267,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   input underneath (Tab reaches it, Enter or Space opens the picker), and a
   file can be dropped on it. Durations, revisions and column counts in the
   dashboard lists are right-aligned tabular figures.
+- The rest of the dashboard's pickers are the styled select too, so none
+  draws the operating system's menu in the dark theme: the credential form's
+  Type and every field with a list of choices (an SSL mode, a key type), the
+  sidebar's language switcher, and in a data table the row form's options
+  field, the filter's match, column and operator, and the column dialog's
+  Type and "Points into". Each keeps its label, its required and invalid
+  state and its hints; a credential's Type stays locked while editing or when
+  a node chose it, and an empty "Choose…" entry is offered exactly where it
+  was before. The workflow editor's own pickers are unchanged.
 - The Notion node's Block: Get Many has Simplify Output, off by default: each
   block gets `root_id`, loses its created and edited times and creator, and
   has its text as `content`, as n8n's node gives it from version 2.1. A

@@ -5,7 +5,9 @@ import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 
 import FilePicker from './file-picker.svelte';
-import OptionSelect, { optionKey, optionLabel, optionValue } from './option-select.svelte';
+import { cn } from '#lib/utils.js';
+
+import OptionSelect, { distinctOptions, optionKey, optionLabel, optionValue } from './option-select.svelte';
 
 /** Server-rendered markup, hydration markers removed. */
 const html = (body: string) => body.replace(/<!--.*?-->/g, '');
@@ -53,6 +55,26 @@ describe('the dashboard option select (FEAT-f3hx3a)', () => {
 		expect(html(render(OptionSelect, { props: { value: '', options: statuses } }).body)).not.toMatch(/\sdata-placeholder(=|\s|>)/);
 	});
 
+	it('keeps each value once, the first of a repeated value, so the keyed list cannot repeat a key', () => {
+		const options = [
+			{ value: '', label: 'Choose a value' },
+			{ value: 'red', label: 'red' },
+			{ value: '', label: '(empty)' },
+			{ value: 'red', label: 'red again' }
+		];
+		expect(distinctOptions(options)).toEqual([
+			{ value: '', label: 'Choose a value' },
+			{ value: 'red', label: 'red' }
+		]);
+		expect(() => render(OptionSelect, { props: { value: 'red', options } })).not.toThrow();
+	});
+
+	it('carries the chosen value on the trigger as data-value, the empty one included', () => {
+		const trigger = (value: string) => html(render(OptionSelect, { props: { value, options: statuses } }).body).match(/<button[^>]*>/)?.[0] ?? '';
+		expect(trigger('failed')).toContain('data-value="failed"');
+		expect(trigger('')).toContain('data-value=""');
+	});
+
 	it('passes disabled to the trigger', () => {
 		const trigger = html(render(OptionSelect, { props: { value: '', options: statuses, disabled: true } }).body).match(/<button[^>]*>/)?.[0];
 		expect(trigger).toMatch(/ disabled(=|\s|>)/);
@@ -87,6 +109,30 @@ describe('the dashboard file picker (FEAT-f3hx3a)', () => {
 	});
 });
 
+// A select opened inside a layer raised above z-50 (the credential editor's
+// dialog, over the import report sheet) passes a higher z-index for its list.
+// The list's own classes carry z-50, so the override only holds if the class
+// merge drops that one rather than leaving both for the stylesheet to order.
+describe('a raised select list', () => {
+	it('takes the caller\'s z-index over the list\'s own z-50', () => {
+		const source = readFileSync(new URL('../ui/select/select-content.svelte', import.meta.url), 'utf8');
+		const base = source.match(/"(focus-region [^"]*)"/)?.[1] ?? '';
+		expect(base.split(/\s+/)).toContain('z-50');
+		const merged = cn(base, cn('max-h-72 p-1', 'z-[70]')).split(/\s+/);
+		expect(merged).toContain('z-[70]');
+		expect(merged).not.toContain('z-50');
+	});
+
+	it('is raised for every select the credential editor dialog opens', () => {
+		const editor = readFileSync(new URL('./credential-editor.svelte', import.meta.url), 'utf8');
+		expect(editor).toContain("const POPUP_ABOVE_DIALOG = 'z-[70]';");
+		expect(editor).toMatch(/<OptionSelect\s+id="credential-type"[^/]*contentClass=\{POPUP_ABOVE_DIALOG\}/);
+		expect(editor).toMatch(/<CredentialField[^/]*selectContentClass=\{POPUP_ABOVE_DIALOG\}/);
+		const field = readFileSync(new URL('./credential-field.svelte', import.meta.url), 'utf8');
+		expect(field).toMatch(/<OptionSelect[^/]*contentClass=\{selectContentClass\}/);
+	});
+});
+
 // AC2 of FEAT-f3hx3a, held: the dashboard's own routes draw no native select
 // and no bare file input. Shared components they render are checked by name.
 describe('dashboard routes use the styled controls', () => {
@@ -104,6 +150,21 @@ describe('dashboard routes use the styled controls', () => {
 			return /<select[\s>]/.test(source) || /type="file"/.test(source);
 		});
 		expect(offenders).toEqual([]);
+	});
+
+	it('the credential form, the language switcher and the data table grid draw no native select', () => {
+		const shared = [
+			'./credential-editor.svelte',
+			'./credential-field.svelte',
+			'./locale-switcher.svelte',
+			'../../datastore/grid-filter-bar.svelte',
+			'../../datastore/datastore-grid.svelte'
+		];
+		for (const path of shared) {
+			const source = readFileSync(new URL(path, import.meta.url), 'utf8');
+			expect(source, path).not.toMatch(/<select[\s>]/);
+			expect(source, path).toContain('<OptionSelect');
+		}
 	});
 
 	it('the import dialog\'s workflow map and the CSV import use them too', () => {

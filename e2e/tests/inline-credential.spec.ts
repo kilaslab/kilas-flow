@@ -27,8 +27,12 @@ test('a missing credential is made from the node and attached on save', async ({
 	// until something is saved.
 	await picker.selectOption({ label: 'New HTTP Header Auth credential…' });
 	const dialog = page.getByRole('dialog');
-	await expect(dialog.getByLabel('Type')).toBeDisabled();
-	await expect(dialog.getByLabel('Type')).toHaveValue('httpHeaderAuth');
+	// The form's Type is a styled select (FEAT-f3hx3a): a combobox button,
+	// held on the type the node asked for, its value on data-value.
+	const type = dialog.getByRole('combobox', { name: 'Type', exact: true });
+	await expect(type).toBeDisabled();
+	await expect(type).toHaveAttribute('data-value', 'httpHeaderAuth');
+	await expect(type).toHaveText('HTTP Header Auth');
 	await dialog.getByRole('button', { name: 'Cancel' }).click();
 	await expect(dialog).toBeHidden();
 	await expect(picker).toHaveValue('');
