@@ -106,8 +106,9 @@ test('a new credential made from the import report is attached with the editor\'
 	await entry.getByTestId('attach-credential-create').click();
 
 	const form = page.getByRole('dialog').filter({ has: page.getByRole('button', { name: 'Save credential' }) });
-	await expect(form.getByLabel('Type')).toBeDisabled();
-	await expect(form.getByLabel('Type')).toHaveValue('telegramApi');
+	const type = form.getByRole('combobox', { name: 'Type', exact: true });
+	await expect(type).toBeDisabled();
+	await expect(type).toHaveAttribute('data-value', 'telegramApi');
 	await form.getByRole('textbox', { name: 'Name', exact: true }).fill('E2E made from report');
 	await form.getByLabel('Access token').fill('789:ghi');
 	await form.getByRole('button', { name: 'Save credential' }).click();
