@@ -11,8 +11,8 @@ import (
 // --- Spreadsheet File (legacy) -------------------------------------------------
 //
 // The legacy node reads and writes spreadsheets in one node; KilasFlow splits
-// the two halves. Reading maps onto Extract From File (CSV, XLSX, or its
-// detect-per-file choice) and writing onto Convert to File (CSV or XLSX),
+// the two halves. Reading maps onto Extract From File (CSV, XLSX, ODS, or its
+// detect-per-file choice of CSV or XLSX) and writing onto Convert to File (CSV or XLSX),
 // chosen from the node's operation. Both halves are narrower than the legacy
 // node: a file format, or an option, that the native node does not have is
 // refused to the placeholder with the reason named, because importing it
@@ -52,12 +52,12 @@ func refuseUnsupportedSpreadsheetFile(node Node) string {
 
 	switch operation {
 	case "fromFile":
-		if format != "csv" && format != "xlsx" && format != "autodetect" {
+		if format != "csv" && format != "xlsx" && format != "ods" && format != "autodetect" {
 			return "this Spreadsheet File node reads " + format + " files, which KilasFlow does not: Extract From File (kilasflow.extractFromFile) reads CSV and XLSX, " +
-				"chosen or detected per file" + tail
+				"chosen or detected per file, and ODS" + tail
 		}
 		// A workbook has no delimiter to read with: the import drops it.
-		if delimiter, set := options["delimiter"]; set && format != "xlsx" {
+		if delimiter, set := options["delimiter"]; set && format != "xlsx" && format != "ods" {
 			if reason := spreadsheetFileDelimiterRefusal("this Spreadsheet File node", delimiter); reason != "" {
 				return reason + tail
 			}
@@ -89,9 +89,11 @@ func refuseUnsupportedSpreadsheetFile(node Node) string {
 // spreadsheetReadUnsupportedOptions names the read options, other than the
 // delimiter, that Extract From File's CSV and XLSX readers do not implement,
 // so the data would differ from n8n's. A header row is how both native
-// readers name their columns, so headerRow carries unless it is false, and
-// includeEmptyCells on asks n8n for what the native readers always do: an
-// empty cell comes out as "". An option left at its off value changes nothing.
+// readers name their columns, so headerRow carries unless it is false;
+// includeEmptyCells on asks n8n for what the native readers always do (an
+// empty cell comes out as ""), and so does readAsString on (every cell comes
+// out as text); and encoding carries when it names UTF-8, the encoding the
+// native readers read. An option left at its off value changes nothing.
 func spreadsheetReadUnsupportedOptions(options map[string]any) []string {
 	unsupported := make([]string, 0)
 	for _, key := range sortedKeys(options) {
@@ -106,6 +108,18 @@ func spreadsheetReadUnsupportedOptions(options map[string]any) []string {
 			continue
 		case "includeEmptyCells":
 			if options[key] == true {
+				continue
+			}
+		case "readAsString":
+			// Every native reader returns each cell as text, which is what
+			// this option asks n8n for.
+			if options[key] == true {
+				continue
+			}
+		case "encoding":
+			// The native readers read UTF-8, n8n's default encoding.
+			switch strings.ToLower(strings.TrimSpace(textOf(options[key]))) {
+			case "utf8", "utf-8":
 				continue
 			}
 		}
@@ -160,11 +174,11 @@ func spreadsheetFileToKilas(node Node) (map[string]any, []Unsupported) {
 	}
 	options, _ := node.Parameters["options"].(map[string]any)
 	if delimiter, set := options["delimiter"]; set && delimiter != nil && delimiter != "" {
-		if format == "xlsx" {
+		if format == "xlsx" || format == "ods" {
 			// n8n's reader applies a delimiter to text files only.
 			issues = append(issues, Unsupported{
 				Severity: SeverityDropped, Field: "options.delimiter",
-				Reason: "this node reads XLSX, where a column delimiter has no effect, so it was not carried",
+				Reason: "this node reads " + strings.ToUpper(format) + ", where a column delimiter has no effect, so it was not carried",
 			})
 		} else {
 			converted["delimiter"] = fromN8NValue(delimiter)
@@ -177,7 +191,7 @@ func spreadsheetFileToKilas(node Node) (map[string]any, []Unsupported) {
 		}
 	}
 	switch format {
-	case "xlsx":
+	case "xlsx", "ods":
 		issues = append(issues, Unsupported{
 			Severity: SeverityLossy, Field: "fileFormat",
 			Reason: "this node read numbers and dates from the workbook as typed values; Extract From File reads every cell as text",

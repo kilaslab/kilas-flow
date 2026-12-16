@@ -18,14 +18,17 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
-// GoogleSheetsExecutor runs the Google Sheets node's six operations.
+// GoogleSheetsExecutor runs the Google Sheets node's operations: the six on a
+// tab's rows, adding and deleting tabs, and creating and deleting spreadsheets.
 //
-// One Execute call is one batch against one spreadsheet and one tab: the
-// document and the tab are read from the first item, as n8n's node does, while
-// filters, mapped values and delete or clear spans are resolved per item. The
-// sheet is read once per batch and the writes are sent as one request each,
-// because Google allows about sixty reads a minute per user and a node that
-// read the sheet once per item would spend that on a hundred rows.
+// For the rows, one Execute call is one batch against one spreadsheet and one
+// tab: the document and the tab are read from the first item, as n8n's node
+// does, while filters, mapped values and delete or clear spans are resolved per
+// item. The sheet is read once per batch and the writes are sent as one request
+// each, because Google allows about sixty reads a minute per user and a node
+// that read the sheet once per item would spend that on a hundred rows. A whole
+// spreadsheet or a whole tab is created or deleted once per item, each with its
+// own resolved parameters (google_sheets_structure.go).
 type GoogleSheetsExecutor struct {
 	google *GoogleClient
 }
@@ -67,12 +70,21 @@ func (executor *GoogleSheetsExecutor) execute(ctx context.Context, ir workflow.I
 		resolved[index] = node
 	}
 	first := resolved[0].Parameters
-	operation := textValue(first["operation"], SheetsOperationRead)
-	switch operation {
-	case SheetsOperationRead, SheetsOperationAppend, SheetsOperationAppendOrUpdate,
-		SheetsOperationUpdate, SheetsOperationDelete, SheetsOperationClear:
+	resource := textValue(first["resource"], SheetsResourceSheet)
+	defaultOperation := SheetsOperationRead
+	if resource == SheetsResourceSpreadsheet {
+		defaultOperation = SheetsOperationCreate
+	}
+	operation := textValue(first["operation"], defaultOperation)
+	switch {
+	case resource == SheetsResourceSheet && (operation == SheetsOperationRead || operation == SheetsOperationAppend ||
+		operation == SheetsOperationAppendOrUpdate || operation == SheetsOperationUpdate || operation == SheetsOperationDelete ||
+		operation == SheetsOperationClear || operation == SheetsOperationCreate || operation == SheetsOperationRemove):
+	case resource == SheetsResourceSpreadsheet && (operation == SheetsOperationCreate || operation == SheetsOperationDeleteSpreadsheet):
+	case resource != SheetsResourceSheet && resource != SheetsResourceSpreadsheet:
+		return nil, fmt.Errorf("node %q: unsupported google sheets resource %q", ir.Name, resource)
 	default:
-		return nil, fmt.Errorf("node %q: unsupported google sheets operation %q", ir.Name, operation)
+		return nil, fmt.Errorf("node %q: unsupported google sheets operation %q on the %s resource", ir.Name, operation, resource)
 	}
 	auth, err := sheetsAuth(textValue(first["authentication"], "oAuth2"), false)
 	if err != nil {
@@ -86,6 +98,14 @@ func (executor *GoogleSheetsExecutor) execute(ctx context.Context, ir workflow.I
 	}
 
 	run := &sheetsRun{executor: executor, ctx: ctx, request: request, ir: ir, cache: map[string][][]any{}, auth: auth}
+	if resource == SheetsResourceSpreadsheet || operation == SheetsOperationCreate || operation == SheetsOperationRemove {
+		// Whole spreadsheets and whole tabs: one request per item.
+		produced, err := run.structureOperation(resource, operation, items, resolved)
+		if err != nil {
+			return nil, err
+		}
+		return workflow.NodeOutput{produced}, nil
+	}
 	docID, err := sheetsDocumentID(first["documentId"])
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)

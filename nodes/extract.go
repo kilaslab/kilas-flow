@@ -62,10 +62,11 @@ func extractFromFileNode() node.Definition {
 					{Label: "Extract From JSON File", Value: ExtractOperationJSON},
 					{Label: "Extract From CSV", Value: ExtractOperationCSV},
 					{Label: "Extract From XLSX", Value: ExtractOperationXLSX},
+					{Label: "Extract From ODS", Value: ExtractOperationODS},
 					{Label: "Extract From CSV or XLSX (detect per file)", Value: ExtractOperationAuto},
 					{Label: "Binary to JSON Property", Value: ExtractOperationToBinary},
 				},
-				Description: "PDF extraction reads the text layer only. Image-only scans yield empty text; this node does not OCR. CSV and XLSX produce one item per row with the columns as fields. Detect per file reads each item's file as CSV or XLSX from its media type and the extension on its name (.csv, .tsv, .txt or .xlsx), and fails on a file that says neither, whose media type and name disagree, or that is another format such as .xls or .ods.",
+				Description: "PDF extraction reads the text layer only. Image-only scans yield empty text; this node does not OCR. CSV, XLSX and ODS produce one item per row with the columns as fields, from the first sheet of a workbook. Detect per file reads each item's file as CSV or XLSX from its media type and the extension on its name (.csv, .tsv, .txt or .xlsx), and fails on a file that says neither, whose media type and name disagree, or that is another format such as .xls or .ods.",
 			},
 			{
 				Key: "binaryPropertyName", Label: "Input binary field", Kind: node.PropertyString, Default: "data",
@@ -95,10 +96,10 @@ func extractFromFileNode() node.Definition {
 func validateExtractFromFile(n workflow.Node) error {
 	operation := strings.ToLower(strings.TrimSpace(textValue(n.Parameters["operation"], ExtractOperationPDF)))
 	switch operation {
-	case ExtractOperationPDF, ExtractOperationText, ExtractOperationJSON, ExtractOperationCSV, ExtractOperationXLSX, ExtractOperationAuto, strings.ToLower(ExtractOperationToBinary),
+	case ExtractOperationPDF, ExtractOperationText, ExtractOperationJSON, ExtractOperationCSV, ExtractOperationXLSX, ExtractOperationODS, ExtractOperationAuto, strings.ToLower(ExtractOperationToBinary),
 		"extractfrompdf", "extractfromfile", "extractfromjson":
 	default:
-		return fmt.Errorf("operation must be pdf, text, json, csv, xlsx, auto or binaryToProperty")
+		return fmt.Errorf("operation must be pdf, text, json, csv, xlsx, ods, auto or binaryToProperty")
 	}
 	if raw, set := n.Parameters["delimiter"]; set && raw != nil && !expression.IsExpression(raw) {
 		text, isText := raw.(string)
@@ -223,10 +224,10 @@ func executeExtractFromFile(ctx context.Context, ir workflow.IRNode, input workf
 			output = append(output, workflow.Item{JSON: object, Binary: item.Binary, Paired: item.Paired})
 			continue
 		}
-		// CSV and XLSX read tables, and n8n emits one item per row with the
-		// columns as the item's fields — not a single item holding an array of
-		// rows, which would make every downstream field reference wrong.
-		if rows, ok := extracted.([]any); ok && (itemOperation == ExtractOperationCSV || itemOperation == ExtractOperationXLSX) {
+		// CSV, XLSX and ODS read tables, and n8n emits one item per row with
+		// the columns as the item's fields — not a single item holding an array
+		// of rows, which would make every downstream field reference wrong.
+		if rows, ok := extracted.([]any); ok && (itemOperation == ExtractOperationCSV || itemOperation == ExtractOperationXLSX || itemOperation == ExtractOperationODS) {
 			for _, row := range rows {
 				fields, ok := row.(map[string]any)
 				if !ok {
@@ -259,6 +260,8 @@ func extractOperation(raw any) string {
 		return ExtractOperationCSV
 	case ExtractOperationXLSX:
 		return ExtractOperationXLSX
+	case ExtractOperationODS:
+		return ExtractOperationODS
 	case ExtractOperationAuto:
 		return ExtractOperationAuto
 	case strings.ToLower(ExtractOperationToBinary), "binarytopropery":
@@ -311,6 +314,8 @@ func extractBytes(operation string, payload []byte, mediaType string, delimiter 
 		return extractCSVRows(payload, delimiter)
 	case ExtractOperationXLSX:
 		return extractXLSXRows(payload)
+	case ExtractOperationODS:
+		return extractODSRows(payload)
 	case ExtractOperationToBinary:
 		return map[string]any{"dataBase64": base64.StdEncoding.EncodeToString(payload), "mimeType": mediaType}, nil
 	}
@@ -372,23 +377,7 @@ func extractCSVRows(payload []byte, delimiter rune) (any, error) {
 	if err != nil {
 		return nil, fmt.Errorf("the file is not valid CSV: %w", err)
 	}
-	if len(rows) == 0 {
-		return []any{}, nil
-	}
-	headers := rows[0]
-	items := make([]any, 0, len(rows)-1)
-	for _, row := range rows[1:] {
-		record := make(map[string]any, len(headers))
-		for index, header := range headers {
-			value := ""
-			if index < len(row) {
-				value = row[index]
-			}
-			record[strings.TrimSpace(header)] = value
-		}
-		items = append(items, record)
-	}
-	return items, nil
+	return spreadsheetRecords(rows), nil
 }
 
 // extractXLSXRows reads the first worksheet of an .xlsx file into the same
@@ -461,23 +450,7 @@ func extractXLSXRows(payload []byte) (any, error) {
 			}
 		}
 	}
-	if len(rows) == 0 {
-		return []any{}, nil
-	}
-	headers := rows[0]
-	items := make([]any, 0, len(rows)-1)
-	for _, row := range rows[1:] {
-		record := make(map[string]any, len(headers))
-		for index, header := range headers {
-			value := ""
-			if index < len(row) {
-				value = row[index]
-			}
-			record[strings.TrimSpace(header)] = value
-		}
-		items = append(items, record)
-	}
-	return items, nil
+	return spreadsheetRecords(rows), nil
 }
 
 // xlsxSharedStrings reads the workbook's shared string table, which is where

@@ -89,7 +89,7 @@ func TestGoogleSheetsOperationsAreN8NsStrings(t *testing.T) {
 	for _, option := range operation.Options {
 		got = append(got, option.Value)
 	}
-	want := []string{"append", "appendOrUpdate", "clear", "delete", "read", "update"}
+	want := []string{"append", "appendOrUpdate", "clear", "create", "delete", "deleteSpreadsheet", "remove", "read", "update"}
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("operations = %v, want %v", got, want)
 	}
@@ -182,9 +182,25 @@ func TestGoogleSheetsValidateRefusesWhatItDoesNotImplement(t *testing.T) {
 		{"appendOrUpdate on one column", map[string]any{"operation": "appendOrUpdate", "columns": match("id")}, ""},
 		{"service account", map[string]any{"authentication": "serviceAccount"}, ""},
 		{"an API key", map[string]any{"authentication": "apiKey"}, "authentication"},
-		{"spreadsheet resource", map[string]any{"resource": "spreadsheet"}, "resource"},
-		{"create", map[string]any{"operation": "create"}, "create"},
-		{"remove", map[string]any{"operation": "remove"}, "remove"},
+		{"an unknown resource", map[string]any{"resource": "folder"}, "resource"},
+		{"an unknown sheet operation", map[string]any{"operation": "archive"}, "archive"},
+		{"a row operation on a spreadsheet", map[string]any{"resource": "spreadsheet", "operation": "read"}, "read"},
+		{"deleteSpreadsheet on a sheet", map[string]any{"operation": "deleteSpreadsheet"}, "deleteSpreadsheet"},
+		{"creating a spreadsheet needs no document or tab", map[string]any{"resource": "spreadsheet", "operation": "create",
+			"documentId": map[string]any{"__rl": true, "mode": "list", "value": ""},
+			"sheetName":  map[string]any{"__rl": true, "mode": "list", "value": ""}}, ""},
+		{"a spreadsheet's default operation is create", map[string]any{"resource": "spreadsheet",
+			"documentId": map[string]any{"__rl": true, "mode": "list", "value": ""}}, ""},
+		{"deleting a spreadsheet needs its document", map[string]any{"resource": "spreadsheet", "operation": "deleteSpreadsheet",
+			"documentId": map[string]any{"__rl": true, "mode": "list", "value": ""}}, "documentId"},
+		{"deleting a spreadsheet needs no tab", map[string]any{"resource": "spreadsheet", "operation": "deleteSpreadsheet",
+			"sheetName": map[string]any{"__rl": true, "mode": "list", "value": ""}}, ""},
+		{"adding a tab needs its document", map[string]any{"operation": "create",
+			"documentId": map[string]any{"__rl": true, "mode": "list", "value": ""}}, "documentId"},
+		{"adding a tab needs no tab", map[string]any{"operation": "create",
+			"sheetName": map[string]any{"__rl": true, "mode": "list", "value": ""}}, ""},
+		{"removing a tab needs the tab", map[string]any{"operation": "remove",
+			"sheetName": map[string]any{"__rl": true, "mode": "list", "value": ""}}, "sheetName"},
 		{"update without a matching column", map[string]any{"operation": "update", "columns": match()}, "matching column"},
 		{"update with no mapper at all", map[string]any{"operation": "update"}, "matching column"},
 		{"appendOrUpdate on two columns", map[string]any{"operation": "appendOrUpdate", "columns": match("id", "email")}, "one matching column"},

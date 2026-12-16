@@ -37,10 +37,20 @@ func googleSheetsExportVersion(node workflow.Node) float64 {
 }
 
 // googleSheetsOperations are the operations of the sheet resource this server
-// runs. n8n also has create and remove, which act on whole sheets.
+// runs: the six on rows, create (add a tab) and remove (delete a tab).
 var googleSheetsOperations = map[string]bool{
 	"read": true, "append": true, "appendOrUpdate": true, "update": true, "delete": true, "clear": true,
+	"create": true, "remove": true,
 }
+
+// googleSpreadsheetOperations are the operations of the spreadsheet resource
+// (n8n's Document): create, its default, and deleteSpreadsheet.
+var googleSpreadsheetOperations = map[string]bool{"create": true, "deleteSpreadsheet": true}
+
+// googleSheetsDefaultTabTitle is the title n8n gives a tab its Create names
+// none for. n8n leaves a default out of the file, so a node that kept it
+// carries no title at all.
+const googleSheetsDefaultTabTitle = "n8n-sheet"
 
 // copyTree is a deep copy of a JSON-shaped value.
 func copyTree(value any) any {
@@ -118,31 +128,45 @@ func googleSheetsToKilas(node Node) (map[string]any, []Unsupported) {
 	// the importer's credentials issue like any other.
 
 	resource := stringParameter(node.Parameters, "resource")
-	if resource != "" && resource != "sheet" {
-		issues = append(issues, googleSheetsIssue("resource", fmt.Sprintf(
-			"this node worked on the %q resource, which this server does not implement: it reads and writes the rows of a sheet, "+
-				"and does not create or delete spreadsheets. It was imported with that setting: replace the node before activating.", resource), SeverityBlocking))
-	}
-
 	operation := stringParameter(node.Parameters, "operation")
-	if _, present := node.Parameters["operation"]; !present || operation == "" {
-		// n8n leaves its default out of the file. Reading none as "do nothing"
-		// would be a guess; read is what n8n runs.
-		operation = "read"
-		parameters["operation"] = operation
-	}
-	if resource == "" || resource == "sheet" {
+	_, operationPresent := node.Parameters["operation"]
+	switch resource {
+	case "", "sheet":
+		if !operationPresent || operation == "" {
+			// n8n leaves its default out of the file. Reading none as "do
+			// nothing" would be a guess; read is what n8n runs.
+			operation = "read"
+			parameters["operation"] = operation
+		}
 		switch {
 		case googleSheetsOperations[operation]:
-		case operation == "create" || operation == "remove":
-			issues = append(issues, googleSheetsIssue("operation", fmt.Sprintf(
-				"this node ran the operation %q, which creates or deletes a whole sheet and which this server does not implement. "+
-					"It was imported with that operation: replace the node before activating.", operation), SeverityBlocking))
 		case !isExpressionText(operation):
 			issues = append(issues, googleSheetsIssue("operation", fmt.Sprintf(
 				"this node ran the operation %q, which this server does not implement. "+
 					"It was imported with that operation: set the operation before activating.", operation), SeverityBlocking))
 		}
+		if operation == "create" {
+			if _, titled := node.Parameters["title"]; !titled {
+				parameters["title"] = googleSheetsDefaultTabTitle
+			}
+		}
+	case "spreadsheet":
+		if !operationPresent || operation == "" {
+			// A Document's default operation is create.
+			operation = "create"
+			parameters["operation"] = operation
+		}
+		if !googleSpreadsheetOperations[operation] && !isExpressionText(operation) {
+			issues = append(issues, googleSheetsIssue("operation", fmt.Sprintf(
+				"this node ran the operation %q on a spreadsheet, which this server does not implement: it creates "+
+					"spreadsheets (create) and deletes them (deleteSpreadsheet). It was imported with that operation: "+
+					"set the operation before activating.", operation), SeverityBlocking))
+		}
+	default:
+		issues = append(issues, googleSheetsIssue("resource", fmt.Sprintf(
+			"this node worked on the %q resource, which this server does not implement: it works on a spreadsheet's tabs "+
+				"and rows (sheet) and on spreadsheets themselves (spreadsheet). It was imported with that setting: replace "+
+				"the node before activating.", resource), SeverityBlocking))
 	}
 
 	if operation == "read" {

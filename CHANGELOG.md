@@ -139,6 +139,26 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   `retrieverVectorStore` (version 1) and its `ai_vectorStore` and
   `ai_retriever` edges import and export, so n8n's retrieval-QA templates run
   here.
+- The **Google Sheets** node creates and deletes spreadsheets (Document:
+  Create with a title, starting tabs, `locale` and `autoRecalc`; Delete
+  Document through Google Drive) and adds and deletes tabs (Sheet: Create with
+  a title, hidden, right to left, ID, position and color; Delete Sheet). n8n's
+  Google Sheets nodes (4.x) that do so import without a blocking entry. The
+  Google Sheets AI Agent tool does not offer these.
+- **Extract From File** reads ODS spreadsheets (operation `ods`, the first
+  sheet, one item per row). n8n's Extract From File imports its ODS read, and
+  its XML read as the text read that it is; an XLS read is blocking with what
+  to save the file as. The legacy Spreadsheet File node's ODS read imports too.
+
+### Changed
+
+- n8n's Split In Batches version 1 and 2 import without a blocking entry when
+  no node reads the loop's context; one whose `noItemsLeft`,
+  `currentRunIndex` or `maxRunIndex` another node reads is still blocking, and
+  the entry names the readers.
+- The Google Sheets OAuth2 credential's default scope adds `drive.file`, which
+  Delete Document needs. A credential connected before this keeps working for
+  everything else; connect it again to delete spreadsheets.
 - The WhatsApp Business Cloud node's Media resource: Upload (the item's file,
   at most 25 MiB), Get Media URL (n8n's Download, `mediaUrlGet`), Delete, and
   a Download Media of its own that fetches the file into a binary field with
@@ -162,6 +182,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   that would call the retired endpoint.
 ### Fixed
 
+- An imported n8n Extract From File text or JSON read with no destination
+  field now writes to `data`, n8n's default, instead of the native node's
+  `text`, so the nodes after it find the file's contents. A read's `encoding`
+  of UTF-8 and `readAsString` on no longer block the import.
 - Microsoft Outlook and Google credentials now refresh under the same
   cross-replica lease generic OAuth2 credentials use, so two servers sharing a
   PostgreSQL database no longer both spend one Microsoft refresh token, which
