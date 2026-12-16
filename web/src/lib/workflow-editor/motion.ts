@@ -116,3 +116,44 @@ export function wheelZoomViewport(
 	const factor = wheelZoomFactor(wheelDeltaPixels(event.deltaY, event.deltaMode, event.pageHeight));
 	return zoomAbout(viewport, event.point, viewport.zoom * factor, limits.min, limits.max);
 }
+
+/** What `afterExit` needs from the page; the browser's globals unless a test passes its own. */
+export type FrameEnvironment = {
+	requestAnimationFrame?: ((callback: FrameRequestCallback) => number) | undefined;
+	cancelAnimationFrame?: ((handle: number) => void) | undefined;
+};
+
+/**
+ * Calls `done` once the exit an element has just been switched to has played:
+ * the node picker and the inspector stay mounted while they leave
+ * (FEAT-ys734v AC2, FEAT-zhdxc4 AC2) and unmount here.
+ *
+ * The element's animations are read a frame after the exit classes went on,
+ * once they have been styled: read in the same task, the exit is not among
+ * them yet and the panel would vanish at once (the CI failure in #326). Each
+ * running animation's `finished` is awaited, so the token durations, the
+ * reduced-motion fade and a stylesheet with no animation at all (`done` on
+ * the next frame) all end it. Returns a cancel, for an exit that is reversed
+ * (the panel reopened) or an element that went away first.
+ */
+export function afterExit(element: Element, done: () => void, env: FrameEnvironment = globalThis): () => void {
+	let cancelled = false;
+	const nextFrame = env.requestAnimationFrame ?? ((callback: FrameRequestCallback) => setTimeout(() => callback(0), 16) as unknown as number);
+	const cancelFrame = env.cancelAnimationFrame ?? ((handle: number) => clearTimeout(handle));
+	const frame = nextFrame(() => {
+		const exits =
+			typeof element.getAnimations === 'function'
+				? element
+						.getAnimations()
+						.filter((animation) => animation.playState !== 'finished')
+						.map((animation) => animation.finished)
+				: [];
+		void Promise.allSettled(exits).then(() => {
+			if (!cancelled) done();
+		});
+	});
+	return () => {
+		cancelled = true;
+		cancelFrame(frame);
+	};
+}

@@ -255,6 +255,19 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   and still played each keyframe for a frame): the viewport jumps, dialogs
   and menus appear at once, the node picker fades over 120 ms, and spinners,
   skeleton pulses, run badges and running edges stand still.
+- The node inspector slides in over 220 ms and out over 140 ms instead of
+  appearing and vanishing in one frame. The canvas beside it takes its new
+  width in one step and the view pans so the selected node stays in sight;
+  while the inspector leaves it lies over the canvas and lets clicks through.
+  With *reduce motion* set it fades over 120 ms at most.
+- Every transition and animation in the dashboard and editor takes its timing
+  from the motion tokens: hover and colour feedback 120 ms (was 150 ms);
+  menus, popovers and selects (100 ms) and tooltips (150 ms) 180 ms in and
+  140 ms out; dialogs and the node view 220 ms in and 140 ms out (100 ms);
+  the canvas ports 120 ms on the standard curve. `pnpm lint:tokens` fails on a
+  raw `duration-*` or `delay-*` class, an `ease-in`/`ease-out`/`ease-linear`
+  utility, an entrance or exit without token timings, or a time written into
+  a transition or animation.
 - A `whatsAppApi` credential saved with no allowed domains may now also be
   sent to `lookaside.fbsbx.com`, the host Meta serves WhatsApp media from, so
   an HTTP Request can fetch the URL Get Media URL returns. The Graph API

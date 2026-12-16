@@ -138,7 +138,7 @@
 	import { replaceNode } from '#lib/workflow-editor/replace-node.js';
 	import { fitPaddingBeside, shownSaveError } from '#lib/workflow-editor/save-feedback.js';
 	import { mediaQuery } from '#lib/workflow-editor/media.svelte.js';
-	import { canvasDuration, wheelZoomViewport } from '#lib/workflow-editor/motion.js';
+	import { afterExit, canvasDuration, wheelZoomViewport } from '#lib/workflow-editor/motion.js';
 	import { railWidth } from '#lib/workflow-editor/rail-width.svelte.js';
 	import { isAnnotation } from '#lib/workflow-editor/node-visual.js';
 	import { chatHasMemory, chatTriggerIn, type ChatSendPayload } from '#lib/workflow-editor/chat.js';
@@ -698,6 +698,44 @@
 	$effect(() => {
 		const id = selectedNodeID;
 		if (showInspector && id) void revealNode(id);
+	});
+
+	// The inspector's entrance and exit (FEAT-zhdxc4 AC2). It slides in with
+	// a fade over --kf-dur-panel on --kf-ease-out and leaves over
+	// --kf-dur-exit on --kf-ease-in, as the node picker does; under reduced
+	// motion app.css turns both into a short fade (data-motion). Its column
+	// in the grid comes and goes with `showInspector` in one step, so the
+	// canvas is resized once, never animated, and the reveal above pans the
+	// view for the new width. While the panel leaves it is taken out of the
+	// grid and laid over the canvas's right edge, inert and click-through,
+	// showing the node it was showing: the selection may already be gone.
+	// Closed because the node view opened or the window turned narrow, it
+	// goes at once: something else takes its place there.
+	const INSPECTOR_ENTER = 'animate-in fade-in-0 slide-in-from-right-4 duration-(--kf-dur-panel) ease-(--kf-ease-out)';
+	const INSPECTOR_EXIT = 'animate-out fade-out-0 slide-out-to-right-4 duration-(--kf-dur-exit) ease-(--kf-ease-in) fill-mode-forwards';
+	let inspectorShown = $state.raw<{ node: WorkflowNode; definition: Definition } | null>(null);
+	let inspectorLeaving = $state(false);
+	$effect.pre(() => {
+		const node = showInspector ? selectedNode : null;
+		const definition = showInspector ? selectedDefinition : null;
+		const replaced = narrow.current || nodeViewOpen;
+		untrack(() => {
+			if (node && definition) {
+				inspectorShown = { node, definition };
+				inspectorLeaving = false;
+			} else if (inspectorShown) {
+				if (replaced) inspectorShown = null;
+				inspectorLeaving = !replaced;
+			}
+		});
+	});
+	$effect(() => {
+		if (!inspectorLeaving || !inspectorRegion) return;
+		return afterExit(inspectorRegion, () => {
+			if (showInspector) return;
+			inspectorShown = null;
+			inspectorLeaving = false;
+		});
 	});
 
 	// A revision was drawn at whatever viewport the draft was left at, so a
@@ -2515,7 +2553,7 @@
 		</div>
 	{/if}
 
-	<div class="relative flex min-h-0 flex-1 flex-col lg:grid" style={showInspector || selectedUncatalogued ? `grid-template-columns: minmax(0,1fr) ${railWidth.px}px` : 'grid-template-columns: minmax(0,1fr)'}>
+	<div class="relative flex min-h-0 flex-1 flex-col overflow-x-clip lg:grid" style={showInspector || selectedUncatalogued ? `grid-template-columns: minmax(0,1fr) ${railWidth.px}px` : 'grid-template-columns: minmax(0,1fr)'}>
 		<!-- tabindex makes this a place focus can land after a node is deleted; -1
 		     keeps it out of the tab sequence. -->
 		<div class="flex min-h-0 flex-1 flex-col">
@@ -2694,16 +2732,29 @@
 		{/if}
 		</div>
 
-		{#if showInspector && selectedNode && selectedDefinition}
-			<aside bind:this={inspectorRegion} tabindex="-1" class="focus-region relative hidden min-h-0 border-l border-border lg:block">
+		{#if inspectorShown}
+			{@const shown = inspectorShown}
+			<!-- While it leaves (see INSPECTOR_EXIT) it is out of the grid, over the
+			     canvas's right edge, inert and hidden from assistive technology,
+			     and clicks go through it to the canvas. -->
+			<aside
+				bind:this={inspectorRegion}
+				tabindex="-1"
+				class="focus-region hidden min-h-0 border-l border-border lg:block {inspectorLeaving ? `pointer-events-none absolute inset-y-0 right-0 z-20 ${INSPECTOR_EXIT}` : `relative ${INSPECTOR_ENTER}`}"
+				style={inspectorLeaving ? `width: ${railWidth.px}px` : undefined}
+				inert={inspectorLeaving}
+				aria-hidden={inspectorLeaving ? 'true' : undefined}
+				data-motion={inspectorLeaving ? 'exit' : 'enter'}
+				data-testid="node-inspector"
+			>
 				<RailGrip />
 				<div class="flex h-full min-h-0 flex-col">
 					<div class="min-h-0 flex-1">
-						<PropertiesPanel node={selectedNode} definition={selectedDefinition} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} {workflowNodeNames} upstreamFieldPaths={selectedFieldPaths} expressionPreview={selectedExpressionPreview} pinned={selectedPinned} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} onReplace={locked ? undefined : () => selectedNode && openPickerForReplace(selectedNode.id)} suggestedReplacement={selectedSuggestion?.displayName ?? null} />
+						<PropertiesPanel node={shown.node} definition={shown.definition} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} {workflowNodeNames} upstreamFieldPaths={selectedFieldPaths} expressionPreview={selectedExpressionPreview} pinned={selectedPinned} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} onReplace={locked ? undefined : () => selectedNode && openPickerForReplace(selectedNode.id)} suggestedReplacement={selectedSuggestion?.displayName ?? null} />
 					</div>
 					{@render lastRunSection(false)}
-					{#if selectedResolvedVersion !== null && selectedResolvedVersion !== selectedNode.typeVersion}
-						<p class="shrink-0 border-t border-border px-3 py-1 text-[0.6875rem] leading-4 text-muted-foreground">{m.editor_resolved_version({ stored: selectedNode.typeVersion, resolved: selectedResolvedVersion })}</p>
+					{#if shown.definition.version !== shown.node.typeVersion}
+						<p class="shrink-0 border-t border-border px-3 py-1 text-[0.6875rem] leading-4 text-muted-foreground">{m.editor_resolved_version({ stored: shown.node.typeVersion, resolved: shown.definition.version })}</p>
 					{/if}
 				</div>
 			</aside>

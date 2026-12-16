@@ -210,7 +210,7 @@
 			<li class="rounded-md border border-border/70 bg-background/40">
 				<details class="group" open={liveList && tool.status === 'running'}>
 					<summary class="flex cursor-pointer list-none items-center gap-2 px-2 py-1 text-[0.6875rem] text-muted-foreground select-none [&::-webkit-details-marker]:hidden">
-						<ChevronRight aria-hidden="true" class="size-3.5 shrink-0 transition-transform duration-150 group-open:rotate-90 motion-reduce:transition-none" />
+						<ChevronRight aria-hidden="true" class="size-3.5 shrink-0 transition-transform duration-(--kf-dur-base) group-open:rotate-90 motion-reduce:transition-none" />
 					{#if tool.status === 'running'}
 						<LoaderCircle aria-hidden="true" class="size-3.5 shrink-0 animate-spin text-info motion-reduce:animate-none" />
 					{:else if tool.status === 'failed'}
@@ -242,7 +242,7 @@
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <section
 	data-testid="workflow-chat-panel"
-	class="pointer-events-auto flex flex-col overflow-hidden rounded-xl border border-border bg-card shadow-xl shadow-black/25 transition-[width,height] duration-200 ease-out motion-reduce:transition-none {expanded
+	class="pointer-events-auto flex flex-col overflow-hidden rounded-xl border border-border bg-card shadow-xl shadow-black/25 transition-[width,height] duration-(--kf-dur-panel) ease-(--kf-ease-standard) motion-reduce:transition-none {expanded
 		? 'h-[min(40rem,calc(100vh-8rem))] w-[min(36rem,calc(100vw-2rem))]'
 		: 'h-[min(30rem,calc(100vh-8rem))] w-[min(25rem,calc(100vw-2rem))]'}"
 	aria-label={m.editor_chat()}
@@ -373,8 +373,8 @@
 					<div class="inline-flex items-center gap-2 rounded-lg rounded-bl-sm bg-muted px-2 py-2 text-[0.6875rem] text-muted-foreground">
 						<span class="flex gap-1" aria-hidden="true">
 							<span class="size-1.5 animate-bounce rounded-full bg-muted-foreground/70 motion-reduce:animate-none"></span>
-							<span class="size-1.5 animate-bounce rounded-full bg-muted-foreground/70 [animation-delay:120ms] motion-reduce:animate-none"></span>
-							<span class="size-1.5 animate-bounce rounded-full bg-muted-foreground/70 [animation-delay:240ms] motion-reduce:animate-none"></span>
+							<span class="size-1.5 animate-bounce rounded-full bg-muted-foreground/70 [animation-delay:var(--kf-dur-fast)] motion-reduce:animate-none"></span>
+							<span class="size-1.5 animate-bounce rounded-full bg-muted-foreground/70 [animation-delay:calc(var(--kf-dur-fast)*2)] motion-reduce:animate-none"></span>
 						</span>
 						<span>
 							{#if dirty}{m.editor_chat_saving()}{:else if live.phase === 'tool'}{m.editor_chat_using_tool({ tool: toolLabel(runningTool(live.tools)) })}{:else}{m.editor_chat_thinking()}{/if}
