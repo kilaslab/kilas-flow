@@ -505,9 +505,19 @@ func compile(document Document, catalog Catalog, rule requiredRule) (IR, error) 
 			})
 			continue
 		case edgeUnknownPort:
+			message, nodeID := "connection must reference declared source and target ports", ""
+			if target, undeclared := rerankerWithoutInput(connection, nodes, definitions); undeclared {
+				nodeID = target.ID
+				// A store has a Reranker input only while Rerank Results is
+				// on in a searching mode, so a wire left after it was turned
+				// off (or set by an expression) lands on a port that is not
+				// there. Say which store and what to do about it.
+				message = fmt.Sprintf("node %q has no Reranker input: turn on Rerank Results on %q (in Get Many, Retrieve or Retrieve as Tool mode) or remove the reranker connection",
+					target.ID, nodeLabel(target))
+			}
 			issues.add(ValidationError{
 				Code: ErrorUnknownPort, Path: fmt.Sprintf("/connections/%d", index), ConnectionID: connection.ID,
-				Message: "connection must reference declared source and target ports",
+				NodeID: nodeID, Message: message,
 			})
 			continue
 		case edgeIncompatibleKind:
@@ -1141,6 +1151,35 @@ func resolveEdge(connection Connection, nodes map[string]Node, definitions map[s
 		ID: connection.ID, Kind: connection.Kind, Source: connection.Source,
 		SourceOutputIndex: sourceIndex, Target: connection.Target,
 	}, targetPort, edgeResolved
+}
+
+// rerankerWithoutInput reports a reranker connection whose source is a
+// declared reranker output but whose target node declares no such input.
+func rerankerWithoutInput(connection Connection, nodes map[string]Node, definitions map[string]NodeDefinition) (Node, bool) {
+	if connection.Kind != ConnectionReranker {
+		return Node{}, false
+	}
+	source, sourceFound := nodes[connection.Source.NodeID]
+	target, targetFound := nodes[connection.Target.NodeID]
+	if !sourceFound || !targetFound {
+		return Node{}, false
+	}
+	port, _, declared := outputPort(definitions[source.ID], connection.Source.Port)
+	if !declared || port.Kind != ConnectionReranker {
+		return Node{}, false
+	}
+	if _, declared := inputPort(definitions[target.ID], connection.Target.Port); declared {
+		return Node{}, false
+	}
+	return target, true
+}
+
+// nodeLabel is a node's name, or its ID when it has none.
+func nodeLabel(node Node) string {
+	if strings.TrimSpace(node.Name) != "" {
+		return node.Name
+	}
+	return node.ID
 }
 
 func inputPort(definition NodeDefinition, name string) (Port, bool) {

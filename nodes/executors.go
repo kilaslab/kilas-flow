@@ -64,6 +64,7 @@ func RegisterExecutors(registry *engine.Registry, httpPolicy safehttp.Policy, da
 		AnthropicChatModelExecutorID:     engine.ExecutorFunc(executeAnthropicChatModel),
 		AzureOpenAIChatModelExecutorID:   engine.ExecutorFunc(executeAzureOpenAIChatModel),
 		ProviderEmbeddingsExecutorID:     engine.ExecutorFunc(executeProviderEmbeddings),
+		RerankerCohereExecutorID:         engine.ExecutorFunc(executeRerankerCohere),
 		OpenAIAppExecutorID:              NewAppModelExecutor(openAIAppProvider(), httpPolicy, settings.modelTimeoutCeiling),
 		GoogleGeminiAppExecutorID:        NewAppModelExecutor(googleGeminiAppProvider(), httpPolicy, settings.modelTimeoutCeiling),
 		MemoryExecutorID:                 engine.ExecutorFunc(executeMemory),

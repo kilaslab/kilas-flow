@@ -817,6 +817,12 @@ var mappings = []mapping{
 		n8nType: "@n8n/n8n-nodes-langchain.embeddingsHuggingFaceInference", kilasType: "kilasflow.embeddingsHuggingFaceInference", kilasVersion: workflow.V(1),
 		exportTypeVersion: 1, toKilas: embeddingsHuggingFaceInferenceToKilas, toN8N: embeddingsHuggingFaceInferenceToN8N,
 	},
+	// n8n's Cohere reranker (FEAT-gt1dor), on the native node of the same
+	// name that a store with useReranker on reranks its matches with.
+	{
+		n8nType: "@n8n/n8n-nodes-langchain.rerankerCohere", kilasType: "kilasflow.rerankerCohere", kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, toKilas: rerankerCohereToKilas, toN8N: rerankerCohereToN8N,
+	},
 	{
 		n8nType: "@n8n/n8n-nodes-langchain.documentDefaultDataLoader", kilasType: DocumentLoaderNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1.1, toKilas: packToKilas, toN8N: packToN8N,
@@ -1754,6 +1760,8 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 	// Before anything reads the connections: an appending Merge's unwired
 	// inputs are closed up, which renumbers edges into it.
 	mergeCompacted := compactMergeInputs(&source)
+	// And a reranker wire n8n ignores is dropped, as n8n treats it.
+	rerankerIssues := rerankerWireIssues(&source)
 
 	// A placeholder's declared ports must cover the edges the source workflow
 	// drew, so the arity has to be known before the node is converted — which
@@ -1763,7 +1771,7 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 	// broken rather than that a node is unsupported.
 	arityByName := observedArity(source.Connections)
 
-	unsupported := make([]Unsupported, 0)
+	unsupported := append(make([]Unsupported, 0), rerankerIssues...)
 	nodes := make([]workflow.Node, 0, len(source.Nodes))
 	// n8n connections are keyed by node *name*; KilasFlow's are keyed by ID.
 	idByName := make(map[string]string, len(source.Nodes))

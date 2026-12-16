@@ -502,11 +502,14 @@ func (executor *VectorStorePineconeExecutor) Execute(ctx context.Context, ir wor
 	}
 	switch mode {
 	case VectorModeRetrieve:
-		return retrieveDescriptor(resolved, executor.sourceFields(resolved, config, input))
+		return retrieveDescriptor(resolved, input, executor.sourceFields(resolved, config, input))
 	case VectorModeRetrieveAsTool:
 		fields := executor.sourceFields(resolved, config, input)
 		if fields["embeddings"] == nil {
 			return nil, fmt.Errorf("node %q: connect an Embeddings sub-node to the embedding port; the store cannot be queried without one", ir.Name)
+		}
+		if err := withStoreReranker(resolved, input, fields); err != nil {
+			return nil, err
 		}
 		name := config.toolName
 		if name == "" {
@@ -644,6 +647,10 @@ func (executor *VectorStorePineconeExecutor) search(ctx context.Context, ir work
 	if descriptor == nil {
 		return nil, fmt.Errorf("node %q: connect an Embeddings sub-node to the embedding port; the query cannot be embedded without one", ir.Name)
 	}
+	reranker, err := storeReranker(ir, input)
+	if err != nil {
+		return nil, err
+	}
 	items := input["main"]
 	if len(items) == 0 {
 		items = []workflow.Item{{}}
@@ -689,14 +696,20 @@ func (executor *VectorStorePineconeExecutor) search(ctx context.Context, ir work
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
+		found := make([]workflow.Item, 0, len(matches))
 		for _, match := range matches {
 			content, metadata := pineconeDocument(match.Metadata)
 			document := map[string]any{"pageContent": content}
 			if config.includeMetadata {
 				document["metadata"] = metadata
 			}
-			output = append(output, workflow.Item{JSON: map[string]any{"document": document, "score": match.Score, "id": match.ID}})
+			found = append(found, workflow.Item{JSON: map[string]any{"document": document, "score": match.Score, "id": match.ID}})
 		}
+		// Each item's query reranks its own matches.
+		if found, err = executor.embedder.rerankItems(ctx, ir.Name, reranker, request, queryText, found); err != nil {
+			return nil, err
+		}
+		output = append(output, found...)
 	}
 	return workflow.NodeOutput{output}, nil
 }
