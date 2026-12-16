@@ -1681,6 +1681,37 @@ workflow is wrong. The import reports one entry for each separate loop, beside
 whatever else it found. To fix one, remove the edge that closes it, rebuild
 the loop around Loop Over Items, or put a Wait on it.
 
+### Nodes no trigger reaches
+
+n8n saves a workflow with nodes that no trigger leads to: a leftover branch,
+an example placed beside the real flow, an agent with its model and tools that
+nothing feeds, a chain whose trigger was deleted. n8n runs such a workflow and
+never runs those nodes. KilasFlow refuses an *enabled* node no trigger reaches,
+because in a workflow built here it is usually a missing connection. So the
+import switches each such node off and reports it as `lossy`, with `field` set
+to `disabled`:
+
+> This node is not connected to any trigger, so n8n never ran it. It was
+> imported switched off, …
+
+A switched-off node never runs, so the blocking issues about its own setup (a
+credential to attach, a node type with no equivalent) are reported as `lossy`
+instead, and the workflow can be activated. To use such a node, connect it to
+the flow and switch it on: its issues apply again from then on. A node n8n had
+already switched off keeps that flag and gets no note. The import changes
+nothing when no trigger reaches any node besides itself, for example a
+sub-workflow whose Execute Workflow Trigger is missing, or a trigger standing
+alone beside the chain meant to follow it. There the unconnected part is the
+workflow itself, so it stays `blocking` and asks you to connect it. A node that
+n8n reached through a connection the import could not carry is not switched
+off either; it stays `blocking`. Nor is a node with no equivalent that nothing
+feeds, or anything after it: it may be a trigger the import could not carry,
+such as a GitHub Trigger, so its flow stays on and its issue stays `blocking`.
+Export writes a switched-off node with `disabled: true`, so the export is not
+the n8n original: n8n shows those nodes switched off where the original had
+them on, and runs the same, because it never ran them. A node with no
+equivalent goes back exactly as n8n wrote it.
+
 ### Document-level elements
 
 Four things on the n8n document are read and then not carried — or carried only

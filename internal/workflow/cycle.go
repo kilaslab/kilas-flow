@@ -20,6 +20,7 @@ func IllegalCycles(document Document, catalog Catalog) [][]string {
 	nodes := make(map[string]Node, len(document.Nodes))
 	definitions := make(map[string]NodeDefinition, len(document.Nodes))
 	order := make([]string, 0, len(document.Nodes))
+	irNodes := make([]IRNode, 0, len(document.Nodes))
 	for _, node := range document.Nodes {
 		definition, found := resolveDefinition(catalog, node)
 		if !found {
@@ -28,6 +29,7 @@ func IllegalCycles(document Document, catalog Catalog) [][]string {
 		nodes[node.ID] = node
 		definitions[node.ID] = definition
 		order = append(order, node.ID)
+		irNodes = append(irNodes, IRNode{ID: node.ID, Disabled: node.Disabled, Definition: definition})
 	}
 	edges := make([]IREdge, 0, len(document.Connections))
 	for _, connection := range document.Connections {
@@ -35,7 +37,9 @@ func IllegalCycles(document Document, catalog Catalog) [][]string {
 			edges = append(edges, edge)
 		}
 	}
-	return illegalCycles(order, edges, definitions)
+	// A loop among disabled nodes no root reaches is one no run ever takes,
+	// which is why Compile accepts it.
+	return illegalCycles(order, withoutStranded(edges, strandedDisabled(irNodes, edges)), definitions)
 }
 
 // cyclesAmong returns one cycle from each group of nodes that can reach one

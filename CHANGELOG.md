@@ -1135,6 +1135,25 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   Tools to expose.
 
 ### Changed
+- **An n8n import switches off the nodes no trigger reaches, instead of
+  refusing the workflow.** n8n saves and runs a workflow with nodes left beside
+  its flow (a leftover branch, an example, a chain whose trigger was deleted,
+  an agent nothing feeds with its model and tools) and never runs them. The
+  importer now imports each such node switched off, with one `lossy` note
+  saying it is not connected to any trigger, so n8n never ran it; blocking
+  issues about that node's own configuration (a credential to attach, an
+  unsupported-node placeholder) become `lossy`, because a node that never runs
+  cannot stop the workflow. It only does this when a trigger reaches at least
+  one other node, and never for a node that an edge the import could not carry
+  would have reached, or for an unsupported node that nothing feeds and what
+  follows it, since that may be a trigger the import could not carry (a GitHub
+  Trigger, say), whose issue keeps blocking; a node n8n had already switched
+  off keeps its own flag and gets no note. Export writes the switched-off nodes
+  with `disabled: true`, so they show switched off in n8n. The compiler accepts a disabled node no trigger reaches,
+  leaving it out of the input, port, tool-name and loop checks, and a manual
+  run leaves it out of the graph, so it never runs and an edge out of it cannot
+  hold up the node it feeds. An enabled node no trigger reaches is still
+  refused as disconnected, so a workflow built here is checked as before.
 - **A required field is reported once, by its label, and the badge and the
   run agree on what "empty" means.** A required parameter now counts as
   missing when it is absent, blank text, an expression with nothing to

@@ -1668,7 +1668,10 @@ func byKilasType(nodeType string) (mapping, bool) {
 // the fragment's shape — no trigger, an input nothing feeds yet — is the shape
 // of a piece of a workflow, and is not.
 func ImportFragment(payload []byte, catalog workflow.Catalog) (ImportResult, error) {
-	result, err := Import(payload, catalog)
+	// Nothing is switched off for being unreached: a paste is wired into the
+	// workflow it lands in, so whether a trigger reaches its nodes is decided
+	// there, not by the fragment on its own.
+	result, err := importDocument(payload, catalog, false)
 	if err != nil {
 		return ImportResult{}, err
 	}
@@ -1728,6 +1731,11 @@ type ImportResult struct {
 // hardcoded table to drift from the definitions. A nil catalogue falls back to
 // the positional names, which can only resolve the item channel.
 func Import(payload []byte, catalog workflow.Catalog) (ImportResult, error) {
+	return importDocument(payload, catalog, true)
+}
+
+// importDocument is Import, and ImportFragment without switchOffStranded.
+func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (ImportResult, error) {
 	if len(payload) == 0 {
 		return ImportResult{}, fmt.Errorf("no workflow JSON was supplied")
 	}
@@ -1940,6 +1948,11 @@ func Import(payload []byte, catalog workflow.Catalog) (ImportResult, error) {
 	pinData, pinIssues := importPinData(source.PinData, names)
 	unsupported = append(unsupported, pinIssues...)
 	unsupported = append(unsupported, documentIssues(source)...)
+	if catalog != nil && switchOff {
+		// Before the graph checks below, which then measure the workflow
+		// with its stranded nodes already switched off.
+		nodes, unsupported = switchOffStranded(nodes, connections, source.Connections, catalog, unsupported)
+	}
 
 	document := workflow.Document{
 		SchemaVersion: workflow.CurrentSchemaVersion,
