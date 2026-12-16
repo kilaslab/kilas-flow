@@ -3,7 +3,7 @@
   "rankedAt": "2026-12-15",
   "total": 500,
   "imported": 499,
-  "ready": 288,
+  "ready": 285,
   "clean": 63,
   "greedy": [
     {
@@ -5146,7 +5146,7 @@
       "template": 2463,
       "nodes": 13,
       "imported": true,
-      "ready": true,
+      "ready": false,
       "clean": false,
       "attach": [
         "googleApi",
@@ -5279,7 +5279,7 @@
       "template": 2541,
       "nodes": 30,
       "imported": true,
-      "ready": true,
+      "ready": false,
       "clean": false,
       "attach": [
         "httpBasicAuth",
@@ -7374,7 +7374,7 @@
       "template": 4231,
       "nodes": 19,
       "imported": true,
-      "ready": true,
+      "ready": false,
       "clean": false,
       "attach": [
         "googleCalendarOAuth2Api"

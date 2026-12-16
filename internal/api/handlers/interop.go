@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -122,6 +124,9 @@ type importWorkflowInput struct {
 		// executed — only translated into canonical nodes.
 		Workflow json.RawMessage `json:"workflow" doc:"An n8n workflow JSON document"`
 		Name     string          `json:"name,omitempty" doc:"Overrides the imported workflow's name"`
+		// WorkflowIDs maps n8n workflow IDs to the KilasFlow workflows that
+		// stand in for them, for the sub-workflow calls in what is imported.
+		WorkflowIDs map[string]string `json:"workflowIds,omitempty" maxProperties:"200" doc:"Maps an n8n workflow ID to the KilasFlow workflow ID that replaces it. An Execute Workflow node or workflow tool calling a mapped ID imports calling the KilasFlow workflow, which must exist in this tenant"`
 	}
 }
 
@@ -131,6 +136,9 @@ type convertFragmentInput struct {
 		// Workflow is what was pasted: n8n's clipboard copy of some nodes, or
 		// a whole exported workflow. It is never executed.
 		Workflow json.RawMessage `json:"workflow" doc:"n8n JSON copied from an n8n canvas, or an n8n workflow export"`
+		// WorkflowIDs maps n8n workflow IDs to the KilasFlow workflows that
+		// stand in for them, for the sub-workflow calls in what is imported.
+		WorkflowIDs map[string]string `json:"workflowIds,omitempty" maxProperties:"200" doc:"Maps an n8n workflow ID to the KilasFlow workflow ID that replaces it. An Execute Workflow node or workflow tool calling a mapped ID imports calling the KilasFlow workflow, which must exist in this tenant"`
 	}
 }
 
@@ -209,7 +217,11 @@ func (handler *Interop) Import(ctx context.Context, input *importWorkflowInput) 
 
 	// The tenant's own view of the catalogue: an import must not preserve a
 	// node type this tenant cannot use as a resolved one.
-	result, err := n8n.Import(input.Body.Workflow, workflow.CatalogFor(handler.catalog, handler.tenants.Resolve(ctx).ID))
+	options, err := handler.importOptions(ctx, input.Body.WorkflowIDs)
+	if err != nil {
+		return nil, err
+	}
+	result, err := n8n.ImportWith(input.Body.Workflow, workflow.CatalogFor(handler.catalog, handler.tenants.Resolve(ctx).ID), options)
 	if err != nil {
 		// A malformed file is the caller's problem and its message names the
 		// exact reason, so it is passed through rather than flattened.
@@ -277,7 +289,11 @@ func (handler *Interop) ConvertFragment(ctx context.Context, input *convertFragm
 	}
 	// The tenant's own catalogue, as import reads it: a paste must not resolve
 	// a node type this tenant cannot use.
-	result, err := n8n.ImportFragment(input.Body.Workflow, workflow.CatalogFor(handler.catalog, handler.tenants.Resolve(ctx).ID))
+	options, err := handler.importOptions(ctx, input.Body.WorkflowIDs)
+	if err != nil {
+		return nil, err
+	}
+	result, err := n8n.ImportFragmentWith(input.Body.Workflow, workflow.CatalogFor(handler.catalog, handler.tenants.Resolve(ctx).ID), options)
 	if err != nil {
 		return nil, huma.Error422UnprocessableEntity(err.Error())
 	}
@@ -374,4 +390,36 @@ func (handler *Interop) Diagnostics(ctx context.Context, input *workflowDiagnost
 		}
 	}
 	return &workflowDiagnosticsOutput{Body: resource}, nil
+}
+
+// importOptions checks a workflow ID map before the importer trusts it: each
+// KilasFlow workflow it names must be this tenant's, so an import cannot wire
+// a call to a workflow the caller cannot see.
+func (handler *Interop) importOptions(ctx context.Context, mapped map[string]string) (n8n.ImportOptions, error) {
+	if len(mapped) == 0 {
+		return n8n.ImportOptions{}, nil
+	}
+	if handler.workflows == nil {
+		return n8n.ImportOptions{}, huma.Error503ServiceUnavailable("workflow storage unavailable: workflowIds cannot be checked")
+	}
+	tenant := handler.tenants.Resolve(ctx)
+	checked := make(map[string]string, len(mapped))
+	known := map[string]bool{}
+	for n8nID, kilasID := range mapped {
+		n8nID, kilasID = strings.TrimSpace(n8nID), strings.TrimSpace(kilasID)
+		if n8nID == "" || kilasID == "" {
+			return n8n.ImportOptions{}, huma.Error422UnprocessableEntity("workflowIds: an n8n workflow ID and the KilasFlow workflow it maps to must both be given")
+		}
+		if !known[kilasID] {
+			if _, err := handler.workflows.Get(ctx, tenant, kilasID); err != nil {
+				if errors.Is(err, repository.ErrNotFound) {
+					return n8n.ImportOptions{}, huma.Error422UnprocessableEntity(fmt.Sprintf("workflowIds: %s maps to workflow %s, which does not exist", n8nID, kilasID))
+				}
+				return n8n.ImportOptions{}, serverProblem(ctx, "could not check the workflowIds map", err)
+			}
+			known[kilasID] = true
+		}
+		checked[n8nID] = kilasID
+	}
+	return n8n.ImportOptions{WorkflowIDs: checked}, nil
 }

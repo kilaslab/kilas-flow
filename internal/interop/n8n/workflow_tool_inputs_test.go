@@ -114,7 +114,9 @@ func TestWorkflowToolV2FromAIInputsImportAsModelDefinedColumns(t *testing.T) {
 		t.Errorf("schema copy = %s, want the live columns with their types in n8n's order", got)
 	}
 	for _, issue := range result.Unsupported {
-		if issue.NodeName == "Convert" {
+		// The n8n workflow ID is reported on every import that does not map
+		// it; the inputs are what this test is about.
+		if issue.NodeName == "Convert" && issue.Field != "workflowId" {
 			t.Errorf("issue on the tool (%s, %s): %s", issue.Severity, issue.Field, issue.Reason)
 		}
 	}
