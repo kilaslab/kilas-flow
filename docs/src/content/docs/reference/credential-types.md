@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the credential-type catalogue a real binary serves at `GET /api/v1/credential-types`, not hand-written.
 
-**55 credential types ship**; a directory node pack can declare more of its own ([credential types in a pack](/reference/node-packs/#credential-types)), and the server that loads it lists those too. The concepts page covers [how a credential is stored, scoped and tested](/concepts/credentials/); this page is the per-type field reference an integrator or editor renders a form from.
+**56 credential types ship**; a directory node pack can declare more of its own ([credential types in a pack](/reference/node-packs/#credential-types)), and the server that loads it lists those too. The concepts page covers [how a credential is stored, scoped and tested](/concepts/credentials/); this page is the per-type field reference an integrator or editor renders a form from.
 
 | ID | Name | Fields | Testable |
 | --- | --- | --- | --- |
@@ -42,6 +42,7 @@ sidebar:
 | [`imap`](#imap) | IMAP | `user`, `password`, `host`, `port`, `secure`, `allowUnauthorizedCerts` | yes |
 | [`jwtAuth`](#jwtauth) | JWT Auth | `keyType`, `secret`, `publicKey`, `privateKey`, `algorithm` | no |
 | [`linkedInOAuth2Api`](#linkedinoauth2api) | LinkedIn OAuth2 | `accessToken` | yes |
+| [`microsoftExcelOAuth2Api`](#microsoftexceloauth2api) | Microsoft Excel OAuth2 | `clientId`, `clientSecret`, `tenantId`, `access_token`, `refresh_token`, `expiry`, `scope`, `account` | yes |
 | [`microsoftOutlookOAuth2Api`](#microsoftoutlookoauth2api) | Microsoft Outlook OAuth2 | `clientId`, `clientSecret`, `tenantId`, `access_token`, `refresh_token`, `expiry`, `scope`, `useShared`, `userPrincipalName`, `account` | yes |
 | [`mistralCloudApi`](#mistralcloudapi) | Mistral Cloud | `apiKey` | yes |
 | [`mysql`](#mysql) | MySQL | `host`, `port`, `database`, `user`, `password`, `tls` | yes |
@@ -483,6 +484,25 @@ A LinkedIn OAuth 2.0 access token, sent as a bearer token to LinkedIn's API. It 
 | `accessToken` | yes | yes | — | A member access token for your LinkedIn app, for example from the OAuth token tool in LinkedIn's developer portal, granted openid, profile and w_member_social (and w_organization_social to post as an organization). LinkedIn's member tokens last 60 days; paste a new one when it expires. |
 
 An empty allowed-domains list means **`*.linkedin.com`, `*.licdn.com`** for this type.
+
+The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
+
+## microsoftExcelOAuth2Api
+
+Connects to the Excel workbooks in a OneDrive or Microsoft 365 account through Microsoft Graph. Register an app in Microsoft Entra ID with this instance's redirect URL and a client secret.
+
+| Field | Required | Secret | Default | Description |
+| --- | --- | --- | --- | --- |
+| `clientId` | yes | no | — | The Application (client) ID of your Microsoft Entra app registration. |
+| `clientSecret` | yes | yes | — | A client secret's value from the app registration's Certificates & secrets page. |
+| `tenantId` | no | no | `common` | common for work and personal accounts, organizations, consumers, or your directory's ID or domain. |
+| `access_token` | no | yes | — | Filled by Connect. Do not paste tokens. |
+| `refresh_token` | no | yes | — |  |
+| `expiry` | no | no | — | RFC3339 timestamp written by Connect. |
+| `scope` | no | no | `openid offline_access User.Read Files.ReadWrite` |  |
+| `account` | no | no | — | Written by Connect; a value sent by a client is ignored. |
+
+An empty allowed-domains list means **`graph.microsoft.com`** for this type.
 
 The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
 

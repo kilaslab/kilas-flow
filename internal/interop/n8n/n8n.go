@@ -984,6 +984,15 @@ var mappings = []mapping{
 		exportTypeVersion: 2.1, publishedVersions: []float64{2, 2.1},
 		toKilas: microsoftOutlookToKilas, toN8N: microsoftOutlookToN8N, refuseKilas: refuseUnsupportedOutlook,
 	},
+	// Microsoft Excel workbooks in the signed-in account's OneDrive, under
+	// version 2's parameter names. Version 1's operations are rewritten onto
+	// version 2's and go back out at 2.3; other sign-ins, operations and
+	// parameters are refused by name. See microsoft_excel.go.
+	{
+		n8nType: "n8n-nodes-base.microsoftExcel", kilasType: MicrosoftExcelNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 2.3, publishedVersions: []float64{2, 2.1, 2.2, 2.3},
+		toKilas: microsoftExcelToKilas, toN8N: microsoftExcelToN8N, refuseKilas: refuseUnsupportedExcel,
+	},
 	// LinkedIn posts. The native node reads n8n's names and defaults; another
 	// resource, operation or media category, or an additional field it does
 	// not send, arrives as the placeholder; see linkedin.go.

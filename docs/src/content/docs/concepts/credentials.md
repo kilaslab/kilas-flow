@@ -182,7 +182,7 @@ the type:
 | `telegramApi` | the host of the credential's own **Base URL** — `api.telegram.org` by default, or your local Bot API server |
 | `wahaApi` | the host of the credential's own **Base URL** |
 | `wordpressApi` | the host of the credential's own **Site URL** |
-| `microsoftOutlookOAuth2Api` | `graph.microsoft.com` only |
+| `microsoftOutlookOAuth2Api`, `microsoftExcelOAuth2Api` | `graph.microsoft.com` only |
 | `slackApi` | `slack.com` only |
 | `discordBotApi` | `discord.com` only |
 | `discordWebhookApi` | `discord.com` and `discordapp.com` |
@@ -510,7 +510,7 @@ every tenant can open every file the server can.
 ## The built-in catalogue
 
 <!-- generated:credential-types -->
-55 credential types ship.
+56 credential types ship.
 <!-- /generated:credential-types -->
 
 They are all declared in one place. The count covers the built-in types only:
@@ -541,6 +541,7 @@ those are not in this table.
 | `whatsAppApi` | WhatsApp Business Cloud: a Meta access token and the business account ID |
 | `wordpressApi` | the WordPress node: the site's URL, a username and an application password, sent as HTTP basic auth; its test reads `GET {url}/wp-json/wp/v2/users/me`. The node refuses an `http://` site URL, which would send the password unencrypted, unless the site is on this machine (`localhost` or a loopback address). n8n's switch to skip certificate checks is not a field, so a credential carrying it is refused |
 | `microsoftOutlookOAuth2Api` | the Microsoft Outlook node, signed in with Connect through the Microsoft identity platform: your own app registration's client ID and secret, and the tenant to sign in under (`common` by default, or `organizations`, `consumers`, a domain or a tenant ID). The token is sent only to Microsoft Graph; the node acts on the signed-in mailbox, or on the shared mailbox named in **User Principal Name** when **Use Shared Mailbox** is on. Its test reads `GET https://graph.microsoft.com/v1.0/me` |
+| `microsoftExcelOAuth2Api` | the Microsoft Excel 365 node, signed in with Connect like the Outlook credential: your own app registration's client ID and secret and the tenant. Connect asks for `Files.ReadWrite`, so the node reaches the workbooks in the signed-in account's own OneDrive. The token is sent only to Microsoft Graph. Its test reads `GET https://graph.microsoft.com/v1.0/me/drive` |
 | `whatsAppTriggerApi` | the WhatsApp Trigger's checks on Meta's requests: the app secret that signs each delivery and the verify token of the callback handshake; never sent anywhere, so it has no test |
 | `facebookGraphApi` | the Facebook Graph API node: a user, page or system-user access token, sent as the `access_token` query parameter; its test reads `GET https://graph.facebook.com/me` |
 | `openAiApi` | OpenAI |
@@ -755,7 +756,8 @@ Notes:
 `GET`, `POST`, `PUT` and `DELETE` on `/api/v1/credentials` manage stored
 credentials, and `POST /api/v1/credentials/{id}/test` tests a stored one.
 `POST /api/v1/credentials/{id}/oauth/start` returns a Google authorization URL,
-a Microsoft one under the credential's tenant for `microsoftOutlookOAuth2Api`,
+a Microsoft one under the credential's tenant for `microsoftOutlookOAuth2Api`
+and `microsoftExcelOAuth2Api`,
 or the credential's own for `oAuth2Api`, for the Connect popup (`window.open`, never an iframe). The browser lands on
 `/oauth/callback`, which stores the tokens and posts a message to the opener.
 See the [HTTP API reference](/reference/api/).
@@ -767,7 +769,8 @@ credential already has: the Gmail profile for `gmailOAuth2`, and Drive's
 `about` call for `googleDriveOAuth2Api`, both Sheets types and
 `googleDocsOAuth2Api` (their default scope includes `drive.metadata.readonly`
 or `drive.file`). `googleCalendarOAuth2Api` reads the primary calendar's id,
-which is the account's address. `microsoftOutlookOAuth2Api` asks Microsoft
+which is the account's address. `microsoftOutlookOAuth2Api` and
+`microsoftExcelOAuth2Api` ask Microsoft
 Graph's `/me` under `User.Read`, and records its mail address or, without
 one, its user principal name. `youTubeOAuth2Api` has no call under its scopes
 that names an address, so it connects without `connectedAs`. No profile scope
@@ -971,7 +974,7 @@ and sends nothing. The renewal compares that expiry with each replica's own
 clock, so replicas whose clocks disagree by more than about a minute and a
 half can still overlap; keep them synchronised. Client-credentials tokens take
 no lease: fetching one spends nothing, so two replicas fetching one each cost
-a token request, not the grant. Microsoft Outlook credentials, whose refresh
+a token request, not the grant. Microsoft Outlook and Excel credentials, whose refresh
 tokens Microsoft rotates, take the same lease, and so do Google ones: Google
 does not rotate its refresh tokens, so there the lease only saves a second
 token request. A rotated token is stored even when the run that asked for it
@@ -1028,7 +1031,7 @@ API is not enabled in the account's Cloud project.
 `Authentication`, `ApplyAuthentication`, `RunTest`),
 `internal/credentials/builtin.go` (the built-in types, including Google Drive, Gmail and Google Sheets OAuth2),
 `internal/credentials/oauth2.go` (the generic `oAuth2Api` type, its authorize URL and token requests),
-`internal/credentials/microsoft.go` (the `microsoftOutlookOAuth2Api` type, its tenant, endpoints and Connect scope),
+`internal/credentials/microsoft.go` (the `microsoftOutlookOAuth2Api` and `microsoftExcelOAuth2Api` types, their tenant, endpoints and Connect scopes),
 `internal/credentials/destination.go` (`TargetFields`, `RequireSecretsOnNewTarget`: which fields say where a secret goes, and the update rule),
 `internal/repository/refresh.go` (renewing an OAuth token on `Resolve`),
 

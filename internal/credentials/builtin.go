@@ -949,6 +949,7 @@ func RegisterAll(registry *Registry) error {
 		// n8n's Outlook type, signed in through the Microsoft identity platform
 		// with the same Connect popup as the Google types.
 		microsoftOutlookOAuthType(),
+		microsoftExcelOAuthType(),
 		// The chat-ops types (FEAT-wzfz3d), under n8n's own IDs and field keys so
 		// an imported workflow asks for a credential of exactly the name it was
 		// authored against. Each is confined to its vendor's API host by

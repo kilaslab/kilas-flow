@@ -461,7 +461,7 @@ func googleIdentityURL(typeID string) string {
 	case GoogleCalendarOAuthType:
 		// A user's primary calendar is named by their address.
 		return "https://www.googleapis.com/calendar/v3/calendars/primary?fields=id"
-	case MicrosoftOutlookOAuthType:
+	case MicrosoftOutlookOAuthType, MicrosoftExcelOAuthType:
 		return microsoftIdentityURL
 	}
 	return ""
