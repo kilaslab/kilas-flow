@@ -123,10 +123,6 @@
 			cancelFrame(frame);
 		};
 	});
-		return () => {
-			cancelled = true;
-		};
-	});
 
 	$effect(() => {
 		if (open && !wasOpen) {
