@@ -165,7 +165,7 @@ const unsupportedFixture = `{
   "name": "Has unsupported",
   "nodes": [
     {"id": "a", "name": "Manual", "type": "n8n-nodes-base.manualTrigger", "typeVersion": 1, "position": [0, 0]},
-    {"id": "b", "name": "Send Email", "type": "n8n-nodes-base.microsoftOutlook", "typeVersion": 2.1, "position": [220, 0],
+    {"id": "b", "name": "Send Email", "type": "n8n-nodes-base.mandrill", "typeVersion": 2.1, "position": [220, 0],
      "parameters": {"toEmail": "ops@example.test", "subject": "Report"}}
   ],
   "connections": {
@@ -372,7 +372,7 @@ func TestImportKeepsAnUnsupportedNodeVisibleAndUnrunnable(t *testing.T) {
 	if placeholder.Type != n8n.UnsupportedNodeType {
 		t.Fatalf("node type = %q, want the unsupported placeholder", placeholder.Type)
 	}
-	if placeholder.Parameters["originalType"] != "n8n-nodes-base.microsoftOutlook" {
+	if placeholder.Parameters["originalType"] != "n8n-nodes-base.mandrill" {
 		t.Errorf("originalType = %#v, want the n8n type preserved", placeholder.Parameters["originalType"])
 	}
 	// The capsule is a structured object, not JSON escaped inside JSON, and it
@@ -385,12 +385,12 @@ func TestImportKeepsAnUnsupportedNodeVisibleAndUnrunnable(t *testing.T) {
 	if !ok || parameters["toEmail"] != "ops@example.test" {
 		t.Errorf("original parameters = %#v, want the source parameters preserved", original["parameters"])
 	}
-	if original["type"] != "n8n-nodes-base.microsoftOutlook" {
+	if original["type"] != "n8n-nodes-base.mandrill" {
 		t.Errorf("original type = %#v, want the source type preserved", original["type"])
 	}
 
 	// Actionable: the message names the exact unsupported element.
-	if !hasReason(result.Unsupported, "n8n-nodes-base.microsoftOutlook") {
+	if !hasReason(result.Unsupported, "n8n-nodes-base.mandrill") {
 		t.Fatalf("unsupported = %#v, want the node type named", result.Unsupported)
 	}
 
@@ -405,7 +405,7 @@ func TestImportKeepsAnUnsupportedNodeVisibleAndUnrunnable(t *testing.T) {
 	if err == nil {
 		t.Fatal("a workflow containing an unsupported node compiled")
 	}
-	if !strings.Contains(err.Error(), "microsoftOutlook") {
+	if !strings.Contains(err.Error(), "mandrill") {
 		t.Errorf("compile error = %v, want it to name the unsupported node", err)
 	}
 }
@@ -632,7 +632,7 @@ func TestRoundTripKeepsAnUnsupportedNodeAsItsOriginalN8NNode(t *testing.T) {
 	}
 	// The node came from n8n and belongs there; exporting it as a KilasFlow
 	// placeholder would make the round trip lossy for no reason.
-	if placeholder.Type != "n8n-nodes-base.microsoftOutlook" {
+	if placeholder.Type != "n8n-nodes-base.mandrill" {
 		t.Fatalf("exported type = %q, want the original n8n type", placeholder.Type)
 	}
 	if placeholder.Parameters["toEmail"] != "ops@example.test" {
@@ -823,6 +823,7 @@ func TestSupportedMappingsAreAdvertisedExplicitly(t *testing.T) {
 		"n8n-nodes-base.manualTrigger ↔ kilasflow.manual",
 		"n8n-nodes-base.markdown ↔ kilasflow.markdown",
 		"n8n-nodes-base.merge ↔ kilasflow.merge",
+		"n8n-nodes-base.microsoftOutlook ↔ kilasflow.microsoftOutlook",
 		"n8n-nodes-base.moveBinaryData ↔ kilasflow.extractFromFile",
 		"n8n-nodes-base.mySql ↔ kilasflow.mysql",
 		"n8n-nodes-base.noOp ↔ kilasflow.noOp",
@@ -1000,7 +1001,7 @@ const switchFixture = `{
   "name": "Three ways",
   "nodes": [
     {"id":"a","name":"Manual","type":"n8n-nodes-base.manualTrigger","typeVersion":1,"position":[0,0],"parameters":{}},
-    {"id":"b","name":"Route","type":"n8n-nodes-base.microsoftOutlook","typeVersion":2,"position":[220,0],"parameters":{"rules":{}}},
+    {"id":"b","name":"Route","type":"n8n-nodes-base.mandrill","typeVersion":2,"position":[220,0],"parameters":{"rules":{}}},
     {"id":"c","name":"First","type":"n8n-nodes-base.set","typeVersion":3.4,"position":[440,-120],"parameters":{}},
     {"id":"d","name":"Second","type":"n8n-nodes-base.set","typeVersion":3.4,"position":[440,0],"parameters":{}},
     {"id":"e","name":"Third","type":"n8n-nodes-base.set","typeVersion":3.4,"position":[440,120],"parameters":{}}
@@ -1020,7 +1021,7 @@ const capsuleFixture = `{
   "name": "Full node",
   "nodes": [
     {"id":"a","name":"Manual","type":"n8n-nodes-base.manualTrigger","typeVersion":1,"position":[0,0],"parameters":{}},
-    {"id":"b","name":"Send Email","type":"n8n-nodes-base.microsoftOutlook","typeVersion":2.1,"position":[220,0],
+    {"id":"b","name":"Send Email","type":"n8n-nodes-base.mandrill","typeVersion":2.1,"position":[220,0],
      "parameters":{"toEmail":"ops@example.test"},
      "credentials":{"smtp":{"id":"7","name":"Company SMTP"}},
      "disabled":true,
@@ -1169,7 +1170,7 @@ func TestPlaceholderCapsuleRoundTripsEveryField(t *testing.T) {
 			returned = candidate
 		}
 	}
-	if returned.Type != "n8n-nodes-base.microsoftOutlook" {
+	if returned.Type != "n8n-nodes-base.mandrill" {
 		t.Fatalf("exported type = %q, want the original n8n type", returned.Type)
 	}
 	if returned.TypeVersion != 2.1 {
@@ -1223,7 +1224,7 @@ func TestPlaceholderStillRefusesToCompile(t *testing.T) {
 	if err == nil {
 		t.Fatal("a workflow containing an unsupported placeholder must not compile")
 	}
-	if !strings.Contains(err.Error(), "n8n-nodes-base.microsoftOutlook") {
+	if !strings.Contains(err.Error(), "n8n-nodes-base.mandrill") {
 		t.Errorf("compile error = %v, want it to name the original n8n type", err)
 	}
 }
@@ -1293,10 +1294,10 @@ func TestExportReadsTheLegacyStringCapsule(t *testing.T) {
 			{
 				ID: "b", Name: "Send Email", Type: n8n.UnsupportedNodeType, TypeVersion: workflow.V(1),
 				Parameters: map[string]any{
-					"originalType":        "n8n-nodes-base.microsoftOutlook",
+					"originalType":        "n8n-nodes-base.mandrill",
 					"originalTypeVersion": 2.1,
 					// Exactly the shape the previous importer wrote.
-					"original": `{"type":"n8n-nodes-base.microsoftOutlook","typeVersion":2.1,"parameters":{"toEmail":"ops@example.test"}}`,
+					"original": `{"type":"n8n-nodes-base.mandrill","typeVersion":2.1,"parameters":{"toEmail":"ops@example.test"}}`,
 				},
 			},
 		},
@@ -1316,7 +1317,7 @@ func TestExportReadsTheLegacyStringCapsule(t *testing.T) {
 		if node.Name != "Send Email" {
 			continue
 		}
-		if node.Type != "n8n-nodes-base.microsoftOutlook" {
+		if node.Type != "n8n-nodes-base.mandrill" {
 			t.Errorf("exported type = %q, want the original n8n type", node.Type)
 		}
 		if node.Parameters["toEmail"] != "ops@example.test" {

@@ -954,6 +954,15 @@ var mappings = []mapping{
 		exportTypeVersion: 1, publishedVersions: []float64{1},
 		toKilas: wordPressToKilas, toN8N: wordPressToN8N, refuseKilas: refuseUnsupportedWordPress,
 	},
+	// Microsoft Outlook mail through Microsoft Graph, under version 2's
+	// parameter names. Version 1 is rewritten into them where the reading is
+	// the same, so it goes back out at 2.1; other sign-ins, resources and
+	// options are refused by name. See microsoft_outlook.go.
+	{
+		n8nType: "n8n-nodes-base.microsoftOutlook", kilasType: MicrosoftOutlookNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 2.1, publishedVersions: []float64{2, 2.1},
+		toKilas: microsoftOutlookToKilas, toN8N: microsoftOutlookToN8N, refuseKilas: refuseUnsupportedOutlook,
+	},
 	// LinkedIn posts. The native node reads n8n's names and defaults; another
 	// resource, operation or media category, or an additional field it does
 	// not send, arrives as the placeholder; see linkedin.go.

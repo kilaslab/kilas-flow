@@ -56,6 +56,7 @@ var perItemNodes = map[string]bool{
 	nodes.RedisNodeType:     true,
 	nodes.SlackNodeType:     true, nodes.DiscordNodeType: true, nodes.WhatsAppNodeType: true,
 	nodes.WordPressNodeType:        true,
+	nodes.MicrosoftOutlookNodeType: true,
 	nodes.ReadWriteFileNodeType:    true,
 	nodes.GitHubNodeType:           true,
 	nodes.SupabaseNodeType:         true,
