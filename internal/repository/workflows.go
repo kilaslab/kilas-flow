@@ -864,6 +864,10 @@ func (store *GORMWorkflowStore) Delete(ctx context.Context, tenant TenantScope, 
 		if err := deleteStaticData(tx, tenant.ID, workflowID); err != nil {
 			return err
 		}
+		// Its deduplication history, likewise.
+		if err := deleteDedupeHistory(tx, tenant.ID, workflowID); err != nil {
+			return err
+		}
 		// Its tags would otherwise keep a deleted workflow in the tag filter,
 		// and its host metadata in the metadata filter.
 		if err := deleteWorkflowTags(tx, tenant.ID, workflowID); err != nil {

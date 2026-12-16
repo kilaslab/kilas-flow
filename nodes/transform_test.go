@@ -2,7 +2,6 @@ package nodes_test
 
 import (
 	"context"
-	"strings"
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
@@ -299,17 +298,3 @@ func TestRemoveDuplicatesComparesWhatItWasToldTo(t *testing.T) {
 	}
 }
 
-// Removing items seen in *previous* executions needs durable per-workflow state
-// this deployment does not have. Refusing is better than quietly doing the
-// local thing and calling it the same.
-func TestRemoveDuplicatesRefusesTheDurableOperation(t *testing.T) {
-	t.Parallel()
-
-	_, err := flowExecutor(t, nodes.RemoveDuplicatesExecutorID).Execute(context.Background(),
-		flowNode(t, nodes.RemoveDuplicatesNodeType, map[string]any{
-			"operation": "removeItemsSeenInPreviousExecutions",
-		}), workflow.NodeInput{"main": {}}, engine.Request{})
-	if err == nil || !strings.Contains(err.Error(), "durable") {
-		t.Fatalf("Execute() error = %v, want the missing capability named", err)
-	}
-}

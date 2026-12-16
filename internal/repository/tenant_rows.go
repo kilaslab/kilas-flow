@@ -155,6 +155,8 @@ func (purger *GORMTenantPurger) PurgeDefinitions(ctx context.Context, tenant Ten
 		{table: "workflow_versions", model: &workflowVersionModel{}},
 		{table: "workflow_publish_events", model: &workflowPublishEventModel{}},
 		{table: "workflow_static_data", model: &workflowStaticDataModel{}},
+		{table: "dedupe_keys", model: &dedupeKeyModel{}},
+		{table: "dedupe_marks", model: &dedupeMarkModel{}},
 		{table: "workflow_tags", model: &workflowTagModel{}},
 		{table: "workflow_metadata", model: &workflowMetadataModel{}},
 		// The workflows' agent conversations: what the tenant's end users

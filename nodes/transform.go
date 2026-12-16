@@ -755,7 +755,7 @@ func removeDuplicatesNode() node.Definition {
 		Type:        RemoveDuplicatesNodeType,
 		Version:     workflow.V(1),
 		DisplayName: "Remove Duplicates",
-		Description: "Drops items that repeat within this run.",
+		Description: "Drops items that repeat within this run, or that earlier runs of the workflow already let through.",
 		Category:    "Transform",
 		Group:       []node.NodeGroup{node.GroupTransform},
 		Icon:        &node.NodeIcon{Light: "builtin:copy-minus"},
@@ -767,8 +767,9 @@ func removeDuplicatesNode() node.Definition {
 				Key: "operation", Label: "Operation", Kind: node.PropertyOptions, Default: "removeDuplicateInputItems",
 				Options: []node.PropertyOption{
 					{Label: "Remove Items Repeated Within Current Input", Value: "removeDuplicateInputItems"},
+					{Label: "Remove Items Processed in Previous Executions", Value: dedupeOperationSeen},
+					{Label: "Clear Deduplication History", Value: dedupeOperationClear},
 				},
-				Description: "n8n can also remove items seen in *previous* executions, which needs durable per-workflow state this deployment does not have yet.",
 			},
 			{
 				Key: "compare", Label: "Compare", Kind: node.PropertyOptions, Default: "allFields",
@@ -777,14 +778,53 @@ func removeDuplicatesNode() node.Definition {
 					{Label: "All Fields Except", Value: "allFieldsExcept"},
 					{Label: "Selected Fields", Value: "selectedFields"},
 				},
+				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: "removeDuplicateInputItems"}},
 			},
 			{
 				Key: "fieldsToExclude", Label: "Fields to Exclude", Kind: node.PropertyString,
-				VisibleWhen: []node.VisibilityCondition{{Key: "compare", Equals: "allFieldsExcept"}},
+				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: "removeDuplicateInputItems"}, {Key: "compare", Equals: "allFieldsExcept"}},
 			},
 			{
 				Key: "fieldsToCompare", Label: "Fields to Compare", Kind: node.PropertyString,
-				VisibleWhen: []node.VisibilityCondition{{Key: "compare", Equals: "selectedFields"}},
+				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: "removeDuplicateInputItems"}, {Key: "compare", Equals: "selectedFields"}},
+			},
+			{
+				Key: "logic", Label: "Keep Items Where", Kind: node.PropertyOptions, Default: dedupeLogicKeys,
+				Options: []node.PropertyOption{
+					{Label: "Value Is New", Value: dedupeLogicKeys},
+					{Label: "Value Is Higher than Any Previous Value", Value: dedupeLogicIncremental},
+					{Label: "Value Is a Date Later than Any Previous Date", Value: dedupeLogicDate},
+				},
+				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: dedupeOperationSeen}},
+			},
+			{
+				Key: "dedupeValue", Label: "Value to Dedupe On", Kind: node.PropertyString, Required: true,
+				Description: "An expression giving each item's value, such as {{ $json.id }}. An item whose value an earlier run let through is dropped.",
+				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: dedupeOperationSeen}, {Key: "logic", Equals: dedupeLogicKeys}},
+			},
+			{
+				Key: "incrementalDedupeValue", Label: "Value to Dedupe On", Kind: node.PropertyNumber, Required: true,
+				Description: "An expression giving each item's number. Only items with a number higher than any an earlier run let through are kept.",
+				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: dedupeOperationSeen}, {Key: "logic", Equals: dedupeLogicIncremental}},
+			},
+			{
+				Key: "dateDedupeValue", Label: "Value to Dedupe On", Kind: node.PropertyDateTime, Required: true,
+				Description: "An expression giving each item's date. Only items dated later than any an earlier run let through are kept.",
+				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: dedupeOperationSeen}, {Key: "logic", Equals: dedupeLogicDate}},
+			},
+			{
+				Key: "scope", Label: "Scope", Kind: node.PropertyOptions, Default: dedupeScopeNode,
+				Options: []node.PropertyOption{
+					{Label: "Node", Value: dedupeScopeNode},
+					{Label: "Workflow", Value: dedupeScopeWorkflow},
+				},
+				Description: "Node keeps this node's own history. Workflow shares one history with every Remove Duplicates node of the workflow that also uses Workflow.",
+				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: dedupeOperationSeen}, {Key: "operation", Equals: dedupeOperationClear}},
+			},
+			{
+				Key: "historySize", Label: "History Size", Kind: node.PropertyNumber, Default: float64(dedupeDefaultHistory),
+				Description: "How many values to remember. The oldest are forgotten first, and an item whose value was forgotten is let through again.",
+				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: dedupeOperationSeen}, {Key: "logic", Equals: dedupeLogicKeys}},
 			},
 		},
 		SharedSettings: sharedSettings(),
@@ -799,8 +839,8 @@ func removeDuplicatesNode() node.Definition {
 func validateRemoveDuplicatesConfiguration(n workflow.Node) error {
 	switch operation := textOf(n.Parameters["operation"]); operation {
 	case "", "removeDuplicateInputItems":
-	case "removeItemsSeenInPreviousExecutions":
-		return fmt.Errorf("removing items seen in previous executions needs durable per-workflow state this deployment does not have")
+	case dedupeOperationSeen, dedupeOperationClear:
+		return validateDedupeHistoryConfiguration(n)
 	default:
 		return fmt.Errorf("operation %q is not supported", operation)
 	}
@@ -812,12 +852,18 @@ func validateRemoveDuplicatesConfiguration(n workflow.Node) error {
 	}
 }
 
-func executeRemoveDuplicates(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, _ engine.Request) (workflow.NodeOutput, error) {
+func executeRemoveDuplicates(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	if err := validateRemoveDuplicatesConfiguration(workflow.Node{Parameters: ir.Parameters}); err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+	}
+	switch textOf(ir.Parameters["operation"]) {
+	case dedupeOperationSeen:
+		return executeDedupeAgainstHistory(ctx, ir, input, request)
+	case dedupeOperationClear:
+		return executeClearDedupeHistory(ctx, ir, input, request)
 	}
 
 	seen := map[string]bool{}
