@@ -122,9 +122,9 @@
 								aria-label={m.workflows_copy_webhook_url_for({ name: webhookNodeName(webhook.nodeId) })}
 							>
 								{#if copiedURL === webhook.url && !copyFailed}
-									<Check aria-hidden="true" class="size-3" />{m.workflows_copied()}
+									<Check aria-hidden="true" class="size-3.5" />{m.workflows_copied()}
 								{:else}
-									<Copy aria-hidden="true" class="size-3" />{m.workflows_copy_url()}
+									<Copy aria-hidden="true" class="size-3.5" />{m.workflows_copy_url()}
 								{/if}
 							</Button>
 						</li>

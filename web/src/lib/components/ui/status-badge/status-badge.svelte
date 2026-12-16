@@ -31,7 +31,7 @@
 	)}
 >
 	{#if Icon}
-		<Icon aria-hidden="true" class="size-3 shrink-0 {spins ? 'animate-spin motion-reduce:animate-none' : ''}" />
+		<Icon aria-hidden="true" class="size-3.5 shrink-0 {spins ? 'animate-spin motion-reduce:animate-none' : ''}" />
 	{:else}
 		<span aria-hidden="true" class="size-1.5 shrink-0 rounded-full bg-current"></span>
 	{/if}

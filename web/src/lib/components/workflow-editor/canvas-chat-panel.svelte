@@ -210,13 +210,13 @@
 			<li class="rounded-md border border-border/70 bg-background/40">
 				<details class="group" open={liveList && tool.status === 'running'}>
 					<summary class="flex cursor-pointer list-none items-center gap-2 px-2 py-1 text-[0.6875rem] text-muted-foreground select-none [&::-webkit-details-marker]:hidden">
-						<ChevronRight aria-hidden="true" class="size-3 shrink-0 transition-transform duration-(--kf-dur-base) group-open:rotate-90 motion-reduce:transition-none" />
+						<ChevronRight aria-hidden="true" class="size-3.5 shrink-0 transition-transform duration-(--kf-dur-base) group-open:rotate-90 motion-reduce:transition-none" />
 					{#if tool.status === 'running'}
-						<LoaderCircle aria-hidden="true" class="size-3 shrink-0 animate-spin text-info motion-reduce:animate-none" />
+						<LoaderCircle aria-hidden="true" class="size-3.5 shrink-0 animate-spin text-info motion-reduce:animate-none" />
 					{:else if tool.status === 'failed'}
-						<CircleAlert aria-hidden="true" class="size-3 shrink-0 text-destructive" />
+						<CircleAlert aria-hidden="true" class="size-3.5 shrink-0 text-destructive" />
 					{:else}
-						<CircleCheck aria-hidden="true" class="size-3 shrink-0 text-success" />
+						<CircleCheck aria-hidden="true" class="size-3.5 shrink-0 text-success" />
 					{/if}
 						<span class="min-w-0 truncate font-medium text-foreground">{toolLabel(tool.name)}</span>
 						{#if tool.status === 'failed'}<span class="text-destructive">· {m.editor_chat_tool_failed()}</span>{/if}

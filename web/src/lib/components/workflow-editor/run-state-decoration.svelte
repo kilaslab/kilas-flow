@@ -30,7 +30,7 @@
 
 {#if view && Icon}
 	<span class="kf-run-badge" data-run-badge={visual} role="img" aria-label={label} title={label}>
-		<Icon class="kf-run-badge-icon" aria-hidden="true" strokeWidth={3} />
+		<Icon class="kf-run-badge-icon" aria-hidden="true" />
 		{#if count !== null}<span class="kf-run-badge-count">{count}</span>{/if}
 	</span>
 {/if}
@@ -39,6 +39,6 @@
 	<!-- The document pins this node's output, so a manual run feeds the pinned items
 	     instead of executing it. One marker is the whole cue; the P key toggles it. -->
 	<span class="kf-run-badge" data-run-badge="pin" role="img" aria-label={m.canvas_node_pinned()} title={m.canvas_node_pinned_title()}>
-		<Pin class="kf-run-badge-icon" aria-hidden="true" strokeWidth={3} />
+		<Pin class="kf-run-badge-icon" aria-hidden="true" />
 	</span>
 {/if}
