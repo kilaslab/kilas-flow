@@ -156,6 +156,13 @@ func (store *FileStore) Put(scope Scope, name, mediaType string, body io.Reader)
 	return workflow.BinaryRef{ID: id, FileName: name, MediaType: mediaType, Size: written}, nil
 }
 
+// MaxBytes is the bound every payload was held to when it was written
+// (binary.max_bytes). A node that sends a stored payload on checks it again,
+// because the bound may have been lowered since the payload was stored.
+func (store *FileStore) MaxBytes() int64 {
+	return store.maxBytes
+}
+
 // Get reads a payload back within its scope.
 func (store *FileStore) Get(scope Scope, id string) (io.ReadCloser, workflow.BinaryRef, error) {
 	if err := scope.validate(); err != nil {
@@ -338,6 +345,18 @@ func (scoped *Scoped) Put(name, mediaType string, body io.Reader) (workflow.Bina
 		return workflow.BinaryRef{}, ErrNotConfigured
 	}
 	return scoped.store.Put(scoped.scope, name, mediaType, body)
+}
+
+// MaxBytes is the underlying store's payload bound, or 0 when the store
+// declares none.
+func (scoped *Scoped) MaxBytes() int64 {
+	if scoped == nil || scoped.store == nil {
+		return 0
+	}
+	if limited, ok := scoped.store.(interface{ MaxBytes() int64 }); ok {
+		return limited.MaxBytes()
+	}
+	return 0
 }
 
 // Get reads a payload within this execution's scope.

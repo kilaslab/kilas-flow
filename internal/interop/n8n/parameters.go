@@ -1507,40 +1507,60 @@ func reportUnconsumedOptions(options map[string]any, consumed map[string]bool, i
 // jsonParameters reads n8n's JSON spelling of a parameter collection.
 //
 // `specifyQuery: json` and `specifyHeaders: json` hold the whole collection as
-// JSON text. It was not read at all, so those nodes imported with no query and
-// no headers — a request that looks configured and calls a different URL.
-func jsonParameters(parameters map[string]any, key string, field string, issues []Unsupported) (map[string]any, []Unsupported) {
+// JSON text, or as an expression that builds it for each item. JSON text of
+// plain values becomes the key/value collection, which the editor shows row by
+// row. An expression, or text holding a list or a nested value, is carried as
+// the node's own JSON field (jsonQuery / jsonHeaders), which the node resolves
+// and reads per item: a key/value map cannot hold an expression that returns
+// the whole object, and flattening a list into one row would send it as JSON
+// text instead of a repeated name.
+func jsonParameters(parameters map[string]any, key string, field string, issues []Unsupported) (map[string]any, any, []Unsupported) {
 	raw, present := parameters[key]
 	if !present || raw == nil {
-		return nil, issues
+		return nil, nil, issues
 	}
 	text, isText := raw.(string)
 	if !isText || strings.TrimSpace(text) == "" {
-		return nil, issues
+		return nil, nil, issues
 	}
 	if strings.HasPrefix(text, "=") {
-		// The whole collection is one expression, which a key/value map cannot
-		// hold. Named rather than dropped: the request would otherwise go out
-		// with none of the parameters it was written to send.
-		return nil, append(issues, Unsupported{
-			Severity: SeverityBlocking, Field: field,
-			Reason: "this node builds its parameters from an expression that returns the whole JSON " +
-				"object, which this server cannot evaluate into a parameter list; write the fields out " +
-				"one by one",
-		})
+		return nil, fromN8NValue(text), issues
 	}
 	var parsed map[string]any
 	if err := json.Unmarshal([]byte(text), &parsed); err != nil {
-		return nil, append(issues, Unsupported{
+		return nil, nil, append(issues, Unsupported{
 			Severity: SeverityBlocking, Field: field,
 			Reason: fmt.Sprintf("this node's JSON parameters could not be read (%v); fix the JSON before running the workflow", err),
 		})
 	}
 	converted := make(map[string]any, len(parsed))
 	for name, value := range parsed {
+		switch value.(type) {
+		case map[string]any, []any:
+			// Kept whole as JSON text: the node sends a list as one value per
+			// element, and refuses a nested object per item, as it would
+			// from an expression.
+			return nil, text, issues
+		}
 		converted[name] = fromN8NTree(value)
 	}
-	return converted, issues
+	return converted, nil, issues
+}
+
+// httpJSONCollection carries one "Using JSON" collection: as key/value rows
+// where JSON text of plain values allows it, else as the node's JSON field.
+func httpJSONCollection(node Node, parameters map[string]any, jsonKey, sendKey, specifyKey, rowsKey string, issues []Unsupported) []Unsupported {
+	rows, whole, issues := jsonParameters(node.Parameters, jsonKey, jsonKey, issues)
+	switch {
+	case whole != nil:
+		parameters[sendKey] = true
+		parameters[specifyKey] = nodes.HTTPSpecifyJSON
+		parameters[jsonKey] = whole
+	case len(rows) > 0:
+		parameters[sendKey] = true
+		parameters[rowsKey] = rows
+	}
+	return issues
 }
 
 // httpBodyFields carries n8n's key/value body parameters.
@@ -1566,24 +1586,14 @@ func httpToKilas(node Node) (map[string]any, []Unsupported) {
 	}
 
 	if stringParameter(node.Parameters, "specifyQuery") == "json" {
-		query, queryIssues := jsonParameters(node.Parameters, "jsonQuery", "jsonQuery", issues)
-		issues = queryIssues
-		if len(query) > 0 {
-			parameters["sendQuery"] = true
-			parameters["queryParameters"] = query
-		}
+		issues = httpJSONCollection(node, parameters, "jsonQuery", "sendQuery", "specifyQuery", "queryParameters", issues)
 	} else if query, ok := httpCollection(node.Parameters, "sendQuery", "queryParameters", "parametersQuery"); ok {
 		parameters["sendQuery"] = true
 		parameters["queryParameters"] = query
 	}
 
 	if stringParameter(node.Parameters, "specifyHeaders") == "json" {
-		headers, headerIssues := jsonParameters(node.Parameters, "jsonHeaders", "jsonHeaders", issues)
-		issues = headerIssues
-		if len(headers) > 0 {
-			parameters["sendHeaders"] = true
-			parameters["headers"] = headers
-		}
+		issues = httpJSONCollection(node, parameters, "jsonHeaders", "sendHeaders", "specifyHeaders", "headers", issues)
 	} else if headers, ok := httpCollection(node.Parameters, "sendHeaders", "headerParameters", "parametersHeaders"); ok {
 		parameters["sendHeaders"] = true
 		parameters["headers"] = headers
@@ -1600,12 +1610,13 @@ func httpToKilas(node Node) (map[string]any, []Unsupported) {
 			parameters["bodyType"] = "multipart"
 			issues = httpFormPartsToKilas(node, parameters, issues)
 		case contentType == "binaryData":
-			parameters["bodyType"] = "raw"
-			issues = append(issues, Unsupported{
-				Severity: SeverityBlocking, Field: "contentType",
-				Reason: "this node sends a binary body from the item's binary data, which this server " +
-					"does not attach to a request; reference the file from an expression instead",
-			})
+			// The item's binary property, streamed from binary storage as the
+			// whole body. n8n's default property name is `data`, which is the
+			// node's own default, so an absent name stays absent.
+			parameters["bodyType"] = nodes.HTTPBodyBinary
+			if field, present := node.Parameters["inputDataFieldName"]; present && field != "" {
+				parameters["inputDataFieldName"] = fromN8NValue(field)
+			}
 		case contentType == "raw":
 			parameters["bodyType"] = "raw"
 			if rawContentType := stringParameter(node.Parameters, "rawContentType"); rawContentType != "" {
@@ -1636,12 +1647,6 @@ func httpToKilas(node Node) (map[string]any, []Unsupported) {
 			}
 		}
 
-		if stringParameter(node.Parameters, "inputDataFieldName") != "" && contentType == "binaryData" {
-			issues = append(issues, Unsupported{
-				Severity: SeverityDropped, Field: "inputDataFieldName",
-				Reason: "the name of the binary field this node sent is meaningless without a binary body and was not carried",
-			})
-		}
 	}
 
 	issues = append(issues, httpOptionsToKilas(node, parameters)...)
@@ -1751,17 +1756,38 @@ func httpOptionsToKilas(node Node, parameters map[string]any) []Unsupported {
 	// the first 3xx with a body its author never expected.
 	applyRedirectDefault(node, parameters)
 
-	if optionFlag(options, "allowUnauthorizedCerts") {
+	if value, present := optionAt(options, "allowUnauthorizedCerts"); present {
 		consumed["allowUnauthorizedCerts"] = true
-		// Refused rather than ignored, and refused loudly: a node that skips
-		// TLS verification to reach a self-signed endpoint fails every call
-		// here, and quietly verifying the certificate instead is not a
-		// behaviour anybody asked for.
-		issues = append(issues, Unsupported{
-			Severity: SeverityBlocking, Field: "options.allowUnauthorizedCerts",
-			Reason: "this node accepts unauthorized TLS certificates, which this server never does; " +
-				"install the endpoint's certificate or disable this option before running the workflow",
-		})
+		// Not carried, and not blocking: this server verifies every
+		// certificate, which is what a public endpoint needs anyway. Only an
+		// endpoint with a self-signed or private certificate fails, and the
+		// note says so before the first run does. `false` asks for what
+		// happens here already, so it needs no note.
+		if flag, isFlag := value.(bool); !isFlag || flag {
+			issues = append(issues, Unsupported{
+				Severity: SeverityLossy, Field: "options.allowUnauthorizedCerts",
+				Reason: "this node skipped TLS certificate checks; this server always verifies certificates, so the " +
+					"request goes out verified, and an endpoint with a self-signed or private certificate will fail " +
+					"until its certificate is trusted",
+			})
+		}
+	}
+	if value, present := optionAt(options, "queryParameterArrays"); present {
+		consumed["queryParameterArrays"] = true
+		// How a list in the query is written. Unset, n8n writes indices
+		// (ids[0]=1), which is the node's own default, so only another
+		// choice is carried.
+		switch format := textOf(value); format {
+		case "", nodes.HTTPQueryArraysIndices:
+		case nodes.HTTPQueryArraysBrackets, nodes.HTTPQueryArraysRepeat:
+			parameters["queryParameterArrays"] = format
+		default:
+			issues = append(issues, Unsupported{
+				Severity: SeverityLossy, Field: "options.queryParameterArrays",
+				Reason: fmt.Sprintf("the array format %q is not one this server writes (indices, brackets, repeat); "+
+					"a list in the query is written with indices (ids[0]=1&ids[1]=2)", format),
+			})
+		}
 	}
 	if _, present := optionAt(options, "pagination"); present {
 		consumed["pagination"] = true
@@ -1793,11 +1819,21 @@ func httpToN8N(node workflow.Node) (map[string]any, []Lossy) {
 
 	if enabled, _ := node.Parameters["sendQuery"].(bool); enabled {
 		parameters["sendQuery"] = true
-		parameters["queryParameters"] = n8nNamedValues(node.Parameters["queryParameters"])
+		if stringParameter(node.Parameters, "specifyQuery") == nodes.HTTPSpecifyJSON {
+			parameters["specifyQuery"] = "json"
+			parameters["jsonQuery"] = toN8NValue(node.Parameters["jsonQuery"])
+		} else {
+			parameters["queryParameters"] = n8nNamedValues(node.Parameters["queryParameters"])
+		}
 	}
 	if enabled, _ := node.Parameters["sendHeaders"].(bool); enabled {
 		parameters["sendHeaders"] = true
-		parameters["headerParameters"] = n8nNamedValues(node.Parameters["headers"])
+		if stringParameter(node.Parameters, "specifyHeaders") == nodes.HTTPSpecifyJSON {
+			parameters["specifyHeaders"] = "json"
+			parameters["jsonHeaders"] = toN8NValue(node.Parameters["jsonHeaders"])
+		} else {
+			parameters["headerParameters"] = n8nNamedValues(node.Parameters["headers"])
+		}
 	}
 	if enabled, _ := node.Parameters["sendBody"].(bool); enabled {
 		parameters["sendBody"] = true
@@ -1813,6 +1849,13 @@ func httpToN8N(node workflow.Node) (map[string]any, []Lossy) {
 		case "multipart":
 			parameters["contentType"] = "multipart-form-data"
 			parameters["bodyParameters"] = httpFormPartsToN8N(node.Parameters["formParts"])
+		case nodes.HTTPBodyBinary:
+			parameters["contentType"] = "binaryData"
+			field := toN8NValue(node.Parameters["inputDataFieldName"])
+			if field == nil || field == "" {
+				field = "data"
+			}
+			parameters["inputDataFieldName"] = field
 		case "raw":
 			parameters["contentType"] = "raw"
 			if contentType := stringParameter(node.Parameters, "rawContentType"); contentType != "" {
@@ -1895,6 +1938,11 @@ func httpOptionsToN8N(source map[string]any) map[string]any {
 	}
 	if len(redirect) > 0 {
 		options["redirect"] = map[string]any{"redirect": redirect}
+	}
+	// Indices is n8n's own default, so it needs no option.
+	switch format := stringParameter(source, "queryParameterArrays"); format {
+	case nodes.HTTPQueryArraysBrackets, nodes.HTTPQueryArraysRepeat:
+		options["queryParameterArrays"] = format
 	}
 	return options
 }
@@ -4554,6 +4602,51 @@ func extractFromFileToKilas(node Node) (map[string]any, []Unsupported) {
 	if converted == nil {
 		converted = map[string]any{}
 	}
+	// n8n keeps the CSV delimiter among the options; the native node has it
+	// as a parameter of its own. A CSV or XLSX read's other options are the
+	// ones the legacy Spreadsheet File node has, and one the native readers do
+	// not implement blocks the node, because the run would read other data.
+	readsCSV := converted["operation"] == nil || strings.ToLower(strings.TrimSpace(fmt.Sprint(converted["operation"]))) == "csv"
+	readsSpreadsheet := readsCSV || strings.ToLower(strings.TrimSpace(fmt.Sprint(converted["operation"]))) == "xlsx"
+	rawOptions, _ := node.Parameters["options"].(map[string]any)
+	// Read before the lift below, which may share the map.
+	rawDelimiter := rawOptions["delimiter"]
+	if readsSpreadsheet {
+		if unsupported := spreadsheetReadUnsupportedOptions(rawOptions); len(unsupported) > 0 {
+			issues = append(issues, Unsupported{
+				Severity: SeverityBlocking, Field: "options",
+				Reason: "this Extract From File sets the option " + strings.Join(unsupported, ", ") +
+					", which the native Extract From File does not implement, so it would read different data; remove the option or rebuild the step without it",
+			})
+		}
+	}
+	if options, ok := converted["options"].(map[string]any); ok {
+		if delimiter, set := options["delimiter"]; set {
+			delete(options, "delimiter")
+			if len(options) == 0 {
+				delete(converted, "options")
+			}
+			if delimiter != nil && delimiter != "" {
+				if readsCSV {
+					if reason := spreadsheetFileDelimiterRefusal("this Extract From File", rawDelimiter); reason != "" {
+						issues = append(issues, Unsupported{
+							Severity: SeverityBlocking, Field: "options.delimiter",
+							Reason: reason + "; set one character (or \\t for a tab) or the run fails",
+						})
+					} else {
+						// The options came through as n8n wrote them, so an
+						// expression is still in n8n's dialect here.
+						converted["delimiter"] = fromN8NValue(delimiter)
+					}
+				} else {
+					issues = append(issues, Unsupported{
+						Severity: SeverityDropped, Field: "options.delimiter",
+						Reason: fmt.Sprintf("a column delimiter applies to CSV only, and this node reads %q, so it was not carried", strings.ToLower(strings.TrimSpace(fmt.Sprint(converted["operation"])))),
+					})
+				}
+			}
+		}
+	}
 	// n8n defaults a missing operation to its CSV reader; fmt.Sprint of an
 	// absent key prints "<nil>", so presence is checked before the text form.
 	raw, present := converted["operation"]
@@ -4585,6 +4678,26 @@ func extractFromFileToKilas(node Node) (map[string]any, []Unsupported) {
 		})
 	}
 	return converted, issues
+}
+
+// extractFromFileToN8N writes the delimiter back among n8n's options.
+func extractFromFileToN8N(node workflow.Node) (map[string]any, []Lossy) {
+	written, issues := packToN8N(node)
+	delimiter, present := written["delimiter"]
+	if !present {
+		return written, issues
+	}
+	delete(written, "delimiter")
+	if delimiter == nil || delimiter == "" {
+		return written, issues
+	}
+	options, _ := written["options"].(map[string]any)
+	if options == nil {
+		options = map[string]any{}
+	}
+	options["delimiter"] = toN8NValue(delimiter)
+	written["options"] = options
+	return written, issues
 }
 
 // packToKilas carries a generated pack's parameters through unchanged.

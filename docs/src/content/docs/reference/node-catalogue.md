@@ -1123,9 +1123,10 @@ Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `operation` | options | yes | `pdf` | PDF extraction reads the text layer only. Image-only scans yield empty text; this node does not OCR. CSV and XLSX produce one item per row with the columns as fields. Options: `pdf`, `text`, `json`, `csv`, `xlsx`, `binaryToProperty`. |
+| `operation` | options | yes | `pdf` | PDF extraction reads the text layer only. Image-only scans yield empty text; this node does not OCR. CSV and XLSX produce one item per row with the columns as fields. Detect per file reads each item's file as CSV or XLSX from its media type and the extension on its name (.csv, .tsv, .txt or .xlsx), and fails on a file that says neither, whose media type and name disagree, or that is another format such as .xls or .ods. Options: `pdf`, `text`, `json`, `csv`, `xlsx`, `auto`, `binaryToProperty`. |
 | `binaryPropertyName` | string | no | `data` | The binary property on the incoming item that holds the file. |
 | `destinationKey` | string | no | `text` | JSON field the extracted text is written to. |
+| `delimiter` | string | no | — | The character that separates a CSV file's columns: one character, or \t for a tab. Empty reads commas, or tabs for a tab-separated file (.tsv) when the format is detected. CSV and detect-per-file operations only. |
 | `replaceJson` | boolean | no | `false` | Make the JSON object in the file the item's whole data, in place of the data the item had, instead of writing it to the destination key. The file must hold a JSON object: an array, a string, a number, true, false or null fails the node, because an item's data is an object. A byte order mark at the start of the file is skipped. JSON operation only. |
 
 ## kilasflow.facebookGraphApi
@@ -2003,11 +2004,17 @@ Parameters:
 | `genericAuthType` | options | no | — | Which attached credential signs the request. Leave it empty to use the first attached one. Options: `httpBasicAuth`, `httpHeaderAuth`, `httpBearerAuth`, `httpQueryAuth`, `httpCustomAuth`, `oAuth2Api`. |
 | `nodeCredentialType` | options | no | — | The credential type to sign with, by its ID, for example openAiApi or googleSheetsOAuth2Api. Attach a credential of that type below. |
 | `sendQuery` | boolean | no | `false` |  |
+| `specifyQuery` | options | no | `keypair` |  Options: `keypair`, `json`. |
 | `queryParameters` | keyValue | no | — |  |
+| `jsonQuery` | string | no | — | A JSON object of query parameters, or an expression returning one, resolved for each item. A list is written as Array format says; a nested object is refused. |
+| `queryParameterArrays` | options | no | `indices` | How a list in the JSON query is written. Indices is what n8n sends when this option is not set. Options: `indices`, `brackets`, `repeat`. |
 | `sendHeaders` | boolean | no | `false` |  |
+| `specifyHeaders` | options | no | `keypair` |  Options: `keypair`, `json`. |
 | `headers` | keyValue | no | — |  |
+| `jsonHeaders` | string | no | — | A JSON object of headers, or an expression returning one, resolved for each item. Each value must be text, a number or true/false. |
 | `sendBody` | boolean | no | `false` |  |
-| `bodyType` | options | no | `json` |  Options: `json`, `form`, `multipart`, `raw`. |
+| `bodyType` | options | no | `json` |  Options: `json`, `form`, `multipart`, `raw`, `binary`. |
+| `inputDataFieldName` | string | no | `data` | The item's binary property sent as the whole body, streamed from binary storage. Its media type is the Content-Type unless a header sets one. |
 | `formParts` | fixedCollection | no | — | The parts of a multipart body, in order: a text field, or a file read from one of the item's binary properties. A file is streamed from binary storage, never held in the item. |
 | `body` | string | no | — | JSON object, form fields as JSON, or raw text. Supports expressions. |
 | `bodyFields` | keyValue | no | — | One field per row. Each value is resolved for the item being sent and the body is encoded after resolution, so `{{ $json.id }}` sends the id rather than the template. Leave every row empty to use the Body field above instead. |
@@ -2045,11 +2052,17 @@ Parameters:
 | `genericAuthType` | options | no | — | Which attached credential signs the request. Leave it empty to use the first attached one. Options: `httpBasicAuth`, `httpHeaderAuth`, `httpBearerAuth`, `httpQueryAuth`, `httpCustomAuth`, `oAuth2Api`. |
 | `nodeCredentialType` | options | no | — | The credential type to sign with, by its ID, for example openAiApi or googleSheetsOAuth2Api. Attach a credential of that type below. |
 | `sendQuery` | boolean | no | `false` |  |
+| `specifyQuery` | options | no | `keypair` |  Options: `keypair`, `json`. |
 | `queryParameters` | keyValue | no | — |  |
+| `jsonQuery` | string | no | — | A JSON object of query parameters, or an expression returning one, resolved for each item. A list is written as Array format says; a nested object is refused. |
+| `queryParameterArrays` | options | no | `indices` | How a list in the JSON query is written. Indices is what n8n sends when this option is not set. Options: `indices`, `brackets`, `repeat`. |
 | `sendHeaders` | boolean | no | `false` |  |
+| `specifyHeaders` | options | no | `keypair` |  Options: `keypair`, `json`. |
 | `headers` | keyValue | no | — |  |
+| `jsonHeaders` | string | no | — | A JSON object of headers, or an expression returning one, resolved for each item. Each value must be text, a number or true/false. |
 | `sendBody` | boolean | no | `false` |  |
-| `bodyType` | options | no | `json` |  Options: `json`, `form`, `multipart`, `raw`. |
+| `bodyType` | options | no | `json` |  Options: `json`, `form`, `multipart`, `raw`, `binary`. |
+| `inputDataFieldName` | string | no | `data` | The item's binary property sent as the whole body, streamed from binary storage. Its media type is the Content-Type unless a header sets one. |
 | `formParts` | fixedCollection | no | — | The parts of a multipart body, in order: a text field, or a file read from one of the item's binary properties. A file is streamed from binary storage, never held in the item. |
 | `body` | string | no | — | JSON object, form fields as JSON, or raw text. Supports expressions. |
 | `bodyFields` | keyValue | no | — | One field per row. Each value is resolved for the item being sent and the body is encoded after resolution, so `{{ $json.id }}` sends the id rather than the template. Leave every row empty to use the Body field above instead. |

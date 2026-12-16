@@ -61,6 +61,41 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   from Simple Icons (CC0) and Lobe Icons (MIT); see
   `third_party/brand-marks/PROVENANCE.md`. Slack, LinkedIn, Outlook, Pinecone,
   OpenWeatherMap and SerpAPI keep their glyph for now.
+- **Extract From File detects CSV or XLSX per file, and the legacy Spreadsheet
+  File node's default read imports.** `kilasflow.extractFromFile` has a new
+  `auto` operation that reads each item's file as CSV (`.csv`, `.txt`; `.tsv`
+  with tabs) or XLSX from its media type and name, and fails the item, naming
+  what it saw, when the two disagree, say neither, or name a format it does not
+  read such as `.xls` or `.ods`. A new `delimiter` parameter sets the CSV
+  column separator (one character or `\t`; an expression is read per item).
+  n8n's `spreadsheetFile` reading with autodetect, which five of the most-viewed
+  templates use, now imports onto it instead of a placeholder, its `delimiter`
+  option carries across (also from n8n's Extract From File), and the node
+  exports back as the legacy node reading with autodetect. Writing XLS stays
+  refused. A delimiter the node cannot read with, and read options it does not
+  implement (`headerRow` off, `fromLine`, `sheetName` and the like), now block
+  an imported n8n Extract From File as they already refused the legacy node;
+  `includeEmptyCells` on carries, since the native readers always give an empty
+  cell as `""`. A workbook part that unpacks past 128 MiB fails the item rather
+  than inflating into memory, and a file name's query or fragment
+  (`report.csv?v=2`) no longer hides its extension.
+- **HTTP Request sends a binary file as its body and builds its query and
+  headers from a JSON expression.** `bodyType: binary` streams the item's
+  binary property (`inputDataFieldName`, default `data`) as the whole body,
+  typed by its media type unless a header sets one and bounded by
+  `binary.max_bytes`. `specifyQuery: json` and `specifyHeaders: json` take a
+  JSON object or an expression returning one, resolved per item, in the node
+  and in the HTTP Request Tool; a list in the query is written as
+  `queryParameterArrays` says (indices, n8n's default, or brackets or
+  repeat), and a nested object fails the item. In the tool, a `$fromAI`
+  value spliced into JSON text (query, headers or a JSON body) stays a value:
+  it is escaped into the string the template put it in, and a template whose
+  model value could add, drop or rename a key, or set an unnamed header, is
+  refused. n8n's `contentType: binaryData` and
+  expression-built `jsonQuery` / `jsonHeaders` now import runnable with
+  their `queryParameterArrays` option, and
+  `allowUnauthorizedCerts` imports with a note instead of blocking: requests
+  still verify certificates.
 - **Seven more credential types an HTTP Request can sign with.** n8n
   templates that set Predefined Credential Type to `todoistApi`,
   `googlePalmApi`, `virusTotalApi`, `supabaseApi`, `zendeskApi`, `notionApi` or
@@ -1184,6 +1219,15 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   Tools to expose.
 
 ### Changed
+- **Wires between nodes are smooth curves.** A main wire was drawn as a
+  stepped line, so two nodes whose handles sat a few pixels apart got a small
+  kink in the middle of the wire. A wire whose target is ahead of its source is
+  now one smooth curve, whatever the vertical offset, still ending in its arrow.
+  A wire that runs backwards (a loop back to an earlier node) is routed out,
+  down under both nodes and back in, with rounded corners, so it never crosses
+  a node; its label sits on the part that runs under them. Attachment wires
+  (model, memory, tools) keep their dashed curve. Saved workflows and the edge
+  type names are unchanged.
 - **An n8n import switches off the nodes no trigger reaches, instead of
   refusing the workflow.** n8n saves and runs a workflow with nodes left beside
   its flow (a leftover branch, an example, a chain whose trigger was deleted,

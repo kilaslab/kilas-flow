@@ -239,9 +239,29 @@ imports as that default.
   and unpacks ZIP and gzip into numbered binary fields. The two formats are told
   apart by their first bytes, and archives are bounded in file count and size.
 - **Spreadsheet File** (legacy) imports for CSV and XLSX only, because the
-  native nodes read and write those. A node that detects the format
-  automatically, or names another, imports as a placeholder that says which
-  format to choose. Cells read from an XLSX file come back as text.
+  native nodes read and write those. A read that detects the format (n8n's
+  default, so also a node with no `fileFormat` at all) imports onto Extract
+  From File's **detect per file** operation (`auto`). It decides each item's
+  reader from the file's media type and the extension on its name: `.csv` and
+  `.txt` read as CSV, `.tsv` as tab-separated CSV, `.xlsx` as a workbook. A
+  file that says neither (a generic media type and no such extension), whose
+  media type and name disagree, or that is another format n8n also read
+  (`.xls`, `.ods`, HTML, RTF) fails its item with the reason named, rather than
+  being guessed. The `delimiter` option carries onto Extract From File's
+  `delimiter` (one character, or `\t` for a tab); a delimiter on an XLSX read
+  has no effect and is reported as not carried. On a detecting read the
+  delimiter splits every file read as CSV, a `.tsv` file included, where n8n
+  applied it only to a file labelled `text/csv` and found the separator itself
+  for other text files; the import and the export both say so. A read that
+  names another format, writing XLS (n8n's writing default) or another format,
+  and options the native nodes lack (`range`, `rawData`, `readAsString`,
+  `fromLine`, `headerRow` off and the like) import as a placeholder that says
+  why; the same options, or a delimiter that is not one character, block an
+  imported n8n Extract From File. `includeEmptyCells` on carries. Every cell
+  comes back as text, and an empty cell as `""` where n8n left the field out
+  unless `includeEmptyCells` was on. A detect-per-file read exports back as the
+  legacy node reading with autodetect, since n8n's Extract From File has no
+  such choice.
 
 - **Edit Image** resizes (all six of n8n's resize options), crops, rotates,
   blurs, adds a border, writes text, lays a second picture over the first
@@ -616,8 +636,46 @@ streamed from binary storage with its stored name and media type, so it is
 bounded by the binary store's size limit, not held in memory, and the request
 carries a `Content-Length`. A part that names a binary property the item does
 not carry fails the item before anything is sent. A Whisper transcription or a
-document upload therefore imports runnable; `contentType: binaryData` (the whole
-body is one file) is still blocked.
+document upload therefore imports runnable.
+
+**A binary body imports too.** `contentType: binaryData` becomes
+`bodyType: binary`, and `inputDataFieldName` (default `data`) names the item's
+binary property sent as the whole body. The file is streamed from binary storage
+with a `Content-Length`, and its stored media type is the `Content-Type` unless a
+header you set says otherwise. The item fails, naming the property, when it does
+not carry that property, when the server has no binary storage, or when the file
+is larger than `binary.max_bytes`. Export writes `binaryData` back.
+
+**"Using JSON" query and headers import from an expression.** `specifyQuery: json`
+and `specifyHeaders: json` keep n8n's names (`jsonQuery`, `jsonHeaders`). Fixed
+JSON of plain values still becomes key/value rows. An expression — one that
+returns the object (`={{ { "q": $json.term } }}`) or JSON text with templates
+inside — is carried as written and resolved for each item, and so is fixed JSON
+holding a list. A list in the query is written the way n8n's "Array Format in
+Query Parameters" option (`queryParameterArrays`) says, which imports and exports
+under that name: indices (`ids[0]=1&ids[1]=2`) when it is not set, as n8n sends
+it, or brackets (`ids[]=1&ids[]=2`) or repeat (`ids=1&ids=2`). A nested object
+has no query form, so the item fails and says which parameter. A header's value
+must be text, a number or true/false. Text that is not JSON, or JSON that is not
+an object, fails the item by name. The JSON body (`specifyBody: json`) already
+crossed the same way.
+
+The HTTP Request Tool reads them the same way, and a `$fromAI` value stays a
+value. Written into JSON text — `{"q": "{{ $fromAI('q') }}"}` in the query, the
+headers or a JSON body — the model's value is escaped into the string the template
+put it in, so a quote, a backslash or a newline is part of the value and can never
+add a query parameter or a header. A number or boolean argument written where a
+number goes takes only a number or true/false. A template that would let the
+model's value name a key, or whose JSON is only valid once the value fills it (a
+`$fromAI` call outside any string), is refused when the tool is called, naming the
+field; so is one that computes something other than text from the value (its
+length, arithmetic), since where that lands cannot be checked.
+
+**`allowUnauthorizedCerts` no longer blocks.** This server never skips TLS
+verification, so the option is not carried: the import notes that the request
+goes out verified and that an endpoint with a self-signed or private certificate
+fails until its certificate is trusted. A public endpoint runs as before. Export
+writes nothing for it.
 
 **Redis** imports with n8n's own operations and parameter names, so the node's
 parameters cross as written, and it attaches a `redis` credential whose fields

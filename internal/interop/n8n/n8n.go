@@ -837,7 +837,7 @@ var mappings = []mapping{
 	},
 	{
 		n8nType: "n8n-nodes-base.extractFromFile", kilasType: ExtractFromFileNodeType, kilasVersion: workflow.V(1),
-		exportTypeVersion: 1, toKilas: extractFromFileToKilas, toN8N: packToN8N,
+		exportTypeVersion: 1, toKilas: extractFromFileToKilas, toN8N: extractFromFileToN8N,
 	},
 	{
 		n8nType: "n8n-nodes-base.googleDrive", kilasType: GoogleDriveNodeType, kilasVersion: workflow.V(1),
@@ -3019,6 +3019,13 @@ func Export(document workflow.Document, catalog workflow.Catalog) (ExportResult,
 			// A Function node's placeholder is the same type as a Code node's;
 			// only the parameters say which n8n node it must go back to.
 			if legacy, ok := legacyFunctionMapping(node); ok {
+				entry = legacy
+			}
+		}
+		if supported {
+			// Detecting the format per file is the legacy Spreadsheet File
+			// node's reading, not n8n's Extract From File's.
+			if legacy, ok := spreadsheetFileExportMapping(node); ok {
 				entry = legacy
 			}
 		}

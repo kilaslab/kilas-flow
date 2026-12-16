@@ -33,6 +33,9 @@ func ExecuteExtractFromFileForTest(ctx context.Context, ir workflow.IRNode, inpu
 	return executeExtractFromFile(ctx, ir, input, request)
 }
 
+// XLSXMaxPartBytesForTest is how far one workbook part may unpack.
+const XLSXMaxPartBytesForTest = xlsxMaxPartBytes
+
 func CustomerPGVectorErrorForTest(table string, err error) error {
 	return customerPGVectorError(table, err)
 }
