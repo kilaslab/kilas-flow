@@ -46,6 +46,24 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 - The SDK has no breaking change; `@kilaslab/flow-react` and `flow-vue` are new.
 
 ### Added
+- **Extract From File detects CSV or XLSX per file, and the legacy Spreadsheet
+  File node's default read imports.** `kilasflow.extractFromFile` has a new
+  `auto` operation that reads each item's file as CSV (`.csv`, `.txt`; `.tsv`
+  with tabs) or XLSX from its media type and name, and fails the item, naming
+  what it saw, when the two disagree, say neither, or name a format it does not
+  read such as `.xls` or `.ods`. A new `delimiter` parameter sets the CSV
+  column separator (one character or `\t`; an expression is read per item).
+  n8n's `spreadsheetFile` reading with autodetect, which five of the most-viewed
+  templates use, now imports onto it instead of a placeholder, its `delimiter`
+  option carries across (also from n8n's Extract From File), and the node
+  exports back as the legacy node reading with autodetect. Writing XLS stays
+  refused. A delimiter the node cannot read with, and read options it does not
+  implement (`headerRow` off, `fromLine`, `sheetName` and the like), now block
+  an imported n8n Extract From File as they already refused the legacy node;
+  `includeEmptyCells` on carries, since the native readers always give an empty
+  cell as `""`. A workbook part that unpacks past 128 MiB fails the item rather
+  than inflating into memory, and a file name's query or fragment
+  (`report.csv?v=2`) no longer hides its extension.
 - **HTTP Request sends a binary file as its body and builds its query and
   headers from a JSON expression.** `bodyType: binary` streams the item's
   binary property (`inputDataFieldName`, default `data`) as the whole body,
