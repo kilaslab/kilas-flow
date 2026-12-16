@@ -418,6 +418,27 @@ test.describe('with motion', () => {
 					if (state.running) requestAnimationFrame(loop);
 				};
 				requestAnimationFrame(loop);
+				// Diagnostic: where each long animation frame spent its time.
+				const loaf: string[] = [];
+				(window as unknown as { __kfLoaf: string[] }).__kfLoaf = loaf;
+				try {
+					new PerformanceObserver((list) => {
+						for (const entry of list.getEntries() as unknown as Array<{ duration: number; renderStart: number; styleAndLayoutStart: number; startTime: number; blockingDuration: number; scripts: Array<{ duration: number; invoker: string; sourceURL: string; sourceFunctionName: string; forcedStyleAndLayoutDuration: number }> }>) {
+							const end = entry.startTime + entry.duration;
+							const render = entry.renderStart ? (entry.styleAndLayoutStart || end) - entry.renderStart : 0;
+							const layout = entry.styleAndLayoutStart ? end - entry.styleAndLayoutStart : 0;
+							const scripts = entry.scripts
+								.slice()
+								.sort((a, b) => b.duration - a.duration)
+								.slice(0, 4)
+								.map((script) => `${Math.round(script.duration)}ms ${script.invoker} ${script.sourceFunctionName || '?'}@${(script.sourceURL || '').split('/').pop()} fsl=${Math.round(script.forcedStyleAndLayoutDuration)}`)
+								.join(' | ');
+							loaf.push(`${Math.round(entry.duration)}ms render=${Math.round(render)} layout=${Math.round(layout)} :: ${scripts}`);
+						}
+					}).observe({ type: 'long-animation-frame', buffered: false });
+				} catch {
+					loaf.push('no long-animation-frame support');
+				}
 			});
 		/** Frames over 33 ms in the `span` ms from `from` (the pointer press, or the first frame). */
 		const longFrames = (span: number) =>
@@ -448,6 +469,20 @@ test.describe('with motion', () => {
 		await page.waitForTimeout(span);
 		const opening = await longFrames(span);
 		await expect.poll(() => nodeInsideCanvas(page, 'n99')).toBe(true);
+
+		const loaf = await page.evaluate(() => (window as unknown as { __kfLoaf: string[] }).__kfLoaf);
+		console.log(`[motion] long animation frames during the open:\n${loaf.join('\n')}`);
+
+		// Diagnostic: the same open with no pan (the trigger stays in view).
+		await page.keyboard.press('Escape');
+		await page.waitForTimeout(span);
+		await sample();
+		await page.locator(`${CANVAS} .svelte-flow__node[data-id="n1"]`).click();
+		await expect(page.getByRole('region', { name: 'Step 1 properties' })).toBeVisible();
+		await page.waitForTimeout(span);
+		const still = await longFrames(span);
+		const loafStill = await page.evaluate(() => (window as unknown as { __kfLoaf: string[] }).__kfLoaf);
+		console.log(`[motion] no-pan open: ${still.long} of ${still.counted}\n${loafStill.join('\n')}`);
 
 		const note = `${opening.long} of ${opening.counted} frames over 33 ms while the inspector opened (idle: ${idle.long} of ${idle.counted})`;
 		testInfo.annotations.push({ type: 'long frames', description: note });
