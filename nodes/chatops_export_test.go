@@ -1,7 +1,9 @@
 package nodes
 
 import (
+	"context"
 	"strings"
+	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 )
@@ -12,6 +14,13 @@ import (
 func NewSlackExecutorAt(policy safehttp.Policy, root string) *SlackExecutor {
 	executor := NewSlackExecutor(policy)
 	executor.api.root = strings.TrimRight(root, "/")
+	return executor
+}
+
+// WithSleep replaces the wait before a rate-limited Slack call is sent
+// again, so a test records it instead of waiting.
+func (executor *SlackExecutor) WithSleep(sleep func(context.Context, time.Duration) error) *SlackExecutor {
+	executor.sleep = sleep
 	return executor
 }
 

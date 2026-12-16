@@ -124,6 +124,8 @@ type Credentials struct {
 	microsoftIdentityURL string
 	redditTokenURL       string
 	redditIdentityURL    string
+	slackTokenURL        string
+	slackIdentityURL     string
 	googleClientID       string
 	googleClientSecret   string
 	// oauthStates records used Connect states so each callback runs once. Set

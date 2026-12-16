@@ -32,6 +32,21 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- The **Slack** node reads more of Slack: Message: Search (`search.messages`,
+  with sort, Return All, a limit and Search in Channel), Channel: Replies
+  (`conversations.replies`), and User: Get, Get Many, Get Status and Get
+  Profile. Lists follow Slack's cursor up to the limit, a `429` is retried
+  after its `Retry-After` (up to 60 seconds, three times), and search
+  explains Slack's `not_allowed_token_type`: it needs a user token. A new
+  **`slackOAuth2Api`** credential connects a Slack app with Connect through
+  Slack's OAuth v2, storing the bot token the node posts and reads with and
+  the user token granted for its user scopes (`search:read` by default),
+  which search is sent with; with token rotation on, both are refreshed
+  before they expire. The n8n importer now maps Slack's OAuth2 sign-in onto
+  it, maps the new operations, and rewrites version 1 Slack nodes (Send,
+  Update, History, Replies, Get, Get Status) onto version 2's names; a
+  version 1 setting with no equivalent still imports as a placeholder that
+  names it.
 - A **Reddit** node (`kilasflow.reddit`) that creates, gets, lists, searches
   and deletes posts; creates, lists, replies to and deletes comments; reads
   the signed-in profile (identity, karma, preferences, trophies), subreddits

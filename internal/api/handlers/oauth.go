@@ -117,17 +117,17 @@ type oauthStartOutput struct {
 }
 
 type oauthStartResource struct {
-	AuthorizeURL string `json:"authorizeUrl" doc:"The provider's authorization URL: Google's, the Microsoft tenant's, Reddit's, or the generic OAuth2 credential's own. Open it with window.open, never in an iframe."`
+	AuthorizeURL string `json:"authorizeUrl" doc:"The provider's authorization URL: Google's, the Microsoft tenant's, Reddit's, Slack's, or the generic OAuth2 credential's own. Open it with window.open, never in an iframe."`
 }
 
 func (handler *Credentials) registerOAuth(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "start-credential-oauth", Method: http.MethodPost, Path: "/credentials/{id}/oauth/start",
 		Summary: "Start OAuth Connect",
-		Description: "Returns the authorization URL for this credential: Google's for a Google type, the tenant's Microsoft identity platform endpoint for a Microsoft type, Reddit's for the Reddit type, the credential's own Authorization URL for a generic OAuth2 credential (oAuth2Api) whose grant is authorization code or PKCE. " +
+		Description: "Returns the authorization URL for this credential: Google's for a Google type, the tenant's Microsoft identity platform endpoint for a Microsoft type, Reddit's for the Reddit type, Slack's for the Slack OAuth2 type, the credential's own Authorization URL for a generic OAuth2 credential (oAuth2Api) whose grant is authorization code or PKCE. " +
 			"Open it in a popup (window.open), not an iframe: providers block OAuth inside frames. " +
 			"The response also sets an HttpOnly cookie that binds the sign-in to this browser: the callback completes only in the browser that made this request, and only once. " +
-			"The authorization request uses PKCE (S256), except Reddit's, which documents none and whose code is useless without the client secret only the server holds.",
+			"The authorization request uses PKCE (S256), except Reddit's, which documents none, and Slack's, which offers PKCE only to apps declared public clients; both codes are useless without the client secret only the server holds.",
 		Tags: []string{"Credentials"},
 	}, handler.StartOAuth)
 }
@@ -257,11 +257,14 @@ func oauthNonceCookieName(nonceHash string) string {
 }
 
 // connectAuthorizeURL is the consent URL of a provider-fixed type: Reddit's
-// for the Reddit type, the Microsoft tenant's for a Microsoft type, Google's
-// otherwise.
+// for the Reddit type, Slack's for the Slack type, the Microsoft tenant's for
+// a Microsoft type, Google's otherwise.
 func connectAuthorizeURL(typeID string, fields map[string]string, clientID, redirect, scope, state, challenge string) string {
 	if credentials.IsRedditOAuth(typeID) {
 		return credentials.RedditAuthorizeURL(clientID, redirect, scope, state)
+	}
+	if credentials.IsSlackOAuth(typeID) {
+		return credentials.SlackAuthorizeURL(clientID, redirect, scope, credentials.SlackUserScope(fields), state)
 	}
 	if credentials.IsMicrosoftOAuth(typeID) {
 		tenant, _ := credentials.MicrosoftTenant(fields)
@@ -271,14 +274,23 @@ func connectAuthorizeURL(typeID string, fields map[string]string, clientID, redi
 }
 
 // oauthClient is the OAuth client a credential connects through. A Microsoft
-// credential names its own app registration and a valid tenant, and a Reddit
-// one its own web app; there is no platform client for either.
+// credential names its own app registration and a valid tenant, a Reddit one
+// its own web app and a Slack one its own Slack app; there is no platform
+// client for any of them.
 func (handler *Credentials) oauthClient(typeID string, fields map[string]string) (clientID, clientSecret string, err error) {
 	if credentials.IsRedditOAuth(typeID) {
 		clientID = strings.TrimSpace(fields["clientId"])
 		clientSecret = strings.TrimSpace(fields["clientSecret"])
 		if clientID == "" || clientSecret == "" {
 			return "", "", fmt.Errorf("set the client id and secret of your Reddit web app on this credential")
+		}
+		return clientID, clientSecret, nil
+	}
+	if credentials.IsSlackOAuth(typeID) {
+		clientID = strings.TrimSpace(fields["clientId"])
+		clientSecret = strings.TrimSpace(fields["clientSecret"])
+		if clientID == "" || clientSecret == "" {
+			return "", "", fmt.Errorf("set the client id and secret of your Slack app on this credential")
 		}
 		return clientID, clientSecret, nil
 	}
@@ -304,6 +316,12 @@ func (handler *Credentials) tokenURL(typeID string, fields map[string]string) st
 		}
 		return credentials.RedditTokenURL
 	}
+	if credentials.IsSlackOAuth(typeID) {
+		if handler.slackTokenURL != "" {
+			return handler.slackTokenURL
+		}
+		return credentials.SlackTokenURL
+	}
 	if credentials.IsMicrosoftOAuth(typeID) {
 		tenant, _ := credentials.MicrosoftTenant(fields)
 		if handler.microsoftTokenURL != nil {
@@ -326,6 +344,14 @@ func (handler *Credentials) WithMicrosoftIdentityURL(endpoint string) *Credentia
 func (handler *Credentials) WithRedditEndpoints(tokenURL, identityURL string) *Credentials {
 	handler.redditTokenURL = tokenURL
 	handler.redditIdentityURL = identityURL
+	return handler
+}
+
+// WithSlackEndpoints replaces Slack's oauth.v2.access and the auth.test call
+// that names the connected workspace, for tests. Empty keeps Slack's own.
+func (handler *Credentials) WithSlackEndpoints(tokenURL, identityURL string) *Credentials {
+	handler.slackTokenURL = tokenURL
+	handler.slackIdentityURL = identityURL
 	return handler
 }
 
@@ -451,6 +477,10 @@ func (handler *Credentials) OAuthCallback() http.Handler {
 			// Reddit authenticates the client with HTTP Basic and was sent
 			// no PKCE challenge, so it is given no verifier.
 			token, err = credentials.ExchangeRedditCode(r.Context(), handler.oauthHTTP, handler.tokenURL(record.Type, fields), clientID, clientSecret, redirect, code)
+		} else if credentials.IsSlackOAuth(record.Type) {
+			// Slack was sent no PKCE challenge, so it is given no verifier;
+			// the client secret authenticates the exchange.
+			token, err = credentials.ExchangeSlackCode(r.Context(), handler.oauthHTTP, handler.tokenURL(record.Type, fields), clientID, clientSecret, redirect, code)
 		} else {
 			verifier := credentials.PKCEVerifier(handler.oauthSigningKey, nonce)
 			token, err = credentials.ExchangeGoogleCode(handler.oauthHTTP, handler.tokenURL(record.Type, fields), clientID, clientSecret, redirect, code, verifier)
@@ -471,6 +501,9 @@ func (handler *Credentials) OAuthCallback() http.Handler {
 		if credentials.IsRedditOAuth(record.Type) {
 			identityURL = handler.redditIdentityURL
 		}
+		if credentials.IsSlackOAuth(record.Type) {
+			identityURL = handler.slackIdentityURL
+		}
 		account, err := credentials.FetchOAuthAccount(r.Context(), handler.oauthHTTP, record.Type, identityURL, token["access_token"])
 		if err != nil {
 			slog.WarnContext(r.Context(), "reading the connected account failed",
@@ -487,8 +520,10 @@ func (handler *Credentials) OAuthCallback() http.Handler {
 		// when it is known to be the same account's (Google issues one only on
 		// the first consent). Kept for another account, the next refresh
 		// would silently switch the credential back to the old one.
+		// Slack's exchange writes every token field, empty ones included, so
+		// nothing of an earlier sign-in survives it and nothing is orphaned.
 		orphaned := false
-		if strings.TrimSpace(token["refresh_token"]) == "" && strings.TrimSpace(fields["refresh_token"]) != "" &&
+		if !credentials.IsSlackOAuth(record.Type) && strings.TrimSpace(token["refresh_token"]) == "" && strings.TrimSpace(fields["refresh_token"]) != "" &&
 			!credentials.SameOAuthAccount(fields[credentials.GoogleAccountField], account) {
 			token["refresh_token"] = ""
 			orphaned = true
