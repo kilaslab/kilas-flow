@@ -53,6 +53,7 @@ const RUN_COVERAGE = [
 	'kilasflow.jsCode@1',
 	'kilasflow.calculator@1',
 	'kilasflow.stickyNote@1',
+	'kilasflow.executionData@1',
 	'kilasflow.loop@1',
 	'kilasflow.telegramTrigger@1',
 	'kilasflow.aggregate@1',
@@ -995,6 +996,36 @@ test('a sticky note saves and runs without affecting the result', async ({ serve
 	// nodes, and the real nodes' output is the same as without it.
 	expect((record.nodeRuns as any[]).some((entry) => entry.nodeId === 'note')).toBe(false);
 	expect(itemJson(record, 'out')).toMatchObject({ v: 'sticky-ok' });
+});
+
+test('execution data tags the run, and the executions API filters by it', async ({ server }) => {
+	const workflowId = await createWorkflow(
+		server.baseURL,
+		'Coverage Execution Data',
+		[
+			manual(),
+			setter('order', 'A-7'),
+			node('tag', 'Tag', 'kilasflow.executionData', 1, {
+				dataToSave: {
+					values: [
+						{ key: 'orderId', value: { mode: 'expression', value: '{{ $json.v }}' } },
+						{ key: 'customer', value: 'c42' }
+					]
+				}
+			})
+		],
+		[conn('c1', 'manual', 'main', 'order', 'main'), conn('c2', 'order', 'main', 'tag', 'main')]
+	);
+	const record = await runToSuccess(server.baseURL, workflowId);
+	// The items pass through unchanged; the pairs are on the execution.
+	expect(itemJson(record, 'tag')).toMatchObject({ v: 'A-7' });
+	expect(record.customData).toEqual({ orderId: 'A-7', customer: 'c42' });
+
+	const tagged = await api(server.baseURL, 'GET', `/executions?workflowId=${workflowId}&customData=orderId%3DA-7`, undefined, 200);
+	expect((tagged.items as any[]).map((item) => item.id)).toEqual([record.id]);
+	expect(tagged.items[0].customData).toEqual({ orderId: 'A-7', customer: 'c42' });
+	const other = await api(server.baseURL, 'GET', `/executions?workflowId=${workflowId}&customData=orderId%3DA-8`, undefined, 200);
+	expect(other.items).toEqual([]);
 });
 
 test('a sub-workflow call runs the published callee', async ({ server }) => {

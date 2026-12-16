@@ -133,6 +133,8 @@ export const STUB_EXECUTED = [
 	'kilasflow.stopAndError@1',
 	'kilasflow.formTrigger@1',
 	'kilasflow.form@1',
+	// Run to success and filtered by in node-coverage.spec.ts.
+	'kilasflow.executionData@1',
 	'pack.telegram@1',
 	'pack.waha@202409',
 	'pack.waha@202502',

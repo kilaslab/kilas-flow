@@ -52,6 +52,7 @@ func RegisterExecutors(registry *engine.Registry, httpPolicy safehttp.Policy, da
 		WebhookExecutorID:                engine.ExecutorFunc(executeWebhook),
 		ErrorTriggerExecutorID:           engine.ExecutorFunc(executeErrorTrigger),
 		StopAndErrorExecutorID:           engine.ExecutorFunc(executeStopAndError),
+		ExecutionDataExecutorID:          engine.ExecutorFunc(executeExecutionData),
 		ScheduleExecutorID:               engine.ExecutorFunc(executeSchedule),
 		HostEventExecutorID:              engine.ExecutorFunc(executeHostEvent),
 		RespondExecutorID:                engine.ExecutorFunc(executeRespond),

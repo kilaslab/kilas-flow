@@ -136,6 +136,11 @@ type Record struct {
 	ActorLabel string `json:"actorLabel,omitempty"`
 	ActorKeyID string `json:"actorKeyId,omitempty"`
 	ActorID    string `json:"actorId,omitempty"`
+	// CustomData is what the workflow said about its own run with an
+	// Execution Data node: at most MaxCustomDataEntries keys. It is stored
+	// beside the execution rather than in its row, read with it, and deleted
+	// with it. Nil when the run saved none.
+	CustomData map[string]string `json:"customData,omitempty"`
 	// LeaseOwner is an internal fencing token copied from durable storage when
 	// a worker claims a record. It is intentionally never part of the API.
 	LeaseOwner string `json:"-"`

@@ -94,6 +94,7 @@ a Schedule Trigger.
 | `n8n-nodes-base.dateTime` | `kilasflow.dateTime` |
 | `n8n-nodes-base.executeWorkflow` | `kilasflow.executeWorkflow` |
 | `n8n-nodes-base.stickyNote` | `kilasflow.stickyNote` |
+| `n8n-nodes-base.executionData` | `kilasflow.executionData` |
 
 A Merge that appends (n8n's default mode) and declares more inputs than are
 connected imports with the unconnected inputs removed and the connected ones
@@ -101,6 +102,22 @@ renumbered in their original order, with one `lossy` note naming them: an
 empty input adds nothing to an append, and KilasFlow requires every declared
 input to be connected. In any other mode an input's number matters (the branch
 to keep, a join's sides), so an unconnected input there is still reported.
+
+### Execution Data
+
+n8n's Execution Data node ("save custom execution data", versions 1 and 1.1)
+imports onto `kilasflow.executionData` with its `dataToSave` rows as they are,
+expressions included, and exports back as n8n's node at the version it was
+authored at (1 for a node authored here). Its one operation, `save`, is what
+the KilasFlow node does, so the node has no operation field; a node naming any
+other operation imports as an unsupported placeholder. The saved pairs show on
+the run and filter the executions list and `GET /executions?customData=key=value`,
+as [the execution model](/concepts/execution-model/#custom-execution-data)
+describes. The limits are n8n's — 10 pairs, 50-character keys of letters, digits
+and `_`, 255-character values — with two differences: an eleventh key or a key
+an expression resolves to something invalid fails the node, where n8n dropped
+or cut it silently, and `$execution.customData` cannot be read back inside the
+run.
 
 ### Respond to Webhook
 

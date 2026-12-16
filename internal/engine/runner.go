@@ -492,6 +492,10 @@ type Request struct {
 	// the workflow, under Execution's tenant and workflow. Nil means this
 	// server keeps no such history, and a node that needs it fails saying so.
 	Dedupe DedupeStore
+	// CustomData saves what an Execution Data node says about this run, on
+	// the execution Execution names. Nil means this server keeps no custom
+	// execution data, and such a node fails saying so.
+	CustomData CustomDataStore
 	// FromAIArguments is what an AI agent supplied for the one tool call this
 	// request serves, when an agent runs an ordinary node's executor as a tool.
 	// ExpressionContext hands it to every expression the node resolves, so
@@ -2452,6 +2456,7 @@ func cloneRequest(request Request) Request {
 		// writes the one handle.
 		StaticData: request.StaticData,
 		Dedupe:     request.Dedupe,
+		CustomData: request.CustomData,
 		Env:        make(map[string]string, len(request.Env)),
 		// Shared, not copied: nothing writes the map once the run starts.
 		Vars:        request.Vars,

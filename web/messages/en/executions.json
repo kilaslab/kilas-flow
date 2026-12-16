@@ -218,5 +218,12 @@
   "workflow_runs_status_in": "{status} in {duration}",
   "workflow_runs_retry_badge": "Retry",
   "workflow_runs_refresh": "Refresh runs",
-  "workflow_runs_open_view": "Open workflow view"
+  "workflow_runs_open_view": "Open workflow view",
+  "executions_custom_data": "Custom data",
+  "executions_custom_data_placeholder": "key=value",
+  "executions_custom_data_hint": "Runs an Execution Data node tagged: key=value, or a key alone for any value.",
+  "executions_custom_data_invalid_key": "Use key=value or key, with a key of 1 to 50 letters, digits or _.",
+  "executions_custom_data_invalid_value": "A saved value is at most 255 characters.",
+  "executions_custom_data_more": "+{count}",
+  "executions_custom_data_filter_by": "Show runs where {key} is {value}"
 }

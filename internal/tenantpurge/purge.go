@@ -209,7 +209,7 @@ func (s *Service) steps() []step {
 		{name: "files", run: s.purgeFiles},
 		{
 			name:   "runs",
-			tables: []string{"execution_node_runs", "execution_waits", "execution_plans", "executions", "idempotency_keys"},
+			tables: []string{"execution_node_runs", "execution_waits", "execution_plans", "execution_custom_data", "executions", "idempotency_keys"},
 			run:    s.purgeRuns,
 		},
 		{
@@ -404,11 +404,12 @@ func (s *Service) purgeRuns(ctx context.Context, tenant repository.TenantScope, 
 		return nil, err
 	}
 	return map[string]int64{
-		"execution_node_runs": int64(purged.NodeRuns),
-		"execution_waits":     int64(purged.Waits),
-		"execution_plans":     int64(purged.Plans),
-		"executions":          int64(purged.Executions),
-		"idempotency_keys":    int64(purged.IdempotencyKeys),
+		"execution_node_runs":   int64(purged.NodeRuns),
+		"execution_waits":       int64(purged.Waits),
+		"execution_plans":       int64(purged.Plans),
+		"execution_custom_data": int64(purged.CustomData),
+		"executions":            int64(purged.Executions),
+		"idempotency_keys":      int64(purged.IdempotencyKeys),
 	}, nil
 }
 

@@ -35,8 +35,15 @@ type retentionFixture struct {
 // and so eachDriver's tenant-scoped cleanup reaches it.
 func newRetentionFixture(t *testing.T, db *database.DB, workflowID string) retentionFixture {
 	t.Helper()
+	return newRetentionFixtureFor(t, db, "drv-retention", workflowID)
+}
+
+// newRetentionFixtureFor is newRetentionFixture for another tenant, which
+// must start drv- for eachDriver's cleanup to reach it.
+func newRetentionFixtureFor(t *testing.T, db *database.DB, tenantID, workflowID string) retentionFixture {
+	t.Helper()
 	ctx := context.Background()
-	tenant := repository.TenantScope{ID: "drv-retention"}
+	tenant := repository.TenantScope{ID: tenantID}
 	workflows := repository.NewWorkflowStore(db.DB)
 	saved, err := workflows.SaveDraft(ctx, tenant, workflow.Document{
 		SchemaVersion: workflow.CurrentSchemaVersion,
