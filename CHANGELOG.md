@@ -242,6 +242,19 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Changed
 
+- The editor's motion follows its timing tokens. The node picker slides in
+  over 220 ms and out over 140 ms instead of popping out; fit view, the zoom
+  buttons and keys, zooming to a node and Tidy up move the viewport over
+  280 ms; and Ctrl or Cmd + wheel zooms 1.25× per 100 px of wheel travel
+  about the pointer, where a mouse notch zoomed 4× on a Mac. A trackpad
+  pinch zooms as before. Sheets enter and leave on the same panel and exit
+  timings.
+- With *reduce motion* set in the operating system nothing slides, scales,
+  spins or marches, while hover and press colours still fade, over 120 ms at
+  most (the old setting cut every transition, colour included, to nothing,
+  and still played each keyframe for a frame): the viewport jumps, dialogs
+  and menus appear at once, the node picker fades over 120 ms, and spinners,
+  skeleton pulses, run badges and running edges stand still.
 - A `whatsAppApi` credential saved with no allowed domains may now also be
   sent to `lookaside.fbsbx.com`, the host Meta serves WhatsApp media from, so
   an HTTP Request can fetch the URL Get Media URL returns. The Graph API

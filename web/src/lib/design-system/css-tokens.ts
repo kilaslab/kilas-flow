@@ -73,12 +73,20 @@ function walk(css: string): { rules: Rule[]; atRules: Array<{ prelude: string; b
 	return { rules, atRules };
 }
 
+/**
+ * A stylesheet (or an at-rule's body) as its top-level rules and at-rules,
+ * comments removed. For lints that look past the token blocks.
+ */
+export function stylesheetBlocks(css: string): ReturnType<typeof walk> {
+	return walk(stripComments(css));
+}
+
 function splitSelectors(prelude: string): string[] {
 	return prelude.split(',').map((s) => s.trim().replace(/"/g, "'"));
 }
 
 /** Top-level `name: value` declarations of a rule body; nested rules are skipped. */
-function declarations(body: string): Declarations {
+export function declarations(body: string): Declarations {
 	const out: Declarations = new Map();
 	let depth = 0;
 	let current = '';

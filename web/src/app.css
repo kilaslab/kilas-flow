@@ -991,25 +991,75 @@
 	}
 }
 
-/* Without motion the same states stand still: the ring, the dashed wire and
-   the spinner's arc are the indicator, and nothing arrives animated. */
-@media (prefers-reduced-motion: reduce) {
-	.kf-run-badge,
-	.kf-run-badge-icon,
-	.kf-edge-running .svelte-flow__edge-path,
-	.svelte-flow__edge-path.kf-edge-running {
-		animation: none !important;
+/* A panel's own fade, for reduced motion: the picker (FEAT-ys734v) and any
+   element that marks its entrance and exit with data-motion. Named apart
+   from tw-animate-css's `enter` and `exit`, which Tailwind emits last. */
+@keyframes kf-fade-in {
+	from {
+		opacity: 0;
 	}
 }
 
+@keyframes kf-fade-out {
+	to {
+		opacity: 0;
+	}
+}
+
+/* Reduced motion (FEAT-zhdxc4 AC5). Nothing moves; colour and opacity
+   feedback stays, on the 120 ms token at most. This replaces a global
+   one-hundredth-of-a-millisecond !important kill that also took the hover
+   and press colours away.
+   - The tokens that carry movement drop to 0. --kf-dur-instant (80ms) and
+     --kf-dur-fast (120ms) stay, and Tailwind's default transition comes
+     down to --kf-dur-fast.
+   - Transitions keep their colour and opacity properties only, so a press
+     no longer nudges a button and nothing slides or resizes.
+   - tw-animate-css's entrances and exits (dialogs, sheets, popovers, menus)
+     translate, scale or rotate in the same keyframes as their fade, so they
+     do not run. An element that marks its motion with data-motion (the node
+     picker) keeps a plain fade over --kf-dur-fast instead.
+   - Spinners, pings, bounces, pulses, the run badge's settle and spin and
+     the marching running edge stand still: the ring, the dashed wire and the
+     spinner's arc are the indicator, and nothing arrives animated. */
 @media (prefers-reduced-motion: reduce) {
+	:root {
+		--kf-dur-base: 0ms;
+		--kf-dur-panel: 0ms;
+		--kf-dur-exit: 0ms;
+		--kf-dur-canvas: 0ms;
+		--kf-dur-emphasis: 0ms;
+		--default-transition-duration: var(--kf-dur-fast);
+	}
+
 	*,
 	*::before,
 	*::after {
-		animation-duration: 0.01ms !important;
-		animation-iteration-count: 1 !important;
-		transition-duration: 0.01ms !important;
+		transition-property: color, background-color, border-color, outline-color, text-decoration-color, fill, stroke, opacity, box-shadow !important;
 		scroll-behavior: auto !important;
+	}
+
+	[class*='animate-in'],
+	[class*='animate-out'],
+	.animate-spin,
+	.animate-ping,
+	.animate-bounce,
+	.animate-pulse,
+	.kf-run-badge,
+	.kf-run-badge-icon,
+	.kf-edge-running .svelte-flow__edge-path,
+	.svelte-flow__edge-path.kf-edge-running,
+	.svelte-flow__edge.animated path,
+	.svelte-flow__connection .animated {
+		animation: none !important;
+	}
+
+	[class][data-motion='enter'] {
+		animation: kf-fade-in var(--kf-dur-fast) var(--kf-ease-out) both !important;
+	}
+
+	[class][data-motion='exit'] {
+		animation: kf-fade-out var(--kf-dur-fast) var(--kf-ease-in) both !important;
 	}
 }
 

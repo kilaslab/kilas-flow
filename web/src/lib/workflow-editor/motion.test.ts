@@ -1,0 +1,134 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+	CANVAS_DURATION_FALLBACK_MS,
+	WHEEL_ZOOM_STEP,
+	canvasDuration,
+	durationToken,
+	parseCssDuration,
+	prefersReducedMotion,
+	wheelDeltaPixels,
+	wheelZoomFactor,
+	wheelZoomViewport,
+	zoomAbout,
+	type MotionEnvironment
+} from './motion.js';
+
+/** A document whose root computes `tokens`, and a matchMedia answering `reduced`. */
+function env(tokens: Record<string, string>, reduced = false): MotionEnvironment {
+	const root = {} as Element;
+	return {
+		document: { documentElement: root },
+		getComputedStyle: (element) => {
+			expect(element).toBe(root);
+			return { getPropertyValue: (name: string) => tokens[name] ?? '' };
+		},
+		matchMedia: (query) => ({ matches: reduced && query === '(prefers-reduced-motion: reduce)' })
+	};
+}
+
+describe('parseCssDuration', () => {
+	it.each([
+		['280ms', 280],
+		[' 280ms ', 280],
+		['0.28s', 280],
+		['.5s', 500],
+		// What the production build minifies the tokens to.
+		['.28s', 280],
+		['.22s', 220],
+		['.14s', 140],
+		['.12s', 120],
+		['1S', 1000],
+		['0ms', 0],
+		['0s', 0],
+		['0', 0],
+		['12.5ms', 12.5]
+	])('reads %j as %d ms', (value, ms) => {
+		expect(parseCssDuration(value)).toBe(ms);
+	});
+
+	it.each(['', '   ', 'var(--kf-dur-canvas)', '280', '-1s', 'fast', '1e3ms', null, undefined])('refuses %j', (value) => {
+		expect(parseCssDuration(value)).toBeNull();
+	});
+});
+
+describe('canvasDuration (FEAT-zhdxc4 AC3)', () => {
+	it('is --kf-dur-canvas from the computed style', () => {
+		expect(canvasDuration(env({ '--kf-dur-canvas': '280ms' }))).toBe(280);
+		expect(canvasDuration(env({ '--kf-dur-canvas': '0.3s' }))).toBe(300);
+	});
+
+	it('falls back to the shipped 280 ms when the token is missing or unreadable', () => {
+		expect(canvasDuration(env({}))).toBe(CANVAS_DURATION_FALLBACK_MS);
+		expect(canvasDuration(env({ '--kf-dur-canvas': 'soon' }))).toBe(CANVAS_DURATION_FALLBACK_MS);
+		expect(canvasDuration({})).toBe(CANVAS_DURATION_FALLBACK_MS);
+		expect(CANVAS_DURATION_FALLBACK_MS).toBe(280);
+	});
+
+	it('is 0 under prefers-reduced-motion, whatever the token says', () => {
+		expect(canvasDuration(env({ '--kf-dur-canvas': '280ms' }, true))).toBe(0);
+		expect(prefersReducedMotion(env({}, true))).toBe(true);
+		expect(prefersReducedMotion(env({}))).toBe(false);
+		expect(prefersReducedMotion({})).toBe(false);
+	});
+
+	it('reads any duration token the same way', () => {
+		expect(durationToken('--kf-dur-exit', 1, env({ '--kf-dur-exit': '140ms' }))).toBe(140);
+		expect(durationToken('--kf-dur-exit', 1, env({}))).toBe(1);
+	});
+});
+
+describe('Ctrl/Cmd + wheel zoom clamp (FEAT-zhdxc4 AC3)', () => {
+	it('normalises wheel units to pixels', () => {
+		expect(wheelDeltaPixels(100, 0, 800)).toBe(100);
+		// Firefox: a notch is 3 lines, which must equal Chromium's 100 px notch.
+		expect(wheelDeltaPixels(3, 1, 800)).toBeCloseTo(100);
+		expect(wheelDeltaPixels(-1, 2, 800)).toBe(-800);
+	});
+
+	it('scales by at most ×1.25 per 100 px of wheel travel (baseline was ×4)', () => {
+		expect(wheelZoomFactor(-100)).toBeCloseTo(1.25);
+		expect(wheelZoomFactor(100)).toBeCloseTo(1 / 1.25);
+		expect(WHEEL_ZOOM_STEP).toBe(1.25);
+		for (const px of [1, 4, 10, 33, 50, 99, 100]) {
+			expect(wheelZoomFactor(-px)).toBeLessThanOrEqual(1.25 + 1e-12);
+			expect(1 / wheelZoomFactor(px)).toBeLessThanOrEqual(1.25 + 1e-12);
+		}
+		expect(wheelZoomFactor(0)).toBe(1);
+		expect(wheelZoomFactor(Number.NaN)).toBe(1);
+	});
+
+	it('adds up: ten 10 px events zoom exactly as far as one 100 px notch', () => {
+		let factor = 1;
+		for (let i = 0; i < 10; i++) factor *= wheelZoomFactor(-10);
+		expect(factor).toBeCloseTo(wheelZoomFactor(-100), 12);
+	});
+
+	it('keeps the flow point under the pointer where it was', () => {
+		const viewport = { x: 40, y: -20, zoom: 0.8 };
+		const point = { x: 300, y: 200 };
+		const flowAt = (v: typeof viewport) => ({ x: (point.x - v.x) / v.zoom, y: (point.y - v.y) / v.zoom });
+		const next = zoomAbout(viewport, point, 1.6, 0.1, 2);
+		expect(next.zoom).toBe(1.6);
+		expect(flowAt(next).x).toBeCloseTo(flowAt(viewport).x);
+		expect(flowAt(next).y).toBeCloseTo(flowAt(viewport).y);
+	});
+
+	it('clamps to the zoom limits and leaves a view at the limit alone', () => {
+		expect(zoomAbout({ x: 0, y: 0, zoom: 1.9 }, { x: 0, y: 0 }, 5, 0.1, 2).zoom).toBe(2);
+		expect(zoomAbout({ x: 0, y: 0, zoom: 0.12 }, { x: 0, y: 0 }, 0.01, 0.1, 2).zoom).toBe(0.1);
+		const atMax = { x: 10, y: 20, zoom: 2 };
+		expect(zoomAbout(atMax, { x: 50, y: 50 }, 3, 0.1, 2)).toBe(atMax);
+	});
+
+	it('turns one wheel event into the next viewport', () => {
+		const next = wheelZoomViewport(
+			{ x: 0, y: 0, zoom: 1 },
+			{ deltaY: -100, deltaMode: 0, point: { x: 0, y: 0 }, pageHeight: 800 },
+			{ min: 0.1, max: 2 }
+		);
+		expect(next.zoom).toBeCloseTo(1.25);
+		const out = wheelZoomViewport({ x: 0, y: 0, zoom: 1 }, { deltaY: 3, deltaMode: 1, point: { x: 0, y: 0 }, pageHeight: 800 }, { min: 0.1, max: 2 });
+		expect(out.zoom).toBeCloseTo(0.8);
+	});
+});
