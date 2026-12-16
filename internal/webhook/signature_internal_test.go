@@ -296,3 +296,83 @@ func TestASignedRequestIsNamedByItsBodyOrItsAddress(t *testing.T) {
 		t.Error("a request with a body and one without share a name")
 	}
 }
+
+// With signedContent "request" the signature also covers the method and the
+// request target as sent, so it opens one address, not every address the
+// endpoint answers.
+func TestHMACSignatureOverTheRequestNamesItsAddress(t *testing.T) {
+	const body = `{"event":"paid"}`
+	stamp := strconv.FormatInt(signedAt.Unix(), 10)
+	const target = "/endpoints/h/v1/hooks?shop=1&page=2"
+	fields := hmacFields(map[string]string{"signedContent": "request"})
+	signature := hmacHex(sha256.New, "shared-secret-7f", stamp+"\nPOST\n"+target+"\n"+body)
+	send := func(method, target, body, signature string, fields map[string]string) (int, error) {
+		request := httptest.NewRequest(method, target, strings.NewReader(body))
+		request.Header.Set("X-Signature", signature)
+		if fields["timestampHeader"] != "" {
+			request.Header.Set("X-Signature-Timestamp", stamp)
+		}
+		return signatureHandler(1<<20).verifyHMACSignature(request, fields, signedAt)
+	}
+
+	if status, err := send(http.MethodPost, target, body, signature, fields); status != 0 || err != nil {
+		t.Fatalf("the signed request = %d %v, want accepted", status, err)
+	}
+	for name, attempt := range map[string]struct{ method, target, body string }{
+		"another query value": {http.MethodPost, "/endpoints/h/v1/hooks?shop=2&page=2", body},
+		// The target is signed as sent: reordering it is another request.
+		"a reordered query": {http.MethodPost, "/endpoints/h/v1/hooks?page=2&shop=1", body},
+		"no query":          {http.MethodPost, "/endpoints/h/v1/hooks", body},
+		"another path":      {http.MethodPost, "/endpoints/h/v1/users?shop=1&page=2", body},
+		"another method":    {http.MethodPut, target, body},
+		"another body":      {http.MethodPost, target, `{"event":"refunded"}`},
+	} {
+		if status, err := send(attempt.method, attempt.target, attempt.body, signature, fields); status != http.StatusUnauthorized || err == nil {
+			t.Errorf("%s = %d %v, want 401", name, status, err)
+		}
+	}
+	// A body-only signature is not a request signature.
+	bodyOnly := hmacHex(sha256.New, "shared-secret-7f", stamp+"."+body)
+	if status, _ := send(http.MethodPost, target, body, bodyOnly, fields); status != http.StatusUnauthorized {
+		t.Errorf("a body-only signature on a request-signing endpoint = %d, want 401", status)
+	}
+	// The method is signed upper-case whatever case the line carried.
+	lower := httptest.NewRequest("post", target, strings.NewReader(body))
+	lower.Header.Set("X-Signature", signature)
+	lower.Header.Set("X-Signature-Timestamp", stamp)
+	if status, err := signatureHandler(1<<20).verifyHMACSignature(lower, fields, signedAt); status != 0 || err != nil {
+		t.Errorf("a lower-case method = %d %v, want accepted", status, err)
+	}
+}
+
+// Signing the request makes an empty body safe without a timestamp: the
+// signature then names one method and target, not every empty request.
+func TestHMACSignatureOverTheRequestAllowsAnEmptyBody(t *testing.T) {
+	const target = "/endpoints/h/v1/users/7"
+	fields := hmacFields(map[string]string{"signedContent": "request", "timestampHeader": ""})
+	request := httptest.NewRequest(http.MethodGet, target, nil)
+	request.Header.Set("X-Signature", "sha256="+hmacHex(sha256.New, "shared-secret-7f", "GET\n"+target+"\n"))
+	if status, err := signatureHandler(1<<20).verifyHMACSignature(request, fields, signedAt); status != 0 || err != nil {
+		t.Fatalf("an empty GET signed over the request = %d %v, want accepted", status, err)
+	}
+	other := httptest.NewRequest(http.MethodGet, "/endpoints/h/v1/users/8", nil)
+	other.Header.Set("X-Signature", request.Header.Get("X-Signature"))
+	if status, _ := signatureHandler(1<<20).verifyHMACSignature(other, fields, signedAt); status != http.StatusUnauthorized {
+		t.Errorf("the same signature on another user = %d, want 401", status)
+	}
+	// Body signing keeps its rule: an empty body without a timestamp is refused.
+	bodyFields := hmacFields(map[string]string{"timestampHeader": ""})
+	empty := httptest.NewRequest(http.MethodGet, target, nil)
+	empty.Header.Set("X-Signature", hmacHex(sha256.New, "shared-secret-7f", ""))
+	if status, _ := signatureHandler(1<<20).verifyHMACSignature(empty, bodyFields, signedAt); status != http.StatusUnauthorized {
+		t.Errorf("an empty body signed alone = %d, want 401", status)
+	}
+}
+
+func TestHMACSignatureRefusesSignedContentItDoesNotKnow(t *testing.T) {
+	request := signedRequest(`{"a":1}`, map[string]string{"X-Signature": "00", "X-Signature-Timestamp": strconv.FormatInt(signedAt.Unix(), 10)})
+	status, err := signatureHandler(1<<20).verifyHMACSignature(request, hmacFields(map[string]string{"signedContent": "headers"}), signedAt)
+	if status != http.StatusInternalServerError || err == nil {
+		t.Fatalf("an unknown signedContent = %d %v, want 500: closed, never open", status, err)
+	}
+}
