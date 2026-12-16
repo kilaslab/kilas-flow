@@ -10,6 +10,7 @@
 	import type { Definition, ExecutionDocumentResource, ExecutionResource } from '#lib/api/generated/models/index.js';
 	import ExecutionCustomData from '#lib/components/dashboard/execution-custom-data.svelte';
 	import ExecutionDeleteDialog from '#lib/components/dashboard/execution-delete-dialog.svelte';
+	import ExecutionDetailSkeleton from '#lib/components/dashboard/execution-detail-skeleton.svelte';
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.js';
 	import * as Dropdown from '#lib/components/ui/dropdown-menu/index.js';
 	import { StatusBadge } from '#lib/components/ui/status-badge/index.js';
@@ -177,7 +178,7 @@
 
 <div class="flex min-w-0 flex-col gap-3" data-testid="execution-detail">
 	{#if execution.isPending}
-		<p aria-live="polite" class="text-sm text-muted-foreground">{m.executions_loading_execution()}</p>
+		<ExecutionDetailSkeleton />
 	{:else if execution.isError && !execution.data}
 		<div class="max-w-xl rounded-lg border border-destructive/25 bg-destructive/5 p-3">
 			<!-- A run that is not there will not come back on a retry, so a 404

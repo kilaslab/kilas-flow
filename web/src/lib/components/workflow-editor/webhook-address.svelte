@@ -78,7 +78,16 @@
 			{address.live ? m.properties_webhook_live() : m.properties_webhook_inactive()}
 		</p>
 	{:else if address.kind === 'loading'}
-		<p role="status" class="text-[0.625rem] leading-4 text-muted-foreground">{m.properties_webhook_loading()}</p>
+		<!-- The ready answer's two rows in skeleton blocks: the URL beside its
+		     28 px copy button, then the 16 px live line, so the fields under
+		     this card stay put when the address arrives. The sentence stays
+		     for screen readers. -->
+		<p role="status" class="sr-only">{m.properties_webhook_loading()}</p>
+		<div aria-hidden="true" class="flex items-start gap-2" data-testid="webhook-address-skeleton">
+			<span class="kf-skeleton block h-7 min-w-0 flex-1 rounded"></span>
+			<span class="kf-skeleton block h-7 w-20 shrink-0 rounded-md"></span>
+		</div>
+		<span aria-hidden="true" class="kf-skeleton block h-4 w-28 rounded-sm"></span>
 	{:else if address.kind === 'unavailable'}
 		<p class="text-[0.625rem] leading-4 text-muted-foreground">{m.properties_webhook_unavailable()}</p>
 		{#if onRetry}

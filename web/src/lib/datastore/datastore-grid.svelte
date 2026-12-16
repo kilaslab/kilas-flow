@@ -781,7 +781,7 @@
 {#if detailLoading}
 	<div aria-live="polite" class="mt-3 overflow-hidden rounded-lg border border-border">
 		<p class="sr-only">{m.common_loading({ label: m.datastores_noun() })}</p>
-		<div class="h-(--kf-row-h-table) animate-pulse bg-muted/50" aria-hidden="true"></div>
+		<div class="kf-skeleton h-(--kf-row-h-table)" aria-hidden="true"></div>
 	</div>
 {:else if detailFailure || !detail}
 	<div class="mt-3 max-w-lg rounded-lg border border-destructive/25 bg-destructive/5 p-3">

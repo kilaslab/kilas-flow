@@ -156,6 +156,27 @@
 	outline: none;
 }
 
+/* ---------- skeleton: the one loading placeholder (FEAT-zhdxc4 AC4) ----------
+   A block in --kf-skeleton with a sheen that sweeps left to right once every
+   --kf-shimmer. Every loading state that stands in for content draws its
+   boxes with this class, sized like the content it stands for, so nothing
+   moves when the content arrives. The sheen rests off the left edge, so
+   where the reduced-motion block stops the animation the block is plain
+   --kf-skeleton with no band frozen across it. */
+@utility kf-skeleton {
+	background-color: var(--kf-skeleton);
+	background-image: linear-gradient(
+		90deg,
+		transparent 0%,
+		color-mix(in oklch, var(--kf-skeleton), var(--kf-fg) 7%) 50%,
+		transparent 100%
+	);
+	background-size: 200% 100%;
+	background-repeat: no-repeat;
+	background-position: 150% 0;
+	animation: kf-shimmer var(--kf-shimmer) linear infinite;
+}
+
 /* ================================================================
    KilasFlow tokens v2: "Kunyit", turmeric on cool slate.
    Dark-first: the bare :root palette is the dark theme, so a document with no
@@ -1032,6 +1053,19 @@
 	}
 }
 
+/* The skeleton's sheen: from off the left edge to off the right (with a
+   200%-wide image, background-position 150% puts its middle at -50% of the
+   box and -50% puts it at 150%). */
+@keyframes kf-shimmer {
+	from {
+		background-position: 150% 0;
+	}
+
+	to {
+		background-position: -50% 0;
+	}
+}
+
 /* A panel's own fade, for reduced motion: the picker (FEAT-ys734v) and any
    element that marks its entrance and exit with data-motion. Named apart
    from tw-animate-css's `enter` and `exit`, which Tailwind emits last. */
@@ -1060,9 +1094,10 @@
      translate, scale or rotate in the same keyframes as their fade, so they
      do not run. An element that marks its motion with data-motion (the node
      picker) keeps a plain fade over --kf-dur-fast instead.
-   - Spinners, pings, bounces, pulses, the run badge's settle and spin and
-     the marching running edge stand still: the ring, the dashed wire and the
-     spinner's arc are the indicator, and nothing arrives animated. */
+   - Spinners, pings, bounces, pulses, the skeleton's sheen, the run badge's
+     settle and spin and the marching running edge stand still: the ring,
+     the dashed wire, the spinner's arc and the skeleton's shape are the
+     indicator, and nothing arrives animated. */
 @media (prefers-reduced-motion: reduce) {
 	:root {
 		--kf-dur-base: 0ms;
@@ -1086,6 +1121,7 @@
 	.animate-ping,
 	.animate-bounce,
 	.animate-pulse,
+	.kf-skeleton,
 	.kf-run-badge,
 	.kf-run-badge-icon,
 	.kf-edge-running .svelte-flow__edge-path,

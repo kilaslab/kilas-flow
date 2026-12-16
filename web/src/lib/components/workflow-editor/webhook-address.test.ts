@@ -70,3 +70,16 @@ describe('an address that is not there', () => {
 		expect(html({ kind: 'unbound' }, () => {})).not.toContain('Try again');
 	});
 });
+
+describe('an address being looked up', () => {
+	it('holds the ready answer’s rows in skeleton blocks and says what it is doing to screen readers only', () => {
+		const markup = html({ kind: 'loading' });
+
+		expect(markup).toContain('<p role="status" class="sr-only">Looking up the public URL…</p>');
+		expect(markup).toContain('data-testid="webhook-address-skeleton"');
+		// The URL row at the copy button's 28 px, then the 16 px live line.
+		expect(markup).toMatch(/class="kf-skeleton block h-7 min-w-0 flex-1 rounded"/);
+		expect(markup).toMatch(/class="kf-skeleton block h-7 w-20 shrink-0 rounded-md"/);
+		expect(markup).toMatch(/class="kf-skeleton block h-4 w-28 rounded-sm"/);
+	});
+});

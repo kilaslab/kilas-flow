@@ -103,7 +103,7 @@
 	<div aria-live="polite" class="overflow-hidden rounded-lg border border-border">
 		<p class="sr-only">{m.common_loading({ label: label.toLowerCase() })}</p>
 		{#each Array(rows) as _}
-			<div class={cn('h-(--kf-row-h) animate-pulse border-b border-border bg-muted/50 last:border-0', rowClass)} aria-hidden="true"></div>
+			<div class={cn('kf-skeleton h-(--kf-row-h) border-b border-border last:border-0', rowClass)} aria-hidden="true"></div>
 		{/each}
 	</div>
 {:else if state === 'failed'}

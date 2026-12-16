@@ -23,6 +23,7 @@
 	import { setExpressionGrammar } from '#lib/workflow-editor/expression-grammar.js';
 	import { diagnosticSummaryLabel, summarizeDiagnostics, setImportDiagnostics } from '#lib/workflow-editor/import-diagnostics.js';
 	import WorkflowEditor, { type RunSelection, type WorkflowHistoryHost } from '#lib/components/workflow-editor/workflow-editor.svelte';
+	import EditorSkeleton from '#lib/components/workflow-editor/editor-skeleton.svelte';
 	import ExportDialog from './export-dialog.svelte';
 	import ImportReportDrawer from '../import-report-drawer.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -615,7 +616,9 @@
 
 <section class="flex h-full min-h-0 flex-col">
 	{#if nodeTypes.isPending || (workflow.isPending && !currentWorkflow)}
-		<div aria-live="polite" class="grid flex-1 place-items-center text-sm text-muted-foreground">{m.workflows_editor_loading()}</div>
+		<!-- The editor's frame drawn in skeleton blocks, box for box, so the
+		     toolbar and canvas land where the placeholders were. -->
+		<EditorSkeleton />
 	{:else if (workflow.isError || nodeTypes.isError) && !currentWorkflow}
 		<div class="grid flex-1 place-items-center p-6">
 			<div class="max-w-lg rounded-lg border border-destructive/25 bg-destructive/5 p-3">

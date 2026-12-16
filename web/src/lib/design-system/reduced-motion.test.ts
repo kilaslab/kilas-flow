@@ -68,6 +68,7 @@ describe('the reduced-motion block (FEAT-zhdxc4 AC5)', () => {
 		'.animate-ping',
 		'.animate-bounce',
 		'.animate-pulse',
+		'.kf-skeleton',
 		'.kf-run-badge',
 		'.kf-run-badge-icon',
 		'.kf-edge-running .svelte-flow__edge-path',
