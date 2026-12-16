@@ -824,6 +824,7 @@ func TestSupportedMappingsAreAdvertisedExplicitly(t *testing.T) {
 		"n8n-nodes-base.manualTrigger ↔ kilasflow.manual",
 		"n8n-nodes-base.markdown ↔ kilasflow.markdown",
 		"n8n-nodes-base.merge ↔ kilasflow.merge",
+		"n8n-nodes-base.microsoftExcel ↔ kilasflow.microsoftExcel",
 		"n8n-nodes-base.microsoftOutlook ↔ kilasflow.microsoftOutlook",
 		"n8n-nodes-base.moveBinaryData ↔ kilasflow.extractFromFile",
 		"n8n-nodes-base.mySql ↔ kilasflow.mysql",

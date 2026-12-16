@@ -55,6 +55,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   `<timestamp>\n<METHOD>\n<path?query>\n<body>`, so a signature opens one
   address and suits reads and empty bodies. *Body* stays the default, so
   existing credentials and senders are unchanged.
+- A Microsoft Excel 365 node and a `microsoftExcelOAuth2Api` credential
+  connected with your own Entra app: list workbooks and sheets, add a sheet,
+  read a sheet's or a table's rows, read a table's columns, look rows up and
+  append rows to a sheet or a table, in the signed-in account's OneDrive.
+  n8n's Microsoft Excel node (versions 1 to 2.3) imports onto it; the
+  operations it lacks import as the placeholder.
 
 ### Changed
 
