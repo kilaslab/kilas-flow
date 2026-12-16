@@ -260,6 +260,16 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   width in one step and the view pans so the selected node stays in sight;
   while the inspector leaves it lies over the canvas and lets clicks through.
   With *reduce motion* set it fades over 120 ms at most.
+- The workflow editor, an execution's page (and the run beside a workflow's
+  Executions tab), an execution's graph and a webhook's address in the node
+  inspector load behind skeletons instead of a line of "Loading…" text: blocks
+  in the loaded layout (the editor's 40 px toolbar row and its canvas with
+  faint step tiles; the run's heading, figures, graph and node rail), with a
+  sheen that sweeps every 1.4 s, so the content lands where its placeholders
+  were. The sentence is still read out to screen readers. The dashboard
+  lists, the data store grid and the version history draw their skeletons the
+  same way instead of pulsing, and with *reduce motion* set every skeleton
+  stands still.
 - Every transition and animation in the dashboard and editor takes its timing
   from the motion tokens: hover and colour feedback 120 ms (was 150 ms);
   menus, popovers and selects (100 ms) and tooltips (150 ms) 180 ms in and

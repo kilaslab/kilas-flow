@@ -376,7 +376,7 @@
 					{#if loading}
 						<p class="sr-only" aria-live="polite">{m.versions_loading_history()}</p>
 						{#each Array(4) as _, index (index)}
-							<div class="mt-1 h-12 animate-pulse rounded-lg bg-muted/50" aria-hidden="true"></div>
+							<div class="kf-skeleton mt-1 h-12 rounded-lg" aria-hidden="true"></div>
 						{/each}
 					{:else if listError && loaded.items.length === 0}
 						<div role="alert" class="mt-2 rounded-lg border border-destructive/25 bg-destructive/5 p-3">

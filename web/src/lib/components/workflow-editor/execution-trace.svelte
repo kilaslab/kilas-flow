@@ -8,6 +8,7 @@
 	import { panelTabClass, panelTabListClass } from '#lib/components/ui/tabs/panel-tab.js';
 	import AiCallBrowser from '#lib/components/workflow-editor/ai-call-browser.svelte';
 	import AiLogsPanel from '#lib/components/workflow-editor/ai-logs-panel.svelte';
+	import CanvasSkeleton from '#lib/components/workflow-editor/canvas-skeleton.svelte';
 	import ExecutionCanvas from '#lib/components/workflow-editor/execution-canvas.svelte';
 	import NodeConsole from '#lib/components/workflow-editor/node-console.svelte';
 	import NodeRunData from '#lib/components/workflow-editor/node-run-data.svelte';
@@ -189,7 +190,7 @@
 	<div class={cn('flex h-[34rem] flex-col overflow-hidden rounded-lg border border-border lg:h-[calc(100dvh-13rem)] lg:min-h-[34rem]', canvasClass)}>
 		<div class="min-h-0 flex-1">
 		{#if graphPending}
-			<p aria-live="polite" class="grid h-full place-items-center text-sm text-muted-foreground">{m.executions_loading_graph()}</p>
+			<CanvasSkeleton class="h-full" testid="execution-graph-skeleton" label={m.executions_loading_graph()} />
 		{:else if document && definitions}
 			<ExecutionCanvas {document} {definitions} {runs} nodeRuns={execution.nodeRuns} statuses={nodeStatuses} {events} bind:selectedNodeID />
 		{:else if graphError}
@@ -200,7 +201,7 @@
 				</div>
 			</div>
 		{:else}
-			<p aria-live="polite" class="grid h-full place-items-center text-sm text-muted-foreground">{m.executions_loading_graph()}</p>
+			<CanvasSkeleton class="h-full" testid="execution-graph-skeleton" label={m.executions_loading_graph()} />
 		{/if}
 		</div>
 		{#if showAiLogs}
