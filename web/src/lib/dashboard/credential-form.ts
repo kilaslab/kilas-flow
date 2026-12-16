@@ -196,7 +196,7 @@ const GOOGLE_OAUTH_TYPES = new Set([
 ]);
 
 /** The Microsoft credential types, which sign in through Connect with the tenant's Microsoft identity platform endpoints. */
-const MICROSOFT_OAUTH_TYPES = new Set(['microsoftOutlookOAuth2Api']);
+const MICROSOFT_OAUTH_TYPES = new Set(['microsoftOutlookOAuth2Api', 'microsoftExcelOAuth2Api']);
 
 /** n8n's generic OAuth2 credential, whose endpoints are its own fields. */
 export const OAUTH2_TYPE = 'oAuth2Api';

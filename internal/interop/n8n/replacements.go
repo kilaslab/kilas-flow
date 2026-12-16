@@ -125,10 +125,6 @@ var replacements = map[string]Replacement{
 		Type: "kilasflow.httpRequest",
 		Hint: "Call Notion's API with the HTTP Request node (kilasflow.httpRequest), signed by a bearer credential holding a Notion integration token, with the Notion-Version header set.",
 	},
-	"n8n-nodes-base.microsoftExcel": {
-		Type: "kilasflow.httpRequest",
-		Hint: "Call Microsoft Graph's workbook API with the HTTP Request node (kilasflow.httpRequest) and an OAuth2 credential.",
-	},
 	"n8n-nodes-base.reddit": {
 		Type: "kilasflow.httpRequest",
 		Hint: "Call Reddit's API with the HTTP Request node (kilasflow.httpRequest) and an OAuth2 credential for your Reddit app.",

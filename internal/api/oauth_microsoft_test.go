@@ -189,3 +189,34 @@ func TestConnectErrorsDoNotNameGoogleForAnotherProvider(t *testing.T) {
 		t.Fatalf("callback without a code = %s, want a failure that does not name Google", body)
 	}
 }
+
+// The Excel credential is a Microsoft credential like Outlook's: Connect
+// signs in under its tenant with its own app and asks for Files.ReadWrite,
+// never the mail scopes.
+func TestMicrosoftExcelConnectAsksForFilesUnderTheTenant(t *testing.T) {
+	fake := newFakeGoogle(t)
+	handler, store := oauthAPI(t, "https://app.test", fake)
+	created := storeCredential(t, handler, "Excel", credentials.MicrosoftExcelOAuthType, map[string]string{
+		"clientId": "entra-app", "clientSecret": "entra-secret", "tenantId": "contoso.example",
+	})
+	start := startConnect(t, handler, fake, created.ID)
+	if start.authorize.Host != "login.microsoftonline.com" || start.authorize.Path != "/contoso.example/oauth2/v2.0/authorize" {
+		t.Fatalf("authorize URL = %s, want the tenant's v2.0 authorize endpoint", start.authorize)
+	}
+	scope := start.authorize.Query().Get("scope")
+	if scope != credentials.MicrosoftExcelDefaultScope || !strings.Contains(scope, "Files.ReadWrite") || strings.Contains(scope, "Mail.") {
+		t.Fatalf("scope = %q, want the Excel default with Files.ReadWrite and no mail scope", scope)
+	}
+	if start.authorize.Query().Get("client_id") != "entra-app" {
+		t.Fatalf("client_id = %q, want the credential's own app", start.authorize.Query().Get("client_id"))
+	}
+	if callback := finishConnect(t, handler, start.state(), start.cookies); !connected(callback) {
+		t.Fatalf("callback = %s, want connected", callback.Body)
+	}
+	if got := fake.tokenPath.Load(); got != "/contoso.example/oauth2/v2.0/token" {
+		t.Fatalf("code exchanged at %v, want the tenant's token endpoint", got)
+	}
+	if stored := storedGoogleTokens(t, store, created.ID); stored["access_token"] != "ya29.secret" || stored["refresh_token"] != "1//refresh" {
+		t.Fatalf("stored fields = %v, want the exchanged tokens", stored)
+	}
+}

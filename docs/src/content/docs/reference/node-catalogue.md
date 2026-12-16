@@ -96,6 +96,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.memoryPostgresChat`](#kilasflowmemorypostgreschat) | Postgres Chat Memory | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.memoryPostgresChat` |
 | [`kilasflow.memoryRedisChat`](#kilasflowmemoryredischat) | Redis Chat Memory | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.memoryRedisChat` |
 | [`kilasflow.merge`](#kilasflowmerge) | Merge | 1 | Core | builtin | `n8n-nodes-base.merge` |
+| [`kilasflow.microsoftExcel`](#kilasflowmicrosoftexcel) | Microsoft Excel 365 | 1 | Data | builtin | — |
 | [`kilasflow.microsoftOutlook`](#kilasflowmicrosoftoutlook) | Microsoft Outlook | 1 | Communication | builtin | — |
 | [`kilasflow.mysql`](#kilasflowmysql) | MySQL | 1, 2 | Database | builtin | `n8n-nodes-base.mySql` |
 | [`kilasflow.noOp`](#kilasflownoop) | No Operation | 1 | Flow | builtin | — |
@@ -2588,6 +2589,54 @@ Parameters:
 | `fieldsToMatch` | string | no | — | Comma-separated field names that must be equal for two items to combine. |
 | `joinMode` | options | no | `keepMatches` |  Options: `keepMatches`, `keepEverything`, `enrichInput1`, `enrichInput2`, `keepNonMatches`. |
 | `chooseBranch` | number | no | `1` | Which input's items to pass on, counting from 1. |
+
+## kilasflow.microsoftExcel
+
+Lists workbooks and sheets, adds sheets, reads rows from a sheet or a table, looks rows up in a table and appends rows to either, in OneDrive and Microsoft 365 workbooks through Microsoft Graph with an Excel OAuth2 credential.
+
+| | |
+| --- | --- |
+| Display name | Microsoft Excel 365 |
+| Category | Data (output) |
+| Versions | `1` |
+| Inputs | `main` (main) |
+| Outputs | `main` (main) |
+| Credentials | `microsoftExcelOAuth2Api` (required) |
+| n8n equivalent | — |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `resource` | options | no | `workbook` |  Options: `table`, `workbook`, `worksheet`. |
+| `operation` | options | no | `getAll` | Workbook: getAll, addWorksheet. Sheet: getAll, readRows, append. Table: append, getRows, getColumns, lookup. Options: `addWorksheet`, `append`, `getColumns`, `getAll`, `getRows`, `readRows`, `lookup`. |
+| `workbook` | resourceLocator | no | — | The workbook's drive item ID, as Microsoft Graph gives it. Listing workbooks ignores it. Modes: `id`. |
+| `worksheet` | resourceLocator | yes | — | The sheet's ID or its name. Modes: `id`. |
+| `table` | resourceLocator | yes | — | The table's ID or its name. Modes: `id`. |
+| `dataMode` | options | no | `define` |  Options: `autoMap`, `define`, `raw`. |
+| `data` | json | no | — | The rows to append, a list of lists of text: [["a", "b"], ["c", "d"]]. |
+| `fieldsUi` | fixedCollection | no | — |  |
+| `useRange` | boolean | no | `false` |  |
+| `range` | string | no | — | The cells to read, such as A1:D20. Whole columns such as A:D are not taken; leave Select a Range off to read the sheet's used range. |
+| `keyRow` | number | no | `0` | The row of the range that holds the column names, counted from 0. |
+| `dataStartRow` | number | no | `1` | The first row of the range that holds data, counted from 0. |
+| `lookupColumn` | string | yes | — | The table column to look in. |
+| `lookupValue` | string | yes | — | The value a row's cell must equal, compared as text. |
+| `returnAll` | boolean | no | `false` | Read every result, 100 to a request, instead of stopping at the limit. |
+| `limit` | number | no | `100` | The most to return. |
+| `rawData` | boolean | no | `false` | Output Microsoft Graph's answer as it came, under Data Property, instead of one item for each row keyed by its header. |
+| `dataProperty` | string | no | `data` | The field the RAW answer is written to. |
+| `filters` | collection | no | — |  |
+| `filters.fields` | string | no | — | The properties to ask for, separated by commas. For rows, only with RAW Data. |
+| `filters.column` | string | no | — | Keep only these columns of each row, named and separated by commas. Get Rows only. |
+| `additionalFields` | collection | no | — |  |
+| `additionalFields.name` | string | no | — |  |
+| `options` | collection | no | — |  |
+| `options.index` | number | no | `0` | Where in the table the rows go, counted from 0. Empty or 0 adds them at the end. |
+| `options.returnAllMatches` | boolean | no | `false` | Output every matching row instead of the first. |
+| `options.rawData` | boolean | no | `false` | Output Microsoft Graph's answer as it came, under Data Property, instead of one item for each row keyed by its header. |
+| `options.dataProperty` | string | no | `data` | The field the RAW answer is written to. |
+| `options.fields` | string | no | — | The properties of the RAW answer to ask for, separated by commas. |
 
 ## kilasflow.microsoftOutlook
 

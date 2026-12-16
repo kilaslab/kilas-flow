@@ -38,6 +38,7 @@ import FileCode from '@lucide/svelte/icons/file-code';
 import FileDown from '@lucide/svelte/icons/file-down';
 import FileOutput from '@lucide/svelte/icons/file-output';
 import FilePenLine from '@lucide/svelte/icons/file-pen-line';
+import FileSpreadsheet from '@lucide/svelte/icons/file-spreadsheet';
 import FileText from '@lucide/svelte/icons/file-text';
 import Filter from '@lucide/svelte/icons/filter';
 import Folder from '@lucide/svelte/icons/folder';
@@ -235,6 +236,7 @@ const GLYPHS: Record<string, Component> = {
 	'file-code': FileCode,
 	'file-down': FileDown,
 	'file-pen-line': FilePenLine,
+	'file-spreadsheet': FileSpreadsheet,
 	'file-text': FileText,
 	'layout-template': LayoutTemplate,
 	'shield-check': ShieldCheck,

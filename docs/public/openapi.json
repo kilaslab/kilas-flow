@@ -1065,6 +1065,14 @@
           },
           "workflow": {
             "description": "n8n JSON copied from an n8n canvas, or an n8n workflow export"
+          },
+          "workflowIds": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Maps an n8n workflow ID to the KilasFlow workflow ID that replaces it. An Execute Workflow node or workflow tool calling a mapped ID imports calling the KilasFlow workflow, which must exist in this tenant",
+            "maxProperties": 200,
+            "type": "object"
           }
         },
         "required": [
@@ -4036,6 +4044,14 @@
           },
           "workflow": {
             "description": "An n8n workflow JSON document"
+          },
+          "workflowIds": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Maps an n8n workflow ID to the KilasFlow workflow ID that replaces it. An Execute Workflow node or workflow tool calling a mapped ID imports calling the KilasFlow workflow, which must exist in this tenant",
+            "maxProperties": 200,
+            "type": "object"
           }
         },
         "required": [

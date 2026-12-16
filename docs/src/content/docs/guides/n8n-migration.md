@@ -442,6 +442,7 @@ on.)
 | `n8n-nodes-base.airtable` | `kilasflow.airtable` |
 | `n8n-nodes-base.wordpress` | `kilasflow.wordpress` |
 | `n8n-nodes-base.microsoftOutlook` | `kilasflow.microsoftOutlook` |
+| `n8n-nodes-base.microsoftExcel` | `kilasflow.microsoftExcel` |
 | `n8n-nodes-base.github` | `kilasflow.github` |
 | `n8n-nodes-base.supabase` | `kilasflow.supabase` |
 | `@devlikeapro/n8n-nodes-waha.WAHA` | `pack.waha` |
@@ -1124,6 +1125,36 @@ credential.
   the query.
 - **A write is not sent on through a redirect**, and a refusal names Graph's
   status, error code and message, with the token scrubbed.
+
+**Microsoft Excel 365** imports onto a node that works on workbooks in the
+signed-in account's OneDrive through Microsoft Graph, under version 2's
+parameter names, so a version 2 to 2.3 node runs as written: the workbook,
+sheet and table IDs, the range, key row and data start row, the columns to
+send, the options and the expressions inside them cross unchanged, and an
+export writes them back at version 2.3. It signs in with a
+`microsoftExcelOAuth2Api` credential: press **Connect** after giving your own
+Microsoft Entra app registration's client ID and secret and the tenant, as
+for Outlook. Connect asks for `Files.ReadWrite`, and the token is sent only to
+`graph.microsoft.com`.
+
+| Runs | Imports as a placeholder |
+| --- | --- |
+| Workbook: Get Many (the drive's `.xlsx` files), Add Sheet. Sheet: Get Many, Get Rows (a range or the used range, with a key row and a data start row, or raw), Append (mapped from the item's fields, from the columns you define, or raw rows). Table: Append (at an index if one is set), Get Rows (with a column filter), Get Columns, Lookup (the first match or all matches). | A sign-in other than the Excel OAuth2 credential. Workbook Delete, Sheet Clear, Delete, Update and Append or Update, Table Convert to Range and Delete. A field or option the node does not send. A version 1 node that picks its resource or operation with an expression. |
+
+- **Version 1 is rewritten where it reads the same.** Get Content becomes Get
+  Rows with its range, key row and data start row, and Add Row becomes Table
+  Append mapped from the item's fields. A version 1 Get Content whose data
+  start row is not below its key row imports with a note, since version 2
+  reads it differently.
+- **Append is one request for all the items.** A sheet append writes the rows
+  below the used range, under the header row's column names, and refuses an
+  empty sheet unless the rows are raw; a table append adds the rows at the end
+  or at the index you set. Each output item is paired to the item it came from.
+- **Get Rows pages to the limit.** It asks for up to 100 rows at a time, for at
+  most 1000 pages.
+- **A range is checked before it is sent.** It must be a cell, a block such as
+  `A1:C9` or whole rows such as `2:9`, within Excel's last column (`XFD`) and
+  row.
 **GitHub** (versions 1 and 1.1) imports with n8n's own parameter names, so an
 issue, file, release or review node runs as written: the fields, the
 Additional Fields, Edit Fields and filters, and the expressions inside them
@@ -2020,6 +2051,30 @@ back as `422` with the exact reason. Anything else comes back as `201` with a
 The report is part of a **success** response, not an error. An import that
 carried most of a workflow and named the rest is far more useful than one that
 refused the whole file over a single node.
+
+**Workflows that call other workflows.** An Execute Workflow node or an AI
+workflow tool names its sub-workflow by its n8n workflow ID, which means
+nothing on this server, so on its own each such call imports with a blocking
+`workflowId` entry. To move a set of workflows together, import each
+sub-workflow first, note the `workflow.id` it was given, and import the caller
+with `workflowIds`, a map from n8n workflow IDs to those KilasFlow IDs:
+
+```bash
+curl -sS -X POST https://your-host/api/v1/workflows/import \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY" \
+  -H 'Content-Type: application/json' \
+  -d "$(jq -n --slurpfile wf ./caller.json \
+        '{format:"n8n", workflow:$wf[0], workflowIds:{"aBc123XyZ":"wf_01J…"}}')"
+```
+
+A call that names a mapped ID, picked by ID, from n8n's list or as an n8n
+workflow URL, imports calling the KilasFlow workflow, and its entry goes. An
+ID the map leaves out keeps its entry, and `{{ $workflow.id }}` needs no map.
+Every KilasFlow workflow in the map must exist in your workspace, or the
+import answers `422` and saves nothing. A sub-workflow typed into the node as
+JSON, or read from a file or a URL, still imports blocked: save it as a
+workflow and point the node at it. `POST /api/v1/workflows/convert` takes the
+same map.
 
 **Pasting instead of importing.** Nodes copied on an n8n canvas can be pasted
 straight onto a KilasFlow canvas. The editor sends them to
