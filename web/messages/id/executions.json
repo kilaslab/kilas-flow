@@ -218,5 +218,12 @@
   "workflow_runs_status_in": "{status} dalam {duration}",
   "workflow_runs_retry_badge": "Ulang",
   "workflow_runs_refresh": "Muat ulang eksekusi",
-  "workflow_runs_open_view": "Buka tampilan workflow"
+  "workflow_runs_open_view": "Buka tampilan workflow",
+  "executions_custom_data": "Data kustom",
+  "executions_custom_data_placeholder": "kunci=nilai",
+  "executions_custom_data_hint": "Eksekusi yang ditandai node Execution Data: kunci=nilai, atau kunci saja untuk nilai apa pun.",
+  "executions_custom_data_invalid_key": "Gunakan kunci=nilai atau kunci, dengan kunci 1 sampai 50 huruf, angka, atau _.",
+  "executions_custom_data_invalid_value": "Nilai yang disimpan paling panjang 255 karakter.",
+  "executions_custom_data_more": "+{count}",
+  "executions_custom_data_filter_by": "Tampilkan eksekusi dengan {key} bernilai {value}"
 }

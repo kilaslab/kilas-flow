@@ -122,6 +122,10 @@ func (store *GORMExecutionStore) deleteExecutionRows(ctx context.Context, ids []
 		if err := tx.Where("execution_id IN ?", doomed).Delete(&executionPlanModel{}).Error; err != nil {
 			return fmt.Errorf("delete execution plans: %w", err)
 		}
+		// The custom data the workflow saved about each run, likewise.
+		if err := deleteExecutionCustomData(tx, doomed); err != nil {
+			return err
+		}
 		result := guard(tx.Where("id IN ?", doomed)).Delete(&executionModel{})
 		if result.Error != nil {
 			return fmt.Errorf("delete executions: %w", result.Error)

@@ -8,6 +8,7 @@
 	import { cancelExecution, createGetExecution, createGetExecutionDocument } from '#lib/api/generated/executions/executions.js';
 	import { createListNodeTypes } from '#lib/api/generated/nodes/nodes.js';
 	import type { Definition, ExecutionDocumentResource, ExecutionResource } from '#lib/api/generated/models/index.js';
+	import ExecutionCustomData from '#lib/components/dashboard/execution-custom-data.svelte';
 	import ExecutionDeleteDialog from '#lib/components/dashboard/execution-delete-dialog.svelte';
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.js';
 	import * as Dropdown from '#lib/components/ui/dropdown-menu/index.js';
@@ -276,6 +277,14 @@
 					<dt class="text-xs text-muted-foreground">{m.executions_trigger()}</dt>
 					<dd class="mt-1">{statusLabel(execution.data.trigger)}{#if runActor} · {runActor}{/if}</dd>
 				</div>
+				<!-- What an Execution Data node saved on the run, each pair a link
+				     to the other runs tagged with it. -->
+				{#if execution.data.customData && Object.keys(execution.data.customData).length > 0}
+					<div class="col-span-3 mt-2">
+						<dt class="text-xs text-muted-foreground">{m.executions_custom_data()}</dt>
+						<dd class="mt-1"><ExecutionCustomData data={execution.data.customData} linked /></dd>
+					</div>
+				{/if}
 			</dl>
 		</div>
 

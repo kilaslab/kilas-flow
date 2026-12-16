@@ -3416,6 +3416,13 @@
             "format": "date-time",
             "type": "string"
           },
+          "customData": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Key/value pairs an Execution Data node saved on this run, such as a customer or order ID: at most 10, keys of up to 50 characters, values of up to 255. Absent when none was saved.",
+            "type": "object"
+          },
           "destinationMode": {
             "description": "Whether a partial run executed its destination node (inclusive) or only the nodes before it (exclusive).",
             "enum": [
@@ -3574,6 +3581,13 @@
           "actorLabel": {
             "description": "Who queued this run, for a manual run or a retry: the email address, API key name, or embed display name, where one is known. Absent for trigger-started runs and runs queued before attribution.",
             "type": "string"
+          },
+          "customData": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Key/value pairs an Execution Data node saved on this run, such as a customer or order ID. Absent when none was saved.",
+            "type": "object"
           },
           "durationMs": {
             "description": "Wall-clock duration in milliseconds, once the execution has finished",
@@ -10840,6 +10854,23 @@
             "schema": {
               "description": "Opaque cursor from a previous listing's nextCursor",
               "type": "string"
+            }
+          },
+          {
+            "description": "Keep only executions whose custom data, saved by an Execution Data node, matches: key=value for that exact value, or a bare key for any value. Repeat the parameter to require several (all must match). Keys and values compare exactly, case included.",
+            "explode": true,
+            "in": "query",
+            "name": "customData",
+            "schema": {
+              "description": "Keep only executions whose custom data, saved by an Execution Data node, matches: key=value for that exact value, or a bare key for any value. Repeat the parameter to require several (all must match). Keys and values compare exactly, case included.",
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 10,
+              "type": [
+                "array",
+                "null"
+              ]
             }
           }
         ],

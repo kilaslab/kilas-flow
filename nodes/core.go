@@ -30,6 +30,7 @@ func RegisterAll(registry *node.Registry) error {
 		formNode(),
 		errorTriggerNode(),
 		stopAndErrorNode(),
+		executionDataNode(),
 		respondToWebhookNode(),
 		scheduleTrigger(),
 		hostEventTrigger(),

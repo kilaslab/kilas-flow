@@ -32,6 +32,21 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- An **Execution Data** node (`kilasflow.executionData`) that tags the run it
+  is part of with up to 10 key/value pairs — a customer, an order, a ticket —
+  each key up to 50 characters and each value up to 255, n8n's limits. Values
+  are expressions resolved per item, the last item's value wins, and the
+  items pass through unchanged. The pairs are kept with the execution (and
+  deleted with it, by retention and by a tenant purge), returned as
+  `customData` by `GET /executions` and `GET /executions/{id}`, and
+  filterable with a repeatable `GET /executions?customData=key=value` (or a
+  bare `key` for any value), always within the caller's tenant. The
+  executions list shows them as chips and takes a custom data filter; the
+  run's page links each pair to the other runs tagged with it. n8n's
+  `n8n-nodes-base.executionData` (versions 1 and 1.1) imports onto it and
+  exports back. Unlike n8n, an eleventh key or an invalid resolved key fails
+  the node instead of being dropped silently, and `$execution.customData`
+  cannot be read inside the run.
 - Three more credential types an HTTP Request signs with in *Predefined
   Credential Type* mode, under n8n's IDs, so n8n templates that use them
   import as runnable: `googleOAuth2Api` (Google sign-in under the scopes you

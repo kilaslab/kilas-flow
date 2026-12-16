@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **135 distinct node types** across **143 type-and-version pairs**: 131 types (137 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **136 distinct node types** across **144 type-and-version pairs**: 132 types (138 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`.
 
@@ -51,6 +51,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.errorTrigger`](#kilasflowerrortrigger) | Error Trigger | 1 | Triggers | builtin | — |
 | [`kilasflow.executeWorkflow`](#kilasflowexecuteworkflow) | Execute Sub-workflow | 1 | Flow | builtin | — |
 | [`kilasflow.executeWorkflowTrigger`](#kilasflowexecuteworkflowtrigger) | When Executed by Another Workflow | 1 | Triggers | builtin | — |
+| [`kilasflow.executionData`](#kilasflowexecutiondata) | Execution Data | 1 | Core | builtin | — |
 | [`kilasflow.extractFromFile`](#kilasflowextractfromfile) | Extract From File | 1 | Core | builtin | — |
 | [`kilasflow.facebookGraphApi`](#kilasflowfacebookgraphapi) | Facebook Graph API | 1 | Communication | builtin | `n8n-nodes-base.facebookGraphApi` |
 | [`kilasflow.filter`](#kilasflowfilter) | Filter | 1 | Flow | builtin | — |
@@ -1106,6 +1107,26 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `inputSource` | options | no | `passthrough` |  Options: `passthrough`, `fields`. |
 | `workflowInputs` | fixedCollection | no | — | The fields a caller is expected to send. They are documentation and a check, never a filter: an item carrying more than this still arrives whole, because silently dropping a caller's field is worse than receiving one nobody declared. |
+
+## kilasflow.executionData
+
+Saves key/value pairs on this execution, such as a customer or order ID, so you can find the run in execution history and filter by them.
+
+| | |
+| --- | --- |
+| Display name | Execution Data |
+| Category | Core (transform) |
+| Versions | `1` |
+| Inputs | `main` (main) |
+| Outputs | `main` (main) |
+| Credentials | — |
+| n8n equivalent | — |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `dataToSave` | fixedCollection | no | — | Up to 10 pairs. A key is 1 to 50 characters from A-Z, a-z, 0-9 and _; a value longer than 255 characters is cut to that length. Both support expressions, resolved for every item: when several items set one key, the last item's value is saved. |
 
 ## kilasflow.extractFromFile
 

@@ -103,7 +103,10 @@ type ExecutionFilter struct {
 	// that side open.
 	StartedAfter  time.Time
 	StartedBefore time.Time
-	Limit         int
+	// CustomData keeps only executions whose custom data satisfies every
+	// match: what their workflow saved about them with an Execution Data node.
+	CustomData []CustomDataMatch
+	Limit      int
 	// Cursor continues a previous listing. It is opaque to callers; only List
 	// may construct one.
 	Cursor string
@@ -619,6 +622,11 @@ func (store *GORMExecutionStore) Get(ctx context.Context, tenant TenantScope, ex
 		return execution.Record{}, err
 	}
 	plan.describe(&record)
+	customData, err := loadExecutionCustomData(store.db.WithContext(ctx), tenant.ID, []string{executionID})
+	if err != nil {
+		return execution.Record{}, err
+	}
+	record.CustomData = customData[executionID]
 	return record, nil
 }
 
@@ -672,6 +680,13 @@ func (store *GORMExecutionStore) List(ctx context.Context, tenant TenantScope, f
 	if !filter.StartedBefore.IsZero() {
 		query = query.Where("started_at < ?", filter.StartedBefore.UTC())
 	}
+	if len(filter.CustomData) > 0 {
+		narrowed, err := whereCustomDataMatches(store.db.WithContext(ctx), query, tenant.ID, filter.CustomData)
+		if err != nil {
+			return ExecutionPage{}, err
+		}
+		query = narrowed
+	}
 	if filter.Cursor != "" {
 		startedAt, id, err := decodeExecutionCursor(filter.Cursor)
 		if err != nil {
@@ -693,8 +708,18 @@ func (store *GORMExecutionStore) List(ctx context.Context, tenant TenantScope, f
 		page.NextCursor = encodeExecutionCursor(last.StartedAt, last.ID)
 		models = models[:limit]
 	}
+	ids := make([]string, 0, len(models))
 	for _, model := range models {
-		page.Records = append(page.Records, executionFromModel(model))
+		ids = append(ids, model.ID)
+	}
+	customData, err := loadExecutionCustomData(store.db.WithContext(ctx), tenant.ID, ids)
+	if err != nil {
+		return ExecutionPage{}, err
+	}
+	for _, model := range models {
+		record := executionFromModel(model)
+		record.CustomData = customData[model.ID]
+		page.Records = append(page.Records, record)
 	}
 	return page, nil
 }

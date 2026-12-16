@@ -512,6 +512,7 @@ type ExecutionResource struct {
 	ApprovalURL string                     `json:"approvalUrl,omitempty" doc:"The approval page, for a run waiting on an approval only"`
 	ResumeAt    *time.Time                 `json:"resumeAt,omitempty" doc:"When a run waiting on a timer resumes on its own"`
 	NodeRuns    []ExecutionNodeRunResource `json:"nodeRuns"`
+	CustomData  map[string]string          `json:"customData,omitempty" doc:"Key/value pairs an Execution Data node saved on this run, such as a customer or order ID: at most 10, keys of up to 50 characters, values of up to 255. Absent when none was saved."`
 }
 
 type executionOutput struct {
@@ -1433,6 +1434,7 @@ func executionSummaryResource(record execution.Record) ExecutionSummary {
 		StartedAt: record.StartedAt, FinishedAt: record.FinishedAt,
 		ActorKind: record.ActorKind, ActorLabel: record.ActorLabel,
 		ActorKeyID: record.ActorKeyID, ActorID: record.ActorID,
+		CustomData: record.CustomData,
 	}
 	if record.FinishedAt != nil {
 		duration := record.FinishedAt.Sub(record.StartedAt).Milliseconds()
@@ -1456,7 +1458,8 @@ func executionResource(record execution.Record) ExecutionResource {
 		CancellationRequestedAt: record.CancellationRequestedAt,
 		ActorKind:               record.ActorKind, ActorLabel: record.ActorLabel,
 		ActorKeyID: record.ActorKeyID, ActorID: record.ActorID,
-		NodeRuns: make([]ExecutionNodeRunResource, 0, len(record.NodeRuns)),
+		CustomData: record.CustomData,
+		NodeRuns:   make([]ExecutionNodeRunResource, 0, len(record.NodeRuns)),
 	}
 	for _, nodeRun := range record.NodeRuns {
 		resource.NodeRuns = append(resource.NodeRuns, ExecutionNodeRunResource{

@@ -34,10 +34,51 @@ export interface ExecutionFilters {
 	 */
 	from: string;
 	to: string;
+	/**
+	 * One custom data condition, as the API's `customData` parameter takes
+	 * it: `key=value` for runs an Execution Data node tagged with that value,
+	 * or a bare `key` for any value. Empty sets no condition.
+	 */
+	customData: string;
 }
 
 /** No filter set: the newest executions of every workflow. */
-export const NO_EXECUTION_FILTERS: ExecutionFilters = { status: '', workflowId: '', from: '', to: '' };
+export const NO_EXECUTION_FILTERS: ExecutionFilters = {
+	status: '',
+	workflowId: '',
+	from: '',
+	to: '',
+	customData: ''
+};
+
+/**
+ * A custom data condition as typed, tidied: spaces around the key and around
+ * the `=` are dropped, because no key can hold one. The value keeps its own
+ * spaces, since a saved value can.
+ */
+export function normalizeCustomDataCondition(text: string): string {
+	const trimmed = text.trim();
+	const separator = trimmed.indexOf('=');
+	if (separator === -1) return trimmed;
+	return `${trimmed.slice(0, separator).trim()}=${trimmed.slice(separator + 1).trimStart()}`;
+}
+
+/**
+ * Which half of a custom data condition can match nothing — the key, which no
+ * Execution Data node could have saved, or a value longer than a saved one —
+ * or `null` when it can match. Mirrors the server's check
+ * (internal/execution/custom_data.go), so the page says so before it asks
+ * instead of showing the API's refusal.
+ */
+export function customDataConditionProblem(condition: string): 'key' | 'value' | null {
+	if (condition === '') return null;
+	const separator = condition.indexOf('=');
+	const key = separator === -1 ? condition : condition.slice(0, separator);
+	const value = separator === -1 ? '' : condition.slice(separator + 1);
+	if (!/^[A-Za-z0-9_]{1,50}$/.test(key)) return 'key';
+	if ([...value].length > 255) return 'value';
+	return null;
+}
 
 /**
  * Statuses a run can still be stopped from. Mirrors the detail page's
@@ -128,7 +169,8 @@ export function startBounds(filters: Pick<ExecutionFilters, 'from' | 'to'>): {
  * Reads the list filters from a URL query. Unknown statuses are dropped
  * rather than echoed into the select, so a bookmarked typo shows "All"
  * instead of a filter that matches nothing. A date that is not a real
- * calendar day is dropped the same way.
+ * calendar day is dropped the same way, and so is a custom data condition
+ * no saved pair could match.
  */
 export function parseExecutionFilters(search: string): ExecutionFilters {
 	const params = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search);
@@ -140,7 +182,22 @@ export function parseExecutionFilters(search: string): ExecutionFilters {
 		const raw = params.get(key) ?? '';
 		return parseDay(raw) ? raw : '';
 	};
-	return { status, workflowId: params.get('workflowId') ?? '', from: day('from'), to: day('to') };
+	return {
+		status,
+		workflowId: params.get('workflowId') ?? '',
+		from: day('from'),
+		to: day('to'),
+		customData: customDataCondition(params.get('customData') ?? '')
+	};
+}
+
+/**
+ * A custom data condition from the URL, dropped when it can match nothing,
+ * as an unknown status or a date that is not a day is.
+ */
+function customDataCondition(raw: string): string {
+	const condition = normalizeCustomDataCondition(raw);
+	return customDataConditionProblem(condition) === null ? condition : '';
 }
 
 /** Serialises filters back to a query string (without the leading `?`). */
@@ -150,6 +207,7 @@ export function buildExecutionSearch(filters: ExecutionFilters): string {
 	if (filters.workflowId) params.set('workflowId', filters.workflowId);
 	if (filters.from) params.set('from', filters.from);
 	if (filters.to) params.set('to', filters.to);
+	if (filters.customData) params.set('customData', filters.customData);
 	return params.toString();
 }
 
@@ -192,7 +250,13 @@ export function filterWorkflowOptions(
 
 /** Whether any filter is set — what separates "nothing yet" from "no match". */
 export function hasActiveFilters(filters: ExecutionFilters): boolean {
-	return filters.status !== '' || filters.workflowId !== '' || filters.from !== '' || filters.to !== '';
+	return (
+		filters.status !== '' ||
+		filters.workflowId !== '' ||
+		filters.from !== '' ||
+		filters.to !== '' ||
+		filters.customData !== ''
+	);
 }
 
 /**
@@ -212,9 +276,10 @@ export const HEAD_POLL_INTERVAL_MS = 5000;
 /**
  * The query for one executions listing request.
  *
- * Status, workflow and the start-date range are server-side filters, so they
- * narrow the whole history rather than the rows that happen to be loaded, and
- * unset ones are left out of the query rather than sent empty.
+ * Status, workflow, the start-date range and custom data are server-side
+ * filters, so they narrow the whole history rather than the rows that happen
+ * to be loaded, and unset ones are left out of the query rather than sent
+ * empty.
  */
 export function buildListExecutionsParams(filters: ExecutionFilters, cursor = ''): ListExecutionsParams {
 	return {
@@ -222,6 +287,7 @@ export function buildListExecutionsParams(filters: ExecutionFilters, cursor = ''
 		...(filters.status ? { status: [filters.status] } : {}),
 		...(filters.workflowId ? { workflowId: filters.workflowId } : {}),
 		...startBounds(filters),
+		...(filters.customData ? { customData: [filters.customData] } : {}),
 		...(cursor ? { cursor } : {})
 	};
 }

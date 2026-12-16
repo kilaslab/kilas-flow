@@ -480,4 +480,21 @@ describe('host metadata', () => {
 		await expect(client(fetchImpl).listWorkflows({ metadata: { 'a=b': 'c' } })).rejects.toThrow(/cannot hold "="/);
 		expect(calls).toHaveLength(0);
 	});
+
+	it('filters executions by repeated customData parameters', async () => {
+		const { calls, fetchImpl } = recordingFetch({ body: { items: [] } });
+		const sdk = client(fetchImpl);
+
+		await sdk.listExecutions({ workflowId: 'wf_1', customData: { orderId: 'A-1', customer: true, note: 'a=b' } });
+		const url = new URL(calls[0]!.url);
+		expect(url.searchParams.getAll('customData')).toEqual(['orderId=A-1', 'customer', 'note=a=b']);
+		expect(url.searchParams.get('workflowId')).toBe('wf_1');
+
+		// No filter sends no customData parameter at all.
+		await sdk.listExecutions();
+		expect(new URL(calls[1]!.url).searchParams.has('customData')).toBe(false);
+
+		await expect(sdk.listExecutions({ customData: { 'a=b': 'c' } })).rejects.toThrow(/cannot hold "="/);
+		expect(calls).toHaveLength(2);
+	});
 });

@@ -28,6 +28,7 @@ Parameters:
 | `startedBefore` | query | no | string | Only list executions that started before this RFC 3339 time |
 | `limit` | query | no | integer | Maximum executions to return (default 25) |
 | `cursor` | query | no | string | Opaque cursor from a previous listing's nextCursor |
+| `customData` | query | no | array or null | Keep only executions whose custom data, saved by an Execution Data node, matches: key=value for that exact value, or a bare key for any value. Repeat the parameter to require several (all must match). Keys and values compare exactly, case included. |
 
 Responses:
 
@@ -53,6 +54,7 @@ Response (skeleton — every field, placeholder values):
       "actorKeyId": "string",
       "actorKind": "user",
       "actorLabel": "string",
+      "customData": {},
       "durationMs": 0,
       "finishedAt": "2026-01-02T15:04:05Z",
       "id": "string",
@@ -121,6 +123,7 @@ Fields of the `ExecutionResource` body:
 | `actorLabel` | no | `string` | Who queued this run, for a manual run or a retry: the email address, API key name, or embed display name, where one is known. Absent for trigger-started runs and runs queued before attribution. |
 | `approvalUrl` | no | `string` | The approval page, for a run waiting on an approval only |
 | `cancellationRequestedAt` | no | `string` | — |
+| `customData` | no | `object` | Key/value pairs an Execution Data node saved on this run, such as a customer or order ID: at most 10, keys of up to 50 characters, values of up to 255. Absent when none was saved. |
 | `destinationMode` | no | `string` | Whether a partial run executed its destination node (inclusive) or only the nodes before it (exclusive). |
 | `destinationNodeId` | no | `string` | The node a partial manual run stopped at: only that node and what it needed ran. Absent for a run of the whole graph. |
 | `draft` | no | `boolean` | True when the run executed an unsaved draft. workflowVersionId then names the revision that was the latest when it was queued; GET /executions/{id}/document returns the document that ran. |
@@ -153,6 +156,7 @@ Response (skeleton — every field, placeholder values):
   "actorLabel": "string",
   "approvalUrl": "https://flows.example",
   "cancellationRequestedAt": "2026-01-02T15:04:05Z",
+  "customData": {},
   "destinationMode": "inclusive",
   "destinationNodeId": "string",
   "draft": false,
@@ -441,6 +445,7 @@ Fields of the `ExecutionResource` body:
 | `actorLabel` | no | `string` | Who queued this run, for a manual run or a retry: the email address, API key name, or embed display name, where one is known. Absent for trigger-started runs and runs queued before attribution. |
 | `approvalUrl` | no | `string` | The approval page, for a run waiting on an approval only |
 | `cancellationRequestedAt` | no | `string` | — |
+| `customData` | no | `object` | Key/value pairs an Execution Data node saved on this run, such as a customer or order ID: at most 10, keys of up to 50 characters, values of up to 255. Absent when none was saved. |
 | `destinationMode` | no | `string` | Whether a partial run executed its destination node (inclusive) or only the nodes before it (exclusive). |
 | `destinationNodeId` | no | `string` | The node a partial manual run stopped at: only that node and what it needed ran. Absent for a run of the whole graph. |
 | `draft` | no | `boolean` | True when the run executed an unsaved draft. workflowVersionId then names the revision that was the latest when it was queued; GET /executions/{id}/document returns the document that ran. |
@@ -479,6 +484,7 @@ Response (skeleton — every field, placeholder values):
   "actorLabel": "string",
   "approvalUrl": "https://flows.example",
   "cancellationRequestedAt": "2026-01-02T15:04:05Z",
+  "customData": {},
   "destinationMode": "inclusive",
   "destinationNodeId": "string",
   "draft": false,

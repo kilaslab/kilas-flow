@@ -99,6 +99,9 @@ type ServiceDeps struct {
 	// Dedupe keeps what Remove Duplicates nodes saw in earlier executions.
 	// Nil leaves such a node failing with a message that says why.
 	Dedupe DedupeStore
+	// CustomData keeps the key/value pairs Execution Data nodes save on their
+	// executions. Nil leaves such a node failing with a message that says why.
+	CustomData CustomDataStore
 	// Events receives standardized execution events. It is optional: delivery
 	// must never be a prerequisite for durable persistence or for a run to
 	// succeed, so a nil broker simply publishes nothing.
@@ -216,6 +219,7 @@ type Service struct {
 	credentials            CredentialStore
 	staticData             StaticDataStore
 	dedupe                 DedupeStore
+	customData             CustomDataStore
 	events                 *events.Broker
 	metrics                metrics.Observer
 	environment            map[string]string
@@ -299,6 +303,7 @@ func NewService(deps ServiceDeps) (*Service, error) {
 		credentials:            deps.Credentials,
 		staticData:             deps.StaticData,
 		dedupe:                 deps.Dedupe,
+		customData:             deps.CustomData,
 		events:                 deps.Events,
 		environment:            environment,
 		variables:              deps.Variables,
