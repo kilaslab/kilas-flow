@@ -368,7 +368,9 @@ test('the Help menu links the documentation, shows what is new and names the run
 
 	await page.getByRole('menuitem', { name: "What's new" }).click();
 	const dialog = page.getByRole('dialog', { name: "What's new" });
-	await expect(dialog.getByRole('heading', { name: 'Added' })).toBeVisible();
+	// The newest section is whatever the CHANGELOG holds now: an [Unreleased]
+	// with only fixes has no Added heading, so any Keep a Changelog heading does.
+	await expect(dialog.getByRole('heading', { name: /^(Added|Changed|Deprecated|Removed|Fixed|Security)$/ }).first()).toBeVisible();
 	await expect(dialog.getByRole('listitem').first()).not.toBeEmpty();
 	await expect(dialog.getByRole('link', { name: 'Full changelog' }).first()).toHaveAttribute('href', /CHANGELOG\.md$/);
 });
