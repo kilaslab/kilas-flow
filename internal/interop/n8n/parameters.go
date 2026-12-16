@@ -8572,9 +8572,11 @@ func refuseMultiClassClassification(node Node) string {
 
 // chainRetrievalQaToKilas maps the question-and-answer chain. n8n's versions
 // moved the question between `query` and a prompted `text`; whichever is set
-// becomes the prompt. The required retriever sub-node has no equivalent: this
-// server's chain reads its reference text from the item, and the held-back
-// ai_retriever edge is the import's own account of that.
+// becomes the prompt. The retriever needs no parameter: a Vector Store
+// Retriever imports as its own node, and its ai_retriever edge lands on the
+// chain's retriever port. Any other retriever type imports as a placeholder,
+// whose edge still lands there, so the chain is blocked by the placeholder
+// rather than quietly answering without its documents.
 func chainRetrievalQaToKilas(node Node) (map[string]any, []Unsupported) {
 	converted := map[string]any{}
 	issues := make([]Unsupported, 0)

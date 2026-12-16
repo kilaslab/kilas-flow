@@ -32,12 +32,14 @@ func RegisterExecutors(registry *engine.Registry, httpPolicy safehttp.Policy, da
 		option(&settings)
 	}
 	javaScript := jsCodeExecutorOf(settings, httpPolicy)
-	// The root chains share one executor: they are five prompt assemblies over
-	// the one model call, repair loop and event publisher.
-	rootChains := NewRootChainExecutor(httpPolicy, settings.modelTimeoutCeiling)
 	// One agent executor, so a tool runs through the same code wherever it
 	// is called from. Code Tools run on the Code node's own executor.
 	agent := NewAgentExecutor(agentRuntime, httpPolicy, agentMemory, WithModelTimeoutCeiling(settings.modelTimeoutCeiling), WithDatastoreStore(datastoreStoreOf(settings.datastoreEngine)), WithAgentVectorStore(settings.vectorStore, NewEmbeddingsExecutor(httpPolicy, settings.vectorStore)), WithAgentSQLGuard(databaseGuard), WithAgentToolForms(settings.nodeCatalog, registry), WithAgentJavaScript(javaScript))
+	// The root chains share one executor: they are five prompt assemblies over
+	// the one model call, repair loop and event publisher. The Q&A chain's
+	// retriever searches through the agent's store search, as the Vector
+	// Store Tool does.
+	rootChains := NewRootChainExecutor(httpPolicy, settings.modelTimeoutCeiling).withRetrieval(agent)
 	for id, executor := range map[string]engine.Executor{
 		"core.manual":                    engine.ExecutorFunc(executeManual),
 		ChatTriggerExecutorID:            engine.ExecutorFunc(executeChatTrigger),
@@ -102,6 +104,7 @@ func RegisterExecutors(registry *engine.Registry, httpPolicy safehttp.Policy, da
 		VectorStoreQdrantExecutorID:      NewVectorStoreQdrantExecutor(NewEmbeddingsExecutor(httpPolicy, settings.vectorStore), httpPolicy),
 		VectorStoreSupabaseExecutorID:    NewVectorStoreSupabaseExecutor(httpPolicy, NewEmbeddingsExecutor(httpPolicy, settings.vectorStore)),
 		VectorStoreToolExecutorID:        engine.ExecutorFunc(executeVectorStoreTool),
+		RetrieverVectorStoreExecutorID:   engine.ExecutorFunc(executeRetrieverVectorStore),
 		GoogleDriveExecutorID:            NewGoogleDriveExecutor(httpPolicy),
 		GoogleDriveTriggerExecutorID:     GoogleDriveTriggerExecutor{},
 		GmailExecutorID:                  NewGmailExecutor(httpPolicy),

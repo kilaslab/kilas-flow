@@ -784,6 +784,13 @@ var mappings = []mapping{
 		n8nType: "@n8n/n8n-nodes-langchain.toolVectorStore", kilasType: VectorStoreToolNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1, toKilas: toolVectorStoreToKilas, toN8N: toolVectorStoreToN8N,
 	},
+	// n8n's Vector Store Retriever, the sub-node between a retrieve-mode
+	// store and the Question and Answer Chain. n8n publishes version 1 only.
+	{
+		n8nType: "@n8n/n8n-nodes-langchain.retrieverVectorStore", kilasType: RetrieverVectorStoreNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, publishedVersions: []float64{1},
+		toKilas: retrieverVectorStoreToKilas, toN8N: retrieverVectorStoreToN8N,
+	},
 	// n8n's Simple Vector Store, onto this server's own store. The version
 	// written on export is the last one whose memory key is a plain string.
 	{

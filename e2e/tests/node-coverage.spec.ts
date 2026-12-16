@@ -137,6 +137,7 @@ const VALIDATION_COVERAGE = [
 	'kilasflow.vectorStoreQdrant@1',
 	'kilasflow.vectorStoreSupabase@1',
 	'kilasflow.vectorStoreTool@1',
+	'kilasflow.retrieverVectorStore@1',
 	'kilasflow.googleDrive@1',
 	'kilasflow.googleDriveTrigger@1',
 	'kilasflow.gmail@1',
@@ -1317,6 +1318,12 @@ test('the agent cluster fails closed without wiring or credentials', async ({ se
 	const vsToolAttempt = await startRun(server.baseURL, vsToolId);
 	expect(vsToolAttempt.status).toBe(422);
 	expect(errorText(vsToolAttempt.body)).toContain('toolDescription is required');
+	// The Vector Store Retriever hands a retrieve-mode store to the Question and
+	// Answer Chain, which needs a live LLM to run; a bare one names its store.
+	const retrieverId = await createWorkflow(server.baseURL, 'Coverage Vector Store Retriever Bare', [manual(), node('retriever', 'Retriever', 'kilasflow.retrieverVectorStore', 1, {})], []);
+	const retrieverAttempt = await startRun(server.baseURL, retrieverId);
+	expect(retrieverAttempt.status).toBe(422);
+	expect(errorText(retrieverAttempt.body)).toContain('requires a connection on port "Vector Store"');
 });
 
 test('datastore rows insert and read back headless', async ({ server }) => {

@@ -155,6 +155,8 @@ var catalogueAliases = map[string][]string{
 	"kilasflow.embeddingsHuggingFaceInference": {"embeddings hugging face inference", "hugging face", "huggingface", "sentence transformers", "vector", "embed", "rag"},
 	// The reranker a vector store reranks its matches with
 	"kilasflow.rerankerCohere": {"reranker cohere", "rerank", "cohere", "relevance", "sort", "rag"},
+	// The retriever that hands a vector store to the Question and Answer Chain
+	"kilasflow.retrieverVectorStore": {"vector store retriever", "retriever", "retrieval", "rag", "knowledge base", "documents"},
 
 	// AI tools
 	"kilasflow.httpTool":           {"api", "rest", "url", "call"},

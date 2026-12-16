@@ -1304,10 +1304,12 @@ to the project's host.
 | `@n8n/n8n-nodes-langchain.embeddingsHuggingFaceInference` | `kilasflow.embeddingsHuggingFaceInference` (Hugging Face's own inference only) |
 | `@n8n/n8n-nodes-langchain.rerankerCohere` | `kilasflow.rerankerCohere` (on a store's reranker port) |
 | `@n8n/n8n-nodes-langchain.toolVectorStore` | `kilasflow.vectorStoreTool` |
+| `@n8n/n8n-nodes-langchain.retrieverVectorStore` | `kilasflow.retrieverVectorStore` (version 1, into a Question and Answer Chain) |
+| `@n8n/n8n-nodes-langchain.chainRetrievalQa` | `kilasflow.chainRetrievalQa` |
 | `@n8n/n8n-nodes-langchain.toolCode` | `kilasflow.codeTool` |
 
 An AI cluster's typed edges — `ai_languageModel`, `ai_memory`, `ai_tool`,
-`ai_embedding`, `ai_document`, `ai_vectorStore`, `ai_reranker` — need no translation. n8n keys a
+`ai_embedding`, `ai_document`, `ai_vectorStore`, `ai_reranker`, `ai_retriever` — need no translation. n8n keys a
 connection by its source node, and for a typed channel the source is the sub-node
 and the target is the node it configures, which is the direction KilasFlow
 already uses.
@@ -1356,6 +1358,33 @@ chat model from the documents it retrieves; at n8n version 1 its tool name is th
 yet draw the ports a store's mode gives it: a retrieve store is drawn with a main
 input and output rather than its embedding input and vector-store output. The
 imported edges are there and run all the same.
+
+**Question and Answer Chain with a Vector Store Retriever.** n8n's
+retrieval-QA templates wire a store in retrieve mode into a Vector Store
+Retriever (`ai_vectorStore`) and the retriever into the Question and Answer
+Chain (`ai_retriever`). All three import as they are, with the store's
+embeddings and the chain's chat model, and the chain runs against the store:
+for every item it searches the store with the item's question, takes the Top K
+closest documents (4 by default, at most 100) and answers from them. The
+retriever searches through the store's own guards, so the tenant, the outbound
+policy and a reranker on the store apply as they do for the Vector Store Tool. A
+Top K that is not a whole number from 1 to 100 imports as the default with a
+**lossy** diagnostic. When nothing in the store matches, the model is still
+asked, with a note that no document matched, so the answer comes in the
+question's language. A store that fails the search fails the node before any
+model call. The retriever exports back as `retrieverVectorStore` version 1.
+
+Without a retriever, the chain reads its reference text from each item's
+context field (`context` by default, set under Options), as before. With one
+attached, the retrieved documents are the reference text and that field is not
+read, which is what n8n's chain does. The System Prompt Template is sent as
+written, and the documents go in the question's turn: n8n's `{context}`
+placeholder is not filled in, so a template that relies on it should drop it.
+n8n's other retrievers (Contextual Compression, MultiQuery, Workflow Retriever)
+import as blocking placeholders that stay wired to the chain. A retriever edge
+into a node with no retriever port, such as an AI Agent, and a store in a mode
+other than retrieve under a retriever, are held back with an issue rather than
+drawn.
 
 The store's options carry over as follows. **Column names**
 (`options.columnNames`: id, vector, content and metadata) become the node's

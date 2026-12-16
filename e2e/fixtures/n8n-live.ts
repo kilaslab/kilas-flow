@@ -176,6 +176,7 @@ export const EDITOR_VALIDATED = [
 	'kilasflow.embeddingsMistralCloud@1',
 	'kilasflow.embeddingsHuggingFaceInference@1',
 	'kilasflow.rerankerCohere@1',
+	'kilasflow.retrieverVectorStore@1',
 	'kilasflow.vectorStore@1',
 	'kilasflow.vectorStorePGVector@1',
 	'kilasflow.vectorStoreQdrant@1',
