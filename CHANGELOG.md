@@ -689,6 +689,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Fixed
 
+- A collection's options in the properties panel now follow the parameters as the panel shows them, defaults included. An option that depends on a parameter left at its default, such as a public Chat Trigger's page title under the default hosted mode, was shown as "set but does not apply to this operation".
+
 - An HTTP Request imported from n8n asks only for the credential its
   authentication actually uses. n8n keeps a credential chosen under an earlier
   setting in the node's credentials map (a `googlePalmApi` beside the

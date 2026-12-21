@@ -321,9 +321,12 @@
 	// against the same fixture. The previous inline version was single-value,
 	// AND-only, show-only and used strict equality, so a condition on anything
 	// but a primitive was silently always false.
+	// The parameters as the panel shows them: unset ones at their defaults.
+	// Fields and a collection's options are shown by the same values.
+	const shownValues = $derived(withDefaults(properties, values));
 	const visibleProperties = $derived(
 		properties.filter((property) =>
-			propertyVisible(property, withDefaults(properties, values), String(node.typeVersion ?? ''))
+			propertyVisible(property, shownValues, String(node.typeVersion ?? ''))
 		)
 	);
 	// The required parameters this node shows and leaves empty, which the
@@ -500,7 +503,7 @@
 							</div>
 						</div>
 					{:else}
-						<PropertyField {property} value={values[property.key] ?? property.default} missing={activeTab === 'parameters' && missingKeys.has(property.key)} siblings={values} contextKey={loaderContext} ownerKey={node.id} {upstreamNodeNames} {upstreamFieldPaths} {workflowNodeNames} preview={activeTab === 'parameters' ? expressionPreview : undefined} onChange={(value) => onChange(activeTab, property.key, value)} loadOptions={activeTab === 'parameters' ? loadOptions : undefined} loadSchema={activeTab === 'parameters' ? loadSchema : undefined} />
+						<PropertyField {property} value={values[property.key] ?? property.default} missing={activeTab === 'parameters' && missingKeys.has(property.key)} siblings={values} shownWith={shownValues} contextKey={loaderContext} ownerKey={node.id} {upstreamNodeNames} {upstreamFieldPaths} {workflowNodeNames} preview={activeTab === 'parameters' ? expressionPreview : undefined} onChange={(value) => onChange(activeTab, property.key, value)} loadOptions={activeTab === 'parameters' ? loadOptions : undefined} loadSchema={activeTab === 'parameters' ? loadSchema : undefined} />
 					{/if}
 				{/each}
 			{/if}
