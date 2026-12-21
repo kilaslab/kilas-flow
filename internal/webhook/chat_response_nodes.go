@@ -130,7 +130,7 @@ func (handler *Handler) serveChatResponseNodes(w http.ResponseWriter, r, release
 		record, since, outcome := handler.resumeChatSession(accept, w, binding, tenant, owner, message, caller)
 		switch outcome {
 		case chatResumed:
-			handler.rememberChatSession(accept, binding, key, record.ID)
+			handler.rememberChatSession(r, binding, key, record.ID)
 			handler.count(binding.TenantID, metrics.WebhookAccepted)
 			handler.streamChatResponders(w, r, released, binding, record, since)
 			return
@@ -138,24 +138,31 @@ func (handler *Handler) serveChatResponseNodes(w http.ResponseWriter, r, release
 			return
 		}
 	}
+	cancelAccept()
 	record, queued := handler.queueAdmitted(w, r, binding, payload)
 	if !queued {
 		if claimed {
 			// Nothing ran, so the session is not left pointing at nothing.
-			if err := handler.bindings.ReleaseDelivery(accept, binding.TenantID, binding.Route, key); err != nil {
+			release, cancelRelease := context.WithTimeout(context.WithoutCancel(r.Context()), acceptTimeout)
+			defer cancelRelease()
+			if err := handler.bindings.ReleaseDelivery(release, binding.TenantID, binding.Route, key); err != nil {
 				handler.logger.Warn("a chat session's claim could not be released after queueing failed",
 					"route", binding.Route, "error", err)
 			}
 		}
 		return
 	}
-	handler.rememberChatSession(accept, binding, key, record.ID)
+	handler.rememberChatSession(r, binding, key, record.ID)
 	handler.streamChatResponders(w, r, released, binding, record, 0)
 }
 
 // rememberChatSession points the session at the run its message started or
-// resumed, and keeps it for chatSessionWindow from now.
-func (handler *Handler) rememberChatSession(ctx context.Context, binding repository.WebhookBinding, key, executionID string) {
+// resumed, and keeps it for chatSessionWindow from now. It has an accept
+// step's time of its own, so a slow queue before it cannot leave the session
+// unremembered.
+func (handler *Handler) rememberChatSession(r *http.Request, binding repository.WebhookBinding, key, executionID string) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), acceptTimeout)
+	defer cancel()
 	var err error
 	if renewer, ok := handler.bindings.(deliveryRenewer); ok {
 		err = renewer.RenewDelivery(ctx, binding.TenantID, binding.Route, key, executionID, chatSessionWindow)
