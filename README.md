@@ -1,6 +1,6 @@
 # KilasFlow showcase
 
-Captured by the Showcase workflow from main at aee1bfdeb937ee9889056033313b90ca4c923f01.
+Captured by the Showcase workflow from main at 7f35b23f080f4a9a3d067d298a5a7d758b200447.
 Regenerate locally with `make screenshots`.
 
 The capture's own output is in [capture.log](./capture.log).
@@ -140,4 +140,60 @@ The capture's own output is in [capture.log](./capture.log).
 ## 35-workflow-executions
 
 ![35-workflow-executions](./35-workflow-executions.png)
+
+## example-nextjs-01-automations
+
+![example-nextjs-01-automations](./example-nextjs-01-automations.png)
+
+## example-nextjs-02-editor
+
+![example-nextjs-02-editor](./example-nextjs-02-editor.png)
+
+## example-nextjs-03-runs
+
+![example-nextjs-03-runs](./example-nextjs-03-runs.png)
+
+## example-nextjs-04-orders
+
+![example-nextjs-04-orders](./example-nextjs-04-orders.png)
+
+## example-nextjs-05-usage
+
+![example-nextjs-05-usage](./example-nextjs-05-usage.png)
+
+## example-nextjs-06-viewer-orders
+
+![example-nextjs-06-viewer-orders](./example-nextjs-06-viewer-orders.png)
+
+## example-nextjs-07-birch-editor
+
+![example-nextjs-07-birch-editor](./example-nextjs-07-birch-editor.png)
+
+## example-sveltekit-01-automations
+
+![example-sveltekit-01-automations](./example-sveltekit-01-automations.png)
+
+## example-sveltekit-02-editor
+
+![example-sveltekit-02-editor](./example-sveltekit-02-editor.png)
+
+## example-sveltekit-03-runs
+
+![example-sveltekit-03-runs](./example-sveltekit-03-runs.png)
+
+## example-sveltekit-04-orders
+
+![example-sveltekit-04-orders](./example-sveltekit-04-orders.png)
+
+## example-sveltekit-05-usage
+
+![example-sveltekit-05-usage](./example-sveltekit-05-usage.png)
+
+## example-sveltekit-06-viewer-orders
+
+![example-sveltekit-06-viewer-orders](./example-sveltekit-06-viewer-orders.png)
+
+## example-sveltekit-07-birch-editor
+
+![example-sveltekit-07-birch-editor](./example-sveltekit-07-birch-editor.png)
 

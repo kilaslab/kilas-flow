@@ -1,0 +1,220 @@
+cd examples/nextjs && pnpm install --frozen-lockfile && pnpm check && pnpm build
+Lockfile is up to date, resolution step is skipped
+Progress: resolved 1, reused 0, downloaded 0, added 0
+Packages: +36
+++++++++++++++++++++++++++++++++++++
+Progress: resolved 36, reused 15, downloaded 19, added 34
+Progress: resolved 36, reused 15, downloaded 21, added 36, done
+
+dependencies:
++ @kilaslab/flow-react @kilaslab/flow-react@file:../../sdk-react(@kilaslab/flow-sdk@file:../../sdk)(react@19.3.1)
++ @kilaslab/flow-sdk @kilaslab/flow-sdk@file:../../sdk
++ next 16.5.3
++ react 19.3.1
++ react-dom 19.3.1
++ server-only 0.0.1
+
+devDependencies:
++ @types/node 24.19.5
++ @types/react 19.3.4
++ @types/react-dom 19.3.0
++ typescript 6.0.3
+
+Done in 2.1s using pnpm v10.15.0
+
+> orderly-nextjs@0.0.0 check /home/runner/work/kilas-flow/kilas-flow/examples/nextjs
+> next typegen && tsc --noEmit
+
+Generating route types...
+✓ Types generated successfully
+
+> orderly-nextjs@0.0.0 build /home/runner/work/kilas-flow/kilas-flow/examples/nextjs
+> next build
+
+▲ Next.js 16.5.3 (Turbopack)
+✓ Running next.config.ts took 26ms
+⚠ No build cache found. Please configure build caching for faster rebuilds. Read more: https://nextjs.org/docs/messages/no-cache
+Attention: Next.js now collects completely anonymous telemetry regarding usage.
+This information is used to shape Next.js' roadmap and prioritize features.
+You can learn more, including how to opt-out if you'd not like to participate in this anonymous program, by visiting the following URL:
+https://nextjs.org/telemetry
+
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 1344ms
+  Running TypeScript ...
+  Finished TypeScript in 1472ms ...
+  Collecting page data using 3 workers ...
+  Generating static pages using 3 workers (0/7) ...
+  Generating static pages using 3 workers (1/7) 
+  Generating static pages using 3 workers (3/7) 
+  Generating static pages using 3 workers (5/7) 
+✓ Generating static pages using 3 workers (7/7) in 119ms
+  Finalizing page optimization ...
+
+Route (app)
+┌ ○ /
+├ ○ /_not-found
+├ ƒ /automations
+├ ƒ /automations/[id]
+├ ƒ /automations/[id]/runs
+├ ○ /login
+├ ƒ /orders
+└ ƒ /usage
+
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+
+cd examples/sveltekit && pnpm install --frozen-lockfile && pnpm check && pnpm build
+Lockfile is up to date, resolution step is skipped
+Progress: resolved 1, reused 0, downloaded 0, added 0
+Packages: +59
++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+Progress: resolved 59, reused 55, downloaded 4, added 59, done
+
+dependencies:
++ @kilaslab/flow-sdk @kilaslab/flow-sdk@file:../../sdk
++ @kilaslab/flow-svelte @kilaslab/flow-svelte@file:../../sdk-svelte(@kilaslab/flow-sdk@file:../../sdk)(svelte@5.63.0)
+
+devDependencies:
++ @sveltejs/adapter-node 6.0.7
++ @sveltejs/kit 3.5.3
++ @sveltejs/vite-plugin-svelte 7.3.3
++ @types/node 24.19.5
++ svelte 5.63.0
++ svelte-check 4.8.1
++ typescript 6.0.3
++ vite 8.4.5
+
+
+> orderly-sveltekit@0.0.0 prepare /home/runner/work/kilas-flow/kilas-flow/examples/sveltekit
+> svelte-kit sync || echo ''
+
+Done in 1s using pnpm v10.15.0
+
+> orderly-sveltekit@0.0.0 check /home/runner/work/kilas-flow/kilas-flow/examples/sveltekit
+> svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings
+
+Loading svelte-check in workspace: /home/runner/work/kilas-flow/kilas-flow/examples/sveltekit
+Getting Svelte diagnostics...
+
+[32msvelte-check found 0 errors and 0 warnings
+[39m
+> orderly-sveltekit@0.0.0 build /home/runner/work/kilas-flow/kilas-flow/examples/sveltekit
+> vite build
+
+[36mvite v8.4.5 [32mbuilding ssr environment for production...[36m[39m
+transforming...
+✓ 198 modules transformed.
+rendering chunks...
+computing gzip size...
+.svelte-kit/output/server/.vite/manifest.json                                            12.78 kB │ gzip:  1.35 kB
+.svelte-kit/output/server/_app/immutable/assets/_layout.B-hNm5zd.css                      3.63 kB │ gzip:  1.26 kB
+.svelte-kit/output/server/chunks/index-server.js                                          0.03 kB │ gzip:  0.05 kB
+.svelte-kit/output/server/handler.js                                                      0.05 kB │ gzip:  0.07 kB
+.svelte-kit/output/server/adapter-env.js                                                  0.06 kB │ gzip:  0.08 kB
+.svelte-kit/output/server/env.js                                                          0.13 kB │ gzip:  0.12 kB
+.svelte-kit/output/server/entries/pages/_page.server.ts.js                                0.20 kB │ gzip:  0.17 kB │ map:   0.29 kB
+.svelte-kit/output/server/chunks/server.js                                                0.21 kB │ gzip:  0.14 kB │ map:   0.70 kB
+.svelte-kit/output/server/entries/pages/(app)/orders/_page.server.ts.js                   0.31 kB │ gzip:  0.23 kB │ map:   0.63 kB
+.svelte-kit/output/server/entries/pages/(app)/usage/_page.server.ts.js                    0.33 kB │ gzip:  0.24 kB │ map:   0.54 kB
+.svelte-kit/output/server/entries/pages/logout/_page.server.ts.js                         0.35 kB │ gzip:  0.25 kB │ map:   0.57 kB
+.svelte-kit/output/server/chunks/pages.js                                                 0.43 kB │ gzip:  0.29 kB │ map:   0.66 kB
+.svelte-kit/output/server/entries/pages/_layout.svelte.js                                 0.44 kB │ gzip:  0.29 kB │ map:   0.49 kB
+.svelte-kit/output/server/entries/pages/(app)/automations/_id_/_page.server.ts.js         0.55 kB │ gzip:  0.32 kB │ map:   1.05 kB
+.svelte-kit/output/server/entries/pages/(app)/automations/_id_/runs/_page.server.ts.js    0.56 kB │ gzip:  0.32 kB │ map:   1.03 kB
+.svelte-kit/output/server/entries/pages/(app)/_layout.server.ts.js                        0.56 kB │ gzip:  0.34 kB │ map:   0.89 kB
+.svelte-kit/output/server/entries/fallbacks/error.svelte.js                               0.57 kB │ gzip:  0.36 kB │ map:   0.60 kB
+.svelte-kit/output/server/chunks/AutomationTabs.js                                        0.63 kB │ gzip:  0.38 kB │ map:   0.91 kB
+.svelte-kit/output/server/entries/hooks.server.js                                         0.67 kB │ gzip:  0.43 kB │ map:   1.00 kB
+.svelte-kit/output/server/chunks/navigation.js                                            0.70 kB │ gzip:  0.36 kB │ map:   1.32 kB
+.svelte-kit/output/server/chunks/functions.js                                             0.76 kB │ gzip:  0.45 kB │ map:   1.12 kB
+.svelte-kit/output/server/chunks/state.js                                                 0.85 kB │ gzip:  0.39 kB │ map:   2.36 kB
+.svelte-kit/output/server/entries/pages/login/_page.server.ts.js                          1.00 kB │ gzip:  0.60 kB │ map:   1.71 kB
+.svelte-kit/output/server/entries/pages/(app)/automations/_page.server.ts.js              1.07 kB │ gzip:  0.56 kB │ map:   1.94 kB
+.svelte-kit/output/server/entries/pages/login/_page.svelte.js                             1.10 kB │ gzip:  0.61 kB │ map:   1.21 kB
+.svelte-kit/output/server/entries/endpoints/api/sessions/_server.ts.js                    1.11 kB │ gzip:  0.58 kB │ map:   1.92 kB
+.svelte-kit/output/server/entries/pages/(app)/usage/_page.svelte.js                       1.47 kB │ gzip:  0.68 kB │ map:   1.80 kB
+.svelte-kit/output/server/entries/pages/(app)/automations/_page.svelte.js                 1.52 kB │ gzip:  0.72 kB │ map:   3.65 kB
+.svelte-kit/output/server/entries/pages/(app)/orders/_page.svelte.js                      1.64 kB │ gzip:  0.73 kB │ map:   2.40 kB
+.svelte-kit/output/server/entries/pages/(app)/_layout.svelte.js                           1.66 kB │ gzip:  0.79 kB │ map:   2.07 kB
+.svelte-kit/output/server/entries/pages/(app)/automations/_id_/runs/_page.svelte.js       1.77 kB │ gzip:  0.78 kB │ map:   2.36 kB
+.svelte-kit/output/server/entries/pages/(app)/automations/_id_/_page.svelte.js            2.09 kB │ gzip:  0.86 kB │ map:   3.12 kB
+.svelte-kit/output/server/adapter-node-env.js                                             2.23 kB │ gzip:  1.01 kB │ map:   3.68 kB
+.svelte-kit/output/server/index.js                                                        2.45 kB │ gzip:  1.00 kB │ map:   3.47 kB
+.svelte-kit/output/server/chunks/shared.js                                                2.46 kB │ gzip:  1.09 kB │ map:   3.36 kB
+.svelte-kit/output/server/adapter-index.js                                                3.18 kB │ gzip:  1.23 kB │ map:   5.86 kB
+.svelte-kit/output/server/chunks/config.js                                                6.45 kB │ gzip:  2.35 kB │ map:  10.59 kB
+.svelte-kit/output/server/chunks/frame.svelte.js                                          6.73 kB │ gzip:  2.22 kB │ map:  24.11 kB
+.svelte-kit/output/server/chunks/orderly.js                                              15.80 kB │ gzip:  5.75 kB │ map:  28.20 kB
+.svelte-kit/output/server/chunks/server-errors.js                                        21.72 kB │ gzip:  4.16 kB │ map:  34.57 kB
+.svelte-kit/output/server/chunks/uneval.js                                               22.33 kB │ gzip:  6.67 kB │ map:  45.33 kB
+.svelte-kit/output/server/adapter-node-handler.js                                        23.44 kB │ gzip:  7.92 kB │ map:  43.21 kB
+.svelte-kit/output/server/chunks/exports.js                                              28.36 kB │ gzip:  6.88 kB │ map:  54.16 kB
+.svelte-kit/output/server/chunks/server2.js                                              45.59 kB │ gzip: 12.55 kB │ map: 135.65 kB
+.svelte-kit/output/server/remote-entry.js                                                55.86 kB │ gzip: 12.11 kB │ map:  92.50 kB
+.svelte-kit/output/server/chunks/internal.js                                            105.90 kB │ gzip: 28.62 kB │ map: 229.53 kB
+.svelte-kit/output/server/chunks/instance.js                                            129.97 kB │ gzip: 34.40 kB │ map: 259.28 kB
+
+[32m✓ built in 171ms[39m
+Analysing routes
+Building app
+[36mvite v8.4.5 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 200 modules transformed.
+rendering chunks...
+computing gzip size...
+.svelte-kit/output/client/_app/version.json                          0.02 kB │ gzip:  0.04 kB
+.svelte-kit/output/client/.vite/manifest.json                        8.20 kB │ gzip:  1.02 kB
+.svelte-kit/output/client/_app/immutable/assets/0.B-hNm5zd.css       3.63 kB │ gzip:  1.26 kB
+.svelte-kit/output/client/_app/immutable/chunks/BvRk9kiK.js          0.00 kB │ gzip:  0.02 kB
+.svelte-kit/output/client/_app/immutable/chunks/C50LmoI1.js          0.00 kB │ gzip:  0.02 kB
+.svelte-kit/output/client/_app/immutable/chunks/C3QCFCwt.js          0.02 kB │ gzip:  0.04 kB
+.svelte-kit/output/client/_app/immutable/chunks/OjLhNQj9.js          0.05 kB │ gzip:  0.06 kB
+.svelte-kit/output/client/_app/immutable/entry/payload.DSmR2FwN.js   0.06 kB │ gzip:  0.07 kB
+.svelte-kit/output/client/_app/immutable/nodes/0.BDjt7KUJ.js         0.24 kB │ gzip:  0.21 kB
+.svelte-kit/output/client/_app/immutable/chunks/DmAy645C.js          0.24 kB │ gzip:  0.21 kB
+.svelte-kit/output/client/_app/immutable/nodes/1.J0UCa-h0.js         0.35 kB │ gzip:  0.25 kB
+.svelte-kit/output/client/_app/immutable/chunks/C3xBbqtQ.js          0.45 kB │ gzip:  0.31 kB
+.svelte-kit/output/client/_app/immutable/entry/start.D38mT0T2.js     0.54 kB │ gzip:  0.32 kB
+.svelte-kit/output/client/_app/immutable/nodes/9.jcYbge2v.js         0.86 kB │ gzip:  0.55 kB
+.svelte-kit/output/client/_app/immutable/nodes/7.eOIkWv9w.js         1.07 kB │ gzip:  0.62 kB
+.svelte-kit/output/client/_app/immutable/nodes/8.DT282SS3.js         1.10 kB │ gzip:  0.61 kB
+.svelte-kit/output/client/_app/immutable/nodes/6.CzFvGJNF.js         1.19 kB │ gzip:  0.68 kB
+.svelte-kit/output/client/_app/immutable/chunks/Beqi9dRN.js          1.32 kB │ gzip:  0.65 kB
+.svelte-kit/output/client/_app/immutable/nodes/2.C2S6jgOi.js         1.40 kB │ gzip:  0.80 kB
+.svelte-kit/output/client/_app/immutable/nodes/5.BT3hyk7g.js         1.40 kB │ gzip:  0.75 kB
+.svelte-kit/output/client/_app/immutable/chunks/R788qrqa.js          1.71 kB │ gzip:  0.88 kB
+.svelte-kit/output/client/_app/immutable/entry/app.B2fctg99.js       2.21 kB │ gzip:  0.83 kB
+.svelte-kit/output/client/_app/immutable/nodes/4.GKFdHqE_.js         3.51 kB │ gzip:  1.79 kB
+.svelte-kit/output/client/_app/immutable/chunks/BxMkltEU.js          4.43 kB │ gzip:  1.99 kB
+.svelte-kit/output/client/_app/immutable/chunks/B4Xr-i0H.js         11.43 kB │ gzip:  3.92 kB
+.svelte-kit/output/client/_app/immutable/chunks/xsDvb1Pr.js         41.45 kB │ gzip: 15.32 kB
+.svelte-kit/output/client/_app/immutable/chunks/kULL2rZG.js         47.71 kB │ gzip: 18.58 kB
+
+[32m✓ built in 120ms[39m
+
+Run npm run preview to preview your production build locally.
+
+> Using @sveltejs/adapter-node
+Copying assets
+Compressing and hashing assets
+✔ done
+cd e2e && pnpm test:examples
+
+> kilasflow-e2e@0.1.0 test:examples /home/runner/work/kilas-flow/kilas-flow/e2e
+> playwright test -c playwright.examples.config.ts
+
+
+Running 8 tests using 2 workers
+
+[1/8] [chromium] › examples/embed-examples.spec.ts:155:3 › nextjs example › an admin sees the folder, a test order runs the starter, and the run and the row show up
+[2/8] [chromium] › examples/embed-examples.spec.ts:155:3 › sveltekit example › an admin sees the folder, a test order runs the starter, and the run and the row show up
+[3/8] [chromium] › examples/embed-examples.spec.ts:202:3 › sveltekit example › a new automation is filed in the folder by the workspace session and opens in the editor
+[4/8] [chromium] › examples/embed-examples.spec.ts:202:3 › nextjs example › a new automation is filed in the folder by the workspace session and opens in the editor
+[5/8] [chromium] › examples/embed-examples.spec.ts:216:3 › sveltekit example › a viewer gets the read-only editor and grid and no admin actions
+[6/8] [chromium] › examples/embed-examples.spec.ts:216:3 › nextjs example › a viewer gets the read-only editor and grid and no admin actions
+[7/8] [chromium] › examples/embed-examples.spec.ts:231:3 › sveltekit example › one customer never reaches another's automations, through the app or with its own token
+[8/8] [chromium] › examples/embed-examples.spec.ts:231:3 › nextjs example › one customer never reaches another's automations, through the app or with its own token
+  8 passed (6.8s)
