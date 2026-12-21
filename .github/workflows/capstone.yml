@@ -29,13 +29,26 @@ name: Capstone
 # named there. An unset secret is not an error: the proof that needs it reports
 # `skipped` with the recovery command instead of pretending.
 #
-# Until the image and the package are published, and the real Telegram and WAHA
-# sides exist, the expected verdict is `failed` with cause `artefact-missing`:
-# the artefacts under test do not exist yet. That is the epic's remaining work
-# showing up as a red arrow rather than as silence, and the report names the
-# proof (`artefacts - image identity`), the artefact and the tag that publishes
-# it. An unavailable third party is the case this job deliberately does not go
-# red for.
+# Until the image and the package are published, the published job's expected
+# verdict is `failed` with cause `artefact-missing`: the artefacts under test do
+# not exist yet. That is the epic's remaining work showing up as a red arrow
+# rather than as silence, and the report names the proof (`artefacts - image
+# identity`), the artefact and the tag that publishes it. An unavailable third
+# party is the case this job deliberately does not go red for.
+#
+# Two jobs, one suite:
+# - `rehearsal` builds the image from this checkout and runs all four proofs
+#   with every third party emulated (KILASFLOW_CAPSTONE_SIDES=emulated, see
+#   e2e/fixtures/epic-emulators.ts). The real-side code still runs: the
+#   emulated Bot API delivers to the webhook the trigger registered, and the two
+#   emulated WAHA sessions message each other with HMAC-signed deliveries. It
+#   needs no secret, so it is green or it is a regression.
+# - `published` pulls the published image, installs the published package and
+#   talks to the real Telegram Bot API, OpenRouter and the operator's WAHA
+#   server through cloudflared quick tunnels. A proof whose credentials are not
+#   configured reports `skipped` with the recovery command.
+# Both upload their report (report.md, report.json, every record) as an
+# artifact, redacted.
 
 on:
   schedule:
@@ -55,6 +68,18 @@ on:
         description: npm spec proof 4 installs (empty = @kilaslab/flow-sdk@latest; `tarball` packs ./sdk)
         required: false
         default: ''
+      telegram_inbound:
+        description: How the real Telegram proof's message arrives (`signed` through the tunnel, or `operator` = write to the bot during the run)
+        required: false
+        default: signed
+        type: choice
+        options: [signed, operator]
+      jobs:
+        description: Which jobs to run
+        required: false
+        default: both
+        type: choice
+        options: [both, rehearsal, published]
 
 # Read-only: this job pulls an image, installs a package and writes a report. It
 # publishes nothing, so it needs no more than the default.
@@ -69,9 +94,68 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  capstone:
-    name: Epic acceptance capstone
+  rehearsal:
+    name: Capstone rehearsal (local image, emulated third parties)
+    if: github.event_name == 'schedule' || inputs.jobs != 'published'
     runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/js-toolchain
+
+      # The artefact under test is the image this checkout builds, exactly as
+      # the release workflow would build it.
+      - name: Build the image
+        run: make docker
+
+      - name: Install e2e dependencies
+        working-directory: e2e
+        run: pnpm install --frozen-lockfile
+
+      # Proof 4 packs ./sdk; its prepack build needs the SDK's own dependencies.
+      - name: Install SDK dependencies
+        working-directory: sdk
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Playwright browsers
+        working-directory: e2e
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Capstone (emulated third parties)
+        run: make test-e2e-capstone
+        env:
+          KILASFLOW_CAPSTONE_SIDES: emulated
+          KILASFLOW_CAPSTONE_IMAGE: kilasflow:latest
+          KILASFLOW_CAPSTONE_PULL: '0'
+          KILASFLOW_CAPSTONE_SDK_SPEC: tarball
+
+      # Strict: nothing here depends on a third party, so unavailable is as
+      # much a defect as failed.
+      - name: Verdict
+        if: always()
+        run: make e2e-capstone-report
+
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: capstone-rehearsal-report
+          path: |
+            e2e/capstone-results/report.md
+            e2e/capstone-results/report.json
+            e2e/capstone-results/records/
+          if-no-files-found: warn
+
+  capstone:
+    name: Epic acceptance capstone (published artefacts, real third parties)
+    if: github.event_name == 'schedule' || inputs.jobs != 'rehearsal'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      # Whether any real side is configured; secrets cannot be read in `if:`.
+      HAS_REAL_SIDES: ${{ secrets.KILASFLOW_CAPSTONE_TELEGRAM_BOT_TOKEN != '' || secrets.KILASFLOW_CAPSTONE_WAHA_URL != '' }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -98,6 +182,22 @@ jobs:
         working-directory: e2e
         run: pnpm exec playwright install --with-deps chromium
 
+      # Telegram and WAHA deliver to a public HTTPS address; a cloudflared quick
+      # tunnel per server provides one without an account. Installed from
+      # Cloudflare's signed apt repository, and only when a real side is
+      # configured. If it cannot be installed the proofs that need it report
+      # `skipped` with the recovery command, so this step never decides the run.
+      - name: Install cloudflared
+        if: env.HAS_REAL_SIDES == 'true'
+        continue-on-error: true
+        run: |
+          sudo mkdir -p --mode=0755 /usr/share/keyrings
+          curl -fsSL https://pkg.cloudflare.com/cloudflare-main.gpg | sudo tee /usr/share/keyrings/cloudflare-main.gpg >/dev/null
+          echo 'deb [signed-by=/usr/share/keyrings/cloudflare-main.gpg] https://pkg.cloudflare.com/cloudflared any main' | sudo tee /etc/apt/sources.list.d/cloudflared.list
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq cloudflared
+          cloudflared --version
+
       # The leading `-` inside the target is what lets a skipped or unavailable
       # proof reach the report step, which owns the verdict.
       - name: Capstone
@@ -109,10 +209,13 @@ jobs:
           # never become part of a command.
           KILASFLOW_CAPSTONE_IMAGE: ${{ inputs.image }}
           KILASFLOW_CAPSTONE_SDK_SPEC: ${{ inputs.sdk_spec }}
+          KILASFLOW_CAPSTONE_TELEGRAM_INBOUND: ${{ inputs.telegram_inbound }}
           KILASFLOW_CAPSTONE_TELEGRAM_BOT_TOKEN: ${{ secrets.KILASFLOW_CAPSTONE_TELEGRAM_BOT_TOKEN }}
           KILASFLOW_CAPSTONE_TELEGRAM_CHAT_ID: ${{ secrets.KILASFLOW_CAPSTONE_TELEGRAM_CHAT_ID }}
           KILASFLOW_CAPSTONE_OPENROUTER_API_KEY: ${{ secrets.KILASFLOW_CAPSTONE_OPENROUTER_API_KEY }}
           KILASFLOW_CAPSTONE_MODEL: ${{ secrets.KILASFLOW_CAPSTONE_MODEL }}
+          # Optional and not a secret: another OpenAI-compatible provider's base URL.
+          KILASFLOW_CAPSTONE_MODEL_BASE_URL: ${{ vars.KILASFLOW_CAPSTONE_MODEL_BASE_URL }}
           KILASFLOW_CAPSTONE_WAHA_URL: ${{ secrets.KILASFLOW_CAPSTONE_WAHA_URL }}
           KILASFLOW_CAPSTONE_WAHA_API_KEY: ${{ secrets.KILASFLOW_CAPSTONE_WAHA_API_KEY }}
           KILASFLOW_CAPSTONE_WAHA_SESSION_A: ${{ secrets.KILASFLOW_CAPSTONE_WAHA_SESSION_A }}
@@ -125,3 +228,14 @@ jobs:
       - name: Verdict
         if: always()
         run: make e2e-capstone-scheduled
+
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: capstone-report
+          path: |
+            e2e/capstone-results/report.md
+            e2e/capstone-results/report.json
+            e2e/capstone-results/records/
+          if-no-files-found: warn

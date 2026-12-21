@@ -186,6 +186,8 @@ export interface TelegramSide {
 	prepare(): Promise<HostStartOptions>;
 	botCredential(): { accessToken: string; baseUrl?: string };
 	model(): { token: string; baseUrl: string; model: string };
+	// The chat the inbound message comes from, so the reply is addressed there.
+	chatId(): string;
 	afterActivate(route: string, ctx?: ProofContext): Promise<void>;
 	inbound(server: EpicServer, route: string, text: string): Promise<{ secret?: string; via: string }>;
 	afterDeactivate(route: string): Promise<void>;
@@ -426,8 +428,10 @@ export async function proofTelegramAgent(host: EpicHost, side: TelegramSide, ctx
 		const sent = itemJsonEpic(record, 'send');
 		expect(sent.ok).toBe(true);
 		expect(typeof sent.result?.message_id).toBe('number');
-		expect(String(sent.result?.chat?.id)).toContain('774411');
-		expect(sent.result?.text).toBe(agentOutput.output);
+		expect(String(sent.result?.chat?.id)).toBe(side.chatId());
+		// Trimmed: the Bot API strips surrounding whitespace from a message's
+		// text, so a model answer ending in a newline comes back without it.
+		expect(String(sent.result?.text ?? '').trim()).toBe(agentOutput.output.trim());
 
 		// The same loop observed live: the model streamed and the run completed
 		// on one channel. Structural assertions only — never the words the
@@ -501,7 +505,9 @@ export async function proofWahaTwoTenants(
 		// execution exists; the right one runs to a reply.
 		const knownFirst = await listExecutions(serverA.baseURL, imported[0].workflow.id);
 		const knownSecond = await listExecutions(serverB.baseURL, imported[1].workflow.id);
-		expect(await deliverWahaSigned(serverA.baseURL, imported[0].url, wahaPingDelivery(), 'not-the-secret')).toBe(401);
+		// Forged along the public path a real delivery takes (the tunnel, when
+		// there is one), so the refusal is the one WAHA's sender would meet.
+		expect(await deliverWahaSigned(side.publicBase(0, serverA), imported[0].url, wahaPingDelivery(), 'not-the-secret')).toBe(401);
 		expect((await listExecutions(serverA.baseURL, imported[0].workflow.id)).map((item) => item.id)).toEqual(
 			knownFirst.map((item) => item.id)
 		);
@@ -540,9 +546,14 @@ export async function proofWahaTwoTenants(
 		// A tenant's live server runs imported n8n Code nodes too, both modes,
 		// with no Node.js process at any point of the run (FEAT-afkx3k).
 		await proveCodeNodeWorkflow(serverA.baseURL, codeNodeSampler(host, serverA));
+
+		// Deactivation unregisters each tenant's webhook at the side (WAHA's
+		// own session config, when the trigger registered itself there).
+		for (const [index, tenant] of tenants.entries()) {
+			await apiJson(tenant.server.baseURL, 'POST', `/workflows/${imported[index].workflow.id}/deactivate`, {});
+			await side.afterDeactivate(index);
+		}
 	} finally {
-		await side.afterDeactivate(1);
-		await side.afterDeactivate(0);
 		await side.close();
 		await serverB.close();
 		await serverA.close();

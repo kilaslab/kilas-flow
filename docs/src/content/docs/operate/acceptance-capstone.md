@@ -32,52 +32,104 @@ is why it is allowed to be slow, credential-hungry and occasionally unavailable.
 
 ## What it proves today
 
-The capstone is delivered in stages, and this page describes the stage that
-exists rather than the one that is planned.
+Every proof runs in two arrangements, chosen by `KILASFLOW_CAPSTONE_SIDES`:
 
-| proof | against an image today |
-| --- | --- |
-| artefacts — image identity | runs: the pulled image's version label, health version and entrypoint agree |
-| proof 1 — Telegram through an AI agent | **skips**: the real Telegram/OpenRouter sides are not implemented yet |
-| proof 2 — WAHA chatting template, two tenants | **skips**: the real WAHA side is not implemented yet |
-| proof 3 — datastore on PostgreSQL | runs: full lifecycle and cross-tenant refusal |
-| proof 4 — external consumer | runs against a packed tarball; the npm registry joins when the package is published |
-| corpus fidelity | runs: the per-PR fidelity counts re-measured through the image's own API |
+- **real** (the default): the internet, the operator's credentials and a public
+  HTTPS address per server from a [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/do-more-with-tunnels/trycloudflare/)
+  quick tunnel.
+- **emulated**: `e2e/fixtures/epic-emulators.ts` plays Telegram's Bot API, an
+  OpenAI-compatible model provider and a WAHA server with two paired sessions,
+  on the runner. The real-side code (`e2e/fixtures/epic-real.ts`) is the same
+  in both: the emulated Bot API delivers a user's message to the webhook the
+  trigger registered with the secret it was given, and the two emulated WAHA
+  sessions message each other, each delivery HMAC-signed over the raw body.
+  It needs no credential, so the scheduled rehearsal runs it every time.
 
-Proofs 1 and 2 skip with a reason and a recovery command rather than pretending,
-and the report says so in as many words. Two further things have to exist before
-the capstone can pass end to end: the real sides (the next stage of the work)
-and the published artefacts — the image in `ghcr.io/kilaslab/kilasflow` and the
-package on npm. Until they do, the report distinguishes what it could not run
-from what it ran and disagreed with.
+| proof | rehearsal (local image, emulated) | real run |
+| --- | --- | --- |
+| artefacts — image identity | runs | runs: the pulled image's version label, health version and entrypoint agree |
+| proof 1 — Telegram through an AI agent | runs | runs with the Telegram and model credentials; skips with the missing names otherwise |
+| proof 2 — WAHA chatting template, two tenants | runs | runs with the WAHA credentials; skips with the missing names otherwise |
+| proof 3 — datastore on PostgreSQL | runs | runs: full lifecycle and cross-tenant refusal |
+| proof 4 — external consumer | runs against a packed tarball | installs the published npm package (`KILASFLOW_CAPSTONE_SDK_SPEC`) |
+| corpus fidelity | runs | runs: the per-PR fidelity counts re-measured through the image's own API |
+
+What each real proof shows that a stub cannot:
+
+- **Telegram.** Activation registers the webhook at the real Bot API on the
+  tunnel's address, and `getWebhookInfo` is read back from Telegram itself; the
+  agent answers through the real model; `sendMessage`'s answer (the Bot API's
+  own, with a real `message_id` in the configured chat) is the reply proof; and
+  after deactivation Telegram reports no webhook. By default the inbound message
+  is posted through the tunnel with the registered secret, because a bot cannot
+  message itself — the record lists that as a gap. With
+  `KILASFLOW_CAPSTONE_TELEGRAM_INBOUND=operator` the run instead asks the chat
+  for a message and waits five minutes for a person to write to the bot, which
+  proves Telegram's own delivery leg too.
+- **WAHA.** Each tenant's trigger installs its own webhook in its own session
+  (`autoRegister`), which is read back from WAHA's session config with the HMAC
+  key; session A writes `ping` to session B and B to A, so each tenant's
+  delivery is WAHA's own and signed by WAHA; each tenant's `pong` is read back
+  from WAHA's chat history; and deactivation removes each webhook from WAHA.
+  A forged signature is refused on the public path.
+- **The template.** The WAHA templates repository declares no licence, so the
+  chatting template is never committed. The run reads it from a materialised
+  corpus when there is one and otherwise fetches it at the commit
+  `internal/interop/n8n/corpus/MANIFEST.json` pins; either way its sha256 must
+  equal the manifest's.
+
+Two things still have to exist before the real run can pass end to end: the
+published artefacts (the image in `ghcr.io/kilaslab/kilasflow` and the package
+on npm, both cut by a release tag) and the credentials below. Until they do,
+the report distinguishes what it could not run from what it ran and disagreed
+with.
 
 ## Running it
 
-Everything that needs no credential is provable against an image built on this
-machine, and that is the rehearsal to run while developing the suite:
+The rehearsal needs Docker, Node and the `e2e/` dependencies (`pnpm install` in
+`e2e/` and in `sdk/`), and nothing else:
 
 ```bash
 make docker                        # build kilasflow:<describe> and kilasflow:latest
+make test-e2e-capstone-rehearsal   # every proof, third parties emulated
+```
+
+which is shorthand for:
+
+```bash
+KILASFLOW_CAPSTONE_SIDES=emulated \
 KILASFLOW_CAPSTONE_IMAGE=kilasflow:latest \
 KILASFLOW_CAPSTONE_PULL=0 \
 KILASFLOW_CAPSTONE_SDK_SPEC=tarball \
   make test-e2e-capstone e2e-capstone-report
 ```
 
-Docker, the `e2e/` dependencies (`pnpm install` in `e2e/`) and Node are all it
-needs. The image host starts its own PostgreSQL container
+The image host starts its own PostgreSQL container
 (`pgvector/pgvector:pg17`), mints a fresh database per proof, and removes every
 container it created on the way out — each one carries
 `kilasflow.capstone.run=<run id>`, so cleanup is a label query and an unrelated
 container on the same machine is never touched.
 
-The real run pulls the published image and installs the published package:
+The real run pulls the published image, installs the published package and
+talks to the real services. Put `cloudflared` on `PATH` first (Cloudflare's
+packages, or `brew install cloudflared`); quick tunnels need no Cloudflare
+account:
 
 ```bash
+export KILASFLOW_CAPSTONE_TELEGRAM_BOT_TOKEN=… KILASFLOW_CAPSTONE_TELEGRAM_CHAT_ID=…
+export KILASFLOW_CAPSTONE_OPENROUTER_API_KEY=… KILASFLOW_CAPSTONE_MODEL=…
+export KILASFLOW_CAPSTONE_WAHA_URL=… KILASFLOW_CAPSTONE_WAHA_API_KEY=…
+export KILASFLOW_CAPSTONE_WAHA_SESSION_A=… KILASFLOW_CAPSTONE_WAHA_SESSION_B=…
 KILASFLOW_CAPSTONE_IMAGE=ghcr.io/kilaslab/kilasflow:latest \
 KILASFLOW_CAPSTONE_SDK_SPEC=@kilaslab/flow-sdk@latest \
   make test-e2e-capstone e2e-capstone-report
 ```
+
+Any subset works: a proof whose credentials are absent reports `skipped` with
+the missing names, and the rest still run. A real run before the release exists
+can point at a local image (`KILASFLOW_CAPSTONE_IMAGE=kilasflow:latest
+KILASFLOW_CAPSTONE_PULL=0 KILASFLOW_CAPSTONE_SDK_SPEC=tarball`) to prove the
+real Telegram and WAHA legs on their own.
 
 `make test-e2e-capstone` deliberately ends with no verdict of its own — it
 carries a leading `-` — because Playwright's "skipped" is how the capstone
@@ -110,14 +162,25 @@ capstone's configuration is the only place these names are read.
 | npm publish access for `@kilaslab/flow-sdk` | an npm account with publish rights to the `@kilaslab` scope, wired into the release workflow as `NPM_TOKEN` | project owner | `npm install @kilaslab/flow-sdk` resolves outside this repository |
 | a published image in `ghcr.io/kilaslab/kilasflow` | the release workflow's `v*` path, no extra credential | release pipeline | proofs run against the shipped artefact, not a local build |
 
-Two notes that shape the Telegram proof. `setWebhook` requires a publicly
-reachable HTTPS URL, so the server under test has to be reachable from the
-internet; the `cloudflared`/`ngrok` tunnel walkthrough in
-[Webhooks](/concepts/webhooks/#receiving-telegram-updates-on-a-laptop) is the supported
-way to do that, and the suite uses it rather than inventing a second approach.
-And a real WAHA server delivers `session.status` and `message.ack` events as
-well as messages, which is why the suite waits for an execution whose trigger
-output matches the message it sent rather than for any new execution.
+Notes that shape the real proofs:
+
+- `setWebhook` requires a publicly reachable HTTPS URL, so each server under
+  test gets its own cloudflared quick tunnel to the loopback port the image
+  publishes — the tunnel walkthrough in
+  [Webhooks](/concepts/webhooks/#receiving-telegram-updates-on-a-laptop) is the
+  approach, automated. The run waits until the tunnel's hostname resolves,
+  because Telegram refuses a host it cannot resolve.
+- The bot token's webhook is cleared at the start of the proof and again on the
+  way out, so a crashed run never leaves the bot pointed at a dead tunnel. Use a
+  bot that serves nothing else: the proof replaces its webhook.
+- The two WAHA sessions must be different WhatsApp accounts that can message
+  each other. The proof writes `ping` from each to the other and the official
+  template answers `pong`; nothing else is sent. Each session's webhook list is
+  restored on the way out. A WAHA server on a private address works when the
+  runner can reach it; the image is admitted to it as a private endpoint.
+- A real WAHA server delivers `session.status` and `message.ack` events as
+  well as messages, which is why the suite waits for an execution whose trigger
+  output matches the message it sent rather than for any new execution.
 
 Nothing in the report ever carries a secret: every record and both rendered
 reports pass through a redaction step that strips the configured values, bearer
@@ -136,6 +199,10 @@ right) before a byte is written or printed.
 | `KILASFLOW_CAPSTONE_KEEP` | unset | `1` leaves a failed run's containers in place for inspection; the teardown then says how to remove them |
 | `KILASFLOW_CAPSTONE_RUN_ID` | minted per run | the label every container and network of this run carries |
 | `KILASFLOW_CAPSTONE_CORPUS_STRICT` | unset | `1` fails the corpus proof on any drift from the scored baseline instead of reporting it |
+| `KILASFLOW_CAPSTONE_SIDES` | `real` | `emulated` runs proofs 1 and 2 against `e2e/fixtures/epic-emulators.ts` instead of the real services — the rehearsal path |
+| `KILASFLOW_CAPSTONE_TUNNEL` | `cloudflared` | the cloudflared binary that opens each server's public HTTPS address in a real run |
+| `KILASFLOW_CAPSTONE_MODEL_BASE_URL` | `https://openrouter.ai/api/v1` | the OpenAI-compatible base URL `KILASFLOW_CAPSTONE_OPENROUTER_API_KEY` belongs to, for another provider |
+| `KILASFLOW_CAPSTONE_TELEGRAM_INBOUND` | `signed` | `operator` makes the Telegram proof ask the chat for a message and wait five minutes for a person to write to the bot, proving Telegram's own delivery |
 | `KILASFLOW_CAPSTONE_*` credentials | unset | the credentials table above |
 
 Two variables shared with the rest of the suite come from the repository rather
@@ -168,11 +235,22 @@ An assertion failure still fails in both modes.
 
 ## The schedule
 
-`.github/workflows/capstone.yml` runs the capstone weekly and on
-`workflow_dispatch`. It is not part of `ci.yml` and never gated on a pull
-request. Until the published artefacts and the credentials exist, its runs
-report `unavailable` rather than failing; when they do exist, the same job is
-the epic's acceptance evidence.
+`.github/workflows/capstone.yml` runs weekly and on `workflow_dispatch`, never
+on a pull request, in two jobs:
+
+- **rehearsal** builds the image from the checkout and runs every proof with
+  the third parties emulated. It needs no secret, so its verdict is strict: red
+  means a regression in the product or the suite.
+- **published** pulls the published image and installs the published package,
+  and runs the real sides for whichever of the secrets above are set on the
+  repository (installing cloudflared from Cloudflare's signed apt repository
+  only when one is). Until the release exists, its verdict is `failed` with
+  cause `artefact-missing`, naming the tag that publishes the image; an outage
+  of a third party is reported, not failed.
+
+Both upload the report (`report.md`, `report.json` and every record) as a run
+artifact. A dispatch can pick one job, the image, the package spec and the
+Telegram inbound mode.
 
 ## Where the numbers come from
 

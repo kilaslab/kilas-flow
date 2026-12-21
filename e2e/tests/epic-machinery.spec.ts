@@ -9,7 +9,7 @@
 // version failed: it matched one exact `comm` string and walked only direct
 // children, while its comment claimed a subtree check.
 import { test, expect } from '@playwright/test';
-import { createHash } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdtemp, readdir, readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -18,6 +18,8 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { packSdk, scaffoldExternalSource } from '../fixtures/epic-external';
 import { readCapstoneConfig } from '../fixtures/epic-config';
+import { EMULATED_SESSIONS, EMULATED_WAHA_KEY, startEmulators } from '../fixtures/epic-emulators';
+import { isPrivateAddress, loadPinnedChattingTemplate, parseQuickTunnelUrl } from '../fixtures/epic-real';
 import {
 	classifyFailure,
 	classifyNpmError,
@@ -567,5 +569,162 @@ test('registry mode: the scratch project installs from a fake registry and resol
 		else process.env.npm_config_cache = previousCache;
 		server.close();
 		await once(server, 'close').catch(() => undefined);
+	}
+});
+
+// --- Stage 3: the real sides' pure parts and the emulators they rehearse on --
+
+test('capstone config: sides, tunnel, model base and Telegram inbound default and parse', () => {
+	const bare = readCapstoneConfig({});
+	expect(bare.sides).toBe('real');
+	expect(bare.tunnelBinary).toBe('cloudflared');
+	expect(bare.telegram.modelBaseUrl).toBe('https://openrouter.ai/api/v1');
+	expect(bare.telegram.inbound).toBe('signed');
+	// The recovery names every missing variable on its own, not glued together.
+	expect(bare.missing('02-proof2-waha')?.recovery).toContain('KILASFLOW_CAPSTONE_WAHA_URL=… KILASFLOW_CAPSTONE_WAHA_API_KEY=…');
+
+	const emulated = readCapstoneConfig({
+		KILASFLOW_CAPSTONE_SIDES: 'emulated',
+		KILASFLOW_CAPSTONE_TUNNEL: '/opt/cf/cloudflared',
+		KILASFLOW_CAPSTONE_MODEL_BASE_URL: 'https://models.example/v1/',
+		KILASFLOW_CAPSTONE_TELEGRAM_INBOUND: 'operator'
+	});
+	expect(emulated.sides).toBe('emulated');
+	expect(emulated.missing('01-proof1-telegram')).toBeNull();
+	expect(emulated.missing('02-proof2-waha')).toBeNull();
+	expect(emulated.tunnelBinary).toBe('/opt/cf/cloudflared');
+	expect(emulated.telegram.modelBaseUrl).toBe('https://models.example/v1');
+	expect(emulated.telegram.inbound).toBe('operator');
+	// Anything that is not exactly "emulated" is the real arrangement.
+	expect(readCapstoneConfig({ KILASFLOW_CAPSTONE_SIDES: 'stub' }).sides).toBe('real');
+});
+
+test('tunnel: the quick-tunnel address is read out of cloudflared output, nothing else is', () => {
+	const banner = [
+		'2026-12-21T19:00:00Z INF Requesting new quick Tunnel on trycloudflare.com...',
+		'2026-12-21T19:00:01Z INF +--------------------------------------------------------------------------------------------+',
+		'2026-12-21T19:00:01Z INF |  https://brave-otter-sample-words.trycloudflare.com                                        |'
+	].join('\n');
+	expect(parseQuickTunnelUrl(banner)).toBe('https://brave-otter-sample-words.trycloudflare.com');
+	expect(parseQuickTunnelUrl('INF Requesting new quick Tunnel on trycloudflare.com...')).toBeNull();
+	expect(parseQuickTunnelUrl('http://plain.trycloudflare.com')).toBeNull();
+	expect(parseQuickTunnelUrl('https://api.trycloudflare.com.evil.example')).toBeNull();
+});
+
+test('outbound: literal private addresses need a private-endpoint admission, public names do not', () => {
+	for (const host of ['localhost', 'host.docker.internal', '10.1.2.3', '127.0.0.1', '172.20.0.5', '192.168.1.10', '100.100.1.1', '::1', 'fd00::1']) {
+		expect(isPrivateAddress(host), host).toBe(true);
+	}
+	for (const host of ['api.telegram.org', 'openrouter.ai', '8.8.8.8', '172.32.0.1', 'waha.example.com']) {
+		expect(isPrivateAddress(host), host).toBe(false);
+	}
+});
+
+test('template: the pinned WAHA chatting template is refused when its bytes differ from the manifest', async () => {
+	const corpus = await mkdtemp(join(tmpdir(), 'epic-template-'));
+	const { mkdir, writeFile } = await import('node:fs/promises');
+	await mkdir(join(corpus, 'waha-templates', 'chatting-template'), { recursive: true });
+	await writeFile(join(corpus, 'waha-templates', 'chatting-template', 'template.json'), '{"nodes":[],"connections":{}}');
+	await expect(loadPinnedChattingTemplate(repoRoot, corpus)).rejects.toThrow(/MANIFEST\.json pins bb1208620dd7/);
+});
+
+test('emulators: Telegram refuses a non-HTTPS webhook and delivers a user message with the registered secret', async () => {
+	const emulators = await startEmulators();
+	const received: Array<{ path: string; secret: string | undefined; body: string }> = [];
+	const server = createServer((request, response) => {
+		let body = '';
+		request.on('data', (chunk: Buffer) => (body += chunk.toString('utf-8')));
+		request.on('end', () => {
+			received.push({ path: request.url ?? '', secret: request.headers['x-telegram-bot-api-secret-token'] as string | undefined, body });
+			response.writeHead(200).end('{}');
+		});
+	});
+	server.listen(0, '127.0.0.1');
+	await once(server, 'listening');
+	const port = (server.address() as { port: number }).port;
+	try {
+		const bot = `${emulators.telegramBase('runner')}/bot990077:capstone-emulated-token`;
+		const refused = await fetch(`${bot}/setWebhook`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ url: `http://127.0.0.1:${port}/webhook/x` })
+		});
+		expect(refused.status).toBe(400);
+		expect((await fetch(`${emulators.telegramBase('runner')}/botwrong/getMe`, { method: 'POST' })).status).toBe(401);
+
+		const tunnel = emulators.tunnel('machinery', port);
+		expect(tunnel.publicUrl).toMatch(/^https:\/\/machinery-[0-9a-f]{6}\.emulated\.invalid$/);
+		await fetch(`${bot}/setWebhook`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ url: `${tunnel.publicUrl}/webhook/abc`, secret_token: 's3cret', allowed_updates: ['message'] })
+		});
+		const delivered = await emulators.userSendsTelegram('hello');
+		expect(delivered.status).toBe(200);
+		expect(received).toHaveLength(1);
+		expect(received[0].path).toBe('/webhook/abc');
+		expect(received[0].secret).toBe('s3cret');
+		expect(JSON.parse(received[0].body).message.text).toBe('hello');
+
+		// After deleteWebhook there is nothing to deliver to.
+		await fetch(`${bot}/deleteWebhook`, { method: 'POST' });
+		await expect(emulators.userSendsTelegram('again')).rejects.toThrow(/no webhook registered/);
+	} finally {
+		server.close();
+		await emulators.close();
+	}
+});
+
+test('emulators: a WAHA message between the two sessions reaches the registered webhook signed over the raw body', async () => {
+	const emulators = await startEmulators();
+	const received: Array<{ signature: string | undefined; raw: string }> = [];
+	const server = createServer((request, response) => {
+		let raw = '';
+		request.on('data', (chunk: Buffer) => (raw += chunk.toString('utf-8')));
+		request.on('end', () => {
+			received.push({ signature: request.headers['x-webhook-hmac'] as string | undefined, raw });
+			response.writeHead(200).end('{}');
+		});
+	});
+	server.listen(0, '127.0.0.1');
+	await once(server, 'listening');
+	const port = (server.address() as { port: number }).port;
+	const waha = (method: string, path: string, body?: unknown, key = EMULATED_WAHA_KEY) =>
+		fetch(`${emulators.wahaBase('runner')}${path}`, {
+			method,
+			headers: { 'content-type': 'application/json', 'X-Api-Key': key },
+			...(body === undefined ? {} : { body: JSON.stringify(body) })
+		});
+	try {
+		expect((await waha('GET', `/api/sessions/${EMULATED_SESSIONS[1]}`, undefined, 'wrong')).status).toBe(401);
+		const tunnel = emulators.tunnel('waha-machinery', port);
+		const session = await (await waha('GET', `/api/sessions/${EMULATED_SESSIONS[1]}`)).json();
+		await waha('PUT', `/api/sessions/${EMULATED_SESSIONS[1]}`, {
+			...session,
+			config: { webhooks: [{ url: `${tunnel.publicUrl}/webhook/b`, events: ['*'], hmac: { key: 'key-b' } }] }
+		});
+		const sent = await waha('POST', '/api/sendText', { session: EMULATED_SESSIONS[0], chatId: session.me.id, text: 'ping' });
+		expect(sent.status).toBe(201);
+		await expect.poll(() => received.length).toBe(1);
+		const expected = createHmac('sha512', 'key-b').update(received[0].raw, 'utf-8').digest('hex');
+		expect(received[0].signature).toBe(expected);
+		const event = JSON.parse(received[0].raw);
+		expect(event.event).toBe('message');
+		expect(event.session).toBe(EMULATED_SESSIONS[1]);
+		expect(event.payload.body).toBe('ping');
+		expect(event.payload.fromMe).toBe(false);
+
+		// The sender's chat history shows its own message; a message to an
+		// address that is neither session is recorded but delivered nowhere.
+		const meA = (await (await waha('GET', `/api/sessions/${EMULATED_SESSIONS[0]}/me`)).json()).id;
+		const history = await (await waha('GET', `/api/${EMULATED_SESSIONS[0]}/chats/${session.me.id}/messages?limit=20`)).json();
+		expect(history.some((message: { fromMe: boolean; body: string }) => message.fromMe && message.body === 'ping')).toBe(true);
+		expect(meA).not.toBe(session.me.id);
+		await waha('POST', '/api/sendText', { session: EMULATED_SESSIONS[0], chatId: '000@c.us', text: 'nobody' });
+		await new Promise((resolve) => setTimeout(resolve, 200));
+		expect(received).toHaveLength(1);
+	} finally {
+		server.close();
+		await emulators.close();
 	}
 });

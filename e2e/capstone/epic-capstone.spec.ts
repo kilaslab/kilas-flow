@@ -1,10 +1,11 @@
-// FEAT-5fhj6p stage 2: the epic acceptance capstone.
+// FEAT-5fhj6p: the epic acceptance capstone.
 //
 // This is the second CALLER of the proofs in e2e/fixtures/epic-proofs.ts: the
 // hermetic suite (e2e/tests/epic-acceptance.spec.ts) runs them against a locally
 // built binary and loopback stubs on every PR; this runs the same code against
-// a docker IMAGE, and — once stage 3 lands the real sides — the real Telegram
-// Bot API, a real WAHA server and the npm registry. There is no second
+// a docker IMAGE and the real Telegram Bot API, a real WAHA server and the npm
+// registry (e2e/fixtures/epic-real.ts) — or, with KILASFLOW_CAPSTONE_SIDES=
+// emulated, the same real-side code against e2e/fixtures/epic-emulators.ts. There is no second
 // implementation of any proof, deliberately: two would drift and the
 // rarely-run one would rot.
 //
@@ -33,6 +34,7 @@ import { expect, test } from '@playwright/test';
 
 import { capstoneSecrets, readCapstoneConfig } from '../fixtures/epic-config';
 import { measureCorpus } from '../fixtures/epic-corpus';
+import { startEmulators } from '../fixtures/epic-emulators';
 import { NpmInstallError } from '../fixtures/epic-external';
 import { ImagePullError, imageHost } from '../fixtures/epic-image';
 import {
@@ -40,14 +42,26 @@ import {
 	proofDatastoreIsolation,
 	proofDatastoreLifecycle,
 	proofExternalConsumer,
+	proofTelegramAgent,
+	proofWahaTwoTenants,
 	type NoNodeVerdict,
 	type ProofContext
 } from '../fixtures/epic-proofs';
+import {
+	TemplateUnavailable,
+	configuredTelegramSide,
+	configuredWahaSide,
+	emulatedTelegramSide,
+	emulatedWahaSide,
+	loadPinnedChattingTemplate,
+	reprobeThirdParty
+} from '../fixtures/epic-real';
 import { classifyFailure, redact } from '../scripts/capstone-lib.mjs';
 
 const execFileAsync = promisify(execFile);
 
 const e2eDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const repoRoot = resolve(e2eDir, '..');
 const recordsDir = join(e2eDir, 'capstone-results', 'records');
 
 const config = readCapstoneConfig();
@@ -111,9 +125,9 @@ async function readRecord(index: number, id: string): Promise<RecordedResult | n
 }
 
 // A re-probe is the authority on whether a failure was the third party or us.
-// In stage 2 the only third party the core depends on is docker itself, so a
-// daemon that has gone away classifies as unavailable; everything else stays a
-// failure. Stage 3 extends this with the real Telegram, WAHA and npm probes.
+// Docker is the third party every proof depends on, so a daemon that has gone
+// away classifies as unavailable; proofs 1 and 2 add their own service's probe
+// (see recorded()'s reprobe argument). Everything else stays a failure.
 async function reprobeDocker(): Promise<{ healthy: boolean; cause?: string; detail?: string }> {
 	try {
 		await execFileAsync('docker', ['info', '--format', '{{.ServerVersion}}'], { timeout: 20_000 });
@@ -128,7 +142,10 @@ async function reprobeDocker(): Promise<{ healthy: boolean; cause?: string; deta
 // else is a disagreement unless the re-probe finds docker gone. An unavailable
 // outcome carries a recovery command, because the proofs it blocks will report
 // "blocked by artefacts" and a reader needs to know what to restore.
-async function classifyError(error: unknown): Promise<{
+async function classifyError(
+	error: unknown,
+	reprobe?: () => Promise<{ healthy: boolean; cause?: string; detail?: string }>
+): Promise<{
 	outcome: Outcome;
 	cause?: string;
 	reason: string;
@@ -151,7 +168,13 @@ async function classifyError(error: unknown): Promise<{
 			...(error.classification.outcome === 'unavailable' ? { recovery } : {})
 		};
 	}
-	const probe = await reprobeDocker();
+	if (error instanceof TemplateUnavailable) {
+		return { outcome: 'unavailable', cause: 'third-party', reason: error.message, recovery };
+	}
+	// Docker first: without it nothing ran. Then the proof's own third party,
+	// so a Telegram or WAHA outage reads as unavailable rather than as red.
+	let probe = await reprobeDocker();
+	if (probe.healthy && reprobe) probe = await reprobe();
 	const classified = classifyFailure({ error, reprobe: probe });
 	return {
 		outcome: classified.outcome,
@@ -167,7 +190,8 @@ async function classifyError(error: unknown): Promise<{
 async function recorded(
 	id: string,
 	meta: TestMeta,
-	body: (ctx: CapstoneContext) => Promise<void>
+	body: (ctx: CapstoneContext) => Promise<void>,
+	reprobe?: () => Promise<{ healthy: boolean; cause?: string; detail?: string }>
 ): Promise<void> {
 	const startedAt = new Date().toISOString();
 	const startedMs = Date.now();
@@ -204,7 +228,7 @@ async function recorded(
 			reason = error.message;
 			recovery = error.recovery;
 		} else {
-			const classified = await classifyError(error);
+			const classified = await classifyError(error, reprobe);
 			outcome = classified.outcome;
 			cause = classified.cause;
 			reason = classified.reason;
@@ -247,18 +271,39 @@ async function blockedByArtefacts(): Promise<CapstoneAbort | null> {
 	return new CapstoneAbort(record.outcome, `blocked by artefacts: ${record.reason || record.outcome}`, record.recovery);
 }
 
-// Stage 2 ships the capstone core; stage 3 adds the real sides. The credential
-// reasons come from readCapstoneConfig().missing(); a machine that somehow has
-// the credentials still must not claim to have run a side that does not exist.
-function realSidesStage2(proofId: string): CapstoneAbort {
+// The credential reasons come from readCapstoneConfig().missing(); the
+// emulated arrangement is never missing anything.
+function skippedFor(proofId: string): CapstoneAbort | null {
 	const missing = config.missing(proofId);
-	if (missing) return new CapstoneAbort('skipped', missing.reason, missing.recovery);
-	return new CapstoneAbort(
-		'skipped',
-		'the real Telegram/OpenRouter/WAHA sides are not implemented yet (stage 2 ships the capstone core)',
-		'stage 3 of FEAT-5fhj6p adds e2e/fixtures/epic-real.ts and wires the sides here, then run `make test-e2e-capstone`'
-	);
+	return missing ? new CapstoneAbort('skipped', missing.reason, missing.recovery) : null;
 }
+
+// A real run's tunnel: without cloudflared there is no public HTTPS address to
+// hand Telegram or WAHA, and that is a configuration gap, not a regression.
+async function tunnelMissing(): Promise<CapstoneAbort | null> {
+	if (config.sides === 'emulated') return null;
+	try {
+		await execFileAsync(config.tunnelBinary, ['--version'], { timeout: 20_000 });
+		return null;
+	} catch {
+		return new CapstoneAbort(
+			'skipped',
+			`the real sides need a public HTTPS address and \`${config.tunnelBinary}\` could not be run`,
+			'install cloudflared (https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) or set KILASFLOW_CAPSTONE_TUNNEL to its path, then re-run `make test-e2e-capstone e2e-capstone-report`'
+		);
+	}
+}
+
+const reprobeTelegram = () =>
+	config.sides === 'emulated'
+		? Promise.resolve({ healthy: true })
+		: reprobeThirdParty(`https://api.telegram.org/bot${config.telegram.botToken ?? 'none'}/getMe`);
+const reprobeWaha = () =>
+	config.sides === 'emulated' || !config.waha.url
+		? Promise.resolve({ healthy: true })
+		: reprobeThirdParty(`${config.waha.url.replace(/\/+$/, '')}/api/sessions`, {
+				headers: { 'X-Api-Key': config.waha.apiKey ?? '' }
+			});
 
 test.describe('epic capstone', () => {
 	test('artefacts - image identity', async () => {
@@ -288,22 +333,61 @@ test.describe('epic capstone', () => {
 	});
 
 	test('proof 1 - Telegram bot through an AI agent', async () => {
-		await recorded('proof1-telegram', { index: 1, title: 'proof 1 - Telegram bot through an AI agent' }, async () => {
-			const blocked = await blockedByArtefacts();
-			if (blocked) throw blocked;
-			// Wired but gated: the shared proof is the one the hermetic suite
-			// already runs green against the stub side; this stage has no real
-			// Telegram side to hand it.
-			throw realSidesStage2('proof1-telegram');
-		});
+		await recorded(
+			'proof1-telegram',
+			{ index: 1, title: 'proof 1 - Telegram bot through an AI agent' },
+			async (proof) => {
+				const blocked = await blockedByArtefacts();
+				if (blocked) throw blocked;
+				const skipped = skippedFor('01-proof1-telegram') ?? (await tunnelMissing());
+				if (skipped) throw skipped;
+				proof.note('telegram.sides', config.sides);
+				if (config.sides === 'emulated') {
+					proof.gap('third parties emulated (KILASFLOW_CAPSTONE_SIDES=emulated): the real Bot API and model provider were not called');
+					const emulators = await startEmulators();
+					try {
+						await proofTelegramAgent(host, emulatedTelegramSide(emulators), proof);
+						proof.note('telegram.deliveries', emulators.deliveries.telegram.map((entry) => entry.status));
+						proof.note('telegram.botApiCalls', emulators.telegram.calls);
+					} finally {
+						await emulators.close();
+					}
+					return;
+				}
+				proof.note('telegram.inbound', config.telegram.inbound);
+				await proofTelegramAgent(host, configuredTelegramSide(config, (message) => proof.gap(message)), proof);
+			},
+			reprobeTelegram
+		);
 	});
 
 	test('proof 2 - WAHA chatting template, two tenants', async () => {
-		await recorded('proof2-waha', { index: 2, title: 'proof 2 - WAHA chatting template, two tenants' }, async () => {
-			const blocked = await blockedByArtefacts();
-			if (blocked) throw blocked;
-			throw realSidesStage2('proof2-waha');
-		});
+		await recorded(
+			'proof2-waha',
+			{ index: 2, title: 'proof 2 - WAHA chatting template, two tenants' },
+			async (proof) => {
+				const blocked = await blockedByArtefacts();
+				if (blocked) throw blocked;
+				const skipped = skippedFor('02-proof2-waha') ?? (await tunnelMissing());
+				if (skipped) throw skipped;
+				const pinned = await loadPinnedChattingTemplate(repoRoot, config.corpusDir);
+				proof.note('waha.template', { source: pinned.source, sha256: pinned.sha256 });
+				proof.note('waha.sides', config.sides);
+				if (config.sides === 'emulated') {
+					proof.gap('third parties emulated (KILASFLOW_CAPSTONE_SIDES=emulated): no real WAHA server or WhatsApp account was involved');
+					const emulators = await startEmulators();
+					try {
+						await proofWahaTwoTenants(host, emulatedWahaSide(emulators), pinned.template, proof);
+						proof.note('waha.deliveries', emulators.deliveries.waha.map((entry) => ({ session: entry.session, status: entry.status })));
+					} finally {
+						await emulators.close();
+					}
+					return;
+				}
+				await proofWahaTwoTenants(host, configuredWahaSide(config), pinned.template, proof);
+			},
+			reprobeWaha
+		);
 	});
 
 	test('proof 3 - datastore on PostgreSQL', async () => {
