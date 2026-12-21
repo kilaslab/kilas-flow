@@ -1257,6 +1257,10 @@ func (handler *Handler) writeChatPage(w http.ResponseWriter, r *http.Request, bi
 	// replay a nonce and could serve one chat's page as another's.
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusOK)
+	if r.Method == http.MethodHead {
+		// The headers a GET would get, and no document.
+		return
+	}
 	_, _ = io.WriteString(w, renderChatPage(title, data, handler.instanceURL(ChatWidgetScriptPath), nonce))
 }
 

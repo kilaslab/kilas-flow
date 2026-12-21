@@ -15,9 +15,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/api/middleware"
+	"github.com/kilaslab/kilas-flow/internal/auth"
 	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/webhook"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 	"github.com/kilaslab/kilas-flow/nodes"
@@ -482,6 +485,28 @@ func TestAChatLoadsItsEarlierMessagesTheWayItIsSetTo(t *testing.T) {
 		item := site.triggerItem(t)
 		if item["action"] != webhook.ChatActionLoad || item["sessionId"] != "session-9" || item["chatInput"] != nil {
 			t.Errorf("trigger item = %v, want the load action and the session alone", item)
+		}
+	})
+
+	t.Run("by a run whose list comes after a node that says something", func(t *testing.T) {
+		// A node with an `output` runs first and the list is built after it:
+		// the answer is the last node's item, the list, never the earlier
+		// text a walk back to "the newest item that says something" found.
+		address := site.url(t, site.activate(t, chatDocument("By hand, two steps", publicChat(map[string]any{
+			"loadPreviousSession": webhook.ChatLoadManually,
+		}, nil), replyNode("lookup", "Earlier text the visitor must not see"), workflow.Node{
+			ID: "history", Name: "History", Type: "kilasflow.set", TypeVersion: workflow.V(1),
+			Parameters: map[string]any{"include": "none", "assignments": map[string]any{"data": map[string]any{"mode": "expression", "value": "{{ ['restored'] }}"}}},
+		})))
+		answer := site.serve(chatPost(address, load))
+		var body struct {
+			Data []string `json:"data"`
+		}
+		if answer.Code != http.StatusOK || json.Unmarshal(answer.Body.Bytes(), &body) != nil || len(body.Data) != 1 || body.Data[0] != "restored" {
+			t.Fatalf("answer = %d %s, want the last node's list", answer.Code, answer.Body)
+		}
+		if strings.Contains(answer.Body.String(), "Earlier text") {
+			t.Errorf("answer = %s carries an earlier node's text", answer.Body)
 		}
 	})
 }
@@ -990,5 +1015,107 @@ func TestExtractCarriesAChatsAgentsAsItsStreamNodes(t *testing.T) {
 	bare.Nodes = append(bare.Nodes, chain)
 	if ids, ok := streamed(bare).([]string); !ok || ids == nil || len(ids) != 0 {
 		t.Errorf("stream nodes = %#v, want an empty list (stream nothing)", streamed(bare))
+	}
+}
+
+// usersByEmail answers the session gate's account re-read.
+type usersByEmail map[string]repository.User
+
+func (users usersByEmail) FindUserForLogin(_ context.Context, email string) (repository.User, error) {
+	user, found := users[email]
+	if !found {
+		return repository.User{}, repository.ErrNotFound
+	}
+	return user, nil
+}
+
+// The sign-in check composed exactly as wireChat composes it — the API's own
+// SessionGate and ChatCallers, handed to the boundary as ChatIdentityFunc —
+// with a real session cookie driven through ServeHTTP: a member of the chat's
+// own workspace is admitted (page, HEAD and message, framed by this instance
+// alone), a member of another workspace is not, and a post from another
+// origin is not, cookie or no.
+func TestAKilasFlowUserAuthChatAdmitsASessionAsComposedInProduction(t *testing.T) {
+	key := make([]byte, 32)
+	for index := range key {
+		key[index] = byte(index*7 + 1)
+	}
+	issuer, err := auth.NewIssuer(key, time.Hour, nil)
+	if err != nil {
+		t.Fatalf("NewIssuer() error = %v", err)
+	}
+	users := usersByEmail{}
+	sessions := middleware.NewSessionGate(middleware.AuthOptions{
+		Enabled: true, Sessions: issuer, Users: users, CookieName: auth.CookieName(false),
+	})
+	callers := middleware.NewChatCallers(sessions, nil, "", nil)
+	site := newChatSite(t, nil, webhook.Limits{}, func(handler *webhook.Handler) {
+		handler.WithChatIdentity(webhook.ChatIdentityFunc(callers.Identify))
+	})
+	member := repository.User{ID: "usr-ada", TenantID: site.tenant.ID, Email: "ada@example.test", PasswordHash: "pbkdf2-sha256$600000$c2FsdA$aGFzaA"}
+	stranger := repository.User{ID: "usr-bob", TenantID: "tenant-elsewhere", Email: "bob@example.test", PasswordHash: "pbkdf2-sha256$600000$c2FsdA$aGFzaA"}
+	users[member.Email], users[stranger.Email] = member, stranger
+	cookie := func(user repository.User) *http.Cookie {
+		_, token, err := issuer.IssueSession(user.ID, user.TenantID, user.Email, auth.UserVersion(user.PasswordHash, false))
+		if err != nil {
+			t.Fatalf("IssueSession() error = %v", err)
+		}
+		return &http.Cookie{Name: auth.CookieName(false), Value: token}
+	}
+	address := site.url(t, site.activate(t, chatDocument("Members", publicChat(map[string]any{"allowedOrigins": "*"},
+		map[string]any{"authentication": webhook.ChatAuthUser}), replyNode("reply", "hi"))))
+
+	message := func(user *repository.User, origin string) *httptest.ResponseRecorder {
+		request := chatPost(address, helloMessage)
+		if user != nil {
+			request.AddCookie(cookie(*user))
+		}
+		if origin != "" {
+			request.Header.Set("Origin", origin)
+		}
+		return site.serve(request)
+	}
+	if answer := message(&member, ""); answer.Code != http.StatusOK {
+		t.Fatalf("a member's message = %d %s, want 200", answer.Code, answer.Body)
+	}
+	if got, _ := site.triggerItem(t)["user"].(map[string]any); got["id"] != member.ID || got["email"] != member.Email {
+		t.Errorf("user on the item = %v, want the member", got)
+	}
+	if answer := message(&member, "http://example.com"); answer.Code != http.StatusOK {
+		t.Errorf("a member's message from the page's own origin = %d %s, want 200", answer.Code, answer.Body)
+	}
+	before := site.queuedCount()
+	for name, answer := range map[string]*httptest.ResponseRecorder{
+		"another workspace's member":  message(&stranger, ""),
+		"a member, from another site": message(&member, "https://evil.example"),
+		"no session":                  message(nil, ""),
+	} {
+		if answer.Code != http.StatusUnauthorized {
+			t.Errorf("%s = %d %s, want 401", name, answer.Code, answer.Body)
+		}
+	}
+	if site.queuedCount() != before {
+		t.Error("a refused caller queued a run")
+	}
+
+	for _, method := range []string{http.MethodGet, http.MethodHead} {
+		signedIn := httptest.NewRequest(method, address, nil)
+		signedIn.AddCookie(cookie(member))
+		page := site.serve(signedIn)
+		if page.Code != http.StatusOK {
+			t.Fatalf("%s of the page, signed in = %d, want 200", method, page.Code)
+		}
+		// Allowed origins say `*`, but a page that acts with the visitor's
+		// session is framed by this instance alone.
+		if policy := page.Header().Get("Content-Security-Policy"); !strings.HasSuffix(policy, "; frame-ancestors 'self'") {
+			t.Errorf("%s policy = %q, want frame-ancestors 'self' alone", method, policy)
+		}
+		if method == http.MethodHead && page.Body.Len() != 0 {
+			t.Errorf("HEAD answered a body of %d bytes", page.Body.Len())
+		}
+		signedOut := site.serve(httptest.NewRequest(method, address, nil))
+		if signedOut.Code != http.StatusUnauthorized {
+			t.Errorf("%s of the page, signed out = %d, want 401", method, signedOut.Code)
+		}
 	}
 }
