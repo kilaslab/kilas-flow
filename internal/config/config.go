@@ -487,6 +487,16 @@ type Webhook struct {
 	// (a CORS preflight does not, because it cannot carry a credential).
 	// Env: KILASFLOW_WEBHOOK_REQUIRE_AUTH. Default: false.
 	RequireAuth bool `koanf:"require_auth"`
+	// ChatCallerPerMinute is how many messages (a sent message or a history
+	// load) one caller network may send one public chat a minute, with a
+	// burst of as many. It is checked before the tenant's webhook allowance,
+	// so a network past its share spends none of it. A caller is its address
+	// (an IPv6 address counts by its /64): behind a reverse proxy every
+	// visitor shares the proxy's address, and an office behind one NAT shares
+	// one allowance, so raise this or turn it off and rate-limit at the proxy
+	// there. Zero means the default; a negative value turns the limit off.
+	// Env: KILASFLOW_WEBHOOK_CHAT_CALLER_PER_MINUTE. Default: 30.
+	ChatCallerPerMinute int `koanf:"chat_caller_per_minute"`
 }
 
 // Metrics configures the opt-in Prometheus endpoint.
@@ -1273,9 +1283,10 @@ func Default() Config {
 			Timeout:              30 * time.Second,
 		},
 		Webhook: Webhook{
-			MaxBodyBytes:    1 << 20,
-			ResponseTimeout: 30 * time.Second,
-			RequireAuth:     false,
+			MaxBodyBytes:        1 << 20,
+			ResponseTimeout:     30 * time.Second,
+			RequireAuth:         false,
+			ChatCallerPerMinute: 30,
 		},
 		Metrics: Metrics{
 			Enabled:     false,
@@ -1807,6 +1818,13 @@ func (c Config) Validate() error {
 
 	if c.Database.DSN == "" {
 		return fmt.Errorf("database.dsn is required")
+	}
+
+	// Negative is off and zero the default, so only a number past the ceiling
+	// is refused: it is not a limit anyone meant, and it would never refuse.
+	if c.Webhook.ChatCallerPerMinute > rateLimitPerMinuteCeiling {
+		return fmt.Errorf("webhook.chat_caller_per_minute %d must be at most %d (negative turns it off)",
+			c.Webhook.ChatCallerPerMinute, rateLimitPerMinuteCeiling)
 	}
 
 	if err := validateTablePrefix(c.Database.TablePrefix); err != nil {

@@ -1,0 +1,57 @@
+{
+  "name": "@kilaslab/flow-chat",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Browser chat widget for KilasFlow's Chat Trigger: a framework-free web component and the script behind the hosted chat page.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "packageManager": "pnpm@10.15.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kilaslab/kilas-flow.git",
+    "directory": "sdk-chat"
+  },
+  "homepage": "https://github.com/kilaslab/kilas-flow#readme",
+  "bugs": "https://github.com/kilaslab/kilas-flow/issues",
+  "keywords": [
+    "kilasflow",
+    "chat",
+    "widget",
+    "web-component",
+    "chatbot"
+  ],
+  "sideEffects": [
+    "./dist/element.js",
+    "./dist/hosted.js"
+  ],
+  "files": [
+    "dist",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./element": {
+      "types": "./dist/element.d.ts",
+      "import": "./dist/element.js"
+    }
+  },
+  "scripts": {
+    "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\"",
+    "build": "npm run clean && tsc -p tsconfig.build.json",
+    "check": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "sync-assets": "node scripts/sync-assets.mjs",
+    "prepack": "npm run build"
+  },
+  "devDependencies": {
+    "jsdom": "^30.1.3",
+    "typescript": "6.0.3",
+    "vite": "^8.4.3",
+    "vitest": "^5.1.2"
+  }
+}

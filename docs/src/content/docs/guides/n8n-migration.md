@@ -523,6 +523,7 @@ on.)
 | `n8n-nodes-base.mySql` | `kilasflow.mysql` |
 | `n8n-nodes-base.redis` | `kilasflow.redis` |
 | `n8n-nodes-base.openWeatherMap` | `kilasflow.openWeatherMap` |
+| `n8n-nodes-base.hackerNews` | `kilasflow.hackerNews` |
 | `n8n-nodes-base.telegram` | `pack.telegram` |
 | `n8n-nodes-base.slack` | `kilasflow.slack` |
 | `n8n-nodes-base.discord` | `kilasflow.discord` |
@@ -542,6 +543,8 @@ on.)
 | `n8n-nodes-base.facebookGraphApi` | `kilasflow.facebookGraphApi` |
 | `n8n-nodes-base.googleCalendar` | `kilasflow.googleCalendar` |
 | `n8n-nodes-base.googleDocs` | `kilasflow.googleDocs` |
+| `n8n-nodes-base.googleAnalytics` (version 2, GA4 reports) | `kilasflow.googleAnalytics` |
+| `n8n-nodes-base.googleTasks` | `kilasflow.googleTasks` |
 | `n8n-nodes-base.youTube` | `kilasflow.youTube` |
 | `n8n-nodes-base.gmail` | `kilasflow.gmail` (messages, threads, drafts, labels) |
 | `n8n-nodes-base.gmailTrigger` | `kilasflow.gmailTrigger` |
@@ -578,6 +581,43 @@ reply (such as `occurrencesChanged`). Docs' "delete a content range" action has
 no n8n equivalent and is named in the export report. The Docs credential asks
 only for `drive.file` access, so Create can put a document only in a folder
 this app made.
+
+**Google Analytics** (version 2) reads a Google Analytics 4 report with
+n8n's own parameter names: the property (by ID, or an analytics.google.com
+address with `/p<ID>/` in it), Date Range, Metrics and Dimensions (the listed
+ones, any other by its API name, and derived metrics with an expression),
+Return All or Limit (50 when left out), Simplify Output and every Additional
+Field (currency, dimension and metric filters, metric aggregation, Keep Empty
+Rows, order by, property quota) cross as written. The node calls the
+Analytics Data API's `runReport`. Date Range presets count days in the
+workflow's time zone: Last 7 Days runs from seven days ago through today, as
+in n8n, and a calendar week runs Monday to Sunday. A custom
+start after its end stops the run before anything is sent. Return All reads
+pages of 100,000 rows until Google's row count, and stops with an error on a
+page that brings no rows. Simplify Output gives one item per row, keyed by
+dimension and metric name with Google's text values; off, the whole answer is
+one item. n8n names the credential `googleAnalyticsOAuth2`; create a
+`googleAnalyticsOAuth2Api` credential (read-only Analytics scope) and attach
+it. Universal Analytics, which Google stopped serving in July 2024, is not
+read: a version 1 node, a version 2 node set to a Universal Analytics property,
+and the User Activity resource import as placeholders that say so, as does a
+Date Range or Additional Field the node does not apply.
+
+Google Tasks imports with its parameters as n8n wrote them: the task list under
+`task` (a plain ID or a list-picker value, `@default` for the account's own
+list) and the task under `taskId`. Tasks are created (with notes, a due date,
+a status, a completion time, a parent and the sibling they follow), read,
+listed (every page under Return All, otherwise up to Limit, default 20, with
+n8n's due, completion and change windows and its show completed, hidden and
+deleted switches), updated and deleted (answering `{"success": true}`). A due
+date keeps the day it was written on, since Google stores the date alone. An
+update's After Task (`previous`) moves the task among its siblings, which
+Google's update call does not do. A field outside an operation's own set, such
+as a parent on an update, imports as a placeholder that names it. The
+credential to create is `googleTasksOAuth2Api` (scope `tasks`). The AI tool
+variant (`googleTasksTool`) imports onto the node's tool form: the operation
+and which fields Additional Fields and Update Fields send are the author's,
+and the model fills the task list, the task and each field's value.
 
 **YouTube** (version 1) imports with n8n's own parameter names, so a node runs
 as written: the resource, operation, Fields (`part`), filters, options and
@@ -745,6 +785,15 @@ written:
   so: switch it to a generic credential that carries the same secret.
 - **None** sends no credential, whatever is attached.
 
+Only the credential the selected mode reads is asked for. n8n keeps a
+credential chosen under an earlier setting in the node's credentials map, for
+example a `googlePalmApi` beside the `anthropicApi` the node names, and never
+uses it; the report lists such a type as dropped, not used by the node, and
+asks for nothing for it. A node set to **None** asks for no credential, and one
+whose mode or type is an expression keeps every listed type, since which one
+it reads is not known until it runs. The client certificate credential
+`httpSslAuth` counts as used only when the node provides certificates.
+
 The report names the KilasFlow type to create for each, for example
 `create a KilasFlow "OpenAI" credential (type openAiApi) and attach it`. An
 `oAuth2Api` credential uses n8n's fields; for authorization code and PKCE you
@@ -868,6 +917,37 @@ signs in with an **OpenWeatherMap** credential (`openWeatherMapApi`, field
   format or location selection outside the lists above imports as blocking.
 
 The OpenWeatherMap Tool form for an AI Agent is not mapped and imports as a
+placeholder.
+
+**Hacker News** imports from version 1 with n8n's parameter names and
+defaults, and goes back out as it came. It needs no credential: it reads the
+public Hacker News search API at `hn.algolia.com/api/v1`. A node that names no
+resource reads an article, as in n8n; the import writes the resource and the
+operation down so the editor shows the fields they read, and the export leaves
+them out again where they are n8n's defaults.
+
+- **All (Get Many)** searches every item. The Keyword is the search's text and
+  the Tags (`story`, `comment`, `poll`, `show_hn`, `ask_hn`, `front_page`)
+  narrow it to items of any one of the kinds picked. Each result is one output
+  item. Without Return All it reads one page of Limit results (100 when unset;
+  the API returns at most 1,000 to one search). With Return All it reads 100
+  to a request, page after page, until the last page the API reports, and
+  stops after 50 pages in any case; the API itself stops paging after its
+  first thousand results.
+- **Article (Get)** reads one item by its numeric ID. Its comment tree,
+  `children`, is left out unless Include Comments is on.
+- **User (Get)** reads one user's profile by name.
+- **Each input item runs on its own values**, so an ID or keyword from an
+  expression reads per item. An empty ID or name, an ID that is not a number,
+  a limit that is not a whole number from 1 and an unknown tag fail the item
+  before any request.
+- **A refusal fails the item** with the status and the API's own message, such
+  as `404 … Not Found`. Under Continue on fail the item becomes an error item
+  and the others are read.
+- **A parameter the resource does not read** is dropped and named, and a
+  resource, operation or tag outside the lists above imports as blocking.
+
+The Hacker News Tool form for an AI Agent is not mapped and imports as a
 placeholder.
 
 **LinkedIn** (version 1) imports with n8n's own parameter names and defaults,
@@ -1587,6 +1667,7 @@ to the project's host.
 | `n8n-nodes-base.googleSheetsTool` | `kilasflow.googleSheetsTool` |
 | `n8n-nodes-base.googleCalendarTool` | `kilasflow.googleCalendarTool` |
 | `n8n-nodes-base.googleDocsTool` | `kilasflow.googleDocsTool` |
+| `n8n-nodes-base.googleTasksTool` | `kilasflow.googleTasksTool` |
 | `n8n-nodes-base.airtableTool` | `kilasflow.airtableTool` |
 | `n8n-nodes-base.telegramTool` | `pack.telegramTool` |
 | `@n8n/n8n-nodes-langchain.mcpClientTool` | `kilasflow.mcpClientTool` |

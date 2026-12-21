@@ -40,9 +40,7 @@ var portsGoldenMirroredByHand = map[string]string{
 	"kilasflow.merge":       "mergeInputs in ports.ts",
 	nodes.DatastoreNodeType: "datastoreOutputs in ports.ts",
 	// The classifier's categories, mirrored the way the Switch's rules are:
-	// free-form rows the golden cannot enumerate. NOTE: ports.ts needs its
-	// classifierOutputs case added beside this entry — the Go side landed
-	// first (web/ is owned by another change in flight).
+	// free-form rows the golden cannot enumerate, and the Other branch.
 	nodes.TextClassifierNodeType: "classifierOutputs in ports.ts",
 	// Only version 2 resolves its ports, and the golden resolves version 1, so
 	// ports.ts mirrors it by version with tests of its own.
@@ -161,6 +159,35 @@ var portsGoldenEmbeddingsParameters = []portsGoldenParameterCase{
 	{"mode numeric", map[string]any{"mode": float64(1)}},
 }
 
+// portsGoldenChatParameters are the configurations the Chat Trigger is
+// resolved for: only options.loadPreviousSession set to memory gives it an
+// input, and every other shape a document may hold must leave it with none.
+var portsGoldenChatParameters = []portsGoldenParameterCase{
+	{"no parameters", nil},
+	{"empty parameters", map[string]any{}},
+	{"empty options", map[string]any{"options": map[string]any{}}},
+	{"null options", map[string]any{"options": nil}},
+	{"options as text", map[string]any{"options": "memory"}},
+	{"load from memory", map[string]any{"options": map[string]any{"loadPreviousSession": "memory"}}},
+	{"load from memory on a public hosted chat", map[string]any{
+		"public": true, "mode": "hostedChat", "options": map[string]any{"loadPreviousSession": "memory"},
+	}},
+	{"load from memory on an embedded chat", map[string]any{
+		"public": true, "mode": "webhook", "options": map[string]any{"loadPreviousSession": "memory"},
+	}},
+	{"load from memory on a private chat", map[string]any{"public": false, "options": map[string]any{"loadPreviousSession": "memory"}}},
+	{"load off", map[string]any{"options": map[string]any{"loadPreviousSession": "notSupported"}}},
+	{"load by a run", map[string]any{"options": map[string]any{"loadPreviousSession": "manually"}}},
+	{"load Memory in another case", map[string]any{"options": map[string]any{"loadPreviousSession": "Memory"}}},
+	{"load memory padded", map[string]any{"options": map[string]any{"loadPreviousSession": " memory "}}},
+	{"load null", map[string]any{"options": map[string]any{"loadPreviousSession": nil}}},
+	{"load numeric", map[string]any{"options": map[string]any{"loadPreviousSession": float64(1)}}},
+	{"load as an expression", map[string]any{"options": map[string]any{
+		"loadPreviousSession": map[string]any{"mode": "expression", "value": "{{ 'memory' }}"},
+	}}},
+	{"top-level load is not the option", map[string]any{"loadPreviousSession": "memory"}},
+}
+
 func portsGoldenRegistry(t *testing.T) *node.Registry {
 	t.Helper()
 	registry := aiRegistry(t)
@@ -196,6 +223,7 @@ func buildPortsGolden(t *testing.T, registry *node.Registry) portsGolden {
 		{nodes.VectorStoreQdrantNodeType, portsGoldenStoreParameters},
 		{nodes.VectorStoreSupabaseNodeType, portsGoldenStoreParameters},
 		{nodes.EmbeddingsNodeType, portsGoldenEmbeddingsParameters},
+		{nodes.ChatTriggerNodeType, portsGoldenChatParameters},
 	}
 	for _, entry := range covered {
 		definition := resolve(entry.nodeType)

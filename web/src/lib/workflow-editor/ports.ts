@@ -1,6 +1,7 @@
 import type { Connection, Definition, Document, Node, Port } from '#lib/api/generated/models/index.js';
 import * as m from '#lib/paraglide/messages.js';
 import { resolveDefinition } from './document';
+import { isExpression } from './parameter';
 
 // A few node types derive their ports from their own parameters on the server
 // (nodes/flow.go, nodes/datastore.go, nodes/rag.go). The canvas has to derive
@@ -8,8 +9,8 @@ import { resolveDefinition } from './document';
 // wire the compiler would accept is refused before it is drawn.
 //
 // Every type listed here mirrors a Go `PortsFor`, and a hand-written mirror
-// drifts. The vector stores and the embeddings node are therefore held to a
-// table the Go suite generates from the real registry
+// drifts. The vector stores, the embeddings node and the chat trigger are
+// therefore held to a table the Go suite generates from the real registry
 // (nodes/testdata/ports_for.golden.json, read by ports.golden.test.ts), and a
 // Go test fails when a registered node resolves its ports in Go without
 // appearing in that table or being named as mirrored by hand.
@@ -23,11 +24,15 @@ const VECTOR_STORE_QDRANT_NODE_TYPE = 'kilasflow.vectorStoreQdrant';
 const VECTOR_STORE_SUPABASE_NODE_TYPE = 'kilasflow.vectorStoreSupabase';
 const EMBEDDINGS_NODE_TYPE = 'kilasflow.embeddings';
 const CHAIN_SUMMARIZATION_NODE_TYPE = 'kilasflow.chainSummarization';
+const CHAT_TRIGGER_NODE_TYPE = 'kilasflow.chatTrigger';
+const TEXT_CLASSIFIER_NODE_TYPE = 'kilasflow.textClassifier';
 
 // Both numbers come from a document rather than from the user, so both are
 // bounded before anything builds a port for them.
 const MAX_SWITCH_OUTPUTS = 64;
 const MAX_MERGE_INPUTS = 32;
+/** nodes/ai_chains.go MaxClassifierCategories. */
+const MAX_CLASSIFIER_CATEGORIES = 16;
 
 /** The branch the server declares for a Switch whose rules it cannot read. */
 const RULE_ONE_PORT: Port = { name: '0', displayName: 'Rule 1', kind: 'main' };
@@ -326,13 +331,57 @@ export function resolvedPorts(node: Node, definition: Definition): { inputs: Por
 			const embeddings = embeddingsPorts(node.parameters);
 			return { inputs: embeddings.inputs, outputs: withErrorPort(embeddings.outputs, node.settings) };
 		}
+		case CHAT_TRIGGER_NODE_TYPE:
+			return { inputs: chatTriggerInputs(node.parameters), outputs: withErrorPort(outputs, node.settings) };
 		case CHAIN_SUMMARIZATION_NODE_TYPE:
 			// Version 1 declares fixed ports; only version 2 resolves them.
 			if ((node.typeVersion ?? 1) < 2) return { inputs, outputs: withErrorPort(outputs, node.settings) };
 			return { inputs: summarizationInputs(node.parameters), outputs: withErrorPort(outputs, node.settings) };
+		case TEXT_CLASSIFIER_NODE_TYPE:
+			return { inputs, outputs: withErrorPort(classifierOutputs(node.parameters), node.settings) };
 		default:
 			return { inputs, outputs: withErrorPort(outputs, node.settings) };
 	}
+}
+
+/**
+ * A Text Classifier's outputs are its categories, named by position and
+ * labelled by category, then Other when Options > When No Clear Match adds it:
+ * nodes/ai_chains.go `classifierPorts`. A category set the server rejects (no
+ * rows, a blank or repeated name, too many, a misshapen collection, an Other
+ * branch beside a category named other) draws the one placeholder output the
+ * server declares for it.
+ */
+function classifierOutputs(parameters: Node['parameters']): Port[] {
+	const placeholder: Port[] = [{ name: '0', displayName: 'Category 1', kind: 'main' }];
+	const collection = parameters?.['categories'];
+	if (collection === undefined || collection === null || isExpression(collection)) return placeholder;
+	if (typeof collection !== 'object' || Array.isArray(collection)) return placeholder;
+	const rows = (collection as { values?: unknown }).values;
+	if (!Array.isArray(rows) || rows.length === 0 || rows.length > MAX_CLASSIFIER_CATEGORIES) return placeholder;
+	const names: string[] = [];
+	for (const row of rows) {
+		if (row === null || typeof row !== 'object' || Array.isArray(row)) return placeholder;
+		const cell = (row as { category?: unknown }).category;
+		const name = (isExpression(cell) ? 'expression' : typeof cell === 'string' ? cell : '').trim();
+		if (name === '' || names.includes(name)) return placeholder;
+		names.push(name);
+	}
+	const options = parameters?.['options'];
+	const optionsObject = options && typeof options === 'object' && !Array.isArray(options) ? options : undefined;
+	const fallback = (optionsObject as { fallback?: unknown } | undefined)?.fallback;
+	if (fallback !== undefined && fallback !== null && typeof fallback !== 'string') return placeholder;
+	const other = typeof fallback === 'string' && fallback.trim() === 'other';
+	if (typeof fallback === 'string' && fallback !== '' && fallback !== 'discard' && fallback !== 'other') return placeholder;
+	if (other && (names.includes('other') || names.length >= MAX_CLASSIFIER_CATEGORIES)) return placeholder;
+	const fallbackCategory = (optionsObject as { fallbackCategory?: unknown } | undefined)?.fallbackCategory;
+	if (typeof fallbackCategory === 'string') {
+		const named = fallbackCategory.trim();
+		if (named !== '' && !names.includes(named) && !(named === 'other' && other)) return placeholder;
+	}
+	const outputs: Port[] = names.map((name, index) => ({ name: String(index), displayName: name, kind: 'main' }));
+	if (other) outputs.push({ name: String(outputs.length), displayName: 'Other', kind: 'main' });
+	return outputs;
 }
 
 /**
@@ -514,6 +563,26 @@ function embeddingsPorts(parameters: Node['parameters']): { inputs: Port[]; outp
 		return { inputs: [], outputs: [EMBEDDING_PORT] };
 	}
 	return { inputs: [MAIN_PORT], outputs: [MAIN_PORT, EMBEDDING_PORT] };
+}
+
+/** The memory a chat that shows earlier messages from memory reads them through. */
+const CHAT_MEMORY_PORT: Port = {
+	name: 'memory',
+	displayName: 'Memory',
+	kind: 'ai_memory',
+	required: true,
+	maxConnections: 1
+};
+
+/**
+ * The Chat Trigger's inputs: nodes/chat.go `chatTriggerPorts`. Only
+ * options.loadPreviousSession holding exactly the string `memory` gives it one;
+ * Go compares the stored string as it is, so no trimming or case folding here.
+ */
+function chatTriggerInputs(parameters: Node['parameters']): Port[] {
+	const options = parameters?.['options'];
+	if (options === null || typeof options !== 'object' || Array.isArray(options)) return [];
+	return (options as Record<string, unknown>)['loadPreviousSession'] === 'memory' ? [CHAT_MEMORY_PORT] : [];
 }
 
 const SUMMARY_MODEL_PORT: Port = {

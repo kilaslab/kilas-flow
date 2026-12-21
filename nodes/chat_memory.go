@@ -22,9 +22,12 @@ package nodes
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/kilaslab/kilas-flow/internal/ai"
 	"github.com/kilaslab/kilas-flow/internal/engine"
@@ -558,12 +561,39 @@ func (memory *postgresChatMemory) Load(ctx context.Context, session ai.SessionKe
 // LoadWithPolicy reads the newest MaxMessages messages, oldest first. Age is
 // not a bound here: n8n's memory has none, and the table is the customer's.
 func (memory *postgresChatMemory) LoadWithPolicy(ctx context.Context, session ai.SessionKey, retention ai.Retention) ([]ai.Message, error) {
-	limit := chatHistoryReadLimit(retention)
 	connection, err := memory.open(ctx)
 	if err != nil {
 		return nil, err
 	}
 	defer connection.Close()
+	return memory.read(ctx, connection, session, retention)
+}
+
+// ReadHistory implements chatHistorySource: the conversation read for a
+// public chat's visitor, with no DDL. The visitor did not run the workflow,
+// so the read must not create a table in the customer's database, and a
+// table that does not exist yet (SQLSTATE 42P01) holds no conversation.
+func (memory *postgresChatMemory) ReadHistory(ctx context.Context, session ai.SessionKey, retention ai.Retention) ([]ai.Message, error) {
+	connection, err := openCustomerPostgres(ctx, memory.request, memory.credentialID, memory.guard)
+	if err != nil {
+		return nil, err
+	}
+	defer connection.Close()
+	messages, err := memory.read(ctx, connection, session, retention)
+	if missingTable(err) {
+		return nil, nil
+	}
+	return messages, err
+}
+
+// missingTable reports Postgres's undefined_table error, however wrapped.
+func missingTable(err error) bool {
+	var refused *pgconn.PgError
+	return errors.As(err, &refused) && refused.Code == "42P01"
+}
+
+func (memory *postgresChatMemory) read(ctx context.Context, connection *sqlnode.Connection, session ai.SessionKey, retention ai.Retention) ([]ai.Message, error) {
+	limit := chatHistoryReadLimit(retention)
 	statement := fmt.Sprintf(`SELECT id, message::text AS message FROM %s WHERE session_id = $1 ORDER BY id DESC LIMIT $2`, quote(memory.table))
 	result, err := connection.Query(ctx, statement, []any{session.SessionID, limit}, sqlnode.Limits{MaxRows: limit})
 	if err != nil {
@@ -705,6 +735,35 @@ func (memory *redisChatMemory) LoadWithPolicy(ctx context.Context, session ai.Se
 	}
 	return messages, nil
 }
+
+// ReadHistory implements chatHistorySource: the conversation read for a
+// public chat's visitor. A session id names a key in the customer's Redis,
+// and the visitor chooses it, so what the read says must not tell one key
+// from another: a key that holds something other than a list (WRONGTYPE) is
+// read as no conversation, exactly as a missing key is, and so is a list of
+// entries that are not stored chat messages (LoadWithPolicy skips those).
+func (memory *redisChatMemory) ReadHistory(ctx context.Context, session ai.SessionKey, retention ai.Retention) ([]ai.Message, error) {
+	messages, err := memory.LoadWithPolicy(ctx, session, retention)
+	var answered *redisclient.ServerError
+	if errors.As(err, &answered) && strings.HasPrefix(answered.Message, "WRONGTYPE") {
+		return nil, nil
+	}
+	return messages, err
+}
+
+// chatHistorySource is a memory with a read meant for someone outside the
+// run: a public chat's returning visitor. It reads what Load reads, without
+// the side effects a run's first use may have, and answers a store that holds
+// nothing readable under the key as an empty conversation rather than an
+// error that would describe the store.
+type chatHistorySource interface {
+	ReadHistory(ctx context.Context, session ai.SessionKey, retention ai.Retention) ([]ai.Message, error)
+}
+
+var (
+	_ chatHistorySource = (*postgresChatMemory)(nil)
+	_ chatHistorySource = (*redisChatMemory)(nil)
+)
 
 func (memory *redisChatMemory) Append(ctx context.Context, session ai.SessionKey, messages []ai.Message) error {
 	return memory.AppendWithPolicy(ctx, session, messages, ai.Retention{})

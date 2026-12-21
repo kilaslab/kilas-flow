@@ -37,9 +37,9 @@ There is also a reporting job here that no individual suite can do. The corpus b
 - [ ] The Telegram proof uses a real bot token: the trigger registers its own webhook on activation, a real message is delivered, an agent answers, and a reply arrives — with the webhook removed on deactivation.
 - [ ] The WAHA proof runs against a real WAHA server, including HMAC verification over the raw body, and covers the two-tenant case with both workflows active at once.
 - [x] The datastore proof runs against PostgreSQL, including the cross-tenant refusal and the n8n Data Table import.
-- [ ] The external-consumer proof installs the published npm package into a scratch project outside this repository and drives a workflow and a datastore through it.
+- [x] The external-consumer proof installs the published npm package into a scratch project outside this repository and drives a workflow and a datastore through it.
 - [x] The suite asserts that no Node.js process runs in or beside the server for any of the four proofs, since that is an explicit epic constraint and not an implementation detail.
-- [ ] The run publishes a report: which proofs passed, the corpus fidelity counts measured against the shipped artefact, and the versions of the image and package under test.
+- [x] The run publishes a report: which proofs passed, the corpus fidelity counts measured against the shipped artefact, and the versions of the image and package under test.
 - [ ] The suite runs on demand and on a schedule rather than on every pull request, and its credential requirements are documented so a second operator can run it.
 
 ## Implementation Plan
@@ -426,3 +426,71 @@ variable named and a recovery command.
 - Pre-existing and unrelated: `make e2e-skip-budget` reports 4 violations in
   `ai-agent-ollama` (`skipped with no reason at all`) on a machine where the
   local Ollama cascade fires. Unchanged by this pass and not caused by it.
+
+## Stage 3 — the real sides and the emulated rehearsal (2026-12-22)
+
+What changed (PR #372):
+- `e2e/fixtures/epic-real.ts`: `realTelegramSide` / `realWahaSide` against the
+  services' public APIs, cloudflared quick tunnels (`KILASFLOW_CAPSTONE_TUNNEL`),
+  the WAHA chatting template loaded from a corpus or fetched at the pinned commit
+  and held to MANIFEST.json's sha256. Telegram inbound is `signed` through the
+  tunnel by default (recorded as a gap) or `operator` (a person writes to the bot).
+- `e2e/fixtures/epic-emulators.ts`: the Bot API, an OpenAI-compatible model and
+  WAHA (two sessions that message each other, HMAC-SHA512 deliveries), so the
+  real-side code runs with `KILASFLOW_CAPSTONE_SIDES=emulated`.
+- Shared proofs: Telegram chat id from the side; proof 2 matches only the inbound
+  ping (`isInboundPing`), deactivates both workflows and asserts the side
+  unregistered; servers start inside `try`.
+- `capstone.yml`: `rehearsal` job (image built from the checkout, emulated
+  sides, strict verdict) next to the published job; cloudflared from Cloudflare's
+  apt repo only when a real side is configured; both upload the report.
+  `make test-e2e-capstone-rehearsal`.
+
+Verification:
+- CI dispatch of the rehearsal job on 7357929: `capstone passed: 7 proofs (7 passed)`
+  against an image built by `make docker`, proof 4 included (SDK 0.2.0 tarball).
+- Local (sandbox image from static binaries): emulated artefacts + proofs 1, 2,
+  3x2, corpus → 6 passed (no Chromium in the sandbox for proof 4).
+- Mutations: emulated Telegram with a wrong secret → proof 1 `Received: 401`;
+  emulated WAHA signing with a wrong key → proof 2 finds no matching execution.
+- `tests/epic-machinery.spec.ts` 28 passed (9 new). Hermetic proof 2 and 3 pass
+  with the changed shared proofs.
+- An independent review found 24 points; the bugs (cloudflared error-line URL,
+  leaked tunnel process, any-execution match, stale pong, session restart after
+  webhook writes, foreign webhook takeover, loopback WAHA from the container,
+  outages read as regressions, unredacted ids and evidence) are fixed in the
+  second commit.
+
+Criteria now:
+- AC2/AC3: code complete and exercised end to end against emulated services in
+  CI; not yet run against the real Telegram Bot API or a real WAHA server (no
+  credentials exist). The real tunnel path has not run either.
+- AC7: report mechanism proven; uploaded as a CI artifact. "Shipped" still needs
+  a published image.
+- AC8: on demand (`make` targets, dispatch inputs) and weekly; credentials
+  documented with owners. Schedule fires only from main.
+- AC1/AC5: still need the v0.2.0 tag (image) and npm publish — owner actions.
+
+## First run against the published artefacts (2026-12-22)
+
+The "blocked on publication" note above is out of date: `v0.1.0` and
+`sdk-v0.1.0` are tagged, `ghcr.io/kilaslab/kilasflow:latest` exists and npm
+serves `@kilaslab/flow-sdk@0.1.0` (dist-tag latest, published 2026-12-07).
+
+`capstone.yml` dispatched on main@4c80a39 (run 50887285928, jobs=both):
+- published job: `capstone skipped: 7 proofs (5 passed, 2 skipped)`. Artefacts
+  (pulled `ghcr.io/kilaslab/kilasflow:latest`), proof 3 on PostgreSQL, the
+  cross-tenant refusal, proof 4 (`sdk 0.1.0 from registry`: installed from npm
+  into a scratch project outside the repo, drove a workflow and a datastore) and
+  corpus fidelity all passed against the shipped image. Proofs 1 and 2 skipped:
+  no Telegram or WAHA secrets on the repository.
+- rehearsal job: `capstone passed: 7 proofs (7 passed)` on the image built from
+  main.
+
+Ticked: AC5 (published package, outside the repo) and AC7 (report with the
+shipped image and package under test, uploaded as the run's artifact).
+Still open: AC1 (all four in order against the published image needs proofs 1
+and 2 with real credentials; the published image is 0.1.0, v0.2.0 is merged but
+untagged), AC2/AC3 (real bot token, real WAHA server), AC8 (on demand is
+observed; the weekly schedule is on main and first fires Monday 2026-12-28
+05:23 UTC).
