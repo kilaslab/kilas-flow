@@ -117,24 +117,6 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   import issue gains `credentialTypes`, the local credential types that can
   fill the gap on the node type the import landed on.
 
-- The **Edit Image** node draws (operation `draw`): a filled circle, a
-  one-pixel line or a filled rectangle with optional rounded corners
-  (`primitive`, `color`, `startPositionX`/`Y`, `endPositionX`/`Y`,
-  `cornerRadius`), smoothed and blended over the picture as n8n's canvas
-  draws, on its own or as a step of a multi-step edit. Colours read as n8n's
-  do (`#rrggbb`, or `#rrggbbtt` with `tt` the transparency), and a shape
-  partly off the picture draws the part on it. n8n's draw imports and exports
-  back instead of blocking.
-- **Extract From File** has a **RAW data** option (`rawData`) for its XLSX,
-  ODS and detect-per-file reads: each cell comes out as the value it stores,
-  typed, as n8n's RAW Data gives it: a number (a percentage as its fraction) as
-  a number, a boolean as `true` or `false`, a date as its spreadsheet serial
-  number (2 July 2026 is `46205`) and an ODS time as a fraction of a day. A CSV
-  file's text is read as it is either way. n8n's `rawData` option now imports
-  from Spreadsheet File and Extract From File instead of blocking, and goes
-  back out among n8n's options. The XLSX reader now places each cell by its
-  reference, so an empty cell a workbook leaves out of the file no longer
-  shifts the cells after it into the wrong column.
 - A **Hugging Face Inference Model** (`kilasflow.lmOpenHuggingFaceInference`)
   supplies a model served through Hugging Face Inference Providers to an AI
   Agent or a chain, over the router's OpenAI-compatible chat completions
@@ -147,6 +129,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   with a note that the model must now be a chat model a provider serves (n8n
   used the text-generation task, which no provider serves any more) and
   `topK` dropped.
+- The **Edit Image** node draws (operation `draw`): a filled circle, a
+  one-pixel line or a filled rectangle with optional rounded corners
+  (`primitive`, `color`, `startPositionX`/`Y`, `endPositionX`/`Y`,
+  `cornerRadius`), smoothed and blended over the picture as n8n's canvas
+  draws, on its own or as a step of a multi-step edit. Colours read as n8n's
+  do (`#rrggbb`, or `#rrggbbtt` with `tt` the transparency), and a shape
+  partly off the picture draws the part on it. n8n's draw imports and exports
+  back instead of blocking.
 - An **APITemplate.io** node (`kilasflow.apiTemplateIo`) creates an image or a
   PDF from an APITemplate.io template, with overrides or properties given row
   by row or as JSON, and can download the file it made into a binary field. It
@@ -346,6 +336,16 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   a title, hidden, right to left, ID, position and color; Delete Sheet). n8n's
   Google Sheets nodes (4.x) that do so import without a blocking entry. The
   Google Sheets AI Agent tool does not offer these.
+- **Extract From File** has a **RAW data** option (`rawData`) for its XLSX,
+  ODS and detect-per-file reads: each cell comes out as the value it stores,
+  typed, as n8n's RAW Data gives it: a number (a percentage as its fraction) as
+  a number, a boolean as `true` or `false`, a date as its spreadsheet serial
+  number (2 July 2026 is `46205`) and an ODS time as a fraction of a day. A CSV
+  file's text is read as it is either way. n8n's `rawData` option now imports
+  from Spreadsheet File and Extract From File instead of blocking, and goes
+  back out among n8n's options. The XLSX reader now places each cell by its
+  reference, so an empty cell a workbook leaves out of the file no longer
+  shifts the cells after it into the wrong column.
 - **Extract From File** reads ODS spreadsheets (operation `ods`, the first
   sheet, one item per row). n8n's Extract From File imports its ODS read, and
   its XML read as the text read that it is; an XLS read is blocking with what
