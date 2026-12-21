@@ -126,34 +126,44 @@ describe('parseChatMarkdown', () => {
 	// A streamed reply is parsed again on every chunk, so a reply full of
 	// unclosed brackets must not cost time quadratic in its length. Doubling
 	// the input may at most quadruple the time (linear doubles it), with a
-	// generous absolute ceiling, so a slow CI machine does not fail it.
+	// generous absolute ceiling, so a slow CI machine does not fail it; a
+	// retry absorbs a burst of load, which a real regression fails every time.
 	it.each([
 		['[', 50_000],
 		['[a](b', 10_000],
 		['[a](', 12_500],
 		['[x]', 16_000]
-	])('parses %j repeated in linear time', (unit, count) => {
+	])('parses %j repeated in linear time', { retry: 2 }, (unit, count) => {
 		const source = unit.repeat(count * 2);
 		expect(parseChatMarkdown(source)).toEqual([{ kind: 'paragraph', inline: [{ kind: 'text', text: source }] }]);
-		const single = fastestParse(unit.repeat(count));
-		const double = fastestParse(source);
+		const { single, double } = doublingParseTimes(unit, count);
 		expect(double).toBeLessThan(1000);
 		expect(double).toBeLessThanOrEqual(4 * single);
 	});
 });
 
 /**
- * How long parsing `source` takes, in ms, read so that a busy CI machine does
- * not decide the result: one run first to warm the JIT, then the fastest of
- * seven, the one least disturbed by garbage collection or other work.
+ * How long parsing `unit` repeated `count` and `2 * count` times takes, in
+ * ms, read so that a busy CI machine does not decide the result: both are
+ * parsed once first to warm the JIT, then nine times each, alternating so
+ * that both see the same load, and the fastest run of each is kept, being
+ * the one least disturbed by garbage collection or other work.
  */
-function fastestParse(source: string): number {
-	parseChatMarkdown(source);
-	let best = Number.POSITIVE_INFINITY;
-	for (let run = 0; run < 7; run += 1) {
+function doublingParseTimes(unit: string, count: number): { single: number; double: number } {
+	const small = unit.repeat(count);
+	const large = unit.repeat(count * 2);
+	const time = (source: string): number => {
 		const started = performance.now();
 		parseChatMarkdown(source);
-		best = Math.min(best, performance.now() - started);
+		return performance.now() - started;
+	};
+	parseChatMarkdown(small);
+	parseChatMarkdown(large);
+	let single = Number.POSITIVE_INFINITY;
+	let double = Number.POSITIVE_INFINITY;
+	for (let run = 0; run < 9; run += 1) {
+		single = Math.min(single, time(small));
+		double = Math.min(double, time(large));
 	}
-	return best;
+	return { single, double };
 }

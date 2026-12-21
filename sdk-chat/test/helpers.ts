@@ -75,22 +75,24 @@ export async function until(check: () => void, timeoutMs = 1000): Promise<void> 
 /**
  * How long `work(size)` and `work(2 * size)` take, in ms, for a check that a
  * cost grows linearly without trusting one wall-clock reading on a busy CI
- * machine: each size is run once first to warm the JIT, then `runs` times,
- * and the fastest run is kept, being the one least disturbed by garbage
- * collection or other work.
+ * machine (or a test run whose other workers share the CPU): both sizes are
+ * run once first to warm the JIT, then `runs` times each, alternating so
+ * that both see the same load, and the fastest run of each is kept, being
+ * the one least disturbed by garbage collection or other work.
  */
-export async function doublingTimes(work: (size: number) => unknown, size: number, runs = 7): Promise<{ single: number; double: number }> {
-	const fastest = async (n: number): Promise<number> => {
+export async function doublingTimes(work: (size: number) => unknown, size: number, runs = 9): Promise<{ single: number; double: number }> {
+	const time = async (n: number): Promise<number> => {
+		const started = performance.now();
 		await work(n);
-		let best = Number.POSITIVE_INFINITY;
-		for (let run = 0; run < runs; run += 1) {
-			const started = performance.now();
-			await work(n);
-			best = Math.min(best, performance.now() - started);
-		}
-		return best;
+		return performance.now() - started;
 	};
-	const single = await fastest(size);
-	const double = await fastest(size * 2);
+	await work(size);
+	await work(size * 2);
+	let single = Number.POSITIVE_INFINITY;
+	let double = Number.POSITIVE_INFINITY;
+	for (let run = 0; run < runs; run += 1) {
+		single = Math.min(single, await time(size));
+		double = Math.min(double, await time(size * 2));
+	}
 	return { single, double };
 }
