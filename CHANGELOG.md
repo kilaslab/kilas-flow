@@ -32,6 +32,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- `examples/`: two example host apps, a Next.js one on `@kilaslab/flow-react`
+  and a SvelteKit one on `@kilaslab/flow-svelte`. Each is a pretend two-tenant
+  SaaS that mints embed sessions on the server, embeds the editor, the run
+  history and the data table grid, lists and creates a customer's workflows
+  with a workspace session, white-labels each tenant, publishes host events
+  and shows per-tenant usage. `node examples/setup.mjs` starts KilasFlow with
+  Docker Compose and provisions both tenants. CI builds both apps and drives
+  them against a real binary (`make test-examples`).
 - `@kilaslab/flow-react`, `@kilaslab/flow-vue` and `@kilaslab/flow-svelte`
   have a `<KilasFlowDatastore>` component: the embedded data table grid,
   mounted from a datastore session with the same session refresh as the

@@ -10,6 +10,7 @@ name: CI
 #   smoke           the binary, the agent CLI (and every example in its reference page), the Vite proxy and the distroless image all serve
 #   smoke-postgres  the image against a Compose PostgreSQL (not on pull requests)
 #   e2e             Playwright against a real binary and SPA, one isolated instance per test
+#   examples        the Next.js and SvelteKit example host apps, built and driven against a real binary
 #   image           the image still cross-builds for every published architecture
 #   docs            the documentation site builds and its internal links resolve
 #   docs-publish    that site to GitHub Pages (main only, and opt-in — see below)
@@ -646,6 +647,59 @@ jobs:
         with:
           name: showcase-screenshots
           path: e2e/showcase/output
+          if-no-files-found: ignore
+
+  examples:
+    name: Embed example apps
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - uses: ./.github/actions/js-toolchain
+
+      # global-setup runs `make build-all`, which builds the real SPA into the
+      # binary the examples are driven against.
+      - name: Install web dependencies
+        working-directory: web
+        run: pnpm install --frozen-lockfile
+
+      # The examples install the SDK and the wrappers from this checkout, as
+      # `file:` dependencies, so each package is installed and built first:
+      # a change to the SDK or a wrapper is tested in a real Next.js and
+      # SvelteKit app before it is published.
+      - name: Install SDK and wrapper dependencies
+        run: |
+          for dir in sdk sdk-react sdk-svelte; do
+            (cd "$dir" && pnpm install --frozen-lockfile)
+          done
+      - run: make examples-packages
+
+      - name: Install e2e dependencies
+        working-directory: e2e
+        run: pnpm install --frozen-lockfile
+      - name: Install Playwright browsers
+        working-directory: e2e
+        run: pnpm exec playwright install --with-deps chromium
+
+      # Shared-file agreement, typecheck and production build of both apps,
+      # then each one against its own KilasFlow: sessions minted on the
+      # server, the editor loads, a host event's run lands in the run history
+      # and the data table, and one tenant cannot reach the other's workflows.
+      - run: make test-examples
+
+      - name: Upload example screenshots and traces
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: embed-examples
+          path: |
+            e2e/examples/output
+            e2e/examples/test-results
           if-no-files-found: ignore
 
   image:
