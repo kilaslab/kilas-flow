@@ -1,0 +1,108 @@
+package middleware
+
+import (
+	"context"
+	"net/http"
+
+	"github.com/kilaslab/kilas-flow/internal/embed"
+	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/workflow"
+)
+
+// WorkflowReader reads one workflow of a tenant, for the folder a workspace
+// embed session is confined to.
+type WorkflowReader interface {
+	Get(ctx context.Context, tenant repository.TenantScope, workflowID string) (workflow.StoredWorkflow, error)
+}
+
+// ChatCaller is who a chat that admits only KilasFlow users let in. UserID and
+// Email name a signed-in user; both are empty for an embed session's holder,
+// who is the host's customer rather than an account on this instance.
+type ChatCaller struct {
+	UserID string
+	Email  string
+}
+
+// ChatCallers decides who may use a public chat whose authentication is
+// KilasFlow user auth: a person signed in to the chat's own tenant, or the
+// holder of an embed session that may run the chat's workflow.
+//
+// It asks the questions the API asks, with the API's own machinery: the
+// session is revalidated by SessionGate, which is Authenticate's check, and an
+// embed token is verified, held to its origin and confined to its subject as
+// EmbedAuth holds it. A chat is therefore never more open than the dashboard
+// and the embedded editor are.
+type ChatCallers struct {
+	sessions  *SessionGate
+	embeds    EmbedVerifier
+	publicURL string
+	workflows WorkflowReader
+}
+
+// NewChatCallers composes the check. sessions may be nil (no session is
+// admitted), embeds may be nil (no embed token is), and workflows may be nil
+// (no workspace session is: its folder cannot be checked without them).
+func NewChatCallers(sessions *SessionGate, embeds EmbedVerifier, publicURL string, workflows WorkflowReader) *ChatCallers {
+	return &ChatCallers{sessions: sessions, embeds: embeds, publicURL: publicURL, workflows: workflows}
+}
+
+// Identify reports who a request to a chat of tenantID's workflowID is, and
+// whether it may use the chat.
+//
+// A request that carries an embed token is that token's and nothing else's,
+// as on the API: a token that does not admit it is a refusal, never a fall
+// back to a cookie the same browser happens to hold.
+func (callers *ChatCallers) Identify(r *http.Request, tenantID, workflowID string) (ChatCaller, bool) {
+	if callers == nil {
+		return ChatCaller{}, false
+	}
+	if token := embedToken(r); token != "" {
+		return ChatCaller{}, callers.embedAdmits(r, token, tenantID, workflowID)
+	}
+	principal, signedIn := callers.sessions.Principal(r)
+	if !signedIn || principal.TenantID != tenantID {
+		return ChatCaller{}, false
+	}
+	// The session cookie is SameSite=Lax, which keeps another site's posts
+	// from carrying it but not a sibling subdomain's. A request that says
+	// where it comes from must come from this instance, where the hosted chat
+	// page is; a navigation to the page sends no Origin and is let through,
+	// since opening the page runs nothing.
+	if origin := r.Header.Get("Origin"); origin != "" && embed.NormalizeOrigin(origin) != embed.SelfOrigin(r, callers.publicURL) {
+		return ChatCaller{}, false
+	}
+	return ChatCaller{UserID: principal.UserID, Email: principal.Label}, true
+}
+
+// embedAdmits checks an embed token for a chat: valid, used from the origin it
+// was minted for, of the chat's tenant, allowed to run workflows, and bound to
+// this workflow — or to a workspace folder that holds it. A datastore session
+// reaches no workflow at all.
+//
+// Run is the scope asked for because a chat message is a run: a session that
+// may only read or edit the workflow cannot start it through the editor, and
+// must not through its chat either.
+func (callers *ChatCallers) embedAdmits(r *http.Request, token, tenantID, workflowID string) bool {
+	if callers.embeds == nil {
+		return false
+	}
+	session, err := callers.embeds.Verify(token)
+	if err != nil || session.TenantID != tenantID {
+		return false
+	}
+	if !originPermitted(r, session, callers.publicURL) || !session.Allows(embed.ScopeRun) {
+		return false
+	}
+	switch {
+	case session.WorkflowID != "":
+		return session.WorkflowID == workflowID
+	case session.Workspace != nil:
+		if callers.workflows == nil {
+			return false
+		}
+		stored, err := callers.workflows.Get(r.Context(), repository.TenantScope{ID: tenantID}, workflowID)
+		return err == nil && session.Workspace.Contains(stored.Metadata)
+	default:
+		return false
+	}
+}
