@@ -65,3 +65,18 @@ export async function isDrawnOnTop(option: Locator): Promise<boolean> {
 		return element.ownerDocument.elementFromPoint(box.x + 8, box.y + box.height / 2)?.closest('[role="option"]') === element;
 	});
 }
+
+/**
+ * What is drawn where `option`'s row sits, as a short description, or an
+ * empty string when it is the row itself. For a failure message.
+ */
+export async function drawnAt(option: Locator): Promise<string> {
+	return option.evaluate((element) => {
+		const box = element.getBoundingClientRect();
+		const top = element.ownerDocument.elementFromPoint(box.x + 8, box.y + box.height / 2);
+		if (top?.closest('[role="option"]') === element) return '';
+		if (!top) return `nothing at (${Math.round(box.x + 8)}, ${Math.round(box.y + box.height / 2)}) in a ${innerWidth}x${innerHeight} window`;
+		const slot = top.closest('[data-slot]')?.getAttribute('data-slot') ?? '';
+		return `<${top.tagName.toLowerCase()} class="${top.className}" slot="${slot}" text="${(top.textContent ?? '').trim().slice(0, 40)}"> at y ${Math.round(box.y)} of ${innerHeight}`;
+	});
+}
