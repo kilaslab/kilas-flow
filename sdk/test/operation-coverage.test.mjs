@@ -173,7 +173,14 @@ const EXCLUSIONS = {
 		'JSON body, so the cookie would stay in the server process while the end user\'s browser opened the ' +
 		'returned authorizeUrl without it and was refused at the callback. An embed session is refused the ' +
 		'whole /credentials mutation prefix and the browser entry carries no API client by design, so the ' +
-		'only caller is the first-party dashboard in its own session.'
+		'only caller is the first-party dashboard in its own session.',
+	// handlers/execution_chat_reply.go: answers the editor's own chat dock.
+	'reply-to-execution-chat':
+		'It answers a Respond to Chat question in a run the editor\'s chat dock started, and only a member\'s ' +
+		'dashboard session may call it: the handler answers 403 to an API key and to an embed session (both are ' +
+		'also refused at the scope gate), and the node waits only in a run whose actor is a signed-in member. A ' +
+		'KilasFlowClient holds a bearer key, so every call it could make would be refused; a host\'s own chat ' +
+		'goes through the public Chat Trigger, whose Respond to Chat sessions answer at /webhook/<route>.'
 };
 
 const execFileAsync = promisify(execFile);
