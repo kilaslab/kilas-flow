@@ -32,6 +32,13 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- The Text Classifier can send text that fits none of its categories to an
+  extra Other output after them (Options > When No Clear Match), as n8n's
+  "Output on Extra 'Other' Branch" does: the model may answer other, and the
+  item goes down that branch. An n8n classifier with that option imports with
+  the branch and the connection on it, where before the branch was dropped
+  and the node it led to was left with no input.
+
 - A **Visual baselines** workflow records the linux screenshots of the visual
   regression suite for any branch on a GitHub runner, reruns the suite three
   times against them as a flake check, and pushes them to
