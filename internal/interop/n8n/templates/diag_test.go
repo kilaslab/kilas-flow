@@ -159,6 +159,22 @@ func TestDiagnoseShapes(t *testing.T) {
 					value = fmt.Sprint(node.Parameters["workflowId"])
 				}
 				fmt.Printf("DIAG %d subworkflow %s v%s source=%s idmode=%s inputs=%v trigger=%v selfID=%v haveID=%v keys=%s\n", current.Template, short(node.Type), node.TypeVersion, source, mode, inputs, hasTrigger, workflowID != "" && strings.Contains(value, workflowID), workflowID != "", strings.Join(keys, ","))
+			case "n8n-nodes-base.spreadsheetFile", "n8n-nodes-base.telegram", "n8n-nodes-base.gmail", "n8n-nodes-base.form":
+				keys := []string{}
+				for key, value := range node.Parameters {
+					if text, ok := value.(string); ok && len(text) <= 24 && !strings.HasPrefix(text, "=") && (key == "operation" || key == "fileFormat" || key == "resource" || key == "responseType" || key == "respondWith" || key == "defineForm") {
+						keys = append(keys, key+"="+text)
+					} else {
+						keys = append(keys, key)
+					}
+				}
+				sort.Strings(keys)
+				if options, ok := node.Parameters["options"].(map[string]any); ok {
+					for key := range options {
+						keys = append(keys, "options."+key)
+					}
+				}
+				fmt.Printf("DIAG %d shape %s v%s %s\n", current.Template, short(node.Type), node.TypeVersion, strings.Join(keys, " "))
 			case "n8n-nodes-base.httpRequest":
 				auth, _ := node.Parameters["authentication"].(string)
 				predefined, _ := node.Parameters["nodeCredentialType"].(string)
