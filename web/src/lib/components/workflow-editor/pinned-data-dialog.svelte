@@ -62,7 +62,7 @@
 </script>
 
 <Dialog.Root bind:open>
-	<Dialog.Content class="sm:max-w-2xl" aria-describedby="pinned-data-description" data-testid="pinned-data-dialog">
+	<Dialog.Content size="lg" aria-describedby="pinned-data-description" data-testid="pinned-data-dialog">
 		<Dialog.Header>
 			<Dialog.Title>{m.editor_pinned_title({ name })}</Dialog.Title>
 			<Dialog.Description id="pinned-data-description">{m.editor_pinned_description()}</Dialog.Description>

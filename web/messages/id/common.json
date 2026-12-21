@@ -29,6 +29,8 @@
 	],
 	"common_request_failed": "Permintaan tidak dapat diselesaikan.",
 	"common_list_cursor_stalled": "Kursor daftar berhenti maju sebelum halaman terakhir",
+	"common_copied": "Disalin ke clipboard",
+	"common_copy_failed": "Gagal menyalin. Pilih teksnya lalu salin manual.",
 	"common_close": "Tutup",
 	"common_choose_file": "Pilih file",
 	"common_no_file_chosen": "Belum ada file dipilih"

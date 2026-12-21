@@ -51,7 +51,6 @@
   "executions_run_failed": "The run failed.",
   "executions_full_error_json": "Full error JSON",
   "executions_copy_error": "Copy error",
-  "executions_copied": "Copied.",
   "executions_loading_graph": "Loading the graph this execution ran…",
   "executions_node_data": "Node data",
   "executions_select_node_hint": "Select a node on the canvas to inspect the data it received and produced.",
