@@ -177,12 +177,18 @@ func TestSentimentAnalysisRoundTripsWithItsBranches(t *testing.T) {
 				continue
 			}
 			found = true
-			if node.Type != "@n8n/n8n-nodes-langchain.sentimentAnalysis" || node.TypeVersion != 1.1 {
-				t.Fatalf("v%v: exported as %s v%v, want n8n's analyser at 1.1", version, node.Type, node.TypeVersion)
+			// Version 1, which runs the items in order as this server does;
+			// 1.1 would batch them five at a time in parallel.
+			if node.Type != "@n8n/n8n-nodes-langchain.sentimentAnalysis" || node.TypeVersion != 1 {
+				t.Fatalf("v%v: exported as %s v%v, want n8n's analyser at 1", version, node.Type, node.TypeVersion)
 			}
 			options, _ := node.Parameters["options"].(map[string]any)
 			if options["categories"] != "Delighted, Furious, Confused" || options["includeDetailedResults"] != true {
 				t.Fatalf("v%v: options = %#v, want the categories and detail back", version, options)
+			}
+			// Absent in n8n, so off there; it went in as false and comes back so.
+			if options["enableAutoFixing"] != false {
+				t.Fatalf("v%v: enableAutoFixing = %#v, want false, as n8n read the absent option", version, options["enableAutoFixing"])
 			}
 			if node.Parameters["inputText"] != "={{ $json.snippet }}" {
 				t.Fatalf("v%v: inputText = %#v, want the expression back in n8n's spelling", version, node.Parameters["inputText"])
@@ -240,9 +246,166 @@ func TestAVersionOneSentimentExportsWithItsDifferenceNamed(t *testing.T) {
 	for _, node := range exported.Document.Nodes {
 		if node.Name == "Sentiment" {
 			options, _ := node.Parameters["options"].(map[string]any)
-			if options["systemPromptTemplate"] != "Judge it." || node.TypeVersion != 1.1 {
-				t.Fatalf("exported = %#v, want the template at 1.1", node)
+			if options["systemPromptTemplate"] != "Judge it." || options["enableAutoFixing"] != true || node.TypeVersion != 1 {
+				t.Fatalf("exported = %#v, want the template, auto-fixing on (as version 1 repairs) and version 1", node)
 			}
+		}
+	}
+}
+
+// Auto-fixing is off in n8n when the option is absent (its code reads the
+// option as a plain truthy value) and on here, where the field defaults to
+// true. Import writes n8n's reading down as false; export writes this
+// server's as true. Batching left empty is not reported as dropped.
+func TestSentimentAutoFixingIsWrittenExplicitlyEachWay(t *testing.T) {
+	t.Parallel()
+
+	for _, options := range []string{`{}`, `{"batching":{}}`, `{"includeDetailedResults":true}`} {
+		result := importFixture(t, sentimentFixture(1.1, options, []string{"A", "B", "C"}))
+		node := nodeByName(result.Document, "Sentiment")
+		carried, _ := node.Parameters["options"].(map[string]any)
+		if carried["enableAutoFixing"] != false {
+			t.Errorf("%s: options = %#v, want enableAutoFixing false, as n8n read the absent option", options, carried)
+		}
+		for _, issue := range result.Unsupported {
+			if issue.NodeName == "Sentiment" {
+				t.Errorf("%s: issue %#v, want none", options, issue)
+			}
+		}
+	}
+	// No options at all reads the same.
+	fixture := strings.Replace(sentimentFixture(1, `{}`, []string{"A"}), `,"options":{}`, ``, 1)
+	node := nodeByName(importFixture(t, fixture).Document, "Sentiment")
+	if carried, _ := node.Parameters["options"].(map[string]any); carried["enableAutoFixing"] != false {
+		t.Errorf("no options: options = %#v, want enableAutoFixing false", node.Parameters["options"])
+	}
+
+	for _, test := range []struct {
+		name    string
+		options any
+		want    any
+	}{
+		{"absent", map[string]any{"categories": "Up, Down"}, true},
+		{"no options at all", nil, true},
+		{"set off", map[string]any{"enableAutoFixing": false}, false},
+		{"set on", map[string]any{"enableAutoFixing": true}, true},
+	} {
+		parameters := map[string]any{"inputText": "hi"}
+		if test.options != nil {
+			parameters["options"] = test.options
+		}
+		document := workflow.Document{Nodes: []workflow.Node{
+			{ID: "s", Name: "Sentiment", Type: n8n.SentimentAnalysisType, TypeVersion: nodes.SentimentAnalysisV2Version, Parameters: parameters},
+		}}
+		exported, err := n8n.Export(document, registry(t))
+		if err != nil {
+			t.Fatalf("%s: Export() error = %v", test.name, err)
+		}
+		options, _ := exported.Document.Nodes[0].Parameters["options"].(map[string]any)
+		if options["enableAutoFixing"] != test.want {
+			t.Errorf("%s: exported options = %#v, want enableAutoFixing %v", test.name, options, test.want)
+		}
+	}
+}
+
+// sentimentTrailingFixture is the analyser with its outputs wired as given,
+// slot by slot ("" for an unwired slot), and onError set when not empty.
+func sentimentTrailingFixture(categories, onError string, slots []string) string {
+	nodeList := []string{
+		`{"id":"t","name":"Trigger","type":"n8n-nodes-base.manualTrigger","typeVersion":1,"position":[0,0],"parameters":{}}`,
+		`{"id":"s","name":"Sentiment","type":"@n8n/n8n-nodes-langchain.sentimentAnalysis","typeVersion":1.1,"position":[220,0],` +
+			`"onError":` + fmt.Sprintf("%q", onError) + `,"parameters":{"inputText":"={{ $json.snippet }}","options":{"categories":` +
+			fmt.Sprintf("%q", categories) + `}}}`,
+		`{"id":"m","name":"Model","type":"@n8n/n8n-nodes-langchain.lmChatOpenAi","typeVersion":1.2,"position":[220,220],
+		  "parameters":{"model":{"__rl":true,"mode":"list","value":"gpt-4o-mini"},"options":{}}}`,
+	}
+	outputs := make([]string, 0, len(slots))
+	for index, branch := range slots {
+		if branch == "" {
+			outputs = append(outputs, `[]`)
+			continue
+		}
+		nodeList = append(nodeList, fmt.Sprintf(`{"id":"b%d","name":%q,"type":"n8n-nodes-base.noOp","typeVersion":1,"position":[440,%d],"parameters":{}}`,
+			index, branch, index*160))
+		outputs = append(outputs, fmt.Sprintf(`[{"node":%q,"type":"main","index":0}]`, branch))
+	}
+	return `{
+	  "name": "Sentiment",
+	  "nodes": [` + strings.Join(nodeList, ",") + `],
+	  "connections": {
+	    "Trigger": {"main": [[{"node":"Sentiment","type":"main","index":0}]]},
+	    "Model": {"ai_languageModel": [[{"node":"Sentiment","type":"ai_languageModel","index":0}]]},
+	    "Sentiment": {"main": [` + strings.Join(outputs, ",") + `]}
+	  }
+	}`
+}
+
+// A trailing comma gives n8n's analyser an output named by nothing. With no
+// wire on it, it is dropped and reported as lossy, and the node imports and
+// compiles; with a wire on it, or a blank in the middle, the list is refused.
+// Under continueErrorOutput the error output, in the slot past the blank one
+// in n8n, lands on the error port.
+func TestSentimentTrailingBlankCategoriesAreDroppedWhenUnwired(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		name, categories, onError string
+		slots                     []string
+		wantCategories            string
+		wantWires                 map[string]string
+	}{
+		{"one trailing comma", "Positive, Neutral, Negative,", "", []string{"P", "U", "N"},
+			"Positive, Neutral, Negative", map[string]string{"0": "P", "1": "U", "2": "N"}},
+		{"two, with the blank slots written", "Up, Down, , ", "", []string{"U", "D", "", ""},
+			"Up, Down", map[string]string{"0": "U", "1": "D"}},
+		{"the error output past the blank one", "Positive, Neutral, Negative,", "continueErrorOutput",
+			[]string{"P", "", "N", "", "Failed"},
+			"Positive, Neutral, Negative", map[string]string{"0": "P", "2": "N", "error": "Failed"}},
+	} {
+		result := importFixture(t, sentimentTrailingFixture(test.categories, test.onError, test.slots))
+		node := nodeByName(result.Document, "Sentiment")
+		if node.Type != n8n.SentimentAnalysisType {
+			t.Fatalf("%s: imported as %q (%#v), want the analyser", test.name, node.Type, result.Unsupported)
+		}
+		if options, _ := node.Parameters["options"].(map[string]any); options["categories"] != test.wantCategories {
+			t.Errorf("%s: categories = %#v, want %q", test.name, options["categories"], test.wantCategories)
+		}
+		if wires := sentimentWires(t, result.Document); fmt.Sprint(wires) != fmt.Sprint(test.wantWires) {
+			t.Errorf("%s: wires = %v, want %v", test.name, wires, test.wantWires)
+		}
+		lossy := 0
+		for _, issue := range result.Unsupported {
+			if issue.NodeName != "Sentiment" {
+				continue
+			}
+			if issue.Field != "options.categories" || issue.Severity != n8n.SeverityLossy || !strings.Contains(issue.Reason, "trailing comma") {
+				t.Errorf("%s: issue %#v, want only the dropped blanks reported as lossy", test.name, issue)
+			}
+			lossy++
+		}
+		if lossy != 1 {
+			t.Errorf("%s: %d issues on the analyser, want the one lossy note", test.name, lossy)
+		}
+		if refusals := workflow.ShapeRefusals(result.Document, registry(t)); len(refusals) != 0 {
+			t.Errorf("%s: the imported graph is refused: %#v", test.name, refusals)
+		}
+	}
+
+	for _, test := range []struct {
+		name, categories string
+		slots            []string
+		wantNeedle       string
+	}{
+		{"a wire on the blank output", "Positive, Neutral, Negative,", []string{"P", "U", "N", "Empty"}, "category 4 is blank"},
+		{"a blank in the middle", "Positive, , Negative", []string{"P", "", "N"}, "category 2 is blank"},
+	} {
+		result := importFixture(t, sentimentTrailingFixture(test.categories, "", test.slots))
+		if node := nodeByName(result.Document, "Sentiment"); node.Type != n8n.UnsupportedNodeType {
+			t.Errorf("%s: imported as %q, want the placeholder", test.name, node.Type)
+		}
+		blocking := blockingFor(result, "Sentiment")
+		if len(blocking) != 1 || !strings.Contains(blocking[0].Reason, test.wantNeedle) {
+			t.Errorf("%s: blocking = %#v, want one naming %q", test.name, blocking, test.wantNeedle)
 		}
 	}
 }

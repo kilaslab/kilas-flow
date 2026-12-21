@@ -372,3 +372,177 @@ func TestSentimentAnalysisV2RefusesWhatItCannotRoute(t *testing.T) {
 		t.Fatalf("Execute() with no items = %v, want an empty run", err)
 	}
 }
+
+// failingCategoryProvider answers with good for an item whose text holds
+// "love" and refuses with a 400 for one whose text holds "boom", the way a
+// provider refuses a request it will not serve.
+func failingCategoryProvider(t *testing.T, good string) *httptest.Server {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		w.Header().Set("Content-Type", "application/json")
+		if strings.Contains(string(body), "boom") {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"error":{"message":"the provider refused this request"}}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":` + jsonEscape(good) + `},"finish_reason":"stop"}]}`))
+	}))
+	t.Cleanup(server.Close)
+	return server
+}
+
+// runCategoryRouter compiles a trigger, a Split Out and the router with its
+// model into a workflow and runs it through the engine on two items, one the
+// model answers and one it refuses, with the router's onError set as given.
+func runCategoryRouter(t *testing.T, router workflow.Node, providerURL, onError string) engine.Result {
+	t.Helper()
+	router.ID, router.Name = "router", "Router"
+	router.Settings = map[string]any{"onError": onError}
+	document := workflow.Document{
+		SchemaVersion: workflow.CurrentSchemaVersion, ID: "wf_router", Name: "wf_router", Settings: map[string]any{},
+		Nodes: []workflow.Node{
+			{ID: "trigger", Name: "Manual Trigger", Type: "kilasflow.manual", TypeVersion: workflow.V(1)},
+			{ID: "split", Name: "Split Out", Type: nodes.SplitOutNodeType, TypeVersion: workflow.V(1),
+				Parameters: map[string]any{"fieldToSplitOut": "messages"}},
+			{ID: "model", Name: "Chat Model", Type: nodes.ChatModelNodeType, TypeVersion: workflow.V(1),
+				Parameters:  map[string]any{"model": "gpt-test", "baseUrl": providerURL, "stream": false},
+				Credentials: map[string]string{"httpBearerAuth": "cred-key"}},
+			router,
+		},
+		Connections: []workflow.Connection{
+			ragEdge("c1", workflow.ConnectionMain, "trigger", "main", "split", "main"),
+			ragEdge("c2", workflow.ConnectionMain, "split", "main", "router", "main"),
+			ragEdge("c3", workflow.ConnectionLanguageModel, "model", "model", "router", "model"),
+		},
+	}
+	ir, err := workflow.Compile(document, aiRegistry(t))
+	if err != nil {
+		t.Fatalf("Compile() error = %v", err)
+	}
+	executors := engine.NewRegistry()
+	if err := nodes.RegisterExecutors(executors, answerToolPolicy(t, providerURL), sqlGuard(), ai.NewLoopRuntime(), nil, nil); err != nil {
+		t.Fatalf("RegisterExecutors() error = %v", err)
+	}
+	result, err := engine.NewRunner(executors).Run(context.Background(), ir, engine.Request{
+		Input: workflow.Item{JSON: map[string]any{"messages": []any{
+			map[string]any{"id": "m1", "body": "I love it"},
+			map[string]any{"id": "m2", "body": "boom"},
+		}}},
+		Credentials: answerToolCredentials(),
+	})
+	if err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	return result
+}
+
+// errorMessageOf reads the message of an error item the runner wrote.
+func errorMessageOf(item workflow.Item) string {
+	descriptor, _ := item.JSON["error"].(map[string]any)
+	message, _ := descriptor["message"].(string)
+	return message
+}
+
+// Under continueErrorOutput the compiler adds an `error` port after the
+// categories. The analyser still runs: the answered item goes to its
+// category, and the item the model refused lands on the error port with its
+// own fields. Under continueRegularOutput the refused item goes out on the
+// first output as an error item, which is what the engine does for every
+// node, the Text Classifier included.
+func TestSentimentAnalysisV2ContinuesPastAFailedItemThroughTheRunner(t *testing.T) {
+	t.Parallel()
+
+	sentiment := workflow.Node{Type: nodes.SentimentAnalysisNodeType, TypeVersion: nodes.SentimentAnalysisV2Version,
+		Parameters: sentimentOptions(map[string]any{"categories": "Negative, Positive"})}
+
+	branch := runCategoryRouter(t, sentiment, failingCategoryProvider(t, `{"sentiment":"Positive"}`).URL, "continueErrorOutput")
+	output := branch.Output["router"]
+	if len(output) != 3 {
+		t.Fatalf("outputs = %d (%#v), want the two categories and the error port", len(output), output)
+	}
+	if len(output[0]) != 0 || len(output[1]) != 1 || output[1][0].JSON["id"] != "m1" {
+		t.Fatalf("category outputs = %#v, want m1 on Positive alone", output[:2])
+	}
+	if category := output[1][0].JSON["sentimentAnalysis"].(map[string]any)["category"]; category != "Positive" {
+		t.Fatalf("routed item = %#v, want sentimentAnalysis.category Positive", output[1][0].JSON)
+	}
+	if len(output[2]) != 1 || output[2][0].JSON["id"] != "m2" || errorMessageOf(output[2][0]) == "" {
+		t.Fatalf("error port = %#v, want m2 with its fields and the error", output[2])
+	}
+
+	regular := runCategoryRouter(t, sentiment, failingCategoryProvider(t, `{"sentiment":"Positive"}`).URL, "continueRegularOutput")
+	output = regular.Output["router"]
+	if len(output) != 2 || len(output[1]) != 1 || output[1][0].JSON["id"] != "m1" {
+		t.Fatalf("regular outputs = %#v, want m1 on Positive and no error port", output)
+	}
+	if len(output[0]) != 1 || errorMessageOf(output[0][0]) == "" || output[0][0].JSON["id"] != nil {
+		t.Fatalf("first output = %#v, want the failed item as an error item, without its fields", output[0])
+	}
+
+	// The Text Classifier, another multi-output router, lands the same way.
+	classifier := workflow.Node{Type: nodes.TextClassifierNodeType, TypeVersion: workflow.V(1), Parameters: map[string]any{
+		"inputText": map[string]any{"mode": "expression", "value": "{{ $json.body }}"},
+		"categories": map[string]any{"values": []any{
+			map[string]any{"category": "Negative"}, map[string]any{"category": "Positive"},
+		}},
+	}}
+	classified := runCategoryRouter(t, classifier, failingCategoryProvider(t, `{"classification":"Positive"}`).URL, "continueRegularOutput")
+	output = classified.Output["router"]
+	if len(output) != 2 || len(output[1]) != 1 || len(output[0]) != 1 || errorMessageOf(output[0][0]) == "" {
+		t.Fatalf("classifier outputs = %#v, want m1 on Positive and the error item on the first output", output)
+	}
+}
+
+// A workflow saved with version 1 keeps compiling: its one wire leaves the
+// `main` output, which version 2's category outputs would not have.
+func TestASavedSentimentV1WorkflowWiredOnMainStillCompiles(t *testing.T) {
+	t.Parallel()
+
+	document := workflow.Document{
+		SchemaVersion: workflow.CurrentSchemaVersion, ID: "wf_v1", Name: "wf_v1", Settings: map[string]any{},
+		Nodes: []workflow.Node{
+			{ID: "trigger", Name: "Manual Trigger", Type: "kilasflow.manual", TypeVersion: workflow.V(1)},
+			{ID: "model", Name: "Chat Model", Type: nodes.ChatModelNodeType, TypeVersion: workflow.V(1),
+				Parameters: map[string]any{"model": "gpt-test"}, Credentials: map[string]string{"httpBearerAuth": "cred-key"}},
+			{ID: "sentiment", Name: "Sentiment", Type: nodes.SentimentAnalysisNodeType, TypeVersion: workflow.V(1),
+				Parameters: map[string]any{"inputText": "hello"}},
+			{ID: "next", Name: "Next", Type: nodes.NoOpNodeType, TypeVersion: workflow.V(1)},
+		},
+		Connections: []workflow.Connection{
+			ragEdge("c1", workflow.ConnectionMain, "trigger", "main", "sentiment", "main"),
+			ragEdge("c2", workflow.ConnectionLanguageModel, "model", "model", "sentiment", "model"),
+			ragEdge("c3", workflow.ConnectionMain, "sentiment", "main", "next", "main"),
+		},
+	}
+	ir, err := workflow.Compile(document, aiRegistry(t))
+	if err != nil {
+		t.Fatalf("Compile() error = %v, want the saved version 1 workflow to compile", err)
+	}
+	for _, node := range ir.Nodes {
+		if node.ID == "sentiment" && portSummary(node.Definition.Outputs) != "main=" {
+			t.Fatalf("v1 outputs = %s, want the one main output", portSummary(node.Definition.Outputs))
+		}
+	}
+	// The same wire on version 2 names a port it does not have.
+	document.Nodes[2].TypeVersion = nodes.SentimentAnalysisV2Version
+	if _, err := workflow.Compile(document, aiRegistry(t)); err == nil || !strings.Contains(err.Error(), "declared source and target ports") {
+		t.Fatalf("Compile() at v2 = %v, want the main wire refused", err)
+	}
+}
+
+// A blank system prompt template sends the default one, categories filled.
+func TestSentimentAnalysisV2BlankSystemPromptSendsTheDefault(t *testing.T) {
+	t.Parallel()
+
+	provider := startSentimentProvider(t, [][2]string{{"fine", `{"sentiment":"Calm"}`}})
+	_, err := runSentimentV2(t, sentimentOptions(map[string]any{"categories": "Calm, Upset", "systemPromptTemplate": "   "}),
+		provider.server.URL, workflow.Item{JSON: map[string]any{"body": "fine"}})
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	system, _ := promptContents(t, provider.calls()[0])[0]["content"].(string)
+	if !strings.Contains(system, "exactly one of these categories: Calm, Upset.") {
+		t.Fatalf("system turn = %q, want the default with the categories filled in", system)
+	}
+}

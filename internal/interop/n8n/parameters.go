@@ -8703,16 +8703,26 @@ func sentimentImportVersion(Node) workflow.TypeVersion {
 	return sentimentTargetVersion
 }
 
-// sentimentExportVersion writes the newest version n8n publishes, which reads
-// every option version 2 carries.
+// sentimentExportVersion writes n8n's version 1. Both of n8n's versions read
+// the same four options (categories, system prompt, detailed results and
+// auto-fixing); 1.1 adds batching, which is on by default there and sends
+// five items at a time in parallel, where this server analyses them one after
+// another. Version 1 runs them in order, as this server does.
 func sentimentExportVersion(workflow.Node) float64 {
-	return 1.1
+	return 1
 }
+
+// sentimentAutoFixingKey is the option that turns the repair loop on. Its
+// absence means off in n8n, whose code reads it as a plain truthy value, and
+// on here, where the field defaults to true; each side writes it explicitly
+// for the other.
+const sentimentAutoFixingKey = "enableAutoFixing"
 
 // sentimentAnalysisToKilas maps the analyser. The categories, the system
 // prompt (whose {categories} both sides fill the same way), the detailed
 // results and auto-fixing carry under their own names; the outputs follow
 // from the categories, so n8n's output indexes land on the same categories.
+// Auto-fixing absent is off in n8n, so it imports as false, explicitly.
 func sentimentAnalysisToKilas(node Node) (map[string]any, []Unsupported) {
 	converted := map[string]any{}
 	issues := make([]Unsupported, 0)
@@ -8720,20 +8730,20 @@ func sentimentAnalysisToKilas(node Node) (map[string]any, []Unsupported) {
 		converted["inputText"] = fromN8NValue(value)
 	}
 	options, _ := node.Parameters["options"].(map[string]any)
-	if len(options) == 0 {
-		return converted, issues
-	}
 	carried := map[string]any{}
 	consumed := map[string]bool{}
-	for _, key := range []string{"categories", "systemPromptTemplate", "includeDetailedResults", "enableAutoFixing"} {
+	for _, key := range []string{"categories", "systemPromptTemplate", "includeDetailedResults", sentimentAutoFixingKey} {
 		if value, present := options[key]; present {
 			consumed[key] = true
 			carried[key] = fromN8NValue(value)
 		}
 	}
+	if _, present := carried[sentimentAutoFixingKey]; !present {
+		carried[sentimentAutoFixingKey] = false
+	}
 	if batching, present := options["batching"]; present {
 		consumed["batching"] = true
-		if batching != nil {
+		if settings, isMap := batching.(map[string]any); batching != nil && (!isMap || len(settings) > 0) {
 			issues = append(issues, Unsupported{
 				Severity: SeverityDropped, Field: "options.batching",
 				Reason: "this analyser ran its items in parallel batches, which this server does not implement. " +
@@ -8741,30 +8751,37 @@ func sentimentAnalysisToKilas(node Node) (map[string]any, []Unsupported) {
 			})
 		}
 	}
-	if len(carried) > 0 {
-		converted["options"] = carried
-	}
+	converted["options"] = carried
 	return converted, reportUnconsumedOptions(options, consumed, issues)
 }
 
 // sentimentAnalysisToN8N writes the analyser back. Version 2 goes out as it
 // is. Version 1 has one output where n8n's has one per category, so its wires
 // land on n8n's first category only; that is reported rather than hidden.
+// Both repair an answer outside the categories unless auto-fixing is set off,
+// so an absent option goes out as true, which is how n8n reads it as on.
 func sentimentAnalysisToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	parameters := map[string]any{}
 	if value, present := node.Parameters["inputText"]; present {
 		parameters["inputText"] = toN8NValue(value)
 	}
+	options, _ := node.Parameters["options"].(map[string]any)
+	written := map[string]any{}
 	if node.TypeVersion.Compare(sentimentTargetVersion) >= 0 {
-		if options, present := node.Parameters["options"]; present {
-			parameters["options"] = toN8NValue(options)
+		for key, value := range options {
+			written[key] = toN8NValue(value)
 		}
+		if _, present := written[sentimentAutoFixingKey]; !present {
+			written[sentimentAutoFixingKey] = true
+		}
+		parameters["options"] = written
 		return parameters, nil
 	}
-	options, _ := node.Parameters["options"].(map[string]any)
 	if template, present := options["systemPromptTemplate"]; present {
-		parameters["options"] = map[string]any{"systemPromptTemplate": toN8NValue(template)}
+		written["systemPromptTemplate"] = toN8NValue(template)
 	}
+	written[sentimentAutoFixingKey] = true
+	parameters["options"] = written
 	return parameters, []Lossy{{
 		NodeName: node.Name, Field: "outputs", Severity: SeverityLossy,
 		Reason: "this is the version 1 analyser, with one output and its answer under output.sentiment. n8n's analyser " +

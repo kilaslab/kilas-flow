@@ -104,7 +104,7 @@ func sentimentAnalysisV2Node() node.Definition {
 						Key: "systemPromptTemplate", Label: "System Prompt Template", Kind: node.PropertyString,
 						Default:     sentimentV2SystemPrompt,
 						TypeOptions: &node.TypeOptions{Rows: 6},
-						Description: "The system turn sent before the text. {categories} is replaced with the category list. Supports expressions.",
+						Description: "The system turn sent before the text. {categories} is replaced with the category list. Left blank, the default is sent. Supports expressions.",
 					},
 					{
 						Key: "includeDetailedResults", Label: "Include Detailed Results", Kind: node.PropertyBoolean,
@@ -230,7 +230,10 @@ func sentimentV2Schema(names []string, detailed bool) map[string]any {
 	return map[string]any{"type": "object", "properties": properties, "required": required}
 }
 
-// sentimentV2SystemTurn fills the template's {categories} with the list.
+// sentimentV2SystemTurn fills the template's {categories} with the list. A
+// template that is blank, or resolves to blank, sends the default: n8n would
+// send an empty system turn, which leaves the model nothing that names the
+// categories but the user turn.
 func sentimentV2SystemTurn(resolved map[string]any, names []string) string {
 	return strings.ReplaceAll(chainSystemPrompt(resolved, sentimentV2SystemPrompt), sentimentCategoriesPlaceholder, strings.Join(names, ", "))
 }
@@ -244,10 +247,14 @@ func (executor *RootChainExecutor) executeSentimentAnalysisV2(ctx context.Contex
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
-	if len(ir.Definition.Outputs) != len(names) {
+	// The outputs the executor fills are the categories. Under
+	// continueErrorOutput the compiler adds an `error` port after them, which
+	// the runner fills, so it is left out of the count, as the engine's own
+	// expectedPorts leaves it out.
+	if declared := executorOutputCount(ir); declared != len(names) {
 		// The compiler resolves the ports from these same parameters, so a
 		// mismatch is a document whose wiring was built for another list.
-		return nil, fmt.Errorf("node %q: the analyser declares %d outputs for its %d categories", ir.Name, len(ir.Definition.Outputs), len(names))
+		return nil, fmt.Errorf("node %q: the analyser declares %d outputs for its %d categories", ir.Name, declared, len(names))
 	}
 	model, err := executor.resolveChainModel(ctx, ir, input, request)
 	if err != nil {

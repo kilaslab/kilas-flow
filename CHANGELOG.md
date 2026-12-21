@@ -40,10 +40,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   (`strength` and `confidence`), Enable Auto-Fixing and a system prompt with
   `{categories}`. n8n's Sentiment Analysis imports onto it, so a template that
   wires a node to each sentiment output imports and runs instead of failing on
-  the outputs after the first, and exports back with its wires and options. A
-  custom category list now imports instead of being refused. New nodes get
-  version 2; version 1, with its one output, is unchanged for the workflows
-  saved with it.
+  the outputs after the first, and exports back at n8n's version 1 (which runs
+  items in order, as this server does) with its wires and options. A custom
+  category list now imports instead of being refused, and a trailing comma
+  whose blank output has no wire is dropped and reported as lossy. Enable
+  Auto-Fixing absent means off in n8n and on here, so it imports as off and
+  exports as on when unset. Continue (using error output) routes an item whose
+  model call failed to the error output and the rest to their categories. A
+  blank system prompt sends the default one. New nodes get version 2; version
+  1, with its one output, is unchanged for the workflows saved with it.
 - A loop that goes back through a branch now runs, with no Wait or Loop Over
   Items in it: retry a model until its answer passes an If, fetch the next
   page while there is one. n8n runs these, and 19 of its 500 most-viewed

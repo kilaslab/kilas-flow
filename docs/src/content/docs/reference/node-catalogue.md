@@ -3500,7 +3500,7 @@ Parameters:
 | `inputText` | string | no | — | The text to analyse. Supports expressions. Left empty, the item's chatInput field is read. |
 | `options` | collection | no | — |  |
 | `options.categories` | string | no | `Positive, Neutral, Negative` | The categories, separated by commas. Each is one output of this node, in order. Fixed text only, at most 16. |
-| `options.systemPromptTemplate` | string | no | `You are an expert sentiment analyser. You read text and place its sentiment in exactly one of these categories: {categories}. You answer with no commentary.` | The system turn sent before the text. {categories} is replaced with the category list. Supports expressions. |
+| `options.systemPromptTemplate` | string | no | `You are an expert sentiment analyser. You read text and place its sentiment in exactly one of these categories: {categories}. You answer with no commentary.` | The system turn sent before the text. {categories} is replaced with the category list. Left blank, the default is sent. Supports expressions. |
 | `options.includeDetailedResults` | boolean | no | `false` | Add a strength and a confidence, each from 0 to 1, to the result. Both are the model's estimates, not measurements. |
 | `options.enableAutoFixing` | boolean | no | `true` | Ask the model again when its answer does not fit the categories. Off, such an answer fails the item. |
 

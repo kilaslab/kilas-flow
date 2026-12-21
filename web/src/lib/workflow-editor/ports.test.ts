@@ -468,6 +468,16 @@ describe('Sentiment Analysis', () => {
 		const node = { ...base, typeVersion: 1, parameters: { options: { categories: 'Happy, Sad' } } };
 		expect(resolvedPorts(node, v1).outputs).toEqual([{ name: 'main', kind: 'main' }]);
 	});
+
+	it('reads the version off the resolved definition, not the node', () => {
+		// The server picks the ports by the definition the node resolved to,
+		// so where the node's own number and the definition disagree, the
+		// definition decides.
+		const parameters = { options: { categories: 'Happy, Sad' } };
+		const v1: Definition = { ...definition, version: 1, outputs: [{ name: 'main', kind: 'main' }] };
+		expect(resolvedPorts({ ...base, typeVersion: 2, parameters }, v1).outputs).toEqual([{ name: 'main', kind: 'main' }]);
+		expect(resolvedPorts({ ...base, typeVersion: 1, parameters }, definition).outputs.map((port) => port.name)).toEqual(['0', '1']);
+	});
 });
 
 describe('canConnect through resolved ports', () => {

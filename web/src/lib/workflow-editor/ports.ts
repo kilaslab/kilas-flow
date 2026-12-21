@@ -329,7 +329,9 @@ export function resolvedPorts(node: Node, definition: Definition): { inputs: Por
 		}
 		case SENTIMENT_ANALYSIS_NODE_TYPE:
 			// Version 1 has its one fixed output; version 2 has one per category.
-			if ((node.typeVersion ?? 1) < 2) return { inputs, outputs: withErrorPort(outputs, node.settings) };
+			// Read off the resolved definition, as the server does: a node that
+			// names no version resolves to the latest.
+			if (definition.version < 2) return { inputs, outputs: withErrorPort(outputs, node.settings) };
 			return { inputs, outputs: withErrorPort(sentimentOutputs(node.parameters), node.settings) };
 		case CHAIN_SUMMARIZATION_NODE_TYPE:
 			// Version 1 declares fixed ports; only version 2 resolves them.
@@ -577,8 +579,7 @@ function sentimentOutputs(parameters: Node['parameters']): Port[] {
 		names.push(name);
 		folded.push(name.toLowerCase());
 	}
-	const outputs: Port[] = names.map((name, index) => ({ name: String(index), displayName: name, kind: 'main' }));
-	return outputs;
+	return names.map((name, index) => ({ name: String(index), displayName: name, kind: 'main' }));
 }
 
 function createID(): string {
