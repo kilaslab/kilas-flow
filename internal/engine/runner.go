@@ -103,6 +103,10 @@ type ExecutionContext struct {
 	ResumeFormURL string
 	// ParentID is the execution that called this one, for a sub-workflow run.
 	ParentID string
+	// RetryOf is the execution this run retries, for a retry: it starts from
+	// the original's trigger item, but nobody who sent that item is waiting
+	// on it any more (Respond to Chat refuses to wait in one).
+	RetryOf string
 	// Stack is the workflow IDs already on the call chain, outermost first,
 	// including this one.
 	//

@@ -181,6 +181,9 @@ func (executor *RespondToChatExecutor) Execute(ctx context.Context, ir workflow.
 			return nil, fmt.Errorf("node %q waits for the chat's reply, which only the public chat can send: "+
 				"make the chat public and send the message there, or set the node to send without waiting while you test from the canvas", ir.Name)
 		}
+		if err := respondToChatAnswerable(request); err != nil {
+			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+		}
 	}
 	options, _ := parameters["options"].(map[string]any)
 	if remember, _ := options["memoryConnection"].(bool); remember && message != "" {
@@ -215,6 +218,21 @@ func respondToChatTrigger(request engine.Request) error {
 	return nil
 }
 
+// respondToChatAnswerable refuses to wait in a run nobody's next message can
+// reach: the chat resumes only a run that one of its messages started and
+// whose session it remembers. A retry starts from the original's message,
+// but the session has moved on to the retry's original run or past it, and a
+// session loaded by hand (loadPreviousSession) is no message to answer.
+func respondToChatAnswerable(request engine.Request) error {
+	if request.Execution.RetryOf != "" {
+		return fmt.Errorf("a retried run cannot wait for the chat's reply: nobody's next message reaches it; send the message in the chat again instead")
+	}
+	if action, _ := request.Input.JSON["action"].(string); action != webhook.ChatActionSend {
+		return fmt.Errorf("only a run started by a chat message (action %s) can wait for the reply", webhook.ChatActionSend)
+	}
+	return nil
+}
+
 // remember adds the message to the connected memory as the AI's turn.
 func (executor *RespondToChatExecutor) remember(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, item workflow.Item, request engine.Request, message string) error {
 	descriptor, found, err := soleDescriptor(input["memory"], "memory")
@@ -225,7 +243,7 @@ func (executor *RespondToChatExecutor) remember(ctx context.Context, ir workflow
 		// n8n adds nothing when the input is offered but left unwired.
 		return nil
 	}
-	binding, ok, err := executor.sources.bind(ir.Name, descriptor, item, input, request, 0)
+	binding, ok, err := executor.sources.bind(ir.Name, descriptor, memoryItem(descriptor, item, request), input, request, 0)
 	if err != nil {
 		return err
 	}
@@ -236,4 +254,33 @@ func (executor *RespondToChatExecutor) remember(ctx context.Context, ir workflow
 		return fmt.Errorf("the memory needs a tenant, a workflow and a session")
 	}
 	return binding.memory.Append(ctx, binding.session, []ai.Message{{Role: ai.RoleAssistant, Content: message}})
+}
+
+// memoryItem is the item a memory's session key is read from. A memory keyed
+// from the input (the default, {{ $json.sessionId }}) reads the item's
+// sessionId; after an AI Agent the item is the agent's answer, which carries
+// none, so the chat's session comes from the run's trigger item instead: the
+// conversation the agent itself remembered the message in.
+func memoryItem(descriptor map[string]any, item workflow.Item, request engine.Request) workflow.Item {
+	parameters, _ := descriptor["parameters"].(map[string]any)
+	switch textValue(parameters["sessionIdType"], sessionIDTypeFromInput) {
+	case sessionIDTypeFromInput, "":
+	default:
+		return item
+	}
+	if session, _ := item.JSON["sessionId"].(string); session != "" {
+		return item
+	}
+	session, _ := request.Input.JSON["sessionId"].(string)
+	if session == "" {
+		return item
+	}
+	fields := make(map[string]any, len(item.JSON)+1)
+	for key, value := range item.JSON {
+		fields[key] = value
+	}
+	fields["sessionId"] = session
+	withSession := item
+	withSession.JSON = fields
+	return withSession
 }

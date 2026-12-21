@@ -480,7 +480,7 @@ func (service *Service) newRequest(record execution.Record, document workflow.Do
 		Execution: ExecutionContext{
 			ID: record.ID, Mode: string(record.Trigger), Test: record.Test,
 			TenantID: record.TenantID, WorkflowID: record.WorkflowID,
-			ParentID: record.ParentExecutionID, Stack: stack,
+			ParentID: record.ParentExecutionID, RetryOf: record.RetryOf, Stack: stack,
 			ResumeURL: resume.resumeURL, ApprovalURL: resume.approvalURL,
 			ResumeFormURL: resume.formURL,
 		},

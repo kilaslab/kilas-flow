@@ -29,6 +29,9 @@ var respondToChatRun = engine.ExecutionContext{
 	ID: "exec-chat", Mode: string(execution.TriggerWebhook), TenantID: "tenant-a", WorkflowID: "wf-1",
 }
 
+// chatMessageInput is the trigger item a chat message starts its run with.
+var chatMessageInput = workflow.Item{JSON: map[string]any{"action": "sendMessage", "sessionId": "s-1", "chatInput": "hi"}}
+
 // chatTriggerAnsweringWith is the trigger a run started from: a Chat Trigger
 // whose response mode is mode ("" leaves the option out).
 func chatTriggerAnsweringWith(mode string) engine.TriggerNode {
@@ -311,7 +314,7 @@ func TestRespondToChatWaitsForTheReply(t *testing.T) {
 	} {
 		events := &chatEvents{}
 		output, err := executor.Execute(context.Background(), respondToChatIR(t, parameters), workflow.NodeInput{"main": items},
-			engine.Request{Trigger: chatTriggerAnsweringWith(webhook.ChatRespondNodes), Execution: respondToChatRun, Events: events.sink})
+			engine.Request{Input: chatMessageInput, Trigger: chatTriggerAnsweringWith(webhook.ChatRespondNodes), Execution: respondToChatRun, Events: events.sink})
 		var suspended *engine.SuspendError
 		if !errors.As(err, &suspended) {
 			t.Fatalf("%s: Execute() = %v, %v; want the run suspended", name, output, err)
@@ -469,7 +472,7 @@ func TestRespondToChatAddsItsMessageToMemory(t *testing.T) {
 		t.Fatalf("NewBufferMemory() error = %v", err)
 	}
 	executor := nodes.NewRespondToChatExecutor(memory, sqlGuard(), localPolicy())
-	request := engine.Request{Trigger: chatTriggerAnsweringWith(webhook.ChatRespondNodes), Execution: respondToChatRun}
+	request := engine.Request{Input: chatMessageInput, Trigger: chatTriggerAnsweringWith(webhook.ChatRespondNodes), Execution: respondToChatRun}
 	main := []workflow.Item{{JSON: map[string]any{"sessionId": "s-1", "name": "Ada"}}}
 	wired := workflow.NodeInput{"main": main, "memory": {{JSON: map[string]any{"$ai": simpleMemoryDescriptor("chat-1")}}}}
 	session := ai.SessionKey{TenantID: "tenant-a", WorkflowID: "wf-1", SessionID: "chat-1"}
@@ -566,5 +569,112 @@ func TestRespondToChatRememberedThroughTheRunner(t *testing.T) {
 	var detail webhook.ChatMessageDetail
 	if err := json.Unmarshal(response, &detail); err != nil || detail.ChatMessage != "Thanks, we got it." {
 		t.Errorf("trace response = %s (%v), want the message kept with the node's row", response, err)
+	}
+}
+
+// Waiting is refused in a run no chat message of the session can reach: a
+// retry of a chat run, and a run a session loaded by hand started. Nothing is
+// said or stored, and sending without waiting still works there.
+func TestRespondToChatWaitsOnlyInARunAChatMessageStarted(t *testing.T) {
+	t.Parallel()
+	memory, err := ai.NewBufferMemory(ai.Retention{}, nil)
+	if err != nil {
+		t.Fatalf("NewBufferMemory() error = %v", err)
+	}
+	executor := nodes.NewRespondToChatExecutor(memory, sqlGuard(), localPolicy())
+	wait := respondToChatIR(t, map[string]any{
+		"operation": "sendAndWait", "message": "Which size?", "options": map[string]any{"memoryConnection": true},
+	})
+	input := workflow.NodeInput{
+		"main":   {{JSON: map[string]any{"sessionId": "s-1"}}},
+		"memory": {{JSON: map[string]any{"$ai": simpleMemoryDescriptor("s-1")}}},
+	}
+	retried := respondToChatRun
+	retried.RetryOf = "exec-original"
+	loaded := workflow.Item{JSON: map[string]any{"action": "loadPreviousSession", "sessionId": "s-1"}}
+	for _, c := range []struct {
+		name    string
+		run     engine.ExecutionContext
+		input   workflow.Item
+		refused string
+	}{
+		{"a retried chat run", retried, chatMessageInput, "retried run cannot wait"},
+		{"a session loaded by hand", respondToChatRun, loaded, "started by a chat message"},
+		{"a run with no trigger item", respondToChatRun, workflow.Item{}, "started by a chat message"},
+	} {
+		events := &chatEvents{}
+		_, err := executor.Execute(context.Background(), wait, input, engine.Request{
+			Input: c.input, Trigger: chatTriggerAnsweringWith(webhook.ChatRespondNodes), Execution: c.run, Events: events.sink,
+		})
+		var suspended *engine.SuspendError
+		if errors.As(err, &suspended) {
+			t.Errorf("%s: the run suspended, want the wait refused", c.name)
+			continue
+		}
+		if err == nil || !strings.Contains(err.Error(), c.refused) {
+			t.Errorf("%s: error = %v, want one saying %q", c.name, err, c.refused)
+		}
+		if len(events.events) != 0 {
+			t.Errorf("%s: %d events published, want nothing said", c.name, len(events.events))
+		}
+		send := respondToChatIR(t, map[string]any{"message": "Hello"})
+		if _, err := executor.Execute(context.Background(), send, workflow.NodeInput{"main": input["main"]}, engine.Request{
+			Input: c.input, Trigger: chatTriggerAnsweringWith(webhook.ChatRespondNodes), Execution: c.run, Events: (&chatEvents{}).sink,
+		}); err != nil {
+			t.Errorf("%s: sending without waiting: error = %v", c.name, err)
+		}
+	}
+	stored, err := memory.Load(context.Background(), ai.SessionKey{TenantID: "tenant-a", WorkflowID: "wf-1", SessionID: "s-1"})
+	if err != nil || len(stored) != 0 {
+		t.Errorf("memory after the refusals = %#v, %v; want nothing stored", stored, err)
+	}
+}
+
+// After an AI Agent the node's item is the agent's answer, with no
+// sessionId: a memory keyed from the input (the default) still stores the
+// message in the chat's session, read from the run's trigger item, which is
+// the conversation the agent remembered the visitor's message in.
+func TestRespondToChatRemembersInTheChatSessionAfterAnAgent(t *testing.T) {
+	t.Parallel()
+	memory, err := ai.NewBufferMemory(ai.Retention{}, nil)
+	if err != nil {
+		t.Fatalf("NewBufferMemory() error = %v", err)
+	}
+	executor := nodes.NewRespondToChatExecutor(memory, sqlGuard(), localPolicy())
+	fromInput := map[string]any{
+		"kind": "memory", "nodeName": "Memory",
+		"parameters": map[string]any{"sessionIdType": "fromInput", "sessionKey": expr("{{ $json.sessionId }}")},
+	}
+	trigger := workflow.Item{JSON: map[string]any{"action": "sendMessage", "sessionId": "visitor-9", "chatInput": "hi"}}
+	request := engine.Request{Input: trigger, Trigger: chatTriggerAnsweringWith(webhook.ChatRespondNodes), Execution: respondToChatRun}
+	agentAnswer := workflow.NodeInput{
+		"main":   {{JSON: map[string]any{"output": "Hello! How can I help?"}}},
+		"memory": {{JSON: map[string]any{"$ai": fromInput}}},
+	}
+	if _, err := executor.Execute(context.Background(), respondToChatIR(t, map[string]any{
+		"message": expr("{{ $json.output }}"), "options": map[string]any{"memoryConnection": true},
+	}), agentAnswer, request); err != nil {
+		t.Fatalf("Execute() after an agent: error = %v, want the message stored in the chat's session", err)
+	}
+	// The agent's own memory key: the session from the input, scoped to the
+	// memory node, as resolveSessionKey builds it for fromInput.
+	session := ai.SessionKey{TenantID: "tenant-a", WorkflowID: "wf-1", SessionID: "visitor-9__Memory"}
+	stored, err := memory.Load(context.Background(), session)
+	if err != nil || len(stored) != 1 || stored[0].Content != "Hello! How can I help?" {
+		t.Errorf("memory for the chat's session = %#v, %v; want the agent's answer as the AI's turn", stored, err)
+	}
+
+	// An item that carries its own sessionId keeps it.
+	own := workflow.NodeInput{
+		"main":   {{JSON: map[string]any{"sessionId": "other", "output": "x"}}},
+		"memory": {{JSON: map[string]any{"$ai": fromInput}}},
+	}
+	if _, err := executor.Execute(context.Background(), respondToChatIR(t, map[string]any{
+		"message": "kept apart", "options": map[string]any{"memoryConnection": true},
+	}), own, request); err != nil {
+		t.Fatalf("Execute() with the item's own session: error = %v", err)
+	}
+	if stored, _ := memory.Load(context.Background(), ai.SessionKey{TenantID: "tenant-a", WorkflowID: "wf-1", SessionID: "other__Memory"}); len(stored) != 1 {
+		t.Errorf("memory for the item's own session = %#v, want the message there", stored)
 	}
 }
