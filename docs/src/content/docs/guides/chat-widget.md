@@ -96,7 +96,8 @@ its `options` property. Assigning `options` remounts the chat, ending a reply
 in progress, only when a value changed: objects and arrays are compared by
 content, and `onEvent` and `authToken` are always read from the latest
 assignment, so a framework that passes a fresh but equal object on every
-render costs nothing.
+render costs nothing. To apply a change made to the options object in place,
+assign that same object again: that always remounts.
 
 ### Options
 

@@ -80,8 +80,9 @@ ignored (and resolves at once) while a reply is in progress.
 is `"false"`). Everything else goes through its `.options` property; an
 attribute that is present wins. Assigning `.options` remounts the chat only
 when a value other than `onEvent` and `authToken` changed (objects and arrays
-compare by content, so re-assigning an equal object on every render is free);
-those two are read from the latest assignment without a remount. `element.chat` is the mounted chat's handle.
+compare by content, so re-assigning an equal object on every render is free,
+and assigning the object already set, after changing it in place, always
+remounts); those two are read from the latest assignment without a remount. `element.chat` is the mounted chat's handle.
 To register under another tag, import `defineChatElement` from `index.js`.
 
 ## Theming
