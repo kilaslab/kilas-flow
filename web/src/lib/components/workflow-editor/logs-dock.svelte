@@ -302,7 +302,7 @@
 	const ICON_BUTTON = 'grid size-6 shrink-0 place-items-center rounded-(--kf-radius-sm) text-muted-foreground transition-colors hover:bg-(--kf-hover) hover:text-foreground disabled:pointer-events-none disabled:opacity-40';
 </script>
 
-<svelte:window onpagehide={() => session.leave()} />
+<svelte:window onpagehide={(event) => session.leave(event.persisted)} />
 
 <!-- A column's title. Wide, it fills its header so a click anywhere there
      collapses or opens the dock, and it is out of the tab order because the

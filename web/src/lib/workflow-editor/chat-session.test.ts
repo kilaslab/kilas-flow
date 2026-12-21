@@ -567,6 +567,25 @@ describe('ChatSession', () => {
 			expect(session.waiting).toBeNull();
 		});
 
+		it('a page kept for Back cancels the waiting run but can still ask and wait when it comes back', async () => {
+			const abandoned: [string, boolean | undefined][] = [];
+			const session = new ChatSession({
+				...host(async () => responders([], { id: 'exec_wait', status: 'waiting', waitingChatMessage: 'Which size?' })).value,
+				respondsWithNodes: () => true,
+				reply: async () => responders([]),
+				abandon: async (executionId, leaving) => {
+					abandoned.push([executionId, leaving]);
+				}
+			});
+			await session.send('a shirt');
+			session.leave(true);
+			expect(abandoned).toEqual([['exec_wait', true]]);
+			// Back restores the page with this session: a new question waits.
+			await session.send('a hat');
+			expect(abandoned).toHaveLength(1);
+			expect(session.waiting).not.toBeNull();
+		});
+
 		it('reads the messages even when the host did not say the trigger answers through them', async () => {
 			const session = new ChatSession(host(async () => responders(['From the node.'])).value);
 			await session.send('hello');

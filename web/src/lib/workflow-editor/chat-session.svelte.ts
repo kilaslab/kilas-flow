@@ -319,9 +319,14 @@ export class ChatSession {
 	 * still running is cancelled if it asks again. The session id is not kept
 	 * anywhere, so a dock opened later starts a new conversation rather than
 	 * picking this one up.
+	 *
+	 * `persisted` is pagehide's flag for a page kept in the back-forward
+	 * cache: Back brings this same session back, so only the waiting run is
+	 * cancelled and the session is not marked as left, or every later
+	 * question in it would be cancelled the moment it was asked.
 	 */
-	leave(): void {
-		this.#left = true;
+	leave(persisted = false): void {
+		if (!persisted) this.#left = true;
 		this.#abandonWaiting(true);
 	}
 
