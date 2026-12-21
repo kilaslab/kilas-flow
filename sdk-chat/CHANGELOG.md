@@ -17,22 +17,27 @@ yet (`"private": true`); every KilasFlow instance serves its modules at
   headers, a bearer `authToken` (a function is awaited before every request),
   `credentials`, `theme`, `customCss`, session `storage`, `showPoweredBy`,
   every string through `i18n`, and an `onEvent` hook.
-- **Additive**: the session id is kept in `storage` only with
-  `loadPreviousSession`; without it the id lives for one mount, so the next
-  person on a shared device starts a fresh conversation. The server's own
-  error explanations reach the visitor only with `showErrorDetails` (never
-  for a 5xx). A status region announces finished replies and copies
-  (`i18n.replyReceived`, `copyReply`), an empty reply says so
-  (`i18n.noReply`), and the message box's outline is themed by
-  `--kf-chat-input-border` at 3:1 contrast.
+- **Breaking**: `storage` now applies only with `loadPreviousSession`.
+  Without it the session id lives for one mount and nothing is read from or
+  written to the browser, so the next person on a shared device starts a
+  fresh conversation. A page that relied on `storage` alone to continue a
+  conversation across reloads must also set `loadPreviousSession`.
+- **Additive**: the server's own error explanations reach the visitor only
+  with `showErrorDetails` (never for a 5xx). A status region announces copies
+  and the end of a streamed reply (`i18n.replyReceived`, `copyReply`); a reply
+  that arrives whole, and the notice that a reply was empty
+  (`i18n.noReply`), are read out by the message log. The message box's
+  outline is themed by `--kf-chat-input-border` at 3:1 contrast.
 - **Additive**: `<kilasflow-chat>`, registered by importing `element.js` or by
   `defineChatElement(tagName)`, maps `webhook-url`, `mode`, `title`,
   `subtitle`, `placeholder`, `streaming`, `load-previous-session`,
   `show-welcome-screen` and `theme` onto the options and takes the rest
-  through `.options`.
+  through `.options`. Assigning an equal `.options` object keeps the chat;
+  assigning the object already set, after changing it in place, remounts.
 - **Additive**: `sendMessage`, `loadPreviousSession` and `readNdjsonStream`
   speak the trigger's protocol without the UI; `ChatRequestError` says why a
-  request failed.
+  request failed. A whole reply whose own `type` is a chunk type
+  (`{"type":"end","output":"Bye"}`) is read as a reply, not as a chunk.
 - **Additive**: `hosted.js` mounts the chat described by the hosted page's
   JSON configuration, and shows a visible error instead of a blank page when
   that configuration is missing or malformed.

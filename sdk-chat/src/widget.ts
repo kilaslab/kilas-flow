@@ -347,7 +347,9 @@ export class ChatWidget {
 		// would silence it. A log announces added messages, but a streamed
 		// reply changes a message in place and a finished one only drops
 		// aria-busy, which screen readers announce inconsistently; this region
-		// says once that the reply is complete.
+		// says once that a streamed reply is complete. A reply that arrives
+		// whole is a message added to the log, read out there, so it is not
+		// announced here a second time.
 		const status = el(doc, 'p', { class: 'kf-sr-only', attrs: { role: 'status' } });
 		root.append(panel, status);
 		if (toggle) root.append(toggle);
@@ -660,6 +662,10 @@ export class ChatWidget {
 			);
 			frames.cancel();
 			if (token !== this.replyToken) return;
+			// Bubbles painted before the end changed in place as the reply
+			// streamed, which the log does not reliably read out; bubbles added
+			// by this last paint are read out as they are added.
+			const streamed = bubbles.size > 0;
 			paint(reply);
 			const t = this.options.i18n;
 			if (reply.error) {
@@ -669,11 +675,11 @@ export class ChatWidget {
 			} else if (reply.messages.length === 0) {
 				// The workflow answered without a word: say so, rather than leave
 				// the visitor waiting for a reply that is not coming.
+				// The log reads the notice out as it is added.
 				this.addMessage({ role: 'bot', text: t.noReply, status: 'empty' });
-				this.announce(t.noReply);
 				this.emit({ type: 'reply', sessionId, text: '' });
 			} else {
-				this.announce(t.replyReceived);
+				if (streamed) this.announce(t.replyReceived);
 				this.emit({ type: 'reply', sessionId, text: reply.messages.map((part) => part.text).join('\n\n') });
 			}
 		} catch (error) {
@@ -944,8 +950,11 @@ function shownDetail(info: ChatErrorInfo): string | undefined {
 /**
  * Calls `paint` with the latest value at most once per animation frame.
  * `flush` paints a pending value now; `cancel` drops it. Where there is no
- * requestAnimationFrame (a background tab may still have it, but throttled;
- * a non-browser runtime has none) a 16 ms timer stands in.
+ * requestAnimationFrame (a non-browser runtime) a 16 ms timer stands in.
+ * Browsers pause animation frames in a background tab (Chrome does), so a
+ * reply streaming there is not painted until the tab is shown again. That
+ * costs only the in-between states: the finished reply is painted
+ * synchronously, without waiting for a frame, so it is complete either way.
  */
 function framePainter<T>(paint: (value: T) => void): { schedule: (value: T) => void; flush: () => void; cancel: () => void } {
 	let latest: { value: T } | null = null;

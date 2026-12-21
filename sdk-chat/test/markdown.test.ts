@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { parseChatMarkdown } from '../src/markdown.js';
+import { doublingTimes } from './helpers.js';
 
 describe('parseChatMarkdown', () => {
 	it('keeps plain text as one paragraph', () => {
@@ -127,15 +128,21 @@ describe('parseChatMarkdown', () => {
 	});
 
 	// A streamed reply is parsed again on every chunk, so a reply full of
-	// unclosed brackets must not cost time quadratic in its length.
-	it('parses unclosed brackets in linear time', () => {
-		const sources = ['['.repeat(50_000), '[a](b'.repeat(10_000), '[a]('.repeat(12_500), '[x]'.repeat(16_000)];
-		for (const source of sources) {
-			const started = performance.now();
-			const blocks = parseChatMarkdown(source);
-			const elapsed = performance.now() - started;
-			expect(blocks).toEqual([{ kind: 'paragraph', inline: [{ kind: 'text', text: source }] }]);
-			expect(elapsed).toBeLessThan(100);
-		}
+	// unclosed brackets must not cost time quadratic in its length. Doubling
+	// the input may at most triple the time (linear doubles it, quadratic
+	// quadruples it, and quadratic mixed with linear work lands near 3.4), with a
+	// generous absolute ceiling, so a slow CI machine does not fail it; a
+	// retry absorbs a burst of load, which a real regression fails every time.
+	it.each([
+		['[', 50_000],
+		['[a](b', 10_000],
+		['[a](', 12_500],
+		['[x]', 16_000]
+	])('parses %j repeated in linear time', { retry: 2 }, async (unit, count) => {
+		const source = unit.repeat(count * 2);
+		expect(parseChatMarkdown(source)).toEqual([{ kind: 'paragraph', inline: [{ kind: 'text', text: source }] }]);
+		const { single, double } = await doublingTimes((size) => parseChatMarkdown(unit.repeat(size)), count);
+		expect(double).toBeLessThan(1000);
+		expect(double).toBeLessThanOrEqual(3 * single);
 	});
 });

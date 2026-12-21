@@ -40,7 +40,10 @@ export class ChatRequestError extends Error {
  * what was asked for: a stream-typed answer to a request without `streaming`
  * is read as it streams, and a body whose first line is a chunk is read as
  * chunks whatever its type says, so a trigger set to stream never shows its
- * raw chunks to a widget that did not ask for them.
+ * raw chunks to a widget that did not ask for them. Without `streaming`, a
+ * line is only a chunk when it has a chunk's shape and nothing else (see
+ * {@link SendMessageOptions.streaming}), so a whole reply such as
+ * `{"type":"item","output":"Order shipped"}` is read as the reply it is.
  *
  * Rejects with {@link ChatRequestError} on failure, and with the signal's
  * reason when aborted.
@@ -77,8 +80,9 @@ export async function sendMessage(input, options) {
     if (response.body && (options.streaming || isStreamMedia(media)))
         return readStreamedReply(response, options);
     const text = await readText(response, options.signal);
-    if (media !== 'text/html' && isChunk(parseLine(firstLine(text))))
-        return chunkedReply(text);
+    const strict = !options.streaming;
+    if (media !== 'text/html' && isChunk(parseLine(firstLine(text)), strict))
+        return chunkedReply(text, strict);
     return wholeReply(text, media);
 }
 /**
@@ -279,8 +283,21 @@ function single(text) {
     return text === '' ? { messages: [] } : { messages: [{ id: '', text, done: true }] };
 }
 const CHUNK_TYPES = new Set(['begin', 'item', 'end', 'error', 'reset']);
-function isChunk(value) {
-    return isRecord(value) && typeof value.type === 'string' && CHUNK_TYPES.has(value.type);
+/** Every key a stream chunk has. */
+const CHUNK_KEYS = new Set(['type', 'content', 'metadata']);
+/**
+ * Whether a parsed line is a stream chunk: an object whose `type` is a chunk
+ * type. A whole reply may well carry a `type` of its own beside its `output`
+ * or `text`, and read as a chunk its text would be lost, so an object with an
+ * `output` or `text` is never a chunk. `strict`, for a reply nobody asked to
+ * stream, goes further: the object may have no key a chunk does not have.
+ */
+function isChunk(value, strict) {
+    if (!isRecord(value) || typeof value.type !== 'string' || !CHUNK_TYPES.has(value.type))
+        return false;
+    if (strict)
+        return Object.keys(value).every((key) => CHUNK_KEYS.has(key));
+    return !('output' in value) && !('text' in value);
 }
 /**
  * A streamed reply, assembled as it arrives.
@@ -296,6 +313,7 @@ async function readStreamedReply(response, options) {
     if (media === 'text/html')
         throw new ChatRequestError('invalid-response', 'The reply is an HTML page.');
     const assembly = new ReplyAssembly();
+    const strict = !options.streaming;
     let raw = '';
     let sawChunk = false;
     try {
@@ -305,7 +323,7 @@ async function readStreamedReply(response, options) {
             if (options.signal?.aborted)
                 throw options.signal.reason;
             const value = parseLine(line);
-            if (!isChunk(value)) {
+            if (!isChunk(value, strict)) {
                 if (!sawChunk)
                     raw += `${line}\n`;
                 continue;
@@ -336,11 +354,11 @@ function firstLine(text) {
     return '';
 }
 /** A body of chunks that arrived in one piece (a stream sent as plain JSON). */
-function chunkedReply(text) {
+function chunkedReply(text, strict) {
     const assembly = new ReplyAssembly();
     for (const line of text.split('\n')) {
         const value = parseLine(line);
-        if (isChunk(value))
+        if (isChunk(value, strict))
             assembly.apply(value);
     }
     assembly.finish();

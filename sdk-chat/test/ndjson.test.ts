@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { MAX_LINE_LENGTH, readLines, readNdjsonStream } from '../src/ndjson.js';
-import { collect, streamOf } from './helpers.js';
+import { collect, doublingTimes, streamOf } from './helpers.js';
 
 describe('readNdjsonStream', () => {
 	it('reads one value per line', async () => {
@@ -70,12 +70,15 @@ describe('readNdjsonStream', () => {
 
 	// Each read is searched once: a long line in many small reads must not
 	// rescan everything before it on every read.
-	it('reads a long line in many small reads in linear time', async () => {
-		const reads = Array.from({ length: 20_000 }, () => 'x'.repeat(50));
-		const started = performance.now();
-		const lines = await collect(readLines(streamOf([...reads, '\n'])));
-		const elapsed = performance.now() - started;
-		expect(lines).toEqual(['x'.repeat(1_000_000)]);
-		expect(elapsed).toBeLessThan(1000);
+	// Doubling the reads may at most triple the time (linear doubles it, quadratic
+	// quadruples it, and quadratic mixed with linear work lands near 3.4),
+	// with a generous absolute ceiling, so a slow CI machine does not fail it;
+	// a retry absorbs a burst of load, which a real regression fails every time.
+	it('reads a long line in many small reads in linear time', { retry: 2 }, async () => {
+		const readsOf = (count: number) => [...Array.from({ length: count }, () => 'x'.repeat(50)), '\n'];
+		expect(await collect(readLines(streamOf(readsOf(20_000))))).toEqual(['x'.repeat(1_000_000)]);
+		const { single, double } = await doublingTimes((count) => collect(readLines(streamOf(readsOf(count)))), 10_000);
+		expect(double).toBeLessThan(2000);
+		expect(double).toBeLessThanOrEqual(3 * single);
 	});
 });

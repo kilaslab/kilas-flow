@@ -412,7 +412,11 @@ describe('streaming', () => {
 		expect(notice.querySelector('.kf-action')).toBeNull();
 		expect(root.innerHTML).not.toContain('>null<');
 		expect(events.at(-1)).toEqual({ type: 'reply', sessionId: expect.any(String), text: '' });
-		await until(() => expect($(root, '.kf-root > [role="status"]')!.textContent).toBe('The chat sent no reply.'));
+		// The notice is a message in the log, which reads it out; the status
+		// region does not say it a second time.
+		expect(notice.closest('[role="log"]')).not.toBeNull();
+		await new Promise((resolve) => setTimeout(resolve, 150));
+		expect($(root, '.kf-root > [role="status"]')!.textContent).toBe('');
 	});
 
 	it('paints a fast stream once per animation frame, and the end at once', async () => {
@@ -881,18 +885,44 @@ describe('accessibility', () => {
 		expect($(root, '#kf-title')).not.toBeNull();
 	});
 
-	it('says through a status region when a reply has arrived, streamed or not', async () => {
-		fetchMock.mockResolvedValueOnce(jsonResponse({ output: 'Whole' }));
-		const { chat, root } = mount({ mode: 'fullscreen' });
+	it('says through a status region when a streamed reply has finished', async () => {
+		const body = manualStream();
+		fetchMock.mockResolvedValueOnce(streamResponse(body.stream));
+		const { chat, root } = mount({ mode: 'fullscreen', streaming: true });
 		const status = $(root, '.kf-root > [role="status"]')!;
 		expect(status.classList.contains('kf-sr-only')).toBe(true);
-		await chat.send('Hi');
+		const sending = chat.send('Hi');
+		await until(() => expect(fetchMock).toHaveBeenCalledOnce());
+		body.push(ndjson({ type: 'item', content: 'Stream', metadata: { nodeId: '0' } }));
+		// The bubble is painted, and changes in place from here on.
+		await until(() => expect(conversation(root)).toEqual([['user', 'Hi'], ['bot', 'Stream']]));
+		expect(status.textContent).toBe('');
+		body.push(ndjson({ type: 'item', content: 'ed', metadata: { nodeId: '0' } }, { type: 'end', metadata: { nodeId: '0' } }));
+		body.close();
+		await sending;
+		expect(conversation(root)[1]).toEqual(['bot', 'Streamed']);
 		await until(() => expect(status.textContent).toBe('Reply received'));
+	});
 
-		status.textContent = '';
+	it('leaves a reply that arrives whole to the log, without a second announcement', async () => {
+		// No frame ever runs, so a stream that ends before one is painted in
+		// one go too, as a message added to the log.
+		vi.stubGlobal('requestAnimationFrame', () => 1);
+		vi.stubGlobal('cancelAnimationFrame', () => undefined);
+		fetchMock.mockResolvedValueOnce(jsonResponse({ output: 'Whole' }));
 		fetchMock.mockResolvedValueOnce(streamResponse([ndjson({ type: 'item', content: 'Streamed', metadata: { nodeId: '0' } })]));
+		const { chat, root } = mount({ mode: 'fullscreen' });
+		const status = $(root, '.kf-root > [role="status"]')!;
+		await chat.send('Hi');
 		await chat.send('Again');
-		await until(() => expect(status.textContent).toBe('Reply received'));
+		expect(conversation(root)).toEqual([
+			['user', 'Hi'],
+			['bot', 'Whole'],
+			['user', 'Again'],
+			['bot', 'Streamed']
+		]);
+		await new Promise((resolve) => setTimeout(resolve, 150));
+		expect(status.textContent).toBe('');
 	});
 
 	it('keeps a real heading in the welcome view', () => {

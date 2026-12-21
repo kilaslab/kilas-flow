@@ -234,6 +234,38 @@ describe('sendMessage: whole replies', () => {
 		fetchMock.mockResolvedValue(jsonResponse({ type: 'answer', output: 'Not a chunk' }));
 		expect(await send()).toEqual({ messages: [{ id: '', text: 'Not a chunk', done: true }] });
 	});
+
+	// A whole reply whose `type` happens to be a chunk type is still a whole
+	// reply when it has any key a chunk does not have.
+	const chunkTyped: [string, unknown, string][] = [
+		['an end-typed reply with an output', { type: 'end', output: 'Thanks, bye!' }, 'Thanks, bye!'],
+		['an item-typed reply with an output', { type: 'item', output: 'Order shipped' }, 'Order shipped'],
+		['an error-typed reply with a message', { type: 'error', message: 'Invalid input' }, '{"type":"error","message":"Invalid input"}']
+	];
+
+	it.each(chunkTyped)('reads %s as a whole reply, not as a chunk', async (_name, value, text) => {
+		fetchMock.mockResolvedValue(jsonResponse(value));
+		expect(await send()).toEqual({ messages: [{ id: '', text, done: true }] });
+	});
+
+	it.each(chunkTyped)('reads %s in a stream-typed body as a whole reply without streaming', async (_name, value, text) => {
+		fetchMock.mockResolvedValue(streamResponse([ndjson(value)], 'application/x-ndjson'));
+		expect(await send()).toEqual({ messages: [{ id: '', text, done: true }] });
+	});
+
+	it('reads a chunk-typed reply that has an output as a whole reply when streaming, too', async () => {
+		fetchMock.mockResolvedValueOnce(jsonResponse({ type: 'end', output: 'Thanks, bye!' }));
+		expect(await send({ streaming: true })).toEqual({ messages: [{ id: '', text: 'Thanks, bye!', done: true }] });
+		fetchMock.mockResolvedValueOnce(jsonResponse({ type: 'item', text: 'Order shipped' }));
+		expect(await send({ streaming: true })).toEqual({ messages: [{ id: '', text: 'Order shipped', done: true }] });
+	});
+
+	it('still reads a chunk with a key of its own as a chunk when streaming was asked for', async () => {
+		fetchMock.mockResolvedValue(
+			streamResponse([ndjson({ type: 'item', content: 'Hi', metadata: { nodeId: '0' }, timestamp: 1 }, { type: 'end', metadata: { nodeId: '0' } })])
+		);
+		expect(await send({ streaming: true })).toEqual({ messages: [{ id: '0', text: 'Hi', done: true }] });
+	});
 });
 
 describe('sendMessage: failures', () => {

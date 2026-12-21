@@ -33,8 +33,10 @@ export interface KilasFlowChatElement extends HTMLElement {
 	 * other than `onEvent` and `authToken` changed value (objects and arrays
 	 * are compared by content, so a framework that rebuilds an equal object
 	 * on every render does not cost the visitor their reply in progress).
-	 * `onEvent` and `authToken` are always taken from the latest value
-	 * without a remount.
+	 * Assigning the very object that is already set always remounts: it is
+	 * how a page applies a change it made to that object in place
+	 * (`opts.i18n.title = 'Help'; el.options = opts`). `onEvent` and
+	 * `authToken` are always taken from the latest value without a remount.
 	 */
 	options: Partial<ChatOptions>;
 	/** The mounted chat's controls, or null while no webhook URL is set. */
@@ -57,6 +59,12 @@ export function defineChatElement(tagName = 'kilasflow-chat'): CustomElementCons
 		static readonly observedAttributes = CHAT_ELEMENT_ATTRIBUTES;
 
 		#options: Partial<ChatOptions> = {};
+		/**
+		 * The plain data of `#options` as it was when assigned. The caller's
+		 * objects are theirs to change in place, which would change
+		 * `#options` too; the next assignment is compared with this copy.
+		 */
+		#assigned: Partial<ChatOptions> = {};
 		#widget: ChatWidget | null = null;
 		#scheduled = false;
 		/** Attributes or options changed since the chat was mounted. */
@@ -80,10 +88,13 @@ export function defineChatElement(tagName = 'kilasflow-chat'): CustomElementCons
 
 		set options(value: Partial<ChatOptions>) {
 			const next = value && typeof value === 'object' ? value : {};
-			const changed = !sameOptions(this.#options, next);
+			// The same object again can only mean it was changed in place, and
+			// comparing it with itself would never see the change.
+			const changed = next === this.#options || !sameOptions(this.#assigned, next);
 			// Kept even when equal: the mounted chat reads onEvent and authToken
 			// from here, so the newest functions are the ones called.
 			this.#options = next;
+			this.#assigned = copyData(next) as Partial<ChatOptions>;
 			if (!changed) return;
 			this.#dirty = true;
 			this.#schedule();
@@ -213,10 +224,16 @@ export function sameOptions(previous: Partial<ChatOptions>, next: Partial<ChatOp
 	return true;
 }
 
+/** How deep options are compared and copied; no option is nested deeper. */
+const MAX_DEPTH = 8;
+
 function sameData(a: unknown, b: unknown, depth = 0): boolean {
 	if (Object.is(a, b)) return true;
 	// Deeper than any option is nested: a cycle, or nothing an option holds.
-	if (depth > 8 || isElement(a) || isElement(b)) return false;
+	if (depth > MAX_DEPTH || isElement(a) || isElement(b)) return false;
+	const aTime = dateValue(a);
+	const bTime = dateValue(b);
+	if (aTime !== undefined || bTime !== undefined) return aTime !== undefined && bTime !== undefined && Object.is(aTime, bTime);
 	if (Array.isArray(a) || Array.isArray(b)) {
 		if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
 		return a.every((entry, index) => sameData(entry, b[index], depth + 1));
@@ -227,9 +244,47 @@ function sameData(a: unknown, b: unknown, depth = 0): boolean {
 	return aKeys.every((key) => Object.prototype.hasOwnProperty.call(b, key) && sameData(a[key], b[key], depth + 1));
 }
 
-/** An object literal (or a JSON-parsed one), not a class instance, map or element. */
+/**
+ * A copy of the plain data in `value` (arrays, plain objects, dates), to the
+ * depth {@link sameData} compares; anything else is kept as it is.
+ */
+function copyData(value: unknown, depth = 0): unknown {
+	if (depth > MAX_DEPTH || isElement(value)) return value;
+	const time = dateValue(value);
+	if (time !== undefined) return new Date(time);
+	if (Array.isArray(value)) return value.map((entry) => copyData(entry, depth + 1));
+	if (!isPlainData(value)) return value;
+	const copy: Record<string, unknown> = {};
+	for (const key of Object.keys(value)) copy[key] = copyData(value[key], depth + 1);
+	return copy;
+}
+
+/**
+ * The time of a `Date`, from this realm or another (an iframe's), or
+ * undefined for anything else. `getTime` checks for a real date itself, so a
+ * look-alike with a forged `Symbol.toStringTag` is not one.
+ */
+function dateValue(value: unknown): number | undefined {
+	if (typeof value !== 'object' || value === null) return undefined;
+	// Most values are not dates: tell them apart without throwing, which costs
+	// far more than the check when an option holds thousands of objects.
+	if (Object.prototype.toString.call(value) !== '[object Date]') return undefined;
+	try {
+		return Date.prototype.getTime.call(value);
+	} catch {
+		return undefined;
+	}
+}
+
+/**
+ * An object literal (or a JSON-parsed one), not a class instance, map or
+ * element. One built in another realm (an iframe) counts: its prototype is
+ * that realm's `Object.prototype`, which is not this one's but is likewise
+ * the root of its chain.
+ */
 function isPlainData(value: unknown): value is Record<string, unknown> {
 	if (typeof value !== 'object' || value === null) return false;
-	const proto = Object.getPrototypeOf(value) as unknown;
-	return proto === Object.prototype || proto === null;
+	if (Object.prototype.toString.call(value) !== '[object Object]') return false;
+	const proto = Object.getPrototypeOf(value) as object | null;
+	return proto === null || Object.getPrototypeOf(proto) === null;
 }

@@ -2,7 +2,7 @@
 
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { defineChatElement, type KilasFlowChatElement } from '../src/custom-element.js';
+import { defineChatElement, type KilasFlowChatElement, sameOptions } from '../src/custom-element.js';
 import type { ChatOptions } from '../src/types.js';
 import { jsonResponse, ndjson, streamResponse } from './helpers.js';
 
@@ -221,6 +221,41 @@ describe('<kilasflow-chat>', () => {
 		expect(signal.aborted).toBe(true);
 	});
 
+	it('applies an options object changed in place and assigned again', async () => {
+		const chat = document.createElement('kilasflow-chat') as KilasFlowChatElement;
+		const opts: Partial<ChatOptions> = { webhookUrl: '/webhook/in-place', mode: 'fullscreen', i18n: { title: 'A' } };
+		const title = () => chat.shadowRoot!.querySelector('.kf-title')!.textContent;
+		chat.options = opts;
+		document.body.append(chat);
+		await settle();
+		const first = chat.chat;
+		expect(title()).toBe('A');
+
+		// Equal content in a new object: the same chat.
+		chat.options = { ...opts, i18n: { ...opts.i18n } };
+		await settle();
+		chat.options = opts;
+		await settle();
+		expect(chat.chat).toBe(first);
+
+		// The object that is set, changed in place and assigned again.
+		opts.i18n!.title = 'B';
+		chat.options = opts;
+		await settle();
+		const second = chat.chat;
+		expect(second).not.toBe(first);
+		expect(title()).toBe('B');
+
+		// A new object sharing a nested object that was changed in place: the
+		// change is seen, though the element's own reference changed with it.
+		const next = { ...opts };
+		next.i18n!.title = 'C';
+		chat.options = next;
+		await settle();
+		expect(chat.chat).not.toBe(second);
+		expect(title()).toBe('C');
+	});
+
 	it('keeps its chat when moved, and tears it down when removed', async () => {
 		const chat = await element('<kilasflow-chat webhook-url="/webhook/m" mode="fullscreen"></kilasflow-chat>');
 		const handle = chat.chat;
@@ -237,5 +272,41 @@ describe('<kilasflow-chat>', () => {
 
 	it('returns the existing definition for a name already defined', () => {
 		expect(defineChatElement()).toBe(customElements.get('kilasflow-chat'));
+	});
+});
+
+describe('sameOptions', () => {
+	it('compares dates by their time', () => {
+		expect(sameOptions({ metadata: { since: new Date(1000) } }, { metadata: { since: new Date(1000) } })).toBe(true);
+		expect(sameOptions({ metadata: { since: new Date(1000) } }, { metadata: { since: new Date(2000) } })).toBe(false);
+		expect(sameOptions({ metadata: { since: new Date(Number.NaN) } }, { metadata: { since: new Date(Number.NaN) } })).toBe(true);
+		expect(sameOptions({ metadata: { since: new Date(1000) } }, { metadata: { since: {} } })).toBe(false);
+		// A look-alike that only claims to be a date is not one.
+		const fake = { [Symbol.toStringTag]: 'Date' };
+		expect(sameOptions({ metadata: { since: fake } }, { metadata: { since: new Date(0) } })).toBe(false);
+	});
+
+	it('compares plain objects and dates from another realm by content', () => {
+		// An iframe's window is a realm of its own, with its own Object and Date.
+		const frame = document.body.appendChild(document.createElement('iframe'));
+		const realm = frame.contentWindow as unknown as { Object: ObjectConstructor; Array: ArrayConstructor; Date: DateConstructor };
+		const foreign = new realm.Object() as Record<string, unknown>;
+		foreign.plan = 'pro';
+		foreign.tags = realm.Array.of('a');
+		foreign.since = new realm.Date(5);
+		expect(Object.getPrototypeOf(foreign)).not.toBe(Object.prototype);
+		expect(foreign.since).not.toBeInstanceOf(Date);
+		expect(sameOptions({ metadata: foreign }, { metadata: { plan: 'pro', tags: ['a'], since: new Date(5) } })).toBe(true);
+		expect(sameOptions({ metadata: foreign }, { metadata: { plan: 'free', tags: ['a'], since: new Date(5) } })).toBe(false);
+	});
+
+	it('compares class instances and maps by identity', () => {
+		class Box {
+			constructor(readonly value: number) {}
+		}
+		const box = new Box(1);
+		expect(sameOptions({ metadata: { box } }, { metadata: { box } })).toBe(true);
+		expect(sameOptions({ metadata: { box } }, { metadata: { box: new Box(1) } })).toBe(false);
+		expect(sameOptions({ metadata: { map: new Map() } }, { metadata: { map: new Map() } })).toBe(false);
 	});
 });

@@ -129,14 +129,17 @@ function inlineLines(lines) {
  */
 export function parseInline(text) {
     const out = [];
-    let buffer = '';
+    let index = 0;
+    // Plain text runs from `textStart` to `index`, and is cut out of `text` in one
+    // slice when a span starts or the text ends. Gluing it on a character at
+    // a time would build one string per character, all live until the run
+    // ends, which the garbage collector copies over and over on a long run.
+    let textStart = 0;
     const pushText = () => {
-        if (buffer)
-            out.push({ kind: 'text', text: buffer });
-        buffer = '';
+        if (index > textStart)
+            out.push({ kind: 'text', text: text.slice(textStart, index) });
     };
     const hrefEnd = hrefEndFinder(text);
-    let index = 0;
     while (index < text.length) {
         const char = text.charAt(index);
         if (char === '`') {
@@ -145,6 +148,7 @@ export function parseInline(text) {
                 pushText();
                 out.push({ kind: 'code', text: text.slice(index + 1, end) });
                 index = end + 1;
+                textStart = index;
                 continue;
             }
         }
@@ -155,6 +159,7 @@ export function parseInline(text) {
                 pushText();
                 out.push({ kind: 'strong', children: parseInline(text.slice(index + 2, end)) });
                 index = end + 2;
+                textStart = index;
                 continue;
             }
         }
@@ -168,6 +173,7 @@ export function parseInline(text) {
                 pushText();
                 out.push({ kind: 'em', children: parseInline(text.slice(index + 1, end)) });
                 index = end + 1;
+                textStart = index;
                 continue;
             }
         }
@@ -177,15 +183,15 @@ export function parseInline(text) {
                 pushText();
                 out.push({ kind: 'link', href: link.href, children: parseInline(link.label) });
                 index = link.end;
+                textStart = index;
                 continue;
             }
             if (link) {
-                buffer += text.slice(index, link.end);
+                // An unsafe link stays in the text as written.
                 index = link.end;
                 continue;
             }
         }
-        buffer += char;
         index += 1;
     }
     pushText();

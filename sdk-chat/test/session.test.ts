@@ -37,17 +37,17 @@ describe('createSessionId', () => {
 
 describe('SessionStore', () => {
 	it('keeps one id per webhook URL in localStorage', () => {
-		const first = new SessionStore('/webhook/a', 'local');
+		const first = new SessionStore('/webhook/a', 'local', true);
 		expect(first.stored()).toBeNull();
 		const id = first.current();
 		expect(id).toMatch(UUID);
-		expect(new SessionStore('/webhook/a', 'local').stored()).toBe(id);
-		expect(new SessionStore('/webhook/b', 'local').stored()).toBeNull();
+		expect(new SessionStore('/webhook/a', 'local', true).stored()).toBe(id);
+		expect(new SessionStore('/webhook/b', 'local', true).stored()).toBeNull();
 		expect(localStorage.getItem(sessionKey('/webhook/a'))).toBe(id);
 	});
 
 	it('rotates to a new id', () => {
-		const store = new SessionStore('/webhook/rotate', 'session');
+		const store = new SessionStore('/webhook/rotate', 'session', true);
 		const before = store.current();
 		const after = store.rotate();
 		expect(after).not.toBe(before);
@@ -55,29 +55,38 @@ describe('SessionStore', () => {
 		expect(sessionStorage.getItem(sessionKey('/webhook/rotate'))).toBe(after);
 	});
 
+	it('keeps nothing in the browser unless asked to persist', () => {
+		const store = new SessionStore('/webhook/default', 'local');
+		const id = store.current();
+		expect(store.current()).toBe(id);
+		expect(localStorage.length + sessionStorage.length).toBe(0);
+		expect(new SessionStore('/webhook/default', 'local').stored()).toBeNull();
+		expect(new SessionStore('/webhook/default', 'local', true).stored()).toBeNull();
+	});
+
 	it('keeps a memory session out of browser storage', () => {
-		const store = new SessionStore('/webhook/memory', 'memory');
+		const store = new SessionStore('/webhook/memory', 'memory', true);
 		const id = store.current();
 		expect(localStorage.length + sessionStorage.length).toBe(0);
-		expect(new SessionStore('/webhook/memory', 'memory').stored()).toBe(id);
+		expect(new SessionStore('/webhook/memory', 'memory', true).stored()).toBe(id);
 	});
 
 	it('falls back to memory when the storage cannot even be opened', () => {
 		vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => {
 			throw new DOMException('The operation is insecure.', 'SecurityError');
 		});
-		const store = new SessionStore('/webhook/sandboxed', 'local');
+		const store = new SessionStore('/webhook/sandboxed', 'local', true);
 		const id = store.current();
 		expect(id).toMatch(UUID);
 		expect(store.current()).toBe(id);
-		expect(new SessionStore('/webhook/sandboxed', 'local').stored()).toBe(id);
+		expect(new SessionStore('/webhook/sandboxed', 'local', true).stored()).toBe(id);
 	});
 
 	it('falls back to memory when a write throws, and keeps the same id afterwards', () => {
 		vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
 			throw new DOMException('Quota exceeded', 'QuotaExceededError');
 		});
-		const store = new SessionStore('/webhook/full', 'local');
+		const store = new SessionStore('/webhook/full', 'local', true);
 		const id = store.current();
 		expect(store.current()).toBe(id);
 		expect(store.stored()).toBe(id);
