@@ -12,6 +12,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/api/handlers"
 	"github.com/kilaslab/kilas-flow/internal/api/middleware"
 	"github.com/kilaslab/kilas-flow/internal/auth"
+	"github.com/kilaslab/kilas-flow/internal/chatwidget"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/web"
@@ -147,6 +148,13 @@ func registerRoutes(router *chi.Mux, api huma.API, deps Deps) {
 	router.Handle(FormWaitingPrefix+"/*", formWaiting)
 
 	router.Handle(handlers.OAuthCallbackPath, credentials.OAuthCallback())
+
+	// The chat widget's modules, answered explicitly so a missing one is a 404
+	// rather than the SPA's HTML, which a browser would refuse as a module
+	// with a MIME error that names nothing useful.
+	chatWidget := chatwidget.Handler()
+	router.Handle(ChatWidgetPrefix, chatWidget)
+	router.Handle(ChatWidgetPrefix+"/*", chatWidget)
 
 	// Last, because it reads the document every registration above wrote into:
 	// the public operations have to be marked after they exist, and the SPA route

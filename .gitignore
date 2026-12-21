@@ -62,6 +62,9 @@ sdk-react/dist/
 sdk-vue/dist/
 sdk-svelte/dist/
 sdk-svelte/.svelte-kit/
+# The chat widget's build. Its JavaScript is committed once, as the copy the
+# binary embeds under internal/chatwidget/assets (see sdk-chat/scripts/sync-assets.mjs).
+sdk-chat/dist/
 
 # What running an SDK example leaves behind: the reference host's state file,
 # which holds each tenant's webhook secret, and npm's lockfile for a dependency
