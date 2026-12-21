@@ -1,0 +1,206 @@
+import { describe, expect, it } from 'vitest';
+
+import type { ExecutionResource } from '#lib/api/generated/models/index.js';
+
+import type { ChatSendPayload } from './chat';
+import { ChatSession, type ChatHost } from './chat-session.svelte';
+import type { ExecutionEvent } from './event-stream.svelte';
+
+// The conversation the dock's Chat column draws. The closest test,
+// chat.test.ts, reads one reply out of one execution; this is what a session
+// does around it — the draft, the messages, Send again, Copy to input, Try
+// again, ↑ recall — which the column only wires to buttons and keys.
+
+const NODES = [
+	{ id: 'chat', name: 'When chat message received' },
+	{ id: 'agent', name: 'Sales agent' }
+];
+
+function execution(reply: string | null, partial: Partial<ExecutionResource> = {}): ExecutionResource {
+	return {
+		id: `exec_${reply ?? 'failed'}`,
+		workflowId: 'wf_1',
+		workflowVersionId: 'ver_1',
+		status: 'succeeded',
+		trigger: 'manual',
+		startedAt: '2026-12-21T00:00:00Z',
+		nodeRuns: [
+			{ nodeId: 'chat', status: 'succeeded', sequence: 0, attempt: 1, runIndex: 0, startedAt: '', output: [[{ json: {} }]] },
+			...(reply === null ? [] : [{ nodeId: 'agent', status: 'succeeded', sequence: 1, attempt: 1, runIndex: 0, startedAt: '', output: [[{ json: { output: reply } }]] }])
+		],
+		...partial
+	};
+}
+
+/** A host that answers every message by echoing it, or with `answer`, and records what it was sent. */
+function host(answer?: (payload: ChatSendPayload, onEvent: (event: ExecutionEvent) => void) => Promise<ExecutionResource>) {
+	const sent: ChatSendPayload[] = [];
+	let busy = false;
+	const value: ChatHost = {
+		send: async (payload, onEvent) => {
+			sent.push(payload);
+			return answer ? answer(payload, onEvent) : execution(`echo: ${payload.chatInput}`);
+		},
+		triggerNodeId: () => 'chat',
+		nodes: () => NODES,
+		busy: () => busy
+	};
+	return { value, sent, setBusy: (next: boolean) => (busy = next) };
+}
+
+describe('ChatSession', () => {
+	it('sends the draft as a chat message, clears it and appends the reply with its run', async () => {
+		const fake = host();
+		const session = new ChatSession(fake.value);
+		session.draft = '  hello  ';
+		expect(session.canSend).toBe(true);
+
+		await session.send();
+
+		expect(fake.sent).toEqual([{ action: 'sendMessage', sessionId: session.sessionId, chatInput: 'hello' }]);
+		expect(session.draft).toBe('');
+		expect(session.messages.map((message) => [message.role, message.text])).toEqual([
+			['user', 'hello'],
+			['assistant', 'echo: hello']
+		]);
+		const reply = session.messages[1];
+		expect(reply.role === 'assistant' && reply.execution.id).toBe('exec_echo: hello');
+		expect(session.sending).toBe(false);
+	});
+
+	it('shows the tools the reply streamed while it runs and keeps them with the reply', async () => {
+		const session = new ChatSession(
+			host(async (_payload, onEvent) => {
+				onEvent({ id: 1, type: 'ai.tool.started', executionId: 'e', nodeId: 'agent', at: '', data: { tool: 'calculator' } });
+				onEvent({ id: 2, type: 'node.completed', executionId: 'e', nodeId: 'agent', at: '', status: 'succeeded' });
+				expect(session.live.phase).toBe('tool');
+				onEvent({ id: 3, type: 'ai.tool.completed', executionId: 'e', nodeId: 'agent', at: '', data: { tool: 'calculator', detail: '391' } });
+				return execution('17 × 23 is 391.');
+			}).value
+		);
+		await session.send('what is 17 × 23?');
+		const reply = session.messages[1];
+		expect(reply.role === 'assistant' && reply.tools.map((tool) => [tool.name, tool.status])).toEqual([['calculator', 'done']]);
+		// Only the ai.* events are the stream's; the node event never entered it.
+		expect(session.liveEvents).toEqual([]);
+	});
+
+	it('sends nothing blank, nothing while a reply runs and nothing while another run is in flight', async () => {
+		const fake = host();
+		const session = new ChatSession(fake.value);
+		await session.send('   ');
+		fake.setBusy(true);
+		session.draft = 'later';
+		expect(session.canSend).toBe(false);
+		await session.send();
+		expect(fake.sent).toEqual([]);
+		expect(session.draft).toBe('later');
+	});
+
+	it('Send again sends a user message as a new one and leaves the draft alone', async () => {
+		const fake = host();
+		const session = new ChatSession(fake.value);
+		await session.send('price of the blue mug?');
+		session.draft = 'half typed';
+
+		await session.repost(session.messages[0].id);
+
+		expect(fake.sent.map((payload) => payload.chatInput)).toEqual(['price of the blue mug?', 'price of the blue mug?']);
+		expect(session.messages.filter((message) => message.role === 'user')).toHaveLength(2);
+		expect(session.draft).toBe('half typed');
+		// Only a user message can be sent again.
+		await session.repost(session.messages[1].id);
+		expect(fake.sent).toHaveLength(2);
+	});
+
+	it('Copy to input puts a user message in the draft to edit, and nothing else', async () => {
+		const session = new ChatSession(host().value);
+		await session.send('ship to Bandung');
+		expect(session.copyToInput(session.messages[1].id)).toBe(false);
+		expect(session.copyToInput(session.messages[0].id)).toBe(true);
+		expect(session.draft).toBe('ship to Bandung');
+	});
+
+	it('names a failed run and Try again sends the message it answered once more', async () => {
+		let fail = true;
+		const fake = host(async (payload) =>
+			fail
+				? execution(null, { status: 'failed', error: { message: 'execute node "Sales agent": model turn 1: 404: {"error":{"message":"model \'x\' not found"}}' } })
+				: execution(`ok: ${payload.chatInput}`)
+		);
+		const session = new ChatSession(fake.value);
+		await session.send('hello');
+		const error = session.messages[1];
+		expect(error.role).toBe('error');
+		expect(error.role === 'error' && [error.node, error.text, error.prompt, error.execution?.id]).toEqual(['Sales agent', "model 'x' not found", 'hello', 'exec_failed']);
+
+		fail = false;
+		await session.retry(error.id);
+		expect(fake.sent.map((payload) => payload.chatInput)).toEqual(['hello', 'hello']);
+		expect(session.messages.at(-1)?.text).toBe('ok: hello');
+	});
+
+	it('turns a refusal into the issues that blocked it, named by node, with the message kept for Try again', async () => {
+		const session = new ChatSession(
+			host(async () => {
+				throw { status: 422, problem: { title: 'Unprocessable Entity', status: 422, errors: [{ message: 'node agent: url is required', value: { code: 'config.required', nodeId: 'agent' } }] } };
+			}).value
+		);
+		await session.send('hi');
+		const error = session.messages[1];
+		expect(error.role === 'error' && error.issues).toEqual([{ message: 'node Sales agent: url is required', code: 'config.required', nodeID: 'agent' }]);
+		expect(error.role === 'error' && error.prompt).toBe('hi');
+		expect(error.role === 'error' && error.execution).toBeUndefined();
+	});
+
+	it('recalls what it sent with ↑ and gives the draft back with ↓', async () => {
+		const session = new ChatSession(host().value);
+		await session.send('one');
+		await session.send('two');
+		session.draft = 'three, unsent';
+
+		expect(session.recall('older')).toBe(true);
+		expect(session.draft).toBe('two');
+		expect(session.recalling).toBe(true);
+		expect(session.recall('older')).toBe(true);
+		expect(session.draft).toBe('one');
+		expect(session.recall('older')).toBe(false);
+		expect(session.recall('newer')).toBe(true);
+		expect(session.recall('newer')).toBe(true);
+		expect(session.draft).toBe('three, unsent');
+		expect(session.recalling).toBe(false);
+		expect(session.recall('newer')).toBe(false);
+	});
+
+	it('shows a picked message’s run until it is picked again or a new message is sent', async () => {
+		const session = new ChatSession(host().value);
+		await session.send('first');
+		const reply = session.messages[1];
+		session.selectRun(reply.id);
+		expect(session.selectedExecution?.id).toBe('exec_echo: first');
+		session.selectRun(reply.id);
+		expect(session.selectedExecution).toBeNull();
+
+		session.selectRun(reply.id);
+		await session.send('second');
+		expect(session.selectedRun).toBeNull();
+	});
+
+	it('Reset session rotates the id and clears the conversation, but not while a reply runs', async () => {
+		let finish: (value: ExecutionResource) => void = () => {};
+		const session = new ChatSession(host(() => new Promise((resolve) => (finish = resolve))).value);
+		const first = session.sessionId;
+		const pending = session.send('hello');
+		session.reset();
+		expect(session.sessionId).toBe(first);
+		finish(execution('hi'));
+		await pending;
+
+		session.draft = 'draft';
+		session.reset();
+		expect(session.sessionId).not.toBe(first);
+		expect(session.messages).toEqual([]);
+		expect(session.draft).toBe('');
+		expect(session.recall('older')).toBe(false);
+	});
+});
