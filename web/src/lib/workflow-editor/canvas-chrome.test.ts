@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { MINIMAP_BOTTOM, MINIMAP_HEIGHT, MINIMAP_WIDTH, PANEL_MARGIN, showsMinimap, viewportRevealing } from './canvas-chrome';
+import { MINIMAP_BOTTOM, MINIMAP_HEIGHT, MINIMAP_WIDTH, PANEL_MARGIN, RUN_BUTTONS_BOTTOM, runButtonsBottom, showsMinimap, viewportRevealing } from './canvas-chrome';
 
 type Rect = { left: number; top: number; right: number; bottom: number };
 
@@ -23,6 +23,31 @@ function chrome(width: number, height: number, nodeCount: number) {
 	const attribution: Rect = { left: width - 60, top: height - 20, right: width, bottom: height };
 	return { controls, minimap, attribution };
 }
+
+describe('the run buttons', () => {
+	// Execute and Open chat, centred at the bottom; 28 px tall (h-7).
+	function buttons(width: number, height: number, buttonsWidth: number, minimap: boolean): Rect {
+		const bottom = height - runButtonsBottom(width, buttonsWidth, minimap);
+		return { left: (width - buttonsWidth) / 2, top: bottom - 28, right: (width + buttonsWidth) / 2, bottom };
+	}
+
+	it('never overlap the minimap, lifting above it on a canvas too narrow for both side by side', () => {
+		for (const width of [520, 648, 720, 900, 1100, 1384]) {
+			for (const buttonsWidth of [170, 300, 340]) {
+				const { minimap } = chrome(width, 640, 63);
+				expect(overlaps(buttons(width, 640, buttonsWidth, true), minimap!), `${buttonsWidth}px buttons in ${width}px`).toBe(false);
+			}
+		}
+	});
+
+	it('stay down where they clear the minimap, or where there is none, or before they are measured', () => {
+		expect(runButtonsBottom(1384, 300, true)).toBe(RUN_BUTTONS_BOTTOM);
+		expect(runButtonsBottom(648, 300, true)).toBeGreaterThan(MINIMAP_BOTTOM + MINIMAP_HEIGHT);
+		expect(runButtonsBottom(648, 300, false)).toBe(RUN_BUTTONS_BOTTOM);
+		expect(runButtonsBottom(0, 300, true)).toBe(RUN_BUTTONS_BOTTOM);
+		expect(runButtonsBottom(648, 0, true)).toBe(RUN_BUTTONS_BOTTOM);
+	});
+});
 
 describe('canvas chrome', () => {
 	it('shows the minimap only past twelve nodes and never on a narrow canvas', () => {

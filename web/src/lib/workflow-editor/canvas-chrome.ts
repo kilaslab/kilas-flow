@@ -20,6 +20,25 @@ export const MINIMAP_HEIGHT = 150;
  */
 export const MINIMAP_BOTTOM = 26;
 
+/** The run buttons' bottom offset with nothing beneath them (`bottom-4`). */
+export const RUN_BUTTONS_BOTTOM = 16;
+/** Space kept between the run buttons and the minimap, beside it or below them. */
+const RUN_BUTTONS_GAP = 12;
+
+/**
+ * Pixels between the canvas's bottom edge and the run buttons (Execute and
+ * Open chat), which sit centred at the bottom. In a canvas narrow enough that
+ * the centred group would reach into the minimap in the bottom-right corner
+ * — a 1024 px window with the right rail open is enough — the group lifts
+ * above the minimap instead of covering it. Unmeasured (0), it stays down.
+ */
+export function runButtonsBottom(canvasWidth: number, buttonsWidth: number, minimap: boolean): number {
+	if (!minimap || canvasWidth <= 0 || buttonsWidth <= 0) return RUN_BUTTONS_BOTTOM;
+	const buttonsRight = (canvasWidth + buttonsWidth) / 2;
+	const minimapLeft = canvasWidth - PANEL_MARGIN - MINIMAP_WIDTH;
+	return buttonsRight + RUN_BUTTONS_GAP > minimapLeft ? MINIMAP_BOTTOM + MINIMAP_HEIGHT + RUN_BUTTONS_GAP : RUN_BUTTONS_BOTTOM;
+}
+
 /** A minimap over a few nodes is noise; on a 63-node import it is the only way to know where you are. */
 export function showsMinimap(nodeCount: number, narrow: boolean): boolean {
 	return nodeCount > 12 && !narrow;
