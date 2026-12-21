@@ -36,7 +36,8 @@ interface PendingSend {
 interface Message {
 	role: 'user' | 'bot';
 	text: string;
-	status: 'done' | 'streaming' | 'error';
+	/** `empty` is the notice for a reply that had no text. */
+	status: 'done' | 'streaming' | 'error' | 'empty';
 	/** From `initialMessages`: kept when a new conversation starts. */
 	initial: boolean;
 	files: { name: string; size: number }[];
@@ -62,6 +63,8 @@ interface Ui {
 	send: HTMLButtonElement;
 	fileList: HTMLElement;
 	notice: HTMLElement;
+	/** A visually hidden status region for short announcements. */
+	status: HTMLElement;
 }
 
 /** How close to the bottom (px) still counts as "reading the newest message". */
@@ -69,6 +72,12 @@ const STICK_THRESHOLD = 48;
 
 /** How long a copy button says "Copied" before it reads "Copy" again (ms). */
 const COPY_FEEDBACK_MS = 2000;
+
+/**
+ * How long the status region stays empty before a new announcement, so that
+ * the same words twice in a row ("Copied", "Copied") are announced twice (ms).
+ */
+const ANNOUNCE_DELAY_MS = 100;
 
 /** The longest server explanation shown under an error; the rest is cut. */
 const MAX_DETAIL_LENGTH = 300;
@@ -238,9 +247,11 @@ export class ChatWidget {
 		if (options.showWelcomeScreen) {
 			startButton = el(doc, 'button', { class: 'kf-primary', text: t.getStarted, attrs: { type: 'button' } });
 			startButton.addEventListener('click', () => this.start());
+			// A heading, not a paragraph: the header's heading is hidden while
+			// the welcome view shows, and the view still needs one.
 			welcome = el(doc, 'div', { class: 'kf-welcome', attrs: { part: 'welcome' } }, [
 				avatar(doc),
-				el(doc, 'p', { class: 'kf-welcome-title', text: t.title }),
+				el(doc, 'h2', { class: 'kf-welcome-title', text: t.title }),
 				t.subtitle ? el(doc, 'p', { class: 'kf-welcome-subtitle', text: t.subtitle }) : null,
 				startButton
 			]);
@@ -325,20 +336,27 @@ export class ChatWidget {
 			);
 			toggle.addEventListener('click', () => this.handle.toggle());
 			root.addEventListener('keydown', (event) => {
-				if (event.key === 'Escape' && this.isOpen && !event.isComposing) {
+				// Escape that cancels an IME composition is the composition's.
+				if (event.key === 'Escape' && this.isOpen && !event.isComposing && event.keyCode !== 229) {
 					event.preventDefault();
 					this.close();
 				}
 			});
 		}
-		root.append(panel);
+		// Outside the panel, which is hidden while the window is closed and
+		// would silence it. A log announces added messages, but a streamed
+		// reply changes a message in place and a finished one only drops
+		// aria-busy, which screen readers announce inconsistently; this region
+		// says once that the reply is complete.
+		const status = el(doc, 'p', { class: 'kf-sr-only', attrs: { role: 'status' } });
+		root.append(panel, status);
 		if (toggle) root.append(toggle);
 
 		this.shadow.append(el(doc, 'style', { text: STYLES }));
 		if (options.customCss) this.shadow.append(el(doc, 'style', { text: options.customCss }));
 		this.shadow.append(root);
 
-		return { root, panel, toggle, welcome, startButton, chat, messages, typing, typingLabel, input, send, fileList, notice };
+		return { root, panel, toggle, welcome, startButton, chat, messages, typing, typingLabel, input, send, fileList, notice, status };
 	}
 
 	private syncToggle(): void {
@@ -472,9 +490,16 @@ export class ChatWidget {
 			return;
 		}
 
+		if (message.status === 'empty') {
+			message.bubble.textContent = message.text;
+			actions.replaceChildren();
+			return;
+		}
+
 		message.bubble.replaceChildren(renderMarkdown(doc, message.text));
 		if (message.status === 'done' && message.text.trim() !== '') {
 			const copy = actionButton(doc, 'copy', t.copy);
+			copy.button.setAttribute('aria-label', t.copyReply);
 			copy.button.addEventListener('click', () => void this.copy(message, copy.button, copy.label));
 			actions.replaceChildren(copy.button);
 		} else {
@@ -625,22 +650,45 @@ export class ChatWidget {
 		const paint = (reply: ChatReply) => {
 			if (token === this.replyToken) this.applyReply(reply, bubbles);
 		};
+		// A fast stream delivers many chunks between two frames; only the
+		// latest state is painted, once per frame, and the final one at once.
+		const frames = framePainter(paint);
 		try {
 			const reply = await sendMessage(
 				{ sessionId, chatInput: pending.text, metadata: this.options.metadata, files: pending.files },
-				{ ...this.connection(), streaming: this.options.streaming, signal: controller.signal, onUpdate: paint }
+				{ ...this.connection(), streaming: this.options.streaming, signal: controller.signal, onUpdate: frames.schedule }
 			);
+			frames.cancel();
 			if (token !== this.replyToken) return;
 			paint(reply);
+			const t = this.options.i18n;
 			if (reply.error) {
 				const detail = reply.error.message.trim();
 				const info: ChatErrorInfo = detail ? { kind: 'reply', detail } : { kind: 'reply' };
 				this.fail(pending, sessionId, info, [...bubbles.values()]);
+			} else if (reply.messages.length === 0) {
+				// The workflow answered without a word: say so, rather than leave
+				// the visitor waiting for a reply that is not coming.
+				this.addMessage({ role: 'bot', text: t.noReply, status: 'empty' });
+				this.announce(t.noReply);
+				this.emit({ type: 'reply', sessionId, text: '' });
 			} else {
+				this.announce(t.replyReceived);
 				this.emit({ type: 'reply', sessionId, text: reply.messages.map((part) => part.text).join('\n\n') });
 			}
 		} catch (error) {
-			if (token !== this.replyToken || controller.signal.aborted) return;
+			if (token !== this.replyToken || controller.signal.aborted) {
+				frames.cancel();
+				return;
+			}
+			// What streamed before the connection broke is all there will be of
+			// it: shown in full, and copyable, above the error.
+			frames.flush();
+			for (const message of bubbles.values()) {
+				if (message.status !== 'streaming') continue;
+				message.status = 'done';
+				this.mutate(() => this.renderMessage(message));
+			}
 			this.fail(pending, sessionId, errorInfo(error), [...bubbles.values()]);
 		} finally {
 			if (token === this.replyToken) {
@@ -710,6 +758,17 @@ export class ChatWidget {
 	private connection(): ChatRequestOptions {
 		const { webhookUrl, headers, authToken, credentials, chatSessionKey, chatInputKey } = this.options;
 		return { webhookUrl, headers, authToken, credentials, chatSessionKey, chatInputKey };
+	}
+
+	/** Says `text` once through the status region. */
+	private announce(text: string): void {
+		const status = this.ui.status;
+		status.textContent = '';
+		const timer = setTimeout(() => {
+			this.timers.delete(timer);
+			status.textContent = text;
+		}, ANNOUNCE_DELAY_MS);
+		this.timers.add(timer);
 	}
 
 	private emit(event: ChatEvent): void {
@@ -832,6 +891,7 @@ export class ChatWidget {
 		}
 		if (this.destroyed) return;
 		label.textContent = copied ? t.copied : t.copyFailed;
+		this.announce(copied ? t.copied : t.copyFailed);
 		button.firstElementChild?.replaceWith(icon(this.doc, copied ? 'check' : 'copy'));
 		const timer = setTimeout(() => {
 			this.timers.delete(timer);
@@ -879,6 +939,46 @@ function shownDetail(info: ChatErrorInfo): string | undefined {
 	if (info.kind !== 'http' && info.kind !== 'reply') return undefined;
 	const detail = info.detail.trim();
 	return detail.length > MAX_DETAIL_LENGTH ? `${detail.slice(0, MAX_DETAIL_LENGTH - 1)}…` : detail;
+}
+
+/**
+ * Calls `paint` with the latest value at most once per animation frame.
+ * `flush` paints a pending value now; `cancel` drops it. Where there is no
+ * requestAnimationFrame (a background tab may still have it, but throttled;
+ * a non-browser runtime has none) a 16 ms timer stands in.
+ */
+function framePainter<T>(paint: (value: T) => void): { schedule: (value: T) => void; flush: () => void; cancel: () => void } {
+	let latest: { value: T } | null = null;
+	let cancelFrame: (() => void) | null = null;
+	const run = () => {
+		cancelFrame = null;
+		const pending = latest;
+		latest = null;
+		if (pending) paint(pending.value);
+	};
+	return {
+		schedule(value) {
+			latest = { value };
+			if (cancelFrame) return;
+			const raf = globalThis.requestAnimationFrame;
+			if (typeof raf === 'function') {
+				const id = raf(run);
+				cancelFrame = () => globalThis.cancelAnimationFrame?.(id);
+			} else {
+				const id = setTimeout(run, 16);
+				cancelFrame = () => clearTimeout(id);
+			}
+		},
+		flush() {
+			cancelFrame?.();
+			run();
+		},
+		cancel() {
+			cancelFrame?.();
+			cancelFrame = null;
+			latest = null;
+		}
+	};
 }
 
 function sameFile(a: File, b: File): boolean {

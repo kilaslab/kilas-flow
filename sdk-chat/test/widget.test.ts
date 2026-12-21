@@ -94,6 +94,14 @@ describe('window mode', () => {
 		expect(events.map((event) => event.type)).toEqual(['open', 'close']);
 	});
 
+	it('leaves an Escape that ends an IME composition to the composition', () => {
+		const { chat, root } = mount();
+		chat.open();
+		press($(root, 'textarea')!, 'Escape', { isComposing: true });
+		press($(root, 'textarea')!, 'Escape', { keyCode: 229 });
+		expect($(root, '.kf-panel')!.hidden).toBe(false);
+	});
+
 	it('does not take focus when the page closes it while the visitor is elsewhere', () => {
 		const { chat, root } = mount();
 		const outside = document.body.appendChild(document.createElement('input'));
@@ -387,6 +395,52 @@ describe('streaming', () => {
 		expect(root.innerHTML).not.toContain('"type"');
 	});
 
+	it.each([
+		['an empty body', () => new Response('', { headers: { 'Content-Type': 'application/json' } })],
+		['a JSON null', () => jsonResponse(null)],
+		['an empty output', () => jsonResponse({ output: '' })],
+		['a stream with no text', () => streamResponse([ndjson({ type: 'begin', metadata: { nodeId: '0' } }, { type: 'end', metadata: { nodeId: '0' } })])]
+	])('says so when the workflow answers with %s', async (_name, response) => {
+		fetchMock.mockResolvedValue(response());
+		const { chat, root, events } = mount({ mode: 'fullscreen' });
+		await chat.send('Hi');
+		expect(conversation(root)).toEqual([
+			['user', 'Hi'],
+			['bot', 'The chat sent no reply.']
+		]);
+		const notice = $(root, '.kf-message[data-status="empty"]')!;
+		expect(notice.querySelector('.kf-action')).toBeNull();
+		expect(root.innerHTML).not.toContain('>null<');
+		expect(events.at(-1)).toEqual({ type: 'reply', sessionId: expect.any(String), text: '' });
+		await until(() => expect($(root, '.kf-root > [role="status"]')!.textContent).toBe('The chat sent no reply.'));
+	});
+
+	it('paints a fast stream once per animation frame, and the end at once', async () => {
+		const frames: FrameRequestCallback[] = [];
+		vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => frames.push(callback));
+		vi.stubGlobal('cancelAnimationFrame', () => undefined);
+		const body = manualStream();
+		fetchMock.mockResolvedValue(streamResponse(body.stream));
+		const { chat, root } = mount({ mode: 'fullscreen', streaming: true });
+		const sending = chat.send('Hi');
+		await until(() => expect(fetchMock).toHaveBeenCalledOnce());
+		body.push(Array.from({ length: 50 }, (_, index) => ndjson({ type: 'item', content: `${index} `, metadata: { nodeId: '0' } })).join(''));
+		// All fifty chunks are read, but nothing is painted until the frame.
+		await until(() => expect(frames).toHaveLength(1));
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		expect(frames).toHaveLength(1);
+		expect(conversation(root)).toEqual([['user', 'Hi']]);
+		frames.shift()!(0);
+		expect(conversation(root)[1]![1]).toBe(Array.from({ length: 50 }, (_, index) => index).join(' '));
+
+		body.push(ndjson({ type: 'item', content: 'end', metadata: { nodeId: '0' } }));
+		body.close();
+		await sending;
+		// The last chunk's frame never ran: the finished reply was painted anyway.
+		expect(conversation(root)[1]![1]).toMatch(/ 49 end$/);
+		expect($(root, '.kf-message[data-role="bot"]:not(.kf-typing)')!.dataset.status).toBe('done');
+	});
+
 	it('falls back to a whole reply when the trigger does not stream', async () => {
 		fetchMock.mockResolvedValue(jsonResponse({ output: 'Whole' }));
 		const { chat, root } = mount({ mode: 'fullscreen', streaming: true });
@@ -510,6 +564,10 @@ describe('errors and retry', () => {
 			['bot', 'Half an answer'],
 			['error', 'The chat could not be reached. Check your connection and try again.']
 		]);
+		// The partial reply is finished as far as it will go: copyable, not streaming.
+		const partial = $(root, '.kf-message[data-role="bot"]:not(.kf-typing)')!;
+		expect(partial.dataset.status).toBe('done');
+		expect(partial.querySelector('.kf-action')!.getAttribute('aria-label')).toBe('Copy reply');
 		expect(events.at(-1)).toMatchObject({ type: 'error', error: { kind: 'network' } });
 	});
 
@@ -789,7 +847,10 @@ describe('copy', () => {
 		const button = $<HTMLButtonElement>(root, '.kf-message[data-role="bot"] .kf-action')!;
 		button.click();
 		await vi.waitFor(() => expect(button.textContent).toBe('Copied'));
+		expect(button.getAttribute('aria-label')).toBe('Copy reply');
 		expect(writeText).toHaveBeenCalledWith('Copy **me**');
+		vi.advanceTimersByTime(100);
+		expect($(root, '.kf-root > [role="status"]')!.textContent).toBe('Copied');
 		vi.advanceTimersByTime(2000);
 		expect(button.textContent).toBe('Copy');
 		vi.useRealTimers();
@@ -818,6 +879,28 @@ describe('accessibility', () => {
 		expect($(root, 'textarea')!.getAttribute('aria-label')).toBeTruthy();
 		expect($(root, '.kf-panel')!.getAttribute('aria-labelledby')).toBe('kf-title');
 		expect($(root, '#kf-title')).not.toBeNull();
+	});
+
+	it('says through a status region when a reply has arrived, streamed or not', async () => {
+		fetchMock.mockResolvedValueOnce(jsonResponse({ output: 'Whole' }));
+		const { chat, root } = mount({ mode: 'fullscreen' });
+		const status = $(root, '.kf-root > [role="status"]')!;
+		expect(status.classList.contains('kf-sr-only')).toBe(true);
+		await chat.send('Hi');
+		await until(() => expect(status.textContent).toBe('Reply received'));
+
+		status.textContent = '';
+		fetchMock.mockResolvedValueOnce(streamResponse([ndjson({ type: 'item', content: 'Streamed', metadata: { nodeId: '0' } })]));
+		await chat.send('Again');
+		await until(() => expect(status.textContent).toBe('Reply received'));
+	});
+
+	it('keeps a real heading in the welcome view', () => {
+		const { chat, root } = mount({ showWelcomeScreen: true, i18n: { title: 'Support' } });
+		chat.open();
+		const heading = $(root, '.kf-welcome h2')!;
+		expect(heading.textContent).toBe('Support');
+		expect($(root, '.kf-welcome')!.hidden).toBe(false);
 	});
 
 	it('marks every icon as decorative', () => {

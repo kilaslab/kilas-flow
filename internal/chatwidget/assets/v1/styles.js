@@ -16,6 +16,7 @@ const COLOR_PROPERTIES = [
     'text',
     'text-muted',
     'border',
+    'input-border',
     'accent',
     'accent-text',
     'bot-background',
@@ -32,6 +33,10 @@ const LIGHT = {
     text: '#16201e',
     'text-muted': '#56625f',
     border: '#dde4e2',
+    // The message box's outline is how a visitor finds it, so unlike the
+    // decorative lines it is at least 3:1 against what is around it (WCAG
+    // 1.4.11): #869290 is 3.22:1 on the light surface and background (#ffffff).
+    'input-border': '#869290',
     accent: '#0f766e',
     'accent-text': '#ffffff',
     'bot-background': '#f0f4f3',
@@ -48,6 +53,9 @@ const DARK = {
     text: '#e6eeec',
     'text-muted': '#9fb0ab',
     border: '#2a3532',
+    // 3.69:1 on the dark surface (#151d1b) around the row, 3.97:1 on the
+    // background (#0f1514) inside it.
+    'input-border': '#677874',
     accent: '#2dd4bf',
     'accent-text': '#04211e',
     'bot-background': '#1d2725',
@@ -58,6 +66,8 @@ const DARK = {
     'code-background': '#0f1514',
     focus: '#5eead4'
 };
+/** Both default palettes, for the contrast checks in the tests. */
+export const PALETTES = { light: LIGHT, dark: DARK };
 function colorDeclarations(palette, scheme) {
     const lines = COLOR_PROPERTIES.map((name) => `--_${name}: var(--kf-chat-${name}, ${palette[name]});`);
     return `color-scheme: ${scheme}; ${lines.join(' ')}`;
@@ -340,6 +350,7 @@ button:disabled { cursor: not-allowed; }
 .kf-action .kf-icon { width: 14px; height: 14px; }
 .kf-action:hover:not(:disabled) { background: var(--_hover); color: var(--_text); }
 
+.kf-message[data-status='empty'] .kf-bubble { color: var(--_text-muted); font-style: italic; }
 .kf-message[data-status='error'] .kf-bubble {
 	display: flex; gap: 10px; align-items: flex-start;
 	background: var(--_error-background); color: var(--_error-text);
@@ -385,7 +396,7 @@ button:disabled { cursor: not-allowed; }
 .kf-input-row {
 	display: flex; align-items: flex-end; gap: 6px;
 	padding: 5px 5px 5px 14px;
-	border: 1px solid var(--_border); border-radius: 22px;
+	border: 1px solid var(--_input-border); border-radius: 22px;
 	background: var(--_background);
 	transition: border-color 120ms ease, box-shadow 120ms ease;
 }
@@ -404,6 +415,12 @@ button:disabled { cursor: not-allowed; }
 }
 /* The row draws the focus ring; the textarea's own outline would double it. */
 .kf-input:focus-visible { outline: none; }
+/* iOS zooms the page into a field whose text is under 16px when it takes
+   focus, and does not zoom back out. A touch screen gets at least 16px; a
+   mouse keeps the widget's own size. */
+@media (pointer: coarse) {
+	.kf-input { font-size: max(16px, 1em); }
+}
 .kf-input::placeholder { color: var(--_text-muted); opacity: 1; }
 .kf-attach { width: 34px; height: 34px; border-radius: 50%; }
 .kf-send {

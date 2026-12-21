@@ -45,6 +45,8 @@ export interface ChatI18n {
 	newConversation: string;
 	/** Label of a reply's copy button. */
 	copy: string;
+	/** Accessible name of a reply's copy button. */
+	copyReply: string;
 	/** What the copy button reads for a moment after copying. */
 	copied: string;
 	/** What the copy button reads when the browser refused the clipboard. */
@@ -63,6 +65,10 @@ export interface ChatI18n {
 	attachedFiles: string;
 	/** Announced while a reply is on its way. */
 	typing: string;
+	/** Announced when a reply has finished arriving. */
+	replyReceived: string;
+	/** Shown and announced when the workflow answered with no text at all. */
+	noReply: string;
 	/** Announced while a previous conversation is being loaded. */
 	loadingConversation: string;
 	/** Accessible label of the message list. */

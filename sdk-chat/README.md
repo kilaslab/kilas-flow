@@ -92,6 +92,7 @@ Set these custom properties on the widget's element or any ancestor:
 | `--kf-chat-accent`, `--kf-chat-accent-text` | Toggle, send button, avatar and, by default, your messages |
 | `--kf-chat-background`, `--kf-chat-surface` | Message area; header and composer |
 | `--kf-chat-text`, `--kf-chat-text-muted`, `--kf-chat-border` | Text, secondary text, lines |
+| `--kf-chat-input-border` | The message box's outline (keep it at 3:1 or more against the surface) |
 | `--kf-chat-user-background`, `--kf-chat-user-text` | Your messages (default: the accent) |
 | `--kf-chat-bot-background`, `--kf-chat-bot-text` | Replies |
 | `--kf-chat-error-background`, `--kf-chat-error-text` | Error messages |

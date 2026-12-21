@@ -126,7 +126,7 @@ kilasflow-chat {
 ```
 
 The colours are `--kf-chat-accent`, `-accent-text`, `-background`,
-`-surface`, `-text`, `-text-muted`, `-border`, `-user-background`,
+`-surface`, `-text`, `-text-muted`, `-border`, `-input-border`, `-user-background`,
 `-user-text`, `-bot-background`, `-bot-text`, `-error-background`,
 `-error-text`, `-link`, `-code-background` and `-focus`; the shape and size
 are `--kf-chat-font-family`, `-font-size`, `-radius`, `-bubble-radius`,
