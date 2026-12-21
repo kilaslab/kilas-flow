@@ -310,7 +310,7 @@ exist, so a session id cannot be used to probe the store.
 | Files | 10 per message, each within the body limit and binary storage's own |
 | Earlier messages returned | the newest 200, within 512 KiB |
 | Held or streamed answer | the longer of `webhook.response_timeout` and 10 minutes; `504` (or an `error` chunk) past it |
-| Messages per caller | 30 a minute per chat from one network (an IPv4 address, or an IPv6 `/64`), `sendMessage` and `loadPreviousSession` alike; `429` with `Retry-After` past it |
+| Messages per caller | [`webhook.chat_caller_per_minute`](/operate/configuration-reference/#webhookchat_caller_per_minute), 30 a minute per chat from one network (an IPv4 address, or an IPv6 `/64`) by default, `sendMessage` and `loadPreviousSession` alike; `429` with `Retry-After` past it |
 | Messages | the workspace's webhook rate limit ([`ratelimit.webhook_per_minute`](/operate/configuration-reference/#ratelimitwebhook_per_minute)) and queue bound, `429` past either |
 | Loads from memory at once | 4 per workspace, waiting up to 2 seconds for a slot; `503` with `Retry-After` past it |
 
@@ -319,9 +319,19 @@ to fix, and nothing runs. A message the queue or a rate limit turns away is
 `429` with `Retry-After`, and nothing is queued; loading from memory, which
 starts no run, still counts against both rate limits. The per-caller limit is
 what keeps one anonymous client from spending the whole workspace's allowance
-and locking every other visitor out. Opening the hosted page spends none of
-it, though the page is still a request to the workspace's webhook rate limit. Every request is counted in
+and locking every other visitor out: it is checked first, so a message it
+refuses spends none of the workspace's allowance. Opening the hosted page
+spends none of the per-caller limit, though the page is still a request to the
+workspace's webhook rate limit. Every request is counted in
 [`kilasflow_webhook_requests_total`](/operate/metrics/).
+
+A caller is the connection's own address; `X-Forwarded-For` is not trusted, as
+for a trigger's IP allow-list and an endpoint's
+[per-caller rate limit](/concepts/api-endpoints/#rate-limit-per-caller). Behind a reverse
+proxy every visitor arrives from the proxy's address and so shares one
+allowance, and an office behind one NAT shares one too. There, raise
+`webhook.chat_caller_per_minute`, or set it to a negative number to turn it
+off, and rate-limit per visitor at the proxy instead. `0` means the default.
 
 ## Browsers: CORS and framing
 

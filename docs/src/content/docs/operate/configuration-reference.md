@@ -565,6 +565,22 @@ secret — while an IP allow-list alone does not. The refusal is a 403 that
 names the workflow and the fix, and hosted form pages face the same gate
 (a CORS preflight does not, because it cannot carry a credential).
 
+### webhook.chat_caller_per_minute
+
+- Type: `integer`
+- Default: `30`
+- Environment: `KILASFLOW_WEBHOOK_CHAT_CALLER_PER_MINUTE`
+- Required: no
+
+ChatCallerPerMinute is how many messages (a sent message or a history
+load) one caller network may send one public chat a minute, with a
+burst of as many. It is checked before the tenant's webhook allowance,
+so a network past its share spends none of it. A caller is its address
+(an IPv6 address counts by its /64): behind a reverse proxy every
+visitor shares the proxy's address, and an office behind one NAT shares
+one allowance, so raise this or turn it off and rate-limit at the proxy
+there. Zero means the default; a negative value turns the limit off.
+
 ## metrics
 
 Metrics configures the opt-in Prometheus endpoint.

@@ -257,7 +257,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   Every limit is the server's: a 128-character session id, 16 KiB of text,
   4 KiB of metadata, ten files held to an allow list by declared and sniffed
   type, the webhook body limit, rate limit and queue bound, 30 messages a
-  minute per caller network, and at most four memory reads in flight per
+  minute per caller network by default (`webhook.chat_caller_per_minute`,
+  checked before the workspace's allowance so a network past its share spends
+  none of it; raise it or turn it off behind a reverse proxy, where every
+  visitor shares one address), and at most four memory reads in flight per
   workspace (a visitor's read runs no DDL and cannot tell a missing Redis key
   from one of another type). The hosted page runs only the chat widget's
   script under a per-response nonce and Trusted Types, with the author's text
