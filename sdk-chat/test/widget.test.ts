@@ -454,6 +454,26 @@ describe('errors and retry', () => {
 		);
 	});
 
+	it('keeps what streamed before the connection dropped, under a network error', async () => {
+		let sent = false;
+		const body = new ReadableStream<Uint8Array>({
+			pull(controller) {
+				if (sent) return controller.error(new TypeError('network connection was lost'));
+				sent = true;
+				controller.enqueue(new TextEncoder().encode(ndjson({ type: 'item', content: 'Half an answer', metadata: { nodeId: 'a' } })));
+			}
+		});
+		fetchMock.mockResolvedValue(streamResponse(body));
+		const { chat, root, events } = mount({ mode: 'fullscreen', streaming: true });
+		await chat.send('Hi');
+		expect(conversation(root)).toEqual([
+			['user', 'Hi'],
+			['bot', 'Half an answer'],
+			['error', 'The chat could not be reached. Check your connection and try again.']
+		]);
+		expect(events.at(-1)).toMatchObject({ type: 'error', error: { kind: 'network' } });
+	});
+
 	it('disables Retry while another reply is on its way', async () => {
 		fetchMock.mockResolvedValueOnce(new Response(null, { status: 500 }));
 		const { chat, root } = mount({ mode: 'fullscreen' });
@@ -588,6 +608,16 @@ describe('sessions', () => {
 		const second = mount({ mode: 'fullscreen', loadPreviousSession: true });
 		await until(() => expect(second.events).toEqual([{ type: 'error', sessionId: 'stored-session', error: { kind: 'history', status: 404 } }]));
 		expect(conversation(second.root)).toEqual([]);
+	});
+
+	it('moves focus to the welcome screen when an empty history reveals it', async () => {
+		localStorage.setItem(sessionKey(WEBHOOK), 'stored-session');
+		fetchMock.mockResolvedValue(jsonResponse({ data: [] }));
+		const { chat, root } = mount({ loadPreviousSession: true, showWelcomeScreen: true });
+		chat.open();
+		expect(root.activeElement).toBe($(root, 'textarea'));
+		await until(() => expect($(root, '.kf-welcome')!.hidden).toBe(false));
+		expect(root.activeElement).toBe($(root, '.kf-welcome button'));
 	});
 
 	it('waits for the history before sending, so the new message comes after it', async () => {

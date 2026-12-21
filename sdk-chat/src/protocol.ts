@@ -131,7 +131,7 @@ export async function sendMessage(input: SendMessageInput, options: SendMessageO
 
 	const response = await post(options, headers, body);
 	if (options.streaming && response.body) return readStreamedReply(response, options);
-	return readWholeReply(response);
+	return wholeReply(await readText(response, options.signal), mediaType(response));
 }
 
 /**
@@ -144,7 +144,7 @@ export async function loadPreviousSession(sessionId: string, options: ChatReques
 	const headers = await requestHeaders(options, JSON_ACCEPT);
 	headers.set('Content-Type', 'application/json');
 	const response = await post(options, headers, JSON.stringify({ action: 'loadPreviousSession', [sessionKey]: sessionId }));
-	const text = await response.text();
+	const text = await readText(response, options.signal);
 	if (text.trim() === '') return [];
 	let value: unknown;
 	try {
@@ -264,12 +264,26 @@ async function problemDetail(response: Response): Promise<string | undefined> {
 	return undefined;
 }
 
-/** A reply that arrived in one piece. */
-async function readWholeReply(response: Response): Promise<ChatReply> {
-	const text = await response.text();
-	return wholeReply(text, mediaType(response));
+/** A body read in one piece; a connection that drops mid-body is a network failure. */
+async function readText(response: Response, signal: AbortSignal | undefined): Promise<string> {
+	try {
+		return await response.text();
+	} catch (error) {
+		throw bodyError(error, signal);
+	}
 }
 
+/**
+ * What a failure while reading a body is: the caller's abort, a failure this
+ * module raised itself, or the connection dropping before the body ended.
+ */
+function bodyError(error: unknown, signal: AbortSignal | undefined): unknown {
+	if (signal?.aborted) return signal.reason;
+	if (error instanceof ChatRequestError) return error;
+	return new ChatRequestError('network', 'The connection ended before the reply did.', { cause: error });
+}
+
+/** A reply that arrived in one piece. */
 function wholeReply(text: string, media: string): ChatReply {
 	if (text.trim() === '') return { messages: [] };
 	if (isJsonMedia(media) || media === '') {
@@ -312,18 +326,22 @@ async function readStreamedReply(response: Response, options: SendMessageOptions
 	const assembly = new ReplyAssembly();
 	let raw = '';
 	let sawChunk = false;
-	for await (const line of readLines(response.body!)) {
-		// A reply the caller has given up on must not paint into a conversation
-		// that has moved on; stopping here also cancels the body.
-		if (options.signal?.aborted) throw options.signal.reason;
-		const value = parseLine(line);
-		if (!isChunk(value)) {
-			if (!sawChunk) raw += `${line}\n`;
-			continue;
+	try {
+		for await (const line of readLines(response.body!)) {
+			// A reply the caller has given up on must not paint into a
+			// conversation that has moved on; stopping here also cancels the body.
+			if (options.signal?.aborted) throw options.signal.reason;
+			const value = parseLine(line);
+			if (!isChunk(value)) {
+				if (!sawChunk) raw += `${line}\n`;
+				continue;
+			}
+			sawChunk = true;
+			raw = '';
+			if (assembly.apply(value)) options.onUpdate?.(assembly.snapshot());
 		}
-		sawChunk = true;
-		raw = '';
-		if (assembly.apply(value)) options.onUpdate?.(assembly.snapshot());
+	} catch (error) {
+		throw bodyError(error, options.signal);
 	}
 	if (options.signal?.aborted) throw options.signal.reason;
 	// A body labelled as a stream that held no chunk is still JSON-shaped, so

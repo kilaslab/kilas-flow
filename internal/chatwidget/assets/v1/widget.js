@@ -291,10 +291,16 @@ export class ChatWidget {
     updateView() {
         const { root, welcome, chat } = this.ui;
         const showWelcome = welcome !== null && !this.started && !this.historyLoading;
+        const active = this.shadow.activeElement;
         root.dataset.view = showWelcome ? 'welcome' : 'chat';
         if (welcome)
             welcome.hidden = !showWelcome;
         chat.hidden = showWelcome;
+        // Focus inside the view just hidden would drop back to the page; it goes
+        // to the view now shown (an empty history revealing the welcome screen).
+        const hidden = showWelcome ? chat : welcome;
+        if (active && hidden?.contains(active))
+            this.focusEntry();
     }
     updateComposer() {
         const empty = this.ui.input.value.trim() === '' && this.pendingFiles.length === 0;

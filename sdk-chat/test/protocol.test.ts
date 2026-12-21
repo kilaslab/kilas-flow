@@ -181,6 +181,16 @@ describe('sendMessage: whole replies', () => {
 		expect(error.message).not.toContain('Login');
 	});
 
+	it('reports a body that breaks off as a network failure', async () => {
+		const body = new ReadableStream<Uint8Array>({
+			pull(controller) {
+				controller.error(new TypeError('terminated'));
+			}
+		});
+		fetchMock.mockResolvedValue(new Response(body, { headers: { 'Content-Type': 'application/json' } }));
+		expect(((await send().catch((caught: unknown) => caught)) as ChatRequestError).kind).toBe('network');
+	});
+
 	it('refuses a JSON-typed body that is not JSON', async () => {
 		fetchMock.mockResolvedValue(new Response('{oops', { headers: { 'Content-Type': 'application/json' } }));
 		expect(((await send().catch((caught: unknown) => caught)) as ChatRequestError).kind).toBe('invalid-response');
@@ -371,6 +381,26 @@ describe('sendMessage: streamed replies', () => {
 	it('refuses a stream-typed body that holds no chunk and no JSON', async () => {
 		fetchMock.mockResolvedValue(streamResponse(['garbage\nmore garbage\n']));
 		expect(((await send({ streaming: true }).catch((caught: unknown) => caught)) as ChatRequestError).kind).toBe('invalid-response');
+	});
+
+	it('reports a stream that breaks off as a network failure, after painting what arrived', async () => {
+		const updates: ChatReply[] = [];
+		let sent = false;
+		const body = new ReadableStream<Uint8Array>({
+			pull(controller) {
+				if (sent) {
+					controller.error(new TypeError('network connection was lost'));
+					return;
+				}
+				sent = true;
+				controller.enqueue(new TextEncoder().encode(ndjson({ type: 'item', content: 'Half', metadata: { nodeId: 'a' } })));
+			}
+		});
+		fetchMock.mockResolvedValue(streamResponse(body));
+		const error = (await send({ streaming: true, onUpdate: (reply) => updates.push(reply) }).catch((caught: unknown) => caught)) as ChatRequestError;
+		expect(error).toBeInstanceOf(ChatRequestError);
+		expect(error.kind).toBe('network');
+		expect(updates.at(-1)?.messages[0]?.text).toBe('Half');
 	});
 
 	it('stops reading, and ignores chunks that arrive, once aborted', async () => {
