@@ -10,6 +10,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"io"
+	"math"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -82,6 +83,11 @@ func extractFromFileNode() node.Definition {
 				Description: "The character that separates a CSV file's columns: one character, or \\t for a tab. Empty reads commas, or tabs for a tab-separated file (.tsv) when the format is detected. CSV and detect-per-file operations only.",
 			},
 			{
+				Key: "rawData", Label: "RAW data", Kind: node.PropertyBoolean, Default: false,
+				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: ExtractOperationXLSX}, {Key: "operation", Equals: ExtractOperationODS}, {Key: "operation", Equals: ExtractOperationAuto}, {Key: "operation", Equals: ExtractOperationCSV}},
+				Description: "Return each workbook cell's stored value typed, instead of as text: a number as a number, a boolean as true or false, and a date as its spreadsheet serial number (days since 30 December 1899, the time as a fraction), as n8n's RAW Data option does. A CSV file has no types, so its text is read as it is either way. XLSX, ODS, detect-per-file and CSV operations only.",
+			},
+			{
 				Key: "replaceJson", Label: "Replace item data", Kind: node.PropertyBoolean, Default: false,
 				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: ExtractOperationJSON}},
 				Description: "Make the JSON object in the file the item's whole data, in place of the data the item had, instead of writing it to the destination key. The file must hold a JSON object: an array, a string, a number, true, false or null fails the node, because an item's data is an object. A byte order mark at the start of the file is skipped. JSON operation only.",
@@ -115,6 +121,15 @@ func validateExtractFromFile(n workflow.Node) error {
 			}
 		}
 	}
+	if rawData, set := n.Parameters["rawData"]; set {
+		enabled, isBool := rawData.(bool)
+		if !isBool {
+			return fmt.Errorf("rawData must be true or false")
+		}
+		if enabled && !extractReadsSpreadsheets(extractOperation(n.Parameters["operation"])) {
+			return fmt.Errorf("rawData needs the csv, xlsx, ods or auto operation: only a spreadsheet has cell values to read raw")
+		}
+	}
 	if replace, set := n.Parameters["replaceJson"]; set {
 		enabled, isBool := replace.(bool)
 		if !isBool {
@@ -125,6 +140,16 @@ func validateExtractFromFile(n workflow.Node) error {
 		}
 	}
 	return nil
+}
+
+// extractReadsSpreadsheets reports whether an operation reads a table of
+// cells, the only reads RAW Data changes.
+func extractReadsSpreadsheets(operation string) bool {
+	switch operation {
+	case ExtractOperationCSV, ExtractOperationXLSX, ExtractOperationODS, ExtractOperationAuto:
+		return true
+	}
+	return false
 }
 
 // jsonKindName names what a decoded JSON document is, for an error a person
@@ -169,6 +194,10 @@ func executeExtractFromFile(ctx context.Context, ir workflow.IRNode, input workf
 	if replace && operation != ExtractOperationJSON {
 		return nil, fmt.Errorf("node %q: replaceJson needs the json operation: only a JSON object can become an item's data", ir.Name)
 	}
+	raw := boolValue(ir.Parameters["rawData"])
+	if raw && !extractReadsSpreadsheets(operation) {
+		return nil, fmt.Errorf("node %q: rawData needs the csv, xlsx, ods or auto operation: only a spreadsheet has cell values to read raw", ir.Name)
+	}
 	output := make([]workflow.Item, 0, len(items))
 	for index, item := range items {
 		// Only a CSV read has a delimiter, so another operation never resolves
@@ -212,7 +241,7 @@ func executeExtractFromFile(ctx context.Context, ir workflow.IRNode, input workf
 			// A byte order mark is not part of the document.
 			payload = bytes.TrimPrefix(payload, []byte{0xEF, 0xBB, 0xBF})
 		}
-		extracted, err := extractBytes(itemOperation, payload, meta.MediaType, delimiter)
+		extracted, err := extractBytes(itemOperation, payload, meta.MediaType, delimiter, raw)
 		if err != nil {
 			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
 		}
@@ -308,14 +337,16 @@ func firstBinary(item workflow.Item, name string) (workflow.BinaryRef, bool) {
 	return workflow.BinaryRef{}, false
 }
 
-func extractBytes(operation string, payload []byte, mediaType string, delimiter rune) (any, error) {
+func extractBytes(operation string, payload []byte, mediaType string, delimiter rune, raw bool) (any, error) {
 	switch operation {
 	case ExtractOperationCSV:
+		// A CSV file has no types: RAW Data reads its text as it is, which
+		// is how it is always read.
 		return extractCSVRows(payload, delimiter)
 	case ExtractOperationXLSX:
-		return extractXLSXRows(payload)
+		return extractXLSXRows(payload, raw)
 	case ExtractOperationODS:
-		return extractODSRows(payload)
+		return extractODSRows(payload, raw)
 	case ExtractOperationToBinary:
 		return map[string]any{"dataBase64": base64.StdEncoding.EncodeToString(payload), "mimeType": mediaType}, nil
 	}
@@ -377,14 +408,18 @@ func extractCSVRows(payload []byte, delimiter rune) (any, error) {
 	if err != nil {
 		return nil, fmt.Errorf("the file is not valid CSV: %w", err)
 	}
-	return spreadsheetRecords(rows), nil
+	return spreadsheetRecords(textCells(rows), false), nil
 }
 
 // extractXLSXRows reads the first worksheet of an .xlsx file into the same
 // one-item-per-row shape as CSV. The format is a zip of XML parts; only the
 // shared strings and the first sheet are read, which is all a data extract
-// needs.
-func extractXLSXRows(payload []byte) (any, error) {
+// needs. A cell is placed by its reference (A1, C2), since a workbook leaves
+// empty cells out of the file. By default a cell comes out as the text of the
+// value it stores, not as the sheet formats it (a date is its serial number,
+// a percentage its fraction); with raw on, a number comes out as a number and
+// a boolean as true or false, which is what n8n's RAW Data option gives.
+func extractXLSXRows(payload []byte, raw bool) (any, error) {
 	archive, err := zip.NewReader(bytes.NewReader(payload), int64(len(payload)))
 	if err != nil {
 		return nil, fmt.Errorf("the file is not a valid XLSX workbook: %w", err)
@@ -398,11 +433,13 @@ func extractXLSXRows(payload []byte) (any, error) {
 		return nil, err
 	}
 	decoder := xml.NewDecoder(bytes.NewReader(sheet))
-	var rows [][]string
-	var current []string
+	var rows [][]sheetCell
+	var current []sheetCell
 	var cellText strings.Builder
 	inCell := false
-	cellHasShared := false
+	cellType := ""
+	cellColumn := -1
+	cells := 0
 	for {
 		token, err := decoder.Token()
 		if err == io.EOF {
@@ -419,10 +456,14 @@ func extractXLSXRows(payload []byte) (any, error) {
 			case "c":
 				inCell = true
 				cellText.Reset()
-				cellHasShared = false
+				cellType = ""
+				cellColumn = -1
 				for _, attribute := range element.Attr {
-					if attribute.Name.Local == "t" && attribute.Value == "s" {
-						cellHasShared = true
+					switch attribute.Name.Local {
+					case "t":
+						cellType = attribute.Value
+					case "r":
+						cellColumn = xlsxColumnIndex(attribute.Value)
 					}
 				}
 			case "v", "t":
@@ -434,14 +475,42 @@ func extractXLSXRows(payload []byte) (any, error) {
 			switch element.Name.Local {
 			case "c":
 				inCell = false
-				value := strings.TrimSpace(cellText.String())
-				if cellHasShared {
-					if index, err := strconv.Atoi(value); err == nil && index < len(shared) {
-						value = shared[index]
-					}
+				cell := xlsxReadCell(cellType, strings.TrimSpace(cellText.String()), shared)
+				if (cellType == "" || cellType == "n") && !cell.typed && cell.text == "" {
+					// A cell with no value, as Excel writes for a styled
+					// empty cell, holds nothing SheetJS reads: it reads
+					// as one the file left out.
+					cell.gap = true
 				}
-				current = append(current, value)
+				if cells++; cells > xlsxMaxCells {
+					return nil, errXLSXTooManyCells()
+				}
+				switch {
+				case cellColumn < 0:
+					// A cell with no reference, or one past the last
+					// column, follows the one before it.
+					current = append(current, cell)
+				case cellColumn < len(current):
+					// A cell repeated or out of order takes its own
+					// column, as a later write over an earlier one.
+					current[cellColumn] = cell
+				default:
+					// A cell placed past the ones before it has empty
+					// cells before it that the file left out.
+					if cells += cellColumn - len(current); cells > xlsxMaxCells {
+						return nil, errXLSXTooManyCells()
+					}
+					for len(current) < cellColumn {
+						current = append(current, sheetCell{gap: true})
+					}
+					current = append(current, cell)
+				}
 			case "row":
+				// Every row counts, even an empty one, since each becomes
+				// a record as wide as the header.
+				if cells++; cells > xlsxMaxCells {
+					return nil, errXLSXTooManyCells()
+				}
 				rows = append(rows, current)
 			}
 		case xml.CharData:
@@ -450,7 +519,93 @@ func extractXLSXRows(payload []byte) (any, error) {
 			}
 		}
 	}
-	return spreadsheetRecords(rows), nil
+	rows = xlsxDropLeadingColumns(rows)
+	// Every record has a field for every column the header spans, so a
+	// header far to the right over many short rows expands to far more
+	// than the file holds.
+	if spreadsheetRecordCells(rows) > xlsxMaxCells {
+		return nil, errXLSXTooManyCells()
+	}
+	return spreadsheetRecords(rows, raw), nil
+}
+
+// xlsxMaxCells caps the cells a sheet may spread over, empty ones included,
+// since a cell reference far to the right (XFD1) stands for every empty cell
+// before it. It also caps the fields the records read from the sheet hold.
+const xlsxMaxCells = 5_000_000
+
+// xlsxMaxColumn is the zero-based index of a sheet's last column, XFD.
+const xlsxMaxColumn = 16383
+
+func errXLSXTooManyCells() error {
+	return fmt.Errorf("the workbook's first sheet spreads over more than %d cells, more than Extract From File reads", xlsxMaxCells)
+}
+
+// xlsxColumnIndex reads the column of a cell reference such as C12 as a
+// zero-based index, or -1 when the reference has no column letters or names a
+// column past XFD, the last one a sheet has; the reader places such a cell
+// after the one before it, as it does a cell with no reference.
+func xlsxColumnIndex(reference string) int {
+	column := 0
+	letters := 0
+	for _, character := range reference {
+		if character >= 'a' && character <= 'z' {
+			character -= 'a' - 'A'
+		}
+		if character < 'A' || character > 'Z' {
+			break
+		}
+		column = column*26 + int(character-'A'+1)
+		letters++
+		if letters > 3 {
+			// Excel's last column is XFD.
+			return -1
+		}
+	}
+	if letters == 0 || column-1 > xlsxMaxColumn {
+		return -1
+	}
+	return column - 1
+}
+
+// xlsxReadCell reads one cell from its type attribute and the text of its value.
+// The typed value is what n8n's RAW Data option gives: a number cell is a
+// number (a date is a number with a date format, so it stays its serial
+// number), a boolean cell true or false, an ISO date cell its serial number,
+// an error cell nothing (#NULL! is null and the others empty, as n8n's reader
+// drops them), and text is text.
+func xlsxReadCell(cellType, text string, shared []string) sheetCell {
+	switch cellType {
+	case "s":
+		if index, err := strconv.Atoi(text); err == nil && index >= 0 && index < len(shared) {
+			text = shared[index]
+		}
+		return sheetCell{text: text}
+	case "b":
+		switch text {
+		case "1":
+			return sheetCell{text: text, value: true, typed: true}
+		case "0":
+			return sheetCell{text: text, value: false, typed: true}
+		}
+	case "e":
+		if text == "#NULL!" {
+			return sheetCell{text: text, value: nil, typed: true}
+		}
+		return sheetCell{text: text, value: "", typed: true}
+	case "d":
+		if serial, ok := spreadsheetDateSerial(text); ok {
+			return sheetCell{text: text, value: serial, typed: true}
+		}
+	case "", "n":
+		if text == "" {
+			return sheetCell{}
+		}
+		if number, err := strconv.ParseFloat(text, 64); err == nil && !math.IsInf(number, 0) && !math.IsNaN(number) {
+			return sheetCell{text: text, value: number, typed: true}
+		}
+	}
+	return sheetCell{text: text}
 }
 
 // xlsxSharedStrings reads the workbook's shared string table, which is where
@@ -555,4 +710,33 @@ func readZipFile(file *zip.File) ([]byte, error) {
 		return nil, errZipPartTooLarge(file.Name)
 	}
 	return data, nil
+}
+
+// xlsxDropLeadingColumns drops the columns left of the first one any row
+// holds a value in. SheetJS reads a sheet from its first used column, so a
+// table that starts at column B has no field for column A.
+func xlsxDropLeadingColumns(rows [][]sheetCell) [][]sheetCell {
+	first := -1
+	for _, row := range rows {
+		for index, cell := range row {
+			if first >= 0 && index >= first {
+				break
+			}
+			if !cell.gap {
+				first = index
+				break
+			}
+		}
+	}
+	if first <= 0 {
+		return rows
+	}
+	for index, row := range rows {
+		if len(row) <= first {
+			rows[index] = nil
+			continue
+		}
+		rows[index] = row[first:]
+	}
+	return rows
 }

@@ -93,7 +93,8 @@ func refuseUnsupportedSpreadsheetFile(node Node) string {
 // includeEmptyCells on asks n8n for what the native readers always do (an
 // empty cell comes out as ""), and so does readAsString on (every cell comes
 // out as text); and encoding carries when it names UTF-8, the encoding the
-// native readers read. An option left at its off value changes nothing.
+// native readers read, and rawData on carries to Extract From File's own
+// rawData. An option left at its off value changes nothing.
 func spreadsheetReadUnsupportedOptions(options map[string]any) []string {
 	unsupported := make([]string, 0)
 	for _, key := range sortedKeys(options) {
@@ -107,6 +108,13 @@ func spreadsheetReadUnsupportedOptions(options map[string]any) []string {
 			unsupported = append(unsupported, key)
 			continue
 		case "includeEmptyCells":
+			if options[key] == true {
+				continue
+			}
+		case "rawData":
+			// Extract From File's rawData reads a workbook's cells typed,
+			// as n8n's RAW Data does; a CSV file's text is read as it is
+			// either way.
 			if options[key] == true {
 				continue
 			}
@@ -190,16 +198,28 @@ func spreadsheetFileToKilas(node Node) (map[string]any, []Unsupported) {
 			}
 		}
 	}
+	rawData := options["rawData"] == true
+	if rawData {
+		converted["rawData"] = true
+	}
 	switch format {
 	case "xlsx", "ods":
-		issues = append(issues, Unsupported{
-			Severity: SeverityLossy, Field: "fileFormat",
-			Reason: "this node read numbers and dates from the workbook as typed values; Extract From File reads every cell as text",
-		})
+		if !rawData {
+			issues = append(issues, Unsupported{
+				Severity: SeverityLossy, Field: "fileFormat",
+				Reason: "this node read numbers and dates from the workbook as typed values; Extract From File reads every cell as text",
+			})
+		}
 	case "autodetect":
 		reason := "this node detected each file's format; Extract From File detects CSV (.csv, .tsv, .txt) and XLSX from the file's media type and name, " +
 			"fails an item whose file says neither or is another format n8n also read (XLS, ODS, HTML, RTF), and reads every cell as text: " +
 			"a number or date comes out as text, where n8n typed those in a workbook and in a text file it did not label text/csv"
+		if rawData {
+			// RAW Data types a workbook's cells and leaves a text file's
+			// as text, in both readers.
+			reason = "this node detected each file's format; Extract From File detects CSV (.csv, .tsv, .txt) and XLSX from the file's media type and name, " +
+				"and fails an item whose file says neither or is another format n8n also read (XLS, ODS, HTML, RTF)"
+		}
 		if options["includeEmptyCells"] != true {
 			reason += `, and an empty cell comes out as "", where n8n left the field out`
 		}
@@ -241,13 +261,20 @@ func spreadsheetFileToN8N(node workflow.Node) (map[string]any, []Lossy) {
 		written["binaryPropertyName"] = toN8NValue(name)
 	}
 	var issues []Lossy
+	options := map[string]any{}
+	if node.Parameters["rawData"] == true {
+		options["rawData"] = true
+	}
 	if delimiter, present := node.Parameters["delimiter"]; present && delimiter != nil && delimiter != "" {
-		written["options"] = map[string]any{"delimiter": toN8NValue(delimiter)}
+		options["delimiter"] = toN8NValue(delimiter)
 		issues = append(issues, Lossy{
 			Severity: SeverityLossy, Field: "delimiter",
 			Reason: "this node separates the columns of every file it reads as CSV with the delimiter; " + autodetectDelimiterNote +
 				", so a file with another media type or name may split differently there",
 		})
+	}
+	if len(options) > 0 {
+		written["options"] = options
 	}
 	return written, issues
 }

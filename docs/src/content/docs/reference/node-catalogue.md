@@ -988,7 +988,7 @@ Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `operation` | options | yes | `border` | What to do to the picture. Multi Step runs several operations in order on one picture. Options: `blur`, `border`, `composite`, `create`, `crop`, `information`, `multiStep`, `resize`, `rotate`, `text`. |
+| `operation` | options | yes | `border` | What to do to the picture. Multi Step runs several operations in order on one picture. Options: `blur`, `border`, `composite`, `create`, `crop`, `draw`, `information`, `multiStep`, `resize`, `rotate`, `text`. |
 | `dataPropertyName` | string | no | `data` | The binary field that holds the picture, and the field the result is written to. |
 | `operations` | fixedCollection | no | — | The operations to run, top to bottom. |
 | `blur` | number | no | `5` | How many pixels the blur reaches, from 0 to 1000. 0 picks the reach from sigma. |
@@ -1008,6 +1008,13 @@ Parameters:
 | `text` | string | no | — | The text to write. It is drawn in the Go Regular typeface, which covers Latin, Greek and Cyrillic. |
 | `fontSize` | number | no | `18` | The text's size in pixels. |
 | `fontColor` | string | no | `#000000` | The text's colour. A hex colour: #rrggbb, or #rrggbbtt where tt is how transparent it is, from 00 (solid) to ff (invisible). |
+| `primitive` | options | no | `rectangle` | The shape to draw. A circle is filled around the start position, out to the end position. A line is one pixel wide, from the start to the end. A rectangle is filled between the start and the end as opposite corners. Options: `circle`, `line`, `rectangle`. |
+| `color` | string | no | `#ff000000` | The shape's colour. A hex colour: #rrggbb, or #rrggbbtt where tt is how transparent it is, from 00 (solid) to ff (invisible). |
+| `startPositionX` | number | no | `50` | Pixels from the left edge where the shape starts: a circle's centre, a line's first end, a rectangle's corner. |
+| `startPositionY` | number | no | `50` | Pixels from the top edge where the shape starts. |
+| `endPositionX` | number | no | `250` | Pixels from the left edge where the shape ends: a point on a circle's edge, a line's other end, a rectangle's opposite corner. |
+| `endPositionY` | number | no | `250` | Pixels from the top edge where the shape ends. |
+| `cornerRadius` | number | no | `0` | Rectangle only: how far, in pixels, its corners round. 0 keeps them square; a radius past half the shorter side rounds that side fully. |
 | `lineLength` | number | no | `80` | The most characters a line may hold before the text breaks onto the next line, at a space. |
 | `options` | collection | no | — |  |
 | `options.fileName` | string | no | — | The result's file name. Empty keeps the picture's own name. |
@@ -1286,6 +1293,7 @@ Parameters:
 | `binaryPropertyName` | string | no | `data` | The binary property on the incoming item that holds the file. |
 | `destinationKey` | string | no | `text` | JSON field the extracted text is written to. |
 | `delimiter` | string | no | — | The character that separates a CSV file's columns: one character, or \t for a tab. Empty reads commas, or tabs for a tab-separated file (.tsv) when the format is detected. CSV and detect-per-file operations only. |
+| `rawData` | boolean | no | `false` | Return each workbook cell's stored value typed, instead of as text: a number as a number, a boolean as true or false, and a date as its spreadsheet serial number (days since 30 December 1899, the time as a fraction), as n8n's RAW Data option does. A CSV file has no types, so its text is read as it is either way. XLSX, ODS, detect-per-file and CSV operations only. |
 | `replaceJson` | boolean | no | `false` | Make the JSON object in the file the item's whole data, in place of the data the item had, instead of writing it to the destination key. The file must hold a JSON object: an array, a string, a number, true, false or null fails the node, because an item's data is an object. A byte order mark at the start of the file is skipped. JSON operation only. |
 
 ## kilasflow.facebookGraphApi
