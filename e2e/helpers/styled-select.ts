@@ -52,14 +52,13 @@ export async function expectSelectValue(trigger: Locator, value: string): Promis
  * Whether the open list's `option` row is the element drawn where it sits:
  * the list is above every panel and dialog it opened over. The list's
  * entrance animation is waited out first (mid-zoom, a row's own corner can
- * lie outside the list's still-scaling box), and the row is scrolled to the
- * middle of the list so the scroll buttons at its edges do not cover it.
+ * lie outside the list's still-scaling box). The row must already be in the
+ * list's view: see scrollListTo.
  */
 export async function isDrawnOnTop(option: Locator): Promise<boolean> {
 	return option.evaluate(async (element) => {
 		const list = element.closest('[data-slot="select-content"]') ?? element;
 		await Promise.all(list.getAnimations({ subtree: true }).map((animation) => animation.finished.catch(() => undefined)));
-		element.scrollIntoView({ block: 'center' });
 		await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 		const box = element.getBoundingClientRect();
 		return element.ownerDocument.elementFromPoint(box.x + 8, box.y + box.height / 2)?.closest('[role="option"]') === element;
@@ -84,4 +83,30 @@ export async function drawnAt(option: Locator): Promise<string> {
 		const slot = top.closest('[data-slot]')?.getAttribute('data-slot') ?? '';
 		return `<${top.tagName.toLowerCase()} class="${top.className}" slot="${slot}" text="${(top.textContent ?? '').trim().slice(0, 40)}"> at y ${Math.round(box.y)} of ${innerHeight}`;
 	});
+}
+
+/**
+ * Scrolls an open list with the mouse wheel, as a reader would, until
+ * `option`'s row lies wholly inside the list's scrolling viewport. A
+ * programmatic scrollIntoView is not used: the list's scroll buttons take a
+ * scroll they did not start as the reader's and can undo it, and the wheel is
+ * what a person turns.
+ */
+export async function scrollListTo(page: Page, option: Locator): Promise<void> {
+	const viewport = option.locator('xpath=ancestor::*[@data-select-viewport][1]');
+	const box = await viewport.boundingBox();
+	if (!box) throw new Error('the list has no viewport on screen');
+	await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+	for (let step = 0; step < 200; step += 1) {
+		const placed = await option.evaluate((element) => {
+			const port = element.closest('[data-select-viewport]')!.getBoundingClientRect();
+			const row = element.getBoundingClientRect();
+			if (row.top >= port.top && row.bottom <= port.bottom) return 0;
+			return row.top < port.top ? -1 : 1;
+		});
+		if (placed === 0) return;
+		await page.mouse.wheel(0, placed * 120);
+		await page.waitForTimeout(16);
+	}
+	throw new Error('the wheel did not bring the row into the list');
 }
