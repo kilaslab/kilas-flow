@@ -327,6 +327,18 @@ func TestARepeatIsAcceptedWhenABranchCanLeaveIt(t *testing.T) {
 			want: nil,
 		},
 		{
+			// A node's error output is no way out: the loop would leave only
+			// when the node fails.
+			name: "a loop whose only other output is an error output",
+			document: func() workflow.Document {
+				guarded := step("ask")
+				guarded.Settings = map[string]any{"onError": "continueErrorOutput"}
+				return wired([]workflow.Node{manual, guarded, step("fix")},
+					[2]string{"manual", "ask"}, [2]string{"ask", "fix"}, [2]string{"fix", "ask"})
+			}(),
+			want: [][]string{{"ask", "fix"}},
+		},
+		{
 			// A retry inside a poll that skips the pause: the poll is set
 			// aside through its Wait, and what is left goes back through a
 			// branch that can leave it.

@@ -30,9 +30,9 @@ const (
 	// retryPerBatch is a retry inside a Loop Over Items body over three items,
 	// one at a time: "ready" goes back to the loop for the next item.
 	retryPerBatch
-	// retryBetweenWaits retries at once after an odd attempt and waits two
-	// seconds after an even one, so the loop runs on both sides of a
-	// suspension. It never ends: the cap ends it.
+	// retryBetweenWaits is a retry inside a poll: it asks again at once after
+	// an odd attempt and waits two seconds after an even one. It never ends:
+	// the poll's cap ends it.
 	retryBetweenWaits
 )
 
@@ -262,12 +262,12 @@ func TestARetryInsideALoopCountsEachBatchAfresh(t *testing.T) {
 	}
 }
 
-// The count lives in the checkpoint, so a loop that retries on both sides of a
-// suspension is still capped. The run waits before it first asks, asks twice,
-// waits again, and asks once more on a fresh worker each time: the fourth ask,
-// under a cap of three, is refused, which only happens if the two asks before
-// the pause were still counted after it.
-func TestARetryCapHoldsAcrossSuspensions(t *testing.T) {
+// A retry inside a poll is counted afresh on every pass of the poll, the way
+// it is for every batch of a Loop Over Items: each pass asks twice, so under a
+// cap of three the retry never reaches its own cap, and the poll's own cap
+// ends the run at its fourth pass, after six asks on four workers. Counted
+// over the whole run instead, the retry would be refused on its fourth ask.
+func TestARetryInsideAPollCountsEachPassAfresh(t *testing.T) {
 	t.Cleanup(engine.SetMaxPollPassesForTest(3))
 	ctx, db, store, catalog, executors, tenant := waitTestSetup(t)
 	clock := newWaitClock()
@@ -281,7 +281,7 @@ func TestARetryCapHoldsAcrossSuspensions(t *testing.T) {
 	if worked, err := worker.RunOnce(ctx); err != nil || !worked {
 		t.Fatalf("RunOnce(start) = (%v, %v), want (true, nil)", worked, err)
 	}
-	for pass := 1; pass <= 2; pass++ {
+	for pass := 1; pass <= 3; pass++ {
 		awaitExecutionStatus(t, store, tenant, queued.ID, execution.StatusWaiting)
 		waitFireDeadline(t, clock, timers, 2*time.Second)
 		awaitExecutionStatus(t, store, tenant, queued.ID, execution.StatusQueued)
@@ -295,8 +295,146 @@ func TestARetryCapHoldsAcrossSuspensions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Get() error = %v", err)
 	}
-	wantRepeatCapFailure(t, failed, "Check", 3)
+	wantCapFailure(t, failed, 3)
+	if probe.check.calls != 6 {
+		t.Errorf("the check ran %d times, want 6: twice on each of the poll's three passes", probe.check.calls)
+	}
+}
+
+// saveRetryWorkflow saves a retry around the given extra nodes and wiring:
+// manual → check → ready, ready's false branch back to check.
+func saveRetryWorkflow(t *testing.T, ctx context.Context, db *database.DB, tenant repository.TenantScope, extra []workflow.Node, connections ...workflow.Connection) string {
+	t.Helper()
+	documentNodes := append([]workflow.Node{
+		{ID: "manual", Name: "Manual", Type: "kilasflow.manual", TypeVersion: workflow.V(1)},
+		{ID: "check", Name: "Check", Type: "test.poll", TypeVersion: workflow.V(1)},
+	}, extra...)
+	saved, err := repository.NewWorkflowStore(db.DB).SaveDraft(ctx, tenant, workflow.Document{
+		SchemaVersion: workflow.CurrentSchemaVersion, ID: "wf_retry_shape", Name: "Retry shape",
+		Nodes: documentNodes, Connections: append([]workflow.Connection{
+			repeatLink("c-start", "manual", "main", "check", "main"),
+		}, connections...),
+		Settings: map[string]any{},
+	})
+	if err != nil {
+		t.Fatalf("SaveDraft() error = %v, want the loop accepted", err)
+	}
+	return saved.ID
+}
+
+func repeatLink(id, source, port, target, input string) workflow.Connection {
+	return workflow.Connection{ID: id, Kind: workflow.ConnectionMain,
+		Source: workflow.Endpoint{NodeID: source, Port: port},
+		Target: workflow.Endpoint{NodeID: target, Port: input}}
+}
+
+func registerRetryProbe(t *testing.T, catalog *node.Registry, executors *engine.Registry, readyOn int) *pollProbe {
+	t.Helper()
+	probe := &pollProbe{check: &pollCheck{readyOn: readyOn}}
+	for id, executor := range map[string]engine.Executor{
+		"test.poll":        probe.check,
+		"test.passthrough": &waitPassthrough{calls: &probe.doneCalls, inputs: &probe.doneInputs},
+	} {
+		if err := executors.Register(id, executor); err != nil {
+			t.Fatalf("Register(%q) error = %v", id, err)
+		}
+	}
+	if err := catalog.Register(waitTestDefinition("test.poll", "test.poll")); err != nil {
+		t.Fatalf("Register(poll) error = %v", err)
+	}
+	return probe
+}
+
+func runRepeatQueued(t *testing.T, ctx context.Context, store *repository.GORMExecutionStore, catalog *node.Registry, executors *engine.Registry, tenant repository.TenantScope, workflowID string, want execution.Status) execution.Record {
+	t.Helper()
+	queued, err := store.QueueManualLatest(ctx, tenant, workflowID, catalog, "", json.RawMessage(`{}`))
+	if err != nil {
+		t.Fatalf("QueueManualLatest() error = %v, want the loop accepted", err)
+	}
+	worker := waitTestService(t, store, catalog, executors, "worker-0")
+	if worked, err := worker.RunOnce(ctx); err != nil || !worked {
+		t.Fatalf("RunOnce() = (%v, %v), want (true, nil)", worked, err)
+	}
+	awaitExecutionStatus(t, store, tenant, queued.ID, want)
+	record, err := store.Get(ctx, tenant, queued.ID)
+	if err != nil {
+		t.Fatalf("Get() error = %v", err)
+	}
+	return record
+}
+
+// A Merge fed from inside a retry runs once the loop is over, on the last
+// answer the loop's node gave. The last pass does not go back round, and that
+// pass must not be taken for the node's output: the Merge would be handed
+// nothing on that side and the run would succeed having dropped the answer.
+func TestAMergeAfterARetryGetsTheLastAnswer(t *testing.T) {
+	ctx, db, store, catalog, executors, tenant := waitTestSetup(t)
+	probe := registerRetryProbe(t, catalog, executors, 3)
+	workflowID := saveRetryWorkflow(t, ctx, db, tenant, []workflow.Node{
+		{ID: "ready", Name: "Ready?", Type: "kilasflow.if", TypeVersion: workflow.V(1),
+			Parameters: map[string]any{"conditions": []any{
+				map[string]any{"field": "status", "operator": "equals", "value": "done"},
+			}}},
+		{ID: "other", Name: "Other", Type: "test.start", TypeVersion: workflow.V(1)},
+		{ID: "merge", Name: "Merge", Type: "kilasflow.merge", TypeVersion: workflow.V(1),
+			Parameters: map[string]any{"mode": "append"}},
+		{ID: "done", Name: "Done", Type: "test.done", TypeVersion: workflow.V(1)},
+	},
+		repeatLink("c-check", "check", "main", "ready", "main"),
+		repeatLink("c-again", "ready", "false", "check", "main"),
+		repeatLink("c-answer", "check", "main", "merge", "input1"),
+		repeatLink("c-other", "manual", "main", "other", "main"),
+		repeatLink("c-other-in", "other", "main", "merge", "input2"),
+		repeatLink("c-merged", "merge", "main", "done", "main"))
+	runRepeatQueued(t, ctx, store, catalog, executors, tenant, workflowID, execution.StatusSucceeded)
 	if probe.check.calls != 3 {
-		t.Errorf("the check ran %d times, want 3: two before the second pause and one after it", probe.check.calls)
+		t.Errorf("the check ran %d times, want 3", probe.check.calls)
+	}
+	// test.start and test.done share the passthrough probe: Other runs once,
+	// and Done once with what the Merge put together.
+	if probe.doneCalls != 2 {
+		t.Fatalf("the passthrough nodes ran %d times, want Other and Done once each", probe.doneCalls)
+	}
+	merged := probe.doneInputs[1]["main"]
+	answered := false
+	for _, item := range merged {
+		if item.JSON["attempt"] == float64(3) && item.JSON["status"] == "done" {
+			answered = true
+		}
+	}
+	if len(merged) != 2 || !answered {
+		t.Errorf("Done got %v, want the third answer beside the other branch's item", merged)
+	}
+}
+
+// A Loop Over Items the retry feeds on every pass runs a batch on every pass,
+// and a batch starts afresh only the loops inside that Loop Over Items' body.
+// The retry is not one of them, so it still stops at the cap.
+func TestARetryThatFeedsALoopOverItemsStopsAtTheCap(t *testing.T) {
+	t.Cleanup(engine.SetMaxPollPassesForTest(5))
+	ctx, db, store, catalog, executors, tenant := waitTestSetup(t)
+	probe := registerRetryProbe(t, catalog, executors, 0)
+	workflowID := saveRetryWorkflow(t, ctx, db, tenant, []workflow.Node{
+		{ID: "ready", Name: "Ready?", Type: "kilasflow.if", TypeVersion: workflow.V(1),
+			Parameters: map[string]any{"conditions": []any{
+				map[string]any{"field": "status", "operator": "equals", "value": "done"},
+			}}},
+		{ID: "loop", Name: "Loop", Type: nodes.LoopNodeType, TypeVersion: workflow.V(1),
+			Parameters: map[string]any{"batchSize": float64(1), "maxIterations": float64(1000)}},
+		{ID: "body", Name: "Body", Type: "test.mark", TypeVersion: workflow.V(1)},
+		{ID: "done", Name: "Done", Type: "test.done", TypeVersion: workflow.V(1)},
+	},
+		// The answer is never ready, so the retry never ends by itself, and
+		// every answer also goes on into the Loop Over Items.
+		repeatLink("c-check", "check", "main", "ready", "main"),
+		repeatLink("c-again", "ready", "false", "check", "main"),
+		repeatLink("c-feed", "check", "main", "loop", "main"),
+		repeatLink("c-batch", "loop", "loop", "body", "main"),
+		repeatLink("c-next", "body", "main", "loop", "main"),
+		repeatLink("c-all", "loop", "done", "done", "main"))
+	failed := runRepeatQueued(t, ctx, store, catalog, executors, tenant, workflowID, execution.StatusFailed)
+	wantRepeatCapFailure(t, failed, "Check", 5)
+	if probe.check.calls != 5 {
+		t.Errorf("the check ran %d times, want 5", probe.check.calls)
 	}
 }

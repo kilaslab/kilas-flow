@@ -810,7 +810,8 @@ func pollClosingEdges(edges []IREdge, definitions map[string]NodeDefinition) map
 //
 // A group qualifies when one of its nodes has an item output none of whose
 // connections lead back into the group: an If's false branch that continues
-// elsewhere or is left unconnected, a Switch rule that ends the loop. Items
+// elsewhere or is left unconnected, a Switch rule that ends the loop, but not
+// an error output, which a loop leaves only by failing. Items
 // routed there leave, so the loop ends when the condition says so. A group
 // with no such output only ends when a node returns nothing, which is a spin,
 // and stays refused. A group with a node that joins several item inputs stays
@@ -879,7 +880,9 @@ func leavable(group map[string]bool, edges []IREdge, definitions map[string]Node
 	}
 	for nodeID := range group {
 		for _, port := range definitions[nodeID].Outputs {
-			if port.Kind == ConnectionMain && !inward[nodeID][port.Name] {
+			// A node's error output is no way out: a loop that leaves only
+			// when a node fails ends only at the cap.
+			if port.Kind == ConnectionMain && port.Name != errorPortName && !inward[nodeID][port.Name] {
 				return true
 			}
 		}
@@ -989,6 +992,24 @@ func RepeatGroups(ir IR) map[string]map[string]bool {
 		}
 	}
 	return repeats
+}
+
+// LoopBodies maps each Loop Over Items node of a compiled workflow to the nodes
+// that loop with it: its body, and every loop it is the body of. A poll or a
+// repeat among those nodes runs inside its batches, so the runner counts the
+// poll's or the repeat's passes afresh for each batch. One that only feeds the
+// loop, or hangs off its done branch, is not among them, and its count keeps
+// running whatever the loop does.
+func LoopBodies(ir IR) map[string]map[string]bool {
+	bodies := map[string]map[string]bool{}
+	for _, group := range loopingGroups(ir.Edges) {
+		for _, node := range ir.Nodes {
+			if node.Definition.LoopEntry && group[node.ID] {
+				bodies[node.ID] = group
+			}
+		}
+	}
+	return bodies
 }
 
 // reaches reports whether `to` is reachable from `from`.

@@ -271,13 +271,18 @@ the loop: an If whose other branch goes on elsewhere or is left unconnected,
 a Switch rule that ends it, an error output wired away. A loop where every
 output leads back in, so that only a node returning nothing could end it, is
 refused, and so is one with a Merge on it, for the reason a poll with one is.
+So is a loop whose only way out is an error output: it would end only by
+failing.
 
 Each pass runs the loop's nodes again as ordinary runs, with `$runIndex`
-counting up. Nothing pauses such a loop, so each of its nodes may run at most
-100 times in one execution; the next run fails with a message naming the node.
-A Loop Over Items outside the loop starts the count again for each batch, and
-the count is kept across a suspension, so a loop that waits elsewhere is
-capped the same way.
+counting up. A node after the loop, a Merge included, reads each loop node's
+last pass that produced something; the pass that ends the loop, which sends
+nothing back round, is a skipped row in the trace and does not replace it.
+Nothing pauses such a loop, so each of its nodes may run at most 100 times in
+one execution; the next run fails with a message naming the node. A Loop Over
+Items whose body holds the loop starts the count again for each batch, and so
+does each pass of a poll around it; a Loop Over Items the loop only feeds does
+not. The count is kept across a suspension.
 
 ### Failure, retries and tolerance
 

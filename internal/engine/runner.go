@@ -695,6 +695,10 @@ type preparedGraph struct {
 	// Wait or Loop Over Items to bound it, to the nodes of that loop
 	// (workflow.RepeatGroups): the nodes whose runs the runner counts.
 	repeats map[string]map[string]bool
+	// bodies maps each Loop Over Items node to the nodes that loop with it
+	// (workflow.LoopBodies): the polls and repeats whose counts its batches
+	// start afresh.
+	bodies map[string]map[string]bool
 }
 
 // prepareGraph builds the scheduling shape Run and Resume share from a
@@ -786,7 +790,7 @@ func prepareGraph(ir workflow.IR, triggerNodeID string, partial *Partial) (prepa
 			return a.Target.NodeID < b.Target.NodeID
 		})
 	}
-	return preparedGraph{nodes: nodes, incoming: incoming, outgoing: outgoing, listed: listed, polls: workflow.PollGroups(ir), repeats: workflow.RepeatGroups(ir)}, nil
+	return preparedGraph{nodes: nodes, incoming: incoming, outgoing: outgoing, listed: listed, polls: workflow.PollGroups(ir), repeats: workflow.RepeatGroups(ir), bodies: workflow.LoopBodies(ir)}, nil
 }
 
 // Run executes every node of one compiled graph exactly once.
@@ -1943,9 +1947,17 @@ func (state *runState) skip(graph preparedGraph, invocation pendingInvocation, r
 	for index := range empty {
 		empty[index] = []workflow.Item{}
 	}
-	state.completed[node.ID] = empty
 	state.runs[node.ID] = append(state.runs[node.ID], cloneOutput(empty))
 	state.record(NodeRun{NodeID: node.ID, Input: cloneInput(invocation.input), Skipped: true, Output: empty}, request)
+	// A node an earlier pass of a loop ran keeps that run as its result: the
+	// If that ends a loop sends nothing back on its last pass, and taking that
+	// as the node's output would hand a Merge after the loop an empty input
+	// in place of the node's last real one, and the run would report success
+	// having dropped it. The skipped pass is still a row in the trace.
+	if state.executions[node.ID] > 0 {
+		return
+	}
+	state.completed[node.ID] = empty
 	if len(graph.outgoing[node.ID]) == 0 {
 		state.result.Output[node.ID] = cloneOutput(empty)
 	}
@@ -2223,13 +2235,18 @@ var maxPollPasses = 100
 // skip any one node, so no single node sees every pass.
 func (state *runState) countPass(graph preparedGraph, node workflow.IRNode, invocation pendingInvocation, request *Request) error {
 	if node.Definition.LoopEntry {
-		for wait, group := range graph.polls {
-			if !group[node.ID] {
+		// A batch starts the count of every poll and repeat inside the loop's
+		// body afresh, and of nothing else: a loop that feeds the batches, or
+		// runs after them, would otherwise lose its count on every batch and
+		// never reach the cap.
+		body := graph.bodies[node.ID]
+		for wait := range graph.polls {
+			if body[wait] {
 				delete(state.passes, wait)
 			}
 		}
-		for member, group := range graph.repeats {
-			if !group[node.ID] {
+		for member := range graph.repeats {
+			if body[member] {
 				delete(state.passes, member)
 			}
 		}
@@ -2258,6 +2275,14 @@ func (state *runState) countPass(graph preparedGraph, node workflow.IRNode, invo
 		return nodeFailure(node, cause)
 	}
 	state.passes[node.ID]++
+	// A pass of the poll starts afresh the count of a repeat inside it, the
+	// way a batch does: a retry that may go round on every pass would
+	// otherwise use up its count over the poll's passes.
+	for member := range graph.repeats {
+		if graph.polls[node.ID][member] {
+			delete(state.passes, member)
+		}
+	}
 	return nil
 }
 

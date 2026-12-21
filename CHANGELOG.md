@@ -38,10 +38,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   templates were refused for one. The compiler accepts such a loop when one of
   its nodes has an item output that leaves it (an If's other branch going on
   elsewhere or left unconnected, a Switch rule that ends it), and refuses one
-  where every output leads back in, or with a Merge on it. Each node of the
-  loop may run at most 100 times in one execution, counted across a
-  suspension and afresh for each batch of a Loop Over Items around it, and
-  the n8n import no longer blocks these loops.
+  where every output leads back in, whose only way out is an error output, or
+  with a Merge on it. Each node of the loop may run at most 100 times in one
+  execution, counted across a suspension and afresh for each batch of a Loop
+  Over Items, or pass of a poll, around it, and the n8n import no longer
+  blocks these loops.
 
 - An import report entry that says an n8n node arrived without its
   credential has an **Attach credential** action in the editor's import
@@ -341,6 +342,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   size.
 
 ### Fixed
+
+- A batch of any Loop Over Items no longer starts afresh the 100-pass count of
+  a poll through a Wait that the Loop Over Items is not wrapped around, so a
+  poll that feeds batches on every pass still stops at its cap.
+- A node that ran on an earlier pass of a loop keeps that run as its output
+  when a later pass leaves it behind, so a Merge after the loop is handed the
+  last real result instead of nothing (the skipped pass is still a row in the
+  trace).
 
 - The Question and Answer Chain fills `{context}` in a custom System Prompt
   Template with the retrieved documents (or the item's context field) and
