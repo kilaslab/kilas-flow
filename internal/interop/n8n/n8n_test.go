@@ -808,6 +808,7 @@ func TestSupportedMappingsAreAdvertisedExplicitly(t *testing.T) {
 		"n8n-nodes-base.gmail ↔ kilasflow.gmail",
 		"n8n-nodes-base.gmailTool ↔ kilasflow.gmailTool",
 		"n8n-nodes-base.gmailTrigger ↔ kilasflow.gmailTrigger",
+		"n8n-nodes-base.googleAnalytics ↔ kilasflow.googleAnalytics",
 		"n8n-nodes-base.googleCalendar ↔ kilasflow.googleCalendar",
 		"n8n-nodes-base.googleCalendarTool ↔ kilasflow.googleCalendarTool",
 		"n8n-nodes-base.googleCalendarTrigger ↔ kilasflow.googleCalendarTrigger",
