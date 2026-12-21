@@ -224,9 +224,9 @@ export async function measureDesign(page: Page): Promise<DesignMetrics> {
  * Logs the surface's design metrics and holds the budgets the UI already
  * meets (FEAT-egm8bf AC3, FEAT-pqnxx4 AC1, FEAT-6m295t AC1): no text under
  * 4.5:1 (3:1 large), at most six font sizes and none under 11px, at most
- * three weights. Radii (<=4), control heights (<=3 of 24/28/32) and editor
- * backgrounds (<=12) are logged and not yet held: the canvas still draws
- * more than that.
+ * three weights, at most three control heights on the 24/28/32 steps.
+ * Radii (<=4) and editor backgrounds (<=12) are logged and not yet held: the
+ * canvas still draws more than that.
  */
 async function report(page: Page, surface: string, testInfo: { project: { name: string } }): Promise<void> {
 	const metrics = await measureDesign(page);
