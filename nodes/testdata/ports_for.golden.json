@@ -4457,6 +4457,64 @@
       ]
     },
     {
+      "name": "options as an expression",
+      "nodeType": "kilasflow.respondToChat",
+      "parameters": {
+        "options": {
+          "mode": "expression",
+          "value": "{{ $json.options }}"
+        }
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "memory",
+          "kind": "ai_memory",
+          "displayName": "Memory",
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "memory as an expression",
+      "nodeType": "kilasflow.respondToChat",
+      "parameters": {
+        "options": {
+          "memoryConnection": {
+            "mode": "expression",
+            "value": "{{ $json.remember }}"
+          }
+        }
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "memory",
+          "kind": "ai_memory",
+          "displayName": "Memory",
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
       "name": "memory on",
       "nodeType": "kilasflow.respondToChat",
       "parameters": {

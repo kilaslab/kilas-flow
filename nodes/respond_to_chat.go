@@ -96,10 +96,27 @@ func respondToChatNode() node.Definition {
 	}
 }
 
+// respondToChatUnknownMemoryPort is the memory input of a node whose options,
+// or whose options.memoryConnection, are one expression: whether the message
+// goes to memory is unknown, so a memory connected to it is kept, and none is
+// required. The node is refused on save until the option is set, and then has
+// the input or not.
+var respondToChatUnknownMemoryPort = workflow.Port{
+	Name: "memory", DisplayName: "Memory", Kind: workflow.ConnectionMemory, MaxConnections: 1,
+}
+
 // respondToChatPorts adds the memory input when the message goes to memory,
-// as n8n's node does. Mirrored in web/src/lib/workflow-editor/ports.ts.
+// as n8n's node does, and an optional one when options or
+// options.memoryConnection are an expression. Mirrored in
+// web/src/lib/workflow-editor/ports.ts.
 func respondToChatPorts(parameters map[string]any, _ workflow.TypeVersion) ([]workflow.Port, []workflow.Port) {
+	if expression.IsExpression(parameters["options"]) {
+		return append(mainInput(), respondToChatUnknownMemoryPort), mainOutput()
+	}
 	options, _ := parameters["options"].(map[string]any)
+	if expression.IsExpression(options["memoryConnection"]) {
+		return append(mainInput(), respondToChatUnknownMemoryPort), mainOutput()
+	}
 	if remember, _ := options["memoryConnection"].(bool); remember {
 		return append(mainInput(), respondToChatMemoryPort), mainOutput()
 	}
@@ -119,6 +136,17 @@ func validateRespondToChat(n workflow.Node) error {
 	}
 	if value, present := n.Parameters["responseType"]; present && value != nil && value != "freeText" {
 		return fmt.Errorf("responseType %v is not supported: a Respond to Chat node here waits for a free-text reply", value)
+	}
+	if expression.IsExpression(n.Parameters["options"]) {
+		// An expression is a map too; read as one, it has no
+		// memoryConnection, and whether the node has a Memory input is
+		// settled before any run exists to evaluate one.
+		return fmt.Errorf("options cannot be an expression: whether the message goes to memory, and so whether the node has a Memory input, is settled before any run")
+	}
+	if value, present := n.Parameters["options"]; present && value != nil {
+		if _, isMap := value.(map[string]any); !isMap {
+			return fmt.Errorf("options must be a collection of settings")
+		}
 	}
 	options, _ := n.Parameters["options"].(map[string]any)
 	if value, present := options["memoryConnection"]; present && value != nil {

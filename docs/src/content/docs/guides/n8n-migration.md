@@ -105,13 +105,18 @@ named in the report:
   (`@n8n/n8n-nodes-langchain.chat`, versions 1 to 1.3) import onto
   `kilasflow.respondToChat` under n8n's keys: `message`, its expressions
   included, and `options.memoryConnection` with the Memory edge it gives the
-  node. Whether a node waits is written in the key its version read: version 1
-  reads `waitUserReply`, which n8n leaves out of the export when it holds its
-  default, true, so such a node waits; 1.1 onwards read `operation`, `send`
-  when left out. The key the version ignored is not carried. The report names
-  what differs:
-  - A wait here always lasts 24 hours, so `options.limitWaitTime` is not
-    carried, and only a free-text reply is waited for: a `responseType` of
+  node. Whether a node waits is written as `operation`, read from the key its
+  version read: version 1 reads `waitUserReply`, which n8n leaves out of the
+  export when it holds its default, true, so such a node waits
+  (`sendAndWait`); 1.1 onwards read `operation`, `send` when left out. The key
+  the version ignored is not carried. A node with no `message` is reported as
+  blocking, as is `options` (or `options.memoryConnection`) given as one
+  expression: whether the node has a Memory input is then unknown, so a
+  wired memory is kept and the node is refused until the option is set. The
+  report names what differs:
+  - A wait here always lasts 24 hours, after which the run fails, so
+    `options.limitWaitTime` is not carried, and a wait n8n held with no limit
+    is reported too. Only a free-text reply is waited for: a `responseType` of
     `approval` or a form is carried, reported as blocking, and refused when
     the workflow is saved.
   - n8n's node also added the visitor's reply to the memory as their turn;
@@ -119,7 +124,8 @@ named in the report:
   - Version 1.1 put the reply under `data` (`$json.data.chatInput`); here it is
     at the top of the item, as from 1.2. Version 1.3 passes on the chat's
     message after sending rather than the node's items; here the items pass
-    on, as in 1.0 to 1.2.
+    on, as in 1.0 to 1.2. Both are reported only where a step reads the
+    node's output.
   - `options.autoSaveHighlightedData` is not carried, and a memory wired to a
     node whose message does not go to memory did nothing in n8n and is not
     carried either.
@@ -156,9 +162,10 @@ export report. Its `lastNode` response mode is n8n's private default and is
 not written. A chat whose `public` is an expression is written with everything,
 as one that may be public. A Respond to Chat node goes back at the version it
 came from, at 1 only while it keeps that version's `waitUserReply` alone, and at
-1.2 when written here, since 1.2's reply and passed-on items are what this
-server's node does; a waiting node is written with no time limit, n8n's
-default, and the export report says so. See
+1.2 when written here or imported from 1, since 1.2's reply and passed-on items
+are what this server's node does (and, for a free-text reply, 1.0's); a waiting
+node is written with no time limit, n8n's default, and the export report says
+so, as it does for a node kept at 1.1 that waits or at 1.3 that only sends. See
 [Chat Trigger](/concepts/chat-trigger/#moving-from-n8n).
 
 The legacy Cron and Interval triggers map onto Schedule Trigger, which is what

@@ -2,7 +2,9 @@ package n8n
 
 import (
 	"fmt"
+	"strings"
 
+	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -14,18 +16,25 @@ import (
 //   - Which key says the node waits depends on the version: n8n's 1.0 reads
 //     waitUserReply, which defaults to true and is omitted from the export
 //     when it holds that default, and 1.1 onwards read operation alone. The
-//     import writes the key the version read, set as n8n ran it, and leaves
-//     out the one it ignored, since this server reads both.
+//     import writes operation, set as n8n ran the node, since operation is
+//     the one this server's editor shows; the key the version ignored is not
+//     carried.
 //   - The versions shape their output differently. 1.1 puts the visitor's
 //     reply under data, and 1.3 passes on the chat's message rather than its
 //     items when it only sends; this server does what 1.2 does, and the
-//     report says so where the difference reaches a step.
+//     report says so where a step reads the node's output, which only the
+//     connections show (respondToChatOutputIssues).
 //   - A wait here always lasts 24 hours and ends on a free-text reply, so
-//     n8n's wait limit, approval and form replies, and its saving of the
-//     reply as highlighted data are reported rather than carried.
+//     n8n's wait limit, or its waiting with no limit, approval and form
+//     replies, and its saving of the reply as highlighted data are reported
+//     rather than carried.
+//   - options as one expression, or options.memoryConnection as one, leaves
+//     unknown whether the node has a Memory input; it is carried as written,
+//     reported as blocking, and keeps its memory edge on an optional input.
 //
 // Export writes the version the node came in at, or 1.2, the version whose
-// behaviour this server's node has, for a node written here.
+// behaviour this server's node has, for a node written here or imported at
+// 1.0 (whose output 1.2 matches for a free-text reply).
 
 // RespondToChatNodeType is the Respond to Chat node, mirrored from
 // nodes.RespondToChatNodeType.
@@ -56,23 +65,34 @@ func respondToChatToKilas(node Node) (map[string]any, []Unsupported) {
 	}
 	if message, present := node.Parameters["message"]; present && message != nil {
 		parameters["message"] = fromN8NValue(message)
+	} else {
+		issues = append(issues, Unsupported{
+			Severity: SeverityBlocking, Field: "message",
+			Reason: "this node has no message, which n8n sent as an empty one; Respond to Chat here needs one, " +
+				"so the workflow cannot be saved until the message is set",
+		})
 	}
 
 	// waits is whether the node waited in n8n, as far as can be told.
 	waits := false
 	if version < 1.1 {
 		// 1.0 reads only waitUserReply, which n8n leaves out when it holds
-		// its default, true.
+		// its default, true. It is written as the operation this server's
+		// editor shows, which says the same.
 		value, present := node.Parameters["waitUserReply"]
 		switch typed := value.(type) {
 		case nil:
-			if !present {
-				parameters["waitUserReply"] = true
-				waits = true
+			waits = !present
+			parameters["operation"] = respondToChatSend
+			if waits {
+				parameters["operation"] = respondToChatSendAndWait
 			}
 		case bool:
-			parameters["waitUserReply"] = typed
 			waits = typed
+			parameters["operation"] = respondToChatSend
+			if waits {
+				parameters["operation"] = respondToChatSendAndWait
+			}
 		default:
 			parameters["waitUserReply"] = fromN8NValue(value)
 			issues = append(issues, Unsupported{
@@ -108,9 +128,23 @@ func respondToChatToKilas(node Node) (map[string]any, []Unsupported) {
 		}
 	}
 
-	options, _ := node.Parameters["options"].(map[string]any)
+	rawOptions, optionsPresent := node.Parameters["options"]
+	options, optionsMap := rawOptions.(map[string]any)
+	if optionsPresent && rawOptions != nil && !optionsMap {
+		// One expression in place of the whole options: whether the message
+		// goes to memory, and so whether the node has a Memory input, is
+		// unknown until a run, and an input is settled before one.
+		parameters["options"] = fromN8NValue(rawOptions)
+		issues = append(issues, Unsupported{
+			Severity: SeverityBlocking, Field: "options",
+			Reason: "the options are one expression, so whether the message is added to memory, and with it whether " +
+				"the node has a Memory input, is unknown before a run. They were carried as written, a memory connected " +
+				"to the node was kept, and the workflow cannot be saved until the options are set",
+		})
+	}
 	carried := map[string]any{}
 	remembers := false
+	limited := false
 	for _, key := range sortedKeys(options) {
 		value := options[key]
 		field := "options." + key
@@ -126,13 +160,15 @@ func respondToChatToKilas(node Node) (map[string]any, []Unsupported) {
 				issues = append(issues, Unsupported{
 					Severity: SeverityBlocking, Field: field,
 					Reason: "options.memoryConnection is not true or false. It decides whether the node has a Memory input, " +
-						"which is settled before any run, so it was carried as written and the workflow cannot be saved until it is set",
+						"which is settled before any run, so it was carried as written, a memory connected to the node was kept, " +
+						"and the workflow cannot be saved until it is set",
 				})
 			}
 		case "limitWaitTime":
 			if value == nil {
 				continue
 			}
+			limited = true
 			if waits {
 				issues = append(issues, Unsupported{
 					Severity: SeverityLossy, Field: field,
@@ -147,6 +183,9 @@ func respondToChatToKilas(node Node) (map[string]any, []Unsupported) {
 				})
 			}
 		case "autoSaveHighlightedData":
+			if value == nil {
+				continue
+			}
 			issues = append(issues, Unsupported{
 				Severity: SeverityDropped, Field: field,
 				Reason: "n8n's choice of whether to save the message and the reply as highlighted execution data has no " +
@@ -180,22 +219,75 @@ func respondToChatToKilas(node Node) (map[string]any, []Unsupported) {
 				"memory stores it there itself",
 		})
 	}
-	switch {
-	case version >= 1.1 && version < 1.2 && waits:
+	if waits && !limited && (!optionsPresent || rawOptions == nil || optionsMap) {
 		issues = append(issues, Unsupported{
 			Severity: SeverityLossy, Field: "operation",
-			Reason: "n8n's 1.1 put the visitor's reply under data ($json.data.chatInput); here it is at the top of the " +
-				"item ($json.chatInput), as from n8n's 1.2. A step that reads the reply under data must read it from the top",
-		})
-	case version >= 1.3 && !waits:
-		issues = append(issues, Unsupported{
-			Severity: SeverityLossy, Field: "operation",
-			Reason: "n8n's 1.3 passes on the chat's message after sending rather than the items the node was given; " +
-				"here the node passes its items on unchanged, as n8n's 1.0 to 1.2 do. A step after it that reads the " +
-				"visitor's message must read it from the chat trigger, such as $('When chat message received').item.json.chatInput",
+			Reason: "n8n waited for the reply with no time limit; a wait here ends after 24 hours, and the run then " +
+				"fails. A visitor who answers later starts a new conversation",
 		})
 	}
 	return parameters, issues
+}
+
+// respondToChatOutputIssues reports where a Respond to Chat node's output
+// differs from n8n's version of it, once the connections are known: only a
+// node whose main output reaches a step hands that step anything to misread.
+// 1.1 put the visitor's reply under data, and 1.3 passes on the chat's
+// message after sending; this server's node does what 1.2 does.
+func respondToChatOutputIssues(nodes []workflow.Node, connections []workflow.Connection, sourceByID map[string]Node) []Unsupported {
+	feeds := map[string]bool{}
+	for _, connection := range connections {
+		if connection.Kind == workflow.ConnectionMain {
+			feeds[connection.Source.NodeID] = true
+		}
+	}
+	issues := make([]Unsupported, 0)
+	for _, candidate := range nodes {
+		if candidate.Type != RespondToChatNodeType || candidate.Disabled || !feeds[candidate.ID] {
+			continue
+		}
+		version := sourceByID[candidate.ID].TypeVersion
+		if version == 0 {
+			version = 1
+		}
+		waits := respondToChatWaitsHere(candidate.Parameters)
+		switch {
+		case version >= 1.1 && version < 1.2 && waits:
+			issues = append(issues, Unsupported{
+				Severity: SeverityLossy, NodeName: candidate.Name, NodeID: candidate.ID, Field: "operation",
+				Reason: "n8n's 1.1 put the visitor's reply under data ($json.data.chatInput); here it is at the top of the " +
+					"item ($json.chatInput), as from n8n's 1.2. A step that reads the reply under data must read it from the top",
+			})
+		case version >= 1.3 && !waits:
+			issues = append(issues, Unsupported{
+				Severity: SeverityLossy, NodeName: candidate.Name, NodeID: candidate.ID, Field: "operation",
+				Reason: "n8n's 1.3 passes on the chat's message after sending rather than the items the node was given; " +
+					"here the node passes its items on unchanged, as n8n's 1.0 to 1.2 do. A step after it that reads the " +
+					"visitor's message must read it from the chat trigger" + chatTriggerReference(nodes),
+			})
+		}
+	}
+	return issues
+}
+
+// chatTriggerReference is how a step reads the visitor's message from the
+// workflow's chat trigger, when it has exactly one whose name an expression
+// can quote; otherwise nothing, rather than a name the workflow lacks.
+func chatTriggerReference(nodes []workflow.Node) string {
+	name := ""
+	for _, candidate := range nodes {
+		if candidate.Type != ChatTriggerNodeType {
+			continue
+		}
+		if name != "" {
+			return ""
+		}
+		name = candidate.Name
+	}
+	if name == "" || strings.ContainsAny(name, "'\\\n") {
+		return ""
+	}
+	return fmt.Sprintf(", such as $('%s').item.json.chatInput", name)
 }
 
 // respondToChatReplyIssues reports a reply n8n waited for that is not free
@@ -216,6 +308,25 @@ func respondToChatReplyIssues(node Node, version float64, waits bool) []Unsuppor
 			"until responseType is removed: ask the question in the message and read the answer from the visitor's text",
 			responseType),
 	}}
+}
+
+// respondToChatMemoryOff says whether an imported node's options plainly
+// leave its message out of memory: options absent, or memoryConnection absent
+// or false. Only then did n8n's node have no Memory input.
+func respondToChatMemoryOff(parameters map[string]any) bool {
+	raw, present := parameters["options"]
+	if !present || raw == nil {
+		return true
+	}
+	options, isMap := raw.(map[string]any)
+	if !isMap || expression.IsExpression(raw) {
+		return false
+	}
+	remember, present := options["memoryConnection"]
+	if !present || remember == nil {
+		return true
+	}
+	return remember == false
 }
 
 // respondToChatWaitsHere says whether this server's node waits: waitUserReply
@@ -263,8 +374,9 @@ func respondToChatToN8N(node workflow.Node) (map[string]any, []Lossy) {
 		parameters["message"] = ""
 	}
 	waits := respondToChatWaitsHere(node.Parameters)
+	version := respondToChatVersion(node)
 	switch {
-	case respondToChatVersion(node) < 1.1:
+	case version < 1.1:
 		parameters["waitUserReply"] = waits
 	case waits:
 		parameters["operation"] = respondToChatSendAndWait
@@ -286,6 +398,25 @@ func respondToChatToN8N(node workflow.Node) (map[string]any, []Lossy) {
 			Severity: SeverityLossy, Field: "operation",
 			Reason: "the wait was written with no time limit, n8n's default, where KilasFlow's lasts 24 hours: " +
 				"set Limit Wait Time in n8n to end it the same way",
+		})
+	}
+	// The version kept is the one the node came in at, whose output differs
+	// from this server's once the node waits at 1.1 or only sends at 1.3, as
+	// after its operation was changed here.
+	switch {
+	case version >= 1.1 && version < 1.2 && waits:
+		issues = append(issues, Lossy{
+			Severity: SeverityLossy, Field: "operation",
+			Reason: "written at n8n's 1.1, the version it came from, which puts the visitor's reply under data " +
+				"($json.data.chatInput) where KilasFlow puts it at the top of the item: a step after it that reads " +
+				"$json.chatInput needs $json.data.chatInput in n8n, or the node moved to 1.2",
+		})
+	case version >= 1.3 && !waits:
+		issues = append(issues, Lossy{
+			Severity: SeverityLossy, Field: "operation",
+			Reason: "written at n8n's 1.3, the version it came from, which passes on the chat's message after sending " +
+				"where KilasFlow passes the node's items on: a step after it that reads those items gets the message in " +
+				"n8n instead, unless the node is moved to 1.2",
 		})
 	}
 	return parameters, issues

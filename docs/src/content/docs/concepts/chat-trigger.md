@@ -271,7 +271,8 @@ is missing. Put as many as the conversation needs, in any branch.
 
 The node runs once for all its items, so three items still send one message.
 n8n's first version spelled waiting as `waitUserReply: true`, and a workflow
-that carries it waits too. Only a free-text reply is supported: a node set to
+that carries it waits too; importing from n8n writes it as the matching
+`operation`, the setting the editor shows. Only a free-text reply is supported: a node set to
 wait for an approval or a form (`responseType` other than `freeText`) is
 refused when the workflow is saved.
 
@@ -626,12 +627,14 @@ names what changes:
   one, and its `loadPreviousSession: memory`, are not carried.
 - `responseNodes` is kept, and its Respond to Chat nodes import as
   `kilasflow.respondToChat` with their message, operation (version 1's
-  `waitUserReply`, which n8n leaves out when it waits) and memory option and
-  edge. The report names a wait limit (`options.limitWaitTime`), which is not
-  carried since a wait here lasts 24 hours; a reply that is an approval or a
-  form, which blocks; the visitor's reply, which n8n also added to the memory
-  and this server does not; and the output of versions 1.1 (reply under
-  `data`) and 1.3 (passes on the chat's message), which here is 1.2's.
+  `waitUserReply`, which n8n leaves out when it waits, becomes the matching
+  operation) and memory option and edge. The report names a wait limit
+  (`options.limitWaitTime`), which is not carried, or a wait with no limit,
+  since a wait here ends after 24 hours; a reply that is an approval or a
+  form, a missing message and options given as one expression, which block;
+  the visitor's reply, which n8n also added to the memory and this server does
+  not; and, where a step reads the node's output, that of versions 1.1 (reply
+  under `data`) and 1.3 (passes on the chat's message), which here is 1.2's.
 - An expression in a chat setting, or in place of the whole `options`, is kept
   and flagged, since the chat refuses one; so is a value the chat does not
   accept, such as a `public` that is not true or false. The editor shows
@@ -649,5 +652,6 @@ chat back under n8n's keys, `kilasflowUserAuth` as `n8nUserAuth` with
 `includeUserInOutput` on; a private chat is written without the authentication,
 hosted-page options, allowed origins, earlier messages, Respond to Webhook
 answer and wired memory n8n's private chat does not have. A Respond to Chat node is
-written at the version it came from, or at 1.2 when written here. The full list is in
+written at the version it came from, or at 1.2 when written here or imported from
+version 1. The full list is in
 [Migrating from n8n](/guides/n8n-migration/#triggers).

@@ -10,7 +10,7 @@ labels:
     - n8n-parity
 parent: EPIC-tbt30a
 created: "2026-12-21T18:30:00Z"
-updated: "2026-12-21T21:15:00Z"
+updated: "2026-12-21T22:15:00Z"
 ---
 # Description
 
@@ -69,3 +69,5 @@ Known limitations, documented on the Chat Trigger page:
 # Follow-up: n8n import and export (2026-12-21)
 
 `@n8n/n8n-nodes-langchain.chat` 1 to 1.3 now maps onto `kilasflow.respondToChat` (`internal/interop/n8n/respond_to_chat.go`, tests in `respond_to_chat_import_test.go`). Import: `message` (expressions carried), version 1's `waitUserReply` (written true when n8n left it out, its default) or 1.1+'s `operation` (`send` when left out), the other key dropped as n8n ignored it; `options.memoryConnection` and its `ai_memory` edge (an edge to a node without the option is dropped with a note). Notes: `options.limitWaitTime` (lossy when waiting: 24 hours here), `autoSaveHighlightedData` (dropped), a non-free-text `responseType` while waiting (blocking, carried so the node refuses it), the reply n8n also added to memory (lossy), 1.1's reply under `data` and 1.3's passing on the chat message (lossy). Export: the version imported at, 1 only while the node keeps `waitUserReply` alone, otherwise 1.2 (whose output matches this node), with a lossy note that a wait is written with no time limit.
+
+Review fixes (2026-12-21): version 1 now imports as `operation` (`sendAndWait` when `waitUserReply` is true or left out, `send` when false) and drops `waitUserReply`, which the editor does not show, so such a node exports at 1.2 (n8n's 1.0 and 1.2 give the same output for a free-text reply and for a node that only sends, per `Chat.node.ts` `onMessage`). A node that waits with no `limitWaitTime` gets a lossy note on `operation` (n8n waited with no end; a wait here ends after 24 hours and the run fails). `options` or `options.memoryConnection` as one expression is carried with a blocking note, the node refuses it on save, and its memory edge is kept on an optional input (`respondToChatUnknownMemoryPort`, mirrored in `ports.ts`); the edge is dropped as unread only when `memoryConnection` is absent or false. 1.1's reply-under-`data` and 1.3's passed-on-message notes are raised after the connections, only for a node whose main output feeds a step, naming the workflow's own chat trigger when it has one. A missing `message` is blocking; a null `autoSaveHighlightedData` is not reported; export notes 1.1 waiting and 1.3 sending (as after an operation changed here).

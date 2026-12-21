@@ -605,7 +605,7 @@ func TestChatTriggerImportNamesDefaultWording(t *testing.T) {
 
 // A chat that answers through Respond to Chat nodes imports as it was, and
 // so do its Respond to Chat nodes: nothing blocks it, and it compiles.
-func TestChatTriggerImportKeepsResponseNodesAndReportsIt(t *testing.T) {
+func TestChatTriggerImportKeepsResponseNodesWithItsRespondToChatNodes(t *testing.T) {
 	t.Parallel()
 
 	respond := `,{"id":"r","name":"Respond to Chat","type":"@n8n/n8n-nodes-langchain.chat","typeVersion":1.3,"position":[440,0],

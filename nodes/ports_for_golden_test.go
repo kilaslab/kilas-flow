@@ -191,12 +191,15 @@ var portsGoldenChatParameters = []portsGoldenParameterCase{
 }
 
 // portsGoldenRespondToChatParameters are the configurations Respond to Chat
-// is resolved for: only options.memoryConnection set to true adds the memory
-// input beside its main one.
+// is resolved for: options.memoryConnection set to true adds the memory
+// input beside its main one, and options or memoryConnection as one
+// expression an optional one.
 var portsGoldenRespondToChatParameters = []portsGoldenParameterCase{
 	{"no parameters", nil},
 	{"empty options", map[string]any{"options": map[string]any{}}},
 	{"options as text", map[string]any{"options": "memoryConnection"}},
+	{"options as an expression", map[string]any{"options": map[string]any{"mode": "expression", "value": "{{ $json.options }}"}}},
+	{"memory as an expression", map[string]any{"options": map[string]any{"memoryConnection": map[string]any{"mode": "expression", "value": "{{ $json.remember }}"}}}},
 	{"memory on", map[string]any{"options": map[string]any{"memoryConnection": true}}},
 	{"memory on while waiting", map[string]any{"operation": "sendAndWait", "options": map[string]any{"memoryConnection": true}}},
 	{"memory off", map[string]any{"options": map[string]any{"memoryConnection": false}}},

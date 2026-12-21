@@ -158,6 +158,9 @@ func TestRespondToChatValidation(t *testing.T) {
 		{name: "a form reply", parameters: map[string]any{"message": "hi", "responseType": "customForm"}, refused: "responseType customForm is not supported"},
 		{name: "waiting as text", parameters: map[string]any{"message": "hi", "waitUserReply": "yes"}, refused: "waitUserReply must be true or false"},
 		{name: "memory as text", parameters: map[string]any{"message": "hi", "options": map[string]any{"memoryConnection": "on"}}, refused: "options.memoryConnection must be true or false"},
+		{name: "memory as an expression", parameters: map[string]any{"message": "hi", "options": map[string]any{"memoryConnection": map[string]any{"mode": "expression", "value": "{{ $json.remember }}"}}}, refused: "options.memoryConnection must be true or false"},
+		{name: "options as an expression", parameters: map[string]any{"message": "hi", "options": map[string]any{"mode": "expression", "value": "{{ $json.options }}"}}, refused: "options cannot be an expression"},
+		{name: "options as text", parameters: map[string]any{"message": "hi", "options": "memoryConnection"}, refused: "options must be a collection"},
 	} {
 		err := definition.Validate(workflow.Node{Type: nodes.RespondToChatNodeType, Parameters: c.parameters})
 		switch {

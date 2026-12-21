@@ -2128,6 +2128,7 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 	}
 	connections, connectionIssues := importConnections(source.Connections, listedSources(payload), idByName, typeByID, versionByID, parametersByID, settingsByID, catalog, parserWrappers, droppedModels)
 	unsupported = append(unsupported, connectionIssues...)
+	unsupported = append(unsupported, respondToChatOutputIssues(nodes, connections, sourceByID)...)
 	// A hasOutputParser flag whose parser survived as its own node with an
 	// ai_outputParser edge is answered by that edge: the converter reports
 	// the flag because it sees one node, but the workflow as a whole kept
@@ -2752,9 +2753,12 @@ func importConnections(source Connections, listed []string, idByName, typeByID m
 							}
 						}
 					}
-					if sourceOK && !targetOK && kind == workflow.ConnectionMemory && typeByID[targetID] == RespondToChatNodeType {
+					if sourceOK && !targetOK && kind == workflow.ConnectionMemory && typeByID[targetID] == RespondToChatNodeType &&
+						respondToChatMemoryOff(parametersByID[targetID]) {
 						// Respond to Chat has a Memory input only while it adds
-						// its message to memory, in n8n as here.
+						// its message to memory, in n8n as here. Any other
+						// value is reported on the node and the edge is held
+						// back below, or kept on the input an expression gives.
 						issues = append(issues, Unsupported{
 							Severity: SeverityDropped,
 							NodeName: target.Node, NodeID: targetID, Field: "connections",
