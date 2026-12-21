@@ -219,7 +219,7 @@
 												<span class="block text-(length:--kf-text-2xs) text-muted-foreground">{m.endpoints_errors_detail({ client: row.stats.clientErrors, server: row.stats.serverErrors })}</span>
 											</Table.Cell>
 											<Table.Cell class="text-right whitespace-nowrap tabular-nums">{formatDuration(row.stats.p50Ms)} / {formatDuration(row.stats.p95Ms)}</Table.Cell>
-											<Table.Cell class="whitespace-nowrap text-xs text-muted-foreground">{formatTimestamp(row.stats.lastAt)}</Table.Cell>
+											<Table.Cell class="whitespace-nowrap text-xs text-muted-foreground tabular-nums">{formatTimestamp(row.stats.lastAt)}</Table.Cell>
 										{:else}
 											<Table.Cell colspan={4} class="text-xs text-muted-foreground">{m.endpoints_not_called()}</Table.Cell>
 										{/if}

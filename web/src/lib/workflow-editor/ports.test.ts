@@ -704,3 +704,106 @@ describe('removeNodesReconnecting', () => {
 		expect(removeNodesReconnecting(before, ['missing'], catalogue, ids()).document).toEqual(before);
 	});
 });
+
+const classifierDefinition: Definition = {
+	type: 'kilasflow.textClassifier',
+	version: 1,
+	displayName: 'Text Classifier',
+	category: 'AI',
+	group: ['transform'],
+	source: 'builtin',
+	inputs: [
+		{ name: 'main', kind: 'main' },
+		{ name: 'model', kind: 'ai_languageModel' },
+	],
+	outputs: [{ name: '0', displayName: 'Category 1', kind: 'main' }],
+	parameters: [],
+	sharedSettings: [],
+};
+
+function classifierNode(parameters: Record<string, unknown>): Node {
+	return {
+		id: 'classifier-1',
+		name: 'Classify',
+		type: classifierDefinition.type,
+		typeVersion: 1,
+		position: { x: 0, y: 0 },
+		parameters,
+	} as Node;
+}
+
+const categories = (...names: unknown[]) => ({
+	values: names.map((category) => ({ category })),
+});
+
+describe('resolvedPorts for the Text Classifier', () => {
+	it('draws one output per category, named by position and labelled by category', () => {
+		const { outputs } = resolvedPorts(
+			classifierNode({ categories: categories('billing', ' bug ') }),
+			classifierDefinition,
+		);
+		expect(outputs).toEqual([
+			{ name: '0', displayName: 'billing', kind: 'main' },
+			{ name: '1', displayName: 'bug', kind: 'main' },
+		]);
+	});
+
+	it('adds Other after the categories when the extra branch is on', () => {
+		const { outputs } = resolvedPorts(
+			classifierNode({
+				categories: categories('billing', 'bug'),
+				options: { fallback: 'other' },
+			}),
+			classifierDefinition,
+		);
+		expect(outputs.map((port) => `${port.name}:${port.displayName}`)).toEqual([
+			'0:billing',
+			'1:bug',
+			'2:Other',
+		]);
+		const discard = resolvedPorts(
+			classifierNode({
+				categories: categories('billing'),
+				options: { fallback: 'discard' },
+			}),
+			classifierDefinition,
+		);
+		expect(discard.outputs).toHaveLength(1);
+	});
+
+	it('draws the placeholder for a category set the server refuses', () => {
+		for (const parameters of [
+			{},
+			{ categories: { values: [] } },
+			{ categories: categories('a', 'a') },
+			{ categories: categories('a', '') },
+			{ categories: { values: 'not a list' } },
+			{
+				categories: categories(...Array.from({ length: 17 }, (_, index) => `c${index}`)),
+			},
+			{ categories: categories('other'), options: { fallback: 'other' } },
+			{ categories: categories('a'), options: { fallback: 'elsewhere' } },
+			{
+				categories: categories('a'),
+				options: { fallback: { mode: 'expression', value: "{{ 'other' }}" } },
+			},
+			{ categories: categories('a'), options: { fallbackCategory: 'nowhere' } },
+		]) {
+			expect(resolvedPorts(classifierNode(parameters), classifierDefinition).outputs).toEqual(
+				classifierDefinition.outputs,
+			);
+		}
+	});
+
+	it('keeps the error output after the categories', () => {
+		const node = {
+			...classifierNode({ categories: categories('a', 'b') }),
+			settings: { onError: 'continueErrorOutput' },
+		} as Node;
+		expect(resolvedPorts(node, classifierDefinition).outputs.map((port) => port.name)).toEqual([
+			'0',
+			'1',
+			'error',
+		]);
+	});
+});

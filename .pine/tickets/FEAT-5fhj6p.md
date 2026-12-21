@@ -426,3 +426,47 @@ variable named and a recovery command.
 - Pre-existing and unrelated: `make e2e-skip-budget` reports 4 violations in
   `ai-agent-ollama` (`skipped with no reason at all`) on a machine where the
   local Ollama cascade fires. Unchanged by this pass and not caused by it.
+
+## Stage 3 — the real sides and the emulated rehearsal (2026-12-22)
+
+What changed (PR #372):
+- `e2e/fixtures/epic-real.ts`: `realTelegramSide` / `realWahaSide` against the
+  services' public APIs, cloudflared quick tunnels (`KILASFLOW_CAPSTONE_TUNNEL`),
+  the WAHA chatting template loaded from a corpus or fetched at the pinned commit
+  and held to MANIFEST.json's sha256. Telegram inbound is `signed` through the
+  tunnel by default (recorded as a gap) or `operator` (a person writes to the bot).
+- `e2e/fixtures/epic-emulators.ts`: the Bot API, an OpenAI-compatible model and
+  WAHA (two sessions that message each other, HMAC-SHA512 deliveries), so the
+  real-side code runs with `KILASFLOW_CAPSTONE_SIDES=emulated`.
+- Shared proofs: Telegram chat id from the side; proof 2 matches only the inbound
+  ping (`isInboundPing`), deactivates both workflows and asserts the side
+  unregistered; servers start inside `try`.
+- `capstone.yml`: `rehearsal` job (image built from the checkout, emulated
+  sides, strict verdict) next to the published job; cloudflared from Cloudflare's
+  apt repo only when a real side is configured; both upload the report.
+  `make test-e2e-capstone-rehearsal`.
+
+Verification:
+- CI dispatch of the rehearsal job on 7357929: `capstone passed: 7 proofs (7 passed)`
+  against an image built by `make docker`, proof 4 included (SDK 0.2.0 tarball).
+- Local (sandbox image from static binaries): emulated artefacts + proofs 1, 2,
+  3x2, corpus → 6 passed (no Chromium in the sandbox for proof 4).
+- Mutations: emulated Telegram with a wrong secret → proof 1 `Received: 401`;
+  emulated WAHA signing with a wrong key → proof 2 finds no matching execution.
+- `tests/epic-machinery.spec.ts` 28 passed (9 new). Hermetic proof 2 and 3 pass
+  with the changed shared proofs.
+- An independent review found 24 points; the bugs (cloudflared error-line URL,
+  leaked tunnel process, any-execution match, stale pong, session restart after
+  webhook writes, foreign webhook takeover, loopback WAHA from the container,
+  outages read as regressions, unredacted ids and evidence) are fixed in the
+  second commit.
+
+Criteria now:
+- AC2/AC3: code complete and exercised end to end against emulated services in
+  CI; not yet run against the real Telegram Bot API or a real WAHA server (no
+  credentials exist). The real tunnel path has not run either.
+- AC7: report mechanism proven; uploaded as a CI artifact. "Shipped" still needs
+  a published image.
+- AC8: on demand (`make` targets, dispatch inputs) and weekly; credentials
+  documented with owners. Schedule fires only from main.
+- AC1/AC5: still need the v0.2.0 tag (image) and npm publish — owner actions.

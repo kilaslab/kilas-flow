@@ -291,9 +291,10 @@ func measure(fixtures []fixture, catalog workflow.Catalog) coverage {
 			original, found := source[issue.NodeName]
 			reason := reasonOf(issue)
 			if issue.Field == "credentials" && found {
-				missing := unattachable(original.Credentials, converted[issue.NodeName], catalog)
+				inUse := credentialsInUse(original)
+				missing := unattachable(inUse, converted[issue.NodeName], catalog)
 				if len(missing) == 0 {
-					for _, credentialType := range original.Credentials {
+					for _, credentialType := range inUse {
 						attach[credentialType] = true
 					}
 					continue
@@ -361,6 +362,15 @@ func reasonOf(issue n8n.ImportIssue) string {
 		return "node type"
 	}
 	return issue.Field
+}
+
+// credentialsInUse is the credential types a source node lists that its
+// parameters use, as the importer reads them (n8n.CredentialsInUse): n8n
+// keeps a stale entry after an authentication change, and the imported
+// workflow needs only the ones the node reads, so only those are scored.
+func credentialsInUse(original sourceNode) []string {
+	version, _ := strconv.ParseFloat(original.TypeVersion, 64)
+	return n8n.CredentialsInUse(original.Type, version, original.Parameters, original.Credentials)
 }
 
 // unattachable returns the n8n credential types a node referenced that it
