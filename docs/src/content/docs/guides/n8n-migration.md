@@ -2097,10 +2097,20 @@ allows, the step answers with that call's own text, as n8n's does, and marks
 the item `maxToolsIterationsReached`. Two differences: a tool that fails is
 answered to the model to recover from rather than failing the node, as in an
 AI Agent; and 0, which n8n reads as no bound, stops at 100 model calls here
-(and at the deployment's model time limit). An n8n OpenAI node before version
-1.5 had no bound at all and imports with the default 15. A tool wired to a
-media operation (an image or audio step) has no port to land on, in n8n or
-here, and is reported as held back.
+(and at the deployment's model time limit), as does any value above 100. An
+n8n OpenAI node before version 1.5 had no bound at all, whatever its options
+held, so one with a tool wired to it imports with `maxToolsIterations` 0 and a
+note. The reverse holds on export: a node set to 0 here, capped at 100 calls,
+goes out as 0, which n8n runs with no bound. With **Output Content as JSON**
+(`jsonOutput`) on, a run stopped at the bound answers with the last call's own
+text, which is often empty because the model asked for a tool instead, so
+the item may have no parsed `output`; check `maxToolsIterationsReached` before
+reading it. A tool
+wired to a media operation (an image or audio step) has no port to land on, in
+n8n or here, and is reported as held back; so is one wired to a node whose
+**Hide Tools** (`hideTools`) is `hide`, since n8n draws no Tools input on it
+and sends the model no tools. That tool, which n8n never ran, imports switched
+off.
 
 **A node's agent-tool form imports as the same node's tool.** n8n offers a node
 to an agent as its own type with `Tool` appended, at the node's own versions,

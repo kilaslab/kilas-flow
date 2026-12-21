@@ -78,6 +78,12 @@ const (
 	maxAppToolsIterations = 100
 )
 
+// OpenAIAppMaxToolsIterations is the most model calls the OpenAI node's tool
+// loop makes in one run, whatever its Max Tool Calls Iterations option asks;
+// 0 asks for this bound. The n8n importer names it when it writes 0 for an n8n
+// node that ran its tools with no bound at all.
+const OpenAIAppMaxToolsIterations = maxAppToolsIterations
+
 // maxTranscriptionUploadBytes is the size OpenAI itself refuses an audio file
 // beyond. Refused here with the number named, rather than by the provider
 // after the whole upload has crossed the network.
@@ -269,8 +275,8 @@ func appModelNode(provider appModelProvider, fullSurface bool) node.Definition {
 		options.Fields = append(options.Fields, node.PropertyDefinition{
 			Key: appOptionMaxToolsIterations, Label: "Max Tool Calls Iterations", Kind: node.PropertyNumber,
 			Default:     float64(defaultAppToolsIterations),
-			TypeOptions: &node.TypeOptions{MinValue: numberBound(0)},
-			Description: "With tools connected to a Message a Model step: how many times the model may be called while it asks for tools. One call can ask for several tools. 0 sets no bound of the node's own; the run still stops at " + fmt.Sprint(maxAppToolsIterations) + " calls and at the deployment's model time limit.",
+			TypeOptions: &node.TypeOptions{MinValue: numberBound(0), MaxValue: numberBound(maxAppToolsIterations)},
+			Description: "With tools connected to a Message a Model step: how many times the model may be called while it asks for tools. One call can ask for several tools. At most " + fmt.Sprint(maxAppToolsIterations) + ": a larger value, and 0, mean " + fmt.Sprint(maxAppToolsIterations) + ", this server's own bound; the run also stops at the deployment's model time limit.",
 		})
 		inputs = appToolInputs()
 		portsFor = appModelPortsFor
@@ -571,7 +577,9 @@ type AppModelExecutor struct {
 	// tools builds the tools connected to a message step, through the same
 	// code the AI Agent builds its own with: one shared agent executor, so a
 	// tool reaches the same stores, guards and runtimes wherever it is
-	// called from.
+	// called from. Nil until withTools sets it, and then connected tools are
+	// refused: a bare agent executor of its own would build them without the
+	// install's memory, datastore, SQL guard, tool forms or JavaScript.
 	tools *AgentExecutor
 }
 
@@ -585,19 +593,15 @@ func NewAppModelExecutor(provider appModelProvider, policy safehttp.Policy, ceil
 	if ceiling > 0 {
 		backend.timeoutCeiling = ceiling
 	}
-	return &AppModelExecutor{
-		provider: provider, models: backend,
-		tools: NewAgentExecutor(ai.NewLoopRuntime(), policy, nil, WithModelTimeoutCeiling(ceiling)),
-	}
+	return &AppModelExecutor{provider: provider, models: backend}
 }
 
 // withTools has connected tools built by the deployment's shared agent
-// executor rather than by a bare one, so a datastore, vector store, form or
-// Code tool finds the install's own backends.
+// executor, so a datastore, vector store, form or Code tool finds the
+// install's own backends. It is the only way an app executor runs tools;
+// without it, a step with tools connected fails before any model call.
 func (executor *AppModelExecutor) withTools(agent *AgentExecutor) *AppModelExecutor {
-	if agent != nil {
-		executor.tools = agent
-	}
+	executor.tools = agent
 	return executor
 }
 

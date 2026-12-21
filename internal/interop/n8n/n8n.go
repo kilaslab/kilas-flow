@@ -1918,6 +1918,9 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 	// A Split In Batches v1/v2 whose context another node reads cannot be
 	// carried; one whose context nobody reads can.
 	rerankerIssues = append(rerankerIssues, splitInBatchesContextIssues(&source)...)
+	// And a tool wired to an OpenAI node that hides its tools input is one
+	// n8n never called.
+	rerankerIssues = append(rerankerIssues, openAiHiddenToolWireIssues(&source)...)
 
 	// A placeholder's declared ports must cover the edges the source workflow
 	// drew, so the arity has to be known before the node is converted — which
@@ -2116,6 +2119,9 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 	}
 	connections, connectionIssues := importConnections(source.Connections, listedSources(payload), idByName, typeByID, versionByID, parametersByID, settingsByID, catalog, parserWrappers, droppedModels)
 	unsupported = append(unsupported, connectionIssues...)
+	// An OpenAI node older than its tool bound looped with none; it needs
+	// the connections to know whether it calls tools at all.
+	unsupported = append(unsupported, boundUnversionedToolLoops(nodes, connections, sourceByID)...)
 	// A hasOutputParser flag whose parser survived as its own node with an
 	// ai_outputParser edge is answered by that edge: the converter reports
 	// the flag because it sees one node, but the workflow as a whole kept

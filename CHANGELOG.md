@@ -131,7 +131,13 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   `toolCalls` and `iterations` when tools are connected; without tools the
   step is unchanged. n8n templates that wire a tool such as Wikipedia to the
   OpenAI node now import with the edge instead of holding it back and leaving
-  the tool disconnected from the trigger, and export it back.
+  the tool disconnected from the trigger, and export it back. An n8n node
+  before version 1.5, which bounded its tool loop not at all, imports with
+  `maxToolsIterations` 0; a tool wired to a node whose `hideTools` is `hide`,
+  which n8n never offered the model, is held back with a note and imports
+  switched off. The option is capped at 100 in the editor, and the step only
+  runs tools when the server wired it to the shared agent executor (it no
+  longer falls back to a bare one without the install's stores and guards).
 - A **Hugging Face Inference Model** (`kilasflow.lmOpenHuggingFaceInference`)
   supplies a model served through Hugging Face Inference Providers to an AI
   Agent or a chain, over the router's OpenAI-compatible chat completions

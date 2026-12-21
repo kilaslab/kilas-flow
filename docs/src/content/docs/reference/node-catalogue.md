@@ -3247,7 +3247,7 @@ Parameters:
 | `options.temperature` | number | no | `0.7` |  |
 | `options.timeout` | number | no | `60000` | How long one request may wait, in milliseconds. Above this deployment's ceiling the node is refused rather than quietly given less. |
 | `options.topP` | number | no | `1` |  |
-| `options.maxToolsIterations` | number | no | `15` | With tools connected to a Message a Model step: how many times the model may be called while it asks for tools. One call can ask for several tools. 0 sets no bound of the node's own; the run still stops at 100 calls and at the deployment's model time limit. |
+| `options.maxToolsIterations` | number | no | `15` | With tools connected to a Message a Model step: how many times the model may be called while it asks for tools. One call can ask for several tools. At most 100: a larger value, and 0, mean 100, this server's own bound; the run also stops at the deployment's model time limit. |
 
 ## kilasflow.openWeatherMap
 

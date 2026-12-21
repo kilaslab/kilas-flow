@@ -407,3 +407,142 @@ func TestALiteralMediaOperationCannotBeWiredToATool(t *testing.T) {
 		t.Fatal("Compile() accepted a tool wired to image/generate, which has no tools port")
 	}
 }
+
+func TestTheSecondModelCallReadsTheToolCallThenItsAnswer(t *testing.T) {
+	t.Parallel()
+
+	provider := &toolLoopProvider{answers: []string{
+		calculatorCall("call_1", "6 * 7"),
+		`{"choices":[{"message":{"role":"assistant","content":"42"},"finish_reason":"stop"}]}`,
+	}}
+	server := httptest.NewServer(http.HandlerFunc(provider.serve))
+	defer server.Close()
+
+	if _, err := runOpenAIToolsDocument(t, openAIToolsDocument(server.URL, nil), server.URL, nil); err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	requests := provider.requests()
+	if len(requests) != 2 {
+		t.Fatalf("model calls = %d, want two", len(requests))
+	}
+	// OpenAI refuses a tool turn that does not answer the assistant turn
+	// right before it, so the order is the contract: the rows, then the
+	// model's own tool call, then the tool's answer to that call.
+	second := promptContents(t, requests[1])
+	toolAt := -1
+	for index, message := range second {
+		if message["role"] == "tool" {
+			toolAt = index
+			break
+		}
+	}
+	if toolAt < 1 || toolAt != len(second)-1 {
+		t.Fatalf("second conversation = %s, want one tool turn, last", mustJSON(t, second))
+	}
+	assistant := second[toolAt-1]
+	calls, _ := assistant["tool_calls"].([]any)
+	if assistant["role"] != "assistant" || len(calls) != 1 {
+		t.Fatalf("turn before the tool = %s, want the assistant's tool call", mustJSON(t, assistant))
+	}
+	call, _ := calls[0].(map[string]any)
+	function, _ := call["function"].(map[string]any)
+	if call["id"] != "call_1" || call["type"] != "function" || function["name"] != "calculator" {
+		t.Errorf("assistant tool call = %s, want call_1 asking the calculator", mustJSON(t, call))
+	}
+	if second[toolAt]["tool_call_id"] != "call_1" {
+		t.Errorf("tool turn = %s, want it to answer call_1", mustJSON(t, second[toolAt]))
+	}
+	if second[toolAt-2]["role"] != "user" || second[toolAt-2]["content"] != "What is 6 * 7?" {
+		t.Errorf("second conversation = %s, want the stored rows ahead of the tool call", mustJSON(t, second))
+	}
+}
+
+func TestTwoToolsUnderOneNameOnTheOpenAINodeAreRefused(t *testing.T) {
+	t.Parallel()
+
+	// In a document the compiler refuses the pair, as it does on the agent.
+	document := openAIToolsDocument("http://127.0.0.1:1", nil)
+	document.Nodes = append(document.Nodes, workflow.Node{
+		ID: "calc2", Name: "More Sums", Type: nodes.CalculatorToolNodeType, TypeVersion: workflow.V(1),
+		Parameters: map[string]any{"toolName": "calculator", "toolDescription": "Evaluates arithmetic too."},
+	})
+	document.Connections = append(document.Connections, workflow.Connection{
+		ID: "c-tool2", Kind: workflow.ConnectionTool,
+		Source: workflow.Endpoint{NodeID: "calc2", Port: "tool"}, Target: workflow.Endpoint{NodeID: "openai", Port: "tools"},
+	})
+	if _, err := workflow.Compile(document, aiRegistry(t)); err == nil || !strings.Contains(err.Error(), `tool name "calculator" is used by both`) {
+		t.Fatalf("Compile() error = %v, want the two calculators refused by name", err)
+	}
+
+	// And the executor refuses them itself, before any model call, for a
+	// graph that reaches it some other way.
+	provider := &toolLoopProvider{answers: []string{
+		`{"choices":[{"message":{"role":"assistant","content":"42"},"finish_reason":"stop"}]}`,
+	}}
+	server := httptest.NewServer(http.HandlerFunc(provider.serve))
+	defer server.Close()
+	calculator := func(nodeName string) workflow.Item {
+		return workflow.Item{JSON: map[string]any{"$ai": map[string]any{
+			"kind": "calculator", "name": "calculator", "description": "Evaluates arithmetic.", "nodeName": nodeName,
+		}}}
+	}
+	_, err := runAppNode(t, nodes.OpenAIAppNodeType, nodes.OpenAICredentialType, map[string]any{
+		"resource": "text", "operation": "message",
+		"modelId": modelLocator("gpt-4o-mini"), "baseUrl": server.URL,
+		"messages": map[string]any{"messageValues": []any{map[string]any{"role": "user", "content": "What is 6 * 7?"}}},
+	}, workflow.NodeInput{
+		"main":  {{JSON: map[string]any{}}},
+		"tools": {calculator("Sums"), calculator("More Sums")},
+	}, engine.Request{Credentials: openAICredentialWithURL(server.URL)})
+	if err == nil || !strings.Contains(err.Error(), `tool name "calculator" is used by both node "Sums" and node "More Sums"`) {
+		t.Fatalf("Execute() error = %v, want the two calculators refused by name", err)
+	}
+	if calls := len(provider.requests()); calls != 0 {
+		t.Errorf("model calls = %d, want none before the tools are refused", calls)
+	}
+}
+
+func TestAnOperationInAnExpressionThatMessagesAModelRunsTheTools(t *testing.T) {
+	t.Parallel()
+
+	provider := &toolLoopProvider{answers: []string{
+		calculatorCall("call_1", "6 * 7"),
+		`{"choices":[{"message":{"role":"assistant","content":"42"},"finish_reason":"stop"}]}`,
+	}}
+	server := httptest.NewServer(http.HandlerFunc(provider.serve))
+	defer server.Close()
+
+	// The ports come from the operation as written, so one held in an
+	// expression keeps the tools port; the executor reads what it resolved
+	// to and, on text/message, runs the tools as a literal one would.
+	output, err := runAppNode(t, nodes.OpenAIAppNodeType, nodes.OpenAICredentialType, map[string]any{
+		"resource":  map[string]any{"mode": "expression", "value": "{{ 'text' }}"},
+		"operation": map[string]any{"mode": "expression", "value": "{{ 'message' }}"},
+		"modelId":   modelLocator("gpt-4o-mini"),
+		"baseUrl":   server.URL,
+		"messages": map[string]any{"messageValues": []any{
+			map[string]any{"role": "user", "content": "What is 6 * 7?"},
+		}},
+	}, workflow.NodeInput{
+		"main": {{JSON: map[string]any{}}},
+		"tools": {{JSON: map[string]any{"$ai": map[string]any{
+			"kind": "calculator", "name": "calculator", "description": "Evaluates arithmetic.", "nodeName": "Sums",
+		}}}},
+	}, engine.Request{Credentials: openAICredentialWithURL(server.URL)})
+	if err != nil {
+		t.Fatalf("Execute() error = %v, want an operation that resolves to text/message to run its tools", err)
+	}
+	requests := provider.requests()
+	if len(requests) != 2 {
+		t.Fatalf("model calls = %d, want the tool call and the answer", len(requests))
+	}
+	if offered, _ := requests[0]["tools"].([]any); len(offered) != 1 {
+		t.Fatalf("tools offered = %s, want the calculator", mustJSON(t, requests[0]["tools"]))
+	}
+	if turns := toolTurns(t, requests[1]); len(turns) != 1 || turns[0]["content"] != `{"result":42}` {
+		t.Fatalf("tool turns = %s, want the calculator's 42", mustJSON(t, turns))
+	}
+	if item := output[0][0].JSON; item["content"] != "42" || item["toolCalls"] != float64(1) {
+		t.Errorf("item = %#v, want the answer after one tool call", item)
+	}
+}
