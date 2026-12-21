@@ -8,6 +8,15 @@ was built and tested against.
 
 ## Unreleased
 
+- **Additive**: `<KilasFlowDatastore>` mounts the embedded data table grid with
+  `mountDatastore`, from a datastore session: typed props for every mount
+  option, `onRowsChanged` and the other grid events as callbacks (the grid's
+  own `error` event is `onGridError`), `refreshSession` as on the editor, and
+  `refresh()` on its `ref`.
+- **Additive**: the package entry is a client module (`'use client'`), so a
+  Next.js App Router page, a React Server Component, can import the
+  components directly instead of through a wrapper of its own.
+
 ## 0.2.0
 
 - **Additive**: `<KilasFlowEditor>` mounts the embedded workflow editor with

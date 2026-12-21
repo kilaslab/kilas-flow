@@ -32,6 +32,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- `@kilaslab/flow-react`, `@kilaslab/flow-vue` and `@kilaslab/flow-svelte`
+  have a `<KilasFlowDatastore>` component: the embedded data table grid,
+  mounted from a datastore session with the same session refresh as the
+  editor, the grid's events as callbacks and `refresh()` on its handle. Until
+  now a host mounted the grid with `mountDatastore` by hand. The React
+  package's entry is a client module, so a Next.js App Router page imports the
+  components directly. The SDK's `allow` type gains `nodeTypes`, which the
+  server already took.
 - An import report entry that says an n8n node arrived without its
   credential has an **Attach credential** action in the editor's import
   report and paste report. It lists this workspace's credentials of the type

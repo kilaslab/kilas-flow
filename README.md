@@ -70,8 +70,8 @@ The full list is in the [changelog](CHANGELOG.md). The highlights:
 
 **Embedding**
 - `@kilaslab/flow-react`, `@kilaslab/flow-vue` and `@kilaslab/flow-svelte`:
-  `<KilasFlowEditor>` and `<KilasFlowExecutions>`, with a token refresh that
-  keeps the canvas open.
+  `<KilasFlowEditor>`, `<KilasFlowExecutions>` and `<KilasFlowDatastore>`, with
+  a token refresh that keeps the canvas open.
 - Workspace-scoped embed sessions: a customer's folder of workflows, keyed by
   your own metadata.
 - An embeddable data table grid (`mountDatastore`), run history in the embed,
