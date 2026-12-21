@@ -2039,12 +2039,14 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 	// repairs and a model to repair with, and this server's parser carries
 	// that repair loop in its own retries. A wrapper with an inner parser is
 	// therefore merged into it — the inner node reaches the chain, the
-	// wrapper's own model is not connected, and the wrapper itself has
-	// nothing left to be — while a wrapper standing alone stays, and its own
-	// validator names the schema it never had.
+	// wrapper's own model is not connected (and is left out when it fed
+	// nothing else), and the wrapper itself has nothing left to be — while a
+	// wrapper standing alone stays, and its own validator names the schema it
+	// never had.
 	parserWrappers := parserWrapperInner(source, listedSources(payload), nameByN8NType(source, n8nOutputParserAutofixing))
 	nodes, spliceAdjustments := mergeParserWrappers(nodes, idByName, parserWrappers)
 	unsupported = append(unsupported, spliceAdjustments...)
+	nodes, unsupported = dropRepairOnlyModels(source, nodes, unsupported, idByName, parserWrappers)
 
 	typeByID := make(map[string]string, len(nodes))
 	versionByID := make(map[string]workflow.TypeVersion, len(nodes))
@@ -2910,6 +2912,85 @@ func mergeParserWrappers(nodes []workflow.Node, idByName map[string]string, pars
 		kept = append(kept, converted)
 	}
 	return kept, nil
+}
+
+// dropRepairOnlyModels leaves out a model whose every connection went to an
+// auto-fixing wrapper that mergeParserWrappers folded into its parser. The
+// wrapper's repair loop now runs through the chain's own model, so such a
+// model has nothing left to power: kept, it would stand on the canvas wired
+// to nothing, and run and activate refuse a node cut off from the trigger.
+// Its own diagnostics (a credential to attach, say) go with it, and one note
+// says it was left out. A model that also feeds anything else stays.
+func dropRepairOnlyModels(source Document, nodes []workflow.Node, issues []ImportIssue, idByName map[string]string, parserWrappers map[string]string) ([]workflow.Node, []ImportIssue) {
+	if len(parserWrappers) == 0 {
+		return nodes, issues
+	}
+	dropped := map[string]bool{}
+	for sourceName, kinds := range source.Connections {
+		if parserWrappers[sourceName] != "" {
+			continue
+		}
+		feedsWrapper, feedsOther := false, false
+		for kind, slots := range kinds {
+			for _, targets := range slots {
+				for _, target := range targets {
+					if kind == string(workflow.ConnectionLanguageModel) && parserWrappers[target.Node] != "" {
+						feedsWrapper = true
+					} else {
+						feedsOther = true
+					}
+				}
+			}
+		}
+		if feedsWrapper && !feedsOther && !receivesAnything(source.Connections, sourceName) {
+			dropped[sourceName] = true
+		}
+	}
+	if len(dropped) == 0 {
+		return nodes, issues
+	}
+	kept := make([]workflow.Node, 0, len(nodes))
+	for _, converted := range nodes {
+		if !dropped[converted.Name] {
+			kept = append(kept, converted)
+		}
+	}
+	keptIssues := make([]ImportIssue, 0, len(issues))
+	for _, issue := range issues {
+		if !dropped[issue.NodeName] {
+			keptIssues = append(keptIssues, issue)
+		}
+	}
+	names := make([]string, 0, len(dropped))
+	for name := range dropped {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		keptIssues = append(keptIssues, ImportIssue{
+			Severity: SeverityDropped,
+			NodeName: name, NodeID: idByName[name],
+			Reason: "this model only powered an Auto-fixing Output Parser's repair loop, which the parser it wrapped now runs " +
+				"through the chain's own model, so it was left out: it would have stood wired to nothing",
+		})
+	}
+	return kept, keptIssues
+}
+
+// receivesAnything reports whether any connection in the source ends at name.
+func receivesAnything(connections Connections, name string) bool {
+	for _, kinds := range connections {
+		for _, slots := range kinds {
+			for _, targets := range slots {
+				for _, target := range targets {
+					if target.Node == name {
+						return true
+					}
+				}
+			}
+		}
+	}
+	return false
 }
 
 // portDirection selects which side of a definition resolvePort reads.

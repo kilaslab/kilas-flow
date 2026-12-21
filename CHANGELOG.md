@@ -431,6 +431,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Fixed
 
+- An imported n8n workflow whose Auto-fixing Output Parser had its own repair
+  model no longer leaves that model standing wired to nothing, which run and
+  activate refused as a node cut off from the trigger. The wrapper already
+  merged into the parser it wrapped, repairing through the chain's model; a
+  model that fed only the wrapper is now left out with a note, and a model
+  that also drives something else stays.
 - A batch of any Loop Over Items no longer starts afresh the 100-pass count of
   a poll through a Wait that the Loop Over Items is not wrapped around, so a
   poll that feeds batches on every pass still stops at its cap.

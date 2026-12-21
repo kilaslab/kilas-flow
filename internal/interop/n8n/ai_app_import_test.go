@@ -496,6 +496,65 @@ func TestTheAutofixingParserMergesIntoTheParserItWrapped(t *testing.T) {
 	if blocking := blockingFor(result, "Auto-fixing Output Parser"); len(blocking) != 0 {
 		t.Fatalf("blocking issues = %#v, want none", blocking)
 	}
+	// The repair model fed only the wrapper, so it has nothing left to power:
+	// it is left out rather than left standing wired to nothing, and nothing
+	// asks for its credential.
+	for _, node := range result.Document.Nodes {
+		if node.ID == "m" {
+			t.Fatalf("the repair model survived wired to nothing: %#v", node)
+		}
+	}
+	if blocking := blockingFor(result, "Repair Model"); len(blocking) != 0 {
+		t.Fatalf("blocking issues for the repair model = %#v, want none", blocking)
+	}
+	if !strings.Contains(report, "left out") {
+		t.Errorf("the report does not say the repair model was left out:\n%s", report)
+	}
+	if nodeByName(result.Document, "Chain Model").ID != "c" {
+		t.Fatalf("the chain's own model went missing")
+	}
+}
+
+// A model that repairs for the wrapper and also drives a chain stays: only a
+// model with nothing left to power is left out.
+func TestARepairModelThatAlsoDrivesAChainStays(t *testing.T) {
+	t.Parallel()
+
+	result := importFixture(t, `{
+	  "name": "Shared model",
+	  "nodes": [
+	    {"id":"a","name":"Chain","type":"@n8n/n8n-nodes-langchain.chainLlm","typeVersion":1.5,"position":[0,0],
+	     "parameters":{"promptType":"define","text":"extract"}},
+	    {"id":"w","name":"Auto-fixing Output Parser","type":"@n8n/n8n-nodes-langchain.outputParserAutofixing","typeVersion":1,"position":[220,0],
+	     "parameters":{}},
+	    {"id":"p","name":"Structured Output Parser","type":"@n8n/n8n-nodes-langchain.outputParserStructured","typeVersion":1.3,"position":[440,0],
+	     "parameters":{"schemaType":"fromJson","jsonSchemaExample":"{\"city\":\"Lyon\"}"}},
+	    {"id":"m","name":"Model","type":"@n8n/n8n-nodes-langchain.lmChatOpenAi","typeVersion":1.2,"position":[0,220],
+	     "parameters":{"model":{"__rl":true,"mode":"list","value":"gpt-4o-mini"},"options":{}}}
+	  ],
+	  "connections": {
+	    "Model": {"ai_languageModel": [[{"node":"Chain","type":"ai_languageModel","index":0},{"node":"Auto-fixing Output Parser","type":"ai_languageModel","index":0}]]},
+	    "Structured Output Parser": {"ai_outputParser": [[{"node":"Auto-fixing Output Parser","type":"ai_outputParser","index":0}]]},
+	    "Auto-fixing Output Parser": {"ai_outputParser": [[{"node":"Chain","type":"ai_outputParser","index":0}]]}
+	  }
+	}`)
+	if nodeByName(result.Document, "Model").ID != "m" {
+		t.Fatalf("the shared model was left out: %#v", result.Document.Nodes)
+	}
+	wired := false
+	for _, connection := range result.Document.Connections {
+		if connection.Kind == "ai_languageModel" && connection.Source.NodeID == "m" && connection.Target.NodeID == "a" {
+			wired = true
+		}
+	}
+	if !wired {
+		t.Fatalf("the shared model no longer drives the chain: %#v", result.Document.Connections)
+	}
+	for _, issue := range result.Unsupported {
+		if strings.Contains(issue.Reason, "left out") {
+			t.Fatalf("issue %#v, want no model left out", issue)
+		}
+	}
 }
 
 func TestAnAutofixingParserStandingAloneStaysAndNamesItself(t *testing.T) {
