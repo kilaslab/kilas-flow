@@ -308,6 +308,11 @@ test('on a narrow window the dock shows one column at a time, and the conversati
 	await chatTab.click();
 	await expect(messages(page).locator('[data-role="assistant"]')).toHaveCount(1);
 	await expect(messages(page)).toContainText('small screen');
+
+	// Picking a reply's run switches to the logs, the column it shows in.
+	await messages(page).locator('[data-role="assistant"]').first().getByTestId('workflow-chat-show-run').click();
+	await expect(logsTab).toHaveAttribute('aria-pressed', 'true');
+	await expect(dock.getByRole('button', { name: 'Show the latest run' })).toBeVisible();
 });
 
 test('an agent’s reply shows its tool step in the chat, and its steps and calls in the logs', async ({ page }) => {

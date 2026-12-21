@@ -167,6 +167,11 @@
 		void tick().then(() => toggleButton?.focus());
 	}
 
+	/** On a narrow screen the logs are the other column: a picked run is shown by switching to them. */
+	function showPickedRun() {
+		if (narrow.current) pane = 'logs';
+	}
+
 	function resetSession() {
 		session.reset();
 		chatColumn?.focus();
@@ -342,7 +347,7 @@
 		<div id="logs-dock-body" class="relative flex min-h-0 flex-1 animate-in fade-in-0 duration-(--kf-dur-base) ease-(--kf-ease-out)">
 			{#if showsChat}
 				<div class="min-h-0 shrink-0 {narrow.current ? 'w-full' : 'border-r border-border'}" style:width={narrow.current ? undefined : `${chatWidth}px`}>
-					<ChatColumn bind:this={chatColumn} {session} {copy} hasMemory={chatMemory} {dirty} busy={running} {onFocusIssue} onEscape={collapseFromChat} />
+					<ChatColumn bind:this={chatColumn} {session} {copy} hasMemory={chatMemory} {dirty} busy={running} {onFocusIssue} onShowRun={showPickedRun} onEscape={collapseFromChat} />
 				</div>
 				{#if !narrow.current}
 					<!-- svelte-ignore a11y_no_noninteractive_tabindex -->

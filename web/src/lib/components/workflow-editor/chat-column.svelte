@@ -39,6 +39,7 @@
 		dirty = false,
 		busy = false,
 		onFocusIssue,
+		onShowRun,
 		onEscape
 	}: {
 		session: ChatSession;
@@ -51,6 +52,8 @@
 		/** Another run of this workflow is in progress. */
 		busy?: boolean;
 		onFocusIssue?: (issue: CanvasValidationIssue) => void;
+		/** A message's run was picked for the logs, which a narrow dock has to switch to. */
+		onShowRun?: () => void;
 		/** Escape in the column: the dock collapses, as Close used to close the floating chat. */
 		onEscape?: () => void;
 	} = $props();
@@ -218,7 +221,10 @@
 		class="rounded-(--kf-radius-xs) underline-offset-2 hover:text-foreground hover:underline aria-pressed:font-medium aria-pressed:text-(--kf-accent-text)"
 		aria-pressed={session.selectedRun === messageId}
 		data-testid="workflow-chat-show-run"
-		onclick={() => session.selectRun(messageId)}
+		onclick={() => {
+			session.selectRun(messageId);
+			if (session.selectedRun === messageId) onShowRun?.();
+		}}
 	>
 		{m.editor_chat_show_in_logs()}
 	</button>
