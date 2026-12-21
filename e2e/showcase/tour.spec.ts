@@ -424,7 +424,7 @@ test('24 condition operators that follow each row’s type', async ({ page, serv
 	await expect(graphNode(page, 'if')).toBeVisible();
 	await graphNode(page, 'if').click();
 	const panel = page.getByRole('region', { name: 'Big order? properties' });
-	await expect(panel.getByLabel('Conditions operator 3', { exact: true })).toHaveValue('lengthGt');
+	await expect(panel.getByLabel('Conditions operator 3', { exact: true })).toHaveAttribute('data-value', 'lengthGt');
 	await shoot(page, '24-condition-operators');
 });
 

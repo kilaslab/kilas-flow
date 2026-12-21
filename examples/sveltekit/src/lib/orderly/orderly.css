@@ -1,0 +1,301 @@
+/*
+ * Orderly's look. Carried byte for byte by both example apps
+ * (`make examples-core-check`), so the two render the same pages.
+ * The accent comes from the tenant's branding: the layout sets --accent, and
+ * the same value goes to every KilasFlow frame through the embed session.
+ */
+:root {
+	--accent: #b45309;
+	--ink: #0f172a;
+	--muted: #64748b;
+	--line: #e2e8f0;
+	--panel: #ffffff;
+	--page: #f8fafc;
+	--radius: 10px;
+	color-scheme: light;
+	font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+	font-size: 14px;
+	color: var(--ink);
+	background: var(--page);
+}
+
+* {
+	box-sizing: border-box;
+}
+
+body {
+	margin: 0;
+}
+
+a {
+	color: inherit;
+}
+
+.shell {
+	display: grid;
+	grid-template-columns: 220px 1fr;
+	min-height: 100vh;
+}
+
+.sidebar {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding: 20px 12px;
+	border-right: 1px solid var(--line);
+	background: var(--panel);
+}
+
+.brand {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 0 8px 16px;
+	font-weight: 650;
+}
+
+.brand-mark {
+	display: grid;
+	place-items: center;
+	width: 28px;
+	height: 28px;
+	border-radius: 8px;
+	background: var(--accent);
+	color: #fff;
+	font-size: 13px;
+}
+
+.nav a {
+	display: block;
+	padding: 8px 10px;
+	border-radius: 8px;
+	text-decoration: none;
+	color: var(--muted);
+}
+
+.nav a:hover,
+.nav a[aria-current='page'] {
+	background: color-mix(in srgb, var(--accent) 10%, transparent);
+	color: var(--ink);
+}
+
+.who {
+	margin-top: auto;
+	padding: 12px 10px 0;
+	border-top: 1px solid var(--line);
+	color: var(--muted);
+	font-size: 13px;
+}
+
+.who strong {
+	display: block;
+	color: var(--ink);
+}
+
+.main {
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+	min-width: 0;
+	padding: 24px 28px;
+}
+
+.page-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+}
+
+.page-head h1 {
+	margin: 0;
+	font-size: 20px;
+}
+
+.page-head p {
+	margin: 4px 0 0;
+	color: var(--muted);
+}
+
+.actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 8px 14px;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--panel);
+	color: var(--ink);
+	font: inherit;
+	text-decoration: none;
+	cursor: pointer;
+}
+
+.btn:disabled {
+	opacity: 0.6;
+	cursor: default;
+}
+
+.btn-primary {
+	border-color: var(--accent);
+	background: var(--accent);
+	color: #fff;
+}
+
+.card {
+	border: 1px solid var(--line);
+	border-radius: var(--radius);
+	background: var(--panel);
+}
+
+.list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.list li + li {
+	border-top: 1px solid var(--line);
+}
+
+.list a {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 14px 16px;
+	text-decoration: none;
+}
+
+.list a:hover {
+	background: var(--page);
+}
+
+.pill {
+	padding: 2px 8px;
+	border-radius: 999px;
+	background: var(--line);
+	color: var(--muted);
+	font-size: 12px;
+}
+
+.pill-on {
+	background: color-mix(in srgb, var(--accent) 15%, transparent);
+	color: var(--accent);
+}
+
+.muted {
+	color: var(--muted);
+}
+
+.empty {
+	padding: 24px 16px;
+	color: var(--muted);
+}
+
+.notice {
+	padding: 10px 14px;
+	border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+	border-radius: 8px;
+	background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+.notice-error {
+	border-color: #fca5a5;
+	background: #fef2f2;
+	color: #991b1b;
+}
+
+.tabs {
+	display: flex;
+	gap: 4px;
+	border-bottom: 1px solid var(--line);
+}
+
+.tabs a {
+	padding: 8px 12px;
+	border-bottom: 2px solid transparent;
+	color: var(--muted);
+	text-decoration: none;
+}
+
+.tabs a[aria-current='page'] {
+	border-color: var(--accent);
+	color: var(--ink);
+}
+
+/* The element a KilasFlow frame mounts in; the iframe fills it. */
+.frame {
+	height: calc(100vh - 170px);
+	min-height: 480px;
+	overflow: hidden;
+	border: 1px solid var(--line);
+	border-radius: var(--radius);
+	background: var(--panel);
+}
+
+.stats {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+	gap: 12px;
+}
+
+.stat {
+	padding: 16px;
+}
+
+.stat span {
+	display: block;
+	color: var(--muted);
+	font-size: 12px;
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+}
+
+.stat strong {
+	display: block;
+	margin-top: 6px;
+	font-size: 26px;
+	font-variant-numeric: tabular-nums;
+}
+
+.login {
+	display: grid;
+	place-items: center;
+	min-height: 100vh;
+	padding: 24px;
+}
+
+.login .card {
+	width: min(420px, 100%);
+	padding: 24px;
+}
+
+.login h1 {
+	margin: 0 0 4px;
+	font-size: 20px;
+}
+
+.login form {
+	display: grid;
+	gap: 8px;
+	margin-top: 16px;
+}
+
+.login button {
+	justify-content: space-between;
+	width: 100%;
+	text-align: left;
+}
+
+.code {
+	font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+	font-size: 12px;
+}

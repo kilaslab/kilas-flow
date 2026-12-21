@@ -262,6 +262,28 @@ batch, and a Wait that only slows down a Loop Over Items is not counted at all.
 A poll that has to go on longer belongs on a Schedule Trigger that checks once
 per run. The cap is low because a suspended run keeps every pass it has made.
 
+**A loop may also end through a branch.** Retry a model until its answer
+passes a check, or fetch the next page until there is none: the loop goes back
+through an If or a Switch, and the condition sends the result out of it. The
+compiler accepts such a loop, with no Wait and no Loop Over Items in it, when
+one of its nodes has an item output none of whose connections lead back into
+the loop: an If whose other branch goes on elsewhere or is left unconnected,
+a Switch rule that ends it, an error output wired away. A loop where every
+output leads back in, so that only a node returning nothing could end it, is
+refused, and so is one with a Merge on it, for the reason a poll with one is.
+So is a loop whose only way out is an error output: it would end only by
+failing.
+
+Each pass runs the loop's nodes again as ordinary runs, with `$runIndex`
+counting up. A node after the loop, a Merge included, reads each loop node's
+last pass that produced something; the pass that ends the loop, which sends
+nothing back round, is a skipped row in the trace and does not replace it.
+Nothing pauses such a loop, so each of its nodes may run at most 100 times in
+one execution; the next run fails with a message naming the node. A Loop Over
+Items whose body holds the loop starts the count again for each batch, and so
+does each pass of a poll around it; a Loop Over Items the loop only feeds does
+not. The count is kept across a suspension.
+
 ### Failure, retries and tolerance
 
 Every node carries three retry settings — `retryOnFail`, `maxTries` and

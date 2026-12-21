@@ -214,6 +214,7 @@
 		saveConflict = false,
 		hostIssues = [],
 		onSave,
+		onSaveConfirmed,
 		onRun,
 		onActivate,
 		onDeactivate,
@@ -263,6 +264,12 @@
 		/** Compile failures a host learned from activate/run, shown beside the save issues. */
 		hostIssues?: CanvasValidationIssue[];
 		onSave: (input: WorkflowDocumentInput) => Promise<void>;
+		/**
+		 * Told after a save the user asked for (the Save button or its shortcut)
+		 * has taken. Saves the editor makes on its own way to a run or a chat
+		 * message are not announced, so a host's confirmation stays rare.
+		 */
+		onSaveConfirmed?: () => void;
 		/**
 		 * Queues a manual run of the saved revision.
 		 *
@@ -1995,6 +2002,14 @@
 		await onSave(toWorkflowInput(draft));
 	}
 
+	/** A save the user asked for: confirmed to the host once it took. */
+	async function saveByHand() {
+		if (locked || !dirty || saving) return;
+		await save();
+		await tick();
+		if (!dirty) onSaveConfirmed?.();
+	}
+
 	/**
 	 * Saves the draft for a host that has to, such as the page's "Save and
 	 * leave". Resolves once the host's save has answered; whether it took is
@@ -2075,7 +2090,7 @@
 			active.focus();
 			await tick();
 		}
-		await save();
+		await saveByHand();
 	}
 
 	/**
@@ -2452,7 +2467,7 @@
 			     something to save: once the draft is stored it drops back to an
 			     outline, so the canvas Execute is the only filled control left.
 			     The label hides on narrow screens; the name stays the same. -->
-			<button type="button" data-testid="toolbar-save" data-filled={saveFilled ? '' : undefined} class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed {saveFilled ? 'border-transparent bg-primary text-primary-foreground hover:bg-(--kf-accent-hover) active:bg-(--kf-accent-press)' : 'border-border hover:bg-muted disabled:opacity-40'}" disabled={!dirty || saving} title={saving ? m.editor_saving() : withShortcut(m.common_save(), 'save', macKeys)} aria-label={saving ? m.editor_saving() : m.common_save()} aria-keyshortcuts={ariaKeyShortcuts('save', macKeys)} onclick={() => void save()}>
+			<button type="button" data-testid="toolbar-save" data-filled={saveFilled ? '' : undefined} class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed {saveFilled ? 'border-transparent bg-primary text-primary-foreground hover:bg-(--kf-accent-hover) active:bg-(--kf-accent-press)' : 'border-border hover:bg-muted disabled:opacity-40'}" disabled={!dirty || saving} title={saving ? m.editor_saving() : withShortcut(m.common_save(), 'save', macKeys)} aria-label={saving ? m.editor_saving() : m.common_save()} aria-keyshortcuts={ariaKeyShortcuts('save', macKeys)} onclick={() => void saveByHand()}>
 				<Save aria-hidden="true" class="size-3.5" /><span class="hidden sm:inline">{saving ? m.editor_saving() : m.common_save()}</span>
 			</button>
 		{/if}

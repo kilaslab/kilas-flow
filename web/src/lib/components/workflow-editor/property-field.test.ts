@@ -1,9 +1,18 @@
 import { render } from 'svelte/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { PropertyDefinition } from '#lib/api/generated/models/index.js';
 
 import PropertyField from './property-field.svelte';
+
+// The styled select mounts its list only when opened, so these server
+// renders read the options each select is given through a stand-in that
+// lists them (option-select-double.svelte). The real trigger is tested,
+// unmocked, in editor-styled-selects.test.ts.
+vi.mock('#lib/components/dashboard/option-select.svelte', async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	default: (await import('#lib/components/dashboard/option-select-double.svelte')).default
+}));
 
 /**
  * The field's server-rendered markup.
@@ -42,7 +51,7 @@ describe('an options property', () => {
 	it('renders a select carrying every declared option', () => {
 		const markup = html(RESOURCE, 'mailbox');
 
-		expect(markup).toContain('<select');
+		expect(markup).toContain('<option-select');
 		expect(markup).toContain('<option value="message">Message</option>');
 		expect(markup).toContain('<option value="mailbox" selected="">Mailbox</option>');
 		expect(markup).not.toMatch(/<input[^>]*type="text"/);
@@ -53,7 +62,7 @@ describe('an options property', () => {
 		const target = markup.match(/for="(property-[^"]+)"/)?.[1];
 
 		expect(target).toBeDefined();
-		expect(markup).toContain(`<select id="${target}"`);
+		expect(markup).toContain(`<option-select id="${target}"`);
 	});
 
 	it('a stored value that is not in the list stays visible and selected', () => {
@@ -75,7 +84,7 @@ describe('an options property', () => {
 
 		const markup = html(loaded, 'sendMessage');
 
-		expect(markup).toContain('<select');
+		expect(markup).toContain('<option-select');
 		expect(markup).toContain('<option value="sendMessage" selected="">sendMessage</option>');
 	});
 });
@@ -350,7 +359,7 @@ describe('a conditions property', () => {
 	const CONDITIONS: PropertyDefinition = { key: 'conditions', label: 'Conditions', kind: 'conditions', required: false };
 	const rowWith = (type: string, operation: string) => ({ combinator: 'and', conditions: [{ leftValue: '={{ $json.n }}', operator: { type, operation }, rightValue: '1' }], options: { caseSensitive: true } });
 	const operatorOptions = (markup: string) => {
-		const select = markup.match(/<select aria-label="Conditions operator 1"[^>]*>([\s\S]*?)<\/select>/)?.[1] ?? '';
+		const select = markup.match(/<option-select aria-label="Conditions operator 1"[^>]*>([\s\S]*?)<\/option-select>/)?.[1] ?? '';
 		return [...select.matchAll(/<option value="([^"]+)"/g)].map((match) => match[1]);
 	};
 
@@ -378,7 +387,7 @@ describe('a conditions property', () => {
 	it('lists only what a field declares it runs, with no type to pick', () => {
 		const WHERE: PropertyDefinition = { ...CONDITIONS, key: 'where', label: 'Where', typeOptions: { operations: ['equals', 'gt', 'like', 'ilike', 'exists'] } };
 		const markup = html(WHERE, { conditions: [{ leftValue: 'name', operator: { type: 'string', operation: 'ilike' }, rightValue: 'a%' }] });
-		const select = markup.match(/<select aria-label="Where operator 1"[^>]*>([\s\S]*?)<\/select>/)?.[1] ?? '';
+		const select = markup.match(/<option-select aria-label="Where operator 1"[^>]*>([\s\S]*?)<\/option-select>/)?.[1] ?? '';
 		expect([...select.matchAll(/<option value="([^"]+)"/g)].map((match) => match[1])).toEqual(['equals', 'gt', 'like', 'ilike', 'exists']);
 		expect(select).toMatch(/<option value="ilike" selected="">is like, any case \(SQL ILIKE\)<\/option>/);
 		expect(markup).not.toContain('aria-label="Where type 1"');
@@ -664,7 +673,7 @@ describe('a notice property', () => {
 		expect(markup).toContain('A Filter node does this without code.');
 		expect(markup).not.toContain('worked out from the source');
 		expect(markup).toContain('data-notice="replacement"');
-		expect(markup).not.toMatch(/<(input|textarea|select)/);
+		expect(markup).not.toMatch(/<(input|textarea|select|option-select)/);
 	});
 
 	it('falls back to its description when nothing is stored', () => {
@@ -675,5 +684,38 @@ describe('a notice property', () => {
 
 	it('falls back to its label when it has no description either', () => {
 		expect(html({ ...REPLACEMENT, description: undefined }, undefined)).toContain('Suggested replacement');
+	});
+});
+
+// A fixed value is prose the customer typed, so it reads in the interface
+// font; only an expression, which is code, keeps the monospace face. The class
+// on the value control is the observable: the label text matches either way.
+describe('value fonts follow fixed and expression mode', () => {
+	const fontOf = (body: string, aria: string): string[] =>
+		[...body.matchAll(new RegExp(`<(?:input|textarea)[^>]*aria-label="${aria}"[^>]*class="([^"]*)"`, 'g'))].map(([, cls]) => (cls.includes('font-mono') ? 'mono' : cls.includes('font-sans') ? 'sans' : 'none'));
+
+	it('gives key-value rows sans for fixed text, mono for expressions and JSON', () => {
+		const HEADERS: PropertyDefinition = { key: 'headers', label: 'Headers', kind: 'keyValue', required: false };
+		const body = html(HEADERS, { Accept: 'application/json', Trace: { mode: 'expression', value: '{{ $json.id }}' }, Body: { a: 1 } });
+		expect(fontOf(body, 'Headers field value')).toEqual(['sans', 'mono', 'mono']);
+	});
+
+	it('keeps Set rows of JSON types in mono even when fixed', () => {
+		const FIELDS: PropertyDefinition = { key: 'fields', label: 'Fields', kind: 'assignmentCollection', required: false };
+		const body = html(FIELDS, {
+			assignments: [
+				{ id: 'a', name: 'note', type: 'string', value: 'hello' },
+				{ id: 'b', name: 'tags', type: 'array', value: '["x"]' },
+				{ id: 'c', name: 'total', type: 'number', value: { mode: 'expression', value: '{{ $json.n }}' } }
+			]
+		});
+		expect(fontOf(body, 'Fields field value')).toEqual(['sans', 'mono', 'mono']);
+	});
+
+	it('sets each condition side by its own mode', () => {
+		const CONDITIONS: PropertyDefinition = { key: 'conditions', label: 'Conditions', kind: 'conditions', required: false };
+		const body = html(CONDITIONS, { combinator: 'and', conditions: [{ leftValue: { mode: 'expression', value: '{{ $json.n }}' }, operator: { type: 'number', operation: 'gt' }, rightValue: '5' }], options: { caseSensitive: true } });
+		const fonts = [...body.matchAll(/<input[^>]*class="([^"]*)"[^>]*oninput|<input[^>]*class="([^"]*)"/g)].map((m) => m[1] ?? m[2]).filter((c) => /font-(mono|sans)/.test(c) && /flex-1/.test(c));
+		expect(fonts.map((c) => (c.includes('font-mono') ? 'mono' : 'sans'))).toEqual(['mono', 'sans']);
 	});
 });

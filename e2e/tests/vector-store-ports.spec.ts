@@ -2,6 +2,7 @@ import type { Locator, Page } from '@playwright/test';
 
 import { test, expect } from '../fixtures';
 import { createWorkflow } from '../helpers/seed';
+import { expectSelectValue, pickOption } from '../helpers/styled-select';
 
 // A vector store and an embeddings node draw the ports their mode resolves
 // (BUG-pc284d). The server resolves them through node.Definition.PortsFor; the
@@ -69,7 +70,7 @@ test('a vector store and an embeddings node draw the ports their mode resolves, 
 	await panel.getByRole('tab', { name: 'Parameters' }).click();
 	const mode = panel.getByRole('combobox', { name: 'Mode', exact: true });
 
-	await mode.selectOption('retrieve-as-tool');
+	await pickOption(page, mode, 'Retrieve as Tool');
 	await expect.poll(() => handles(store)).toEqual({ inputs: ['embedding'], outputs: ['tool'] });
 	// The embeddings wire still fits and stays drawn; the vectorStore wire has
 	// no handle any more, so the canvas cannot draw it.
@@ -85,13 +86,13 @@ test('a vector store and an embeddings node draw the ports their mode resolves, 
 
 	// One Undo takes the mode and the wire back together.
 	await page.getByRole('button', { name: 'Undo', exact: true }).click();
-	await expect(mode).toHaveValue('retrieve');
+	await expectSelectValue(mode, 'retrieve');
 	await expect.poll(() => handles(store)).toEqual({ inputs: ['embedding'], outputs: ['vectorStore'] });
 	await expect(edge(page, 'c-store')).toHaveCount(1);
 	await expect(notice).toHaveCount(0);
 
 	// Changing the mode again removes it again, and a save keeps it removed.
-	await mode.selectOption('insert');
+	await pickOption(page, mode, 'Insert Documents');
 	await expect.poll(() => handles(store)).toEqual({ inputs: ['document', 'embedding'], outputs: ['main'] });
 	await expect(notice).toContainText('Policies Store vectorStore → Handbook Tool vectorStore');
 

@@ -2211,16 +2211,24 @@ lists every such construct.
 
 n8n runs a workflow whose nodes route back to an earlier node. A common case is
 a poll that waits, asks a service again and checks the answer. Another is a
-branch that returns to the If that decided it. KilasFlow runs two kinds of loop:
+branch that returns to the If that decided it: retry a model until its answer
+passes, fetch the next page while there is one. KilasFlow runs three kinds of
+loop:
 
 - one whose back edge closes onto a Loop Over Items (`splitInBatches`, imported
   as `kilasflow.loop`) node, which bounds how many times it goes round;
 - one that passes through a Wait, so every pass pauses. The poll above imports
   and runs as it did in n8n, unless a Merge sits on the loop. One execution may
   go round such a loop at most 100 times, and the run fails with a message on
-  the next pass ([why](/concepts/execution-model/)).
+  the next pass ([why](/concepts/execution-model/));
+- one that goes back through a branch whose other output leaves the loop: an
+  If whose true branch goes on to the rest of the workflow, or is left
+  unconnected, while false asks again. It runs as in n8n, unless a Merge sits
+  on it, and each of its nodes may run at most 100 times in one execution.
 
-Any other loop is refused by run and activate with `workflow.invalid_topology`.
+Any other loop is refused by run and activate with `workflow.invalid_topology`:
+one where every branch leads back in, which only a node that returns nothing
+could end.
 
 The import reports each such loop as `blocking`, with `field` set to
 `connections`. The issue is attached to the node where the flow enters the

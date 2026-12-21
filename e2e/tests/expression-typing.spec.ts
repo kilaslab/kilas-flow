@@ -74,7 +74,10 @@ test('= in an empty Set value opens an empty expression, and the row names its t
 
 	// The type select shows whole words, not a clipped "stri".
 	const type = panel.getByRole('combobox', { name: 'Fields to Set field type' });
-	await expect(type.locator('option:checked')).toHaveText('String');
+	await expect(type).toHaveText('String');
+	await expect(type).toHaveAttribute('data-value', 'string');
+	// The label is not cut short inside the trigger either.
+	expect(await type.locator('[data-slot="select-value"]').evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
 	const box = await type.boundingBox();
 	expect(box?.width ?? 0).toBeGreaterThanOrEqual(80);
 

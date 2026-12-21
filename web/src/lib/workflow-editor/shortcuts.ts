@@ -191,8 +191,14 @@ export function isTypingTarget(target: EventTarget | null): boolean {
 	if (element.isContentEditable === true) return true;
 	const tag = element.tagName;
 	if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+	if (typeof element.closest !== 'function') return false;
 	// A read-only input still owns the keyboard: arrow keys move the caret.
-	return typeof element.closest === 'function' && element.closest('[contenteditable="true"]') !== null;
+	if (element.closest('[contenteditable="true"]') !== null) return true;
+	// The styled select (FEAT-f3hx3a) is a button with the combobox role. It
+	// owns the keys a native select did: the arrows, Enter and Space open it,
+	// and a typed letter picks the option that starts with it, so "d" on a
+	// focused select must not disable the selected node.
+	return element.closest('[role="combobox"]') !== null;
 }
 
 /**
