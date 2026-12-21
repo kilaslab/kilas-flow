@@ -158,7 +158,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   the tool disconnected from the trigger, and export it back. An n8n node
   before version 1.5, which bounded its tool loop not at all, imports with
   `maxToolsIterations` 0; a tool wired to a node whose `hideTools` is `hide`,
-  which n8n never offered the model, is held back with a note and imports
+  or, from version 1.2, to one on a model n8n sends no tools to, which n8n
+  never offered the model, is held back with a note and imports
   switched off. The option is capped at 100 in the editor, and the step only
   runs tools when the server wired it to the shared agent executor (it no
   longer falls back to a bare one without the install's stores and guards).

@@ -17,8 +17,8 @@ const n8nOpenAiType = "@n8n/n8n-nodes-langchain.openAi"
 // no bound at all, whatever its options held.
 const openAiToolBoundSince = 1.5
 
-// openAiHiddenToolWireIssues drops the ai_tool wires into an OpenAI node whose
-// hideTools parameter is "hide", and reports each.
+// openAiHiddenToolWireIssues drops the ai_tool wires into an OpenAI node that
+// hides its tools (see openAiHidesTools), and reports each.
 //
 // n8n draws no tools input on such a node and sends the model no tools, so a
 // wire left in its JSON is one n8n never followed. Carrying it would have the
@@ -26,10 +26,13 @@ const openAiToolBoundSince = 1.5
 // else reads the connections also lets the tool, which n8n never ran, be
 // switched off as stranded rather than reported as cut loose.
 func openAiHiddenToolWireIssues(source *Document) []Unsupported {
-	hidden := map[string]bool{}
+	hidden := map[string]string{}
 	for _, node := range source.Nodes {
-		if node.Type == n8nOpenAiType && node.Parameters["hideTools"] == "hide" {
-			hidden[node.Name] = true
+		if node.Type != n8nOpenAiType {
+			continue
+		}
+		if why := openAiHidesTools(node); why != "" {
+			hidden[node.Name] = why
 		}
 	}
 	if len(hidden) == 0 {
@@ -51,7 +54,8 @@ func openAiHiddenToolWireIssues(source *Document) []Unsupported {
 		dropped, empty := false, true
 		for index, targets := range outputs {
 			for _, target := range targets {
-				if !hidden[target.Node] {
+				why, hides := hidden[target.Node]
+				if !hides {
 					kept[index] = append(kept[index], target)
 					empty = false
 					continue
@@ -59,10 +63,10 @@ func openAiHiddenToolWireIssues(source *Document) []Unsupported {
 				dropped = true
 				issues = append(issues, Unsupported{
 					Severity: SeverityLossy, NodeName: sourceName, Field: "connections",
-					Reason: fmt.Sprintf("the %q connection from %q to %q was held back: Hide Tools (hideTools) is \"hide\" on %q, "+
-						"so n8n drew no tools input on it and never sent it this tool. Clear Hide Tools in n8n, or connect the tool "+
-						"to %q's Tools input here, to have the model call it",
-						string(workflow.ConnectionTool), sourceName, target.Node, target.Node, target.Node),
+					Reason: fmt.Sprintf("the %q connection from %q to %q was held back: %s, "+
+						"so n8n drew no tools input on it and never sent it this tool. Clear Hide Tools or pick a model that calls functions in n8n, or "+
+						"connect the tool to %q's Tools input here, to have the model call it",
+						string(workflow.ConnectionTool), sourceName, target.Node, why, target.Node),
 				})
 			}
 		}
@@ -122,4 +126,42 @@ func boundUnversionedToolLoops(imported []workflow.Node, connections []workflow.
 		})
 	}
 	return issues
+}
+
+// openAiModelsWithoutFunctionCalls are the model ids for which n8n's OpenAI
+// node, from typeVersion 1.2, shows its hidden Hide Tools parameter, whose
+// default is "hide": these models take no function definitions.
+var openAiModelsWithoutFunctionCalls = map[string]bool{
+	"babbage-002": true, "dall-e-2": true, "dall-e-3": true, "davinci-002": true,
+	"gpt-3.5-turbo-0301": true, "gpt-3.5-turbo-16k": true, "gpt-3.5-turbo-16k-0613": true,
+	"gpt-3.5-turbo-instruct": true, "gpt-3.5-turbo-instruct-0914": true,
+	"gpt-4-0314": true, "gpt-4-32k-0314": true, "gpt-4-vision-preview": true,
+	"text-embedding-3-large": true, "text-embedding-3-small": true, "text-embedding-ada-002": true,
+	"tts-1": true, "tts-1-1106": true, "tts-1-hd": true, "tts-1-hd-1106": true, "whisper-1": true,
+}
+
+// openAiHidesTools says why an n8n OpenAI node sends its model no tools, or ""
+// when it sends them. An explicit hideTools "hide" hides them. So does an
+// absent hideTools from 1.2 on a model in openAiModelsWithoutFunctionCalls,
+// since n8n then resolves the parameter to its default, "hide". A model chosen
+// by expression is read only at run time, so it hides nothing here.
+func openAiHidesTools(node Node) string {
+	value, set := node.Parameters["hideTools"]
+	if set {
+		if value == "hide" {
+			return fmt.Sprintf("Hide Tools (hideTools) is \"hide\" on %q", node.Name)
+		}
+		return ""
+	}
+	if node.TypeVersion != 0 && node.TypeVersion < 1.2 {
+		return ""
+	}
+	model := node.Parameters["modelId"]
+	if locator, ok := model.(map[string]any); ok {
+		model = locator["value"]
+	}
+	if name, ok := model.(string); ok && openAiModelsWithoutFunctionCalls[name] {
+		return fmt.Sprintf("%q runs %s, which n8n sends no tools to", node.Name, name)
+	}
+	return ""
 }

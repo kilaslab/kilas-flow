@@ -2221,7 +2221,10 @@ reading it. A tool
 wired to a media operation (an image or audio step) has no port to land on, in
 n8n or here, and is reported as held back; so is one wired to a node whose
 **Hide Tools** (`hideTools`) is `hide`, since n8n draws no Tools input on it
-and sends the model no tools. That tool, which n8n never ran, imports switched
+and sends the model no tools. From version 1.2 n8n sets that parameter itself
+on a model that takes no function definitions (a `gpt-3.5-turbo-instruct`,
+`dall-e-3` or `tts-1`, for instance), so a node on such a model with no
+`hideTools` of its own holds its tools back the same way. That tool, which n8n never ran, imports switched
 off.
 
 **A node's agent-tool form imports as the same node's tool.** n8n offers a node

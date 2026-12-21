@@ -257,3 +257,94 @@ func TestAToolWiredToAnOpenAiNodeThatHidesItsToolsIsHeldBack(t *testing.T) {
 		t.Errorf("connections = %#v, want the tool wired when hideTools is not \"hide\"", result.Document.Connections)
 	}
 }
+
+func TestAToolWiredToAnOpenAiModelThatTakesNoFunctionsIsHeldBack(t *testing.T) {
+	t.Parallel()
+
+	toolWired := func(result n8n.ImportResult) bool {
+		for _, connection := range result.Document.Connections {
+			if connection.Kind == workflow.ConnectionTool {
+				return true
+			}
+		}
+		return false
+	}
+	onModel := func(version, model, extra string) string {
+		return strings.Replace(openAiToolsFixture(version, extra), `"gpt-4o-mini"`, `"`+model+`"`, 1)
+	}
+
+	// From 1.2 n8n resolves an absent Hide Tools to "hide" on a model that
+	// takes no function definitions, so the wire was never followed.
+	result := importFixture(t, onModel("1.8", "gpt-3.5-turbo-16k", ``))
+	if toolWired(result) {
+		t.Fatalf("connections = %#v, want no tool wired to a model n8n sends no tools to", result.Document.Connections)
+	}
+	held := false
+	for _, issue := range result.Unsupported {
+		held = held || (issue.NodeName == "Wikipedia" && strings.Contains(issue.Reason, "held back") &&
+			strings.Contains(issue.Reason, "gpt-3.5-turbo-16k"))
+	}
+	if !held {
+		t.Errorf("issues = %#v, want the edge held back naming the model", result.Unsupported)
+	}
+	// A bare model id reads the same as a resource locator.
+	bare := strings.Replace(openAiToolsFixture("1.8", ``),
+		`{"__rl":true,"mode":"list","value":"gpt-4o-mini"}`, `"gpt-3.5-turbo-16k"`, 1)
+	if toolWired(importFixture(t, bare)) {
+		t.Errorf("a bare model id kept the tool wired")
+	}
+
+	// Before 1.2 the parameter did not exist, a Hide Tools value the
+	// author cleared is kept as written, and any other model takes tools.
+	for name, document := range map[string]string{
+		"before 1.2":     onModel("1.1", "gpt-3.5-turbo-16k", ``),
+		"cleared":        onModel("1.8", "gpt-3.5-turbo-16k", `,"hideTools":""`),
+		"function model": onModel("1.8", "gpt-4o-mini", ``),
+		"expression":     onModel("1.8", "={{ $json.model }}", ``),
+	} {
+		if !toolWired(importFixture(t, document)) {
+			t.Errorf("%s: the tool was held back, want it wired", name)
+		}
+	}
+}
+
+func TestOnlyTheWiresIntoTheNodeThatHidesToolsAreHeldBack(t *testing.T) {
+	t.Parallel()
+
+	// One tool feeds two OpenAI nodes; only the one that hides its tools
+	// loses its wire, and the tool stays on for the other.
+	document := `{
+	  "name": "Two OpenAI nodes",
+	  "nodes": [
+	    {"id":"a","name":"Manual","type":"n8n-nodes-base.manualTrigger","typeVersion":1,"position":[0,0],"parameters":{}},
+	    {"id":"b","name":"Hidden","type":"@n8n/n8n-nodes-langchain.openAi","typeVersion":1.8,"position":[220,0],
+	     "parameters":{"resource":"text","operation":"message","hideTools":"hide",
+	       "modelId":{"__rl":true,"mode":"list","value":"gpt-4o-mini"},"messages":{"values":[{"content":"One"}]}}},
+	    {"id":"d","name":"Shown","type":"@n8n/n8n-nodes-langchain.openAi","typeVersion":1.8,"position":[440,0],
+	     "parameters":{"resource":"text","operation":"message",
+	       "modelId":{"__rl":true,"mode":"list","value":"gpt-4o-mini"},"messages":{"values":[{"content":"Two"}]}}},
+	    {"id":"c","name":"Wikipedia","type":"@n8n/n8n-nodes-langchain.toolWikipedia","typeVersion":1,"position":[220,220],"parameters":{}}
+	  ],
+	  "connections": {
+	    "Manual": {"main": [[{"node":"Hidden","type":"main","index":0}]]},
+	    "Hidden": {"main": [[{"node":"Shown","type":"main","index":0}]]},
+	    "Wikipedia": {"ai_tool": [[{"node":"Hidden","type":"ai_tool","index":0},{"node":"Shown","type":"ai_tool","index":0}]]}
+	  }
+	}`
+	result := importFixture(t, document)
+	hiddenID, shownID := nodeByName(result.Document, "Hidden").ID, nodeByName(result.Document, "Shown").ID
+	toHidden, toShown := false, false
+	for _, connection := range result.Document.Connections {
+		if connection.Kind != workflow.ConnectionTool {
+			continue
+		}
+		toHidden = toHidden || connection.Target.NodeID == hiddenID
+		toShown = toShown || connection.Target.NodeID == shownID
+	}
+	if toHidden || !toShown {
+		t.Errorf("connections = %#v, want the tool wired to Shown only", result.Document.Connections)
+	}
+	if nodeByName(result.Document, "Wikipedia").Disabled {
+		t.Errorf("Wikipedia was switched off, want it kept for Shown")
+	}
+}
