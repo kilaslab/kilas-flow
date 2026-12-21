@@ -180,7 +180,7 @@
 					     text), opened detached so a note cannot navigate the editor. -->
 					<a href={run.link} target="_blank" rel="noopener noreferrer nofollow" class="underline underline-offset-2" onclick={(event) => event.stopPropagation()}>{run.text}</a>
 				{:else if run.image}
-					<span class="mx-1 inline-flex max-w-full items-center gap-1 truncate rounded border border-current/30 bg-current/10 px-1 font-mono text-2xs" title={run.text}>🖼 {run.text}</span>
+					<span class="mx-1 inline-flex max-w-full items-center gap-1 truncate rounded border border-current/30 bg-current/10 px-1 font-sans text-2xs" title={run.text}>🖼 {run.text}</span>
 				{:else if run.bullet}
 					<span class={run.code ? 'font-mono' : run.bold ? 'font-semibold' : ''}><span class="opacity-60">• </span>{run.text}</span>
 				{:else}
