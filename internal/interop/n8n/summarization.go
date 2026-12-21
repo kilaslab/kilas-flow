@@ -321,7 +321,7 @@ func chainSummarizationToN8N(node workflow.Node) (map[string]any, []Lossy) {
 				parameters[key] = toN8NValue(value)
 			}
 		}
-		if value, present := node.Parameters["textToSummarize"]; present && value != nil && value != "" {
+		if value, present := node.Parameters["textToSummarize"]; present && value != nil && value != "" && mode == "nodeInputJson" {
 			lossy = append(lossy, Lossy{
 				Severity: SeverityLossy, Field: "textToSummarize",
 				Reason: "n8n's chain summarizes every text value in the item and has no field to name one text, so it " +

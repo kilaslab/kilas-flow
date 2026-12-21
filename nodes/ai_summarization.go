@@ -23,6 +23,7 @@
 package nodes
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -237,8 +238,9 @@ func chainSummarizationV2Node() node.Definition {
 				Fields: []node.PropertyDefinition{
 					{
 						Key: "binaryDataKey", Label: "Binary Property", Kind: node.PropertyString, Default: DefaultSummaryBinaryKey,
-						Description: "The binary property that holds each item's file, when summarizing binary input. An " +
-							"item with no file there is read from its only file, if it has one.",
+						Description: "The binary property that holds each item's file. Left at data, an item with no " +
+							"file there is read from its only file, if it has one.",
+						VisibleWhen: []node.VisibilityCondition{{Key: "operationMode", Equals: SummaryInputBinary}},
 					},
 					{
 						Key: "maxChunks", Label: "Max Chunks", Kind: node.PropertyNumber, Default: float64(DefaultSummaryMaxChunks),
@@ -653,11 +655,22 @@ func (executor *RootChainExecutor) executeChainSummarizationV2(ctx context.Conte
 		}
 	}
 
+	parameters := ir.Parameters
+	if mode == SummaryInputBinary {
+		// Text to Summarize is a JSON-mode field; a value left behind from
+		// that mode is neither read nor resolved here.
+		parameters = make(map[string]any, len(ir.Parameters))
+		for key, value := range ir.Parameters {
+			if key != "textToSummarize" {
+				parameters[key] = value
+			}
+		}
+	}
 	out := make([]workflow.Item, 0, len(jobs))
 	calls := chainCallLog(request)
 	for index, job := range jobs {
 		calls.BeginItem(index)
-		resolved, err := expression.Resolve(ir.Parameters, expressionContext(job.item, input, request, index))
+		resolved, err := expression.Resolve(parameters, expressionContext(job.item, input, request, index))
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
@@ -671,6 +684,13 @@ func (executor *RootChainExecutor) executeChainSummarizationV2(ctx context.Conte
 			if readErr != nil {
 				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, readErr)
 			}
+			// A file with no text is refused here: the chunking below would
+			// otherwise fall back to the item's JSON, and summarize (and send
+			// the model) fields nobody chose to send.
+			if strings.TrimSpace(text) == "" {
+				return nil, fmt.Errorf("node %q: item %d has no text to summarize: its file holds none "+
+					"(a scanned PDF needs OCR first)", ir.Name, index+1)
+			}
 			// The file's text is what the chunking reads, in place of the
 			// item's JSON.
 			resolved["textToSummarize"] = text
@@ -682,10 +702,6 @@ func (executor *RootChainExecutor) executeChainSummarizationV2(ctx context.Conte
 			}
 		}
 		if len(chunks) == 0 {
-			if mode == SummaryInputBinary {
-				return nil, fmt.Errorf("node %q: item %d has no text to summarize: its file holds none "+
-					"(a scanned PDF needs OCR first)", ir.Name, index+1)
-			}
 			if mode == SummaryInputDocuments {
 				return nil, fmt.Errorf("node %q: item %d has no text to summarize: every document the loader handed "+
 					"over for it is blank; check the loader's text field", ir.Name, index+1)
@@ -724,7 +740,10 @@ func summaryFileText(request engine.Request, resolved map[string]any, item workf
 	}
 	ref, found := item.Binary[key]
 	if !found || ref.ID == "" {
-		if len(item.Binary) != 1 {
+		// Only a property left at its default falls back to the item's one
+		// file: a property someone named and the item lacks is a mistake to
+		// report, not a file to guess.
+		if key != DefaultSummaryBinaryKey || len(item.Binary) != 1 {
 			return "", fmt.Errorf("it has no file in binary property %q to summarize; set Options > Binary Property "+
 				"to the property that holds it", key)
 		}
@@ -752,11 +771,11 @@ func summaryFileText(request engine.Request, resolved map[string]any, item workf
 		mediaType = strings.TrimSpace(mediaType[:semicolon])
 	}
 	name := strings.ToLower(firstNonEmpty(meta.FileName, ref.FileName))
+	untyped := mediaType == "" || mediaType == "application/octet-stream"
 	switch {
-	case mediaType == "application/pdf" || strings.HasSuffix(name, ".pdf"):
+	case mediaType == "application/pdf" || untyped && (strings.HasSuffix(name, ".pdf") || bytes.HasPrefix(payload, []byte("%PDF-"))):
 		return extractPDFText(payload)
-	case strings.HasPrefix(mediaType, "text/") || summaryTextTypes[mediaType] ||
-		(mediaType == "" || mediaType == "application/octet-stream") && summaryTextExtension(name):
+	case strings.HasPrefix(mediaType, "text/") || summaryTextTypes[mediaType] || untyped && summaryTextExtension(name):
 		if !utf8.Valid(payload) {
 			return "", fmt.Errorf("its file (%s) is not valid UTF-8 text", firstNonEmpty(mediaType, name))
 		}

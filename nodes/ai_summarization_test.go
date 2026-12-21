@@ -740,33 +740,61 @@ func TestSummarizationV2SummarizesEachItemsFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Put notes = %v", err)
 	}
-	provider := startSummaryProvider(t, "pdf summary", "notes summary")
+	provider := startSummaryProvider(t, "pdf summary")
 	output, err := runSummaryV2(t, map[string]any{
 		"operationMode": nodes.SummaryInputBinary, "summarizationMethod": nodes.SummaryMethodStuff, "stuffPrompt": "[{text}]",
 		"options": map[string]any{"binaryDataKey": "file"},
+		// A JSON-mode field left behind is neither read nor resolved.
+		"textToSummarize": map[string]any{"mode": "expression", "value": "{{ $json.missing.deeper }}"},
 	}, provider.server.URL, engine.Request{Binaries: store}, workflow.NodeInput{"main": {
 		{JSON: map[string]any{"ignored": "json text"}, Binary: map[string]workflow.BinaryRef{"file": pdfRef, "other": notes}},
-		// No "file" property, but one file: that one is read.
-		{JSON: map[string]any{}, Binary: map[string]workflow.BinaryRef{"attachment": notes}},
 	}})
 	if err != nil {
 		t.Fatalf("Execute() error = %v", err)
 	}
-	calls := provider.calls()
-	if len(calls) != 2 || !strings.Contains(calls[0], "QuarterlyRevenueGrew") || strings.Contains(calls[0], "json text") {
-		t.Fatalf("calls = %q, want the PDF's text, not the item's JSON, in the first prompt", calls)
+	if calls := provider.calls(); len(calls) != 1 || !strings.Contains(calls[0], "QuarterlyRevenueGrew") || strings.Contains(calls[0], "json text") {
+		t.Fatalf("calls = %q, want the PDF's text, not the item's JSON", calls)
 	}
-	if calls[1] != "[first paragraph\n\nsecond paragraph]" {
-		t.Fatalf("second call = %q, want the Markdown file's text", calls[1])
+	if len(output[0]) != 1 || summaryOf(t, output[0][0], nodes.SummaryOutputResponse) != "pdf summary" {
+		t.Fatalf("output = %#v, want the PDF's summary", output[0])
 	}
-	if len(output[0]) != 2 || summaryOf(t, output[0][1], nodes.SummaryOutputResponse) != "notes summary" {
+
+	// Left at data, an item with no file there and one file elsewhere is
+	// read from that file; a file that came with no media type is read by
+	// its name, or as a PDF by its first bytes; and a media type wins over
+	// a name.
+	untypedPDF, err := store.Put("", "", bytes.NewReader(minimalPDF("SniffedByItsHeader")))
+	if err != nil {
+		t.Fatalf("Put untyped pdf = %v", err)
+	}
+	mislabelled, err := store.Put("readme.pdf", "text/plain", strings.NewReader("plain words despite the name"))
+	if err != nil {
+		t.Fatalf("Put mislabelled = %v", err)
+	}
+	fallback := startSummaryProvider(t, "a", "b", "c")
+	output, err = runSummaryV2(t, map[string]any{
+		"operationMode": nodes.SummaryInputBinary, "summarizationMethod": nodes.SummaryMethodStuff, "stuffPrompt": "[{text}]",
+	}, fallback.server.URL, engine.Request{Binaries: store}, workflow.NodeInput{"main": {
+		{JSON: map[string]any{}, Binary: map[string]workflow.BinaryRef{"attachment": notes}},
+		{Binary: map[string]workflow.BinaryRef{"data": untypedPDF}},
+		{Binary: map[string]workflow.BinaryRef{"data": mislabelled}},
+	}})
+	if err != nil {
+		t.Fatalf("Execute(fallback) error = %v", err)
+	}
+	calls := fallback.calls()
+	if len(calls) != 3 || calls[0] != "[first paragraph\n\nsecond paragraph]" || !strings.Contains(calls[1], "SniffedByItsHeader") ||
+		calls[2] != "[plain words despite the name]" {
+		t.Fatalf("calls = %q, want the Markdown file, the sniffed PDF and the text file", calls)
+	}
+	if len(output[0]) != 3 {
 		t.Fatalf("output = %#v, want one summary per item", output[0])
 	}
 }
 
 // What binary input cannot read is refused by name before any model call: an
-// item with no file where the option points and more than one elsewhere, a
-// file of a kind it has no text reader for, and a file that is not text.
+// item with no file where the option points, a file with no text, a file of a
+// kind it has no text reader for, and a file that is not text.
 func TestSummarizationV2RefusesAFileItCannotRead(t *testing.T) {
 	t.Parallel()
 
@@ -779,17 +807,33 @@ func TestSummarizationV2RefusesAFileItCannotRead(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Put csv = %v", err)
 	}
+	blank, err := store.Put("empty.txt", "text/plain", strings.NewReader(" \n\t "))
+	if err != nil {
+		t.Fatalf("Put blank = %v", err)
+	}
+	named, err := store.Put("notes.txt", "text/plain", strings.NewReader("words"))
+	if err != nil {
+		t.Fatalf("Put named = %v", err)
+	}
 	for name, test := range map[string]struct {
-		item   workflow.Item
-		needle string
+		item    workflow.Item
+		needle  string
+		options map[string]any
 	}{
-		"no file in the property":  {workflow.Item{JSON: map[string]any{}, Binary: map[string]workflow.BinaryRef{"a": image, "b": broken}}, `binary property "data"`},
-		"no file at all":           {workflow.Item{JSON: map[string]any{"text": "plain"}}, `binary property "data"`},
-		"an image":                 {workflow.Item{Binary: map[string]workflow.BinaryRef{"data": image}}, "image/png"},
-		"bytes that are not UTF-8": {workflow.Item{Binary: map[string]workflow.BinaryRef{"data": broken}}, "not valid UTF-8"},
+		// A property someone named is not guessed at, even when the item
+		// has one file elsewhere.
+		"a named property the item lacks": {workflow.Item{Binary: map[string]workflow.BinaryRef{"attachment": named}},
+			`binary property "report"`, map[string]any{"binaryDataKey": "report"}},
+		"no file in the property": {workflow.Item{JSON: map[string]any{}, Binary: map[string]workflow.BinaryRef{"a": image, "b": broken}}, `binary property "data"`, nil},
+		// A file with no text is refused, not replaced by the item's JSON.
+		"a blank file beside JSON text": {workflow.Item{JSON: map[string]any{"fileName": "empty.txt", "secret": "json text"},
+			Binary: map[string]workflow.BinaryRef{"data": blank}}, "holds none", nil},
+		"no file at all":           {workflow.Item{JSON: map[string]any{"text": "plain"}}, `binary property "data"`, nil},
+		"an image":                 {workflow.Item{Binary: map[string]workflow.BinaryRef{"data": image}}, "image/png", nil},
+		"bytes that are not UTF-8": {workflow.Item{Binary: map[string]workflow.BinaryRef{"data": broken}}, "not valid UTF-8", nil},
 	} {
 		provider := startSummaryProvider(t, "never")
-		_, err := runSummaryV2(t, map[string]any{"operationMode": nodes.SummaryInputBinary},
+		_, err := runSummaryV2(t, map[string]any{"operationMode": nodes.SummaryInputBinary, "options": test.options},
 			provider.server.URL, engine.Request{Binaries: store}, workflow.NodeInput{"main": {test.item}})
 		if err == nil || !strings.Contains(err.Error(), test.needle) {
 			t.Errorf("%s: err = %v, want it to name %q", name, err, test.needle)

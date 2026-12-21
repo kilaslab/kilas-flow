@@ -1860,11 +1860,13 @@ it was saved at, and writes one summary per item as n8n's does:
   with no text does in JSON mode; no items at all (nothing reached the loader)
   writes no summaries. n8n's version 1 always read a loader and lands on this mode.
   "Use Node Input (Binary)" summarizes the file each item carries, from the
-  binary property Options names (`data` by default, as in n8n) or the item's
-  only file: a PDF's text layer, and plain text, CSV, Markdown, HTML, XML,
-  YAML and JSON files as they are. A Word document, an EPUB or a scanned PDF
-  with no text layer fails the node with a message naming the file's type;
-  n8n reads Word and EPUB files here, so extract their text first.
+  binary property Options names (`data` by default, as in n8n; left at
+  `data`, an item with no file there is read from its only file): a PDF's
+  text layer, and plain text, CSV, Markdown, HTML, XML, YAML and JSON files
+  as they are. A Word document, an EPUB, or a file with no text (a scanned
+  PDF, an empty file) fails the node with a message saying so, and the
+  item's JSON is never summarized in its place; n8n reads Word and EPUB files
+  here, so extract their text first.
 - **Chunking.** Simple splits with the node's own Characters Per Chunk and
   Overlap (1000 and 200 by default) at paragraphs, then lines, then words;
   Advanced uses the Text Splitter on the chain's splitter port, and with none
