@@ -11,6 +11,7 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/webhook"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -228,7 +229,7 @@ func TestChatTriggerStoresTheFilesAMessageBrought(t *testing.T) {
 	}}
 
 	output, err := executor.Execute(context.Background(), flowNode(t, nodes.ChatTriggerNodeType, nil), nil,
-		engine.Request{Input: input, Binaries: store})
+		engine.Request{Input: input, Binaries: store, Execution: chatBoundaryRun})
 	if err != nil {
 		t.Fatalf("Execute() error = %v", err)
 	}
@@ -263,6 +264,42 @@ func TestChatTriggerStoresTheFilesAMessageBrought(t *testing.T) {
 	}
 }
 
+// chatBoundaryRun is the execution a public chat's boundary queues: a webhook
+// run, the only kind whose trigger item may carry files.
+var chatBoundaryRun = engine.ExecutionContext{ID: "exec-1", Mode: string(execution.TriggerWebhook), TenantID: "tenant-a"}
+
+// Files reach a run only through the chat boundary. A manual run, a
+// sub-workflow call or any other run whose input names the reserved key has
+// the key dropped and nothing stored: the caller skipped the boundary that
+// reads and checks them.
+func TestChatTriggerHonoursFilesOnlyFromTheChatBoundary(t *testing.T) {
+	t.Parallel()
+	backing, err := binary.NewFileStore(t.TempDir(), 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := binary.For(backing, "tenant-a", "exec-1")
+	executor := flowExecutor(t, nodes.ChatTriggerExecutorID)
+	for _, mode := range []execution.Trigger{execution.TriggerManual, execution.TriggerSubworkflow, execution.TriggerHostEvent} {
+		input := workflow.Item{JSON: map[string]any{
+			"action": "sendMessage", "sessionId": "s-1", "chatInput": "hi",
+			webhook.ChatFilesKey: []any{chatFile("payload.html", "text/html", "<script>alert(1)</script>")},
+		}}
+		output, err := executor.Execute(context.Background(), flowNode(t, nodes.ChatTriggerNodeType, nil), nil,
+			engine.Request{Input: input, Binaries: store, Execution: engine.ExecutionContext{ID: "exec-1", Mode: string(mode), TenantID: "tenant-a"}})
+		if err != nil {
+			t.Fatalf("%s: Execute() error = %v", mode, err)
+		}
+		item := output[0][0]
+		if _, kept := item.JSON[webhook.ChatFilesKey]; kept {
+			t.Errorf("%s: the reserved key reached the workflow", mode)
+		}
+		if item.JSON["files"] != nil || len(item.Binary) != 0 || item.JSON["chatInput"] != "hi" {
+			t.Errorf("%s: item = %v (binaries %v), want the message without files", mode, item.JSON, item.Binary)
+		}
+	}
+}
+
 // A message whose files cannot be kept fails its run, saying why, rather than
 // reaching the workflow without them.
 func TestChatTriggerRefusesFilesItCannotKeep(t *testing.T) {
@@ -286,7 +323,7 @@ func TestChatTriggerRefusesFilesItCannotKeep(t *testing.T) {
 	} {
 		input := workflow.Item{JSON: map[string]any{"action": "sendMessage", "sessionId": "s", "chatInput": "x", webhook.ChatFilesKey: c.files}}
 		_, err := executor.Execute(context.Background(), flowNode(t, nodes.ChatTriggerNodeType, nil), nil,
-			engine.Request{Input: input, Binaries: c.store})
+			engine.Request{Input: input, Binaries: c.store, Execution: chatBoundaryRun})
 		if err == nil || !strings.Contains(err.Error(), c.refused) {
 			t.Errorf("%s: error = %v, want one saying %q", c.name, err, c.refused)
 		}

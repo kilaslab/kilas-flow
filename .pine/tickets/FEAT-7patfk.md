@@ -34,7 +34,7 @@ This ticket is the server side: the trigger's parameters, its binding, the chat 
 
 # Notes
 
-- Files travel from the boundary to the run base64-encoded under the reserved item key `$chatFiles` and are stored by the trigger's executor: a binary belongs to an execution, which does not exist until the message is queued. The encoded copy stays in the execution's input record, bounded by the webhook body limit, as a multipart webhook's already does.
+- Files travel from the boundary to the run base64-encoded under the reserved item key `$chatFiles` and are stored by the trigger's executor: a binary belongs to an execution, which does not exist until the message is queued. The encoded copy stays in the execution's input record, bounded by the webhook body limit; the docs say so, and FEAT-x99nzy tracks removing it. The trigger honours the key only on runs the chat boundary queued (mode `webhook`); any other run has it dropped unread.
 - The page's `connect-src` also names `server.public_url`'s origin when it is set, for a page opened at another address than the one it posts to.
 - Loading a session manually honours the Respond to Webhook response mode when the chat is set to it, and never streams.
 - A session-cookie caller must send no Origin or this instance's own; an embed caller must hold the `run` scope. With dashboard auth disabled no session is admitted, so `kilasflowUserAuth` then admits embed sessions only.

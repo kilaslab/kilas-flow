@@ -143,6 +143,18 @@ binary storage ([`binary.root`](/operate/configuration-reference/#binaryroot));
 on a server without it, a message with files is refused with `415` before
 anything runs.
 
+Files reach the run only from the chat's own address: a run started any other
+way (the run API, a sub-workflow call) whose input imitates them has them
+dropped, not stored.
+
+:::caution[Retention]
+The files travel from the chat to its run inside the queued message, so the
+execution's stored input keeps a base64 copy of them for as long as the
+execution itself is kept, even after the stored files are deleted, and anyone
+who can read the execution can read that copy. Keep execution retention short
+for chats that take files, or leave uploads off where that matters.
+:::
+
 **Allowed file types** is a comma-separated list of exact types and
 `type/*` families (`image/*, application/pdf`); `*` takes anything. A file is
 held to the list by the type its sender declared *and* by the type its bytes

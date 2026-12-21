@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/webhook"
@@ -348,10 +349,25 @@ func executeChatTrigger(ctx context.Context, ir workflow.IRNode, _ workflow.Node
 // the same store every other node writes to. The item the workflow sees has
 // n8n's shape: each file as binary data0, data1, … and a `files` list
 // describing them, with the encoded bytes gone.
+//
+// Only a run the chat boundary queued (a webhook run, or a retry of one)
+// carries files this way. Any other run that names the key — a run-API
+// caller passing it in its input, a sub-workflow call — has it dropped
+// unread: the boundary is what read and checked those files, and a caller
+// that skipped it must not have the trigger store whatever it sent.
 func chatTriggerItem(request engine.Request) (workflow.Item, error) {
 	raw, present := request.Input.JSON[webhook.ChatFilesKey]
 	if !present {
 		return request.Input, nil
+	}
+	fields := make(map[string]any, len(request.Input.JSON))
+	for key, value := range request.Input.JSON {
+		if key != webhook.ChatFilesKey {
+			fields[key] = value
+		}
+	}
+	if request.Execution.Mode != string(execution.TriggerWebhook) {
+		return workflow.Item{JSON: fields, Binary: request.Input.Binary}, nil
 	}
 	entries, isList := raw.([]any)
 	if !isList {
@@ -359,12 +375,6 @@ func chatTriggerItem(request engine.Request) (workflow.Item, error) {
 	}
 	if len(entries) > 0 && request.Binaries == nil {
 		return workflow.Item{}, fmt.Errorf("this server has no binary storage (binary.root), so the files sent with this message cannot be kept")
-	}
-	fields := make(map[string]any, len(request.Input.JSON))
-	for key, value := range request.Input.JSON {
-		if key != webhook.ChatFilesKey {
-			fields[key] = value
-		}
 	}
 	binaries := make(map[string]workflow.BinaryRef, len(request.Input.Binary)+len(entries))
 	for key, reference := range request.Input.Binary {
