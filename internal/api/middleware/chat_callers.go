@@ -6,6 +6,7 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/embed"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/webhook"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -13,14 +14,6 @@ import (
 // embed session is confined to.
 type WorkflowReader interface {
 	Get(ctx context.Context, tenant repository.TenantScope, workflowID string) (workflow.StoredWorkflow, error)
-}
-
-// ChatCaller is who a chat that admits only KilasFlow users let in. UserID and
-// Email name a signed-in user; both are empty for an embed session's holder,
-// who is the host's customer rather than an account on this instance.
-type ChatCaller struct {
-	UserID string
-	Email  string
 }
 
 // ChatCallers decides who may use a public chat whose authentication is
@@ -47,21 +40,24 @@ func NewChatCallers(sessions *SessionGate, embeds EmbedVerifier, publicURL strin
 }
 
 // Identify reports who a request to a chat of tenantID's workflowID is, and
-// whether it may use the chat.
+// whether it may use the chat. Its signature is webhook.ChatIdentityFunc's, so
+// composition hands it to the boundary as it is: the caller type is the
+// boundary's own (this package may import internal/webhook; the boundary
+// imports nothing of the API).
 //
 // A request that carries an embed token is that token's and nothing else's,
 // as on the API: a token that does not admit it is a refusal, never a fall
 // back to a cookie the same browser happens to hold.
-func (callers *ChatCallers) Identify(r *http.Request, tenantID, workflowID string) (ChatCaller, bool) {
+func (callers *ChatCallers) Identify(r *http.Request, tenantID, workflowID string) (webhook.ChatCaller, bool) {
 	if callers == nil {
-		return ChatCaller{}, false
+		return webhook.ChatCaller{}, false
 	}
 	if token := embedToken(r); token != "" {
-		return ChatCaller{}, callers.embedAdmits(r, token, tenantID, workflowID)
+		return webhook.ChatCaller{}, callers.embedAdmits(r, token, tenantID, workflowID)
 	}
 	principal, signedIn := callers.sessions.Principal(r)
 	if !signedIn || principal.TenantID != tenantID {
-		return ChatCaller{}, false
+		return webhook.ChatCaller{}, false
 	}
 	// The session cookie is SameSite=Lax, which keeps another site's posts
 	// from carrying it but not a sibling subdomain's. A request that says
@@ -69,9 +65,9 @@ func (callers *ChatCallers) Identify(r *http.Request, tenantID, workflowID strin
 	// page is; a navigation to the page sends no Origin and is let through,
 	// since opening the page runs nothing.
 	if origin := r.Header.Get("Origin"); origin != "" && embed.NormalizeOrigin(origin) != embed.SelfOrigin(r, callers.publicURL) {
-		return ChatCaller{}, false
+		return webhook.ChatCaller{}, false
 	}
-	return ChatCaller{UserID: principal.UserID, Email: principal.Label}, true
+	return webhook.ChatCaller{UserID: principal.UserID, Email: principal.Label}, true
 }
 
 // embedAdmits checks an embed token for a chat: valid, used from the origin it

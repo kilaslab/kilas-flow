@@ -10,6 +10,7 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/embed"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/webhook"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -159,7 +160,7 @@ func TestChatCallersHoldAnEmbedTokenToItsWorkflow(t *testing.T) {
 			if admitted != c.want {
 				t.Fatalf("admitted = %v, want %v", admitted, c.want)
 			}
-			if caller != (ChatCaller{}) {
+			if caller != (webhook.ChatCaller{}) {
 				t.Errorf("caller = %+v, want no user: an embed session's holder is not an account here", caller)
 			}
 		})

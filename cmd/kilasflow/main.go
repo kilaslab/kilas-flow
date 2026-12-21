@@ -1387,10 +1387,7 @@ func wireChat(handler *webhook.Handler, cfg config.Config, wiring chatWiring) {
 		embeds = wiring.embedIssuer
 	}
 	callers := middleware.NewChatCallers(sessions, embeds, cfg.Server.PublicURL, wiring.workflows)
-	handler.WithChatIdentity(webhook.ChatIdentityFunc(func(r *http.Request, tenantID, workflowID string) (webhook.ChatCaller, bool) {
-		caller, admitted := callers.Identify(r, tenantID, workflowID)
-		return webhook.ChatCaller{UserID: caller.UserID, Email: caller.Email}, admitted
-	}))
+	handler.WithChatIdentity(webhook.ChatIdentityFunc(callers.Identify))
 }
 
 // processRole is one selectable shape of the single binary. The default
