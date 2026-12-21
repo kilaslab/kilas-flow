@@ -378,7 +378,11 @@
 		</div>
 	</div>
 
-	{#if dirty && !session.sending}
+	{#if session.waiting && !session.sending}
+		<p class="shrink-0 border-t border-border bg-(--kf-info-subtle) px-3 py-1 text-2xs leading-4 text-foreground" data-testid="workflow-chat-waiting">
+			{m.editor_chat_waiting_hint()}
+		</p>
+	{:else if dirty && !session.sending}
 		<p class="shrink-0 border-t border-border bg-warning/10 px-3 py-1 text-2xs leading-4 text-foreground" data-testid="workflow-chat-unsaved">
 			{m.editor_chat_unsaved()}
 		</p>
@@ -394,7 +398,7 @@
 		}}
 	>
 		<div class="focus-within-ring flex items-end gap-2 rounded-(--kf-radius-md) border border-border bg-background px-2 py-1 transition-colors">
-			<label class="sr-only" for="workflow-chat-input">{m.editor_chat_placeholder()}</label>
+			<label class="sr-only" for="workflow-chat-input">{session.waiting ? m.editor_chat_answer_placeholder() : m.editor_chat_placeholder()}</label>
 			<textarea
 				id="workflow-chat-input"
 				data-testid="workflow-chat-input"
@@ -402,7 +406,7 @@
 				bind:value={session.draft}
 				rows="1"
 				class="field-sizing-content max-h-32 min-h-6 min-w-0 flex-1 resize-none bg-transparent text-xs leading-6 focus-delegate placeholder:text-muted-foreground"
-				placeholder={m.editor_chat_placeholder()}
+				placeholder={session.waiting ? m.editor_chat_answer_placeholder() : m.editor_chat_placeholder()}
 				aria-describedby="workflow-chat-hint"
 				onkeydown={onKeydown}
 			></textarea>

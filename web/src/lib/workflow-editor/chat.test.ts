@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { ExecutionResource } from '#lib/api/generated/models/index.js';
 
-import { CHAT_MESSAGE_EVENT, CHAT_TRIGGER_TYPE, chatHasMemory, chatMessageOfRun, chatReplyFromExecution, chatResponderReplies, chatRespondsWithNodes, chatTriggerIn, liveChatMessage, sentChatMessages } from './chat';
+import { CHAT_MESSAGE_EVENT, CHAT_TRIGGER_TYPE, chatHasMemory, chatMessageOfRun, chatReplyFromExecution, chatResponderReplies, chatRespondsWithNodes, chatTriggerIn, liveChatMessage, sentChatMessages, waitingChatQuestion } from './chat';
 
 function execution(partial: Partial<ExecutionResource>): ExecutionResource {
 	return {
@@ -258,6 +258,17 @@ describe('Respond to Chat messages', () => {
 				execution({ nodeRuns: [{ nodeId: 'agent', status: 'succeeded', sequence: 1, attempt: 1, runIndex: 0, startedAt: '', output: [[{ json: { output: 'ignored' } }]] }] })
 			)
 		).toEqual([{ kind: 'silent' }]);
+	});
+
+	it('ends with the question a waiting run asked, after what it sent that is not already shown', () => {
+		const waiting = execution({ status: 'waiting', waitingChatMessage: 'Which size?', nodeRuns: [sent('a', 1, 'Earlier'), sent('b', 3, 'Checking stock…')] });
+		expect(waitingChatQuestion(waiting)).toBe('Which size?');
+		expect(chatResponderReplies(waiting, [], new Set(['a#1']))).toEqual([
+			{ kind: 'reply', text: 'Checking stock…' },
+			{ kind: 'reply', text: 'Which size?' }
+		]);
+		expect(waitingChatQuestion(execution({ status: 'waiting' }))).toBeNull();
+		expect(waitingChatQuestion(execution({ status: 'succeeded', waitingChatMessage: 'stale' }))).toBeNull();
 	});
 
 	it('reads a live chat.message event, and nothing else', () => {

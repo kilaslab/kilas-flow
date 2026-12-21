@@ -1,7 +1,7 @@
 import type { ExecutionResource } from '#lib/api/generated/models/index.js';
 import * as m from '#lib/paraglide/messages.js';
 
-import { chatReplyFromExecution, chatResponderReplies, liveChatMessage, newChatSessionId, sentChatMessages, type ChatReply, type ChatSendPayload } from './chat';
+import { chatReplyFromExecution, chatResponderReplies, liveChatMessage, newChatSessionId, sentChatMessages, waitingChatQuestion, type ChatReply, type ChatSendPayload } from './chat';
 import { IDLE_RECALL, recall, sentHistory, settleRecall, type RecallDirection, type RecallState } from './chat-history';
 import { reduceChatStream, type ChatToolStep } from './chat-stream';
 import type { ExecutionEvent } from './event-stream.svelte';
@@ -46,7 +46,18 @@ export type ChatHost = {
 	 * output. Absent means it does not.
 	 */
 	respondsWithNodes?: () => boolean;
+	/**
+	 * Answers the question a run waiting on a Respond to Chat node asked, and
+	 * follows the run on until it finishes or asks again. Absent: a waiting
+	 * run is never answered here, and the next message starts a new run.
+	 */
+	reply?: (executionId: string, payload: ChatSendPayload, onEvent: (event: ExecutionEvent) => void) => Promise<ExecutionResource>;
+	/** Gives up on a run waiting for the chat's reply: Reset session cancels it. */
+	abandon?: (executionId: string) => Promise<void>;
 };
+
+/** A run of this session waiting on a Respond to Chat node's question. */
+export type ChatWait = { executionId: string; question: string };
 
 /** A message a Respond to Chat node sent while its run is still going. */
 export type LiveChatMessage = { key: string; text: string };
@@ -82,6 +93,11 @@ export class ChatSession {
 	 * it again mid-reply goes on counting from the send, not from zero.
 	 */
 	startedAt = $state<number | null>(null);
+	/**
+	 * The run waiting for this session's answer, which the next message
+	 * answers instead of starting a new run; null while none waits.
+	 */
+	waiting = $state<ChatWait | null>(null);
 
 	readonly live = $derived(reduceChatStream(this.liveEvents));
 	readonly history = $derived(sentHistory(this.messages.flatMap((message) => (message.role === 'user' ? [message.text] : []))));
@@ -92,6 +108,13 @@ export class ChatSession {
 
 	#host: ChatHost;
 	#recall: RecallState = IDLE_RECALL;
+	/** The messages of the waiting run already in the conversation, by key, so its next part adds only what follows. */
+	#shown = new Set<string>();
+	/**
+	 * The last live event of the waiting run before it paused: the resumed
+	 * run's stream may replay the events before it, which were already shown.
+	 */
+	#pausedAfter = 0;
 
 	constructor(host: ChatHost) {
 		this.#host = host;
@@ -129,21 +152,42 @@ export class ChatSession {
 		this.startedAt = Date.now();
 		this.liveEvents = [];
 		this.liveSent = [];
+		// A waiting run is answered once: whatever comes of this message, the
+		// next one starts a new run unless the run asks again.
+		const answering = this.#host.reply ? this.waiting : null;
+		this.waiting = null;
+		if (!answering) {
+			this.#shown = new Set();
+			this.#pausedAfter = 0;
+		}
+		const replayedUpTo = this.#pausedAfter;
+		let lastEvent = replayedUpTo;
 		const started = performance.now();
 		try {
-			const execution = await this.#host.send({ action: 'sendMessage', sessionId: this.sessionId, chatInput }, (event) => {
+			const payload: ChatSendPayload = { action: 'sendMessage', sessionId: this.sessionId, chatInput };
+			const onEvent = (event: ExecutionEvent) => {
+				if (answering && event.id <= replayedUpTo) return;
+				lastEvent = Math.max(lastEvent, event.id);
 				if (event.type.startsWith('ai.')) this.liveEvents = [...this.liveEvents, event];
 				const sent = liveChatMessage(event);
 				if (sent !== null) this.liveSent = [...this.liveSent, { key: String(event.id), text: sent }];
-			});
+			};
+			const execution = answering && this.#host.reply ? await this.#host.reply(answering.executionId, payload, onEvent) : await this.#host.send(payload, onEvent);
 			const seconds = Math.max(0.1, Math.round((performance.now() - started) / 100) / 10);
 			const nodes = this.#host.nodes();
 			// A run whose Respond to Chat nodes sent messages is answered by them,
 			// even if the trigger was switched away from responseNodes since.
+			const sent = sentChatMessages(execution);
+			const question = waitingChatQuestion(execution);
 			const replies: ChatReply[] =
-				this.#host.respondsWithNodes?.() || sentChatMessages(execution).length > 0
-					? chatResponderReplies(execution, nodes)
+				this.#host.respondsWithNodes?.() || sent.length > 0 || question !== null
+					? chatResponderReplies(execution, nodes, this.#shown)
 					: [chatReplyFromExecution(execution, this.#host.triggerNodeId(), nodes)];
+			if (question !== null) {
+				this.#shown = new Set(sent.map((message) => message.key));
+				this.#pausedAfter = lastEvent;
+				this.waiting = { executionId: execution.id, question };
+			}
 			// The tools the run streamed belong to the first thing it said.
 			let tools = reduceChatStream(this.liveEvents).tools;
 			for (const reply of replies) {
@@ -227,9 +271,18 @@ export class ChatSession {
 		this.selectedRun = messageId === this.selectedRun ? null : messageId;
 	}
 
-	/** A new session id and an empty conversation; not while a reply is running. */
+	/**
+	 * A new session id and an empty conversation; not while a reply is
+	 * running. A run waiting for this session's answer would wait for nobody,
+	 * so it is cancelled rather than left to expire.
+	 */
 	reset(): void {
 		if (this.sending) return;
+		const waiting = this.waiting;
+		this.waiting = null;
+		this.#shown = new Set();
+		this.#pausedAfter = 0;
+		if (waiting) void this.#host.abandon?.(waiting.executionId).catch(() => {});
 		this.sessionId = newChatSessionId();
 		this.messages = [];
 		this.draft = '';

@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
 import { chatAgentWorkflowDocument, startScriptedModel } from '../helpers/scripted-model';
 import { startServer } from '../helpers/server';
-import { blockedChatWorkflowDocument, chatWorkflowDocument, createWorkflow, respondToChatWorkflowDocument } from '../helpers/seed';
+import { askingChatWorkflowDocument, blockedChatWorkflowDocument, chatWorkflowDocument, createWorkflow, respondToChatWorkflowDocument } from '../helpers/seed';
 
 // The dock under the canvas (FEAT-rwitwa): the Chat Trigger's test chat on
 // the left, the run it started on the right. editor-chat.spec.ts keeps what a
@@ -429,4 +429,45 @@ test('a chat answered by Respond to Chat nodes shows each message as its own rep
 	// One run, one meta line: under the last thing it said.
 	await expect(messages(page).getByTestId('workflow-chat-show-run')).toHaveCount(1);
 	await expect(replies.nth(1).getByTestId('workflow-chat-show-run')).toHaveCount(1);
+});
+
+test('a Respond to Chat node that waits asks in the dock, and the next message answers it and the run goes on', async ({ page, server }) => {
+	const workflow = await createWorkflow(server.baseURL, askingChatWorkflowDocument('E2E Dock Ask'));
+	const runs = recordRuns(page, workflow.id);
+	const replies: { url: string; body: unknown }[] = [];
+	page.on('request', (request) => {
+		if (request.method() === 'POST' && request.url().endsWith('/chat-reply')) replies.push({ url: request.url(), body: request.postDataJSON() });
+	});
+	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+	await page.getByTestId('workflow-chat-button').click();
+
+	const input = page.getByTestId('workflow-chat-input');
+	await input.fill('a shirt');
+	await input.press('Enter');
+
+	const answers = messages(page).locator('[data-role="assistant"]');
+	await expect(answers).toHaveCount(1, { timeout: 30_000 });
+	await expect(answers.nth(0)).toContainText('Which size?');
+	await expect(page.getByTestId('workflow-chat-waiting')).toBeVisible();
+	await expect(input).toHaveAttribute('placeholder', 'Answer the question…');
+
+	await input.fill('Large');
+	await input.press('Enter');
+	await expect(answers).toHaveCount(2, { timeout: 30_000 });
+	await expect(answers.nth(1)).toContainText('You picked Large.');
+	await expect(page.getByTestId('workflow-chat-waiting')).toHaveCount(0);
+	await expect(messages(page).locator('[data-role="error"]')).toHaveCount(0);
+
+	// One run, started by the first message and resumed by the second.
+	expect(runs).toHaveLength(1);
+	expect(replies).toHaveLength(1);
+	const sessionId = runs[0].input?.sessionId;
+	expect(replies[0].body).toEqual({ sessionId, chatInput: 'Large' });
+
+	// The run is over, so the next message starts a new one.
+	await input.fill('a hat');
+	await input.press('Enter');
+	await expect(answers).toHaveCount(3, { timeout: 30_000 });
+	await expect(answers.nth(2)).toContainText('Which size?');
+	expect(runs).toHaveLength(2);
 });

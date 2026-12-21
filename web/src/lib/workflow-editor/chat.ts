@@ -237,16 +237,30 @@ export function liveChatMessage(event: { type: string; data?: unknown }): string
 
 /**
  * The replies of a chat answered by Respond to Chat nodes: each message the
- * run sent, then the failure when it failed. A run that finished without
+ * run sent (less those already `shown`, for a run the chat resumed), then the
+ * question it waits on, or the failure when it failed. A run that finished without
  * sending anything answers nothing, which the dock says rather than falling
  * back to the last node's output, which the public chat would never show.
  */
-export function chatResponderReplies(execution: ExecutionResource, nodes: NamedNode[] = []): ChatReply[] {
-	const replies: ChatReply[] = sentChatMessages(execution).map((message) => ({ kind: 'reply', text: message.text }));
-	if (execution.status === 'failed' || execution.status === 'cancelled') {
+export function chatResponderReplies(execution: ExecutionResource, nodes: NamedNode[] = [], shown: ReadonlySet<string> = new Set()): ChatReply[] {
+	const replies: ChatReply[] = sentChatMessages(execution)
+		.filter((message) => !shown.has(message.key))
+		.map((message) => ({ kind: 'reply', text: message.text }));
+	const question = waitingChatQuestion(execution);
+	if (question !== null) {
+		replies.push({ kind: 'reply', text: question });
+	} else if (execution.status === 'failed' || execution.status === 'cancelled') {
 		replies.push(chatFailure(execution, nodes));
 	} else if (replies.length === 0) {
 		replies.push({ kind: 'silent' });
 	}
 	return replies;
+}
+
+/**
+ * The question a run waiting on a Respond to Chat node asked, which the
+ * chat's next message answers; null when the run is not waiting on the chat.
+ */
+export function waitingChatQuestion(execution: Pick<ExecutionResource, 'status' | 'waitingChatMessage'>): string | null {
+	return execution.status === 'waiting' && typeof execution.waitingChatMessage === 'string' ? execution.waitingChatMessage : null;
 }

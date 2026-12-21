@@ -61,6 +61,8 @@
 		dirty = false,
 		running = false,
 		onSendChat,
+		onReplyChat,
+		onAbandonChat,
 		onFocusIssue,
 		aiLog,
 		runLog,
@@ -81,6 +83,10 @@
 		/** A run of this workflow is in flight, whoever started it. */
 		running?: boolean;
 		onSendChat: (payload: ChatSendPayload, onEvent: (event: ExecutionEvent) => void) => Promise<ExecutionResource>;
+		/** Answers a Respond to Chat node's question in a run the chat started; absent, a waiting run is not answered here. */
+		onReplyChat?: (executionId: string, payload: ChatSendPayload, onEvent: (event: ExecutionEvent) => void) => Promise<ExecutionResource>;
+		/** Cancels a run left waiting for the chat's answer, when the session is reset. */
+		onAbandonChat?: (executionId: string) => Promise<void>;
 		onFocusIssue?: (issue: CanvasValidationIssue) => void;
 		/** The editor's latest run: its calls and its steps. */
 		aiLog: AiLog;
@@ -102,7 +108,12 @@
 		triggerNodeId: () => chatTriggerId ?? '',
 		nodes: () => chatNodes,
 		busy: () => running,
-		respondsWithNodes: () => chatResponseNodes
+		respondsWithNodes: () => chatResponseNodes,
+		reply: (executionId, payload, onEvent) => {
+			if (!onReplyChat) throw new Error('no chat reply');
+			return onReplyChat(executionId, payload, onEvent);
+		},
+		abandon: (executionId) => onAbandonChat?.(executionId) ?? Promise.resolve()
 	});
 	// The write goes through the app's one copy helper, so success and failure
 	// are announced by its toast like every other copy button (FEAT-3ykb4v);

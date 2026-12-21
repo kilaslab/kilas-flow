@@ -126,6 +126,46 @@ export function respondToChatWorkflowDocument(name: string): Record<string, unkn
 	};
 }
 
+// A chat that asks before it answers: a Respond to Chat node waits for the
+// reply, and the one after it answers with what the reply said.
+export function askingChatWorkflowDocument(name: string): Record<string, unknown> {
+	return {
+		schemaVersion: 1,
+		name,
+		nodes: [
+			{
+				id: 'chat',
+				name: 'When chat message received',
+				type: 'kilasflow.chatTrigger',
+				typeVersion: 1,
+				position: { x: 0, y: 0 },
+				parameters: { options: { responseMode: 'responseNodes' } }
+			},
+			{
+				id: 'ask',
+				name: 'Ask size',
+				type: 'kilasflow.respondToChat',
+				typeVersion: 1,
+				position: { x: 240, y: 0 },
+				parameters: { operation: 'sendAndWait', message: 'Which size?' }
+			},
+			{
+				id: 'answer',
+				name: 'Confirm',
+				type: 'kilasflow.respondToChat',
+				typeVersion: 1,
+				position: { x: 480, y: 0 },
+				parameters: { operation: 'send', message: { mode: 'expression', value: 'You picked {{ $json.chatInput }}.' } }
+			}
+		],
+		connections: [
+			{ id: 'c1', kind: 'main', source: { nodeId: 'chat', port: 'main' }, target: { nodeId: 'ask', port: 'main' } },
+			{ id: 'c2', kind: 'main', source: { nodeId: 'ask', port: 'main' }, target: { nodeId: 'answer', port: 'main' } }
+		],
+		settings: {}
+	};
+}
+
 // A manual trigger driving one HTTP node. The workflow under test calls the
 // local stub through the outbound policy; the suite never touches the internet.
 export function httpWorkflowDocument(name: string, url: string): Record<string, unknown> {

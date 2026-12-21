@@ -390,6 +390,109 @@ describe('ChatSession', () => {
 			expect(reply.text).toBe('The run finished without sending a message: no Respond to Chat node ran.');
 		});
 
+		it('shows the question a waiting run asked, answers it with the next message, and shows only what follows', async () => {
+			const asked = responders(['Let me check.'], { id: 'exec_wait', status: 'waiting', waitingChatMessage: 'Which size?' });
+			const answered = responders(['Let me check.', 'Large it is.'], { id: 'exec_wait' });
+			const replies: { executionId: string; payload: ChatSendPayload }[] = [];
+			const fake = host(async () => asked);
+			const session = new ChatSession({
+				...fake.value,
+				respondsWithNodes: () => true,
+				reply: async (executionId, payload) => {
+					replies.push({ executionId, payload });
+					return answered;
+				}
+			});
+
+			await session.send('a shirt');
+			expect(session.messages.slice(1).map((message) => message.text)).toEqual(['Let me check.', 'Which size?']);
+			expect(session.waiting).toEqual({ executionId: 'exec_wait', question: 'Which size?' });
+
+			await session.send('Large');
+			expect(fake.sent).toHaveLength(1);
+			expect(replies).toEqual([{ executionId: 'exec_wait', payload: { action: 'sendMessage', sessionId: session.sessionId, chatInput: 'Large' } }]);
+			expect(session.messages.map((message) => [message.role, message.text])).toEqual([
+				['user', 'a shirt'],
+				['assistant', 'Let me check.'],
+				['assistant', 'Which size?'],
+				['user', 'Large'],
+				['assistant', 'Large it is.']
+			]);
+			expect(session.waiting).toBeNull();
+
+			// The run has finished: the next message starts a new one.
+			await session.send('another');
+			expect(fake.sent).toHaveLength(2);
+			expect(replies).toHaveLength(1);
+		});
+
+		it('does not show again what the resumed run’s stream replays from before the pause', async () => {
+			let emitReply: (event: ExecutionEvent) => void = () => {};
+			let finish: (value: ExecutionResource) => void = () => {};
+			const session = new ChatSession({
+				...host(async (_payload, onEvent) => {
+					onEvent({ id: 3, type: 'chat.message', executionId: 'exec_wait', nodeId: 'respond', at: '', data: { chatMessage: 'Let me check.' } });
+					return responders(['Let me check.'], { id: 'exec_wait', status: 'waiting', waitingChatMessage: 'Which size?' });
+				}).value,
+				respondsWithNodes: () => true,
+				reply: (_executionId, _payload, onEvent) => {
+					emitReply = onEvent;
+					return new Promise((resolve) => (finish = resolve));
+				}
+			});
+			await session.send('a shirt');
+			const pending = session.send('Large');
+			emitReply({ id: 3, type: 'chat.message', executionId: 'exec_wait', nodeId: 'respond', at: '', data: { chatMessage: 'Let me check.' } });
+			emitReply({ id: 9, type: 'chat.message', executionId: 'exec_wait', nodeId: 'respond', at: '', data: { chatMessage: 'Large it is.' } });
+			expect(session.liveSent.map((message) => message.text)).toEqual(['Large it is.']);
+			finish(responders(['Let me check.', 'Large it is.'], { id: 'exec_wait' }));
+			await pending;
+			expect(session.messages.slice(-1).map((message) => message.text)).toEqual(['Large it is.']);
+		});
+
+		it('answers once: a refused answer leaves no wait behind, so the next message starts a new run', async () => {
+			const fake = host(async () => responders([], { id: 'exec_wait', status: 'waiting', waitingChatMessage: 'Which size?' }));
+			const session = new ChatSession({
+				...fake.value,
+				respondsWithNodes: () => true,
+				reply: async () => {
+					throw new Error('The question was already answered.');
+				}
+			});
+			await session.send('a shirt');
+			await session.send('Large');
+			expect(session.messages.at(-1)).toMatchObject({ role: 'error', text: 'The question was already answered.', prompt: 'Large' });
+			expect(session.waiting).toBeNull();
+			await session.send('again');
+			expect(fake.sent.map((payload) => payload.chatInput)).toEqual(['a shirt', 'again']);
+		});
+
+		it('without a way to answer, a waiting run is not answered here', async () => {
+			const fake = host(async () => responders([], { id: 'exec_wait', status: 'waiting', waitingChatMessage: 'Which size?' }));
+			const session = new ChatSession({ ...fake.value, respondsWithNodes: () => true });
+			await session.send('a shirt');
+			await session.send('Large');
+			expect(fake.sent.map((payload) => payload.chatInput)).toEqual(['a shirt', 'Large']);
+		});
+
+		it('Reset session cancels a run waiting for the answer', async () => {
+			const abandoned: string[] = [];
+			const session = new ChatSession({
+				...host(async () => responders([], { id: 'exec_wait', status: 'waiting', waitingChatMessage: 'Which size?' })).value,
+				respondsWithNodes: () => true,
+				reply: async () => responders([]),
+				abandon: async (executionId) => {
+					abandoned.push(executionId);
+				}
+			});
+			await session.send('a shirt');
+			session.reset();
+			expect(abandoned).toEqual(['exec_wait']);
+			expect(session.waiting).toBeNull();
+			session.reset();
+			expect(abandoned).toEqual(['exec_wait']);
+		});
+
 		it('reads the messages even when the host did not say the trigger answers through them', async () => {
 			const session = new ChatSession(host(async () => responders(['From the node.'])).value);
 			await session.send('hello');

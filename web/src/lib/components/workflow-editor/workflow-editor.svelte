@@ -44,6 +44,12 @@
 		 * being called; a host that cannot stream simply never calls it.
 		 */
 		onEvent?: (event: ExecutionEvent) => void;
+		/**
+		 * Answers the question a Respond to Chat node asked in a run the Chat
+		 * panel started, instead of starting a run: the host posts the reply
+		 * to that execution and follows it on. Only the Chat panel sets it.
+		 */
+		chatReply?: { executionId: string; sessionId: string; chatInput: string };
 	};
 
 	export type WorkflowHistoryHost = {
@@ -180,6 +186,7 @@
 	import PropertiesPanel from './properties-panel.svelte';
 	import CredentialEditor from '#lib/components/dashboard/credential-editor.svelte';
 	import { createListCredentialTypes } from '#lib/api/generated/credentials/credentials.js';
+	import { cancelExecution } from '#lib/api/generated/executions/executions.js';
 	import RunIssuesToast from './run-issues-toast.svelte';
 	import RunSelector from './run-selector.svelte';
 	import VersionPanel from './version-panel.svelte';
@@ -2382,6 +2389,24 @@
 		return execution;
 	}
 
+	/**
+	 * The Chat panel's answer to a run waiting on a Respond to Chat node: the
+	 * run it already started goes on, so nothing is saved first (an edit made
+	 * while it waited is the next run's).
+	 */
+	async function replyChat(executionId: string, payload: ChatSendPayload, onEvent: (event: ExecutionEvent) => void): Promise<ExecutionResource> {
+		const execution = await trackedRun({ chatReply: { executionId, sessionId: payload.sessionId, chatInput: payload.chatInput }, onEvent });
+		if (!execution) {
+			throw new Error(m.editor_chat_send_failed({ error: m.workflows_run_watch_stopped() }));
+		}
+		return execution;
+	}
+
+	/** A run left waiting for a chat that was reset: nobody will answer it. */
+	async function abandonChat(executionId: string): Promise<void> {
+		await cancelExecution(executionId);
+	}
+
 	async function toggleActivation() {
 		if (!canActivate || activating) return;
 		if (active) {
@@ -2790,6 +2815,8 @@
 				{dirty}
 				{running}
 				onSendChat={sendChat}
+				onReplyChat={replyChat}
+				onAbandonChat={abandonChat}
 				onFocusIssue={focusValidationIssue}
 				{aiLog}
 				{runLog}

@@ -11,7 +11,7 @@
 	import { message } from '#lib/api/http.js';
 	import { listCredentials } from '#lib/api/generated/credentials/credentials.js';
 	import { createGetExpressionGrammar, createListNodeTypes } from '#lib/api/generated/nodes/nodes.js';
-	import { getExecution } from '#lib/api/generated/executions/executions.js';
+	import { getExecution, replyToExecutionChat } from '#lib/api/generated/executions/executions.js';
 	import { workflowDiagnostics } from '#lib/api/generated/interop/interop.js';
 	import { activateWorkflow, deactivateWorkflow, runWorkflow, runWorkflowDraft } from '#lib/api/generated/workflow-lifecycle/workflow-lifecycle.js';
 	import { watchExecutionEvents } from '#lib/workflow-editor/execution-watch.js';
@@ -530,7 +530,14 @@
 			// A dirty canvas arrives as `selection.document` and runs as a draft:
 			// what is on screen, without a revision being created for it.
 			const request = runRequest(selection);
-			const queued = request.draft ? await runWorkflowDraft(currentWorkflow.id, request.body) : await runWorkflow(currentWorkflow.id, request.body);
+			// The Chat panel's answer to a run waiting on a Respond to Chat node
+			// resumes that run rather than starting one.
+			const reply = selection?.chatReply;
+			const queued = reply
+				? await replyToExecutionChat(reply.executionId, { sessionId: reply.sessionId, chatInput: reply.chatInput })
+				: request.draft
+					? await runWorkflowDraft(currentWorkflow.id, request.body)
+					: await runWorkflow(currentWorkflow.id, request.body);
 			if (queued.status !== 202) throw new Error(m.workflows_unexpected_workflow_run());
 			lastExecutionId = queued.data.id;
 			runMessage = m.workflows_run_queued();
@@ -562,6 +569,9 @@
 						if (status !== 'succeeded') runError = typeof execution.data.error === 'object' && execution.data.error && 'message' in execution.data.error ? String(execution.data.error.message) : m.workflows_execution_status({ status });
 						return execution.data;
 					}
+					// Waiting for the chat's answer: the Chat panel shows the question
+					// and its next message resumes the run.
+					if (status === 'waiting' && execution.data.waitingChatMessage !== undefined) return execution.data;
 				}
 			} finally {
 				watch.close();
