@@ -17,7 +17,7 @@ PR #358 made `kilasflow.chatTrigger` a public chat with n8n's parameter keys and
 
 # Acceptance criteria
 
-1. Every n8n Chat Trigger version (1, 1.1, 1.2, 1.3, 1.4, 1.5) imports with its chat settings: `public`, `mode`, `authentication`, `initialMessages` and the options n8n has, with n8n's per-version defaults written where the export left them out (response mode streaming for a Chat Hub chat from 1.2, the last node otherwise).
+1. Every n8n Chat Trigger version (1, 1.1, 1.2, 1.3, 1.4, 1.5) imports with its chat settings: `public`, `mode`, `authentication`, `initialMessages` and the options n8n has, with n8n's per-version defaults written where the export left them out (response mode streaming for a Chat Hub chat at every version, the last node otherwise).
 2. `n8nUserAuth` imports as `kilasflowUserAuth`, with notes for who it admits, `requireExecuteAccess`, `trustedSource` and `includeUserInOutput` (the user is always on the item here). Basic auth keeps its mode and its `httpBasicAuth` credential is re-bound through the usual credential issue.
 3. An `ai_memory` edge into the trigger is kept when the chat is public and loads earlier messages from memory; otherwise it is reported as dropped (n8n gives the trigger no Memory input there either), and a private chat's `loadPreviousSession: memory` is not carried.
 4. Notes name what is not carried: n8n Chat Hub's fields, `options.autoSaveHighlightedData`, `binaryPropertyName`, unknown options, and hosted texts left at n8n's default wording. `responseNodes` is kept and reported as blocking (the activation validator refuses it until Respond to Chat exists); expressions in chat settings are kept and reported as blocking.

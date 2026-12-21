@@ -1,10 +1,12 @@
 package n8n
 
 import (
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
 
+	"github.com/kilaslab/kilas-flow/internal/webhook"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -12,12 +14,14 @@ import (
 // parameters are n8n's keys and values, so the import is mostly a copy. What
 // this file adds is everything a copy gets wrong.
 //
-//   - n8n omits a parameter that holds its default, and some defaults depend
-//     on the version: a chat offered in n8n's Chat Hub streams from 1.2 when
-//     no response mode was chosen. The import writes the setting the chat ran
-//     with, so the imported chat answers the way the n8n one did.
+//   - n8n omits a parameter that holds its default, and some defaults hang on
+//     other settings: a chat offered in n8n's Chat Hub streams when no
+//     response mode was chosen, at every version. The import writes the
+//     setting the chat ran with, so the imported chat answers the way the n8n
+//     one did.
 //   - n8nUserAuth is kilasflowUserAuth here, and admits a different set of
-//     people, which the import report says.
+//     people, which the import report says. n8n never authenticates a private
+//     chat, so a private chat's leftover authentication is not carried.
 //   - n8n's Chat Hub, its trusted identity sources and its execute-permission
 //     check have no counterpart, and each is named in the report rather than
 //     dropped quietly.
@@ -25,19 +29,24 @@ import (
 // The settings are read before any run exists, so the chat refuses an
 // expression in any of them at activation. An imported expression is carried
 // as written, like every other trigger's, and reported as blocking, so the
-// report and the activation check say the same thing.
+// report and the activation check say the same thing. A value the chat does
+// not accept, such as a public that is not true or false, is carried and
+// reported the same way.
 
 const (
 	n8nChatTriggerType = "@n8n/n8n-nodes-langchain.chatTrigger"
 	// n8nRespondToChatType is n8n's Respond to Chat node ("Chat"), which a
 	// chat set to responseNodes answers through.
 	n8nRespondToChatType = "@n8n/n8n-nodes-langchain.chat"
+	// n8nRespondToChatToolType is Respond to Chat as an agent's tool.
+	n8nRespondToChatToolType = n8nRespondToChatType + "Tool"
 
 	n8nChatUserAuth       = "n8nUserAuth"
 	kilasflowChatUserAuth = "kilasflowUserAuth"
 
 	chatResponseLastNode  = "lastNode"
 	chatResponseStreaming = "streaming"
+	chatResponseNode      = "responseNode"
 	chatResponseNodes     = "responseNodes"
 	chatModeHosted        = "hostedChat"
 	chatLoadMemory        = "memory"
@@ -46,7 +55,7 @@ const (
 // respondToChatImports says whether the mapping table carries n8n's Respond to
 // Chat node. It is the one switch to flip when that node arrives: a chat set
 // to responseNodes then imports without the blocking note below, and the
-// replacements entry for the node goes with it.
+// replacements entries for the node and its tool form go with it.
 const respondToChatImports = false
 
 // chatTriggerTopKeys are the top-level settings carried as they are.
@@ -59,16 +68,52 @@ var chatTriggerOptionKeys = map[string]bool{
 	"showWelcomeScreen": true, "getStarted": true, "subtitle": true, "title": true, "customCss": true,
 }
 
-// chatHubKeys are n8n Chat Hub's settings: they list the workflow as an agent
-// in n8n's own chat product, which this server does not have.
-var chatHubKeys = map[string]bool{
-	"availableInChat": true, "agentName": true, "agentDescription": true, "agentIcon": true, "suggestedPrompts": true,
+// chatAcceptedValues are the values the chat accepts for its settings with a
+// fixed set of them, under n8n's spelling where the import renames one, in the
+// order the report lists them. A setting not named here, or in chatFlags or
+// chatTexts, takes any value.
+var chatAcceptedValues = map[string][]string{
+	"mode":                        {chatModeHosted, "webhook"},
+	"authentication":              {"none", "basicAuth", n8nChatUserAuth},
+	"options.responseMode":        {chatResponseLastNode, chatResponseStreaming, chatResponseNode, chatResponseNodes},
+	"options.loadPreviousSession": {"notSupported", chatLoadMemory, "manually"},
 }
+
+// chatFlags are the settings that are true or false.
+var chatFlags = map[string]bool{"public": true, "options.allowFileUploads": true, "options.showWelcomeScreen": true}
+
+// chatTexts are the settings that are text.
+var chatTexts = map[string]bool{
+	"initialMessages": true, "options.allowedOrigins": true, "options.allowedFilesMimeTypes": true, "options.title": true,
+	"options.subtitle": true, "options.inputPlaceholder": true, "options.getStarted": true, "options.customCss": true,
+}
+
+// chatHubKeys are n8n Chat Hub's settings, in the order the report lists them:
+// they list the workflow as an agent in n8n's own chat product, which this
+// server does not have.
+var chatHubKeys = []string{"availableInChat", "agentName", "agentDescription", "agentIcon", "suggestedPrompts"}
+
+// chatUserAuthKeys are n8n's user-auth extras, reported beside the auth mode
+// while it is in force and ignored by n8n otherwise.
+var chatUserAuthKeys = []string{"requireExecuteAccess", "trustedSource", "includeUserInOutput"}
 
 // chatHostedWording are the hosted page's texts, in the order the report
 // lists them: an n8n chat that left one at its default showed n8n's wording,
 // which is n8n's own text and not this server's to copy.
 var chatHostedWording = []string{"initialMessages", "options.title", "options.subtitle", "options.inputPlaceholder", "options.getStarted"}
+
+// chatPublicity reads n8n's public setting: whether the chat is public, and
+// whether that is known. An expression, or a value that is not true or false,
+// leaves it unknown, and the chat is refused at activation until it is set.
+func chatPublicity(parameters map[string]any) (public, known bool) {
+	switch value := parameters["public"].(type) {
+	case nil:
+		return false, true
+	case bool:
+		return value, true
+	}
+	return false, false
+}
 
 // chatTriggerToKilas carries n8n's Chat Trigger, every published version,
 // onto this server's.
@@ -79,6 +124,11 @@ func chatTriggerToKilas(node Node) (map[string]any, []Unsupported) {
 	if version == 0 {
 		version = 1
 	}
+	// public is the chat known to be public; mayBePublic is one that is or
+	// could be, once an unreadable public is set. What n8n reads only for a
+	// public chat is kept for the second, so setting public loses nothing.
+	public, known := chatPublicity(node.Parameters)
+	mayBePublic := public || !known
 
 	carry := func(target map[string]any, field string, value any) {
 		if text, isText := value.(string); isText && strings.HasPrefix(text, "=") {
@@ -87,17 +137,35 @@ func chatTriggerToKilas(node Node) (map[string]any, []Unsupported) {
 				Reason: fmt.Sprintf("%s is an expression. The chat reads this setting before any run exists to evaluate one, "+
 					"so the expression was carried as written and the chat cannot be activated until it is replaced with a fixed value", field),
 			})
+		} else if issue, refused := chatValueIssue(field, value); refused {
+			issues = append(issues, issue)
 		}
 		target[field[strings.LastIndex(field, ".")+1:]] = fromN8NValue(value)
 	}
 
 	for _, key := range chatTriggerTopKeys {
-		if value, present := node.Parameters[key]; present && value != nil {
-			carry(parameters, key, value)
+		value, present := node.Parameters[key]
+		if !present || value == nil {
+			continue
 		}
+		if key == "authentication" && !mayBePublic {
+			// n8n serves a private chat only to the editor's canvas chat,
+			// which it never asks to sign in. Carried, a leftover basicAuth
+			// would refuse this chat for want of a credential it never used.
+			if value != "none" && value != "" {
+				issues = append(issues, Unsupported{
+					Severity: SeverityDropped, Field: key,
+					Reason: fmt.Sprintf("this chat is not public, and n8n never asked a private chat's visitors to sign in, "+
+						"so its authentication (%v) had no effect there and was not carried. Choose one again after making the chat public", value),
+				})
+			}
+			continue
+		}
+		carry(parameters, key, value)
 	}
-	public, _ := parameters["public"].(bool)
 	if _, present := parameters["public"]; !present {
+		// An unreadable public was carried and reported above; an absent
+		// one is n8n's default.
 		parameters["public"] = false
 	}
 	if public {
@@ -122,19 +190,32 @@ func chatTriggerToKilas(node Node) (map[string]any, []Unsupported) {
 	}
 	if parameters["authentication"] == n8nChatUserAuth {
 		parameters["authentication"] = kilasflowChatUserAuth
-		if public {
-			issues = append(issues, chatUserAuthIssues(node, version)...)
-		}
+		issues = append(issues, chatUserAuthIssues(node, version)...)
 	}
 
 	options := map[string]any{}
-	source, isCollection := node.Parameters["options"].(map[string]any)
-	if raw, present := node.Parameters["options"]; present && raw != nil && !isCollection {
-		issues = append(issues, Unsupported{
-			Severity: SeverityDropped, Field: "options",
-			Reason: "the chat's options were not a collection of settings, so none of them could be read or carried; " +
-				"the chat uses its defaults",
-		})
+	rawOptions, present := node.Parameters["options"]
+	source, isCollection := rawOptions.(map[string]any)
+	optionsExpression := false
+	if present && rawOptions != nil && !isCollection {
+		if text, isText := rawOptions.(string); isText && strings.HasPrefix(text, "=") {
+			// Dropped, the chat would activate on its defaults, every origin
+			// allowed among them, where the n8n chat ran with whatever the
+			// expression gave. Carried, the chat's validator refuses it.
+			optionsExpression = true
+			parameters["options"] = fromN8NValue(rawOptions)
+			issues = append(issues, Unsupported{
+				Severity: SeverityBlocking, Field: "options",
+				Reason: "the chat's options are one expression. The chat reads its options before any run exists to evaluate one, " +
+					"so the expression was carried as written and the chat cannot be activated until the options are set as fixed values",
+			})
+		} else {
+			issues = append(issues, Unsupported{
+				Severity: SeverityDropped, Field: "options",
+				Reason: "the chat's options were not a collection of settings, so none of them could be read or carried; " +
+					"the chat uses its defaults",
+			})
+		}
 	}
 	for _, key := range sortedKeys(source) {
 		value := source[key]
@@ -144,7 +225,7 @@ func chatTriggerToKilas(node Node) (map[string]any, []Unsupported) {
 			if value == nil {
 				continue
 			}
-			if key == "loadPreviousSession" && value == chatLoadMemory && !public {
+			if key == "loadPreviousSession" && value == chatLoadMemory && !mayBePublic {
 				// n8n gives a private chat no Memory input, so the setting
 				// did nothing there. Carried, it would give this chat a
 				// required input n8n's never had.
@@ -163,6 +244,15 @@ func chatTriggerToKilas(node Node) (map[string]any, []Unsupported) {
 					"KilasFlow keeps the message as the execution's trigger item and has no separate highlighted data, " +
 					"so the setting was not carried",
 			})
+		case key == "binaryPropertyName":
+			if value == nil || value == "" {
+				continue
+			}
+			issues = append(issues, Unsupported{
+				Severity: SeverityLossy, Field: field,
+				Reason: fmt.Sprintf("n8n named a message's files after %v; KilasFlow names them data0, data1, … in the order sent, "+
+					"so a step that reads a file under n8n's name must read it under KilasFlow's", value),
+			})
 		default:
 			issues = append(issues, Unsupported{
 				Severity: SeverityDropped, Field: field,
@@ -170,40 +260,81 @@ func chatTriggerToKilas(node Node) (map[string]any, []Unsupported) {
 			})
 		}
 	}
-	if _, chosen := options["responseMode"]; !chosen {
-		options["responseMode"] = chatDefaultResponseMode(node, version)
+	if !optionsExpression {
+		if _, chosen := options["responseMode"]; !chosen {
+			options["responseMode"] = chatDefaultResponseMode(node)
+		}
+		if options["responseMode"] == chatResponseNodes && !respondToChatImports {
+			issues = append(issues, Unsupported{
+				Severity: SeverityBlocking, Field: "options.responseMode",
+				Reason: "this chat answers through Respond to Chat nodes (responseNodes), which KilasFlow does not support yet. " +
+					"The value was kept so the chat reads as it did in n8n, and the chat cannot be activated until its " +
+					"response mode is changed to lastNode, streaming or responseNode",
+			})
+		}
+		parameters["options"] = options
 	}
-	if options["responseMode"] == chatResponseNodes && !respondToChatImports {
-		issues = append(issues, Unsupported{
-			Severity: SeverityBlocking, Field: "options.responseMode",
-			Reason: "this chat answers through Respond to Chat nodes (responseNodes), which KilasFlow does not support yet. " +
-				"The value was kept so the chat reads as it did in n8n, and the chat cannot be activated until its " +
-				"response mode is changed to lastNode, streaming or responseNode",
-		})
-	}
-	parameters["options"] = options
 
 	issues = append(issues, chatDroppedTopLevel(node)...)
 	if public && parameters["mode"] == chatModeHosted {
-		if issue, defaulted := chatDefaultWordingIssue(parameters, options); defaulted {
+		_, greeted := parameters["initialMessages"]
+		// Which texts an options expression set is unknown, so the note
+		// would guess; the blocking note on the options stands instead.
+		if issue, defaulted := chatDefaultWordingIssue(parameters, options); defaulted && !optionsExpression {
 			issues = append(issues, issue)
+		}
+		if !greeted {
+			// The page shows no opening message without the parameter, where
+			// n8n's showed its default greeting; this server's stands in.
+			parameters["initialMessages"] = webhook.ChatDefaultInitialMessages
 		}
 	}
 	return parameters, issues
 }
 
+// chatValueIssue reports a fixed value the chat does not accept for field: a
+// choice outside its set, a flag that is not true or false, or text that is
+// not text. The value is carried as written, so the chat's validator refuses
+// it at activation, as the note says.
+func chatValueIssue(field string, value any) (Unsupported, bool) {
+	accepted := ""
+	switch {
+	case chatFlags[field]:
+		if _, isBool := value.(bool); !isBool {
+			accepted = "true or false"
+		}
+	case chatTexts[field]:
+		if _, isText := value.(string); !isText {
+			accepted = "text"
+		}
+	case chatAcceptedValues[field] != nil:
+		if text, _ := value.(string); !slices.Contains(chatAcceptedValues[field], text) {
+			accepted = "one of " + strings.Join(chatAcceptedValues[field], ", ")
+		}
+	}
+	if accepted == "" {
+		return Unsupported{}, false
+	}
+	written, _ := json.Marshal(value)
+	return Unsupported{
+		Severity: SeverityBlocking, Field: field,
+		Reason: fmt.Sprintf("%s is %s, which the chat does not accept: it must be %s. The value was carried as written, "+
+			"and the chat cannot be activated until it is changed", field, written, accepted),
+	}, true
+}
+
 // chatDefaultResponseMode is the response mode an n8n chat that chose none
-// ran with: streaming for a chat offered in n8n's Chat Hub from 1.2, the
-// first version that streams, and the last node's answer otherwise.
-func chatDefaultResponseMode(node Node, version float64) string {
-	if hub, _ := node.Parameters["availableInChat"].(bool); hub && version >= 1.2 {
+// ran with, at every version: streaming for a chat offered in n8n's Chat Hub,
+// the last node's answer otherwise.
+func chatDefaultResponseMode(node Node) string {
+	if hub, _ := node.Parameters["availableInChat"].(bool); hub {
 		return chatResponseStreaming
 	}
 	return chatResponseLastNode
 }
 
 // chatUserAuthIssues says how n8n User Auth changed on the way in: who it
-// admits, the execute-permission check, the identity source, and whether the
+// admits, the execute-permission check, the identity source, and what of the
 // signed-in user appears on the trigger item.
 func chatUserAuthIssues(node Node, version float64) []Unsupported {
 	issues := []Unsupported{{
@@ -212,13 +343,25 @@ func chatUserAuthIssues(node Node, version float64) []Unsupported {
 			"(kilasflowUserAuth), which admits people signed in to this workflow's workspace and embed sessions " +
 			"allowed to run this workflow",
 	}}
-	if required, _ := node.Parameters["requireExecuteAccess"].(bool); required {
-		issues = append(issues, Unsupported{
-			Severity: SeverityLossy, Field: "requireExecuteAccess",
-			Reason: "n8n also required the visitor to have permission to execute this workflow. KilasFlow user auth " +
-				"admits every signed-in member of the workspace, so that check was not carried: anyone in the " +
-				"workspace can chat",
-		})
+	switch required := node.Parameters["requireExecuteAccess"].(type) {
+	case bool:
+		if required {
+			issues = append(issues, Unsupported{
+				Severity: SeverityLossy, Field: "requireExecuteAccess",
+				Reason: "n8n also required the visitor to have permission to execute this workflow. KilasFlow user auth " +
+					"admits every signed-in member of the workspace, so that check was not carried: anyone in the " +
+					"workspace can chat",
+			})
+		}
+	case string:
+		if strings.HasPrefix(required, "=") {
+			issues = append(issues, Unsupported{
+				Severity: SeverityLossy, Field: "requireExecuteAccess",
+				Reason: "an expression decided whether n8n also required the visitor to have permission to execute this " +
+					"workflow. KilasFlow user auth has no such check and admits every signed-in member of the workspace, " +
+					"so the expression was not carried: anyone in the workspace can chat",
+			})
+		}
 	}
 	if source, present := node.Parameters["trustedSource"]; present && source != nil && source != "" {
 		issues = append(issues, Unsupported{
@@ -227,49 +370,67 @@ func chatUserAuthIssues(node Node, version float64) []Unsupported {
 				"instance's own sign-in, so the source was not carried",
 		})
 	}
-	// KilasFlow always puts the signed-in person on the item. n8n did so
-	// by default from 1.5, and only when asked before it.
+	// KilasFlow puts a signed-in member on the item as user {id, email}, and
+	// an embed session's message carries no user. n8n put the user there, with
+	// their name, by default from 1.5 and only when asked before it; any
+	// value but false counts as asked, as n8n reads it.
 	included := version >= 1.5
-	if value, present := node.Parameters["includeUserInOutput"].(bool); present {
+	switch value := node.Parameters["includeUserInOutput"].(type) {
+	case bool:
 		included = value
+	case string:
+		if strings.HasPrefix(value, "=") {
+			return append(issues, Unsupported{
+				Severity: SeverityLossy, Field: "includeUserInOutput",
+				Reason: "an expression decided whether n8n put the signed-in user on the trigger item. KilasFlow puts " +
+					"user {id, email} there for signed-in members whatever the expression said, and no firstName or lastName",
+			})
+		}
+		included = true
+	case nil:
+	default:
+		included = true
 	}
 	if !included {
-		issues = append(issues, Unsupported{
+		return append(issues, Unsupported{
 			Severity: SeverityLossy, Field: "includeUserInOutput",
-			Reason: "n8n left the signed-in user out of the trigger item. KilasFlow always includes it as user {id, email}, " +
-				"so the item gains that field",
+			Reason: "n8n left the signed-in user out of the trigger item. KilasFlow puts user {id, email} there for " +
+				"signed-in members, so their items gain that field",
 		})
 	}
-	return issues
+	return append(issues, Unsupported{
+		Severity: SeverityLossy, Field: "includeUserInOutput",
+		Reason: "n8n put the signed-in user on the trigger item as user {id, email, firstName, lastName}. KilasFlow puts " +
+			"user {id, email} there for signed-in members, so firstName and lastName are not on the item",
+	})
 }
 
 // chatDroppedTopLevel reports the top-level settings that have no
-// counterpart, in key order.
+// counterpart, in key order, n8n Chat Hub's in one note.
 func chatDroppedTopLevel(node Node) []Unsupported {
 	issues := make([]Unsupported, 0)
+	hub := make([]string, 0, len(chatHubKeys))
+	for _, key := range chatHubKeys {
+		value, present := node.Parameters[key]
+		if !present || value == nil || (key == "availableInChat" && value != true) {
+			continue
+		}
+		hub = append(hub, key)
+	}
+	if len(hub) > 0 {
+		issues = append(issues, Unsupported{
+			Severity: SeverityDropped, Field: hub[0],
+			Reason: fmt.Sprintf("%s list the workflow as an agent in n8n's Chat Hub, n8n's own chat product, "+
+				"which KilasFlow does not have, so they were not carried", strings.Join(hub, ", ")),
+		})
+	}
 	for _, key := range sortedKeys(node.Parameters) {
-		value := node.Parameters[key]
 		switch {
-		case key == "options", slices.Contains(chatTriggerTopKeys, key),
-			key == "requireExecuteAccess", key == "trustedSource", key == "includeUserInOutput",
-			strings.HasSuffix(key, "Notice"):
+		case key == "options", slices.Contains(chatTriggerTopKeys, key), slices.Contains(chatUserAuthKeys, key),
+			slices.Contains(chatHubKeys, key), strings.HasSuffix(key, "Notice"):
 			// Carried; or n8n's user-auth extras, reported beside the auth
-			// mode while it is in force and ignored by n8n otherwise; or
-			// n8n's notices, which hold nothing.
-		case chatHubKeys[key]:
-			if key == "availableInChat" && value != true {
-				continue
-			}
-			issues = append(issues, Unsupported{
-				Severity: SeverityDropped, Field: key,
-				Reason: "this setting lists the workflow as an agent in n8n's Chat Hub, n8n's own chat product, " +
-					"which KilasFlow does not have, so it was not carried",
-			})
-		case key == "binaryPropertyName":
-			issues = append(issues, Unsupported{
-				Severity: SeverityDropped, Field: key,
-				Reason: "KilasFlow names a message's files data0, data1, … in the order sent, so the binary property name was not carried",
-			})
+			// mode while it is in force and ignored by n8n otherwise; or Chat
+			// Hub's, reported above; or n8n's notices, which hold nothing.
 		default:
 			issues = append(issues, Unsupported{
 				Severity: SeverityDropped, Field: key,
@@ -281,7 +442,8 @@ func chatDroppedTopLevel(node Node) []Unsupported {
 }
 
 // chatDefaultWordingIssue names the hosted page's texts the n8n chat left at
-// n8n's defaults. The page shows this server's own default wording for them.
+// n8n's defaults. The page shows this server's own default wording for them,
+// and the import writes this server's default opening message.
 func chatDefaultWordingIssue(parameters, options map[string]any) (Unsupported, bool) {
 	defaulted := make([]string, 0, len(chatHostedWording))
 	welcome, _ := options["showWelcomeScreen"].(bool)
@@ -301,11 +463,31 @@ func chatDefaultWordingIssue(parameters, options map[string]any) (Unsupported, b
 	if len(defaulted) == 0 {
 		return Unsupported{}, false
 	}
+	reason := fmt.Sprintf("the n8n chat showed n8n's default wording for %s. The hosted page shows KilasFlow's own "+
+		"default wording instead", strings.Join(defaulted, ", "))
+	if defaulted[0] == "initialMessages" {
+		reason += fmt.Sprintf(", and initialMessages was written as KilasFlow's default greeting, %q", webhook.ChatDefaultInitialMessages)
+	}
 	return Unsupported{
 		Severity: SeverityLossy, Field: defaulted[0],
-		Reason: fmt.Sprintf("the n8n chat showed n8n's default wording for %s. The hosted page shows KilasFlow's own "+
-			"default wording instead; set them on the trigger to choose the words", strings.Join(defaulted, ", ")),
+		Reason: reason + "; set them on the trigger to choose the words",
 	}, true
+}
+
+// chatAddressReason is the note on a public chat's webhookId: the address the
+// chat was reached at is built from it in n8n, and does not carry.
+const chatAddressReason = "n8n built this chat's public address from its webhook id, which means nothing in this installation. " +
+	"KilasFlow gives the chat an address of its own on activation, so every page that embeds the chat and every link " +
+	"shared to it must be updated to the new address"
+
+// chatAddressMoves says whether an n8n node is a chat that has, or may have, a
+// public address that the import cannot keep.
+func chatAddressMoves(node Node) bool {
+	if node.Type != n8nChatTriggerType {
+		return false
+	}
+	public, known := chatPublicity(node.Parameters)
+	return public || !known
 }
 
 // chatTriggerMinimumVersion is the oldest n8n Chat Trigger version whose
@@ -326,16 +508,38 @@ func chatTriggerMinimumVersion(node workflow.Node) float64 {
 	return 0
 }
 
+// chatPublicOnlyOptions are the options n8n offers only for a public chat:
+// the hosted page's. Its private chat offers file uploads and a response mode
+// alone.
+var chatPublicOnlyOptions = map[string]bool{
+	"title": true, "subtitle": true, "inputPlaceholder": true, "showWelcomeScreen": true, "getStarted": true, "customCss": true,
+}
+
 // chatTriggerToN8N writes the chat's settings back under n8n's keys. The only
 // renamed value is the user-auth mode; the item n8n's user auth produces then
-// includes the signed-in user, which is what this server's always does.
+// includes the signed-in user, as this server's does for a signed-in member.
+//
+// A private chat is written without what no version of n8n's private chat
+// has: authentication, the hosted page's options and a Respond to Webhook
+// answer. What is left out is named in one note.
 func chatTriggerToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	issues := make([]Lossy, 0)
+	public, _ := node.Parameters["public"].(bool)
+	left := make([]string, 0)
+	answersLast := false
 	parameters := map[string]any{"public": false}
 	for _, key := range chatTriggerTopKeys {
-		if value, present := node.Parameters[key]; present && value != nil {
-			parameters[key] = toN8NValue(value)
+		value, present := node.Parameters[key]
+		if !present || value == nil {
+			continue
 		}
+		if !public && key == "authentication" {
+			if value != "" && value != "none" {
+				left = append(left, key)
+			}
+			continue
+		}
+		parameters[key] = toN8NValue(value)
 	}
 	if parameters["authentication"] == kilasflowChatUserAuth {
 		parameters["authentication"] = n8nChatUserAuth
@@ -346,14 +550,35 @@ func chatTriggerToN8N(node workflow.Node) (map[string]any, []Lossy) {
 				"instance; embed sessions that could chat here have no counterpart there",
 		})
 	}
-	if options, ok := node.Parameters["options"].(map[string]any); ok {
+	if options, ok := node.Parameters["options"].(map[string]any); ok && !isExpressionMarker(options) {
 		written := map[string]any{}
 		for _, key := range sortedKeys(options) {
-			if options[key] != nil {
-				written[key] = toN8NValue(options[key])
+			if options[key] == nil {
+				continue
 			}
+			if !public && chatPublicOnlyOptions[key] {
+				left = append(left, "options."+key)
+				continue
+			}
+			if !public && key == "responseMode" && options[key] == chatResponseNode {
+				left = append(left, "options."+key)
+				answersLast = true
+				continue
+			}
+			written[key] = toN8NValue(options[key])
 		}
 		parameters["options"] = written
+	} else if present := node.Parameters["options"]; present != nil {
+		parameters["options"] = toN8NValue(present)
+	}
+	if len(left) > 0 {
+		reason := fmt.Sprintf("this chat is private, and n8n's private chat has no %s, so it was not written",
+			strings.Join(left, ", "))
+		if answersLast {
+			reason += ". With no response mode written, the n8n chat answers when the last node finishes, " +
+				"not through a Respond to Webhook node"
+		}
+		issues = append(issues, Lossy{Severity: SeverityLossy, Field: left[0], Reason: reason})
 	}
 	return parameters, issues
 }

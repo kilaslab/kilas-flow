@@ -3756,7 +3756,18 @@ func nodeIssues(name, id string, node Node) []ImportIssue {
 		})
 	}
 
-	if strings.TrimSpace(node.WebhookID) != "" {
+	switch {
+	case strings.TrimSpace(node.WebhookID) == "":
+	case chatAddressMoves(node):
+		// A public chat's address is what its visitors hold: losing it is a
+		// change they see, not an internal identity left behind.
+		issues = append(issues, ImportIssue{
+			Severity: SeverityLossy,
+			NodeName: name, NodeID: id, Field: "webhookId",
+			Type: node.Type, TypeVersion: sourceTypeVersion(node.TypeVersion),
+			Reason: chatAddressReason,
+		})
+	default:
 		add("webhookId", "n8n's per-node webhook identity is meaningless in this installation; KilasFlow assigns its own webhook binding on activation")
 	}
 
