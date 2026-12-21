@@ -1,6 +1,7 @@
 import type { Component } from 'svelte';
 
 import Archive from '@lucide/svelte/icons/archive';
+import ArrowBigUp from '@lucide/svelte/icons/arrow-big-up';
 import ArrowDownUp from '@lucide/svelte/icons/arrow-down-up';
 import ArrowDownWideNarrow from '@lucide/svelte/icons/arrow-down-wide-narrow';
 import ArrowRight from '@lucide/svelte/icons/arrow-right';
@@ -61,6 +62,7 @@ import Layers from '@lucide/svelte/icons/layers';
 import LayoutTemplate from '@lucide/svelte/icons/layout-template';
 import Lightbulb from '@lucide/svelte/icons/lightbulb';
 import Link from '@lucide/svelte/icons/link';
+import ListChecks from '@lucide/svelte/icons/list-checks';
 import ListEnd from '@lucide/svelte/icons/list-end';
 import Mail from '@lucide/svelte/icons/mail';
 import MemoryStick from '@lucide/svelte/icons/memory-stick';
@@ -257,6 +259,7 @@ export function hexToOklch(hex: string): { l: number; c: number; h: number } {
 const GLYPHS: Record<string, Component> = {
 	archive: Archive,
 	'arrow-down-up': ArrowDownUp,
+	'arrow-big-up': ArrowBigUp,
 	'arrow-down-wide-narrow': ArrowDownWideNarrow,
 	'arrow-right': ArrowRight,
 	asterisk: Asterisk,
@@ -326,6 +329,7 @@ const GLYPHS: Record<string, Component> = {
 	lightbulb: Lightbulb,
 	link: Link,
 	'list-end': ListEnd,
+	'list-checks': ListChecks,
 	mail: Mail,
 	'message-circle': MessageCircle,
 	'message-circle-more': MessageCircleMore,

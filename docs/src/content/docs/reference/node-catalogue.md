@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **143 distinct node types** across **151 type-and-version pairs**: 139 types (145 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **146 distinct node types** across **154 type-and-version pairs**: 142 types (148 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`.
 
@@ -75,6 +75,9 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.googleSheets`](#kilasflowgooglesheets) | Google Sheets | 1 | Files | builtin | — |
 | [`kilasflow.googleSheetsTool`](#kilasflowgooglesheetstool) | Google Sheets Tool | 1 | AI | builtin | — |
 | [`kilasflow.googleSheetsTrigger`](#kilasflowgooglesheetstrigger) | Google Sheets Trigger | 1 | Triggers | builtin | — |
+| [`kilasflow.googleTasks`](#kilasflowgoogletasks) | Google Tasks | 1 | Productivity | builtin | `n8n-nodes-base.googleTasks` |
+| [`kilasflow.googleTasksTool`](#kilasflowgoogletaskstool) | Google Tasks Tool | 1 | AI | builtin | — |
+| [`kilasflow.hackerNews`](#kilasflowhackernews) | Hacker News | 1 | Core | builtin | `n8n-nodes-base.hackerNews` |
 | [`kilasflow.hostEvent`](#kilasflowhostevent) | Host Event | 1 | Triggers | builtin | — |
 | [`kilasflow.html`](#kilasflowhtml) | HTML | 1 | Transform | builtin | — |
 | [`kilasflow.httpRequest`](#kilasflowhttprequest) | HTTP Request | 1 | Core | builtin | `n8n-nodes-base.httpRequest`, `@aldinokemal2104/n8n-nodes-gowa.gowa`, `n8n-nodes-gowa.gowa` |
@@ -2045,6 +2048,137 @@ Parameters:
 | `options.dateTimeRenderOption` | options | no | `FORMATTED_STRING` |  Options: `FORMATTED_STRING`, `SERIAL_NUMBER`. |
 | `pollTimes` | collection | no | — |  |
 
+## kilasflow.googleTasks
+
+Adds, reads, lists, changes and removes the tasks of a Google Tasks list.
+
+| | |
+| --- | --- |
+| Display name | Google Tasks |
+| Category | Productivity (output) |
+| Versions | `1` |
+| Inputs | `main` (main) |
+| Outputs | `main` (main) |
+| Credentials | `googleTasksOAuth2Api` (required) |
+| n8n equivalent | `n8n-nodes-base.googleTasks` |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `resource` | options | no | `task` |  Options: `task`. |
+| `operation` | options | no | `create` |  Options: `create`, `delete`, `get`, `getAll`, `update`. |
+| `task` | string | yes | `@default` | The ID of the task list. @default is the signed-in account's own default list. |
+| `title` | string | yes | — |  |
+| `taskId` | string | yes | — |  |
+| `additionalFields` | collection | no | — |  |
+| `additionalFields.notes` | string | no | — |  |
+| `additionalFields.dueDate` | dateTime | no | — | The day the task is due. Google keeps the date only, so any time of day is dropped; a value without an offset is read in the workflow's time zone. |
+| `additionalFields.status` | options | no | — |  Options: `needsAction`, `completed`. |
+| `additionalFields.completed` | dateTime | no | — | When the task was done. Set Status to Done as well. |
+| `additionalFields.deleted` | boolean | no | `false` | Marks the task as deleted without removing it. |
+| `additionalFields.previous` | string | no | — | The ID of the sibling task this one goes after. Empty puts it first among its siblings. |
+| `additionalFields.parent` | string | no | — | The ID of the task this one becomes a subtask of. |
+| `additionalFields.showCompleted` | boolean | no | `true` | Get Many: list the tasks marked done. |
+| `additionalFields.showHidden` | boolean | no | `false` | Get Many: list done tasks that were cleared from view, including those marked done in Google's own apps. |
+| `additionalFields.showDeleted` | boolean | no | `false` | Get Many: list the tasks marked deleted. |
+| `additionalFields.dueMin` | dateTime | no | — | Get Many: the earliest due date listed. |
+| `additionalFields.dueMax` | dateTime | no | — | Get Many: list only tasks due before this. |
+| `additionalFields.completedMin` | dateTime | no | — | Get Many: the earliest completion listed. |
+| `additionalFields.completedMax` | dateTime | no | — | Get Many: list only tasks done before this. |
+| `additionalFields.updatedMin` | dateTime | no | — | Get Many: list only tasks changed since this. |
+| `updateFields` | collection | no | — |  |
+| `updateFields.title` | string | no | — |  |
+| `updateFields.notes` | string | no | — |  |
+| `updateFields.dueDate` | dateTime | no | — | The day the task is due. Google keeps the date only, so any time of day is dropped; a value without an offset is read in the workflow's time zone. |
+| `updateFields.status` | options | no | — |  Options: `needsAction`, `completed`. |
+| `updateFields.completed` | dateTime | no | — | When the task was done. Set Status to Done as well. |
+| `updateFields.deleted` | boolean | no | `false` | Marks the task as deleted without removing it. |
+| `updateFields.previous` | string | no | — | The ID of the sibling task this one goes after. Empty puts it first among its siblings. |
+| `returnAll` | boolean | no | `false` |  |
+| `limit` | number | no | `20` |  |
+
+## kilasflow.googleTasksTool
+
+Lets an AI Agent add, read, list, change and remove tasks in a Google Tasks list through the Google Tasks node. You choose the operation and the fields it sends; the model fills in their values.
+
+| | |
+| --- | --- |
+| Display name | Google Tasks Tool |
+| Category | AI (output) |
+| Versions | `1` |
+| Inputs | — |
+| Outputs | `tool` (ai_tool) |
+| Credentials | `googleTasksOAuth2Api` (required) |
+| n8n equivalent | — |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `toolName` | string | no | — | Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
+| `toolDescription` | string | yes | — | What the tool does, written for the model. |
+| `resource` | options | no | `task` |  Options: `task`. |
+| `operation` | options | no | `create` |  Options: `create`, `delete`, `get`, `getAll`, `update`. |
+| `task` | string | yes | `@default` | The ID of the task list. @default is the signed-in account's own default list. |
+| `title` | string | yes | — |  |
+| `taskId` | string | yes | — |  |
+| `additionalFields` | collection | no | — |  |
+| `additionalFields.notes` | string | no | — |  |
+| `additionalFields.dueDate` | dateTime | no | — | The day the task is due. Google keeps the date only, so any time of day is dropped; a value without an offset is read in the workflow's time zone. |
+| `additionalFields.status` | options | no | — |  Options: `needsAction`, `completed`. |
+| `additionalFields.completed` | dateTime | no | — | When the task was done. Set Status to Done as well. |
+| `additionalFields.deleted` | boolean | no | `false` | Marks the task as deleted without removing it. |
+| `additionalFields.previous` | string | no | — | The ID of the sibling task this one goes after. Empty puts it first among its siblings. |
+| `additionalFields.parent` | string | no | — | The ID of the task this one becomes a subtask of. |
+| `additionalFields.showCompleted` | boolean | no | `true` | Get Many: list the tasks marked done. |
+| `additionalFields.showHidden` | boolean | no | `false` | Get Many: list done tasks that were cleared from view, including those marked done in Google's own apps. |
+| `additionalFields.showDeleted` | boolean | no | `false` | Get Many: list the tasks marked deleted. |
+| `additionalFields.dueMin` | dateTime | no | — | Get Many: the earliest due date listed. |
+| `additionalFields.dueMax` | dateTime | no | — | Get Many: list only tasks due before this. |
+| `additionalFields.completedMin` | dateTime | no | — | Get Many: the earliest completion listed. |
+| `additionalFields.completedMax` | dateTime | no | — | Get Many: list only tasks done before this. |
+| `additionalFields.updatedMin` | dateTime | no | — | Get Many: list only tasks changed since this. |
+| `updateFields` | collection | no | — |  |
+| `updateFields.title` | string | no | — |  |
+| `updateFields.notes` | string | no | — |  |
+| `updateFields.dueDate` | dateTime | no | — | The day the task is due. Google keeps the date only, so any time of day is dropped; a value without an offset is read in the workflow's time zone. |
+| `updateFields.status` | options | no | — |  Options: `needsAction`, `completed`. |
+| `updateFields.completed` | dateTime | no | — | When the task was done. Set Status to Done as well. |
+| `updateFields.deleted` | boolean | no | `false` | Marks the task as deleted without removing it. |
+| `updateFields.previous` | string | no | — | The ID of the sibling task this one goes after. Empty puts it first among its siblings. |
+| `returnAll` | boolean | no | `false` |  |
+| `limit` | number | no | `20` |  |
+
+## kilasflow.hackerNews
+
+Searches Hacker News, or reads one item with its comments or one user's profile, through the public search API. No credential is needed.
+
+| | |
+| --- | --- |
+| Display name | Hacker News |
+| Category | Core (input) |
+| Versions | `1` |
+| Inputs | `main` (main) |
+| Outputs | `main` (main) |
+| Credentials | — |
+| n8n equivalent | `n8n-nodes-base.hackerNews` |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `resource` | options | no | `article` | Search across every item, read one item by its ID, or read one user's profile. Options: `all`, `article`, `user`. |
+| `operation` | options | no | `get` | All runs Get Many; Article and User run Get. Left empty, the resource's own operation runs. Options: `get`, `getAll`. |
+| `articleId` | string | yes | — | The item's numeric ID: the number after id= in its address on news.ycombinator.com. Comments are items too. |
+| `username` | string | yes | — | The user's Hacker News name, as on their profile page. |
+| `returnAll` | boolean | no | `false` | Read every result, 100 to a request, instead of stopping at the limit. The search API stops paging on its own after its first thousand results; a search also stops after 50 pages. |
+| `limit` | number | no | `100` | The most results to return, from 1; the API returns at most 1000 to one search. |
+| `additionalFields` | collection | no | — |  |
+| `additionalFields.keyword` | string | no | — | Words to search for. Empty matches every item. |
+| `additionalFields.tags` | multiOptions | no | — | Only items that carry every one of these tags, such as a story that is also on the front page. Empty matches every kind. Options: `ask_hn`, `comment`, `front_page`, `poll`, `show_hn`, `story`. |
+| `additionalFields.includeComments` | boolean | no | `false` | Keep the item's comment tree in children. Off, children is left out. |
+
 ## kilasflow.hostEvent
 
 Starts a workflow when the app KilasFlow is built into sends an event you choose.
@@ -3889,6 +4023,7 @@ Parameters:
 | `categories` | fixedCollection | yes | — | The categories to classify into. Each is one output of this node. |
 | `options` | collection | no | — |  |
 | `options.systemPromptTemplate` | string | no | `You are an expert text classifier. You read text and name the one category it belongs to, with no commentary.` | The system turn sent before the text. Supports expressions. |
+| `options.fallback` | options | no | `discard` | Hold the model to the categories, or let it answer other, which routes the item to an extra Other output after the categories, as n8n's option does. Options: `discard`, `other`. |
 | `options.fallbackCategory` | string | no | — | One of the categories, by name. An item the model cannot classify goes there instead of failing the run. |
 
 ## kilasflow.textSplitter

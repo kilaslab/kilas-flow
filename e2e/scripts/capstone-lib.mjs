@@ -381,6 +381,9 @@ export function redact(text, secrets = []) {
 	list.sort((a, b) => b.length - a.length);
 	for (const secret of list) safe = safe.split(secret).join('[redacted]');
 	safe = safe.replace(/\/webhook\/[0-9a-f]{32}\b/gi, '/webhook/<route>');
+	// WhatsApp addresses are phone numbers: a WAHA error names the chat it
+	// failed on, and that must not reach an uploaded report.
+	safe = safe.replace(/\b\d{6,}@(c\.us|s\.whatsapp\.net|lid|g\.us)\b/g, '<whatsapp-id>@$1');
 	safe = safe.replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer [redacted]');
 	return safe;
 }

@@ -65,9 +65,11 @@ var perItemNodes = map[string]bool{
 	nodes.SupabaseNodeType:         true,
 	nodes.FacebookGraphAPINodeType: true,
 	nodes.OpenWeatherMapNodeType:   true,
+	nodes.HackerNewsNodeType:       true,
 	nodes.LinkedInNodeType:         true,
 	nodes.GoogleCalendarNodeType:   true, nodes.GoogleDocsNodeType: true,
-	nodes.YouTubeNodeType: true, nodes.ExecutionDataNodeType: true,
+	nodes.GoogleTasksNodeType: true,
+	nodes.YouTubeNodeType:     true, nodes.ExecutionDataNodeType: true,
 	nodes.APITemplateIoNodeType: true,
 	nodes.KilasFlowNodeType:     true,
 }

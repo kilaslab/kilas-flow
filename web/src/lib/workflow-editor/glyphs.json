@@ -1,6 +1,7 @@
 {
   "alert-triangle": "TriangleAlert",
   "archive": "Archive",
+  "arrow-big-up": "ArrowBigUp",
   "arrow-down-up": "ArrowDownUp",
   "arrow-down-wide-narrow": "ArrowDownWideNarrow",
   "arrow-right": "ArrowRight",
@@ -62,6 +63,7 @@
   "lightbulb": "Lightbulb",
   "link": "Link",
   "list-end": "ListEnd",
+  "list-checks": "ListChecks",
   "mail": "Mail",
   "memory-stick": "MemoryStick",
   "message-circle": "MessageCircle",

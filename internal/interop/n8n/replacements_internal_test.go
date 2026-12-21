@@ -132,7 +132,7 @@ func TestAnUnmappedToolFormIsRebuiltAsAWorkflowTool(t *testing.T) {
 
 	// A tool form whose step node does not import has no step node to run,
 	// and an unknown type has nothing at all.
-	for _, nodeType := range []string{"n8n-nodes-base.googleTasksTool", "n8n-nodes-base.noSuchNode", "Tool", ""} {
+	for _, nodeType := range []string{"n8n-nodes-base.jiraTool", "n8n-nodes-base.noSuchNode", "Tool", ""} {
 		if replacement := unmappedReplacement(nodeType); replacement != (Replacement{}) {
 			t.Errorf("unmappedReplacement(%q) = %#v, want none", nodeType, replacement)
 		}

@@ -132,7 +132,7 @@
 	import { hasLabelledOutputs } from '#lib/workflow-editor/ports.js';
 	import { isContextMenuKey, menuTargetIDs, nodeMenuItems, nodeMenuLabel, type NodeMenuAction } from '#lib/workflow-editor/node-menu.js';
 	import { setNodeDisabled, setNodeNote, type NodeNote } from '#lib/workflow-editor/node-state.js';
-	import { chatDockBottom, MINIMAP_BOTTOM, MINIMAP_HEIGHT, MINIMAP_WIDTH, showsMinimap, viewportRevealing } from '#lib/workflow-editor/canvas-chrome.js';
+	import { MINIMAP_BOTTOM, MINIMAP_HEIGHT, MINIMAP_WIDTH, runButtonsPlacement, showsMinimap, viewportRevealing } from '#lib/workflow-editor/canvas-chrome.js';
 	import { tidyDocument } from '#lib/workflow-editor/layout.js';
 	import { suggestedReplacement } from '#lib/workflow-editor/placeholder.js';
 	import { replaceNode } from '#lib/workflow-editor/replace-node.js';
@@ -142,7 +142,8 @@
 	import { railWidth } from '#lib/workflow-editor/rail-width.svelte.js';
 	import { isAnnotation } from '#lib/workflow-editor/node-visual.js';
 	import { chatHasMemory, chatTriggerIn, type ChatSendPayload } from '#lib/workflow-editor/chat.js';
-	import { executeIntent, isTriggerNode } from '#lib/workflow-editor/run-trigger.js';
+	import { executableTriggerNodes, executeIntent, isTriggerNode } from '#lib/workflow-editor/run-trigger.js';
+	import { RunLog } from '#lib/workflow-editor/run-log.svelte.js';
 	import { defaultSampleInput, sampleInputTrigger, storedSampleInput, storeSampleInput } from '#lib/workflow-editor/sample-input.js';
 	import { canConnect, connectionForPickedNode, connectionFromCanvas, describeConnections, removeNodesReconnecting, resolvedPorts, staleConnections } from '#lib/workflow-editor/ports.js';
 	import { withVariant, type CatalogEntry } from '#lib/workflow-editor/catalog.js';
@@ -166,8 +167,7 @@
 
 	import ActivationNotices from './activation-notices.svelte';
 	import AiCallBrowser from './ai-call-browser.svelte';
-	import AiLogsPanel from './ai-logs-panel.svelte';
-	import CanvasChatPanel from './canvas-chat-panel.svelte';
+	import LogsDock from './logs-dock.svelte';
 	import EditorControls from './editor-controls.svelte';
 	import CanvasBridge, { type CanvasFlow } from './canvas-bridge.svelte';
 	import CanvasEdge from './canvas-edge.svelte';
@@ -589,13 +589,50 @@
 	// *saved* revision: activating here would publish something other than what
 	// the user is looking at. Deactivating is never ambiguous that way.
 	const activationBlockedByDirty = $derived(!active && dirty);
-	const chatTrigger = $derived(chatTriggerIn(displayed.nodes ?? []));
+	// A disabled Chat Trigger cannot be run, so it offers no chat: no Open chat
+	// on the canvas or on the node, and no Chat column in the dock.
+	const chatTrigger = $derived(chatTriggerIn((displayed.nodes ?? []).filter((node) => !node.disabled)));
 	const showChat = $derived(Boolean(chatTrigger) && !hideRun && !previewing);
 	const minimapShown = $derived(showsMinimap(displayed.nodes?.length ?? 0, narrow.current));
-	let chatOpen = $state(false);
-	$effect(() => {
-		if (!showChat) chatOpen = false;
-	});
+	// With a chat trigger as the only trigger, Open chat is how this workflow
+	// runs, so it takes Execute's place as the canvas's filled button.
+	const chatOnly = $derived(showChat && executableTriggerNodes(displayed.nodes ?? [], definitions).length === 0);
+	let logsDock = $state<ReturnType<typeof LogsDock>>();
+	/**
+	 * Opens the dock on the chat with the caret in its input: Open chat, the
+	 * trigger's own button, Execute on a chat-only graph. `opener` is the
+	 * canvas control that asked, which Escape in the chat gives focus back to.
+	 */
+	function openChat(opener: HTMLElement | null = null) {
+		void logsDock?.openChat(opener);
+	}
+	// A run's first AI call opens the dock for this editor only, once per run
+	// (FEAT-rwitwa): never stored, so the person's own collapse is what a
+	// reload or another workflow comes back to, and a collapse during the run
+	// is not undone when the run settles.
+	let dockRevealed = $state(false);
+	let revealedFor = -1;
+	function revealDock() {
+		if (revealedFor === runSession) return;
+		revealedFor = runSession;
+		dockRevealed = true;
+	}
+	/** The chat is on screen: the dock open on its Chat column. What the canvas's chat button says and toggles. */
+	const chatShown = $derived(logsDock?.chatShown() ?? false);
+	// The run buttons lift above the minimap where, centred, they would cover
+	// it; in a canvas too short for that they stay down and the minimap goes.
+	let canvasWidth = $state(0);
+	let canvasHeight = $state(0);
+	let runButtonsWidth = $state(0);
+	let runButtonsHeight = $state(0);
+	const runButtons = $derived(
+		runButtonsPlacement(
+			{ width: canvasWidth, height: canvasHeight },
+			// Hidden, the buttons keep their last measurement; they place nothing.
+			hideRun ? { width: 0, height: 0 } : { width: runButtonsWidth, height: runButtonsHeight },
+			minimapShown
+		)
+	);
 	const selectedNode = $derived((displayed.nodes ?? []).find((node) => node.id === selectedNodeID) ?? null);
 	const selectedUpstreamNames = $derived(selectedNodeID ? upstreamNodeNames(displayed, selectedNodeID) : []);
 	const workflowNodeNames = $derived((displayed.nodes ?? []).map((node) => node.name));
@@ -689,6 +726,8 @@
 		},
 		canRun: () => canRunStep,
 		runStep: (nodeID) => void runStep(nodeID, 'inclusive'),
+		isChatTarget: (nodeID) => showChat && chatTrigger?.id === nodeID,
+		openChat: (opener) => openChat(opener ?? null),
 		togglePinned: (nodeID) => togglePinned([nodeID]),
 		editPinned: (nodeID) => openPinEditor(nodeID),
 		resize: (nodeID, width, height) => {
@@ -2012,6 +2051,7 @@
 		lastRun = execution;
 		drawRun(execution.nodeRuns, []);
 		aiLog.seed(execution.nodeRuns);
+		runLog.settle(execution);
 		if (pins.size > 0) toast.success(m.editor_debug_loaded({ count: pins.size }));
 		else toast.message(m.editor_debug_nothing());
 		if (skipped.length > 0) {
@@ -2083,9 +2123,10 @@
 	let runFrame = 0;
 	// The run's model and tool calls, for the logs panel under the canvas
 	// (FEAT-ky75b5). Keyed like the overlay: an event writes the one call it
-	// is about. The panel stays shut until a run makes its first call.
+	// is about. The dock opens on a run's first call.
 	const aiLog = new AiLog();
-	let aiLogsOpen = $state(false);
+	// The run's steps in the order they ran, for the dock's Logs column (FEAT-rwitwa).
+	const runLog = new RunLog();
 
 	function drawRun(nodeRuns: ExecutionResource['nodeRuns'], events: ExecutionEvent[]) {
 		const views = runOverlayViews(runGraph, definitions, nodeRuns, events);
@@ -2103,6 +2144,7 @@
 		runOverlay.edges.clear();
 		runOverlay.stale.clear();
 		aiLog.clear();
+		runLog.clear();
 	}
 
 	// An edit after a run leaves the badges of what it touched, and of
@@ -2138,10 +2180,11 @@
 			selection.onEvent?.(event);
 			if (session !== runSession) return;
 			runFeed.push(event);
+			runLog.apply(event);
 			if (event.type.startsWith('ai.')) {
 				const before = aiLog.calls.size;
 				aiLog.applyEvent(event);
-				if (before === 0 && aiLog.calls.size > 0) aiLogsOpen = true;
+				if (before === 0 && aiLog.calls.size > 0) revealDock();
 			}
 			// A burst of events is one redraw, on the next frame.
 			runFrame ||= requestAnimationFrame(() => {
@@ -2159,7 +2202,8 @@
 				// The stored log is the record: it replaces what the feed said,
 				// and is all there is when the host could not stream.
 				aiLog.seed(execution.nodeRuns);
-				if (aiLog.calls.size > 0) aiLogsOpen = true;
+				runLog.settle(execution);
+				if (aiLog.calls.size > 0) revealDock();
 			}
 			return execution;
 		} catch (error) {
@@ -2300,12 +2344,16 @@
 	async function run(): Promise<ExecutionResource | void> {
 		if (hideRun || running || previewing) return;
 		const intent = executeIntent(displayed.nodes ?? [], definitions, selectedNodeIDs);
-		if (intent.action === 'open-chat') {
-			chatOpen = true;
+		// A chat-only graph runs from its chat; with that trigger disabled there
+		// is none, and the run goes to the server, which refuses it as it does
+		// any graph whose triggers are all disabled.
+		if (intent.action === 'open-chat' && showChat) {
+			openChat();
 			return;
 		}
 		try {
-			return await trackedRun(intent.triggerNodeId ? { triggerNodeId: intent.triggerNodeId } : undefined);
+			const triggerNodeId = intent.action === 'run' ? intent.triggerNodeId : undefined;
+			return await trackedRun(triggerNodeId ? { triggerNodeId } : undefined);
 		} catch {
 			// The host records runError; Execute must not become an unhandled rejection.
 			return undefined;
@@ -2572,7 +2620,7 @@
 		<!-- tabindex makes this a place focus can land after a node is deleted; -1
 		     keeps it out of the tab sequence. -->
 		<div class="flex min-h-0 flex-1 flex-col">
-		<div bind:this={canvasRegion} tabindex="-1" class="focus-region relative min-h-0 flex-1 overflow-hidden" data-testid="workflow-canvas">
+		<div bind:this={canvasRegion} bind:clientWidth={canvasWidth} bind:clientHeight={canvasHeight} tabindex="-1" class="focus-region relative min-h-0 flex-1 overflow-hidden" data-testid="workflow-canvas">
 			<!-- Selection must not reorder the canvas: a sticky note selected with
 			     the default elevation jumped above the steps it groups and hid
 			     them, and its own ring is visible without the lift. -->
@@ -2616,8 +2664,9 @@
 				<CanvasBridge onReady={(next) => (flow = next)} />
 				<!-- A minimap over a few nodes is noise; on a 63-node import it is
 				     the only way to know where you are. Bottom-right as in n8n: in
-				     the controls' corner it covered zoom, fit and tidy. -->
-				{#if minimapShown}
+				     the controls' corner it covered zoom, fit and tidy. It gives way
+				     to the run buttons in a canvas too short to lift them over it. -->
+				{#if minimapShown && runButtons.minimap}
 					<MiniMap
 						position="bottom-right"
 						width={MINIMAP_WIDTH}
@@ -2676,57 +2725,45 @@
 				/>
 			{/if}
 
-			{#if showChat && chatTrigger}
-				<!-- Right corner: the zoom controls live bottom-left, and a Chat button
-				     on top of them cut the third control in half. The closed button
-				     sits above the minimap; the open panel is a surface the user
-				     asked for and may cover it. -->
-				<div class="pointer-events-none absolute right-4 z-20" style:bottom="{chatOpen ? chatDockBottom(false) : chatDockBottom(minimapShown)}px">
-					<!-- Kept mounted while the trigger is on the canvas so sessionId
-					     and history survive Close. New chat is what rotates the id. -->
-					<div class="pointer-events-auto {chatOpen ? '' : 'hidden'}">
-						<CanvasChatPanel
-							triggerNodeId={chatTrigger.id}
-							open={chatOpen}
-							nodes={chatNodes}
-							hasMemory={chatMemory}
-							{dirty}
-							busy={running}
-							onClose={() => (chatOpen = false)}
-							onSend={sendChat}
-							onFocusIssue={focusValidationIssue}
-						/>
-					</div>
-					{#if !chatOpen}
+			{#if !hideRun && (displayed.nodes?.length ?? 0) > 0}
+				<!-- Bottom centre, where a workflow is run from: Execute, with the
+				     toolbar's guards, and Open chat beside it when a chat trigger can
+				     start the run. One of the two is the canvas's filled button. On a
+				     canvas too narrow for them beside the minimap they sit above it,
+				     and on one too short for that the minimap is not drawn.
+				     Open chat is named by what it says, Open chat or Hide chat (WCAG
+				     2.5.3), and aria-expanded says whether the chat is shown. -->
+				<div class="pointer-events-none absolute inset-x-0 z-10 flex justify-center px-3" style:bottom="{runButtons.bottom}px">
+				<div class="flex gap-2" bind:clientWidth={runButtonsWidth} bind:clientHeight={runButtonsHeight}>
+					{#if !chatOnly}
+						<button
+							type="button"
+							data-testid="canvas-execute"
+							class="pointer-events-auto inline-flex h-7 pointer-coarse:h-8 items-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-lg shadow-black/40 transition-colors hover:bg-(--kf-accent-hover) active:bg-(--kf-accent-press) focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-primary"
+							disabled={running || previewing}
+							aria-describedby={dirty ? 'run-unsaved-hint' : undefined}
+							onclick={execute}
+						>
+							<Play aria-hidden="true" class="size-4" />
+							{running ? m.editor_running() : m.editor_execute_workflow()}
+						</button>
+					{/if}
+					{#if showChat}
 						<button
 							type="button"
 							data-testid="workflow-chat-button"
-							class="pointer-events-auto inline-flex h-7 pointer-coarse:h-8 items-center gap-2 rounded-full border border-border bg-card px-4 text-sm font-semibold text-foreground shadow-lg shadow-black/20 transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2"
-							onclick={() => (chatOpen = true)}
-							aria-label={m.editor_chat_open()}
+							class="pointer-events-auto inline-flex h-7 pointer-coarse:h-8 items-center gap-2 rounded-full px-5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 {chatOnly
+								? 'bg-primary text-primary-foreground shadow-lg shadow-black/40 hover:bg-(--kf-accent-hover) active:bg-(--kf-accent-press)'
+								: 'border border-border bg-card text-foreground shadow-lg shadow-black/20 hover:bg-(--kf-hover)'}"
+							aria-expanded={chatShown}
+							aria-controls={chatShown ? 'logs-dock-body' : undefined}
+							onclick={(event) => logsDock?.toggleChat(event.currentTarget)}
 						>
 							<MessageCircle aria-hidden="true" class="size-4" />
-							{m.editor_chat()}
+							{chatShown ? m.editor_chat_hide() : m.editor_chat_open()}
 						</button>
 					{/if}
 				</div>
-			{/if}
-
-			{#if !hideRun && (displayed.nodes?.length ?? 0) > 0}
-				<!-- The canvas's one filled button, bottom centre where a workflow
-				     is run from; same guards as the toolbar's Execute. -->
-				<div class="pointer-events-none absolute inset-x-0 bottom-4 z-10 flex justify-center px-3">
-					<button
-						type="button"
-						data-testid="canvas-execute"
-						class="pointer-events-auto inline-flex h-7 pointer-coarse:h-8 items-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-lg shadow-black/40 transition-colors hover:bg-(--kf-accent-hover) active:bg-(--kf-accent-press) focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-primary"
-						disabled={running || previewing}
-						aria-describedby={dirty ? 'run-unsaved-hint' : undefined}
-						onclick={execute}
-					>
-						<Play aria-hidden="true" class="size-4" />
-						{running ? m.editor_running() : m.editor_execute_workflow()}
-					</button>
 				</div>
 			{/if}
 
@@ -2742,8 +2779,25 @@
 				</div>
 			{/if}
 		</div>
-		{#if showAiLogs}
-			<AiLogsPanel log={aiLog} nodeName={runNodeName} {running} emptyText={m.executions_ai_logs_empty_editor()} bind:open={aiLogsOpen} />
+		{#if (showChat && chatTrigger) || showAiLogs}
+			<LogsDock
+				bind:this={logsDock}
+				bind:revealed={dockRevealed}
+				chatTriggerId={showChat && chatTrigger ? chatTrigger.id : null}
+				{chatNodes}
+				{chatMemory}
+				{dirty}
+				{running}
+				onSendChat={sendChat}
+				onFocusIssue={focusValidationIssue}
+				{aiLog}
+				{runLog}
+				nodes={displayed.nodes ?? []}
+				{definitions}
+				nodeName={runNodeName}
+				selectedNodeId={selectedNodeID}
+				onSelectNode={(nodeID) => void focusNode(nodeID)}
+			/>
 		{/if}
 		</div>
 

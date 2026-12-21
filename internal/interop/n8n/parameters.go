@@ -8614,12 +8614,10 @@ func textClassifierToKilas(node Node) (map[string]any, []Unsupported) {
 			if value, present := collection["systemPromptTemplate"]; present {
 				carried["systemPromptTemplate"] = fromN8NValue(value)
 			}
+			// n8n's "Output on Extra 'Other' Branch" is this classifier's own
+			// option, so the branch, and the edge on it, carry across.
 			if fallback := stringParameter(collection, "fallback"); fallback == "other" {
-				issues = append(issues, Unsupported{
-					Severity: SeverityDropped, Field: "options.fallback",
-					Reason: "this classifier sent unclear text to an extra 'other' output branch. This server's classifier " +
-						"has one output per category; name one of them as the fallback category to keep the routing",
-				})
+				carried["fallback"] = fallback
 			}
 			if fix, present := collection["enableAutoFixing"]; present && fix == false {
 				issues = append(issues, Unsupported{

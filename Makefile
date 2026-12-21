@@ -860,6 +860,14 @@ load-test-unit: ## Run the load test's unit tests (no server, no database)
 test-e2e-capstone: ## Run the on-demand epic capstone against a docker image
 	-cd e2e && rm -rf capstone-results && pnpm exec playwright test -c playwright.capstone.config.ts
 
+# The capstone against the image `make docker` built, with Telegram, the model
+# provider and WAHA emulated on this machine (e2e/fixtures/epic-emulators.ts):
+# every proof runs, and no credential is needed. CI's scheduled rehearsal job.
+.PHONY: test-e2e-capstone-rehearsal
+test-e2e-capstone-rehearsal: ## The capstone against the local image with every third party emulated
+	KILASFLOW_CAPSTONE_SIDES=emulated KILASFLOW_CAPSTONE_IMAGE=$${KILASFLOW_CAPSTONE_IMAGE:-kilasflow:latest} \
+	KILASFLOW_CAPSTONE_PULL=0 KILASFLOW_CAPSTONE_SDK_SPEC=tarball $(MAKE) test-e2e-capstone e2e-capstone-report
+
 .PHONY: e2e-capstone-report
 e2e-capstone-report: ## Exit 0/1/2 on the last capstone run's verdict
 	node e2e/scripts/capstone-report.mjs

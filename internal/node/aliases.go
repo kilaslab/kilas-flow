@@ -104,6 +104,7 @@ var catalogueAliases = map[string][]string{
 	"kilasflow.googleSheets":     {"spreadsheet", "sheet", "gsheets", "excel", "rows", "table"},
 	"kilasflow.googleCalendar":   {"gcal", "calendar", "event", "meeting", "schedule meeting", "availability", "free busy"},
 	"kilasflow.googleDocs":       {"gdocs", "document", "doc", "word", "text", "write"},
+	"kilasflow.googleTasks":      {"todo", "to-do", "task list", "checklist", "reminder", "gtasks"},
 	"kilasflow.youTube":          {"youtube", "yt", "video", "upload", "playlist", "channel"},
 	"kilasflow.airtable":         {"database", "spreadsheet", "base", "table", "records", "rows", "no-code"},
 	"pack.telegram":              {"bot", "chat", "message", "messenger", "send message", "notify"},
@@ -120,6 +121,7 @@ var catalogueAliases = map[string][]string{
 
 	"kilasflow.linkedIn":       {"linkedin", "social", "post", "share", "publish", "company page"},
 	"kilasflow.openWeatherMap": {"weather", "forecast", "temperature", "rain", "climate", "owm"},
+	"kilasflow.hackerNews":     {"hn", "ycombinator", "news", "stories", "tech news", "algolia", "show hn", "ask hn"},
 
 	// AI
 	"kilasflow.agent":                {"tools agent", "assistant", "llm", "chatbot", "gpt", "tools"},
@@ -177,6 +179,7 @@ var catalogueAliases = map[string][]string{
 	"kilasflow.googleSheetsTool":   {"spreadsheet", "sheet", "gsheets", "rows"},
 	"kilasflow.googleCalendarTool": {"calendar", "gcal", "event", "meeting", "schedule", "availability"},
 	"kilasflow.googleDocsTool":     {"document", "gdocs", "doc", "write", "text"},
+	"kilasflow.googleTasksTool":    {"todo", "to-do", "task list", "checklist", "gtasks"},
 	"kilasflow.airtableTool":       {"airtable", "base", "table", "records", "database"},
 	"kilasflow.postgresTool":       {"postgres", "sql", "database", "db", "query"},
 	"kilasflow.rssFeedReadTool":    {"rss", "atom", "feed", "news", "blog"},

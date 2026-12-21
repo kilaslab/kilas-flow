@@ -178,7 +178,7 @@ the type:
 | `cohereApi` | the host of the credential's own **Base URL** — `api.cohere.com` by default, or the gateway you set |
 | `mistralCloudApi` | `api.mistral.ai` only |
 | `huggingFaceApi` | `huggingface.co` and `router.huggingface.co`; a dedicated Inference Endpoint needs its host listed, since anyone can run one |
-| `googleDriveOAuth2Api`, `gmailOAuth2`, `googleSheetsOAuth2Api`, `googleSheetsTriggerOAuth2Api`, `googleCalendarOAuth2Api`, `googleDocsOAuth2Api`, `googleAnalyticsOAuth2Api`, `youTubeOAuth2Api`, `googleOAuth2Api`, `googleAdsOAuth2Api`, `googleApi` | the Google API and sign-in hosts |
+| `googleDriveOAuth2Api`, `gmailOAuth2`, `googleSheetsOAuth2Api`, `googleSheetsTriggerOAuth2Api`, `googleCalendarOAuth2Api`, `googleDocsOAuth2Api`, `googleTasksOAuth2Api`, `googleAnalyticsOAuth2Api`, `youTubeOAuth2Api`, `googleOAuth2Api`, `googleAdsOAuth2Api`, `googleApi` | the Google API and sign-in hosts |
 | `telegramApi` | the host of the credential's own **Base URL** — `api.telegram.org` by default, or your local Bot API server |
 | `wahaApi` | the host of the credential's own **Base URL** |
 | `wordpressApi` | the host of the credential's own **Site URL** |
@@ -513,7 +513,7 @@ every tenant can open every file the server can.
 ## The built-in catalogue
 
 <!-- generated:credential-types -->
-62 credential types ship.
+63 credential types ship.
 <!-- /generated:credential-types -->
 
 They are all declared in one place. The count covers the built-in types only:
@@ -571,6 +571,7 @@ those are not in this table.
 | `airtableTokenApi` | the Airtable node: a personal access token, sent as a bearer token; its test reads `GET https://api.airtable.com/v0/meta/whoami` |
 | `googleCalendarOAuth2Api` | the Google Calendar node and Google Calendar Trigger, signed in with OAuth2 (scope `calendar`); same client ID and secret rules |
 | `googleDocsOAuth2Api` | the Google Docs node, signed in with OAuth2 (scopes `documents` and `drive.file`); same client ID and secret rules |
+| `googleTasksOAuth2Api` | the Google Tasks node and its tool, signed in with OAuth2 (scope `tasks`); same client ID and secret rules. Its test lists one of the account's task lists |
 | `youTubeOAuth2Api` | the YouTube node, signed in with OAuth2 (scope `youtube`, which covers every call the node makes; add `youtube.force-ssl` for HTTP Request calls to captions or comments); same client ID and secret rules. Its test lists the signed-in account's own channel |
 | `googleAnalyticsOAuth2Api` | an HTTP Request in Predefined Credential Type mode, for the Google Analytics APIs, signed in with OAuth2 (scope `analytics.readonly`); same client ID and secret rules; its test lists one Analytics account summary |
 | `googleOAuth2Api` | an HTTP Request in Predefined Credential Type mode, for any Google API: you list the scopes, and Connect asks Google for exactly those (it refuses to start with none); same client ID and secret rules; it has no test, since no one call answers under every scope |
@@ -783,9 +784,9 @@ which is the account's address. `microsoftOutlookOAuth2Api` and
 `microsoftExcelOAuth2Api` ask Microsoft
 Graph's `/me` under `User.Read`, and records its mail address or, without
 one, its user principal name. `redditOAuth2Api` asks Reddit's `/api/v1/me`
-under `identity` and records the username as `u/<name>`. `youTubeOAuth2Api` has
-no call under its scopes that names an address, so it connects without
-`connectedAs`. `slackOAuth2Api` calls Slack's `auth.test` with the bot token
+under `identity` and records the username as `u/<name>`. `youTubeOAuth2Api` and
+`googleTasksOAuth2Api` have no call under their scopes that names an address,
+so they connect without `connectedAs`. `slackOAuth2Api` calls Slack's `auth.test` with the bot token
 and records the workspace and the bot's user name, as `Workspace (bot-name)`.
 No profile scope
 is added. The
