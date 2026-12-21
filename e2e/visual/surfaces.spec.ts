@@ -333,7 +333,9 @@ const workspaceTest = test.extend<object, { workspace: Workspace }>({
 			}
 			await use({ agentId: agent.id, templateId: template.id, failingId: failing.id, failedExecutionId, datastoreId: store.id });
 		},
-		{ scope: 'worker' }
+		// Auto: a surface that only lists (workflows, executions, credentials)
+		// takes no id from the workspace, yet needs it seeded before it loads.
+		{ scope: 'worker', auto: true }
 	]
 });
 
@@ -353,22 +355,8 @@ workspaceTest.describe('product surfaces', () => {
 	});
 
 	workspaceTest('workflows list', async ({ page, stable }) => {
-		page.on('pageerror', (error) => console.log(`WORKFLOWS-LIST pageerror ${error.message}\n${error.stack ?? ''}`.slice(0, 1500)));
-		page.on('console', (message) => {
-			if (message.type() === 'error') console.log(`WORKFLOWS-LIST console ${message.text()}`.slice(0, 800));
-		});
-		page.on('response', (response) => {
-			if (response.url().includes('/api/') && response.status() >= 400) console.log(`WORKFLOWS-LIST ${response.status()} ${response.url()}`);
-		});
 		await stable.goto('/app/workflows');
 		const row = page.getByText('Customer support agent').first();
-		// The run's own log is the only window into a failure here.
-		if (!(await row.isVisible().catch(() => false))) {
-			await page.waitForTimeout(3000);
-			console.log(`WORKFLOWS-LIST url=${page.url()} html=${(await page.content()).length} text=${(await page.locator('body').innerText()).slice(0, 600)}`);
-			console.log(`WORKFLOWS-LIST main=${(await page.locator('main').first().innerHTML().catch(() => 'none')).slice(0, 1500)}`);
-			await page.screenshot({ path: workspaceTest.info().outputPath('workflows-list-debug.png') });
-		}
 		await expect(row).toBeVisible();
 		await report(page, 'workflows-list', workspaceTest.info());
 		await expect(page).toHaveScreenshot('workflows-list.png', { mask: volatile(page) });
