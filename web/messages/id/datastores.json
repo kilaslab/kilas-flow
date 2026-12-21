@@ -288,5 +288,7 @@
 	"datastores_filter_condition_lte": "paling banyak",
 	"datastores_filter_condition_is_empty": "kosong",
 	"datastores_filter_condition_is_not_empty": "tidak kosong",
-	"datastores_filter_condition_unsupported": "Kolom {column} tidak dapat difilter dengan cara itu."
+	"datastores_filter_condition_unsupported": "Kolom {column} tidak dapat difilter dengan cara itu.",
+	"datastores_saved_toast": "“{name}” tersimpan",
+	"datastores_deleted_toast": "“{name}” dihapus"
 }
