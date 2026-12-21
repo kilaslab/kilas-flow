@@ -31,9 +31,10 @@ https://<your instance>/webhook/<route>
 ```
 
 The webhook address box at the top of the trigger's properties shows it once
-the chat is public and the workflow saved, with a Copy button, and
-`GET /api/v1/workflows/{id}/webhooks` returns it. n8n's shape, the same
-address with `/chat` after it, reaches the same chat.
+the chat is public and the workflow saved, with a Copy button.
+`GET /api/v1/workflows/{id}/webhooks` returns it, while the chat is public, as
+`/webhook/<route>` without a host; the editor adds its own origin. n8n's
+shape, the same address with `/chat` after it, reaches the same chat.
 Everything [Triggers and webhooks](/concepts/webhooks/) says about routes holds:
 the route is opaque and per trigger node, it exists only while the workflow is
 active, and every miss is the same `404`. A chat that is not public has no
@@ -87,9 +88,9 @@ that remembers the password of one chat does not offer it to another.
   The person reaches the workflow as `user: {id, email}` on the trigger item.
 - **An embed session.** A request carrying an embed token (`X-KilasFlow-Embed`,
   or `Authorization: Bearer kfe1.…`) is that token's alone: it must be valid,
-  used from the origin it was minted for, of this workspace, carry the `run`
-  scope (a chat message is a run), and be minted for this workflow or for a
-  workspace folder that holds it. A token that does not admit the request is a
+  used from the origin it was minted for, of this workspace, carry the
+  `workflow:run` scope (a chat message is a run), and be minted for this
+  workflow or for a workspace folder that holds it. A token that does not admit the request is a
   refusal, never a fall back to a cookie the same browser holds. The holder is
   your customer rather than an account here, so no `user` is put on the item.
 

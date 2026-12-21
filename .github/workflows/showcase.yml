@@ -14,8 +14,12 @@ on:
     branches: [main]
     paths:
       - 'web/**'
+      - 'sdk-chat/**'
+      - 'internal/chatwidget/**'
       - 'e2e/showcase/**'
       - 'e2e/examples/**'
+      - 'e2e/helpers/**'
+      - 'e2e/fixtures/**'
       - 'examples/**'
       - '.github/workflows/showcase.yml'
 

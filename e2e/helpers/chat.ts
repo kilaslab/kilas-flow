@@ -312,9 +312,11 @@ export interface PublishedChat {
 	path: string;
 }
 
-// The address the API gives the Chat Trigger: the URL the editor's
-// properties panel shows. Minted on first ask and the same for the node's
-// lifetime, so it can be read before activation.
+// The address the API gives the Chat Trigger, root-relative
+// (/webhook/<route>, no host: the editor's properties panel puts its own
+// origin in front). The API lists it only while the chat is public. Minted
+// on first ask and the same for the node's lifetime, so it can be read
+// before activation.
 export async function chatAddress(baseURL: string, workflowId: string, nodeId = 'chat'): Promise<string> {
 	const routes = (await v1(baseURL, 'GET', `/workflows/${workflowId}/webhooks`)) as Array<{ nodeId: string; url: string }>;
 	const route = routes.find((entry) => entry.nodeId === nodeId);

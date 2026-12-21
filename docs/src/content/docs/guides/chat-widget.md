@@ -32,11 +32,13 @@ A Chat Trigger answers only the canvas **Chat** panel until you open it up:
 
 The chat's address then appears at the top of the trigger's properties, in
 the webhook address box, with a Copy button: `https://<instance>/webhook/<route>`,
-where the route is an opaque value minted for the trigger. The API gives the
-same address as `GET /api/v1/workflows/{id}/webhooks`. It answers only while
-the workflow is active and the chat is public; otherwise it is a `404` like
-any unknown address. Switching the chat or the workflow off and on again keeps
-the same route, so a link you shared keeps working.
+where the route is an opaque value minted for the trigger.
+`GET /api/v1/workflows/{id}/webhooks` lists it, while the chat is public, as
+`/webhook/<route>` without a host: the editor puts its own origin in front,
+and so should anything that reads it from the API. The address answers only
+while the workflow is active and the chat is public; otherwise it is a `404`
+like any unknown address. Switching the chat or the workflow off and on again
+keeps the same route, so a link you shared keeps working.
 
 ## The hosted chat page
 
