@@ -32,6 +32,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- `@kilaslab/flow-react`, `@kilaslab/flow-vue` and `@kilaslab/flow-svelte`
+  have a `<KilasFlowDatastore>` component: the embedded data table grid,
+  mounted from a datastore session with the same session refresh as the
+  editor, the grid's events as callbacks and `refresh()` on its handle. Until
+  now a host mounted the grid with `mountDatastore` by hand. The React
+  package's entry is a client module, so a Next.js App Router page can import
+  and render the components (callbacks and refs still need a client component). The SDK's `allow` type gains `nodeTypes`, which the
+  server already took.
 - `pnpm lint:tokens` now also refuses a colour literal (hex, `rgb()`,
   `hsl()`, `oklch()` and friends) anywhere in `web/src` outside `app.css`,
   except in the few files whose colours are data (each named with its reason),
@@ -234,6 +242,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 ### Changed
 
 - Saving a workflow, importing one, deleting a workflow, credential or data table, saving a credential or data table, and a working credential test now confirm in the root toast; a failed test keeps its reason in the dialog. Clean reimplementation inspired by n8n's notification UX.
+- **One type scale.** Tailwind's `text-*` utilities now map to the six sizes
+  of the UI, 11/12/13/14/16/20 px (`text-2xs` is new, `text-sm` is the 13 px
+  body size, `text-base` 14 px), and every arbitrary `text-[…]` size is gone,
+  so no text is smaller than 11 px. Node subtitles, port labels and
+  key-value field names are in the sans face; mono is left to expressions,
+  code, JSON and ids. Table headers are sentence case.
 - **Canvas visual pass.** Sticky notes take their seven colours from one
   token formula in both themes (the same hue, theme lightness), and the
   inspector's colour swatches are the notes themselves in the current theme.

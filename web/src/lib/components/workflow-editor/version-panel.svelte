@@ -369,7 +369,7 @@
 						<span aria-hidden="true" class="mt-2 size-1.5 shrink-0 rounded-full {dirty ? 'bg-warning' : 'bg-primary'}"></span>
 						<span class="min-w-0 flex-1">
 							<span class="block text-xs font-medium">{dirty ? m.versions_current_changes() : m.versions_current_draft()}</span>
-							<span class="block truncate text-[0.6875rem] text-muted-foreground">{dirty ? m.versions_unsaved_edits() : m.versions_matches_newest()}</span>
+							<span class="block truncate text-2xs text-muted-foreground">{dirty ? m.versions_unsaved_edits() : m.versions_matches_newest()}</span>
 						</span>
 					</button>
 
@@ -405,7 +405,7 @@
 													<StatusBadge status={role.status} label={role.label} />
 											{/each}
 											</span>
-											<span class="block truncate text-[0.6875rem] text-muted-foreground">
+											<span class="block truncate text-2xs text-muted-foreground">
 												{relativeTime(summary.createdAt, { locale: currentLocale() })}{#if author} · {author}{/if}{#if summary.label} · {m.versions_row_revision({ revision: summary.revision })}{/if}
 											</span>
 										</span>
@@ -437,7 +437,7 @@
 								{#if diff.identical}
 									<p class="mt-1 text-xs text-muted-foreground">{m.versions_identical()}</p>
 								{:else}
-									<p class="mt-1 text-[0.6875rem] text-muted-foreground">
+									<p class="mt-1 text-2xs text-muted-foreground">
 										{#if diff.cosmeticOnly}
 											{m.versions_differences_cosmetic({ count: changeCount })}
 										{:else}
@@ -505,7 +505,7 @@
 								</button>
 							</div>
 							{#if restoreBlocked && selected.id !== latestVersionID}
-								<p class="mt-2 text-[0.6875rem] text-muted-foreground">{restoreBlocked}</p>
+								<p class="mt-2 text-2xs text-muted-foreground">{restoreBlocked}</p>
 							{/if}
 						</div>
 					</div>
@@ -527,7 +527,7 @@
 								<StatusBadge class="shrink-0 self-start" status={event.action} label={publishEventActionLabel(event)} />
 								<span class="min-w-0">
 									<span class="block text-xs">{publishEventSentence(event, eventRevisionLabel(event.versionId, loaded.items))}</span>
-									<span class="block text-[0.6875rem] text-muted-foreground">
+									<span class="block text-2xs text-muted-foreground">
 										{relativeTime(event.createdAt, { locale: currentLocale() })}{#if eventAuthor} · {eventAuthor}{/if}{#if event.reason} · {event.reason}{/if}
 									</span>
 								</span>
@@ -558,11 +558,11 @@
 				}}
 			>
 				<h3 class="text-xs font-semibold">{pending.action === 'restore' ? m.versions_confirm_restore_title() : m.versions_confirm_publish_title()}</h3>
-				<p class="mt-1 text-[0.6875rem] leading-4 text-muted-foreground">
+				<p class="mt-1 text-2xs leading-4 text-muted-foreground">
 					{pending.action === 'restore' ? restoreConfirmation(pending.summary) : publishConfirmation(pending.summary)}
 				</p>
 				<label class="mt-2 block">
-					<span class="text-[0.6875rem] font-medium text-muted-foreground">{m.versions_reason_label()}</span>
+					<span class="text-2xs font-medium text-muted-foreground">{m.versions_reason_label()}</span>
 					<input bind:this={confirmReason} bind:value={reason} maxlength="255" class="h-7 mt-1 h-7 w-full rounded-md border border-border bg-background px-2 text-xs focus-visible:outline-2 focus-visible:outline-offset-1" placeholder={m.versions_reason_placeholder()} />
 				</label>
 				<div class="mt-3 flex justify-end gap-2">

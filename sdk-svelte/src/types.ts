@@ -1,5 +1,5 @@
-import type { EmbedSessionHandle, ExecutionListFilters, FocusResult, RunResult, SaveResult } from '@kilaslab/flow-sdk/browser';
-import type { EmbedCallbacks, SessionRefresher } from './core.js';
+import type { EmbedSessionHandle, ExecutionListFilters, FocusResult, RefreshResult, RunResult, SaveResult } from '@kilaslab/flow-sdk/browser';
+import type { DatastoreCallbacks, EmbedCallbacks, SessionRefresher } from './core.js';
 
 /**
  * What both components take: where the deployment is, which session opens it,
@@ -61,4 +61,47 @@ export interface KilasFlowEditorHandle {
 /** What `bind:this` on `<KilasFlowExecutions>` reaches: the list carries no commands. */
 export interface KilasFlowExecutionsHandle {
 	getIframe(): HTMLIFrameElement | null;
+}
+
+/**
+ * What `<KilasFlowDatastore>` takes: one data table, opened with a datastore
+ * session, and one callback prop per grid event (`onReady`, `onRowsChanged`,
+ * `onSessionExpiring`, `onUnauthorized`, `onGridError` for the grid's own
+ * `error` event, `onEvent` for all of them, `onError` for the component's own
+ * failures).
+ */
+export interface KilasFlowDatastoreProps extends DatastoreCallbacks {
+	/** Absolute base URL of the KilasFlow deployment. */
+	baseUrl: string;
+	/**
+	 * A datastore session minted by the host's backend: `datastore:read` for a
+	 * read-only grid, `datastore:write` to edit cells, add and delete rows and
+	 * import CSV. A new object for the same table is handed to the open grid
+	 * without a reload; a session for another table remounts it.
+	 */
+	session: EmbedSessionHandle;
+	/** Table to open. Defaults to the one the session was minted for; another is refused. */
+	datastoreId?: string;
+	/** Language tag for the grid's chrome, e.g. `'id'`. */
+	locale?: string;
+	/** The iframe's accessible title. */
+	title?: string;
+	/** Class for the iframe itself. */
+	frameClass?: string;
+	/** Class and style for the element the iframe is mounted in. */
+	class?: string;
+	style?: string;
+	/** Mints a replacement session; called on `session-expiring` and `unauthorized`. */
+	refreshSession?: SessionRefresher;
+	/** How long to wait for the grid to announce itself. Default 15s. */
+	handshakeTimeoutMs?: number;
+	/** How long `refresh` may go unanswered. Default 15s. */
+	commandTimeoutMs?: number;
+}
+
+/** What `bind:this` on `<KilasFlowDatastore>` reaches. */
+export interface KilasFlowDatastoreHandle {
+	getIframe(): HTMLIFrameElement | null;
+	/** Rereads the table, keeping the reader's filters and sort: for rows your backend changed. */
+	refresh(): Promise<RefreshResult>;
 }
