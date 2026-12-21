@@ -1,6 +1,6 @@
 # Visual baselines for test/budget-heights
 
-Recorded by the Visual baselines workflow from 7bfcba3f97960ccb8c0d560396379b48e5d6523c.
+Recorded by the Visual baselines workflow from 0e25b40a3d6da1b3950b06df522f8b6d5ad4e948.
 Flake check (three reruns against these baselines): success.
 
 Copy them into a checkout with `scripts/pull-visual-baselines.sh test/budget-heights`.
