@@ -292,6 +292,88 @@ func (history *fakeHistory) ChatHistory(_ context.Context, request webhook.ChatH
 	return history.messages, history.err
 }
 
+// blockingHistory holds every read until released, counting the reads in
+// flight.
+type blockingHistory struct {
+	release  chan struct{}
+	inFlight chan struct{}
+}
+
+func (history *blockingHistory) ChatHistory(ctx context.Context, _ webhook.ChatHistoryRequest) ([]webhook.ChatMessage, error) {
+	history.inFlight <- struct{}{}
+	select {
+	case <-history.release:
+	case <-ctx.Done():
+	}
+	return nil, nil
+}
+
+// memoryChat is a chat that loads earlier messages from a Simple Memory wired
+// into its trigger.
+func memoryChat(name string) workflow.Document {
+	document := chatDocument(name, publicChat(map[string]any{"loadPreviousSession": webhook.ChatLoadMemory}, nil), replyNode("reply", "x"))
+	document.Nodes = append(document.Nodes, simpleMemory())
+	document.Connections = append(document.Connections, workflow.Connection{
+		ID: "c-memory", Kind: workflow.ConnectionMemory,
+		Source: workflow.Endpoint{NodeID: "memory", Port: "memory"}, Target: workflow.Endpoint{NodeID: "chat", Port: "memory"},
+	})
+	return document
+}
+
+// A workspace's chats load at most a few conversations from memory at once:
+// the store may be the customer's own database or Redis, and a load starts no
+// run the queue bound would see. A load past the bound waits briefly for a
+// slot and is then refused with 503 and Retry-After; a slot freed lets the
+// next load through.
+func TestAChatBoundsTheConversationsItLoadsAtOnce(t *testing.T) {
+	history := &blockingHistory{release: make(chan struct{}), inFlight: make(chan struct{}, 16)}
+	site := newChatSite(t, nil, webhook.Limits{}, func(handler *webhook.Handler) {
+		handler.WithChatHistory(history).WithChatReadWaitForTest(50 * time.Millisecond)
+	})
+	address := site.url(t, site.activate(t, memoryChat("Busy memory")))
+	load := `{"action":"loadPreviousSession","sessionId":"session-9"}`
+
+	var wait sync.WaitGroup
+	answers := make(chan int, webhook.MaxChatHistoryReadsForTest)
+	for range webhook.MaxChatHistoryReadsForTest {
+		wait.Add(1)
+		go func() {
+			defer wait.Done()
+			recorder := httptest.NewRecorder()
+			site.boundary.ServeHTTP(recorder, chatPost(address, load))
+			answers <- recorder.Code
+		}()
+	}
+	for range webhook.MaxChatHistoryReadsForTest {
+		select {
+		case <-history.inFlight:
+		case <-time.After(5 * time.Second):
+			t.Fatal("the bounded loads did not all start")
+		}
+	}
+
+	refused := httptest.NewRecorder()
+	site.boundary.ServeHTTP(refused, chatPost(address, load))
+	if refused.Code != http.StatusServiceUnavailable || refused.Header().Get("Retry-After") == "" {
+		t.Fatalf("a load past the bound = %d %s, want 503 with Retry-After", refused.Code, refused.Body)
+	}
+	if len(history.inFlight) != 0 {
+		t.Error("the refused load reached the memory")
+	}
+
+	close(history.release)
+	wait.Wait()
+	close(answers)
+	for code := range answers {
+		if code != http.StatusOK {
+			t.Errorf("a bounded load = %d, want 200", code)
+		}
+	}
+	if again := site.serve(chatPost(address, load)); again.Code != http.StatusOK {
+		t.Errorf("a load once slots are free = %d %s, want 200", again.Code, again.Body)
+	}
+}
+
 func simpleMemory() workflow.Node {
 	return workflow.Node{
 		ID: "memory", Name: "Simple Memory", Type: nodes.MemoryNodeType, TypeVersion: workflow.V(1),

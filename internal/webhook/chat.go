@@ -18,7 +18,9 @@ import (
 	"net/url"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -115,6 +117,15 @@ const (
 	// maxChatParts bounds the parts of one multipart message: its four
 	// fields, its files, and slack for a widget that sends a field more.
 	maxChatParts = 32
+	// maxChatHistoryReadsPerTenant is how many conversations one workspace's
+	// chats may be loading from memory at once, across all its chats: each
+	// is a connection to a store that may be the customer's own, which a
+	// visitor reloading a page must not be able to multiply.
+	maxChatHistoryReadsPerTenant = 4
+	// chatHistoryReadWait is how long a load waits for a read slot before it
+	// is refused with 503, and chatHistoryRetryAfter what it is told to wait.
+	chatHistoryReadWait   = 2 * time.Second
+	chatHistoryRetryAfter = 2 * time.Second
 	// defaultChatTimeout is the shortest a chat waits for its answer.
 	defaultChatTimeout = 5 * time.Minute
 )
@@ -742,6 +753,17 @@ func (handler *Handler) answerChatHistory(w http.ResponseWriter, r *http.Request
 		problem(w, http.StatusInternalServerError, "The conversation could not be loaded.")
 		return
 	}
+	// A load starts no run, so the queue bound never sees it, and the store
+	// it reads may be the customer's own database or Redis: a few reads at a
+	// time per workspace, a short wait for a slot, then a refusal to retry.
+	release, admitted := handler.chatReads.acquire(r.Context(), binding.TenantID, handler.chatReadWait)
+	if !admitted {
+		handler.count(binding.TenantID, metrics.WebhookRefused)
+		w.Header().Set("Retry-After", strconv.Itoa(int(chatHistoryRetryAfter/time.Second)))
+		problem(w, http.StatusServiceUnavailable, "Too many conversations are being loaded right now. Try again shortly.")
+		return
+	}
+	defer release()
 	caller, _ := chatCallerFrom(r)
 	// The memory may be the customer's own database or Redis, so the read is
 	// bounded like a held response is.
@@ -762,6 +784,45 @@ func (handler *Handler) answerChatHistory(w http.ResponseWriter, r *http.Request
 	}
 	handler.count(binding.TenantID, metrics.WebhookAccepted)
 	writeChatHistory(w, messages)
+}
+
+// chatReadSlots bounds the history reads in flight, per workspace.
+//
+// One slot set per tenant that has loaded a conversation, kept for the
+// process's life: the tenant table bounds how many there are, and each is a
+// channel of maxChatHistoryReadsPerTenant empty structs.
+type chatReadSlots struct {
+	mu    sync.Mutex
+	slots map[string]chan struct{}
+}
+
+// acquire takes a read slot for tenantID, waiting at most wait for one, and
+// returns its release. It reports false when no slot came free in time, or
+// the caller left while it waited.
+func (set *chatReadSlots) acquire(ctx context.Context, tenantID string, wait time.Duration) (func(), bool) {
+	set.mu.Lock()
+	if set.slots == nil {
+		set.slots = map[string]chan struct{}{}
+	}
+	slots, found := set.slots[tenantID]
+	if !found {
+		slots = make(chan struct{}, maxChatHistoryReadsPerTenant)
+		set.slots[tenantID] = slots
+	}
+	set.mu.Unlock()
+	if wait <= 0 {
+		wait = chatHistoryReadWait
+	}
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+	select {
+	case slots <- struct{}{}:
+		return func() { <-slots }, true
+	case <-timer.C:
+		return nil, false
+	case <-ctx.Done():
+		return nil, false
+	}
 }
 
 // writeChatHistory answers with a conversation as LangChain serialises its

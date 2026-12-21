@@ -41,3 +41,14 @@ func (handler *FormWaiting) WithClockForTest(now func() time.Time) *FormWaiting 
 	handler.now = now
 	return handler
 }
+
+// WithChatReadWaitForTest shortens how long a history load waits for a read
+// slot, so a test of the refusal does not sleep the full wait.
+func (handler *Handler) WithChatReadWaitForTest(wait time.Duration) *Handler {
+	handler.chatReadWait = wait
+	return handler
+}
+
+// MaxChatHistoryReadsForTest is how many history loads one workspace may have
+// in flight.
+const MaxChatHistoryReadsForTest = maxChatHistoryReadsPerTenant

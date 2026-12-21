@@ -183,3 +183,60 @@ func TestAChatHistoryOfAnUnreadableMemory(t *testing.T) {
 		t.Errorf("with no Simple Memory store: %v, %v; want nothing", messages, err)
 	}
 }
+
+// redisHistoryMemory is a Redis Chat Memory as a chat carries it, keyed by
+// the visitor's session id.
+func redisHistoryMemory() map[string]any {
+	return map[string]any{
+		"name": "Redis Chat Memory", "type": nodes.MemoryRedisChatNodeType,
+		"parameters": map[string]any{
+			"sessionIdType": "fromInput",
+			"sessionKey":    map[string]any{"mode": "expression", "value": "{{ $json.sessionId }}"},
+		},
+		"credentials": map[string]any{nodes.RedisCredentialType: "cred-redis"},
+	}
+}
+
+// A visitor names the Redis key a chat reads, so the read must not tell keys
+// apart: a key holding another type (WRONGTYPE) and a list whose entries are
+// not stored chat messages read as no conversation, exactly as a missing key
+// does, never as an error the boundary would answer 500 to.
+func TestAChatHistoryFromRedisIsNoOracle(t *testing.T) {
+	t.Parallel()
+	read := func(t *testing.T, server *redistest.Server, sessionID string) []webhook.ChatMessage {
+		t.Helper()
+		reader := nodes.NewChatHistoryReader(nil, sqlGuard(), redisPolicy(server), func(repository.TenantScope) engine.CredentialResolver {
+			return redisChatCredentials(server)
+		})
+		messages, err := reader.ChatHistory(context.Background(), chatHistoryRequest(redisHistoryMemory(), sessionID))
+		if err != nil {
+			t.Fatalf("ChatHistory(%q) error = %v, want an empty conversation", sessionID, err)
+		}
+		return messages
+	}
+	t.Run("a key of another type", func(t *testing.T) {
+		t.Parallel()
+		server := redistest.Start(t)
+		server.AnswerRaw("LRANGE", "-WRONGTYPE Operation against a key holding the wrong kind of value\r\n")
+		if messages := read(t, server, "session:profile"); len(messages) != 0 {
+			t.Errorf("history = %v, want none", historyOf(messages))
+		}
+	})
+	t.Run("a list that is not a conversation", func(t *testing.T) {
+		t.Parallel()
+		server := redistest.Start(t)
+		server.Put("queue:jobs", []string{"job-1", `{"id":7}`, `{"type":"human"}`, "not json"})
+		messages := read(t, server, "queue:jobs")
+		for _, message := range messages {
+			if message.Content != "" {
+				t.Errorf("history = %v, want nothing readable from a foreign list", historyOf(messages))
+			}
+		}
+	})
+	t.Run("a missing key", func(t *testing.T) {
+		t.Parallel()
+		if messages := read(t, redistest.Start(t), "nobody"); len(messages) != 0 {
+			t.Errorf("history = %v, want none", historyOf(messages))
+		}
+	})
+}

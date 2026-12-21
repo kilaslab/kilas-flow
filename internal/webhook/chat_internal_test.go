@@ -738,3 +738,37 @@ func TestAChatMessageIsAnsweredInItsMode(t *testing.T) {
 		}
 	}
 }
+
+// Read slots are per workspace: one tenant at its bound does not hold up
+// another, and a caller who leaves while waiting is not left holding a slot.
+func TestChatReadSlotsArePerTenant(t *testing.T) {
+	t.Parallel()
+	var set chatReadSlots
+	var releases []func()
+	for range maxChatHistoryReadsPerTenant {
+		release, ok := set.acquire(context.Background(), "tenant-a", time.Second)
+		if !ok {
+			t.Fatal("a slot under the bound was refused")
+		}
+		releases = append(releases, release)
+	}
+	if _, ok := set.acquire(context.Background(), "tenant-a", 20*time.Millisecond); ok {
+		t.Error("a slot past the bound was granted")
+	}
+	if release, ok := set.acquire(context.Background(), "tenant-b", 20*time.Millisecond); !ok {
+		t.Error("another tenant was held up by tenant-a's reads")
+	} else {
+		release()
+	}
+	gone, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, ok := set.acquire(gone, "tenant-a", time.Second); ok {
+		t.Error("a caller who left was granted a slot")
+	}
+	releases[0]()
+	if release, ok := set.acquire(context.Background(), "tenant-a", time.Second); !ok {
+		t.Error("a freed slot was not granted")
+	} else {
+		release()
+	}
+}

@@ -107,6 +107,11 @@ type Handler struct {
 	// chatHistory reads a chat's earlier messages from the memory its
 	// trigger takes. Nil answers such a request with a generic failure.
 	chatHistory ChatHistory
+	// chatReads bounds the conversations each workspace's chats load from
+	// memory at once, and chatReadWait how long a load waits for a slot
+	// (zero: chatHistoryReadWait).
+	chatReads    chatReadSlots
+	chatReadWait time.Duration
 	// publicURL is server.public_url: where browsers reach this instance.
 	// A hosted chat page names its own address and its script through it,
 	// and falls back to addresses relative to the page's origin without it.

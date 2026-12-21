@@ -85,10 +85,16 @@ func (reader *ChatHistoryReader) ChatHistory(ctx context.Context, request webhoo
 	retention := binding.policy
 	retention.MaxMessages = request.Limit
 	var stored []ai.Message
-	if managed, ok := binding.memory.(ai.PolicyMemory); ok {
-		stored, err = managed.LoadWithPolicy(ctx, binding.session, retention)
-	} else {
-		stored, err = binding.memory.Load(ctx, binding.session)
+	switch memory := binding.memory.(type) {
+	case chatHistorySource:
+		// A customer's database or Redis: read without creating anything,
+		// and without telling a missing table or a key of another type from
+		// an empty conversation.
+		stored, err = memory.ReadHistory(ctx, binding.session, retention)
+	case ai.PolicyMemory:
+		stored, err = memory.LoadWithPolicy(ctx, binding.session, retention)
+	default:
+		stored, err = memory.Load(ctx, binding.session)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("memory node %q: %w", name, err)
