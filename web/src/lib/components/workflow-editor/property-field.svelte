@@ -102,6 +102,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 		property,
 		value,
 		siblings = {},
+		shownWith,
 		onChange,
 		loadOptions,
 		loadSchema,
@@ -116,6 +117,15 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 		property: PropertyDefinition;
 		value: unknown;
 		siblings?: Record<string, unknown>;
+		/**
+		 * The parameters the panel shows the node by: `siblings` with each
+		 * unset parameter at its default. A collection decides which of its
+		 * options apply from these, as the panel decides which fields show,
+		 * so an option that depends on a parameter left at its default (a
+		 * public chat's page title under the default hosted mode) is not
+		 * called stranded. Defaults to `siblings`.
+		 */
+		shownWith?: Record<string, unknown>;
 		onChange: (value: unknown) => void;
 		loadOptions?: (property: PropertyDefinition, mode?: string) => Promise<{ options: { label: string; value: string }[]; reason: string }>;
 		loadSchema?: (property: PropertyDefinition) => Promise<{ fields: MapperColumn[]; reason: string }>;
@@ -529,9 +539,10 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 
 	// The three views of an options collection: what is set, what can still be
 	// added, and what is set but no longer applies.
-	const chosenOptions = $derived(property.kind === 'collection' ? setOptions(property, value, siblings) : []);
-	const addable = $derived(property.kind === 'collection' ? addableOptions(property, value, siblings) : []);
-	const strandedKeys = $derived(property.kind === 'collection' ? strandedOptions(property, value, siblings) : []);
+	const shown = $derived(shownWith ?? siblings);
+	const chosenOptions = $derived(property.kind === 'collection' ? setOptions(property, value, shown) : []);
+	const addable = $derived(property.kind === 'collection' ? addableOptions(property, value, shown) : []);
+	const strandedKeys = $derived(property.kind === 'collection' ? strandedOptions(property, value, shown) : []);
 	const unreadableCollection = $derived(property.kind === 'collection' ? unreadable(value) : null);
 	// Structured values are pretty-printed rather than String()'d: String on an
 	// object is "[object Object]", and the first keystroke wrote that text back.
@@ -1178,6 +1189,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 						property={field}
 						value={collectionValue(value)[field.key]}
 						siblings={{ ...siblings, ...collectionValue(value) }}
+						shownWith={{ ...shown, ...collectionValue(value) }}
 						{contextKey}
 						{ownerKey}
 						{upstreamNodeNames}

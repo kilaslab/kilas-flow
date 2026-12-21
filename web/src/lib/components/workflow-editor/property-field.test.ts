@@ -745,3 +745,54 @@ describe('a collection given as one expression', () => {
 		expect(markup).not.toContain('border-destructive/40');
 	});
 });
+
+// A collection's options follow the parameters as the panel shows them: a
+// parameter left at its default counts as set to it. The Chat Trigger's page
+// title applies to a public chat in the hosted mode, which is the default
+// mode, so a stored title under an unset mode is an option in use, not one
+// stranded on "does not apply to this operation".
+describe('a collection whose options follow a defaulted parameter', () => {
+	const OPTIONS: PropertyDefinition = {
+		key: 'options',
+		label: 'Options',
+		kind: 'collection',
+		required: false,
+		fields: [
+			{
+				key: 'title',
+				label: 'Title',
+				kind: 'string',
+				required: false,
+				visibleWhen: [{ key: 'public', equals: true }, { key: 'mode', equals: 'hostedChat' }]
+			}
+		]
+	};
+
+	it('reads the option as in use when the panel shows the default', () => {
+		const rendered = render(PropertyField, {
+			props: {
+				property: OPTIONS,
+				value: { title: 'Warung Sari' },
+				siblings: { public: true },
+				shownWith: { public: true, mode: 'hostedChat' },
+				onChange() {}
+			}
+		});
+		const markup = rendered.body.replace(/<!--.*?-->/g, '');
+		expect(markup).not.toContain('does not apply');
+		expect(markup).toContain('Warung Sari');
+	});
+
+	it('still names an option that does not apply under the parameters shown', () => {
+		const rendered = render(PropertyField, {
+			props: {
+				property: OPTIONS,
+				value: { title: 'Warung Sari' },
+				siblings: { public: true },
+				shownWith: { public: true, mode: 'webhook' },
+				onChange() {}
+			}
+		});
+		expect(rendered.body).toContain('does not apply');
+	});
+});
