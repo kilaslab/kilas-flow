@@ -17,16 +17,23 @@ values, so a chat moved from n8n and a widget written for n8n's chat keep
 working. The page, the limits, the security model and every word on the page
 are KilasFlow's own.
 
+This page describes the trigger: its address, settings, protocol and limits.
+Putting the chat in front of people (the hosted page's options, the widget
+on your own site, its authentication and CORS from the browser's side) is the
+[Chat widget and hosted chat](/guides/chat-widget/) guide.
+
 ## The address
 
-A public chat is a webhook binding. Its address is the trigger's route with
-`/chat` after it:
+A public chat is a webhook binding. Its address is the trigger's route:
 
 ```
-https://<your instance>/webhook/<route>/chat
+https://<your instance>/webhook/<route>
 ```
 
-The editor's address panel and `GET /api/v1/workflows/{id}/webhooks` show it.
+The webhook address box at the top of the trigger's properties shows it once
+the chat is public and the workflow saved, with a Copy button, and
+`GET /api/v1/workflows/{id}/webhooks` returns it. n8n's shape, the same
+address with `/chat` after it, reaches the same chat.
 Everything [Triggers and webhooks](/concepts/webhooks/) says about routes holds:
 the route is opaque and per trigger node, it exists only while the workflow is
 active, and every miss is the same `404`. A chat that is not public has no
@@ -49,7 +56,8 @@ canvas Chat panel works either way.
   the address and list your site under **Allowed origins (CORS)**.
 
 Both take messages by `POST` at the same address, and both are answered the
-same way.
+same way. The [chat widget guide](/guides/chat-widget/) shows how to embed the
+widget and which of its options each setting below becomes.
 
 The hosted page's own settings shape what visitors see: **Opening messages**
 (one per line, shown before the visitor types), **Title**, **Subtitle**,

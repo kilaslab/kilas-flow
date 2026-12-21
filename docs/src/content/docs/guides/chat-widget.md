@@ -17,30 +17,69 @@ so the widget always matches that instance's trigger. The source is the
 `@kilaslab/flow-chat` package in `sdk-chat/` of the repository; it is not
 published to npm.
 
+This guide is about the browser side. The trigger itself (its settings, the
+protocol, the limits and the hosted page's security model) is described on
+the [Chat Trigger](/concepts/chat-trigger/) page.
+
+## Give the chat an address
+
+A Chat Trigger answers only the canvas **Chat** panel until you open it up:
+
+1. In the trigger's properties, switch on **Make chat public**.
+2. Choose the **Mode**: **Hosted chat page** for a page this instance serves,
+   or **Embedded chat widget** for a widget on your own site.
+3. Save and activate the workflow.
+
+The chat's address then appears at the top of the trigger's properties, in
+the webhook address box, with a Copy button: `https://<instance>/webhook/<route>`,
+where the route is an opaque value minted for the trigger. The API gives the
+same address as `GET /api/v1/workflows/{id}/webhooks`. It answers only while
+the workflow is active and the chat is public; otherwise it is a `404` like
+any unknown address. Switching the chat or the workflow off and on again keeps
+the same route, so a link you shared keeps working.
+
 ## The hosted chat page
 
-The hosted page is the quickest way to share a chat: a link that opens a
-full-screen conversation. The server writes the trigger's settings into the
-page as JSON, and `/chat-widget/v1/hosted.js` reads them and mounts the chat.
-The settings it reads are the title, subtitle, input placeholder and the
-label of the welcome screen's button (`i18n`), whether to show that welcome
-screen (`showWelcomeScreen`), the replies shown before anyone writes
-(`initialMessages`), whether to reload a returning visitor's conversation
-(`loadPreviousSession`), file uploads and their allowed types
-(`allowFileUploads`, `allowedFilesMimeTypes`), `streaming`, and `customCss`
-to restyle the page.
+The hosted page is the quickest way to share a chat: with **Mode** set to
+**Hosted chat page**, the chat's address is a link that opens a full-screen
+conversation. The server writes the trigger's settings into the page as JSON,
+and `/chat-widget/v1/hosted.js` reads them and mounts the chat. Each setting
+in the trigger's properties becomes one widget option:
+
+| In the trigger's properties | Widget option | On the page |
+| --- | --- | --- |
+| **Opening messages** | `initialMessages` | Replies shown before anyone writes, one per line. |
+| Options › **Title**, **Subtitle**, **Input placeholder** | `i18n.title`, `i18n.subtitle`, `i18n.inputPlaceholder` | The heading, the line under it and the hint in the message box. The title is also the page's `<title>`. |
+| Options › **Start with a welcome screen**, **Welcome button text** | `showWelcomeScreen`, `i18n.getStarted` | A start screen with one button before the conversation. |
+| Options › **Response mode**: **Streaming** | `streaming` | The reply appears as the agent writes it. |
+| Options › **Show earlier messages**: **From memory** or **From a workflow run** | `loadPreviousSession` | A returning visitor sees the conversation so far. |
+| Options › **Allow file uploads**, **Allowed file types** | `allowFileUploads`, `allowedFilesMimeTypes` | An attach button and the types it offers, shown only on a server with binary storage, where files can be kept. |
+| Options › **Custom CSS** | `customCss` | Styles added to the page. |
+
+The page's theme follows the visitor's system (`theme: 'auto'`). Settings that
+cannot be read, or a page without a usable webhook URL, show a visible "This
+chat is unavailable" notice rather than an empty page.
 
 The page and the trigger share an origin, so the chat sends the browser's
-credentials for that origin with every message: a trigger protected by basic
-auth, or by a KilasFlow session, works on its hosted page without any token.
+credentials for that origin with every message (`credentials:
+'same-origin'`): a chat protected by basic auth or by a KilasFlow sign-in
+works on its hosted page without any token. See
+[Authentication](#authentication).
 
-The page is served with a strict Content-Security-Policy: scripts only by
-nonce, styles only inline, requests only to its own origin, no images or fonts
-from elsewhere. The widget needs nothing more. Settings that cannot be read,
-or a page without a usable webhook URL, show a visible "This chat is
-unavailable" notice rather than an empty page.
+The page is served with a strict Content-Security-Policy: scripts only by a
+nonce drawn for each response, styles only inline, requests only to its own
+origin, no images or fonts from elsewhere, and the DOM's markup and script
+sinks closed to plain strings (Trusted Types). The widget needs nothing more. The
+[Chat Trigger page](/concepts/chat-trigger/#the-hosted-pages-security-model)
+lists the policy in full.
 
 ## Embed the widget on your site
+
+Set the trigger's **Mode** to **Embedded chat widget**. Its address then
+serves no page (a `GET` is `404`) and only takes messages, which is what a
+widget on another site sends. List your site's origin under the trigger's
+**Allowed origins (CORS)** (see [below](#cors-and-allowed-origins)), and use
+the chat's address as the widget's `webhookUrl`.
 
 Load the custom element from your instance and place it where the chat
 belongs. In the default `window` mode it is a round button in the bottom-right
@@ -51,7 +90,7 @@ panel fills the screen.
 <script type="module" src="https://kf.example.com/chat-widget/v1/element.js"></script>
 
 <kilasflow-chat
-  webhook-url="https://kf.example.com/webhook/support"
+  webhook-url="https://kf.example.com/webhook/3f9c2a7e5b1d4c8e9a0f6b2d7e1c4a5f"
   title="Support"
   subtitle="We usually answer within a minute."
   show-welcome-screen
@@ -77,7 +116,7 @@ chat's controls:
 import { createChat } from 'https://kf.example.com/chat-widget/v1/index.js';
 
 const chat = createChat({
-	webhookUrl: 'https://kf.example.com/webhook/support',
+	webhookUrl: 'https://kf.example.com/webhook/3f9c2a7e5b1d4c8e9a0f6b2d7e1c4a5f',
 	initialMessages: ['Hi! Ask us anything about your order.'],
 	i18n: { title: 'Support', inputPlaceholder: 'Write a message…' },
 	metadata: { plan: 'pro' }
@@ -106,8 +145,8 @@ render costs nothing.
 | `mode` | `mode` | `window` | `window` or `fullscreen`. |
 | `i18n.title`, `i18n.subtitle`, `i18n.inputPlaceholder` | `title`, `subtitle`, `placeholder` | English | Every other visible or announced string is in `i18n` too. |
 | `showWelcomeScreen` | `show-welcome-screen` | off | A start screen with a button before the conversation. |
-| `loadPreviousSession` | `load-previous-session` | off | Show a returning visitor's earlier messages. |
-| `streaming` | `streaming` | off | Show the reply as the workflow streams it. |
+| `loadPreviousSession` | `load-previous-session` | off | Show a returning visitor's earlier messages: turn it on when the trigger's **Show earlier messages** is not **Off**. |
+| `streaming` | `streaming` | off | Show the reply as the workflow streams it: turn it on when the trigger's **Response mode** is **Streaming**. |
 | `theme` | `theme` | `auto` | `light`, `dark`, or `auto` to follow the visitor's system. |
 | `initialMessages` | | none | Replies shown at the start; never sent. |
 | `allowFileUploads`, `allowedFilesMimeTypes`, `maxFileSizeBytes` | | off, any, none | Attach button, accepted types (`image/*, .pdf`) and size limit. |
@@ -154,35 +193,61 @@ restyled; its class names are not a stable interface.
 
 ## Authentication
 
-What a request must carry depends on how the trigger is protected.
+The trigger's **Authentication** decides who may chat, and with it what each
+request must carry. The hosted page needs nothing from you in any mode; an
+embed sends what the table says.
 
-- **A token from your backend.** `authToken` takes a function, called and
-  awaited before every request, whose result is sent as
-  `Authorization: Bearer <token>`. Mint short-lived tokens on your server for
-  the signed-in visitor; a long-lived secret in a page is readable by anyone
-  who opens it.
-- **Fixed headers.** `headers` adds the same headers to every request.
-- **Cookies.** `credentials` is `fetch`'s mode. The default, `omit`, sends no
-  cookies from an embed; the hosted page uses `same-origin`.
+| Trigger's authentication | Hosted page | Embedded widget |
+| --- | --- | --- |
+| **None** | Nothing. | Nothing. |
+| **Basic auth** | The browser asks for the user name and password of the trigger's credential, then sends them with every message (`credentials: 'same-origin'`). | Not suited: the password would have to sit in your page, in `headers`. Use KilasFlow user auth with an embed token instead. |
+| **KilasFlow user auth** | The visitor's KilasFlow session cookie. A visitor who is not signed in gets a sign-in page that brings them back to the chat. | An embed session token for the workflow, from your backend, in `authToken`. |
+
+For **KilasFlow user auth** on your own site, your backend mints an
+[embed session](/guides/embed-sessions/) with the tenant's API key: the
+chat's workflow as its subject, the `workflow:run` scope (a message is a run)
+and your page's exact origin. The widget sends it as
+`Authorization: Bearer <token>`. `authToken` takes a function, called and
+awaited before every request, so it can hand out a fresh token as each one
+nears its `expiresAt`:
 
 ```js
 createChat({
-	webhookUrl: 'https://kf.example.com/webhook/support',
+	webhookUrl: 'https://kf.example.com/webhook/3f9c2a7e5b1d4c8e9a0f6b2d7e1c4a5f',
 	authToken: async () => {
+		// Your endpoint, which mints an embed session for the signed-in visitor.
 		const response = await fetch('/api/chat-token', { method: 'POST' });
 		return (await response.json()).token;
 	}
 });
 ```
 
+A token is checked on every message: from another origin than it was minted
+for, without `workflow:run`, or for another workflow, the message is a `401`
+and the widget says the chat needs a sign-in. Never put a tenant API key or
+another long-lived secret in a page: anyone who opens it can read it.
+
+The other connection options are there for a chat behind your own gateway:
+`headers` adds the same headers to every request, and `credentials` is
+`fetch`'s cookie mode. Its default, `omit`, sends no cookies from an embed;
+the hosted page uses `same-origin`.
+
 ## CORS and allowed origins
 
 An embed runs on your site's origin and calls the trigger on the instance's,
 so the browser asks the instance first (a CORS preflight): the messages are
-JSON, and a token adds an `Authorization` header. The trigger has to allow
-your site's origin, and the `Authorization` header when you send one, or the
-browser refuses the reply before the widget sees it. The hosted page needs no
-such allowance: it is on the trigger's own origin.
+JSON, and a token adds an `Authorization` header. The trigger's **Allowed
+origins (CORS)** decides the answer. `*`, the default, allows any site; a
+list (`https://shop.example, https://www.shop.example`) allows only the sites
+it names, and the request headers the preflight asks for come with that
+allowance. For a site the list does not name, the preflight answers without
+an allowance and the browser never sends the message: the widget shows "The
+chat could not be reached" with a Retry button, and nothing runs. The hosted
+page needs no such allowance: it is on the trigger's own origin.
+
+The same list decides which sites may frame the hosted page, as the
+[Chat Trigger page](/concepts/chat-trigger/#browsers-cors-and-framing)
+describes.
 
 The widget's own files are public and served with
 `Access-Control-Allow-Origin: *`, which module scripts need when loaded from
@@ -200,6 +265,20 @@ id is kept per webhook URL in `localStorage` (or where `storage` says), so a
 visitor who comes back is in the same conversation and sees its earlier
 messages again; turn it on only where one browser means one person. The
 header's new conversation button starts a fresh session either way.
+
+With **Show earlier messages** set to **From memory**, the trigger reads the
+conversation from the memory wired into it (the one the agent writes to);
+with **From a workflow run** the workflow answers the load itself. Either way
+the widget needs `loadPreviousSession`; with it off the trigger is never asked.
+The hosted page turns it on for you.
+
+Streaming takes both halves. The trigger's **Response mode** set to
+**Streaming** answers with the agent's text as it is written, as
+newline-delimited JSON; the widget's `streaming` option reads that answer as
+it arrives. A widget without `streaming` still reads a streamed answer, but
+shows the reply once it is complete; a widget with `streaming` against a
+trigger that answers when the workflow finishes shows the reply whole. Only
+a workflow's AI Agents stream.
 
 With `streaming`, each node that streams text gets its own reply bubble, in
 the order the nodes started, and a typing indicator shows until the first
@@ -228,7 +307,7 @@ import { sendMessage } from 'https://kf.example.com/chat-widget/v1/index.js';
 
 const reply = await sendMessage(
 	{ sessionId: crypto.randomUUID(), chatInput: 'What are your opening hours?' },
-	{ webhookUrl: 'https://kf.example.com/webhook/support', streaming: true }
+	{ webhookUrl: 'https://kf.example.com/webhook/3f9c2a7e5b1d4c8e9a0f6b2d7e1c4a5f', streaming: true }
 );
 console.log(reply.messages.map((message) => message.text).join('\n\n'));
 ```
@@ -241,5 +320,6 @@ instance serves it. The files are cached for an hour and revalidated by ETag,
 so an upgrade of the instance reaches every embedding site within that hour.
 Anything else under `/chat-widget/` answers 404.
 
-The trigger itself, its URL and how a workflow answers are described in
-[Triggers and webhooks](/concepts/webhooks/).
+The trigger itself, its settings, the protocol and how a workflow answers are
+described on the [Chat Trigger](/concepts/chat-trigger/) page; routes and the
+guards every trigger shares, in [Triggers and webhooks](/concepts/webhooks/).
