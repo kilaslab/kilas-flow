@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Handle, NodeResizer, NodeToolbar, Position, useNodeConnections, type NodeProps } from '@xyflow/svelte';
 	import Braces from '@lucide/svelte/icons/braces';
+	import MessageCircle from '@lucide/svelte/icons/message-circle';
 	import Pencil from '@lucide/svelte/icons/pencil';
 	import Pin from '@lucide/svelte/icons/pin';
 	import PinOff from '@lucide/svelte/icons/pin-off';
@@ -14,6 +15,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import type { EditorFlowNode } from '#lib/workflow-editor/document.js';
 	import { getCanvasActions } from '#lib/workflow-editor/canvas-actions.js';
+	import { CHAT_TRIGGER_TYPE } from '#lib/workflow-editor/chat.js';
 	import { runCaption, runState, runStateIcon } from '#lib/workflow-editor/execution.js';
 	import {
 		DIAGNOSTIC_SEVERITY_LABELS,
@@ -66,6 +68,10 @@
 			: null
 	);
 	const isPlaceholder = $derived(node.type === 'kilasflow.unsupported');
+	// A Chat Trigger runs by being sent a message. Executing it as a step would
+	// fire it with an empty item (see run-trigger.ts), so its run action is
+	// Open chat instead of the toolbar's Execute step.
+	const chatTrigger = $derived(node.type === CHAT_TRIGGER_TYPE);
 
 	// Ports come from the node's own parameters, not from the definition alone:
 	// a Switch has one output per rule and a Merge as many inputs as it was
@@ -201,7 +207,7 @@
 {:else}
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div
-		class="relative {node.disabled ? 'opacity-45 grayscale' : ''}"
+		class="group/node relative {node.disabled ? 'opacity-45 grayscale' : ''}"
 		style={`--node-accent: ${visual.accent}`}
 		ondblclick={() => actions?.open(node.id)}
 		data-selected={selected ? 'true' : undefined}
@@ -215,7 +221,7 @@
 		{#if editable}
 			<NodeToolbar position={Position.Top} offset={8}>
 				<div class="nodrag flex items-center gap-1 rounded-lg border border-border bg-popover p-0 shadow-(--kf-shadow-2)">
-					{#if actions?.canRun()}
+					{#if actions?.canRun() && !chatTrigger}
 						<button
 							type="button"
 							class="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
@@ -304,6 +310,45 @@
 				<span class="truncate text-xs font-semibold leading-tight {node.disabled ? 'line-through' : ''}">{node.name}{#if node.disabled}<span class="sr-only"> ({m.canvas_node_disabled()})</span>{/if}</span>
 			{/if}
 		</div>
+
+		{#if chatTrigger && !node.disabled && actions?.isChatTarget(id)}
+			<!-- The Chat Trigger's run action, on its free left side (a trigger has
+			     no input), on the one trigger the dock's chat runs (the editor's
+			     isChatTarget): a second Chat Trigger on the canvas offers none.
+			     It shows while the node is hovered or selected, or while the
+			     button itself holds focus. A pointer control only: Tab on a
+			     focused Svelte Flow node opens the node picker, so it could not be
+			     reached from the keyboard, and `tabindex="-1"` keeps it out of the
+			     tab order. It is still focusable from code, so Escape in the chat
+			     gives focus back to it; the keyboard's way to the chat is the
+			     canvas's Open chat button, a tab stop of its own. Hidden, it takes no pointer events,
+			     so the canvas beside the node pans and selects as anywhere else;
+			     shown, its `before:` strip bridges the gap to the node, so the
+			     pointer can travel from one to the other without the pill going
+			     away. Its click and its Enter/Space are kept from the node, so
+			     opening the chat leaves the selection as it was, and `nokey` keeps
+			     Svelte Flow's Backspace and Delete from deleting the canvas
+			     selection while it holds focus. A disabled trigger cannot run and
+			     offers no chat. -->
+			<button
+				type="button"
+				data-testid="canvas-node-open-chat"
+				tabindex="-1"
+				class="nokey nodrag nopan pointer-events-none absolute top-1/2 right-full mr-3 inline-flex h-6 -translate-y-1/2 items-center gap-1 rounded-full border border-border bg-card px-2 text-xs font-medium whitespace-nowrap text-foreground opacity-0 shadow-(--kf-shadow-2) transition-[opacity,background-color] group-hover/node:pointer-events-auto group-hover/node:opacity-100 group-focus-within/node:pointer-events-auto group-focus-within/node:opacity-100 group-data-[selected=true]/node:pointer-events-auto group-data-[selected=true]/node:opacity-100 before:absolute before:inset-y-0 before:left-full before:w-3 before:content-[''] hover:bg-(--kf-hover) focus:pointer-events-auto focus:opacity-100 motion-reduce:transition-none"
+				onclick={(event) => {
+					event.stopPropagation();
+					actions?.openChat(event.currentTarget);
+				}}
+				onkeydown={(event) => {
+					// Svelte Flow's node selects itself on Enter and Space; this
+					// press belongs to the button.
+					if (event.key === 'Enter' || event.key === ' ') event.stopPropagation();
+				}}
+			>
+				<MessageCircle aria-hidden="true" class="size-3.5" />
+				{m.editor_chat_open()}
+			</button>
+		{/if}
 
 		{#if invalid && !runStateIcon(runVisual)}
 			<!-- The message itself reaches assistive technology through the node's
