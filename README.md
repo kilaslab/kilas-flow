@@ -1,6 +1,6 @@
 # KilasFlow showcase
 
-Captured by the Showcase workflow from main at eb2e146c9538cb154cac768e2d3a7abd121496fa.
+Captured by the Showcase workflow from main at 81c45ce11a8bdb210ad4ae6f26ed26656ea58ab2.
 Regenerate locally with `make screenshots`.
 
 The capture's own output is in [capture.log](./capture.log).
@@ -140,6 +140,10 @@ The capture's own output is in [capture.log](./capture.log).
 ## 35-workflow-executions
 
 ![35-workflow-executions](./35-workflow-executions.png)
+
+## 36-canvas-chat-dock
+
+![36-canvas-chat-dock](./36-canvas-chat-dock.png)
 
 ## example-nextjs-01-automations
 
