@@ -182,7 +182,7 @@
 					{/if}
 					<div class="mt-2 overflow-x-auto rounded-xl border border-border bg-card">
 						<Table.Root class="min-w-[40rem]" data-testid="api-routes">
-							<Table.Header class="[&_th]:h-7 [&_th]:px-3 [&_th]:text-xs [&_th]:uppercase [&_th]:tracking-wide [&_th]:text-muted-foreground">
+							<Table.Header class="[&_th]:h-7 [&_th]:px-3 [&_th]:text-xs [&_th]:font-medium [&_th]:text-muted-foreground">
 								<Table.Row class="hover:bg-transparent">
 									<Table.Head scope="col" class="w-full">{m.endpoints_column_route()}</Table.Head>
 									<Table.Head scope="col" class="text-right">{m.endpoints_column_requests()}</Table.Head>

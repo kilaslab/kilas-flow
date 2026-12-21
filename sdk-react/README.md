@@ -1,8 +1,8 @@
 # @kilaslab/flow-react
 
-React components for embedding the KilasFlow workflow editor and run history
-in a host application. They wrap `mountWorkflowEditor` and `mountExecutions`
-from [`@kilaslab/flow-sdk/browser`](https://github.com/kilaslab/kilas-flow/tree/main/sdk#readme).
+React components for embedding the KilasFlow workflow editor, run history and
+data table grid in a host application. They wrap `mountWorkflowEditor`,
+`mountExecutions` and `mountDatastore` from [`@kilaslab/flow-sdk/browser`](https://github.com/kilaslab/kilas-flow/tree/main/sdk#readme).
 
 ```sh
 npm install @kilaslab/flow-react @kilaslab/flow-sdk react
@@ -14,7 +14,7 @@ built and tested against.
 
 ```tsx
 import { useRef } from 'react';
-import { KilasFlowEditor, KilasFlowExecutions, type KilasFlowEditorHandle } from '@kilaslab/flow-react';
+import { KilasFlowDatastore, KilasFlowEditor, KilasFlowExecutions, type KilasFlowEditorHandle } from '@kilaslab/flow-react';
 
 function Editor({ session, baseUrl }) {
   const editor = useRef<KilasFlowEditorHandle>(null);
@@ -34,7 +34,18 @@ function Editor({ session, baseUrl }) {
 function Runs({ session, baseUrl }) {
   return <KilasFlowExecutions baseUrl={baseUrl} session={session} filters={{ status: 'failed' }} onExecutionSelected={(e) => console.log(e.executionId)} />;
 }
+
+// A datastore session (datastoreId + datastore:read or datastore:write).
+function Table({ tableSession, baseUrl }) {
+  return <KilasFlowDatastore baseUrl={baseUrl} session={tableSession} onRowsChanged={(e) => console.log(e.change, e.count)} />;
+}
 ```
+
+The package entry is a client module (`'use client'`), so a Next.js App Router
+page or another React Server Component can import and render the components.
+Props that are functions (the callbacks, `refreshSession`) and a `ref` still
+need a client component of your own around them, unless the function is a
+Server Action.
 
 ## Props
 
@@ -57,5 +68,18 @@ Callbacks may change on every render; they never remount.
 
 A `ref` on `<KilasFlowEditor>` reaches `iframe`, `save()`, `run()` and
 `focusNode(id)`, which behave as on `MountedEditor`.
+
+## The data table grid
+
+`<KilasFlowDatastore>` takes a datastore session and mounts the grid with
+`mountDatastore`. Its props are `baseUrl` and `session` (required),
+`datastoreId`, `locale`, `title`, `frameClassName`, `className`, `style`,
+`refreshSession`, `handshakeTimeoutMs` and `commandTimeoutMs`. Its callbacks are
+`onEvent`, then `onReady`, `onRowsChanged`, `onSessionExpiring`,
+`onUnauthorized` and `onGridError` (the grid's own `error` event), and `onError`
+for the component's own failures, such as a workflow session it refused. A new
+session for the same table is handed over without a reload; another table
+remounts it. Its `ref` reaches `iframe` and `refresh()`, which rereads the table
+after your backend changed rows.
 
 Licensed under Apache-2.0, as the rest of KilasFlow.

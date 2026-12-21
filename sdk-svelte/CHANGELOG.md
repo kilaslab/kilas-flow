@@ -8,6 +8,11 @@ was built and tested against.
 
 ## Unreleased
 
+- **Additive**: `<KilasFlowDatastore>` mounts the embedded data table grid with
+  `mountDatastore`, from a datastore session: `onRowsChanged` and the other
+  grid events as callback props (the grid's own `error` event is
+  `onGridError`), `refreshSession`, and `refresh()` through `bind:this`.
+
 ## 0.2.0
 
 - **Additive**: `<KilasFlowEditor>` is a Svelte 5 component that mounts the

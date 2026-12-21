@@ -124,7 +124,7 @@
 			</p>
 		{:else if info}
 			<h1 class="mt-2 text-base font-semibold tracking-tight">{m.auth_approval_requested()}</h1>
-			<dl class="mt-4 grid grid-cols-2 gap-x-6 gap-y-2 text-[0.8125rem]">
+			<dl class="mt-4 grid grid-cols-2 gap-x-6 gap-y-2 text-sm">
 				<div>
 					<dt class="text-xs text-muted-foreground">{m.auth_field_execution()}</dt>
 					<dd class="mt-1 font-mono text-xs">{info.executionId}</dd>
