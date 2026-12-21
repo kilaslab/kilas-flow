@@ -950,15 +950,18 @@ func (handler *Executions) Get(ctx context.Context, input *executionPathInput) (
 	// waits on a timer. The lookup is optional so existing controller fakes
 	// keep compiling: without it the record simply carries no links.
 	if record.Status == execution.StatusWaiting {
+		// One lookup of the open wait per poll: its links, or the question a
+		// Respond to Chat node asked.
 		if linker, ok := handler.controller.(waitingLinker); ok {
 			if links, found := linker.WaitingLinks(ctx, handler.tenants.Resolve(ctx), record.ID); found {
 				resource.ResumeURL = links.ResumeURL
 				resource.ApprovalURL = links.ApprovalURL
 				resource.ResumeAt = links.ResumeAt
+				if links.ChatWait {
+					question := links.ChatMessage
+					resource.WaitingChatMessage = &question
+				}
 			}
-		}
-		if question, waiting := handler.waitingChatMessage(ctx, handler.tenants.Resolve(ctx), record.ID); waiting {
-			resource.WaitingChatMessage = &question
 		}
 	}
 	return &executionOutput{Body: resource}, nil

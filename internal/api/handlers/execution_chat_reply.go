@@ -143,22 +143,3 @@ func chatSessionOf(input json.RawMessage) string {
 	}
 	return item.SessionID
 }
-
-// waitingChatMessage is the question a run waiting on a Respond to Chat node
-// asked, for the editor's chat to show: empty when the run waits on anything
-// else, or the controller cannot say.
-func (handler *Executions) waitingChatMessage(ctx context.Context, tenant repository.TenantScope, executionID string) (string, bool) {
-	replier, ok := handler.controller.(chatReplier)
-	if !ok {
-		return "", false
-	}
-	wait, err := replier.ActiveWait(ctx, tenant, executionID)
-	if err != nil || wait.Mode != engine.WaitModeChat || wait.ConsumedAt != nil {
-		return "", false
-	}
-	pause, readable := engine.ChatPauseOf(wait)
-	if !readable {
-		return "", false
-	}
-	return pause.Message, true
-}

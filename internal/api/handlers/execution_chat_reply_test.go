@@ -28,6 +28,8 @@ type chatWaitController struct {
 	resumed   workflow.NodeOutput
 	resumes   int
 	resumeErr error
+	// waitLookups counts the wait lookups a read of the run made.
+	waitLookups int
 }
 
 func (controller *chatWaitController) Wake() {}
@@ -51,6 +53,21 @@ func (controller *chatWaitController) ActiveWait(_ context.Context, tenant repos
 		return repository.Wait{}, repository.ErrNotFound
 	}
 	return *controller.wait, nil
+}
+
+// WaitingLinks is the engine's, over this controller's one wait: a chat
+// wait reports its question, from the one lookup Get makes.
+func (controller *chatWaitController) WaitingLinks(ctx context.Context, tenant repository.TenantScope, id string) (engine.ResumeLinks, bool) {
+	wait, err := controller.ActiveWait(ctx, tenant, id)
+	if err != nil {
+		return engine.ResumeLinks{}, false
+	}
+	controller.waitLookups++
+	if wait.Mode != engine.WaitModeChat {
+		return engine.ResumeLinks{ResumeURL: "/resume/" + wait.ResumeToken}, true
+	}
+	question, readable := engine.ChatQuestionOf(wait)
+	return engine.ResumeLinks{ChatMessage: question, ChatWait: readable && wait.ConsumedAt == nil}, true
 }
 
 func (controller *chatWaitController) ResumeItems(_ context.Context, tenant, token string, output workflow.NodeOutput, viaEmbed bool) (repository.Wait, execution.Record, error) {
@@ -261,6 +278,9 @@ func TestAnExecutionWaitingOnTheChatAnswersWithItsQuestion(t *testing.T) {
 	}
 	if output.Body.WaitingChatMessage == nil || *output.Body.WaitingChatMessage != "Which size?" {
 		t.Errorf("waitingChatMessage = %v, want the question", output.Body.WaitingChatMessage)
+	}
+	if controller.waitLookups != 1 {
+		t.Errorf("a read of a waiting run looked its wait up %d times, want once", controller.waitLookups)
 	}
 
 	controller.wait.Mode = engine.WaitModeForm

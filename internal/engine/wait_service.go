@@ -920,6 +920,22 @@ func ChatPauseOf(wait repository.Wait) (ChatPause, bool) {
 	return ChatPause{Message: checkpoint.ChatMessage, Items: checkpoint.Input["main"]}, true
 }
 
+// ChatQuestionOf reads only the question from a chat wait's checkpoint: the
+// read surface polls it while the run waits, and has no use for the rest of
+// the checkpoint (the completed outputs), which ChatPauseOf decodes in full.
+func ChatQuestionOf(wait repository.Wait) (string, bool) {
+	if wait.Mode != WaitModeChat || len(wait.Checkpoint) == 0 {
+		return "", false
+	}
+	var checkpoint struct {
+		ChatMessage string `json:"chatMessage"`
+	}
+	if err := json.Unmarshal(wait.Checkpoint, &checkpoint); err != nil {
+		return "", false
+	}
+	return checkpoint.ChatMessage, true
+}
+
 // refuseSuspendInChild turns a wait inside a called sub-workflow into a clear
 // failure. The child runs inline in its parent's worker: suspending it would
 // snapshot the parent at the calling node and re-execute the child's
@@ -966,6 +982,11 @@ type ResumeLinks struct {
 	// Nil for the other modes, whose deadline fails the run rather than
 	// resuming it.
 	ResumeAt *time.Time
+	// ChatMessage is the question a chat wait (a Respond to Chat node) asked,
+	// which only the chat's next message answers; ChatWait says whether the
+	// wait is one, since a question may be empty.
+	ChatMessage string
+	ChatWait    bool
 }
 
 // WaitingLinks returns how a waiting execution continues: its machine resume
@@ -982,8 +1003,10 @@ func (service *Service) WaitingLinks(ctx context.Context, tenant repository.Tena
 		return ResumeLinks{}, false
 	}
 	if wait.Mode == WaitModeChat {
-		// Only the chat's next message resumes it: there is no link to give.
-		return ResumeLinks{}, true
+		// Only the chat's next message resumes it: there is no link to give,
+		// only the question, read here so a poll looks the wait up once.
+		message, readable := ChatQuestionOf(wait)
+		return ResumeLinks{ChatMessage: message, ChatWait: readable && wait.ConsumedAt == nil}, true
 	}
 	links := ResumeLinks{ResumeURL: service.ResumeURL(wait.ResumeToken)}
 	if _, servesPage := FormPageOf(wait); servesPage {

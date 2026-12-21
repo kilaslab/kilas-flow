@@ -58,9 +58,13 @@ func TestWaitingLinksOfferAnApprovalPageOnlyToApprovalWaits(t *testing.T) {
 				t.Fatal("WaitingLinks() found no wait for a waiting execution")
 			}
 			if mode == engine.WaitModeChat {
-				// Only the chat's next message answers it: no link at all.
-				if links != (engine.ResumeLinks{}) {
+				// Only the chat's next message answers it: no link at all,
+				// only word that it waits on the chat, from the same lookup.
+				if links.ResumeURL != "" || links.ApprovalURL != "" || links.ResumeAt != nil {
 					t.Errorf("chat wait links = %+v, want none", links)
+				}
+				if !links.ChatWait {
+					t.Errorf("chat wait links = %+v, want it reported as a chat wait", links)
 				}
 				return
 			}
