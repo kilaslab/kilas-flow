@@ -200,6 +200,33 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   image post, the profile's blocked users, friends and saved items, and any
   parameter the node does not read import as a placeholder with a blocking
   issue that names them.
+- **Send and Wait for Response** on the Telegram node (`pack.telegram`,
+  message `sendAndWait`), n8n's operation of that name. The node sends the
+  chat its message in Telegram's Markdown with one row of link buttons —
+  Approve, or Decline and Approve (n8n's `✅ Approve` / `❌ Decline` defaults,
+  or the labels the node sets), or one button to a free-text page — then
+  parks the run on that page exactly as Gmail's send and wait does: the
+  links are the wait's own single-use `/form-waiting/<token>` address,
+  opening a link records nothing, the answer is a POST, and the run resumes
+  with n8n's `{data: {approved, respondedAt}}` or `{data: {text,
+  respondedAt}}`. The wait limit (`options.limitWaitTime`) and
+  `appendAttribution` work as Gmail's do. The pack marks the operation
+  *native*: a pack embedded in the binary may now leave one operation to
+  the server's own Go, installed on the routing interpreter for exactly that
+  node type, resource and operation, and a pack loaded from a directory
+  (request or module pack, or checked by the pack linter) that declares one
+  is refused. The server refuses to start if a pack declares a native
+  operation it installed no handler for, and a native operation chosen
+  through an expression in the resource or operation fails asking for fixed
+  values. A message Telegram cannot parse as Markdown (an unpaired `_`, `*`,
+  backtick or `[`) is resent once as plain text. n8n's Telegram send and wait
+  now imports ready (credentials aside) and exports back; a custom form,
+  n8n's **Approve Within Chat**, and a send and wait on the Telegram tool
+  import as blocking, and the node refuses the same when the workflow is
+  validated. Approve Within Chat keeps `chatApproval` and `approverIds` on the
+  imported node, so it stays refused until switched off (the editor shows the
+  switch) rather than activating with link buttons anyone in the chat can
+  press.
 - An **Execution Data** node (`kilasflow.executionData`) that tags the run it
   is part of with up to 10 key/value pairs — a customer, an order, a ticket —
   each key up to 50 characters and each value up to 255, n8n's limits. Values

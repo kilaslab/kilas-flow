@@ -1594,7 +1594,7 @@ var toolVariants = map[string]toolVariant{
 		// The version-2 implementation is the one usable as a tool.
 		publishedVersions: []float64{2, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7},
 	},
-	TelegramNodeType: {kilasType: TelegramToolNodeType},
+	TelegramNodeType: {kilasType: TelegramToolNodeType, toKilas: telegramToolToKilas},
 	// The RSS Read tool: the read node with the tool's own naming, which is
 	// what n8n's onboarding template 6270 asks an agent for.
 	RssFeedReadNodeType: {kilasType: RssFeedReadToolNodeType},

@@ -286,6 +286,9 @@ func TestGmailSendAndWaitRefusesBeforeSending(t *testing.T) {
 			if err == nil || errors.As(err, &suspend) {
 				t.Fatalf("error = %v, want a refusal", err)
 			}
+			if name == "a limit passed" && !strings.Contains(err.Error(), "so the mail could never be answered") {
+				t.Errorf("error = %v, want Gmail's own words for the mail", err)
+			}
 		})
 	}
 
@@ -373,8 +376,9 @@ func TestGmailSendAndWaitRefusesAPageAddressWithNoServer(t *testing.T) {
 		request.Execution.ResumeFormURL = page
 		_, err := executor.Execute(context.Background(), ir, input, request)
 		var suspend *engine.SuspendError
-		if err == nil || errors.As(err, &suspend) || !strings.Contains(err.Error(), "public URL") {
-			t.Errorf("page %q: error = %v, want a refusal naming the public URL", page, err)
+		if err == nil || errors.As(err, &suspend) || !strings.Contains(err.Error(), "public URL") ||
+			!strings.Contains(err.Error(), "approval links in the mail") {
+			t.Errorf("page %q: error = %v, want a refusal naming the public URL and the mail's links", page, err)
 		}
 	}
 	fake.mu.Lock()

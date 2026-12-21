@@ -40,8 +40,10 @@ func writePackDir(t *testing.T, manifest []byte) string {
 
 func TestPackValidateAcceptsAValidPackFile(t *testing.T) {
 	// A pack this repository ships, so the verb is proven against a real
-	// manifest rather than against one the test invented.
-	manifest := filepath.Join(repoRoot(t), "packs", "telegram", "pack.json")
+	// manifest rather than against one the test invented. WAHA's, which is
+	// all requests: the Telegram pack's send and wait is a native operation,
+	// which only a pack built into the server may declare.
+	manifest := filepath.Join(repoRoot(t), "packs", "waha", "pack-202502.json")
 
 	code, handled, stdout, stderr := runCLI(t, Env{
 		// An unroutable URL on purpose: pack validate is local, so a request
@@ -73,7 +75,7 @@ func TestPackValidateAcceptsAValidPackFile(t *testing.T) {
 }
 
 func TestPackValidateAcceptsAnInstalledPackDirectory(t *testing.T) {
-	manifest, err := os.ReadFile(filepath.Join(repoRoot(t), "packs", "telegram", "pack.json"))
+	manifest, err := os.ReadFile(filepath.Join(repoRoot(t), "packs", "waha", "pack-202502.json"))
 	if err != nil {
 		t.Fatalf("read the pack manifest: %v", err)
 	}

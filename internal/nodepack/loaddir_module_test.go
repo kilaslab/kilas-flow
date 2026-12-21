@@ -205,3 +205,28 @@ func TestLoadDirRefusesNegativeModuleLimits(t *testing.T) {
 		})
 	}
 }
+
+// A module pack is refused a native operation as a request pack is: the
+// refusal holds on the module path too, before the module is read or handed
+// to the runtime.
+func TestLoadDirRefusesAModulePackDeclaringANativeOperation(t *testing.T) {
+	dir := t.TempDir()
+	moduleManifest(t, dir, "module", []byte("\x00asm\x01\x00\x00\x00"), func(manifest map[string]any) {
+		manifest["resources"] = []any{map[string]any{
+			"name":       "message",
+			"operations": []any{map[string]any{"name": "ask", "native": true}},
+		}}
+	})
+	modules := &recordingModules{}
+	deps, definitions := moduleDeps(modules)
+	err := nodepack.LoadDir(deps, dir)
+	if err == nil || !strings.Contains(err.Error(), "native operation") {
+		t.Fatalf("LoadDir() error = %v, want the native operation refused", err)
+	}
+	if len(modules.specs) != 0 {
+		t.Errorf("the runtime was handed %d modules, want none", len(modules.specs))
+	}
+	if _, found := definitions.Get("pack.module", workflow.V(1)); found {
+		t.Error("the refused module pack was registered")
+	}
+}

@@ -223,7 +223,7 @@ func newRunner(ctx context.Context, binary, work, url string, out io.Writer) (*r
 	if err := os.Symlink(filepath.Join(root, "packs"), filepath.Join(scratch, "packs")); err != nil {
 		return nil, err
 	}
-	if err := writeDirectoryPack(filepath.Join(root, "packs", "telegram", "pack.json"), filepath.Join(scratch, "my-pack")); err != nil {
+	if err := writeDirectoryPack(filepath.Join(root, "packs", "waha", "pack-202502.json"), filepath.Join(scratch, "my-pack")); err != nil {
 		return nil, err
 	}
 	if err := writeExportDirectory(filepath.Join(scratch, "exports")); err != nil {

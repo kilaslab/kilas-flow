@@ -801,6 +801,36 @@ settings the hosted form does not read (`acceptFileTypes`, `multipleFiles`,
 Wait on the Gmail tool imports as **blocking**. See
 [Send and wait](/concepts/webhooks/#send-and-wait).
 
+**Telegram's Send and Wait for Response** (`operation: sendAndWait`) imports onto the Telegram pack with n8n's names: `chatId`,
+`message`, `responseType` (`approval` or `freeText`), `approvalOptions.values`
+(`approvalType`, `approveLabel`, `disapproveLabel`) and the options
+`limitWaitTime`, `appendAttribution`, `messageButtonLabel`, `responseFormTitle`,
+`responseFormDescription` and `responseFormButtonLabel`, and exports back the
+same. It sends n8n's message — the text in Markdown, then one row of link
+buttons — answers with `{data: {approved}}` or `{data: {text}}` (each with
+`respondedAt`), and differs from n8n as Gmail's does: the button opens a page
+whose own button records the answer, `responseFormCustomCss` is dropped, an
+unlimited wait lasts at most seven days, and the server needs its public URL
+set. The node's `webhookId` is reported as dropped: the answer comes to the
+run's own wait. A custom form, **Approve Within Chat** (`chatApproval: true`)
+and a Send and Wait on the Telegram tool import as **blocking**. Approve
+Within Chat keeps `chatApproval` and its approver list (`approverIds`) on the
+imported node, so the node is refused until you switch Approve Within Chat
+off: the link buttons that replace it can be pressed by anyone in the chat,
+not only the approvers n8n's node named. Its after-decision settings are not
+carried. See [Send and wait](/concepts/webhooks/#send-and-wait).
+
+Three things to know about the message itself. It goes as written: a literal
+`\n` or `<br>` in the text is not turned into a line break, so write real
+line breaks. A message Telegram cannot parse as Markdown — an unpaired `_`,
+`*`, backtick or `[`, as in `order_123`, an email address or a URL — is
+refused by Telegram, and the node then sends it once more as plain text (the
+attribution line unformatted) rather than failing. And the send is not
+idempotent: if Telegram delivered the message but its answer did not arrive
+in time, the node fails, and a retry (Retry On Fail, or re-running the
+execution) posts the question a second time, each copy with its own buttons to
+the same wait.
+
 The Gmail Trigger starts each run with the whole message, fetched as the Get
 operation fetches it: simplified (id, threadId, labels, headers, subject, text
 and html) by default, and Gmail's own message, with its payload and every part,

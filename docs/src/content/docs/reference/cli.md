@@ -740,7 +740,7 @@ which is the point — what it accepts is what the server would register.
 
 ```bash
 kilasflow pack validate ./my-pack                         # a directory: pack.sha256, then pack.json
-kilasflow pack validate ./packs/telegram/pack.json --json  # or the manifest itself
+kilasflow pack validate ./packs/waha/pack-202502.json --json  # or the manifest itself
 kilasflow pack validate ./packs/telegram                  # exit 1: that directory has no pack.sha256
 kilasflow pack validate ./no-such-pack                    # exit 2: nothing was checked
 ```

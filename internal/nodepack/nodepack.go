@@ -127,6 +127,13 @@ type Operation struct {
 	Sends      []routing.Send      `json:"sends,omitempty"`
 	Output     *routing.Output     `json:"output,omitempty"`
 	Pagination *routing.Pagination `json:"pagination,omitempty"`
+	// Native marks an operation the server's own Go runs rather than the
+	// interpreter: the pack declares only its parameters, and the
+	// composition root installs the executor for exactly this node type,
+	// resource and operation (routing.Executor.InstallNative). Only a pack
+	// embedded in the binary may declare one; a directory pack that does is
+	// refused at load, and the pack linter refuses it too.
+	Native bool `json:"native,omitempty"`
 }
 
 // Parameter is one node property plus where it is shown.
@@ -271,16 +278,25 @@ func load(pack *Pack, lookup credentialLookup) (node.Definition, *routing.Node, 
 				return node.Definition{}, nil, fmt.Errorf("node pack %q resource %q declares operation %q twice",
 					pack.Type, resource.Name, operation.Name)
 			}
-			routes[operation.Name] = routing.Routing{
-				Request: &routing.Request{Method: operation.Method, URL: operation.URL},
-				Sends:   operation.Sends,
-				Output:  operation.Output,
-				Operations: func() *routing.Operations {
-					if operation.Pagination == nil {
-						return nil
-					}
-					return &routing.Operations{Pagination: operation.Pagination}
-				}(),
+			if operation.Native {
+				if operation.Method != "" || operation.URL != "" || len(operation.Sends) > 0 ||
+					operation.Output != nil || operation.Pagination != nil {
+					return node.Definition{}, nil, fmt.Errorf("node pack %q resource %q operation %q is native and declares no request",
+						pack.Type, resource.Name, operation.Name)
+				}
+				routes[operation.Name] = routing.Routing{Native: true}
+			} else {
+				routes[operation.Name] = routing.Routing{
+					Request: &routing.Request{Method: operation.Method, URL: operation.URL},
+					Sends:   operation.Sends,
+					Output:  operation.Output,
+					Operations: func() *routing.Operations {
+						if operation.Pagination == nil {
+							return nil
+						}
+						return &routing.Operations{Pagination: operation.Pagination}
+					}(),
+				}
 			}
 			// The picker lists each operation name once. The cascade is what
 			// tells two same-named operations apart, so deduplicating here
@@ -577,6 +593,16 @@ func OperationsLoader(pack *Pack) loadoptions.InternalLoader {
 // comment described it as a startup check, a reader trusted that, and the
 // check they went looking for was not there to find.
 func Register(definitions *node.Registry, routes *routing.Registry, executors ExecutorSet, options *loadoptions.Resolver, pack *Pack) error {
+	return RegisterValidated(definitions, routes, executors, options, pack, nil)
+}
+
+// RegisterValidated is Register with the node's own configuration rule, for a
+// pack embedded in the binary whose native operations (Operation.Native) have
+// settings a request-building pack never needs checked: the rule runs when a
+// workflow is validated, as a built-in node's does. A pack file cannot carry
+// Go, so only the composition root supplies one.
+func RegisterValidated(definitions *node.Registry, routes *routing.Registry, executors ExecutorSet, options *loadoptions.Resolver,
+	pack *Pack, validate workflow.ConfigValidator) error {
 	if pack.Module != nil {
 		// A module pack's bytes live beside its manifest, and only the loader
 		// that reads a directory has them. Registering one from a bare
@@ -603,6 +629,9 @@ func Register(definitions *node.Registry, routes *routing.Registry, executors Ex
 		if err := options.RegisterInternal(OperationsLoaderName(pack.Type, pack.Version), OperationsLoader(pack)); err != nil {
 			return err
 		}
+	}
+	if validate != nil {
+		definition.Validate = validate
 	}
 	return definitions.RegisterFrom(node.SourcePack, definition)
 }
