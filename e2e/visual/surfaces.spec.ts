@@ -86,6 +86,8 @@ export interface DesignMetrics {
 	fontSizes: string[];
 	/** Text under 11px, named so a failure says where it is. */
 	smallText: string[];
+	/** One example control per height, so an over-budget height says where it is. */
+	heightOwners: Record<string, string>;
 	fontWeights: string[];
 	radii: string[];
 	controlHeights: number[];
@@ -156,6 +158,7 @@ export async function measureDesign(page: Page): Promise<DesignMetrics> {
 		const backgrounds = new Set<string>();
 		const failures: string[] = [];
 		const small: string[] = [];
+		const owners: Record<string, string> = {};
 		for (const element of Array.from(document.body.querySelectorAll('*'))) {
 			if (!visible(element) || element.closest('svg')) continue;
 			const style = getComputedStyle(element);
@@ -163,7 +166,9 @@ export async function measureDesign(page: Page): Promise<DesignMetrics> {
 			if (bg && bg[3] >= 1) backgrounds.add(bg.slice(0, 3).join(','));
 			if (style.borderTopLeftRadius !== '0px') radii.add(style.borderTopLeftRadius);
 			if (element.matches('button, input:not([type=checkbox]):not([type=radio]), select, [role="combobox"], [role="tab"]')) {
-				heights.add(Math.round(element.getBoundingClientRect().height));
+				const h = Math.round(element.getBoundingClientRect().height);
+				heights.add(h);
+				if (!(h in owners)) owners[h] = `${element.tagName.toLowerCase()}[${element.getAttribute('aria-label') ?? element.getAttribute('data-testid') ?? (element.textContent ?? '').trim().slice(0, 20)}].${(element.getAttribute('class') ?? '').split(/\s+/).slice(0, 5).join('.')}`;
 			}
 			const ownText = Array.from(element.childNodes).some((child) => child.nodeType === Node.TEXT_NODE && (child.textContent ?? '').trim() !== '');
 			if (!ownText) continue;
@@ -189,6 +194,7 @@ export async function measureDesign(page: Page): Promise<DesignMetrics> {
 		return {
 			fontSizes: sorted(sizes),
 			smallText: small,
+			heightOwners: owners,
 			fontWeights: sorted(weights),
 			radii: sorted(radii),
 			controlHeights: [...heights].sort((a, b) => a - b),
