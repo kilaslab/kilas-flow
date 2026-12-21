@@ -377,6 +377,8 @@ button:disabled { cursor: not-allowed; }
 .kf-chip .kf-icon-button { width: 24px; height: 24px; border-radius: 50%; }
 .kf-chip .kf-icon-button .kf-icon { width: 14px; height: 14px; }
 .kf-notice { margin: 0 4px 8px; font-size: 0.8125em; color: var(--_error-text); }
+/* Kept in the tree while empty, so screen readers announce what appears in it. */
+.kf-notice:empty { margin: 0; }
 
 .kf-input-row {
 	display: flex; align-items: flex-end; gap: 6px;

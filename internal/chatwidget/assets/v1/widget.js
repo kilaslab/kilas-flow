@@ -276,7 +276,7 @@ export class ChatWidget {
         if (options.customCss)
             this.shadow.append(el(doc, 'style', { text: options.customCss }));
         this.shadow.append(root);
-        return { root, panel, toggle, welcome, startButton, chat, messages, typing, typingLabel, form, input, send, fileInput, fileList, notice };
+        return { root, panel, toggle, welcome, startButton, chat, messages, typing, typingLabel, input, send, fileList, notice };
     }
     syncToggle() {
         const toggle = this.ui.toggle;
@@ -517,6 +517,9 @@ export class ChatWidget {
         this.ui.notice.textContent = '';
         this.renderFiles();
         this.autogrow();
+        // A click on Send moved focus to a button that is now disabled; the
+        // visitor's next message starts in the box.
+        this.ui.input.focus();
         void this.dispatch({ text, files });
     }
     async dispatch(pending) {
