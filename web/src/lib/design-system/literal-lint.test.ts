@@ -70,8 +70,10 @@ export function colourLiterals(file: string, source: string): Literal[] {
 			if (![4, 5, 7, 9].includes(match[0].length)) continue;
 			const before = line.slice(0, match.index);
 			const after = line.slice((match.index ?? 0) + match[0].length);
-			// `this.#fed`, `#fed = 0`, `{#each`: a private field or a block, not a colour.
-			if (/[\w.{]$/.test(before) || /^\s*(?:=|;|\(|\?\.)/.test(after)) continue;
+			// `this.#fed`, `{#each`: a private field access or a block, not a colour.
+			if (/[\w.{]$/.test(before)) continue;
+			// `#fed = 0;` at the start of a class body line: a private field declaration.
+			if (/^\s*(?:(?:static|readonly)\s+)*$/.test(before) && /^\s*(?:=|;|\()/.test(after)) continue;
 			found.push({ where, text: match[0] });
 		}
 		for (const match of line.matchAll(FUNCTION)) {
@@ -122,6 +124,8 @@ describe('colour and arbitrary-value literals (FEAT-egm8bf AC2)', () => {
 		expect(colourLiterals('a.ts', 'this.#fed = events.length;')).toEqual([]);
 		expect(colourLiterals('a.svelte', '{#each rows as row}')).toEqual([]);
 		expect(colourLiterals('a.ts', '// #ff0000 in a comment')).toEqual([]);
+		expect(colourLiterals('a.svelte', '<p style="color: #ff0000;">').map((l) => l.text)).toEqual(['#ff0000']);
+		expect(colourLiterals('a.ts', "const css = 'color:#fff;';").map((l) => l.text)).toEqual(['#fff']);
 		const path = join(SRC, 'a.svelte');
 		const scan = scanSvelte(path, '<p class="text-[0.6875rem] rounded-l-[2rem] rounded-md">x</p>');
 		const classes = arbitraryClasses([{ file: path, scan }]);
