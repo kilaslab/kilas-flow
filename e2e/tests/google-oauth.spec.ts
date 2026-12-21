@@ -27,7 +27,7 @@ test('Connect with Google opens a popup, not an iframe', async ({ page, server }
 	await expect(page.getByRole('heading', { name: 'Credentials' })).toBeVisible();
 	await expect(page.getByText('E2E Drive')).toBeVisible();
 	// FEAT-fqmh01: a credential nobody has signed in to says so in the list.
-	await expect(page.getByRole('listitem').filter({ hasText: 'E2E Drive' }).getByText('Not connected')).toBeVisible();
+	await expect(page.getByRole('main').getByRole('listitem').filter({ hasText: 'E2E Drive' }).getByText('Not connected')).toBeVisible();
 	await page.getByRole('button', { name: 'Edit' }).click();
 
 	const dialog = page.getByRole('dialog');
@@ -117,10 +117,10 @@ test('Connect with Google opens a popup, not an iframe', async ({ page, server }
 		await route.fulfill({ response, json: rows });
 	});
 	await page.reload();
-	const named = page.getByRole('listitem').filter({ hasText: 'E2E Drive' });
+	const named = page.getByRole('main').getByRole('listitem').filter({ hasText: 'E2E Drive' });
 	await expect(named.getByText('Connected', { exact: true })).toBeVisible();
 	await expect(named.getByTestId('credential-account')).toHaveText('as ada.lovelace.marketing-operations@example-company.test');
-	const legacy = page.getByRole('listitem').filter({ hasText: 'E2E Legacy Drive' });
+	const legacy = page.getByRole('main').getByRole('listitem').filter({ hasText: 'E2E Legacy Drive' });
 	await expect(legacy.getByText('Connected', { exact: true })).toBeVisible();
 	await expect(legacy.getByTestId('credential-account')).toHaveCount(0);
 	await named.getByRole('button', { name: 'Edit' }).click();

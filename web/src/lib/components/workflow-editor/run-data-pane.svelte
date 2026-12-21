@@ -23,6 +23,7 @@
 	import Type from '@lucide/svelte/icons/type';
 	import { untrack, type Component } from 'svelte';
 
+	import OptionSelect from '#lib/components/dashboard/option-select.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { prettyJSON } from '#lib/workflow-editor/execution.js';
@@ -96,6 +97,8 @@
 	let query = $state('');
 	let showLineage = $state(false);
 	let pageSize = $state<number>(PAGE_SIZES[0]);
+	const pageSizeID = $props.id();
+	const pageSizeOptions = PAGE_SIZES.map((size) => ({ value: String(size), label: String(size) }));
 	let page = $state(0);
 
 	// The row under the pointer, so it can say so while its partner is marked.
@@ -355,12 +358,12 @@
 			<button type="button" class="grid size-6 place-items-center rounded-md border border-border transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-1 disabled:opacity-40" disabled={page >= pageCount - 1} aria-label={m.ndv_next_page()} onclick={() => (page = Math.min(page + 1, pageCount - 1))}>
 				<ChevronRight aria-hidden="true" class="size-3.5" />
 			</button>
-			<label class="ml-auto flex items-center gap-1">
-				{m.ndv_page_size()}
-				<select bind:value={pageSize} class="h-6 rounded-md border border-border bg-background px-1 text-xs">
-					{#each PAGE_SIZES as size (size)}<option value={size}>{size}</option>{/each}
-				</select>
-			</label>
+			<!-- The label sits beside the styled select rather than around it, so
+			     the trigger's name is "Per page" and not its shown value too. -->
+			<span class="ml-auto flex items-center gap-1">
+				<label for={`${pageSizeID}-page-size`}>{m.ndv_page_size()}</label>
+				<OptionSelect id={`${pageSizeID}-page-size`} value={String(pageSize)} options={pageSizeOptions} class="h-6 min-w-14 tabular-nums" contentClass="min-w-14" onchange={(size) => (pageSize = Number(size))} />
+			</span>
 		</nav>
 	{/if}
 </section>

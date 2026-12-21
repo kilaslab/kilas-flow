@@ -690,6 +690,7 @@
 				onReloadConflict={() => void reloadTheirs()}
 				onOverwriteConflict={() => void overwriteTheirs()}
 				onSave={save}
+				onSaveConfirmed={() => toast.success(m.workflows_saved_toast())}
 				onRun={run}
 				onActivate={activate}
 				onDeactivate={deactivate}

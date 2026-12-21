@@ -59,6 +59,7 @@ const sidebar = [
 		label: 'Embed in your SaaS',
 		items: [
 			{ label: 'Embed quickstart', slug: 'guides/embed-quickstart' },
+			{ label: 'Example apps: Next.js and SvelteKit', slug: 'guides/embed-in-your-saas' },
 			{ label: 'SaaS integration playbook', slug: 'guides/saas-playbook' },
 			{ label: 'Embedding and multi-tenancy', slug: 'guides/embedding' },
 			{ label: 'Embed sessions in depth', slug: 'guides/embed-sessions' },
