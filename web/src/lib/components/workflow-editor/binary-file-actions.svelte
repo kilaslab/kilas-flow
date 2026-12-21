@@ -138,7 +138,7 @@
 </div>
 
 <Dialog.Root bind:open>
-	<Dialog.Content class="sm:max-w-3xl" data-testid="binary-file-dialog">
+	<Dialog.Content size="lg" data-testid="binary-file-dialog">
 		<Dialog.Header>
 			<Dialog.Title class="truncate pr-8">{name}</Dialog.Title>
 			<Dialog.Description>{mediaType || m.executions_unknown_media_type()}</Dialog.Description>

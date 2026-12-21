@@ -39,6 +39,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   the branch and the connection on it, where before the branch was dropped
   and the node it led to was left with no input.
 
+- `pnpm lint:tokens` now also refuses a colour literal (hex, `rgb()`,
+  `hsl()`, `oklch()` and friends) anywhere in `web/src` outside `app.css`,
+  except in the few files whose colours are data (each named with its reason),
+  and caps the arbitrary `text-[…]` and `rounded-[…]` classes at their
+  audited counts so they can only go down.
 - A **Visual baselines** workflow records the linux screenshots of the visual
   regression suite for any branch on a GitHub runner, reruns the suite three
   times against them as a flake check, and pushes them to
@@ -235,6 +240,22 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Changed
 
+- **Canvas visual pass.** Sticky notes take their seven colours from one
+  token formula in both themes (the same hue, theme lightness), and the
+  inspector's colour swatches are the notes themselves in the current theme.
+  The item count on a wire is a sans pill on the raised surface. A tile's
+  lift and its invalid halo are theme tokens, so light tiles no longer carry
+  a dark-tuned shadow. An integration whose brand colour is a red that would
+  read as an error draws in the app colour instead.
+- **Toasts, menus and dialogs.** One toast system is mounted at the root for
+  every page and the embedded editor, styled with the theme tokens and
+  announced through a polite live region. Every copy button confirms (or says
+  it could not copy) in a toast instead of an inline line of its own, and a
+  data table export confirms there too. Menus, popovers, selects and tooltips
+  sit on the overlay surface with the level-2 shadow; dialogs and sheets use
+  level 3. Dialogs take one of three widths (400, 560 or 720 px) and never
+  scroll sideways. Tooltips are no longer inverted.
+
 - n8n's Split In Batches version 1 and 2 import without a blocking entry when
   no node reads the loop's context; one whose `noItemsLeft`,
   `currentRunIndex` or `maxRunIndex` another node reads is still blocking, and
@@ -343,6 +364,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   size.
 
 ### Fixed
+
+- Text that read below 4.5:1 on a live page in the light theme: the canvas
+  credit link (2.6:1), the breadcrumb separator (2.9:1), and the Failed and
+  Succeeded badges over the page background (4.4:1). The light danger and
+  success colours are a step darker, and the canvas badges use a semibold
+  weight instead of bold, so every page keeps to three weights.
 
 - The Question and Answer Chain fills `{context}` in a custom System Prompt
   Template with the retrieved documents (or the item's context field) and
