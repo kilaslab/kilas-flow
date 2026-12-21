@@ -277,8 +277,154 @@ func (call *supabaseCall) filter(required bool) ([]supabasePair, error) {
 		if !supabaseFilters(filter) {
 			return nil, fmt.Errorf("the filter selects no rows by any column, so %s would change every row of the table; add a condition", call.operation)
 		}
+		if call.request.FromAIArguments != nil {
+			// Run as an agent's tool: a pattern of wildcards alone matches
+			// every row with a value, so the model's * would write them all.
+			if condition := supabaseWildcardCondition(filter); condition != "" {
+				return nil, fmt.Errorf("the filter's like or ilike condition %s is a pattern made only of wildcards, which matches every row, "+
+					"so %s as an agent's tool refuses it; give a pattern with some text in it", condition, call.operation)
+			}
+		}
 	}
 	return filter, nil
+}
+
+// supabaseLikeValue reads a [not.]like or ilike comparison: its optional
+// (any) or (all) modifier and the value after the dot.
+var supabaseLikeValue = regexp.MustCompile(`^(not\.)?(like|ilike)(\([^()]*\))?\.`)
+
+// supabaseLogicTerm is a nested logic tree inside another.
+var supabaseLogicTerm = regexp.MustCompile(`^(not\.)?(and|or)\(`)
+
+// supabaseWildcardCondition names the first like or ilike condition of a
+// filter, at the top level or inside a logic tree, whose pattern (or one of
+// whose (any)/(all) patterns) is made only of wildcards, or "" when none is.
+func supabaseWildcardCondition(filter []supabasePair) string {
+	for _, pair := range filter {
+		if supabaseNotFilters[pair.key] {
+			continue
+		}
+		if supabaseLogicKeys[pair.key] {
+			inner := strings.TrimSpace(pair.value)
+			if strings.HasPrefix(inner, "(") && strings.HasSuffix(inner, ")") {
+				if found := supabaseWildcardTree(inner[1 : len(inner)-1]); found != "" {
+					return found
+				}
+			}
+			continue
+		}
+		// At the top level the value is everything after the operator,
+		// quotes included.
+		if supabaseWildcardComparison(pair.value, false) {
+			return pair.key + "=" + pair.value
+		}
+	}
+	return ""
+}
+
+// supabaseWildcardTree looks through a logic tree's conditions.
+func supabaseWildcardTree(tree string) string {
+	for _, term := range supabaseSplitTerms(tree) {
+		if match := supabaseLogicTerm.FindString(term); match != "" && strings.HasSuffix(term, ")") {
+			if found := supabaseWildcardTree(term[len(match) : len(term)-1]); found != "" {
+				return found
+			}
+			continue
+		}
+		// column.comparison, the column bare or double-quoted.
+		rest := term
+		if strings.HasPrefix(rest, `"`) {
+			closing := supabaseClosingQuote(rest, 1)
+			if closing < 0 {
+				continue
+			}
+			rest = rest[closing+1:]
+		} else if dot := strings.IndexByte(rest, '.'); dot >= 0 {
+			rest = rest[dot:]
+		}
+		if supabaseWildcardComparison(strings.TrimPrefix(rest, "."), true) {
+			return term
+		}
+	}
+	return ""
+}
+
+// supabaseSplitTerms splits a logic tree's inside at its own commas, not at
+// those inside quotes, parentheses or braces.
+func supabaseSplitTerms(tree string) []string {
+	var (
+		terms  []string
+		depth  int
+		quoted bool
+		start  int
+	)
+	for index := 0; index < len(tree); index++ {
+		switch char := tree[index]; {
+		case quoted && char == '\\':
+			index++
+		case char == '"':
+			quoted = !quoted
+		case quoted:
+		case char == '(' || char == '{':
+			depth++
+		case char == ')' || char == '}':
+			depth--
+		case char == ',' && depth == 0:
+			terms = append(terms, tree[start:index])
+			start = index + 1
+		}
+	}
+	return append(terms, tree[start:])
+}
+
+// supabaseWildcardComparison reports whether a comparison is like or ilike
+// with a pattern of wildcards alone. inTree unquotes a double-quoted value,
+// which only a logic tree or a list reads as quotes.
+func supabaseWildcardComparison(comparison string, inTree bool) bool {
+	match := supabaseLikeValue.FindStringSubmatch(comparison)
+	if match == nil {
+		return false
+	}
+	value := comparison[len(match[0]):]
+	if match[3] != "" {
+		// (any) or (all) take a list of patterns: {a,b}.
+		value = strings.TrimSuffix(strings.TrimPrefix(value, "{"), "}")
+		for _, element := range supabaseSplitTerms(value) {
+			if supabaseOnlyWildcards(supabaseUnquote(element)) {
+				return true
+			}
+		}
+		return false
+	}
+	if inTree {
+		value = supabaseUnquote(value)
+	}
+	return supabaseOnlyWildcards(value)
+}
+
+// supabaseUnquote reads a double-quoted value, or returns it as it is.
+func supabaseUnquote(value string) string {
+	if len(value) < 2 || value[0] != '"' || value[len(value)-1] != '"' {
+		return value
+	}
+	var out strings.Builder
+	for index := 1; index < len(value)-1; index++ {
+		if value[index] == '\\' && index+1 < len(value)-1 {
+			index++
+		}
+		out.WriteByte(value[index])
+	}
+	return out.String()
+}
+
+// supabaseOnlyWildcards reports whether a like pattern holds a * or % and
+// nothing but wildcards (* % _) and space, so it matches every value or
+// every value of some length.
+func supabaseOnlyWildcards(pattern string) bool {
+	if !strings.ContainsAny(pattern, "*%") {
+		return false
+	}
+	return strings.TrimFunc(pattern, func(r rune) bool { return r == '*' || r == '%' || r == '_' || unicode.IsSpace(r) }) == ""
 }
 
 // supabaseNotFilters are the query parameters that shape an answer without
@@ -660,8 +806,9 @@ func supabaseFilterText(value any) string {
 
 // supabaseStringFilter reads a filter written as query parameters. $1, $2
 // and so on stand for the parameters' values, which are put in as values:
-// one inside a logic tree's parentheses is quoted where it needs to be, one
-// inside quotes is escaped, so a value cannot add a condition or a filter.
+// one inside a logic tree's parentheses or a list is the whole value and
+// quoted where it needs to be, one inside a quoted value is escaped, so a
+// value cannot add a condition or a filter.
 // paged refuses limit and offset, which Get Many sets itself.
 func supabaseStringFilter(text string, rawParameters any, paged bool) ([]supabasePair, error) {
 	rows, listed := supabaseCollectionRows(rawParameters, "values")
@@ -709,6 +856,9 @@ var (
 	// supabaseTreeValue is the same inside a logic tree, after the
 	// condition's column, bare or double-quoted.
 	supabaseTreeValue = regexp.MustCompile(`^("(\\.|[^"\\])*"|[^.,()"]+)\.(not\.)?(` + supabaseOperators + `)(\([^()]*\))?\.`)
+	// supabaseTreeWholeValue is supabaseTreeValue ending where the value
+	// starts, so a parameter after it is the value's first character.
+	supabaseTreeWholeValue = regexp.MustCompile(`^("(\\.|[^"\\])*"|[^.,()"]+)\.(not\.)?(` + supabaseOperators + `)(\([^()]*\))?\.$`)
 	// supabaseListOpener is what comes before the parenthesis of an in list.
 	supabaseListOpener = regexp.MustCompile(`(^|\.)in\.$`)
 )
@@ -718,10 +868,12 @@ var (
 // follow the value's [not.]operator., inside a logic tree a condition's
 // column.[not.]operator., or sit in an in list or an array's braces, and
 // anywhere else it is refused, so it cannot choose an operator, a column or
-// a condition. Inside quotes it is escaped; inside parentheses or braces it
-// is quoted when it holds a reserved character or a space or is empty; at
-// the top level it goes in as written, since PostgREST reads everything
-// after a top-level operator as the value, quotes included.
+// a condition. Inside parentheses or braces it must also be the whole value,
+// unless the whole value is in double quotes (supabaseWholeValue). Inside
+// quotes it is escaped; inside parentheses or braces it is quoted when it
+// holds a reserved character or a space or is empty; at the top level it
+// goes in as written, since PostgREST reads everything after a top-level
+// operator as the value, quotes included.
 func supabaseSubstitute(value string, values []string) (string, error) {
 	type frame struct {
 		// list is an in list's parentheses or an array's braces, whose
@@ -792,6 +944,11 @@ func supabaseSubstitute(value string, values []string) (string, error) {
 				return "", fmt.Errorf("the filter string puts %s where only a value may go, so a parameter could choose the operator or the filter: "+
 					"put it after an operator, as in name=eq.%s, or=(name.eq.%s) or id=in.(%s)", value[index:end], value[index:end], value[index:end], value[index:end])
 			}
+			if len(stack) > 0 {
+				if err := supabaseWholeValue(value, index, end, before, quoted, stack[len(stack)-1].list); err != nil {
+					return "", err
+				}
+			}
 			parameter := values[position-1]
 			switch {
 			case quoted:
@@ -806,6 +963,56 @@ func supabaseSubstitute(value string, values []string) (string, error) {
 		out.WriteByte(char)
 	}
 	return out.String(), nil
+}
+
+// supabaseWholeValue checks that a parameter inside parentheses or braces
+// is a whole value. PostgREST splits a logic tree's or a list's value at a
+// comma or a closing parenthesis unless the whole value is in double quotes,
+// so a parameter quoted on its own next to other text (name.ilike.*$1*, or
+// in.(a$1)) would let a value holding a comma add a condition. Unquoted, the
+// parameter must be the value: the text before it ends at the operator's dot
+// or the list's opening or comma, and a comma or closing bracket, or the
+// end, follows it. Quoted, the quotes must hold the whole value: they open
+// where the value starts and close before a comma, a closing bracket or the
+// end, and inside them the parameter is escaped.
+func supabaseWholeValue(value string, index, end int, before string, quoted, list bool) error {
+	name := value[index:end]
+	closes := func(at int) bool { return at >= len(value) || strings.IndexByte(",)}", value[at]) >= 0 }
+	whole := closes(end)
+	switch {
+	case quoted:
+		closing := supabaseClosingQuote(value, end)
+		whole = closing >= 0 && closes(closing+1)
+		if list {
+			whole = whole && before == ""
+		} else {
+			whole = whole && supabaseTreeWholeValue.MatchString(before)
+		}
+	case list:
+		whole = whole && before == ""
+	default:
+		whole = whole && supabaseTreeWholeValue.MatchString(before)
+	}
+	if whole {
+		return nil
+	}
+	return fmt.Errorf("the filter string puts %s inside parentheses or braces next to other text in the same value, where PostgREST would "+
+		"split a parameter holding a comma or a parenthesis into another condition: make %s the whole value, as in or=(name.eq.%s) or "+
+		"id=in.(%s), or put the whole value in double quotes, as in or=(name.ilike.\"*%s*\"), where the parameter is escaped", name, name, name, name, name)
+}
+
+// supabaseClosingQuote is the index of the double quote that closes the
+// quoted text from, skipping backslash escapes, or -1 when none does.
+func supabaseClosingQuote(value string, from int) int {
+	for index := from; index < len(value); index++ {
+		switch value[index] {
+		case '\\':
+			index++
+		case '"':
+			return index
+		}
+	}
+	return -1
 }
 
 // supabaseQuoteValue quotes a parameter put in inside parentheses or braces

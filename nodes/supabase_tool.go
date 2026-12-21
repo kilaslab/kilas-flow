@@ -16,13 +16,17 @@ import (
 // filter's mode and how its conditions combine; each condition's column, its
 // comparison and, for full text, its search function; a filter written as a
 // string, which is PostgREST's own syntax and so as much the statement as a
-// query's SQL is (the model's values go in its $1, $2 parameters, which are
-// encoded as values); and which columns a write sends, named one by one. A
-// write never maps its columns automatically: the item a tool runs on is the
-// agent's input, not a row to write.
+// query's SQL is (the model's values go in its $1, $2 parameters, each of
+// which must be a whole value or sit inside a double-quoted value, where it
+// is escaped); the order a read returns its rows in; and which columns a
+// write sends, named one by one. A write never maps its columns
+// automatically: the item a tool runs on is the agent's input, not a row to
+// write.
 //
 // The model's: each condition's value, each column's value, each string
-// filter parameter, how many rows to read and their order.
+// filter parameter and how many rows to read. Run as a tool, an Update or a
+// Delete refuses a like or ilike pattern made only of wildcards, which would
+// match every row.
 
 // SupabaseToolNodeType is the Supabase node as an AI Agent's tool.
 const SupabaseToolNodeType = "kilasflow.supabaseTool"
@@ -31,7 +35,7 @@ const SupabaseToolNodeType = "kilasflow.supabaseTool"
 // besides resource and operation.
 var supabaseToolStructuralKeys = []string{
 	"authentication", "useCustomSchema", "schema", "tableId",
-	"filterType", "matchType", "filterString", "dataToSend",
+	"filterType", "matchType", "filterString", "dataToSend", "orderBy",
 }
 
 // validateSupabaseTool is the Supabase tool form's own rule, run before the

@@ -166,9 +166,9 @@ func TestTheSupabaseToolKeepsWhatItReachesTheAuthors(t *testing.T) {
 		return pgConditions(row)
 	}
 	for name, parameters := range map[string]map[string]any{
-		"a read the model bounds and orders": supabaseToolParams("getAll", map[string]any{
+		"a read the model bounds in the author's order": supabaseToolParams("getAll", map[string]any{
 			"filterType": nodes.SupabaseFilterNone, "returnAll": false,
-			"limit": formExpression("{{ $fromAI('limit', '', 'number') }}"), "orderBy": modelValue("order", ""),
+			"limit": formExpression("{{ $fromAI('limit', '', 'number') }}"), "orderBy": "created_at.desc",
 		}),
 		"a get by the model's id": supabaseToolParams("get", map[string]any{"filters": pgConditions(map[string]any{"keyName": "id", "keyValue": modelValue("id", "")})}),
 		"an update by the model's id": supabaseToolParams("update", map[string]any{
@@ -210,6 +210,7 @@ func TestTheSupabaseToolKeepsWhatItReachesTheAuthors(t *testing.T) {
 		})}),
 		"fieldsUi":                        update(map[string]any{"fieldsUi": map[string]any{"fieldValues": model}}),
 		"fieldsUi.fieldValues[0].fieldId": update(map[string]any{"fieldsUi": pgFields(model, "done")}),
+		"orderBy":                         supabaseToolParams("getAll", map[string]any{"filterType": nodes.SupabaseFilterNone, "orderBy": model}),
 	} {
 		wantRefusalOn(t, validate(parameters), key)
 	}
@@ -286,6 +287,180 @@ func TestTheSlackAndSupabaseExecutorsRefuseAToolCallWhoseKindIsNotTheAuthors(t *
 	if rows, err := runSupabase(t, fake, supabaseToolParams("getAll", map[string]any{"tableId": formExpression("{{ $json.table }}"), "filterType": nodes.SupabaseFilterNone}),
 		func(run *pgRun) { run.input = workflow.NodeInput{"main": {{JSON: map[string]any{"table": "leads"}}}} }); err != nil || len(rows) != 1 {
 		t.Fatalf("supabase step = %#v, %v; want the one row", rows, err)
+	}
+}
+
+// Run as a tool, an Update or a Delete refuses a like or ilike pattern made
+// only of wildcards, from a condition's value or a string filter's
+// parameter, at the top level or inside a tree: it would write every row.
+// A read takes it, and so does the same node run as a step.
+func TestTheSupabaseToolRefusesAWriteByAPatternOfWildcardsAlone(t *testing.T) {
+	t.Parallel()
+	asTool := func(run *pgRun) { run.request.FromAIArguments = map[string]any{"id": "x"} }
+	manual := func(operation, condition string, value any) map[string]any {
+		parameters := supabaseToolParams(operation, map[string]any{"filterType": nodes.SupabaseFilterManual,
+			"filters": pgConditions(map[string]any{"keyName": "status", "condition": condition, "keyValue": value})})
+		if operation == "update" {
+			parameters["fieldsUi"] = pgFields("status", "done")
+		}
+		return parameters
+	}
+	byString := func(operation, filter string, value any) map[string]any {
+		parameters := supabaseToolParams(operation, map[string]any{"filterType": nodes.SupabaseFilterString,
+			"filterString": filter, "filterStringParameters": pgParameters(value)})
+		if operation == "update" {
+			parameters["fieldsUi"] = pgFields("status", "done")
+		}
+		return parameters
+	}
+	leads := func() *fakePostgREST {
+		fake := newFakePostgREST(t)
+		fake.table("public", "leads", map[string]any{"id": float64(1), "status": "new"}, map[string]any{"id": float64(2), "status": "won"})
+		return fake
+	}
+	for name, parameters := range map[string]map[string]any{
+		"delete, ilike *":               manual("delete", "ilike", "*"),
+		"delete, like %%":               manual("delete", "like", "%%"),
+		"update, ilike * *":             manual("update", "ilike", " * * "),
+		"update, like _%":               manual("update", "like", "_%"),
+		"delete, string top level":      byString("delete", "status=ilike.$1", "*"),
+		"delete, string not.like":       byString("delete", "status=not.like.$1", "%"),
+		"delete, string in a tree":      byString("delete", "or=(id.eq.0,status.ilike.$1)", "**"),
+		"update, string in a tree":      byString("update", "and=(id.gt.0,or(status.like.$1))", "%"),
+		"delete, string quoted pattern": byString("delete", `or=(status.ilike."*$1*")`, ""),
+		"delete, string any of":         byString("delete", "status=ilike(any).{$1,b}", "*"),
+	} {
+		fake := leads()
+		_, err := runSupabase(t, fake, parameters, asTool)
+		if err == nil || !strings.Contains(err.Error(), "made only of wildcards") {
+			t.Errorf("%s: error = %v, want the pattern refused", name, err)
+		}
+		if calls := fake.received(); len(calls) != 0 {
+			t.Errorf("%s: Supabase was called: %s %s", name, calls[0].Method, calls[0].RawQuery)
+		}
+	}
+
+	// A pattern with text in it is the model's to give; a read may match
+	// every row; a step is the author's own.
+	for name, test := range map[string]struct {
+		parameters map[string]any
+		options    []func(*pgRun)
+	}{
+		"tool delete, pattern with text": {manual("delete", "ilike", "*ne*"), []func(*pgRun){asTool}},
+		"tool delete, string with text":  {byString("delete", "status=ilike.$1", "n%"), []func(*pgRun){asTool}},
+		"tool read, ilike *":             {byString("getAll", "status=ilike.$1", "*"), []func(*pgRun){asTool}},
+		"step delete, ilike *":           {manual("delete", "ilike", "*"), nil},
+	} {
+		fake := leads()
+		if _, err := runSupabase(t, fake, test.parameters, test.options...); err != nil {
+			t.Errorf("%s: error = %v, want it run", name, err)
+		}
+		if len(fake.received()) == 0 {
+			t.Errorf("%s: Supabase was not called", name)
+		}
+	}
+}
+
+// Run as a tool, Send goes to the kind of target the author chose: Slack's
+// channel field takes a member too, so the model's channel may not be a
+// member's ID or @name, nor its member a channel's ID or #name. Run as a
+// step, the same values are the author's own and go through.
+func TestTheSlackToolSendsOnlyToTheKindOfTargetTheAuthorChose(t *testing.T) {
+	t.Parallel()
+	stub := newChatStub(t, slackOK)
+	slack := nodes.NewSlackExecutorAt(stub.policy(t), stub.URL)
+	asTool := slackBot(stub)
+	asTool.FromAIArguments = map[string]any{"text": "hello"}
+	toChannel := func(value string) map[string]any {
+		return slackPostParams(map[string]any{"channelId": map[string]any{"__rl": true, "mode": "id", "value": value}, "text": "hello"})
+	}
+	toUser := func(mode, value string) map[string]any {
+		return slackPostParams(map[string]any{"select": "user", "channelId": nil,
+			"user": map[string]any{"__rl": true, "mode": mode, "value": value}, "text": "hello"})
+	}
+	refused := map[string]map[string]any{
+		"channel, a user ID":       toChannel("U0123456789"),
+		"channel, a grid user ID":  toChannel("W0123456789"),
+		"channel, an @name":        toChannel("@ada"),
+		"user, a channel ID":       toUser("id", "C0123456789"),
+		"user, a private group ID": toUser("id", "G0123456789"),
+		"user, a DM ID":            toUser("id", "D0123456789"),
+		"user, a #name":            toUser("username", "#general"),
+	}
+	for name, parameters := range refused {
+		_, err := slack.Execute(context.Background(), chatIR(nodes.SlackNodeType, nodes.SlackCredentialType, parameters), oneItem(), asTool)
+		if err == nil || !strings.Contains(err.Error(), "this tool sends") {
+			t.Errorf("%s: Execute() error = %v, want the target refused", name, err)
+		}
+	}
+	if calls := stub.received(); len(calls) != 0 {
+		t.Fatalf("Slack was called for a refused target: %#v", calls)
+	}
+	for name, parameters := range map[string]map[string]any{
+		"channel, a channel ID": toChannel("C0123456789"),
+		"channel, a #name":      toChannel("#general"),
+		"user, a user ID":       toUser("id", "U0123456789"),
+		"user, a username":      toUser("username", "ada"),
+	} {
+		if _, err := slack.Execute(context.Background(), chatIR(nodes.SlackNodeType, nodes.SlackCredentialType, parameters), oneItem(), asTool); err != nil {
+			t.Errorf("%s: Execute() error = %v", name, err)
+		}
+	}
+	if _, err := slack.Execute(context.Background(), chatIR(nodes.SlackNodeType, nodes.SlackCredentialType, toChannel("U0123456789")), oneItem(), slackBot(stub)); err != nil {
+		t.Errorf("step to a member through the channel field: Execute() error = %v", err)
+	}
+}
+
+// Run as a tool whose author confined the search to channels, the model's
+// query may not name others with in: or -in:, in any case; a query without
+// them is searched in the author's channels, and a search the author left
+// open takes them.
+func TestTheSlackToolKeepsASearchInTheAuthorsChannels(t *testing.T) {
+	t.Parallel()
+	stub := newChatStub(t, func(chatCall) (int, string) {
+		return http.StatusOK, `{"ok":true,"messages":{"total":0,"paging":{"count":20,"total":0,"page":1,"pages":1},"matches":[]}}`
+	})
+	slack := nodes.NewSlackExecutorAt(stub.policy(t), stub.URL)
+	asTool := slackOAuth(stub, map[string]string{"access_token": "xoxb-bot", "user_access_token": "xoxp-user"})
+	asTool.FromAIArguments = map[string]any{"query": "x"}
+	search := func(query string, channels any) map[string]any {
+		parameters := map[string]any{"toolDescription": "Searches.", "authentication": "oAuth2", "resource": "message",
+			"operation": "search", "query": query, "limit": 5.0}
+		if channels != nil {
+			parameters["options"] = map[string]any{"searchChannel": channels}
+		}
+		return parameters
+	}
+	for _, query := range []string{"deploy in:#secrets", "in:@ada", "deploy -in:#general", "deploy IN:#secrets", "deploy\tIn:<#C0123456789>", "(in:#a)"} {
+		_, err := slack.Execute(context.Background(), chatIR(nodes.SlackNodeType, nodes.SlackOAuthCredentialType, search(query, []any{"general"})), oneItem(), asTool)
+		if err == nil || !strings.Contains(err.Error(), "in: or -in:") {
+			t.Errorf("%q: Execute() error = %v, want the query refused", query, err)
+		}
+	}
+	if calls := stub.received(); len(calls) != 0 {
+		t.Fatalf("Slack was called for a refused query: %#v", calls)
+	}
+	for _, test := range []struct {
+		query    string
+		channels any
+		want     string
+	}{
+		{"join: the plan", []any{"general"}, "join: the plan in:#general"},
+		{"deploy in:#secrets", nil, "deploy in:#secrets"},
+	} {
+		if _, err := slack.Execute(context.Background(), chatIR(nodes.SlackNodeType, nodes.SlackOAuthCredentialType, search(test.query, test.channels)), oneItem(), asTool); err != nil {
+			t.Errorf("%q: Execute() error = %v", test.query, err)
+			continue
+		}
+		calls := stub.received()
+		if got := calls[len(calls)-1].Query.Get("query"); got != test.want {
+			t.Errorf("%q: query sent = %q, want %q", test.query, got, test.want)
+		}
+	}
+	// Run as a step, the author's own query may name channels too.
+	if _, err := slack.Execute(context.Background(), chatIR(nodes.SlackNodeType, nodes.SlackOAuthCredentialType, search("deploy in:#ops", []any{"general"})), oneItem(),
+		slackOAuth(stub, map[string]string{"access_token": "xoxb-bot", "user_access_token": "xoxp-user"})); err != nil {
+		t.Errorf("step search: Execute() error = %v", err)
 	}
 }
 

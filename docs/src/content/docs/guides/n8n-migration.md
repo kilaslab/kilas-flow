@@ -2047,13 +2047,20 @@ Message To) and the message type the author's, and so are a custom bot name and
 bot photo, so the model cannot post under another name; Options are an object
 the author writes. The model may fill the channel or member, the text, blocks
 or attachments, the thread to reply in, a search's query and how many to read.
+A channel the model names may not be a member (an ID starting `U` or `W`, or
+an `@name`), nor a member a channel (an ID starting `C`, `G` or `D`, or a
+`#name`), and a search the author confined to channels refuses a query with
+`in:` or `-in:`.
 The Supabase tool keeps the table, the schema, the sign-in, the filter mode and
 match type, each condition's column, comparison and search function, a string
-filter's text and each column a write sends the author's; the model fills a
-condition's value, a column's value, a string filter's `$1`, `$2` parameters
-(which are encoded as values, so they cannot add a filter), the limit and the
-order. A create or update that maps its columns automatically is a **blocking**
-diagnostic, as for the PostgreSQL tool. Slack and Supabase refuse at import
+filter's text, a read's order and each column a write sends the author's; the
+model fills a condition's value, a column's value, a string filter's `$1`, `$2`
+parameters and the limit. A parameter goes in as a value, so it cannot add a
+filter: inside a logic tree or a list it must be the whole value, or sit in a
+value written in double quotes (`or=(name.ilike."*$1*")`), where it is escaped.
+An Update or a Delete run as a tool refuses a like or ilike pattern made only
+of wildcards. A create or update that maps its columns automatically is a
+**blocking** diagnostic, as for the PostgreSQL tool. Slack and Supabase refuse at import
 whatever their nodes refuse, with the same reason, and check the call again each
 time the agent makes it.
 A tool whose base node is mapped but that has no tool form here yet (Google

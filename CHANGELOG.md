@@ -41,10 +41,16 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   author's and the model fills values: the Date & Time operation; Slack's
   resource, operation, Send Message To, message type, bot name and bot photo;
   Supabase's table, schema, filter mode, each condition's column and
-  comparison, a string filter's text and the columns a write sends. A Supabase
-  write cannot map its columns from the agent's input. The Date & Time tool
-  answers the model with its result alone, and an operation it does not run
-  is a blocking import issue rather than the current date.
+  comparison, a string filter's text, the order a read returns and the columns
+  a write sends. A Supabase write cannot map its columns from the agent's
+  input, and a tool's Update or Delete refuses a like or ilike pattern made
+  only of wildcards, which would write every row. A Slack tool's message goes
+  only to the kind of target the author chose (no member ID or `@name` as the
+  channel, no channel ID or `#name` as the member), and a search the author
+  confined to channels refuses a query that names others with `in:` or
+  `-in:`. The Date & Time tool answers the model with its result alone, and
+  an operation it does not run is a blocking import issue rather than the
+  current date.
 - A loop that goes back through a branch now runs, with no Wait or Loop Over
   Items in it: retry a model until its answer passes an If, fetch the next
   page while there is one. n8n runs these, and 19 of its 500 most-viewed
@@ -433,6 +439,26 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   subtracting, and its tokens under Custom Format without setting Format to
   custom, so n8n ignored both; a unit, rounding, part or zone written as an
   expression was dropped. Each now goes out under the name n8n reads.
+- A Date & Time node's rounding and comparison now cross to and from n8n's
+  version 2 as n8n reads them. Rounding down exported its unit under `to`,
+  which n8n reads only for rounding up, so n8n rounded to a month; the unit
+  now goes under `toNearest` when rounding down and `to` when rounding up, in
+  n8n's singular names (`day`, `hour`). Importing read `to` whatever the
+  mode, and an absent unit as this node's day where n8n's default is a month;
+  both now follow n8n. A comparison's units went out as `timeUnit`, which
+  n8n's comparison does not read, and n8n's list of units came in as nothing,
+  so a difference in hours imported as one in days; they now cross as n8n's
+  `units` list. A comparison in several units, which n8n splits across them
+  (1 day and 3 hours) where this node gives each unit the whole difference,
+  imports with a blocking issue asking for one unit.
+- A Supabase string filter could let a parameter's value add a condition:
+  inside a logic tree or a list, a `$1` written next to other text in the
+  same value (`or=(name.ilike.*$1*)`, `id=in.(a$1)`) was quoted on its own,
+  and PostgREST split the value at the comma of a parameter such as
+  `x,id.gt.0`. Inside parentheses or braces a parameter must now be the whole
+  value, or sit inside a value written in double quotes
+  (`or=(name.ilike."*$1*")`), where it is escaped; anything else is refused
+  before any request.
 - A batch of any Loop Over Items no longer starts afresh the 100-pass count of
   a poll through a Wait that the Loop Over Items is not wrapped around, so a
   poll that feeds batches on every pass still stops at its cap.
