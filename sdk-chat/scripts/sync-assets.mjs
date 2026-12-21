@@ -6,7 +6,11 @@
  * not need Node. This script writes that copy (`node scripts/sync-assets.mjs`)
  * or, with `--check`, fails when it differs from a fresh build in any file, so
  * a source change that was not synced cannot reach a release. Only the
- * JavaScript is copied: declarations and maps are of no use to a browser.
+ * JavaScript is copied: declarations and maps are of no use to a browser,
+ * and neither is a module that compiled to nothing (types.ts, which only
+ * declares types, becomes an empty `export {};` that no module imports at
+ * run time, since every import of it is `import type`). The package keeps
+ * both in dist/ for its .d.ts types.
  *
  * Run it after `pnpm build`; `make chat-widget-build` and `make
  * chat-widget-check` do both.
@@ -32,7 +36,19 @@ async function jsFiles(dir) {
 	}
 }
 
-const built = await jsFiles(distDir);
+/** Whether a compiled module is empty but for comments and `export {};`. */
+function isEmptyModule(source) {
+	const code = source
+		.replace(/\/\*[\s\S]*?\*\//g, '')
+		.replace(/^\s*\/\/.*$/gm, '')
+		.trim();
+	return code === 'export {};' || code === '';
+}
+
+const built = [];
+for (const name of await jsFiles(distDir)) {
+	if (!isEmptyModule(await readFile(join(distDir, name), 'utf8'))) built.push(name);
+}
 if (built.length === 0) {
 	console.error(`sync-assets: no JavaScript in ${distDir}; run \`pnpm build\` first.`);
 	process.exit(1);
