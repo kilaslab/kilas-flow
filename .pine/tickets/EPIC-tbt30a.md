@@ -7,7 +7,7 @@ labels:
     - chat
     - n8n-parity
 created: "2026-12-21T16:55:00Z"
-updated: "2026-12-21T21:10:00Z"
+updated: "2026-12-21T23:40:00Z"
 ---
 # Description
 
@@ -18,11 +18,12 @@ A Chat Trigger answered only an editor panel. n8n's chat is a product surface: a
 - FEAT-rwitwa: the canvas chat and logs dock (#359).
 - FEAT-hbb8ze: the `@kilaslab/flow-chat` widget served at `/chat-widget/v1` (#357).
 - FEAT-7patfk: the public Chat Trigger: hosted page, widget endpoint, authentication, streaming, earlier messages, uploads, limits (#358).
-- FEAT-pla7rg: Respond to Chat, a chat that asks, waits and continues (#383).
+- FEAT-pla7rg: Respond to Chat, a chat that asks, waits and continues, and the import of n8n's Respond to Chat (#383); the canvas chat shows its messages and answers its questions (#395).
 - FEAT-odcb5w: import and export of n8n's Chat Trigger (#384).
 - Browser tests and showcase scenes for the hosted chat, and the origin check on chat messages (#385).
+- A collection's options follow defaulted parameters, so the hosted chat's page options are not shown as not applying (#391).
 
 # Notes
 
 - FEAT-x99nzy (open): a message's files are kept in the stored execution input as base64; move them to binary storage.
-- Known limits are listed on each ticket: waits last 24 hours, the canvas chat cannot answer a Respond to Chat wait.
+- Known limits are listed on each ticket: a Respond to Chat wait lasts 24 hours (n8n's `limitWaitTime` is not read), and the embedded editor's chat cannot answer a wait.
