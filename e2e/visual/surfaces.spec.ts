@@ -88,6 +88,8 @@ export interface DesignMetrics {
 	smallText: string[];
 	/** One example control per height, so an over-budget height says where it is. */
 	heightOwners: Record<string, string>;
+	/** One example element per radius. */
+	radiusOwners: Record<string, string>;
 	fontWeights: string[];
 	radii: string[];
 	controlHeights: number[];
@@ -159,12 +161,24 @@ export async function measureDesign(page: Page): Promise<DesignMetrics> {
 		const failures: string[] = [];
 		const small: string[] = [];
 		const owners: Record<string, string> = {};
+		const radiusOwners: Record<string, string> = {};
 		for (const element of Array.from(document.body.querySelectorAll('*'))) {
 			if (!visible(element) || element.closest('svg')) continue;
 			const style = getComputedStyle(element);
 			const bg = rgba(style.backgroundColor);
 			if (bg && bg[3] >= 1) backgrounds.add(bg.slice(0, 3).join(','));
-			if (style.borderTopLeftRadius !== '0px') radii.add(style.borderTopLeftRadius);
+			// A radius counts when it shapes a box: not a fully rounded end
+			// (pills, circles, the trigger tile's half-pill), and not a mark
+			// under 12px (ports, dots, badges' run counters).
+			const radius = parseFloat(style.borderTopLeftRadius);
+			if (radius > 0) {
+				const box = element.getBoundingClientRect();
+				const side = Math.min(box.width, box.height);
+				if (side >= 12 && radius < side / 2 - 0.5) {
+					radii.add(style.borderTopLeftRadius);
+					if (!(style.borderTopLeftRadius in radiusOwners)) radiusOwners[style.borderTopLeftRadius] = `${element.tagName.toLowerCase()}.${(element.getAttribute('class') ?? '').split(/\s+/).slice(0, 5).join('.')}`;
+				}
+			}
 			// A control is a field, a select, a tab, or a button drawn as a
 			// control (with its own fill or border). Switches and checkboxes
 			// are not controls of this kind, list rows are rows, and anything
@@ -211,6 +225,7 @@ export async function measureDesign(page: Page): Promise<DesignMetrics> {
 			fontSizes: sorted(sizes),
 			smallText: small,
 			heightOwners: owners,
+			radiusOwners,
 			fontWeights: sorted(weights),
 			radii: sorted(radii),
 			controlHeights: [...heights].sort((a, b) => a - b),
@@ -224,9 +239,9 @@ export async function measureDesign(page: Page): Promise<DesignMetrics> {
  * Logs the surface's design metrics and holds the budgets the UI already
  * meets (FEAT-egm8bf AC3, FEAT-pqnxx4 AC1, FEAT-6m295t AC1): no text under
  * 4.5:1 (3:1 large), at most six font sizes and none under 11px, at most
- * three weights, at most three control heights on the 24/28/32 steps.
- * Radii (<=4) and editor backgrounds (<=12) are logged and not yet held: the
- * canvas still draws more than that.
+ * three weights, at most four box radii, at most three control heights on
+ * the 24/28/32 steps. Editor backgrounds (<=12) are logged and not yet held:
+ * a sticky-heavy canvas draws its seven sticky fills on top of the chrome.
  */
 async function report(page: Page, surface: string, testInfo: { project: { name: string } }): Promise<void> {
 	const metrics = await measureDesign(page);
@@ -236,6 +251,9 @@ async function report(page: Page, surface: string, testInfo: { project: { name: 
 	expect.soft(metrics.fontSizes.length, `${where}: font sizes ${metrics.fontSizes.join(', ')}`).toBeLessThanOrEqual(6);
 	expect.soft(Math.min(...metrics.fontSizes.map(parseFloat)), `${where}: text under 11px: ${metrics.smallText.join('; ')}`).toBeGreaterThanOrEqual(11);
 	expect.soft(metrics.fontWeights.length, `${where}: font weights ${metrics.fontWeights.join(', ')}`).toBeLessThanOrEqual(3);
+	// FEAT-egm8bf AC3: at most four radii that shape a box.
+	const radiusList = Object.entries(metrics.radiusOwners).map(([radius, owner]) => `${radius} ${owner}`).join('; ');
+	expect.soft(metrics.radii.length, `${where}: radii ${radiusList}`).toBeLessThanOrEqual(4);
 	// FEAT-egm8bf AC3 / FEAT-kpn0m3 AC5: at most three control heights, all on the 24/28/32 steps.
 	const owners = Object.entries(metrics.heightOwners).map(([h, owner]) => `${h}px ${owner}`).join('; ');
 	expect.soft(metrics.controlHeights.length, `${where}: control heights ${owners}`).toBeLessThanOrEqual(3);

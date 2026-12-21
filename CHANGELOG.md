@@ -441,6 +441,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   code, JSON and ids. Table headers are sentence case.
 - Inspector: fixed values in key-value rows, Set rows and condition operands now read in the interface font; only expressions (and Set rows of array/object type, which hold JSON) keep the monospace face. Clean reimplementation inspired by n8n's inspector UX.
 
+- Corners use three radius steps: 4px for chips and badges, 6px for controls (buttons, inputs, menu items; was 8px) and 10px for surfaces (cards, panels, nodes; cards were 14px). Tailwind's radius utilities map onto the --kf-radius tokens. Clean reimplementation inspired by n8n's tighter corners.
+
 - **Canvas visual pass.** Sticky notes take their seven colours from one
   token formula in both themes (the same hue, theme lightness), and the
   inspector's colour swatches are the notes themselves in the current theme.
