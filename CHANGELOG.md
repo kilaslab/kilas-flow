@@ -222,6 +222,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Changed
 
+- **Canvas visual pass.** Sticky notes take their seven colours from one
+  token formula in both themes (the same hue, theme lightness), and the
+  inspector's colour swatches are the notes themselves in the current theme.
+  The item count on a wire is a sans pill on the raised surface. A tile's
+  lift and its invalid halo are theme tokens, so light tiles no longer carry
+  a dark-tuned shadow. An integration whose brand colour is a red that would
+  read as an error draws in the app colour instead.
+
 - n8n's Split In Batches version 1 and 2 import without a blocking entry when
   no node reads the loop's context; one whose `noItemsLeft`,
   `currentRunIndex` or `maxRunIndex` another node reads is still blocking, and
