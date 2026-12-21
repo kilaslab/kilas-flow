@@ -125,7 +125,8 @@ describe('parseChatMarkdown', () => {
 
 	// A streamed reply is parsed again on every chunk, so a reply full of
 	// unclosed brackets must not cost time quadratic in its length. Doubling
-	// the input may at most quadruple the time (linear doubles it), with a
+	// the input may at most triple the time (linear doubles it, quadratic
+	// quadruples it, and quadratic mixed with linear work lands near 3.4), with a
 	// generous absolute ceiling, so a slow CI machine does not fail it; a
 	// retry absorbs a burst of load, which a real regression fails every time.
 	it.each([
@@ -138,7 +139,7 @@ describe('parseChatMarkdown', () => {
 		expect(parseChatMarkdown(source)).toEqual([{ kind: 'paragraph', inline: [{ kind: 'text', text: source }] }]);
 		const { single, double } = doublingParseTimes(unit, count);
 		expect(double).toBeLessThan(1000);
-		expect(double).toBeLessThanOrEqual(4 * single);
+		expect(double).toBeLessThanOrEqual(3 * single);
 	});
 });
 

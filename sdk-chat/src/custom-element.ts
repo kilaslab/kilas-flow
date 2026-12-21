@@ -266,6 +266,9 @@ function copyData(value: unknown, depth = 0): unknown {
  */
 function dateValue(value: unknown): number | undefined {
 	if (typeof value !== 'object' || value === null) return undefined;
+	// Most values are not dates: tell them apart without throwing, which costs
+	// far more than the check when an option holds thousands of objects.
+	if (Object.prototype.toString.call(value) !== '[object Date]') return undefined;
 	try {
 		return Date.prototype.getTime.call(value);
 	} catch {

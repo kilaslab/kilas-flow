@@ -70,7 +70,8 @@ describe('readNdjsonStream', () => {
 
 	// Each read is searched once: a long line in many small reads must not
 	// rescan everything before it on every read.
-	// Doubling the reads may at most quadruple the time (linear doubles it),
+	// Doubling the reads may at most triple the time (linear doubles it, quadratic
+	// quadruples it, and quadratic mixed with linear work lands near 3.4),
 	// with a generous absolute ceiling, so a slow CI machine does not fail it;
 	// a retry absorbs a burst of load, which a real regression fails every time.
 	it('reads a long line in many small reads in linear time', { retry: 2 }, async () => {
@@ -78,6 +79,6 @@ describe('readNdjsonStream', () => {
 		expect(await collect(readLines(streamOf(readsOf(20_000))))).toEqual(['x'.repeat(1_000_000)]);
 		const { single, double } = await doublingTimes((count) => collect(readLines(streamOf(readsOf(count)))), 10_000);
 		expect(double).toBeLessThan(2000);
-		expect(double).toBeLessThanOrEqual(4 * single);
+		expect(double).toBeLessThanOrEqual(3 * single);
 	});
 });
