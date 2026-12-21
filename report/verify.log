@@ -1,0 +1,665 @@
+
+> kilasflow-e2e@0.1.0 test:visual /home/runner/work/kilas-flow/kilas-flow/e2e
+> playwright test -c playwright.visual.config.ts --repeat-each=3
+
+
+Running 225 tests using 2 workers
+
+[1/225] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: button
+[2/225] [dark-1440] › visual/focus-ring.spec.ts:14:1 › the primary button focus ring is a separate 2px ring on the surface
+[3/225] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: icon-button
+[4/225] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: input
+[5/225] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: select
+[6/225] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: switch
+[7/225] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: tab
+[8/225] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: menu-item
+[9/225] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: list-row
+[10/225] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: nav
+[11/225] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: canvas-node
+[12/225] [dark-1440] › visual/state-matrix.spec.ts:56:1 › run states: one node per state, and each still reads through a greyscale filter
+[13/225] [dark-1440] › visual/state-matrix.spec.ts:98:1 › run states: motion runs on the motion tokens, and stands still under reduced motion
+[14/225] [dark-1440] › visual/theme-subtree.spec.ts:12:1 › a light subtree in the dark page renders light surfaces, canvas and edges
+[15/225] [dark-1440] › visual/focus-ring.spec.ts:14:1 › the primary button focus ring is a separate 2px ring on the surface
+[16/225] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: button
+[17/225] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: icon-button
+[18/225] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: input
+[19/225] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: select
+[20/225] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: switch
+[21/225] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: tab
+[22/225] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: menu-item
+[23/225] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: list-row
+[24/225] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: nav
+[25/225] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: canvas-node
+[26/225] [dark-1440] › visual/state-matrix.spec.ts:56:1 › run states: one node per state, and each still reads through a greyscale filter
+[27/225] [dark-1440] › visual/state-matrix.spec.ts:98:1 › run states: motion runs on the motion tokens, and stands still under reduced motion
+[28/225] [dark-1440] › visual/theme-subtree.spec.ts:12:1 › a light subtree in the dark page renders light surfaces, canvas and edges
+[29/225] [dark-1440] › visual/focus-ring.spec.ts:14:1 › the primary button focus ring is a separate 2px ring on the surface
+[30/225] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: button
+[31/225] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: icon-button
+[32/225] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: input
+[33/225] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: select
+[34/225] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: switch
+[35/225] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: tab
+[36/225] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: menu-item
+[37/225] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: list-row
+[38/225] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: nav
+[39/225] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: canvas-node
+[40/225] [dark-1440] › visual/state-matrix.spec.ts:56:1 › run states: one node per state, and each still reads through a greyscale filter
+[41/225] [dark-1440] › visual/state-matrix.spec.ts:98:1 › run states: motion runs on the motion tokens, and stands still under reduced motion
+[42/225] [dark-1440] › visual/theme-subtree.spec.ts:12:1 › a light subtree in the dark page renders light surfaces, canvas and edges
+[43/225] [dark-1440] › visual/surfaces.spec.ts:357:2 › product surfaces › workflows list
+[44/225] [dark-1440] › visual/surfaces.spec.ts:365:2 › product surfaces › editor with a nine-node agent workflow
+[dark-1440] › visual/surfaces.spec.ts:357:2 › product surfaces › workflows list
+DESIGN-BUDGET {"surface":"workflows-list","project":"dark-1440","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","3.35544e+07px"],"controlHeights":[18,28],"backgrounds":5,"contrastFailures":[]}
+
+[45/225] [dark-1440] › visual/surfaces.spec.ts:372:2 › product surfaces › editor with a sticky-heavy template
+[dark-1440] › visual/surfaces.spec.ts:365:2 › product surfaces › editor with a nine-node agent workflow
+DESIGN-BUDGET {"surface":"editor-agent","project":"dark-1440","fontSizes":["10px","11px","12px","13px","14px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28],"backgrounds":10,"contrastFailures":[]}
+
+[46/225] [dark-1440] › visual/surfaces.spec.ts:378:2 › product surfaces › inspector open
+[dark-1440] › visual/surfaces.spec.ts:372:2 › product surfaces › editor with a sticky-heavy template
+DESIGN-BUDGET {"surface":"editor-stickies","project":"dark-1440","fontSizes":["10px","11px","12px","13px","14px"],"fontWeights":["400","500","600","700"],"radii":["4px","6px","8px","10px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,20,24,28],"backgrounds":17,"contrastFailures":[]}
+
+[47/225] [dark-1440] › visual/surfaces.spec.ts:386:2 › product surfaces › node picker
+[dark-1440] › visual/surfaces.spec.ts:378:2 › product surfaces › inspector open
+DESIGN-BUDGET {"surface":"inspector","project":"dark-1440","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,18,21,24,28],"backgrounds":11,"contrastFailures":[]}
+
+[48/225] [dark-1440] › visual/surfaces.spec.ts:395:2 › product surfaces › version panel
+[dark-1440] › visual/surfaces.spec.ts:386:2 › product surfaces › node picker
+DESIGN-BUDGET {"surface":"node-picker","project":"dark-1440","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28,42,900],"backgrounds":11,"contrastFailures":[]}
+
+[49/225] [dark-1440] › visual/surfaces.spec.ts:403:2 › product surfaces › chat panel
+[dark-1440] › visual/surfaces.spec.ts:395:2 › product surfaces › version panel
+DESIGN-BUDGET {"surface":"version-panel","project":"dark-1440","fontSizes":["10px","11px","12px","13px","14px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28,50,51],"backgrounds":11,"contrastFailures":[]}
+
+[50/225] [dark-1440] › visual/surfaces.spec.ts:411:2 › product surfaces › executions list
+[dark-1440] › visual/surfaces.spec.ts:403:2 › product surfaces › chat panel
+DESIGN-BUDGET {"surface":"chat-panel","project":"dark-1440","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28],"backgrounds":10,"contrastFailures":[]}
+
+[51/225] [dark-1440] › visual/surfaces.spec.ts:418:2 › product surfaces › failed execution replay
+[dark-1440] › visual/surfaces.spec.ts:411:2 › product surfaces › executions list
+DESIGN-BUDGET {"surface":"executions-list","project":"dark-1440","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px","3.35544e+07px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[]}
+
+[52/225] [dark-1440] › visual/surfaces.spec.ts:425:2 › product surfaces › credentials with the new-credential dialog open
+[dark-1440] › visual/surfaces.spec.ts:418:2 › product surfaces › failed execution replay
+DESIGN-BUDGET {"surface":"execution-failed","project":"dark-1440","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["3px","4px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[28],"backgrounds":8,"contrastFailures":["li \"/\" 4.05:1"]}
+
+[53/225] [dark-1440] › visual/surfaces.spec.ts:434:2 › product surfaces › data table detail
+[dark-1440] › visual/surfaces.spec.ts:425:2 › product surfaces › credentials with the new-credential dialog open
+DESIGN-BUDGET {"surface":"credentials-dialog","project":"dark-1440","fontSizes":["10px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[]}
+
+[54/225] [dark-1440] › visual/surfaces.spec.ts:442:2 › product surfaces › settings
+[dark-1440] › visual/surfaces.spec.ts:434:2 › product surfaces › data table detail
+DESIGN-BUDGET {"surface":"datastore-detail","project":"dark-1440","fontSizes":["10px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px"],"controlHeights":[16,20,24,28],"backgrounds":5,"contrastFailures":["li \"/\" 4.05:1"]}
+
+[dark-1440] › visual/surfaces.spec.ts:442:2 › product surfaces › settings
+DESIGN-BUDGET {"surface":"settings","project":"dark-1440","fontSizes":["10px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px"],"controlHeights":[28],"backgrounds":6,"contrastFailures":[]}
+
+[55/225] [dark-1440] › visual/surfaces.spec.ts:357:2 › product surfaces › workflows list
+[56/225] [dark-1440] › visual/surfaces.spec.ts:365:2 › product surfaces › editor with a nine-node agent workflow
+[dark-1440] › visual/surfaces.spec.ts:357:2 › product surfaces › workflows list
+DESIGN-BUDGET {"surface":"workflows-list","project":"dark-1440","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","3.35544e+07px"],"controlHeights":[18,28],"backgrounds":5,"contrastFailures":[]}
+
+[57/225] [dark-1440] › visual/surfaces.spec.ts:372:2 › product surfaces › editor with a sticky-heavy template
+[dark-1440] › visual/surfaces.spec.ts:365:2 › product surfaces › editor with a nine-node agent workflow
+DESIGN-BUDGET {"surface":"editor-agent","project":"dark-1440","fontSizes":["10px","11px","12px","13px","14px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28],"backgrounds":10,"contrastFailures":[]}
+
+[58/225] [dark-1440] › visual/surfaces.spec.ts:378:2 › product surfaces › inspector open
+[dark-1440] › visual/surfaces.spec.ts:372:2 › product surfaces › editor with a sticky-heavy template
+DESIGN-BUDGET {"surface":"editor-stickies","project":"dark-1440","fontSizes":["10px","11px","12px","13px","14px"],"fontWeights":["400","500","600","700"],"radii":["4px","6px","8px","10px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,20,24,28],"backgrounds":17,"contrastFailures":[]}
+
+[59/225] [dark-1440] › visual/surfaces.spec.ts:386:2 › product surfaces › node picker
+[dark-1440] › visual/surfaces.spec.ts:378:2 › product surfaces › inspector open
+DESIGN-BUDGET {"surface":"inspector","project":"dark-1440","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,18,21,24,28],"backgrounds":11,"contrastFailures":[]}
+
+[60/225] [dark-1440] › visual/surfaces.spec.ts:395:2 › product surfaces › version panel
+[dark-1440] › visual/surfaces.spec.ts:386:2 › product surfaces › node picker
+DESIGN-BUDGET {"surface":"node-picker","project":"dark-1440","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28,42,900],"backgrounds":11,"contrastFailures":[]}
+
+[61/225] [dark-1440] › visual/surfaces.spec.ts:403:2 › product surfaces › chat panel
+[dark-1440] › visual/surfaces.spec.ts:395:2 › product surfaces › version panel
+DESIGN-BUDGET {"surface":"version-panel","project":"dark-1440","fontSizes":["10px","11px","12px","13px","14px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28,50,51],"backgrounds":11,"contrastFailures":[]}
+
+[62/225] [dark-1440] › visual/surfaces.spec.ts:411:2 › product surfaces › executions list
+[dark-1440] › visual/surfaces.spec.ts:403:2 › product surfaces › chat panel
+DESIGN-BUDGET {"surface":"chat-panel","project":"dark-1440","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28],"backgrounds":10,"contrastFailures":[]}
+
+[63/225] [dark-1440] › visual/surfaces.spec.ts:418:2 › product surfaces › failed execution replay
+[dark-1440] › visual/surfaces.spec.ts:411:2 › product surfaces › executions list
+DESIGN-BUDGET {"surface":"executions-list","project":"dark-1440","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px","3.35544e+07px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[]}
+
+[64/225] [dark-1440] › visual/surfaces.spec.ts:425:2 › product surfaces › credentials with the new-credential dialog open
+[dark-1440] › visual/surfaces.spec.ts:418:2 › product surfaces › failed execution replay
+DESIGN-BUDGET {"surface":"execution-failed","project":"dark-1440","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["3px","4px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[28],"backgrounds":8,"contrastFailures":["li \"/\" 4.05:1"]}
+
+[65/225] [dark-1440] › visual/surfaces.spec.ts:434:2 › product surfaces › data table detail
+[dark-1440] › visual/surfaces.spec.ts:425:2 › product surfaces › credentials with the new-credential dialog open
+DESIGN-BUDGET {"surface":"credentials-dialog","project":"dark-1440","fontSizes":["10px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[]}
+
+[66/225] [dark-1440] › visual/surfaces.spec.ts:442:2 › product surfaces › settings
+[dark-1440] › visual/surfaces.spec.ts:434:2 › product surfaces › data table detail
+DESIGN-BUDGET {"surface":"datastore-detail","project":"dark-1440","fontSizes":["10px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px"],"controlHeights":[16,20,24,28],"backgrounds":5,"contrastFailures":["li \"/\" 4.05:1"]}
+
+[67/225] [dark-1440] › visual/surfaces.spec.ts:357:2 › product surfaces › workflows list
+[dark-1440] › visual/surfaces.spec.ts:442:2 › product surfaces › settings
+DESIGN-BUDGET {"surface":"settings","project":"dark-1440","fontSizes":["10px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px"],"controlHeights":[28],"backgrounds":6,"contrastFailures":[]}
+
+[68/225] [dark-1440] › visual/surfaces.spec.ts:365:2 › product surfaces › editor with a nine-node agent workflow
+[dark-1440] › visual/surfaces.spec.ts:357:2 › product surfaces › workflows list
+DESIGN-BUDGET {"surface":"workflows-list","project":"dark-1440","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","3.35544e+07px"],"controlHeights":[18,28],"backgrounds":5,"contrastFailures":[]}
+
+[69/225] [dark-1440] › visual/surfaces.spec.ts:372:2 › product surfaces › editor with a sticky-heavy template
+[dark-1440] › visual/surfaces.spec.ts:365:2 › product surfaces › editor with a nine-node agent workflow
+DESIGN-BUDGET {"surface":"editor-agent","project":"dark-1440","fontSizes":["10px","11px","12px","13px","14px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28],"backgrounds":10,"contrastFailures":[]}
+
+[70/225] [dark-1440] › visual/surfaces.spec.ts:378:2 › product surfaces › inspector open
+[dark-1440] › visual/surfaces.spec.ts:372:2 › product surfaces › editor with a sticky-heavy template
+DESIGN-BUDGET {"surface":"editor-stickies","project":"dark-1440","fontSizes":["10px","11px","12px","13px","14px"],"fontWeights":["400","500","600","700"],"radii":["4px","6px","8px","10px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,20,24,28],"backgrounds":17,"contrastFailures":[]}
+
+[71/225] [dark-1440] › visual/surfaces.spec.ts:386:2 › product surfaces › node picker
+[dark-1440] › visual/surfaces.spec.ts:378:2 › product surfaces › inspector open
+DESIGN-BUDGET {"surface":"inspector","project":"dark-1440","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,18,21,24,28],"backgrounds":11,"contrastFailures":[]}
+
+[72/225] [dark-1440] › visual/surfaces.spec.ts:395:2 › product surfaces › version panel
+[dark-1440] › visual/surfaces.spec.ts:386:2 › product surfaces › node picker
+DESIGN-BUDGET {"surface":"node-picker","project":"dark-1440","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28,42,900],"backgrounds":11,"contrastFailures":[]}
+
+[73/225] [dark-1440] › visual/surfaces.spec.ts:403:2 › product surfaces › chat panel
+[dark-1440] › visual/surfaces.spec.ts:395:2 › product surfaces › version panel
+DESIGN-BUDGET {"surface":"version-panel","project":"dark-1440","fontSizes":["10px","11px","12px","13px","14px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28,50,51],"backgrounds":11,"contrastFailures":[]}
+
+[74/225] [dark-1440] › visual/surfaces.spec.ts:411:2 › product surfaces › executions list
+[dark-1440] › visual/surfaces.spec.ts:403:2 › product surfaces › chat panel
+DESIGN-BUDGET {"surface":"chat-panel","project":"dark-1440","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28],"backgrounds":10,"contrastFailures":[]}
+
+[75/225] [dark-1440] › visual/surfaces.spec.ts:418:2 › product surfaces › failed execution replay
+[dark-1440] › visual/surfaces.spec.ts:411:2 › product surfaces › executions list
+DESIGN-BUDGET {"surface":"executions-list","project":"dark-1440","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px","3.35544e+07px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[]}
+
+[76/225] [dark-1440] › visual/surfaces.spec.ts:425:2 › product surfaces › credentials with the new-credential dialog open
+[dark-1440] › visual/surfaces.spec.ts:418:2 › product surfaces › failed execution replay
+DESIGN-BUDGET {"surface":"execution-failed","project":"dark-1440","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["3px","4px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[28],"backgrounds":8,"contrastFailures":["li \"/\" 4.05:1"]}
+
+[77/225] [dark-1440] › visual/surfaces.spec.ts:434:2 › product surfaces › data table detail
+[dark-1440] › visual/surfaces.spec.ts:425:2 › product surfaces › credentials with the new-credential dialog open
+DESIGN-BUDGET {"surface":"credentials-dialog","project":"dark-1440","fontSizes":["10px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[]}
+
+[78/225] [dark-1440] › visual/surfaces.spec.ts:442:2 › product surfaces › settings
+[dark-1440] › visual/surfaces.spec.ts:434:2 › product surfaces › data table detail
+DESIGN-BUDGET {"surface":"datastore-detail","project":"dark-1440","fontSizes":["10px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px"],"controlHeights":[16,20,24,28],"backgrounds":5,"contrastFailures":["li \"/\" 4.05:1"]}
+
+[79/225] [light-1440] › visual/focus-ring.spec.ts:14:1 › the primary button focus ring is a separate 2px ring on the surface
+[dark-1440] › visual/surfaces.spec.ts:442:2 › product surfaces › settings
+DESIGN-BUDGET {"surface":"settings","project":"dark-1440","fontSizes":["10px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px"],"controlHeights":[28],"backgrounds":6,"contrastFailures":[]}
+
+[80/225] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: button
+[81/225] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: icon-button
+[82/225] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: input
+[83/225] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: select
+[84/225] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: switch
+[85/225] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: tab
+[86/225] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: menu-item
+[87/225] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: list-row
+[88/225] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: nav
+[89/225] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: canvas-node
+[90/225] [light-1440] › visual/state-matrix.spec.ts:56:1 › run states: one node per state, and each still reads through a greyscale filter
+[91/225] [light-1440] › visual/state-matrix.spec.ts:98:1 › run states: motion runs on the motion tokens, and stands still under reduced motion
+[92/225] [light-1440] › visual/focus-ring.spec.ts:14:1 › the primary button focus ring is a separate 2px ring on the surface
+[93/225] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: button
+[94/225] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: icon-button
+[95/225] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: input
+[96/225] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: select
+[97/225] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: switch
+[98/225] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: tab
+[99/225] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: menu-item
+[100/225] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: list-row
+[101/225] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: nav
+[102/225] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: canvas-node
+[103/225] [light-1440] › visual/state-matrix.spec.ts:56:1 › run states: one node per state, and each still reads through a greyscale filter
+[104/225] [light-1440] › visual/state-matrix.spec.ts:98:1 › run states: motion runs on the motion tokens, and stands still under reduced motion
+[105/225] [light-1440] › visual/focus-ring.spec.ts:14:1 › the primary button focus ring is a separate 2px ring on the surface
+[106/225] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: button
+[107/225] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: icon-button
+[108/225] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: input
+[109/225] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: select
+[110/225] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: switch
+[111/225] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: tab
+[112/225] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: menu-item
+[113/225] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: list-row
+[114/225] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: nav
+[115/225] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: canvas-node
+[116/225] [light-1440] › visual/state-matrix.spec.ts:56:1 › run states: one node per state, and each still reads through a greyscale filter
+[117/225] [light-1440] › visual/state-matrix.spec.ts:98:1 › run states: motion runs on the motion tokens, and stands still under reduced motion
+[118/225] [light-1440] › visual/surfaces.spec.ts:357:2 › product surfaces › workflows list
+[119/225] [light-1440] › visual/surfaces.spec.ts:365:2 › product surfaces › editor with a nine-node agent workflow
+[light-1440] › visual/surfaces.spec.ts:357:2 › product surfaces › workflows list
+DESIGN-BUDGET {"surface":"workflows-list","project":"light-1440","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","3.35544e+07px"],"controlHeights":[18,28],"backgrounds":5,"contrastFailures":[]}
+
+[120/225] [light-1440] › visual/surfaces.spec.ts:372:2 › product surfaces › editor with a sticky-heavy template
+[light-1440] › visual/surfaces.spec.ts:365:2 › product surfaces › editor with a nine-node agent workflow
+DESIGN-BUDGET {"surface":"editor-agent","project":"light-1440","fontSizes":["10px","11px","12px","13px","14px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28],"backgrounds":10,"contrastFailures":["a \"Svelte Flow\" 2.63:1"]}
+
+[121/225] [light-1440] › visual/surfaces.spec.ts:378:2 › product surfaces › inspector open
+[light-1440] › visual/surfaces.spec.ts:372:2 › product surfaces › editor with a sticky-heavy template
+DESIGN-BUDGET {"surface":"editor-stickies","project":"light-1440","fontSizes":["10px","11px","12px","13px","14px"],"fontWeights":["400","500","600","700"],"radii":["4px","6px","8px","10px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,20,24,28],"backgrounds":17,"contrastFailures":["a \"Svelte Flow\" 2.63:1"]}
+
+[122/225] [light-1440] › visual/surfaces.spec.ts:386:2 › product surfaces › node picker
+[light-1440] › visual/surfaces.spec.ts:378:2 › product surfaces › inspector open
+DESIGN-BUDGET {"surface":"inspector","project":"light-1440","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,18,21,24,28],"backgrounds":10,"contrastFailures":["a \"Svelte Flow\" 2.63:1"]}
+
+[123/225] [light-1440] › visual/surfaces.spec.ts:395:2 › product surfaces › version panel
+[light-1440] › visual/surfaces.spec.ts:386:2 › product surfaces › node picker
+DESIGN-BUDGET {"surface":"node-picker","project":"light-1440","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28,42,900],"backgrounds":10,"contrastFailures":["a \"Svelte Flow\" 2.63:1"]}
+
+[124/225] [light-1440] › visual/surfaces.spec.ts:403:2 › product surfaces › chat panel
+[light-1440] › visual/surfaces.spec.ts:395:2 › product surfaces › version panel
+DESIGN-BUDGET {"surface":"version-panel","project":"light-1440","fontSizes":["10px","11px","12px","13px","14px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28,50,51],"backgrounds":10,"contrastFailures":["a \"Svelte Flow\" 2.63:1"]}
+
+[125/225] [light-1440] › visual/surfaces.spec.ts:411:2 › product surfaces › executions list
+[light-1440] › visual/surfaces.spec.ts:403:2 › product surfaces › chat panel
+DESIGN-BUDGET {"surface":"chat-panel","project":"light-1440","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28],"backgrounds":10,"contrastFailures":["a \"Svelte Flow\" 2.63:1"]}
+
+[126/225] [light-1440] › visual/surfaces.spec.ts:418:2 › product surfaces › failed execution replay
+[light-1440] › visual/surfaces.spec.ts:411:2 › product surfaces › executions list
+DESIGN-BUDGET {"surface":"executions-list","project":"light-1440","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px","3.35544e+07px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[]}
+
+[127/225] [light-1440] › visual/surfaces.spec.ts:425:2 › product surfaces › credentials with the new-credential dialog open
+[light-1440] › visual/surfaces.spec.ts:418:2 › product surfaces › failed execution replay
+DESIGN-BUDGET {"surface":"execution-failed","project":"light-1440","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["3px","4px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[28],"backgrounds":8,"contrastFailures":["li \"/\" 2.86:1","span \"Failed\" 4.44:1"]}
+
+[128/225] [light-1440] › visual/surfaces.spec.ts:434:2 › product surfaces › data table detail
+[light-1440] › visual/surfaces.spec.ts:425:2 › product surfaces › credentials with the new-credential dialog open
+DESIGN-BUDGET {"surface":"credentials-dialog","project":"light-1440","fontSizes":["10px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[]}
+
+[129/225] [light-1440] › visual/surfaces.spec.ts:442:2 › product surfaces › settings
+[light-1440] › visual/surfaces.spec.ts:434:2 › product surfaces › data table detail
+DESIGN-BUDGET {"surface":"datastore-detail","project":"light-1440","fontSizes":["10px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px"],"controlHeights":[16,20,24,28],"backgrounds":5,"contrastFailures":["li \"/\" 2.86:1"]}
+
+[light-1440] › visual/surfaces.spec.ts:442:2 › product surfaces › settings
+DESIGN-BUDGET {"surface":"settings","project":"light-1440","fontSizes":["10px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px"],"controlHeights":[28],"backgrounds":6,"contrastFailures":[]}
+
+[130/225] [light-1440] › visual/surfaces.spec.ts:357:2 › product surfaces › workflows list
+[131/225] [light-1440] › visual/surfaces.spec.ts:365:2 › product surfaces › editor with a nine-node agent workflow
+[light-1440] › visual/surfaces.spec.ts:357:2 › product surfaces › workflows list
+DESIGN-BUDGET {"surface":"workflows-list","project":"light-1440","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","3.35544e+07px"],"controlHeights":[18,28],"backgrounds":5,"contrastFailures":[]}
+
+[132/225] [light-1440] › visual/surfaces.spec.ts:372:2 › product surfaces › editor with a sticky-heavy template
+[light-1440] › visual/surfaces.spec.ts:365:2 › product surfaces › editor with a nine-node agent workflow
+DESIGN-BUDGET {"surface":"editor-agent","project":"light-1440","fontSizes":["10px","11px","12px","13px","14px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28],"backgrounds":10,"contrastFailures":["a \"Svelte Flow\" 2.63:1"]}
+
+[133/225] [light-1440] › visual/surfaces.spec.ts:378:2 › product surfaces › inspector open
+[light-1440] › visual/surfaces.spec.ts:372:2 › product surfaces › editor with a sticky-heavy template
+DESIGN-BUDGET {"surface":"editor-stickies","project":"light-1440","fontSizes":["10px","11px","12px","13px","14px"],"fontWeights":["400","500","600","700"],"radii":["4px","6px","8px","10px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,20,24,28],"backgrounds":17,"contrastFailures":["a \"Svelte Flow\" 2.63:1"]}
+
+[134/225] [light-1440] › visual/surfaces.spec.ts:386:2 › product surfaces › node picker
+[light-1440] › visual/surfaces.spec.ts:378:2 › product surfaces › inspector open
+DESIGN-BUDGET {"surface":"inspector","project":"light-1440","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,18,21,24,28],"backgrounds":10,"contrastFailures":["a \"Svelte Flow\" 2.63:1"]}
+
+[135/225] [light-1440] › visual/surfaces.spec.ts:395:2 › product surfaces › version panel
+[light-1440] › visual/surfaces.spec.ts:386:2 › product surfaces › node picker
+DESIGN-BUDGET {"surface":"node-picker","project":"light-1440","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28,42,900],"backgrounds":10,"contrastFailures":["a \"Svelte Flow\" 2.63:1"]}
+
+[136/225] [light-1440] › visual/surfaces.spec.ts:403:2 › product surfaces › chat panel
+[light-1440] › visual/surfaces.spec.ts:395:2 › product surfaces › version panel
+DESIGN-BUDGET {"surface":"version-panel","project":"light-1440","fontSizes":["10px","11px","12px","13px","14px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28,50,51],"backgrounds":10,"contrastFailures":["a \"Svelte Flow\" 2.63:1"]}
+
+[137/225] [light-1440] › visual/surfaces.spec.ts:411:2 › product surfaces › executions list
+[light-1440] › visual/surfaces.spec.ts:403:2 › product surfaces › chat panel
+DESIGN-BUDGET {"surface":"chat-panel","project":"light-1440","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28],"backgrounds":10,"contrastFailures":["a \"Svelte Flow\" 2.63:1"]}
+
+[138/225] [light-1440] › visual/surfaces.spec.ts:418:2 › product surfaces › failed execution replay
+[light-1440] › visual/surfaces.spec.ts:411:2 › product surfaces › executions list
+DESIGN-BUDGET {"surface":"executions-list","project":"light-1440","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px","3.35544e+07px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[]}
+
+[139/225] [light-1440] › visual/surfaces.spec.ts:425:2 › product surfaces › credentials with the new-credential dialog open
+[light-1440] › visual/surfaces.spec.ts:418:2 › product surfaces › failed execution replay
+DESIGN-BUDGET {"surface":"execution-failed","project":"light-1440","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["3px","4px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[28],"backgrounds":8,"contrastFailures":["li \"/\" 2.86:1","span \"Failed\" 4.44:1"]}
+
+[140/225] [light-1440] › visual/surfaces.spec.ts:434:2 › product surfaces › data table detail
+[light-1440] › visual/surfaces.spec.ts:425:2 › product surfaces › credentials with the new-credential dialog open
+DESIGN-BUDGET {"surface":"credentials-dialog","project":"light-1440","fontSizes":["10px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[]}
+
+[141/225] [light-1440] › visual/surfaces.spec.ts:442:2 › product surfaces › settings
+[light-1440] › visual/surfaces.spec.ts:434:2 › product surfaces › data table detail
+DESIGN-BUDGET {"surface":"datastore-detail","project":"light-1440","fontSizes":["10px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px"],"controlHeights":[16,20,24,28],"backgrounds":5,"contrastFailures":["li \"/\" 2.86:1"]}
+
+[light-1440] › visual/surfaces.spec.ts:442:2 › product surfaces › settings
+DESIGN-BUDGET {"surface":"settings","project":"light-1440","fontSizes":["10px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px"],"controlHeights":[28],"backgrounds":6,"contrastFailures":[]}
+
+[142/225] [light-1440] › visual/surfaces.spec.ts:357:2 › product surfaces › workflows list
+[143/225] [light-1440] › visual/surfaces.spec.ts:365:2 › product surfaces › editor with a nine-node agent workflow
+[light-1440] › visual/surfaces.spec.ts:357:2 › product surfaces › workflows list
+DESIGN-BUDGET {"surface":"workflows-list","project":"light-1440","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","3.35544e+07px"],"controlHeights":[18,28],"backgrounds":5,"contrastFailures":[]}
+
+[144/225] [light-1440] › visual/surfaces.spec.ts:372:2 › product surfaces › editor with a sticky-heavy template
+[light-1440] › visual/surfaces.spec.ts:365:2 › product surfaces › editor with a nine-node agent workflow
+DESIGN-BUDGET {"surface":"editor-agent","project":"light-1440","fontSizes":["10px","11px","12px","13px","14px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28],"backgrounds":10,"contrastFailures":["a \"Svelte Flow\" 2.63:1"]}
+
+[145/225] [light-1440] › visual/surfaces.spec.ts:378:2 › product surfaces › inspector open
+[light-1440] › visual/surfaces.spec.ts:372:2 › product surfaces › editor with a sticky-heavy template
+DESIGN-BUDGET {"surface":"editor-stickies","project":"light-1440","fontSizes":["10px","11px","12px","13px","14px"],"fontWeights":["400","500","600","700"],"radii":["4px","6px","8px","10px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,20,24,28],"backgrounds":17,"contrastFailures":["a \"Svelte Flow\" 2.63:1"]}
+
+[146/225] [light-1440] › visual/surfaces.spec.ts:386:2 › product surfaces › node picker
+[light-1440] › visual/surfaces.spec.ts:378:2 › product surfaces › inspector open
+DESIGN-BUDGET {"surface":"inspector","project":"light-1440","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,18,21,24,28],"backgrounds":10,"contrastFailures":["a \"Svelte Flow\" 2.63:1"]}
+
+[147/225] [light-1440] › visual/surfaces.spec.ts:395:2 › product surfaces › version panel
+[light-1440] › visual/surfaces.spec.ts:386:2 › product surfaces › node picker
+DESIGN-BUDGET {"surface":"node-picker","project":"light-1440","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28,42,900],"backgrounds":10,"contrastFailures":["a \"Svelte Flow\" 2.63:1"]}
+
+[148/225] [light-1440] › visual/surfaces.spec.ts:403:2 › product surfaces › chat panel
+[light-1440] › visual/surfaces.spec.ts:395:2 › product surfaces › version panel
+DESIGN-BUDGET {"surface":"version-panel","project":"light-1440","fontSizes":["10px","11px","12px","13px","14px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28,50,51],"backgrounds":10,"contrastFailures":["a \"Svelte Flow\" 2.63:1"]}
+
+[149/225] [light-1440] › visual/surfaces.spec.ts:411:2 › product surfaces › executions list
+[light-1440] › visual/surfaces.spec.ts:403:2 › product surfaces › chat panel
+DESIGN-BUDGET {"surface":"chat-panel","project":"light-1440","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28],"backgrounds":10,"contrastFailures":["a \"Svelte Flow\" 2.63:1"]}
+
+[150/225] [light-1440] › visual/surfaces.spec.ts:418:2 › product surfaces › failed execution replay
+[light-1440] › visual/surfaces.spec.ts:411:2 › product surfaces › executions list
+DESIGN-BUDGET {"surface":"executions-list","project":"light-1440","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px","3.35544e+07px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[]}
+
+[151/225] [light-1440] › visual/surfaces.spec.ts:425:2 › product surfaces › credentials with the new-credential dialog open
+[light-1440] › visual/surfaces.spec.ts:418:2 › product surfaces › failed execution replay
+DESIGN-BUDGET {"surface":"execution-failed","project":"light-1440","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["3px","4px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[28],"backgrounds":8,"contrastFailures":["li \"/\" 2.86:1","span \"Failed\" 4.44:1"]}
+
+[152/225] [light-1440] › visual/surfaces.spec.ts:434:2 › product surfaces › data table detail
+[light-1440] › visual/surfaces.spec.ts:425:2 › product surfaces › credentials with the new-credential dialog open
+DESIGN-BUDGET {"surface":"credentials-dialog","project":"light-1440","fontSizes":["10px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[]}
+
+[153/225] [light-1440] › visual/surfaces.spec.ts:442:2 › product surfaces › settings
+[light-1440] › visual/surfaces.spec.ts:434:2 › product surfaces › data table detail
+DESIGN-BUDGET {"surface":"datastore-detail","project":"light-1440","fontSizes":["10px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px"],"controlHeights":[16,20,24,28],"backgrounds":5,"contrastFailures":["li \"/\" 2.86:1"]}
+
+[light-1440] › visual/surfaces.spec.ts:442:2 › product surfaces › settings
+DESIGN-BUDGET {"surface":"settings","project":"light-1440","fontSizes":["10px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px"],"controlHeights":[28],"backgrounds":6,"contrastFailures":[]}
+
+[154/225] [dark-1280] › visual/surfaces.spec.ts:357:2 › product surfaces › workflows list
+[155/225] [dark-1280] › visual/surfaces.spec.ts:365:2 › product surfaces › editor with a nine-node agent workflow
+[dark-1280] › visual/surfaces.spec.ts:357:2 › product surfaces › workflows list
+DESIGN-BUDGET {"surface":"workflows-list","project":"dark-1280","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","3.35544e+07px"],"controlHeights":[18,28],"backgrounds":5,"contrastFailures":[]}
+
+[156/225] [dark-1280] › visual/surfaces.spec.ts:372:2 › product surfaces › editor with a sticky-heavy template
+[dark-1280] › visual/surfaces.spec.ts:365:2 › product surfaces › editor with a nine-node agent workflow
+DESIGN-BUDGET {"surface":"editor-agent","project":"dark-1280","fontSizes":["10px","11px","12px","14px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28],"backgrounds":10,"contrastFailures":[]}
+
+[157/225] [dark-1280] › visual/surfaces.spec.ts:378:2 › product surfaces › inspector open
+[dark-1280] › visual/surfaces.spec.ts:372:2 › product surfaces › editor with a sticky-heavy template
+DESIGN-BUDGET {"surface":"editor-stickies","project":"dark-1280","fontSizes":["10px","11px","12px","14px"],"fontWeights":["400","500","600","700"],"radii":["4px","6px","8px","10px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,20,24,28],"backgrounds":17,"contrastFailures":[]}
+
+[158/225] [dark-1280] › visual/surfaces.spec.ts:386:2 › product surfaces › node picker
+[dark-1280] › visual/surfaces.spec.ts:378:2 › product surfaces › inspector open
+DESIGN-BUDGET {"surface":"inspector","project":"dark-1280","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,18,21,24,28],"backgrounds":11,"contrastFailures":[]}
+
+[159/225] [dark-1280] › visual/surfaces.spec.ts:395:2 › product surfaces › version panel
+[dark-1280] › visual/surfaces.spec.ts:386:2 › product surfaces › node picker
+DESIGN-BUDGET {"surface":"node-picker","project":"dark-1280","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28,42,800],"backgrounds":11,"contrastFailures":[]}
+
+[160/225] [dark-1280] › visual/surfaces.spec.ts:403:2 › product surfaces › chat panel
+[dark-1280] › visual/surfaces.spec.ts:395:2 › product surfaces › version panel
+DESIGN-BUDGET {"surface":"version-panel","project":"dark-1280","fontSizes":["10px","11px","12px","13px","14px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28,50,51],"backgrounds":11,"contrastFailures":[]}
+
+[161/225] [dark-1280] › visual/surfaces.spec.ts:411:2 › product surfaces › executions list
+[dark-1280] › visual/surfaces.spec.ts:403:2 › product surfaces › chat panel
+DESIGN-BUDGET {"surface":"chat-panel","project":"dark-1280","fontSizes":["10px","11px","12px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28],"backgrounds":10,"contrastFailures":[]}
+
+[162/225] [dark-1280] › visual/surfaces.spec.ts:418:2 › product surfaces › failed execution replay
+[dark-1280] › visual/surfaces.spec.ts:411:2 › product surfaces › executions list
+DESIGN-BUDGET {"surface":"executions-list","project":"dark-1280","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px","3.35544e+07px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[]}
+
+[163/225] [dark-1280] › visual/surfaces.spec.ts:425:2 › product surfaces › credentials with the new-credential dialog open
+[dark-1280] › visual/surfaces.spec.ts:418:2 › product surfaces › failed execution replay
+DESIGN-BUDGET {"surface":"execution-failed","project":"dark-1280","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["3px","4px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[28],"backgrounds":8,"contrastFailures":["li \"/\" 4.05:1"]}
+
+[164/225] [dark-1280] › visual/surfaces.spec.ts:434:2 › product surfaces › data table detail
+[dark-1280] › visual/surfaces.spec.ts:425:2 › product surfaces › credentials with the new-credential dialog open
+DESIGN-BUDGET {"surface":"credentials-dialog","project":"dark-1280","fontSizes":["10px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[]}
+
+[165/225] [dark-1280] › visual/surfaces.spec.ts:442:2 › product surfaces › settings
+[dark-1280] › visual/surfaces.spec.ts:434:2 › product surfaces › data table detail
+DESIGN-BUDGET {"surface":"datastore-detail","project":"dark-1280","fontSizes":["10px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px"],"controlHeights":[16,20,24,28],"backgrounds":5,"contrastFailures":["li \"/\" 4.05:1"]}
+
+[dark-1280] › visual/surfaces.spec.ts:442:2 › product surfaces › settings
+DESIGN-BUDGET {"surface":"settings","project":"dark-1280","fontSizes":["10px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px"],"controlHeights":[28],"backgrounds":6,"contrastFailures":[]}
+
+[166/225] [dark-1280] › visual/surfaces.spec.ts:357:2 › product surfaces › workflows list
+[167/225] [dark-1280] › visual/surfaces.spec.ts:365:2 › product surfaces › editor with a nine-node agent workflow
+[dark-1280] › visual/surfaces.spec.ts:357:2 › product surfaces › workflows list
+DESIGN-BUDGET {"surface":"workflows-list","project":"dark-1280","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","3.35544e+07px"],"controlHeights":[18,28],"backgrounds":5,"contrastFailures":[]}
+
+[168/225] [dark-1280] › visual/surfaces.spec.ts:372:2 › product surfaces › editor with a sticky-heavy template
+[dark-1280] › visual/surfaces.spec.ts:365:2 › product surfaces › editor with a nine-node agent workflow
+DESIGN-BUDGET {"surface":"editor-agent","project":"dark-1280","fontSizes":["10px","11px","12px","14px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28],"backgrounds":10,"contrastFailures":[]}
+
+[169/225] [dark-1280] › visual/surfaces.spec.ts:378:2 › product surfaces › inspector open
+[dark-1280] › visual/surfaces.spec.ts:372:2 › product surfaces › editor with a sticky-heavy template
+DESIGN-BUDGET {"surface":"editor-stickies","project":"dark-1280","fontSizes":["10px","11px","12px","14px"],"fontWeights":["400","500","600","700"],"radii":["4px","6px","8px","10px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,20,24,28],"backgrounds":17,"contrastFailures":[]}
+
+[170/225] [dark-1280] › visual/surfaces.spec.ts:386:2 › product surfaces › node picker
+[dark-1280] › visual/surfaces.spec.ts:378:2 › product surfaces › inspector open
+DESIGN-BUDGET {"surface":"inspector","project":"dark-1280","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,18,21,24,28],"backgrounds":11,"contrastFailures":[]}
+
+[171/225] [dark-1280] › visual/surfaces.spec.ts:395:2 › product surfaces › version panel
+[dark-1280] › visual/surfaces.spec.ts:386:2 › product surfaces › node picker
+DESIGN-BUDGET {"surface":"node-picker","project":"dark-1280","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28,42,800],"backgrounds":11,"contrastFailures":[]}
+
+[172/225] [dark-1280] › visual/surfaces.spec.ts:403:2 › product surfaces › chat panel
+[dark-1280] › visual/surfaces.spec.ts:395:2 › product surfaces › version panel
+DESIGN-BUDGET {"surface":"version-panel","project":"dark-1280","fontSizes":["10px","11px","12px","13px","14px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28,50,51],"backgrounds":11,"contrastFailures":[]}
+
+[173/225] [dark-1280] › visual/surfaces.spec.ts:411:2 › product surfaces › executions list
+[dark-1280] › visual/surfaces.spec.ts:403:2 › product surfaces › chat panel
+DESIGN-BUDGET {"surface":"chat-panel","project":"dark-1280","fontSizes":["10px","11px","12px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28],"backgrounds":10,"contrastFailures":[]}
+
+[174/225] [dark-1280] › visual/surfaces.spec.ts:418:2 › product surfaces › failed execution replay
+[dark-1280] › visual/surfaces.spec.ts:411:2 › product surfaces › executions list
+DESIGN-BUDGET {"surface":"executions-list","project":"dark-1280","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px","3.35544e+07px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[]}
+
+[175/225] [dark-1280] › visual/surfaces.spec.ts:425:2 › product surfaces › credentials with the new-credential dialog open
+[dark-1280] › visual/surfaces.spec.ts:418:2 › product surfaces › failed execution replay
+DESIGN-BUDGET {"surface":"execution-failed","project":"dark-1280","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["3px","4px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[28],"backgrounds":8,"contrastFailures":["li \"/\" 4.05:1"]}
+
+[176/225] [dark-1280] › visual/surfaces.spec.ts:434:2 › product surfaces › data table detail
+[dark-1280] › visual/surfaces.spec.ts:425:2 › product surfaces › credentials with the new-credential dialog open
+DESIGN-BUDGET {"surface":"credentials-dialog","project":"dark-1280","fontSizes":["10px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[]}
+
+[177/225] [dark-1280] › visual/surfaces.spec.ts:442:2 › product surfaces › settings
+[dark-1280] › visual/surfaces.spec.ts:434:2 › product surfaces › data table detail
+DESIGN-BUDGET {"surface":"datastore-detail","project":"dark-1280","fontSizes":["10px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px"],"controlHeights":[16,20,24,28],"backgrounds":5,"contrastFailures":["li \"/\" 4.05:1"]}
+
+[dark-1280] › visual/surfaces.spec.ts:442:2 › product surfaces › settings
+DESIGN-BUDGET {"surface":"settings","project":"dark-1280","fontSizes":["10px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px"],"controlHeights":[28],"backgrounds":6,"contrastFailures":[]}
+
+[178/225] [dark-1280] › visual/surfaces.spec.ts:357:2 › product surfaces › workflows list
+[179/225] [dark-1280] › visual/surfaces.spec.ts:365:2 › product surfaces › editor with a nine-node agent workflow
+[dark-1280] › visual/surfaces.spec.ts:357:2 › product surfaces › workflows list
+DESIGN-BUDGET {"surface":"workflows-list","project":"dark-1280","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","3.35544e+07px"],"controlHeights":[18,28],"backgrounds":5,"contrastFailures":[]}
+
+[180/225] [dark-1280] › visual/surfaces.spec.ts:372:2 › product surfaces › editor with a sticky-heavy template
+[dark-1280] › visual/surfaces.spec.ts:365:2 › product surfaces › editor with a nine-node agent workflow
+DESIGN-BUDGET {"surface":"editor-agent","project":"dark-1280","fontSizes":["10px","11px","12px","14px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28],"backgrounds":10,"contrastFailures":[]}
+
+[181/225] [dark-1280] › visual/surfaces.spec.ts:378:2 › product surfaces › inspector open
+[dark-1280] › visual/surfaces.spec.ts:372:2 › product surfaces › editor with a sticky-heavy template
+DESIGN-BUDGET {"surface":"editor-stickies","project":"dark-1280","fontSizes":["10px","11px","12px","14px"],"fontWeights":["400","500","600","700"],"radii":["4px","6px","8px","10px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,20,24,28],"backgrounds":17,"contrastFailures":[]}
+
+[182/225] [dark-1280] › visual/surfaces.spec.ts:386:2 › product surfaces › node picker
+[dark-1280] › visual/surfaces.spec.ts:378:2 › product surfaces › inspector open
+DESIGN-BUDGET {"surface":"inspector","project":"dark-1280","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,18,21,24,28],"backgrounds":11,"contrastFailures":[]}
+
+[183/225] [dark-1280] › visual/surfaces.spec.ts:395:2 › product surfaces › version panel
+[dark-1280] › visual/surfaces.spec.ts:386:2 › product surfaces › node picker
+DESIGN-BUDGET {"surface":"node-picker","project":"dark-1280","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28,42,800],"backgrounds":11,"contrastFailures":[]}
+
+[184/225] [dark-1280] › visual/surfaces.spec.ts:403:2 › product surfaces › chat panel
+[dark-1280] › visual/surfaces.spec.ts:395:2 › product surfaces › version panel
+DESIGN-BUDGET {"surface":"version-panel","project":"dark-1280","fontSizes":["10px","11px","12px","13px","14px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28,50,51],"backgrounds":11,"contrastFailures":[]}
+
+[185/225] [dark-1280] › visual/surfaces.spec.ts:411:2 › product surfaces › executions list
+[dark-1280] › visual/surfaces.spec.ts:403:2 › product surfaces › chat panel
+DESIGN-BUDGET {"surface":"chat-panel","project":"dark-1280","fontSizes":["10px","11px","12px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28],"backgrounds":10,"contrastFailures":[]}
+
+[186/225] [dark-1280] › visual/surfaces.spec.ts:418:2 › product surfaces › failed execution replay
+[dark-1280] › visual/surfaces.spec.ts:411:2 › product surfaces › executions list
+DESIGN-BUDGET {"surface":"executions-list","project":"dark-1280","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px","3.35544e+07px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[]}
+
+[187/225] [dark-1280] › visual/surfaces.spec.ts:425:2 › product surfaces › credentials with the new-credential dialog open
+[dark-1280] › visual/surfaces.spec.ts:418:2 › product surfaces › failed execution replay
+DESIGN-BUDGET {"surface":"execution-failed","project":"dark-1280","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["3px","4px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[28],"backgrounds":8,"contrastFailures":["li \"/\" 4.05:1"]}
+
+[188/225] [dark-1280] › visual/surfaces.spec.ts:434:2 › product surfaces › data table detail
+[dark-1280] › visual/surfaces.spec.ts:425:2 › product surfaces › credentials with the new-credential dialog open
+DESIGN-BUDGET {"surface":"credentials-dialog","project":"dark-1280","fontSizes":["10px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[]}
+
+[189/225] [dark-1280] › visual/surfaces.spec.ts:442:2 › product surfaces › settings
+[dark-1280] › visual/surfaces.spec.ts:434:2 › product surfaces › data table detail
+DESIGN-BUDGET {"surface":"datastore-detail","project":"dark-1280","fontSizes":["10px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px"],"controlHeights":[16,20,24,28],"backgrounds":5,"contrastFailures":["li \"/\" 4.05:1"]}
+
+[190/225] [light-1280] › visual/surfaces.spec.ts:357:2 › product surfaces › workflows list
+[dark-1280] › visual/surfaces.spec.ts:442:2 › product surfaces › settings
+DESIGN-BUDGET {"surface":"settings","project":"dark-1280","fontSizes":["10px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px"],"controlHeights":[28],"backgrounds":6,"contrastFailures":[]}
+
+[191/225] [light-1280] › visual/surfaces.spec.ts:365:2 › product surfaces › editor with a nine-node agent workflow
+[light-1280] › visual/surfaces.spec.ts:357:2 › product surfaces › workflows list
+DESIGN-BUDGET {"surface":"workflows-list","project":"light-1280","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","3.35544e+07px"],"controlHeights":[18,28],"backgrounds":5,"contrastFailures":[]}
+
+[192/225] [light-1280] › visual/surfaces.spec.ts:372:2 › product surfaces › editor with a sticky-heavy template
+[light-1280] › visual/surfaces.spec.ts:365:2 › product surfaces › editor with a nine-node agent workflow
+DESIGN-BUDGET {"surface":"editor-agent","project":"light-1280","fontSizes":["10px","11px","12px","14px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28],"backgrounds":10,"contrastFailures":["a \"Svelte Flow\" 2.63:1"]}
+
+[193/225] [light-1280] › visual/surfaces.spec.ts:378:2 › product surfaces › inspector open
+[light-1280] › visual/surfaces.spec.ts:372:2 › product surfaces › editor with a sticky-heavy template
+DESIGN-BUDGET {"surface":"editor-stickies","project":"light-1280","fontSizes":["10px","11px","12px","14px"],"fontWeights":["400","500","600","700"],"radii":["4px","6px","8px","10px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,20,24,28],"backgrounds":17,"contrastFailures":["a \"Svelte Flow\" 2.63:1"]}
+
+[194/225] [light-1280] › visual/surfaces.spec.ts:386:2 › product surfaces › node picker
+[light-1280] › visual/surfaces.spec.ts:378:2 › product surfaces › inspector open
+DESIGN-BUDGET {"surface":"inspector","project":"light-1280","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,18,21,24,28],"backgrounds":10,"contrastFailures":["a \"Svelte Flow\" 2.63:1"]}
+
+[195/225] [light-1280] › visual/surfaces.spec.ts:395:2 › product surfaces › version panel
+[light-1280] › visual/surfaces.spec.ts:386:2 › product surfaces › node picker
+DESIGN-BUDGET {"surface":"node-picker","project":"light-1280","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28,42,800],"backgrounds":10,"contrastFailures":["a \"Svelte Flow\" 2.63:1"]}
+
+[196/225] [light-1280] › visual/surfaces.spec.ts:403:2 › product surfaces › chat panel
+[light-1280] › visual/surfaces.spec.ts:395:2 › product surfaces › version panel
+DESIGN-BUDGET {"surface":"version-panel","project":"light-1280","fontSizes":["10px","11px","12px","13px","14px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28,50,51],"backgrounds":10,"contrastFailures":["a \"Svelte Flow\" 2.63:1"]}
+
+[197/225] [light-1280] › visual/surfaces.spec.ts:411:2 › product surfaces › executions list
+[light-1280] › visual/surfaces.spec.ts:403:2 › product surfaces › chat panel
+DESIGN-BUDGET {"surface":"chat-panel","project":"light-1280","fontSizes":["10px","11px","12px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28],"backgrounds":10,"contrastFailures":["a \"Svelte Flow\" 2.63:1"]}
+
+[198/225] [light-1280] › visual/surfaces.spec.ts:418:2 › product surfaces › failed execution replay
+[light-1280] › visual/surfaces.spec.ts:411:2 › product surfaces › executions list
+DESIGN-BUDGET {"surface":"executions-list","project":"light-1280","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px","3.35544e+07px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[]}
+
+[199/225] [light-1280] › visual/surfaces.spec.ts:425:2 › product surfaces › credentials with the new-credential dialog open
+[light-1280] › visual/surfaces.spec.ts:418:2 › product surfaces › failed execution replay
+DESIGN-BUDGET {"surface":"execution-failed","project":"light-1280","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["3px","4px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[28],"backgrounds":8,"contrastFailures":["li \"/\" 2.86:1","span \"Failed\" 4.44:1"]}
+
+[200/225] [light-1280] › visual/surfaces.spec.ts:434:2 › product surfaces › data table detail
+[light-1280] › visual/surfaces.spec.ts:425:2 › product surfaces › credentials with the new-credential dialog open
+DESIGN-BUDGET {"surface":"credentials-dialog","project":"light-1280","fontSizes":["10px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[]}
+
+[201/225] [light-1280] › visual/surfaces.spec.ts:442:2 › product surfaces › settings
+[light-1280] › visual/surfaces.spec.ts:434:2 › product surfaces › data table detail
+DESIGN-BUDGET {"surface":"datastore-detail","project":"light-1280","fontSizes":["10px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px"],"controlHeights":[16,20,24,28],"backgrounds":5,"contrastFailures":["li \"/\" 2.86:1"]}
+
+[202/225] [light-1280] › visual/surfaces.spec.ts:357:2 › product surfaces › workflows list
+[light-1280] › visual/surfaces.spec.ts:442:2 › product surfaces › settings
+DESIGN-BUDGET {"surface":"settings","project":"light-1280","fontSizes":["10px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px"],"controlHeights":[28],"backgrounds":6,"contrastFailures":[]}
+
+[203/225] [light-1280] › visual/surfaces.spec.ts:365:2 › product surfaces › editor with a nine-node agent workflow
+[light-1280] › visual/surfaces.spec.ts:357:2 › product surfaces › workflows list
+DESIGN-BUDGET {"surface":"workflows-list","project":"light-1280","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","3.35544e+07px"],"controlHeights":[18,28],"backgrounds":5,"contrastFailures":[]}
+
+[204/225] [light-1280] › visual/surfaces.spec.ts:372:2 › product surfaces › editor with a sticky-heavy template
+[light-1280] › visual/surfaces.spec.ts:365:2 › product surfaces › editor with a nine-node agent workflow
+DESIGN-BUDGET {"surface":"editor-agent","project":"light-1280","fontSizes":["10px","11px","12px","14px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28],"backgrounds":10,"contrastFailures":["a \"Svelte Flow\" 2.63:1"]}
+
+[205/225] [light-1280] › visual/surfaces.spec.ts:378:2 › product surfaces › inspector open
+[light-1280] › visual/surfaces.spec.ts:372:2 › product surfaces › editor with a sticky-heavy template
+DESIGN-BUDGET {"surface":"editor-stickies","project":"light-1280","fontSizes":["10px","11px","12px","14px"],"fontWeights":["400","500","600","700"],"radii":["4px","6px","8px","10px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,20,24,28],"backgrounds":17,"contrastFailures":["a \"Svelte Flow\" 2.63:1"]}
+
+[206/225] [light-1280] › visual/surfaces.spec.ts:386:2 › product surfaces › node picker
+[light-1280] › visual/surfaces.spec.ts:378:2 › product surfaces › inspector open
+DESIGN-BUDGET {"surface":"inspector","project":"light-1280","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,18,21,24,28],"backgrounds":10,"contrastFailures":["a \"Svelte Flow\" 2.63:1"]}
+
+[207/225] [light-1280] › visual/surfaces.spec.ts:395:2 › product surfaces › version panel
+[light-1280] › visual/surfaces.spec.ts:386:2 › product surfaces › node picker
+DESIGN-BUDGET {"surface":"node-picker","project":"light-1280","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28,42,800],"backgrounds":10,"contrastFailures":["a \"Svelte Flow\" 2.63:1"]}
+
+[208/225] [light-1280] › visual/surfaces.spec.ts:403:2 › product surfaces › chat panel
+[light-1280] › visual/surfaces.spec.ts:395:2 › product surfaces › version panel
+DESIGN-BUDGET {"surface":"version-panel","project":"light-1280","fontSizes":["10px","11px","12px","13px","14px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28,50,51],"backgrounds":10,"contrastFailures":["a \"Svelte Flow\" 2.63:1"]}
+
+[209/225] [light-1280] › visual/surfaces.spec.ts:411:2 › product surfaces › executions list
+[light-1280] › visual/surfaces.spec.ts:403:2 › product surfaces › chat panel
+DESIGN-BUDGET {"surface":"chat-panel","project":"light-1280","fontSizes":["10px","11px","12px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28],"backgrounds":10,"contrastFailures":["a \"Svelte Flow\" 2.63:1"]}
+
+[210/225] [light-1280] › visual/surfaces.spec.ts:418:2 › product surfaces › failed execution replay
+[light-1280] › visual/surfaces.spec.ts:411:2 › product surfaces › executions list
+DESIGN-BUDGET {"surface":"executions-list","project":"light-1280","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px","3.35544e+07px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[]}
+
+[211/225] [light-1280] › visual/surfaces.spec.ts:425:2 › product surfaces › credentials with the new-credential dialog open
+[light-1280] › visual/surfaces.spec.ts:418:2 › product surfaces › failed execution replay
+DESIGN-BUDGET {"surface":"execution-failed","project":"light-1280","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["3px","4px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[28],"backgrounds":8,"contrastFailures":["li \"/\" 2.86:1","span \"Failed\" 4.44:1"]}
+
+[212/225] [light-1280] › visual/surfaces.spec.ts:434:2 › product surfaces › data table detail
+[light-1280] › visual/surfaces.spec.ts:425:2 › product surfaces › credentials with the new-credential dialog open
+DESIGN-BUDGET {"surface":"credentials-dialog","project":"light-1280","fontSizes":["10px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[]}
+
+[213/225] [light-1280] › visual/surfaces.spec.ts:442:2 › product surfaces › settings
+[light-1280] › visual/surfaces.spec.ts:434:2 › product surfaces › data table detail
+DESIGN-BUDGET {"surface":"datastore-detail","project":"light-1280","fontSizes":["10px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px"],"controlHeights":[16,20,24,28],"backgrounds":5,"contrastFailures":["li \"/\" 2.86:1"]}
+
+[light-1280] › visual/surfaces.spec.ts:442:2 › product surfaces › settings
+DESIGN-BUDGET {"surface":"settings","project":"light-1280","fontSizes":["10px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px"],"controlHeights":[28],"backgrounds":6,"contrastFailures":[]}
+
+[214/225] [light-1280] › visual/surfaces.spec.ts:357:2 › product surfaces › workflows list
+[215/225] [light-1280] › visual/surfaces.spec.ts:365:2 › product surfaces › editor with a nine-node agent workflow
+[light-1280] › visual/surfaces.spec.ts:357:2 › product surfaces › workflows list
+DESIGN-BUDGET {"surface":"workflows-list","project":"light-1280","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","3.35544e+07px"],"controlHeights":[18,28],"backgrounds":5,"contrastFailures":[]}
+
+[216/225] [light-1280] › visual/surfaces.spec.ts:372:2 › product surfaces › editor with a sticky-heavy template
+[light-1280] › visual/surfaces.spec.ts:365:2 › product surfaces › editor with a nine-node agent workflow
+DESIGN-BUDGET {"surface":"editor-agent","project":"light-1280","fontSizes":["10px","11px","12px","14px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28],"backgrounds":10,"contrastFailures":["a \"Svelte Flow\" 2.63:1"]}
+
+[217/225] [light-1280] › visual/surfaces.spec.ts:378:2 › product surfaces › inspector open
+[light-1280] › visual/surfaces.spec.ts:372:2 › product surfaces › editor with a sticky-heavy template
+DESIGN-BUDGET {"surface":"editor-stickies","project":"light-1280","fontSizes":["10px","11px","12px","14px"],"fontWeights":["400","500","600","700"],"radii":["4px","6px","8px","10px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,20,24,28],"backgrounds":17,"contrastFailures":["a \"Svelte Flow\" 2.63:1"]}
+
+[218/225] [light-1280] › visual/surfaces.spec.ts:386:2 › product surfaces › node picker
+[light-1280] › visual/surfaces.spec.ts:378:2 › product surfaces › inspector open
+DESIGN-BUDGET {"surface":"inspector","project":"light-1280","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,18,21,24,28],"backgrounds":10,"contrastFailures":["a \"Svelte Flow\" 2.63:1"]}
+
+[219/225] [light-1280] › visual/surfaces.spec.ts:395:2 › product surfaces › version panel
+[light-1280] › visual/surfaces.spec.ts:386:2 › product surfaces › node picker
+DESIGN-BUDGET {"surface":"node-picker","project":"light-1280","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28,42,800],"backgrounds":10,"contrastFailures":["a \"Svelte Flow\" 2.63:1"]}
+
+[220/225] [light-1280] › visual/surfaces.spec.ts:403:2 › product surfaces › chat panel
+[light-1280] › visual/surfaces.spec.ts:395:2 › product surfaces › version panel
+DESIGN-BUDGET {"surface":"version-panel","project":"light-1280","fontSizes":["10px","11px","12px","13px","14px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28,50,51],"backgrounds":10,"contrastFailures":["a \"Svelte Flow\" 2.63:1"]}
+
+[221/225] [light-1280] › visual/surfaces.spec.ts:411:2 › product surfaces › executions list
+[light-1280] › visual/surfaces.spec.ts:403:2 › product surfaces › chat panel
+DESIGN-BUDGET {"surface":"chat-panel","project":"light-1280","fontSizes":["10px","11px","12px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28],"backgrounds":10,"contrastFailures":["a \"Svelte Flow\" 2.63:1"]}
+
+[222/225] [light-1280] › visual/surfaces.spec.ts:418:2 › product surfaces › failed execution replay
+[light-1280] › visual/surfaces.spec.ts:411:2 › product surfaces › executions list
+DESIGN-BUDGET {"surface":"executions-list","project":"light-1280","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px","3.35544e+07px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[]}
+
+[223/225] [light-1280] › visual/surfaces.spec.ts:425:2 › product surfaces › credentials with the new-credential dialog open
+[light-1280] › visual/surfaces.spec.ts:418:2 › product surfaces › failed execution replay
+DESIGN-BUDGET {"surface":"execution-failed","project":"light-1280","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["3px","4px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[28],"backgrounds":8,"contrastFailures":["li \"/\" 2.86:1","span \"Failed\" 4.44:1"]}
+
+[224/225] [light-1280] › visual/surfaces.spec.ts:434:2 › product surfaces › data table detail
+[light-1280] › visual/surfaces.spec.ts:425:2 › product surfaces › credentials with the new-credential dialog open
+DESIGN-BUDGET {"surface":"credentials-dialog","project":"light-1280","fontSizes":["10px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[]}
+
+[225/225] [light-1280] › visual/surfaces.spec.ts:442:2 › product surfaces › settings
+[light-1280] › visual/surfaces.spec.ts:434:2 › product surfaces › data table detail
+DESIGN-BUDGET {"surface":"datastore-detail","project":"light-1280","fontSizes":["10px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px"],"controlHeights":[16,20,24,28],"backgrounds":5,"contrastFailures":["li \"/\" 2.86:1"]}
+
+[light-1280] › visual/surfaces.spec.ts:442:2 › product surfaces › settings
+DESIGN-BUDGET {"surface":"settings","project":"light-1280","fontSizes":["10px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px"],"controlHeights":[28],"backgrounds":6,"contrastFailures":[]}
+
+  225 passed (2.4m)
