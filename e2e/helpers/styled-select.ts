@@ -75,7 +75,12 @@ export async function drawnAt(option: Locator): Promise<string> {
 		const box = element.getBoundingClientRect();
 		const top = element.ownerDocument.elementFromPoint(box.x + 8, box.y + box.height / 2);
 		if (top?.closest('[role="option"]') === element) return '';
-		if (!top) return `nothing at (${Math.round(box.x + 8)}, ${Math.round(box.y + box.height / 2)}) in a ${innerWidth}x${innerHeight} window`;
+		const content = element.closest('[data-slot="select-content"]') as HTMLElement | null;
+		const viewport = element.closest('[data-select-viewport]') as HTMLElement | null;
+		const cs = content ? getComputedStyle(content) : null;
+		const vs = viewport ? getComputedStyle(viewport) : null;
+		const debug = `content{cls="${content?.className}" maxH=${cs?.maxHeight} h=${content?.getBoundingClientRect().height} top=${content?.getBoundingClientRect().top} sh=${content?.scrollHeight} st=${content?.scrollTop} ovY=${cs?.overflowY} pos=${cs?.position} parent=${content?.parentElement?.tagName}.${content?.parentElement?.className}} viewport{h=${viewport?.getBoundingClientRect().height} sh=${viewport?.scrollHeight} st=${viewport?.scrollTop} ovY=${vs?.overflowY} style="${viewport?.getAttribute('style')}"} body.ov=${getComputedStyle(document.body).overflow}`;
+		if (!top) return `${debug} nothing at (${Math.round(box.x + 8)}, ${Math.round(box.y + box.height / 2)}) in a ${innerWidth}x${innerHeight} window`;
 		const slot = top.closest('[data-slot]')?.getAttribute('data-slot') ?? '';
 		return `<${top.tagName.toLowerCase()} class="${top.className}" slot="${slot}" text="${(top.textContent ?? '').trim().slice(0, 40)}"> at y ${Math.round(box.y)} of ${innerHeight}`;
 	});
