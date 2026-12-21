@@ -257,9 +257,10 @@ func TestGoogleTasksUpdatePatchesTheFieldsAndMovesAfterASibling(t *testing.T) {
 		t.Fatalf("calls = %#v, want a patch and a move", calls)
 	}
 	patch := calls[0]
-	// An emptied note is sent, so it clears the task's notes.
-	if patch.Body["title"] != "Renamed" || patch.Body["status"] != "needsAction" || patch.Body["notes"] != "" {
-		t.Errorf("patch body = %#v", patch.Body)
+	// An emptied note is left out, as n8n leaves it, so the task keeps the
+	// notes it had.
+	if patch.Body["title"] != "Renamed" || patch.Body["status"] != "needsAction" || len(patch.Body) != 2 {
+		t.Errorf("patch body = %#v, want the title and status alone", patch.Body)
 	}
 	if _, sent := patch.Body["previous"]; sent || len(patch.Query) != 0 {
 		t.Errorf("patch = %#v, want the placement left to the move", patch)
@@ -284,6 +285,64 @@ func TestGoogleTasksUpdateWithoutAPlacementMakesOneCall(t *testing.T) {
 	calls := fake.recorded()
 	if len(calls) != 1 || calls[0].Body["deleted"] != true || len(calls[0].Body) != 1 {
 		t.Fatalf("calls = %#v, want one patch marking the task deleted", calls)
+	}
+}
+
+// Fields left empty, as an expression that comes out blank leaves them, keep
+// what the task has: nothing is sent for them, and a patch that has nothing
+// left to send is still one call that answers the task as it stands.
+func TestGoogleTasksUpdateLeavesEmptyFieldsAsTheyAre(t *testing.T) {
+	fake := newFakeTasks(t)
+	fake.on("PATCH /tasks/v1/lists/list-1/tasks/t1", echoTask("t1"))
+	if _, err := runTasks(t, fake, "UTC", map[string]any{
+		"operation": "update", "task": "list-1", "taskId": "t1",
+		"updateFields": map[string]any{"title": "", "notes": "", "status": "completed"},
+	}); err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	calls := fake.recorded()
+	if len(calls) != 1 || calls[0].Body["status"] != "completed" || len(calls[0].Body) != 1 {
+		t.Fatalf("calls = %#v, want one patch with only the status", calls)
+	}
+}
+
+// A move that fails after the patch says the fields were saved, so the
+// author does not run the update again thinking nothing changed.
+func TestGoogleTasksUpdateSaysTheFieldsWereSavedWhenTheMoveFails(t *testing.T) {
+	fake := newFakeTasks(t)
+	fake.on("PATCH /tasks/v1/lists/list-1/tasks/t1", echoTask("t1"))
+	fake.on("POST /tasks/v1/lists/list-1/tasks/t1/move", func(fakeGoogleCall) (int, any) {
+		return http.StatusBadRequest, map[string]any{"error": map[string]any{"code": 400, "message": "Invalid previous task."}}
+	})
+	_, err := runTasks(t, fake, "UTC", map[string]any{
+		"operation": "update", "task": "list-1", "taskId": "t1",
+		"updateFields": map[string]any{"title": "Renamed", "previous": "nope"},
+	})
+	var refusal *nodes.GoogleAPIError
+	if !errors.As(err, &refusal) || refusal.Action != "tasks.move" {
+		t.Fatalf("error = %v, want the tasks.move refusal kept", err)
+	}
+	if !strings.Contains(err.Error(), "fields were saved") || !strings.Contains(err.Error(), `"nope"`) {
+		t.Errorf("error = %q, want it to say the patch was saved and name the task it was to follow", err)
+	}
+	if calls := fake.recorded(); len(calls) != 2 || calls[0].Body["title"] != "Renamed" {
+		t.Errorf("calls = %#v, want the patch then the move", calls)
+	}
+}
+
+// A service that hands back the page it was asked for as the next one would
+// keep a Return All going forever; the node stops and says so.
+func TestGoogleTasksGetManyStopsWhenTheNextPageRepeats(t *testing.T) {
+	fake := newFakeTasks(t)
+	fake.on("GET /tasks/v1/lists/list-1/tasks", func(call fakeGoogleCall) (int, any) {
+		return http.StatusOK, map[string]any{"items": []any{map[string]any{"id": "t"}}, "nextPageToken": "same"}
+	})
+	_, err := runTasks(t, fake, "UTC", map[string]any{"operation": "getAll", "task": "list-1", "returnAll": true})
+	if err == nil || !strings.Contains(err.Error(), "same next page twice") {
+		t.Fatalf("error = %v, want the repeated page named", err)
+	}
+	if calls := fake.recorded(); len(calls) != 2 {
+		t.Errorf("calls = %d, want the first page and the repeat only", len(calls))
 	}
 }
 

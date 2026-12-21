@@ -282,8 +282,10 @@ func (run *tasksRun) location() (*time.Location, error) {
 // date, so the day as written is sent at midnight UTC: 5 January in Jakarta
 // stays 5 January rather than becoming the 4th.
 func (run *tasksRun) taskBody(fields map[string]any, body map[string]any, location *time.Location) error {
-	if notes, present := fields["notes"]; present && notes != nil {
-		body["notes"] = textValue(notes, "")
+	// Empty notes are left out, as n8n does, so an update that lists Notes
+	// with nothing in it keeps the notes the task had.
+	if notes := textValue(fields["notes"], ""); notes != "" {
+		body["notes"] = notes
 	}
 	switch status := strings.TrimSpace(textValue(fields["status"], "")); status {
 	case "":
@@ -413,6 +415,9 @@ func (run *tasksRun) list(listID string) ([]workflow.Item, error) {
 		if answer.NextPageToken == "" || (!returnAll && len(tasks) >= limit) {
 			break
 		}
+		if answer.NextPageToken == pageToken {
+			return nil, run.errorf("Google Tasks gave the same next page twice, so the list would never end")
+		}
 		pageToken = answer.NextPageToken
 	}
 	if !returnAll && len(tasks) > limit {
@@ -439,8 +444,10 @@ func (run *tasksRun) update(listID string) ([]workflow.Item, error) {
 		return nil, err
 	}
 	body := map[string]any{}
-	if title, present := fields["title"]; present && title != nil {
-		body["title"] = textValue(title, "")
+	// An empty title is left out, as n8n does: Google refuses a task with
+	// no title, and an emptied field should keep the one the task has.
+	if title := textValue(fields["title"], ""); title != "" {
+		body["title"] = title
 	}
 	if err := run.taskBody(fields, body, location); err != nil {
 		return nil, err
@@ -458,7 +465,7 @@ func (run *tasksRun) update(listID string) ([]workflow.Item, error) {
 		}
 		var moved map[string]any
 		if err := run.call("tasks.move", http.MethodPost, taskURL(listID, taskID)+"/move", query, nil, &moved); err != nil {
-			return nil, err
+			return nil, fmt.Errorf("the task's fields were saved, but moving it after task %q failed: %w", previous, err)
 		}
 		updated = moved
 	}
