@@ -874,7 +874,7 @@ func TestTelegramAdditionalFieldsReachThePack(t *testing.T) {
 	  "name": "Approval",
 	  "nodes": [
 	    {"id":"a","name":"Ask","type":"n8n-nodes-base.telegram","typeVersion":1.2,"position":[0,0],
-	     "parameters":{"resource":"message","operation":"sendAndWait","chatId":"123","text":"ok?"}}
+	     "parameters":{"resource":"message","operation":"sendRichMessage","chatId":"123","text":"ok?"}}
 	  ],
 	  "connections": {}
 	}`)
@@ -885,7 +885,7 @@ func TestTelegramAdditionalFieldsReachThePack(t *testing.T) {
 		}
 	}
 	if !blocked {
-		t.Errorf("unsupported = %#v, want sendAndWait blocked", approval.Unsupported)
+		t.Errorf("unsupported = %#v, want sendRichMessage blocked", approval.Unsupported)
 	}
 }
 

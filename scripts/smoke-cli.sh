@@ -215,8 +215,11 @@ expect_exit 4 "$cli" datastore rows 00000000-0000-0000-0000-000000000000 --json
 expect_exit 4 "$cli" datastore export 00000000-0000-0000-0000-000000000000 --out "$work_dir/rows.csv"
 expect_exit 4 "$cli" credential get 00000000-0000-0000-0000-000000000000 --json
 
-# pack validate is local: it must work with no server at all.
-run_ok "$cli" pack validate "$repo_dir/packs/telegram/pack.json" --url '' --json >/dev/null
+# pack validate is local: it must work with no server at all. It lints a pack
+# as a third party would ship it, so the WAHA manifest is the example: the
+# built-in Telegram pack declares an operation the server runs in its own code,
+# which no third-party pack may, and the linter says so.
+run_ok "$cli" pack validate "$repo_dir/packs/waha/pack-202502.json" --url '' --json >/dev/null
 
 # 4. The exit codes an agent branches on. Each one is a different decision:
 #    fix the invocation, stop, wait, or report.

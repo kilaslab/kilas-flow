@@ -53,10 +53,10 @@ const (
 )
 
 // respondToChatImports says whether the mapping table carries n8n's Respond to
-// Chat node. It is the one switch to flip when that node arrives: a chat set
-// to responseNodes then imports without the blocking note below, and the
-// replacements entries for the node and its tool form go with it.
-const respondToChatImports = false
+// Chat node (see respond_to_chat.go). With it, a chat set to responseNodes
+// imports without the blocking note below. The node's tool form still has no
+// counterpart, and keeps its replacements entry.
+const respondToChatImports = true
 
 // chatTriggerTopKeys are the top-level settings carried as they are.
 var chatTriggerTopKeys = []string{"public", "mode", "authentication", "initialMessages"}

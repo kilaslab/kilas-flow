@@ -1588,3 +1588,32 @@ func TestAKilasFlowUserAuthChatAdmitsASessionAsComposedInProduction(t *testing.T
 		}
 	}
 }
+
+// A chat is never deduplicated by a header its sender sets: a document whose
+// Chat Trigger carries a deliveryIdHeader anyway answers every message, so a
+// header can neither swallow a visitor's message as a duplicate nor name a
+// delivery claim beside the chat's sessions.
+func TestAChatIgnoresADeliveryIDHeader(t *testing.T) {
+	site := newChatSite(t, nil, webhook.Limits{})
+	document := chatDocument("Header", publicChat(nil, map[string]any{"deliveryIdHeader": "X-Delivery-Id"}), replyNode("reply", "hi"))
+	address := site.url(t, site.activate(t, document))
+	for attempt := 1; attempt <= 2; attempt++ {
+		request := chatPost(address, helloMessage)
+		request.Header.Set("X-Delivery-Id", "chat-session:same")
+		answer := site.serve(request)
+		if answer.Code != http.StatusOK || strings.Contains(answer.Body.String(), "duplicate") || !strings.Contains(answer.Body.String(), "hi") {
+			t.Fatalf("message %d answered %d (%s), want the run's reply", attempt, answer.Code, answer.Body)
+		}
+	}
+}
+
+func TestWithoutDeliveryHeaderLeavesTheBindingItCopies(t *testing.T) {
+	binding := repository.WebhookBinding{Parameters: map[string]any{"deliveryIdHeader": "X-Id", "public": true}}
+	stripped := webhook.WithoutDeliveryHeaderForTest(binding)
+	if _, present := stripped.Parameters["deliveryIdHeader"]; present || stripped.Parameters["public"] != true {
+		t.Errorf("stripped parameters = %v, want public kept and no deliveryIdHeader", stripped.Parameters)
+	}
+	if binding.Parameters["deliveryIdHeader"] != "X-Id" {
+		t.Error("stripping changed the binding it copied")
+	}
+}

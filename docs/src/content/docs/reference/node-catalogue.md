@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **150 distinct node types** across **159 type-and-version pairs**: 146 types (153 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **151 distinct node types** across **160 type-and-version pairs**: 147 types (154 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`.
 
@@ -121,6 +121,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.removeDuplicates`](#kilasflowremoveduplicates) | Remove Duplicates | 1 | Transform | builtin | — |
 | [`kilasflow.renameKeys`](#kilasflowrenamekeys) | Rename Keys | 1 | Transform | builtin | — |
 | [`kilasflow.rerankerCohere`](#kilasflowrerankercohere) | Reranker Cohere | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.rerankerCohere` |
+| [`kilasflow.respondToChat`](#kilasflowrespondtochat) | Respond to Chat | 1 | Core | builtin | — |
 | [`kilasflow.respondToWebhook`](#kilasflowrespondtowebhook) | Respond to Webhook | 1 | Core | builtin | `n8n-nodes-base.respondToWebhook` |
 | [`kilasflow.retrieverVectorStore`](#kilasflowretrievervectorstore) | Vector Store Retriever | 1 | AI | builtin | — |
 | [`kilasflow.rssFeedRead`](#kilasflowrssfeedread) | RSS Read | 1 | Core | builtin | — |
@@ -601,7 +602,7 @@ Parameters:
 | `authentication` | options | no | `none` | Who may chat. Basic auth asks for the user name and password of an attached credential. KilasFlow user auth admits people signed in to this workspace, and embed sessions that may run this workflow. Options: `none`, `basicAuth`, `kilasflowUserAuth`. |
 | `initialMessages` | string | no | `Hello! How can I help?` | Messages the chat shows before anyone writes, one per line. |
 | `options` | collection | no | — |  |
-| `options.responseMode` | options | no | `lastNode` | When the workflow finishes, the chat answers with the first item of the last node that ran, so a step after the agent has the final word. Streaming shows an AI Agent's text as it is written. A Respond to Webhook node answers with what it is set to send. Options: `lastNode`, `streaming`, `responseNode`. |
+| `options.responseMode` | options | no | `lastNode` | When the workflow finishes, the chat answers with the first item of the last node that ran, so a step after the agent has the final word. Streaming shows an AI Agent's text as it is written. A Respond to Webhook node answers with what it is set to send. Respond to Chat nodes each send a message, and one that waits holds the workflow until the person's reply. Options: `lastNode`, `streaming`, `responseNode`, `responseNodes`. |
 | `options.loadPreviousSession` | options | no | `notSupported` | Whether a returning visitor sees their conversation so far. From memory reads it from the memory connected to this trigger, which should be the one the agent keeps the conversation in. From a workflow run runs this workflow with the action loadPreviousSession and shows what it answers. Options: `notSupported`, `memory`, `manually`. |
 | `options.allowedOrigins` | string | no | `*` | Comma-separated origins whose pages may call this chat from a browser, and frame its hosted page. `*` allows any. |
 | `options.allowFileUploads` | boolean | no | `false` | Let a message carry files. They reach the workflow as binary data, data0 for the first. |
@@ -3575,6 +3576,30 @@ Parameters:
 | `modelName` | options | no | `rerank-v3.5` | The Cohere rerank model. Options: `rerank-v3.5`, `rerank-english-v3.0`, `rerank-multilingual-v3.0`. |
 | `topN` | number | no | `3` | How many of the store's matches to keep after reranking, from 1 to 100. The store's own limit is how many candidates are reranked. |
 
+## kilasflow.respondToChat
+
+Sends a message into the chat that started the workflow, and can wait for the reply.
+
+| | |
+| --- | --- |
+| Display name | Respond to Chat |
+| Category | Core (transform, output) |
+| Versions | `1` |
+| Inputs | `main` (main) |
+| Outputs | `main` (main) |
+| Credentials | — |
+| n8n equivalent | — |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `generalNotice` | notice | no | — | Works in a workflow started by When chat message received, with its response mode set to Using Respond to Chat nodes. |
+| `operation` | options | no | `send` | Sending passes this node's items on at once. Waiting pauses the workflow until the person answers in the same chat; their reply becomes this node's output, with the text in chatInput. Options: `send`, `sendAndWait`. |
+| `message` | string | yes | — | What the chat shows. Read from the first item. |
+| `options` | collection | no | — |  |
+| `options.memoryConnection` | boolean | no | `false` | Adds a memory input. The message is stored there as the AI's turn, so an agent using the same memory knows it was said. |
+
 ## kilasflow.respondToWebhook
 
 Sends the response back to whoever called the Webhook trigger.
@@ -4891,7 +4916,7 @@ Parameters:
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `resource` | options | yes | `message` |  Options: `message`, `chat`, `callback`, `file`. |
-| `operation` | options | yes | `sendMessage` |  Options: `administrators`, `answerInlineQuery`, `answerQuery`, `deleteMessage`, `editMessageText`, `get`, `leave`, `member`, `pinChatMessage`, `sendAnimation`, `sendAudio`, `sendChatAction`, …. |
+| `operation` | options | yes | `sendMessage` |  Options: `administrators`, `answerInlineQuery`, `answerQuery`, `deleteMessage`, `editMessageText`, `get`, `leave`, `member`, `pinChatMessage`, `sendAndWait`, `sendAnimation`, `sendAudio`, …. |
 | `chatId` | string | yes | — | A numeric chat id or an @channelusername. Sent as written: coercing it to a number breaks every channel username, and Telegram accepts both forms. |
 | `text` | string | no | — | The message text. |
 | `file` | string | no | — | A file_id Telegram already holds, or a public URL. Leave empty and name a binary property to upload the item's own attachment instead. |
@@ -4913,6 +4938,11 @@ Parameters:
 | `queryId` | string | no | — | The callback or inline query to answer. |
 | `results` | json | no | — | The inline query results, as the Bot API's JSON array. |
 | `fileId` | string | no | — | The file to resolve and download. |
+| `message` | string | yes | — | The question to send. Sent in Telegram's Markdown, as n8n sends it, with the response buttons under it; a message Telegram cannot parse as Markdown (an unpaired _, *, ` or [) is resent once as plain text. |
+| `responseType` | options | no | `approval` | How the chat answers: approval buttons (approve, or approve and decline), or a link to a page with a text box. The run waits until someone answers, then continues with {data: {approved}} or {data: {text}}. Options: `approval`, `freeText`. |
+| `approvalOptions` | collection | no | — | For an approval: values.approvalType (single: approve only; double: approve and decline), values.approveLabel, values.disapproveLabel. |
+| `options` | collection | no | — | limitWaitTime.values (limitType afterTimeInterval with resumeAmount and resumeUnit, or atSpecifiedTime with maxDateAndTime: at the limit the run goes on with this node's input), appendAttribution, messageButtonLabel, responseFormTitle, responseFormDescription, responseFormButtonLabel. |
+| `chatApproval` | boolean | no | `false` | n8n's in-chat approval, which only named approvers could answer. Not supported here: the node is refused while it is on. Switch it off to approve through link buttons, which anyone in the chat can press. |
 
 ## pack.telegramTool
 
@@ -4936,7 +4966,7 @@ Parameters:
 | `toolName` | string | no | — | Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
 | `toolDescription` | string | yes | — | What the tool does, written for the model. |
 | `resource` | options | yes | `message` |  Options: `message`, `chat`, `callback`, `file`. |
-| `operation` | options | yes | `sendMessage` |  Options: `administrators`, `answerInlineQuery`, `answerQuery`, `deleteMessage`, `editMessageText`, `get`, `leave`, `member`, `pinChatMessage`, `sendAnimation`, `sendAudio`, `sendChatAction`, …. |
+| `operation` | options | yes | `sendMessage` |  Options: `administrators`, `answerInlineQuery`, `answerQuery`, `deleteMessage`, `editMessageText`, `get`, `leave`, `member`, `pinChatMessage`, `sendAndWait`, `sendAnimation`, `sendAudio`, …. |
 | `chatId` | string | yes | — | A numeric chat id or an @channelusername. Sent as written: coercing it to a number breaks every channel username, and Telegram accepts both forms. |
 | `text` | string | no | — | The message text. |
 | `file` | string | no | — | A file_id Telegram already holds, or a public URL. Leave empty and name a binary property to upload the item's own attachment instead. |
@@ -4958,6 +4988,11 @@ Parameters:
 | `queryId` | string | no | — | The callback or inline query to answer. |
 | `results` | json | no | — | The inline query results, as the Bot API's JSON array. |
 | `fileId` | string | no | — | The file to resolve and download. |
+| `message` | string | yes | — | The question to send. Sent in Telegram's Markdown, as n8n sends it, with the response buttons under it; a message Telegram cannot parse as Markdown (an unpaired _, *, ` or [) is resent once as plain text. |
+| `responseType` | options | no | `approval` | How the chat answers: approval buttons (approve, or approve and decline), or a link to a page with a text box. The run waits until someone answers, then continues with {data: {approved}} or {data: {text}}. Options: `approval`, `freeText`. |
+| `approvalOptions` | collection | no | — | For an approval: values.approvalType (single: approve only; double: approve and decline), values.approveLabel, values.disapproveLabel. |
+| `options` | collection | no | — | limitWaitTime.values (limitType afterTimeInterval with resumeAmount and resumeUnit, or atSpecifiedTime with maxDateAndTime: at the limit the run goes on with this node's input), appendAttribution, messageButtonLabel, responseFormTitle, responseFormDescription, responseFormButtonLabel. |
+| `chatApproval` | boolean | no | `false` | n8n's in-chat approval, which only named approvers could answer. Not supported here: the node is refused while it is on. Switch it off to approve through link buttons, which anyone in the chat can press. |
 
 ## pack.waha
 

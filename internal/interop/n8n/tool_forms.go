@@ -518,7 +518,7 @@ func gmailToKilas(node Node) (map[string]any, []Unsupported) {
 
 	sendAndWait := resource == "message" && operation == "sendAndWait"
 	if sendAndWait {
-		issues = append(issues, gmailSendAndWaitToKilas(node, parameters)...)
+		issues = append(issues, sendAndWaitToKilas("Gmail", true, node, parameters)...)
 	}
 
 	// Version 2's options and version 1's additional fields both land in
@@ -591,18 +591,28 @@ func gmailToKilas(node Node) (map[string]any, []Unsupported) {
 	return parameters, issues
 }
 
-// gmailSendAndWaitToKilas reads a send-and-wait's response settings. The
-// approval choices keep n8n's fixed-collection shape, which the node reads. A
-// custom form keeps its definition: the field rows, converted as a Form
-// node's are, or the JSON that defines them; a field this server's hosted
-// form cannot draw blocks the import by name. Form settings on a node that
-// answers by approval or free text are named and dropped.
-func gmailSendAndWaitToKilas(node Node, parameters map[string]any) []Unsupported {
+// sendAndWaitToKilas reads a send-and-wait's response settings, for the node
+// named by channel. The approval choices keep n8n's fixed-collection shape,
+// which the node reads. On a channel whose node answers by a custom form
+// (customForm), the form keeps its definition: the field rows, converted as a
+// Form node's are, or the JSON that defines them; a field this server's hosted
+// form cannot draw blocks the import by name. On a channel whose node answers
+// by approval or free text only, a custom form is refused and its fields go
+// with it. Form settings on a node that answers by approval or free text are
+// named and dropped.
+func sendAndWaitToKilas(channel string, customForm bool, node Node, parameters map[string]any) []Unsupported {
 	var issues []Unsupported
 	if approval, present := node.Parameters["approvalOptions"]; present {
 		parameters["approvalOptions"] = deepFromN8NValue(approval)
 	}
 	responseType := stringParameter(node.Parameters, "responseType")
+	if responseType == "customForm" && !customForm {
+		issues = append(issues, Unsupported{
+			Severity: SeverityBlocking, Field: "responseType",
+			Reason: "this server's " + channel + " send and wait answers by approval or free text, and this node asks for a custom form; " +
+				"switch it to free text, or send the form's link with a Wait set to resume on a form, before activating",
+		})
+	}
 	for _, key := range []string{"defineForm", "formFields", "jsonOutput"} {
 		if _, present := parameters[key]; present {
 			delete(parameters, key)
@@ -614,7 +624,7 @@ func gmailSendAndWaitToKilas(node Node, parameters map[string]any) []Unsupported
 			}
 		}
 	}
-	if responseType != "customForm" {
+	if responseType != "customForm" || !customForm {
 		return issues
 	}
 	define := defaultString(stringParameter(node.Parameters, "defineForm"), "fields")
@@ -819,6 +829,21 @@ func gmailToolToKilas(node Node) (map[string]any, []Unsupported) {
 			Severity: SeverityBlocking, Field: "operation",
 			Reason: "a send and wait cannot run as an agent's tool here: the agent would wait on a person's mail; " +
 				"move it into the workflow as a Gmail node before activating",
+		})
+	}
+	return parameters, issues
+}
+
+// telegramToolToKilas is the Telegram tool's import: the tool form of the
+// base node's, refusing a send and wait, which parks a whole run on a
+// person's answer and is nothing a tool call can answer its agent with.
+func telegramToolToKilas(node Node) (map[string]any, []Unsupported) {
+	parameters, issues := toolFormToKilas(mapping{toKilas: telegramToKilas})(node)
+	if stringParameter(node.Parameters, "operation") == "sendAndWait" {
+		issues = append(issues, Unsupported{
+			Severity: SeverityBlocking, Field: "operation",
+			Reason: "a send and wait cannot run as an agent's tool here: the agent would wait on a person's answer; " +
+				"move it into the workflow as a Telegram node before activating",
 		})
 	}
 	return parameters, issues

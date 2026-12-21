@@ -86,6 +86,10 @@ export interface DesignMetrics {
 	fontSizes: string[];
 	/** Text under 11px, named so a failure says where it is. */
 	smallText: string[];
+	/** One example control per height, so an over-budget height says where it is. */
+	heightOwners: Record<string, string>;
+	/** One example element per radius. */
+	radiusOwners: Record<string, string>;
 	fontWeights: string[];
 	radii: string[];
 	controlHeights: number[];
@@ -156,14 +160,45 @@ export async function measureDesign(page: Page): Promise<DesignMetrics> {
 		const backgrounds = new Set<string>();
 		const failures: string[] = [];
 		const small: string[] = [];
+		const owners: Record<string, string> = {};
+		const radiusOwners: Record<string, string> = {};
 		for (const element of Array.from(document.body.querySelectorAll('*'))) {
 			if (!visible(element) || element.closest('svg')) continue;
 			const style = getComputedStyle(element);
 			const bg = rgba(style.backgroundColor);
 			if (bg && bg[3] >= 1) backgrounds.add(bg.slice(0, 3).join(','));
-			if (style.borderTopLeftRadius !== '0px') radii.add(style.borderTopLeftRadius);
-			if (element.matches('button, input:not([type=checkbox]):not([type=radio]), select, [role="combobox"], [role="tab"]')) {
-				heights.add(Math.round(element.getBoundingClientRect().height));
+			// A radius counts when it shapes a box: not a fully rounded end
+			// (pills, circles, the trigger tile's half-pill), and not a mark
+			// under 12px (ports, dots, badges' run counters).
+			const radius = parseFloat(style.borderTopLeftRadius);
+			if (radius > 0) {
+				const box = element.getBoundingClientRect();
+				const side = Math.min(box.width, box.height);
+				if (side >= 12 && radius < side / 2 - 0.5) {
+					radii.add(style.borderTopLeftRadius);
+					if (!(style.borderTopLeftRadius in radiusOwners)) radiusOwners[style.borderTopLeftRadius] = `${element.tagName.toLowerCase()}.${(element.getAttribute('class') ?? '').split(/\s+/).slice(0, 5).join('.')}`;
+				}
+			}
+			// A control is a field, a select, a tab, or a button drawn as a
+			// control (with its own fill or border). Switches and checkboxes
+			// are not controls of this kind, list rows are rows, and anything
+			// on the canvas is scaled by the zoom.
+			const filled = (style: CSSStyleDeclaration) => {
+				const bgc = rgba(style.backgroundColor);
+				const border = parseFloat(style.borderTopWidth) > 0 ? rgba(style.borderTopColor) : null;
+				return (bgc !== null && bgc[3] > 0) || (border !== null && border[3] > 0);
+			};
+			// An input with neither fill nor border is an inline title edit
+			// (the inspector's node name), which reads as text, not a field.
+			const isControl =
+				element.matches('[role="combobox"], [role="tab"]') ||
+				(element.matches('input:not([type=checkbox]):not([type=radio]), select') && filled(style)) ||
+				(element.matches('button, [role="button"]') && !element.matches('[role="switch"], [role="checkbox"], [role="option"]') && filled(style));
+			const height = element.getBoundingClientRect().height;
+			if (isControl && height < 40 && !element.closest('.svelte-flow__viewport, .svelte-flow__edgelabel-renderer')) {
+				const h = Math.round(element.getBoundingClientRect().height);
+				heights.add(h);
+				if (!(h in owners)) owners[h] = `${element.tagName.toLowerCase()}[${element.getAttribute('aria-label') ?? element.getAttribute('data-testid') ?? (element.textContent ?? '').trim().slice(0, 20)}].${(element.getAttribute('class') ?? '').split(/\s+/).slice(0, 5).join('.')}`;
 			}
 			const ownText = Array.from(element.childNodes).some((child) => child.nodeType === Node.TEXT_NODE && (child.textContent ?? '').trim() !== '');
 			if (!ownText) continue;
@@ -189,6 +224,8 @@ export async function measureDesign(page: Page): Promise<DesignMetrics> {
 		return {
 			fontSizes: sorted(sizes),
 			smallText: small,
+			heightOwners: owners,
+			radiusOwners,
 			fontWeights: sorted(weights),
 			radii: sorted(radii),
 			controlHeights: [...heights].sort((a, b) => a - b),
@@ -202,9 +239,9 @@ export async function measureDesign(page: Page): Promise<DesignMetrics> {
  * Logs the surface's design metrics and holds the budgets the UI already
  * meets (FEAT-egm8bf AC3, FEAT-pqnxx4 AC1, FEAT-6m295t AC1): no text under
  * 4.5:1 (3:1 large), at most six font sizes and none under 11px, at most
- * three weights. Radii (<=4), control heights (<=3 of 24/28/32) and editor
- * backgrounds (<=12) are logged and not yet held: the canvas still draws
- * more than that.
+ * three weights, at most four box radii, at most three control heights on
+ * the 24/28/32 steps. Editor backgrounds (<=12) are logged and not yet held:
+ * a sticky-heavy canvas draws its seven sticky fills on top of the chrome.
  */
 async function report(page: Page, surface: string, testInfo: { project: { name: string } }): Promise<void> {
 	const metrics = await measureDesign(page);
@@ -214,6 +251,13 @@ async function report(page: Page, surface: string, testInfo: { project: { name: 
 	expect.soft(metrics.fontSizes.length, `${where}: font sizes ${metrics.fontSizes.join(', ')}`).toBeLessThanOrEqual(6);
 	expect.soft(Math.min(...metrics.fontSizes.map(parseFloat)), `${where}: text under 11px: ${metrics.smallText.join('; ')}`).toBeGreaterThanOrEqual(11);
 	expect.soft(metrics.fontWeights.length, `${where}: font weights ${metrics.fontWeights.join(', ')}`).toBeLessThanOrEqual(3);
+	// FEAT-egm8bf AC3: at most four radii that shape a box.
+	const radiusList = Object.entries(metrics.radiusOwners).map(([radius, owner]) => `${radius} ${owner}`).join('; ');
+	expect.soft(metrics.radii.length, `${where}: radii ${radiusList}`).toBeLessThanOrEqual(4);
+	// FEAT-egm8bf AC3 / FEAT-kpn0m3 AC5: at most three control heights, all on the 24/28/32 steps.
+	const owners = Object.entries(metrics.heightOwners).map(([h, owner]) => `${h}px ${owner}`).join('; ');
+	expect.soft(metrics.controlHeights.length, `${where}: control heights ${owners}`).toBeLessThanOrEqual(3);
+	expect.soft(metrics.controlHeights.filter((h) => ![24, 28, 32].includes(h)), `${where}: control heights off the 24/28/32 steps: ${owners}`).toEqual([]);
 }
 
 // --- The seeded workspace ---

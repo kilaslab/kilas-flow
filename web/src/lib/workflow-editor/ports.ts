@@ -26,6 +26,7 @@ const VECTOR_STORE_SUPABASE_NODE_TYPE = 'kilasflow.vectorStoreSupabase';
 const EMBEDDINGS_NODE_TYPE = 'kilasflow.embeddings';
 const CHAIN_SUMMARIZATION_NODE_TYPE = 'kilasflow.chainSummarization';
 const CHAT_TRIGGER_NODE_TYPE = 'kilasflow.chatTrigger';
+const RESPOND_TO_CHAT_NODE_TYPE = 'kilasflow.respondToChat';
 const TEXT_CLASSIFIER_NODE_TYPE = 'kilasflow.textClassifier';
 const OPEN_AI_NODE_TYPE = 'kilasflow.openAi';
 
@@ -341,6 +342,8 @@ export function resolvedPorts(node: Node, definition: Definition): { inputs: Por
 			return { inputs, outputs: withErrorPort(sentimentOutputs(node.parameters), node.settings) };
 		case CHAT_TRIGGER_NODE_TYPE:
 			return { inputs: chatTriggerInputs(node.parameters), outputs: withErrorPort(outputs, node.settings) };
+		case RESPOND_TO_CHAT_NODE_TYPE:
+			return { inputs: respondToChatInputs(node.parameters), outputs: withErrorPort(outputs, node.settings) };
 		case CHAIN_SUMMARIZATION_NODE_TYPE:
 			// Version 1 declares fixed ports; only version 2 resolves them.
 			if ((node.typeVersion ?? 1) < 2) return { inputs, outputs: withErrorPort(outputs, node.settings) };
@@ -607,6 +610,42 @@ function chatTriggerInputs(parameters: Node['parameters']): Port[] {
 	if (isExpression(options)) return [CHAT_UNKNOWN_MEMORY_PORT];
 	if (options === null || typeof options !== 'object' || Array.isArray(options)) return [];
 	return (options as Record<string, unknown>)['loadPreviousSession'] === 'memory' ? [CHAT_MEMORY_PORT] : [];
+}
+
+const RESPOND_TO_CHAT_MEMORY_PORT: Port = {
+	name: 'memory',
+	displayName: 'Memory',
+	kind: 'ai_memory',
+	maxConnections: 1
+};
+
+/**
+ * The memory input of a Respond to Chat whose options, or whose
+ * options.memoryConnection, are one expression: whether the message goes to
+ * memory is unknown, so a connected memory is kept and none is required.
+ * nodes/respond_to_chat.go `respondToChatUnknownMemoryPort`.
+ */
+const RESPOND_TO_CHAT_UNKNOWN_MEMORY_PORT: Port = {
+	name: 'memory',
+	displayName: 'Memory',
+	kind: 'ai_memory',
+	maxConnections: 1
+};
+
+/**
+ * Respond to Chat's inputs: nodes/respond_to_chat.go `respondToChatPorts`.
+ * Main always; the memory input only when options.memoryConnection is exactly
+ * true, as Go reads the stored boolean, and an optional one when options or
+ * options.memoryConnection are one expression.
+ */
+function respondToChatInputs(parameters: Node['parameters']): Port[] {
+	const main: Port = { name: 'main', kind: 'main' };
+	const options = parameters?.['options'];
+	if (isExpression(options)) return [main, RESPOND_TO_CHAT_UNKNOWN_MEMORY_PORT];
+	if (options === null || typeof options !== 'object' || Array.isArray(options)) return [main];
+	const remember = (options as Record<string, unknown>)['memoryConnection'];
+	if (isExpression(remember)) return [main, RESPOND_TO_CHAT_UNKNOWN_MEMORY_PORT];
+	return remember === true ? [main, RESPOND_TO_CHAT_MEMORY_PORT] : [main];
 }
 
 const SUMMARY_MODEL_PORT: Port = {

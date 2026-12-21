@@ -1050,6 +1050,42 @@ func (store *GORMExecutionStore) ExecutionState(ctx context.Context, tenant Tena
 	return status, status == execution.StatusCancelling || status == execution.StatusCancelled, nil
 }
 
+// NodeResponsesAfter reads the node runs of one execution after a sequence
+// that carry a response (a Respond to Webhook or Respond to Chat node's), in
+// sequence order, with only their node, sequence, status and response: the
+// read a chat answered by Respond to Chat nodes polls while its run works,
+// which would otherwise load every node run's input and output once a second
+// per open conversation.
+func (store *GORMExecutionStore) NodeResponsesAfter(ctx context.Context, tenant TenantScope, executionID string, afterSequence int) ([]execution.NodeRun, error) {
+	if err := tenant.validate(); err != nil {
+		return nil, err
+	}
+	if executionID == "" {
+		return nil, fmt.Errorf("execution ID is required")
+	}
+	var rows []struct {
+		NodeID   string
+		Sequence int
+		Status   string
+		Response []byte
+	}
+	if err := store.db.WithContext(ctx).Model(&executionNodeRunModel{}).
+		Select("node_id", "sequence", "status", "response").
+		Where("tenant_id = ? AND execution_id = ? AND sequence > ? AND response IS NOT NULL", tenant.ID, executionID, afterSequence).
+		Order("sequence ASC").
+		Find(&rows).Error; err != nil {
+		return nil, fmt.Errorf("read node responses: %w", err)
+	}
+	runs := make([]execution.NodeRun, 0, len(rows))
+	for _, row := range rows {
+		runs = append(runs, execution.NodeRun{
+			TenantID: tenant.ID, ExecutionID: executionID, NodeID: row.NodeID, Sequence: row.Sequence,
+			Status: execution.Status(row.Status), Response: append(json.RawMessage(nil), row.Response...),
+		})
+	}
+	return runs, nil
+}
+
 func (store *GORMExecutionStore) UpdateRuntime(ctx context.Context, tenant TenantScope, record execution.Record) (execution.Record, error) {
 	if err := tenant.validate(); err != nil {
 		return execution.Record{}, err

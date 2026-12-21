@@ -223,6 +223,23 @@ var portsGoldenOpenAIParameters = []portsGoldenParameterCase{
 	{"boolean operation", map[string]any{"operation": true}},
 }
 
+// portsGoldenRespondToChatParameters are the configurations Respond to Chat
+// is resolved for: options.memoryConnection set to true adds the memory
+// input beside its main one, and options or memoryConnection as one
+// expression an optional one.
+var portsGoldenRespondToChatParameters = []portsGoldenParameterCase{
+	{"no parameters", nil},
+	{"empty options", map[string]any{"options": map[string]any{}}},
+	{"options as text", map[string]any{"options": "memoryConnection"}},
+	{"options as an expression", map[string]any{"options": map[string]any{"mode": "expression", "value": "{{ $json.options }}"}}},
+	{"memory as an expression", map[string]any{"options": map[string]any{"memoryConnection": map[string]any{"mode": "expression", "value": "{{ $json.remember }}"}}}},
+	{"memory on", map[string]any{"options": map[string]any{"memoryConnection": true}}},
+	{"memory on while waiting", map[string]any{"operation": "sendAndWait", "options": map[string]any{"memoryConnection": true}}},
+	{"memory off", map[string]any{"options": map[string]any{"memoryConnection": false}}},
+	{"memory as text", map[string]any{"options": map[string]any{"memoryConnection": "true"}}},
+	{"top-level switch is not the option", map[string]any{"memoryConnection": true}},
+}
+
 func portsGoldenRegistry(t *testing.T) *node.Registry {
 	t.Helper()
 	registry := aiRegistry(t)
@@ -260,6 +277,7 @@ func buildPortsGolden(t *testing.T, registry *node.Registry) portsGolden {
 		{nodes.EmbeddingsNodeType, portsGoldenEmbeddingsParameters},
 		{nodes.ChatTriggerNodeType, portsGoldenChatParameters},
 		{nodes.OpenAIAppNodeType, portsGoldenOpenAIParameters},
+		{nodes.RespondToChatNodeType, portsGoldenRespondToChatParameters},
 	}
 	for _, entry := range covered {
 		definition := resolve(entry.nodeType)

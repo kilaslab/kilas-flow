@@ -56,6 +56,7 @@ curl -s -H "Authorization: Bearer $KILASFLOW_API_KEY" \
 | `n8n-nodes-base.googleCalendarTrigger` | `kilasflow.googleCalendarTrigger` |
 | `@n8n/n8n-nodes-langchain.mcpTrigger` | `kilasflow.mcpTrigger` |
 | `@n8n/n8n-nodes-langchain.chatTrigger` | `kilasflow.chatTrigger` |
+| `@n8n/n8n-nodes-langchain.chat` (Respond to Chat, not a trigger; listed beside its chat) | `kilasflow.respondToChat` |
 | `@devlikeapro/n8n-nodes-waha.wahaTrigger` | `pack.wahaTrigger` |
 | `n8n-nodes-waha.wahaTrigger` | `pack.wahaTrigger` |
 | `n8n-nodes-base.formTrigger` | `kilasflow.formTrigger` |
@@ -100,10 +101,34 @@ named in the report:
   since whether the chat reads it is then unknown. Anywhere else n8n gave the
   trigger no Memory input, so the edge did nothing there and is not carried,
   and a private chat's `loadPreviousSession: memory` is not carried either.
-- `responseNodes` is kept as written and reported as blocking: KilasFlow does
-  not have Respond to Chat (`@n8n/n8n-nodes-langchain.chat`) yet, which imports
-  as the placeholder, and the chat is refused at activation until its response
-  mode is changed.
+- `responseNodes` is kept, and the chat's Respond to Chat nodes
+  (`@n8n/n8n-nodes-langchain.chat`, versions 1 to 1.3) import onto
+  `kilasflow.respondToChat` under n8n's keys: `message`, its expressions
+  included, and `options.memoryConnection` with the Memory edge it gives the
+  node. Whether a node waits is written as `operation`, read from the key its
+  version read: version 1 reads `waitUserReply`, which n8n leaves out of the
+  export when it holds its default, true, so such a node waits
+  (`sendAndWait`); 1.1 onwards read `operation`, `send` when left out. The key
+  the version ignored is not carried. A node with no `message` is reported as
+  blocking, as is `options` (or `options.memoryConnection`) given as one
+  expression: whether the node has a Memory input is then unknown, so a
+  wired memory is kept and the node is refused until the option is set. The
+  report names what differs:
+  - A wait here always lasts 24 hours, after which the run fails, so
+    `options.limitWaitTime` is not carried, and a wait n8n held with no limit
+    is reported too. Only a free-text reply is waited for: a `responseType` of
+    `approval` or a form is carried, reported as blocking, and refused when
+    the workflow is saved.
+  - n8n's node also added the visitor's reply to the memory as their turn;
+    here only the message sent is added.
+  - Version 1.1 put the reply under `data` (`$json.data.chatInput`); here it is
+    at the top of the item, as from 1.2. Version 1.3 passes on the chat's
+    message after sending rather than the node's items; here the items pass
+    on, as in 1.0 to 1.2. Both are reported only where a step reads the
+    node's output.
+  - `options.autoSaveHighlightedData` is not carried, and a memory wired to a
+    node whose message does not go to memory did nothing in n8n and is not
+    carried either.
 - Respond to Chat as an agent's tool (`@n8n/n8n-nodes-langchain.chatTool`)
   has no counterpart: it imports as the placeholder, with a sentence on having
   the agent put the message in its answer instead.
@@ -135,7 +160,12 @@ authentication, the hosted page's options, `allowedOrigins`,
 trigger, which no version of n8n's private chat has; each is named in the
 export report. Its `lastNode` response mode is n8n's private default and is
 not written. A chat whose `public` is an expression is written with everything,
-as one that may be public. See
+as one that may be public. A Respond to Chat node goes back at the version it
+came from, at 1 only while it keeps that version's `waitUserReply` alone, and at
+1.2 when written here or imported from 1, since 1.2's reply and passed-on items
+are what this server's node does (and, for a free-text reply, 1.0's); a waiting
+node is written with no time limit, n8n's default, and the export report says
+so, as it does for a node kept at 1.1 that waits or at 1.3 that only sends. See
 [Chat Trigger](/concepts/chat-trigger/#moving-from-n8n).
 
 The legacy Cron and Interval triggers map onto Schedule Trigger, which is what
@@ -800,6 +830,36 @@ settings the hosted form does not read (`acceptFileTypes`, `multipleFiles`,
 `formatDate`, …) are reported as **dropped**, as on a fields row. A Send and
 Wait on the Gmail tool imports as **blocking**. See
 [Send and wait](/concepts/webhooks/#send-and-wait).
+
+**Telegram's Send and Wait for Response** (`operation: sendAndWait`) imports onto the Telegram pack with n8n's names: `chatId`,
+`message`, `responseType` (`approval` or `freeText`), `approvalOptions.values`
+(`approvalType`, `approveLabel`, `disapproveLabel`) and the options
+`limitWaitTime`, `appendAttribution`, `messageButtonLabel`, `responseFormTitle`,
+`responseFormDescription` and `responseFormButtonLabel`, and exports back the
+same. It sends n8n's message — the text in Markdown, then one row of link
+buttons — answers with `{data: {approved}}` or `{data: {text}}` (each with
+`respondedAt`), and differs from n8n as Gmail's does: the button opens a page
+whose own button records the answer, `responseFormCustomCss` is dropped, an
+unlimited wait lasts at most seven days, and the server needs its public URL
+set. The node's `webhookId` is reported as dropped: the answer comes to the
+run's own wait. A custom form, **Approve Within Chat** (`chatApproval: true`)
+and a Send and Wait on the Telegram tool import as **blocking**. Approve
+Within Chat keeps `chatApproval` and its approver list (`approverIds`) on the
+imported node, so the node is refused until you switch Approve Within Chat
+off: the link buttons that replace it can be pressed by anyone in the chat,
+not only the approvers n8n's node named. Its after-decision settings are not
+carried. See [Send and wait](/concepts/webhooks/#send-and-wait).
+
+Three things to know about the message itself. It goes as written: a literal
+`\n` or `<br>` in the text is not turned into a line break, so write real
+line breaks. A message Telegram cannot parse as Markdown — an unpaired `_`,
+`*`, backtick or `[`, as in `order_123`, an email address or a URL — is
+refused by Telegram, and the node then sends it once more as plain text (the
+attribution line unformatted) rather than failing. And the send is not
+idempotent: if Telegram delivered the message but its answer did not arrive
+in time, the node fails, and a retry (Retry On Fail, or re-running the
+execution) posts the question a second time, each copy with its own buttons to
+the same wait.
 
 The Gmail Trigger starts each run with the whole message, fetched as the Get
 operation fetches it: simplified (id, threadId, labels, headers, subject, text

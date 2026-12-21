@@ -390,6 +390,18 @@ for the node and read against its first item. `options.appendAttribution`
 (default on) adds a "sent automatically with KilasFlow" line to the mail and the
 page. A Send and Wait cannot run as an agent's tool.
 
+The Telegram node's **Send and Wait for Response** (`pack.telegram`, message
+`sendAndWait`) works the same way, with the chat in place of the mail: one
+`sendMessage` to `chatId`, in Telegram's Markdown with link previews off, whose
+inline keyboard is one row of URL buttons to the same page — Decline then
+Approve (default labels `❌ Decline` and `✅ Approve` when
+`approvalOptions.values` is set, a bare `Approve` when it is not), or one
+button to the free-text page. The attribution is an italic line under the
+message. The buttons open the page, so Telegram's link preview or a scanner
+fetching them records nothing either. n8n's **Approve Within Chat**
+(`chatApproval`, callback buttons answered through the bot's own webhook) is
+not supported, and is refused when the workflow is validated.
+
 ## Authentication on the way in
 
 A trigger may require basic auth, a fixed header, or a JSON Web Token, checked

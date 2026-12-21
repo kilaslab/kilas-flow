@@ -280,6 +280,37 @@ func TestResumeRefusesAWaitThatServesAFormPage(t *testing.T) {
 	}
 }
 
+// A chat wait is answered only by the chat's next message. Its token is the
+// run's $execution.resumeUrl, which a workflow may have shown anyone, so the
+// resume URL answers it exactly as a token that names nothing, GET and POST,
+// waiting, answered or expired, and nothing is consumed.
+func TestResumeAnswersAChatWaitAsNotFound(t *testing.T) {
+	unknown := resumeServe(NewResume(&stubResumeService{infoErr: repository.ErrWaitNotFound}, nil).Handler(), http.MethodGet, "/resume/nothing", "")
+	consumed := time.Now().Add(-time.Minute)
+	for name, change := range map[string]func(*repository.Wait){
+		"waiting":  func(*repository.Wait) {},
+		"answered": func(wait *repository.Wait) { wait.ConsumedAt = &consumed },
+		"expired":  func(wait *repository.Wait) { wait.ExpiresAt = time.Now().Add(-time.Minute) },
+	} {
+		for _, method := range []string{http.MethodGet, http.MethodPost} {
+			t.Run(name+" "+method, func(t *testing.T) {
+				wait := resumeTestWait()
+				wait.Mode = engine.WaitModeChat
+				wait.Checkpoint = json.RawMessage(`{"version":2,"mode":"chat","suspendNode":"ask","chatMessage":"Your name?"}`)
+				change(&wait)
+				stub := &stubResumeService{info: wait, wait: wait, record: execution.Record{ID: "exec_1", Status: execution.StatusQueued}}
+				recorder := resumeServe(NewResume(stub, nil).Handler(), method, "/resume/token-1", `{"chatInput":"forged"}`)
+				if recorder.Code != unknown.Code || recorder.Body.String() != unknown.Body.String() {
+					t.Fatalf("answered %d %s, want exactly the unknown token's %d %s", recorder.Code, recorder.Body, unknown.Code, unknown.Body)
+				}
+				if stub.calls != 0 {
+					t.Errorf("resume calls = %d, want none", stub.calls)
+				}
+			})
+		}
+	}
+}
+
 func webhookResumeWait() repository.Wait {
 	wait := resumeTestWait()
 	wait.Mode = engine.WaitModeWebhook
