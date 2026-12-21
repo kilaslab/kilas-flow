@@ -4,9 +4,10 @@
 // (editor-chat.spec.ts); everything here goes through the trigger's public
 // address, as a visitor does.
 //
-// Every test boots its own instance, a scripted OpenAI-compatible model the
-// instance may reach (its one admitted private endpoint), and a second
-// loopback origin for host pages. Nothing reaches the internet.
+// Every test boots its own instance and a scripted OpenAI-compatible model
+// the instance may reach (its one admitted private endpoint); a test that
+// asks for `host` also gets a second loopback origin for host pages. Nothing
+// reaches the internet.
 import type { Locator, Page } from '@playwright/test';
 
 import { test, expect } from '../fixtures/hosted-chat';
@@ -111,6 +112,23 @@ test('a public chat’s hosted page loads its widget under a strict policy, in t
 	expect(await faults()).toEqual([]);
 });
 
+test('n8n’s shape of the address, the chat’s with /chat after it, serves the same chat', async ({ page, kf }) => {
+	const chat = await publishChat(kf.baseURL, echoChatDocument('n8n-shaped chat', { options: { title: 'Warung Sari' } }));
+	const n8nURL = `${chat.url}/chat`;
+	const { faults } = await watchForFaults(page);
+
+	const response = await page.goto(n8nURL);
+	expect(response?.status()).toBe(200);
+	await expect(page.locator('.kf-title')).toHaveText('Warung Sari');
+	// The page posts to the address it was opened at.
+	const posted = page.waitForRequest((request) => request.method() === 'POST' && request.url() === n8nURL);
+	await sendChat(page, 'Hello from the n8n address');
+	await posted;
+	await expect(botMessages(page).last()).toContainText('Echo: Hello from the n8n address', { timeout: 30_000 });
+	expect(await executionCount(kf.baseURL, chat.workflowId)).toBe(1);
+	expect(await faults()).toEqual([]);
+});
+
 test('a message is answered by the agent, its markdown rendered as formatting', async ({ page, kf, model }) => {
 	const chat = await publishChat(kf.baseURL, agentChatDocument('Agent chat', {}, { baseURL: model.baseURL, stream: false }));
 	const { faults } = await watchForFaults(page);
@@ -180,14 +198,17 @@ test('a chat that starts with a welcome screen shows its button first', async ({
 	const chat = await publishChat(
 		kf.baseURL,
 		echoChatDocument('Welcome chat', {
-			options: { showWelcomeScreen: true, title: 'Warung Sari', subtitle: 'Questions about your order?', getStarted: 'Start chatting' }
+			// Neither the server's default label ('Start chatting') nor the
+			// widget's ('Start a conversation'): the button shows the trigger's.
+			options: { showWelcomeScreen: true, title: 'Warung Sari', subtitle: 'Questions about your order?', getStarted: 'Ask Warung Sari' }
 		})
 	);
 	const { faults } = await watchForFaults(page);
 	await page.goto(chat.url);
 
-	const start = page.getByRole('button', { name: 'Start chatting' });
+	const start = page.getByRole('button', { name: 'Ask Warung Sari' });
 	await expect(start).toBeVisible();
+	await expect(start).toHaveText('Ask Warung Sari');
 	await expect(page.locator('.kf-root')).toHaveAttribute('data-view', 'welcome');
 	await expect(page.locator('.kf-welcome-title')).toHaveText('Warung Sari');
 	await expect(page.locator('.kf-welcome-subtitle')).toHaveText('Questions about your order?');
@@ -341,10 +362,13 @@ test('the widget embedded on an allowed origin chats across origins', async ({ p
 	expect(await faults()).toEqual([]);
 });
 
-test('the widget embedded on an origin the chat does not allow is refused by the browser', async ({ page, kf, host }) => {
+test('the widget embedded on an origin the chat does not allow is refused, by the browser and by the chat', async ({ page, request, kf, host }) => {
 	const chat = await publishChat(
 		kf.baseURL,
-		echoChatDocument('Shop chat', { mode: 'webhook', options: { allowedOrigins: 'https://shop.example' } })
+		echoChatDocument('Shop chat', {
+			mode: 'webhook',
+			options: { allowedOrigins: 'https://shop.example', allowFileUploads: true, allowedFilesMimeTypes: 'text/plain' }
+		})
 	);
 	const pageURL = host.serve('/elsewhere', widgetHostPage({ instance: kf.baseURL, chat: { webhookUrl: chat.url, mode: 'window' } }));
 	await page.goto(pageURL);
@@ -362,4 +386,53 @@ test('the widget embedded on an origin the chat does not allow is refused by the
 	expect(events.map((event) => event.type)).toEqual(['open', 'send', 'error']);
 	expect(events.at(-1)?.error?.kind).toBe('network');
 	expect(await executionCount(kf.baseURL, chat.workflowId)).toBe(0);
+
+	// A message with a file is a multipart form post, which a browser sends
+	// from any site with no preflight to stop it. The chat refuses it itself,
+	// from the Origin the browser names, and nothing runs.
+	const refused = page.waitForResponse((response) => response.request().method() === 'POST' && response.url() === chat.url);
+	await page.evaluate(async (url) => {
+		const form = new FormData();
+		form.append('action', 'sendMessage');
+		form.append('sessionId', 'cross-site-1');
+		form.append('chatInput', 'Run this from a site the chat does not know');
+		form.append('files', new Blob(['hello'], { type: 'text/plain' }), 'note.txt');
+		await fetch(url, { method: 'POST', mode: 'no-cors', body: form });
+	}, chat.url);
+	expect((await refused).status()).toBe(403);
+	expect(await executionCount(kf.baseURL, chat.workflowId)).toBe(0);
+	// The same post from the allowed site's origin, as a server can send it,
+	// is taken: the refusal is the origin's, not the post's.
+	const allowed = await request.post(chat.url, {
+		headers: { Origin: 'https://shop.example' },
+		multipart: {
+			action: 'sendMessage',
+			sessionId: 'cross-site-2',
+			chatInput: 'From the shop',
+			files: { name: 'note.txt', mimeType: 'text/plain', buffer: Buffer.from('hello') }
+		}
+	});
+	expect(allowed.status()).toBe(200);
+	expect(await allowed.json()).toMatchObject({ output: 'Echo: From the shop' });
+	expect(await executionCount(kf.baseURL, chat.workflowId)).toBe(1);
+});
+
+test('the hosted page always takes its own messages, whichever sites its allowed origins name', async ({ page, kf }) => {
+	const chat = await publishChat(
+		kf.baseURL,
+		echoChatDocument('Listed chat', { options: { title: 'Warung Sari', allowedOrigins: 'https://shop.example' } })
+	);
+	const { faults } = await watchForFaults(page);
+	await page.goto(chat.url);
+	await expect(page.locator('.kf-title')).toHaveText('Warung Sari');
+
+	const answered = page.waitForResponse((response) => response.request().method() === 'POST' && response.url() === chat.url);
+	await sendChat(page, 'Do you open on Sunday?');
+	const response = await answered;
+	expect(response.status()).toBe(200);
+	// The page's own post names its origin, the instance's, which the list
+	// does not need to.
+	expect(await response.request().headerValue('origin')).toBe(new URL(kf.baseURL).origin);
+	await expect(botMessages(page).last()).toContainText('Echo: Do you open on Sunday?', { timeout: 30_000 });
+	expect(await faults()).toEqual([]);
 });
