@@ -176,7 +176,7 @@
 					{sectionLabel(section)}
 				</li>
 				{#if detailCrumb}
-					<li aria-hidden="true" class="shrink-0 text-muted-foreground/60">/</li>
+					<li aria-hidden="true" class="shrink-0 text-muted-foreground">/</li>
 					<li class="min-w-0 truncate font-mono text-muted-foreground" aria-current="page" title={detailCrumb}>{detailCrumb}</li>
 				{/if}
 			</ol>

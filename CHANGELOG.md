@@ -236,6 +236,13 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 - The inspector no longer draws a frame around a whole list of conditions,
   rules, fields or assignments: each row keeps its own card, so the IF,
   Switch and Set panels stack at most two bordered boxes.
+- **Canvas visual pass.** Sticky notes take their seven colours from one
+  token formula in both themes (the same hue, theme lightness), and the
+  inspector's colour swatches are the notes themselves in the current theme.
+  The item count on a wire is a sans pill on the raised surface. A tile's
+  lift and its invalid halo are theme tokens, so light tiles no longer carry
+  a dark-tuned shadow. An integration whose brand colour is a red that would
+  read as an error draws in the app colour instead.
 - **Toasts, menus and dialogs.** One toast system is mounted at the root for
   every page and the embedded editor, styled with the theme tokens and
   announced through a polite live region. Every copy button confirms (or says
@@ -353,6 +360,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   size.
 
 ### Fixed
+
+- Text that read below 4.5:1 on a live page in the light theme: the canvas
+  credit link (2.6:1), the breadcrumb separator (2.9:1), and the Failed and
+  Succeeded badges over the page background (4.4:1). The light danger and
+  success colours are a step darker, and the canvas badges use a semibold
+  weight instead of bold, so every page keeps to three weights.
 
 - The Question and Answer Chain fills `{context}` in a custom System Prompt
   Template with the retrieved documents (or the item's context field) and
