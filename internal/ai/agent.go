@@ -66,28 +66,36 @@ func (LoopRuntime) Run(ctx context.Context, request AgentRequest, sink EventSink
 	}
 
 	messages := make([]Message, 0, 8)
-	if prompt := strings.TrimSpace(request.SystemPrompt); prompt != "" {
-		messages = append(messages, Message{Role: RoleSystem, Content: prompt})
-	}
-	// History is loaded after the system prompt so a stored conversation cannot
-	// displace the instructions this run was configured with.
-	if request.Memory != nil {
-		history, err := loadSessionMemory(ctx, request)
-		if err != nil {
-			return AgentResult{}, fmt.Errorf("load memory: %w", err)
-		}
-		messages = append(messages, history...)
-	}
-	userTurn := Message{Role: RoleUser, Content: request.Input, Images: request.Images}
-	messages = append(messages, userTurn)
-
-	result := AgentResult{}
 	// remembered is what this run contributes to the conversation: the human
 	// turn and the final answer, with the tool steps and repair prompts left
 	// out. Saving those is what produced histories a provider refuses — an
 	// assistant turn asking for the format tool with no result answering it,
 	// and a window whose first message was a tool result.
-	remembered := []Message{userTurn}
+	var remembered []Message
+	if len(request.Conversation) > 0 {
+		// The caller's own message list, copied so the turns this run adds
+		// never write into the caller's slice. Validate has refused memory
+		// beside it, so nothing is remembered.
+		messages = append(messages, request.Conversation...)
+	} else {
+		if prompt := strings.TrimSpace(request.SystemPrompt); prompt != "" {
+			messages = append(messages, Message{Role: RoleSystem, Content: prompt})
+		}
+		// History is loaded after the system prompt so a stored conversation
+		// cannot displace the instructions this run was configured with.
+		if request.Memory != nil {
+			history, err := loadSessionMemory(ctx, request)
+			if err != nil {
+				return AgentResult{}, fmt.Errorf("load memory: %w", err)
+			}
+			messages = append(messages, history...)
+		}
+		userTurn := Message{Role: RoleUser, Content: request.Input, Images: request.Images}
+		messages = append(messages, userTurn)
+		remembered = []Message{userTurn}
+	}
+
+	result := AgentResult{}
 	// outputAttempts counts parser answers that failed schema validation,
 	// across both format-tool calls and plain-text fallbacks.
 	outputAttempts := 0
@@ -105,6 +113,7 @@ func (LoopRuntime) Run(ctx context.Context, request AgentRequest, sink EventSink
 			FrequencyPenalty: request.FrequencyPenalty, PresencePenalty: request.PresencePenalty,
 			MaxTokens: request.MaxTokens, MaxRetries: request.MaxRetries,
 			ReasoningEffort: request.ReasoningEffort,
+			ResponseFormat:  request.ResponseFormat,
 			Timeout:         request.RequestTimeout,
 		}
 		modelCall := request.Calls.StartModel(iteration, request.ModelName, messages)
@@ -131,6 +140,7 @@ func (LoopRuntime) Run(ctx context.Context, request AgentRequest, sink EventSink
 		}
 
 		result.Usage.Add(response.Usage)
+		result.FinishReason = response.FinishReason
 		usage := response.Usage
 		sink.Emit(Event{
 			Kind: EventModelCompleted, Iteration: iteration, Model: request.ModelName,
@@ -142,11 +152,20 @@ func (LoopRuntime) Run(ctx context.Context, request AgentRequest, sink EventSink
 		assistant.Role = RoleAssistant
 		messages = append(messages, assistant)
 
-		if len(assistant.ToolCalls) == 0 {
+		// A caller counting its bound in model calls ends on the last call the
+		// bound allows, with that call's own answer: the tools it asked for
+		// would run with no model call left to read what they return.
+		boundAnswer := request.AnswerAtBound && iteration == maxIterations && len(assistant.ToolCalls) > 0 && outputSchema == nil
+		if len(assistant.ToolCalls) == 0 || boundAnswer {
 			if outputSchema == nil {
+				result.MaxIterationsReached = boundAnswer
 				result.Output = assistant.Content
 				result.Messages = messages
-				remembered = append(remembered, assistant)
+				// The answer is remembered without the tool calls no result
+				// will ever answer, which a provider would refuse next time.
+				reply := assistant
+				reply.ToolCalls = nil
+				remembered = append(remembered, reply)
 				if err := appendSessionMemory(ctx, request, remembered); err != nil {
 					return result, err
 				}
