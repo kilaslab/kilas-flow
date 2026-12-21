@@ -59,7 +59,16 @@ panel fills the screen.
 ```
 
 `mode="fullscreen"` instead fills the element's parent, for a chat that is
-the whole page or a whole panel of it.
+the whole page or a whole panel of it. It takes the parent's height, so the
+parent needs one (`height: 100vh`, or a flex or grid item that is stretched):
+inside a parent whose height comes from its content, the chat has nothing to
+fill and collapses.
+
+The `window` mode's button and panel are `position: fixed` to the viewport.
+An ancestor with a `transform`, `filter`, `perspective` or `contain: paint`
+(or `layout`) becomes their containing block instead, so inside one they are
+placed against that ancestor and clipped by it. Put the element outside such
+containers, directly under `<body>` if in doubt.
 
 To control it from script, mount it with `createChat`, which returns the
 chat's controls:
@@ -78,7 +87,10 @@ document.querySelector('#contact')?.addEventListener('click', () => chat.open())
 ```
 
 The handle has `open()`, `close()`, `toggle()`, `newSession()`,
-`send(text)` and `destroy()`. The element exposes the same handle as
+`send(text)` and `destroy()`. `send(text)` sends as if the visitor had typed
+it and resolves when the reply has finished; it is ignored (and resolves at
+once) while a reply is still in progress, so wait for the previous call
+before sending the next. The element exposes the same handle as
 `element.chat`, and takes the options its attributes do not cover through
 its `options` property. Assigning `options` remounts the chat, ending a reply
 in progress, only when a value changed: objects and arrays are compared by

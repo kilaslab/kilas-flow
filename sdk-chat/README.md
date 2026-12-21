@@ -71,7 +71,8 @@ it (CORS), including the `Authorization` header if you send one.
 | `onEvent` | none | `open`, `close`, `send`, `reply` and `error` events, for analytics. |
 
 `createChat` returns `{ open, close, toggle, destroy, newSession, send, element }`.
-`send(text)` resolves when the reply has finished and never rejects.
+`send(text)` resolves when the reply has finished and never rejects; it is
+ignored (and resolves at once) while a reply is in progress.
 
 `<kilasflow-chat>` reads the attributes `webhook-url`, `mode`, `title`,
 `subtitle`, `placeholder`, `streaming`, `load-previous-session`,

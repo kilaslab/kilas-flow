@@ -40,16 +40,17 @@ taken from n8n's chat package.
 - [x] Replies render as safe markdown built from DOM nodes (the editor's chat parser, ported with its tests); links only for http, https and mailto; copy button with Copied/failed feedback.
 - [x] Composer: Enter sends, Shift+Enter is a newline, IME composition respected, Up/Down recall sent messages, auto-growing textarea, file chips with remove buttons, send disabled while empty or sending; auto-scroll unless the reader scrolled up.
 - [x] Accessibility: dialog/region labelling, a polite log for messages, focus into the panel on open and back to the toggle on close, Escape closes, visible focus rings, reduced motion, 4.5:1 text contrast in both themes.
-- [x] `hosted.js` reads `#kilasflow-chat-config` defensively (wrong types fall back to defaults, nothing is evaluated), mounts full screen with `credentials: 'same-origin'`, and shows a visible error for missing or malformed configuration; everything works under the hosted page's CSP.
+- [x] `hosted.js` reads `#kilasflow-chat-config` defensively (wrong types fall back to defaults, nothing is evaluated), mounts full screen with `credentials: 'same-origin'`, and shows a visible error for missing or malformed configuration; it needs no inline script, `eval` or cross-origin request (styles are `<style>` elements, icons inline SVG).
+- [ ] Works under the hosted page's CSP in a browser. Not verified in this change: only jsdom ran it, and jsdom enforces no CSP. The end-to-end browser check comes with the server PR's e2e, which serves the real page with its real CSP.
 - [x] `internal/chatwidget` serves exactly the embedded modules with `text/javascript`, nosniff, `Access-Control-Allow-Origin: *`, `Cross-Origin-Resource-Policy: cross-origin`, `Cache-Control: public, max-age=3600`, ETags and gzip; 404 for any other path (no listing, no traversal), 405 for methods other than GET and HEAD; mounted at `/chat-widget/` ahead of the SPA and outside the API auth gate.
 - [x] `make chat-widget-build`, `chat-widget-test` and `chat-widget-check` (fails when the embedded copy differs from a fresh build), and a `chat-widget` CI job.
 - [x] Docs: `guides/chat-widget` (hosted page, embedding, options, theming, auth, CORS), `sdk-chat/README.md`, CHANGELOG entries.
 
 ## Outcome
 
-`sdk-chat/` holds the package (154 vitest cases across the protocol, the
-stream reader, sessions, markdown, the widget, the element and the hosted
-entry); `internal/chatwidget` serves its build, held to the committed copy by
+`sdk-chat/` holds the package (201 vitest cases in 11 files, across the
+protocol, the stream reader, sessions, options, styles, markdown, the widget,
+the element and the hosted entry); `internal/chatwidget` serves its build, held to the committed copy by
 `make chat-widget-check` and to the embed by its Go tests. Not verified in a
 real browser from this change: layout, animations and the hosted page under
 its CSP were checked only through jsdom and by reading the stylesheet, so the
