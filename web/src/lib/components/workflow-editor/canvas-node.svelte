@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Handle, NodeResizer, NodeToolbar, Position, useNodeConnections, type NodeProps } from '@xyflow/svelte';
 	import Braces from '@lucide/svelte/icons/braces';
+	import MessageCircle from '@lucide/svelte/icons/message-circle';
 	import Pencil from '@lucide/svelte/icons/pencil';
 	import Pin from '@lucide/svelte/icons/pin';
 	import PinOff from '@lucide/svelte/icons/pin-off';
@@ -14,6 +15,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import type { EditorFlowNode } from '#lib/workflow-editor/document.js';
 	import { getCanvasActions } from '#lib/workflow-editor/canvas-actions.js';
+	import { CHAT_TRIGGER_TYPE } from '#lib/workflow-editor/chat.js';
 	import { runCaption, runState, runStateIcon } from '#lib/workflow-editor/execution.js';
 	import {
 		DIAGNOSTIC_SEVERITY_LABELS,
@@ -66,6 +68,10 @@
 			: null
 	);
 	const isPlaceholder = $derived(node.type === 'kilasflow.unsupported');
+	// A Chat Trigger runs by being sent a message. Executing it as a step would
+	// fire it with an empty item (see run-trigger.ts), so its run action is
+	// Open chat instead of the toolbar's Execute step.
+	const chatTrigger = $derived(node.type === CHAT_TRIGGER_TYPE);
 
 	// Ports come from the node's own parameters, not from the definition alone:
 	// a Switch has one output per rule and a Merge as many inputs as it was
@@ -180,7 +186,7 @@
 					     text), opened detached so a note cannot navigate the editor. -->
 					<a href={run.link} target="_blank" rel="noopener noreferrer nofollow" class="underline underline-offset-2" onclick={(event) => event.stopPropagation()}>{run.text}</a>
 				{:else if run.image}
-					<span class="mx-1 inline-flex max-w-full items-center gap-1 truncate rounded border border-current/30 bg-current/10 px-1 font-mono text-[0.625rem]" title={run.text}>🖼 {run.text}</span>
+					<span class="mx-1 inline-flex max-w-full items-center gap-1 truncate rounded border border-current/30 bg-current/10 px-1 font-sans text-2xs" title={run.text}>🖼 {run.text}</span>
 				{:else if run.bullet}
 					<span class={run.code ? 'font-mono' : run.bold ? 'font-semibold' : ''}><span class="opacity-60">• </span>{run.text}</span>
 				{:else}
@@ -201,7 +207,7 @@
 {:else}
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div
-		class="relative {node.disabled ? 'opacity-45 grayscale' : ''}"
+		class="group/node relative {node.disabled ? 'opacity-45 grayscale' : ''}"
 		style={`--node-accent: ${visual.accent}`}
 		ondblclick={() => actions?.open(node.id)}
 		data-selected={selected ? 'true' : undefined}
@@ -214,8 +220,8 @@
 	>
 		{#if editable}
 			<NodeToolbar position={Position.Top} offset={8}>
-				<div class="nodrag flex items-center gap-1 rounded-lg border border-border bg-popover p-0 shadow-md">
-					{#if actions?.canRun()}
+				<div class="nodrag flex items-center gap-1 rounded-lg border border-border bg-popover p-0 shadow-(--kf-shadow-2)">
+					{#if actions?.canRun() && !chatTrigger}
 						<button
 							type="button"
 							class="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
@@ -305,12 +311,51 @@
 			{/if}
 		</div>
 
+		{#if chatTrigger && !node.disabled && actions?.isChatTarget(id)}
+			<!-- The Chat Trigger's run action, on its free left side (a trigger has
+			     no input), on the one trigger the dock's chat runs (the editor's
+			     isChatTarget): a second Chat Trigger on the canvas offers none.
+			     It shows while the node is hovered or selected, or while the
+			     button itself holds focus. A pointer control only: Tab on a
+			     focused Svelte Flow node opens the node picker, so it could not be
+			     reached from the keyboard, and `tabindex="-1"` keeps it out of the
+			     tab order. It is still focusable from code, so Escape in the chat
+			     gives focus back to it; the keyboard's way to the chat is the
+			     canvas's Open chat button, a tab stop of its own. Hidden, it takes no pointer events,
+			     so the canvas beside the node pans and selects as anywhere else;
+			     shown, its `before:` strip bridges the gap to the node, so the
+			     pointer can travel from one to the other without the pill going
+			     away. Its click and its Enter/Space are kept from the node, so
+			     opening the chat leaves the selection as it was, and `nokey` keeps
+			     Svelte Flow's Backspace and Delete from deleting the canvas
+			     selection while it holds focus. A disabled trigger cannot run and
+			     offers no chat. -->
+			<button
+				type="button"
+				data-testid="canvas-node-open-chat"
+				tabindex="-1"
+				class="nokey nodrag nopan pointer-events-none absolute top-1/2 right-full mr-3 inline-flex h-6 -translate-y-1/2 items-center gap-1 rounded-full border border-border bg-card px-2 text-xs font-medium whitespace-nowrap text-foreground opacity-0 shadow-(--kf-shadow-2) transition-[opacity,background-color] group-hover/node:pointer-events-auto group-hover/node:opacity-100 group-focus-within/node:pointer-events-auto group-focus-within/node:opacity-100 group-data-[selected=true]/node:pointer-events-auto group-data-[selected=true]/node:opacity-100 before:absolute before:inset-y-0 before:left-full before:w-3 before:content-[''] hover:bg-(--kf-hover) focus:pointer-events-auto focus:opacity-100 motion-reduce:transition-none"
+				onclick={(event) => {
+					event.stopPropagation();
+					actions?.openChat(event.currentTarget);
+				}}
+				onkeydown={(event) => {
+					// Svelte Flow's node selects itself on Enter and Space; this
+					// press belongs to the button.
+					if (event.key === 'Enter' || event.key === ' ') event.stopPropagation();
+				}}
+			>
+				<MessageCircle aria-hidden="true" class="size-3.5" />
+				{m.editor_chat_open()}
+			</button>
+		{/if}
+
 		{#if invalid && !runStateIcon(runVisual)}
 			<!-- The message itself reaches assistive technology through the node's
 			     accessible name, which Svelte Flow owns; this is the visible cue. -->
 			<span
 				aria-hidden="true"
-				class="absolute -bottom-1 -right-1 grid size-6 place-items-center rounded-full border-2 border-background bg-(--kf-danger-fill) text-(length:--kf-text-2xs) font-bold text-(--kf-danger-fill-fg)"
+				class="absolute -bottom-1 -right-1 grid size-6 place-items-center rounded-full border-2 border-background bg-(--kf-danger-fill) text-(length:--kf-text-2xs) font-semibold text-(--kf-danger-fill-fg)"
 				title={data.validationMessage}
 			>
 				!
@@ -325,7 +370,7 @@
 			<button
 				type="button"
 				data-import-diagnostic={importSeverity}
-				class="nodrag absolute -right-1 -top-1 inline-flex h-6 min-w-6 items-center justify-center gap-1 rounded-full border-2 px-1 text-(length:--kf-text-2xs) font-bold {importBadgeClass}"
+				class="nodrag absolute -right-1 -top-1 inline-flex h-6 min-w-6 items-center justify-center gap-1 rounded-full border-2 px-1 text-(length:--kf-text-2xs) font-semibold {importBadgeClass}"
 				title={importIssues.map((issue) => `${DIAGNOSTIC_SEVERITY_LABELS[issue.severity]}: ${issue.reason}`).join(' · ')}
 				aria-label={m.canvas_node_import_badge_aria({ summary: diagnosticSummaryLabel(importIssues), name: node.name })}
 				onclick={() => importReport?.().openReport()}
@@ -345,10 +390,10 @@
 				<p class="truncate text-xs font-semibold leading-tight {node.disabled ? 'line-through' : ''}">{node.name}{#if node.disabled}<span class="sr-only"> ({m.canvas_node_disabled()})</span>{/if}</p>
 			{/if}
 			{#if capsuleType}
-				<p class="mx-auto mt-1 w-fit truncate rounded-full border border-destructive/30 bg-destructive/10 px-1 py-0 text-[0.625rem] font-medium leading-tight text-destructive" title={m.canvas_node_unsupported_note({ type: capsuleType })}>{m.canvas_node_unsupported()}</p>
+				<p class="mx-auto mt-1 w-fit truncate rounded-full border border-destructive/30 bg-destructive/10 px-1 py-0 text-2xs font-medium leading-tight text-destructive" title={m.canvas_node_unsupported_note({ type: capsuleType })}>{m.canvas_node_unsupported()}</p>
 			{/if}
 			{#if subtitle}
-				<p class="truncate pt-0 font-mono text-[0.625rem] leading-tight text-muted-foreground">{subtitle}</p>
+				<p class="truncate pt-0 font-sans text-2xs leading-tight text-muted-foreground">{subtitle}</p>
 			{/if}
 			{#if runNote}
 				<p class="kf-run-caption" data-run-caption={node.id}>{runNote}</p>
@@ -360,7 +405,7 @@
 				<!-- The padding sits on the box and the clamp on the text inside it: a
 				     clamped element's own padding shows the top of the line it cut. -->
 				<div data-node-note={node.id} class="mx-auto mt-1 rounded border border-dashed border-border bg-card px-2 py-1">
-					<p class="line-clamp-3 whitespace-pre-wrap break-words text-[0.625rem] leading-tight text-muted-foreground">{flowNote}</p>
+					<p class="line-clamp-3 whitespace-pre-wrap break-words text-2xs leading-tight text-muted-foreground">{flowNote}</p>
 				</div>
 			{/if}
 		</div>
@@ -386,7 +431,7 @@
 				<!-- Above the wire, not centred on it: the edge leaves the handle at
 				     its own vertical centre, and a label sitting there reads as a
 				     strikethrough ("t̶r̶u̶e̶"). -->
-				<span class="pointer-events-none absolute left-full ml-3 max-w-20 -translate-y-full truncate whitespace-nowrap font-mono text-[0.625rem] text-muted-foreground" style={`top: calc(${top} - 0.375rem)`}>
+				<span class="pointer-events-none absolute left-full ml-3 max-w-20 -translate-y-full truncate whitespace-nowrap font-sans text-2xs text-muted-foreground" style={`top: calc(${top} - 0.375rem)`}>
 					{portLabel(port)}
 				</span>
 			{/if}
@@ -446,7 +491,7 @@
 			{#if attachmentRows !== null}
 				{@const row = index % attachmentRows}
 				<span
-					class="pointer-events-none absolute -translate-x-1/2 max-w-12 truncate font-mono text-[0.625rem] leading-tight text-muted-foreground"
+					class="pointer-events-none absolute -translate-x-1/2 max-w-12 truncate font-sans text-2xs leading-tight text-muted-foreground"
 					style={`left: ${left}; top: calc(100% + ${0.125 + row * 1.25}rem)`}
 					title={port.required && empty ? m.canvas_node_port_required_title({ port: portLabel(port) }) : portLabel(port)}
 				>

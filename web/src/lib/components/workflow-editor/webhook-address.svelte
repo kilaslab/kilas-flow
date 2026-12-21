@@ -4,6 +4,7 @@
 
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as m from '#lib/paraglide/messages.js';
+	import { copyToClipboard } from '#lib/clipboard.js';
 	import type { WebhookAddress } from '#lib/workflow-editor/webhook-address.js';
 
 	/**
@@ -35,16 +36,9 @@
 
 	async function copy(url: string) {
 		clearTimeout(resetTimer);
-		try {
-			await navigator.clipboard.writeText(url);
-			copyFailed = false;
-		} catch {
-			// A page served over plain HTTP has no clipboard API at all. The URL
-			// sits beside the button as selectable text for exactly that case, so
-			// the failure is named rather than leaving the user to paste whatever
-			// was on the clipboard before.
-			copyFailed = true;
-		}
+		// The toast confirms or names the failure; the URL beside the button
+		// stays selectable for a page with no clipboard API.
+		copyFailed = !(await copyToClipboard(url));
 		copied = true;
 		resetTimer = setTimeout(() => {
 			copied = false;
@@ -54,13 +48,13 @@
 </script>
 
 <div class="grid gap-2 rounded-lg border border-border bg-background/40 p-2" data-testid="webhook-address">
-	<p class="text-[0.6875rem] font-medium uppercase tracking-wider text-muted-foreground">{endpoint ? m.properties_endpoint_url() : m.properties_webhook_url()}</p>
+	<p class="text-2xs font-medium uppercase tracking-wider text-muted-foreground">{endpoint ? m.properties_endpoint_url() : m.properties_webhook_url()}</p>
 	{#if address.kind === 'ready'}
 		<div class="flex items-start gap-2">
 			<!-- Wrapped rather than truncated: the tail of the URL is the minted
 			     route, which is the one part a sender cannot guess. -->
-			<code class="min-w-0 flex-1 break-all rounded border border-border bg-muted/40 px-1 py-1 font-mono text-[0.6875rem] leading-4 select-all" data-testid="webhook-url">{address.url}</code>
-			<Button type="button" variant="outline" class="shrink-0 px-2 text-[0.6875rem]" onclick={() => void copy(address.url)}>
+			<code class="min-w-0 flex-1 break-all rounded border border-border bg-muted/40 px-1 py-1 font-mono text-2xs leading-4 select-all" data-testid="webhook-url">{address.url}</code>
+			<Button type="button" variant="outline" class="shrink-0 px-2 text-2xs" onclick={() => void copy(address.url)}>
 				{#if copied && !copyFailed}
 					<Check aria-hidden="true" class="size-3.5" />{m.workflows_copied()}
 				{:else}
@@ -68,12 +62,9 @@
 				{/if}
 			</Button>
 		</div>
-		{#if copied && copyFailed}
-			<p role="alert" class="text-[0.625rem] leading-4 text-destructive">{m.editor_clipboard_unavailable()}</p>
-		{/if}
 		<!-- Top-aligned, because the note wraps in the narrow panel and a
 		     centred dot would float between its two lines. -->
-		<p class="flex items-start gap-2 text-[0.625rem] leading-4 text-muted-foreground">
+		<p class="flex items-start gap-2 text-2xs leading-4 text-muted-foreground">
 			<span aria-hidden="true" class="mt-1 size-1.5 shrink-0 rounded-full {address.live ? 'bg-success' : 'bg-muted-foreground/40'}"></span>
 			{address.live ? m.properties_webhook_live() : m.properties_webhook_inactive()}
 		</p>
@@ -89,15 +80,15 @@
 		</div>
 		<span aria-hidden="true" class="kf-skeleton block h-4 w-28 rounded-sm"></span>
 	{:else if address.kind === 'unavailable'}
-		<p class="text-[0.625rem] leading-4 text-muted-foreground">{m.properties_webhook_unavailable()}</p>
+		<p class="text-2xs leading-4 text-muted-foreground">{m.properties_webhook_unavailable()}</p>
 		{#if onRetry}
-			<Button type="button" variant="outline" class="justify-self-start px-2 text-[0.6875rem]" onclick={onRetry}>{m.common_try_again()}</Button>
+			<Button type="button" variant="outline" class="justify-self-start px-2 text-2xs" onclick={onRetry}>{m.common_try_again()}</Button>
 		{/if}
 	{:else if address.kind === 'unbound'}
-		<p class="text-[0.625rem] leading-4 text-muted-foreground">{m.properties_webhook_unbound()}</p>
+		<p class="text-2xs leading-4 text-muted-foreground">{m.properties_webhook_unbound()}</p>
 	{:else if address.kind === 'needs-save'}
-		<p class="text-[0.625rem] leading-4 text-muted-foreground">{m.properties_webhook_needs_save()}</p>
+		<p class="text-2xs leading-4 text-muted-foreground">{m.properties_webhook_needs_save()}</p>
 	{:else}
-		<p class="text-[0.625rem] leading-4 text-muted-foreground">{m.properties_webhook_set_path()}</p>
+		<p class="text-2xs leading-4 text-muted-foreground">{m.properties_webhook_set_path()}</p>
 	{/if}
 </div>

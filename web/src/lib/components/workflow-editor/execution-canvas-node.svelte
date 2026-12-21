@@ -109,7 +109,7 @@
 			<p class="truncate text-xs font-semibold leading-tight {node.disabled ? 'line-through' : ''}" class:text-muted-foreground={!reached}>{node.name}</p>
 		{/if}
 		{#if subtitle}
-			<p class="truncate pt-0 font-mono text-[0.625rem] leading-tight text-muted-foreground">{subtitle}</p>
+			<p class="truncate pt-0 font-sans text-2xs leading-tight text-muted-foreground">{subtitle}</p>
 		{/if}
 		{#if runNote}
 			<p class="kf-run-caption" data-run-caption={node.id}>{runNote}</p>
@@ -130,7 +130,7 @@
 		{#if showOutputLabels}
 			<!-- Above the wire, as in the editor: centred on the handle the outgoing
 			     edge struck the label through. -->
-			<span class="pointer-events-none absolute left-full ml-3 max-w-20 -translate-y-full truncate whitespace-nowrap font-mono text-[0.625rem] text-muted-foreground" style={`top: calc(${top} - 0.375rem)`}>{portLabel(port)}</span>
+			<span class="pointer-events-none absolute left-full ml-3 max-w-20 -translate-y-full truncate whitespace-nowrap font-sans text-2xs text-muted-foreground" style={`top: calc(${top} - 0.375rem)`}>{portLabel(port)}</span>
 		{/if}
 	{/each}
 
@@ -139,7 +139,7 @@
 		<Handle type="target" id={port.name} position={Position.Bottom} isConnectable={false} style={`left: ${left}`} aria-label={m.executions_attachment_input_aria({ name: node.name, port: port.name })}>
 			<span class="kf-port kf-port-attachment"></span>
 		</Handle>
-		<span class="pointer-events-none absolute top-full -translate-x-1/2 pt-2 font-mono text-[0.625rem] text-muted-foreground" style={`left: ${left}`}>{port.name}</span>
+		<span class="pointer-events-none absolute top-full -translate-x-1/2 pt-2 font-sans text-2xs text-muted-foreground" style={`left: ${left}`}>{port.name}</span>
 	{/each}
 
 	{#each attachmentOutputs as port, index (port.name)}

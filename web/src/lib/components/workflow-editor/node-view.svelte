@@ -84,7 +84,7 @@
 		<DialogPrimitive.Content
 			data-testid="node-view"
 			aria-describedby={undefined}
-			class="focus-region fixed inset-4 z-50 flex flex-col overflow-hidden rounded-xl bg-popover text-sm text-popover-foreground shadow-xl ring-1 ring-foreground/10 data-open:duration-(--kf-dur-panel) data-open:ease-(--kf-ease-out) data-closed:duration-(--kf-dur-exit) data-closed:ease-(--kf-ease-in) data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 lg:inset-8"
+			class="focus-region fixed inset-4 z-50 flex flex-col overflow-hidden rounded-xl bg-popover text-sm text-popover-foreground shadow-(--kf-shadow-3) ring-1 ring-foreground/10 data-open:duration-(--kf-dur-panel) data-open:ease-(--kf-ease-out) data-closed:duration-(--kf-dur-exit) data-closed:ease-(--kf-ease-in) data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 lg:inset-8"
 		>
 			<header class="flex h-10 shrink-0 items-center gap-2 border-b border-border px-3">
 				<DialogPrimitive.Title class="min-w-0 truncate text-sm font-semibold">{name}</DialogPrimitive.Title>
@@ -117,7 +117,7 @@
 				<section aria-label={m.ndv_parameters()} class="flex min-h-0 flex-col border-x border-border bg-card" data-node-view-column="parameters">
 					<div class="min-h-0 flex-1">{@render parameters()}</div>
 					{#if !trigger && run}
-						<p class="flex shrink-0 items-center gap-1 border-t border-border px-3 py-1 text-[0.6875rem] leading-4 text-muted-foreground">
+						<p class="flex shrink-0 items-center gap-1 border-t border-border px-3 py-1 text-2xs leading-4 text-muted-foreground">
 							<ArrowRightToLine aria-hidden="true" class="size-3.5 shrink-0" />{m.ndv_drag_hint()}
 						</p>
 					{/if}

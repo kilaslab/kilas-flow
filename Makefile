@@ -2,6 +2,7 @@ APP_NAME    := kilasflow
 GO          := go
 WEB_DIR     := web
 SDK_DIR     := sdk
+CHAT_DIR    := sdk-chat
 DOCS_DIR    := docs
 DIST_DIR    := internal/web/dist
 BIN_DIR     := bin
@@ -265,6 +266,24 @@ flow-svelte-release-check: ## Run every gate a @kilaslab/flow-svelte release mus
 	$(MAKE) wrappers-core-check
 	$(MAKE) flow-svelte-check
 	$(MAKE) flow-svelte-package-check
+
+# The chat widget (@kilaslab/flow-chat, sdk-chat/) is a package and a set of
+# files the binary serves at /chat-widget/v1/: the compiled modules are
+# committed under internal/chatwidget/assets/v1 so a `go build` needs no Node.
+# `chat-widget-build` rebuilds them; `chat-widget-check` fails when that copy
+# differs from a fresh build, the way the generate-*-check targets do for
+# theirs. Both need `pnpm install` in sdk-chat/.
+.PHONY: chat-widget-build
+chat-widget-build: ## Build the chat widget and sync its modules into internal/chatwidget/assets
+	cd $(CHAT_DIR) && pnpm build && node scripts/sync-assets.mjs
+
+.PHONY: chat-widget-test
+chat-widget-test: ## Run the chat widget test suite
+	cd $(CHAT_DIR) && pnpm test
+
+.PHONY: chat-widget-check
+chat-widget-check: ## Typecheck, test and build the chat widget; fail if the embedded copy is stale
+	cd $(CHAT_DIR) && pnpm check && pnpm test && pnpm build && node scripts/sync-assets.mjs --check
 
 # `SDK_VERSION` in sdk/src/version.ts mirrors `version` in sdk/package.json by
 # contract (see docs/src/content/docs/reference/api-contract.md), and the
@@ -749,6 +768,39 @@ test-visual: ## Run the Playwright visual regression suite (state matrix, focus 
 screenshots: ## Capture the product showcase screenshots into e2e/showcase/output
 	cd e2e && pnpm test:showcase
 
+# The example host apps (examples/nextjs, examples/sveltekit): a pretend
+# two-tenant SaaS embedding KilasFlow through @kilaslab/flow-react and
+# @kilaslab/flow-svelte. They install the SDK and the wrappers from this
+# checkout (`file:` dependencies), so those are built first. Their shared
+# framework-neutral files are carried byte for byte by both apps.
+EXAMPLE_SHARED := lib/orderly/host.ts lib/orderly/workspace.ts lib/orderly/orderly.css
+
+.PHONY: examples-core-check
+examples-core-check: ## Fail if the two example apps' shared Orderly files differ
+	@for file in $(EXAMPLE_SHARED); do \
+		cmp -s examples/nextjs/$$file examples/sveltekit/src/$$file || { echo "examples/nextjs/$$file and examples/sveltekit/src/$$file differ: edit one, copy it to the other"; exit 1; }; \
+	done
+
+.PHONY: examples-packages
+examples-packages: ## Build the SDK and the React and Svelte wrappers the examples install (needs each package's pnpm install)
+	$(MAKE) sdk-build
+	cd sdk-react && pnpm build
+	cd sdk-svelte && pnpm build
+
+.PHONY: examples-check
+examples-check: examples-core-check ## Install, typecheck and build both example apps (needs examples-packages)
+	cd examples/nextjs && pnpm install --frozen-lockfile && pnpm check && pnpm build
+	cd examples/sveltekit && pnpm install --frozen-lockfile && pnpm check && pnpm build
+
+# Both apps' production builds against a real binary, one KilasFlow each with
+# authentication on: sign-in, the workspace list, a host event, the editor, the
+# run history, the data table grid, usage, a viewer's read-only frames, and one
+# tenant failing to reach the other's automations. Pictures of each scene land
+# in e2e/examples/output/. KILASFLOW_E2E_PREBUILT=1 reuses bin/kilasflow.
+.PHONY: test-examples
+test-examples: examples-check ## Build the example apps and run their Playwright smoke tests
+	cd e2e && pnpm test:examples
+
 # Run after test-e2e (and after a failure, hence the CI `if: always()`): the
 # JSON report it reads exists either way. A skipped test is not a passing test,
 # and this is the step that says so — see e2e/skip-budget.json.
@@ -807,6 +859,14 @@ load-test-unit: ## Run the load test's unit tests (no server, no database)
 .PHONY: test-e2e-capstone
 test-e2e-capstone: ## Run the on-demand epic capstone against a docker image
 	-cd e2e && rm -rf capstone-results && pnpm exec playwright test -c playwright.capstone.config.ts
+
+# The capstone against the image `make docker` built, with Telegram, the model
+# provider and WAHA emulated on this machine (e2e/fixtures/epic-emulators.ts):
+# every proof runs, and no credential is needed. CI's scheduled rehearsal job.
+.PHONY: test-e2e-capstone-rehearsal
+test-e2e-capstone-rehearsal: ## The capstone against the local image with every third party emulated
+	KILASFLOW_CAPSTONE_SIDES=emulated KILASFLOW_CAPSTONE_IMAGE=$${KILASFLOW_CAPSTONE_IMAGE:-kilasflow:latest} \
+	KILASFLOW_CAPSTONE_PULL=0 KILASFLOW_CAPSTONE_SDK_SPEC=tarball $(MAKE) test-e2e-capstone e2e-capstone-report
 
 .PHONY: e2e-capstone-report
 e2e-capstone-report: ## Exit 0/1/2 on the last capstone run's verdict

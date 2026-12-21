@@ -464,6 +464,15 @@ func textClassifierNode() node.Definition {
 						Description: "The system turn sent before the text. Supports expressions.",
 					},
 					{
+						Key: "fallback", Label: "When No Clear Match", Kind: node.PropertyOptions, Default: ClassifierFallbackDiscard,
+						Options: []node.PropertyOption{
+							{Label: "Pick the Closest Category", Value: ClassifierFallbackDiscard},
+							{Label: "Output on Extra 'Other' Branch", Value: ClassifierFallbackOther},
+						},
+						Description: "Hold the model to the categories, or let it answer other, which routes the item to an " +
+							"extra Other output after the categories, as n8n's option does.",
+					},
+					{
 						Key: "fallbackCategory", Label: "Fallback Category", Kind: node.PropertyString,
 						Description: "One of the categories, by name. An item the model cannot classify goes there instead of failing the run.",
 					},
@@ -475,6 +484,22 @@ func textClassifierNode() node.Definition {
 		Validate:       validateTextClassifier,
 		PortsFor:       classifierPorts,
 	}
+}
+
+// The classifier's fallback options, under n8n's names: discard holds the
+// model to the categories, other adds an Other branch after them.
+const (
+	ClassifierFallbackDiscard = "discard"
+	ClassifierFallbackOther   = "other"
+)
+
+// classifierOtherCategory is the category the model answers with when the
+// Other branch is on, and the label of that branch.
+const classifierOtherCategory = "other"
+
+// classifierHasOther reports whether the Other branch is on.
+func classifierHasOther(parameters map[string]any) bool {
+	return strings.TrimSpace(textValue(mapValue(parameters[modelOptionsKey])["fallback"], ClassifierFallbackDiscard)) == ClassifierFallbackOther
 }
 
 // classifierCategory is one branch.
@@ -511,8 +536,27 @@ func classifierCategories(parameters map[string]any) ([]classifierCategory, erro
 	if len(categories) > MaxClassifierCategories {
 		return nil, fmt.Errorf("a classifier may declare at most %d categories", MaxClassifierCategories)
 	}
-	if fallback := strings.TrimSpace(textValue(mapValue(parameters[modelOptionsKey])["fallbackCategory"], "")); fallback != "" {
-		if !seen[fallback] {
+	options := mapValue(parameters[modelOptionsKey])
+	switch fallback := options["fallback"].(type) {
+	case nil:
+	case string:
+		if fallback != "" && fallback != ClassifierFallbackDiscard && fallback != ClassifierFallbackOther {
+			return nil, fmt.Errorf("fallback must be %s or %s, not %q", ClassifierFallbackDiscard, ClassifierFallbackOther, fallback)
+		}
+	default:
+		// The ports depend on it, so it cannot wait for an expression.
+		return nil, fmt.Errorf("fallback must be %s or %s, set as a value, not an expression", ClassifierFallbackDiscard, ClassifierFallbackOther)
+	}
+	if classifierHasOther(parameters) {
+		if seen[classifierOtherCategory] {
+			return nil, fmt.Errorf("a category is named %q, which the Other branch answers with; rename it or turn the Other branch off", classifierOtherCategory)
+		}
+		if len(categories) >= MaxClassifierCategories {
+			return nil, fmt.Errorf("a classifier may declare at most %d categories, the Other branch included", MaxClassifierCategories)
+		}
+	}
+	if fallback := strings.TrimSpace(textValue(options["fallbackCategory"], "")); fallback != "" {
+		if !seen[fallback] && !(fallback == classifierOtherCategory && classifierHasOther(parameters)) {
 			return nil, fmt.Errorf("the fallback category %q is not one of the categories", fallback)
 		}
 	}
@@ -535,13 +579,30 @@ func classifierPorts(parameters map[string]any, _ workflow.TypeVersion) ([]workf
 		// the one error that explains it.
 		return chainModelInputs(), []workflow.Port{{Name: "0", DisplayName: "Category 1", Kind: workflow.ConnectionMain}}
 	}
-	outputs := make([]workflow.Port, 0, len(categories))
+	outputs := make([]workflow.Port, 0, len(categories)+1)
 	for index, category := range categories {
 		outputs = append(outputs, workflow.Port{
 			Name: fmt.Sprintf("%d", index), DisplayName: category.name, Kind: workflow.ConnectionMain,
 		})
 	}
+	if classifierHasOther(parameters) {
+		outputs = append(outputs, workflow.Port{
+			Name: fmt.Sprintf("%d", len(categories)), DisplayName: "Other", Kind: workflow.ConnectionMain,
+		})
+	}
 	return chainModelInputs(), outputs
+}
+
+// classifierChoices are the categories the model may answer with: the
+// declared ones, and other when the Other branch is on, last, as its output
+// is.
+func classifierChoices(parameters map[string]any, categories []classifierCategory) []classifierCategory {
+	if !classifierHasOther(parameters) {
+		return categories
+	}
+	return append(append([]classifierCategory(nil), categories...), classifierCategory{
+		name: classifierOtherCategory, description: "Text that matches none of the other categories",
+	})
 }
 
 // classifierSchema holds the model to exactly one of the declared categories.
@@ -586,10 +647,11 @@ func classifierPrompt(categories []classifierCategory, text string) string {
 // declared port gets a stream, empty where nothing matched, which is what
 // tells the runner not to run the branch below it.
 func (executor *RootChainExecutor) executeTextClassifier(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
-	categories, err := classifierCategories(ir.Parameters)
+	declared, err := classifierCategories(ir.Parameters)
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
+	categories := classifierChoices(ir.Parameters, declared)
 	model, err := executor.resolveChainModel(ctx, ir, input, request)
 	if err != nil {
 		return nil, err
@@ -1067,6 +1129,9 @@ func (executor *RootChainExecutor) qaRetriever(ir workflow.IRNode, input workflo
 // repaired and an unmatchable one fails named.
 var sentimentKinds = []string{"positive", "neutral", "negative"}
 
+// sentimentAnalysisNode is version 1, kept as it was for the workflows saved
+// with it: one output and the fixed scale. Version 2 (ai_sentiment.go) routes
+// each item to an output per category, as n8n's analyser does.
 func sentimentAnalysisNode() node.Definition {
 	return node.Definition{
 		Type:        SentimentAnalysisNodeType,

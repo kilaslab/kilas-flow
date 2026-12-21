@@ -282,6 +282,15 @@ type mapping struct {
 	// key. They are left behind without the blocking issue an unbound
 	// credential otherwise raises; the translator says what became of each.
 	releasedCredentials []string
+	// credentialsInUse names which of the node's listed n8n credential types
+	// its parameters actually read. n8n keeps a stale entry in a node's
+	// credentials map when the author switches authentication mode or type,
+	// and runs with only the one the selected mode names; asking for every
+	// listed type would block an import on a credential the workflow never
+	// used. It returns a subset of the listed types, and all of them when the
+	// parameters cannot say (a mode chosen by an expression). Nil means every
+	// listed type is in use.
+	credentialsInUse func(node Node) []string
 }
 
 // SupportedMappings is the advertised subset, in stable order.
@@ -330,6 +339,7 @@ var mappings = []mapping{
 	{
 		n8nType: "n8n-nodes-base.httpRequest", kilasType: "kilasflow.httpRequest", kilasVersion: workflow.V(1),
 		exportTypeVersion: 4.2, toKilas: httpToKilas, toN8N: httpToN8N,
+		credentialsInUse: httpCredentialsInUse,
 	},
 	{
 		n8nType: "n8n-nodes-base.webhook", kilasType: "kilasflow.webhook", kilasVersion: workflow.V(1),
@@ -689,12 +699,23 @@ var mappings = []mapping{
 		exportTypeVersion: 1.9, toKilas: chainToKilas, toN8N: chainToN8N,
 	},
 	{
-		// Editor-only in this slice: hosted chat, embed widgets, CORS and
-		// public auth are dropped rather than run. All published 1.x versions
-		// land here so a 1.1 corpus node and a 1.4 export are not placeholders.
-		n8nType: "@n8n/n8n-nodes-langchain.chatTrigger", kilasType: ChatTriggerNodeType, kilasVersion: workflow.V(1),
-		exportTypeVersion: 1.1, publishedVersions: []float64{1, 1.1, 1.2, 1.3, 1.4},
+		// The chat's settings cross under n8n's own keys, the hosted page,
+		// the embedded widget and their auth included; see chat_trigger.go.
+		// Every published version lands here, and a chat that streams or
+		// answers through Respond to Chat goes back at a version that has it.
+		n8nType: n8nChatTriggerType, kilasType: ChatTriggerNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1.1, publishedVersions: []float64{1, 1.1, 1.2, 1.3, 1.4, 1.5},
+		minimumExportVersion: chatTriggerMinimumVersion, credentialsInUse: chatCredentialsInUse,
 		toKilas: chatTriggerToKilas, toN8N: chatTriggerToN8N,
+	},
+	{
+		// Respond to Chat keeps n8n's keys; see respond_to_chat.go. Every
+		// published version lands here. A node goes back at the version it
+		// came in at, at 1.0 only while it keeps that version's waitUserReply,
+		// and at 1.2, whose behaviour this server's node has, when written here.
+		n8nType: n8nRespondToChatType, kilasType: RespondToChatNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: respondToChatExportVersion, publishedVersions: respondToChatPublishedVersions,
+		versionFor: respondToChatVersion, toKilas: respondToChatToKilas, toN8N: respondToChatToN8N,
 	},
 	{
 		n8nType: "@n8n/n8n-nodes-langchain.lmChatOpenAi", kilasType: "kilasflow.lmChatOpenAi", kilasVersion: workflow.V(1),
@@ -750,6 +771,7 @@ var mappings = []mapping{
 	{
 		n8nType: "@n8n/n8n-nodes-langchain.toolHttpRequest", kilasType: "kilasflow.httpTool", kilasVersion: workflow.V(1),
 		exportTypeVersion: 1.1, toKilas: httpToolToKilas, toN8N: httpToolToN8N,
+		credentialsInUse: httpCredentialsInUse,
 	},
 	// The tool and model nodes this server already implements, whose n8n
 	// equivalents had no entry at all — so they arrived as unsupported
@@ -901,9 +923,13 @@ var mappings = []mapping{
 	{
 		n8nType: "n8n-nodes-base.gmail", kilasType: GmailNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 2.1, toKilas: gmailToKilas, toN8N: gmailToN8N,
+		minimumExportVersion: gmailMinimumExportVersion,
 		// The version-2 implementation's versions: export writes that shape
-		// (sendTo, emailType), which version 1 does not read.
-		publishedVersions: []float64{2, 2.1, 2.2},
+		// (sendTo, emailType), which version 1 does not read. 2.3 is the
+		// same implementation with the same parameters; only its custom
+		// form changes, keying an answer by a field's custom name and no
+		// longer offering a multiple-choice dropdown (gmailToN8N names that).
+		publishedVersions: []float64{2, 2.1, 2.2, 2.3},
 	},
 	{
 		n8nType: "n8n-nodes-base.gmailTrigger", kilasType: GmailTriggerNodeType, kilasVersion: workflow.V(1),
@@ -953,6 +979,21 @@ var mappings = []mapping{
 		n8nType: "n8n-nodes-base.googleDocs", kilasType: "kilasflow.googleDocs", kilasVersion: workflow.V(1),
 		exportTypeVersion: 2, publishedVersions: []float64{1, 2},
 		toKilas: googleDocsToKilas, toN8N: googleDocsToN8N, refuseKilas: refuseUnsupportedGoogleDocs,
+	},
+	// Google Analytics, on the native node that reads n8n's version 2 GA4
+	// report keys; see googleanalytics.go. Version 1 spoke Universal
+	// Analytics only and is refused at import, so only 2 goes back out.
+	{
+		n8nType: "n8n-nodes-base.googleAnalytics", kilasType: "kilasflow.googleAnalytics", kilasVersion: workflow.V(1),
+		exportTypeVersion: 2, publishedVersions: []float64{2},
+		toKilas: googleAnalyticsToKilas, toN8N: packToN8N, refuseKilas: refuseUnsupportedGoogleAnalytics,
+	},
+	// Google Tasks, on the native node that reads n8n's own parameter keys;
+	// see googletasks.go. n8n has published one version.
+	{
+		n8nType: "n8n-nodes-base.googleTasks", kilasType: "kilasflow.googleTasks", kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, publishedVersions: []float64{1},
+		toKilas: googleTasksToKilas, toN8N: packToN8N, refuseKilas: refuseUnsupportedGoogleTasks,
 	},
 	// The email pair. Send Email's parameter keys are n8n's own on both sides
 	// of the version split — v1's top-level ccEmail, bccEmail and attachments
@@ -1110,9 +1151,8 @@ var mappings = []mapping{
 	// Supabase rows, under n8n's own parameter names; n8n publishes version 1
 	// alone. OAuth2 imports with a blocking issue to attach a secret key; a
 	// resource, an operation, a filter mode or a condition the node does not
-	// send is refused by name. supabaseTool is not mapped and imports as a
-	// placeholder, as every tool variant without an entry in toolVariants
-	// does. See supabase.go.
+	// send is refused by name. Its agent-tool form, supabaseTool, arrives
+	// through toolVariants. See supabase.go.
 	{
 		n8nType: "n8n-nodes-base.supabase", kilasType: SupabaseNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1, publishedVersions: []float64{1},
@@ -1149,6 +1189,13 @@ var mappings = []mapping{
 		n8nType: "n8n-nodes-base.openWeatherMap", kilasType: "kilasflow.openWeatherMap", kilasVersion: workflow.V(1),
 		exportTypeVersion: 1, publishedVersions: openWeatherMapPublishedVersions,
 		toKilas: openWeatherMapToKilas, toN8N: openWeatherMapToN8N,
+	},
+	// Hacker News through its public search API, under n8n's keys and
+	// defaults; n8n publishes version 1 alone. See hacker_news.go.
+	{
+		n8nType: "n8n-nodes-base.hackerNews", kilasType: "kilasflow.hackerNews", kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, publishedVersions: hackerNewsPublishedVersions,
+		toKilas: hackerNewsToKilas, toN8N: hackerNewsToN8N,
 	},
 	// The OpenAI-compatible providers. Each publishes an endpoint that speaks
 	// OpenAI's protocol, so the native node is the same one in every case and
@@ -1255,10 +1302,15 @@ var mappings = []mapping{
 		toKilas: chainRetrievalQaToKilas, toN8N: chainRetrievalQaToN8N,
 	},
 	{
-		n8nType: "@n8n/n8n-nodes-langchain.sentimentAnalysis", kilasType: SentimentAnalysisType, kilasVersion: workflow.V(1),
-		exportTypeVersion: 1.1, publishedVersions: []float64{1, 1.1},
+		// Both n8n versions route each item to one output per category,
+		// which only this server's version 2 does, so both land on it; the
+		// version written back is 1, which reads every option it carries and
+		// runs the items in order, as this server does (1.1 batches them).
+		n8nType: "@n8n/n8n-nodes-langchain.sentimentAnalysis", kilasType: SentimentAnalysisType, kilasVersion: sentimentTargetVersion,
+		exportTypeVersion: 1, publishedVersions: []float64{1, 1.1},
 		toKilas: sentimentAnalysisToKilas, toN8N: sentimentAnalysisToN8N,
-		refuseKilas: refuseCustomSentimentCategories,
+		refuseKilas: refuseUnbuildableSentimentCategories, importVersionFor: sentimentImportVersion,
+		versionFor: sentimentExportVersion,
 	},
 	// The Data Table family. Twelve operations across two resources — seven
 	// row operations and five table ones, with the table update surfaced as
@@ -1319,8 +1371,9 @@ const FormTriggerType = "kilasflow.formTrigger"
 // trigger, mirrored from nodes.FormNodeType.
 const FormNodeType = "kilasflow.form"
 
-// ChatTriggerNodeType is the editor chat start, mirrored from
-// nodes.ChatTriggerNodeType. Hosted chat is not mapped; the node itself is.
+// ChatTriggerNodeType is the chat start, mirrored from
+// nodes.ChatTriggerNodeType: the canvas chat, a hosted page or an embedded
+// widget, all imported with their n8n settings.
 const ChatTriggerNodeType = "kilasflow.chatTrigger"
 
 const (
@@ -1550,7 +1603,7 @@ var toolVariants = map[string]toolVariant{
 		// The version-2 implementation is the one usable as a tool.
 		publishedVersions: []float64{2, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7},
 	},
-	TelegramNodeType: {kilasType: TelegramToolNodeType},
+	TelegramNodeType: {kilasType: TelegramToolNodeType, toKilas: telegramToolToKilas},
 	// The RSS Read tool: the read node with the tool's own naming, which is
 	// what n8n's onboarding template 6270 asks an agent for.
 	RssFeedReadNodeType: {kilasType: RssFeedReadToolNodeType},
@@ -1561,8 +1614,21 @@ var toolVariants = map[string]toolVariant{
 	// The Google Docs tool is version 2 only: n8n's version-1 Docs node is
 	// not usable as a tool.
 	GoogleDocsNodeType: {kilasType: GoogleDocsToolNodeType, toKilas: googleDocsToolToKilas, publishedVersions: []float64{2}},
+	// The Google Tasks tool has its base node's one version.
+	GoogleTasksNodeType: {kilasType: GoogleTasksToolNodeType, toKilas: googleTasksToolToKilas},
 	// The Airtable tool has its base node's versions (2 to 2.2, and 1).
 	AirtableNodeType: {kilasType: AirtableToolNodeType, toKilas: airtableToolToKilas},
+	// The Date & Time tool is version 2 only: n8n's version-1 node is not
+	// usable as a tool.
+	DateTimeNodeType: {kilasType: DateTimeToolNodeType, toKilas: dateTimeToolToKilas, publishedVersions: []float64{2}},
+	// The Slack tool is the version-2 implementation's: version 1 is not
+	// usable as a tool.
+	SlackNodeType: {
+		kilasType: SlackToolNodeType, toKilas: slackToolToKilas,
+		publishedVersions: []float64{2, 2.1, 2.2, 2.3, 2.4, 2.5},
+	},
+	// The Supabase tool has its base node's one version.
+	SupabaseNodeType: {kilasType: SupabaseToolNodeType, toKilas: supabaseToolToKilas},
 }
 
 // toolVariantMapping derives the import mapping of an n8n <type>Tool from
@@ -1589,6 +1655,9 @@ func toolVariantMapping(nodeType string) (mapping, bool) {
 	return mapping{
 		n8nType: nodeType, kilasType: variant.kilasType, kilasVersion: base.kilasVersion,
 		toKilas: toKilas, refuseKilas: base.refuseKilas, importOnly: true,
+		// The tool form reads the base node's parameters, its authentication
+		// among them, so the same credentials are in use.
+		credentialsInUse: base.credentialsInUse,
 	}, true
 }
 
@@ -1861,11 +1930,17 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 	// Before anything reads the connections: an appending Merge's unwired
 	// inputs are closed up, which renumbers edges into it.
 	mergeCompacted := compactMergeInputs(&source)
+	// A Sentiment Analysis list's trailing blank categories, with no wire on
+	// their outputs, are dropped, which moves its error output down too.
+	sentimentTrimmed := trimSentimentTrailingBlanks(&source)
 	// And a reranker wire n8n ignores is dropped, as n8n treats it.
 	rerankerIssues := rerankerWireIssues(&source)
 	// A Split In Batches v1/v2 whose context another node reads cannot be
 	// carried; one whose context nobody reads can.
 	rerankerIssues = append(rerankerIssues, splitInBatchesContextIssues(&source)...)
+	// And a tool wired to an OpenAI node that hides its tools input is one
+	// n8n never called.
+	rerankerIssues = append(rerankerIssues, openAiHiddenToolWireIssues(&source)...)
 
 	// A placeholder's declared ports must cover the edges the source workflow
 	// drew, so the arity has to be known before the node is converted — which
@@ -1923,6 +1998,12 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 		if note, compacted := mergeCompacted[node.Name]; compacted {
 			unsupported = append(unsupported, ImportIssue{
 				Severity: SeverityLossy, NodeName: name, NodeID: id, Field: "numberInputs",
+				Type: node.Type, TypeVersion: sourceTypeVersion(node.TypeVersion), Reason: note,
+			})
+		}
+		if note, trimmed := sentimentTrimmed[node.Name]; trimmed {
+			unsupported = append(unsupported, ImportIssue{
+				Severity: SeverityLossy, NodeName: name, NodeID: id, Field: "options.categories",
 				Type: node.Type, TypeVersion: sourceTypeVersion(node.TypeVersion), Reason: note,
 			})
 		}
@@ -1998,7 +2079,11 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 		if node.Type != communityMCPClientToolType {
 			coveredListing = false
 		}
-		if issue, referenced := credentialIssue(name, id, converted.Type, withoutCredentials(node, entry.releasedCredentials)); referenced && !coveredListing {
+		inUse, unused := splitCredentialsInUse(entry, withoutCredentials(node, entry.releasedCredentials))
+		if notice, left := unusedCredentialsIssue(name, id, node, unused); left && !coveredListing {
+			unsupported = append(unsupported, notice)
+		}
+		if issue, referenced := credentialIssue(name, id, converted.Type, inUse); referenced && !coveredListing {
 			// Blocking, including for GOWA. An unbound credential on a node that
 			// had one in n8n is a node that will call somebody's service
 			// unauthenticated or not at all, and downgrading it to lossy let a
@@ -2039,12 +2124,14 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 	// repairs and a model to repair with, and this server's parser carries
 	// that repair loop in its own retries. A wrapper with an inner parser is
 	// therefore merged into it — the inner node reaches the chain, the
-	// wrapper's own model is not connected, and the wrapper itself has
-	// nothing left to be — while a wrapper standing alone stays, and its own
-	// validator names the schema it never had.
+	// wrapper's own model is not connected (and is left out when it fed
+	// nothing else), and the wrapper itself has nothing left to be — while a
+	// wrapper standing alone stays, and its own validator names the schema it
+	// never had.
 	parserWrappers := parserWrapperInner(source, listedSources(payload), nameByN8NType(source, n8nOutputParserAutofixing))
 	nodes, spliceAdjustments := mergeParserWrappers(nodes, idByName, parserWrappers)
 	unsupported = append(unsupported, spliceAdjustments...)
+	nodes, unsupported, droppedModels := dropRepairOnlyModels(source, nodes, unsupported, idByName, parserWrappers)
 
 	typeByID := make(map[string]string, len(nodes))
 	versionByID := make(map[string]workflow.TypeVersion, len(nodes))
@@ -2056,8 +2143,12 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 		parametersByID[converted.ID] = converted.Parameters
 		settingsByID[converted.ID] = converted.Settings
 	}
-	connections, connectionIssues := importConnections(source.Connections, listedSources(payload), idByName, typeByID, versionByID, parametersByID, settingsByID, catalog, parserWrappers)
+	connections, connectionIssues := importConnections(source.Connections, listedSources(payload), idByName, typeByID, versionByID, parametersByID, settingsByID, catalog, parserWrappers, droppedModels)
 	unsupported = append(unsupported, connectionIssues...)
+	// An OpenAI node older than its tool bound looped with none; it needs
+	// the connections to know whether it calls tools at all.
+	unsupported = append(unsupported, boundUnversionedToolLoops(nodes, connections, sourceByID)...)
+	unsupported = append(unsupported, respondToChatOutputIssues(nodes, connections, sourceByID)...)
 	// A hasOutputParser flag whose parser survived as its own node with an
 	// ai_outputParser edge is answered by that edge: the converter reports
 	// the flag because it sees one node, but the workflow as a whole kept
@@ -2073,7 +2164,7 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 	for _, converted := range nodes {
 		names[converted.Name] = true
 	}
-	pinData, pinIssues := importPinData(source.PinData, names)
+	pinData, pinIssues := importPinData(source.PinData, names, droppedModels)
 	unsupported = append(unsupported, pinIssues...)
 	unsupported = append(unsupported, documentIssues(source)...)
 	if catalog != nil && switchOff {
@@ -2144,8 +2235,10 @@ func withSourceIdentity(issues []ImportIssue, sourceByID map[string]Node, idByNa
 //
 // n8n runs a workflow whose nodes loop back on one another — a poll that
 // waits and asks again, a branch that returns to the If that decided it — and
-// KilasFlow refuses any loop that neither closes onto a Loop Over Items node
-// nor passes through a Wait. A poll that waits runs as it did in n8n.
+// KilasFlow refuses a loop that neither closes onto a Loop Over Items node,
+// passes through a Wait, nor goes back through a branch that can leave it. A
+// poll that waits, and a retry that ends when an If sends its answer on, run
+// as they did in n8n.
 // Without this the import said nothing blocking and the first run failed with
 // workflow.invalid_topology, while the migration guide promises that no
 // blocking entries means the workflow activates (BUG-gk7mf5).
@@ -2178,9 +2271,10 @@ func cycleIssues(document workflow.Document, catalog workflow.Catalog, sourceByI
 			NodeName: nameByID[cycle[0]], NodeID: cycle[0], Field: "connections",
 			Type: start.Type, TypeVersion: sourceTypeVersion(start.TypeVersion),
 			Reason: fmt.Sprintf("these nodes connect in a loop: %s. KilasFlow runs a loop only when it closes back "+
-				"onto a Loop Over Items (Split In Batches) node or passes through a Wait with no Merge on it, so run "+
-				"and activate refuse this workflow until the loop is removed, rebuilt around Loop Over Items, or "+
-				"given a Wait.", strings.Join(named, " → ")),
+				"onto a Loop Over Items (Split In Batches) node, passes through a Wait, or goes through a branch "+
+				"such as an If whose other output leaves the loop, with no Merge on it, so run and activate refuse "+
+				"this workflow until the loop is removed, rebuilt around Loop Over Items, or given a Wait or a way "+
+				"out.", strings.Join(named, " → ")),
 		})
 	}
 	return issues
@@ -2453,13 +2547,19 @@ func documentIssues(source Document) []ImportIssue {
 // silent-drop problem the dropped-element report exists to prevent. Only each
 // item's `json` payload is carried; n8n also pins binary attachments, which
 // have no shape in a document (a BinaryRef is a runtime store key, not data).
-func importPinData(source map[string]any, known map[string]bool) (map[string][]workflow.Item, []ImportIssue) {
+//
+// A node in leftOut was left out on purpose and its own note already says its
+// pin went with it, so its pin is dropped without a second entry.
+func importPinData(source map[string]any, known, leftOut map[string]bool) (map[string][]workflow.Item, []ImportIssue) {
 	if len(source) == 0 {
 		return nil, nil
 	}
 	var issues []ImportIssue
 	pinned := make(map[string][]workflow.Item, len(source))
 	for name, value := range source {
+		if !known[name] && leftOut[name] {
+			continue
+		}
 		if !known[name] {
 			issues = append(issues, ImportIssue{
 				Severity: SeverityDropped, Field: "pinData", NodeName: name,
@@ -2520,7 +2620,7 @@ func pinnedItems(value any) ([]workflow.Item, error) {
 // sources (listed, read from the JSON because the map forgets it). n8n walks
 // the connections into one input in that order to find which output of a node
 // `$('X')` reads, and the engine walks the document's order the same way.
-func importConnections(source Connections, listed []string, idByName, typeByID map[string]string, versionByID map[string]workflow.TypeVersion, parametersByID, settingsByID map[string]map[string]any, catalog workflow.Catalog, parserWrappers map[string]string) ([]workflow.Connection, []Unsupported) {
+func importConnections(source Connections, listed []string, idByName, typeByID map[string]string, versionByID map[string]workflow.TypeVersion, parametersByID, settingsByID map[string]map[string]any, catalog workflow.Catalog, parserWrappers map[string]string, droppedModels map[string]bool) ([]workflow.Connection, []Unsupported) {
 	connections := make([]workflow.Connection, 0)
 	issues := make([]Unsupported, 0)
 	spliced := map[string]bool{}
@@ -2596,6 +2696,12 @@ func importConnections(source Connections, listed []string, idByName, typeByID m
 						continue
 					}
 					if kind == workflow.ConnectionLanguageModel && parserWrappers[target.Node] != "" {
+						// A model left out by dropRepairOnlyModels already
+						// has its one note; a second on the wrapper would
+						// tell the same story twice.
+						if droppedModels[sourceName] {
+							continue
+						}
 						issues = append(issues, Unsupported{
 							Severity: SeverityLossy,
 							NodeName: target.Node, NodeID: idByName[target.Node],
@@ -2666,6 +2772,34 @@ func importConnections(source Connections, listed []string, idByName, typeByID m
 								})
 							}
 						}
+					}
+					if sourceOK && !targetOK && kind == workflow.ConnectionMemory && typeByID[targetID] == RespondToChatNodeType &&
+						respondToChatMemoryOff(parametersByID[targetID]) {
+						// Respond to Chat has a Memory input only while it adds
+						// its message to memory, in n8n as here. Any other
+						// value is reported on the node and the edge is held
+						// back below, or kept on the input an expression gives.
+						issues = append(issues, Unsupported{
+							Severity: SeverityDropped,
+							NodeName: target.Node, NodeID: targetID, Field: "connections",
+							Reason: fmt.Sprintf("the memory %q connected to this Respond to Chat node was not carried: the node reads a memory "+
+								"only when its option to add the message to memory is on, which it is not here, "+
+								"so n8n did not read it either", sourceName),
+						})
+						continue
+					}
+					if sourceOK && !targetOK && kind == workflow.ConnectionMemory && typeByID[targetID] == ChatTriggerNodeType {
+						// The trigger has a Memory input only while it shows a
+						// public chat's earlier messages from memory, in n8n
+						// as here, so this edge did nothing there either.
+						issues = append(issues, Unsupported{
+							Severity: SeverityDropped,
+							NodeName: target.Node, NodeID: targetID, Field: "connections",
+							Reason: fmt.Sprintf("the memory %q connected to this chat trigger was not carried: the trigger reads a memory "+
+								"only when the chat is public and shows earlier messages from memory, which this chat does not, "+
+								"so n8n did not read it either", sourceName),
+						})
+						continue
 					}
 					if !sourceOK || !targetOK {
 						// Held back rather than dropped silently: recording an
@@ -2907,6 +3041,109 @@ func mergeParserWrappers(nodes []workflow.Node, idByName map[string]string, pars
 		kept = append(kept, converted)
 	}
 	return kept, nil
+}
+
+// dropRepairOnlyModels leaves out a model whose every connection went to an
+// auto-fixing wrapper that mergeParserWrappers folded into its parser. The
+// wrapper's repair loop now runs through the chain's own model, so such a
+// model has nothing left to power: kept, it would stand on the canvas wired
+// to nothing, and run and activate refuse a node cut off from the trigger.
+// Its own diagnostics (a credential to attach, say) go with it, and one note
+// says it was left out (and that its pinned data went too, when it had any).
+// A model that also feeds anything else stays.
+//
+// A model is matched by node, not by connection key: a key that names no
+// node is importConnections' to report, and an all-whitespace name was
+// renamed on conversion, so only idByName says which node a key means. The
+// returned set holds the n8n names (connection keys) of the models left out,
+// for the connection and pin passes to stay quiet about them.
+func dropRepairOnlyModels(source Document, nodes []workflow.Node, issues []ImportIssue, idByName map[string]string, parserWrappers map[string]string) ([]workflow.Node, []ImportIssue, map[string]bool) {
+	if len(parserWrappers) == 0 {
+		return nodes, issues, nil
+	}
+	droppedByID := map[string]string{}
+	for sourceName, kinds := range source.Connections {
+		if parserWrappers[sourceName] != "" {
+			continue
+		}
+		id, known := idByName[sourceName]
+		if !known {
+			continue
+		}
+		feedsWrapper, feedsOther := false, false
+		for kind, slots := range kinds {
+			for _, targets := range slots {
+				for _, target := range targets {
+					if kind == string(workflow.ConnectionLanguageModel) && parserWrappers[target.Node] != "" {
+						feedsWrapper = true
+					} else {
+						feedsOther = true
+					}
+				}
+			}
+		}
+		if feedsWrapper && !feedsOther && !receivesAnything(source.Connections, sourceName) {
+			droppedByID[id] = sourceName
+		}
+	}
+	if len(droppedByID) == 0 {
+		return nodes, issues, nil
+	}
+	kept := make([]workflow.Node, 0, len(nodes))
+	for _, converted := range nodes {
+		if _, dropped := droppedByID[converted.ID]; !dropped {
+			kept = append(kept, converted)
+		}
+	}
+	droppedNames := make(map[string]bool, len(droppedByID))
+	for _, name := range droppedByID {
+		droppedNames[name] = true
+	}
+	keptIssues := make([]ImportIssue, 0, len(issues))
+	for _, issue := range issues {
+		if _, dropped := droppedByID[issue.NodeID]; dropped {
+			continue
+		}
+		if issue.NodeID == "" && droppedNames[issue.NodeName] {
+			continue
+		}
+		keptIssues = append(keptIssues, issue)
+	}
+	ids := make([]string, 0, len(droppedByID))
+	for id := range droppedByID {
+		ids = append(ids, id)
+	}
+	sort.Slice(ids, func(i, j int) bool { return droppedByID[ids[i]] < droppedByID[ids[j]] })
+	for _, id := range ids {
+		name := droppedByID[id]
+		reason := "this model only powered an Auto-fixing Output Parser's repair loop, which the parser it wrapped now runs " +
+			"through the chain's own model, so it was left out: it would have stood wired to nothing"
+		if _, pinned := source.PinData[name]; pinned {
+			reason += "; the data pinned to it was not carried either"
+		}
+		keptIssues = append(keptIssues, ImportIssue{
+			Severity: SeverityDropped,
+			NodeName: name, NodeID: id,
+			Reason: reason,
+		})
+	}
+	return kept, keptIssues, droppedNames
+}
+
+// receivesAnything reports whether any connection in the source ends at name.
+func receivesAnything(connections Connections, name string) bool {
+	for _, kinds := range connections {
+		for _, slots := range kinds {
+			for _, targets := range slots {
+				for _, target := range targets {
+					if target.Node == name {
+						return true
+					}
+				}
+			}
+		}
+	}
+	return false
 }
 
 // portDirection selects which side of a definition resolvePort reads.
@@ -3270,6 +3507,14 @@ func Export(document workflow.Document, catalog workflow.Catalog) (ExportResult,
 		}
 	}
 
+	// A private chat's Memory input is this server's own; n8n's private chat
+	// has none, so the edge into it is named and not written.
+	privateChats := map[string]bool{}
+	for _, node := range document.Nodes {
+		if node.Type == ChatTriggerNodeType && !chatMayBePublic(node.Parameters) {
+			privateChats[node.ID] = true
+		}
+	}
 	for _, connection := range document.Connections {
 		if store, served := storeByLoader[connection.Target.NodeID]; served && connection.Kind == workflow.ConnectionMain {
 			connection.Target = workflow.Endpoint{NodeID: store, Port: "main"}
@@ -3288,6 +3533,11 @@ func Export(document workflow.Document, catalog workflow.Catalog) (ExportResult,
 				Reason: fmt.Sprintf("the connection from %q to %q on channel %q has no n8n equivalent and was dropped",
 					sourceName, targetName, connection.Kind),
 			})
+			continue
+		}
+
+		if connection.Kind == workflow.ConnectionMemory && privateChats[connection.Target.NodeID] {
+			result.Lossy = append(result.Lossy, chatPrivateMemoryEdge(targetName, sourceName))
 			continue
 		}
 
@@ -3737,7 +3987,18 @@ func nodeIssues(name, id string, node Node) []ImportIssue {
 		})
 	}
 
-	if strings.TrimSpace(node.WebhookID) != "" {
+	switch {
+	case strings.TrimSpace(node.WebhookID) == "":
+	case chatAddressMoves(node):
+		// A public chat's address is what its visitors hold: losing it is a
+		// change they see, not an internal identity left behind.
+		issues = append(issues, ImportIssue{
+			Severity: SeverityLossy,
+			NodeName: name, NodeID: id, Field: "webhookId",
+			Type: node.Type, TypeVersion: sourceTypeVersion(node.TypeVersion),
+			Reason: chatAddressReason,
+		})
+	default:
 		add("webhookId", "n8n's per-node webhook identity is meaningless in this installation; KilasFlow assigns its own webhook binding on activation")
 	}
 
@@ -4008,6 +4269,10 @@ func credentialIssue(name, id, kilasType string, node Node) (ImportIssue, bool) 
 		} else {
 			advice = append(advice, fmt.Sprintf("KilasFlow has no %s credential type, so attach a local credential the node accepts", credentialType))
 		}
+		if _, unlisted := value.(unlistedCredential); unlisted {
+			described = append(described, credentialType+" (which its authentication setting names, with no credential of that type attached)")
+			continue
+		}
 		if display == "" {
 			described = append(described, credentialType)
 			continue
@@ -4027,6 +4292,96 @@ func credentialIssue(name, id, kilasType string, node Node) (ImportIssue, bool) 
 			"this node used %s in n8n. Credential identifiers belong to the instance they came from, so the node was imported unbound: %s before activating.",
 			strings.Join(described, ", "), strings.Join(advice, "; ")),
 		CredentialTypes: attachable,
+	}, true
+}
+
+// CredentialsInUse returns which of the n8n credential types listed on a node
+// its parameters actually use, sorted: the ones the imported node asks the
+// user to create and attach. n8n keeps a stale entry in a node's credentials
+// map after the author switches authentication mode or credential type, and
+// only the credential the selected mode names is read when the node runs.
+//
+// A node type whose mapping does not say which it reads, or whose deciding
+// parameter is an expression, has every listed type in use. typeVersion is
+// the node's n8n version, for a mapping whose modes differ between versions.
+func CredentialsInUse(nodeType string, typeVersion float64, parameters map[string]any, listed []string) []string {
+	node := Node{Type: nodeType, TypeVersion: typeVersion, Parameters: parameters, Credentials: map[string]any{}}
+	for _, credentialType := range listed {
+		node.Credentials[credentialType] = map[string]any{}
+	}
+	entry, found := staticN8NMapping(nodeType)
+	if !found {
+		return sortedKeys(node.Credentials)
+	}
+	inUse, _ := splitCredentialsInUse(entry, withoutCredentials(node, entry.releasedCredentials))
+	return sortedKeys(inUse.Credentials)
+}
+
+// staticN8NMapping is byN8NType without the community fallback, which needs a
+// catalogue: a community node's credentials are all in use.
+func staticN8NMapping(nodeType string) (mapping, bool) {
+	for _, entry := range mappings {
+		if entry.n8nType == nodeType && !entry.exportOnly {
+			return entry, true
+		}
+	}
+	return toolVariantMapping(nodeType)
+}
+
+// splitCredentialsInUse splits a node's listed credentials into the node with
+// only the ones its parameters read, and the sorted types it lists but does
+// not read. A type its parameters read that it does not list, beside one it
+// does (a credential attached under an earlier setting and none of the type
+// the current one names), is added as unlistedCredential, so the node still
+// blocks on it as it did when every listed type was asked for; a type the
+// mapping releases is not. A node that lists no credential at all is left as
+// it is: its translator names the type to create, without blocking, as an
+// n8n node that carried no credential always imported.
+func splitCredentialsInUse(entry mapping, node Node) (Node, []string) {
+	if entry.credentialsInUse == nil || len(node.Credentials) == 0 {
+		return node, nil
+	}
+	reads := entry.credentialsInUse(node)
+	kept := make(map[string]any, len(reads))
+	var unused []string
+	for _, credentialType := range sortedKeys(node.Credentials) {
+		if slices.Contains(reads, credentialType) {
+			kept[credentialType] = node.Credentials[credentialType]
+			continue
+		}
+		unused = append(unused, credentialType)
+	}
+	for _, credentialType := range reads {
+		if _, listed := kept[credentialType]; !listed && !slices.Contains(entry.releasedCredentials, credentialType) {
+			kept[credentialType] = unlistedCredential{}
+		}
+	}
+	node.Credentials = kept
+	return node, unused
+}
+
+// unlistedCredential stands, in a node's credentials, for a type its
+// parameters read that its n8n credentials map did not list.
+type unlistedCredential struct{}
+
+// unusedCredentialsIssue notes the credential types a node listed and did not
+// use, so leaving them behind is said rather than silent. It does not block:
+// the node never read them in n8n either.
+func unusedCredentialsIssue(name, id string, node Node, unused []string) (ImportIssue, bool) {
+	if len(unused) == 0 {
+		return ImportIssue{}, false
+	}
+	leftBehind := "it was left behind and needs nothing attached"
+	if len(unused) > 1 {
+		leftBehind = "they were left behind and need nothing attached"
+	}
+	return ImportIssue{
+		Severity: SeverityDropped,
+		NodeName: name, NodeID: id, Field: "credentials",
+		Type: node.Type, TypeVersion: sourceTypeVersion(node.TypeVersion),
+		Reason: fmt.Sprintf(
+			"this node listed %s in n8n, which its authentication setting does not read (n8n keeps a credential chosen under an earlier setting); %s.",
+			strings.Join(unused, ", "), leftBehind),
 	}, true
 }
 

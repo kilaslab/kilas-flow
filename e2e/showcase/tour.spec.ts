@@ -6,6 +6,8 @@ import type { Page } from '@playwright/test';
 
 import { test, expect } from '../fixtures';
 import { addColumn, createDatastore, insertRow } from '../fixtures/datastore';
+import { chatAgentWorkflowDocument, startScriptedModel } from '../helpers/scripted-model';
+import { startServer } from '../helpers/server';
 import { createCredential, createEmbedSession, createWorkflow, runWorkflow, waitForExecution } from '../helpers/seed';
 
 // One picture per surface. Every test seeds its own instance through the
@@ -422,7 +424,7 @@ test('24 condition operators that follow each row’s type', async ({ page, serv
 	await expect(graphNode(page, 'if')).toBeVisible();
 	await graphNode(page, 'if').click();
 	const panel = page.getByRole('region', { name: 'Big order? properties' });
-	await expect(panel.getByLabel('Conditions operator 3', { exact: true })).toHaveValue('lengthGt');
+	await expect(panel.getByLabel('Conditions operator 3', { exact: true })).toHaveAttribute('data-value', 'lengthGt');
 	await shoot(page, '24-condition-operators');
 });
 
@@ -588,4 +590,36 @@ test('35 a workflow’s Executions tab, its runs beside the one picked', async (
 	const picked = await cards.nth(1).getAttribute('data-run-id');
 	await expect(page.getByTestId('execution-detail')).toContainText(picked!);
 	await shoot(page, '35-workflow-executions');
+});
+
+// Its own server, as e2e/tests/ai-logs.spec.ts boots one: the instance may
+// reach only the scripted model, which answers with a calculator call and
+// then the sum, so the reply has a tool step and the logs a filled run.
+test('36 the chat and its run in the dock under the canvas', async ({ page }) => {
+	const model = await startScriptedModel();
+	const server = await startServer({ stubEndpoint: `127.0.0.1:${model.port}` });
+	try {
+		const workflow = await createWorkflow(server.baseURL, chatAgentWorkflowDocument('Shop assistant', model.port));
+		await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+		await expect(page.locator('[data-testid="workflow-canvas"] .svelte-flow__node').first()).toBeVisible();
+		await page.getByTestId('workflow-chat-button').click();
+		await page.getByTestId('workflow-chat-input').fill('What is 17 × 23? I need it for an invoice.');
+		await page.keyboard.press('Enter');
+		await expect(page.getByTestId('workflow-chat-messages').locator('[data-role="assistant"]')).toContainText('17 times 23 is 391.', { timeout: 30_000 });
+		const dock = page.getByTestId('logs-dock');
+		await expect(dock.getByTestId('chat-logs-overview').locator('li').first()).toBeVisible();
+		await expect(dock.getByTestId('ai-logs-panel').getByRole('treeitem')).toHaveCount(3);
+		// A little taller than the default, so the steps and the calls both
+		// read, and the canvas fitted again to the room the dock left it.
+		const height = page.getByTestId('logs-dock-resize');
+		await height.focus();
+		for (let step = 0; step < 5; step++) await page.keyboard.press('ArrowUp');
+		await page.getByTestId('workflow-canvas').focus();
+		await page.keyboard.press('1');
+		await page.mouse.move(1, 1);
+		await shoot(page, '36-canvas-chat-dock');
+	} finally {
+		await server.close();
+		await model.close();
+	}
 });

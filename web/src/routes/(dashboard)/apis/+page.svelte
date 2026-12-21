@@ -182,7 +182,7 @@
 					{/if}
 					<div class="mt-2 overflow-x-auto rounded-xl border border-border bg-card">
 						<Table.Root class="min-w-[40rem]" data-testid="api-routes">
-							<Table.Header class="[&_th]:h-7 [&_th]:px-3 [&_th]:text-xs [&_th]:uppercase [&_th]:tracking-wide [&_th]:text-muted-foreground">
+							<Table.Header class="[&_th]:h-7 [&_th]:px-3 [&_th]:text-xs [&_th]:font-medium [&_th]:text-muted-foreground">
 								<Table.Row class="hover:bg-transparent">
 									<Table.Head scope="col" class="w-full">{m.endpoints_column_route()}</Table.Head>
 									<Table.Head scope="col" class="text-right">{m.endpoints_column_requests()}</Table.Head>
@@ -219,7 +219,7 @@
 												<span class="block text-(length:--kf-text-2xs) text-muted-foreground">{m.endpoints_errors_detail({ client: row.stats.clientErrors, server: row.stats.serverErrors })}</span>
 											</Table.Cell>
 											<Table.Cell class="text-right whitespace-nowrap tabular-nums">{formatDuration(row.stats.p50Ms)} / {formatDuration(row.stats.p95Ms)}</Table.Cell>
-											<Table.Cell class="whitespace-nowrap text-xs text-muted-foreground">{formatTimestamp(row.stats.lastAt)}</Table.Cell>
+											<Table.Cell class="whitespace-nowrap text-xs text-muted-foreground tabular-nums">{formatTimestamp(row.stats.lastAt)}</Table.Cell>
 										{:else}
 											<Table.Cell colspan={4} class="text-xs text-muted-foreground">{m.endpoints_not_called()}</Table.Cell>
 										{/if}

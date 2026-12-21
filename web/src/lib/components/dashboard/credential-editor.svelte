@@ -35,7 +35,9 @@
 	import { defaultScope } from '#lib/dashboard/credential-scope.js';
 	import { canTest, testVerdict, type TestVerdict } from '#lib/dashboard/credential-test.js';
 	import { describedBy, focusFirstInvalid, FormErrors } from '#lib/dashboard/form-errors.svelte.js';
+	import { toast } from 'svelte-sonner';
 	import * as m from '#lib/paraglide/messages.js';
+	import { copyToClipboard } from '#lib/clipboard.js';
 
 	// The form that creates or edits one credential. The credentials page
 	// opens it from its list, and the workflow editor opens it from a node's
@@ -148,11 +150,9 @@
 		// waits for the promise reads as a button that did nothing.
 		copyFailed = false;
 		copied = true;
-		try {
-			await navigator.clipboard.writeText(redirectUrl);
-		} catch {
-			// A page served over plain HTTP has no clipboard API. The address is
-			// in a selectable field beside the button for exactly that case.
+		// The toast confirms or names the failure. With no clipboard API the
+		// address stays in a selectable field beside the button.
+		if (!(await copyToClipboard(redirectUrl))) {
 			copyFailed = true;
 			copied = false;
 		}
@@ -331,7 +331,9 @@
 
 	async function save() {
 		const stored = await persist();
-		if (stored) open = false;
+		if (!stored) return;
+		open = false;
+		toast.success(m.credentials_saved_toast({ name: stored.name }));
 	}
 
 	async function refresh(id: string) {
@@ -404,6 +406,12 @@
 			const response = await testCredentialPayload(typeID, payload);
 			if (response.status !== 200) throw new Error(m.credentials_error_test());
 			testResult = testVerdict(response.data);
+			// A working connection is a confirmation, so it goes to the one toast
+			// system; a failure stays in the dialog with its reason beside the form.
+			if (testResult.kind === 'ok') {
+				toast.success(testResult.detail ? m.credentials_test_ok_detail_toast({ detail: testResult.detail }) : m.credentials_test_ok_toast());
+				testResult = null;
+			}
 		} catch (error) {
 			// A payload the server would not test is refused the way a save is:
 			// under the field it names. Anything else is the test's own answer.
@@ -425,7 +433,7 @@
 	<!-- A layer above the sheets: the import and paste reports open this form
 	     while their own sheet stays open, and a sheet mounted after this
 	     dialog would otherwise cover it. -->
-	<Dialog.Content aria-describedby="credential-form-description" class="z-[60] sm:max-w-lg" overlayClass="z-[60]" onCloseAutoFocus={returnFocus}>
+	<Dialog.Content aria-describedby="credential-form-description" size="md" class="z-[60]" overlayClass="z-[60]" onCloseAutoFocus={returnFocus}>
 		<Dialog.Header>
 			<Dialog.Title>{editing ? m.credentials_edit_title() : m.credentials_new()}</Dialog.Title>
 			<Dialog.Description id="credential-form-description">
@@ -571,9 +579,7 @@
 				<p id="credential-domains-hint" class="text-xs leading-5 text-muted-foreground">{hostsHint}</p>
 			</div>
 			{#if testResult}
-				{#if testResult.kind === 'ok'}
-					<p role="status" class="text-sm text-success">{testResult.detail ? m.credentials_test_connected_detail({ detail: testResult.detail }) : m.credentials_test_connected()}</p>
-				{:else if testResult.kind === 'untestable'}
+				{#if testResult.kind === 'untestable'}
 					<p role="status" class="text-sm text-muted-foreground">{m.credentials_test_untestable()}</p>
 				{:else}
 					<p role="status" class="text-sm text-destructive">{m.credentials_test_failed({ detail: testResult.detail })}</p>

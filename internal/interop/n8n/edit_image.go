@@ -22,7 +22,7 @@ import (
 // editImageOperations mirrors nodes.EditImageOperations (a test holds the two
 // together).
 var editImageOperations = map[string]bool{
-	"blur": true, "border": true, "composite": true, "create": true, "crop": true,
+	"blur": true, "border": true, "composite": true, "create": true, "crop": true, "draw": true,
 	"information": true, "multiStep": true, "resize": true, "rotate": true, "text": true,
 }
 
@@ -32,6 +32,7 @@ var editImageFieldKeys = []string{
 	"operation", "blur", "sigma", "borderWidth", "borderHeight", "borderColor",
 	"dataPropertyNameComposite", "operator", "backgroundColor", "width", "height", "resizeOption",
 	"positionX", "positionY", "rotate", "text", "fontSize", "fontColor", "lineLength",
+	"primitive", "color", "startPositionX", "startPositionY", "endPositionX", "endPositionY", "cornerRadius",
 }
 
 // editImageSupportedOptions mirrors nodes.EditImageOptionKeys.
@@ -61,7 +62,7 @@ func editImageStepOperation(step map[string]any) string {
 }
 
 func refuseUnsupportedEditImage(node Node) string {
-	const runs = "it runs blur, border, composite, create, crop, information, multiStep, resize, rotate and text"
+	const runs = "it runs blur, border, composite, create, crop, draw, information, multiStep, resize, rotate and text"
 	const tail = "; it was imported as an unsupported placeholder so the workflow does not pass on a picture the node never edited"
 	for index, step := range editImageSteps(node) {
 		operation := editImageStepOperation(step)

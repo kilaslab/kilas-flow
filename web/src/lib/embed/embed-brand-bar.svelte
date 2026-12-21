@@ -17,7 +17,7 @@
 			<img src={branding.logoUrl} alt="" class="h-5 w-auto" />
 		{/if}
 		{#if branding.name}
-			<span class="truncate text-[0.8125rem] font-semibold tracking-tight">{branding.name}</span>
+			<span class="truncate text-sm font-semibold tracking-tight">{branding.name}</span>
 		{/if}
 		{#if readOnly}
 			<span class="ml-auto rounded-full border border-border bg-muted px-2 py-0 text-xs text-muted-foreground">{m.editor_state_read_only()}</span>

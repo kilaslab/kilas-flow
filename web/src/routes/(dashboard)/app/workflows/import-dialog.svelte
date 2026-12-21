@@ -20,6 +20,7 @@
 		previewRequest,
 		type WorkflowIdChoices
 	} from '#lib/dashboard/workflow-id-map.js';
+	import { toast } from 'svelte-sonner';
 	import * as m from '#lib/paraglide/messages.js';
 
 	import ImportReport from '#lib/components/workflow-editor/import-report.svelte';
@@ -273,6 +274,7 @@
 			);
 			if (response.status !== 201) throw new Error(m.workflows_unexpected_import());
 			result = response.data;
+			toast.success(m.workflows_imported_toast({ name: response.data.workflow.name }));
 			onImported();
 		} catch (thrown) {
 			error = message(thrown);
@@ -302,7 +304,8 @@
 	<Dialog.Content
 		aria-describedby="import-n8n-description"
 		bind:ref={dialogScroll}
-		class={result ? 'max-h-[85vh] overflow-y-auto sm:max-w-3xl' : 'max-h-[85vh] overflow-y-auto sm:max-w-lg'}
+		size={result ? 'lg' : 'md'}
+		class="max-h-[85vh] overflow-y-auto"
 	>
 		<Dialog.Header>
 			<Dialog.Title>{result ? m.workflows_imported_title({ name: result.workflow.name }) : m.workflows_import_title()}</Dialog.Title>

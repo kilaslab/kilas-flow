@@ -106,9 +106,9 @@
 				class="flex items-center gap-2 rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-sidebar-ring"
 				title={sidebarCollapsed ? 'KilasFlow' : undefined}
 			>
-				<span aria-hidden="true" class="grid size-5 place-items-center rounded bg-sidebar-primary text-[0.625rem] font-bold tracking-tight text-sidebar-primary-foreground">K</span>
+				<span aria-hidden="true" class="grid size-5 place-items-center rounded bg-sidebar-primary text-2xs font-semibold tracking-tight text-sidebar-primary-foreground">K</span>
 				{#if !sidebarCollapsed}
-					<span class="text-[0.8125rem] font-semibold tracking-tight text-sidebar-foreground">KilasFlow</span>
+					<span class="text-sm font-semibold tracking-tight text-sidebar-foreground">KilasFlow</span>
 				{/if}
 			</a>
 			<button
@@ -149,8 +149,8 @@
 				<Sheet.Content side="left" class="w-[min(19rem,86vw)] p-0" aria-label={m.common_workspace_navigation()}>
 					<div class="flex h-11 items-center border-b border-border px-3">
 						<a href="/app/workflows" class="flex items-center gap-2 rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">
-							<span aria-hidden="true" class="grid size-5 place-items-center rounded bg-primary text-[0.625rem] font-bold tracking-tight text-primary-foreground">K</span>
-							<span class="text-[0.8125rem] font-semibold tracking-tight">KilasFlow</span>
+							<span aria-hidden="true" class="grid size-5 place-items-center rounded bg-primary text-2xs font-semibold tracking-tight text-primary-foreground">K</span>
+							<span class="text-sm font-semibold tracking-tight">KilasFlow</span>
 						</a>
 					</div>
 					<div class="px-2 py-2">
@@ -176,7 +176,7 @@
 					{sectionLabel(section)}
 				</li>
 				{#if detailCrumb}
-					<li aria-hidden="true" class="shrink-0 text-muted-foreground/60">/</li>
+					<li aria-hidden="true" class="shrink-0 text-muted-foreground">/</li>
 					<li class="min-w-0 truncate font-mono text-muted-foreground" aria-current="page" title={detailCrumb}>{detailCrumb}</li>
 				{/if}
 			</ol>

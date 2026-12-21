@@ -200,6 +200,9 @@ export const EDITOR_VALIDATED = [
 	'kilasflow.googleCalendarTool@1',
 	'kilasflow.googleDocsTool@1',
 	'kilasflow.airtableTool@1',
+	'kilasflow.dateTimeTool@1',
+	'kilasflow.slackTool@2',
+	'kilasflow.supabaseTool@1',
 	'kilasflow.rssFeedReadTool@1',
 	'kilasflow.datastoreTool@1',
 	'kilasflow.postgres@1',
@@ -229,6 +232,7 @@ export const MATRIX_EXCLUDED: Record<string, string> = {
 	'kilasflow.chainSummarization@2': 'needs a live model endpoint; unit-covered in nodes/ai_summarization_test.go',
 	'kilasflow.chainRetrievalQa@1': 'needs a live model endpoint; unit-covered in nodes/ai_chains_test.go',
 	'kilasflow.sentimentAnalysis@1': 'needs a live model endpoint; unit-covered in nodes/ai_chains_test.go',
+	'kilasflow.sentimentAnalysis@2': 'needs a live model endpoint; unit-covered in nodes/ai_sentiment_test.go',
 	// The email pair dials a mail server, which the HTTP stub tier cannot
 	// stand in for; unit-covered in nodes/email_test.go and internal/mail
 	// against fake SMTP and IMAP servers.
@@ -240,6 +244,11 @@ export const MATRIX_EXCLUDED: Record<string, string> = {
 	// OpenWeatherMap calls one fixed vendor address, which no stub here stands
 	// in for.
 	'kilasflow.openWeatherMap@1': 'calls the OpenWeatherMap API; unit-covered against a stub in nodes/openweathermap_test.go',
+	'kilasflow.googleAnalytics@1': 'calls the Google Analytics Data API only; unit-covered against a stub in nodes/google_analytics_test.go',
+	'kilasflow.googleTasks@1': 'calls the Google Tasks API only; unit-covered against a stub in nodes/google_tasks_test.go',
+	'kilasflow.googleTasksTool@1': 'calls the Google Tasks API for an agent; unit-covered against a stub in nodes/google_tasks_test.go',
+	'kilasflow.respondToChat@1': 'answers a visitor through a public chat session, which only the chat boundary opens; covered by Go tests through the real webhook handler in internal/webhook/chat_response_nodes_internal_test.go and in nodes/respond_to_chat_test.go',
+	'kilasflow.hackerNews@1': 'calls hn.algolia.com only; unit-covered against a stub in nodes/hacker_news_test.go',
 	// The chat-ops nodes call Slack, Discord and Meta, and their triggers accept
 	// only requests those vendors signed; no stub here stands in for either.
 	'kilasflow.slack@2': 'calls the Slack Web API; unit-covered against a stub in nodes/chatops_test.go',

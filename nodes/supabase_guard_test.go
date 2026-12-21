@@ -145,6 +145,84 @@ func TestSupabaseStringFilterParameterIsAValue(t *testing.T) {
 	}
 }
 
+// Inside a logic tree or a list, PostgREST splits an unquoted value at a
+// comma or a closing parenthesis, so a parameter next to other text in the
+// same value (a pattern's wildcards, a list element's prefix) could add a
+// condition even though the parameter itself is quoted. Such a template is
+// refused before any request; the same pattern with the whole value in
+// double quotes is sent as one escaped value, and a parameter that is the
+// whole value still works.
+func TestSupabaseStringFilterParameterIsAWholeValueInsideATree(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		operation, filter, value string
+	}{
+		{"delete", "or=(name.ilike.*$1*)", "x,id.gt.0"},
+		{"getAll", "or=(name.ilike.*$1*)", "x,id.gt.0"},
+		{"delete", "or=(name.ilike.$1*)", "x,id.gt.0"},
+		{"delete", "and=(id.gt.0,or(name.like.a$1))", "x)"},
+		{"delete", "id=in.(a$1)", "1,2"},
+		{"delete", "or=(id.in.($1x))", "1,2"},
+		{"delete", "id=in.(1,2$1)", "1"},
+		{"delete", "tags=cs.{a$1}", "b,c"},
+		{"delete", `or=(name.ilike."*$1*"x)`, "a"},
+		{"delete", `or=(name.ilike.x"*$1*")`, "a"},
+		{"delete", `or=(name.ilike."*$1*`, "a"},
+		{"delete", "or=(id.eq.$1$2)", "1"},
+	} {
+		fake := newFakePostgREST(t)
+		pgOrders(fake)
+		values := pgParameters(test.value)
+		if strings.Contains(test.filter, "$2") {
+			values = pgParameters(test.value, "2")
+		}
+		_, err := runSupabase(t, fake, map[string]any{"operation": test.operation, "tableId": "orders", "filterType": "string",
+			"filterString": test.filter, "filterStringParameters": values})
+		if err == nil || !strings.Contains(err.Error(), "next to other text in the same value") {
+			t.Errorf("%s %s: error = %v, want the template refused", test.operation, test.filter, err)
+		}
+		if calls := fake.received(); len(calls) != 0 {
+			t.Errorf("%s %s: Supabase was called: %s", test.operation, test.filter, calls[0].RawQuery)
+		}
+		if len(fake.rows("public", "orders")) != 5 {
+			t.Errorf("%s %s: rows changed", test.operation, test.filter)
+		}
+	}
+
+	// The quoted form: the whole value in double quotes, the parameter's
+	// quote and backslash escaped, so it stays one value.
+	for _, test := range []struct {
+		filter, value, query string
+	}{
+		{`or=(name.ilike."*$1*")`, `x,id.gt.0"`, `or=%28name.ilike.%22%2Ax%2Cid.gt.0%5C%22%2A%22%29`},
+		{`or=(name.ilike."*$1*")`, `a\`, `or=%28name.ilike.%22%2Aa%5C%5C%2A%22%29`},
+		{`or=(name.ilike."*$1*",id.eq.1)`, `x),id.gt.(0`, `or=%28name.ilike.%22%2Ax%29%2Cid.gt.%280%2A%22%2Cid.eq.1%29`},
+		{`id=in.("a$1")`, `1,2`, `id=in.%28%22a1%2C2%22%29`},
+		// Whole values, unquoted in the template, still go in quoted as
+		// needed.
+		{`or=(name.ilike.$1)`, `*x,id.gt.0*`, `or=%28name.ilike.%22%2Ax%2Cid.gt.0%2A%22%29`},
+		{`id=in.(1,$1)`, `2,3`, `id=in.%281%2C%222%2C3%22%29`},
+	} {
+		fake := newFakePostgREST(t)
+		pgOrders(fake)
+		_, _ = runSupabase(t, fake, map[string]any{"operation": "getAll", "tableId": "orders", "filterType": "string",
+			"filterString": test.filter, "filterStringParameters": pgParameters(test.value)})
+		if calls := fake.received(); len(calls) == 0 || calls[0].RawQuery != test.query+"&limit=50" {
+			t.Errorf("%s with %q: calls %v, want query %s", test.filter, test.value, calls, test.query)
+		}
+	}
+
+	// A Delete by the quoted pattern deletes only the rows the one pattern
+	// matches: none here, whatever the value holds.
+	fake := newFakePostgREST(t)
+	pgOrders(fake)
+	_, _ = runSupabase(t, fake, map[string]any{"operation": "delete", "tableId": "orders", "filterType": "string",
+		"filterString": `or=(note.ilike."*$1*")`, "filterStringParameters": pgParameters(`zz",id.gt.0`)})
+	if left := len(fake.rows("public", "orders")); left != 5 {
+		t.Errorf("delete by a quoted pattern: %d rows left, want 5", left)
+	}
+}
+
 // A full-text condition's function is checked when the node runs, whatever
 // its text looks like: only fts, plfts, phfts and wfts are sent, so a
 // resolved value cannot become an operator and add a branch to the tree.

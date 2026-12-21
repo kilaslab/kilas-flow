@@ -29,7 +29,7 @@
 {#snippet inline(text: string)}
 	{#each inlineParts(text) as part, index (index)}
 		{#if part.kind === 'code'}
-			<code class="rounded bg-muted px-1 font-mono text-[0.6875rem] break-words">{part.text}</code>
+			<code class="rounded bg-muted px-1 font-mono text-2xs break-words">{part.text}</code>
 		{:else if part.kind === 'strong'}
 			<strong class="font-medium text-foreground">{part.text}</strong>
 		{:else if part.kind === 'link'}
@@ -41,7 +41,7 @@
 {/snippet}
 
 <Dialog.Root bind:open>
-	<Dialog.Content aria-describedby="whats-new-description" class="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
+	<Dialog.Content aria-describedby="whats-new-description" size="lg" class="max-h-[85vh] overflow-y-auto">
 		<Dialog.Header>
 			<Dialog.Title>{m.nav_help_whats_new()}</Dialog.Title>
 			<Dialog.Description id="whats-new-description">{m.nav_whats_new_description()}</Dialog.Description>

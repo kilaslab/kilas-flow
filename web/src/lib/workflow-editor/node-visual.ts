@@ -1,6 +1,7 @@
 import type { Component } from 'svelte';
 
 import Archive from '@lucide/svelte/icons/archive';
+import ArrowBigUp from '@lucide/svelte/icons/arrow-big-up';
 import ArrowDownUp from '@lucide/svelte/icons/arrow-down-up';
 import ArrowDownWideNarrow from '@lucide/svelte/icons/arrow-down-wide-narrow';
 import ArrowRight from '@lucide/svelte/icons/arrow-right';
@@ -16,6 +17,7 @@ import Brain from '@lucide/svelte/icons/brain';
 import Calculator from '@lucide/svelte/icons/calculator';
 import CalendarClock from '@lucide/svelte/icons/calendar-clock';
 import CalendarDays from '@lucide/svelte/icons/calendar-days';
+import ChartColumn from '@lucide/svelte/icons/chart-column';
 import ChartScatter from '@lucide/svelte/icons/chart-scatter';
 import CircleHelp from '@lucide/svelte/icons/circle-help';
 import ClipboardList from '@lucide/svelte/icons/clipboard-list';
@@ -61,6 +63,7 @@ import Layers from '@lucide/svelte/icons/layers';
 import LayoutTemplate from '@lucide/svelte/icons/layout-template';
 import Lightbulb from '@lucide/svelte/icons/lightbulb';
 import Link from '@lucide/svelte/icons/link';
+import ListChecks from '@lucide/svelte/icons/list-checks';
 import ListEnd from '@lucide/svelte/icons/list-end';
 import Mail from '@lucide/svelte/icons/mail';
 import MemoryStick from '@lucide/svelte/icons/memory-stick';
@@ -206,8 +209,43 @@ const HEX_COLOUR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
 export function glyphAccent(definition: Definition, category: NodeCategory): string {
 	if (category !== 'app') return `var(--kf-cat-${category})`;
 	const brand = (definition.iconColor ?? '').trim();
-	if (!HEX_COLOUR.test(brand)) return 'var(--kf-cat-app)';
+	if (!HEX_COLOUR.test(brand) || readsAsDanger(brand)) return 'var(--kf-cat-app)';
 	return `oklch(from ${brand} var(--kf-glyph-l) min(c, 0.12) h)`;
+}
+
+/** --kf-danger's hue in both themes (app.css). */
+export const DANGER_HUE = 25;
+
+/**
+ * Whether a brand colour, once harmonised, would read as the error state: a
+ * saturated hue within 20° of --kf-danger (FEAT-xj5tv6 AC5). Such a glyph
+ * takes the app token instead, so a red brand never looks like a failure.
+ * Greys keep their hue: they carry too little chroma to read as red.
+ */
+export function readsAsDanger(hex: string): boolean {
+	const { c, h } = hexToOklch(hex);
+	if (c < 0.04) return false;
+	const distance = Math.abs(((h - DANGER_HUE + 540) % 360) - 180);
+	return distance <= 20;
+}
+
+/** sRGB hex to OKLCH (Björn Ottosson's matrices), for the hue check above. */
+export function hexToOklch(hex: string): { l: number; c: number; h: number } {
+	let digits = hex.replace('#', '');
+	if (digits.length === 3) digits = [...digits].map((d) => d + d).join('');
+	const channel = (offset: number) => {
+		const v = parseInt(digits.slice(offset, offset + 2), 16) / 255;
+		return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+	};
+	const [r, g, b] = [channel(0), channel(2), channel(4)];
+	const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+	const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+	const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+	const L = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s;
+	const A = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
+	const B = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
+	const h = (Math.atan2(B, A) * 180) / Math.PI;
+	return { l: L, c: Math.hypot(A, B), h: h < 0 ? h + 360 : h };
 }
 
 /**
@@ -222,6 +260,7 @@ export function glyphAccent(definition: Definition, category: NodeCategory): str
 const GLYPHS: Record<string, Component> = {
 	archive: Archive,
 	'arrow-down-up': ArrowDownUp,
+	'arrow-big-up': ArrowBigUp,
 	'arrow-down-wide-narrow': ArrowDownWideNarrow,
 	'arrow-right': ArrowRight,
 	asterisk: Asterisk,
@@ -250,6 +289,7 @@ const GLYPHS: Record<string, Component> = {
 	'octagon-alert': OctagonAlert,
 	'calendar-clock': CalendarClock,
 	'calendar-days': CalendarDays,
+	'chart-column': ChartColumn,
 	'chart-scatter': ChartScatter,
 	calculator: Calculator,
 	clock: Clock,
@@ -291,6 +331,7 @@ const GLYPHS: Record<string, Component> = {
 	lightbulb: Lightbulb,
 	link: Link,
 	'list-end': ListEnd,
+	'list-checks': ListChecks,
 	mail: Mail,
 	'message-circle': MessageCircle,
 	'message-circle-more': MessageCircleMore,
@@ -397,14 +438,13 @@ function restingBorder(state: NodeChromeState): string {
 
 /** Elevation and focus ring for the tile. */
 export function nodeChromeShadow(state: NodeChromeState): string {
-	if (state.invalid) {
-		return '0 0 0 2px color-mix(in oklch, var(--kf-run-error) 42%, transparent), 0 2px 8px oklch(0 0 0 / 40%)';
-	}
+	if (state.invalid) return 'var(--kf-node-shadow-invalid)';
 	// The halo starts where a run ring ends, so selecting a running or failed
 	// node shows both.
 	if (state.selected) return '0 0 0 calc(2px + var(--run-ring-reach, 0px)) var(--kf-selection-halo), var(--kf-shadow-1)';
-	// Soft card lift so nodes read as tiles rather than flat glyphs when zoomed out.
-	return '0 1px 3px oklch(0 0 0 / 38%), 0 0 0 1px oklch(0 0 0 / 14%)';
+	// Soft card lift so nodes read as tiles rather than flat glyphs when zoomed
+	// out; each theme tunes its own (a dark-tuned shadow muddies light).
+	return 'var(--kf-node-shadow)';
 }
 
 /**

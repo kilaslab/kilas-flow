@@ -86,10 +86,13 @@ a proxy or a tunnel binds one address and is reached at another.
 Empty disables self-registration rather than guessing, because a bot
 registered against a wrong address receives nothing and reports success.
 
-It is also the origin the embedded editor is served from, which its own
-saves and runs carry. Empty takes that from the request's scheme and
-Host, so behind a proxy that rewrites Host an embedded editor cannot
-save or run until this is set.
+It is also this instance's own origin, which the embedded editor's saves
+and runs and a hosted chat page's messages carry. Empty takes that from
+the request's scheme and Host, so behind a proxy that rewrites Host an
+embedded editor cannot save or run, and a hosted chat with allowed
+origins refuses its own page, until this is set. Set it on an
+internet-facing instance: without it, any name that resolves to this
+instance counts as its own origin.
 
 ## database
 
@@ -564,6 +567,22 @@ authenticated — Telegram's secret header, a pack trigger holding an HMAC
 secret — while an IP allow-list alone does not. The refusal is a 403 that
 names the workflow and the fix, and hosted form pages face the same gate
 (a CORS preflight does not, because it cannot carry a credential).
+
+### webhook.chat_caller_per_minute
+
+- Type: `integer`
+- Default: `30`
+- Environment: `KILASFLOW_WEBHOOK_CHAT_CALLER_PER_MINUTE`
+- Required: no
+
+ChatCallerPerMinute is how many messages (a sent message or a history
+load) one caller network may send one public chat a minute, with a
+burst of as many. It is checked before the tenant's webhook allowance,
+so a network past its share spends none of it. A caller is its address
+(an IPv6 address counts by its /64): behind a reverse proxy every
+visitor shares the proxy's address, and an office behind one NAT shares
+one allowance, so raise this or turn it off and rate-limit at the proxy
+there. Zero means the default; a negative value turns the limit off.
 
 ## metrics
 

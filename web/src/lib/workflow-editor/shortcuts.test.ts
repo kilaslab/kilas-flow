@@ -103,6 +103,22 @@ describe('isTypingTarget', () => {
 		).toBe(true);
 	});
 
+	it('is true for a styled select, a button with the combobox role, and for what is inside it', () => {
+		const inCombobox = (selector: string) => (selector.includes('combobox') ? {} : null);
+		expect(isTypingTarget({ tagName: 'BUTTON', closest: inCombobox } as unknown as EventTarget)).toBe(true);
+		expect(isTypingTarget({ tagName: 'SPAN', closest: inCombobox } as unknown as EventTarget)).toBe(true);
+		// A plain button is not: the canvas keeps its keys there.
+		expect(isTypingTarget({ tagName: 'BUTTON', closest: () => null } as unknown as EventTarget)).toBe(false);
+	});
+
+	it('gives a focused styled select the keys a native one owned, so a typed letter never reaches the canvas', () => {
+		const trigger = { tagName: 'BUTTON', closest: (selector: string) => (selector.includes('combobox') ? {} : null) } as unknown as EventTarget;
+		for (const key of ['d', 'p', 'Delete', 'Backspace', 'ArrowDown', 'Enter', ' ']) {
+			expect(editorShortcut(press(key), trigger), key).toBeNull();
+		}
+		expect(editorShortcut(press('s', { metaKey: true }), trigger)).toBe('save');
+	});
+
 	it('is false for the canvas itself', () => {
 		expect(isTypingTarget({ tagName: 'DIV' } as unknown as EventTarget)).toBe(false);
 		expect(isTypingTarget(null)).toBe(false);
@@ -151,6 +167,44 @@ describe('controlOwnsKey', () => {
 		expect(controlOwnsKey(null, 'Tab')).toBe(false);
 		expect(editorShortcut(press('Tab'), { tagName: 'BUTTON' } as unknown as EventTarget)).toBeNull();
 		expect(editorShortcut(press('Tab'), { tagName: 'DIV', closest: () => null } as unknown as EventTarget)).toBe('add-step');
+	});
+
+	// The dock's top edge, its Chat/Logs line and the right rail's grip are
+	// focusable separators (the WAI-ARIA window splitter). Tab on one opened
+	// the node picker, and Enter, d or p acted on the canvas selection; a
+	// focused handle owns its keys, save aside.
+	// The logs and chat dock: focus on a reply, a log row or a dock button
+	// left the canvas selection out of sight, yet Ctrl+X cut it, Ctrl+C copied
+	// it, d and p toggled it, and Tab or n opened the node picker.
+	it('gives every key but save to anything inside the dock', () => {
+		const inDock = (tagName: string) =>
+			({ tagName, closest: (selector: string) => (selector === '[data-owns-keys]' ? {} : null) }) as unknown as EventTarget;
+		for (const target of [inDock('BUTTON'), inDock('DIV'), inDock('LI'), inDock('A')]) {
+			for (const key of ['Tab', 'Enter', 'd', 'p', 'n', 'x', 'c', 'Delete', '?']) {
+				expect(controlOwnsKey(target, key), key).toBe(true);
+			}
+			expect(editorShortcut(press('x', { ctrlKey: true }), target)).toBeNull();
+			expect(editorShortcut(press('c', { ctrlKey: true }), target)).toBeNull();
+			expect(editorShortcut(press('d'), target)).toBeNull();
+			expect(editorShortcut(press('Tab'), target)).toBeNull();
+			expect(editorShortcut(press('s', { ctrlKey: true }), target)).toBe('save');
+		}
+		// A node on the canvas keeps its keys.
+		const node = { tagName: 'DIV', closest: (selector: string) => (selector.includes('role="group"') ? {} : null) } as unknown as EventTarget;
+		expect(editorShortcut(press('d'), node)).toBe('toggle-disabled');
+	});
+
+	it('gives every key but save to a focused resize handle', () => {
+		const separator = { tagName: 'DIV', closest: (selector: string) => (selector.includes('role="separator"') ? {} : null) } as unknown as EventTarget;
+		for (const key of ['Tab', 'Enter', 'd', 'p', 'n', 'ArrowUp', '1', '?']) {
+			expect(controlOwnsKey(separator, key), key).toBe(true);
+		}
+		expect(editorShortcut(press('Tab'), separator)).toBeNull();
+		expect(editorShortcut(press('Enter'), separator)).toBeNull();
+		expect(editorShortcut(press('d'), separator)).toBeNull();
+		expect(editorShortcut(press('s', { ctrlKey: true }), separator)).toBe('save');
+		// The canvas around it keeps its keys.
+		expect(editorShortcut(press('d'), { tagName: 'DIV', closest: () => null } as unknown as EventTarget)).toBe('toggle-disabled');
 	});
 
 	// Svelte Flow's multi-select box (.svelte-flow__selection-wrapper) is a

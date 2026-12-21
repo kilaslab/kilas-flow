@@ -18,6 +18,7 @@ func RegisterAll(registry *node.Registry) error {
 	for _, definition := range []node.Definition{
 		manualTrigger(),
 		chatTrigger(),
+		respondToChatNode(),
 		setNode(),
 		ifNode(),
 		mergeNode(),
@@ -80,6 +81,7 @@ func RegisterAll(registry *node.Registry) error {
 		chainSummarizationV2Node(),
 		chainRetrievalQaNode(),
 		sentimentAnalysisNode(),
+		sentimentAnalysisV2Node(),
 		calculatorNode(),
 		calculatorToolNode(),
 		thinkToolNode(),
@@ -113,6 +115,10 @@ func RegisterAll(registry *node.Registry) error {
 		googleCalendarNode(),
 		googleCalendarTrigger(),
 		googleDocsNode(),
+		// Google Analytics 4 reports, under n8n's version 2 parameter keys.
+		googleAnalyticsNode(),
+		// Google Tasks, under n8n's parameter keys so an import runs unchanged.
+		googleTasksNode(),
 		// YouTube Data API v3, under n8n's resource, operation and parameter
 		// names so an import runs unchanged.
 		youTubeNode(),
@@ -131,6 +137,9 @@ func RegisterAll(registry *node.Registry) error {
 		// OpenWeatherMap, under n8n's parameter names and defaults so an
 		// import runs unchanged.
 		openWeatherMapNode(),
+		// Hacker News through its public search API, under n8n's parameter
+		// names and defaults so an import runs unchanged.
+		hackerNewsNode(),
 		// The chat-ops nodes, under n8n's parameter names so an import runs
 		// unchanged: Slack, Discord, WhatsApp Business Cloud, and the two
 		// triggers that verify their sender before anything runs.

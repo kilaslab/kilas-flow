@@ -67,7 +67,9 @@ const workflowToolType = "kilasflow.workflowTool"
 //
 // Only a node whose work a native node genuinely does belongs here, and the
 // sentence says how much of it: a suggestion that sends the author to a node
-// that cannot do the job is worse than the honest absence. Every Type must be
+// that cannot do the job is worse than the honest absence. The one exception
+// is an entry with no Type, for a node nothing here stands in for, whose
+// sentence says how to do without it. Every Type must be
 // a node this repository registers, which TestEveryReplacementNamesARegisteredNode
 // checks against the real catalogue. A node that is absent on purpose (see
 // deliberatelyUnavailable) must have an entry, because its reason promises one.
@@ -125,16 +127,6 @@ var replacements = map[string]Replacement{
 		Type: "kilasflow.httpRequest",
 		Hint: "Call Twilio's REST API with the HTTP Request node (kilasflow.httpRequest), signed by a basic credential holding the account SID and auth token.",
 	},
-	"n8n-nodes-base.hackerNews": {
-		Type: "kilasflow.httpRequest",
-		Hint: "Read Hacker News's public API with the HTTP Request node (kilasflow.httpRequest); it needs no credential.",
-	},
-	// Supabase's database is PostgreSQL, so the database tool reads and writes
-	// its tables directly.
-	"n8n-nodes-base.supabaseTool": {
-		Type: "kilasflow.postgresTool",
-		Hint: "A Supabase database is PostgreSQL: the PostgreSQL Tool (kilasflow.postgresTool) gives an agent its tables with the project's database connection details.",
-	},
 	// n8n's tutorial node: it returns a fixed list of sample customers.
 	"n8n-nodes-base.n8nTrainingCustomerDatastore": {
 		Type: "kilasflow.jsCode",
@@ -154,6 +146,13 @@ var replacements = map[string]Replacement{
 	"@n8n/n8n-nodes-langchain.vectorStoreMongoDBAtlas": {
 		Type: "kilasflow.vectorStoreQdrant",
 		Hint: vectorStoreHint, keepsVectorStoreMode: true,
+	},
+	// Respond to Chat as an agent's tool lets the agent write to the visitor,
+	// and wait for their answer, in the middle of its run. Nothing here does
+	// either, so there is no node to start from: the sentence says how to
+	// keep the conversation working without it. Respond to Chat itself imports.
+	n8nRespondToChatToolType: {
+		Hint: "KilasFlow has no tool that lets an agent send the visitor a message, or wait for their answer, partway through its run. Delete this tool and have the agent put what it would have sent into its answer, which the Chat Trigger (kilasflow.chatTrigger) shows when its response mode is lastNode or streaming; a question the agent needs answered becomes its reply, and the visitor's next message continues the conversation.",
 	},
 }
 

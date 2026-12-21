@@ -346,14 +346,13 @@ func TestTheChainsRefuseTheShapesTheyCannotRun(t *testing.T) {
 			wantNeedle: "several categories",
 		},
 		{
-			name: "a summarization over binary input", n8nType: "@n8n/n8n-nodes-langchain.chainSummarization",
-			parameters: `{"operationMode":"nodeInputBinary"}`, wantNeedle: "binary input",
+			name: "a summarization over an input mode it does not have", n8nType: "@n8n/n8n-nodes-langchain.chainSummarization",
+			parameters: `{"operationMode":"nodeInputMarkdown"}`, wantNeedle: `"nodeInputMarkdown"`,
 		},
 		{
-			name: "a custom sentiment scale", n8nType: "@n8n/n8n-nodes-langchain.sentimentAnalysis",
-			parameters: `{"inputText":"x","options":{"categories":{"categories":[
-				{"category":"delighted"},{"category":"furious"}]}}}`,
-			wantNeedle: "delighted, furious",
+			name: "sentiment categories set by an expression", n8nType: "@n8n/n8n-nodes-langchain.sentimentAnalysis",
+			parameters: `{"inputText":"x","options":{"categories":"={{ $json.moods }}"}}`,
+			wantNeedle: "categories are an expression",
 		},
 	}
 	for _, test := range tests {
@@ -443,7 +442,8 @@ func TestTheAutofixingParserMergesIntoTheParserItWrapped(t *testing.T) {
 	    {"id":"p","name":"Structured Output Parser","type":"@n8n/n8n-nodes-langchain.outputParserStructured","typeVersion":1.3,"position":[440,0],
 	     "parameters":{"schemaType":"fromJson","jsonSchemaExample":"{\"city\":\"Lyon\"}"}},
 	    {"id":"m","name":"Repair Model","type":"@n8n/n8n-nodes-langchain.lmChatOpenAi","typeVersion":1.2,"position":[220,220],
-	     "parameters":{"model":{"__rl":true,"mode":"list","value":"gpt-4o-mini"},"options":{}}},
+	     "parameters":{"model":{"__rl":true,"mode":"list","value":"gpt-4o-mini"},"options":{}},
+	     "credentials":{"openAiApi":{"id":"1","name":"x"}}},
 	    {"id":"c","name":"Chain Model","type":"@n8n/n8n-nodes-langchain.lmChatOpenAi","typeVersion":1.2,"position":[0,220],
 	     "parameters":{"model":{"__rl":true,"mode":"list","value":"gpt-4o-mini"},"options":{}}}
 	  ],
@@ -488,13 +488,238 @@ func TestTheAutofixingParserMergesIntoTheParserItWrapped(t *testing.T) {
 	for _, issue := range result.Unsupported {
 		report += issue.Reason + "\n"
 	}
-	for _, want := range []string{"was merged into the parser it wrapped", "repair model is not connected"} {
+	for _, want := range []string{"was merged into the parser it wrapped"} {
 		if !strings.Contains(report, want) {
 			t.Errorf("the report does not say %q:\n%s", want, report)
 		}
 	}
 	if blocking := blockingFor(result, "Auto-fixing Output Parser"); len(blocking) != 0 {
 		t.Fatalf("blocking issues = %#v, want none", blocking)
+	}
+	// The repair model fed only the wrapper, so it has nothing left to power:
+	// it is left out rather than left standing wired to nothing, and nothing
+	// asks for its credential.
+	for _, node := range result.Document.Nodes {
+		if node.ID == "m" {
+			t.Fatalf("the repair model survived wired to nothing: %#v", node)
+		}
+	}
+	if blocking := blockingFor(result, "Repair Model"); len(blocking) != 0 {
+		t.Fatalf("blocking issues for the repair model = %#v, want none", blocking)
+	}
+	// Of everything said about it (its credential, the edge to the wrapper)
+	// one note is left: that it was left out, stamped with its n8n type.
+	assertLeftOutOnce(t, result, "m", "@n8n/n8n-nodes-langchain.lmChatOpenAi")
+	if nodeByName(result.Document, "Chain Model").ID != "c" {
+		t.Fatalf("the chain's own model went missing")
+	}
+}
+
+// A model that repairs for the wrapper and also drives a chain stays: only a
+// model with nothing left to power is left out.
+func TestARepairModelThatAlsoDrivesAChainStays(t *testing.T) {
+	t.Parallel()
+
+	result := importFixture(t, `{
+	  "name": "Shared model",
+	  "nodes": [
+	    {"id":"a","name":"Chain","type":"@n8n/n8n-nodes-langchain.chainLlm","typeVersion":1.5,"position":[0,0],
+	     "parameters":{"promptType":"define","text":"extract"}},
+	    {"id":"w","name":"Auto-fixing Output Parser","type":"@n8n/n8n-nodes-langchain.outputParserAutofixing","typeVersion":1,"position":[220,0],
+	     "parameters":{}},
+	    {"id":"p","name":"Structured Output Parser","type":"@n8n/n8n-nodes-langchain.outputParserStructured","typeVersion":1.3,"position":[440,0],
+	     "parameters":{"schemaType":"fromJson","jsonSchemaExample":"{\"city\":\"Lyon\"}"}},
+	    {"id":"m","name":"Model","type":"@n8n/n8n-nodes-langchain.lmChatOpenAi","typeVersion":1.2,"position":[0,220],
+	     "parameters":{"model":{"__rl":true,"mode":"list","value":"gpt-4o-mini"},"options":{}}}
+	  ],
+	  "connections": {
+	    "Model": {"ai_languageModel": [[{"node":"Chain","type":"ai_languageModel","index":0},{"node":"Auto-fixing Output Parser","type":"ai_languageModel","index":0}]]},
+	    "Structured Output Parser": {"ai_outputParser": [[{"node":"Auto-fixing Output Parser","type":"ai_outputParser","index":0}]]},
+	    "Auto-fixing Output Parser": {"ai_outputParser": [[{"node":"Chain","type":"ai_outputParser","index":0}]]}
+	  }
+	}`)
+	if nodeByName(result.Document, "Model").ID != "m" {
+		t.Fatalf("the shared model was left out: %#v", result.Document.Nodes)
+	}
+	wired := false
+	for _, connection := range result.Document.Connections {
+		if connection.Kind == "ai_languageModel" && connection.Source.NodeID == "m" && connection.Target.NodeID == "a" {
+			wired = true
+		}
+	}
+	if !wired {
+		t.Fatalf("the shared model no longer drives the chain: %#v", result.Document.Connections)
+	}
+	noneLeftOut(t, result)
+	// It still stays off the merged parser's repair loop, and the wrapper
+	// says so.
+	said := false
+	for _, issue := range result.Unsupported {
+		if strings.Contains(issue.Reason, "repair model is not connected") {
+			said = true
+		}
+	}
+	if !said {
+		t.Fatalf("the wrapper does not say its repair model is not connected: %#v", result.Unsupported)
+	}
+}
+
+// assertLeftOutOnce fails unless the only issue about node id is one dropped
+// note saying the model was left out, stamped with the model's n8n type.
+func assertLeftOutOnce(t *testing.T, result n8n.ImportResult, id, n8nType string) {
+	t.Helper()
+	var about []n8n.ImportIssue
+	for _, issue := range result.Unsupported {
+		if issue.NodeID == id {
+			about = append(about, issue)
+		}
+	}
+	if len(about) != 1 {
+		t.Fatalf("issues about %q = %#v, want exactly one left-out note", id, about)
+	}
+	note := about[0]
+	if note.Severity != n8n.SeverityDropped || !strings.Contains(note.Reason, "left out") || note.Type != n8nType {
+		t.Fatalf("note = %#v, want a dropped left-out note on a %s", note, n8nType)
+	}
+	for _, issue := range result.Unsupported {
+		if strings.Contains(issue.Reason, "repair model is not connected") {
+			t.Fatalf("issue %#v says again what the left-out note says", issue)
+		}
+	}
+}
+
+// noneLeftOut fails if the import says it left any node out.
+func noneLeftOut(t *testing.T, result n8n.ImportResult) {
+	t.Helper()
+	for _, issue := range result.Unsupported {
+		if strings.Contains(issue.Reason, "left out") {
+			t.Fatalf("issue %#v, want no model left out", issue)
+		}
+	}
+}
+
+// A wrapper with no parser inside stays as a node of its own, so the model
+// wired to it still has something to power and stays too.
+func TestTheModelOfAStandaloneAutofixingParserStays(t *testing.T) {
+	t.Parallel()
+
+	result := importFixture(t, `{
+	  "name": "Standalone wrapper",
+	  "nodes": [
+	    {"id":"a","name":"Chain","type":"@n8n/n8n-nodes-langchain.chainLlm","typeVersion":1.5,"position":[0,0],
+	     "parameters":{"promptType":"define","text":"extract"}},
+	    {"id":"w","name":"Auto-fixing Output Parser","type":"@n8n/n8n-nodes-langchain.outputParserAutofixing","typeVersion":1,"position":[220,0],
+	     "parameters":{}},
+	    {"id":"m","name":"Repair Model","type":"@n8n/n8n-nodes-langchain.lmChatOpenAi","typeVersion":1.2,"position":[220,220],
+	     "parameters":{"model":{"__rl":true,"mode":"list","value":"gpt-4o-mini"},"options":{}}}
+	  ],
+	  "connections": {
+	    "Repair Model": {"ai_languageModel": [[{"node":"Auto-fixing Output Parser","type":"ai_languageModel","index":0}]]},
+	    "Auto-fixing Output Parser": {"ai_outputParser": [[{"node":"Chain","type":"ai_outputParser","index":0}]]}
+	  }
+	}`)
+	if nodeByName(result.Document, "Auto-fixing Output Parser").ID != "w" {
+		t.Fatalf("the standalone wrapper went missing: %#v", result.Document.Nodes)
+	}
+	if nodeByName(result.Document, "Repair Model").ID != "m" {
+		t.Fatalf("the standalone wrapper's model was left out: %#v", result.Document.Nodes)
+	}
+	noneLeftOut(t, result)
+}
+
+// One model repairing for two merged wrappers is left out once, with one note,
+// and neither wrapper says again that it is not connected.
+func TestAModelRepairingForTwoMergedWrappersIsLeftOutOnce(t *testing.T) {
+	t.Parallel()
+
+	result := importFixture(t, `{
+	  "name": "Two wrappers",
+	  "nodes": [
+	    {"id":"a1","name":"Chain 1","type":"@n8n/n8n-nodes-langchain.chainLlm","typeVersion":1.5,"position":[0,0],
+	     "parameters":{"promptType":"define","text":"extract"}},
+	    {"id":"a2","name":"Chain 2","type":"@n8n/n8n-nodes-langchain.chainLlm","typeVersion":1.5,"position":[0,400],
+	     "parameters":{"promptType":"define","text":"extract"}},
+	    {"id":"w1","name":"Fixer 1","type":"@n8n/n8n-nodes-langchain.outputParserAutofixing","typeVersion":1,"position":[220,0],
+	     "parameters":{}},
+	    {"id":"w2","name":"Fixer 2","type":"@n8n/n8n-nodes-langchain.outputParserAutofixing","typeVersion":1,"position":[220,400],
+	     "parameters":{}},
+	    {"id":"p1","name":"Parser 1","type":"@n8n/n8n-nodes-langchain.outputParserStructured","typeVersion":1.3,"position":[440,0],
+	     "parameters":{"schemaType":"fromJson","jsonSchemaExample":"{\"city\":\"Lyon\"}"}},
+	    {"id":"p2","name":"Parser 2","type":"@n8n/n8n-nodes-langchain.outputParserStructured","typeVersion":1.3,"position":[440,400],
+	     "parameters":{"schemaType":"fromJson","jsonSchemaExample":"{\"city\":\"Lyon\"}"}},
+	    {"id":"m","name":"Repair Model","type":"@n8n/n8n-nodes-langchain.lmChatOpenAi","typeVersion":1.2,"position":[220,200],
+	     "parameters":{"model":{"__rl":true,"mode":"list","value":"gpt-4o-mini"},"options":{}},
+	     "credentials":{"openAiApi":{"id":"1","name":"x"}}}
+	  ],
+	  "connections": {
+	    "Repair Model": {"ai_languageModel": [[
+	      {"node":"Fixer 1","type":"ai_languageModel","index":0},
+	      {"node":"Fixer 2","type":"ai_languageModel","index":0}]]},
+	    "Parser 1": {"ai_outputParser": [[{"node":"Fixer 1","type":"ai_outputParser","index":0}]]},
+	    "Parser 2": {"ai_outputParser": [[{"node":"Fixer 2","type":"ai_outputParser","index":0}]]},
+	    "Fixer 1": {"ai_outputParser": [[{"node":"Chain 1","type":"ai_outputParser","index":0}]]},
+	    "Fixer 2": {"ai_outputParser": [[{"node":"Chain 2","type":"ai_outputParser","index":0}]]}
+	  },
+	  "pinData": {"Repair Model": [{"json": {"text": "pinned"}}]}
+	}`)
+	for _, node := range result.Document.Nodes {
+		if node.ID == "m" {
+			t.Fatalf("the repair model survived wired to nothing: %#v", node)
+		}
+	}
+	assertLeftOutOnce(t, result, "m", "@n8n/n8n-nodes-langchain.lmChatOpenAi")
+	// Its pin went with it, said in the same note rather than as a pin for
+	// a node that does not exist.
+	for _, issue := range result.Unsupported {
+		if strings.Contains(issue.Reason, "not a node in this workflow") {
+			t.Fatalf("issue %#v, want the left-out model's pin named in its own note", issue)
+		}
+		if issue.NodeID == "m" && !strings.Contains(issue.Reason, "pinned") {
+			t.Fatalf("note %#v does not say the model's pinned data went too", issue)
+		}
+	}
+	if _, pinned := result.Document.PinData["Repair Model"]; pinned {
+		t.Fatalf("the left-out model's pin was carried")
+	}
+}
+
+// A connection key that names no node, or a node whose all-whitespace name
+// was replaced on import so no key can reach it, is no model to leave out:
+// the connection pass reports the stray key, and no left-out note is made up.
+func TestNoModelIsLeftOutForAKeyThatNamesNoNode(t *testing.T) {
+	t.Parallel()
+
+	result := importFixture(t, `{
+	  "name": "Stray keys",
+	  "nodes": [
+	    {"id":"a","name":"Chain","type":"@n8n/n8n-nodes-langchain.chainLlm","typeVersion":1.5,"position":[0,0],
+	     "parameters":{"promptType":"define","text":"extract"}},
+	    {"id":"w","name":"Auto-fixing Output Parser","type":"@n8n/n8n-nodes-langchain.outputParserAutofixing","typeVersion":1,"position":[220,0],
+	     "parameters":{}},
+	    {"id":"p","name":"Structured Output Parser","type":"@n8n/n8n-nodes-langchain.outputParserStructured","typeVersion":1.3,"position":[440,0],
+	     "parameters":{"schemaType":"fromJson","jsonSchemaExample":"{\"city\":\"Lyon\"}"}},
+	    {"id":"m","name":"   ","type":"@n8n/n8n-nodes-langchain.lmChatOpenAi","typeVersion":1.2,"position":[220,220],
+	     "parameters":{"model":{"__rl":true,"mode":"list","value":"gpt-4o-mini"},"options":{}}}
+	  ],
+	  "connections": {
+	    "   ": {"ai_languageModel": [[{"node":"Auto-fixing Output Parser","type":"ai_languageModel","index":0}]]},
+	    "Ghost": {"ai_languageModel": [[{"node":"Auto-fixing Output Parser","type":"ai_languageModel","index":0}]]},
+	    "Structured Output Parser": {"ai_outputParser": [[{"node":"Auto-fixing Output Parser","type":"ai_outputParser","index":0}]]},
+	    "Auto-fixing Output Parser": {"ai_outputParser": [[{"node":"Chain","type":"ai_outputParser","index":0}]]}
+	  }
+	}`)
+	if nodeByName(result.Document, "Node 4").ID != "m" {
+		t.Fatalf("the renamed model went missing: %#v", result.Document.Nodes)
+	}
+	noneLeftOut(t, result)
+	stray := false
+	for _, issue := range result.Unsupported {
+		if strings.Contains(issue.Reason, `"Ghost"`) && strings.Contains(issue.Reason, "not a node in this workflow") {
+			stray = true
+		}
+	}
+	if !stray {
+		t.Fatalf("the stray key %q was not reported: %#v", "Ghost", result.Unsupported)
 	}
 }
 

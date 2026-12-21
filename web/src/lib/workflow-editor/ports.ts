@@ -1,6 +1,7 @@
 import type { Connection, Definition, Document, Node, Port } from '#lib/api/generated/models/index.js';
 import * as m from '#lib/paraglide/messages.js';
 import { resolveDefinition } from './document';
+import { isExpression } from './parameter';
 
 // A few node types derive their ports from their own parameters on the server
 // (nodes/flow.go, nodes/datastore.go, nodes/rag.go). The canvas has to derive
@@ -8,14 +9,15 @@ import { resolveDefinition } from './document';
 // wire the compiler would accept is refused before it is drawn.
 //
 // Every type listed here mirrors a Go `PortsFor`, and a hand-written mirror
-// drifts. The vector stores and the embeddings node are therefore held to a
-// table the Go suite generates from the real registry
-// (nodes/testdata/ports_for.golden.json, read by ports.golden.test.ts), and a
-// Go test fails when a registered node resolves its ports in Go without
+// drifts. The vector stores, the embeddings node, the chat trigger and the
+// OpenAI node are therefore held to a table the Go suite generates from the
+// real registry (nodes/testdata/ports_for.golden.json, read by
+// ports.golden.test.ts), and a Go test fails when a registered node resolves its ports in Go without
 // appearing in that table or being named as mirrored by hand.
 const SWITCH_NODE_TYPE = 'kilasflow.switch';
 const MERGE_NODE_TYPE = 'kilasflow.merge';
 const DATASTORE_NODE_TYPE = 'kilasflow.datastore';
+const SENTIMENT_ANALYSIS_NODE_TYPE = 'kilasflow.sentimentAnalysis';
 const VECTOR_STORE_NODE_TYPE = 'kilasflow.vectorStore';
 const VECTOR_STORE_PGVECTOR_NODE_TYPE = 'kilasflow.vectorStorePGVector';
 const VECTOR_STORE_PINECONE_NODE_TYPE = 'kilasflow.vectorStorePinecone';
@@ -23,11 +25,17 @@ const VECTOR_STORE_QDRANT_NODE_TYPE = 'kilasflow.vectorStoreQdrant';
 const VECTOR_STORE_SUPABASE_NODE_TYPE = 'kilasflow.vectorStoreSupabase';
 const EMBEDDINGS_NODE_TYPE = 'kilasflow.embeddings';
 const CHAIN_SUMMARIZATION_NODE_TYPE = 'kilasflow.chainSummarization';
+const CHAT_TRIGGER_NODE_TYPE = 'kilasflow.chatTrigger';
+const RESPOND_TO_CHAT_NODE_TYPE = 'kilasflow.respondToChat';
+const TEXT_CLASSIFIER_NODE_TYPE = 'kilasflow.textClassifier';
+const OPEN_AI_NODE_TYPE = 'kilasflow.openAi';
 
 // Both numbers come from a document rather than from the user, so both are
 // bounded before anything builds a port for them.
 const MAX_SWITCH_OUTPUTS = 64;
 const MAX_MERGE_INPUTS = 32;
+/** nodes/ai_chains.go MaxClassifierCategories. */
+const MAX_CLASSIFIER_CATEGORIES = 16;
 
 /** The branch the server declares for a Switch whose rules it cannot read. */
 const RULE_ONE_PORT: Port = { name: '0', displayName: 'Rule 1', kind: 'main' };
@@ -326,13 +334,67 @@ export function resolvedPorts(node: Node, definition: Definition): { inputs: Por
 			const embeddings = embeddingsPorts(node.parameters);
 			return { inputs: embeddings.inputs, outputs: withErrorPort(embeddings.outputs, node.settings) };
 		}
+		case SENTIMENT_ANALYSIS_NODE_TYPE:
+			// Version 1 has its one fixed output; version 2 has one per category.
+			// Read off the resolved definition, as the server does: a node that
+			// names no version resolves to the latest.
+			if (definition.version < 2) return { inputs, outputs: withErrorPort(outputs, node.settings) };
+			return { inputs, outputs: withErrorPort(sentimentOutputs(node.parameters), node.settings) };
+		case CHAT_TRIGGER_NODE_TYPE:
+			return { inputs: chatTriggerInputs(node.parameters), outputs: withErrorPort(outputs, node.settings) };
+		case RESPOND_TO_CHAT_NODE_TYPE:
+			return { inputs: respondToChatInputs(node.parameters), outputs: withErrorPort(outputs, node.settings) };
 		case CHAIN_SUMMARIZATION_NODE_TYPE:
 			// Version 1 declares fixed ports; only version 2 resolves them.
 			if ((node.typeVersion ?? 1) < 2) return { inputs, outputs: withErrorPort(outputs, node.settings) };
 			return { inputs: summarizationInputs(node.parameters), outputs: withErrorPort(outputs, node.settings) };
+		case TEXT_CLASSIFIER_NODE_TYPE:
+			return { inputs, outputs: withErrorPort(classifierOutputs(node.parameters), node.settings) };
+		case OPEN_AI_NODE_TYPE:
+			return { inputs: openAiInputs(node.parameters), outputs: withErrorPort(outputs, node.settings) };
 		default:
 			return { inputs, outputs: withErrorPort(outputs, node.settings) };
 	}
+}
+
+/**
+ * A Text Classifier's outputs are its categories, named by position and
+ * labelled by category, then Other when Options > When No Clear Match adds it:
+ * nodes/ai_chains.go `classifierPorts`. A category set the server rejects (no
+ * rows, a blank or repeated name, too many, a misshapen collection, an Other
+ * branch beside a category named other) draws the one placeholder output the
+ * server declares for it.
+ */
+function classifierOutputs(parameters: Node['parameters']): Port[] {
+	const placeholder: Port[] = [{ name: '0', displayName: 'Category 1', kind: 'main' }];
+	const collection = parameters?.['categories'];
+	if (collection === undefined || collection === null || isExpression(collection)) return placeholder;
+	if (typeof collection !== 'object' || Array.isArray(collection)) return placeholder;
+	const rows = (collection as { values?: unknown }).values;
+	if (!Array.isArray(rows) || rows.length === 0 || rows.length > MAX_CLASSIFIER_CATEGORIES) return placeholder;
+	const names: string[] = [];
+	for (const row of rows) {
+		if (row === null || typeof row !== 'object' || Array.isArray(row)) return placeholder;
+		const cell = (row as { category?: unknown }).category;
+		const name = (isExpression(cell) ? 'expression' : typeof cell === 'string' ? cell : '').trim();
+		if (name === '' || names.includes(name)) return placeholder;
+		names.push(name);
+	}
+	const options = parameters?.['options'];
+	const optionsObject = options && typeof options === 'object' && !Array.isArray(options) ? options : undefined;
+	const fallback = (optionsObject as { fallback?: unknown } | undefined)?.fallback;
+	if (fallback !== undefined && fallback !== null && typeof fallback !== 'string') return placeholder;
+	const other = typeof fallback === 'string' && fallback.trim() === 'other';
+	if (typeof fallback === 'string' && fallback !== '' && fallback !== 'discard' && fallback !== 'other') return placeholder;
+	if (other && (names.includes('other') || names.length >= MAX_CLASSIFIER_CATEGORIES)) return placeholder;
+	const fallbackCategory = (optionsObject as { fallbackCategory?: unknown } | undefined)?.fallbackCategory;
+	if (typeof fallbackCategory === 'string') {
+		const named = fallbackCategory.trim();
+		if (named !== '' && !names.includes(named) && !(named === 'other' && other)) return placeholder;
+	}
+	const outputs: Port[] = names.map((name, index) => ({ name: String(index), displayName: name, kind: 'main' }));
+	if (other) outputs.push({ name: String(outputs.length), displayName: 'Other', kind: 'main' });
+	return outputs;
 }
 
 /**
@@ -516,6 +578,76 @@ function embeddingsPorts(parameters: Node['parameters']): { inputs: Port[]; outp
 	return { inputs: [MAIN_PORT], outputs: [MAIN_PORT, EMBEDDING_PORT] };
 }
 
+/** The memory a chat that shows earlier messages from memory reads them through. */
+const CHAT_MEMORY_PORT: Port = {
+	name: 'memory',
+	displayName: 'Memory',
+	kind: 'ai_memory',
+	required: true,
+	maxConnections: 1
+};
+
+/**
+ * The memory input of a chat whose options are one expression: whether it shows
+ * earlier messages from memory is unknown, so a connected memory is kept and
+ * none is required. nodes/chat.go `chatUnknownMemoryPort`.
+ */
+const CHAT_UNKNOWN_MEMORY_PORT: Port = {
+	name: 'memory',
+	displayName: 'Memory',
+	kind: 'ai_memory',
+	maxConnections: 1
+};
+
+/**
+ * The Chat Trigger's inputs: nodes/chat.go `chatTriggerPorts`.
+ * options.loadPreviousSession holding exactly the string `memory` gives it one;
+ * Go compares the stored string as it is, so no trimming or case folding here.
+ * Options that are one expression give it an optional one.
+ */
+function chatTriggerInputs(parameters: Node['parameters']): Port[] {
+	const options = parameters?.['options'];
+	if (isExpression(options)) return [CHAT_UNKNOWN_MEMORY_PORT];
+	if (options === null || typeof options !== 'object' || Array.isArray(options)) return [];
+	return (options as Record<string, unknown>)['loadPreviousSession'] === 'memory' ? [CHAT_MEMORY_PORT] : [];
+}
+
+const RESPOND_TO_CHAT_MEMORY_PORT: Port = {
+	name: 'memory',
+	displayName: 'Memory',
+	kind: 'ai_memory',
+	maxConnections: 1
+};
+
+/**
+ * The memory input of a Respond to Chat whose options, or whose
+ * options.memoryConnection, are one expression: whether the message goes to
+ * memory is unknown, so a connected memory is kept and none is required.
+ * nodes/respond_to_chat.go `respondToChatUnknownMemoryPort`.
+ */
+const RESPOND_TO_CHAT_UNKNOWN_MEMORY_PORT: Port = {
+	name: 'memory',
+	displayName: 'Memory',
+	kind: 'ai_memory',
+	maxConnections: 1
+};
+
+/**
+ * Respond to Chat's inputs: nodes/respond_to_chat.go `respondToChatPorts`.
+ * Main always; the memory input only when options.memoryConnection is exactly
+ * true, as Go reads the stored boolean, and an optional one when options or
+ * options.memoryConnection are one expression.
+ */
+function respondToChatInputs(parameters: Node['parameters']): Port[] {
+	const main: Port = { name: 'main', kind: 'main' };
+	const options = parameters?.['options'];
+	if (isExpression(options)) return [main, RESPOND_TO_CHAT_UNKNOWN_MEMORY_PORT];
+	if (options === null || typeof options !== 'object' || Array.isArray(options)) return [main];
+	const remember = (options as Record<string, unknown>)['memoryConnection'];
+	if (isExpression(remember)) return [main, RESPOND_TO_CHAT_UNKNOWN_MEMORY_PORT];
+	return remember === true ? [main, RESPOND_TO_CHAT_MEMORY_PORT] : [main];
+}
+
 const SUMMARY_MODEL_PORT: Port = {
 	name: 'model',
 	displayName: 'Chat Model',
@@ -541,6 +673,60 @@ function summarizationInputs(parameters: Node['parameters']): Port[] {
 		ports.push({ name: 'splitter', displayName: 'Text Splitter', kind: 'ai_textSplitter', maxConnections: 1 });
 	}
 	return ports;
+}
+
+const OPEN_AI_TOOLS_PORT: Port = { name: 'tools', kind: 'ai_tool', displayName: 'Tools' };
+
+/**
+ * The OpenAI node's inputs: nodes/openai_app.go `appModelPortsFor`. Only
+ * Message a Model (text/message, or text with no operation) takes a tools
+ * port. A resource or operation that is not a plain string is read only by
+ * the run, so the port stays for it.
+ */
+function openAiInputs(parameters: Node['parameters']): Port[] {
+	const resource = storedText(parameters?.['resource'], 'text');
+	const operation = storedText(parameters?.['operation'], '');
+	if (resource === undefined || operation === undefined) return [MAIN_PORT, OPEN_AI_TOOLS_PORT];
+	if (resource !== 'text') return [MAIN_PORT];
+	return operation === '' || operation === 'message' ? [MAIN_PORT, OPEN_AI_TOOLS_PORT] : [MAIN_PORT];
+}
+
+/** A stored string as nodes/openai_app.go `appPortText` reads it: the fallback for absent or empty, undefined for anything not a string. */
+function storedText(value: unknown, fallback: string): string | undefined {
+	if (value === null || value === undefined || value === '') return fallback;
+	return typeof value === 'string' ? value : undefined;
+}
+
+/** nodes/ai_sentiment.go DefaultSentimentCategories and MaxSentimentCategories. */
+const DEFAULT_SENTIMENT_CATEGORIES = 'Positive, Neutral, Negative';
+const MAX_SENTIMENT_CATEGORIES = 16;
+
+/**
+ * The Sentiment Analysis outputs from version 2: nodes/ai_sentiment.go
+ * `sentimentPorts`. One output per category in Options > Sentiment Categories,
+ * a comma-separated text, named by position and labelled by category; the
+ * default three when the option is absent. A list the server refuses (not
+ * text, an expression, empty, a blank entry, a repeat in any case, more than
+ * the ceiling) draws the one placeholder output the server declares for it.
+ */
+function sentimentOutputs(parameters: Node['parameters']): Port[] {
+	const placeholder: Port[] = [{ name: '0', displayName: 'Category 1', kind: 'main' }];
+	const options = parameters?.['options'];
+	const optionsObject = options && typeof options === 'object' && !Array.isArray(options) ? options : undefined;
+	let text = (optionsObject as { categories?: unknown } | undefined)?.categories;
+	if (text === undefined || text === null) text = DEFAULT_SENTIMENT_CATEGORIES;
+	if (typeof text !== 'string' || text.trim() === '') return placeholder;
+	const entries = text.split(',');
+	if (entries.length > MAX_SENTIMENT_CATEGORIES) return placeholder;
+	const names: string[] = [];
+	const folded: string[] = [];
+	for (const entry of entries) {
+		const name = entry.trim();
+		if (name === '' || folded.includes(name.toLowerCase())) return placeholder;
+		names.push(name);
+		folded.push(name.toLowerCase());
+	}
+	return names.map((name, index) => ({ name: String(index), displayName: name, kind: 'main' }));
 }
 
 function createID(): string {

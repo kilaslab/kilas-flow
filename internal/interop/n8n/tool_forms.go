@@ -1,12 +1,15 @@
 package n8n
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
 	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/expression"
+	"github.com/kilaslab/kilas-flow/internal/webhook"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 	"github.com/kilaslab/kilas-flow/nodes"
 )
@@ -31,6 +34,10 @@ const (
 	// GoogleSheetsToolNodeType is the Sheets tool form; the node itself is in googlesheets.go.
 	GoogleSheetsToolNodeType = "kilasflow.googleSheetsTool"
 	TelegramToolNodeType     = "pack.telegramTool"
+	// The Date & Time, Slack and Supabase tools, named by the nodes package.
+	DateTimeToolNodeType = nodes.DateTimeToolNodeType
+	SlackToolNodeType    = nodes.SlackToolNodeType
+	SupabaseToolNodeType = nodes.SupabaseToolNodeType
 )
 
 // toolOnlyParameters are what n8n adds to a node to make its tool; the base
@@ -309,6 +316,59 @@ func airtableToolToKilas(node Node) (map[string]any, []Unsupported) {
 	return parameters, append(issues, toolFormRefusals(AirtableToolNodeType, parameters)...)
 }
 
+// dateTimeToolToKilas maps n8n's Date & Time tool: the generic tool
+// translation over the Date & Time node's own, and a blocking issue for what
+// the tool form refuses (the model choosing the operation).
+//
+// The node's own translator imports an operation it does not know, or one an
+// expression chooses, as "get current date" with a note. A tool must not
+// answer the model with something other than what its author wrote, so here
+// either is a blocking issue in place of that note.
+func dateTimeToolToKilas(node Node) (map[string]any, []Unsupported) {
+	parameters, issues := toolFormToKilas(mapping{toKilas: dateTimeToKilas})(node)
+	raw, present := node.Parameters["operation"]
+	text, isText := raw.(string)
+	var refusal string
+	switch {
+	case !present || (isText && text == ""):
+	case !isText || strings.HasPrefix(text, "="):
+		refusal = "the model (through $fromAI) or an expression chooses what this tool computes. This server's Date & Time " +
+			"tool runs the operation its author sets: choose one before activating."
+	case !nodes.DateTimeSupports(text):
+		refusal = fmt.Sprintf("this tool runs the n8n Date & Time operation %q, which this server's Date & Time node does not: "+
+			"it reads the current date, adds to, subtracts from, formats, rounds and compares dates, and takes a part of one. "+
+			"Choose one of those before activating.", text)
+	}
+	if refusal != "" {
+		kept := issues[:0]
+		for _, issue := range issues {
+			if issue.Field != "operation" {
+				kept = append(kept, issue)
+			}
+		}
+		issues = append(kept, Unsupported{Severity: SeverityBlocking, Field: "operation", Reason: refusal})
+	}
+	return parameters, append(issues, toolFormRefusals(DateTimeToolNodeType, parameters)...)
+}
+
+// slackToolToKilas maps n8n's Slack tool: the generic tool translation over
+// the Slack node's own, and a blocking issue for what the tool form refuses
+// (the model choosing what kind of call it makes, or who a message appears
+// to come from).
+func slackToolToKilas(node Node) (map[string]any, []Unsupported) {
+	parameters, issues := toolFormToKilas(mapping{toKilas: slackToKilas})(node)
+	return parameters, append(issues, toolFormRefusals(SlackToolNodeType, parameters)...)
+}
+
+// supabaseToolToKilas maps n8n's Supabase tool: the generic tool translation
+// over the Supabase node's own, and a blocking issue for what the tool form
+// refuses (the model choosing the table, the filter's columns or a string
+// filter's text, and a write that maps its columns from the agent's input).
+func supabaseToolToKilas(node Node) (map[string]any, []Unsupported) {
+	parameters, issues := toolFormToKilas(mapping{toKilas: supabaseToKilas})(node)
+	return parameters, append(issues, toolFormRefusals(SupabaseToolNodeType, parameters)...)
+}
+
 // toolFormRefusals reports, as a blocking issue on the parameter each is
 // about, everything the tool form would refuse when the imported node is
 // validated, so the author learns it at import rather than at activation: one
@@ -458,7 +518,7 @@ func gmailToKilas(node Node) (map[string]any, []Unsupported) {
 
 	sendAndWait := resource == "message" && operation == "sendAndWait"
 	if sendAndWait {
-		issues = append(issues, gmailSendAndWaitToKilas(node, parameters)...)
+		issues = append(issues, sendAndWaitToKilas("Gmail", true, node, parameters)...)
 	}
 
 	// Version 2's options and version 1's additional fields both land in
@@ -531,20 +591,25 @@ func gmailToKilas(node Node) (map[string]any, []Unsupported) {
 	return parameters, issues
 }
 
-// gmailSendAndWaitToKilas reads a send-and-wait's response settings. The
-// approval choices keep n8n's fixed-collection shape, which the node reads; a
-// custom form is refused, because this server's node answers by approval or
-// free text only, and the form's own fields go with it.
-func gmailSendAndWaitToKilas(node Node, parameters map[string]any) []Unsupported {
+// sendAndWaitToKilas reads a send-and-wait's response settings, for the node
+// named by channel. The approval choices keep n8n's fixed-collection shape,
+// which the node reads. On a channel whose node answers by a custom form
+// (customForm), the form keeps its definition: the field rows, converted as a
+// Form node's are, or the JSON that defines them; a field this server's hosted
+// form cannot draw blocks the import by name. On a channel whose node answers
+// by approval or free text only, a custom form is refused and its fields go
+// with it. Form settings on a node that answers by approval or free text are
+// named and dropped.
+func sendAndWaitToKilas(channel string, customForm bool, node Node, parameters map[string]any) []Unsupported {
 	var issues []Unsupported
 	if approval, present := node.Parameters["approvalOptions"]; present {
 		parameters["approvalOptions"] = deepFromN8NValue(approval)
 	}
 	responseType := stringParameter(node.Parameters, "responseType")
-	if responseType == "customForm" {
+	if responseType == "customForm" && !customForm {
 		issues = append(issues, Unsupported{
 			Severity: SeverityBlocking, Field: "responseType",
-			Reason: "this server's Gmail send and wait answers by approval or free text, and this node asks for a custom form; " +
+			Reason: "this server's " + channel + " send and wait answers by approval or free text, and this node asks for a custom form; " +
 				"switch it to free text, or send the form's link with a Wait set to resume on a form, before activating",
 		})
 	}
@@ -559,7 +624,199 @@ func gmailSendAndWaitToKilas(node Node, parameters map[string]any) []Unsupported
 			}
 		}
 	}
+	if responseType != "customForm" || !customForm {
+		return issues
+	}
+	define := defaultString(stringParameter(node.Parameters, "defineForm"), "fields")
+	parameters["defineForm"] = define
+	var rows []any
+	switch define {
+	case "json":
+		value, present := node.Parameters["jsonOutput"]
+		if !present || value == nil {
+			issues = append(issues, Unsupported{
+				Severity: SeverityBlocking, Field: "jsonOutput",
+				Reason: "this custom form is defined using JSON and holds no fields; add them before activating",
+			})
+			return issues
+		}
+		parameters["jsonOutput"] = fromN8NValue(value)
+		literal := false
+		if text, isText := value.(string); isText && !strings.HasPrefix(strings.TrimSpace(text), "=") {
+			// Literal JSON is checked now; an expression is checked when the
+			// node runs, against the data it resolves.
+			if err := json.Unmarshal([]byte(strings.TrimSpace(text)), &rows); err != nil {
+				issues = append(issues, Unsupported{
+					Severity: SeverityBlocking, Field: "jsonOutput",
+					Reason: "this custom form's JSON is not an array of field objects; fix it before activating",
+				})
+			} else {
+				literal = true
+			}
+		} else if list, isList := value.([]any); isList {
+			rows = list
+			literal = true
+		}
+		if !literal {
+			break
+		}
+		if len(rows) == 0 {
+			issues = append(issues, Unsupported{
+				Severity: SeverityBlocking, Field: "jsonOutput",
+				Reason: "this custom form's JSON holds no fields, so its answer would carry nothing; add them before activating",
+			})
+			return issues
+		}
+		for index, entry := range rows {
+			if row, isRow := entry.(map[string]any); isRow {
+				issues = append(issues, droppedFormFieldSettings(row, fmt.Sprintf("jsonOutput[%d]", index))...)
+			}
+		}
+		if node.TypeVersion < 2.3 {
+			if stripped := gmailStripJSONFieldNames(rows); len(stripped) > 0 {
+				parameters["jsonOutput"] = gmailJSONOutput(value, rows)
+				issues = append(issues, Unsupported{
+					Severity: SeverityLossy, Field: "jsonOutput",
+					Reason: fmt.Sprintf("before Gmail 2.3 n8n keys a custom form's answer by each field's label and ignores its "+
+						"fieldName; the fieldName of %s was dropped so the answer keeps n8n's keys, and does not go back out on export",
+						quotedList(stripped)),
+				})
+			}
+		}
+	case "fields":
+		fields, fieldIssues := formFieldsToKilas(node.Parameters["formFields"], "formFields")
+		issues = append(issues, fieldIssues...)
+		gmailCarryFieldNames(node, fields)
+		if len(fields) == 0 {
+			issues = append(issues, Unsupported{
+				Severity: SeverityBlocking, Field: "formFields",
+				Reason: "this custom form has no fields, so its answer would carry nothing; add them before activating",
+			})
+			return issues
+		}
+		parameters["formFields"] = map[string]any{"values": fields}
+		rows = fields
+	default:
+		issues = append(issues, Unsupported{
+			Severity: SeverityBlocking, Field: "defineForm",
+			Reason: fmt.Sprintf("this custom form is defined by %q; this server reads fields or json", define),
+		})
+		return issues
+	}
+	for index, entry := range rows {
+		row, _ := entry.(map[string]any)
+		kind := stringParameter(row, "fieldType")
+		if row == nil || kind == "" || webhook.FormFieldKindRendered(kind) {
+			continue
+		}
+		label := defaultString(stringParameter(row, "fieldLabel"), stringParameter(row, "fieldName"))
+		at := fmt.Sprintf("formFields.values[%d].fieldType", index)
+		if define == "json" {
+			at = "jsonOutput"
+		}
+		issues = append(issues, Unsupported{
+			Severity: SeverityBlocking, Field: at,
+			Reason: fmt.Sprintf("the custom form's field %q is a %q field, which this server's hosted form cannot show; "+
+				"change or remove it before activating", label, kind),
+		})
+	}
 	return issues
+}
+
+// gmailCarryFieldNames keeps each field's custom name beside its label. From
+// Gmail 2.3 n8n's custom form keys a field's answer by its custom field name
+// when it has one, and this server's node does the same with the name it
+// carries; before 2.3 the label is the key, and the name is not read.
+func gmailCarryFieldNames(node Node, fields []any) {
+	if node.TypeVersion < 2.3 {
+		return
+	}
+	wrapper, _ := node.Parameters["formFields"].(map[string]any)
+	rows, _ := wrapper["values"].([]any)
+	next := 0
+	for _, entry := range rows {
+		row, ok := entry.(map[string]any)
+		if !ok {
+			continue
+		}
+		// formFieldsToKilas keeps a row in order unless it reads nothing
+		// from it; the same test on one row says which rows those are.
+		if single, _ := formFieldsToKilas(map[string]any{"values": []any{row}}, ""); len(single) == 0 {
+			continue
+		}
+		if next >= len(fields) {
+			return
+		}
+		field, _ := fields[next].(map[string]any)
+		next++
+		name := stringParameter(row, "fieldName")
+		if field == nil || name == "" || stringParameter(row, "fieldLabel") == "" {
+			continue
+		}
+		switch row["fieldType"] {
+		case "html", "hiddenField":
+			continue
+		}
+		field["fieldName"] = fromN8NValue(row["fieldName"])
+	}
+}
+
+// gmailStripJSONFieldNames removes the custom name from each literal JSON row
+// that also has a label, the rows whose answer n8n keys by label before Gmail
+// 2.3; this server's form keys by the name whenever a row carries one. A
+// hidden field is named by its fieldName at every version, and a block of
+// HTML submits nothing, so both keep theirs. It returns the labels of the rows
+// it changed.
+func gmailStripJSONFieldNames(rows []any) []string {
+	var stripped []string
+	for _, entry := range rows {
+		row, ok := entry.(map[string]any)
+		if !ok {
+			continue
+		}
+		switch row["fieldType"] {
+		case "hiddenField", "html":
+			continue
+		}
+		label := strings.TrimSpace(textOf(row["fieldLabel"]))
+		if label == "" || strings.TrimSpace(textOf(row["fieldName"])) == "" {
+			continue
+		}
+		delete(row, "fieldName")
+		stripped = append(stripped, label)
+	}
+	return stripped
+}
+
+// gmailJSONOutput writes changed JSON rows back in the form they came in:
+// JSON text for a string, the list itself for a list.
+func gmailJSONOutput(original any, rows []any) any {
+	if _, isText := original.(string); !isText {
+		return rows
+	}
+	var buffer bytes.Buffer
+	encoder := json.NewEncoder(&buffer)
+	encoder.SetEscapeHTML(false)
+	encoder.SetIndent("", "  ")
+	if err := encoder.Encode(rows); err != nil {
+		return fromN8NValue(original)
+	}
+	return strings.TrimSpace(buffer.String())
+}
+
+// gmailLiteralJSONRows reads a custom form's JSON rows when they are written
+// out rather than supplied by an expression.
+func gmailLiteralJSONRows(raw any) []any {
+	switch typed := raw.(type) {
+	case []any:
+		return typed
+	case string:
+		var rows []any
+		if err := json.Unmarshal([]byte(strings.TrimSpace(typed)), &rows); err == nil {
+			return rows
+		}
+	}
+	return nil
 }
 
 // gmailToolToKilas is the Gmail tool's import: the tool form of the base
@@ -575,6 +832,76 @@ func gmailToolToKilas(node Node) (map[string]any, []Unsupported) {
 		})
 	}
 	return parameters, issues
+}
+
+// telegramToolToKilas is the Telegram tool's import: the tool form of the
+// base node's, refusing a send and wait, which parks a whole run on a
+// person's answer and is nothing a tool call can answer its agent with.
+func telegramToolToKilas(node Node) (map[string]any, []Unsupported) {
+	parameters, issues := toolFormToKilas(mapping{toKilas: telegramToKilas})(node)
+	if stringParameter(node.Parameters, "operation") == "sendAndWait" {
+		issues = append(issues, Unsupported{
+			Severity: SeverityBlocking, Field: "operation",
+			Reason: "a send and wait cannot run as an agent's tool here: the agent would wait on a person's answer; " +
+				"move it into the workflow as a Telegram node before activating",
+		})
+	}
+	return parameters, issues
+}
+
+// gmailWriteFieldNames puts back the custom names gmailCarryFieldNames kept:
+// formFieldsToN8N writes one row for each row it is given, in order.
+func gmailWriteFieldNames(raw any, values []any) {
+	wrapper, _ := raw.(map[string]any)
+	rows, _ := wrapper["values"].([]any)
+	next := 0
+	for _, entry := range rows {
+		row, ok := entry.(map[string]any)
+		if !ok {
+			continue
+		}
+		if next >= len(values) {
+			return
+		}
+		written, _ := values[next].(map[string]any)
+		next++
+		// A name is text or, carried from an n8n expression, an
+		// expression; either goes back out.
+		if name := row["fieldName"]; gmailFormValueSet(name) && written != nil {
+			if _, named := written["fieldName"]; !named {
+				written["fieldName"] = toN8NValue(row["fieldName"])
+			}
+		}
+	}
+}
+
+// gmailMinimumExportVersion writes a custom form whose fields carry custom
+// names at 2.3, the first Gmail version whose form keys an answer by them:
+// at an older version n8n would key it by label and the workflow reading the
+// names would read nothing.
+func gmailMinimumExportVersion(node workflow.Node) float64 {
+	wrapper, _ := node.Parameters["formFields"].(map[string]any)
+	rows, _ := wrapper["values"].([]any)
+	if stringParameter(node.Parameters, "defineForm") == "json" {
+		rows = gmailLiteralJSONRows(node.Parameters["jsonOutput"])
+	}
+	for _, entry := range rows {
+		row, _ := entry.(map[string]any)
+		if gmailFormValueSet(row["fieldName"]) && gmailFormValueSet(row["fieldLabel"]) &&
+			row["fieldType"] != "hiddenField" && row["fieldType"] != "html" {
+			return 2.3
+		}
+	}
+	return 0
+}
+
+// gmailFormValueSet reports a field setting that holds something: text that
+// is not blank, or an expression.
+func gmailFormValueSet(value any) bool {
+	if text, isText := value.(string); isText {
+		return strings.TrimSpace(text) != ""
+	}
+	return value != nil
 }
 
 // gmailRecipients joins version 1's recipient list into one address line.
@@ -603,6 +930,16 @@ func gmailToN8N(node workflow.Node) (map[string]any, []Lossy) {
 			parameters[collection] = deepToN8NValue(nested)
 		}
 	}
+	if _, present := node.Parameters["formFields"]; present {
+		// A custom form's rows go out as a Form node's do, with each
+		// field's custom name beside its label.
+		delete(parameters, "formFields")
+		if values := formFieldsToN8N(node.Parameters["formFields"]); len(values) > 0 {
+			gmailWriteFieldNames(node.Parameters["formFields"], values)
+			parameters["formFields"] = map[string]any{"values": values}
+		}
+	}
+	issues := gmailMultipleChoiceLossy(node)
 	resource := stringParameter(node.Parameters, "resource")
 	if resource == "" {
 		resource = "message"
@@ -639,7 +976,37 @@ func gmailToN8N(node workflow.Node) (map[string]any, []Lossy) {
 		options["appendAttribution"] = false
 		parameters["options"] = options
 	}
-	return parameters, nil
+	return parameters, issues
+}
+
+// gmailMultipleChoiceLossy names the multiple-choice dropdowns of a custom
+// form written at Gmail 2.3 or later. From 2.3 n8n's custom form follows the
+// Form node's 2.5 fields, which no longer offer a dropdown's Multiple Choice
+// switch, so n8n's editor neither shows nor keeps it. The form goes out at
+// 2.3 when it was imported there or its fields carry custom names; a form
+// defined using JSON is not shown through the editor's fields and keeps it.
+func gmailMultipleChoiceLossy(node workflow.Node) []Lossy {
+	if stringParameter(node.Parameters, "defineForm") == "json" {
+		return nil
+	}
+	if node.TypeVersion.Float() != 2.3 && gmailMinimumExportVersion(node) < 2.3 {
+		return nil
+	}
+	wrapper, _ := node.Parameters["formFields"].(map[string]any)
+	rows, _ := wrapper["values"].([]any)
+	var issues []Lossy
+	for index, entry := range rows {
+		row, _ := entry.(map[string]any)
+		if row["fieldType"] != "dropdown" || row["multiselect"] != true {
+			continue
+		}
+		issues = append(issues, Lossy{
+			Severity: SeverityLossy, Field: fmt.Sprintf("formFields.values[%d].multiselect", index),
+			Reason: fmt.Sprintf("the field %q is a multiple-choice dropdown; this form goes out at Gmail 2.3, whose custom form "+
+				"has no Multiple Choice switch, so n8n's editor drops it: make it a Checkboxes field instead", textOf(row["fieldLabel"])),
+		})
+	}
+	return issues
 }
 
 func copyOptions(raw any) map[string]any {

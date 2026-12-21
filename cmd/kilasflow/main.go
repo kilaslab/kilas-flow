@@ -26,6 +26,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/ai"
 	"github.com/kilaslab/kilas-flow/internal/api"
 	"github.com/kilaslab/kilas-flow/internal/api/handlers"
+	"github.com/kilaslab/kilas-flow/internal/api/middleware"
 	"github.com/kilaslab/kilas-flow/internal/auth"
 	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/cli"
@@ -421,6 +422,12 @@ func run(args []string) error {
 		Credentials: credentials.Default(),
 	}, cfg.Packs.Dir); err != nil {
 		return fmt.Errorf("load directory node packs: %w", err)
+	}
+	// Every pack has registered its routing: a native operation (one the
+	// server's own Go runs) with no handler installed refuses the boot here,
+	// naming it, rather than failing each run of a workflow that uses it.
+	if err := nodes.CheckRoutingNatives(executorRegistry); err != nil {
+		return fmt.Errorf("check the node packs' native operations: %w", err)
 	}
 	// The agent-tool forms of pack nodes (Telegram's), after every pack and
 	// before packs.visible_to, so each form is registered with its base's
@@ -986,6 +993,13 @@ func run(args []string) error {
 	// reference; the boundary streams the contents from the store the run
 	// wrote them to, the same one the execution file download reads.
 	webhookHandler.WithBinaries(binaries)
+	// A public chat: the address its hosted page names, the memory it reads a
+	// returning visitor's conversation from, and who it admits when only
+	// KilasFlow users may chat.
+	wireChat(webhookHandler, cfg, chatWiring{
+		memory: agentMemory.store, sqlGuard: sqlGuard, credentials: credentialsRepo,
+		authStore: authStore, authIssuer: authIssuer, embedIssuer: embedIssuer, workflows: workflows,
+	})
 	// The endpoint request log: one row per request an API endpoint answered,
 	// written in batches off the request path. Run outlives the shutdown
 	// signal: Close, deferred here, runs after the server has answered its
@@ -1318,6 +1332,9 @@ func startWebhookHandler(
 		// ceiling is the run's own: the longest a run may last. Zero there
 		// means no ceiling, and the handler's default of an hour applies.
 		StreamTimeout: cfg.Execution.MaxTimeout,
+		// Zero is the handler's default and a negative value turns the
+		// per-network chat limit off, as the setting documents.
+		ChatCallerPerMinute: cfg.Webhook.ChatCallerPerMinute,
 	}).WithTriggers(triggers).WithLogger(log).
 		// The deployment posture towards unauthenticated deliveries. Off means
 		// every trigger keeps the answer it gave before this setting existed.
@@ -1337,6 +1354,49 @@ func startWebhookHandler(
 		handler.LogPosture()
 	}
 	return handler
+}
+
+// chatWiring is what a public Chat Trigger's boundary is composed from.
+type chatWiring struct {
+	memory      ai.Memory
+	sqlGuard    sqlnode.Guard
+	credentials engine.CredentialStore
+	authStore   repository.AuthRepository
+	authIssuer  *auth.Issuer
+	embedIssuer *embed.Issuer
+	workflows   middleware.WorkflowReader
+}
+
+// wireChat gives the webhook boundary what a public chat needs beyond a
+// webhook's.
+//
+// The history reader resolves memories over the agent's own store, the
+// workflow egress policy and a credential resolver confined to the chat's
+// tenant, so a returning visitor is shown exactly the conversation the agent
+// keeps. The sign-in check is the API gate's own: the same cookie, the same
+// revalidation of the account, the same embed verifier. Both of its halves
+// stay closed where the API's are: with sign-in off no session is admitted,
+// and with no embed signing key no token is.
+func wireChat(handler *webhook.Handler, cfg config.Config, wiring chatWiring) {
+	handler.WithPublicURL(cfg.Server.PublicURL)
+	handler.WithChatHistory(nodes.NewChatHistoryReader(wiring.memory, wiring.sqlGuard, outboundPolicy(cfg.Outbound),
+		func(tenant repository.TenantScope) engine.CredentialResolver {
+			return engine.NewTenantCredentials(wiring.credentials, tenant)
+		}))
+	sessions := middleware.NewSessionGate(middleware.AuthOptions{
+		Enabled:    cfg.Auth.Enabled,
+		Sessions:   wiring.authIssuer,
+		Users:      wiring.authStore,
+		CookieName: auth.CookieName(!cfg.Auth.CookieInsecure),
+	})
+	// A nil issuer must reach the check as a nil interface, not a typed nil:
+	// see the same care in api.NewServer.
+	var embeds middleware.EmbedVerifier
+	if wiring.embedIssuer != nil {
+		embeds = wiring.embedIssuer
+	}
+	callers := middleware.NewChatCallers(sessions, embeds, cfg.Server.PublicURL, wiring.workflows)
+	handler.WithChatIdentity(webhook.ChatIdentityFunc(callers.Identify))
 }
 
 // processRole is one selectable shape of the single binary. The default

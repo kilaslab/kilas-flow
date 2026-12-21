@@ -157,6 +157,9 @@ const VALIDATION_COVERAGE = [
 	'kilasflow.googleCalendarTool@1',
 	'kilasflow.googleDocsTool@1',
 	'kilasflow.airtableTool@1',
+	'kilasflow.dateTimeTool@1',
+	'kilasflow.slackTool@2',
+	'kilasflow.supabaseTool@1',
 	'kilasflow.rssFeedReadTool@1',
 	'pack.telegramTool@1',
 	'kilasflow.postgres@1',
@@ -187,6 +190,7 @@ const EXCLUDED: Record<string, string> = {
 	'kilasflow.chainSummarization@2': 'needs a live model endpoint; unit-covered in nodes/ai_summarization_test.go',
 	'kilasflow.chainRetrievalQa@1': 'needs a live model endpoint; unit-covered in nodes/ai_chains_test.go',
 	'kilasflow.sentimentAnalysis@1': 'needs a live model endpoint; unit-covered in nodes/ai_chains_test.go',
+	'kilasflow.sentimentAnalysis@2': 'needs a live model endpoint; unit-covered in nodes/ai_sentiment_test.go',
 	// The email pair dials a mail server, which no HTTP stub can stand in
 	// for: covered at the unit level in nodes/email_test.go and
 	// internal/mail, where fake SMTP and IMAP servers prove the handshake,
@@ -201,6 +205,11 @@ const EXCLUDED: Record<string, string> = {
 	// stand-in, one of them on an imported n8n workflow through the engine;
 	// no browser test here runs it.
 	'kilasflow.openWeatherMap@1': 'calls api.openweathermap.org only; unit-covered in nodes/openweathermap_test.go',
+	'kilasflow.googleAnalytics@1': 'calls the Google Analytics Data API only; unit-covered against a stub in nodes/google_analytics_test.go',
+	'kilasflow.googleTasks@1': 'calls the Google Tasks API only; unit-covered against a stub in nodes/google_tasks_test.go',
+	'kilasflow.googleTasksTool@1': 'calls the Google Tasks API for an agent; unit-covered against a stub in nodes/google_tasks_test.go',
+	'kilasflow.respondToChat@1': 'answers a visitor through a public chat session, which only the chat boundary opens; covered by Go tests through the real webhook handler in internal/webhook/chat_response_nodes_internal_test.go and in nodes/respond_to_chat_test.go',
+	'kilasflow.hackerNews@1': 'calls hn.algolia.com only; unit-covered against a stub in nodes/hacker_news_test.go',
 	// The chat-ops nodes call one fixed vendor address each (slack.com,
 	// discord.com, graph.facebook.com), which the harness's loopback stub
 	// cannot stand in for; their triggers start from a request the vendor
@@ -1368,9 +1377,10 @@ test('the agent cluster fails closed without wiring or credentials', async ({ se
 	expect(errorText(dsToolAttempt.body)).toContain('toolDescription is required');
 
 	// The tool forms of the Gmail, PostgreSQL, Google Sheets, Google Calendar,
-	// Google Docs, Airtable and Telegram nodes run their base node against a
-	// live service, so their headless tier is the same refusal: a bare one names its
-	// missing description.
+	// Google Docs, Airtable, Slack, Supabase and Telegram nodes run their base
+	// node against a live service, and the Date & Time tool runs only when an
+	// agent's model calls it, so their headless tier is the same refusal: a
+	// bare one names its missing description.
 	for (const form of [
 		{ type: 'kilasflow.gmailTool', version: 1 },
 		{ type: 'kilasflow.postgresTool', version: 2 },
@@ -1378,6 +1388,9 @@ test('the agent cluster fails closed without wiring or credentials', async ({ se
 		{ type: 'kilasflow.googleCalendarTool', version: 1 },
 		{ type: 'kilasflow.googleDocsTool', version: 1 },
 		{ type: 'kilasflow.airtableTool', version: 1 },
+		{ type: 'kilasflow.dateTimeTool', version: 1 },
+		{ type: 'kilasflow.slackTool', version: 2 },
+		{ type: 'kilasflow.supabaseTool', version: 1 },
 		{ type: 'pack.telegramTool', version: 1 }
 	]) {
 		const formId = await createWorkflow(server.baseURL, `Coverage ${form.type} Bare`, [manual(), node('tool', 'Tool', form.type, form.version, {})], []);

@@ -37,6 +37,15 @@ export type CanvasActions = {
 	canRun: () => boolean;
 	/** Runs up to and including this node, feeding what still holds from the last run (n8n's "Execute step"). */
 	runStep: (nodeID: string) => void;
+	/**
+	 * Whether this node is the Chat Trigger the dock's chat runs: the canvas
+	 * can chat (an enabled chat trigger is on it and the host can run) and it
+	 * is that trigger. Only that node offers Open chat, so a second Chat
+	 * Trigger never opens a chat that runs another one.
+	 */
+	isChatTarget: (nodeID: string) => boolean;
+	/** Opens the dock on the chat with the caret in its input: a Chat Trigger's own run action. `opener` gets focus back when Escape closes the chat. */
+	openChat: (opener?: HTMLElement) => void;
 	/** Pins this node's last output, or unpins it; with no output to pin it opens the pinned-data editor. */
 	togglePinned: (nodeID: string) => void;
 	/** Opens the pinned-data editor on this node. */

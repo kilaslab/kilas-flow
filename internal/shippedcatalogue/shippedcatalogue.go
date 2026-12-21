@@ -78,6 +78,11 @@ func Register(reg *node.Registry) error {
 	}); err != nil {
 		return fmt.Errorf("register the WAHA node pack: %w", err)
 	}
+	// As run() does once every pack has registered: a native operation with
+	// no handler installed is refused.
+	if err := nodes.CheckRoutingNatives(executors); err != nil {
+		return fmt.Errorf("check the node packs' native operations: %w", err)
+	}
 	// The packs' agent-tool forms (pack.telegramTool), after the packs, as
 	// run() registers them.
 	if err := nodes.RegisterPackToolForms(reg); err != nil {

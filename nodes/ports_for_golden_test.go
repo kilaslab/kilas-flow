@@ -40,13 +40,15 @@ var portsGoldenMirroredByHand = map[string]string{
 	"kilasflow.merge":       "mergeInputs in ports.ts",
 	nodes.DatastoreNodeType: "datastoreOutputs in ports.ts",
 	// The classifier's categories, mirrored the way the Switch's rules are:
-	// free-form rows the golden cannot enumerate. NOTE: ports.ts needs its
-	// classifierOutputs case added beside this entry — the Go side landed
-	// first (web/ is owned by another change in flight).
+	// free-form rows the golden cannot enumerate, and the Other branch.
 	nodes.TextClassifierNodeType: "classifierOutputs in ports.ts",
 	// Only version 2 resolves its ports, and the golden resolves version 1, so
 	// ports.ts mirrors it by version with tests of its own.
 	nodes.ChainSummarizationNodeType: "summarizationInputs in ports.ts",
+	// Only version 2 resolves its outputs (one per category), and the golden
+	// resolves version 1, so ports.ts mirrors it by version with tests of its
+	// own.
+	nodes.SentimentAnalysisNodeType: "sentimentOutputs in ports.ts",
 }
 
 // portsGoldenNeighbours are node types the golden carries static ports for
@@ -161,6 +163,83 @@ var portsGoldenEmbeddingsParameters = []portsGoldenParameterCase{
 	{"mode numeric", map[string]any{"mode": float64(1)}},
 }
 
+// portsGoldenChatParameters are the configurations the Chat Trigger is
+// resolved for: options.loadPreviousSession set to memory gives it an input,
+// options that are one expression an optional one, and every other shape a
+// document may hold must leave it with none.
+var portsGoldenChatParameters = []portsGoldenParameterCase{
+	{"no parameters", nil},
+	{"empty parameters", map[string]any{}},
+	{"empty options", map[string]any{"options": map[string]any{}}},
+	{"null options", map[string]any{"options": nil}},
+	{"options as text", map[string]any{"options": "memory"}},
+	{"options as an expression", map[string]any{"options": map[string]any{"mode": "expression", "value": "{{ $json.options }}"}}},
+	{"load from memory", map[string]any{"options": map[string]any{"loadPreviousSession": "memory"}}},
+	{"load from memory on a public hosted chat", map[string]any{
+		"public": true, "mode": "hostedChat", "options": map[string]any{"loadPreviousSession": "memory"},
+	}},
+	{"load from memory on an embedded chat", map[string]any{
+		"public": true, "mode": "webhook", "options": map[string]any{"loadPreviousSession": "memory"},
+	}},
+	{"load from memory on a private chat", map[string]any{"public": false, "options": map[string]any{"loadPreviousSession": "memory"}}},
+	{"load off", map[string]any{"options": map[string]any{"loadPreviousSession": "notSupported"}}},
+	{"load by a run", map[string]any{"options": map[string]any{"loadPreviousSession": "manually"}}},
+	{"load Memory in another case", map[string]any{"options": map[string]any{"loadPreviousSession": "Memory"}}},
+	{"load memory padded", map[string]any{"options": map[string]any{"loadPreviousSession": " memory "}}},
+	{"load null", map[string]any{"options": map[string]any{"loadPreviousSession": nil}}},
+	{"load numeric", map[string]any{"options": map[string]any{"loadPreviousSession": float64(1)}}},
+	{"load as an expression", map[string]any{"options": map[string]any{
+		"loadPreviousSession": map[string]any{"mode": "expression", "value": "{{ 'memory' }}"},
+	}}},
+	{"top-level load is not the option", map[string]any{"loadPreviousSession": "memory"}},
+}
+
+// portsGoldenOpenAIParameters are the configurations the OpenAI node is
+// resolved for: only Message a Model takes a tools port, an unset operation is
+// the one its resource runs, and a value held in an expression keeps the port
+// because only the run can read it.
+var portsGoldenOpenAIParameters = []portsGoldenParameterCase{
+	{"no parameters", nil},
+	{"empty parameters", map[string]any{}},
+	{"text", map[string]any{"resource": "text"}},
+	{"text message", map[string]any{"resource": "text", "operation": "message"}},
+	{"empty resource and operation", map[string]any{"resource": "", "operation": ""}},
+	{"null resource", map[string]any{"resource": nil, "operation": "message"}},
+	{"image", map[string]any{"resource": "image"}},
+	{"image analyze", map[string]any{"resource": "image", "operation": "analyze"}},
+	{"image generate", map[string]any{"resource": "image", "operation": "generate"}},
+	{"audio", map[string]any{"resource": "audio"}},
+	{"audio transcribe", map[string]any{"resource": "audio", "operation": "transcribe"}},
+	{"audio translate", map[string]any{"resource": "audio", "operation": "translate"}},
+	{"audio generate", map[string]any{"resource": "audio", "operation": "generate"}},
+	{"text with a media operation", map[string]any{"resource": "text", "operation": "analyze"}},
+	{"message on another resource", map[string]any{"resource": "image", "operation": "message"}},
+	{"Text in another case", map[string]any{"resource": "Text"}},
+	{"text padded", map[string]any{"resource": " text "}},
+	{"unknown resource", map[string]any{"resource": "assistant", "operation": "message"}},
+	{"resource in an expression", map[string]any{"resource": map[string]any{"mode": "expression", "value": "{{ $json.r }}"}}},
+	{"operation in an expression", map[string]any{"resource": "image", "operation": map[string]any{"mode": "expression", "value": "{{ $json.o }}"}}},
+	{"numeric resource", map[string]any{"resource": float64(1)}},
+	{"boolean operation", map[string]any{"operation": true}},
+}
+
+// portsGoldenRespondToChatParameters are the configurations Respond to Chat
+// is resolved for: options.memoryConnection set to true adds the memory
+// input beside its main one, and options or memoryConnection as one
+// expression an optional one.
+var portsGoldenRespondToChatParameters = []portsGoldenParameterCase{
+	{"no parameters", nil},
+	{"empty options", map[string]any{"options": map[string]any{}}},
+	{"options as text", map[string]any{"options": "memoryConnection"}},
+	{"options as an expression", map[string]any{"options": map[string]any{"mode": "expression", "value": "{{ $json.options }}"}}},
+	{"memory as an expression", map[string]any{"options": map[string]any{"memoryConnection": map[string]any{"mode": "expression", "value": "{{ $json.remember }}"}}}},
+	{"memory on", map[string]any{"options": map[string]any{"memoryConnection": true}}},
+	{"memory on while waiting", map[string]any{"operation": "sendAndWait", "options": map[string]any{"memoryConnection": true}}},
+	{"memory off", map[string]any{"options": map[string]any{"memoryConnection": false}}},
+	{"memory as text", map[string]any{"options": map[string]any{"memoryConnection": "true"}}},
+	{"top-level switch is not the option", map[string]any{"memoryConnection": true}},
+}
+
 func portsGoldenRegistry(t *testing.T) *node.Registry {
 	t.Helper()
 	registry := aiRegistry(t)
@@ -196,6 +275,9 @@ func buildPortsGolden(t *testing.T, registry *node.Registry) portsGolden {
 		{nodes.VectorStoreQdrantNodeType, portsGoldenStoreParameters},
 		{nodes.VectorStoreSupabaseNodeType, portsGoldenStoreParameters},
 		{nodes.EmbeddingsNodeType, portsGoldenEmbeddingsParameters},
+		{nodes.ChatTriggerNodeType, portsGoldenChatParameters},
+		{nodes.OpenAIAppNodeType, portsGoldenOpenAIParameters},
+		{nodes.RespondToChatNodeType, portsGoldenRespondToChatParameters},
 	}
 	for _, entry := range covered {
 		definition := resolve(entry.nodeType)

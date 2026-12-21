@@ -107,6 +107,15 @@ func buildPlan(
 			if !found {
 				return plan{}, fmt.Errorf("no request is declared for resource %q operation %q", resource, operation)
 			}
+			if routed.Native {
+				// Execute hands a native operation to its handler before a
+				// plan is built, reading the resource and operation as
+				// authored. Reaching here means an expression in either
+				// resolved to it, item by item, and a native operation is
+				// chosen once for the node: it has to be fixed.
+				return plan{}, fmt.Errorf("resource %q operation %q is run by this server's own code, so the resource and operation "+
+					"must be fixed values for it, not expressions", resource, operation)
+			}
 			if err := built.apply(routed, value, visible, item, base); err != nil {
 				return plan{}, fmt.Errorf("resource %q operation %q: %w", resource, operation, err)
 			}

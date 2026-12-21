@@ -595,7 +595,7 @@
 			<div class="overflow-hidden rounded-xl border border-border bg-card">
 				<Table.Root class="min-w-[40rem]">
 					<Table.Caption class="sr-only">{m.executions_table_caption()}</Table.Caption>
-					<Table.Header class="[&_th]:h-7 [&_th]:px-3 [&_th]:text-xs [&_th]:uppercase [&_th]:tracking-wide [&_th]:text-muted-foreground">
+					<Table.Header class="[&_th]:h-7 [&_th]:px-3 [&_th]:text-xs [&_th]:font-medium [&_th]:text-muted-foreground">
 						<Table.Row class="hover:bg-transparent">
 							<Table.Head scope="col" class="w-9 pr-0!">
 								<input type="checkbox" checked={allSelected} indeterminate={selectedCount > 0 && !allSelected} onchange={(event) => toggleAll(event.currentTarget.checked)} aria-label={m.executions_select_all()} class="block size-3.5 accent-primary" />
@@ -629,18 +629,18 @@
 									     longest; the id is the secondary text beside it and
 									     is the first thing to give way when the row is tight. -->
 									<span class="flex min-w-0 items-baseline gap-2">
-										<a href={`/executions/${item.id}`} title={name} class="min-w-0 truncate rounded text-[0.8125rem] font-medium underline-offset-4 group-hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" data-testid="open-execution">{name}</a>
+										<a href={`/executions/${item.id}`} title={name} class="min-w-0 truncate rounded text-sm font-medium underline-offset-4 group-hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" data-testid="open-execution">{name}</a>
 										{#if isDeletedWorkflow(item.workflowId, workflowsLoaded, workflowNames)}
-											<span class="shrink-0 rounded border border-border bg-muted px-1 py-0 text-[0.625rem] font-medium text-muted-foreground">{m.executions_deleted()}</span>
+											<span class="shrink-0 rounded border border-border bg-muted px-1 py-0 text-2xs font-medium text-muted-foreground">{m.executions_deleted()}</span>
 										{/if}
-										<span class="min-w-10 shrink-[9999] truncate font-mono text-[0.6875rem] text-muted-foreground" title={item.id}>{item.id}</span>
+										<span class="min-w-10 shrink-[9999] truncate font-mono text-2xs text-muted-foreground" title={item.id}>{item.id}</span>
 										<span class="hidden min-w-0 shrink sm:flex"><ExecutionCustomData data={item.customData} limit={2} /></span>
 										{#if item.retryOf}
-											<a href={`/executions/${item.retryOf}`} class="shrink-0 rounded text-[0.6875rem] text-muted-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" aria-label={m.executions_open_original({ id: item.retryOf })} data-testid="retry-of">{m.executions_retry_of()} <span class="hidden font-mono xl:inline">{tailOf(item.retryOf)}</span></a>
+											<a href={`/executions/${item.retryOf}`} class="shrink-0 rounded text-2xs text-muted-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" aria-label={m.executions_open_original({ id: item.retryOf })} data-testid="retry-of">{m.executions_retry_of()} <span class="hidden font-mono xl:inline">{tailOf(item.retryOf)}</span></a>
 										{/if}
 									</span>
 								</Table.Cell>
-								<Table.Cell class="px-3 py-0 text-muted-foreground">{formatTimestamp(item.startedAt)}</Table.Cell>
+								<Table.Cell class="px-3 py-0 text-muted-foreground tabular-nums">{formatTimestamp(item.startedAt)}</Table.Cell>
 								<Table.Cell class="px-3 py-0 text-right tabular-nums text-muted-foreground" data-testid="execution-duration">{formatDuration(item.durationMs ?? null)}</Table.Cell>
 								<Table.Cell class="px-3 py-0 text-muted-foreground">{statusLabel(item.trigger)}</Table.Cell>
 								<!-- Sticky, so the row's controls stay in the frame when
@@ -650,12 +650,12 @@
 								<Table.Cell class="sticky right-0 bg-card py-0 pr-2 pl-3 text-right transition-colors group-hover:bg-[color-mix(in_oklch,var(--muted)_50%,var(--card))] group-data-picked:bg-muted">
 									<span class="inline-flex items-center justify-end gap-1">
 										{#if isStoppableStatus(item.status)}
-											<Button variant="ghost" class="px-2 text-[0.6875rem]" disabled={stoppingID !== null} onclick={() => void stop(item)} aria-label={m.executions_stop_execution({ id: item.id })}>
+											<Button variant="ghost" class="px-2 text-2xs" disabled={stoppingID !== null} onclick={() => void stop(item)} aria-label={m.executions_stop_execution({ id: item.id })}>
 												<Square aria-hidden="true" class="size-3.5" />
 												{stoppingID === item.id ? m.executions_stopping() : m.executions_stop()}
 											</Button>
 										{:else if isFinishedStatus(item.status)}
-											{#if retryingID === item.id}<span class="text-[0.6875rem] text-muted-foreground" role="status">{m.executions_retrying()}</span>{/if}
+											{#if retryingID === item.id}<span class="text-2xs text-muted-foreground" role="status">{m.executions_retrying()}</span>{/if}
 											<Dropdown.Root>
 												<Dropdown.Trigger class="inline-flex size-7 shrink-0 items-center justify-center rounded-md border border-border transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring aria-expanded:bg-muted" aria-label={m.executions_actions_for({ id: item.id })} data-testid="execution-actions">
 													<Ellipsis aria-hidden="true" class="size-3.5" />

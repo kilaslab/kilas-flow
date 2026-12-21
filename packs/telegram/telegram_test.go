@@ -64,7 +64,7 @@ func TestEveryResourceAndOperationInTheTicketIsRegistered(t *testing.T) {
 		"message": {
 			"sendMessage", "sendPhoto", "sendDocument", "sendAnimation", "sendAudio", "sendVideo",
 			"sendSticker", "sendMediaGroup", "sendLocation", "sendChatAction",
-			"editMessageText", "deleteMessage", "pinChatMessage", "unpinChatMessage",
+			"editMessageText", "deleteMessage", "pinChatMessage", "unpinChatMessage", "sendAndWait",
 		},
 		"chat":     {"get", "administrators", "member", "leave", "setTitle", "setDescription"},
 		"callback": {"answerQuery", "answerInlineQuery"},

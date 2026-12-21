@@ -47,6 +47,7 @@
 	"properties_error_options_unavailable": "These options could not be loaded.",
 	"properties_error_columns_unavailable": "These columns could not be loaded.",
 	"properties_collection_unreadable": "These options were stored as text and cannot be read back as settings. Add them again, or clear the field.",
+	"properties_collection_expression": "These options are one expression, which cannot be edited here option by option. Clear the field, then add the options again as fixed values.",
 	"properties_stranded_option": "{key} is set but does not apply to this operation.",
 	"properties_add_option": "+ Add option",
 	"properties_no_applicable_options": "No options apply to this operation.",

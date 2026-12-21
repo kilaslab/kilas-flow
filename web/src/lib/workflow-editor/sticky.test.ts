@@ -19,6 +19,9 @@ describe('stickyPalette', () => {
 
 	it('offers one swatch per palette index for the inspector control', () => {
 		expect(STICKY_SWATCHES).toHaveLength(7);
+		// A swatch is the note itself in the theme being edited: no literal colour.
+		expect(STICKY_SWATCHES[0]).toEqual(stickyPalette(1));
+		expect(STICKY_SWATCHES[6]).toEqual(stickyPalette(7));
 	});
 });
 

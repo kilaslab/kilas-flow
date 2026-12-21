@@ -85,6 +85,14 @@ type Routing struct {
 	Sends      []Send      `json:"sends,omitempty"`
 	Output     *Output     `json:"output,omitempty"`
 	Operations *Operations `json:"operations,omitempty"`
+	// Native marks an operation the interpreter does not run: the server's
+	// own Go does, installed with Executor.InstallNative for exactly this
+	// node type, resource and operation. Such a routing carries nothing
+	// else. It exists for the few operations a request cannot express —
+	// Telegram's send and wait suspends the run — and a pack can only mark
+	// one: with no handler installed the node fails by name rather than
+	// making some other request in its place.
+	Native bool `json:"native,omitempty"`
 }
 
 // Request is the request shape, in the shared vocabulary `requestDefaults` and
@@ -325,6 +333,10 @@ func (send Send) validate() error {
 }
 
 func (routing Routing) validate() error {
+	if routing.Native && (routing.Request != nil || routing.Send != nil || len(routing.Sends) > 0 ||
+		routing.Output != nil || routing.Operations != nil) {
+		return fmt.Errorf("a native operation is run by the server's own code and declares no request, sends, output or pagination")
+	}
 	if routing.Send != nil {
 		if err := routing.Send.validate(); err != nil {
 			return err

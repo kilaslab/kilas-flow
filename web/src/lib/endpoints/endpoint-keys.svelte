@@ -15,6 +15,7 @@
 	import { describedBy, focusFirstInvalid, FormErrors } from '#lib/dashboard/form-errors.svelte.js';
 	import { describeScope, readKeyForm, scopeOptions, type KeyField, type KeyFormProblem } from '#lib/endpoints/keys.js';
 	import * as m from '#lib/paraglide/messages.js';
+	import { copyToClipboard } from '#lib/clipboard.js';
 	import { formatTimestamp } from '#lib/workflow-editor/execution.js';
 
 	/**
@@ -144,12 +145,7 @@
 
 	async function copyToken() {
 		if (!minted) return;
-		try {
-			await navigator.clipboard.writeText(minted.token);
-			copied = true;
-		} catch {
-			copied = false;
-		}
+		copied = await copyToClipboard(minted.token);
 	}
 
 	let revoking = $state<EndpointKeyResource | null>(null);

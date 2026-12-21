@@ -151,7 +151,6 @@
   "workflows_copied": "Tersalin",
   "workflows_copy_url": "Salin URL",
   "workflows_copy_webhook_url_for": "Salin URL webhook untuk {name}",
-  "workflows_error_copy": "Penyalinan gagal di peramban ini — pilih alamat di atas dan salin secara manual.",
   "workflows_open_named_in_editor": "Buka {name} di editor",
   "workflows_import_empty_note": "Tidak ada masalah — semua di berkas ini terbawa dengan tepat.",
   "workflows_report_title": "Laporan impor",
@@ -280,5 +279,10 @@
   "workflows_error_tags_too_many": "Gunakan paling banyak {max} tag.",
   "workflows_error_tag_too_long": "Tag \"{tag}\" lebih panjang dari {max} karakter.",
   "workflows_error_tag_control": "Tag \"{tag}\" memuat karakter yang tidak diizinkan.",
-  "workflows_active_switch": "Aktif: {name}"
+  "workflows_active_switch": "Aktif: {name}",
+  "workflows_saved_toast": "Workflow tersimpan",
+  "workflows_imported_toast": "“{name}” berhasil diimpor",
+  "workflows_deleted_toast": "“{name}” dihapus",
+  "workflows_bulk_deleted_one_toast": "1 workflow dihapus",
+  "workflows_bulk_deleted_toast": "{count} workflow dihapus"
 }

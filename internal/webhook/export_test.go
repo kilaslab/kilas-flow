@@ -14,9 +14,44 @@ func ReadDeliveryForTest(handler *Handler, r *http.Request, binding repository.W
 	return handler.readDelivery(r, binding, nil)
 }
 
+// ChatMessageForTest reads a chat POST the way a live one is read — the
+// delivery capture, then the chat protocol over the binding's settings — and
+// returns the trigger item it would queue for an anonymous caller, or the
+// status it is refused with. err is the capture's own refusal (the body
+// limit), before the protocol is reached.
+func ChatMessageForTest(handler *Handler, r *http.Request, binding repository.WebhookBinding) (item map[string]any, refused int, err error) {
+	delivery, err := handler.readDelivery(r, binding, nil)
+	if err != nil {
+		return nil, 0, err
+	}
+	message, refusal := readChatMessage(delivery, chatSettingsOf(binding))
+	if refusal != nil {
+		return nil, refusal.status, nil
+	}
+	return message.item(ChatCaller{}), 0, nil
+}
+
+// MaxBodyDepthForTest is how deeply a value the execution store keeps may
+// nest.
+const MaxBodyDepthForTest = maxBodyDepth
+
 // WithClockForTest sets the clock a hosted form page reads expiry against, so
 // a test can stand after a wait's deadline without sleeping to it.
 func (handler *FormWaiting) WithClockForTest(now func() time.Time) *FormWaiting {
 	handler.now = now
 	return handler
 }
+
+// WithChatReadWaitForTest shortens how long a history load waits for a read
+// slot, so a test of the refusal does not sleep the full wait.
+func (handler *Handler) WithChatReadWaitForTest(wait time.Duration) *Handler {
+	handler.chatReadWait = wait
+	return handler
+}
+
+// MaxChatHistoryReadsForTest is how many history loads one workspace may have
+// in flight.
+const MaxChatHistoryReadsForTest = maxChatHistoryReadsPerTenant
+
+// WithoutDeliveryHeaderForTest is the chat's binding with no deliveryIdHeader.
+var WithoutDeliveryHeaderForTest = withoutDeliveryHeader

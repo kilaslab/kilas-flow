@@ -34,6 +34,7 @@ var batchShapedNodes = map[string]string{
 	nodes.ConvertToFileNodeType:      "csv, xlsx and json write one file from every item",
 	nodes.FormNodeType:               "shows one page for the whole batch, filled in once",
 	nodes.MemoryManagerNodeType:      "reads or edits one conversation once per batch",
+	nodes.RespondToChatNodeType:      "sends one chat message per batch, from the first item",
 }
 
 // perItemNodes are the native nodes an item is the unit of work for: one item
@@ -65,9 +66,12 @@ var perItemNodes = map[string]bool{
 	nodes.SupabaseNodeType:         true,
 	nodes.FacebookGraphAPINodeType: true,
 	nodes.OpenWeatherMapNodeType:   true,
+	nodes.HackerNewsNodeType:       true,
 	nodes.LinkedInNodeType:         true,
 	nodes.GoogleCalendarNodeType:   true, nodes.GoogleDocsNodeType: true,
-	nodes.YouTubeNodeType: true, nodes.ExecutionDataNodeType: true,
+	nodes.GoogleAnalyticsNodeType: true,
+	nodes.GoogleTasksNodeType:     true,
+	nodes.YouTubeNodeType:         true, nodes.ExecutionDataNodeType: true,
 	nodes.APITemplateIoNodeType: true,
 	nodes.KilasFlowNodeType:     true,
 }

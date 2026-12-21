@@ -39,6 +39,12 @@ import (
 // model supplies the words an insert writes, a replacement's new text, and
 // the index text or a page break is inserted at.
 // Which document is the model's: a link a person pastes is the usual input.
+//
+// Tasks. Its resource and operation are the author's, and so is which fields
+// a call sends: Additional Fields and Update Fields are objects the author
+// writes. Each field's value (a title, notes, a due date, whether it is done,
+// where it goes) is the model's to fill, and so are the task list and the
+// task, as with Calendar's calendar and event.
 
 const (
 	// GoogleCalendarToolNodeType is the Google Calendar node as an AI
@@ -46,6 +52,8 @@ const (
 	GoogleCalendarToolNodeType = "kilasflow.googleCalendarTool"
 	// GoogleDocsToolNodeType is the Google Docs node as an AI Agent's tool.
 	GoogleDocsToolNodeType = "kilasflow.googleDocsTool"
+	// GoogleTasksToolNodeType is the Google Tasks node as an AI Agent's tool.
+	GoogleTasksToolNodeType = "kilasflow.googleTasksTool"
 )
 
 // calendarToolStructuralKeys are the Calendar tool's author-only parameters
@@ -290,6 +298,30 @@ func validateGoogleCalendarTool(n workflow.Node) error {
 		if authorChoiceIsOpen(entry["mode"]) {
 			refuse(key+".values.mode", "decides whether the guests are added to or replaced")
 		}
+	}
+	return errors.Join(refusals...)
+}
+
+// tasksToolCollections are the Tasks tool's object parameters, which the
+// author writes as objects.
+var tasksToolCollections = []string{"additionalFields", "updateFields"}
+
+// validateGoogleTasksTool is the Tasks tool form's own rule: which fields a
+// call sends is the author's, so each collection is an object written out,
+// and the model fills the values inside it. It names every field it refuses.
+func validateGoogleTasksTool(n workflow.Node) error {
+	var refusals []error
+	for _, collection := range tasksToolCollections {
+		raw, present := n.Parameters[collection]
+		if !present || raw == nil {
+			continue
+		}
+		if _, ok := plainSheetsMap(raw); ok {
+			continue
+		}
+		refusals = append(refusals, &ToolFormParameterError{Key: collection, Reason: fmt.Sprintf("%s is the set of fields "+
+			"the call sends, so the workflow author writes it as an object: it cannot call $fromAI, be an expression or "+
+			"hold {{ }}. The model fills each field's value: write each of those, inside %s, as %s", collection, collection, toolFormMarkerHint)})
 	}
 	return errors.Join(refusals...)
 }

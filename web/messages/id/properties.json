@@ -47,6 +47,7 @@
 	"properties_error_options_unavailable": "Opsi ini tidak dapat dimuat.",
 	"properties_error_columns_unavailable": "Kolom ini tidak dapat dimuat.",
 	"properties_collection_unreadable": "Opsi ini tersimpan sebagai teks dan tidak dapat dibaca kembali sebagai pengaturan. Tambahkan lagi, atau kosongkan bidangnya.",
+	"properties_collection_expression": "Opsi ini berupa satu ekspresi, yang tidak bisa diubah di sini satu per satu. Kosongkan bidangnya, lalu tambahkan opsinya lagi sebagai nilai tetap.",
 	"properties_stranded_option": "{key} sudah diatur tetapi tidak berlaku untuk operasi ini.",
 	"properties_add_option": "+ Tambah opsi",
 	"properties_no_applicable_options": "Tidak ada opsi yang berlaku untuk operasi ini.",

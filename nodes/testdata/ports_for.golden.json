@@ -39,6 +39,15 @@
         }
       ]
     },
+    "kilasflow.chatTrigger": {
+      "inputs": null,
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
     "kilasflow.documentLoader": {
       "inputs": [
         {
@@ -86,6 +95,39 @@
     },
     "kilasflow.manual": {
       "inputs": null,
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    "kilasflow.openAi": {
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "tools",
+          "kind": "ai_tool",
+          "displayName": "Tools"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    "kilasflow.respondToChat": {
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
       "outputs": [
         {
           "name": "main",
@@ -4027,6 +4069,1203 @@
         {
           "name": "embedding",
           "kind": "ai_embedding"
+        }
+      ]
+    },
+    {
+      "name": "no parameters",
+      "nodeType": "kilasflow.chatTrigger",
+      "parameters": null,
+      "inputs": null,
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "empty parameters",
+      "nodeType": "kilasflow.chatTrigger",
+      "parameters": {},
+      "inputs": null,
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "empty options",
+      "nodeType": "kilasflow.chatTrigger",
+      "parameters": {
+        "options": {}
+      },
+      "inputs": null,
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "null options",
+      "nodeType": "kilasflow.chatTrigger",
+      "parameters": {
+        "options": null
+      },
+      "inputs": null,
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "options as text",
+      "nodeType": "kilasflow.chatTrigger",
+      "parameters": {
+        "options": "memory"
+      },
+      "inputs": null,
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "options as an expression",
+      "nodeType": "kilasflow.chatTrigger",
+      "parameters": {
+        "options": {
+          "mode": "expression",
+          "value": "{{ $json.options }}"
+        }
+      },
+      "inputs": [
+        {
+          "name": "memory",
+          "kind": "ai_memory",
+          "displayName": "Memory",
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "load from memory",
+      "nodeType": "kilasflow.chatTrigger",
+      "parameters": {
+        "options": {
+          "loadPreviousSession": "memory"
+        }
+      },
+      "inputs": [
+        {
+          "name": "memory",
+          "kind": "ai_memory",
+          "displayName": "Memory",
+          "required": true,
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "load from memory on a public hosted chat",
+      "nodeType": "kilasflow.chatTrigger",
+      "parameters": {
+        "mode": "hostedChat",
+        "options": {
+          "loadPreviousSession": "memory"
+        },
+        "public": true
+      },
+      "inputs": [
+        {
+          "name": "memory",
+          "kind": "ai_memory",
+          "displayName": "Memory",
+          "required": true,
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "load from memory on an embedded chat",
+      "nodeType": "kilasflow.chatTrigger",
+      "parameters": {
+        "mode": "webhook",
+        "options": {
+          "loadPreviousSession": "memory"
+        },
+        "public": true
+      },
+      "inputs": [
+        {
+          "name": "memory",
+          "kind": "ai_memory",
+          "displayName": "Memory",
+          "required": true,
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "load from memory on a private chat",
+      "nodeType": "kilasflow.chatTrigger",
+      "parameters": {
+        "options": {
+          "loadPreviousSession": "memory"
+        },
+        "public": false
+      },
+      "inputs": [
+        {
+          "name": "memory",
+          "kind": "ai_memory",
+          "displayName": "Memory",
+          "required": true,
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "load off",
+      "nodeType": "kilasflow.chatTrigger",
+      "parameters": {
+        "options": {
+          "loadPreviousSession": "notSupported"
+        }
+      },
+      "inputs": null,
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "load by a run",
+      "nodeType": "kilasflow.chatTrigger",
+      "parameters": {
+        "options": {
+          "loadPreviousSession": "manually"
+        }
+      },
+      "inputs": null,
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "load Memory in another case",
+      "nodeType": "kilasflow.chatTrigger",
+      "parameters": {
+        "options": {
+          "loadPreviousSession": "Memory"
+        }
+      },
+      "inputs": null,
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "load memory padded",
+      "nodeType": "kilasflow.chatTrigger",
+      "parameters": {
+        "options": {
+          "loadPreviousSession": " memory "
+        }
+      },
+      "inputs": null,
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "load null",
+      "nodeType": "kilasflow.chatTrigger",
+      "parameters": {
+        "options": {
+          "loadPreviousSession": null
+        }
+      },
+      "inputs": null,
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "load numeric",
+      "nodeType": "kilasflow.chatTrigger",
+      "parameters": {
+        "options": {
+          "loadPreviousSession": 1
+        }
+      },
+      "inputs": null,
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "load as an expression",
+      "nodeType": "kilasflow.chatTrigger",
+      "parameters": {
+        "options": {
+          "loadPreviousSession": {
+            "mode": "expression",
+            "value": "{{ 'memory' }}"
+          }
+        }
+      },
+      "inputs": null,
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "top-level load is not the option",
+      "nodeType": "kilasflow.chatTrigger",
+      "parameters": {
+        "loadPreviousSession": "memory"
+      },
+      "inputs": null,
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "offered mode hostedChat",
+      "nodeType": "kilasflow.chatTrigger",
+      "parameters": {
+        "mode": "hostedChat"
+      },
+      "inputs": null,
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "offered mode webhook",
+      "nodeType": "kilasflow.chatTrigger",
+      "parameters": {
+        "mode": "webhook"
+      },
+      "inputs": null,
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "no parameters",
+      "nodeType": "kilasflow.openAi",
+      "parameters": null,
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "tools",
+          "kind": "ai_tool",
+          "displayName": "Tools"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "empty parameters",
+      "nodeType": "kilasflow.openAi",
+      "parameters": {},
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "tools",
+          "kind": "ai_tool",
+          "displayName": "Tools"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "text",
+      "nodeType": "kilasflow.openAi",
+      "parameters": {
+        "resource": "text"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "tools",
+          "kind": "ai_tool",
+          "displayName": "Tools"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "text message",
+      "nodeType": "kilasflow.openAi",
+      "parameters": {
+        "operation": "message",
+        "resource": "text"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "tools",
+          "kind": "ai_tool",
+          "displayName": "Tools"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "empty resource and operation",
+      "nodeType": "kilasflow.openAi",
+      "parameters": {
+        "operation": "",
+        "resource": ""
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "tools",
+          "kind": "ai_tool",
+          "displayName": "Tools"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "null resource",
+      "nodeType": "kilasflow.openAi",
+      "parameters": {
+        "operation": "message",
+        "resource": null
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "tools",
+          "kind": "ai_tool",
+          "displayName": "Tools"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "image",
+      "nodeType": "kilasflow.openAi",
+      "parameters": {
+        "resource": "image"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "image analyze",
+      "nodeType": "kilasflow.openAi",
+      "parameters": {
+        "operation": "analyze",
+        "resource": "image"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "image generate",
+      "nodeType": "kilasflow.openAi",
+      "parameters": {
+        "operation": "generate",
+        "resource": "image"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "audio",
+      "nodeType": "kilasflow.openAi",
+      "parameters": {
+        "resource": "audio"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "audio transcribe",
+      "nodeType": "kilasflow.openAi",
+      "parameters": {
+        "operation": "transcribe",
+        "resource": "audio"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "audio translate",
+      "nodeType": "kilasflow.openAi",
+      "parameters": {
+        "operation": "translate",
+        "resource": "audio"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "audio generate",
+      "nodeType": "kilasflow.openAi",
+      "parameters": {
+        "operation": "generate",
+        "resource": "audio"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "text with a media operation",
+      "nodeType": "kilasflow.openAi",
+      "parameters": {
+        "operation": "analyze",
+        "resource": "text"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "message on another resource",
+      "nodeType": "kilasflow.openAi",
+      "parameters": {
+        "operation": "message",
+        "resource": "image"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "Text in another case",
+      "nodeType": "kilasflow.openAi",
+      "parameters": {
+        "resource": "Text"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "text padded",
+      "nodeType": "kilasflow.openAi",
+      "parameters": {
+        "resource": " text "
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "unknown resource",
+      "nodeType": "kilasflow.openAi",
+      "parameters": {
+        "operation": "message",
+        "resource": "assistant"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "resource in an expression",
+      "nodeType": "kilasflow.openAi",
+      "parameters": {
+        "resource": {
+          "mode": "expression",
+          "value": "{{ $json.r }}"
+        }
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "tools",
+          "kind": "ai_tool",
+          "displayName": "Tools"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "operation in an expression",
+      "nodeType": "kilasflow.openAi",
+      "parameters": {
+        "operation": {
+          "mode": "expression",
+          "value": "{{ $json.o }}"
+        },
+        "resource": "image"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "tools",
+          "kind": "ai_tool",
+          "displayName": "Tools"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "numeric resource",
+      "nodeType": "kilasflow.openAi",
+      "parameters": {
+        "resource": 1
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "tools",
+          "kind": "ai_tool",
+          "displayName": "Tools"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "boolean operation",
+      "nodeType": "kilasflow.openAi",
+      "parameters": {
+        "operation": true
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "tools",
+          "kind": "ai_tool",
+          "displayName": "Tools"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "offered operation message",
+      "nodeType": "kilasflow.openAi",
+      "parameters": {
+        "operation": "message"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "tools",
+          "kind": "ai_tool",
+          "displayName": "Tools"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "offered operation analyze",
+      "nodeType": "kilasflow.openAi",
+      "parameters": {
+        "operation": "analyze"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "offered operation generate",
+      "nodeType": "kilasflow.openAi",
+      "parameters": {
+        "operation": "generate"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "offered operation transcribe",
+      "nodeType": "kilasflow.openAi",
+      "parameters": {
+        "operation": "transcribe"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "offered operation translate",
+      "nodeType": "kilasflow.openAi",
+      "parameters": {
+        "operation": "translate"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "no parameters",
+      "nodeType": "kilasflow.respondToChat",
+      "parameters": null,
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "empty options",
+      "nodeType": "kilasflow.respondToChat",
+      "parameters": {
+        "options": {}
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "options as text",
+      "nodeType": "kilasflow.respondToChat",
+      "parameters": {
+        "options": "memoryConnection"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "options as an expression",
+      "nodeType": "kilasflow.respondToChat",
+      "parameters": {
+        "options": {
+          "mode": "expression",
+          "value": "{{ $json.options }}"
+        }
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "memory",
+          "kind": "ai_memory",
+          "displayName": "Memory",
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "memory as an expression",
+      "nodeType": "kilasflow.respondToChat",
+      "parameters": {
+        "options": {
+          "memoryConnection": {
+            "mode": "expression",
+            "value": "{{ $json.remember }}"
+          }
+        }
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "memory",
+          "kind": "ai_memory",
+          "displayName": "Memory",
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "memory on",
+      "nodeType": "kilasflow.respondToChat",
+      "parameters": {
+        "options": {
+          "memoryConnection": true
+        }
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "memory",
+          "kind": "ai_memory",
+          "displayName": "Memory",
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "memory on while waiting",
+      "nodeType": "kilasflow.respondToChat",
+      "parameters": {
+        "operation": "sendAndWait",
+        "options": {
+          "memoryConnection": true
+        }
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "memory",
+          "kind": "ai_memory",
+          "displayName": "Memory",
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "memory off",
+      "nodeType": "kilasflow.respondToChat",
+      "parameters": {
+        "options": {
+          "memoryConnection": false
+        }
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "memory as text",
+      "nodeType": "kilasflow.respondToChat",
+      "parameters": {
+        "options": {
+          "memoryConnection": "true"
+        }
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "top-level switch is not the option",
+      "nodeType": "kilasflow.respondToChat",
+      "parameters": {
+        "memoryConnection": true
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "offered operation send",
+      "nodeType": "kilasflow.respondToChat",
+      "parameters": {
+        "operation": "send"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "offered operation sendAndWait",
+      "nodeType": "kilasflow.respondToChat",
+      "parameters": {
+        "operation": "sendAndWait"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
         }
       ]
     }

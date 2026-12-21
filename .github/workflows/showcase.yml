@@ -14,7 +14,15 @@ on:
     branches: [main]
     paths:
       - 'web/**'
+      - 'sdk-chat/**'
+      - 'internal/chatwidget/**'
+      # The hosted chat page (scenes 37-40) is rendered here.
+      - 'internal/webhook/chat.go'
       - 'e2e/showcase/**'
+      - 'e2e/examples/**'
+      - 'e2e/helpers/**'
+      - 'e2e/fixtures/**'
+      - 'examples/**'
       - '.github/workflows/showcase.yml'
 
 permissions:
@@ -28,7 +36,7 @@ jobs:
   capture:
     name: Capture showcase
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions:
       # Only to push the pictures to the showcase-screenshots branch.
       contents: write
@@ -75,6 +83,20 @@ jobs:
             exit 1
           fi
 
+      # The example host apps (examples/), pictured by their own smoke test.
+      # Not a gate here either: CI's examples job is.
+      - name: Capture the example apps
+        continue-on-error: true
+        env:
+          KILASFLOW_E2E_PREBUILT: '1'
+        run: |
+          set -o pipefail
+          for dir in sdk-react sdk-svelte; do
+            (cd "$dir" && pnpm install --frozen-lockfile)
+          done
+          make examples-packages
+          make test-examples 2>&1 | tee "$RUNNER_TEMP/examples.log"
+
       - name: Commit to showcase-screenshots
         if: always()
         env:
@@ -95,6 +117,11 @@ jobs:
           fi
           find "$out" -maxdepth 1 -name '*.png' -delete
           cp e2e/showcase/output/*.png "$out"/ 2>/dev/null || echo "No screenshots were captured."
+          # The example apps' scenes, named example-<app>-<scene>.png.
+          for f in e2e/examples/output/*.png; do
+            [ -e "$f" ] && cp "$f" "$out/example-$(basename "$f")"
+          done
+          cp "$RUNNER_TEMP/examples.log" "$out/examples.log" 2>/dev/null || true
           cp "$RUNNER_TEMP/capture.log" "$out/capture.log" 2>/dev/null || true
           {
             echo "# KilasFlow showcase"

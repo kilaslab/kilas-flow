@@ -190,6 +190,7 @@ const GOOGLE_OAUTH_TYPES = new Set([
 	'googleCalendarOAuth2Api',
 	'googleDocsOAuth2Api',
 	'googleAnalyticsOAuth2Api',
+	'googleTasksOAuth2Api',
 	'youTubeOAuth2Api',
 	'googleOAuth2Api',
 	'googleAdsOAuth2Api'

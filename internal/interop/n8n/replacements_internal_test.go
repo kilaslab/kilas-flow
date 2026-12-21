@@ -33,17 +33,26 @@ func TestEveryReplacementNamesARegisteredNode(t *testing.T) {
 		t.Fatal("the replacement table is empty")
 	}
 	for n8nType, replacement := range replacements {
-		if replacement.Type == "" || strings.TrimSpace(replacement.Hint) == "" {
-			t.Errorf("%s: replacement = %#v, want both a node type and a sentence", n8nType, replacement)
+		if strings.TrimSpace(replacement.Hint) == "" {
+			t.Errorf("%s: replacement = %#v, want a sentence", n8nType, replacement)
 			continue
 		}
-		if problem := unpickable(registry, replacement.Type); problem != "" {
-			t.Errorf("%s: suggests %q, which %s", n8nType, replacement.Type, problem)
+		// An entry with no type is for a node nothing here stands in for;
+		// its sentence still names only nodes that exist.
+		if replacement.Type == "" && !typelessReplacements[n8nType] {
+			t.Errorf("%s: replacement = %#v, want a node type, or the entry listed as one with none", n8nType, replacement)
+			continue
 		}
-		// The sentence names the node it suggests, so the report (which shows
-		// only the sentence) and the panel (which offers the type) agree.
-		if !strings.Contains(replacement.Hint, "("+replacement.Type+")") {
-			t.Errorf("%s: hint %q does not name its own suggestion %q", n8nType, replacement.Hint, replacement.Type)
+		if replacement.Type != "" {
+			if problem := unpickable(registry, replacement.Type); problem != "" {
+				t.Errorf("%s: suggests %q, which %s", n8nType, replacement.Type, problem)
+			}
+			// The sentence names the node it suggests, so the report (which
+			// shows only the sentence) and the panel (which offers the type)
+			// agree.
+			if !strings.Contains(replacement.Hint, "("+replacement.Type+")") {
+				t.Errorf("%s: hint %q does not name its own suggestion %q", n8nType, replacement.Hint, replacement.Type)
+			}
 		}
 		// Every other node the sentence names must exist too.
 		for _, named := range namedKilasTypes(replacement.Hint) {
@@ -53,6 +62,11 @@ func TestEveryReplacementNamesARegisteredNode(t *testing.T) {
 		}
 	}
 }
+
+// typelessReplacements are the entries allowed no node type: nodes nothing
+// here stands in for, whose sentence says how to do without them. Listed, so
+// a type forgotten on any other entry still fails.
+var typelessReplacements = map[string]bool{n8nRespondToChatToolType: true}
 
 // unpickable says why the editor's picker could not offer a node type as a
 // replacement, or is empty when it can: the type must be registered, and must
@@ -132,7 +146,7 @@ func TestAnUnmappedToolFormIsRebuiltAsAWorkflowTool(t *testing.T) {
 
 	// A tool form whose step node does not import has no step node to run,
 	// and an unknown type has nothing at all.
-	for _, nodeType := range []string{"n8n-nodes-base.googleTasksTool", "n8n-nodes-base.noSuchNode", "Tool", ""} {
+	for _, nodeType := range []string{"n8n-nodes-base.jiraTool", "n8n-nodes-base.noSuchNode", "Tool", ""} {
 		if replacement := unmappedReplacement(nodeType); replacement != (Replacement{}) {
 			t.Errorf("unmappedReplacement(%q) = %#v, want none", nodeType, replacement)
 		}

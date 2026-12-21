@@ -394,6 +394,92 @@ describe('the Summarization Chain', () => {
 	});
 });
 
+// nodes/ai_sentiment.go `sentimentPorts`: version 2 of Sentiment Analysis has
+// one output per category; version 1 keeps its one output.
+describe('Sentiment Analysis', () => {
+	const model = { name: 'model', displayName: 'Chat Model', kind: 'ai_languageModel', required: true, maxConnections: 1 };
+	const definition: Definition = {
+		type: 'kilasflow.sentimentAnalysis',
+		version: 2,
+		displayName: 'Sentiment Analysis',
+		category: 'AI',
+		group: ['transform'],
+		source: 'builtin',
+		inputs: [{ name: 'main', kind: 'main' }, model],
+		outputs: [
+			{ name: '0', displayName: 'Positive', kind: 'main' },
+			{ name: '1', displayName: 'Neutral', kind: 'main' },
+			{ name: '2', displayName: 'Negative', kind: 'main' }
+		],
+		parameters: [],
+		sharedSettings: []
+	};
+	const base = { id: 'sentiment-1', name: 'Sentiment', type: definition.type, typeVersion: 2, position: { x: 0, y: 0 } };
+	const labels = (parameters: Node['parameters'], typeVersion = 2) =>
+		resolvedPorts({ ...base, typeVersion, parameters }, definition).outputs.map((port) => `${port.name}=${port.displayName}`);
+	const placeholder = ['0=Category 1'];
+
+	it('has the default categories when the option is absent', () => {
+		const defaults = ['0=Positive', '1=Neutral', '2=Negative'];
+		expect(labels(undefined)).toEqual(defaults);
+		expect(labels({})).toEqual(defaults);
+		expect(labels({ options: {} })).toEqual(defaults);
+		expect(labels({ options: { categories: null } })).toEqual(defaults);
+		expect(labels({ options: 'x' })).toEqual(defaults);
+		expect(labels({ options: ['Happy'] })).toEqual(defaults);
+	});
+
+	it('has one output per category, trimmed, in order', () => {
+		expect(labels({ options: { categories: '  Happy ,Sad,   Angry  ' } })).toEqual(['0=Happy', '1=Sad', '2=Angry']);
+		expect(labels({ options: { categories: 'Urgent' } })).toEqual(['0=Urgent']);
+		const sixteen = Array.from({ length: 16 }, (_, index) => `mood ${index}`).join(',');
+		expect(labels({ options: { categories: sixteen } })).toHaveLength(16);
+	});
+
+	it('draws the placeholder for a list the server refuses', () => {
+		const seventeen = Array.from({ length: 17 }, (_, index) => `mood ${index}`).join(',');
+		for (const categories of [
+			'',
+			'   ',
+			'Happy,,Sad',
+			'Happy, Sad,',
+			'Happy, Sad, Happy',
+			'Happy, sad, SAD',
+			seventeen,
+			3,
+			['Happy'],
+			{ mode: 'expression', value: '{{ $json.moods }}' }
+		]) {
+			expect(labels({ options: { categories } })).toEqual(placeholder);
+		}
+	});
+
+	it('keeps the model input and adds the error output after the categories', () => {
+		const { inputs, outputs } = resolvedPorts(
+			{ ...base, parameters: { options: { categories: 'Happy, Sad' } }, settings: { onError: 'continueErrorOutput' } },
+			definition
+		);
+		expect(inputs).toEqual(definition.inputs);
+		expect(outputs.map((port) => port.name)).toEqual(['0', '1', 'error']);
+	});
+
+	it('leaves version 1 with its one output', () => {
+		const v1: Definition = { ...definition, version: 1, outputs: [{ name: 'main', kind: 'main' }] };
+		const node = { ...base, typeVersion: 1, parameters: { options: { categories: 'Happy, Sad' } } };
+		expect(resolvedPorts(node, v1).outputs).toEqual([{ name: 'main', kind: 'main' }]);
+	});
+
+	it('reads the version off the resolved definition, not the node', () => {
+		// The server picks the ports by the definition the node resolved to,
+		// so where the node's own number and the definition disagree, the
+		// definition decides.
+		const parameters = { options: { categories: 'Happy, Sad' } };
+		const v1: Definition = { ...definition, version: 1, outputs: [{ name: 'main', kind: 'main' }] };
+		expect(resolvedPorts({ ...base, typeVersion: 2, parameters }, v1).outputs).toEqual([{ name: 'main', kind: 'main' }]);
+		expect(resolvedPorts({ ...base, typeVersion: 1, parameters }, definition).outputs.map((port) => port.name)).toEqual(['0', '1']);
+	});
+});
+
 describe('canConnect through resolved ports', () => {
 	it('accepts a wire to a Switch branch the rules declare and refuses one past them', () => {
 		const canvas: Node[] = [
@@ -616,5 +702,108 @@ describe('removeNodesReconnecting', () => {
 	it('ignores an id that is not in the document', () => {
 		const before = workflow([step('a', manual), step('b')], [wire('1', 'a', 'b')]);
 		expect(removeNodesReconnecting(before, ['missing'], catalogue, ids()).document).toEqual(before);
+	});
+});
+
+const classifierDefinition: Definition = {
+	type: 'kilasflow.textClassifier',
+	version: 1,
+	displayName: 'Text Classifier',
+	category: 'AI',
+	group: ['transform'],
+	source: 'builtin',
+	inputs: [
+		{ name: 'main', kind: 'main' },
+		{ name: 'model', kind: 'ai_languageModel' },
+	],
+	outputs: [{ name: '0', displayName: 'Category 1', kind: 'main' }],
+	parameters: [],
+	sharedSettings: [],
+};
+
+function classifierNode(parameters: Record<string, unknown>): Node {
+	return {
+		id: 'classifier-1',
+		name: 'Classify',
+		type: classifierDefinition.type,
+		typeVersion: 1,
+		position: { x: 0, y: 0 },
+		parameters,
+	} as Node;
+}
+
+const categories = (...names: unknown[]) => ({
+	values: names.map((category) => ({ category })),
+});
+
+describe('resolvedPorts for the Text Classifier', () => {
+	it('draws one output per category, named by position and labelled by category', () => {
+		const { outputs } = resolvedPorts(
+			classifierNode({ categories: categories('billing', ' bug ') }),
+			classifierDefinition,
+		);
+		expect(outputs).toEqual([
+			{ name: '0', displayName: 'billing', kind: 'main' },
+			{ name: '1', displayName: 'bug', kind: 'main' },
+		]);
+	});
+
+	it('adds Other after the categories when the extra branch is on', () => {
+		const { outputs } = resolvedPorts(
+			classifierNode({
+				categories: categories('billing', 'bug'),
+				options: { fallback: 'other' },
+			}),
+			classifierDefinition,
+		);
+		expect(outputs.map((port) => `${port.name}:${port.displayName}`)).toEqual([
+			'0:billing',
+			'1:bug',
+			'2:Other',
+		]);
+		const discard = resolvedPorts(
+			classifierNode({
+				categories: categories('billing'),
+				options: { fallback: 'discard' },
+			}),
+			classifierDefinition,
+		);
+		expect(discard.outputs).toHaveLength(1);
+	});
+
+	it('draws the placeholder for a category set the server refuses', () => {
+		for (const parameters of [
+			{},
+			{ categories: { values: [] } },
+			{ categories: categories('a', 'a') },
+			{ categories: categories('a', '') },
+			{ categories: { values: 'not a list' } },
+			{
+				categories: categories(...Array.from({ length: 17 }, (_, index) => `c${index}`)),
+			},
+			{ categories: categories('other'), options: { fallback: 'other' } },
+			{ categories: categories('a'), options: { fallback: 'elsewhere' } },
+			{
+				categories: categories('a'),
+				options: { fallback: { mode: 'expression', value: "{{ 'other' }}" } },
+			},
+			{ categories: categories('a'), options: { fallbackCategory: 'nowhere' } },
+		]) {
+			expect(resolvedPorts(classifierNode(parameters), classifierDefinition).outputs).toEqual(
+				classifierDefinition.outputs,
+			);
+		}
+	});
+
+	it('keeps the error output after the categories', () => {
+		const node = {
+			...classifierNode({ categories: categories('a', 'b') }),
+			settings: { onError: 'continueErrorOutput' },
+		} as Node;
+		expect(resolvedPorts(node, classifierDefinition).outputs.map((port) => port.name)).toEqual([
+			'0',
+			'1',
+			'error',
+		]);
 	});
 });

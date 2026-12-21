@@ -209,7 +209,7 @@
 		<!-- Enters over --kf-dur-panel on --kf-ease-out and leaves over
 		     --kf-dur-exit on --kf-ease-in, sliding in from and out to the right
 		     edge it sits on. Under reduced motion app.css keeps only the fade. -->
-		<div bind:this={dialogElement} style="width: min({railWidth.px}px, 100%)" class="focus-region relative flex h-full flex-col overflow-hidden border-l border-border bg-popover shadow-2xl {leaving ? PANEL_EXIT : PANEL_ENTER}" data-motion={leaving ? 'exit' : 'enter'} role="dialog" aria-modal="true" aria-labelledby="node-picker-title" tabindex="-1" data-testid="node-picker" onkeydown={handleKeydown}>
+		<div bind:this={dialogElement} style="width: min({railWidth.px}px, 100%)" class="focus-region relative flex h-full flex-col overflow-hidden border-l border-border bg-popover shadow-(--kf-shadow-3) {leaving ? PANEL_EXIT : PANEL_ENTER}" data-motion={leaving ? 'exit' : 'enter'} role="dialog" aria-modal="true" aria-labelledby="node-picker-title" tabindex="-1" data-testid="node-picker" onkeydown={handleKeydown}>
 			<div class="flex shrink-0 items-center gap-2 px-3 pt-3 pb-1">
 				<h2 id="node-picker-title" class="min-w-0 flex-1 truncate text-sm font-semibold">{replacing ? m.canvas_picker_title_replace() : triggersOnly ? m.canvas_picker_title_trigger() : connecting ? m.canvas_picker_title_connected() : m.canvas_picker_title()}</h2>
 				<button type="button" class="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-1" aria-label={m.canvas_picker_close_aria()} onclick={close}>
@@ -253,9 +253,9 @@
 						>
 							<NodeIcon definition={row.definition} />
 							<span class="min-w-0 flex-1">
-								<span class="block truncate text-[0.8125rem] font-medium leading-tight">{m.canvas_picker_fallback_use()}</span>
+								<span class="block truncate text-sm font-medium leading-tight">{m.canvas_picker_fallback_use()}</span>
 								{#if row.definition.description}
-									<span class="mt-1 block truncate text-[0.6875rem] leading-tight text-muted-foreground">{row.definition.description}</span>
+									<span class="mt-1 block truncate text-2xs leading-tight text-muted-foreground">{row.definition.description}</span>
 								{/if}
 							</span>
 						</button>
@@ -266,7 +266,7 @@
 						<div role="group" aria-labelledby={headingID}>
 							<!-- Sticky, so a long group still says which category the rows under
 							     the pointer belong to. -->
-							<h3 id={headingID} class="sticky -top-1 z-10 bg-popover px-2 pb-1 pt-2 text-[0.625rem] font-semibold uppercase tracking-wider text-muted-foreground">{group.suggested ? m.canvas_picker_suggested() : group.category}</h3>
+							<h3 id={headingID} class="sticky -top-1 z-10 bg-popover px-2 pb-1 pt-2 text-2xs font-semibold uppercase tracking-wider text-muted-foreground">{group.suggested ? m.canvas_picker_suggested() : group.category}</h3>
 							{#each group.rows as row (row.id)}
 								{@const alias = matchedAlias(row.definition, query)}
 								<button
@@ -281,9 +281,9 @@
 								>
 									<NodeIcon definition={row.definition} />
 									<span class="min-w-0 flex-1">
-										<span class="block truncate text-[0.8125rem] font-medium leading-tight">{entryLabel(row.definition)}</span>
+										<span class="block truncate text-sm font-medium leading-tight">{entryLabel(row.definition)}</span>
 										{#if alias || row.definition.description}
-											<span class="mt-1 block truncate text-[0.6875rem] leading-tight text-muted-foreground">
+											<span class="mt-1 block truncate text-2xs leading-tight text-muted-foreground">
 												{#if alias}{m.canvas_picker_matched_alias({ alias })}{#if row.definition.description}{' · '}{/if}{/if}{row.definition.description ?? ''}
 											</span>
 										{/if}
@@ -295,7 +295,7 @@
 				{/if}
 			</div>
 
-			<p class="shrink-0 border-t border-border px-2 py-1 text-[0.625rem] text-muted-foreground">
+			<p class="shrink-0 border-t border-border px-2 py-1 text-2xs text-muted-foreground">
 				{m.canvas_picker_footer({ shown: ranked.length, total: catalog.length })}
 			</p>
 		</div>
