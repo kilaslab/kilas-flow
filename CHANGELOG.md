@@ -32,6 +32,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- **Hacker News node.** `kilasflow.hackerNews` searches Hacker News by keyword
+  and item kind, or reads one item (with its comments when asked) or one user,
+  through the public search API with no credential. n8n's Hacker News node
+  (version 1) imports onto it with its own parameters and exports back as it
+  came, so templates that read Hacker News no longer need replacing.
 - A **Visual baselines** workflow records the linux screenshots of the visual
   regression suite for any branch on a GitHub runner, reruns the suite three
   times against them as a flake check, and pushes them to

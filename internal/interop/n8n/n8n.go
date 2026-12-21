@@ -1150,6 +1150,13 @@ var mappings = []mapping{
 		exportTypeVersion: 1, publishedVersions: openWeatherMapPublishedVersions,
 		toKilas: openWeatherMapToKilas, toN8N: openWeatherMapToN8N,
 	},
+	// Hacker News through its public search API, under n8n's keys and
+	// defaults; n8n publishes version 1 alone. See hacker_news.go.
+	{
+		n8nType: "n8n-nodes-base.hackerNews", kilasType: "kilasflow.hackerNews", kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, publishedVersions: hackerNewsPublishedVersions,
+		toKilas: hackerNewsToKilas, toN8N: hackerNewsToN8N,
+	},
 	// The OpenAI-compatible providers. Each publishes an endpoint that speaks
 	// OpenAI's protocol, so the native node is the same one in every case and
 	// only the base URL differs.
