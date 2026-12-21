@@ -131,6 +131,9 @@ func chatTriggerToKilas(node Node) (map[string]any, []Unsupported) {
 	mayBePublic := public || !known
 
 	carry := func(target map[string]any, field string, value any) {
+		if chatTexts[field] {
+			value = chatPlainText(value)
+		}
 		if text, isText := value.(string); isText && strings.HasPrefix(text, "=") {
 			issues = append(issues, Unsupported{
 				Severity: SeverityBlocking, Field: field,
@@ -300,6 +303,22 @@ func chatTriggerToKilas(node Node) (map[string]any, []Unsupported) {
 		}
 	}
 	return parameters, issues
+}
+
+// chatPlainText reads a chat text that n8n marked as an expression but that
+// holds no {{ }}: n8n evaluates such a value to the text after its `=`, as
+// written, so it is carried as that fixed text. n8n's editor adds the `=` to
+// any field switched to Expression, which is how an opening message such as
+// "=Hi there!" comes to be in a template. Anything else is returned as it is.
+func chatPlainText(value any) any {
+	text, isText := value.(string)
+	if !isText {
+		return value
+	}
+	if after, isExpression := strings.CutPrefix(text, "="); isExpression && !strings.Contains(after, "{{") {
+		return after
+	}
+	return value
 }
 
 // chatValueIssue reports a fixed value the chat does not accept for field: a
