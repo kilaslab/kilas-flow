@@ -438,6 +438,26 @@ func TestChatTriggerImportBasicAuthCompilesAsN8NRanIt(t *testing.T) {
 		t.Errorf("Compile() error = %v, want a private chat with basic auth left over to compile", err)
 	}
 
+	// The credential the private chat still names in n8n was never used, so
+	// there is nothing to attach and nothing blocks.
+	named := importFixture(t, chatWorkflow("1.4", `{"authentication":"basicAuth"}`, `{"httpBasicAuth":{"id":"7","name":"Chat login"}}`, "", ""))
+	dropped := false
+	for _, issue := range named.Unsupported {
+		if issue.NodeName != chatName {
+			continue
+		}
+		if issue.Severity == n8n.SeverityBlocking {
+			t.Errorf("a private chat with basic auth left over blocks on %s: %s", issue.Field, issue.Reason)
+		}
+		dropped = dropped || (issue.Field == "credentials" && issue.Severity == n8n.SeverityDropped)
+	}
+	if !dropped {
+		t.Errorf("the private chat's unused credential is not reported as left behind: %#v", named.Unsupported)
+	}
+	if err := compileImportedChat(t, named.Document, false); err != nil {
+		t.Errorf("Compile() error = %v, want the private chat to compile with nothing attached", err)
+	}
+
 	public := importFixture(t, chatWorkflow("1.4", `{"public":true,"authentication":"basicAuth"}`, "", "", ""))
 	if issue := chatIssues(public)["credentials"]; issue.Severity != n8n.SeverityBlocking {
 		t.Errorf("public basic auth without a credential: issue = %#v, want blocking", issue)

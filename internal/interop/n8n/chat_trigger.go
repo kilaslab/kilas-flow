@@ -188,6 +188,13 @@ func chatTriggerToKilas(node Node) (map[string]any, []Unsupported) {
 			})
 		}
 	}
+	if unused := chatUnusedCredentials(node); len(unused) > 0 {
+		issues = append(issues, Unsupported{
+			Severity: SeverityDropped, Field: "credentials",
+			Reason: "this chat names an httpBasicAuth credential, which n8n uses only for a public chat that authenticates " +
+				"with basic auth, so it was left behind with nothing to attach",
+		})
+	}
 	if parameters["authentication"] == n8nChatUserAuth {
 		parameters["authentication"] = kilasflowChatUserAuth
 		issues = append(issues, chatUserAuthIssues(node, version)...)
@@ -472,6 +479,23 @@ func chatDefaultWordingIssue(parameters, options map[string]any) (Unsupported, b
 		Severity: SeverityLossy, Field: defaulted[0],
 		Reason: reason + "; set them on the trigger to choose the words",
 	}, true
+}
+
+// chatUnusedCredentials is the chat's httpBasicAuth credential when the chat
+// does not authenticate with basic auth: n8n asks for it only then, so a
+// reference left over from an earlier setting unbinds nothing.
+func chatUnusedCredentials(node Node) []string {
+	if _, named := node.Credentials["httpBasicAuth"]; !named || chatUsesBasicAuth(node) {
+		return nil
+	}
+	return []string{"httpBasicAuth"}
+}
+
+// chatUsesBasicAuth says whether n8n asked this chat's visitors for basic
+// auth's user name and password, or may have, where public is unreadable.
+func chatUsesBasicAuth(node Node) bool {
+	public, known := chatPublicity(node.Parameters)
+	return (public || !known) && node.Parameters["authentication"] == "basicAuth"
 }
 
 // chatAddressReason is the note on a public chat's webhookId: the address the

@@ -432,8 +432,8 @@ names what changes:
   for signed-in members, whatever `includeUserInOutput` said, and without
   n8n's `firstName` and `lastName`; an embed session's message carries no
   `user`.
-- A private chat's authentication is not carried: n8n never asks a private
-  chat's visitors to sign in.
+- A private chat's authentication, and any credential it names for it, is not
+  carried: n8n never asks a private chat's visitors to sign in.
 - The memory wired into a public chat that shows earlier messages from memory
   stays wired. A private chat has no Memory input in n8n, so a memory wired to
   one, and its `loadPreviousSession: memory`, are not carried.

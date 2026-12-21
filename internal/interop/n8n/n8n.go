@@ -282,6 +282,11 @@ type mapping struct {
 	// key. They are left behind without the blocking issue an unbound
 	// credential otherwise raises; the translator says what became of each.
 	releasedCredentials []string
+	// unusedCredentials lists the n8n credential types this node names but,
+	// as configured, never used: a credential n8n asks for only under a
+	// setting the node does not have. They are left behind without the
+	// blocking issue too; the translator says so.
+	unusedCredentials func(node Node) []string
 }
 
 // SupportedMappings is the advertised subset, in stable order.
@@ -695,8 +700,8 @@ var mappings = []mapping{
 		// answers through Respond to Chat goes back at a version that has it.
 		n8nType: n8nChatTriggerType, kilasType: ChatTriggerNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1.1, publishedVersions: []float64{1, 1.1, 1.2, 1.3, 1.4, 1.5},
-		minimumExportVersion: chatTriggerMinimumVersion,
-		toKilas:              chatTriggerToKilas, toN8N: chatTriggerToN8N,
+		minimumExportVersion: chatTriggerMinimumVersion, unusedCredentials: chatUnusedCredentials,
+		toKilas: chatTriggerToKilas, toN8N: chatTriggerToN8N,
 	},
 	{
 		n8nType: "@n8n/n8n-nodes-langchain.lmChatOpenAi", kilasType: "kilasflow.lmChatOpenAi", kilasVersion: workflow.V(1),
@@ -2001,7 +2006,11 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 		if node.Type != communityMCPClientToolType {
 			coveredListing = false
 		}
-		if issue, referenced := credentialIssue(name, id, converted.Type, withoutCredentials(node, entry.releasedCredentials)); referenced && !coveredListing {
+		released := entry.releasedCredentials
+		if entry.unusedCredentials != nil {
+			released = append(slices.Clone(released), entry.unusedCredentials(node)...)
+		}
+		if issue, referenced := credentialIssue(name, id, converted.Type, withoutCredentials(node, released)); referenced && !coveredListing {
 			// Blocking, including for GOWA. An unbound credential on a node that
 			// had one in n8n is a node that will call somebody's service
 			// unauthenticated or not at all, and downgrading it to lossy let a

@@ -91,7 +91,8 @@ named in the report:
 - Basic auth keeps its mode; the `httpBasicAuth` credential is re-bound like
   any other.
 - A private chat's authentication is not carried, because n8n never asks a
-  private chat's visitors to sign in.
+  private chat's visitors to sign in; an `httpBasicAuth` credential it still
+  names is left behind with nothing to attach.
 - A memory wired into the trigger stays wired when the chat is public and shows
   earlier messages from memory. Anywhere else n8n gave the trigger no Memory
   input, so the edge did nothing there and is not carried, and a private chat's
