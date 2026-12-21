@@ -243,8 +243,17 @@ list (`https://shop.example, https://www.shop.example`) allows only the sites
 it names, and the request headers the preflight asks for come with that
 allowance. For a site the list does not name, the preflight answers without
 an allowance and the browser never sends the message: the widget shows "The
-chat could not be reached" with a Retry button, and nothing runs. The hosted
-page needs no such allowance: it is on the trigger's own origin.
+chat could not be reached" with a Retry button, and nothing runs.
+
+The list decides which sites may send messages at all, not only which may
+read the answers. A message with files is a form post that a browser sends
+without a preflight; from a site the list does not name, the chat refuses it
+with `403` before anything runs or is counted, and does the same for any
+message whose `Origin` it does not allow. The hosted page needs no allowance:
+it is on the instance's own origin (or `server.public_url`'s), which may
+always send messages. A request with no `Origin`, from a server or `curl`, is
+not limited by the list, since such a caller can claim any origin; the
+trigger's **Authentication** is what limits those.
 
 The same list decides which sites may frame the hosted page, as the
 [Chat Trigger page](/concepts/chat-trigger/#browsers-cors-and-framing)

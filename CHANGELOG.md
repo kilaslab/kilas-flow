@@ -302,7 +302,13 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   from one of another type). The hosted page runs only the chat widget's
   script under a per-response nonce and Trusted Types, with the author's text
   passed as data; a chat behind KilasFlow sign-in is framed only by this
-  instance and origins listed by name. Respond to Chat nodes (`responseNodes`) are
+  instance and origins listed by name. A chat's allowed origins decide which
+  sites may send it messages at all, not only which may read the answers: a
+  message (JSON or multipart) whose `Origin` the list does not name, `null`
+  included, is refused with `403` before it is counted, reads history or
+  runs. The instance's own page always may send, and a caller with no
+  `Origin` (a server, `curl`) is held to the chat's Authentication instead.
+  Respond to Chat nodes (`responseNodes`) are
   not available yet and a chat set to answer through them is refused at
   activation. See [Chat Trigger](docs/src/content/docs/concepts/chat-trigger.md).
 

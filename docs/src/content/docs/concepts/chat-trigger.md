@@ -360,10 +360,32 @@ rest of the minute.
 
 ## Browsers: CORS and framing
 
-**Allowed origins (CORS)** lists the sites whose pages may call the chat, as
-for any webhook: `*` (the default) answers any origin, and a list answers only
-its own. A browser's preflight `OPTIONS` is answered without running anything,
-and advertises `GET`, `POST` and `OPTIONS`.
+**Allowed origins (CORS)** lists the sites whose pages may send messages to
+the chat at all: `*` (the default) allows any origin, and a list allows only
+its own. For a chat this is more than the CORS answer other webhooks give. A
+message (`sendMessage` or `loadPreviousSession`, JSON or multipart) whose
+`Origin` the list does not name is refused with `403` and a problem body
+before it is counted against any rate limit, reads any history or runs
+anything. Withholding the CORS header alone would not do: a message with
+files is a form post, which a browser sends without asking first, so any site
+could otherwise run the workflow from its visitors' browsers. `Origin: null`
+(a sandboxed frame, a local file) is refused unless the list is `*`.
+
+Two callers are never held to the list:
+
+- **This instance's own pages.** The hosted page posts from the instance's own
+  origin, so it may always send messages, whatever the list names. That origin
+  is the one the request arrived at (https on TLS or when a proxy says so in
+  `X-Forwarded-Proto`, and the request's `Host`), or `server.public_url`'s.
+  Behind a proxy that changes the scheme or the host without saying so, set
+  `server.public_url`, or the hosted page of a chat with a list is refused.
+- **Callers that send no `Origin`.** A server-to-server call, `curl` or a
+  backend sends none and can claim any it likes, so the list is no gate for
+  it. Use [Authentication](#authentication) to decide who may call the chat
+  from a server.
+
+A browser's preflight `OPTIONS` is answered without running anything, and
+advertises `GET`, `POST` and `OPTIONS`.
 
 Entries are separated by commas, spaces or line breaks; case and a trailing
 slash do not matter (`https://Shop.example/` matches a page at
@@ -391,7 +413,7 @@ Content-Security-Policy: default-src 'none'; script-src 'nonce-<fresh>'; style-s
   base-uri 'none'; form-action 'none'; require-trusted-types-for 'script';
   frame-ancestors <allowed origins>
 X-Content-Type-Options: nosniff
-Referrer-Policy: no-referrer
+Referrer-Policy: same-origin
 Cache-Control: no-store
 ```
 
@@ -414,6 +436,10 @@ Cache-Control: no-store
 - `require-trusted-types-for 'script'` keeps the DOM's markup and script sinks
   closed to plain strings, so text the widget renders cannot become markup.
 - The page is never cached, because its nonce is per response.
+- A link in a reply tells the site it opens nothing about the page
+  (`same-origin`), while the page's own messages still name their origin, which
+  is how the chat tells them from another site's (see
+  [Browsers: CORS and framing](#browsers-cors-and-framing)).
 
 The policy is set by the server for this page alone, after the workflow could
 have set anything, so no workflow can loosen it or give it to another answer.

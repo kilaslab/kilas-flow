@@ -596,7 +596,7 @@ func TestAHostedChatServesItsPage(t *testing.T) {
 			!strings.HasSuffix(policy, "frame-ancestors 'self' https://shop.example") {
 			t.Errorf("policy = %q", policy)
 		}
-		for header, want := range map[string]string{"X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Cache-Control": "no-store"} {
+		for header, want := range map[string]string{"X-Content-Type-Options": "nosniff", "Referrer-Policy": "same-origin", "Cache-Control": "no-store"} {
 			if got := page.Header().Get(header); got != want {
 				t.Errorf("%s = %q, want %q", header, got, want)
 			}
@@ -995,6 +995,142 @@ func TestAChatAnswersABrowserPreflight(t *testing.T) {
 	request.Header.Set("Origin", "https://shop.example")
 	if answer := site.serve(request); answer.Header().Get("Access-Control-Allow-Origin") != "https://shop.example" {
 		t.Errorf("the message answer carried no Allow-Origin for the allowed page")
+	}
+}
+
+// A chat's allowed origins decide which sites may send it messages at all.
+// CORS alone only hides the answer, and a message with files is a multipart
+// form post a browser sends with no preflight, so a page on any site could run
+// the workflow. A message from an origin the list does not name is refused
+// before it is counted or queued; the instance's own page, a caller that names
+// no origin, and a chat open to `*` are not held to the list.
+func TestAChatTakesMessagesOnlyFromTheOriginsItAllows(t *testing.T) {
+	store, err := binary.NewFileStore(t.TempDir(), 1<<20)
+	if err != nil {
+		t.Fatalf("NewFileStore() error = %v", err)
+	}
+	workspace := &allowanceLimiter{capacity: 1000}
+	site := newChatSite(t, func(deps *engine.ServiceDeps) { deps.Binaries = store }, webhook.Limits{ChatCallerPerMinute: 1000},
+		func(handler *webhook.Handler) {
+			handler.WithBinaries(store).WithRateLimiter(workspace).WithPublicURL("https://flows.example:443/kf/")
+		})
+	listed := site.url(t, site.activate(t, chatDocument("Shop chat", publicChat(map[string]any{
+		"allowedOrigins": "https://Shop.example/, https://www.shop.example", "allowFileUploads": true, "allowedFilesMimeTypes": "text/plain",
+	}, nil), replyNode("reply", "hi"))))
+	anyone := site.url(t, site.activate(t, chatDocument("Open chat", publicChat(map[string]any{
+		"allowedOrigins": "*", "allowFileUploads": true, "allowedFilesMimeTypes": "text/plain",
+	}, nil), replyNode("reply", "hi"))))
+	unlisted := site.url(t, site.activate(t, chatDocument("Default chat", publicChat(nil, nil), replyNode("reply", "hi"))))
+
+	type message func(address string) *http.Request
+	jsonMessage := func(address string) *http.Request { return chatPost(address, helloMessage) }
+	historyLoad := func(address string) *http.Request {
+		return chatPost(address, `{"action":"loadPreviousSession","sessionId":"session-1"}`)
+	}
+	// The post a widget sends with a file: multipart/form-data, which a
+	// browser sends cross-site with no preflight.
+	multipartMessage := func(address string) *http.Request {
+		var body bytes.Buffer
+		writer := multipart.NewWriter(&body)
+		_ = writer.WriteField("action", "sendMessage")
+		_ = writer.WriteField("sessionId", "s-files")
+		_ = writer.WriteField("chatInput", "a file")
+		header := textproto.MIMEHeader{}
+		header.Set("Content-Disposition", `form-data; name="files"; filename="note.txt"`)
+		header.Set("Content-Type", "text/plain")
+		part, _ := writer.CreatePart(header)
+		_, _ = part.Write([]byte("hello file"))
+		_ = writer.Close()
+		request := httptest.NewRequest(http.MethodPost, address, &body)
+		request.Header.Set("Content-Type", writer.FormDataContentType())
+		return request
+	}
+	send := func(build message, address string, headers map[string]string) *httptest.ResponseRecorder {
+		request := build(address)
+		for name, value := range headers {
+			request.Header.Set(name, value)
+		}
+		return site.serve(request)
+	}
+	kinds := map[string]message{"JSON": jsonMessage, "multipart": multipartMessage, "loadPreviousSession": historyLoad}
+
+	for name, build := range kinds {
+		for _, origin := range []string{"https://evil.example", "https://shop.example.evil.example", "http://shop.example", "null", "https://flows.example.evil"} {
+			queued, spent := site.queuedCount(), workspace.spent()
+			answer := send(build, listed, map[string]string{"Origin": origin})
+			if answer.Code != http.StatusForbidden || answer.Header().Get("Content-Type") != "application/problem+json" {
+				t.Errorf("%s from %s = %d %q %s, want 403 as a problem", name, origin, answer.Code, answer.Header().Get("Content-Type"), answer.Body)
+			}
+			if got := answer.Header().Get("Access-Control-Allow-Origin"); got != "" {
+				t.Errorf("%s from %s carried Access-Control-Allow-Origin %q", name, origin, got)
+			}
+			if site.queuedCount() != queued || workspace.spent() != spent {
+				t.Errorf("%s from %s queued %d runs and spent %d workspace tokens, want none", name, origin,
+					site.queuedCount()-queued, workspace.spent()-spent)
+			}
+		}
+	}
+
+	admitted := []struct {
+		name    string
+		address string
+		headers map[string]string
+	}{
+		{"a listed origin", listed, map[string]string{"Origin": "https://shop.example"}},
+		{"another listed origin, in other case", listed, map[string]string{"Origin": "https://WWW.shop.example"}},
+		{"no Origin (a server, curl)", listed, nil},
+		{"the instance's own origin, unlisted", listed, map[string]string{"Origin": "http://example.com"}},
+		{"the instance's own origin behind a TLS proxy", listed, map[string]string{"Origin": "https://example.com", "X-Forwarded-Proto": "https"}},
+		{"server.public_url's origin", listed, map[string]string{"Origin": "https://flows.example"}},
+		{"any origin when the list is *", anyone, map[string]string{"Origin": "https://evil.example"}},
+		{"null when the list is *", anyone, map[string]string{"Origin": "null"}},
+		{"any origin with no list", unlisted, map[string]string{"Origin": "https://evil.example"}},
+	}
+	for _, sender := range admitted {
+		for name, build := range kinds {
+			if sender.address == unlisted && name == "multipart" {
+				// The chat with no list takes no files.
+				continue
+			}
+			queued := site.queuedCount()
+			answer := send(build, sender.address, sender.headers)
+			if answer.Code != http.StatusOK {
+				t.Errorf("%s, %s = %d %s, want 200", sender.name, name, answer.Code, answer.Body)
+				continue
+			}
+			if name != "loadPreviousSession" && site.queuedCount() != queued+1 {
+				t.Errorf("%s, %s queued %d runs, want 1", sender.name, name, site.queuedCount()-queued)
+			}
+		}
+	}
+
+	// n8n's shape of the address, with /chat after the route, is the same
+	// chat and held to the same list.
+	if answer := send(jsonMessage, listed+"/chat", map[string]string{"Origin": "https://evil.example"}); answer.Code != http.StatusForbidden {
+		t.Errorf("an unlisted origin at /chat = %d, want 403", answer.Code)
+	}
+	if answer := send(jsonMessage, listed+"/chat", map[string]string{"Origin": "https://shop.example"}); answer.Code != http.StatusOK {
+		t.Errorf("a listed origin at /chat = %d %s, want 200", answer.Code, answer.Body)
+	}
+
+	// The instance's own origin is the one the request arrived at: plain
+	// http is another origin than the https a proxy says the browser used.
+	if answer := send(jsonMessage, listed, map[string]string{"Origin": "http://example.com", "X-Forwarded-Proto": "https"}); answer.Code != http.StatusForbidden {
+		t.Errorf("http origin on an https request = %d, want 403", answer.Code)
+	}
+
+	// Another webhook keeps today's answer: the list only withholds the CORS
+	// header, and the request runs.
+	hook := site.url(t, site.activate(t, webhookDocument("Hook", map[string]any{
+		"path": "orders", "httpMethod": http.MethodPost, "responseMode": "immediate", "options": map[string]any{"allowedOrigins": "https://shop.example"},
+	})))
+	queued := site.queuedCount()
+	request := httptest.NewRequest(http.MethodPost, hook, strings.NewReader(`{"a":1}`))
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Origin", "https://evil.example")
+	if answer := site.serve(request); answer.Code != http.StatusOK || answer.Header().Get("Access-Control-Allow-Origin") != "" || site.queuedCount() != queued+1 {
+		t.Errorf("a plain webhook from an unlisted origin = %d (Allow-Origin %q, %d queued), want 200 with no Allow-Origin and one run",
+			answer.Code, answer.Header().Get("Access-Control-Allow-Origin"), site.queuedCount()-queued)
 	}
 }
 
