@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { EmptyState } from '#lib/components/ui/empty-state/index.js';
 	import { goto } from '$app/navigation';
 	import { page as route } from '$app/state';
 	import { onDestroy, onMount } from 'svelte';
@@ -262,15 +263,15 @@
 							<Button class="mt-2" variant="outline" onclick={() => void load(filters)}>{m.common_try_again()}</Button>
 						</div>
 					{:else if runs.items.length === 0 && !canLoadMore(runs)}
-						<div class="px-3 py-4" data-testid="workflow-runs-empty">
-							{#if status}
-								<p class="text-xs text-muted-foreground">{m.workflow_runs_empty_filtered()}</p>
-							{:else}
-								<p class="text-[0.8125rem] font-medium">{m.workflow_runs_empty_title()}</p>
-								<p class="mt-1 text-xs leading-5 text-muted-foreground">{m.workflow_runs_empty_body()}</p>
-								<Button class="mt-3" variant="outline" href={`/app/workflows/${encodeURIComponent(workflowId)}`}>{m.workflow_runs_open_editor()}</Button>
-							{/if}
-						</div>
+						{#if status}
+							<EmptyState compact data-testid="workflow-runs-empty" title={m.workflow_runs_empty_filtered()} />
+						{:else}
+							<EmptyState compact data-testid="workflow-runs-empty" title={m.workflow_runs_empty_title()} body={m.workflow_runs_empty_body()}>
+								{#snippet action()}
+									<Button class="mt-3" variant="outline" href={`/app/workflows/${encodeURIComponent(workflowId)}`}>{m.workflow_runs_open_editor()}</Button>
+								{/snippet}
+							</EmptyState>
+						{/if}
 					{:else}
 						<ul aria-label={m.workflow_runs_list_aria()} class="divide-y divide-border">
 							{#each runs.items as run (run.id)}

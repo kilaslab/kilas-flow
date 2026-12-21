@@ -228,6 +228,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Changed
 
+- Every empty list uses one empty-state composition (a glyph chip, a title, a
+  line of what to do and at most one action), including the Executions tab
+  of a workflow, which had its own.
+
 - n8n's Split In Batches version 1 and 2 import without a blocking entry when
   no node reads the loop's context; one whose `noItemsLeft`,
   `currentRunIndex` or `maxRunIndex` another node reads is still blocking, and
