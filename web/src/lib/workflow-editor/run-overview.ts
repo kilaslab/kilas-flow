@@ -49,60 +49,81 @@ function recordRow(nodeId: string, group: ExecutionNodeRunResource[]): RunRow {
 }
 
 /**
+ * What the live feed has said about each node, folded one event at a time.
+ *
+ * Incremental because a loop over a thousand items sends thousands of node
+ * events: re-reading the whole feed on each one would make a long run
+ * quadratic. A row is replaced, never edited, when an event changes it, so a
+ * list keyed by node redraws only the rows that changed.
+ */
+export class LiveRunFold {
+	readonly rows = new Map<string, RunRow>();
+	#startedAt = new Map<string, string>();
+
+	/** Takes one event; false when it says nothing the rows show. */
+	apply(event: ExecutionEvent): boolean {
+		if (!isRunLifecycleEvent(event)) return false;
+		if (event.type === 'execution.cancelled') {
+			// The run stopped where it stood: what was running or waiting is
+			// where the cancellation landed, not still in flight.
+			let changed = false;
+			for (const row of this.rows.values()) {
+				if (row.status !== 'running' && row.status !== 'waiting') continue;
+				this.rows.set(row.nodeId, { ...row, status: 'cancelled' });
+				changed = true;
+			}
+			return changed;
+		}
+		const nodeId = event.nodeId;
+		if (!nodeId) return false;
+		const row = this.rows.get(nodeId) ?? { nodeId, status: 'running', durationMs: null, runs: 0 };
+		switch (event.type) {
+			case 'node.started':
+				this.#startedAt.set(nodeId, event.at);
+				this.rows.set(nodeId, { ...row, status: 'running' });
+				return true;
+			case 'node.completed':
+			case 'node.failed': {
+				const spent = elapsed(this.#startedAt.get(nodeId), event.at);
+				this.#startedAt.delete(nodeId);
+				this.rows.set(nodeId, {
+					...row,
+					status: event.status ?? (event.type === 'node.failed' ? 'failed' : 'succeeded'),
+					runs: row.runs + 1,
+					durationMs: spent === null ? row.durationMs : (row.durationMs ?? 0) + spent
+				});
+				return true;
+			}
+			default:
+				// execution.waiting: the node paused for an approval, a timer or a call.
+				this.rows.set(nodeId, { ...row, status: 'waiting' });
+				return true;
+		}
+	}
+}
+
+/** The rows a run's feed adds up to, for a feed held whole. */
+export function liveRunRows(events: readonly ExecutionEvent[]): RunRow[] {
+	const fold = new LiveRunFold();
+	for (const event of events) fold.apply(event);
+	return [...fold.rows.values()];
+}
+
+/**
  * The rows of a run: the record's first, in the order their nodes first ran,
- * then whatever the live feed says about nodes the record does not hold yet.
+ * then what the live feed says about nodes the record does not hold yet.
  *
  * The same precedence as the canvas overlay (`runOverlayViews`): a row the
  * record holds is the truth and the feed only speaks for what it has not
  * caught up with. While a run is in flight the record is empty and the feed
  * is everything; once it ends the fetched record replaces it.
  */
-export function runOverview(nodeRuns: ExecutionNodeRunResource[] | null | undefined, events: readonly ExecutionEvent[] = []): RunRow[] {
-	const groups = [...nodeRunsByNode(nodeRuns)].sort(
-		([, left], [, right]) => Math.min(...left.map((run) => run.sequence)) - Math.min(...right.map((run) => run.sequence))
-	);
+export function runOverview(nodeRuns: ExecutionNodeRunResource[] | null | undefined, live: Iterable<RunRow> = []): RunRow[] {
+	// Each group is in sequence order already, so its first run is when the
+	// node was first reached.
+	const groups = [...nodeRunsByNode(nodeRuns)].sort(([, left], [, right]) => left[0].sequence - right[0].sequence);
 	const rows = groups.map(([nodeId, group]) => recordRow(nodeId, group));
 	const recorded = new Set(rows.map((row) => row.nodeId));
-
-	const live = new Map<string, RunRow>();
-	const startedAt = new Map<string, string>();
-	for (const event of events) {
-		if (!isRunLifecycleEvent(event)) continue;
-		if (event.type === 'execution.cancelled') {
-			// The run stopped where it stood: what was running or waiting is
-			// where the cancellation landed, not still in flight.
-			for (const row of live.values()) {
-				if (row.status === 'running' || row.status === 'waiting') row.status = 'cancelled';
-			}
-			continue;
-		}
-		const nodeId = event.nodeId;
-		if (!nodeId || recorded.has(nodeId)) continue;
-		let row = live.get(nodeId);
-		if (!row) {
-			row = { nodeId, status: 'running', durationMs: null, runs: 0 };
-			live.set(nodeId, row);
-		}
-		switch (event.type) {
-			case 'node.started':
-				row.status = 'running';
-				startedAt.set(nodeId, event.at);
-				break;
-			case 'node.completed':
-			case 'node.failed': {
-				row.status = event.status ?? (event.type === 'node.failed' ? 'failed' : 'succeeded');
-				row.runs += 1;
-				const spent = elapsed(startedAt.get(nodeId), event.at);
-				if (spent !== null) row.durationMs = (row.durationMs ?? 0) + spent;
-				startedAt.delete(nodeId);
-				break;
-			}
-			case 'execution.waiting':
-				row.status = 'waiting';
-				break;
-			default:
-				break;
-		}
-	}
-	return [...rows, ...live.values()];
+	for (const row of live) if (!recorded.has(row.nodeId)) rows.push(row);
+	return rows;
 }

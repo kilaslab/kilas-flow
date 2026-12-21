@@ -4,7 +4,7 @@ import type { ExecutionNodeRunResource, ExecutionResource } from '#lib/api/gener
 
 import type { ExecutionEvent } from './event-stream.svelte';
 import { RunLog } from './run-log.svelte';
-import { isRunLifecycleEvent, runOverview } from './run-overview';
+import { isRunLifecycleEvent, LiveRunFold, liveRunRows, runOverview } from './run-overview';
 
 // The Logs column's list of a run's steps. The closest test, event-stream's
 // runOverlayViews, folds the same record and feed into one view per node for
@@ -62,13 +62,13 @@ describe('runOverview from the live feed', () => {
 			event('node.started', 'agent', '2026-12-21T10:00:00.010Z', { status: 'running' }),
 			event('ai.model.delta', 'agent', '2026-12-21T10:00:00.500Z', { data: { delta: 'Hel' } })
 		];
-		expect(runOverview(null, events)).toEqual([
+		expect(runOverview(null, liveRunRows(events))).toEqual([
 			{ nodeId: 'chat', status: 'succeeded', durationMs: 5, runs: 1 },
 			{ nodeId: 'agent', status: 'running', durationMs: null, runs: 0 }
 		]);
 
 		const failed = [...events, event('node.failed', 'agent', '2026-12-21T10:00:02.010Z', { status: 'failed', sequence: 2 })];
-		expect(runOverview(null, failed)[1]).toEqual({ nodeId: 'agent', status: 'failed', durationMs: 2000, runs: 1 });
+		expect(runOverview(null, liveRunRows(failed))[1]).toEqual({ nodeId: 'agent', status: 'failed', durationMs: 2000, runs: 1 });
 	});
 
 	it('marks a node that paused as waiting, and what was in flight as cancelled when the run is stopped', () => {
@@ -77,15 +77,15 @@ describe('runOverview from the live feed', () => {
 			event('execution.waiting', 'approve', '2026-12-21T10:00:00.100Z'),
 			event('node.started', 'other', '2026-12-21T10:00:00.200Z', { status: 'running' })
 		];
-		expect(runOverview(null, events).map((row) => row.status)).toEqual(['waiting', 'running']);
+		expect(runOverview(null, liveRunRows(events)).map((row) => row.status)).toEqual(['waiting', 'running']);
 		const stopped = [...events, event('execution.cancelled', undefined, '2026-12-21T10:00:01.000Z')];
-		expect(runOverview(null, stopped).map((row) => row.status)).toEqual(['cancelled', 'cancelled']);
+		expect(runOverview(null, liveRunRows(stopped)).map((row) => row.status)).toEqual(['cancelled', 'cancelled']);
 	});
 
 	it('lets the record speak for every node it holds, and the feed only for the rest', () => {
 		const rows = runOverview(
 			[run('chat', 1, { startedAt: '2026-12-21T10:00:00.000Z', finishedAt: '2026-12-21T10:00:00.003Z' })],
-			[event('node.started', 'chat', '2026-12-21T10:00:00.000Z'), event('node.started', 'agent', '2026-12-21T10:00:00.010Z')]
+			liveRunRows([event('node.started', 'chat', '2026-12-21T10:00:00.000Z'), event('node.started', 'agent', '2026-12-21T10:00:00.010Z')])
 		);
 		expect(rows).toEqual([
 			{ nodeId: 'chat', status: 'succeeded', durationMs: 3, runs: 1 },
@@ -94,17 +94,42 @@ describe('runOverview from the live feed', () => {
 	});
 });
 
-describe('RunLog', () => {
-	it('keeps only the lifecycle events, so a streaming reply never touches the list', () => {
+describe('LiveRunFold', () => {
+	it('reads only the lifecycle events, so a streaming reply never touches the list', () => {
 		expect(isRunLifecycleEvent(event('ai.model.delta', 'agent', ''))).toBe(false);
 		expect(isRunLifecycleEvent(event('node.output', 'agent', ''))).toBe(false);
 		expect(isRunLifecycleEvent(event('node.completed', 'agent', ''))).toBe(true);
 
+		const fold = new LiveRunFold();
+		expect(fold.apply(event('node.started', 'chat', '2026-12-21T10:00:00.000Z'))).toBe(true);
+		expect(fold.apply(event('ai.model.delta', 'chat', '2026-12-21T10:00:00.100Z', { data: { delta: 'Hi' } }))).toBe(false);
+		expect(fold.apply(event('execution.cancelled', undefined, '2026-12-21T10:00:00.200Z'))).toBe(true);
+		expect(fold.apply(event('execution.cancelled', undefined, '2026-12-21T10:00:00.300Z'))).toBe(false);
+	});
+
+	it('replaces a row an event changes and leaves the others as they were', () => {
+		const fold = new LiveRunFold();
+		fold.apply(event('node.started', 'chat', '2026-12-21T10:00:00.000Z'));
+		fold.apply(event('node.completed', 'chat', '2026-12-21T10:00:00.002Z', { status: 'succeeded', sequence: 1 }));
+		fold.apply(event('node.started', 'agent', '2026-12-21T10:00:00.010Z'));
+		const chat = fold.rows.get('chat');
+		const agent = fold.rows.get('agent');
+		fold.apply(event('node.completed', 'agent', '2026-12-21T10:00:00.510Z', { status: 'succeeded', sequence: 2 }));
+		expect(fold.rows.get('chat')).toBe(chat);
+		expect(fold.rows.get('agent')).not.toBe(agent);
+		expect(agent?.status).toBe('running');
+		expect(fold.rows.get('agent')).toEqual({ nodeId: 'agent', status: 'succeeded', durationMs: 500, runs: 1 });
+	});
+});
+
+describe('RunLog', () => {
+	it('lists the run as its events arrive', () => {
 		const log = new RunLog();
 		log.apply(event('node.started', 'chat', '2026-12-21T10:00:00.000Z'));
 		log.apply(event('ai.model.delta', 'agent', '2026-12-21T10:00:00.100Z'));
-		expect(log.events).toHaveLength(1);
 		expect(log.rows.map((row) => [row.nodeId, row.status])).toEqual([['chat', 'running']]);
+		log.apply(event('node.completed', 'chat', '2026-12-21T10:00:00.004Z', { status: 'succeeded', sequence: 1 }));
+		expect(log.rows).toEqual([{ nodeId: 'chat', status: 'succeeded', durationMs: 4, runs: 1 }]);
 	});
 
 	it('takes the fetched execution as the record once the run ends, and starts over on clear', () => {
