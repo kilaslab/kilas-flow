@@ -181,6 +181,11 @@ func TestChatTriggerValidation(t *testing.T) {
 		{name: "embedded widget", parameters: map[string]any{"public": true, "mode": "webhook", "authentication": "kilasflowUserAuth",
 			"options": map[string]any{"responseMode": "responseNode", "loadPreviousSession": "manually"}}},
 		{name: "basic auth with its credential", parameters: map[string]any{"public": true, "authentication": "basicAuth"}, credentials: basic},
+		// A private chat asks no one to sign in, and the editor hides its
+		// authentication, so basic auth left over from when it was public
+		// needs no credential.
+		{name: "private with basic auth left over", parameters: map[string]any{"public": false, "authentication": "basicAuth"}},
+		{name: "public unset with basic auth left over", parameters: map[string]any{"authentication": "basicAuth"}},
 
 		{name: "public as text", parameters: map[string]any{"public": "true"}, refused: "public must be true or false"},
 		{name: "public as an expression", parameters: map[string]any{"public": expression}, refused: "public cannot be an expression"},
@@ -193,6 +198,9 @@ func TestChatTriggerValidation(t *testing.T) {
 		{name: "a switch as text", parameters: map[string]any{"options": map[string]any{"allowFileUploads": "yes"}}, refused: "options.allowFileUploads must be true or false"},
 		{name: "a label not text", parameters: map[string]any{"options": map[string]any{"title": float64(3)}}, refused: "options.title must be text"},
 		{name: "an option as an expression", parameters: map[string]any{"options": map[string]any{"allowedOrigins": expression}}, refused: "options.allowedOrigins cannot be an expression"},
+		// An expression is a map; read as options it holds none, and the
+		// chat would serve its defaults.
+		{name: "the options as one expression", parameters: map[string]any{"options": expression}, refused: "options cannot be an expression"},
 		{name: "Respond to Chat answers", parameters: map[string]any{"options": map[string]any{"responseMode": "responseNodes"}}, refused: "Respond to Chat nodes, which are not available yet"},
 		{name: "unknown response mode", parameters: map[string]any{"options": map[string]any{"responseMode": "eventually"}}, refused: `options.responseMode "eventually"`},
 		{name: "unknown history source", parameters: map[string]any{"options": map[string]any{"loadPreviousSession": "cookies"}}, refused: `options.loadPreviousSession "cookies"`},

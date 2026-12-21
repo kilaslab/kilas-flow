@@ -32,6 +32,30 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- **Importing an n8n chat keeps it public.** The n8n importer carries the Chat
+  Trigger's settings from every version n8n publishes (1 to 1.5): public,
+  hosted page or embedded widget, authentication, opening messages and every
+  option, with n8n's defaults written where the export left them out (a Chat
+  Hub chat streams, at every version; a hosted page left at n8n's greeting
+  opens with KilasFlow's default one). `n8nUserAuth` becomes
+  `kilasflowUserAuth`; a private chat's leftover authentication, which n8n
+  never applied, is not carried; a memory wired into a public chat that shows
+  earlier messages from memory stays wired. The report names what does not
+  carry: n8n Chat Hub's settings, `requireExecuteAccess`, `trustedSource`, the
+  signed-in user's `firstName` and `lastName`, `autoSaveHighlightedData`,
+  `options.binaryPropertyName`, default wording, the chat's public address
+  (every embedding page and shared link needs the new one), and, as blocking,
+  `responseNodes` (kept as written; Respond to Chat imports as the placeholder,
+  with a suggestion, and its agent-tool form with a sentence on doing without
+  it), expressions in chat settings or in the whole options, and values the
+  chat does not accept. Export writes the chat back under n8n's keys at a
+  version that has its response mode, leaving a private chat's
+  authentication, hosted-page options and Respond to Webhook answer out, as
+  n8n's private chat has none. Until now every chat setting was dropped and an
+  imported chat arrived private. The Chat Trigger now also refuses its options
+  given as one expression, which it used to read as no options at all. See
+  [Migrating from n8n](docs/src/content/docs/guides/n8n-migration.md#triggers).
+
 - The epic acceptance capstone now runs all four proofs. Its real Telegram and
   WAHA sides (`e2e/fixtures/epic-real.ts`) register the trigger's own webhook
   at the real Bot API and in the real WAHA session over a cloudflared quick
@@ -404,11 +428,28 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   from one of another type). The hosted page runs only the chat widget's
   script under a per-response nonce and Trusted Types, with the author's text
   passed as data; a chat behind KilasFlow sign-in is framed only by this
-  instance and origins listed by name. Respond to Chat nodes (`responseNodes`) are
+  instance and origins listed by name. A chat's allowed origins decide which
+  sites may send it messages at all, not only which may read the answers: a
+  message (JSON or multipart) whose `Origin` the list does not name, `null`
+  included, is refused with `403` before it is counted, reads history or
+  runs. The instance's own page always may send, and a caller with no
+  `Origin` (a server, `curl`) is held to the chat's Authentication instead.
+  The instance's own origin is `server.public_url`'s when set, otherwise the
+  request's scheme and `Host`: behind a proxy that rewrites `Host` (nginx
+  without `proxy_set_header Host`, Vite's `changeOrigin` under `make dev`)
+  set `server.public_url`, or the hosted page of a chat with a list is
+  refused.
+  Respond to Chat nodes (`responseNodes`) are
   not available yet and a chat set to answer through them is refused at
   activation. See [Chat Trigger](docs/src/content/docs/concepts/chat-trigger.md).
 
 ### Changed
+
+- `server.public_url` must now be an absolute `http` or `https` URL when it is set: the
+  server refuses to start on a value such as `flows.example.com` or `https://`. Such a
+  value already named no origin, so the embedded editor, a hosted chat's own page and
+  KilasFlow user auth on a chat refused this instance's own requests with nothing in
+  the log to say why.
 
 - A webhook trigger's `allowedOrigins` option (the CORS allow-list) now also
   separates entries with newlines and tabs, where it took only commas and

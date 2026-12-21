@@ -4106,6 +4106,30 @@
       ]
     },
     {
+      "name": "options as an expression",
+      "nodeType": "kilasflow.chatTrigger",
+      "parameters": {
+        "options": {
+          "mode": "expression",
+          "value": "{{ $json.options }}"
+        }
+      },
+      "inputs": [
+        {
+          "name": "memory",
+          "kind": "ai_memory",
+          "displayName": "Memory",
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
       "name": "load from memory",
       "nodeType": "kilasflow.chatTrigger",
       "parameters": {

@@ -62,9 +62,10 @@ func (callers *ChatCallers) Identify(r *http.Request, tenantID, workflowID strin
 	// The session cookie is SameSite=Lax, which keeps another site's posts
 	// from carrying it but not a sibling subdomain's. A request that says
 	// where it comes from must come from this instance, where the hosted chat
-	// page is; a navigation to the page sends no Origin and is let through,
-	// since opening the page runs nothing.
-	if origin := r.Header.Get("Origin"); origin != "" && embed.NormalizeOrigin(origin) != embed.SelfOrigin(r, callers.publicURL) {
+	// page is — embed.IsSelfOrigin, the same rule the chat's own origin check
+	// (webhook refuseChatOrigin) applies; a navigation to the page sends no
+	// Origin and is let through, since opening the page runs nothing.
+	if origin := r.Header.Get("Origin"); origin != "" && !embed.IsSelfOrigin(r, callers.publicURL, origin) {
 		return webhook.ChatCaller{}, false
 	}
 	return webhook.ChatCaller{UserID: principal.UserID, Email: principal.Label}, true

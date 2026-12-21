@@ -4018,61 +4018,6 @@ func TestTheClusterMappingMatchesWhatTheReferenceWasRecordedAsSaying(t *testing.
 	}
 }
 
-func TestChatTriggerImportsEveryPublishedVersionAndExportsEditorOnly(t *testing.T) {
-	t.Parallel()
-
-	for _, version := range []string{"1.1", "1.4"} {
-		fixture := fmt.Sprintf(`{
-		  "name": "Chat %s",
-		  "nodes": [
-		    {"id":"c","name":"When chat message received","type":"@n8n/n8n-nodes-langchain.chatTrigger","typeVersion":%s,"position":[0,0],
-		     "parameters":{"public":true,"mode":"hostedChat","initialMessages":"Hi","availableInChat":true,
-		       "options":{"allowedOrigins":"*","responseMode":"lastNode"}}}
-		  ],
-		  "connections": {}
-		}`, version, version)
-		result := importFixture(t, fixture)
-		node := nodeByName(result.Document, "When chat message received")
-		if node.Type != n8n.ChatTriggerNodeType {
-			t.Fatalf("version %s imported as %q, want %s (unsupported would mean the mapping missed this typeVersion)",
-				version, node.Type, n8n.ChatTriggerNodeType)
-		}
-		dropped := map[string]bool{}
-		for _, issue := range result.Unsupported {
-			if issue.Severity == n8n.SeverityDropped {
-				dropped[issue.Field] = true
-			}
-			if issue.Severity == n8n.SeverityBlocking && issue.NodeName == "When chat message received" {
-				t.Errorf("version %s blocking issue %q: %s", version, issue.Field, issue.Reason)
-			}
-		}
-		for _, field := range []string{"public", "mode", "initialMessages", "availableInChat", "options.allowedOrigins", "options.responseMode"} {
-			if !dropped[field] {
-				t.Errorf("version %s did not drop %q: %#v", version, field, result.Unsupported)
-			}
-		}
-
-		document := result.Document
-		document.ID = "wf_chat"
-		exported, err := n8n.Export(document, registry(t))
-		if err != nil {
-			t.Fatalf("Export() version %s error = %v", version, err)
-		}
-		var chat n8n.Node
-		for _, candidate := range exported.Document.Nodes {
-			if candidate.Name == "When chat message received" {
-				chat = candidate
-			}
-		}
-		if chat.Type != "@n8n/n8n-nodes-langchain.chatTrigger" {
-			t.Errorf("exported type = %q, want n8n's chatTrigger", chat.Type)
-		}
-		if chat.Parameters["public"] != false {
-			t.Errorf("exported public = %#v, want false so a round-trip stays editor-only", chat.Parameters["public"])
-		}
-	}
-}
-
 // TestImportRefusesANonToolsAgent is the pre-1.82 selector trap. A workflow
 // carrying parameters.agent naming an agent whose loop differs from the
 // Tools Agent's — the SQL agent here — must arrive as a placeholder that

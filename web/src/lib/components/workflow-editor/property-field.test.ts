@@ -719,3 +719,29 @@ describe('value fonts follow fixed and expression mode', () => {
 		expect(fonts.map((c) => (c.includes('font-mono') ? 'mono' : 'sans'))).toEqual(['mono', 'sans']);
 	});
 });
+
+// An n8n import can carry a collection (the Chat Trigger's options) as one
+// expression. The collection branch names it unreadable and offers Clear;
+// the expression textarea must not take that value first, or the Clear
+// button never shows and the stored marker can't be removed.
+describe('a collection given as one expression', () => {
+	const OPTIONS: PropertyDefinition = {
+		key: 'options',
+		label: 'Options',
+		kind: 'collection',
+		required: false,
+		fields: [{ key: 'title', label: 'Title', kind: 'string', required: false }]
+	};
+
+	it('shows the unreadable notice and its Clear button, not an expression box', () => {
+		const markup = html(OPTIONS, { mode: 'expression', value: '{{ $json.options }}' });
+		expect(markup).not.toContain('<textarea');
+		expect(markup).toContain('{{ $json.options }}');
+		expect(markup).toContain('border-destructive/40');
+	});
+
+	it('still reads a plain collection as its options', () => {
+		const markup = html(OPTIONS, { title: 'Hi' });
+		expect(markup).not.toContain('border-destructive/40');
+	});
+});
