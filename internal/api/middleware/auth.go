@@ -196,33 +196,70 @@ func (opts AuthOptions) resolve(r *http.Request, operation, cookieName string, a
 		}, true
 	}
 
-	if cookie, err := r.Cookie(cookieName); err == nil && opts.Sessions != nil {
-		session, err := opts.Sessions.VerifySession(cookie.Value)
-		if err != nil {
-			// Includes a token minted before sessions carried a user version:
-			// it cannot be revalidated, so it is refused rather than trusted.
-			return auth.Principal{}, false
-		}
-		// A signature proves the token is ours, not that the account behind it
-		// is still the one that signed in. Re-reading the account is what makes
-		// a disable or a password change take effect on a stateless token, and
-		// every disagreement between the two is a refusal: the address that
-		// signed in must still resolve to the same account, in the same tenant,
-		// with the same credential state.
-		account, ok := accounts.current(r.Context(), session)
-		if !ok || account.disabled ||
-			account.userID != session.UserID ||
-			account.tenantID != session.TenantID ||
-			account.version != session.UserVersion {
-			return auth.Principal{}, false
-		}
-		return auth.Principal{
-			TenantID: session.TenantID, UserID: session.UserID,
-			Kind: auth.KindSession, Label: session.Email,
-		}, true
-	}
+	return opts.sessionPrincipal(r, cookieName, accounts)
+}
 
-	return auth.Principal{}, false
+// sessionPrincipal revalidates the browser session a request carries, if it
+// carries one.
+func (opts AuthOptions) sessionPrincipal(r *http.Request, cookieName string, accounts *sessionCache) (auth.Principal, bool) {
+	cookie, err := r.Cookie(cookieName)
+	if err != nil || opts.Sessions == nil {
+		return auth.Principal{}, false
+	}
+	session, err := opts.Sessions.VerifySession(cookie.Value)
+	if err != nil {
+		// Includes a token minted before sessions carried a user version:
+		// it cannot be revalidated, so it is refused rather than trusted.
+		return auth.Principal{}, false
+	}
+	// A signature proves the token is ours, not that the account behind it
+	// is still the one that signed in. Re-reading the account is what makes
+	// a disable or a password change take effect on a stateless token, and
+	// every disagreement between the two is a refusal: the address that
+	// signed in must still resolve to the same account, in the same tenant,
+	// with the same credential state.
+	account, ok := accounts.current(r.Context(), session)
+	if !ok || account.disabled ||
+		account.userID != session.UserID ||
+		account.tenantID != session.TenantID ||
+		account.version != session.UserVersion {
+		return auth.Principal{}, false
+	}
+	return auth.Principal{
+		TenantID: session.TenantID, UserID: session.UserID,
+		Kind: auth.KindSession, Label: session.Email,
+	}, true
+}
+
+// SessionGate answers, for a request outside the API, whether it carries a
+// signed-in dashboard session, by exactly the check Authenticate applies: the
+// same cookie, the same signature, the same revalidation of the account
+// behind it. A public chat that admits only KilasFlow users asks it, so a
+// disabled account or a changed password closes the chat as promptly as it
+// closes the API.
+type SessionGate struct {
+	opts       AuthOptions
+	cookieName string
+	accounts   *sessionCache
+}
+
+// NewSessionGate builds the gate from the authentication gate's own options.
+// A gate whose options are not Enabled admits no session: with sign-in off
+// there is no account a session could belong to.
+func NewSessionGate(opts AuthOptions) *SessionGate {
+	cookieName := opts.CookieName
+	if cookieName == "" {
+		cookieName = auth.SessionCookieName
+	}
+	return &SessionGate{opts: opts, cookieName: cookieName, accounts: newSessionCache(opts.Users, opts.SessionRevalidationTTL)}
+}
+
+// Principal is the signed-in user a request's session names, revalidated.
+func (gate *SessionGate) Principal(r *http.Request) (auth.Principal, bool) {
+	if gate == nil || !gate.opts.Enabled {
+		return auth.Principal{}, false
+	}
+	return gate.opts.sessionPrincipal(r, gate.cookieName, gate.accounts)
 }
 
 // streamOperation reports whether a path is one execution's event stream, and

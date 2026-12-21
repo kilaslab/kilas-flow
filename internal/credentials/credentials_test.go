@@ -569,7 +569,8 @@ func TestEveryStoredCredentialTypeStillResolves(t *testing.T) {
 	want["supabaseApi"] = []string{"host", "serviceRole"}
 	// The Google Calendar and Google Docs types (FEAT-2m24nh), under n8n's IDs.
 	// YouTube's is n8n's ID too (youTubeOAuth2Api), on the same Google fields.
-	for _, id := range []string{"googleCalendarOAuth2Api", "googleDocsOAuth2Api", "youTubeOAuth2Api"} {
+	// Google Tasks' is n8n's ID too (googleTasksOAuth2Api).
+	for _, id := range []string{"googleCalendarOAuth2Api", "googleDocsOAuth2Api", "googleTasksOAuth2Api", "youTubeOAuth2Api"} {
 		want[id] = []string{"clientId", "clientSecret", "access_token", "refresh_token", "expiry", "scope", "account"}
 	}
 	// The native model providers (FEAT-ppnetz), under n8n's IDs and fields.

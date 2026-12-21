@@ -110,6 +110,13 @@ var toolForms = []toolForm{
 		validate: validateGoogleDocsTool,
 	},
 	{
+		toolType: GoogleTasksToolNodeType, baseType: GoogleTasksNodeType, baseVersion: workflow.V(1),
+		displayName: "Google Tasks Tool",
+		description: "Lets an AI Agent add, read, list, change and remove tasks in a Google Tasks list through the Google Tasks node. " +
+			"You choose the operation and the fields it sends; the model fills in their values.",
+		validate: validateGoogleTasksTool,
+	},
+	{
 		toolType: AirtableToolNodeType, baseType: AirtableNodeType, baseVersion: workflow.V(1),
 		displayName: "Airtable Tool",
 		description: "Lets an AI Agent search, read, create, update and delete the records of an Airtable table through the " +

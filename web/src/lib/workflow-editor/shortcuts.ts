@@ -215,9 +215,21 @@ export function isTypingTarget(target: EventTarget | null): boolean {
  * Read through the tag name and roles rather than `instanceof`: same reason as
  * isTypingTarget, and a control built from a div with role="button" is a button
  * to the keyboard however it is spelled in markup.
+ *
+ * A focused resize handle (role="separator", the WAI-ARIA window splitter:
+ * the right rail's grip, the dock's top edge and its Chat/Logs line) owns
+ * every key too. Its arrows resize, Tab moves on, and nothing else it hears
+ * is meant for the canvas: Tab there opened the node picker, and Enter, d or
+ * p acted on a selection the person could not see they were aiming at.
+ *
+ * So does anything inside a panel marked `data-owns-keys` (the logs and chat
+ * dock). Focus there is on a reply, a log row or one of the dock's buttons,
+ * and the canvas selection is out of sight: Ctrl+X cut the selected nodes,
+ * Ctrl+C copied them in place of the reply text, d and p toggled them, and Tab
+ * or n on a log row opened the node picker.
  */
 export function controlOwnsKey(target: EventTarget | null, key: string): boolean {
-	if (isTypingTarget(target)) return true;
+	if (isTypingTarget(target) || isFocusedSeparator(target) || isInsideKeyOwningPanel(target)) return true;
 	if (key === 'Tab') return isNavigableControl(target);
 	if (key !== 'Enter') return false;
 	const element = target as { tagName?: unknown; closest?: (selector: string) => unknown } | null;
@@ -226,7 +238,7 @@ export function controlOwnsKey(target: EventTarget | null, key: string): boolean
 	return typeof element.closest === 'function' && element.closest('[role="button"],[role="link"]') !== null;
 }
 
-const CONTROL_ROLES = ['button', 'link', 'tab', 'menuitem', 'switch', 'checkbox', 'radio', 'option', 'combobox', 'slider', 'spinbutton', 'treeitem']
+const CONTROL_ROLES = ['button', 'link', 'tab', 'menuitem', 'switch', 'checkbox', 'radio', 'option', 'combobox', 'slider', 'spinbutton', 'treeitem', 'separator']
 	.map((role) => `[role="${role}"]`)
 	.join(',');
 
@@ -246,6 +258,18 @@ function isNavigableControl(target: EventTarget | null): boolean {
 	if (element === null) return false;
 	if (element.tagName === 'BUTTON' || element.tagName === 'A' || element.tagName === 'SUMMARY') return true;
 	return typeof element.closest === 'function' && element.closest(CONTROL_ROLES) !== null;
+}
+
+/** Whether `target` sits in a panel that keeps every key but save from the canvas. */
+function isInsideKeyOwningPanel(target: EventTarget | null): boolean {
+	const element = target as { closest?: (selector: string) => unknown } | null;
+	return element !== null && typeof element.closest === 'function' && element.closest('[data-owns-keys]') !== null;
+}
+
+/** Whether `target` is, or sits in, a resize handle: a separator only takes keys while it has focus. */
+function isFocusedSeparator(target: EventTarget | null): boolean {
+	const element = target as { closest?: (selector: string) => unknown } | null;
+	return element !== null && typeof element.closest === 'function' && element.closest('[role="separator"]') !== null;
 }
 
 /**
