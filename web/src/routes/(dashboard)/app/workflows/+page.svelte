@@ -346,9 +346,9 @@
 		rowBusyID = deleting.id;
 		deleteError = null;
 		try {
+			const name = deleting.name;
 			const response = await deleteWorkflow(deleting.id);
 			if (response.status !== 204 && response.status !== 200) throw new Error(m.workflows_unexpected_workflow_delete());
-			const name = deleting.name;
 			selected = new Set([...selected].filter((id) => id !== deleting?.id));
 			await loadWorkflows();
 			deleteOpen = false;
@@ -395,7 +395,7 @@
 			const count = selected.size;
 			selected = new Set();
 			await loadWorkflows();
-			toast.success(m.workflows_bulk_deleted_toast({ count }));
+			toast.success(count === 1 ? m.workflows_bulk_deleted_one_toast() : m.workflows_bulk_deleted_toast({ count }));
 		} catch (error) {
 			bulkError = message(error);
 		} finally {

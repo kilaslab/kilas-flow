@@ -393,7 +393,6 @@
 			noteCanvasRevision(response.data);
 			currentWorkflow = response.data;
 			cacheWorkflow(queryClient, response.data);
-			toast.success(m.workflows_saved_toast());
 		} catch (error) {
 			saveError = message(error);
 			saveIssues = withNodeNames(validationIssuesFromApiError(error), currentWorkflow.latestVersion.document.nodes);
@@ -691,6 +690,7 @@
 				onReloadConflict={() => void reloadTheirs()}
 				onOverwriteConflict={() => void overwriteTheirs()}
 				onSave={save}
+				onSaveConfirmed={() => toast.success(m.workflows_saved_toast())}
 				onRun={run}
 				onActivate={activate}
 				onDeactivate={deactivate}

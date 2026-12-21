@@ -284,5 +284,6 @@
   "workflows_saved_toast": "Workflow saved",
   "workflows_imported_toast": "Imported “{name}”",
   "workflows_deleted_toast": "Deleted “{name}”",
+  "workflows_bulk_deleted_one_toast": "Deleted 1 workflow",
   "workflows_bulk_deleted_toast": "Deleted {count} workflows"
 }
