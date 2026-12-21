@@ -47,6 +47,10 @@ var portsGoldenMirroredByHand = map[string]string{
 	// Only version 2 resolves its ports, and the golden resolves version 1, so
 	// ports.ts mirrors it by version with tests of its own.
 	nodes.ChainSummarizationNodeType: "summarizationInputs in ports.ts",
+	// Only version 2 resolves its outputs (one per category), and the golden
+	// resolves version 1, so ports.ts mirrors it by version with tests of its
+	// own.
+	nodes.SentimentAnalysisNodeType: "sentimentOutputs in ports.ts",
 }
 
 // portsGoldenNeighbours are node types the golden carries static ports for

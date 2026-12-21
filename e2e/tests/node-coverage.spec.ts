@@ -187,6 +187,7 @@ const EXCLUDED: Record<string, string> = {
 	'kilasflow.chainSummarization@2': 'needs a live model endpoint; unit-covered in nodes/ai_summarization_test.go',
 	'kilasflow.chainRetrievalQa@1': 'needs a live model endpoint; unit-covered in nodes/ai_chains_test.go',
 	'kilasflow.sentimentAnalysis@1': 'needs a live model endpoint; unit-covered in nodes/ai_chains_test.go',
+	'kilasflow.sentimentAnalysis@2': 'needs a live model endpoint; unit-covered in nodes/ai_sentiment_test.go',
 	// The email pair dials a mail server, which no HTTP stub can stand in
 	// for: covered at the unit level in nodes/email_test.go and
 	// internal/mail, where fake SMTP and IMAP servers prove the handshake,

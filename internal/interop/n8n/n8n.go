@@ -1255,10 +1255,14 @@ var mappings = []mapping{
 		toKilas: chainRetrievalQaToKilas, toN8N: chainRetrievalQaToN8N,
 	},
 	{
-		n8nType: "@n8n/n8n-nodes-langchain.sentimentAnalysis", kilasType: SentimentAnalysisType, kilasVersion: workflow.V(1),
+		// Both n8n versions route each item to one output per category,
+		// which only this server's version 2 does, so both land on it; the
+		// version written back is 1.1, which reads every option it carries.
+		n8nType: "@n8n/n8n-nodes-langchain.sentimentAnalysis", kilasType: SentimentAnalysisType, kilasVersion: sentimentTargetVersion,
 		exportTypeVersion: 1.1, publishedVersions: []float64{1, 1.1},
 		toKilas: sentimentAnalysisToKilas, toN8N: sentimentAnalysisToN8N,
-		refuseKilas: refuseCustomSentimentCategories,
+		refuseKilas: refuseUnbuildableSentimentCategories, importVersionFor: sentimentImportVersion,
+		versionFor: sentimentExportVersion,
 	},
 	// The Data Table family. Twelve operations across two resources — seven
 	// row operations and five table ones, with the table update surfaced as

@@ -1067,6 +1067,9 @@ func (executor *RootChainExecutor) qaRetriever(ir workflow.IRNode, input workflo
 // repaired and an unmatchable one fails named.
 var sentimentKinds = []string{"positive", "neutral", "negative"}
 
+// sentimentAnalysisNode is version 1, kept as it was for the workflows saved
+// with it: one output and the fixed scale. Version 2 (ai_sentiment.go) routes
+// each item to an output per category, as n8n's analyser does.
 func sentimentAnalysisNode() node.Definition {
 	return node.Definition{
 		Type:        SentimentAnalysisNodeType,

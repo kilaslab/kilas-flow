@@ -1897,6 +1897,32 @@ it was saved at, and writes one summary per item as n8n's does:
 Version 1 of `kilasflow.chainSummarization`, which summarizes every item's text
 in one call, stays as it was for workflows built with it.
 
+**Sentiment Analysis.** `@n8n/n8n-nodes-langchain.sentimentAnalysis` imports
+onto version 2 of `kilasflow.sentimentAnalysis`, from n8n's 1 and 1.1 alike, and
+routes each item as n8n's does:
+
+- **Outputs.** Options > Sentiment Categories is a comma-separated list
+  ("Positive, Neutral, Negative" when the option is absent), and each category
+  is one output, in order, so a template that wires a node to each output
+  imports with every wire on its own category. The list must be fixed text of
+  distinct, non-blank names (case does not tell two apart), at most 16: an
+  expression, a blank entry such as a trailing comma, a repeat or a longer list
+  imports as **blocking**, since no output could be built for it.
+- **The answer.** The model is held to one of the categories, and the item goes
+  out on that category's output with its own fields and a `sentimentAnalysis`
+  object, so `{{ $json.sentimentAnalysis.category }}` reads as in n8n. Include
+  Detailed Results adds `strength` and `confidence`, each from 0 to 1.
+- **Options.** The System Prompt Template carries, with `{categories}` filled
+  with the list. Enable Auto-Fixing carries; where the option is absent this
+  server repairs an answer outside the categories (n8n does not), and set to
+  off, such an answer fails the item, as in n8n. Batching is reported as
+  dropped: items are analysed one after another, each still on its own output.
+
+Version 1 of `kilasflow.sentimentAnalysis`, with one output and its answer under
+`output.sentiment`, stays as it was for workflows built with it. Exporting one
+writes n8n's analyser with that one wire on its first category, and says so as
+a **lossy** diagnostic.
+
 Embeddings Ollama imports onto the Embeddings node, pointed at
 `http://localhost:11434/v1`, Ollama's OpenAI-compatible API on its default port.
 The address in n8n lives in the credential, which does not import, so change the

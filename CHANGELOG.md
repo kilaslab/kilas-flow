@@ -32,6 +32,18 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- **Sentiment Analysis routes by category.** Version 2 of
+  `kilasflow.sentimentAnalysis` has one output per category in Options >
+  Sentiment Categories (a comma-separated list, "Positive, Neutral, Negative"
+  by default, at most 16), sends each item to its category's output with a
+  `sentimentAnalysis.category` field, and takes Include Detailed Results
+  (`strength` and `confidence`), Enable Auto-Fixing and a system prompt with
+  `{categories}`. n8n's Sentiment Analysis imports onto it, so a template that
+  wires a node to each sentiment output imports and runs instead of failing on
+  the outputs after the first, and exports back with its wires and options. A
+  custom category list now imports instead of being refused. New nodes get
+  version 2; version 1, with its one output, is unchanged for the workflows
+  saved with it.
 - `examples/`: two example host apps, a Next.js one on `@kilaslab/flow-react`
   and a SvelteKit one on `@kilaslab/flow-svelte`. Each is a pretend two-tenant
   SaaS that mints embed sessions on the server, embeds the editor, the run

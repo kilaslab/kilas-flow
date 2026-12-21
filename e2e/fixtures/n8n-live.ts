@@ -229,6 +229,7 @@ export const MATRIX_EXCLUDED: Record<string, string> = {
 	'kilasflow.chainSummarization@2': 'needs a live model endpoint; unit-covered in nodes/ai_summarization_test.go',
 	'kilasflow.chainRetrievalQa@1': 'needs a live model endpoint; unit-covered in nodes/ai_chains_test.go',
 	'kilasflow.sentimentAnalysis@1': 'needs a live model endpoint; unit-covered in nodes/ai_chains_test.go',
+	'kilasflow.sentimentAnalysis@2': 'needs a live model endpoint; unit-covered in nodes/ai_sentiment_test.go',
 	// The email pair dials a mail server, which the HTTP stub tier cannot
 	// stand in for; unit-covered in nodes/email_test.go and internal/mail
 	// against fake SMTP and IMAP servers.
