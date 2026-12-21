@@ -95,9 +95,7 @@
 	// The write goes through the app's one copy helper, so success and failure
 	// are announced by its toast like every other copy button (FEAT-3ykb4v);
 	// the feedback here is only the control's own tick.
-	const copy = new CopyFeedback(async (text) => {
-		if (!(await copyToClipboard(text))) throw new Error('copy failed');
-	});
+	const copy = new CopyFeedback(copyToClipboard);
 	$effect(() => () => copy.clear());
 
 	// Any new run is the one to follow; a run picked from an older message
@@ -197,7 +195,8 @@
 		setChatWidth(chatWidth + step, dockWidth);
 	}
 
-	const sessionCopy = $derived(copy.for('session'));
+	const sessionCopied = $derived(copy.copied('session'));
+	const sessionShort = $derived(session.sessionId.slice(0, 5));
 	const HEADER_TITLE = 'flex h-full min-w-0 items-center gap-2 text-left text-xs font-semibold';
 	const ICON_BUTTON = 'grid size-6 shrink-0 place-items-center rounded-(--kf-radius-sm) text-muted-foreground transition-colors hover:bg-(--kf-hover) hover:text-foreground disabled:pointer-events-none disabled:opacity-40';
 </script>
@@ -236,21 +235,21 @@
 {/snippet}
 
 <!-- The session the chat runs as, which a click copies whole, and the reset
-     that starts another. -->
+     that starts another. The chip keeps its label; a copy that worked shows
+     as a tick beside it, and the app's toast says whether it worked. Its
+     accessible name starts with the visible label (WCAG 2.5.3). -->
 {#snippet sessionControls()}
 	<button
 		type="button"
 		class="ml-auto inline-flex h-6 min-w-0 items-center gap-1 rounded-(--kf-radius-xs) border border-border px-2 font-mono text-[0.6875rem] text-muted-foreground transition-colors hover:bg-(--kf-hover) hover:text-foreground"
 		title={session.sessionId}
-		aria-label={m.editor_chat_session_copy({ id: session.sessionId })}
+		aria-label={m.editor_chat_session_copy({ id: sessionShort })}
 		data-testid="workflow-chat-session"
+		data-copied={sessionCopied ? 'true' : undefined}
 		onclick={() => void copy.copy('session', session.sessionId)}
 	>
-		{#if sessionCopy === 'copied'}
-			<Check aria-hidden="true" class="size-3.5 shrink-0 text-success" /><span class="truncate font-sans">{m.workflows_copied()}</span>
-		{:else}
-			<span class="truncate">{m.editor_chat_session({ id: session.sessionId.slice(0, 5) })}</span>
-		{/if}
+		{#if sessionCopied}<Check aria-hidden="true" class="size-3.5 shrink-0 text-success" data-testid="workflow-chat-session-copied" />{/if}
+		<span class="truncate">{m.editor_chat_session({ id: sessionShort })}</span>
 	</button>
 	<button type="button" class={ICON_BUTTON} title={m.editor_chat_reset()} aria-label={m.editor_chat_reset()} disabled={session.sending} data-testid="workflow-chat-new" onclick={resetSession}>
 		<RotateCcw aria-hidden="true" class="size-3.5" />

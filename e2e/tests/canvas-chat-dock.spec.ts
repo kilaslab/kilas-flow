@@ -107,12 +107,15 @@ test('the session chip copies the whole session id, and Reset session starts ano
 	const first = await chip.getAttribute('title');
 	expect(first).toMatch(/^[0-9a-f-]{36}$/);
 	await expect(chip).toHaveText(`Session ${first!.slice(0, 5)}…`);
-	await expect(chip).toHaveAccessibleName(`Copy session ID ${first}`);
+	await expect(chip).toHaveAccessibleName(`Session ${first!.slice(0, 5)}…, copy the full session ID`);
 	await chip.click();
-	await expect(chip).toHaveText('Copied');
-	expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(first);
-	// The confirmation is a moment, not a state.
+	// The app's toast confirms (FEAT-3ykb4v); the chip keeps its label and
+	// only shows a tick, for a moment.
+	await expect(chip.getByTestId('workflow-chat-session-copied')).toBeVisible();
 	await expect(chip).toHaveText(`Session ${first!.slice(0, 5)}…`);
+	await expect(page.locator('[data-sonner-toast]').filter({ hasText: 'Copied to clipboard' })).toBeVisible();
+	expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(first);
+	await expect(chip.getByTestId('workflow-chat-session-copied')).toHaveCount(0);
 
 	await send(page, 'before the reset', 1);
 	expect(runs.at(-1)?.input?.sessionId).toBe(first);
@@ -180,12 +183,14 @@ test('↑ recalls what was sent, Send again and Copy to input reuse a message, C
 	await expect(input).toHaveValue('two');
 	await expect(input).toBeFocused();
 
-	// Copy: a reply to the clipboard, confirmed where it was asked for.
+	// Copy: a reply to the clipboard, confirmed by the app's toast
+	// (FEAT-3ykb4v), with no inline "Copied" line in the reply.
 	const reply = replies.nth(1);
 	await reply.hover();
 	await reply.getByTestId('workflow-chat-copy').click();
-	await expect(reply.getByRole('status')).toHaveText('Copied');
+	await expect(page.locator('[data-sonner-toast]').filter({ hasText: 'Copied to clipboard' })).toBeVisible();
 	expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('two');
+	await expect(reply.getByText('Copied', { exact: true })).toHaveCount(0);
 });
 
 test('a refused message offers Try again, which sends it once more', async ({ page, server }) => {

@@ -1,56 +1,56 @@
-/** How a copy to the clipboard ended. */
-export type CopyOutcome = 'copied' | 'failed';
-
-/** How long the confirmation stays before the control reads as it did. */
+/** How long a control shows its tick before it reads as it did. */
 export const COPY_FEEDBACK_MS = 2000;
 
 /**
- * A copy to the clipboard and the few seconds of feedback after it, for a set
- * of controls that each copy something different: the chat's session chip and
- * every message's Copy button share one, keyed by what was copied, so only the
- * control that was used says "Copied".
+ * The moment of feedback after a copy, for a set of controls that each copy
+ * something different: the chat's session chip and every reply's Copy button
+ * share one, keyed by what was copied, so only the control that was used
+ * shows its tick.
  *
- * A failure is named rather than ignored. A page served over plain HTTP has no
- * clipboard API at all, and saying "Copied" there would leave the person to
- * paste whatever was on the clipboard before.
+ * The writer copies and says whether the text reached the clipboard. The dock
+ * passes `copyToClipboard`, whose toast tells success and failure alike, the
+ * way every copy in the app confirms (FEAT-3ykb4v), so a control never prints
+ * its own "Copied" line: it only shows the tick, and only after a copy that
+ * worked. A copy that failed clears any tick, since the toast already says it
+ * failed.
  */
 export class CopyFeedback {
-	/** Which control the feedback is about, while there is any. */
+	/** Which control shows its tick, while one does. */
 	key = $state<string | null>(null);
-	outcome = $state<CopyOutcome | null>(null);
 
-	#write: (text: string) => Promise<void>;
+	#write: (text: string) => Promise<boolean>;
 	#holdMs: number;
 	#timer: ReturnType<typeof setTimeout> | undefined;
 
-	constructor(write: (text: string) => Promise<void> = (text) => navigator.clipboard.writeText(text), holdMs = COPY_FEEDBACK_MS) {
+	constructor(write: (text: string) => Promise<boolean>, holdMs = COPY_FEEDBACK_MS) {
 		this.#write = write;
 		this.#holdMs = holdMs;
 	}
 
-	/** The outcome to show on the control copying `key`, or null for every other control. */
-	for(key: string): CopyOutcome | null {
-		return this.key === key ? this.outcome : null;
+	/** Whether the control copying `key` shows its tick. */
+	copied(key: string): boolean {
+		return this.key === key;
 	}
 
 	async copy(key: string, text: string): Promise<boolean> {
 		clearTimeout(this.#timer);
 		let copied: boolean;
 		try {
-			await this.#write(text);
-			copied = true;
+			copied = await this.#write(text);
 		} catch {
 			copied = false;
 		}
+		if (!copied) {
+			this.clear();
+			return false;
+		}
 		this.key = key;
-		this.outcome = copied ? 'copied' : 'failed';
 		this.#timer = setTimeout(() => this.clear(), this.#holdMs);
-		return copied;
+		return true;
 	}
 
 	clear(): void {
 		clearTimeout(this.#timer);
 		this.key = null;
-		this.outcome = null;
 	}
 }

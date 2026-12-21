@@ -190,7 +190,7 @@
 	"editor_chat_hide": "Sembunyikan chat",
 	"editor_chat_reset": "Mulai sesi baru",
 	"editor_chat_session": "Sesi {id}…",
-	"editor_chat_session_copy": "Salin ID sesi {id}",
+	"editor_chat_session_copy": "Sesi {id}…, salin ID sesi lengkap",
 	"editor_chat_send_again": "Kirim lagi",
 	"editor_chat_copy_to_input": "Salin ke kotak pesan",
 	"editor_chat_copy": "Salin",

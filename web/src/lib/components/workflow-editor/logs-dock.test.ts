@@ -90,8 +90,11 @@ describe('the dock under the canvas', () => {
 		const chip = tag(body, 'data-testid="workflow-chat-session"');
 		const id = /title="([0-9a-f-]{36})"/.exec(chip)?.[1];
 		expect(id).toBeDefined();
-		expect(chip).toContain(`aria-label="Copy session ID ${id}"`);
+		// The accessible name starts with the visible label (WCAG 2.5.3); the
+		// whole id is the tooltip and what a click copies.
+		expect(chip).toContain(`aria-label="Session ${id!.slice(0, 5)}…, copy the full session ID"`);
 		expect(body).toContain(`Session ${id!.slice(0, 5)}…`);
+		expect(body).not.toContain('data-testid="workflow-chat-session-copied"');
 		expect(tag(body, 'data-testid="workflow-chat-new"')).toContain('aria-label="Reset session"');
 
 		const height = tag(body, 'data-testid="logs-dock-resize"');
@@ -148,7 +151,7 @@ describe('the Chat column', () => {
 	function column(messages: ChatMessage[], extra: Record<string, unknown> = {}) {
 		const session = new ChatSession({ send: async () => ({}) as ExecutionResource, triggerNodeId: () => 'chat', nodes: () => [], busy: () => false });
 		session.messages = messages;
-		const body = clean(render(ChatColumn, { props: { session, copy: new CopyFeedback(async () => {}), ...extra } }).body);
+		const body = clean(render(ChatColumn, { props: { session, copy: new CopyFeedback(async () => true), ...extra } }).body);
 		return { session, body };
 	}
 
@@ -183,7 +186,7 @@ describe('the Chat column', () => {
 			{ id: 'a1', role: 'assistant', text: 'hello', tools: [], execution, seconds: 0.4 }
 		]);
 		picked.session.selectRun('a1');
-		const rerendered = clean(render(ChatColumn, { props: { session: picked.session, copy: new CopyFeedback(async () => {}) } }).body);
+		const rerendered = clean(render(ChatColumn, { props: { session: picked.session, copy: new CopyFeedback(async () => true) } }).body);
 		expect(tag(rerendered, 'data-testid="workflow-chat-show-run"')).toContain('aria-pressed="true"');
 	});
 

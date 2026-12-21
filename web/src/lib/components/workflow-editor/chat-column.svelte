@@ -43,7 +43,7 @@
 		onEscape
 	}: {
 		session: ChatSession;
-		/** Shared with the session chip, so only the control that was used says "Copied". */
+		/** Shared with the session chip, so only the control that was used shows its tick. */
 		copy: CopyFeedback;
 		/** A memory sub-node is wired in, so the conversation is remembered between messages. */
 		hasMemory?: boolean;
@@ -267,7 +267,7 @@
 						<p class="max-w-[85%] min-w-0 rounded-(--kf-radius-md) rounded-br-(--kf-radius-xs) bg-muted px-3 py-2 text-xs leading-5 break-words whitespace-pre-wrap text-foreground">{message.text}</p>
 					</div>
 				{:else if message.role === 'assistant'}
-					{@const copied = copy.for(message.id)}
+					{@const copied = copy.copied(message.id)}
 					<div class="group/message space-y-2" data-role="assistant">
 						{#if message.tools.length > 0}
 							{@render toolSteps(message.tools, false)}
@@ -282,7 +282,7 @@
 							<div class="ml-auto flex items-center gap-2">
 								<div class={ACTIONS} role="group" aria-label={m.editor_chat_message_actions()}>
 									<button type="button" class={ACTION} title={m.editor_chat_copy()} aria-label={m.editor_chat_copy()} data-testid="workflow-chat-copy" onclick={() => void copy.copy(message.id, message.text)}>
-										{#if copied === 'copied'}<Check aria-hidden="true" class="size-3.5 text-success" />{:else}<Copy aria-hidden="true" class="size-3.5" />{/if}
+										{#if copied}<Check aria-hidden="true" class="size-3.5 text-success" />{:else}<Copy aria-hidden="true" class="size-3.5" />{/if}
 									</button>
 								</div>
 							</div>
