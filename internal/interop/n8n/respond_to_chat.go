@@ -63,9 +63,11 @@ func respondToChatToKilas(node Node) (map[string]any, []Unsupported) {
 	if version == 0 {
 		version = 1
 	}
-	if message, present := node.Parameters["message"]; present && message != nil {
+	message, present := node.Parameters["message"]
+	if present && message != nil {
 		parameters["message"] = fromN8NValue(message)
-	} else {
+	}
+	if !present || message == nil || message == "" {
 		issues = append(issues, Unsupported{
 			Severity: SeverityBlocking, Field: "message",
 			Reason: "this node has no message, which n8n sent as an empty one; Respond to Chat here needs one, " +

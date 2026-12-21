@@ -167,6 +167,8 @@ func TestRespondToChatImportReportsWhatDiffers(t *testing.T) {
 			"options.limitWaitTime", n8n.SeverityDropped, "did not read it"},
 		{"no message", "1.2", `{}`, "",
 			"message", n8n.SeverityBlocking, "no message"},
+		{"an empty message", "1.3", `{"message":""}`, "",
+			"message", n8n.SeverityBlocking, "no message"},
 		{"options as one expression", "1.2", `{"message":"Hi","options":"={{ $json.options }}"}`, "",
 			"options", n8n.SeverityBlocking, "one expression"},
 		{"options that are no collection", "1.2", `{"message":"Hi","options":5}`, "",
