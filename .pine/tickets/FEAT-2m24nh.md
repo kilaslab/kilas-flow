@@ -1,7 +1,7 @@
 ---
 id: FEAT-2m24nh
 title: 'Top SaaS app nodes via packs: Airtable, Google Calendar/Docs, Notion, Supabase, GitHub'
-status: doing
+status: done
 priority: medium
 labels:
     - n8n
@@ -9,7 +9,7 @@ labels:
     - node-catalog
 parent: EPIC-8rbys7
 created: "2026-09-23T01:17:55Z"
-updated: "2026-12-15T00:00:00Z"
+updated: "2026-12-21T22:30:42Z"
 ---
 
 # Description
@@ -33,14 +33,19 @@ The top SaaS nodes import and run.
 Every one is a blocking placeholder. Airtable, Notion and Google Calendar are unlocks #13–15.
 
 # Acceptance Criteria
-- [ ] Airtable, Google Calendar, Google Docs, Notion, Supabase and GitHub import and run, in that order of priority
-- [ ] Each generated pack has an importer mapping entry and a credential type with a test probe
+- [x] Airtable, Google Calendar, Google Docs, Notion, Supabase and GitHub import and run, in that order of priority
+- [x] Each generated pack has an importer mapping entry and a credential type with a test probe
 
 # Implementation Plan
 
 This long tail is what the declarative converter (FEAT-ed6wdy) and packs exist for. Prioritise by this table: Airtable, then Google Calendar and Docs (sharing the Google OAuth2 from Drive/Gmail), then Notion, then Supabase, then GitHub. Add an importer mapping entry for each generated pack.
 
 # Notes
+
+## UI round 2 (2026-12-21)
+
+- AC1: importer mappings in internal/interop/n8n/n8n.go (Airtable, Google Calendar, Google Docs, Notion, Supabase, GitHub) and run tests in nodes/ (airtable_run_test.go, github_run_test.go, supabase_run_test.go, notion_test.go, google_calendar_test.go, google_docs_test.go).
+- AC2: shipped as native nodes rather than generated packs; each has a mapping and a credential with a Test probe (builtin.go, oauth.go). HubSpot and the *Tool variants named in the notes are not part of these criteria; open a new ticket if wanted.
 
 Related tickets: FEAT-ed6wdy
 

@@ -143,6 +143,28 @@ describe('design budget: rows, controls, one width (FEAT-npc3ge)', () => {
 		}
 	});
 
+	it('one page header: every dashboard list page titles itself through PageHeader, with its H1 in the content', () => {
+		const LIST_PAGES = [
+			'routes/(dashboard)/app/workflows/+page.svelte',
+			'routes/(dashboard)/executions/+page.svelte',
+			'routes/(dashboard)/credentials/+page.svelte',
+			'routes/(dashboard)/datastores/+page.svelte',
+			'routes/(dashboard)/settings/+page.svelte'
+		];
+		for (const path of LIST_PAGES) {
+			const source = readFileSync(join(SRC, path), 'utf8');
+			expect(source, `${path} imports PageHeader`).toMatch(/import\s*\{\s*PageHeader\s*\}\s*from\s*'#lib\/components\/ui\/page-header/);
+			expect(source, `${path} renders PageHeader`).toMatch(/<PageHeader\b/);
+			expect(source, `${path} draws no heading of its own`).not.toMatch(/<h1\b/);
+		}
+		// The header puts the page's one H1 in the content column.
+		const header = readFileSync(join(SRC, 'lib/components/ui/page-header/page-header.svelte'), 'utf8');
+		expect(header.match(/<h1\b/g)).toHaveLength(1);
+		// The top bar carries the breadcrumb only, never the page title again.
+		const layout = readFileSync(join(SRC, 'routes/(dashboard)/+layout.svelte'), 'utf8');
+		expect(layout).not.toMatch(/<h1\b/);
+	});
+
 	it('interactive control heights are 24 or 28, and 32 only under a coarse pointer', () => {
 		expect(controlHeightViolations(scans)).toEqual([]);
 	});

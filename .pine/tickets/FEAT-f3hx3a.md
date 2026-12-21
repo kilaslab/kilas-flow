@@ -1,7 +1,7 @@
 ---
 id: FEAT-f3hx3a
 title: "Dashboard lists and tables: one row and actions pattern, styled selects and file inputs, tabular numbers, consistent empty and loading states"
-status: todo
+status: doing
 priority: medium
 labels:
     - frontend
@@ -10,7 +10,7 @@ labels:
     - visual-revamp
 parent: EPIC-3en6xr
 created: "2026-09-23T03:05:16Z"
-updated: "2026-09-23T03:05:16Z"
+updated: "2026-12-21T22:30:42Z"
 ---
 
 # Description
@@ -19,9 +19,9 @@ Four row-action patterns do the same job. Credentials have an 'Edit' button plus
 
 # Acceptance Criteria
 - [ ] Every dashboard list uses one actions pattern: a primary inline action (optional) plus an overflow menu, with icon buttons at 24 px that have tooltips; destructive actions are neutral until hover or focus and turn --kf-danger only inside the menu or confirm. A visual diff covers the 5 lists.
-- [ ] 0 native <select> and 0 unstyled native file inputs remain in dashboard routes (baseline: native selects in 8 files, file inputs in 2), and all replacements are keyboard-operable (Playwright keyboard test on each filter).
+- [x] 0 native <select> and 0 unstyled native file inputs remain in dashboard routes (baseline: native selects in 8 files, file inputs in 2), and all replacements are keyboard-operable (Playwright keyboard test on each filter).
 - [ ] The workflow active state is a switch or badge in the row, not a repeated 'Activate' button; measure.js counts ≤1 filled or outline button per row.
-- [ ] Skeleton rows use --kf-skeleton at ≥1.3:1 against the list background, and every empty state uses the shared EmptyState (icon, one line, primary action).
+- [x] Skeleton rows use --kf-skeleton at ≥1.3:1 against the list background, and every empty state uses the shared EmptyState (icon, one line, primary action).
 - [ ] Numeric columns (duration, rows, columns, revisions) use tabular-nums and right alignment.
 
 # Implementation Plan
@@ -29,6 +29,14 @@ Four row-action patterns do the same job. Credentials have an 'Edit' button plus
 Build on FEAT-ptyh9w's list shell. Replace native selects with the existing bits-ui Select. Style the file input via a Dropzone button.
 
 # Notes
+
+## UI round 2 (2026-12-21)
+
+- AC2: option-select.test.ts finds no native <select>; dashboard-styled-controls.spec.ts covers the styled controls by keyboard.
+- AC4: light --kf-skeleton moved to L 0.89 (was 1.18:1 on --kf-bg); a page contrast pair now holds ≥1.3:1 in both themes. Every empty list goes through ListStates → EmptyState (#350).
+- AC1 open (M): credentials keep an always-red trash icon, data tables a 28px trash button, settings a red Revoke text button; they should move into the overflow menu pattern.
+- AC3 open: the Switch is in the row (activation-switch.spec.ts) but '≤1 filled or outline button per row' is not measured.
+- AC5 open: the code uses tabular-nums on duration, rows, columns and revisions; right alignment is not tested for duration and revisions.
 
 Source: the 2026-09-23 frontend visual audit. The owner chose direction A, "Kunyit", after rejecting "Nila" for resembling qonflo.ai. The full audit and draft tokens are attached to the parent epic.
 
