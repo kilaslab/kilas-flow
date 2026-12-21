@@ -279,6 +279,51 @@ func TestAStreamingChatSendsAReplyItCouldNotStreamWhole(t *testing.T) {
 	}
 }
 
+// A last node that drops the item (a Filter that keeps nothing after a step
+// that set the text) answers {}: n8n's last-node-executed rule. An earlier
+// node's text is never the answer — not held, not to a history load by a
+// run, and not as a streamed reply, which then sends no item at all.
+func TestAChatWhoseLastNodeDroppedTheItemAnswersNothingEarlier(t *testing.T) {
+	site := newChatSite(t, nil, webhook.Limits{})
+	dropAll := func() workflow.Node {
+		return workflow.Node{
+			ID: "filter", Name: "Filter", Type: nodes.FilterNodeType, TypeVersion: workflow.V(1),
+			Parameters: map[string]any{"conditions": []any{map[string]any{"field": "absent", "operator": "equals", "value": "yes"}}},
+		}
+	}
+	for name, test := range map[string]struct {
+		options map[string]any
+		message string
+	}{
+		"held":                {nil, helloMessage},
+		"history load by run": {map[string]any{"loadPreviousSession": webhook.ChatLoadManually}, `{"action":"loadPreviousSession","sessionId":"session-1"}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			address := site.url(t, site.activate(t, chatDocument("Dropped "+name, publicChat(test.options, nil), replyNode("set", "RAW"), dropAll())))
+			answer := site.serve(chatPost(address, test.message))
+			if answer.Code != http.StatusOK || strings.TrimSpace(answer.Body.String()) != "{}" {
+				t.Fatalf("answer = %d %s, want 200 {}", answer.Code, answer.Body)
+			}
+			if strings.Contains(answer.Body.String(), "RAW") {
+				t.Errorf("answer = %s carries the dropped text", answer.Body)
+			}
+		})
+	}
+	t.Run("streamed", func(t *testing.T) {
+		address := site.url(t, site.activate(t, chatDocument("Dropped streamed",
+			publicChat(map[string]any{"responseMode": webhook.ChatRespondStreaming}, nil), replyNode("set", "RAW"), dropAll())))
+		answer := site.serve(chatPost(address, helloMessage))
+		if answer.Code != http.StatusOK || strings.Contains(answer.Body.String(), "RAW") {
+			t.Fatalf("answer = %d %s, want 200 without the dropped text", answer.Code, answer.Body)
+		}
+		for _, line := range strings.Split(answer.Body.String(), "\n") {
+			if strings.Contains(line, `"type":"item"`) || strings.Contains(line, `"type":"error"`) {
+				t.Errorf("chunk %s, want no item and no error", line)
+			}
+		}
+	})
+}
+
 // fakeHistory records what the boundary asked and answers a fixed
 // conversation.
 type fakeHistory struct {
@@ -849,6 +894,41 @@ func TestAChatIsHeldToTheWebhookLimits(t *testing.T) {
 			t.Errorf("the page of a caller out of messages = %d, want 200", page.Code)
 		}
 	})
+	t.Run("per caller before the workspace allowance", func(t *testing.T) {
+		// The workspace allows four messages; one network may send two. A
+		// network that keeps sending past its two is refused by its own
+		// limit before it spends a workspace token, so another network
+		// still gets through.
+		workspace := &allowanceLimiter{capacity: 4}
+		site := newChatSite(t, nil, webhook.Limits{ChatCallerPerMinute: 2}, func(handler *webhook.Handler) { handler.WithRateLimiter(workspace) })
+		address := site.url(t, site.activate(t, chatDocument("Drained", publicChat(nil, nil), replyNode("reply", "hi"))))
+		for index := range 20 {
+			request := chatPost(address, helloMessage)
+			request.RemoteAddr = "198.51.100.7:4000"
+			request.Header.Set("Origin", "https://shop.example")
+			answer := site.serve(request)
+			want := http.StatusOK
+			if index >= 2 {
+				want = http.StatusTooManyRequests
+			}
+			if answer.Code != want {
+				t.Fatalf("message %d from the first network = %d %s, want %d", index+1, answer.Code, answer.Body, want)
+			}
+			// The refusal carries CORS, so a widget on another site can read
+			// the 429 and its Retry-After rather than seeing a network error.
+			if got := answer.Header().Get("Access-Control-Allow-Origin"); got != "https://shop.example" {
+				t.Fatalf("message %d from the first network: Access-Control-Allow-Origin = %q, want the page's origin", index+1, got)
+			}
+		}
+		if spent := workspace.spent(); spent != 2 {
+			t.Errorf("the first network spent %d workspace tokens, want 2 (refused messages spend none)", spent)
+		}
+		request := chatPost(address, helloMessage)
+		request.RemoteAddr = "203.0.113.9:5000"
+		if other := site.serve(request); other.Code != http.StatusOK {
+			t.Errorf("a second network = %d %s, want 200: the first network drained the workspace allowance", other.Code, other.Body)
+		}
+	})
 	t.Run("rate limit", func(t *testing.T) {
 		site := newChatSite(t, nil, webhook.Limits{}, func(handler *webhook.Handler) { handler.WithRateLimiter(&tinyLimiter{}) })
 		address := site.url(t, site.activate(t, chatDocument("Throttled", publicChat(nil, nil), replyNode("reply", "hi"))))
@@ -864,6 +944,30 @@ func TestAChatIsHeldToTheWebhookLimits(t *testing.T) {
 			t.Error("a throttled message queued a run")
 		}
 	})
+}
+
+// allowanceLimiter is a workspace allowance of capacity requests that never
+// refills, and counts what was spent from it.
+type allowanceLimiter struct {
+	mu       sync.Mutex
+	capacity int
+	spends   int
+}
+
+func (limiter *allowanceLimiter) Allow(context.Context, string, string) (bool, time.Duration, error) {
+	limiter.mu.Lock()
+	defer limiter.mu.Unlock()
+	if limiter.spends >= limiter.capacity {
+		return false, time.Minute, nil
+	}
+	limiter.spends++
+	return true, 0, nil
+}
+
+func (limiter *allowanceLimiter) spent() int {
+	limiter.mu.Lock()
+	defer limiter.mu.Unlock()
+	return limiter.spends
 }
 
 // A browser's preflight for a JSON post: an allowed origin is answered with

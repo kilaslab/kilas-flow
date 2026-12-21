@@ -1326,6 +1326,9 @@ func startWebhookHandler(
 		// ceiling is the run's own: the longest a run may last. Zero there
 		// means no ceiling, and the handler's default of an hour applies.
 		StreamTimeout: cfg.Execution.MaxTimeout,
+		// Zero is the handler's default and a negative value turns the
+		// per-network chat limit off, as the setting documents.
+		ChatCallerPerMinute: cfg.Webhook.ChatCallerPerMinute,
 	}).WithTriggers(triggers).WithLogger(log).
 		// The deployment posture towards unauthenticated deliveries. Off means
 		// every trigger keeps the answer it gave before this setting existed.

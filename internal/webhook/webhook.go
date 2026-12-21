@@ -408,13 +408,27 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 	r, release := unstopped(r)
 	defer release()
 
+	// A chat message is held to its network's share before the tenant's
+	// allowance is touched: a message the per-caller limit refuses spends no
+	// tenant token, so one network sending past its share cannot drain the
+	// workspace's allowance and lock every other visitor out. The refusal
+	// carries the CORS answer, so a widget on another origin can read it.
+	chatMessage := handler.isChatMessage(r, binding)
+	if chatMessage {
+		applyCORS(w, r, binding)
+		if !handler.allowChatCaller(w, r, binding) {
+			return
+		}
+	}
 	if !handler.allow(w, r, binding.TenantID) {
 		return
 	}
 	if handler.refuseChatWithoutPage(w, r, binding) {
 		return
 	}
-	applyCORS(w, r, binding)
+	if !chatMessage {
+		applyCORS(w, r, binding)
+	}
 
 	if !handler.admit(w, r, binding) {
 		handler.count(binding.TenantID, metrics.WebhookRefused)
