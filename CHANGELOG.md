@@ -32,6 +32,17 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- A loop that goes back through a branch now runs, with no Wait or Loop Over
+  Items in it: retry a model until its answer passes an If, fetch the next
+  page while there is one. n8n runs these, and 19 of its 500 most-viewed
+  templates were refused for one. The compiler accepts such a loop when one of
+  its nodes has an item output that leaves it (an If's other branch going on
+  elsewhere or left unconnected, a Switch rule that ends it), and refuses one
+  where every output leads back in, or with a Merge on it. Each node of the
+  loop may run at most 100 times in one execution, counted across a
+  suspension and afresh for each batch of a Loop Over Items around it, and
+  the n8n import no longer blocks these loops.
+
 - An import report entry that says an n8n node arrived without its
   credential has an **Attach credential** action in the editor's import
   report and paste report. It lists this workspace's credentials of the type

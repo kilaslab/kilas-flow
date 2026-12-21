@@ -691,6 +691,10 @@ type preparedGraph struct {
 	// polls maps each Wait a loop passes through to the nodes of that loop
 	// (workflow.PollGroups): the Waits whose passes the runner counts.
 	polls map[string]map[string]bool
+	// repeats maps each node of a loop that ends through a branch, with no
+	// Wait or Loop Over Items to bound it, to the nodes of that loop
+	// (workflow.RepeatGroups): the nodes whose runs the runner counts.
+	repeats map[string]map[string]bool
 }
 
 // prepareGraph builds the scheduling shape Run and Resume share from a
@@ -782,7 +786,7 @@ func prepareGraph(ir workflow.IR, triggerNodeID string, partial *Partial) (prepa
 			return a.Target.NodeID < b.Target.NodeID
 		})
 	}
-	return preparedGraph{nodes: nodes, incoming: incoming, outgoing: outgoing, listed: listed, polls: workflow.PollGroups(ir)}, nil
+	return preparedGraph{nodes: nodes, incoming: incoming, outgoing: outgoing, listed: listed, polls: workflow.PollGroups(ir), repeats: workflow.RepeatGroups(ir)}, nil
 }
 
 // Run executes every node of one compiled graph exactly once.
@@ -2190,13 +2194,9 @@ type itemMessage interface {
 	ItemMessage() string
 }
 
-// nodeFailure is the run's error for a node that stopped it, naming the node
-// by the name its author gave it. The id is an internal key — "n2", or an n8n
-// UUID on an imported workflow — and reads as nothing to the person looking at
-// the canvas. Most executors already open their error with the node's name, so
-// that is not said twice.
 // maxPollPasses is how often one execution may go round a poll: a loop
-// through a Wait, which has no batch count to end it. A poll every five
+// through a Wait, which has no batch count to end it. It is also how often a
+// node of a loop that ends through a branch may run in one execution. A poll every five
 // minutes reaches it after about eight hours, past which a Schedule Trigger
 // that checks once per run is the better shape. It is kept low because a
 // suspended run stores every pass it has made, and rewrites them all on each
@@ -2216,6 +2216,11 @@ var maxPollPasses = 100
 // poll starts it afresh, so a poll inside a loop's body gets its full count
 // for every batch. A Wait that only throttles a Loop Over Items is no poll
 // and is never counted; its batches end it.
+//
+// A loop with neither a Wait nor a Loop Over Items, one that ends through a
+// branch (workflow.RepeatGroups), is capped the same way, by counting every
+// run of each of its nodes: such a loop may hold smaller loops inside it that
+// skip any one node, so no single node sees every pass.
 func (state *runState) countPass(graph preparedGraph, node workflow.IRNode, invocation pendingInvocation, request *Request) error {
 	if node.Definition.LoopEntry {
 		for wait, group := range graph.polls {
@@ -2223,6 +2228,23 @@ func (state *runState) countPass(graph preparedGraph, node workflow.IRNode, invo
 				delete(state.passes, wait)
 			}
 		}
+		for member, group := range graph.repeats {
+			if !group[node.ID] {
+				delete(state.passes, member)
+			}
+		}
+		return nil
+	}
+	if _, repeats := graph.repeats[node.ID]; repeats {
+		if state.passes[node.ID] >= maxPollPasses {
+			cause := fmt.Errorf("ran %d times in one execution going round its loop, the most a node may in a loop "+
+				"without a Wait or a Loop Over Items; check the condition that should end the loop, or process "+
+				"the items with Loop Over Items", maxPollPasses)
+			state.record(NodeRun{NodeID: node.ID, Input: cloneInput(invocation.input), Error: cause, ErrorCode: "node.failed",
+				RunIndex: len(state.runs[node.ID]), StartedAt: request.clock()}, request)
+			return nodeFailure(node, cause)
+		}
+		state.passes[node.ID]++
 		return nil
 	}
 	if _, polls := graph.polls[node.ID]; !polls {
@@ -2239,6 +2261,11 @@ func (state *runState) countPass(graph preparedGraph, node workflow.IRNode, invo
 	return nil
 }
 
+// nodeFailure is the run's error for a node that stopped it, naming the node
+// by the name its author gave it. The id is an internal key — "n2", or an n8n
+// UUID on an imported workflow — and reads as nothing to the person looking at
+// the canvas. Most executors already open their error with the node's name, so
+// that is not said twice.
 func nodeFailure(node workflow.IRNode, cause error) error {
 	if strings.HasPrefix(cause.Error(), fmt.Sprintf("node %q: ", node.Name)) {
 		return fmt.Errorf("execute %w", cause)
