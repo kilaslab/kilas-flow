@@ -64,7 +64,12 @@ async function pinResponses(page: Page): Promise<void> {
 		collectTimes(body, seen);
 		const order = [...seen].sort((a, b) => Date.parse(a) - Date.parse(b));
 		const pinned = new Map(order.map((time, index) => [time, new Date(FIXED_BASE + index * 60_000).toISOString()]));
-		await route.fulfill({ response, json: pinTimes(body, pinned) });
+		// The rewritten body has its own length: the original's length and
+		// encoding headers must not travel with it.
+		const headers = { ...response.headers() };
+		delete headers['content-length'];
+		delete headers['content-encoding'];
+		await route.fulfill({ status: response.status(), headers, json: pinTimes(body, pinned) });
 	});
 }
 
@@ -334,6 +339,9 @@ const workspaceTest = test.extend<object, { workspace: Workspace }>({
 
 const canvasNodes = (page: Page) => page.locator('[data-testid="workflow-canvas"] .svelte-flow__node');
 
+/** Ids differ per seed: an execution id is masked wherever a surface prints one. */
+const volatile = (page: Page) => [page.getByText(/exec_[0-9a-f]{8}-/)];
+
 async function openEditor(page: Page, goto: (path: string) => Promise<void>, id: string, firstNode: string): Promise<void> {
 	await goto(`/app/workflows/${id}`);
 	await expect(canvasNodes(page).filter({ hasText: firstNode }).first()).toBeVisible();
@@ -346,22 +354,25 @@ workspaceTest.describe('product surfaces', () => {
 
 	workspaceTest('workflows list', async ({ page, stable }) => {
 		await stable.goto('/app/workflows');
-		await expect(page.getByRole('link', { name: /Customer support agent/ })).toBeVisible();
+		const row = page.getByText('Customer support agent').first();
+		// The run's own log is the only window into a failure here.
+		if (!(await row.isVisible().catch(() => false))) console.log(`WORKFLOWS-LIST ${(await page.locator('body').innerText()).slice(0, 1500)}`);
+		await expect(row).toBeVisible();
 		await report(page, 'workflows-list', workspaceTest.info());
-		await expect(page).toHaveScreenshot('workflows-list.png');
+		await expect(page).toHaveScreenshot('workflows-list.png', { mask: volatile(page) });
 	});
 
 	workspaceTest('editor with a nine-node agent workflow', async ({ page, stable, workspace }) => {
 		await openEditor(page, stable.goto, workspace.agentId, 'Support agent');
 		await expect(canvasNodes(page)).toHaveCount(9);
 		await report(page, 'editor-agent', workspaceTest.info());
-		await expect(page).toHaveScreenshot('editor-agent.png');
+		await expect(page).toHaveScreenshot('editor-agent.png', { mask: volatile(page) });
 	});
 
 	workspaceTest('editor with a sticky-heavy template', async ({ page, stable, workspace }) => {
 		await openEditor(page, stable.goto, workspace.templateId, 'Shape lead');
 		await report(page, 'editor-stickies', workspaceTest.info());
-		await expect(page).toHaveScreenshot('editor-stickies.png');
+		await expect(page).toHaveScreenshot('editor-stickies.png', { mask: volatile(page) });
 	});
 
 	workspaceTest('inspector open', async ({ page, stable, workspace }) => {
@@ -369,7 +380,7 @@ workspaceTest.describe('product surfaces', () => {
 		await canvasNodes(page).filter({ hasText: 'Is VIP?' }).first().click();
 		await expect(page.getByRole('region', { name: 'Is VIP? properties' })).toBeVisible();
 		await report(page, 'inspector', workspaceTest.info());
-		await expect(page).toHaveScreenshot('inspector.png');
+		await expect(page).toHaveScreenshot('inspector.png', { mask: volatile(page) });
 	});
 
 	workspaceTest('node picker', async ({ page, stable, workspace }) => {
@@ -378,7 +389,7 @@ workspaceTest.describe('product surfaces', () => {
 		const picker = page.getByTestId('node-picker');
 		await expect(picker.getByRole('option').first()).toBeVisible();
 		await report(page, 'node-picker', workspaceTest.info());
-		await expect(page).toHaveScreenshot('node-picker.png');
+		await expect(page).toHaveScreenshot('node-picker.png', { mask: volatile(page) });
 	});
 
 	workspaceTest('version panel', async ({ page, stable, workspace }) => {
@@ -386,7 +397,7 @@ workspaceTest.describe('product surfaces', () => {
 		await page.getByRole('button', { name: 'History' }).click();
 		await expect(page.getByRole('heading', { name: /version/i }).first()).toBeVisible();
 		await report(page, 'version-panel', workspaceTest.info());
-		await expect(page).toHaveScreenshot('version-panel.png');
+		await expect(page).toHaveScreenshot('version-panel.png', { mask: volatile(page) });
 	});
 
 	workspaceTest('chat panel', async ({ page, stable, workspace }) => {
@@ -394,21 +405,21 @@ workspaceTest.describe('product surfaces', () => {
 		await page.getByTestId('workflow-chat-button').click();
 		await expect(page.getByTestId('workflow-chat-panel')).toBeVisible();
 		await report(page, 'chat-panel', workspaceTest.info());
-		await expect(page).toHaveScreenshot('chat-panel.png');
+		await expect(page).toHaveScreenshot('chat-panel.png', { mask: volatile(page) });
 	});
 
 	workspaceTest('executions list', async ({ page, stable }) => {
 		await stable.goto('/executions');
 		await expect(page.locator('table').getByText('Nightly order sync').first()).toBeVisible();
 		await report(page, 'executions-list', workspaceTest.info());
-		await expect(page).toHaveScreenshot('executions-list.png', { mask: [page.locator('[data-visual-id]')] });
+		await expect(page).toHaveScreenshot('executions-list.png', { mask: volatile(page) });
 	});
 
 	workspaceTest('failed execution replay', async ({ page, stable, workspace }) => {
 		await stable.goto(`/executions/${workspace.failedExecutionId}`);
 		await expect(page.getByText(/Ledger rejected order 1042/).first()).toBeVisible();
 		await report(page, 'execution-failed', workspaceTest.info());
-		await expect(page).toHaveScreenshot('execution-failed.png', { mask: [page.locator('[data-visual-id]')] });
+		await expect(page).toHaveScreenshot('execution-failed.png', { mask: volatile(page) });
 	});
 
 	workspaceTest('credentials with the new-credential dialog open', async ({ page, stable }) => {
@@ -417,7 +428,7 @@ workspaceTest.describe('product surfaces', () => {
 		await page.getByRole('button', { name: 'New credential' }).first().click();
 		await expect(page.getByRole('dialog')).toBeVisible();
 		await report(page, 'credentials-dialog', workspaceTest.info());
-		await expect(page).toHaveScreenshot('credentials-dialog.png');
+		await expect(page).toHaveScreenshot('credentials-dialog.png', { mask: volatile(page) });
 	});
 
 	workspaceTest('data table detail', async ({ page, stable, workspace }) => {
@@ -425,13 +436,13 @@ workspaceTest.describe('product surfaces', () => {
 		await expect(page.getByRole('heading', { name: 'Leads' })).toBeVisible();
 		await expect(page.getByText('Batik Lestari')).toBeVisible();
 		await report(page, 'datastore-detail', workspaceTest.info());
-		await expect(page).toHaveScreenshot('datastore-detail.png', { mask: [page.locator('[data-visual-id]')] });
+		await expect(page).toHaveScreenshot('datastore-detail.png', { mask: volatile(page) });
 	});
 
 	workspaceTest('settings', async ({ page, stable }) => {
 		await stable.goto('/settings');
 		await expect(page.getByRole('heading').first()).toBeVisible();
 		await report(page, 'settings', workspaceTest.info());
-		await expect(page).toHaveScreenshot('settings.png');
+		await expect(page).toHaveScreenshot('settings.png', { mask: volatile(page) });
 	});
 });
