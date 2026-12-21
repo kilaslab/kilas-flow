@@ -50,6 +50,7 @@
 	import { describedBy, focusFirstInvalid, FormErrors } from '#lib/dashboard/form-errors.svelte.js';
 	import { RequestGuard } from '#lib/dashboard/request-guard.js';
 	import type { SampleWorkflow } from '#lib/dashboard/sample-workflows.js';
+	import { toast } from 'svelte-sonner';
 	import * as m from '#lib/paraglide/messages.js';
 	import ImportDialog from './import-dialog.svelte';
 	import SampleWorkflows from './sample-workflows.svelte';
@@ -345,12 +346,14 @@
 		rowBusyID = deleting.id;
 		deleteError = null;
 		try {
+			const name = deleting.name;
 			const response = await deleteWorkflow(deleting.id);
 			if (response.status !== 204 && response.status !== 200) throw new Error(m.workflows_unexpected_workflow_delete());
 			selected = new Set([...selected].filter((id) => id !== deleting?.id));
 			await loadWorkflows();
 			deleteOpen = false;
 			deleting = null;
+			toast.success(m.workflows_deleted_toast({ name }));
 		} catch (error) {
 			deleteError = message(error);
 		} finally {
@@ -389,8 +392,10 @@
 			for (const id of selected) {
 				await deleteWorkflow(id);
 			}
+			const count = selected.size;
 			selected = new Set();
 			await loadWorkflows();
+			toast.success(count === 1 ? m.workflows_bulk_deleted_one_toast() : m.workflows_bulk_deleted_toast({ count }));
 		} catch (error) {
 			bulkError = message(error);
 		} finally {

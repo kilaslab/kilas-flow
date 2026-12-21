@@ -131,7 +131,7 @@ test('HTTP Custom Auth JSON is a readable editor that refuses invalid JSON', asy
 	// says so instead of showing it.
 	const stored = await credentialFields(server.baseURL, 'E2E Custom');
 	expect(stored.json).toBe('••••••••');
-	await page.getByRole('listitem').filter({ hasText: 'E2E Custom' }).getByRole('button', { name: 'Edit' }).click();
+	await page.getByRole('main').getByRole('listitem').filter({ hasText: 'E2E Custom' }).getByRole('button', { name: 'Edit' }).click();
 	await expect(dialog.getByText('A value is stored and is not shown.')).toBeVisible();
 });
 
@@ -197,7 +197,7 @@ test('a refusal sits under its field, names it by its label, and goes when the f
 	await expect(dialog.locator('#credential-domains-error')).toHaveCount(0);
 	await save.click();
 	await expect(dialog).toBeHidden();
-	await expect(page.getByRole('listitem').filter({ hasText: 'E2E Header' })).toBeVisible();
+	await expect(page.getByRole('main').getByRole('listitem').filter({ hasText: 'E2E Header' })).toBeVisible();
 });
 
 // The JWT form asked for a passphrase and both PEM keys whatever the key type.
@@ -231,7 +231,7 @@ test('a stored value outside the options survives an edit', async ({ page, serve
 		fields: { host: 'db.example.test', database: 'app', user: 'ada', password: 'hunter2', sslMode: 'prefer' }
 	});
 	await page.goto(`${server.baseURL}/credentials`);
-	await page.getByRole('listitem').filter({ hasText: 'E2E Legacy Postgres' }).getByRole('button', { name: 'Edit' }).click();
+	await page.getByRole('main').getByRole('listitem').filter({ hasText: 'E2E Legacy Postgres' }).getByRole('button', { name: 'Edit' }).click();
 	const dialog = page.getByRole('dialog');
 	const sslMode = dialog.getByRole('combobox', { name: 'SSL mode', exact: true });
 	await expect(sslMode).toHaveAttribute('data-value', 'prefer');

@@ -32,25 +32,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
-- Three more nodes have an AI Agent tool form: Date & Time
-  (`kilasflow.dateTimeTool`), Slack (`kilasflow.slackTool`) and Supabase
-  (`kilasflow.supabaseTool`), each running its node's every operation. n8n's
-  `dateTimeTool` (version 2), `slackTool` (versions 2 to 2.5) and
-  `supabaseTool` import onto them ready, leaving only the Slack or Supabase
-  credential to attach, and export back. What kind of call each makes stays the
-  author's and the model fills values: the Date & Time operation; Slack's
-  resource, operation, Send Message To, message type, bot name and bot photo;
-  Supabase's table, schema, filter mode, each condition's column and
-  comparison, a string filter's text, the order a read returns and the columns
-  a write sends. A Supabase write cannot map its columns from the agent's
-  input, and a tool's Update or Delete refuses a like or ilike pattern made
-  only of wildcards, which would write every row. A Slack tool's message goes
-  only to the kind of target the author chose (no member ID or `@name` as the
-  channel, no channel ID or `#name` as the member), and a search the author
-  confined to channels refuses a query that names others with `in:` or
-  `-in:`. The Date & Time tool answers the model with its result alone, and
-  an operation it does not run is a blocking import issue rather than the
-  current date.
+- The Summarization Chain summarizes the file each item carries ("Use Node
+  Input (Binary)", n8n's `nodeInputBinary`): a PDF's text layer, or a plain
+  text, CSV, Markdown, HTML, XML, YAML or JSON file, from the binary property
+  Options > Binary Property names (`data` by default, and then the item's
+  only file when it has nothing there), split with the chain's own chunk
+  sizes or its Text Splitter. Any other kind of file, or a file with no text,
+  fails the node with a message naming it. n8n templates that
+  summarize a file import with this mode instead of a blocking placeholder.
 - A loop that goes back through a branch now runs, with no Wait or Loop Over
   Items in it: retry a model until its answer passes an If, fetch the next
   page while there is one. n8n runs these, and 19 of its 500 most-viewed
@@ -242,6 +231,25 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   validated and again before anything is sent to Airtable. n8n's
   `airtableTool` now imports onto it and exports back at its version;
   each choice left to the model imports as blocking on its own field.
+- Three more nodes have an AI Agent tool form: Date & Time
+  (`kilasflow.dateTimeTool`), Slack (`kilasflow.slackTool`) and Supabase
+  (`kilasflow.supabaseTool`), each running its node's every operation. n8n's
+  `dateTimeTool` (version 2), `slackTool` (versions 2 to 2.5) and
+  `supabaseTool` import onto them ready, leaving only the Slack or Supabase
+  credential to attach, and export back. What kind of call each makes stays the
+  author's and the model fills values: the Date & Time operation; Slack's
+  resource, operation, Send Message To, message type, bot name and bot photo;
+  Supabase's table, schema, filter mode, each condition's column and
+  comparison, a string filter's text, the order a read returns and the columns
+  a write sends. A Supabase write cannot map its columns from the agent's
+  input, and a tool's Update or Delete refuses a like or ilike pattern made
+  only of wildcards, which would write every row. A Slack tool's message goes
+  only to the kind of target the author chose (no member ID or `@name` as the
+  channel, no channel ID or `#name` as the member), and a search the author
+  confined to channels refuses a query that names others with `in:` or
+  `-in:`. The Date & Time tool answers the model with its result alone, and
+  an operation it does not run is a blocking import issue rather than the
+  current date.
 - **The community MCP client imports.** n8n's community
   `n8n-nodes-mcp.mcpClientTool` now imports onto the MCP Client Tool instead
   of a placeholder. A List Tools node and an Execute Tool node on one agent
@@ -291,6 +299,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   so no text is smaller than 11 px. Node subtitles, port labels and
   key-value field names are in the sans face; mono is left to expressions,
   code, JSON and ids. Table headers are sentence case.
+- Inspector: fixed values in key-value rows, Set rows and condition operands now read in the interface font; only expressions (and Set rows of array/object type, which hold JSON) keep the monospace face. Clean reimplementation inspired by n8n's inspector UX.
+
 - **Canvas visual pass.** Sticky notes take their seven colours from one
   token formula in both themes (the same hue, theme lightness), and the
   inspector's colour swatches are the notes themselves in the current theme.
@@ -298,6 +308,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   lift and its invalid halo are theme tokens, so light tiles no longer carry
   a dark-tuned shadow. An integration whose brand colour is a red that would
   read as an error draws in the app colour instead.
+- Saving a workflow, importing one, deleting a workflow, credential or data table, saving a credential or data table, and a working credential test now confirm in the root toast; a failed test keeps its reason in the dialog. Clean reimplementation inspired by n8n's notification UX.
+
 - **Toasts, menus and dialogs.** One toast system is mounted at the root for
   every page and the embedded editor, styled with the theme tokens and
   announced through a polite live region. Every copy button confirms (or says
@@ -306,6 +318,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   sit on the overlay surface with the level-2 shadow; dialogs and sheets use
   level 3. Dialogs take one of three widths (400, 560 or 720 px) and never
   scroll sideways. Tooltips are no longer inverted.
+
+- The inspector no longer draws a frame around a whole list of conditions,
+  rules, fields or assignments: each row keeps its own card, so the IF,
+  Switch and Set panels stack at most two bordered boxes.
 
 - n8n's Split In Batches version 1 and 2 import without a blocking entry when
   no node reads the loop's context; one whose `noItemsLeft`,
@@ -434,6 +450,19 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Fixed
 
+- A batch of any Loop Over Items no longer starts afresh the 100-pass count of
+  a poll through a Wait that the Loop Over Items is not wrapped around, so a
+  poll that feeds batches on every pass still stops at its cap.
+- A node that ran on an earlier pass of a loop keeps that run as its output
+  when a later pass leaves it behind, so a Merge after the loop is handed the
+  last real result instead of nothing (the skipped pass is still a row in the
+  trace).
+- Text that read below 4.5:1 on a live page in the light theme: the canvas
+  credit link (2.6:1), the breadcrumb separator (2.9:1), and the Failed and
+  Succeeded badges over the page background (4.4:1). The light danger and
+  success colours are a step darker, and the canvas badges use a semibold
+  weight instead of bold, so every page keeps to three weights.
+
 - A Date & Time node exported to n8n put a format's, a rounding's or an
   extraction's date under `magnitude`, which n8n reads only for adding and
   subtracting, and its tokens under Custom Format without setting Format to
@@ -459,19 +488,6 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   value, or sit inside a value written in double quotes
   (`or=(name.ilike."*$1*")`), where it is escaped; anything else is refused
   before any request.
-- A batch of any Loop Over Items no longer starts afresh the 100-pass count of
-  a poll through a Wait that the Loop Over Items is not wrapped around, so a
-  poll that feeds batches on every pass still stops at its cap.
-- A node that ran on an earlier pass of a loop keeps that run as its output
-  when a later pass leaves it behind, so a Merge after the loop is handed the
-  last real result instead of nothing (the skipped pass is still a row in the
-  trace).
-- Text that read below 4.5:1 on a live page in the light theme: the canvas
-  credit link (2.6:1), the breadcrumb separator (2.9:1), and the Failed and
-  Succeeded badges over the page background (4.4:1). The light danger and
-  success colours are a step darker, and the canvas badges use a semibold
-  weight instead of bold, so every page keeps to three weights.
-
 - The Question and Answer Chain fills `{context}` in a custom System Prompt
   Template with the retrieved documents (or the item's context field) and
   then sends the question alone as the user turn, as n8n's chain does;
