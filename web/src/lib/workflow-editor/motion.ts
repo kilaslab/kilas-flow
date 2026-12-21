@@ -69,6 +69,26 @@ export function canvasDuration(env: MotionEnvironment = globalThis): number {
 }
 
 /**
+ * Above this many nodes, the pan that brings a node into view when the
+ * inspector opens jumps instead of animating (FEAT-zhdxc4 AC2). With
+ * onlyRenderVisibleElements, every frame of an animated pan mounts the tiles
+ * scrolling into view and lays out the canvas the inspector just narrowed;
+ * on a 300-node canvas those frames ran 130 to 250 ms on CI, while the jump is
+ * one frame. A canvas this size is read by its overview, not followed tile
+ * by tile, so the motion carries little there.
+ */
+export const LARGE_CANVAS_NODES = 150;
+
+/**
+ * How long the pan that reveals a node animates: canvasDuration, or 0 on a
+ * canvas of more than LARGE_CANVAS_NODES nodes.
+ */
+export function revealDuration(nodeCount: number, env: MotionEnvironment = globalThis): number {
+	if (nodeCount > LARGE_CANVAS_NODES) return 0;
+	return canvasDuration(env);
+}
+
+/**
  * Wheel travel in CSS pixels, whatever unit the event reported it in
  * (WheelEvent.deltaMode: 0 pixels, 1 lines, 2 pages).
  */

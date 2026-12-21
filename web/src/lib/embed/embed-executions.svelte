@@ -9,6 +9,7 @@
 	import { listExecutions } from '#lib/api/generated/executions/executions.js';
 	import type { ExecutionSummary } from '#lib/api/generated/models/index.js';
 	import ListStates from '#lib/components/dashboard/list-states.svelte';
+	import OptionSelect, { type OptionSelectOption } from '#lib/components/dashboard/option-select.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { StatusBadge } from '#lib/components/ui/status-badge/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
@@ -50,6 +51,15 @@
 	function show(next: EmbedRunFilters, executionId: string | null = null) {
 		void goto(embedRunsPath(session.workflowId, next, executionId), { replace: true, reset: false });
 	}
+
+	const statusChoices = $derived<OptionSelectOption[]>([
+		{ value: '', label: m.executions_all_statuses() },
+		...EXECUTION_STATUSES.map((option) => ({ value: option, label: statusLabel(option) }))
+	]);
+	const triggerChoices = $derived<OptionSelectOption[]>([
+		{ value: '', label: m.executions_all_triggers() },
+		...EXECUTION_TRIGGERS.map((option) => ({ value: option, label: triggerLabel(option) }))
+	]);
 
 	function setStatus(value: string) {
 		show({ ...filters, status: value as EmbedRunFilters['status'] });
@@ -144,21 +154,11 @@
 				<h1 class="mr-auto text-base font-semibold tracking-tight">{m.embed_executions_heading()}</h1>
 				<div class="grid gap-1">
 					<label for="embed-run-status" class="text-xs font-medium text-muted-foreground">{m.executions_status()}</label>
-					<select id="embed-run-status" value={filters.status} onchange={(event) => setStatus(event.currentTarget.value)} class="h-7 min-w-36 rounded-md border border-input bg-background px-1 text-xs">
-						<option value="">{m.executions_all_statuses()}</option>
-						{#each EXECUTION_STATUSES as option (option)}
-							<option value={option}>{statusLabel(option)}</option>
-						{/each}
-					</select>
+					<OptionSelect id="embed-run-status" value={filters.status} options={statusChoices} class="min-w-36" onchange={setStatus} />
 				</div>
 				<div class="grid gap-1">
 					<label for="embed-run-trigger" class="text-xs font-medium text-muted-foreground">{m.executions_trigger()}</label>
-					<select id="embed-run-trigger" value={filters.trigger} onchange={(event) => setTrigger(event.currentTarget.value)} class="h-7 min-w-36 rounded-md border border-input bg-background px-1 text-xs">
-						<option value="">{m.executions_all_triggers()}</option>
-						{#each EXECUTION_TRIGGERS as option (option)}
-							<option value={option}>{triggerLabel(option)}</option>
-						{/each}
-					</select>
+					<OptionSelect id="embed-run-trigger" value={filters.trigger} options={triggerChoices} class="min-w-36" onchange={setTrigger} />
 				</div>
 				{#if filtered}
 					<Button variant="ghost" onclick={() => show({ status: '', trigger: '' })}>{m.executions_clear_filters()}</Button>
@@ -190,7 +190,7 @@
 				<div class="overflow-x-auto rounded-xl border border-border bg-card">
 					<Table.Root class="min-w-[28rem]">
 						<Table.Caption class="sr-only">{m.executions_table_caption()}</Table.Caption>
-						<Table.Header class="[&_th]:h-7 [&_th]:px-3 [&_th]:text-xs [&_th]:uppercase [&_th]:tracking-wide [&_th]:text-muted-foreground">
+						<Table.Header class="[&_th]:h-7 [&_th]:px-3 [&_th]:text-xs [&_th]:font-medium [&_th]:text-muted-foreground">
 							<Table.Row class="hover:bg-transparent">
 								<Table.Head scope="col">{m.executions_status()}</Table.Head>
 								<Table.Head scope="col" class="w-full">{m.executions_started()}</Table.Head>
@@ -206,7 +206,7 @@
 									<Table.Cell class="w-full max-w-0 px-3 py-0">
 										<!-- The row's one tab stop: the start time is what tells
 										     two runs apart at a glance, so it is the control. -->
-										<button type="button" class="min-w-0 truncate rounded text-left text-[0.8125rem] font-medium underline-offset-4 group-hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" aria-label={m.embed_executions_open_run({ started })} onclick={() => openRun(item.id)} data-testid="embed-open-execution">{started}</button>
+										<button type="button" class="min-w-0 truncate rounded text-left text-sm font-medium underline-offset-4 group-hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" aria-label={m.embed_executions_open_run({ started })} onclick={() => openRun(item.id)} data-testid="embed-open-execution">{started}</button>
 									</Table.Cell>
 									<Table.Cell class="px-3 py-0 tabular-nums text-muted-foreground">{formatDuration(item.durationMs ?? null)}</Table.Cell>
 									<Table.Cell class="px-3 py-0 whitespace-nowrap text-muted-foreground">{triggerLabel(item.trigger)}</Table.Cell>

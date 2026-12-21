@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { EmptyState } from '#lib/components/ui/empty-state/index.js';
 	import { goto } from '$app/navigation';
 	import { page as route } from '$app/state';
 	import { onDestroy, onMount } from 'svelte';
@@ -221,7 +222,7 @@
 		<a href="/app/workflows" class="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring" aria-label={m.workflows_all_workflows()}>
 			<ArrowLeft aria-hidden="true" class="size-3.5" />
 		</a>
-		{#if workflow.data}<h1 class="min-w-0 truncate px-1 text-[0.8125rem] font-medium" title={workflow.data.name}>{workflow.data.name}</h1>{/if}
+		{#if workflow.data}<h1 class="min-w-0 truncate px-1 text-sm font-medium" title={workflow.data.name}>{workflow.data.name}</h1>{/if}
 		<span aria-hidden="true" class="mx-1 h-4 w-px shrink-0 bg-border"></span>
 		{#if workflowId}<WorkflowViewTabs {workflowId} current="executions" />{/if}
 	</header>
@@ -262,15 +263,15 @@
 							<Button class="mt-2" variant="outline" onclick={() => void load(filters)}>{m.common_try_again()}</Button>
 						</div>
 					{:else if runs.items.length === 0 && !canLoadMore(runs)}
-						<div class="px-3 py-4" data-testid="workflow-runs-empty">
-							{#if status}
-								<p class="text-xs text-muted-foreground">{m.workflow_runs_empty_filtered()}</p>
-							{:else}
-								<p class="text-[0.8125rem] font-medium">{m.workflow_runs_empty_title()}</p>
-								<p class="mt-1 text-xs leading-5 text-muted-foreground">{m.workflow_runs_empty_body()}</p>
-								<Button class="mt-3" variant="outline" href={`/app/workflows/${encodeURIComponent(workflowId)}`}>{m.workflow_runs_open_editor()}</Button>
-							{/if}
-						</div>
+						{#if status}
+							<EmptyState compact data-testid="workflow-runs-empty" title={m.workflow_runs_empty_filtered()} />
+						{:else}
+							<EmptyState compact data-testid="workflow-runs-empty" title={m.workflow_runs_empty_title()} body={m.workflow_runs_empty_body()}>
+								{#snippet action()}
+									<Button class="mt-3" variant="outline" href={`/app/workflows/${encodeURIComponent(workflowId)}`}>{m.workflow_runs_open_editor()}</Button>
+								{/snippet}
+							</EmptyState>
+						{/if}
 					{:else}
 						<ul aria-label={m.workflow_runs_list_aria()} class="divide-y divide-border">
 							{#each runs.items as run (run.id)}
@@ -286,8 +287,8 @@
 										data-run-id={run.id}
 										class="block border-l-2 px-3 py-2 transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring {runEdgeClass(run.status)} {current ? 'bg-muted' : 'hover:bg-muted/50'}"
 									>
-										<span class="block truncate text-[0.8125rem] font-medium tabular-nums">{formatTimestamp(run.startedAt)}</span>
-										<span class="mt-1 flex items-center gap-1 text-[0.6875rem] text-muted-foreground">
+										<span class="block truncate text-sm font-medium tabular-nums">{formatTimestamp(run.startedAt)}</span>
+										<span class="mt-1 flex items-center gap-1 text-2xs text-muted-foreground">
 											{#if Icon}<Icon aria-hidden="true" class="size-3.5 shrink-0 {run.status === 'running' ? 'animate-spin motion-reduce:animate-none' : ''}" />{/if}
 											<span class="truncate tabular-nums">
 												{run.durationMs !== undefined ? m.workflow_runs_status_in({ status: statusLabel(run.status), duration: formatDuration(run.durationMs) }) : statusLabel(run.status)}{#if run.retryOf}{' · '}{m.workflow_runs_retry_badge()}{/if}

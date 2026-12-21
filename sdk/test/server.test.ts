@@ -821,6 +821,30 @@ describe('embed sessions', () => {
 		});
 	});
 
+	it('forwards the node types a session may place, on a workflow and a workspace session alike', async () => {
+		const { calls, fetchImpl } = recordingFetch({
+			status: 201,
+			body: { token: 'kfe1.a.b', embedUrl: '', scopes: ['workflow:read', 'workflow:write'], origin: 'https://host.example' }
+		});
+		const sdk = client(fetchImpl, { Authorization: 'Bearer host-key' });
+		const nodeTypes = ['kilasflow.hostEvent', 'kilasflow.datastore', '@acme/*'];
+		await sdk.createEmbedSession({
+			workflowId: 'wf-1',
+			scopes: ['workflow:write'],
+			origin: 'https://host.example',
+			allow: { datastores: ['ds-1'], nodeTypes }
+		});
+		await sdk.createEmbedSession({
+			workspace: { key: 'acme:team', value: 'ops' },
+			scopes: ['workflow:read', 'workflow:write'],
+			origin: 'https://host.example',
+			allow: { nodeTypes }
+		});
+
+		expect(JSON.parse(String(calls[0]!.init.body)).allow).toEqual({ datastores: ['ds-1'], nodeTypes });
+		expect(JSON.parse(String(calls[1]!.init.body))).toMatchObject({ workspace: { key: 'acme:team', value: 'ops' }, allow: { nodeTypes } });
+	});
+
 	it('needs exactly one subject before it reaches the network', async () => {
 		const { calls, fetchImpl } = recordingFetch({ status: 201, body: {} });
 		const sdk = client(fetchImpl);

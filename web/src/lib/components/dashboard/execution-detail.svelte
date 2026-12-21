@@ -265,7 +265,7 @@
 				{#if stopError}<p role="alert" class="mt-1 text-xs text-destructive">{m.executions_stop_failed({ message: stopError })}</p>{/if}
 				{#if actionError}<p role="alert" class="mt-1 text-xs text-destructive">{actionError}</p>{/if}
 			</div>
-			<dl class="grid grid-cols-3 gap-x-6 gap-y-1 text-[0.8125rem]">
+			<dl class="grid grid-cols-3 gap-x-6 gap-y-1 text-sm">
 				<div>
 					<dt class="text-xs text-muted-foreground">{m.executions_started()}</dt>
 					<dd class="mt-1">{formatTimestamp(execution.data.startedAt)}</dd>

@@ -13,7 +13,7 @@
 {#if lines.length === 0}
 	<p class="text-sm leading-6 text-muted-foreground">{m.executions_console_empty()}</p>
 {:else}
-	<ol aria-live="polite" class="max-h-72 overflow-auto rounded-lg bg-muted p-3 font-mono text-[0.6875rem] leading-5">
+	<ol aria-live="polite" class="max-h-72 overflow-auto rounded-lg bg-muted p-3 font-mono text-2xs leading-5">
 		{#each lines as line, index (index)}
 			<li class={`flex gap-2 ${consoleTone(line.level)}`} title={line.at ? formatTimestamp(line.at) : undefined}>
 				<span class="w-10 shrink-0 opacity-70 select-none">{line.level}</span>

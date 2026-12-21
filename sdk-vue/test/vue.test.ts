@@ -1,7 +1,14 @@
 import { createApp, h, nextTick, reactive, ref, type App } from 'vue';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { KilasFlowEditor, KilasFlowExecutions, type EmbedSessionHandle, type KilasFlowEditorExposed } from '../src/index.js';
+import {
+	KilasFlowDatastore,
+	KilasFlowEditor,
+	KilasFlowExecutions,
+	type EmbedSessionHandle,
+	type KilasFlowDatastoreExposed,
+	type KilasFlowEditorExposed
+} from '../src/index.js';
 
 const ORIGIN = 'https://flows.example';
 
@@ -226,5 +233,111 @@ describe('<KilasFlowExecutions> (Vue)', () => {
 		await nextTick();
 		expect(frame().iframe).not.toBe(iframe);
 		expect(frame().iframe.src).toBe(`${ORIGIN}/embed/wf-1/executions?status=succeeded`);
+	});
+});
+
+function datastoreSession(token = 'kfe1.d.s', table = 'ds-1', extra: Partial<EmbedSessionHandle> = {}): EmbedSessionHandle {
+	return session(token, 'unused', {
+		embedUrl: `/embed/datastores/${table}`,
+		scopes: ['datastore:read', 'datastore:write'],
+		datastoreId: table,
+		...extra
+	});
+}
+
+describe('<KilasFlowDatastore> (Vue)', () => {
+	it('mounts the grid on the session table and removes it on unmount', () => {
+		mount(() => h(KilasFlowDatastore, { baseUrl: ORIGIN, session: datastoreSession(), class: 'shell', frameClass: 'grid' }));
+		const { iframe } = frame();
+		expect(iframe.src).toBe(`${ORIGIN}/embed/datastores/ds-1`);
+		expect(iframe.className).toBe('grid');
+		expect(iframe.parentElement?.className).toBe('shell');
+		expect(iframe.getAttribute('sandbox')).toContain('allow-downloads');
+
+		app!.unmount();
+		app = null;
+		expect(document.querySelectorAll('iframe')).toHaveLength(0);
+	});
+
+	it('emits every grid event as `event` and under its own name', () => {
+		const handlers = {
+			onEvent: vi.fn(),
+			onReady: vi.fn(),
+			onRowsChanged: vi.fn(),
+			onSessionExpiring: vi.fn(),
+			onUnauthorized: vi.fn(),
+			onGridError: vi.fn()
+		};
+		mount(() => h(KilasFlowDatastore, { baseUrl: ORIGIN, session: datastoreSession(), ...handlers }));
+		const { win } = frame();
+		ready(win);
+		send(win, { type: 'kilasflow:rows-changed', datastoreId: 'ds-1', change: 'deleted', count: 3 });
+		send(win, { type: 'kilasflow:session-expiring', datastoreId: 'ds-1', expiresAt: 'soon' });
+		send(win, { type: 'kilasflow:unauthorized', datastoreId: 'ds-1' });
+		send(win, { type: 'kilasflow:error', datastoreId: 'ds-1', code: 'load-failed' });
+
+		expect(handlers.onReady).toHaveBeenCalledWith(expect.objectContaining({ datastoreId: 'ds-1' }));
+		expect(handlers.onRowsChanged).toHaveBeenCalledWith({ type: 'rows-changed', datastoreId: 'ds-1', change: 'deleted', count: 3 });
+		expect(handlers.onSessionExpiring).toHaveBeenCalledTimes(1);
+		expect(handlers.onUnauthorized).toHaveBeenCalledTimes(1);
+		expect(handlers.onGridError).toHaveBeenCalledWith(expect.objectContaining({ code: 'load-failed' }));
+		expect(handlers.onEvent.mock.calls.map((call) => call[0].type)).toEqual([
+			'ready',
+			'rows-changed',
+			'session-expiring',
+			'unauthorized',
+			'error'
+		]);
+	});
+
+	it('hands a reactive session for the same table over as a copy, and remounts for another table', async () => {
+		const onError = vi.fn();
+		const state = reactive({ session: datastoreSession('t1') });
+		mount(() => h(KilasFlowDatastore, { baseUrl: ORIGIN, session: state.session, onError }));
+		const { iframe, win, posted } = frame();
+		ready(win);
+
+		state.session = reactive(datastoreSession('t2'));
+		await nextTick();
+		expect(frame().iframe).toBe(iframe);
+		expect(sessionsPosted(posted())).toEqual(['t1', 't2']);
+		expect(onError).not.toHaveBeenCalled();
+
+		state.session = datastoreSession('t3', 'ds-2');
+		await nextTick();
+		expect(frame().iframe).not.toBe(iframe);
+		expect(frame().iframe.src).toBe(`${ORIGIN}/embed/datastores/ds-2`);
+	});
+
+	it('refreshes an expiring session once and reports a refused mount as `error`', async () => {
+		const refreshSession = vi.fn(async () => datastoreSession('t2'));
+		mount(() => h(KilasFlowDatastore, { baseUrl: ORIGIN, session: datastoreSession('t1'), refreshSession }));
+		const { win, posted } = frame();
+		ready(win);
+		send(win, { type: 'kilasflow:session-expiring', datastoreId: 'ds-1', expiresAt: 'soon' });
+		send(win, { type: 'kilasflow:unauthorized', datastoreId: 'ds-1' });
+		await flush();
+		expect(refreshSession).toHaveBeenCalledTimes(1);
+		expect(sessionsPosted(posted())).toEqual(['t1', 't2']);
+
+		app!.unmount();
+		const onError = vi.fn();
+		mount(() => h(KilasFlowDatastore, { baseUrl: ORIGIN, session: session(), onError }));
+		expect(host.querySelectorAll('iframe')).toHaveLength(0);
+		expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('needs a datastore session') }));
+	});
+
+	it('exposes refresh on a template ref', async () => {
+		const grid = ref<KilasFlowDatastoreExposed | null>(null);
+		mount(() => h(KilasFlowDatastore, { ref: grid, baseUrl: ORIGIN, session: datastoreSession() }));
+		const { win, posted, iframe } = frame();
+		expect(grid.value?.iframe).toBe(iframe);
+		ready(win);
+
+		const refreshed = grid.value!.refresh();
+		const command = posted().find((message) => message.type === 'kilasflow:command')!;
+		expect(command).toMatchObject({ command: 'refresh' });
+		send(win, { type: 'kilasflow:command-result', requestId: command.requestId, ok: false, code: 'refresh-failed' });
+		await expect(refreshed).resolves.toEqual({ ok: false, code: 'refresh-failed' });
 	});
 });

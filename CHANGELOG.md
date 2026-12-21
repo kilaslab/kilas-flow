@@ -42,6 +42,36 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   task has it, and an update's After Task moves the task among its siblings
   once the fields are saved. On the tool, the operation and the fields it sends stay the
   author's; the model fills their values.
+- A loop that goes back through a branch now runs, with no Wait or Loop Over
+  Items in it: retry a model until its answer passes an If, fetch the next
+  page while there is one. n8n runs these, and 19 of its 500 most-viewed
+  templates were refused for one. The compiler accepts such a loop when one of
+  its nodes has an item output that leaves it (an If's other branch going on
+  elsewhere or left unconnected, a Switch rule that ends it), and refuses one
+  where every output leads back in, whose only way out is an error output, or
+  with a Merge on it. Each node of the loop may run at most 100 times in one
+  execution, counted across a suspension and afresh for each batch of a Loop
+  Over Items, or pass of a poll, around it, and the n8n import no longer
+  blocks these loops.
+
+- `examples/`: two example host apps, a Next.js one on `@kilaslab/flow-react`
+  and a SvelteKit one on `@kilaslab/flow-svelte`. Each is a pretend two-tenant
+  SaaS that mints embed sessions on the server, embeds the editor, the run
+  history and the data table grid, lists and creates a customer's workflows
+  with a workspace session, white-labels each tenant, publishes host events
+  and shows per-tenant usage. `node examples/setup.mjs` starts KilasFlow with
+  Docker Compose and provisions both tenants. CI builds both apps and drives
+  them in a browser against a real binary (`make test-examples`). The docs
+  guide "Embed KilasFlow in your SaaS" walks through their code, and its
+  excerpts are compared with the apps' files.
+- `@kilaslab/flow-react`, `@kilaslab/flow-vue` and `@kilaslab/flow-svelte`
+  have a `<KilasFlowDatastore>` component: the embedded data table grid,
+  mounted from a datastore session with the same session refresh as the
+  editor, the grid's events as callbacks and `refresh()` on its handle. Until
+  now a host mounted the grid with `mountDatastore` by hand. The React
+  package's entry is a client module, so a Next.js App Router page can import
+  and render the components (callbacks and refs still need a client component). The SDK's `allow` type gains `nodeTypes`, which the
+  server already took.
 - `pnpm lint:tokens` now also refuses a colour literal (hex, `rgb()`,
   `hsl()`, `oklch()` and friends) anywhere in `web/src` outside `app.css`,
   except in the few files whose colours are data (each named with its reason),
@@ -243,6 +273,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Changed
 
+- Every empty list uses one empty-state composition (a glyph chip, a title, a
+  line of what to do and at most one action), including the Executions tab
+  of a workflow, which had its own.
+- **One type scale.** Tailwind's `text-*` utilities now map to the six sizes
+  of the UI, 11/12/13/14/16/20 px (`text-2xs` is new, `text-sm` is the 13 px
+  body size, `text-base` 14 px), and every arbitrary `text-[…]` size is gone,
+  so no text is smaller than 11 px. Node subtitles, port labels and
+  key-value field names are in the sans face; mono is left to expressions,
+  code, JSON and ids. Table headers are sentence case.
 - **Canvas visual pass.** Sticky notes take their seven colours from one
   token formula in both themes (the same hue, theme lightness), and the
   inspector's colour swatches are the notes themselves in the current theme.
@@ -295,7 +334,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 - The node inspector slides in over 220 ms and out over 140 ms instead of
   appearing and vanishing in one frame. The canvas beside it takes its new
   width in one step and the view pans so the selected node stays in sight;
-  while the inspector leaves it lies over the canvas and lets clicks through.
+  on a canvas of more than 150 nodes that pan is a jump, because animating it
+  there stalled frames for 130 to 250 ms while the inspector opened. While
+  the inspector leaves it lies over the canvas and lets clicks through.
   With *reduce motion* set it fades over 120 ms at most.
 - The workflow editor, an execution's page (and the run beside a workflow's
   Executions tab), an execution's graph and a webhook's address in the node
@@ -349,6 +390,22 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   state and its hints; a credential's Type stays locked while editing or when
   a node chose it, and an empty "Choose…" entry is offered exactly where it
   was before. The workflow editor's own pickers are unchanged.
+- The workflow editor's and the embed's pickers are the styled select too:
+  every list in a node's inspector (an options property, a resource
+  locator's mode and list, a mapper's mode and columns, a condition's
+  combinator, type and operator, a Set row's type and true/false value, a
+  collection's "Add option"), the credential and sign-in way pickers, the
+  workflow settings dialog's error workflow, timezone and saving rows, the
+  run data's page size, the import report's credential picker (its types
+  grouped as before) and the embedded run list's status and trigger filters.
+  Values, labels and what is saved are unchanged, and "New … credential" and
+  "Add option" still act without becoming the shown value. A focused select
+  keeps its keys from the canvas as a native one did, so Backspace or Delete
+  there no longer deletes the selected node and a typed letter no longer
+  runs a canvas shortcut; on any styled select, a named key such as Tab or
+  Delete no longer picks an option whose label starts with its name (an
+  option called "Table" or "Delete"). A closed select's list is not built
+  until it is first opened.
 - The Notion node's Block: Get Many has Simplify Output, off by default: each
   block gets `root_id`, loses its created and edited times and creator, and
   has its text as `content`, as n8n's node gives it from version 2.1. A
@@ -368,6 +425,13 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Fixed
 
+- A batch of any Loop Over Items no longer starts afresh the 100-pass count of
+  a poll through a Wait that the Loop Over Items is not wrapped around, so a
+  poll that feeds batches on every pass still stops at its cap.
+- A node that ran on an earlier pass of a loop keeps that run as its output
+  when a later pass leaves it behind, so a Merge after the loop is handed the
+  last real result instead of nothing (the skipped pass is still a row in the
+  trace).
 - Text that read below 4.5:1 on a live page in the light theme: the canvas
   credit link (2.6:1), the breadcrumb separator (2.9:1), and the Failed and
   Succeeded badges over the page background (4.4:1). The light danger and
