@@ -51,7 +51,11 @@ export const TOKEN_PAIRS: ContrastPair[] = [
 	// idle segment is muted text and whose expression segment is accent text
 	// on the selection row, which is translucent over that track.
 	text('--kf-fg-muted', '--kf-hover', '--kf-panel'),
-	text('--kf-accent-text', '--kf-selection-row', '--kf-hover')
+	text('--kf-accent-text', '--kf-selection-row', '--kf-hover'),
+	// FEAT-xj5tv6 AC4: a note's own text, and the node labels that sit on a
+	// note, on each of the seven sticky fills.
+	...[1, 2, 3, 4, 5, 6, 7].map((index) => text('--kf-sticky-text', `--kf-sticky-${index}-fill`)),
+	...[1, 2, 3, 4, 5, 6, 7].map((index) => text('--kf-fg', `--kf-sticky-${index}-fill`))
 ];
 
 /**
@@ -65,6 +69,16 @@ export const RUN_STATE_PAIRS: ContrastPair[] = [
 	...['running', 'success', 'warning', 'error', 'waiting', 'pinned'].map((state) => text('--kf-canvas', `--kf-run-${state}`)),
 	text('--muted-foreground', '--card'),
 	text('--muted-foreground', '--kf-canvas')
+];
+
+/**
+ * Pairs the design budget (FEAT-egm8bf AC3) found failing on a live page:
+ * a status badge's text on its subtle fill over the page background (not only
+ * over --kf-raised), and the canvas credit link on the canvas.
+ */
+export const PAGE_PAIRS: ContrastPair[] = [
+	...STATUSES.map((s) => text(`--kf-${s}`, `--kf-${s}-subtle`, '--kf-bg')),
+	text('--kf-fg-muted', '--kf-canvas')
 ];
 
 /** Guards the shadcn/Tailwind aliases that existing markup still uses. */
