@@ -685,10 +685,10 @@ describe('value fonts follow fixed and expression mode', () => {
 	const fontOf = (body: string, aria: string): string[] =>
 		[...body.matchAll(new RegExp(`<(?:input|textarea)[^>]*aria-label="${aria}"[^>]*class="([^"]*)"`, 'g'))].map(([, cls]) => (cls.includes('font-mono') ? 'mono' : cls.includes('font-sans') ? 'sans' : 'none'));
 
-	it('gives key-value rows sans for fixed text and mono for expressions', () => {
+	it('gives key-value rows sans for fixed text, mono for expressions and JSON', () => {
 		const HEADERS: PropertyDefinition = { key: 'headers', label: 'Headers', kind: 'keyValue', required: false };
-		const body = html(HEADERS, { Accept: 'application/json', Trace: { mode: 'expression', value: '{{ $json.id }}' } });
-		expect(fontOf(body, 'Headers field value')).toEqual(['sans', 'mono']);
+		const body = html(HEADERS, { Accept: 'application/json', Trace: { mode: 'expression', value: '{{ $json.id }}' }, Body: { a: 1 } });
+		expect(fontOf(body, 'Headers field value')).toEqual(['sans', 'mono', 'mono']);
 	});
 
 	it('keeps Set rows of JSON types in mono even when fixed', () => {

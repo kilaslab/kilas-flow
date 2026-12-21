@@ -1206,9 +1206,9 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 					</div>
 					<div class="grid grid-cols-[minmax(0,1fr)_auto] gap-1">
 						{#if keyValueText(item).includes('\n')}
-							<textarea aria-label={m.properties_field_value_aria({ label: property.label })} value={keyValueText(item)} rows={Math.min(8, Math.max(2, keyValueText(item).split('\n').length))} class="h-7 min-w-0 rounded border border-input bg-background px-1 py-1 {isExpression(item) ? 'font-mono' : 'font-sans'} text-[0.6875rem]" oninput={(event) => keyValueInput(key, item, event)}></textarea>
+							<textarea aria-label={m.properties_field_value_aria({ label: property.label })} value={keyValueText(item)} rows={Math.min(8, Math.max(2, keyValueText(item).split('\n').length))} class="h-7 min-w-0 rounded border border-input bg-background px-1 py-1 {isExpression(item) || (item !== null && typeof item === 'object') ? 'font-mono' : 'font-sans'} text-[0.6875rem]" oninput={(event) => keyValueInput(key, item, event)}></textarea>
 						{:else}
-							<input aria-label={m.properties_field_value_aria({ label: property.label })} value={keyValueText(item)} class="h-7 min-w-0 rounded border border-input bg-background px-1 {isExpression(item) ? 'font-mono' : 'font-sans'} text-[0.6875rem]" oninput={(event) => keyValueInput(key, item, event)} />
+							<input aria-label={m.properties_field_value_aria({ label: property.label })} value={keyValueText(item)} class="h-7 min-w-0 rounded border border-input bg-background px-1 {isExpression(item) || (item !== null && typeof item === 'object') ? 'font-mono' : 'font-sans'} text-[0.6875rem]" oninput={(event) => keyValueInput(key, item, event)} />
 						{/if}
 						<button type="button" aria-label={m.properties_remove_property({ label: key || m.properties_assignment_fallback() })} class="grid size-7 place-items-center rounded text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive" onclick={() => removeKeyValue(key)}>
 							<X aria-hidden="true" class="size-3.5" />
