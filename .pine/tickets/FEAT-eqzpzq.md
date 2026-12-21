@@ -1,7 +1,7 @@
 ---
 id: FEAT-eqzpzq
 title: 'NDV and inspector data panes: Input/Output with Table/JSON/Schema, search, paging, binary preview'
-status: doing
+status: done
 priority: high
 labels:
     - editor
@@ -10,7 +10,7 @@ labels:
     - ux
 parent: EPIC-8rbys7
 created: "2026-09-23T01:25:27Z"
-updated: "2026-12-15T07:20:00Z"
+updated: "2026-12-21T19:40:10Z"
 ---
 
 # Description
@@ -128,6 +128,10 @@ FEAT-56nep4 (done with "NDV has no INPUT/OUTPUT data panes … drag-and-drop map
 See each finding's suggested fix above.
 
 # Notes
+
+## UI round 2 (2026-12-21)
+
+- Every acceptance criterion was already ticked; closed as done.
 
 2026-12-15 (UI parity thread): #150 added `run-data-pane.svelte` (Schema, Table and JSON views, search with match count, item paging, output branch tabs, `pairedItem` behind a "Show item lineage" checkbox), used by the editor inspector, the execution trace and the node view. #153 added the node view (Input | Parameters | Output, opened by double click, Enter or Open), fed by the last run, with Execute step; a field dragged from the input schema onto an expression-capable text parameter inserts `{{ $json.path }}`. Still open: the binary read endpoint with View/Download (AC4), and the live expression Result preview (UXE-13).
 
