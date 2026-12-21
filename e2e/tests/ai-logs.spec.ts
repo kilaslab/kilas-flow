@@ -131,6 +131,11 @@ test('an agent’s model and tool calls are kept with its run and shown as a tre
 		await expect(dock).toContainText('Calls: 3');
 		await expect(editorPanel.getByTestId('ai-call-detail')).toContainText('Be exact.');
 		await expect(dock.getByTestId('workflow-chat-panel')).toHaveCount(0);
+
+		// The run opened the dock for this page only: it was never the
+		// person's choice, so a reload comes back to the collapsed strip.
+		await page.reload();
+		await expect(page.getByTestId('logs-dock-toggle')).toHaveAttribute('aria-expanded', 'false');
 	} finally {
 		await server.close();
 		await provider.close();

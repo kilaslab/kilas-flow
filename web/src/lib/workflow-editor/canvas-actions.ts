@@ -39,8 +39,8 @@ export type CanvasActions = {
 	runStep: (nodeID: string) => void;
 	/** Whether the canvas can chat: a chat trigger is on it and the host can run. */
 	canOpenChat: () => boolean;
-	/** Opens the dock on the chat with the caret in its input: a Chat Trigger's own run action. */
-	openChat: () => void;
+	/** Opens the dock on the chat with the caret in its input: a Chat Trigger's own run action. `opener` gets focus back when Escape closes the chat. */
+	openChat: (opener?: HTMLElement) => void;
 	/** Pins this node's last output, or unpins it; with no output to pin it opens the pinned-data editor. */
 	togglePinned: (nodeID: string) => void;
 	/** Opens the pinned-data editor on this node. */

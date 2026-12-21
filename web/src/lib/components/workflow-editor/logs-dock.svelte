@@ -27,6 +27,7 @@
 		setChatWidth,
 		setDockHeight,
 		setDockOpen,
+		showsOneColumn,
 		startChatResize,
 		startDockResize
 	} from '#lib/workflow-editor/logs-dock.svelte.js';
@@ -46,7 +47,11 @@
 	 * A workflow without a chat trigger gets the Logs column alone, which is the
 	 * AI logs strip this replaces, and only where that strip used to appear.
 	 * Collapsed, the dock is its header strip; open, it is as tall as the
-	 * person dragged it, and both choices outlive the page (logs-dock.svelte.ts).
+	 * person dragged it. Both are the person's own choices and outlive the page
+	 * (logs-dock.svelte.ts). A run that makes its first AI call opens it too
+	 * (`revealed`), for this editor only: that is never stored, so a collapse
+	 * stays collapsed after a reload and another workflow does not open on an
+	 * empty dock.
 	 */
 	let {
 		chatTriggerId = null,
@@ -62,7 +67,8 @@
 		definitions,
 		nodeName,
 		selectedNodeId = null,
-		onSelectNode
+		onSelectNode,
+		revealed = $bindable(false)
 	}: {
 		/** The chat trigger on the canvas; null shows the Logs column alone. */
 		chatTriggerId?: string | null;
@@ -81,6 +87,8 @@
 		nodeName: (id: string) => string;
 		selectedNodeId?: string | null;
 		onSelectNode: (id: string) => void;
+		/** Opened by the editor for a run's first AI call, until the person toggles the dock themselves. */
+		revealed?: boolean;
 	} = $props();
 
 	const hasChat = $derived(chatTriggerId !== null);
@@ -99,9 +107,10 @@
 	$effect(() => () => copy.clear());
 
 	// Any new run is the one to follow; a run picked from an older message
-	// gives way to it.
+	// gives way to it (ChatSession.runningChanged).
 	$effect(() => {
-		if (running) untrack(() => session.selectRun(null));
+		const now = running;
+		untrack(() => session.runningChanged(now));
 	});
 
 	const picked = $derived(hasChat ? session.selectedExecution : null);
@@ -117,16 +126,20 @@
 	const shownLog = $derived(picked ? pickedLog : aiLog);
 	const calls = $derived(shownLog.calls.size);
 
-	// Below lg there is room for one column: the headers become the switch
-	// between them, and the chat is the one shown first.
-	const narrow = mediaQuery('(max-width: 1023.98px)');
-	let pane = $state<'chat' | 'logs'>('chat');
-	const showsChat = $derived(hasChat && (!narrow.current || pane === 'chat'));
-	const showsLogs = $derived(!hasChat || !narrow.current || pane === 'logs');
-
 	let root = $state<HTMLElement>();
-	let dockWidth = $state(0);
-	let editorHeight = $state(0);
+	// Seeded from the window, so a stored size is clamped to something near
+	// the editor from the first paint, before the observers report.
+	let dockWidth = $state(typeof window === 'undefined' ? 0 : window.innerWidth);
+	let editorHeight = $state(typeof window === 'undefined' ? 0 : window.innerHeight);
+
+	// Below lg, or in a dock too narrow for both columns' minimums, there is
+	// room for one column: the headers become the switch between them, and the
+	// chat is the one shown first.
+	const narrowWindow = mediaQuery('(max-width: 1023.98px)');
+	const narrow = $derived(showsOneColumn(narrowWindow.current, dockWidth));
+	let pane = $state<'chat' | 'logs'>('chat');
+	const showsChat = $derived(hasChat && (!narrow || pane === 'chat'));
+	const showsLogs = $derived(!hasChat || !narrow || pane === 'logs');
 	// The dock's 70 % cap is of the column it shares with the canvas.
 	$effect(() => {
 		const parent = root?.parentElement;
@@ -138,42 +151,82 @@
 	const height = $derived(clampDockHeight(dockLayout.height, editorHeight));
 	const heightMax = $derived(editorHeight > 0 ? clampDockHeight(Number.MAX_SAFE_INTEGER, editorHeight) : undefined);
 	const chatWidth = $derived(clampChatWidth(dockLayout.chatWidth, dockWidth));
-	const open = $derived(dockLayout.open);
+	const open = $derived(dockLayout.open || revealed);
 
 	let chatColumn = $state<ReturnType<typeof ChatColumn>>();
 	let toggleButton = $state<HTMLButtonElement>();
+	/**
+	 * The control on the canvas that opened the chat — the canvas's Open chat
+	 * button or the Chat Trigger's own — which Escape gives focus back to.
+	 * Not state: nothing renders from it.
+	 */
+	let chatOpener: HTMLElement | null = null;
 
-	/** Opens the dock on the chat and puts the caret in its input. */
-	export async function openChat(): Promise<void> {
-		setDockOpen(true);
+	/** The person opened or collapsed the dock: their choice, stored, and the end of a run's reveal. */
+	function setOpen(next: boolean) {
+		revealed = false;
+		setDockOpen(next);
+	}
+
+	/**
+	 * Opens the dock on the chat and puts the caret in its input. `opener` is
+	 * the canvas control that asked, which Escape returns focus to.
+	 */
+	export async function openChat(opener: HTMLElement | null = null): Promise<void> {
+		chatOpener = opener;
+		setOpen(true);
 		pane = 'chat';
 		await tick();
 		chatColumn?.focus();
 	}
 
-	function toggle() {
-		setDockOpen(!open);
+	/** Whether the chat is on screen: the dock open on its Chat column. */
+	export function chatShown(): boolean {
+		return open && showsChat;
 	}
 
-	/** A column header: on a narrow screen it picks the column, and otherwise it collapses or opens the dock. */
+	/**
+	 * The canvas's Open chat / Hide chat button: hides the chat when it is
+	 * shown, and otherwise opens it — which, in a dock showing its Logs
+	 * column alone, switches to the chat rather than collapsing.
+	 */
+	export function toggleChat(opener: HTMLElement | null = null): void {
+		if (chatShown()) {
+			chatOpener = null;
+			setOpen(false);
+			return;
+		}
+		void openChat(opener);
+	}
+
+	function toggle() {
+		chatOpener = null;
+		setOpen(!open);
+	}
+
+	/** A column header: in one-column mode it picks the column, and otherwise it collapses or opens the dock. */
 	function header(which: 'chat' | 'logs') {
-		if (narrow.current && hasChat && (pane !== which || !open)) {
+		if (narrow && hasChat && (pane !== which || !open)) {
 			pane = which;
-			setDockOpen(true);
+			setOpen(true);
 			return;
 		}
 		toggle();
 	}
 
 	function collapseFromChat() {
-		setDockOpen(false);
-		// The column that held focus is gone; the chevron is where it can come back from.
-		void tick().then(() => toggleButton?.focus());
+		// The column that held focus is gone: focus goes back to the canvas
+		// control that opened the chat, or else to the chevron, where the dock
+		// can come back from.
+		const opener = chatOpener?.isConnected ? chatOpener : null;
+		chatOpener = null;
+		setOpen(false);
+		void tick().then(() => (opener ?? toggleButton)?.focus());
 	}
 
-	/** On a narrow screen the logs are the other column: a picked run is shown by switching to them. */
+	/** In one-column mode the logs are the other column: a picked run is shown by switching to them. */
 	function showPickedRun() {
-		if (narrow.current) pane = 'logs';
+		if (narrow) pane = 'logs';
 	}
 
 	function resetSession() {
@@ -318,7 +371,7 @@
 	{/if}
 
 	<div class="flex shrink-0 items-stretch {open ? 'border-b border-border' : ''}" style:height="{DOCK_STRIP_HEIGHT}px">
-		{#if hasChat && !narrow.current}
+		{#if hasChat && !narrow}
 			<div class="flex shrink-0 items-center gap-1 border-r border-border px-2" style:width="{chatWidth}px">
 				{@render chatTitle(false)}
 				{#if open}{@render sessionControls()}{/if}
@@ -349,10 +402,10 @@
 	{#if open}
 		<div id="logs-dock-body" class="relative flex min-h-0 flex-1 animate-in fade-in-0 duration-(--kf-dur-base) ease-(--kf-ease-out)">
 			{#if showsChat}
-				<div class="min-h-0 shrink-0 {narrow.current ? 'w-full' : 'border-r border-border'}" style:width={narrow.current ? undefined : `${chatWidth}px`}>
+				<div class="min-h-0 shrink-0 {narrow ? 'w-full' : 'border-r border-border'}" style:width={narrow ? undefined : `${chatWidth}px`}>
 					<ChatColumn bind:this={chatColumn} {session} {copy} hasMemory={chatMemory} {dirty} busy={running} {onFocusIssue} onShowRun={showPickedRun} onEscape={collapseFromChat} />
 				</div>
-				{#if !narrow.current}
+				{#if !narrow}
 					<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 					<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 					<div
@@ -376,6 +429,7 @@
 				<div class="min-h-0 min-w-0 flex-1">
 					<LogsColumn
 						rows={shownRows}
+						executionId={picked ? picked.id : runLog.execution?.id}
 						log={shownLog}
 						live={!picked && running}
 						overview={hasChat}

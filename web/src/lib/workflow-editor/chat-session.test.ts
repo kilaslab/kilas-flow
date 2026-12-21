@@ -86,14 +86,32 @@ describe('ChatSession', () => {
 	});
 
 	it('sends nothing blank, nothing while a reply runs and nothing while another run is in flight', async () => {
-		const fake = host();
+		let finish: (value: ExecutionResource) => void = () => {};
+		const fake = host(() => new Promise((resolve) => (finish = resolve)));
 		const session = new ChatSession(fake.value);
 		await session.send('   ');
+		expect(fake.sent).toEqual([]);
+
+		// A reply is running: a second message, from the draft or as Send
+		// again, waits rather than starting a second run.
+		const pending = session.send('first');
+		expect(session.sending).toBe(true);
+		session.draft = 'second';
+		expect(session.canSend).toBe(false);
+		await session.send();
+		await session.repost(session.messages[0].id);
+		expect(fake.sent.map((payload) => payload.chatInput)).toEqual(['first']);
+		expect(session.draft).toBe('second');
+		finish(execution('done'));
+		await pending;
+		expect(session.messages.filter((message) => message.role === 'user')).toHaveLength(1);
+
+		// Another run of the workflow is in flight.
 		fake.setBusy(true);
 		session.draft = 'later';
 		expect(session.canSend).toBe(false);
 		await session.send();
-		expect(fake.sent).toEqual([]);
+		expect(fake.sent).toHaveLength(1);
 		expect(session.draft).toBe('later');
 	});
 
@@ -244,6 +262,19 @@ describe('ChatSession', () => {
 		session.selectRun(reply.id);
 		await session.send('second');
 		expect(session.selectedRun).toBeNull();
+	});
+
+	it('lets a run that starts take the logs from a run picked earlier, and a run that stops change nothing', async () => {
+		const session = new ChatSession(host().value);
+		await session.send('first');
+		const reply = session.messages[1];
+		session.selectRun(reply.id);
+		session.runningChanged(false);
+		expect(session.selectedRun).toBe(reply.id);
+		// Execute, or a run started elsewhere: the dock calls this as `running` turns true.
+		session.runningChanged(true);
+		expect(session.selectedRun).toBeNull();
+		expect(session.selectedExecution).toBeNull();
 	});
 
 	it('keeps the start of the reply in flight, for a counter that outlives the column', async () => {

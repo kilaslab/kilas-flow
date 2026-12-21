@@ -311,29 +311,34 @@
 			{/if}
 		</div>
 
-		{#if chatTrigger && actions?.canOpenChat()}
+		{#if chatTrigger && !node.disabled && actions?.canOpenChat()}
 			<!-- The Chat Trigger's run action, on its free left side (a trigger has
 			     no input). It shows while the node is hovered or selected, or while
-			     it holds focus, and it is a tab stop inside the node either way.
-			     Only the button turns pointer events off while hidden: the strip
-			     around it keeps them, so a pointer that lands there in one jump
-			     still hovers the node and brings the button up under it. The click
-			     is kept from the node, so opening the chat leaves the selection as
-			     it was. -->
-			<div class="nodrag nopan absolute top-1/2 right-full -translate-y-1/2 pr-3">
-				<button
-					type="button"
-					data-testid="canvas-node-open-chat"
-					class="pointer-events-none inline-flex h-6 items-center gap-1 rounded-full border border-border bg-card px-2 text-xs font-medium whitespace-nowrap text-foreground opacity-0 shadow-md transition-[opacity,background-color] group-hover/node:pointer-events-auto group-hover/node:opacity-100 group-data-[selected=true]/node:pointer-events-auto group-data-[selected=true]/node:opacity-100 hover:bg-(--kf-hover) focus:opacity-100 motion-reduce:transition-none"
-					onclick={(event) => {
-						event.stopPropagation();
-						actions?.openChat();
-					}}
-				>
-					<MessageCircle aria-hidden="true" class="size-3.5" />
-					{m.editor_chat_open()}
-				</button>
-			</div>
+			     the node or the pill holds keyboard focus, and it is a tab stop
+			     inside the node either way. Hidden, it takes no pointer events, so
+			     the canvas beside the node pans and selects as anywhere else; shown,
+			     its `before:` strip bridges the gap to the node, so the pointer can
+			     travel from one to the other without the pill going away. Its
+			     click and its Enter/Space are kept from the node, so opening the
+			     chat leaves the selection as it was. A disabled trigger cannot run
+			     and offers no chat. -->
+			<button
+				type="button"
+				data-testid="canvas-node-open-chat"
+				class="nodrag nopan pointer-events-none absolute top-1/2 right-full mr-3 inline-flex h-6 -translate-y-1/2 items-center gap-1 rounded-full border border-border bg-card px-2 text-xs font-medium whitespace-nowrap text-foreground opacity-0 shadow-md transition-[opacity,background-color] group-hover/node:pointer-events-auto group-hover/node:opacity-100 group-focus-within/node:pointer-events-auto group-focus-within/node:opacity-100 group-data-[selected=true]/node:pointer-events-auto group-data-[selected=true]/node:opacity-100 in-[.svelte-flow\_\_node:focus-visible]:pointer-events-auto in-[.svelte-flow\_\_node:focus-visible]:opacity-100 before:absolute before:inset-y-0 before:left-full before:w-3 before:content-[''] hover:bg-(--kf-hover) focus:pointer-events-auto focus:opacity-100 motion-reduce:transition-none"
+				onclick={(event) => {
+					event.stopPropagation();
+					actions?.openChat(event.currentTarget);
+				}}
+				onkeydown={(event) => {
+					// Svelte Flow's node selects itself on Enter and Space; this
+					// press belongs to the button.
+					if (event.key === 'Enter' || event.key === ' ') event.stopPropagation();
+				}}
+			>
+				<MessageCircle aria-hidden="true" class="size-3.5" />
+				{m.editor_chat_open()}
+			</button>
 		{/if}
 
 		{#if invalid && !runStateIcon(runVisual)}

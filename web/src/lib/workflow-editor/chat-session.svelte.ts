@@ -184,6 +184,15 @@ export class ChatSession {
 		return true;
 	}
 
+	/**
+	 * The workflow started or stopped running, whoever started it. A run that
+	 * starts is the one the logs follow, so a run picked from an earlier
+	 * message gives way to it; one that stops changes nothing.
+	 */
+	runningChanged(running: boolean): void {
+		if (running) this.selectedRun = null;
+	}
+
 	/** Shows a message's run in the logs, or the latest run again when it is already shown. */
 	selectRun(messageId: string | null): void {
 		this.selectedRun = messageId === this.selectedRun ? null : messageId;

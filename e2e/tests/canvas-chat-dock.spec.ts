@@ -50,10 +50,13 @@ test('Open chat on the canvas and on the Chat Trigger opens the dock with the cu
 	await expect(open).toHaveAttribute('aria-expanded', 'false');
 	await expect(page.getByTestId('workflow-chat-panel')).toHaveCount(0);
 
+	// One name whatever it says, with the state in aria-expanded.
+	await expect(open).toHaveAccessibleName('Chat');
 	await open.click();
 	await expect(dock).toHaveAttribute('data-open', 'true');
 	await expect(input).toBeFocused();
 	await expect(open).toHaveText('Hide chat');
+	await expect(open).toHaveAccessibleName('Chat');
 	await expect(open).toHaveAttribute('aria-expanded', 'true');
 
 	await open.click();
@@ -61,25 +64,50 @@ test('Open chat on the canvas and on the Chat Trigger opens the dock with the cu
 	await expect(input).toHaveCount(0);
 	await expect(open).toHaveText('Open chat');
 
+	// Escape in the chat collapses the dock and gives focus back to the
+	// button that opened it.
+	await open.click();
+	await expect(input).toBeFocused();
+	await page.keyboard.press('Escape');
+	await expect(dock).toHaveAttribute('data-open', 'false');
+	await expect(open).toBeFocused();
+
 	// The trigger's own button: out of sight until the node is hovered.
 	const trigger = page.locator('[data-testid="workflow-canvas"] .svelte-flow__node').filter({ hasText: 'When chat message received' }).first();
 	const nodeButton = trigger.getByTestId('canvas-node-open-chat');
 	await page.mouse.move(1, 1);
 	await expect(nodeButton).toHaveCSS('opacity', '0');
+	// Hidden, it takes no pointer: the canvas beside the node is canvas.
+	await expect(nodeButton).toHaveCSS('pointer-events', 'none');
 	await trigger.hover();
 	await expect(nodeButton).toHaveCSS('opacity', '1');
 	await nodeButton.click();
 	await expect(dock).toHaveAttribute('data-open', 'true');
 	await expect(input).toBeFocused();
-
-	// And from the keyboard: a tab stop inside the node that shows itself on focus.
-	await page.getByTestId('logs-dock-toggle').click();
+	await expect(trigger).not.toHaveClass(/\bselected\b/);
+	// Escape gives focus back to the node's own button.
+	await page.keyboard.press('Escape');
 	await expect(dock).toHaveAttribute('data-open', 'false');
+	await expect(nodeButton).toBeFocused();
+
+	// And from the keyboard: a tab stop inside the node that shows itself on
+	// focus, whose Enter opens the chat without selecting the node.
 	await page.mouse.move(1, 1);
 	await nodeButton.focus();
 	await expect(nodeButton).toHaveCSS('opacity', '1');
 	await page.keyboard.press('Enter');
 	await expect(input).toBeFocused();
+	await expect(trigger).not.toHaveClass(/\bselected\b/);
+});
+
+test('a disabled Chat Trigger offers no chat, on the canvas or on the node', async ({ page, server }) => {
+	const document = chatWorkflowDocument('E2E Dock Disabled') as { nodes: Record<string, unknown>[] };
+	document.nodes[0].disabled = true;
+	const workflow = await createWorkflow(server.baseURL, document);
+	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+	await expect(page.locator('[data-testid="workflow-canvas"] .svelte-flow__node').first()).toBeVisible();
+	await expect(page.getByTestId('workflow-chat-button')).toHaveCount(0);
+	await expect(page.getByTestId('canvas-node-open-chat')).toHaveCount(0);
 });
 
 test('beside an executable trigger, Execute stays the filled button and Open chat sits next to it', async ({ page, server }) => {
@@ -231,17 +259,36 @@ test('the logs list the run’s steps in order, a step selects its node, and an 
 	await expect(page.getByRole('region', { name: 'Reply properties' })).toBeVisible();
 	await expect(reply).toHaveAttribute('aria-current', 'true');
 
-	// An earlier message's run, then back to the latest.
+	// An earlier message's run, then back to the latest: the list says which
+	// run it is, and that is the run the reply links to.
 	await send(page, 'second message', 2);
-	const showFirst = messages(page).locator('[data-role="assistant"]').first().getByTestId('workflow-chat-show-run');
+	const replies = messages(page).locator('[data-role="assistant"]');
+	const runOf = async (index: number) => ((await replies.nth(index).getByRole('link', { name: 'View execution' }).getAttribute('href')) ?? '').split('/').at(-1);
+	const firstRun = await runOf(0);
+	const latestRun = await runOf(1);
+	expect(firstRun).toBeTruthy();
+	expect(firstRun).not.toBe(latestRun);
+	const overview = dock.getByTestId('chat-logs-overview');
+	await expect(overview).toHaveAttribute('data-execution-id', latestRun!);
+
+	const showFirst = replies.first().getByTestId('workflow-chat-show-run');
 	await expect(showFirst).toHaveAttribute('aria-pressed', 'false');
 	await showFirst.click();
 	await expect(showFirst).toHaveAttribute('aria-pressed', 'true');
 	await expect(dock).toContainText('An earlier message’s run');
+	await expect(overview).toHaveAttribute('data-execution-id', firstRun!);
 	await expect(steps).toHaveCount(2);
 	await dock.getByRole('button', { name: 'Show the latest run' }).click();
 	await expect(showFirst).toHaveAttribute('aria-pressed', 'false');
 	await expect(dock).not.toContainText('An earlier message’s run');
+	await expect(overview).toHaveAttribute('data-execution-id', latestRun!);
+
+	// A run that starts takes the logs from a picked one.
+	await showFirst.click();
+	await expect(overview).toHaveAttribute('data-execution-id', firstRun!);
+	await send(page, 'third message', 3);
+	await expect(showFirst).toHaveAttribute('aria-pressed', 'false');
+	await expect(overview).toHaveAttribute('data-execution-id', (await runOf(2))!);
 });
 
 test('the dock’s height, chat width and open state are remembered across a reload', async ({ page, server }) => {
@@ -309,6 +356,18 @@ test('on a narrow window the dock shows one column at a time, and the conversati
 	await expect(logsTab).toHaveAttribute('aria-pressed', 'true');
 	await expect(dock.getByTestId('workflow-chat-panel')).toHaveCount(0);
 	await expect(dock.getByTestId('chat-logs-overview').locator('li')).toHaveCount(2);
+
+	// With the logs shown, the canvas button offers the chat and switches
+	// to it rather than collapsing the dock.
+	const open = page.getByTestId('workflow-chat-button');
+	await expect(open).toHaveText('Open chat');
+	await expect(open).toHaveAttribute('aria-expanded', 'false');
+	await open.click();
+	await expect(dock).toHaveAttribute('data-open', 'true');
+	await expect(chatTab).toHaveAttribute('aria-pressed', 'true');
+	await expect(page.getByTestId('workflow-chat-input')).toBeFocused();
+	await expect(open).toHaveText('Hide chat');
+	await logsTab.click();
 
 	await chatTab.click();
 	await expect(messages(page).locator('[data-role="assistant"]')).toHaveCount(1);
