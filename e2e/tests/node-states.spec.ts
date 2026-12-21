@@ -184,6 +184,12 @@ test('Disable, Pin, Duplicate and Delete from the context menu act on the node, 
 	await menu(page).getByRole('menuitem', { name: /^Duplicate/ }).click();
 	await expect(nodes).toHaveCount(4);
 
+	// The duplicate is selected and its inspector takes the right rail, which
+	// can hide the last node on a narrow canvas: clear the selection and fit
+	// the view before reaching for it.
+	await canvas(page).locator('.svelte-flow__pane').click({ position: { x: 10, y: 10 } });
+	await page.getByRole('button', { name: 'Fit View' }).click();
+	await expect(node(page, 'off')).toBeInViewport();
 	await node(page, 'off').click({ button: 'right' });
 	await menu(page).getByRole('menuitem', { name: /^Delete/ }).click();
 	await expect(nodes).toHaveCount(3);
