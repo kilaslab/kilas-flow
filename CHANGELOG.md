@@ -584,6 +584,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   expression. The Summarization Chain's together mode makes one call and
   takes the first item's value.
 
+- The canvas's library credit link renders at the type scale's 11px floor instead of the library's 10px.
+
 - An imported n8n Extract From File text or JSON read with no destination
   field now writes to `data`, n8n's default, instead of the native node's
   `text`, so the nodes after it find the file's contents. A read's `encoding`
