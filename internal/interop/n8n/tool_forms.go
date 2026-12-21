@@ -31,6 +31,10 @@ const (
 	// GoogleSheetsToolNodeType is the Sheets tool form; the node itself is in googlesheets.go.
 	GoogleSheetsToolNodeType = "kilasflow.googleSheetsTool"
 	TelegramToolNodeType     = "pack.telegramTool"
+	// The Date & Time, Slack and Supabase tools, named by the nodes package.
+	DateTimeToolNodeType = nodes.DateTimeToolNodeType
+	SlackToolNodeType    = nodes.SlackToolNodeType
+	SupabaseToolNodeType = nodes.SupabaseToolNodeType
 )
 
 // toolOnlyParameters are what n8n adds to a node to make its tool; the base
@@ -307,6 +311,59 @@ func airtableToolToKilas(node Node) (map[string]any, []Unsupported) {
 		parameters["columns"] = sheetsMapper(original, fromN8NTree)
 	}
 	return parameters, append(issues, toolFormRefusals(AirtableToolNodeType, parameters)...)
+}
+
+// dateTimeToolToKilas maps n8n's Date & Time tool: the generic tool
+// translation over the Date & Time node's own, and a blocking issue for what
+// the tool form refuses (the model choosing the operation).
+//
+// The node's own translator imports an operation it does not know, or one an
+// expression chooses, as "get current date" with a note. A tool must not
+// answer the model with something other than what its author wrote, so here
+// either is a blocking issue in place of that note.
+func dateTimeToolToKilas(node Node) (map[string]any, []Unsupported) {
+	parameters, issues := toolFormToKilas(mapping{toKilas: dateTimeToKilas})(node)
+	raw, present := node.Parameters["operation"]
+	text, isText := raw.(string)
+	var refusal string
+	switch {
+	case !present || (isText && text == ""):
+	case !isText || strings.HasPrefix(text, "="):
+		refusal = "the model (through $fromAI) or an expression chooses what this tool computes. This server's Date & Time " +
+			"tool runs the operation its author sets: choose one before activating."
+	case !nodes.DateTimeSupports(text):
+		refusal = fmt.Sprintf("this tool runs the n8n Date & Time operation %q, which this server's Date & Time node does not: "+
+			"it reads the current date, adds to, subtracts from, formats, rounds and compares dates, and takes a part of one. "+
+			"Choose one of those before activating.", text)
+	}
+	if refusal != "" {
+		kept := issues[:0]
+		for _, issue := range issues {
+			if issue.Field != "operation" {
+				kept = append(kept, issue)
+			}
+		}
+		issues = append(kept, Unsupported{Severity: SeverityBlocking, Field: "operation", Reason: refusal})
+	}
+	return parameters, append(issues, toolFormRefusals(DateTimeToolNodeType, parameters)...)
+}
+
+// slackToolToKilas maps n8n's Slack tool: the generic tool translation over
+// the Slack node's own, and a blocking issue for what the tool form refuses
+// (the model choosing what kind of call it makes, or who a message appears
+// to come from).
+func slackToolToKilas(node Node) (map[string]any, []Unsupported) {
+	parameters, issues := toolFormToKilas(mapping{toKilas: slackToKilas})(node)
+	return parameters, append(issues, toolFormRefusals(SlackToolNodeType, parameters)...)
+}
+
+// supabaseToolToKilas maps n8n's Supabase tool: the generic tool translation
+// over the Supabase node's own, and a blocking issue for what the tool form
+// refuses (the model choosing the table, the filter's columns or a string
+// filter's text, and a write that maps its columns from the agent's input).
+func supabaseToolToKilas(node Node) (map[string]any, []Unsupported) {
+	parameters, issues := toolFormToKilas(mapping{toKilas: supabaseToKilas})(node)
+	return parameters, append(issues, toolFormRefusals(SupabaseToolNodeType, parameters)...)
 }
 
 // toolFormRefusals reports, as a blocking issue on the parameter each is

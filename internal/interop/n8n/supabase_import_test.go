@@ -308,20 +308,6 @@ func TestSupabaseBlocksOnWhatIsMissingAndDropsWhatItDoesNotRead(t *testing.T) {
 	}
 }
 
-// supabaseTool has no entry among the tool variants, as githubTool and
-// notionTool have none: it imports as the placeholder, naming its type.
-func TestSupabaseToolImportsAsAPlaceholder(t *testing.T) {
-	t.Parallel()
-	imported, result := importNode(t, "n8n-nodes-base.supabaseTool", 1, `{"operation":"getAll","tableId":"leads"}`)
-	if imported.Type != n8n.UnsupportedNodeType {
-		t.Fatalf("imported as %s, want the placeholder", imported.Type)
-	}
-	blocking := blockingFor(result, "Legacy")
-	if len(blocking) == 0 || !strings.Contains(blocking[0].Reason, "n8n-nodes-base.supabaseTool") {
-		t.Errorf("blocking = %+v, want the tool's type named", blocking)
-	}
-}
-
 // The template-shaped fixture imports with nothing to fix but the credential
 // to attach, every Supabase node taking a supabaseApi credential, and
 // compiles once one is bound. Each operation and filter mode is in it.

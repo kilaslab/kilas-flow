@@ -1586,7 +1586,7 @@ to the project's host.
 
 | Runs | Imports as a placeholder |
 | --- | --- |
-| Row: Create, Get, Get Many, Update, Delete. Filters built from conditions (Equals, Not Equals, Greater/Less Than (or Equal), LIKE, ILIKE, Is, Full-Text with any of the four search functions), matching any or all of them, or written as a string with `$1`, `$2` parameters; Get Many with no filter too. Rows sent by auto-mapping the item (less the inputs to ignore) or column by column. A custom schema. | A resource, an operation, a filter mode, a match type, a condition, a search function or a way to send a row not in that list, or a key in a condition or column row the node does not read. A sign-in other than a secret key or OAuth2. The agent-tool form, `n8n-nodes-base.supabaseTool`, which has no native counterpart yet. |
+| Row: Create, Get, Get Many, Update, Delete. Filters built from conditions (Equals, Not Equals, Greater/Less Than (or Equal), LIKE, ILIKE, Is, Full-Text with any of the four search functions), matching any or all of them, or written as a string with `$1`, `$2` parameters; Get Many with no filter too. Rows sent by auto-mapping the item (less the inputs to ignore) or column by column. A custom schema. | A resource, an operation, a filter mode, a match type, a condition, a search function or a way to send a row not in that list, or a key in a condition or column row the node does not read. A sign-in other than a secret key or OAuth2. |
 
 - **OAuth2 imports set to Secret Key, blocking.** The REST API answers a key
   as it answers OAuth2, so the node imports runnable once a `supabaseApi`
@@ -1669,6 +1669,9 @@ to the project's host.
 | `n8n-nodes-base.googleDocsTool` | `kilasflow.googleDocsTool` |
 | `n8n-nodes-base.googleTasksTool` | `kilasflow.googleTasksTool` |
 | `n8n-nodes-base.airtableTool` | `kilasflow.airtableTool` |
+| `n8n-nodes-base.dateTimeTool` | `kilasflow.dateTimeTool` |
+| `n8n-nodes-base.slackTool` | `kilasflow.slackTool` |
+| `n8n-nodes-base.supabaseTool` | `kilasflow.supabaseTool` |
 | `n8n-nodes-base.telegramTool` | `pack.telegramTool` |
 | `@n8n/n8n-nodes-langchain.mcpClientTool` | `kilasflow.mcpClientTool` |
 | `n8n-nodes-mcp.mcpClientTool` (community package) | `kilasflow.mcpClientTool` (import only; see below) |
@@ -2120,6 +2123,34 @@ The model may fill the record ID, a search's formula, sort, view, fields,
 Return All and limit. A `$fromAI` or an expression where the author's choice
 belongs is a **blocking** diagnostic on that field, as for the other tool
 forms, and the node checks the same again each time the agent calls it.
+The Date & Time tool (version 2, n8n's only tool version) keeps its operation
+the author's; the model may fill the dates, the amount and unit, the format and
+the zone. As a step the node writes its answer onto the item it was given; as a
+tool it answers with the result alone, under its output field, as n8n's tool
+does. An operation the node does not run, or one an expression or `$fromAI`
+chooses, is a **blocking** diagnostic rather than the step node's fallback to
+the current date. The Slack tool (versions 2 to 2.5) keeps the resource, the
+operation, the sign-in, whether a message goes to a channel or a user (Send
+Message To) and the message type the author's, and so are a custom bot name and
+bot photo, so the model cannot post under another name; Options are an object
+the author writes. The model may fill the channel or member, the text, blocks
+or attachments, the thread to reply in, a search's query and how many to read.
+A channel the model names may not be a member (an ID starting `U` or `W`, or
+an `@name`), nor a member a channel (an ID starting `C`, `G` or `D`, or a
+`#name`), and a search the author confined to channels refuses a query with
+`in:` or `-in:`.
+The Supabase tool keeps the table, the schema, the sign-in, the filter mode and
+match type, each condition's column, comparison and search function, a string
+filter's text, a read's order and each column a write sends the author's; the
+model fills a condition's value, a column's value, a string filter's `$1`, `$2`
+parameters and the limit. A parameter goes in as a value, so it cannot add a
+filter: inside a logic tree or a list it must be the whole value, or sit in a
+value written in double quotes (`or=(name.ilike."*$1*")`), where it is escaped.
+An Update or a Delete run as a tool refuses a like or ilike pattern made only
+of wildcards. A create or update that maps its columns automatically is a
+**blocking** diagnostic, as for the PostgreSQL tool. Slack and Supabase refuse at import
+whatever their nodes refuse, with the same reason, and check the call again each
+time the agent makes it.
 A tool whose base node is mapped but that has no tool form here yet (Google
 Drive's, for one) imports as a placeholder that says so.
 
