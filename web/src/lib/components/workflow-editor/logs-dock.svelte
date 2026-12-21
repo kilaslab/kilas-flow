@@ -367,10 +367,13 @@
 {/snippet}
 
 <!-- `nokey`: Svelte Flow's Backspace and Delete leave the canvas selection
-     alone while focus is anywhere in the dock, not only in its fields. -->
+     alone while focus is anywhere in the dock, not only in its fields.
+     `data-owns-keys` does the same for the editor's own shortcuts
+     (shortcuts.ts controlOwnsKey): only save still reaches the canvas. -->
 <section
 	bind:this={root}
 	bind:clientWidth={dockWidth}
+	data-owns-keys
 	data-testid="logs-dock"
 	data-open={open ? 'true' : 'false'}
 	aria-label={hasChat ? m.editor_logs_dock_aria() : m.executions_ai_logs()}

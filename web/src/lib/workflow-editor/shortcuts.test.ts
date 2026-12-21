@@ -173,6 +173,27 @@ describe('controlOwnsKey', () => {
 	// focusable separators (the WAI-ARIA window splitter). Tab on one opened
 	// the node picker, and Enter, d or p acted on the canvas selection; a
 	// focused handle owns its keys, save aside.
+	// The logs and chat dock: focus on a reply, a log row or a dock button
+	// left the canvas selection out of sight, yet Ctrl+X cut it, Ctrl+C copied
+	// it, d and p toggled it, and Tab or n opened the node picker.
+	it('gives every key but save to anything inside the dock', () => {
+		const inDock = (tagName: string) =>
+			({ tagName, closest: (selector: string) => (selector === '[data-owns-keys]' ? {} : null) }) as unknown as EventTarget;
+		for (const target of [inDock('BUTTON'), inDock('DIV'), inDock('LI'), inDock('A')]) {
+			for (const key of ['Tab', 'Enter', 'd', 'p', 'n', 'x', 'c', 'Delete', '?']) {
+				expect(controlOwnsKey(target, key), key).toBe(true);
+			}
+			expect(editorShortcut(press('x', { ctrlKey: true }), target)).toBeNull();
+			expect(editorShortcut(press('c', { ctrlKey: true }), target)).toBeNull();
+			expect(editorShortcut(press('d'), target)).toBeNull();
+			expect(editorShortcut(press('Tab'), target)).toBeNull();
+			expect(editorShortcut(press('s', { ctrlKey: true }), target)).toBe('save');
+		}
+		// A node on the canvas keeps its keys.
+		const node = { tagName: 'DIV', closest: (selector: string) => (selector.includes('role="group"') ? {} : null) } as unknown as EventTarget;
+		expect(editorShortcut(press('d'), node)).toBe('toggle-disabled');
+	});
+
 	it('gives every key but save to a focused resize handle', () => {
 		const separator = { tagName: 'DIV', closest: (selector: string) => (selector.includes('role="separator"') ? {} : null) } as unknown as EventTarget;
 		for (const key of ['Tab', 'Enter', 'd', 'p', 'n', 'ArrowUp', '1', '?']) {
