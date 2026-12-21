@@ -374,6 +374,33 @@ func (service *Service) ExecutionState(ctx context.Context, tenant repository.Te
 	return service.executions.ExecutionState(ctx, tenant, executionID)
 }
 
+// nodeResponseReader is the narrow read of the node runs that carry a
+// response. The GORM store implements it.
+type nodeResponseReader interface {
+	NodeResponsesAfter(ctx context.Context, tenant repository.TenantScope, executionID string, afterSequence int) ([]execution.NodeRun, error)
+}
+
+// ChatMessagesAfter reads the node runs of an execution after a sequence that
+// carry a response, with only their node, sequence, status and response: the
+// poll of a chat answered by Respond to Chat nodes. A store without the narrow
+// read answers from the whole record.
+func (service *Service) ChatMessagesAfter(ctx context.Context, tenant repository.TenantScope, executionID string, afterSequence int) ([]execution.NodeRun, error) {
+	if reader, ok := service.executions.(nodeResponseReader); ok {
+		return reader.NodeResponsesAfter(ctx, tenant, executionID, afterSequence)
+	}
+	record, err := service.executions.Get(ctx, tenant, executionID)
+	if err != nil {
+		return nil, err
+	}
+	runs := make([]execution.NodeRun, 0, len(record.NodeRuns))
+	for _, run := range record.NodeRuns {
+		if run.Sequence > afterSequence && len(run.Response) > 0 {
+			runs = append(runs, run)
+		}
+	}
+	return runs, nil
+}
+
 // runOnce claims one execution under claimCtx and runs it under ctx. They are
 // one context for a single RunOnce; a pool passes its claim context, so a drain
 // that begins while a worker is between its check and its claim fails that
@@ -864,12 +891,34 @@ type traceWriter struct {
 }
 
 func (service *Service) newTraceWriter(ctx context.Context, tenant repository.TenantScope, record execution.Record, document workflow.Document, nodeTypes map[string]string, seqBase int) *traceWriter {
-	persist := workflow.ReadExecutionSaving(document.Settings).Progress || service.relaySend != nil
+	persist := ProgressPersisted(document, service.relaySend != nil)
 	return &traceWriter{
 		service: service, ctx: ctx, tenant: tenant, record: record,
 		nodeTypes: nodeTypes, seqBase: seqBase, persist: persist,
 		written: make(map[int]bool), published: make(map[int]bool),
 	}
+}
+
+// RespondToChatNodeType is the Respond to Chat node's type. The chat that
+// node answers reads its messages from the stored node runs while the run
+// works, so a workflow that has one saves its progress as it goes.
+const RespondToChatNodeType = "kilasflow.respondToChat"
+
+// ProgressPersisted reports whether a run of document writes each node row
+// as it happens: when its settings ask for it (saveExecutionProgress, on by
+// default), when another process reads the rows (relay), and when it has a
+// Respond to Chat node, whose chat reads the rows for the messages it sent
+// and would otherwise see none until the run paused or ended.
+func ProgressPersisted(document workflow.Document, relay bool) bool {
+	if relay || workflow.ReadExecutionSaving(document.Settings).Progress {
+		return true
+	}
+	for _, node := range document.Nodes {
+		if node.Type == RespondToChatNodeType {
+			return true
+		}
+	}
+	return false
 }
 
 // sink persists and publishes one row the runner has just appended.

@@ -30,7 +30,7 @@ import (
 // in the wait's checkpoint. The public chat resumes a waiting run with the
 // session's next message, which becomes this node's output.
 const (
-	RespondToChatNodeType   = "kilasflow.respondToChat"
+	RespondToChatNodeType   = engine.RespondToChatNodeType
 	RespondToChatExecutorID = "core.respondToChat"
 )
 

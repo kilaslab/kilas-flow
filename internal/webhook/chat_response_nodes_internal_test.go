@@ -15,6 +15,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/shutdown"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -25,29 +26,59 @@ type sessionBindings struct {
 	mu      sync.Mutex
 	claims  map[string]string
 	windows map[string]time.Duration
+	expires map[string]time.Time
 	// renewals counts RenewDelivery calls per claim.
 	renewals map[string]int
 	// claimErr, when set, fails every claim.
 	claimErr error
+	// deadlines are the deadlines of the contexts each call was made on,
+	// by method.
+	deadlines map[string]time.Time
 }
 
 func newSessionBindings() *sessionBindings {
-	return &sessionBindings{claims: map[string]string{}, windows: map[string]time.Duration{}, renewals: map[string]int{}}
+	return &sessionBindings{
+		claims: map[string]string{}, windows: map[string]time.Duration{}, expires: map[string]time.Time{},
+		renewals: map[string]int{}, deadlines: map[string]time.Time{},
+	}
 }
 
-func (store *sessionBindings) ClaimDelivery(_ context.Context, tenantID, route, deliveryID, executionID string, window time.Duration) (string, bool, error) {
+func (store *sessionBindings) noteDeadline(ctx context.Context, method string) {
+	if deadline, ok := ctx.Deadline(); ok {
+		store.deadlines[method] = deadline
+	}
+}
+
+func (store *sessionBindings) ClaimDelivery(ctx context.Context, tenantID, route, deliveryID, executionID string, window time.Duration) (string, bool, error) {
+	claim, claimed, err := store.ClaimDeliveryRecord(ctx, tenantID, route, deliveryID, executionID, window)
+	return claim.ExecutionID, claimed, err
+}
+
+func (store *sessionBindings) ClaimDeliveryRecord(ctx context.Context, tenantID, route, deliveryID, executionID string, window time.Duration) (repository.DeliveryClaim, bool, error) {
 	store.mu.Lock()
 	defer store.mu.Unlock()
+	store.noteDeadline(ctx, "claim")
 	if store.claimErr != nil {
-		return "", false, store.claimErr
+		return repository.DeliveryClaim{}, false, store.claimErr
 	}
 	key := tenantID + "|" + route + "|" + deliveryID
 	if owner, found := store.claims[key]; found {
-		return owner, false, nil
+		return repository.DeliveryClaim{ExecutionID: owner, ExpiresAt: store.expires[key]}, false, nil
 	}
 	store.claims[key] = executionID
 	store.windows[key] = window
-	return executionID, true, nil
+	store.expires[key] = time.Now().Add(window)
+	return repository.DeliveryClaim{ExecutionID: executionID, ExpiresAt: store.expires[key]}, true, nil
+}
+
+func (store *sessionBindings) ExtendDelivery(_ context.Context, tenantID, route, deliveryID, executionID string, until time.Time) error {
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	key := tenantID + "|" + route + "|" + deliveryID
+	if store.claims[key] == executionID && store.expires[key].Before(until) {
+		store.expires[key] = until
+	}
+	return nil
 }
 
 func (store *sessionBindings) RecordDeliveryExecution(_ context.Context, tenantID, route, deliveryID, executionID string) error {
@@ -57,22 +88,25 @@ func (store *sessionBindings) RecordDeliveryExecution(_ context.Context, tenantI
 	return nil
 }
 
-func (store *sessionBindings) RenewDelivery(_ context.Context, tenantID, route, deliveryID, executionID string, window time.Duration) error {
+func (store *sessionBindings) RenewDelivery(ctx context.Context, tenantID, route, deliveryID, executionID string, window time.Duration) error {
 	store.mu.Lock()
 	defer store.mu.Unlock()
+	store.noteDeadline(ctx, "renew")
 	key := tenantID + "|" + route + "|" + deliveryID
 	if _, found := store.claims[key]; !found {
-		return nil
+		return repository.ErrNotFound
 	}
 	store.claims[key] = executionID
 	store.windows[key] = window
+	store.expires[key] = time.Now().Add(window)
 	store.renewals[key]++
 	return nil
 }
 
-func (store *sessionBindings) ReleaseDelivery(_ context.Context, tenantID, route, deliveryID string) error {
+func (store *sessionBindings) ReleaseDelivery(ctx context.Context, tenantID, route, deliveryID string) error {
 	store.mu.Lock()
 	defer store.mu.Unlock()
+	store.noteDeadline(ctx, "release")
 	key := tenantID + "|" + route + "|" + deliveryID
 	if store.claims[key] == "" {
 		delete(store.claims, key)
@@ -89,11 +123,33 @@ func (store *sessionBindings) claim(caller ChatCaller, sessionID string) (string
 	return owner, found
 }
 
-// remember points a session at a run, as an earlier message would have.
+// remember points a session at a run, as a message just now would have.
 func (store *sessionBindings) remember(caller ChatCaller, sessionID, executionID string) {
+	store.rememberAt(caller, sessionID, executionID, time.Now())
+}
+
+// rememberAt points a session at a run, as a message at lastMessage would
+// have: the claim expires chatSessionWindow after it.
+func (store *sessionBindings) rememberAt(caller ChatCaller, sessionID, executionID string, lastMessage time.Time) {
 	store.mu.Lock()
 	defer store.mu.Unlock()
-	store.claims[streamTenant+"|route-chat|"+chatSessionKey(caller, sessionID)] = executionID
+	key := streamTenant + "|route-chat|" + chatSessionKey(caller, sessionID)
+	store.claims[key] = executionID
+	store.expires[key] = lastMessage.Add(chatSessionWindow)
+}
+
+// expiry is when a session's claim expires.
+func (store *sessionBindings) expiry(caller ChatCaller, sessionID string) time.Time {
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	return store.expires[streamTenant+"|route-chat|"+chatSessionKey(caller, sessionID)]
+}
+
+// deadline is the deadline of the context a method was last called on.
+func (store *sessionBindings) deadline(method string) time.Time {
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	return store.deadlines[method]
 }
 
 // sessionRunner plays the engine for a chat answered by Respond to Chat
@@ -111,6 +167,9 @@ type sessionRunner struct {
 	queueFull bool
 	// queueErr, waitErr and getErr fail QueueWebhook, ActiveWait and Get.
 	queueErr, waitErr, getErr error
+	// queueHook, when set, runs as QueueWebhook is called (a slow queue, a
+	// caller hanging up mid-queue).
+	queueHook func()
 }
 
 func (runner *sessionRunner) AdmitWebhook(context.Context, string) error {
@@ -123,6 +182,12 @@ func (runner *sessionRunner) AdmitWebhook(context.Context, string) error {
 }
 
 func (runner *sessionRunner) QueueWebhook(_ context.Context, binding repository.WebhookBinding, payload json.RawMessage) (execution.Record, error) {
+	runner.mu.Lock()
+	hook := runner.queueHook
+	runner.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
 	runner.mu.Lock()
 	defer runner.mu.Unlock()
 	if runner.queueErr != nil {
@@ -570,8 +635,9 @@ func TestRespondToChatRefusesAMessageWhileTheRunStillAnswers(t *testing.T) {
 			t.Errorf("%s: the session moved to %q, want it kept on the answering run", status, owner)
 		}
 
-		// Silent past the timeout: presumed stuck.
-		runner.set("run-busy", func(record *execution.Record) { record.StartedAt = time.Now().Add(-time.Hour) })
+		// The session's last message is older than the timeout: the stream
+		// that answered it gave up, and the message starts a new run.
+		bindings.rememberAt(ChatCaller{}, "s1", "run-busy", time.Now().Add(-time.Hour))
 		if again := sendChat(t, handler, "s1", "hello?"); again.Code != http.StatusOK {
 			t.Errorf("%s: a message after a stuck run answered %d, want a new run", status, again.Code)
 		}
@@ -736,11 +802,15 @@ func TestRespondToChatAdmitsAReplyLikeANewMessage(t *testing.T) {
 	runner.mu.Lock()
 	runner.queueFull = false
 	runner.mu.Unlock()
-	stopped, stop := context.WithCancel(context.Background())
-	stop()
+	stopped, stop := context.WithCancelCause(context.Background())
+	stop(shutdown.ErrStopping)
 	request := httptest.NewRequest(http.MethodPost, "/webhook/route-chat", nil)
 	released := request.WithContext(stopped)
-	serveChatMessage(handler, httptest.NewRecorder(), request, released, chatMessage{action: ChatActionSend, sessionID: "s1", chatInput: "yes"})
+	refused := httptest.NewRecorder()
+	serveChatMessage(handler, refused, request, released, chatMessage{action: ChatActionSend, sessionID: "s1", chatInput: "yes"})
+	if refused.Code != http.StatusServiceUnavailable || refused.Header().Get("Retry-After") == "" {
+		t.Errorf("a reply while the server stops answered %d (Retry-After %q), want 503 with a retry hint", refused.Code, refused.Header().Get("Retry-After"))
+	}
 	if _, resumed := runner.counts(); resumed != 0 {
 		t.Errorf("a reply after the server stopped resumed the run %d times, want the wait kept", resumed)
 	}
@@ -842,5 +912,315 @@ func TestRespondToChatNeverResumesAnotherWorkflowsWait(t *testing.T) {
 	}
 	if queued, resumed := runner.counts(); queued != 1 || resumed != 0 {
 		t.Errorf("queued %d and resumed %d, want a run of the chat's own workflow and nothing resumed", queued, resumed)
+	}
+}
+
+// Right after a reply resumes a run, the run is queued again with node runs
+// from before its pause, however long the visitor took to reply. A second
+// message then is still busy: the 409 window counts from the session's last
+// message, not from what the run last did.
+func TestRespondToChatRefusesAMessageRightAfterAReplyResumedTheRun(t *testing.T) {
+	t.Parallel()
+	handler, runner, bindings := newSessionChatWithStore(func(_ *sessionRunner, record *execution.Record, resumed bool) {
+		if resumed {
+			// Queued again and not yet picked up by a worker.
+			record.Status = execution.StatusQueued
+		}
+	})
+	long := time.Now().Add(-time.Hour)
+	runner.runs["run-asked"] = &execution.Record{
+		ID: "run-asked", TenantID: streamTenant, WorkflowID: "wf-chat", StartedAt: long,
+		NodeRuns: []execution.NodeRun{{NodeID: "hello", Sequence: 1, Status: execution.StatusSucceeded, StartedAt: long}},
+	}
+	runner.pause(runner.runs["run-asked"], "ask", "Your name?", map[string]any{}, time.Now().Add(time.Hour))
+	bindings.rememberAt(ChatCaller{}, "s1", "run-asked", long)
+
+	ctx, hangUp := context.WithCancel(context.Background())
+	defer hangUp()
+	request := httptest.NewRequest(http.MethodPost, "/webhook/route-chat", nil).WithContext(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		serveChatMessage(handler, &lockedRecorder{recorder: httptest.NewRecorder()}, request, request, chatMessage{action: ChatActionSend, sessionID: "s1", chatInput: "Ada"})
+	}()
+	for deadline := time.Now().Add(4 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if _, resumed := runner.counts(); resumed == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the reply never resumed the run")
+		}
+	}
+	second := sendChat(t, handler, "s1", "hello?")
+	if second.Code != http.StatusConflict {
+		t.Errorf("a message right after the resume answered %d, want 409 while the reply is answered", second.Code)
+	}
+	if queued, _ := runner.counts(); queued != 0 {
+		t.Errorf("queued %d runs, want none beside the resumed one", queued)
+	}
+	hangUp()
+	<-done
+}
+
+// Once the stream has given up on a run (the chat timeout after the message),
+// the next message starts a new run, even while the stuck run still shows
+// activity: no stream is left to deliver its answer.
+func TestRespondToChatStartsAnewOnceTheStreamGaveUp(t *testing.T) {
+	t.Parallel()
+	handler, runner := newSessionChat(func(_ *sessionRunner, record *execution.Record, _ bool) {
+		record.Status = execution.StatusRunning
+	})
+	handler.limits.ChatTimeout = 300 * time.Millisecond
+	first := sendChat(t, handler, "s1", "hi")
+	if chunks := ndjson(t, first.Body.String()); len(chunks) == 0 || chunks[len(chunks)-1]["type"] != "error" {
+		t.Fatalf("first answer = %q, want the timeout's error", first.Body.String())
+	}
+	// The run is still at work and just did something.
+	runner.set("run-a", func(record *execution.Record) {
+		record.NodeRuns = append(record.NodeRuns, execution.NodeRun{NodeID: "slow", Sequence: 2, Status: execution.StatusRunning, StartedAt: time.Now()})
+	})
+	if second := sendChat(t, handler, "s1", "still there?"); second.Code != http.StatusOK {
+		t.Errorf("a message after the stream gave up answered %d, want a new run", second.Code)
+	}
+	if queued, _ := runner.counts(); queued != 2 {
+		t.Errorf("queued %d runs, want a second one after the first's stream gave up", queued)
+	}
+}
+
+// A run waiting on a timer or a form is still answering the previous
+// message: within the chat timeout of that message a new one is refused with
+// 409 rather than forking the session; after it, the message starts a new
+// run, and the waiting run finishes on its own.
+func TestRespondToChatRefusesAMessageWhileTheRunWaitsOnATimer(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		mode    string
+		expires time.Duration
+	}{{engine.WaitModeInterval, time.Hour}, {engine.WaitModeInterval, -time.Second}, {engine.WaitModeForm, time.Hour}} {
+		mode := c.mode
+		if c.expires < 0 {
+			mode += " (due)"
+		}
+		handler, runner, bindings := newSessionChatWithStore(func(_ *sessionRunner, record *execution.Record, _ bool) {
+			record.Status = execution.StatusSucceeded
+		})
+		runner.runs["run-timer"] = &execution.Record{ID: "run-timer", TenantID: streamTenant, WorkflowID: "wf-chat", Status: execution.StatusWaiting, StartedAt: time.Now()}
+		runner.waits["run-timer"] = &repository.Wait{
+			TenantID: streamTenant, ExecutionID: "run-timer", WorkflowID: "wf-chat", NodeID: "pause",
+			Mode: c.mode, ResumeToken: "token-timer", ExpiresAt: time.Now().Add(c.expires),
+		}
+		bindings.remember(ChatCaller{}, "s1", "run-timer")
+
+		if refused := sendChat(t, handler, "s1", "and?"); refused.Code != http.StatusConflict {
+			t.Errorf("%s: a message while the run waits answered %d, want 409", mode, refused.Code)
+		}
+		if queued, resumed := runner.counts(); queued != 0 || resumed != 0 {
+			t.Errorf("%s: queued %d and resumed %d, want nothing", mode, queued, resumed)
+		}
+
+		bindings.rememberAt(ChatCaller{}, "s1", "run-timer", time.Now().Add(-time.Hour))
+		if again := sendChat(t, handler, "s1", "and?"); again.Code != http.StatusOK {
+			t.Errorf("%s: a message past the chat timeout answered %d, want a new run", mode, again.Code)
+		}
+		if queued, resumed := runner.counts(); queued != 1 || resumed != 0 {
+			t.Errorf("%s: queued %d and resumed %d, want a new run and the wait left alone", mode, queued, resumed)
+		}
+	}
+}
+
+// Two end users of one embed integration who pick the same session id hold
+// two conversations: the embed subject is part of the session's key, and is
+// never named as the item's user.
+func TestRespondToChatKeepsEmbedEndUsersApart(t *testing.T) {
+	t.Parallel()
+	handler, runner := newSessionChat(func(runner *sessionRunner, record *execution.Record, resumed bool) {
+		if resumed {
+			record.Status = execution.StatusSucceeded
+			return
+		}
+		runner.pause(record, "ask", "Your name?", map[string]any{}, time.Now().Add(time.Hour))
+	})
+	alice, bob := ChatCaller{Subject: "actor:alice"}, ChatCaller{Subject: "actor:bob"}
+	sendChatAs(t, handler, alice, "s1", "hi")
+	if answer := sendChatAs(t, handler, bob, "s1", "Bob"); !strings.Contains(answer.Body.String(), "Your name?") {
+		t.Errorf("the second end user's message answered %q, want a run of its own", answer.Body.String())
+	}
+	if queued, resumed := runner.counts(); queued != 2 || resumed != 0 {
+		t.Fatalf("queued %d and resumed %d, want two runs and no end user resuming another's", queued, resumed)
+	}
+	sendChatAs(t, handler, alice, "s1", "Alice")
+	if _, resumed := runner.counts(); resumed != 1 {
+		t.Errorf("resumed %d times, want the first end user's reply to resume their own run", resumed)
+	}
+	runner.mu.Lock()
+	first := runner.queued[0]
+	runner.mu.Unlock()
+	if strings.Contains(first, "user") || strings.Contains(first, "alice") {
+		t.Errorf("the trigger item %s names the embed subject, want no user", first)
+	}
+
+	if chatSessionKey(ChatCaller{UserID: "x"}, "s1") == chatSessionKey(ChatCaller{Subject: "x"}, "s1") {
+		t.Error("an account and an embed subject with the same id share a session key")
+	}
+}
+
+// A run that pauses on a wait outlasting the session's window keeps the
+// session for as long as it waits, with a margin; a shorter wait leaves the
+// claim as the message renewed it.
+func TestRespondToChatKeepsTheSessionForALongWait(t *testing.T) {
+	t.Parallel()
+	for name, waitFor := range map[string]time.Duration{"a long wait": 3 * chatSessionWindow, "a short wait": time.Hour} {
+		var expires time.Time
+		handler, _, bindings := newSessionChatWithStore(func(runner *sessionRunner, record *execution.Record, _ bool) {
+			expires = time.Now().Add(waitFor)
+			runner.pause(record, "ask", "Your name?", map[string]any{}, expires)
+		})
+		sendChat(t, handler, "s1", "hi")
+		got := bindings.expiry(ChatCaller{}, "s1")
+		want := time.Now().Add(chatSessionWindow)
+		if waitFor > chatSessionWindow {
+			want = expires.Add(chatWaitMargin)
+		}
+		if got.Sub(want).Abs() > 5*time.Second {
+			t.Errorf("%s: the session's claim expires at %v, want about %v", name, got, want)
+		}
+	}
+	if chatWaitMargin+defaultChatTimeout >= chatSessionWindow {
+		t.Errorf("chatWaitMargin %s with the chat timeout reaches the window %s: a claim stretched over a wait could read as busy once the wait ended",
+			chatWaitMargin, chatSessionWindow)
+	}
+}
+
+// A caller who hangs up while the run is queued leaves the session's claim
+// as it is: the run may have been stored after all.
+func TestRespondToChatKeepsTheClaimWhenTheCallerLeftMidQueue(t *testing.T) {
+	t.Parallel()
+	handler, runner, bindings := newSessionChatWithStore(func(_ *sessionRunner, record *execution.Record, _ bool) {
+		record.Status = execution.StatusSucceeded
+	})
+	ctx, hangUp := context.WithCancel(context.Background())
+	defer hangUp()
+	runner.queueErr = errors.New("context canceled")
+	runner.queueHook = hangUp
+	request := httptest.NewRequest(http.MethodPost, "/webhook/route-chat", nil).WithContext(ctx)
+	serveChatMessage(handler, httptest.NewRecorder(), request, request, chatMessage{action: ChatActionSend, sessionID: "s1", chatInput: "hi"})
+	if _, found := bindings.claim(ChatCaller{}, "s1"); !found {
+		t.Error("the claim was released though the caller left mid-queue")
+	}
+}
+
+// The session's renewal and its release each get an accept step's time of
+// their own, not what is left of the look-up's after a slow queue.
+func TestRespondToChatRenewsAndReleasesOnTheirOwnAcceptTime(t *testing.T) {
+	t.Parallel()
+	for _, fails := range []bool{false, true} {
+		handler, runner, bindings := newSessionChatWithStore(func(_ *sessionRunner, record *execution.Record, _ bool) {
+			record.Status = execution.StatusSucceeded
+		})
+		runner.queueHook = func() { time.Sleep(50 * time.Millisecond) }
+		method := "renew"
+		if fails {
+			runner.queueErr = errors.New("database is locked")
+			method = "release"
+		}
+		sendChat(t, handler, "s1", "hi")
+		claimed, after := bindings.deadline("claim"), bindings.deadline(method)
+		if claimed.IsZero() || after.IsZero() {
+			t.Fatalf("%s: deadlines claim %v and %s %v, want both bounded", method, claimed, method, after)
+		}
+		if after.Sub(claimed) < 40*time.Millisecond {
+			t.Errorf("%s ran on a context ending %v after the look-up's, want its own accept time after the slow queue", method, after.Sub(claimed))
+		}
+	}
+}
+
+// narrowRunner is a sessionRunner that offers the narrow read of the
+// messages a run sent, and counts whole-record reads.
+type narrowRunner struct {
+	*sessionRunner
+	gets, narrow int
+	afters       []int
+}
+
+func (runner *narrowRunner) Get(ctx context.Context, tenant repository.TenantScope, id string) (execution.Record, error) {
+	runner.sessionRunner.mu.Lock()
+	runner.gets++
+	runner.sessionRunner.mu.Unlock()
+	return runner.sessionRunner.Get(ctx, tenant, id)
+}
+
+// ExecutionState is the status read the stream polls, as the engine's.
+func (runner *narrowRunner) ExecutionState(ctx context.Context, tenant repository.TenantScope, id string) (execution.Status, bool, error) {
+	record, err := runner.sessionRunner.Get(ctx, tenant, id)
+	return record.Status, false, err
+}
+
+func (runner *narrowRunner) ChatMessagesAfter(ctx context.Context, tenant repository.TenantScope, id string, after int) ([]execution.NodeRun, error) {
+	record, err := runner.sessionRunner.Get(ctx, tenant, id)
+	if err != nil {
+		return nil, err
+	}
+	runner.sessionRunner.mu.Lock()
+	runner.narrow++
+	runner.afters = append(runner.afters, after)
+	runner.sessionRunner.mu.Unlock()
+	var runs []execution.NodeRun
+	for _, run := range record.NodeRuns {
+		if run.Sequence > after && len(run.Response) > 0 {
+			runs = append(runs, execution.NodeRun{NodeID: run.NodeID, Sequence: run.Sequence, Status: run.Status, Response: run.Response})
+		}
+	}
+	return runs, nil
+}
+
+// While a run works, its messages are polled through the narrow read where
+// the runner offers it, never by reading the whole record.
+func TestRespondToChatPollsTheNarrowReadWhileTheRunWorks(t *testing.T) {
+	t.Parallel()
+	base := &sessionRunner{runs: map[string]*execution.Record{}, waits: map[string]*repository.Wait{}, script: func(_ *sessionRunner, record *execution.Record, _ bool) {
+		record.Status = execution.StatusRunning
+		record.NodeRuns = []execution.NodeRun{
+			{NodeID: "start", Sequence: 1, Status: execution.StatusSucceeded, Output: json.RawMessage(`[[{"big":true}]]`)},
+			sentRun("wait", 2, "One moment…"),
+		}
+	}}
+	runner := &narrowRunner{sessionRunner: base}
+	handler := NewHandler(newSessionBindings(), runner, nil, nil, Limits{ChatTimeout: 5 * time.Second})
+	response := &lockedRecorder{recorder: httptest.NewRecorder()}
+	request := httptest.NewRequest(http.MethodPost, "/webhook/route-chat", nil)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		serveChatMessage(handler, response, request, request, chatMessage{action: ChatActionSend, sessionID: "s1", chatInput: "hi"})
+	}()
+	for deadline := time.Now().Add(4 * time.Second); !strings.Contains(response.body(), "One moment"); time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("the message sent while the run works never arrived: %q", response.body())
+		}
+	}
+	base.mu.Lock()
+	gets, narrow := runner.gets, runner.narrow
+	base.mu.Unlock()
+	if gets != 0 || narrow == 0 {
+		t.Errorf("while the run works: %d whole-record reads and %d narrow reads, want only narrow ones", gets, narrow)
+	}
+	base.set("run-a", func(record *execution.Record) {
+		record.Status = execution.StatusSucceeded
+		record.NodeRuns = append(record.NodeRuns, sentRun("answer", 3, "Done"))
+	})
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the chat answer did not end")
+	}
+	if got, want := chatSummary(t, ndjson(t, response.body())), "begin@n1 item@n1:One moment… end@n1 begin@n2 item@n2:Done end@n2"; got != want {
+		t.Errorf("chunks = %s, want %s", got, want)
+	}
+	base.mu.Lock()
+	defer base.mu.Unlock()
+	for _, after := range runner.afters {
+		if after != 0 {
+			t.Errorf("a narrow read asked after sequence %d, want the run's own start (0)", after)
+		}
 	}
 }

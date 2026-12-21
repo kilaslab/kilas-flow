@@ -37,9 +37,14 @@ import (
 // waiting on a Respond to Chat node the message resumes it, as the node's
 // output, instead of starting a new run. A run that finished, failed, or
 // whose wait expired is not resumed: the message starts a new run, which the
-// chat then remembers. A run still answering the previous message (queued or
-// running, and active within the chat timeout) is not forked: the message is
-// refused with 409, and the visitor sends it again once the answer arrives.
+// chat then remembers. A run still answering the previous message is not
+// forked: while it is queued, running, or waiting on something other than the
+// chat (a timer, a form), and the session's last message arrived less than
+// the chat timeout ago, the message is refused with 409, and the visitor sends
+// it again once the answer arrives. The timeout is counted from the message,
+// not from what the run last did: it is the time the stream gives the run to
+// answer, and once the stream has given up the next message starts a new run
+// (a run waiting on a timer or a form is left to finish on its own).
 // Two messages racing for one wait resume it once: the store consumes a wait
 // in one step, and the loser is refused with 409 rather than starting a
 // second conversation beside the first.
@@ -56,9 +61,14 @@ import (
 // Messages are read from the run's record, where the runner keeps each one
 // with its node's trace row (engine.ChatMessageEventName) and a waiting
 // node's in its checkpoint, so a run on another worker answers the same.
-// While the run works the record is read again about once a second, so a
+// While the run works its messages are read again about once a second, so a
 // message sent before a slow step ("One moment…") reaches the visitor before
-// the step ends.
+// the step ends. That read is narrow where the runner offers it
+// (ChatMessagesAfter: the node runs after the last one sent that carry a
+// response, and only their status and response), and otherwise the whole
+// record. A workflow with a Respond to Chat node always saves its progress as
+// it goes (engine.ProgressPersisted), whatever saveExecutionProgress says,
+// because these reads are of the stored node runs.
 
 // ChatResumer is the slice of the engine a chat answered by Respond to Chat
 // nodes resumes a waiting run with. The engine's Service implements it.
@@ -73,20 +83,87 @@ type ChatResumer interface {
 const chatSessionKeyPrefix = "chat-session:"
 
 // chatSessionKey is the delivery identifier under which a chat remembers the
-// run a session's last message started. It is a digest of the session and of
-// the signed-in account, so another account's message never finds the run
-// (it starts one of its own), and a session id of the longest allowed length
-// still fits the store's delivery identifier (128 characters).
+// run a session's last message started. It is a digest of the session, of
+// the signed-in account and of the embed session's end user, so another
+// account's or end user's message never finds the run (it starts one of its
+// own), and a session id of the longest allowed length still fits the store's
+// delivery identifier (128 characters). Each part is length-prefixed under a
+// kind of its own, so an account id can never read as an embed subject.
 func chatSessionKey(caller ChatCaller, sessionID string) string {
-	sum := sha256.Sum256([]byte(strconv.Itoa(len(caller.UserID)) + ":" + caller.UserID + "\x00" + sessionID))
+	sum := sha256.Sum256([]byte(
+		"user:" + strconv.Itoa(len(caller.UserID)) + ":" + caller.UserID +
+			"\x00embed:" + strconv.Itoa(len(caller.Subject)) + ":" + caller.Subject +
+			"\x00" + sessionID))
 	return chatSessionKeyPrefix + hex.EncodeToString(sum[:])
 }
 
 // chatSessionWindow is how long a chat remembers a session's last run after
 // its last message: as long as a Respond to Chat node waits (the engine's
 // default wait, which the node does not change), and an hour more for the
-// run to get there. Every message renews it.
+// run to get there. Every message renews it, so the claim's expiry less this
+// window is when the session's last message arrived.
 const chatSessionWindow = engine.DefaultApprovalTTL + time.Hour
+
+// chatWaitMargin is how long past a Respond to Chat node's wait a session is
+// still remembered, when the stream sees the run pause on a wait that would
+// outlast the claim (a run that took longer than an hour to get there). It is
+// chatSessionWindow less the default wait, so a claim stretched over a wait
+// derives a last message at least the default wait before the wait ends: once
+// the wait is over, that is never within the chat timeout, and the stretch
+// cannot make a later message busy.
+const chatWaitMargin = chatSessionWindow - engine.DefaultApprovalTTL
+
+// sessionClaimer takes or finds a delivery claim together with its expiry.
+// The store implements it; a store that does not is claimed through
+// ClaimDelivery, and its session's last message is then not known.
+type sessionClaimer interface {
+	ClaimDeliveryRecord(ctx context.Context, tenantID, route, deliveryID, executionID string, window time.Duration) (repository.DeliveryClaim, bool, error)
+}
+
+var _ sessionClaimer = (*repository.GORMWorkflowStore)(nil)
+
+// deliveryExtender keeps a claim that still names an execution until at
+// least a moment. The store implements it.
+type deliveryExtender interface {
+	ExtendDelivery(ctx context.Context, tenantID, route, deliveryID, executionID string, until time.Time) error
+}
+
+var _ deliveryExtender = (*repository.GORMWorkflowStore)(nil)
+
+// ChatMessageReader reads, for a chat answered by Respond to Chat nodes, the
+// node runs of an execution after a sequence that carry a response, with
+// only their node, sequence, status and response: what a running run's poll
+// needs, without its inputs and outputs. The engine's Service implements it.
+type ChatMessageReader interface {
+	ChatMessagesAfter(ctx context.Context, tenant repository.TenantScope, executionID string, afterSequence int) ([]execution.NodeRun, error)
+}
+
+var (
+	_ ChatResumer       = (*engine.Service)(nil)
+	_ ChatMessageReader = (*engine.Service)(nil)
+)
+
+// chatSession is what a session's claim says: the run its last message
+// started or resumed, and when that message arrived (zero when the store
+// cannot say).
+type chatSession struct {
+	executionID string
+	lastMessage time.Time
+}
+
+// claimChatSession takes the session's claim, or finds it.
+func (handler *Handler) claimChatSession(ctx context.Context, binding repository.WebhookBinding, key string) (chatSession, bool, error) {
+	if claimer, ok := handler.bindings.(sessionClaimer); ok {
+		claim, claimed, err := claimer.ClaimDeliveryRecord(ctx, binding.TenantID, binding.Route, key, "", chatSessionWindow)
+		session := chatSession{executionID: claim.ExecutionID}
+		if !claim.ExpiresAt.IsZero() {
+			session.lastMessage = claim.ExpiresAt.Add(-chatSessionWindow)
+		}
+		return session, claimed, err
+	}
+	owner, claimed, err := handler.bindings.ClaimDelivery(ctx, binding.TenantID, binding.Route, key, "", chatSessionWindow)
+	return chatSession{executionID: owner}, claimed, err
+}
 
 // deliveryRenewer moves a delivery claim to an execution and keeps it for a
 // window from now. The store implements it; a store that does not has the
@@ -113,11 +190,11 @@ func (handler *Handler) serveChatResponseNodes(w http.ResponseWriter, r, release
 	tenant := repository.TenantScope{ID: binding.TenantID}
 	caller, _ := chatCallerFrom(r)
 	key := chatSessionKey(caller, message.sessionID)
-	// The look-up, the resume and the renewal run on a context neither a
-	// hang-up nor the stop ends, bounded like queueDelivery's accept step.
+	// The look-up and the resume run on a context neither a hang-up nor the
+	// stop ends, bounded like queueDelivery's accept step.
 	accept, cancelAccept := context.WithTimeout(context.WithoutCancel(r.Context()), acceptTimeout)
 	defer cancelAccept()
-	owner, claimed, err := handler.bindings.ClaimDelivery(accept, binding.TenantID, binding.Route, key, "", chatSessionWindow)
+	session, claimed, err := handler.claimChatSession(accept, binding, key)
 	if err != nil {
 		// Without the session's last run the message could only start a
 		// second conversation beside a waiting one.
@@ -126,13 +203,17 @@ func (handler *Handler) serveChatResponseNodes(w http.ResponseWriter, r, release
 		handler.refuseUnavailable(w, binding)
 		return
 	}
-	if !claimed && owner != "" {
-		record, since, outcome := handler.resumeChatSession(accept, w, binding, tenant, owner, message, caller)
+	if !claimed && session.executionID != "" {
+		// The session is renewed just before the resume rather than after
+		// it: the resumed run is queued again with node runs from before its
+		// pause, and a second message in between must already find this one
+		// as the session's last.
+		remember := func() { handler.rememberChatSession(r, binding, key, session.executionID) }
+		record, since, outcome := handler.resumeChatSession(accept, w, binding, tenant, session, message, caller, remember)
 		switch outcome {
 		case chatResumed:
-			handler.rememberChatSession(r, binding, key, record.ID)
 			handler.count(binding.TenantID, metrics.WebhookAccepted)
-			handler.streamChatResponders(w, r, released, binding, record, since)
+			handler.streamChatResponders(w, r, released, binding, key, record, since)
 			return
 		case chatRefused:
 			return
@@ -141,8 +222,12 @@ func (handler *Handler) serveChatResponseNodes(w http.ResponseWriter, r, release
 	cancelAccept()
 	record, queued := handler.queueAdmitted(w, r, binding, payload)
 	if !queued {
-		if claimed {
+		if claimed && r.Context().Err() == nil {
 			// Nothing ran, so the session is not left pointing at nothing.
+			// Kept when the caller went away mid-queue, as queueAdmitted
+			// keeps a delivery's claim: the run may have been stored after
+			// all, and the claim with no execution then only makes the next
+			// message start a run, which it would anyway.
 			release, cancelRelease := context.WithTimeout(context.WithoutCancel(r.Context()), acceptTimeout)
 			defer cancelRelease()
 			if err := handler.bindings.ReleaseDelivery(release, binding.TenantID, binding.Route, key); err != nil {
@@ -153,7 +238,7 @@ func (handler *Handler) serveChatResponseNodes(w http.ResponseWriter, r, release
 		return
 	}
 	handler.rememberChatSession(r, binding, key, record.ID)
-	handler.streamChatResponders(w, r, released, binding, record, 0)
+	handler.streamChatResponders(w, r, released, binding, key, record, 0)
 }
 
 // rememberChatSession points the session at the run its message started or
@@ -188,9 +273,9 @@ type chatResumeOutcome int
 
 const (
 	// chatNotWaiting: the run is not waiting on the chat and no longer
-	// answering (finished, waiting on something else, its wait expired, or
-	// silent for longer than the chat timeout), so the message starts a new
-	// run.
+	// answering (finished, failed, its wait expired, or the session's last
+	// message arrived longer than the chat timeout ago), so the message
+	// starts a new run.
 	chatNotWaiting chatResumeOutcome = iota
 	// chatResumed: the message resumed the run.
 	chatResumed
@@ -205,7 +290,10 @@ const chatBusyDetail = "The previous message is still being answered. Wait for i
 // resumeChatSession resumes the run a session's last message started, when
 // it is waiting on a Respond to Chat node. since is how many node runs the
 // run had recorded before it paused, so the stream shows only what follows.
-func (handler *Handler) resumeChatSession(ctx context.Context, w http.ResponseWriter, binding repository.WebhookBinding, tenant repository.TenantScope, executionID string, message chatMessage, caller ChatCaller) (execution.Record, int, chatResumeOutcome) {
+// remember renews the session's claim for this message; it is called just
+// before the resume.
+func (handler *Handler) resumeChatSession(ctx context.Context, w http.ResponseWriter, binding repository.WebhookBinding, tenant repository.TenantScope, session chatSession, message chatMessage, caller ChatCaller, remember func()) (execution.Record, int, chatResumeOutcome) {
+	executionID := session.executionID
 	resumer, ok := handler.runner.(ChatResumer)
 	if !ok {
 		return execution.Record{}, 0, chatNotWaiting
@@ -214,15 +302,24 @@ func (handler *Handler) resumeChatSession(ctx context.Context, w http.ResponseWr
 	switch {
 	case err == nil:
 	case errors.Is(err, repository.ErrNotFound), errors.Is(err, repository.ErrWaitNotFound), errors.Is(err, engine.ErrWaitNotFound):
-		return handler.chatSessionAnswering(ctx, w, binding, tenant, executionID)
+		return handler.chatSessionAnswering(ctx, w, binding, tenant, session)
 	default:
 		handler.logger.Warn("a chat session's wait could not be read",
 			"route", binding.Route, "workflow", binding.WorkflowID, "execution", executionID, "error", err)
 		handler.refuseUnavailable(w, binding)
 		return execution.Record{}, 0, chatRefused
 	}
-	if wait.Mode != engine.WaitModeChat || wait.ConsumedAt != nil ||
-		wait.WorkflowID != binding.WorkflowID || !time.Now().Before(wait.ExpiresAt) {
+	if wait.WorkflowID != binding.WorkflowID {
+		return execution.Record{}, 0, chatNotWaiting
+	}
+	if wait.Mode != engine.WaitModeChat || wait.ConsumedAt != nil {
+		// Waiting on a timer or a form (due or not), or on the chat with the
+		// wait already taken by another message: the run is still answering
+		// the session's last message, which the stream follows for the chat
+		// timeout.
+		return handler.refuseWhileAnswering(w, binding, session.lastMessage)
+	}
+	if !time.Now().Before(wait.ExpiresAt) {
 		return execution.Record{}, 0, chatNotWaiting
 	}
 	pause, ok := engine.ChatPauseOf(wait)
@@ -236,6 +333,7 @@ func (handler *Handler) resumeChatSession(ctx context.Context, w http.ResponseWr
 		problem(w, http.StatusUnsupportedMediaType, "This chat is waiting for a text reply: send it without files.")
 		return execution.Record{}, 0, chatRefused
 	}
+	remember()
 	_, record, err := resumer.ResumeItems(ctx, binding.TenantID, wait.ResumeToken, chatReplyOutput(pause.Items, message, caller), false)
 	switch {
 	case err == nil:
@@ -258,13 +356,12 @@ func (handler *Handler) resumeChatSession(ctx context.Context, w http.ResponseWr
 }
 
 // chatSessionAnswering decides for a session's run that waits on nothing:
-// while it is still answering the previous message (queued or running, and
-// active within the chat timeout) the message is refused with 409, rather
-// than starting a second run that would answer beside it and take the
-// session over. A run silent for longer is presumed stuck, and the message
-// starts a new one.
-func (handler *Handler) chatSessionAnswering(ctx context.Context, w http.ResponseWriter, binding repository.WebhookBinding, tenant repository.TenantScope, executionID string) (execution.Record, int, chatResumeOutcome) {
-	record, err := handler.runner.Get(ctx, tenant, executionID)
+// while it is still answering the previous message (queued or running) the
+// message is refused with 409 (see refuseWhileAnswering), rather than
+// starting a second run that would answer beside it and take the session
+// over.
+func (handler *Handler) chatSessionAnswering(ctx context.Context, w http.ResponseWriter, binding repository.WebhookBinding, tenant repository.TenantScope, session chatSession) (execution.Record, int, chatResumeOutcome) {
+	status, err := handler.executionStatus(ctx, tenant, session.executionID)
 	switch {
 	case err == nil:
 	case errors.Is(err, repository.ErrNotFound):
@@ -272,40 +369,34 @@ func (handler *Handler) chatSessionAnswering(ctx context.Context, w http.Respons
 		return execution.Record{}, 0, chatNotWaiting
 	default:
 		handler.logger.Warn("a chat session's last run could not be read",
-			"route", binding.Route, "workflow", binding.WorkflowID, "execution", executionID, "error", err)
+			"route", binding.Route, "workflow", binding.WorkflowID, "execution", session.executionID, "error", err)
 		handler.refuseUnavailable(w, binding)
 		return execution.Record{}, 0, chatRefused
 	}
-	if record.Status != execution.StatusQueued && record.Status != execution.StatusRunning {
+	if status != execution.StatusQueued && status != execution.StatusRunning {
 		return execution.Record{}, 0, chatNotWaiting
 	}
+	return handler.refuseWhileAnswering(w, binding, session.lastMessage)
+}
+
+// refuseWhileAnswering answers 409 to a message whose session's run is still
+// answering the previous one, while that message arrived less than the chat
+// timeout ago: the stream that answers it is still open, or the visitor has
+// not yet been told it gave up. After that the run is left to finish on its
+// own, and the message starts a new one. A session whose last message is not
+// known (a store that keeps no expiry) is not refused, as a run's activity
+// alone cannot tell a stuck run from a slow one.
+func (handler *Handler) refuseWhileAnswering(w http.ResponseWriter, binding repository.WebhookBinding, lastMessage time.Time) (execution.Record, int, chatResumeOutcome) {
 	timeout := handler.limits.ChatTimeout
 	if timeout <= 0 {
 		timeout = defaultChatTimeout
 	}
-	if time.Since(lastActivity(record)) >= timeout {
+	if lastMessage.IsZero() || time.Since(lastMessage) >= timeout {
 		return execution.Record{}, 0, chatNotWaiting
 	}
 	handler.count(binding.TenantID, metrics.WebhookRefused)
 	problem(w, http.StatusConflict, chatBusyDetail)
 	return execution.Record{}, 0, chatRefused
-}
-
-// lastActivity is the latest moment a run is known to have done something:
-// when it was queued, or when a node of it last started or finished. A
-// resumed run keeps its first queue time, so its node runs are what say it
-// is at work again.
-func lastActivity(record execution.Record) time.Time {
-	latest := record.StartedAt
-	for _, run := range record.NodeRuns {
-		if run.StartedAt.After(latest) {
-			latest = run.StartedAt
-		}
-		if run.FinishedAt != nil && run.FinishedAt.After(latest) {
-			latest = *run.FinishedAt
-		}
-	}
-	return latest
 }
 
 // chatReplyOutput is the waiting node's output: each item it was given, with
@@ -411,10 +502,46 @@ type sentChatMessage struct {
 	text string
 }
 
+// chatMessagesSince are the messages a run's Respond to Chat nodes sent after
+// its first since node runs: read narrowly where the runner offers it, and
+// from the whole record otherwise.
+func (handler *Handler) chatMessagesSince(ctx context.Context, tenant repository.TenantScope, executionID string, since int) ([]sentChatMessage, error) {
+	if reader, ok := handler.runner.(ChatMessageReader); ok {
+		runs, err := reader.ChatMessagesAfter(ctx, tenant, executionID, since)
+		if err != nil {
+			return nil, err
+		}
+		return sentChatMessages(execution.Record{NodeRuns: runs}, since), nil
+	}
+	record, err := handler.runner.Get(ctx, tenant, executionID)
+	if err != nil {
+		return nil, err
+	}
+	return sentChatMessages(record, since), nil
+}
+
+// extendChatSession keeps the session remembered until at least until, while
+// its claim still names executionID: a run that pauses on a wait outlasting
+// the claim stays resumable for as long as it waits. It has an accept step's
+// time of its own, and a store that cannot extend keeps the claim as it is.
+func (handler *Handler) extendChatSession(r *http.Request, binding repository.WebhookBinding, key, executionID string, until time.Time) {
+	extender, ok := handler.bindings.(deliveryExtender)
+	if !ok {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), acceptTimeout)
+	defer cancel()
+	if err := extender.ExtendDelivery(ctx, binding.TenantID, binding.Route, key, executionID, until); err != nil {
+		handler.logger.Warn("a chat session could not be kept for its run's wait; a reply after the session's window starts a new run",
+			"route", binding.Route, "workflow", binding.WorkflowID, "execution", executionID, "error", err)
+	}
+}
+
 // streamChatResponders follows a run of a chat answered by Respond to Chat
 // nodes and streams its messages, until it finishes or pauses on the chat.
-// Each message is sent once, whichever read of the record found it first.
-func (handler *Handler) streamChatResponders(w http.ResponseWriter, r, released *http.Request, binding repository.WebhookBinding, record execution.Record, since int) {
+// Each message is sent once, whichever read found it first. key is the
+// session's claim, kept for as long as a wait the run pauses on lasts.
+func (handler *Handler) streamChatResponders(w http.ResponseWriter, r, released *http.Request, binding repository.WebhookBinding, key string, record execution.Record, since int) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache, no-transform")
 	w.Header().Set("X-Accel-Buffering", "no")
@@ -496,8 +623,8 @@ func (handler *Handler) streamChatResponders(w http.ResponseWriter, r, released 
 			return
 		case status == execution.StatusRunning && time.Since(lastProgressCheck) >= time.Second:
 			lastProgressCheck = time.Now()
-			if running, err := handler.runner.Get(ctx, tenant, record.ID); err == nil {
-				if !send(sentChatMessages(running, since)) {
+			if messages, err := handler.chatMessagesSince(ctx, tenant, record.ID, since); err == nil {
+				if !send(messages) {
 					return
 				}
 			}
@@ -519,20 +646,20 @@ func (handler *Handler) streamChatResponders(w http.ResponseWriter, r, released 
 				chunks.fail(wait.NodeID, "Error in workflow")
 				return
 			}
-			paused, err := handler.runner.Get(ctx, tenant, record.ID)
+			handler.extendChatSession(r, binding, key, record.ID, wait.ExpiresAt.Add(chatWaitMargin))
+			messages, err := handler.chatMessagesSince(ctx, tenant, record.ID, since)
 			if err != nil {
 				chunks.fail(binding.NodeID, "Error in workflow")
 				return
 			}
-			messages := sentChatMessages(paused, since)
 			messages = append(messages, sentChatMessage{key: wait.NodeID + "#wait", text: pause.Message})
 			send(messages)
 			return
 		}
 		if time.Now().After(deadline) {
 			// What the run said before the deadline is still the visitor's.
-			if late, err := handler.runner.Get(ctx, tenant, record.ID); err == nil {
-				if !send(sentChatMessages(late, since)) {
+			if late, err := handler.chatMessagesSince(ctx, tenant, record.ID, since); err == nil {
+				if !send(late) {
 					return
 				}
 			}

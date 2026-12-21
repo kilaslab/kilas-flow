@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -262,5 +263,52 @@ func TestExecutionStoreExtendLeaseOnlyRenewsTheHolder(t *testing.T) {
 	// would mean nothing.
 	if held, err := store.ExtendLease(ctx, tenant, holder.ID, "someone-else", renewed); err != nil || held {
 		t.Fatalf("ExtendLease(stale owner) = (%v, %v), want it refused", held, err)
+	}
+}
+
+// NodeResponsesAfter reads only the node runs after a sequence that carry a
+// response, in order, with their node, sequence, status and response, and
+// only the tenant's own.
+func TestNodeResponsesAfterReadsOnlyResponsesAfterTheSequence(t *testing.T) {
+	ctx := context.Background()
+	db := openClaimDB(t, "kilasflow.db")
+	tenant := repository.TenantScope{ID: "tenant-node-responses"}
+	store := repository.NewExecutionStore(db.DB)
+	queued := queueOneNodeExecution(t, db, tenant, "wf_node_responses")
+	running, _, claimed, err := store.ClaimNext(ctx, "worker", time.Now().UTC().Add(time.Minute))
+	if err != nil || !claimed || running.ID != queued.ID {
+		t.Fatalf("ClaimNext() = (%v, %v), want the queued execution", claimed, err)
+	}
+	now := time.Now().UTC()
+	for sequence, response := range map[int]string{1: `{"chatMessage":"first"}`, 2: "", 3: `{"chatMessage":"third"}`} {
+		run := execution.NodeRun{
+			TenantID: tenant.ID, ExecutionID: queued.ID, NodeID: "node-" + strconv.Itoa(sequence),
+			Attempt: 1, Sequence: sequence, Status: execution.StatusSucceeded,
+			Input: json.RawMessage(`{}`), Output: json.RawMessage(`[[{"large":true}]]`),
+			StartedAt: now, FinishedAt: &now, LeaseOwner: running.LeaseOwner,
+		}
+		if response != "" {
+			run.Response = json.RawMessage(response)
+		}
+		if _, err := store.CreateNodeRun(ctx, tenant, run); err != nil {
+			t.Fatalf("CreateNodeRun(%d) error = %v", sequence, err)
+		}
+	}
+
+	all, err := store.NodeResponsesAfter(ctx, tenant, queued.ID, 0)
+	if err != nil || len(all) != 2 || all[0].Sequence != 1 || all[1].Sequence != 3 {
+		t.Fatalf("NodeResponsesAfter(0) = (%+v, %v), want sequences 1 and 3", all, err)
+	}
+	if string(all[1].Response) != `{"chatMessage":"third"}` || all[1].NodeID != "node-3" || all[1].Status != execution.StatusSucceeded {
+		t.Errorf("third run = %+v, want its node, status and response", all[1])
+	}
+	if len(all[0].Output) != 0 || len(all[0].Input) != 0 {
+		t.Errorf("first run carries input %s and output %s, want neither read", all[0].Input, all[0].Output)
+	}
+	if after, err := store.NodeResponsesAfter(ctx, tenant, queued.ID, 1); err != nil || len(after) != 1 || after[0].Sequence != 3 {
+		t.Errorf("NodeResponsesAfter(1) = (%+v, %v), want sequence 3 alone", after, err)
+	}
+	if other, err := store.NodeResponsesAfter(ctx, repository.TenantScope{ID: "tenant-other"}, queued.ID, 0); err != nil || len(other) != 0 {
+		t.Errorf("another tenant's read = (%+v, %v), want nothing", other, err)
 	}
 }

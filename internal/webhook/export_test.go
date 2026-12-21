@@ -52,3 +52,6 @@ func (handler *Handler) WithChatReadWaitForTest(wait time.Duration) *Handler {
 // MaxChatHistoryReadsForTest is how many history loads one workspace may have
 // in flight.
 const MaxChatHistoryReadsForTest = maxChatHistoryReadsPerTenant
+
+// WithoutDeliveryHeaderForTest is the chat's binding with no deliveryIdHeader.
+var WithoutDeliveryHeaderForTest = withoutDeliveryHeader

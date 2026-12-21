@@ -137,9 +137,15 @@ var chatSessionID = regexp.MustCompile(`^[A-Za-z0-9._:-]+$`)
 // ChatCaller is who a chat that requires a KilasFlow sign-in admitted.
 // UserID and Email name a signed-in user; both are empty for the holder of an
 // embed session, who is the host's customer rather than an account here.
+//
+// Subject names an embed session's end user (the host's actor, or the embed
+// session itself when the host named none). It is never a user of the item a
+// message becomes: it only keeps one end user's Respond to Chat sessions apart
+// from another's (see chatSessionKey), as UserID keeps accounts apart.
 type ChatCaller struct {
-	UserID string
-	Email  string
+	UserID  string
+	Email   string
+	Subject string
 }
 
 // ChatIdentity decides who may use a chat whose authentication is
@@ -281,6 +287,7 @@ func attachedMemory(document workflow.Document, triggerID string) (map[string]an
 // within the body limit; r is the request on its unstopped context and
 // released the request as the server handed it over.
 func (handler *Handler) serveChat(w http.ResponseWriter, r, released *http.Request, binding repository.WebhookBinding, delivery Delivery) {
+	binding = withoutDeliveryHeader(binding)
 	settings := chatSettingsOf(binding)
 	switch r.Method {
 	case http.MethodGet, http.MethodHead:
@@ -358,6 +365,26 @@ func (handler *Handler) serveChat(w http.ResponseWriter, r, released *http.Reque
 			settle:  answerChatReply,
 		})
 	}
+}
+
+// withoutDeliveryHeader is a chat's binding with no deliveryIdHeader: a chat
+// message is never deduplicated by a header its sender sets, so a header can
+// neither swallow a visitor's message as a duplicate nor name a delivery claim
+// beside the sessions' (see chatSessionKeyPrefix). The Chat Trigger offers no
+// such option; a document that carries one anyway is answered as if it did
+// not.
+func withoutDeliveryHeader(binding repository.WebhookBinding) repository.WebhookBinding {
+	if _, present := binding.Parameters["deliveryIdHeader"]; !present {
+		return binding
+	}
+	parameters := make(map[string]any, len(binding.Parameters))
+	for key, value := range binding.Parameters {
+		if key != "deliveryIdHeader" {
+			parameters[key] = value
+		}
+	}
+	binding.Parameters = parameters
+	return binding
 }
 
 // refuseChatWithoutPage answers GET or HEAD to an embedded chat, which has
