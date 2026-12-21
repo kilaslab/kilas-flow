@@ -77,7 +77,10 @@ it (CORS), including the `Authorization` header if you send one.
 `subtitle`, `placeholder`, `streaming`, `load-previous-session`,
 `show-welcome-screen` and `theme` (a boolean attribute is on unless its value
 is `"false"`). Everything else goes through its `.options` property; an
-attribute that is present wins. `element.chat` is the mounted chat's handle.
+attribute that is present wins. Assigning `.options` remounts the chat only
+when a value other than `onEvent` and `authToken` changed (objects and arrays
+compare by content, so re-assigning an equal object on every render is free);
+those two are read from the latest assignment without a remount. `element.chat` is the mounted chat's handle.
 To register under another tag, import `defineChatElement` from `index.js`.
 
 ## Theming

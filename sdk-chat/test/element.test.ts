@@ -3,7 +3,8 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { defineChatElement, type KilasFlowChatElement } from '../src/custom-element.js';
-import { jsonResponse } from './helpers.js';
+import type { ChatOptions } from '../src/types.js';
+import { jsonResponse, ndjson, streamResponse } from './helpers.js';
 
 let fetchMock: ReturnType<typeof vi.fn<typeof fetch>>;
 
@@ -51,15 +52,29 @@ describe('<kilasflow-chat>', () => {
 
 	it('reads boolean attributes, with "false" meaning off', async () => {
 		fetchMock.mockResolvedValue(jsonResponse({ output: 'ok' }));
-		const chat = await element('<kilasflow-chat webhook-url="/webhook/a" mode="fullscreen" streaming="false" show-welcome-screen="false"></kilasflow-chat>');
+		const chat = document.createElement('kilasflow-chat') as KilasFlowChatElement;
+		// The options turn both on, so only an attribute read as off can turn
+		// them off: "false" is not merely ignored in favour of the default.
+		chat.options = { streaming: true, showWelcomeScreen: true };
+		chat.setAttribute('webhook-url', '/webhook/a');
+		chat.setAttribute('mode', 'fullscreen');
+		chat.setAttribute('streaming', 'false');
+		chat.setAttribute('show-welcome-screen', 'false');
+		document.body.append(chat);
+		await settle();
 		expect(chat.shadowRoot!.querySelector<HTMLElement>('.kf-welcome')).toBeNull();
 		await chat.chat!.send('hi');
 		expect((fetchMock.mock.calls[0]![1]!.headers as Headers).get('Accept')).toBe('application/json');
 
+		// And the other way round: a bare attribute is on over options that say off.
+		chat.options = { streaming: false, showWelcomeScreen: false };
 		chat.setAttribute('streaming', '');
+		chat.setAttribute('show-welcome-screen', '');
 		await settle();
+		expect(chat.shadowRoot!.querySelector<HTMLElement>('.kf-welcome')!.hidden).toBe(false);
+		fetchMock.mockResolvedValue(streamResponse([ndjson({ type: 'item', content: 'Streamed', metadata: { nodeId: '0' } })]));
 		await chat.chat!.send('hi');
-		expect((fetchMock.mock.calls[1]![1]!.headers as Headers).get('Accept')).toContain('ndjson');
+		expect((fetchMock.mock.calls[1]![1]!.headers as Headers).get('Accept')).toBe('application/x-ndjson, application/json;q=0.9');
 	});
 
 	it('loads the previous session when load-previous-session is set', async () => {
@@ -138,6 +153,72 @@ describe('<kilasflow-chat>', () => {
 		expect(chat.chat).not.toBe(first);
 		expect(chat.shadowRoot!.querySelector('.kf-title')!.textContent).toBe('One');
 		expect(chat.shadowRoot!.querySelectorAll('.kf-root')).toHaveLength(1);
+	});
+
+	it('keeps the chat and its reply in progress when equal options are assigned again', async () => {
+		let answer!: (response: Response) => void;
+		let signal!: AbortSignal;
+		fetchMock.mockImplementation((_url, init) => {
+			signal = init!.signal!;
+			return new Promise<Response>((resolve) => (answer = resolve));
+		});
+		const firstEvents: string[] = [];
+		const secondEvents: string[] = [];
+		const optionsFor = (events: string[]): Partial<ChatOptions> => ({
+			webhookUrl: '/webhook/equal',
+			mode: 'fullscreen',
+			headers: { 'X-Tenant': 'acme' },
+			metadata: { plan: 'pro', tags: ['a', 'b'] },
+			i18n: { title: 'Support' },
+			initialMessages: ['Hello'],
+			onEvent: (event) => events.push(event.type),
+			authToken: () => 'token-1'
+		});
+		const chat = document.createElement('kilasflow-chat') as KilasFlowChatElement;
+		chat.options = optionsFor(firstEvents);
+		document.body.append(chat);
+		await settle();
+		const handle = chat.chat!;
+		const sending = handle.send('hi');
+		await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+
+		// A framework re-render: new objects, same content, new functions.
+		chat.options = { ...optionsFor(secondEvents), authToken: () => 'token-2' };
+		await settle();
+		expect(chat.chat).toBe(handle);
+		expect(signal.aborted).toBe(false);
+
+		answer(jsonResponse({ output: 'Still here' }));
+		await sending;
+		const bubbles = [...chat.shadowRoot!.querySelectorAll('.kf-message:not(.kf-typing) .kf-bubble')].map((bubble) => bubble.textContent);
+		expect(bubbles).toEqual(['Hello', 'hi', 'Still here']);
+		// The newest handler receives what happens after the reassignment.
+		expect(firstEvents).toEqual(['send']);
+		expect(secondEvents).toEqual(['reply']);
+
+		fetchMock.mockResolvedValue(jsonResponse({ output: 'ok' }));
+		await handle.send('again');
+		expect((fetchMock.mock.calls[1]![1]!.headers as Headers).get('Authorization')).toBe('Bearer token-2');
+	});
+
+	it('remounts when an option changes value', async () => {
+		let signal!: AbortSignal;
+		fetchMock.mockImplementation((_url, init) => {
+			signal = init!.signal!;
+			return new Promise<Response>(() => undefined);
+		});
+		const chat = document.createElement('kilasflow-chat') as KilasFlowChatElement;
+		chat.options = { webhookUrl: '/webhook/changed', mode: 'fullscreen', metadata: { plan: 'pro' } };
+		document.body.append(chat);
+		await settle();
+		const handle = chat.chat;
+		void handle!.send('hi');
+		await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+
+		chat.options = { webhookUrl: '/webhook/changed', mode: 'fullscreen', metadata: { plan: 'free' } };
+		await settle();
+		expect(chat.chat).not.toBe(handle);
+		expect(signal.aborted).toBe(true);
 	});
 
 	it('keeps its chat when moved, and tears it down when removed', async () => {

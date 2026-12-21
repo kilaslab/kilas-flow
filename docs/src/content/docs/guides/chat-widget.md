@@ -80,7 +80,11 @@ document.querySelector('#contact')?.addEventListener('click', () => chat.open())
 The handle has `open()`, `close()`, `toggle()`, `newSession()`,
 `send(text)` and `destroy()`. The element exposes the same handle as
 `element.chat`, and takes the options its attributes do not cover through
-its `options` property.
+its `options` property. Assigning `options` remounts the chat, ending a reply
+in progress, only when a value changed: objects and arrays are compared by
+content, and `onEvent` and `authToken` are always read from the latest
+assignment, so a framework that passes a fresh but equal object on every
+render costs nothing.
 
 ### Options
 

@@ -7,7 +7,7 @@
  * <kilasflow-chat webhook-url="https://kf.example.com/webhook/support" title="Support"></kilasflow-chat>
  * ```
  */
-import { oneOf } from './options.js';
+import { isElement, oneOf } from './options.js';
 import { ChatWidget } from './widget.js';
 /** The attributes the element reads; everything else goes through `.options`. */
 export const CHAT_ELEMENT_ATTRIBUTES = [
@@ -56,7 +56,13 @@ export function defineChatElement(tagName = 'kilasflow-chat') {
             return this.#options;
         }
         set options(value) {
-            this.#options = value && typeof value === 'object' ? value : {};
+            const next = value && typeof value === 'object' ? value : {};
+            const changed = !sameOptions(this.#options, next);
+            // Kept even when equal: the mounted chat reads onEvent and authToken
+            // from here, so the newest functions are the ones called.
+            this.#options = next;
+            if (!changed)
+                return;
             this.#dirty = true;
             this.#schedule();
         }
@@ -156,9 +162,62 @@ export function defineChatElement(tagName = 'kilasflow-chat') {
             // The element is the host: a target in `.options` would mount a
             // second chat somewhere else.
             delete options.target;
+            // Read through on every call, so a new handler or token source set
+            // with `.options` takes effect without a remount.
+            options.onEvent = (event) => {
+                const handler = this.#options.onEvent;
+                if (typeof handler === 'function')
+                    handler(event);
+            };
+            options.authToken = (() => {
+                const token = this.#options.authToken;
+                return typeof token === 'function' ? token() : token;
+            });
             return options;
         }
     }
     customElements.define(tagName, Element);
     return Element;
+}
+/** Options read live by the mounted chat, so a change to them needs no remount. */
+const LIVE_OPTIONS = new Set(['onEvent', 'authToken']);
+/**
+ * Whether two `.options` values would mount the same chat: every option but
+ * the live ones equal, plain data (headers, metadata, i18n, initialMessages)
+ * compared by content and anything else (an element target) by identity.
+ */
+export function sameOptions(previous, next) {
+    const keys = new Set([...Object.keys(previous), ...Object.keys(next)]);
+    for (const key of keys) {
+        if (LIVE_OPTIONS.has(key))
+            continue;
+        if (!sameData(previous[key], next[key]))
+            return false;
+    }
+    return true;
+}
+function sameData(a, b, depth = 0) {
+    if (Object.is(a, b))
+        return true;
+    // Deeper than any option is nested: a cycle, or nothing an option holds.
+    if (depth > 8 || isElement(a) || isElement(b))
+        return false;
+    if (Array.isArray(a) || Array.isArray(b)) {
+        if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length)
+            return false;
+        return a.every((entry, index) => sameData(entry, b[index], depth + 1));
+    }
+    if (!isPlainData(a) || !isPlainData(b))
+        return false;
+    const aKeys = Object.keys(a);
+    if (aKeys.length !== Object.keys(b).length)
+        return false;
+    return aKeys.every((key) => Object.prototype.hasOwnProperty.call(b, key) && sameData(a[key], b[key], depth + 1));
+}
+/** An object literal (or a JSON-parsed one), not a class instance, map or element. */
+function isPlainData(value) {
+    if (typeof value !== 'object' || value === null)
+        return false;
+    const proto = Object.getPrototypeOf(value);
+    return proto === Object.prototype || proto === null;
 }

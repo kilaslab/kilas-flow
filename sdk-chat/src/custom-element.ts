@@ -7,7 +7,7 @@
  * <kilasflow-chat webhook-url="https://kf.example.com/webhook/support" title="Support"></kilasflow-chat>
  * ```
  */
-import { oneOf } from './options.js';
+import { isElement, oneOf } from './options.js';
 import type { ChatHandle, ChatI18n, ChatOptions } from './types.js';
 import { ChatWidget } from './widget.js';
 
@@ -29,7 +29,12 @@ export interface KilasFlowChatElement extends HTMLElement {
 	/**
 	 * Options the attributes do not cover (`headers`, `authToken`,
 	 * `initialMessages`, `onEvent`, …). An attribute that is present wins over
-	 * the same option here. Setting this remounts the chat.
+	 * the same option here. Setting this remounts the chat when an option
+	 * other than `onEvent` and `authToken` changed value (objects and arrays
+	 * are compared by content, so a framework that rebuilds an equal object
+	 * on every render does not cost the visitor their reply in progress).
+	 * `onEvent` and `authToken` are always taken from the latest value
+	 * without a remount.
 	 */
 	options: Partial<ChatOptions>;
 	/** The mounted chat's controls, or null while no webhook URL is set. */
@@ -74,7 +79,12 @@ export function defineChatElement(tagName = 'kilasflow-chat'): CustomElementCons
 		}
 
 		set options(value: Partial<ChatOptions>) {
-			this.#options = value && typeof value === 'object' ? value : {};
+			const next = value && typeof value === 'object' ? value : {};
+			const changed = !sameOptions(this.#options, next);
+			// Kept even when equal: the mounted chat reads onEvent and authToken
+			// from here, so the newest functions are the ones called.
+			this.#options = next;
+			if (!changed) return;
 			this.#dirty = true;
 			this.#schedule();
 		}
@@ -169,9 +179,57 @@ export function defineChatElement(tagName = 'kilasflow-chat'): CustomElementCons
 			// The element is the host: a target in `.options` would mount a
 			// second chat somewhere else.
 			delete options.target;
+			// Read through on every call, so a new handler or token source set
+			// with `.options` takes effect without a remount.
+			options.onEvent = (event) => {
+				const handler = this.#options.onEvent;
+				if (typeof handler === 'function') handler(event);
+			};
+			options.authToken = (() => {
+				const token = this.#options.authToken;
+				return typeof token === 'function' ? token() : token;
+			}) as ChatOptions['authToken'];
 			return options;
 		}
 	}
 	customElements.define(tagName, Element);
 	return Element;
+}
+
+/** Options read live by the mounted chat, so a change to them needs no remount. */
+const LIVE_OPTIONS: ReadonlySet<string> = new Set(['onEvent', 'authToken']);
+
+/**
+ * Whether two `.options` values would mount the same chat: every option but
+ * the live ones equal, plain data (headers, metadata, i18n, initialMessages)
+ * compared by content and anything else (an element target) by identity.
+ */
+export function sameOptions(previous: Partial<ChatOptions>, next: Partial<ChatOptions>): boolean {
+	const keys = new Set([...Object.keys(previous), ...Object.keys(next)]);
+	for (const key of keys) {
+		if (LIVE_OPTIONS.has(key)) continue;
+		if (!sameData((previous as Record<string, unknown>)[key], (next as Record<string, unknown>)[key])) return false;
+	}
+	return true;
+}
+
+function sameData(a: unknown, b: unknown, depth = 0): boolean {
+	if (Object.is(a, b)) return true;
+	// Deeper than any option is nested: a cycle, or nothing an option holds.
+	if (depth > 8 || isElement(a) || isElement(b)) return false;
+	if (Array.isArray(a) || Array.isArray(b)) {
+		if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+		return a.every((entry, index) => sameData(entry, b[index], depth + 1));
+	}
+	if (!isPlainData(a) || !isPlainData(b)) return false;
+	const aKeys = Object.keys(a);
+	if (aKeys.length !== Object.keys(b).length) return false;
+	return aKeys.every((key) => Object.prototype.hasOwnProperty.call(b, key) && sameData(a[key], b[key], depth + 1));
+}
+
+/** An object literal (or a JSON-parsed one), not a class instance, map or element. */
+function isPlainData(value: unknown): value is Record<string, unknown> {
+	if (typeof value !== 'object' || value === null) return false;
+	const proto = Object.getPrototypeOf(value) as unknown;
+	return proto === Object.prototype || proto === null;
 }
