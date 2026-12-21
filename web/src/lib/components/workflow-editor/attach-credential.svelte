@@ -129,7 +129,7 @@
 			<span class="min-w-0 wrap-anywhere">{m.workflows_attach_credential_resolved({ name: attachment.resolved.name })}</span>
 		</p>
 		{#if !host.locked}
-			<Button bind:ref={toggle} type="button" variant="ghost" class="h-6 px-2 text-[0.6875rem]" aria-expanded="false" onclick={() => void show()}>
+			<Button bind:ref={toggle} type="button" variant="ghost" class="h-6 px-2 text-2xs" aria-expanded="false" onclick={() => void show()}>
 				{m.workflows_attach_credential_change()}
 			</Button>
 		{/if}
@@ -142,7 +142,7 @@
 					bind:ref={toggle}
 					type="button"
 					variant="outline"
-					class="h-7 px-2 text-[0.6875rem]"
+					class="h-7 px-2 text-2xs"
 					aria-expanded="false"
 					aria-label={m.workflows_attach_credential_for({ nodes: nodesLabel })}
 					data-testid="attach-credential"
@@ -153,7 +153,7 @@
 			</div>
 		{:else}
 			<div id={`${id}-picker`} class="grid min-w-0 gap-1">
-				<label class="text-[0.6875rem] font-medium" for={`${id}-select`}>{m.workflows_attach_credential_label()}</label>
+				<label class="text-2xs font-medium" for={`${id}-select`}>{m.workflows_attach_credential_label()}</label>
 				<div class="flex min-w-0 items-center gap-2">
 					<OptionSelect
 						bind:ref={select}
@@ -167,16 +167,16 @@
 						data-testid="attach-credential-select"
 						onchange={pick}
 					/>
-					<Button type="button" variant="ghost" class="h-7 shrink-0 px-2 text-[0.6875rem]" onclick={() => void hide()}>{m.workflows_attach_credential_cancel()}</Button>
+					<Button type="button" variant="ghost" class="h-7 shrink-0 px-2 text-2xs" onclick={() => void hide()}>{m.workflows_attach_credential_cancel()}</Button>
 				</div>
 				{#if attachment.nodeIDs.length > 1}
-					<p id={`${id}-scope`} class="text-[0.625rem] leading-4 text-muted-foreground">{m.workflows_attach_credential_all_nodes()}</p>
+					<p id={`${id}-scope`} class="text-2xs leading-4 text-muted-foreground">{m.workflows_attach_credential_all_nodes()}</p>
 				{/if}
 				{#if !listed}
 					<!-- The node picker's "none yet" hint, for the report: the form it
 					     opens is the editor's own, so the credential is made once. -->
 					{#each attachment.choices as choice (choice.typeID)}
-						<p class="text-[0.625rem] leading-4 text-muted-foreground">
+						<p class="text-2xs leading-4 text-muted-foreground">
 							{m.workflows_attach_credential_none_listed({ type: choice.typeName })}
 							{#if canCreate}
 								<button type="button" class="underline underline-offset-2" data-testid="attach-credential-create" onclick={() => create(choice.typeID)}>{m.workflows_attach_credential_create()}</button>

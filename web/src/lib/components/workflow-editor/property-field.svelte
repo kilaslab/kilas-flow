@@ -896,7 +896,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
      segments, the side in force filled. It stays one button, so a click
      anywhere flips it and assistive technology hears a switch and its state. -->
 {#snippet modeToggle(on: boolean, label: string, offText: string, onText: string, flip: () => void, tall = false)}
-	<button type="button" role="switch" aria-checked={on} aria-label={label} data-mode-toggle class="inline-flex {tall ? 'h-7' : 'h-6'} shrink-0 items-stretch overflow-hidden rounded-md border border-border bg-muted text-[0.6875rem] leading-none font-medium transition-colors hover:border-(--kf-border-hover)" onclick={flip}>
+	<button type="button" role="switch" aria-checked={on} aria-label={label} data-mode-toggle class="inline-flex {tall ? 'h-7' : 'h-6'} shrink-0 items-stretch overflow-hidden rounded-md border border-border bg-muted text-2xs leading-none font-medium transition-colors hover:border-(--kf-border-hover)" onclick={flip}>
 		<span aria-hidden="true" data-segment="off" class="flex items-center px-2 transition-colors {on ? 'text-muted-foreground' : 'bg-background text-foreground'}">{offText}</span>
 		<span aria-hidden="true" data-segment="on" class="flex items-center px-2 transition-colors {on ? 'bg-(--kf-selection-row) text-(--kf-accent-text)' : 'text-muted-foreground'}">{onText}</span>
 	</button>
@@ -908,22 +908,22 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 {#snippet conditionOperand(index: number, side: ConditionOperand, operand: unknown, label: string, modeLabel: string, placeholder?: string)}
 	{@const text = operandText(operand)}
 	{#if text.includes('\n')}
-		<textarea aria-label={label} value={text} rows={Math.min(8, Math.max(2, text.split('\n').length))} class="min-w-0 flex-1 rounded border border-input bg-background px-1 py-1 font-mono text-[0.6875rem]" oninput={(event) => conditionOperandInput(index, side, event)}></textarea>
+		<textarea aria-label={label} value={text} rows={Math.min(8, Math.max(2, text.split('\n').length))} class="min-w-0 flex-1 rounded border border-input bg-background px-1 py-1 font-mono text-2xs" oninput={(event) => conditionOperandInput(index, side, event)}></textarea>
 	{:else}
-		<input aria-label={label} value={text} {placeholder} class="h-7 min-w-0 flex-1 rounded border border-input bg-background px-1 font-mono text-[0.6875rem]" oninput={(event) => conditionOperandInput(index, side, event)} />
+		<input aria-label={label} value={text} {placeholder} class="h-7 min-w-0 flex-1 rounded border border-input bg-background px-1 font-mono text-2xs" oninput={(event) => conditionOperandInput(index, side, event)} />
 	{/if}
 	{@render modeToggle(isExpression(operand), modeLabel, m.properties_mode_fixed(), m.properties_mode_expr(), () => toggleConditionOperand(index, side), true)}
 {/snippet}
 
 {#snippet columnInput(column: MapperColumn)}
 	{#if columnControl(column.type) === 'boolean'}
-		<OptionSelect aria-label={column.displayName} value={String(mapping.value[column.id] ?? 'false')} options={BOOLEAN_CHOICES} class="w-full text-[0.6875rem]" onchange={(next) => setColumn(column.id, next === 'true')} />
+		<OptionSelect aria-label={column.displayName} value={String(mapping.value[column.id] ?? 'false')} options={BOOLEAN_CHOICES} class="w-full text-2xs" onchange={(next) => setColumn(column.id, next === 'true')} />
 	{:else if column.options && column.options.length > 0}
-		<OptionSelect aria-label={column.displayName} value={displayValue(mapping.value[column.id])} options={columnChoices(column)} class="w-full text-[0.6875rem]" onchange={(next) => setColumn(column.id, next)} />
+		<OptionSelect aria-label={column.displayName} value={displayValue(mapping.value[column.id])} options={columnChoices(column)} class="w-full text-2xs" onchange={(next) => setColumn(column.id, next)} />
 	{:else}
 		<!-- A number column of a mapper the model can fill is a text box: a
 		     number input refuses the braces a fixed expression needs. -->
-		<input aria-label={column.displayName} type={columnControl(column.type) === 'number' && !modelDefinable && !isExpression(mapping.value[column.id]) ? 'number' : 'text'} inputmode={columnControl(column.type) === 'number' && modelDefinable ? 'decimal' : undefined} value={columnText(mapping.value[column.id])} class="h-7 rounded border border-input bg-background px-1 text-[0.6875rem]" oninput={(event) => setColumn(column.id, editColumn(mapping.value[column.id], event.currentTarget.value, columnControl(column.type), modelDefinable))} />
+		<input aria-label={column.displayName} type={columnControl(column.type) === 'number' && !modelDefinable && !isExpression(mapping.value[column.id]) ? 'number' : 'text'} inputmode={columnControl(column.type) === 'number' && modelDefinable ? 'decimal' : undefined} value={columnText(mapping.value[column.id])} class="h-7 rounded border border-input bg-background px-1 text-2xs" oninput={(event) => setColumn(column.id, editColumn(mapping.value[column.id], event.currentTarget.value, columnControl(column.type), modelDefinable))} />
 	{/if}
 {/snippet}
 
@@ -931,7 +931,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
      the notice, and the way out, which deletes the author's expression and so
      is asked first, inline, as the version panel asks before it restores. -->
 {#snippet wholeExpressionNotice()}
-	<p class="rounded border border-dashed border-input px-2 py-1 text-[0.6875rem] leading-4 text-muted-foreground">{m.properties_mapper_expression_notice()}</p>
+	<p class="rounded border border-dashed border-input px-2 py-1 text-2xs leading-4 text-muted-foreground">{m.properties_mapper_expression_notice()}</p>
 	{#if confirmingFieldInputs}
 		<div role="alertdialog" aria-label={m.properties_mapper_use_fields()} tabindex="-1" class="grid gap-2 rounded border border-border bg-muted/40 p-2" onkeydown={(event) => {
 			if (event.key === 'Escape') {
@@ -939,14 +939,14 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 				cancelFieldInputs();
 			}
 		}}>
-			<p class="text-[0.6875rem] leading-4 text-muted-foreground">{m.properties_mapper_use_fields_confirm()}</p>
+			<p class="text-2xs leading-4 text-muted-foreground">{m.properties_mapper_use_fields_confirm()}</p>
 			<div class="flex justify-end gap-2">
-				<button type="button" bind:this={cancelFieldInputsButton} class="rounded px-2 py-1 text-[0.6875rem] text-muted-foreground hover:bg-muted" onclick={cancelFieldInputs}>{m.workflows_cancel()}</button>
-				<button type="button" class="rounded bg-primary px-2 py-1 text-[0.6875rem] font-medium text-primary-foreground transition-opacity hover:opacity-90" onclick={useFieldInputs}>{m.properties_mapper_use_fields_confirm_action()}</button>
+				<button type="button" bind:this={cancelFieldInputsButton} class="rounded px-2 py-1 text-2xs text-muted-foreground hover:bg-muted" onclick={cancelFieldInputs}>{m.workflows_cancel()}</button>
+				<button type="button" class="rounded bg-primary px-2 py-1 text-2xs font-medium text-primary-foreground transition-opacity hover:opacity-90" onclick={useFieldInputs}>{m.properties_mapper_use_fields_confirm_action()}</button>
 			</div>
 		</div>
 	{:else}
-		<button type="button" bind:this={fieldInputsTrigger} class="justify-self-start rounded border border-border px-2 py-1 text-[0.6875rem] text-muted-foreground transition-colors hover:bg-muted" onclick={() => (confirmingFieldInputs = true)}>{m.properties_mapper_use_fields()}</button>
+		<button type="button" bind:this={fieldInputsTrigger} class="justify-self-start rounded border border-border px-2 py-1 text-2xs text-muted-foreground transition-colors hover:bg-muted" onclick={() => (confirmingFieldInputs = true)}>{m.properties_mapper_use_fields()}</button>
 	{/if}
 {/snippet}
 
@@ -985,7 +985,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 						role="option"
 						tabindex="-1"
 						aria-selected={index === assistActive}
-						class="flex w-full items-center gap-2 rounded px-1 py-1 text-left font-mono text-[0.6875rem] hover:bg-muted aria-selected:bg-accent focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
+						class="flex w-full items-center gap-2 rounded px-1 py-1 text-left font-mono text-2xs hover:bg-muted aria-selected:bg-accent focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
 						onmousedown={(event) => {
 							event.preventDefault();
 							acceptSuggestion(candidate);
@@ -1000,17 +1000,17 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 		{/if}
 		{#if previewTotal > 0}
 			<div class="flex items-start gap-2 rounded-md border border-border bg-muted/40 px-2 py-1" data-testid="expression-result">
-				<span class="shrink-0 text-[0.6875rem] leading-4 text-muted-foreground">{previewTotal > 1 ? m.properties_result_position({ position: `${previewAt + 1}/${previewTotal}` }) : m.properties_result()}</span>
-				<output for={`property-${fieldID}`} aria-live="polite" aria-busy={previewPending} data-pending={previewPending || undefined} class="min-w-0 flex-1 font-mono text-[0.6875rem] leading-4 break-words whitespace-pre-wrap {previewAnswer?.state === 'error' ? 'text-destructive' : ''} {previewPending && previewAnswer ? 'opacity-60' : ''}" title={previewAnswer?.text}>{previewAnswer ? (previewAnswer.state === 'error' ? m.properties_result_error({ reason: previewAnswer.text }) : previewAnswer.text === '' ? m.properties_result_empty() : previewAnswer.text) : '…'}</output>
+				<span class="shrink-0 text-2xs leading-4 text-muted-foreground">{previewTotal > 1 ? m.properties_result_position({ position: `${previewAt + 1}/${previewTotal}` }) : m.properties_result()}</span>
+				<output for={`property-${fieldID}`} aria-live="polite" aria-busy={previewPending} data-pending={previewPending || undefined} class="min-w-0 flex-1 font-mono text-2xs leading-4 break-words whitespace-pre-wrap {previewAnswer?.state === 'error' ? 'text-destructive' : ''} {previewPending && previewAnswer ? 'opacity-60' : ''}" title={previewAnswer?.text}>{previewAnswer ? (previewAnswer.state === 'error' ? m.properties_result_error({ reason: previewAnswer.text }) : previewAnswer.text === '' ? m.properties_result_empty() : previewAnswer.text) : '…'}</output>
 				{#if previewTotal > 1}
-					<button type="button" class="shrink-0 rounded border border-border px-1 text-[0.6875rem]" disabled={previewAt <= 0} onclick={() => (previewIndex = previewAt - 1)} aria-label={m.properties_previous_item()}>‹</button>
-					<button type="button" class="shrink-0 rounded border border-border px-1 text-[0.6875rem]" disabled={previewAt >= previewTotal - 1} onclick={() => (previewIndex = previewAt + 1)} aria-label={m.properties_next_item()}>›</button>
+					<button type="button" class="shrink-0 rounded border border-border px-1 text-2xs" disabled={previewAt <= 0} onclick={() => (previewIndex = previewAt - 1)} aria-label={m.properties_previous_item()}>‹</button>
+					<button type="button" class="shrink-0 rounded border border-border px-1 text-2xs" disabled={previewAt >= previewTotal - 1} onclick={() => (previewIndex = previewAt + 1)} aria-label={m.properties_next_item()}>›</button>
 				{/if}
 			</div>
 		{:else if expressionMode && preview === 'not-run'}
-			<p class="text-[0.6875rem] leading-4 text-muted-foreground" data-testid="expression-result-unavailable">{m.properties_result_not_run()}</p>
+			<p class="text-2xs leading-4 text-muted-foreground" data-testid="expression-result-unavailable">{m.properties_result_not_run()}</p>
 		{/if}
-		<p id={`property-${fieldID}-hint`} class="text-[0.6875rem] leading-4 {expressionHint(template) ? 'text-destructive' : 'text-muted-foreground'}">
+		<p id={`property-${fieldID}-hint`} class="text-2xs leading-4 {expressionHint(template) ? 'text-destructive' : 'text-muted-foreground'}">
 			{expressionHint(template) ?? m.properties_expression_hint_default({ example: expressionExample })}
 		</p>
 		{#if mapperIsExpression}
@@ -1062,13 +1062,13 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 		     replacement the n8n importer works out for a Python Code node; that
 		     text is the notice, and the property's description only says what
 		     kind of text goes there. -->
-		<p class="rounded-md border border-border bg-muted/40 px-2 py-1 text-[0.6875rem] leading-4 whitespace-pre-line wrap-anywhere {noticeText ? 'text-foreground' : 'text-muted-foreground'}" data-notice={property.key}>
+		<p class="rounded-md border border-border bg-muted/40 px-2 py-1 text-2xs leading-4 whitespace-pre-line wrap-anywhere {noticeText ? 'text-foreground' : 'text-muted-foreground'}" data-notice={property.key}>
 			{noticeText || property.description || property.label}
 		</p>
 	{:else if property.kind === 'dateTime'}
 		<input id={`property-${fieldID}`} type="datetime-local" value={stringValue} class="h-7 rounded-md border border-input bg-background px-2 text-xs" oninput={(event) => onChange(event.currentTarget.value)} />
 	{:else if property.kind === 'json'}
-		<textarea id={`property-${fieldID}`} value={jsonText(value)} spellcheck="false" rows={typeOptions.rows || 4} class="h-7 rounded-md border border-input bg-background px-2 py-1 font-mono text-[0.6875rem]" aria-describedby={jsonError ? `property-${fieldID}-json-error` : undefined} oninput={(event) => {
+		<textarea id={`property-${fieldID}`} value={jsonText(value)} spellcheck="false" rows={typeOptions.rows || 4} class="h-7 rounded-md border border-input bg-background px-2 py-1 font-mono text-2xs" aria-describedby={jsonError ? `property-${fieldID}-json-error` : undefined} oninput={(event) => {
 			jsonError = null;
 		}} onblur={(event) => {
 			const parsed = tryParseJson(event.currentTarget.value);
@@ -1079,7 +1079,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 				jsonError = m.properties_error_invalid_json();
 			}
 		}}></textarea>
-		{#if jsonError}<p id={`property-${fieldID}-json-error`} role="alert" class="text-[0.6875rem] leading-4 text-destructive">{jsonError}</p>{/if}
+		{#if jsonError}<p id={`property-${fieldID}-json-error`} role="alert" class="text-2xs leading-4 text-destructive">{jsonError}</p>{/if}
 	{:else if property.kind === 'options'}
 		<!-- A property whose valid values are declared (or fetched) is a
 		     choice, not free text: 40cc8db dropped this branch, so every one
@@ -1090,7 +1090,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 		     option and read back as a silent change. -->
 		<OptionSelect id={`property-${fieldID}`} value={stringValue} options={optionChoices} class="w-full" onchange={(next) => onChange(next)} />
 		{#if loadState.reason}
-			<p class="text-[0.6875rem] leading-4 text-muted-foreground">{loadState.reason}</p>
+			<p class="text-2xs leading-4 text-muted-foreground">{loadState.reason}</p>
 		{/if}
 	{:else if property.kind === 'multiOptions'}
 		<div class="grid gap-1 rounded-md border border-input p-1">
@@ -1101,19 +1101,19 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 			     unticked, while the loader is pending, has failed, or answers with
 			     only a reason. -->
 			{#each selected.filter((value) => !selectableOptions.some((option) => option.value === value)) as value (value)}
-				<label class="flex items-center gap-2 text-[0.6875rem]">
+				<label class="flex items-center gap-2 text-2xs">
 					<input type="checkbox" class="size-3.5" checked onchange={(event) => toggleOption(value, event.currentTarget.checked)} />
 					<span>{value}</span>
 				</label>
 			{/each}
 			{#each selectableOptions as option (option.value)}
-				<label class="flex items-center gap-2 text-[0.6875rem]">
+				<label class="flex items-center gap-2 text-2xs">
 					<input type="checkbox" class="size-3.5" checked={selected.includes(option.value)} onchange={(event) => toggleOption(option.value, event.currentTarget.checked)} />
 					<span>{option.label}</span>
 				</label>
 			{/each}
 			{#if activeLoader && loadState.reason}
-				<p class="text-[0.6875rem] leading-4 text-muted-foreground">{loadState.reason}</p>
+				<p class="text-2xs leading-4 text-muted-foreground">{loadState.reason}</p>
 			{/if}
 		</div>
 	{:else if property.kind === 'fixedCollection' && group}
@@ -1125,7 +1125,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 			{#each entries as entry, index (index)}
 				<div class="grid gap-1 rounded border border-border/70 p-1">
 					<div class="flex items-center justify-between">
-						<span class="text-[0.6875rem] font-medium text-muted-foreground">{group.label} {index + 1}</span>
+						<span class="text-2xs font-medium text-muted-foreground">{group.label} {index + 1}</span>
 						<button type="button" aria-label={m.properties_remove_group({ group: group.label, index: index + 1 })} class="grid size-6 place-items-center rounded text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive" onclick={() => removeGroupEntry(index)}>
 							<X aria-hidden="true" class="size-3.5" />
 						</button>
@@ -1149,7 +1149,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 					{/each}
 				</div>
 			{/each}
-			<button type="button" class="inline-flex h-6 items-center gap-1 justify-self-start rounded border border-border px-1 text-[0.6875rem] transition-colors hover:bg-muted" onclick={addGroupEntry}>
+			<button type="button" class="inline-flex h-6 items-center gap-1 justify-self-start rounded border border-border px-1 text-2xs transition-colors hover:bg-muted" onclick={addGroupEntry}>
 				<Plus aria-hidden="true" class="size-3.5" />{typeOptions.multipleValueButtonText || m.properties_add_group({ group: group.label })}
 			</button>
 		</div>
@@ -1165,9 +1165,9 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 				     like the settings had been lost — which, on the next save,
 				     they would have been. -->
 				<div class="grid gap-1 rounded-md border border-destructive/40 bg-destructive/5 p-1">
-					<p class="text-[0.6875rem] leading-4 text-destructive">{m.properties_collection_unreadable()}</p>
-					<code class="overflow-x-auto rounded border border-input bg-background px-1 py-1 font-mono text-[0.625rem] text-muted-foreground">{unreadableCollection}</code>
-					<button type="button" class="inline-flex h-6 items-center gap-1 justify-self-start rounded border border-border px-1 text-[0.6875rem] transition-colors hover:bg-muted" onclick={() => onChange({})}>
+					<p class="text-2xs leading-4 text-destructive">{m.properties_collection_unreadable()}</p>
+					<code class="overflow-x-auto rounded border border-input bg-background px-1 py-1 font-mono text-2xs text-muted-foreground">{unreadableCollection}</code>
+					<button type="button" class="inline-flex h-6 items-center gap-1 justify-self-start rounded border border-border px-1 text-2xs transition-colors hover:bg-muted" onclick={() => onChange({})}>
 						<X aria-hidden="true" class="size-3.5" />{m.workflows_clear()}
 					</button>
 				</div>
@@ -1198,7 +1198,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 				     way nothing on screen explains is worse than a crowded
 				     panel. -->
 				<div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1 rounded-md border border-dashed border-input px-1 py-1">
-					<span class="text-[0.6875rem] leading-4 text-muted-foreground">
+					<span class="text-2xs leading-4 text-muted-foreground">
 						{m.properties_stranded_option({ key })}
 					</span>
 					<button type="button" aria-label={`Remove ${key}`} class="grid size-6 place-items-center rounded text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive" onclick={() => onChange(removeOption(value, key))}>
@@ -1221,16 +1221,16 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 					}}
 				/>
 			{:else if chosenOptions.length === 0 && strandedKeys.length === 0}
-				<p class="text-[0.6875rem] leading-4 text-muted-foreground">{m.properties_no_applicable_options()}</p>
+				<p class="text-2xs leading-4 text-muted-foreground">{m.properties_no_applicable_options()}</p>
 			{/if}
 		</div>
 	{:else if property.kind === 'fixedCollection'}
 		<!-- The multi-group fixed collection, which has no row builder yet for
 		     several groups: shown as what is configured without pretending to
 		     edit a shape there is no control for. -->
-		<div class="grid gap-1 rounded-md border border-dashed border-input p-1 text-[0.6875rem] text-muted-foreground">
+		<div class="grid gap-1 rounded-md border border-dashed border-input p-1 text-2xs text-muted-foreground">
 			<span>{m.properties_nested_fields({ count: (property.fields ?? []).length || (property.groups ?? []).length })}</span>
-			<textarea aria-label={m.properties_property_value_aria({ label: property.label })} value={jsonText(value)} spellcheck="false" rows={3} class="h-7 rounded border border-input bg-background px-1 py-1 font-mono text-[0.6875rem]" onblur={(event) => {
+			<textarea aria-label={m.properties_property_value_aria({ label: property.label })} value={jsonText(value)} spellcheck="false" rows={3} class="h-7 rounded border border-input bg-background px-1 py-1 font-mono text-2xs" onblur={(event) => {
 				const parsed = tryParseJson(event.currentTarget.value);
 				if (parsed.ok) onChange(parsed.value);
 			}}></textarea>
@@ -1240,14 +1240,14 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 			{#each Object.entries(objectValue) as [key, item] (key)}
 				<div class="grid gap-1 rounded border border-border/70 p-1">
 					<div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1">
-						<input aria-label={m.properties_field_name_aria({ label: property.label })} value={key} class="h-7 min-w-0 rounded border border-input bg-background px-1 font-mono text-[0.6875rem]" onchange={(event) => renameKey(key, event.currentTarget.value)} />
+						<input aria-label={m.properties_field_name_aria({ label: property.label })} value={key} class="h-7 min-w-0 rounded border border-input bg-background px-1 font-sans text-2xs" onchange={(event) => renameKey(key, event.currentTarget.value)} />
 						{@render modeToggle(isExpression(item), m.properties_key_expression_mode_aria({ label: property.label, key }), m.properties_mode_fixed(), m.properties_mode_expr(), () => toggleKeyValueExpression(key), true)}
 					</div>
 					<div class="grid grid-cols-[minmax(0,1fr)_auto] gap-1">
 						{#if keyValueText(item).includes('\n')}
-							<textarea aria-label={m.properties_field_value_aria({ label: property.label })} value={keyValueText(item)} rows={Math.min(8, Math.max(2, keyValueText(item).split('\n').length))} class="h-7 min-w-0 rounded border border-input bg-background px-1 py-1 font-mono text-[0.6875rem]" oninput={(event) => keyValueInput(key, item, event)}></textarea>
+							<textarea aria-label={m.properties_field_value_aria({ label: property.label })} value={keyValueText(item)} rows={Math.min(8, Math.max(2, keyValueText(item).split('\n').length))} class="h-7 min-w-0 rounded border border-input bg-background px-1 py-1 font-mono text-2xs" oninput={(event) => keyValueInput(key, item, event)}></textarea>
 						{:else}
-							<input aria-label={m.properties_field_value_aria({ label: property.label })} value={keyValueText(item)} class="h-7 min-w-0 rounded border border-input bg-background px-1 font-mono text-[0.6875rem]" oninput={(event) => keyValueInput(key, item, event)} />
+							<input aria-label={m.properties_field_value_aria({ label: property.label })} value={keyValueText(item)} class="h-7 min-w-0 rounded border border-input bg-background px-1 font-mono text-2xs" oninput={(event) => keyValueInput(key, item, event)} />
 						{/if}
 						<button type="button" aria-label={m.properties_remove_property({ label: key || m.properties_assignment_fallback() })} class="grid size-7 place-items-center rounded text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive" onclick={() => removeKeyValue(key)}>
 							<X aria-hidden="true" class="size-3.5" />
@@ -1255,7 +1255,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 					</div>
 				</div>
 			{/each}
-			<button type="button" class="inline-flex h-6 items-center gap-1 justify-self-start rounded border border-border px-1 text-[0.6875rem] transition-colors hover:bg-muted" onclick={addKeyValue}>
+			<button type="button" class="inline-flex h-6 items-center gap-1 justify-self-start rounded border border-border px-1 text-2xs transition-colors hover:bg-muted" onclick={addKeyValue}>
 				<Plus aria-hidden="true" class="size-3.5" />{m.properties_add_field()}
 			</button>
 		</div>
@@ -1269,19 +1269,19 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 					     switch on the next: the switch belongs to the value it changes,
 					     and the type reads in full. -->
 					<div class="grid grid-cols-[minmax(0,1fr)_6.5rem] items-center gap-1">
-						<input aria-label={m.properties_field_name_aria({ label: property.label })} value={row.name} placeholder={m.properties_field_name_placeholder()} class="h-7 min-w-0 rounded border border-input bg-background px-1 font-mono text-[0.6875rem]" oninput={(event) => updateAssignment(index, { name: event.currentTarget.value })} />
-						<OptionSelect aria-label={`${property.label} field type`} value={row.type} options={assignmentTypeChoices} class="w-full text-[0.6875rem]" onchange={(next) => retypeAssignment(index, next)} />
+						<input aria-label={m.properties_field_name_aria({ label: property.label })} value={row.name} placeholder={m.properties_field_name_placeholder()} class="h-7 min-w-0 rounded border border-input bg-background px-1 font-sans text-2xs" oninput={(event) => updateAssignment(index, { name: event.currentTarget.value })} />
+						<OptionSelect aria-label={`${property.label} field type`} value={row.type} options={assignmentTypeChoices} class="w-full text-2xs" onchange={(next) => retypeAssignment(index, next)} />
 					</div>
 					<div class="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-1">
 						<span class="sr-only">{m.properties_value_label()}</span>
 						{#if row.type === 'boolean' && !assignmentIsExpression(row)}
-							<OptionSelect aria-label={m.properties_field_value_aria({ label: property.label })} value={row.value === true ? 'true' : 'false'} options={BOOLEAN_CHOICES} class="w-full text-[0.6875rem]" onchange={(next) => updateAssignment(index, { value: next === 'true' })} />
+							<OptionSelect aria-label={m.properties_field_value_aria({ label: property.label })} value={row.value === true ? 'true' : 'false'} options={BOOLEAN_CHOICES} class="w-full text-2xs" onchange={(next) => updateAssignment(index, { value: next === 'true' })} />
 						{:else if assignmentText(row).includes('\n')}
 							<!-- Same rule as top-level strings: a multi-line row value
 							     gets a textarea, never an input that would flatten it. -->
-							<textarea aria-label={m.properties_field_value_aria({ label: property.label })} aria-describedby={rowProblem ? problemID : undefined} aria-invalid={rowProblem ? true : undefined} value={assignmentText(row)} rows={Math.min(8, Math.max(2, assignmentText(row).split('\n').length))} class="h-7 min-w-0 rounded border border-input bg-background px-1 py-1 font-mono text-[0.6875rem] aria-invalid:border-destructive" oninput={(event) => assignmentInput(index, row, event)}></textarea>
+							<textarea aria-label={m.properties_field_value_aria({ label: property.label })} aria-describedby={rowProblem ? problemID : undefined} aria-invalid={rowProblem ? true : undefined} value={assignmentText(row)} rows={Math.min(8, Math.max(2, assignmentText(row).split('\n').length))} class="h-7 min-w-0 rounded border border-input bg-background px-1 py-1 font-mono text-2xs aria-invalid:border-destructive" oninput={(event) => assignmentInput(index, row, event)}></textarea>
 						{:else}
-							<input aria-label={m.properties_field_value_aria({ label: property.label })} aria-describedby={rowProblem ? problemID : undefined} aria-invalid={rowProblem ? true : undefined} value={assignmentText(row)} class="h-7 min-w-0 rounded border border-input bg-background px-1 font-mono text-[0.6875rem] aria-invalid:border-destructive" oninput={(event) => assignmentInput(index, row, event)} />
+							<input aria-label={m.properties_field_value_aria({ label: property.label })} aria-describedby={rowProblem ? problemID : undefined} aria-invalid={rowProblem ? true : undefined} value={assignmentText(row)} class="h-7 min-w-0 rounded border border-input bg-background px-1 font-mono text-2xs aria-invalid:border-destructive" oninput={(event) => assignmentInput(index, row, event)} />
 						{/if}
 						{@render modeToggle(assignmentIsExpression(row), m.properties_key_expression_mode_aria({ label: property.label, key: row.name || m.properties_field_fallback() }), m.properties_mode_fixed(), m.properties_mode_expr(), () => toggleAssignmentExpression(index), true)}
 						<button type="button" aria-label={m.properties_remove_property({ label: row.name || m.properties_field_fallback() })} class="grid size-7 place-items-center rounded text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive" onclick={() => removeAssignment(index)}>
@@ -1289,11 +1289,11 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 						</button>
 					</div>
 					{#if rowProblem}
-						<p id={problemID} class="text-[0.6875rem] leading-4 text-destructive" data-assignment-problem>{rowProblem}</p>
+						<p id={problemID} class="text-2xs leading-4 text-destructive" data-assignment-problem>{rowProblem}</p>
 					{/if}
 				</div>
 			{/each}
-			<button type="button" class="inline-flex h-6 items-center gap-1 justify-self-start rounded border border-border px-1 text-[0.6875rem] transition-colors hover:bg-muted" onclick={addAssignment}>
+			<button type="button" class="inline-flex h-6 items-center gap-1 justify-self-start rounded border border-border px-1 text-2xs transition-colors hover:bg-muted" onclick={addAssignment}>
 				<Plus aria-hidden="true" class="size-3.5" />{m.properties_add_field()}
 			</button>
 		</div>
@@ -1303,12 +1303,12 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 		     it rather than above it as a separate field. -->
 		<div class="grid gap-1">
 			<div class="flex items-start gap-1">
-				<OptionSelect aria-label={m.properties_locator_mode_aria({ label: property.label })} value={locator.mode} options={locatorModeChoices} class="w-28 shrink-0 text-[0.6875rem]" onchange={(next) => onChange(writeLocator(switchMode(property, locator, next)))} />
+				<OptionSelect aria-label={m.properties_locator_mode_aria({ label: property.label })} value={locator.mode} options={locatorModeChoices} class="w-28 shrink-0 text-2xs" onchange={(next) => onChange(writeLocator(switchMode(property, locator, next)))} />
 				{#if !locatorMode}
 					<!-- A mode this build does not know. Read-only and named,
 					     rather than an empty control that reads as "this field
 					     has no value". -->
-					<p class="min-w-0 flex-1 rounded-md border border-dashed border-destructive/40 px-2 py-1 text-[0.6875rem] leading-4 text-destructive">
+					<p class="min-w-0 flex-1 rounded-md border border-dashed border-destructive/40 px-2 py-1 text-2xs leading-4 text-destructive">
 						{locatorDisplay ? m.properties_unknown_mode({ mode: locator.mode, value: locatorDisplay }) : m.properties_unknown_mode_empty({ mode: locator.mode })}
 					</p>
 				{:else if locatorMode.kind === 'options'}
@@ -1318,10 +1318,10 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 				{/if}
 			</div>
 			{#if locatorMode?.hint}
-				<p class="text-[0.6875rem] leading-4 text-muted-foreground">{locatorMode.hint}</p>
+				<p class="text-2xs leading-4 text-muted-foreground">{locatorMode.hint}</p>
 			{/if}
 			{#if loadState.reason && locatorMode?.kind === 'options'}
-				<p class="text-[0.6875rem] leading-4 text-muted-foreground">{loadState.reason}</p>
+				<p class="text-2xs leading-4 text-muted-foreground">{loadState.reason}</p>
 			{/if}
 		</div>
 	{:else if property.kind === 'resourceMapper'}
@@ -1330,17 +1330,17 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 				<!-- The mapper's own value is the expression (the bare expression
 				     takes the textarea above). Shown, not editable here: this shape
 				     arrives from an import or the API, and the way out is the same. -->
-				<code class="block break-words rounded border border-border bg-muted/40 px-2 py-1 font-mono text-[0.6875rem]">{wholeExpressionTemplate(value)}</code>
+				<code class="block break-words rounded border border-border bg-muted/40 px-2 py-1 font-mono text-2xs">{wholeExpressionTemplate(value)}</code>
 				{@render wholeExpressionNotice()}
 			{:else}
 			{#if property.mapper?.supportsAutoMap}
-				<label class="grid gap-1 text-[0.6875rem]">
+				<label class="grid gap-1 text-2xs">
 					<span class="text-muted-foreground">{m.properties_mapping_column_mode()}</span>
-					<OptionSelect aria-label={m.properties_mapping_mode_aria({ label: property.label })} value={mapping.mappingMode} options={mappingModeChoices} class="w-full text-[0.6875rem]" onchange={(next) => onChange(writeMapping({ ...mapping, mappingMode: next }, schemaColumns))} />
+					<OptionSelect aria-label={m.properties_mapping_mode_aria({ label: property.label })} value={mapping.mappingMode} options={mappingModeChoices} class="w-full text-2xs" onchange={(next) => onChange(writeMapping({ ...mapping, mappingMode: next }, schemaColumns))} />
 				</label>
 			{/if}
 			{#if matchableColumns(schemaColumns).length > 0}
-				<div class="grid gap-1 text-[0.6875rem]">
+				<div class="grid gap-1 text-2xs">
 					<span class="text-muted-foreground">{m.properties_columns_to_match()}</span>
 					<div class="grid gap-1 rounded border border-input p-1">
 						{#each matchableColumns(schemaColumns) as column (column.id)}
@@ -1357,7 +1357,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 				     nobody fills in. The write is the intersection of the item's
 				     keys and these columns, so an absent column is omitted and
 				     never sent as an explicit null. -->
-				<p class="rounded border border-dashed border-input px-2 py-1 text-[0.6875rem] leading-4 text-muted-foreground">
+				<p class="rounded border border-dashed border-input px-2 py-1 text-2xs leading-4 text-muted-foreground">
 					{#if schemaColumns.length === 0}
 						{schemaState.reason || m.properties_columns_not_loaded()}
 					{:else}
@@ -1366,7 +1366,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 					{/if}
 				</p>
 			{:else if schemaColumns.length === 0}
-				<p class="rounded border border-dashed border-input px-2 py-1 text-[0.6875rem] leading-4 text-muted-foreground">
+				<p class="rounded border border-dashed border-input px-2 py-1 text-2xs leading-4 text-muted-foreground">
 					{schemaState.reason || m.properties_columns_not_loaded()}
 				</p>
 			{:else}
@@ -1376,7 +1376,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 						<!-- A div, not a label: a label wrapping both the switch and
 						     the input would make a click on the column's name flip
 						     the switch. The inputs carry their own aria-label. -->
-						<div class="grid gap-1 text-[0.6875rem]">
+						<div class="grid gap-1 text-2xs">
 							<div class="flex items-baseline justify-between gap-2">
 								<span class="text-muted-foreground">{column.displayName}{column.required ? ' *' : ''}</span>
 								{@render modeToggle(modelFills, m.properties_column_model_aria({ column: column.displayName }), m.properties_mode_fixed(), m.properties_mode_model(), () => flipSource(column))}
@@ -1391,7 +1391,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 							{/if}
 						</div>
 					{:else}
-						<label class="grid gap-1 text-[0.6875rem]">
+						<label class="grid gap-1 text-2xs">
 							<span class="text-muted-foreground">{column.displayName}{column.required ? ' *' : ''}</span>
 							{@render columnInput(column)}
 							{#if !knownColumnType(column.type)}
@@ -1408,7 +1408,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 				<!-- After the columns, and also when there are none: a workflow
 				     that declares nothing is where the static inputs a plain-JSON
 				     tool kept would otherwise be sent unseen. -->
-				<div class="grid gap-1 text-[0.6875rem]">
+				<div class="grid gap-1 text-2xs">
 					<p class="text-muted-foreground">{m.properties_mapper_undeclared()}</p>
 					<div class="flex flex-wrap gap-1">
 						{#each undeclaredKeys as key (key)}
@@ -1425,8 +1425,8 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 	{:else if property.kind === 'conditions'}
 		<div class="grid gap-2 rounded-md border border-input p-1">
 			<div class="flex items-center gap-2">
-				<span class="text-[0.6875rem] text-muted-foreground">{m.properties_conditions_match()}</span>
-				<OptionSelect aria-label={m.properties_combinator_aria({ label: property.label })} value={conditionFilter.combinator} options={combinatorChoices} class="text-[0.6875rem]" onchange={(next) => writeFilter({ combinator: next === 'or' ? 'or' : 'and' })} />
+				<span class="text-2xs text-muted-foreground">{m.properties_conditions_match()}</span>
+				<OptionSelect aria-label={m.properties_combinator_aria({ label: property.label })} value={conditionFilter.combinator} options={combinatorChoices} class="text-2xs" onchange={(next) => writeFilter({ combinator: next === 'or' ? 'or' : 'and' })} />
 			</div>
 			{#each conditionFilter.conditions as row, index (index)}
 				<div class="grid gap-1 rounded border border-border/70 p-1">
@@ -1445,9 +1445,9 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 					</div>
 					<div class={declaredOperations ? 'grid gap-1' : 'grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-1'}>
 						{#if !declaredOperations}
-							<OptionSelect aria-label={m.properties_condition_type_aria({ label: property.label, index: index + 1 })} value={row.operator.type} options={conditionTypeChoices} class="w-full text-[0.6875rem]" onchange={(next) => writeFilter({ conditions: updateCondition(conditionFilter.conditions, index, { operator: operatorForType(next, row.operator.operation) }) })} />
+							<OptionSelect aria-label={m.properties_condition_type_aria({ label: property.label, index: index + 1 })} value={row.operator.type} options={conditionTypeChoices} class="w-full text-2xs" onchange={(next) => writeFilter({ conditions: updateCondition(conditionFilter.conditions, index, { operator: operatorForType(next, row.operator.operation) }) })} />
 						{/if}
-						<OptionSelect aria-label={m.properties_condition_operator_aria({ label: property.label, index: index + 1 })} value={row.operator.operation} options={operatorChoices(row.operator.type, row.operator.operation)} class="w-full text-[0.6875rem]" onchange={(operation) => writeFilter({ conditions: updateCondition(conditionFilter.conditions, index, { operator: { type: row.operator.type, operation } }) })} />
+						<OptionSelect aria-label={m.properties_condition_operator_aria({ label: property.label, index: index + 1 })} value={row.operator.operation} options={operatorChoices(row.operator.type, row.operator.operation)} class="w-full text-2xs" onchange={(operation) => writeFilter({ conditions: updateCondition(conditionFilter.conditions, index, { operator: { type: row.operator.type, operation } }) })} />
 					</div>
 					{#if !VALUELESS_OPERATORS.includes(row.operator.operation)}
 						<div class="flex items-center gap-1">
@@ -1456,7 +1456,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 					{/if}
 				</div>
 			{/each}
-			<button type="button" class="inline-flex h-6 items-center gap-1 justify-self-start rounded border border-border px-1 text-[0.6875rem] transition-colors hover:bg-muted" onclick={() => writeFilter({ conditions: [...conditionFilter.conditions, newCondition()] })}>
+			<button type="button" class="inline-flex h-6 items-center gap-1 justify-self-start rounded border border-border px-1 text-2xs transition-colors hover:bg-muted" onclick={() => writeFilter({ conditions: [...conditionFilter.conditions, newCondition()] })}>
 				<Plus aria-hidden="true" class="size-3.5" />{m.properties_add_condition()}
 			</button>
 		</div>
@@ -1477,13 +1477,13 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 		     which reads as "this node has no such setting" rather than "this
 		     editor is older than this node". -->
 		<div class="grid gap-1 rounded-md border border-dashed border-destructive/40 p-1">
-			<p class="text-[0.6875rem] leading-4 text-destructive">
+			<p class="text-2xs leading-4 text-destructive">
 				{m.properties_unknown_field_type({ kind: property.kind })}
 			</p>
-			<pre class="overflow-x-auto rounded bg-muted/40 px-1 py-1 font-mono text-[0.6875rem]">{stringValue}</pre>
+			<pre class="overflow-x-auto rounded bg-muted/40 px-1 py-1 font-mono text-2xs">{stringValue}</pre>
 		</div>
 	{/if}
 	{#if missing}
-		<p id={`property-${fieldID}-required`} data-testid="property-required-empty" class="text-[0.6875rem] leading-4 text-destructive">{m.properties_required_empty()}</p>
+		<p id={`property-${fieldID}-required`} data-testid="property-required-empty" class="text-2xs leading-4 text-destructive">{m.properties_required_empty()}</p>
 	{/if}
 </div>

@@ -190,7 +190,7 @@
 				<div class="overflow-x-auto rounded-xl border border-border bg-card">
 					<Table.Root class="min-w-[28rem]">
 						<Table.Caption class="sr-only">{m.executions_table_caption()}</Table.Caption>
-						<Table.Header class="[&_th]:h-7 [&_th]:px-3 [&_th]:text-xs [&_th]:uppercase [&_th]:tracking-wide [&_th]:text-muted-foreground">
+						<Table.Header class="[&_th]:h-7 [&_th]:px-3 [&_th]:text-xs [&_th]:font-medium [&_th]:text-muted-foreground">
 							<Table.Row class="hover:bg-transparent">
 								<Table.Head scope="col">{m.executions_status()}</Table.Head>
 								<Table.Head scope="col" class="w-full">{m.executions_started()}</Table.Head>
@@ -206,7 +206,7 @@
 									<Table.Cell class="w-full max-w-0 px-3 py-0">
 										<!-- The row's one tab stop: the start time is what tells
 										     two runs apart at a glance, so it is the control. -->
-										<button type="button" class="min-w-0 truncate rounded text-left text-[0.8125rem] font-medium underline-offset-4 group-hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" aria-label={m.embed_executions_open_run({ started })} onclick={() => openRun(item.id)} data-testid="embed-open-execution">{started}</button>
+										<button type="button" class="min-w-0 truncate rounded text-left text-sm font-medium underline-offset-4 group-hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" aria-label={m.embed_executions_open_run({ started })} onclick={() => openRun(item.id)} data-testid="embed-open-execution">{started}</button>
 									</Table.Cell>
 									<Table.Cell class="px-3 py-0 tabular-nums text-muted-foreground">{formatDuration(item.durationMs ?? null)}</Table.Cell>
 									<Table.Cell class="px-3 py-0 whitespace-nowrap text-muted-foreground">{triggerLabel(item.trigger)}</Table.Cell>

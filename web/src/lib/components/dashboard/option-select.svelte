@@ -229,7 +229,7 @@
 					{@render rows(run.options)}
 				{:else}
 					<Select.Group class="p-0">
-						<Select.GroupHeading class="text-[0.6875rem] font-medium">{run.heading}</Select.GroupHeading>
+						<Select.GroupHeading class="text-2xs font-medium">{run.heading}</Select.GroupHeading>
 						{@render rows(run.options)}
 					</Select.Group>
 				{/if}

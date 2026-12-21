@@ -1,8 +1,8 @@
 # @kilaslab/flow-vue
 
-Vue 3 components for embedding the KilasFlow workflow editor and run history
-in a host application. They wrap `mountWorkflowEditor` and `mountExecutions`
-from [`@kilaslab/flow-sdk/browser`](https://github.com/kilaslab/kilas-flow/tree/main/sdk#readme).
+Vue 3 components for embedding the KilasFlow workflow editor, run history and
+data table grid in a host application. They wrap `mountWorkflowEditor`,
+`mountExecutions` and `mountDatastore` from [`@kilaslab/flow-sdk/browser`](https://github.com/kilaslab/kilas-flow/tree/main/sdk#readme).
 
 ```sh
 npm install @kilaslab/flow-vue @kilaslab/flow-sdk vue
@@ -61,6 +61,17 @@ remounts it.
 
 A template ref on `<KilasFlowEditor>` reaches `iframe`, `save()`, `run()` and
 `focusNode(id)`.
+
+## The data table grid
+
+`<KilasFlowDatastore>` takes a datastore session (`datastoreId` with
+`datastore:read` or `datastore:write`) and mounts the grid with
+`mountDatastore`. Props: `baseUrl` and `session` (required), `datastoreId`,
+`locale`, `title`, `frameClass`, `refreshSession`, `handshakeTimeoutMs`,
+`commandTimeoutMs`. Events: `ready`, `rows-changed`, `session-expiring`,
+`unauthorized`, `grid-error` (the grid's own `error` event), `event` for all of
+them, and `error` for the component's own failures. A template ref reaches
+`iframe` and `refresh()`.
 
 The shared logic lives in `src/core.ts`, which `@kilaslab/flow-react` carries
 byte for byte; `make wrappers-core-check` keeps the two copies equal.

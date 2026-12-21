@@ -204,9 +204,9 @@
 				data-schema-field={field.path}
 			>
 				<span class="grid size-4 shrink-0 place-items-center text-muted-foreground" aria-label={field.kind}>
-					{#if Icon}<Icon aria-hidden="true" class="size-3.5" />{:else}<span aria-hidden="true" class="text-[0.625rem]">±</span>{/if}
+					{#if Icon}<Icon aria-hidden="true" class="size-3.5" />{:else}<span aria-hidden="true" class="text-2xs">±</span>{/if}
 				</span>
-				<span class="shrink-0 rounded-sm bg-muted px-1 font-mono text-[0.6875rem] leading-5">{@render highlighted(field.key)}</span>
+				<span class="shrink-0 rounded-sm bg-muted px-1 font-mono text-2xs leading-5">{@render highlighted(field.key)}</span>
 				{#if field.sample !== undefined}
 					<span class="min-w-0 truncate text-xs text-muted-foreground {field.kind === 'null' ? 'italic' : ''}">{@render highlighted(field.sample)}</span>
 				{:else if field.children.length === 0 && (field.kind === 'object' || field.kind === 'array')}
@@ -273,7 +273,7 @@
 					<Button class="mt-2" variant="outline" onclick={() => (expanded = new Set(expanded).add(expandKey))}>{m.executions_show_anyway()}</Button>
 				</div>
 			{:else}
-				<pre data-run-payload={slot} class="bg-muted p-3 font-mono text-[0.6875rem] leading-5 break-all whitespace-pre-wrap">{jsonText}</pre>
+				<pre data-run-payload={slot} class="bg-muted p-3 font-mono text-2xs leading-5 break-all whitespace-pre-wrap">{jsonText}</pre>
 			{/if}
 		{:else if !branch || branch.items.length === 0}
 			<div class="px-3 py-6 text-center">
@@ -323,7 +323,7 @@
 							{#each columns.columns as column (column)}
 								{@const cell = record ? record[column] : undefined}
 								{@const kind = valueKind(cell)}
-								<td class="max-w-60 px-2 py-1 align-top break-words {kind === 'null' || kind === 'empty' ? 'italic text-muted-foreground' : kind === 'object' || kind === 'array' ? 'font-mono text-[0.6875rem]' : ''}">
+								<td class="max-w-60 px-2 py-1 align-top break-words {kind === 'null' || kind === 'empty' ? 'italic text-muted-foreground' : kind === 'object' || kind === 'array' ? 'font-mono text-2xs' : ''}">
 									{#if kind === 'empty'}<span class="sr-only">{m.ndv_cell_empty()}</span>{:else}{@render highlighted(cellText(cell))}{/if}
 								</td>
 							{/each}

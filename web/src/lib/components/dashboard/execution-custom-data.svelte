@@ -37,12 +37,12 @@
 				<a
 					href={filterHref(key, value)}
 					title={m.executions_custom_data_filter_by({ key, value })}
-					class="max-w-64 truncate rounded border border-border bg-muted/40 px-1 font-mono text-[0.6875rem] text-muted-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+					class="max-w-64 truncate rounded border border-border bg-muted/40 px-1 font-mono text-2xs text-muted-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
 					data-testid="custom-data-pair"><span class="text-foreground">{key}</span>: {value}</a
 				>
 			{:else}
 				<span
-					class="max-w-40 truncate rounded border border-border bg-muted/40 px-1 font-mono text-[0.6875rem] text-muted-foreground"
+					class="max-w-40 truncate rounded border border-border bg-muted/40 px-1 font-mono text-2xs text-muted-foreground"
 					title={`${key}: ${value}`}
 					data-testid="custom-data-pair"><span class="text-foreground">{key}</span>: {value}</span
 				>
@@ -50,7 +50,7 @@
 		{/each}
 		{#if hidden.length > 0}
 			<span
-				class="shrink-0 rounded border border-border bg-muted/40 px-1 text-[0.6875rem] text-muted-foreground"
+				class="shrink-0 rounded border border-border bg-muted/40 px-1 text-2xs text-muted-foreground"
 				title={hidden.map(([key, value]) => `${key}: ${value}`).join(', ')}
 				>{m.executions_custom_data_more({ count: hidden.length })}</span
 			>

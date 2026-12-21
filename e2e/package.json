@@ -7,10 +7,11 @@
   "scripts": {
     "test": "playwright test",
     "test:visual": "playwright test -c playwright.visual.config.ts",
-    "test:showcase": "playwright test -c playwright.showcase.config.ts"
+    "test:showcase": "playwright test -c playwright.showcase.config.ts",
+    "test:examples": "playwright test -c playwright.examples.config.ts"
   },
   "devDependencies": {
-    "@playwright/test": "^1.66.0",
+    "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.4"
   }
 }

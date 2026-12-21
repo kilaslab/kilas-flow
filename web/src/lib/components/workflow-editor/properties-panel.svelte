@@ -342,7 +342,7 @@
 				<label class="sr-only" for={`node-name-${node.id}`}>{m.properties_node_name()}</label>
 				<input
 					id={`node-name-${node.id}`}
-					class="w-full truncate rounded border border-transparent bg-transparent text-[0.8125rem] font-semibold leading-tight hover:border-border"
+					class="w-full truncate rounded border border-transparent bg-transparent text-sm font-semibold leading-tight hover:border-border"
 					value={node.name}
 					onkeydown={(event) => {
 						if (event.key === 'Enter') event.currentTarget.blur();
@@ -354,12 +354,12 @@
 					onchange={(event) => onRename?.(event.currentTarget.value)}
 				/>
 			{:else}
-				<h2 class="truncate text-[0.8125rem] font-semibold leading-tight">{node.name}</h2>
+				<h2 class="truncate text-sm font-semibold leading-tight">{node.name}</h2>
 			{/if}
-			<p class="truncate font-mono text-[0.625rem] leading-tight text-muted-foreground">{definition.type}</p>
+			<p class="truncate font-mono text-2xs leading-tight text-muted-foreground">{definition.type}</p>
 		</div>
 		{#if definition.documentationUrl}
-			<a href={definition.documentationUrl} target="_blank" rel="noreferrer" class="shrink-0 rounded-md border border-border px-1 py-0 text-[0.625rem] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring">{m.properties_docs()}</a>
+			<a href={definition.documentationUrl} target="_blank" rel="noreferrer" class="shrink-0 rounded-md border border-border px-1 py-0 text-2xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring">{m.properties_docs()}</a>
 		{/if}
 	</div>
 
@@ -384,14 +384,14 @@
 				     truncate a long credential name, which would otherwise push the
 				     block, and the panel, sideways. -->
 				<div class="grid grid-cols-[minmax(0,1fr)] gap-2 rounded-lg border border-border bg-background/40 p-2" data-credential-block>
-					<p class="text-[0.6875rem] font-medium uppercase tracking-wider text-muted-foreground">
+					<p class="text-2xs font-medium uppercase tracking-wider text-muted-foreground">
 						{m.properties_credential()}{#if credentialRequired}<span class="text-destructive" aria-hidden="true">*</span><span class="sr-only">{m.properties_credential_required()}</span>{/if}
 					</p>
 					{#if credentialRequired && !Object.keys(node.credentials ?? {}).length}
-						<p class="text-[0.6875rem] leading-4 text-destructive">{m.properties_credential_needed()}</p>
+						<p class="text-2xs leading-4 text-destructive">{m.properties_credential_needed()}</p>
 					{/if}
 					{#if authPicker}
-						<label class="text-[0.6875rem] font-medium" for={`credential-auth-${node.id}`}>{m.properties_auth_type()}</label>
+						<label class="text-2xs font-medium" for={`credential-auth-${node.id}`}>{m.properties_auth_type()}</label>
 						<OptionSelect
 							id={`credential-auth-${node.id}`}
 							data-testid="credential-auth-type"
@@ -401,12 +401,12 @@
 							aria-describedby={`credential-auth-${node.id}-hint`}
 							onchange={chooseAuth}
 						/>
-						<p id={`credential-auth-${node.id}-hint`} class="text-[0.625rem] leading-4 text-muted-foreground">{m.properties_auth_type_hint()}</p>
+						<p id={`credential-auth-${node.id}-hint`} class="text-2xs leading-4 text-muted-foreground">{m.properties_auth_type_hint()}</p>
 					{/if}
 					{#each shownCredentialTypes as typeID (typeID)}
 						{@const matching = credentials.filter((candidate) => candidate.type === typeID)}
 						{@const labels = credentialOptionLabels(matching, addedLabel)}
-						<label class="text-[0.6875rem] font-medium" for={`credential-${typeID}`}>{credentialTypeName(typeID)}</label>
+						<label class="text-2xs font-medium" for={`credential-${typeID}`}>{credentialTypeName(typeID)}</label>
 						<div class="flex min-w-0 items-center gap-2">
 							<OptionSelect
 								id={`credential-${typeID}`}
@@ -422,21 +422,21 @@
 								onchange={(value) => pickCredential(typeID, value)}
 							/>
 							{#if selectedCredential(typeID) && !credentialDeleted(typeID)}
-								<Button variant="outline" class="shrink-0 px-2 text-[0.6875rem]" disabled={testingCredentialID !== null} onclick={() => void testSelectedCredential(typeID)}>
+								<Button variant="outline" class="shrink-0 px-2 text-2xs" disabled={testingCredentialID !== null} onclick={() => void testSelectedCredential(typeID)}>
 									{testingCredentialID ? m.credentials_testing() : m.credentials_test()}
 								</Button>
 							{/if}
 						</div>
 						{#if credentialDeleted(typeID)}
-							<p id={`credential-${typeID}-deleted`} role="alert" class="text-[0.6875rem] leading-4 text-destructive">{m.properties_credential_deleted()}</p>
+							<p id={`credential-${typeID}-deleted`} role="alert" class="text-2xs leading-4 text-destructive">{m.properties_credential_deleted()}</p>
 						{/if}
 						{#if matching.length === 0}
-							<p class="text-[0.625rem] leading-4 text-muted-foreground">{m.properties_no_credential_yet({ type: credentialTypeName(typeID) })}{#if onCreateCredential}<button type="button" class="underline underline-offset-2" data-testid="credential-create-here" onclick={() => onCreateCredential?.(typeID)}>{m.properties_create_one_here()}</button>{:else}<button type="button" class="underline underline-offset-2" onclick={() => void goto('/credentials')}>{m.properties_add_one_under_credentials()}</button>{/if}.</p>
+							<p class="text-2xs leading-4 text-muted-foreground">{m.properties_no_credential_yet({ type: credentialTypeName(typeID) })}{#if onCreateCredential}<button type="button" class="underline underline-offset-2" data-testid="credential-create-here" onclick={() => onCreateCredential?.(typeID)}>{m.properties_create_one_here()}</button>{:else}<button type="button" class="underline underline-offset-2" onclick={() => void goto('/credentials')}>{m.properties_add_one_under_credentials()}</button>{/if}.</p>
 						{:else if credentialTestResult && credentialTestResult.id === selectedCredential(typeID)}
-							<p role="status" class={`text-[0.625rem] leading-4 ${credentialTestResult.ok ? 'text-success' : 'text-destructive'}`}>{credentialTestResult.ok ? (credentialTestResult.detail ? m.credentials_test_connected_detail({ detail: credentialTestResult.detail }) : m.credentials_test_connected()) : m.credentials_test_failed({ detail: credentialTestResult.detail })}</p>
+							<p role="status" class={`text-2xs leading-4 ${credentialTestResult.ok ? 'text-success' : 'text-destructive'}`}>{credentialTestResult.ok ? (credentialTestResult.detail ? m.credentials_test_connected_detail({ detail: credentialTestResult.detail }) : m.credentials_test_connected()) : m.credentials_test_failed({ detail: credentialTestResult.detail })}</p>
 						{/if}
 					{/each}
-					<p class="text-[0.625rem] leading-4 text-muted-foreground">{m.properties_credential_reference_note()}</p>
+					<p class="text-2xs leading-4 text-muted-foreground">{m.properties_credential_reference_note()}</p>
 				</div>
 			{/if}
 			{#if showNodeState}
@@ -444,13 +444,13 @@
 				     configured. Disabled is the document's own flag; the note is n8n's
 				     notes and notesInFlow, so both survive an n8n round trip. -->
 				<div class="grid gap-2 rounded-lg border border-border bg-background/40 p-2" data-node-state>
-					<p class="text-[0.6875rem] font-medium uppercase tracking-wider text-muted-foreground">{m.properties_state_heading()}</p>
+					<p class="text-2xs font-medium uppercase tracking-wider text-muted-foreground">{m.properties_state_heading()}</p>
 					{#if onDisabledChange}
 						<div class="flex min-h-7 items-center justify-between gap-3 text-xs">
 							<span id={`node-disabled-label-${node.id}`} class="font-medium">{m.properties_disabled_label()}</span>
 							<Switch data-node-disabled checked={Boolean(node.disabled)} aria-labelledby={`node-disabled-label-${node.id}`} aria-describedby={`node-disabled-hint-${node.id}`} onCheckedChange={(checked) => onDisabledChange?.(checked)} />
 						</div>
-						<p id={`node-disabled-hint-${node.id}`} class="text-[0.6875rem] leading-4 text-muted-foreground">{m.properties_disabled_hint()}</p>
+						<p id={`node-disabled-hint-${node.id}`} class="text-2xs leading-4 text-muted-foreground">{m.properties_disabled_hint()}</p>
 					{/if}
 					{#if onNoteChange}
 						<label class="text-xs font-medium leading-tight" for={`node-notes-${node.id}`}>{m.properties_notes_label()}</label>
@@ -462,12 +462,12 @@
 							aria-describedby={`node-notes-hint-${node.id}`}
 							oninput={(event) => onNoteChange?.({ text: event.currentTarget.value })}
 						></textarea>
-						<p id={`node-notes-hint-${node.id}`} class="text-[0.6875rem] leading-4 text-muted-foreground">{m.properties_notes_hint()}</p>
+						<p id={`node-notes-hint-${node.id}`} class="text-2xs leading-4 text-muted-foreground">{m.properties_notes_hint()}</p>
 						<div class="flex min-h-7 items-center justify-between gap-3 text-xs">
 							<span id={`node-notes-flow-label-${node.id}`} class="font-medium">{m.properties_notes_in_flow()}</span>
 							<Switch data-node-notes-in-flow checked={note.inFlow} aria-labelledby={`node-notes-flow-label-${node.id}`} aria-describedby={`node-notes-flow-hint-${node.id}`} onCheckedChange={(checked) => onNoteChange?.({ inFlow: checked })} />
 						</div>
-						<p id={`node-notes-flow-hint-${node.id}`} class="text-[0.6875rem] leading-4 text-muted-foreground">{m.properties_notes_in_flow_hint()}</p>
+						<p id={`node-notes-flow-hint-${node.id}`} class="text-2xs leading-4 text-muted-foreground">{m.properties_notes_in_flow_hint()}</p>
 					{/if}
 				</div>
 			{/if}
@@ -506,7 +506,7 @@
 			{/if}
 		</div>
 	</div>
-	<footer class="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-t border-border px-2 py-1 text-[0.625rem] leading-4 text-muted-foreground">
+	<footer class="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-t border-border px-2 py-1 text-2xs leading-4 text-muted-foreground">
 		<span class="truncate">{m.properties_footer_version({ name: definition.displayName, version: definition.version })}</span>
 		{#if definition.description}<span class="min-w-0 flex-1 truncate" title={definition.description}>{definition.description}</span>{/if}
 	</footer>
