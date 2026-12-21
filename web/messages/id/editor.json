@@ -173,7 +173,6 @@
 		}
 	],
 	"editor_copy_for_node": "untuk {name}",
-	"editor_clipboard_unavailable": "Papan klip tidak tersedia di sini. Pilih URL di atas dan salin secara manual.",
 	"editor_dismiss_notice_aria": "Tutup pemberitahuan aktivasi untuk {name}",
 	"editor_activation_trigger_failed": "Pemicu tidak dapat mendaftar ke layanannya, sehingga alur kerja dibiarkan nonaktif — {error}",
 	"editor_chat_thinking": "Berpikir…",
