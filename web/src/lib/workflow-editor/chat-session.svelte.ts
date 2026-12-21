@@ -62,6 +62,12 @@ export class ChatSession {
 	liveEvents = $state.raw<ExecutionEvent[]>([]);
 	/** The message whose run the logs show in place of the latest run. */
 	selectedRun = $state<string | null>(null);
+	/**
+	 * When the reply in flight was asked for (epoch ms), null while none is.
+	 * Kept here rather than in the column, so collapsing the dock and opening
+	 * it again mid-reply goes on counting from the send, not from zero.
+	 */
+	startedAt = $state<number | null>(null);
 
 	readonly live = $derived(reduceChatStream(this.liveEvents));
 	readonly history = $derived(sentHistory(this.messages.flatMap((message) => (message.role === 'user' ? [message.text] : []))));
@@ -106,6 +112,7 @@ export class ChatSession {
 		this.selectedRun = null;
 		this.messages = [...this.messages, { id: crypto.randomUUID(), role: 'user', text: chatInput }];
 		this.sending = true;
+		this.startedAt = Date.now();
 		this.liveEvents = [];
 		const started = performance.now();
 		try {
@@ -134,6 +141,7 @@ export class ChatSession {
 			}
 		} finally {
 			this.sending = false;
+			this.startedAt = null;
 			this.liveEvents = [];
 			// Still on the same recalled message, untouched: give the draft back.
 			if (browsing && this.#recall === browsing && this.recalling) {

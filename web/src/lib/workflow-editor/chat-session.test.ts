@@ -246,6 +246,19 @@ describe('ChatSession', () => {
 		expect(session.selectedRun).toBeNull();
 	});
 
+	it('keeps the start of the reply in flight, for a counter that outlives the column', async () => {
+		let finish: (value: ExecutionResource) => void = () => {};
+		const session = new ChatSession(host(() => new Promise((resolve) => (finish = resolve))).value);
+		expect(session.startedAt).toBeNull();
+		const before = Date.now();
+		const pending = session.send('slow one');
+		expect(session.startedAt).not.toBeNull();
+		expect(session.startedAt!).toBeGreaterThanOrEqual(before);
+		finish(execution('done'));
+		await pending;
+		expect(session.startedAt).toBeNull();
+	});
+
 	it('Reset session rotates the id and clears the conversation, but not while a reply runs', async () => {
 		let finish: (value: ExecutionResource) => void = () => {};
 		const session = new ChatSession(host(() => new Promise((resolve) => (finish = resolve))).value);

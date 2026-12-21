@@ -66,12 +66,15 @@
 
 	// A local reasoning model can think for a minute before its first word; a
 	// ticking counter is what tells the person the run is alive, not frozen.
+	// It counts from the session's start time, so a column remounted by
+	// reopening the dock mid-reply picks up where it was.
 	let elapsed = $state(0);
 	$effect(() => {
-		if (!session.sending) return;
-		elapsed = 0;
-		const started = Date.now();
-		const timer = setInterval(() => (elapsed = Math.floor((Date.now() - started) / 1000)), 1000);
+		const started = session.startedAt;
+		if (started === null) return;
+		const update = () => (elapsed = Math.max(0, Math.floor((Date.now() - started) / 1000)));
+		update();
+		const timer = setInterval(update, 1000);
 		return () => clearInterval(timer);
 	});
 
