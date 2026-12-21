@@ -98,7 +98,7 @@
 	aria-label={label}
 	aria-orientation="vertical"
 	data-testid="node-context-menu"
-	class="focus-region nodrag nopan absolute z-40 min-w-44 origin-top-left rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-(--kf-dur-base) ease-(--kf-ease-out) animate-in fade-in-0 zoom-in-95"
+	class="focus-region nodrag nopan absolute z-40 min-w-44 origin-top-left rounded-lg bg-popover p-1 text-popover-foreground shadow-(--kf-shadow-2) ring-1 ring-foreground/10 duration-(--kf-dur-base) ease-(--kf-ease-out) animate-in fade-in-0 zoom-in-95"
 	style={`left: ${position.x}px; top: ${position.y}px`}
 	onkeydown={onMenuKeydown}
 	oncontextmenu={(event) => event.preventDefault()}

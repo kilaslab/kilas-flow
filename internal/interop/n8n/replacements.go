@@ -125,10 +125,6 @@ var replacements = map[string]Replacement{
 		Type: "kilasflow.httpRequest",
 		Hint: "Call Twilio's REST API with the HTTP Request node (kilasflow.httpRequest), signed by a basic credential holding the account SID and auth token.",
 	},
-	"n8n-nodes-base.hackerNews": {
-		Type: "kilasflow.httpRequest",
-		Hint: "Read Hacker News's public API with the HTTP Request node (kilasflow.httpRequest); it needs no credential.",
-	},
 	// n8n's tutorial node: it returns a fixed list of sample customers.
 	"n8n-nodes-base.n8nTrainingCustomerDatastore": {
 		Type: "kilasflow.jsCode",

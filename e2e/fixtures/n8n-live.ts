@@ -243,6 +243,7 @@ export const MATRIX_EXCLUDED: Record<string, string> = {
 	// OpenWeatherMap calls one fixed vendor address, which no stub here stands
 	// in for.
 	'kilasflow.openWeatherMap@1': 'calls the OpenWeatherMap API; unit-covered against a stub in nodes/openweathermap_test.go',
+	'kilasflow.hackerNews@1': 'calls hn.algolia.com only; unit-covered against a stub in nodes/hacker_news_test.go',
 	// The chat-ops nodes call Slack, Discord and Meta, and their triggers accept
 	// only requests those vendors signed; no stub here stands in for either.
 	'kilasflow.slack@2': 'calls the Slack Web API; unit-covered against a stub in nodes/chatops_test.go',
