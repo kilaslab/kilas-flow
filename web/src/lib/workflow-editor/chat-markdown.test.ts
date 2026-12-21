@@ -124,15 +124,36 @@ describe('parseChatMarkdown', () => {
 	});
 
 	// A streamed reply is parsed again on every chunk, so a reply full of
-	// unclosed brackets must not cost time quadratic in its length.
-	it('parses unclosed brackets in linear time', () => {
-		const sources = ['['.repeat(50_000), '[a](b'.repeat(10_000), '[a]('.repeat(12_500), '[x]'.repeat(16_000)];
-		for (const source of sources) {
-			const started = performance.now();
-			const blocks = parseChatMarkdown(source);
-			const elapsed = performance.now() - started;
-			expect(blocks).toEqual([{ kind: 'paragraph', inline: [{ kind: 'text', text: source }] }]);
-			expect(elapsed).toBeLessThan(100);
-		}
+	// unclosed brackets must not cost time quadratic in its length. Doubling
+	// the input may at most quadruple the time (linear doubles it), with a
+	// generous absolute ceiling, so a slow CI machine does not fail it.
+	it.each([
+		['[', 50_000],
+		['[a](b', 10_000],
+		['[a](', 12_500],
+		['[x]', 16_000]
+	])('parses %j repeated in linear time', (unit, count) => {
+		const source = unit.repeat(count * 2);
+		expect(parseChatMarkdown(source)).toEqual([{ kind: 'paragraph', inline: [{ kind: 'text', text: source }] }]);
+		const single = fastestParse(unit.repeat(count));
+		const double = fastestParse(source);
+		expect(double).toBeLessThan(1000);
+		expect(double).toBeLessThanOrEqual(4 * single);
 	});
 });
+
+/**
+ * How long parsing `source` takes, in ms, read so that a busy CI machine does
+ * not decide the result: one run first to warm the JIT, then the fastest of
+ * seven, the one least disturbed by garbage collection or other work.
+ */
+function fastestParse(source: string): number {
+	parseChatMarkdown(source);
+	let best = Number.POSITIVE_INFINITY;
+	for (let run = 0; run < 7; run += 1) {
+		const started = performance.now();
+		parseChatMarkdown(source);
+		best = Math.min(best, performance.now() - started);
+	}
+	return best;
+}

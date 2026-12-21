@@ -5,11 +5,13 @@ const encoder = new TextEncoder();
 /** A byte stream that delivers each chunk as one read, in order. */
 export function streamOf(chunks: (string | Uint8Array)[]): ReadableStream<Uint8Array> {
 	const queue = chunks.map((chunk) => (typeof chunk === 'string' ? encoder.encode(chunk) : chunk));
+	// An index, not shift(): shifting a large array copies it on every call,
+	// which would make a timing test of many reads measure this helper.
+	let next = 0;
 	return new ReadableStream<Uint8Array>({
 		pull(controller) {
-			const next = queue.shift();
-			if (next === undefined) controller.close();
-			else controller.enqueue(next);
+			if (next >= queue.length) controller.close();
+			else controller.enqueue(queue[next++]!);
 		}
 	});
 }
@@ -68,4 +70,27 @@ export async function until(check: () => void, timeoutMs = 1000): Promise<void> 
 			await new Promise((resolve) => setTimeout(resolve, 5));
 		}
 	}
+}
+
+/**
+ * How long `work(size)` and `work(2 * size)` take, in ms, for a check that a
+ * cost grows linearly without trusting one wall-clock reading on a busy CI
+ * machine: each size is run once first to warm the JIT, then `runs` times,
+ * and the fastest run is kept, being the one least disturbed by garbage
+ * collection or other work.
+ */
+export async function doublingTimes(work: (size: number) => unknown, size: number, runs = 7): Promise<{ single: number; double: number }> {
+	const fastest = async (n: number): Promise<number> => {
+		await work(n);
+		let best = Number.POSITIVE_INFINITY;
+		for (let run = 0; run < runs; run += 1) {
+			const started = performance.now();
+			await work(n);
+			best = Math.min(best, performance.now() - started);
+		}
+		return best;
+	};
+	const single = await fastest(size);
+	const double = await fastest(size * 2);
+	return { single, double };
 }
