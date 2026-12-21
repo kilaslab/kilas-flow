@@ -242,6 +242,14 @@ func resumeCallHeaders(request *http.Request) map[string]any {
 // them. n8n's own resume URL does not resume a form wait either. It reports
 // whether it answered.
 func refuseFormPageWait(writer http.ResponseWriter, wait repository.Wait) bool {
+	if wait.Mode == engine.WaitModeChat {
+		// A chat wait is answered by the chat's next message in the same
+		// session, never by whoever holds a link: the reply is the person's
+		// own words, and the resume URL would let a caller write them.
+		writeResumeProblem(writer, http.StatusNotFound, "wait.chat",
+			"this wait is answered by the chat it is waiting on, not at the resume URL")
+		return true
+	}
 	if _, servesPage := engine.FormPageOf(wait); !servesPage {
 		return false
 	}

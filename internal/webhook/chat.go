@@ -325,6 +325,12 @@ func (handler *Handler) serveChat(w http.ResponseWriter, r, released *http.Reque
 		problem(w, http.StatusBadRequest, "The message could not be encoded.")
 		return
 	}
+	if settings.responseMode == ChatRespondNodes && message.action == ChatActionSend {
+		// Respond to Chat nodes answer, and the message may be the reply a
+		// waiting run is held for (see chat_response_nodes.go).
+		handler.serveChatResponseNodes(w, r, released, binding, message, payload)
+		return
+	}
 	record, queued := handler.queueDelivery(w, r, released, binding, payload)
 	if !queued {
 		return
@@ -376,7 +382,9 @@ func (handler *Handler) refuseChatWithoutPage(w http.ResponseWriter, r *http.Req
 // list of messages, which no model streams. A run that answers from a Respond
 // node still does, because that is how its author chose to answer. A mode
 // this server does not serve, which only a document that skipped validation
-// can carry, is answered from the run's result.
+// can carry, is answered from the run's result. A message to a chat answered
+// by Respond to Chat nodes never reaches here (serveChatResponseNodes); a
+// session loaded by hand there is answered from the run's result too.
 func chatAnswerMode(settings chatSettings, action string) string {
 	switch settings.responseMode {
 	case ChatRespondStreaming:
@@ -1251,8 +1259,10 @@ func (handler *Handler) writeChatPage(w http.ResponseWriter, r *http.Request, bi
 		// an attach button that can only fail.
 		AllowFileUploads:      settings.allowFiles && handler.binaries != nil,
 		AllowedFilesMimeTypes: settings.mimeTypes,
-		Streaming:             settings.responseMode == ChatRespondStreaming,
-		CustomCSS:             customCSS,
+		// A chat answered by Respond to Chat nodes answers in the streaming
+		// format too, one whole message per node.
+		Streaming: settings.responseMode == ChatRespondStreaming || settings.responseMode == ChatRespondNodes,
+		CustomCSS: customCSS,
 		// The page and the chat share this origin, so the visitor's session
 		// cookie travels with a chat that requires a sign-in, and with no
 		// other.

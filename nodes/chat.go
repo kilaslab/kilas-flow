@@ -114,8 +114,9 @@ func chatTrigger() node.Definition {
 							{Label: "When the workflow finishes", Value: webhook.ChatRespondLastNode},
 							{Label: "Streaming", Value: webhook.ChatRespondStreaming},
 							{Label: "Using a Respond to Webhook node", Value: webhook.ChatRespondNode},
+							{Label: "Using Respond to Chat nodes", Value: webhook.ChatRespondNodes},
 						},
-						Description: "When the workflow finishes, the chat answers with the first item of the last node that ran, so a step after the agent has the final word. Streaming shows an AI Agent's text as it is written. A Respond to Webhook node answers with what it is set to send.",
+						Description: "When the workflow finishes, the chat answers with the first item of the last node that ran, so a step after the agent has the final word. Streaming shows an AI Agent's text as it is written. A Respond to Webhook node answers with what it is set to send. Respond to Chat nodes each send a message, and one that waits holds the workflow until the person's reply.",
 					},
 					{
 						Key: "loadPreviousSession", Label: "Show earlier messages", Kind: node.PropertyOptions, Default: webhook.ChatLoadOff,
@@ -300,19 +301,14 @@ func validateChatOptions(value any) error {
 }
 
 // validateChatResponseMode is the one place that says which response modes a
-// chat serves. responseNodes, n8n's answer through Respond to Chat nodes,
-// arrives with that node; until then a chat set to it is refused here, by
-// name, rather than activated to answer differently from how it reads.
+// chat serves.
 func validateChatResponseMode(mode string) error {
 	switch mode {
-	case "", webhook.ChatRespondLastNode, webhook.ChatRespondStreaming, webhook.ChatRespondNode:
+	case "", webhook.ChatRespondLastNode, webhook.ChatRespondStreaming, webhook.ChatRespondNode, webhook.ChatRespondNodes:
 		return nil
-	case webhook.ChatRespondNodes:
-		return fmt.Errorf("options.responseMode %q answers through Respond to Chat nodes, which are not available yet; "+
-			"use %s, %s or %s", mode, webhook.ChatRespondLastNode, webhook.ChatRespondStreaming, webhook.ChatRespondNode)
 	default:
-		return fmt.Errorf("options.responseMode %q is not supported; use %s, %s or %s",
-			mode, webhook.ChatRespondLastNode, webhook.ChatRespondStreaming, webhook.ChatRespondNode)
+		return fmt.Errorf("options.responseMode %q is not supported; use %s, %s, %s or %s",
+			mode, webhook.ChatRespondLastNode, webhook.ChatRespondStreaming, webhook.ChatRespondNode, webhook.ChatRespondNodes)
 	}
 }
 

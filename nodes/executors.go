@@ -75,6 +75,7 @@ func RegisterExecutors(registry *engine.Registry, httpPolicy safehttp.Policy, da
 		MemoryPostgresChatExecutorID:     executeExternalMemory(memoryBackendPostgresChat, "postgres"),
 		MemoryRedisChatExecutorID:        executeExternalMemory(memoryBackendRedisChat, RedisCredentialType),
 		MemoryManagerExecutorID:          NewMemoryManagerExecutor(agentMemory, databaseGuard, httpPolicy),
+		RespondToChatExecutorID:          NewRespondToChatExecutor(agentMemory, databaseGuard, httpPolicy),
 		HTTPToolExecutorID:               engine.ExecutorFunc(executeHTTPTool),
 		ToolFormExecutorID:               engine.ExecutorFunc(executeToolForm),
 		AgentExecutorID:                  agent,
