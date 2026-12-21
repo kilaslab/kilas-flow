@@ -142,6 +142,28 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   import issue gains `credentialTypes`, the local credential types that can
   fill the gap on the node type the import landed on.
 
+- The **OpenAI** node's **Message a Model** step calls the tools connected to
+  it, as n8n's OpenAI node does. It gains a **Tools** input on that operation
+  alone (the media operations keep none), and with tools connected the step
+  runs the AI Agent's tool loop over its own message rows: each tool the model
+  asks for runs, its result goes back to the model, a failing tool or a
+  malformed call is answered to the model to recover from, and every call is
+  in the run's AI log. **Max Tool Calls Iterations** (n8n's
+  `maxToolsIterations`, default 15) counts model calls as n8n does; on the last
+  call it allows, the step answers with that call's own text and reports
+  `maxToolsIterationsReached`, and 0 leaves the bound to this server's 100
+  calls and the deployment's model time limit. The output item adds
+  `toolCalls` and `iterations` when tools are connected; without tools the
+  step is unchanged. n8n templates that wire a tool such as Wikipedia to the
+  OpenAI node now import with the edge instead of holding it back and leaving
+  the tool disconnected from the trigger, and export it back. An n8n node
+  before version 1.5, which bounded its tool loop not at all, imports with
+  `maxToolsIterations` 0; a tool wired to a node whose `hideTools` is `hide`,
+  or, from version 1.2, to one on a model n8n sends no tools to, which n8n
+  never offered the model, is held back with a note and imports
+  switched off. The option is capped at 100 in the editor, and the step only
+  runs tools when the server wired it to the shared agent executor (it no
+  longer falls back to a bare one without the install's stores and guards).
 - A **Hugging Face Inference Model** (`kilasflow.lmOpenHuggingFaceInference`)
   supplies a model served through Hugging Face Inference Providers to an AI
   Agent or a chain, over the router's OpenAI-compatible chat completions
@@ -154,6 +176,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   with a note that the model must now be a chat model a provider serves (n8n
   used the text-generation task, which no provider serves any more) and
   `topK` dropped.
+- The **Edit Image** node draws (operation `draw`): a filled circle, a
+  one-pixel line or a filled rectangle with optional rounded corners
+  (`primitive`, `color`, `startPositionX`/`Y`, `endPositionX`/`Y`,
+  `cornerRadius`), smoothed and blended over the picture as n8n's canvas
+  draws, on its own or as a step of a multi-step edit. Colours read as n8n's
+  do (`#rrggbb`, or `#rrggbbtt` with `tt` the transparency), and a shape
+  partly off the picture draws the part on it. n8n's draw imports and exports
+  back instead of blocking.
 - An **APITemplate.io** node (`kilasflow.apiTemplateIo`) creates an image or a
   PDF from an APITemplate.io template, with overrides or properties given row
   by row or as JSON, and can download the file it made into a binary field. It
@@ -397,6 +427,23 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   a title, hidden, right to left, ID, position and color; Delete Sheet). n8n's
   Google Sheets nodes (4.x) that do so import without a blocking entry. The
   Google Sheets AI Agent tool does not offer these.
+- **Extract From File** has a **RAW data** option (`rawData`) for its XLSX,
+  ODS and detect-per-file reads: each cell comes out as the value it stores,
+  typed, as n8n's RAW Data gives it: a number (a percentage as its fraction) as
+  a number, a boolean as `true` or `false`, a date as its spreadsheet serial
+  number (2 July 2026 is `46205`) and an ODS time as a fraction of a day. A CSV
+  file's text is read as it is either way. n8n's `rawData` option now imports
+  from Spreadsheet File and Extract From File instead of blocking, and goes
+  back out among n8n's options. A date-time's clock is read as written, with
+  any offset after it left aside. The XLSX reader now places each cell by its
+  reference, so an empty cell a workbook leaves out of the file no longer
+  shifts the cells after it into the wrong column, and a cell repeated or out
+  of order lands in its own column; a header cell left out before a later one
+  names its column `__EMPTY`, `__EMPTY_1` and on, as n8n's reader does, and
+  so does a styled header cell written with no value; columns left of the
+  sheet's first used column make no field. A
+  workbook or ODS table whose records would hold more than 5,000,000 fields
+  (a header far to the right over many rows) is refused before they are built.
 - **Extract From File** reads ODS spreadsheets (operation `ods`, the first
   sheet, one item per row). n8n's Extract From File imports its ODS read, and
   its XML read as the text read that it is; an XLS read is blocking with what

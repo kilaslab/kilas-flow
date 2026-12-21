@@ -455,6 +455,12 @@ imports as that default.
   `encoding` carries when it is UTF-8 and `readAsString` carries when it is on,
   since the native readers read UTF-8 and return text; the HTML, iCalendar and
   RTF reads import blocked.
+  **RAW data** (`rawData`) on carries: with it, an XLSX or ODS read returns each
+  cell's stored value typed, as n8n's RAW Data does: numbers (a percentage as
+  its fraction) as numbers, booleans as `true`/`false`, a date as its
+  spreadsheet serial number (`46205` for 2 July 2026) and an ODS time as a
+  fraction of a day; a CSV file's text is read as it is, with or without it.
+  It goes back out among n8n's options.
 - **Spreadsheet File** (legacy) imports for CSV, XLSX and reading ODS, because
   the native nodes read and write those. A read that detects the format (n8n's
   default, so also a node with no `fileFormat` at all) imports onto Extract
@@ -471,23 +477,32 @@ imports as that default.
   applied it only to a file labelled `text/csv` and found the separator itself
   for other text files; the import and the export both say so. A read that
   names another format, writing XLS (n8n's writing default) or another format,
-  and options the native nodes lack (`range`, `rawData`, `sheetName`,
+  and options the native nodes lack (`range`, `sheetName`,
   `fromLine`, `headerRow` off and the like) import as a placeholder that says
   why; the same options, or a delimiter that is not one character, block an
-  imported n8n Extract From File. `includeEmptyCells` on carries. Every cell
+  imported n8n Extract From File. `includeEmptyCells` on carries, and so does
+  `rawData` on, onto Extract From File's own **RAW data**, which reads a
+  workbook's cells typed as n8n's reader did (without it every cell comes back
+  as text). Otherwise every cell
   comes back as text, and an empty cell as `""` where n8n left the field out
   unless `includeEmptyCells` was on. A detect-per-file read exports back as the
   legacy node reading with autodetect, since n8n's Extract From File has no
   such choice.
 
 - **Edit Image** resizes (all six of n8n's resize options), crops, rotates,
-  blurs, adds a border, writes text, lays a second picture over the first
+  blurs, adds a border, writes text, draws shapes, lays a second picture over the first
   (composite, with the Over operator), makes a blank picture, reports a
   picture's format and size, and runs several of those in order (multi step).
   It is written in Go with no ImageMagick or GraphicsMagick on the host. It
   reads PNG, JPEG, GIF (the first frame), BMP, TIFF and WebP, and writes all of
   them except WebP, so a WebP picture needs an output format chosen.
-  - **Not supported:** the draw, shear and transparent operations, composite
+  - **Draw** fills a circle (around the start position, out to the end
+    position), strokes a one-pixel line, or fills a rectangle between two
+    corners with its corners rounded by `cornerRadius`, smoothed and blended
+    over the picture as n8n's canvas draws, on the node or as a step. The
+    colour reads as n8n's (`#ff000000`, the default, is solid red: the last
+    pair is the transparency). It imports and exports back unchanged.
+  - **Not supported:** the shear and transparent operations, composite
     operators other than Over, and WebP output. A node that uses one imports as
     a placeholder with the operation named, and the native node fails with the
     same name rather than passing the picture through.
@@ -2259,6 +2274,33 @@ August 26, 2026, so they fail in n8n too; the import blocks them and says to
 rebuild the step as an AI Agent with an OpenAI Chat Model, the assistant's
 instructions as the agent's system message, its file search as a vector store
 tool and its conversation as a chat memory.
+
+Tools wired to the OpenAI node's **Message a Model** step import with their
+edges and run: the node offers them to the model and runs each one it asks
+for, through the same tool loop as the AI Agent, until the model answers
+without one. **Max Tool Calls Iterations** (`maxToolsIterations`) imports as
+set and counts model calls as n8n does, 15 when unset; on the last call it
+allows, the step answers with that call's own text, as n8n's does, and marks
+the item `maxToolsIterationsReached`. Two differences: a tool that fails is
+answered to the model to recover from rather than failing the node, as in an
+AI Agent; and 0, which n8n reads as no bound, stops at 100 model calls here
+(and at the deployment's model time limit), as does any value above 100. An
+n8n OpenAI node before version 1.5 had no bound at all, whatever its options
+held, so one with a tool wired to it imports with `maxToolsIterations` 0 and a
+note. The reverse holds on export: a node set to 0 here, capped at 100 calls,
+goes out as 0, which n8n runs with no bound. With **Output Content as JSON**
+(`jsonOutput`) on, a run stopped at the bound answers with the last call's own
+text, which is often empty because the model asked for a tool instead, so
+the item may have no parsed `output`; check `maxToolsIterationsReached` before
+reading it. A tool
+wired to a media operation (an image or audio step) has no port to land on, in
+n8n or here, and is reported as held back; so is one wired to a node whose
+**Hide Tools** (`hideTools`) is `hide`, since n8n draws no Tools input on it
+and sends the model no tools. From version 1.2 n8n sets that parameter itself
+on a model that takes no function definitions (a `gpt-3.5-turbo-instruct`,
+`dall-e-3` or `tts-1`, for instance), so a node on such a model with no
+`hideTools` of its own holds its tools back the same way. That tool, which n8n never ran, imports switched
+off.
 
 **A node's agent-tool form imports as the same node's tool.** n8n offers a node
 to an agent as its own type with `Tool` appended, at the node's own versions,

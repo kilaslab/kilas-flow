@@ -4735,6 +4735,17 @@ func extractFromFileToKilas(node Node) (map[string]any, []Unsupported) {
 		}
 	}
 	if options, ok := converted["options"].(map[string]any); ok {
+		// RAW Data is a parameter of the native node's own; on, it reads a
+		// workbook's cells typed as n8n's does, and off is its default.
+		if rawData, set := options["rawData"]; set && (rawData == true || rawData == false) {
+			delete(options, "rawData")
+			if len(options) == 0 {
+				delete(converted, "options")
+			}
+			if rawData == true && readsSpreadsheet {
+				converted["rawData"] = true
+			}
+		}
 		if delimiter, set := options["delimiter"]; set {
 			delete(options, "delimiter")
 			if len(options) == 0 {
@@ -4815,22 +4826,33 @@ func extractFromFileToKilas(node Node) (map[string]any, []Unsupported) {
 	return converted, issues
 }
 
-// extractFromFileToN8N writes the delimiter back among n8n's options.
+// extractFromFileToN8N writes the delimiter and RAW Data back among n8n's
+// options.
 func extractFromFileToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	written, issues := packToN8N(node)
-	delimiter, present := written["delimiter"]
-	if !present {
-		return written, issues
+	lifted := map[string]any{}
+	if rawData, present := written["rawData"]; present {
+		delete(written, "rawData")
+		if rawData == true {
+			lifted["rawData"] = true
+		}
 	}
-	delete(written, "delimiter")
-	if delimiter == nil || delimiter == "" {
+	if delimiter, present := written["delimiter"]; present {
+		delete(written, "delimiter")
+		if delimiter != nil && delimiter != "" {
+			lifted["delimiter"] = toN8NValue(delimiter)
+		}
+	}
+	if len(lifted) == 0 {
 		return written, issues
 	}
 	options, _ := written["options"].(map[string]any)
 	if options == nil {
 		options = map[string]any{}
 	}
-	options["delimiter"] = toN8NValue(delimiter)
+	for key, value := range lifted {
+		options[key] = value
+	}
 	written["options"] = options
 	return written, issues
 }
@@ -8333,6 +8355,10 @@ func geminiAppToKilas(node Node) (map[string]any, []Unsupported) {
 	return appModelToKilas(node, true)
 }
 
+// appOptionMaxToolsIterations is the OpenAI node's bound on its tool loop,
+// under the same key on both sides.
+const appOptionMaxToolsIterations = "maxToolsIterations"
+
 // appModelOptions maps n8n's OpenAI-family option keys onto this server's
 // own spellings. Everything carried is renamed; everything dropped is named.
 var appModelOptions = map[string]string{
@@ -8382,6 +8408,11 @@ func appModelToKilas(node Node, gemini bool) (map[string]any, []Unsupported) {
 			if value, present := options[n8nKey]; present && value != nil {
 				carried[kilasKey] = fromN8NValue(value)
 			}
+		}
+		// The tool loop's bound is the OpenAI node's alone: its Gemini sibling
+		// takes no tools.
+		if value, present := options[appOptionMaxToolsIterations]; present && value != nil && !gemini {
+			carried[appOptionMaxToolsIterations] = fromN8NValue(value)
 		}
 		if len(carried) > 0 {
 			converted["options"] = carried
@@ -8465,6 +8496,9 @@ func appModelToN8N(node workflow.Node, gemini bool) (map[string]any, []Lossy) {
 			if value, present := options[kilasKey]; present && value != nil {
 				carried[n8nKey] = toN8NValue(value)
 			}
+		}
+		if value, present := options[appOptionMaxToolsIterations]; present && value != nil && !gemini {
+			carried[appOptionMaxToolsIterations] = toN8NValue(value)
 		}
 		if len(carried) > 0 {
 			parameters["options"] = carried
