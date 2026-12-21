@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"strconv"
 	"testing"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/ai"
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/sqlnode"
 )
 
@@ -71,7 +73,13 @@ func TestAChatHistoryReadCreatesNoTableOnLivePostgres(t *testing.T) {
 				"database": parsed.Database, "user": parsed.User, "password": parsed.Password, "sslMode": "disable",
 			}}},
 		},
-		credentialID: "cred-pg", table: table, guard: sqlnode.Guard{},
+		credentialID: "cred-pg", table: table,
+		// The zero Guard's default-deny policy refuses the loopback test
+		// database, so admit exactly the endpoint the DSN names, as the
+		// other live SQL tests do.
+		guard: sqlnode.Guard{Policy: safehttp.Policy{
+			AllowedPrivateEndpoints: []string{net.JoinHostPort(parsed.Host, strconv.Itoa(int(parsed.Port)))},
+		}},
 	}
 	session := ai.SessionKey{TenantID: "tenant-a", WorkflowID: "wf", SessionID: "visitor"}
 	messages, err := memory.ReadHistory(ctx, session, ai.Retention{MaxMessages: 10})
