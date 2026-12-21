@@ -32,6 +32,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- A **Google Tasks** node (`kilasflow.googleTasks`) and its AI Agent tool
+  (`kilasflow.googleTasksTool`) create, read, list, update and delete the tasks
+  of a Google Tasks list over a new `googleTasksOAuth2Api` credential (scope
+  `tasks`). n8n's `googleTasks` and `googleTasksTool` nodes import onto them
+  with their parameters as written, leaving only the credential to attach. A
+  due date keeps the day it was written on, Get Many pages up to its limit or
+  through every page, and an update's After Task moves the task among its
+  siblings. On the tool, the operation and the fields it sends stay the
+  author's; the model fills their values.
 - A **Visual baselines** workflow records the linux screenshots of the visual
   regression suite for any branch on a GitHub runner, reruns the suite three
   times against them as a flake check, and pushes them to

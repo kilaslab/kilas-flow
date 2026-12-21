@@ -954,6 +954,13 @@ var mappings = []mapping{
 		exportTypeVersion: 2, publishedVersions: []float64{1, 2},
 		toKilas: googleDocsToKilas, toN8N: googleDocsToN8N, refuseKilas: refuseUnsupportedGoogleDocs,
 	},
+	// Google Tasks, on the native node that reads n8n's own parameter keys;
+	// see googletasks.go. n8n has published one version.
+	{
+		n8nType: "n8n-nodes-base.googleTasks", kilasType: GoogleTasksNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, publishedVersions: []float64{1},
+		toKilas: googleTasksToKilas, toN8N: packToN8N, refuseKilas: refuseUnsupportedGoogleTasks,
+	},
 	// The email pair. Send Email's parameter keys are n8n's own on both sides
 	// of the version split — v1's top-level ccEmail, bccEmail and attachments
 	// and v2's options members are all read by the target node — so the
@@ -1561,6 +1568,8 @@ var toolVariants = map[string]toolVariant{
 	// The Google Docs tool is version 2 only: n8n's version-1 Docs node is
 	// not usable as a tool.
 	GoogleDocsNodeType: {kilasType: GoogleDocsToolNodeType, toKilas: googleDocsToolToKilas, publishedVersions: []float64{2}},
+	// The Google Tasks tool has its base node's one version.
+	GoogleTasksNodeType: {kilasType: GoogleTasksToolNodeType, toKilas: googleTasksToolToKilas},
 	// The Airtable tool has its base node's versions (2 to 2.2, and 1).
 	AirtableNodeType: {kilasType: AirtableToolNodeType, toKilas: airtableToolToKilas},
 }
