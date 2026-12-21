@@ -686,3 +686,36 @@ describe('a notice property', () => {
 		expect(html({ ...REPLACEMENT, description: undefined }, undefined)).toContain('Suggested replacement');
 	});
 });
+
+// A fixed value is prose the customer typed, so it reads in the interface
+// font; only an expression, which is code, keeps the monospace face. The class
+// on the value control is the observable: the label text matches either way.
+describe('value fonts follow fixed and expression mode', () => {
+	const fontOf = (body: string, aria: string): string[] =>
+		[...body.matchAll(new RegExp(`<(?:input|textarea)[^>]*aria-label="${aria}"[^>]*class="([^"]*)"`, 'g'))].map(([, cls]) => (cls.includes('font-mono') ? 'mono' : cls.includes('font-sans') ? 'sans' : 'none'));
+
+	it('gives key-value rows sans for fixed text, mono for expressions and JSON', () => {
+		const HEADERS: PropertyDefinition = { key: 'headers', label: 'Headers', kind: 'keyValue', required: false };
+		const body = html(HEADERS, { Accept: 'application/json', Trace: { mode: 'expression', value: '{{ $json.id }}' }, Body: { a: 1 } });
+		expect(fontOf(body, 'Headers field value')).toEqual(['sans', 'mono', 'mono']);
+	});
+
+	it('keeps Set rows of JSON types in mono even when fixed', () => {
+		const FIELDS: PropertyDefinition = { key: 'fields', label: 'Fields', kind: 'assignmentCollection', required: false };
+		const body = html(FIELDS, {
+			assignments: [
+				{ id: 'a', name: 'note', type: 'string', value: 'hello' },
+				{ id: 'b', name: 'tags', type: 'array', value: '["x"]' },
+				{ id: 'c', name: 'total', type: 'number', value: { mode: 'expression', value: '{{ $json.n }}' } }
+			]
+		});
+		expect(fontOf(body, 'Fields field value')).toEqual(['sans', 'mono', 'mono']);
+	});
+
+	it('sets each condition side by its own mode', () => {
+		const CONDITIONS: PropertyDefinition = { key: 'conditions', label: 'Conditions', kind: 'conditions', required: false };
+		const body = html(CONDITIONS, { combinator: 'and', conditions: [{ leftValue: { mode: 'expression', value: '{{ $json.n }}' }, operator: { type: 'number', operation: 'gt' }, rightValue: '5' }], options: { caseSensitive: true } });
+		const fonts = [...body.matchAll(/<input[^>]*class="([^"]*)"[^>]*oninput|<input[^>]*class="([^"]*)"/g)].map((m) => m[1] ?? m[2]).filter((c) => /font-(mono|sans)/.test(c) && /flex-1/.test(c));
+		expect(fonts.map((c) => (c.includes('font-mono') ? 'mono' : 'sans'))).toEqual(['mono', 'sans']);
+	});
+});
