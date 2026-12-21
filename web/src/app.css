@@ -219,6 +219,10 @@
 	--kf-radius-xs: 4px; /* badges, chips, edge labels, sticky */
 	--kf-radius-sm: 6px; /* controls: buttons, inputs, menu items, node glyph chip */
 	--kf-radius-md: 10px; /* surfaces: cards, nodes, menus, popovers, dialogs, panels */
+	/* Dialog widths (FEAT-3ykb4v AC3): a question, a form, a viewer. */
+	--kf-dialog-sm: 25rem;
+	--kf-dialog-md: 35rem;
+	--kf-dialog-lg: 45rem;
 	--kf-radius-full: 9999px;
 
 	/* density: 4px grid */
