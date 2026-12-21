@@ -274,10 +274,14 @@ item, which a widget shows as an empty reply. A failed run ends with the same
 any setting.
 
 Messages are read from the run's record, not from the node as it runs, so a
-run on another worker answers the same. While the run works the record is
-read again about once a second, so a message sent before a slow step ("One
-moment…") reaches the visitor within a second or so, before the step ends;
-the rest arrive when the run pauses or finishes. Each message is sent once.
+run on another worker answers the same. While the run works its messages are
+read again about once a second (only the node runs that sent something, not
+their data), so a message sent before a slow step ("One moment…") reaches the
+visitor within a second or so, before the step ends; the rest arrive when the
+run pauses or finishes. Each message is sent once. A workflow with a Respond
+to Chat node saves its progress as it goes even when its settings turn
+**Save execution progress** (`saveExecutionProgress`) off, because these
+reads are of the saved node runs.
 If the run outlasts the chat timeout (`webhook.chat_timeout`), the messages it
 sent by then are streamed before the timeout's `error` chunk.
 
@@ -297,7 +301,11 @@ messages then stream back as the answer to that message.
   answers `404` for it, so nobody can put words in the visitor's mouth. In a
   chat that requires a KilasFlow sign-in, the session also belongs to the
   signed-in account: another account sending the same `sessionId` starts a
-  conversation of its own, and the reply's `user` is whoever sent it.
+  conversation of its own, and the reply's `user` is whoever sent it. For the
+  holder of an embed session the session belongs to the host's user the
+  token was minted for (its `actor`, or the embed session itself when the host
+  named none), so two of your customers who pick the same `sessionId` never
+  answer each other's run; they are still never named as the item's `user`.
 - **The `sessionId` is the only key to the conversation.** Whoever sends a
   message with it answers the run waiting there. The widget makes a random one
   for each conversation; if you choose your own (an embed that passes
@@ -305,18 +313,23 @@ messages then stream back as the answer to that message.
   never an email address, a customer number or anything another visitor could
   know.
 - A message while the session's run is still answering the previous one
-  (queued or running, and active within the chat timeout) is refused with
+  (queued, running, or waiting on a Wait node or a form) and less than the
+  chat timeout (`webhook.chat_timeout`) after that message is refused with
   `409` (`The previous message is still being answered`): it does not start a
   second run beside the first. Send it again once the answer arrives. Two
   messages racing for one wait resume it once, and the loser gets the same
-  `409`. A run silent for longer than the chat timeout is presumed stuck, and
-  the next message starts a new run.
+  `409`. The timeout counts from the previous message, which is as long as
+  its answer is streamed: once the chat has answered it with the timeout's
+  `error` chunk, the next message starts a new run, and the earlier run is
+  left to finish on its own (a run waiting on a Wait node or a form included).
 - A wait lasts **24 hours**; the node's `options.limitWaitTime` (n8n's
   limit on the wait) is not read. Unanswered by then, the run fails, as any
   wait that expires does, and the session's next message starts a new run.
-  The session itself is remembered for 25 hours from its last message.
-- A run that finished, failed, or is waiting on something else (a Wait node,
-  a form) is not resumed either: the message starts a new run, which the
+  The session itself is remembered for 25 hours from its last message, and
+  for an hour past the wait when the run took longer to reach it.
+- A run that finished or failed is not resumed either, nor is a run waiting
+  on something else (a Wait node, a form) once the chat timeout after the
+  previous message has passed: the message starts a new run, which the
   session then remembers.
 - A reply is admitted like a new message: refused with `503` while the server
   stops, and with `429` when the workspace's queue is full, before the wait is

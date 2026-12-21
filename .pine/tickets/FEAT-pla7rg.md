@@ -41,16 +41,27 @@ This ticket adds the node (`kilasflow.respondToChat`, `nodes/respond_to_chat.go`
 - [x] S6: claim after admission, released on queue failure, renewed per message (`TestRespondToChatRenewsTheSessionWithEveryMessage`).
 - [x] S7: no wait in a retry or a loadPreviousSession run (`TestRespondToChatWaitsOnlyInARunAChatMessageStarted`, `TestRequestCarriesTheRunItRetries`).
 
+# Review fixes, second round (2026-12-21)
+
+- [x] The 409 window counts from the session's last message (the claim's expiry less its window, `ClaimDeliveryRecord`), not from node activity: busy right after a resume (`TestRespondToChatRefusesAMessageRightAfterAReplyResumedTheRun`), a new run once the stream gave up (`TestRespondToChatStartsAnewOnceTheStreamGaveUp`); the claim is renewed just before the resume.
+- [x] A run waiting on a timer or a form answers 409 within the chat timeout of the last message, then a new run starts (`TestRespondToChatRefusesAMessageWhileTheRunWaitsOnATimer`).
+- [x] Embed callers carry a subject (the host's actor, or the embed session) in the session key, never as the item's user (`TestRespondToChatKeepsEmbedEndUsersApart`, `TestChatCallersNameEachEmbedEndUser`).
+- [x] A workflow with a Respond to Chat node saves its progress live whatever `saveExecutionProgress` says (`engine.ProgressPersisted`, `TestARespondToChatWorkflowAlwaysSavesItsProgress`).
+- [x] The running poll reads only node runs with a response after the run's start (`NodeResponsesAfter`/`ChatMessagesAfter`; `TestNodeResponsesAfterReadsOnlyResponsesAfterTheSequence`, `TestRespondToChatPollsTheNarrowReadWhileTheRunWorks`).
+- [x] `RenewDelivery` reports a missing row as `ErrNotFound`, and another tenant's call leaves the expiry (`TestRenewDeliveryMovesTheClaimAndItsExpiry`); a chat pause on a long wait extends the claim to the wait plus an hour (`ExtendDelivery`; `TestRespondToChatKeepsTheSessionForALongWait`, `TestClaimDeliveryRecordAnswersTheExpiryAndExtendOnlyLengthens`).
+- [x] The claim is kept when the caller left mid-queue (`TestRespondToChatKeepsTheClaimWhenTheCallerLeftMidQueue`); renewal and release have their own accept time (`TestRespondToChatRenewsAndReleasesOnTheirOwnAcceptTime`); a reply while the server stops is 503 with Retry-After (`TestRespondToChatAdmitsAReplyLikeANewMessage`).
+- [x] A chat ignores `deliveryIdHeader` (`TestAChatIgnoresADeliveryIDHeader`).
+
 # Notes
 
 Known limitations, documented on the Chat Trigger page:
 
-- Messages are read from the run's record: while the run works it is read again about once a second (so a message lands within about a second of being sent, not as the node runs), and at the chat timeout what was sent is flushed before the error.
+- Messages are read from the run's record: while the run works the node runs that sent something are read again about once a second (so a message lands within about a second of being sent, not as the node runs), and at the chat timeout what was sent is flushed before the error. A workflow with a Respond to Chat node therefore always saves progress live.
 - A chat wait lasts the default 24 hours (`engine.DefaultApprovalTTL`); n8n's `options.limitWaitTime` is not read. An unanswered wait fails the run and the session's next message starts a new one.
 - Only free-text replies: n8n's approval and form reply types are refused.
 - The canvas Chat panel does not show Respond to Chat messages; it answers with the newest item that has an `output` or a `text`, as it does for every chat. A waiting Respond to Chat fails a canvas run.
-- A session remembers its last run as a delivery claim under `chat-session:` + SHA-256 of the signed-in account and the `sessionId` (fits `delivery_id` varchar(128)), renewed with every message for 25 hours (the 24-hour chat wait and an hour for the run to reach it; `RenewDelivery`). A run that takes longer than that hour to reach its wait can outlive the claim, and the next message then starts a new run.
-- A message while the session's run is queued or running and active within the chat timeout (its queue time or its latest node run) is 409; a run silent for longer is presumed stuck and the message starts a new one. Right after a resume, until the worker records the resumed node, a resumed run's activity is its pre-pause node runs, so a second message in that gap after a reply that took longer than the chat timeout can still start a new run.
+- A session remembers its last run as a delivery claim under `chat-session:` + SHA-256 of the signed-in account, the embed subject and the `sessionId` (fits `delivery_id` varchar(128)), renewed with every message for 25 hours (the 24-hour chat wait and an hour for the run to reach it; `RenewDelivery`). When the stream sees the run pause on a wait that outlasts that, the claim is extended to the wait's expiry plus an hour (`ExtendDelivery`); a run that pauses after its stream gave up is not seen, and can still outlive the claim.
+- The session's last message is derived as the claim's expiry less 25 hours (no migration). An extension over a wait derives a time at least 24 hours before the wait ends, so it never reads as busy after the wait. A message while the session's run is queued, running or waiting on a timer or form, within the chat timeout of that last message, is 409; after it the message starts a new run.
 - An unreadable session (claim, wait or run) is 503, never a new run. A chat route on a legacy path label two tenants share (pre-000011) cannot claim, so such a responseNodes chat answers 503.
 - The `sessionId` is the only capability for resuming a conversation (with the account, behind a sign-in); documented that it must not be guessable.
 - A Respond to Chat node in a sub-workflow called from a chat fails, because the run's trigger is the sub-workflow's own (`engine.Request.Trigger`), not the chat.

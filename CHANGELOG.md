@@ -319,16 +319,20 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   `operation` `send` or `sendAndWait`, `options.memoryConnection`, and the
   first version's `waitUserReply`). Each message reaches the chat as one
   `begin`/`item`/`end` in the streaming format, read from the run's record
-  (again about once a second while the run works, so a "one moment" message
-  arrives before a slow step ends, and what was said is still sent when the
-  chat times out). A node that waits pauses the run until the visitor's next
+  (again about once a second while the run works, reading only the node runs
+  that sent something, so a "one moment" message arrives before a slow step
+  ends, and what was said is still sent when the chat times out); a workflow
+  with the node saves its progress as it goes even with
+  `saveExecutionProgress` off. A node that waits pauses the run until the visitor's next
   message in the same session, which becomes its output (`$json.chatInput`,
   `user` being whoever replied); nothing else resumes it (the resume URL
   answers `404`), and in a chat behind a sign-in the session belongs to the
-  signed-in account, so another account's message with the same `sessionId`
-  starts its own run. A message while the session's run is still answering,
-  or racing another for one wait, is refused with `409` rather than starting
-  a second run; a reply is admitted like a new message (`503` while the
+  signed-in account (for an embed session, to the host's user it was minted
+  for), so another account's or customer's message with the same `sessionId`
+  starts its own run. A message while the session's run is still answering
+  (queued, running, or waiting on a Wait node or a form, within the chat
+  timeout of the previous message), or racing another for one wait, is
+  refused with `409` rather than starting a second run; a reply is admitted like a new message (`503` while the
   server stops, `429` with the workspace's queue full), and an unreadable
   session is `503`, never a second run. A message with files is `415` while
   the run waits, and a wait unanswered after 24 hours (`limitWaitTime` is not
