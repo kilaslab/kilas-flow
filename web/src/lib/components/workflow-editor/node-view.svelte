@@ -117,7 +117,7 @@
 				<section aria-label={m.ndv_parameters()} class="flex min-h-0 flex-col border-x border-border bg-card" data-node-view-column="parameters">
 					<div class="min-h-0 flex-1">{@render parameters()}</div>
 					{#if !trigger && run}
-						<p class="flex shrink-0 items-center gap-1 border-t border-border px-3 py-1 text-[0.6875rem] leading-4 text-muted-foreground">
+						<p class="flex shrink-0 items-center gap-1 border-t border-border px-3 py-1 text-2xs leading-4 text-muted-foreground">
 							<ArrowRightToLine aria-hidden="true" class="size-3.5 shrink-0" />{m.ndv_drag_hint()}
 						</p>
 					{/if}

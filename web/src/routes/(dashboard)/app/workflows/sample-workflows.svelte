@@ -29,7 +29,7 @@
 	<ul class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
 		{#each sampleWorkflows as sample (sample.key)}
 			<li class="flex flex-col rounded-lg border border-border p-3">
-				<h3 class="text-[0.8125rem] font-medium">{sample.title()}</h3>
+				<h3 class="text-sm font-medium">{sample.title()}</h3>
 				<p class="mt-1 flex-1 text-xs leading-5 text-muted-foreground">{sample.description()}</p>
 				<Button class="mt-3 self-start" variant="outline" disabled={busyKey !== null} onclick={() => onUse(sample)}>
 					{busyKey === sample.key ? m.workflows_creating() : m.workflows_sample_use()}<span class="sr-only"> {sample.title()}</span>
