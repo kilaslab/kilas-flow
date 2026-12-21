@@ -296,7 +296,9 @@
 	{#if open}
 		<!-- The top edge resizes the dock: the WAI-ARIA window-splitter pattern,
 		     as the right rail's grip, so a separator that is focusable and
-		     valued earns its keyboard handler. -->
+		     valued earns its keyboard handler. A focused handle owns its keys
+		     (shortcuts.ts controlOwnsKey), and `nokey` keeps Svelte Flow's
+		     Backspace from deleting the canvas selection from here. -->
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 		<div
@@ -309,7 +311,7 @@
 			tabindex="0"
 			title={m.editor_logs_dock_resize()}
 			data-testid="logs-dock-resize"
-			class="absolute inset-x-0 top-0 z-10 h-2 -translate-y-1/2 cursor-row-resize touch-none transition-colors hover:bg-(--kf-selection)/40 focus-visible:outline-2 focus-visible:-outline-offset-2"
+			class="nokey absolute inset-x-0 top-0 z-10 h-2 -translate-y-1/2 cursor-row-resize touch-none transition-colors hover:bg-(--kf-selection)/40 focus-visible:outline-2 focus-visible:-outline-offset-2"
 			onpointerdown={(event) => startDockResize(event, editorHeight, height)}
 			onkeydown={onHeightKey}
 		></div>
@@ -363,7 +365,7 @@
 						tabindex="0"
 						title={m.editor_logs_chat_resize()}
 						data-testid="logs-dock-split"
-						class="absolute inset-y-0 z-10 w-2 -translate-x-1/2 cursor-col-resize touch-none transition-colors hover:bg-(--kf-selection)/40 focus-visible:outline-2 focus-visible:-outline-offset-2"
+						class="nokey absolute inset-y-0 z-10 w-2 -translate-x-1/2 cursor-col-resize touch-none transition-colors hover:bg-(--kf-selection)/40 focus-visible:outline-2 focus-visible:-outline-offset-2"
 						style:left="{chatWidth}px"
 						onpointerdown={(event) => startChatResize(event, dockWidth, chatWidth)}
 						onkeydown={onSplitKey}

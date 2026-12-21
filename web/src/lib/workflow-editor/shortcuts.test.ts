@@ -153,6 +153,23 @@ describe('controlOwnsKey', () => {
 		expect(editorShortcut(press('Tab'), { tagName: 'DIV', closest: () => null } as unknown as EventTarget)).toBe('add-step');
 	});
 
+	// The dock's top edge, its Chat/Logs line and the right rail's grip are
+	// focusable separators (the WAI-ARIA window splitter). Tab on one opened
+	// the node picker, and Enter, d or p acted on the canvas selection; a
+	// focused handle owns its keys, save aside.
+	it('gives every key but save to a focused resize handle', () => {
+		const separator = { tagName: 'DIV', closest: (selector: string) => (selector.includes('role="separator"') ? {} : null) } as unknown as EventTarget;
+		for (const key of ['Tab', 'Enter', 'd', 'p', 'n', 'ArrowUp', '1', '?']) {
+			expect(controlOwnsKey(separator, key), key).toBe(true);
+		}
+		expect(editorShortcut(press('Tab'), separator)).toBeNull();
+		expect(editorShortcut(press('Enter'), separator)).toBeNull();
+		expect(editorShortcut(press('d'), separator)).toBeNull();
+		expect(editorShortcut(press('s', { ctrlKey: true }), separator)).toBe('save');
+		// The canvas around it keeps its keys.
+		expect(editorShortcut(press('d'), { tagName: 'DIV', closest: () => null } as unknown as EventTarget)).toBe('toggle-disabled');
+	});
+
 	// Svelte Flow's multi-select box (.svelte-flow__selection-wrapper) is a
 	// role="button" with tabindex -1 that takes focus after a marquee
 	// selection. It is a control by role, so Tab leaves it rather than opening
