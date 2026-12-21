@@ -88,6 +88,8 @@ export interface DesignMetrics {
 	smallText: string[];
 	/** One example control per height, so an over-budget height says where it is. */
 	heightOwners: Record<string, string>;
+	/** One example element per radius. */
+	radiusOwners: Record<string, string>;
 	fontWeights: string[];
 	radii: string[];
 	controlHeights: number[];
@@ -159,12 +161,17 @@ export async function measureDesign(page: Page): Promise<DesignMetrics> {
 		const failures: string[] = [];
 		const small: string[] = [];
 		const owners: Record<string, string> = {};
+		const radiusOwners: Record<string, string> = {};
 		for (const element of Array.from(document.body.querySelectorAll('*'))) {
 			if (!visible(element) || element.closest('svg')) continue;
 			const style = getComputedStyle(element);
 			const bg = rgba(style.backgroundColor);
 			if (bg && bg[3] >= 1) backgrounds.add(bg.slice(0, 3).join(','));
-			if (style.borderTopLeftRadius !== '0px') radii.add(style.borderTopLeftRadius);
+			if (style.borderTopLeftRadius !== '0px') {
+				radii.add(style.borderTopLeftRadius);
+				const key = `${style.borderTopLeftRadius}${element.closest('.svelte-flow__viewport') ? ' (canvas)' : ''}`;
+				if (!(key in radiusOwners)) radiusOwners[key] = `${element.tagName.toLowerCase()}.${(element.getAttribute('class') ?? '').split(/\s+/).slice(0, 6).join('.')}`;
+			}
 			// A control is a field, a select, a tab, or a button drawn as a
 			// control (with its own fill or border). Switches and checkboxes
 			// are not controls of this kind, list rows are rows, and anything
@@ -211,6 +218,7 @@ export async function measureDesign(page: Page): Promise<DesignMetrics> {
 			fontSizes: sorted(sizes),
 			smallText: small,
 			heightOwners: owners,
+			radiusOwners,
 			fontWeights: sorted(weights),
 			radii: sorted(radii),
 			controlHeights: [...heights].sort((a, b) => a - b),
