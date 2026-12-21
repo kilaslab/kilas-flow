@@ -20,10 +20,10 @@
 			// at a 12.8 px face) folded into the default, which is that height.
 			size: {
 				default: "h-7 gap-1 px-2",
-				xs: "h-6 gap-1 rounded-[min(var(--radius-md),10px)] px-2 text-xs in-data-[slot=button-group]:rounded-lg [&_svg:not([class*='size-'])]:size-3.5",
+				xs: "h-6 gap-1 rounded-md px-2 text-xs in-data-[slot=button-group]:rounded-lg [&_svg:not([class*='size-'])]:size-3.5",
 				lg: "h-7 pointer-coarse:h-8 gap-1 px-2",
 				icon: "size-7",
-				"icon-xs": "size-6 rounded-[min(var(--radius-md),10px)] in-data-[slot=button-group]:rounded-lg [&_svg:not([class*='size-'])]:size-3.5",
+				"icon-xs": "size-6 rounded-md in-data-[slot=button-group]:rounded-lg [&_svg:not([class*='size-'])]:size-3.5",
 				"icon-lg": "size-7 pointer-coarse:size-8",
 			},
 		},

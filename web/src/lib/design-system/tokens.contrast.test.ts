@@ -129,3 +129,18 @@ describe('pairs the design budget found on live pages (FEAT-egm8bf AC3)', () => 
 		expect(failures(rows)).toBe('');
 	});
 });
+
+// FEAT-xj5tv6 criterion 3: an edge reads against the canvas (≥3:1, held by
+// the pairs above) but stays quieter than the node labels it connects, so the
+// wires never out-shout the text.
+describe('edges sit below the node labels (FEAT-xj5tv6 criterion 3)', () => {
+	it.each(THEMES)('every edge colour is lower contrast than --kf-fg on the %s canvas', (theme) => {
+		const env = tokenEnv(sheet, theme);
+		const canvas = env.color('--kf-canvas');
+		const label = contrast(composite(env.color('--kf-fg'), canvas), canvas);
+		const loud = ['--kf-edge', '--kf-edge-hover', '--kf-edge-attachment']
+			.map((token) => [token, contrast(composite(env.color(token), canvas), canvas)] as const)
+			.filter(([, ratio]) => ratio >= label);
+		expect(loud).toEqual([]);
+	});
+});

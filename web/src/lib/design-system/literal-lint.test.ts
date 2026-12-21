@@ -43,8 +43,10 @@ const COLOUR_BUDGET: Record<string, number> = {};
 const CLASS_BUDGET = {
 	// FEAT-pqnxx4: the 11/12/13/14/16/20 px scale replaced all 216.
 	text: 0,
-	// FEAT-xj5tv6 and the primitives' radius pass.
-	rounded: 7
+	// What is left is geometry, not a size choice: the trigger tile's
+	// half-pill left edge (half its 4.25rem height, in node-visual.ts and the
+	// editor's matching skeleton) and the scroll area inheriting its parent.
+	rounded: 3
 };
 
 const HEX = /#[0-9a-fA-F]{3,8}\b/g;
