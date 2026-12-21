@@ -1122,3 +1122,42 @@ func TestAResourceMapperNeedsASchemaSourceItCanReach(t *testing.T) {
 		t.Error("a caller mutating a mapper it was handed reached into the registry")
 	}
 }
+
+// TestAttachmentRootFollowsTheTriggersInputs: a trigger counts as a root to
+// the compiler while no input of its takes items. One that declares no static
+// inputs keeps the mark, because its configuration may give it an attachment
+// input (the Chat Trigger's memory) and the mark is what keeps it a root
+// then; one with an item input, and a node that is no trigger, never get it.
+func TestAttachmentRootFollowsTheTriggersInputs(t *testing.T) {
+	memory := workflow.Port{Name: "memory", Kind: workflow.ConnectionMemory}
+	main := workflow.Port{Name: "main", Kind: workflow.ConnectionMain}
+	for _, c := range []struct {
+		name   string
+		group  node.NodeGroup
+		inputs []workflow.Port
+		root   bool
+	}{
+		{"a trigger with no static inputs", node.GroupTrigger, nil, true},
+		{"a trigger whose inputs take attachments", node.GroupTrigger, []workflow.Port{memory}, true},
+		{"a trigger with an item input", node.GroupTrigger, []workflow.Port{memory, main}, false},
+		{"an attachment taker that is no trigger", node.GroupTransform, []workflow.Port{memory}, false},
+	} {
+		registry := node.NewRegistry()
+		if err := registry.Register(node.Definition{
+			Type: "test.root", Version: workflow.V(1),
+			DisplayName: "Root", Category: "Test", ExecutorID: "test.exec",
+			Group:   []node.NodeGroup{c.group},
+			Inputs:  c.inputs,
+			Outputs: []workflow.Port{main},
+		}); err != nil {
+			t.Fatalf("%s: Register() error = %v", c.name, err)
+		}
+		definition, found := registry.Lookup("test.root", workflow.V(1))
+		if !found {
+			t.Fatalf("%s: the definition was not registered", c.name)
+		}
+		if definition.AttachmentRoot != c.root {
+			t.Errorf("%s: AttachmentRoot = %v, want %v", c.name, definition.AttachmentRoot, c.root)
+		}
+	}
+}

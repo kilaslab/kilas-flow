@@ -49,11 +49,14 @@ const (
 type sandboxedWriter struct {
 	http.ResponseWriter
 	written bool
+	// trusted is a policy the boundary itself wrote for this one response,
+	// which harden keeps in place of the sandbox. See trustPolicy.
+	trusted string
 }
 
 func (w *sandboxedWriter) WriteHeader(status int) {
 	if !w.written {
-		harden(w.Header())
+		harden(w.Header(), w.trusted)
 	}
 	// An informational status is followed by the real one, which sends the
 	// header map again; only a final status closes it.
@@ -65,10 +68,39 @@ func (w *sandboxedWriter) WriteHeader(status int) {
 
 func (w *sandboxedWriter) Write(body []byte) (int, error) {
 	if !w.written {
-		harden(w.Header())
+		harden(w.Header(), w.trusted)
 		w.written = true
 	}
 	return w.ResponseWriter.Write(body)
+}
+
+// trustPolicy lets the one response being written keep a policy the boundary
+// wrote itself, in place of the sandbox, and reports whether it found the
+// sandboxed writer to tell.
+//
+// It exists for the hosted chat page, which keeps its origin: sandboxed, the
+// page would post the visitor's messages from an opaque origin, with no
+// session cookie for a chat that requires a sign-in, and could not keep the
+// visitor's session id in storage between visits. Its policy carries a
+// fresh nonce, so it cannot be a constant harden recognises the way it
+// recognises pagePolicy, and recognising "any policy shaped like it" would let
+// a Respond to Webhook node, which picks its own headers, write that shape and
+// shed the sandbox. The exemption is therefore the exact value, handed over
+// through the writer by Go code on this side of the boundary, which nothing a
+// workflow writes can reach.
+func trustPolicy(w http.ResponseWriter, policy string) bool {
+	for w != nil {
+		if sandboxed, ok := w.(*sandboxedWriter); ok {
+			sandboxed.trusted = policy
+			return true
+		}
+		unwrapper, ok := w.(interface{ Unwrap() http.ResponseWriter })
+		if !ok {
+			return false
+		}
+		w = unwrapper.Unwrap()
+	}
+	return false
 }
 
 // Unwrap lets http.ResponseController reach the underlying writer.
@@ -78,9 +110,13 @@ func (w *sandboxedWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter
 //
 // The hosted-page policy is kept when it is the only policy present, because
 // writePage sets it for KilasFlow's own pages. A workflow that sets that exact
-// value gains nothing by it: the page policy is the stricter of the two.
-func harden(header http.Header) {
-	if policies := header.Values("Content-Security-Policy"); len(policies) != 1 || policies[0] != pagePolicy {
+// value gains nothing by it: the page policy is the stricter of the two. A
+// trusted policy (see trustPolicy) is kept on the same terms: alone, and
+// exactly the value the boundary handed over.
+func harden(header http.Header, trusted string) {
+	policies := header.Values("Content-Security-Policy")
+	kept := len(policies) == 1 && (policies[0] == pagePolicy || (trusted != "" && policies[0] == trusted))
+	if !kept {
 		header.Set("Content-Security-Policy", responsePolicy)
 	}
 	// The browser renders what the Content-Type says and nothing else: a body
