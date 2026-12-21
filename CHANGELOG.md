@@ -44,6 +44,24 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   Over Items, or pass of a poll, around it, and the n8n import no longer
   blocks these loops.
 
+- `examples/`: two example host apps, a Next.js one on `@kilaslab/flow-react`
+  and a SvelteKit one on `@kilaslab/flow-svelte`. Each is a pretend two-tenant
+  SaaS that mints embed sessions on the server, embeds the editor, the run
+  history and the data table grid, lists and creates a customer's workflows
+  with a workspace session, white-labels each tenant, publishes host events
+  and shows per-tenant usage. `node examples/setup.mjs` starts KilasFlow with
+  Docker Compose and provisions both tenants. CI builds both apps and drives
+  them in a browser against a real binary (`make test-examples`). The docs
+  guide "Embed KilasFlow in your SaaS" walks through their code, and its
+  excerpts are compared with the apps' files.
+- `@kilaslab/flow-react`, `@kilaslab/flow-vue` and `@kilaslab/flow-svelte`
+  have a `<KilasFlowDatastore>` component: the embedded data table grid,
+  mounted from a datastore session with the same session refresh as the
+  editor, the grid's events as callbacks and `refresh()` on its handle. Until
+  now a host mounted the grid with `mountDatastore` by hand. The React
+  package's entry is a client module, so a Next.js App Router page can import
+  and render the components (callbacks and refs still need a client component). The SDK's `allow` type gains `nodeTypes`, which the
+  server already took.
 - `pnpm lint:tokens` now also refuses a colour literal (hex, `rgb()`,
   `hsl()`, `oklch()` and friends) anywhere in `web/src` outside `app.css`,
   except in the few files whose colours are data (each named with its reason),
@@ -245,6 +263,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Changed
 
+- **One type scale.** Tailwind's `text-*` utilities now map to the six sizes
+  of the UI, 11/12/13/14/16/20 px (`text-2xs` is new, `text-sm` is the 13 px
+  body size, `text-base` 14 px), and every arbitrary `text-[…]` size is gone,
+  so no text is smaller than 11 px. Node subtitles, port labels and
+  key-value field names are in the sans face; mono is left to expressions,
+  code, JSON and ids. Table headers are sentence case.
 - **Canvas visual pass.** Sticky notes take their seven colours from one
   token formula in both themes (the same hue, theme lightness), and the
   inspector's colour swatches are the notes themselves in the current theme.
@@ -297,7 +321,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 - The node inspector slides in over 220 ms and out over 140 ms instead of
   appearing and vanishing in one frame. The canvas beside it takes its new
   width in one step and the view pans so the selected node stays in sight;
-  while the inspector leaves it lies over the canvas and lets clicks through.
+  on a canvas of more than 150 nodes that pan is a jump, because animating it
+  there stalled frames for 130 to 250 ms while the inspector opened. While
+  the inspector leaves it lies over the canvas and lets clicks through.
   With *reduce motion* set it fades over 120 ms at most.
 - The workflow editor, an execution's page (and the run beside a workflow's
   Executions tab), an execution's graph and a webhook's address in the node

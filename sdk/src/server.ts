@@ -226,6 +226,17 @@ export interface EmbedAllowSet {
 	credentials?: EmbedAllowList;
 	datastores?: EmbedAllowList;
 	workflows?: EmbedAllowList;
+	/**
+	 * The only node types the document may contain: exact types
+	 * (`'kilasflow.httpRequest'`) or a prefix ending in `*` (`'kilasflow.*'`),
+	 * at most 100. The node picker lists only these, and a save, publish or run
+	 * of a document with any other type answers 403. The types the published
+	 * revision already uses are added, so the owner's document always saves
+	 * back; a sticky note is always allowed. Omit it for the whole catalogue.
+	 * Give a workspace session the same list as the workflow sessions of that
+	 * customer, or a create can hold a node the editor then refuses to save.
+	 */
+	nodeTypes?: string[];
 }
 
 export interface ExecutionListQuery {

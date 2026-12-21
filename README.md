@@ -233,7 +233,10 @@ Your backend mints a short-lived embed session with a tenant key, and the page
 mounts the editor with it. The server needs authentication on and
 `KILASFLOW_EMBED_SIGNING_KEY` set; the
 [embed quickstart](https://kilaslab.github.io/kilas-flow/guides/embed-quickstart/)
-walks through a complete host.
+walks through a complete host. For a whole two-tenant SaaS in your stack, read
+[the example apps](https://kilaslab.github.io/kilas-flow/guides/embed-in-your-saas/)
+in [`examples/`](examples/): Next.js with `@kilaslab/flow-react` and SvelteKit
+with `@kilaslab/flow-svelte`, tested in CI.
 
 ```ts
 // Backend (Node): npm install @kilaslab/flow-sdk
@@ -351,7 +354,7 @@ The docs live in [`docs/`](docs) and are published at
 | --- | --- |
 | Get started | [Install](https://kilaslab.github.io/kilas-flow/start/install/) · [Your first workflow](https://kilaslab.github.io/kilas-flow/start/first-workflow/) · [What it is](https://kilaslab.github.io/kilas-flow/start/what-kilasflow-is/) |
 | Build | [API endpoints](https://kilaslab.github.io/kilas-flow/concepts/api-endpoints/) · [Expressions](https://kilaslab.github.io/kilas-flow/concepts/expressions/) · [Data tables](https://kilaslab.github.io/kilas-flow/guides/data-tables/) · [Node catalogue](https://kilaslab.github.io/kilas-flow/reference/node-catalogue/) |
-| Embed | [Embed quickstart](https://kilaslab.github.io/kilas-flow/guides/embed-quickstart/) · [Embedding](https://kilaslab.github.io/kilas-flow/guides/embedding/) · [SaaS playbook](https://kilaslab.github.io/kilas-flow/guides/saas-playbook/) · [White label](https://kilaslab.github.io/kilas-flow/guides/white-label/) |
+| Embed | [Embed quickstart](https://kilaslab.github.io/kilas-flow/guides/embed-quickstart/) · [Example apps](https://kilaslab.github.io/kilas-flow/guides/embed-in-your-saas/) · [Embedding](https://kilaslab.github.io/kilas-flow/guides/embedding/) · [SaaS playbook](https://kilaslab.github.io/kilas-flow/guides/saas-playbook/) · [White label](https://kilaslab.github.io/kilas-flow/guides/white-label/) |
 | Migrate | [From n8n](https://kilaslab.github.io/kilas-flow/guides/n8n-migration/) · [Community nodes](https://kilaslab.github.io/kilas-flow/guides/community-nodes/) |
 | Operate | [Configuration](https://kilaslab.github.io/kilas-flow/operate/configuration-reference/) · [Deployment](https://kilaslab.github.io/kilas-flow/operate/deployment/) · [Upgrades](https://kilaslab.github.io/kilas-flow/operate/upgrades/) · [Security](https://kilaslab.github.io/kilas-flow/operate/security/) |
 | Reference | [REST API](https://kilaslab.github.io/kilas-flow/reference/api/) · [CLI](https://kilaslab.github.io/kilas-flow/reference/cli/) · [Host SDK](https://kilaslab.github.io/kilas-flow/reference/sdk/) |

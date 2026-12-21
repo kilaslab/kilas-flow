@@ -43,6 +43,22 @@
 	   cubic-bezier(0.4, 0, 0.2, 1). */
 	--default-transition-duration: var(--kf-dur-fast);
 	--default-transition-timing-function: var(--kf-ease-standard);
+
+	/* The type scale (FEAT-pqnxx4 AC2): Tailwind's text-* utilities map to the
+	   six sizes, 11/12/13/14/16/20, with their line heights. text-sm is the
+	   13px body size, so the default utility is the base of the UI. */
+	--text-2xs: 0.6875rem;
+	--text-2xs--line-height: 1rem;
+	--text-xs: 0.75rem;
+	--text-xs--line-height: 1rem;
+	--text-sm: 0.8125rem;
+	--text-sm--line-height: 1.25rem;
+	--text-base: 0.875rem;
+	--text-base--line-height: 1.25rem;
+	--text-lg: 1rem;
+	--text-lg--line-height: 1.5rem;
+	--text-xl: 1.25rem;
+	--text-xl--line-height: 1.75rem;
 }
 
 /* Colour utilities are `inline`: `bg-primary` emits `var(--primary)` itself
@@ -199,8 +215,8 @@
 /* ---------- theme-independent scales ---------- */
 :root {
 	/* type: one family, six sizes, three weights. The family stays Geist until
-	   Atkinson Hyperlegible ships (FEAT-pqnxx4); Tailwind's --text-* are not
-	   remapped here. */
+	   Atkinson Hyperlegible ships (FEAT-pqnxx4); Tailwind's --text-* map to
+	   the same six sizes in the @theme block above. */
 	--kf-font-sans: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
 	--kf-font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
 	--kf-text-2xs: 0.6875rem; /* 11/16  canvas micro, port & edge labels, badges */
