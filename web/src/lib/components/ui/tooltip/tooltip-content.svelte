@@ -37,7 +37,7 @@
 			{#snippet child({ props })}
 				<div
 					class={cn(
-						"size-2.5 translate-y-[calc(-50%-2px)] rotate-45 rounded-[2px] z-50 bg-popover fill-popover",
+						"size-2.5 translate-y-[calc(-50%-2px)] rotate-45 rounded-xs z-50 bg-popover fill-popover",
 						"data-[side=top]:translate-x-1/2 data-[side=top]:translate-y-[calc(-50%+2px)]",
 						"data-[side=bottom]:-translate-x-1/2 data-[side=bottom]:-translate-y-[calc(-50%+1px)]",
 						"data-[side=right]:translate-x-[calc(50%+2px)] data-[side=right]:translate-y-1/2",
