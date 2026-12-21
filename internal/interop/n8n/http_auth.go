@@ -43,6 +43,16 @@ func httpAuthToKilas(node Node, parameters map[string]any) []Unsupported {
 		return nil
 	}
 	if legacy, known := legacyHTTPAuthentication[authentication]; known {
+		if !httpLegacyModes(node) {
+			// A mode of version 1 left on a later node, which reads no
+			// credential for it and sends the request unsigned.
+			parameters["authentication"] = nodes.HTTPAuthNone
+			return []Unsupported{{
+				Field: "authentication",
+				Reason: fmt.Sprintf("this HTTP Request kept the version 1 authentication mode %q, which its version does not read, so n8n sent the request without authentication; it was imported with None",
+					authentication),
+			}}
+		}
 		parameters["authentication"] = nodes.HTTPAuthGeneric
 		parameters["genericAuthType"] = legacy
 		return []Unsupported{httpGenericAuthIssue(legacy, "authentication")}
@@ -218,60 +228,92 @@ func httpFormPartsToN8N(value any) map[string]any {
 	return map[string]any{"parameters": entries}
 }
 
-// httpCredentialsInUse is which of an HTTP Request node's listed credentials
-// its authentication reads, as n8n's node does when it runs: none for None,
-// the genericAuthType for Generic Credential Type, the nodeCredentialType for
-// Predefined Credential Type, the matching type for a mode from before
-// typeVersion 3, and the SSL certificate credential when the node provides
-// certificates. Every listed type is in use when a deciding value is an
-// expression, missing where it is needed, or a mode this server does not
-// know, because the node cannot be read to say which.
+// httpCredentialsInUse is which credential types an HTTP Request node's
+// authentication reads, as n8n's node does when it runs: none for None, the
+// genericAuthType for Generic Credential Type, the nodeCredentialType for
+// Predefined Credential Type, the matching type for a mode of version 1, and
+// the SSL certificate credential when a version 3 or later node provides
+// certificates. A type its setting names is read whether or not the node
+// listed a credential of it, so it can be one the node does not list. Every
+// listed type is read when a deciding value is an expression, missing where
+// it is needed, or a mode this server does not know, because the node cannot
+// be read to say which.
+//
+// The modes follow n8n's node versions: version 1 knows only the modes that
+// name their credential (basicAuth, headerAuth, ...), version 2 replaced them
+// with None, Predefined and Generic, and version 3 added client certificates.
+// A value from another version is one the node never reads. LangChain's HTTP
+// Request Tool has the modes of version 2 and no certificates.
 func httpCredentialsInUse(node Node) []string {
 	listed := sortedKeys(node.Credentials)
-	wanted := make([]string, 0, 2)
+	legacyModes := httpLegacyModes(node)
+	reads := make([]string, 0, 2)
 	authentication, known := httpSelectorValue(node.Parameters, "authentication", nodes.HTTPAuthNone)
 	if !known {
 		return listed
 	}
-	switch authentication {
-	case nodes.HTTPAuthNone:
-	case nodes.HTTPAuthGeneric:
+	legacy, isLegacy := legacyHTTPAuthentication[authentication]
+	switch {
+	case authentication == nodes.HTTPAuthNone:
+	case isLegacy:
+		if legacyModes {
+			reads = append(reads, legacy)
+		}
+	case legacyModes:
+		// Version 1 knows no other mode. The import still reads a Generic or
+		// Predefined one as later versions do, so every listed type stays.
+		return listed
+	case authentication == nodes.HTTPAuthGeneric:
 		generic, known := httpSelectorValue(node.Parameters, "genericAuthType", "")
 		if !known || generic == "" {
 			return listed
 		}
-		wanted = append(wanted, generic)
-	case nodes.HTTPAuthPredefined:
+		reads = append(reads, generic)
+	case authentication == nodes.HTTPAuthPredefined:
 		named, known := httpSelectorValue(node.Parameters, "nodeCredentialType", "")
 		if !known || named == "" {
 			return listed
 		}
-		wanted = append(wanted, named)
+		reads = append(reads, named)
 	default:
-		legacy, isLegacy := legacyHTTPAuthentication[authentication]
-		if !isLegacy {
-			return listed
-		}
-		wanted = append(wanted, legacy)
+		return listed
 	}
-	switch provide := node.Parameters["provideSslCertificates"].(type) {
-	case bool:
-		if provide {
-			wanted = append(wanted, httpSSLCredentialType)
-		}
-	case nil:
-	default:
-		// An expression, or a value n8n would read some other way: the
-		// certificate credential may be read, so it stays.
-		wanted = append(wanted, httpSSLCredentialType)
-	}
-	inUse := make([]string, 0, len(wanted))
-	for _, credentialType := range listed {
-		if slices.Contains(wanted, credentialType) {
-			inUse = append(inUse, credentialType)
+	if httpProvidesCertificates(node) {
+		switch provide := node.Parameters["provideSslCertificates"].(type) {
+		case bool:
+			if provide {
+				reads = append(reads, httpSSLCredentialType)
+			}
+		case nil:
+		default:
+			// An expression, or a value n8n would read some other way: the
+			// certificate credential may be read, so a listed one stays.
+			if slices.Contains(listed, httpSSLCredentialType) {
+				reads = append(reads, httpSSLCredentialType)
+			}
 		}
 	}
-	return inUse
+	slices.Sort(reads)
+	return slices.Compact(reads)
+}
+
+// httpLegacyModes is whether an HTTP Request reads the authentication modes
+// that name their credential (basicAuth, headerAuth, ...): n8n's version 1
+// does, and later versions and LangChain's HTTP Request Tool do not know them.
+func httpLegacyModes(node Node) bool {
+	return httpRequestBase(node) && node.TypeVersion < 2
+}
+
+// httpProvidesCertificates is whether an HTTP Request has n8n's Provide SSL
+// Certificates option, which version 3 added.
+func httpProvidesCertificates(node Node) bool {
+	return httpRequestBase(node) && node.TypeVersion >= 3
+}
+
+// httpRequestBase is whether the node is n8n's own HTTP Request or its tool
+// form, whose versions are the HTTP Request's.
+func httpRequestBase(node Node) bool {
+	return node.Type == "n8n-nodes-base.httpRequest" || node.Type == "n8n-nodes-base.httpRequestTool"
 }
 
 // httpSSLCredentialType is n8n's credential for the client certificates an

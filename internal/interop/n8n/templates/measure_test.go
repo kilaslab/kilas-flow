@@ -361,6 +361,12 @@ func TestUnusedCredentialIsNotAGap(t *testing.T) {
 		httpCredentialed(t, 3, map[string]any{"url": "https://example.com", "authentication": "none"}, "exampleNoSuchApi"),
 		// The mode is an expression, so every listed type may be read.
 		httpCredentialed(t, 4, map[string]any{"url": "https://example.com", "authentication": "={{ $json.mode }}"}, "openAiApi", "exampleNoSuchApi"),
+		// Lists only a stale type: the one its setting names is still read,
+		// and it is attachable, so it is what the template asks for.
+		httpCredentialed(t, 5, predefined("openAiApi"), "exampleNoSuchApi"),
+		// Lists only a stale type that is attachable, and names one
+		// KilasFlow has no definition for: that one holds it back.
+		httpCredentialed(t, 6, predefined("exampleNoSuchApi"), "httpHeaderAuth"),
 	}, shippedCatalog(t))
 
 	ready := map[int]templateScore{}
@@ -379,14 +385,20 @@ func TestUnusedCredentialIsNotAGap(t *testing.T) {
 	if score := ready[4]; score.Ready {
 		t.Errorf("template 4 = %+v, want blocked: an expression-chosen mode keeps every type", score)
 	}
+	if score := ready[5]; !score.Ready || len(score.Attach) != 1 || score.Attach[0] != "openAiApi" {
+		t.Errorf("template 5 = %+v, want ready, attach [openAiApi]: the type its setting names", score)
+	}
+	if score := ready[6]; score.Ready {
+		t.Errorf("template 6 = %+v, want blocked on the credential it uses", score)
+	}
 	if len(measured.Blockers) != 1 || measured.Blockers[0].Type != "n8n-nodes-base.httpRequest" {
 		t.Fatalf("blockers = %+v", measured.Blockers)
 	}
-	// Template 2 names the type it uses; template 4 names every listed type
-	// the node cannot take. (Each also has the HTTP Request's own blocker for
-	// its mode or type.)
+	// Templates 2 and 6 name the type they use, listed or not; template 4
+	// names every listed type the node cannot take. (Each also has the HTTP
+	// Request's own blocker for its mode or type.)
 	reasons := measured.Blockers[0].Reasons
-	if reasons["credential exampleNoSuchApi"] != 1 || reasons["credential exampleNoSuchApi, openAiApi"] != 1 {
+	if reasons["credential exampleNoSuchApi"] != 2 || reasons["credential exampleNoSuchApi, openAiApi"] != 1 {
 		t.Fatalf("reasons = %v", reasons)
 	}
 }

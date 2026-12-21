@@ -4029,6 +4029,10 @@ func credentialIssue(name, id, kilasType string, node Node) (ImportIssue, bool) 
 		} else {
 			advice = append(advice, fmt.Sprintf("KilasFlow has no %s credential type, so attach a local credential the node accepts", credentialType))
 		}
+		if _, unlisted := value.(unlistedCredential); unlisted {
+			described = append(described, credentialType+" (which its authentication setting names, with no credential of that type attached)")
+			continue
+		}
 		if display == "" {
 			described = append(described, credentialType)
 			continue
@@ -4069,7 +4073,7 @@ func CredentialsInUse(nodeType string, typeVersion float64, parameters map[strin
 	if !found {
 		return sortedKeys(node.Credentials)
 	}
-	inUse, _ := splitCredentialsInUse(entry, node)
+	inUse, _ := splitCredentialsInUse(entry, withoutCredentials(node, entry.releasedCredentials))
 	return sortedKeys(inUse.Credentials)
 }
 
@@ -4085,25 +4089,40 @@ func staticN8NMapping(nodeType string) (mapping, bool) {
 }
 
 // splitCredentialsInUse splits a node's listed credentials into the node with
-// only the ones its parameters use, and the sorted types it lists but does
-// not use.
+// only the ones its parameters read, and the sorted types it lists but does
+// not read. A type its parameters read that it does not list, beside one it
+// does (a credential attached under an earlier setting and none of the type
+// the current one names), is added as unlistedCredential, so the node still
+// blocks on it as it did when every listed type was asked for; a type the
+// mapping releases is not. A node that lists no credential at all is left as
+// it is: its translator names the type to create, without blocking, as an
+// n8n node that carried no credential always imported.
 func splitCredentialsInUse(entry mapping, node Node) (Node, []string) {
 	if entry.credentialsInUse == nil || len(node.Credentials) == 0 {
 		return node, nil
 	}
-	used := entry.credentialsInUse(node)
-	kept := make(map[string]any, len(used))
+	reads := entry.credentialsInUse(node)
+	kept := make(map[string]any, len(reads))
 	var unused []string
 	for _, credentialType := range sortedKeys(node.Credentials) {
-		if slices.Contains(used, credentialType) {
+		if slices.Contains(reads, credentialType) {
 			kept[credentialType] = node.Credentials[credentialType]
 			continue
 		}
 		unused = append(unused, credentialType)
 	}
+	for _, credentialType := range reads {
+		if _, listed := kept[credentialType]; !listed && !slices.Contains(entry.releasedCredentials, credentialType) {
+			kept[credentialType] = unlistedCredential{}
+		}
+	}
 	node.Credentials = kept
 	return node, unused
 }
+
+// unlistedCredential stands, in a node's credentials, for a type its
+// parameters read that its n8n credentials map did not list.
+type unlistedCredential struct{}
 
 // unusedCredentialsIssue notes the credential types a node listed and did not
 // use, so leaving them behind is said rather than silent. It does not block:
@@ -4112,13 +4131,17 @@ func unusedCredentialsIssue(name, id string, node Node, unused []string) (Import
 	if len(unused) == 0 {
 		return ImportIssue{}, false
 	}
+	leftBehind := "it was left behind and needs nothing attached"
+	if len(unused) > 1 {
+		leftBehind = "they were left behind and need nothing attached"
+	}
 	return ImportIssue{
 		Severity: SeverityDropped,
 		NodeName: name, NodeID: id, Field: "credentials",
 		Type: node.Type, TypeVersion: sourceTypeVersion(node.TypeVersion),
 		Reason: fmt.Sprintf(
-			"this node also listed %s in n8n, which its authentication setting does not use (n8n keeps a credential chosen under an earlier setting), so it was not used by the node and was left behind: nothing needs attaching for it.",
-			strings.Join(unused, ", ")),
+			"this node listed %s in n8n, which its authentication setting does not read (n8n keeps a credential chosen under an earlier setting); %s.",
+			strings.Join(unused, ", "), leftBehind),
 	}, true
 }
 
