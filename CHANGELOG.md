@@ -351,6 +351,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Fixed
 
+- Text that read below 4.5:1 on a live page in the light theme: the canvas
+  credit link (2.6:1), the breadcrumb separator (2.9:1), and the Failed and
+  Succeeded badges over the page background (4.4:1). The light danger and
+  success colours are a step darker, and the canvas badges use a semibold
+  weight instead of bold, so every page keeps to three weights.
+
 - The Question and Answer Chain fills `{context}` in a custom System Prompt
   Template with the retrieved documents (or the item's context field) and
   then sends the question alone as the user turn, as n8n's chain does;

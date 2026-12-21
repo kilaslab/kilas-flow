@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { appTokenSheet } from './app-css';
 import { composite, contrast, deltaEOK } from './color';
-import { ALIAS_PAIRS, HOST_ACCENTS, RUN_STATE_PAIRS, STATE_PAIRS, TOKEN_PAIRS, type ContrastPair } from './contrast-pairs';
+import { ALIAS_PAIRS, HOST_ACCENTS, PAGE_PAIRS, RUN_STATE_PAIRS, STATE_PAIRS, TOKEN_PAIRS, type ContrastPair } from './contrast-pairs';
 import { tokenEnv, type Theme, type TokenEnv } from './css-tokens';
 
 // FEAT-p75n7j criterion 2: every token pair in contrast-pairs.ts clears its
@@ -119,5 +119,13 @@ describe('relative-colour fallback (@supports not)', () => {
 			.filter((row) => row.d >= 0.01)
 			.map((row) => `${row.name} ΔE ${row.d.toFixed(4)}`);
 		expect(off).toEqual([]);
+	});
+});
+
+describe('pairs the design budget found on live pages (FEAT-egm8bf AC3)', () => {
+	it.each(THEMES)('every page pair clears its minimum in %s', (theme) => {
+		const env = tokenEnv(sheet, theme);
+		const rows = PAGE_PAIRS.map((pair) => measure(env, theme, pair));
+		expect(failures(rows)).toBe('');
 	});
 });
