@@ -8333,6 +8333,10 @@ func geminiAppToKilas(node Node) (map[string]any, []Unsupported) {
 	return appModelToKilas(node, true)
 }
 
+// appOptionMaxToolsIterations is the OpenAI node's bound on its tool loop,
+// under the same key on both sides.
+const appOptionMaxToolsIterations = "maxToolsIterations"
+
 // appModelOptions maps n8n's OpenAI-family option keys onto this server's
 // own spellings. Everything carried is renamed; everything dropped is named.
 var appModelOptions = map[string]string{
@@ -8382,6 +8386,11 @@ func appModelToKilas(node Node, gemini bool) (map[string]any, []Unsupported) {
 			if value, present := options[n8nKey]; present && value != nil {
 				carried[kilasKey] = fromN8NValue(value)
 			}
+		}
+		// The tool loop's bound is the OpenAI node's alone: its Gemini sibling
+		// takes no tools.
+		if value, present := options[appOptionMaxToolsIterations]; present && value != nil && !gemini {
+			carried[appOptionMaxToolsIterations] = fromN8NValue(value)
 		}
 		if len(carried) > 0 {
 			converted["options"] = carried
@@ -8465,6 +8474,9 @@ func appModelToN8N(node workflow.Node, gemini bool) (map[string]any, []Lossy) {
 			if value, present := options[kilasKey]; present && value != nil {
 				carried[n8nKey] = toN8NValue(value)
 			}
+		}
+		if value, present := options[appOptionMaxToolsIterations]; present && value != nil && !gemini {
+			carried[appOptionMaxToolsIterations] = toN8NValue(value)
 		}
 		if len(carried) > 0 {
 			parameters["options"] = carried

@@ -307,6 +307,25 @@ type AgentRequest struct {
 	// Calls records every model and tool call of the run for the node's call
 	// log, and each ai.* event then carries its entry. Nil keeps no log.
 	Calls *CallRecorder
+	// Conversation, when set, is the whole opening of the run in place of
+	// SystemPrompt and Input: a node that stores its own ordered message
+	// list (the OpenAI app node's system, user and assistant rows) sends it
+	// as written rather than squeezed into one system and one user turn. It
+	// cannot be combined with Memory, whose history would have nowhere
+	// defined to go. LoopRuntime reads it; a runtime that runs one input turn
+	// refuses a request that carries it.
+	Conversation []Message
+	// ResponseFormat goes to every model request of the run; see
+	// ModelRequest.ResponseFormat. Empty sends nothing.
+	ResponseFormat string
+	// AnswerAtBound changes what reaching MaxIterations means. Off, the last
+	// turn's tool calls still run and the run answers with
+	// MaxIterationsMessage, as an agent does. On, the run ends on the last
+	// turn the bound allows with that turn's own answer, and the tools it
+	// asked for are not run: MaxIterations then counts model calls, and at
+	// most MaxIterations-1 rounds of tools run, which is how n8n's OpenAI
+	// node counts its tool iterations.
+	AnswerAtBound bool
 }
 
 // AgentResult is one completed agent run.
@@ -322,6 +341,9 @@ type AgentResult struct {
 	MaxIterationsReached bool `json:"maxIterationsReached"`
 	Iterations           int  `json:"iterations"`
 	ToolCalls            int  `json:"toolCalls"`
+	// FinishReason is the provider's reason for ending the last model call
+	// of the run, as it reported it.
+	FinishReason string `json:"finishReason,omitempty"`
 }
 
 // AgentRuntime runs the tool loop.
@@ -340,6 +362,12 @@ const DefaultMaxIterations = 10
 func (request AgentRequest) Validate() error {
 	if request.Model == nil {
 		return fmt.Errorf("an agent needs a language model")
+	}
+	if len(request.Conversation) > 0 {
+		if request.Memory != nil {
+			return fmt.Errorf("a run that opens with its own conversation cannot also load memory")
+		}
+		return nil
 	}
 	if strings.TrimSpace(request.Input) == "" {
 		return fmt.Errorf("an agent needs input")
