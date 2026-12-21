@@ -138,7 +138,7 @@
 </div>
 
 <Dialog.Root bind:open>
-	<Dialog.Content class="sm:max-w-3xl" data-testid="binary-file-dialog">
+	<Dialog.Content size="lg" data-testid="binary-file-dialog">
 		<Dialog.Header>
 			<Dialog.Title class="truncate pr-8">{name}</Dialog.Title>
 			<Dialog.Description>{mediaType || m.executions_unknown_media_type()}</Dialog.Description>
@@ -161,7 +161,7 @@
 					</p>
 				{/if}
 				<pre
-					class="max-h-[60dvh] overflow-auto rounded-lg bg-muted/50 p-3 font-mono text-[0.6875rem] leading-5 break-all whitespace-pre-wrap"
+					class="max-h-[60dvh] overflow-auto rounded-lg bg-muted/50 p-3 font-mono text-2xs leading-5 break-all whitespace-pre-wrap"
 					data-testid="binary-file-text">{preview.text}</pre>
 			{/if}
 		</div>

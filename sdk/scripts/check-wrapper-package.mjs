@@ -66,8 +66,8 @@ const FRAMEWORKS = {
 	react: {
 		borrow: ['react', '@types/react'],
 		consumer: [
-			"import { KilasFlowEditor, KilasFlowExecutions } from '@kilaslab/flow-react';",
-			"import type { EmbedCallbacks, KilasFlowEditorHandle, KilasFlowEditorProps, KilasFlowExecutionsProps, SessionRefresher } from '@kilaslab/flow-react';",
+			"import { KilasFlowDatastore, KilasFlowEditor, KilasFlowExecutions } from '@kilaslab/flow-react';",
+			"import type { DatastoreCallbacks, EmbedCallbacks, KilasFlowDatastoreHandle, KilasFlowDatastoreProps, KilasFlowEditorHandle, KilasFlowEditorProps, KilasFlowExecutionsProps, SessionRefresher } from '@kilaslab/flow-react';",
 			"import type { EmbedSessionHandle } from '@kilaslab/flow-sdk/browser';",
 			'',
 			'declare const session: EmbedSessionHandle;',
@@ -75,23 +75,31 @@ const FRAMEWORKS = {
 			"const callbacks: EmbedCallbacks = { onWorkflowSaved: (event) => console.log(event.revision) };",
 			"const editorProps: KilasFlowEditorProps = { baseUrl: 'https://flows.example', session, refreshSession: refresh, ...callbacks };",
 			"const runsProps: KilasFlowExecutionsProps = { baseUrl: 'https://flows.example', session, filters: { status: 'failed' } };",
+			"const gridCallbacks: DatastoreCallbacks = { onRowsChanged: (event) => console.log(event.change, event.count) };",
+			"const gridProps: KilasFlowDatastoreProps = { baseUrl: 'https://flows.example', session, refreshSession: refresh, ...gridCallbacks };",
 			'const editor: typeof KilasFlowEditor = KilasFlowEditor;',
 			'const runs: typeof KilasFlowExecutions = KilasFlowExecutions;',
+			'const grid: typeof KilasFlowDatastore = KilasFlowDatastore;',
 			'let handle: KilasFlowEditorHandle | null = null;',
+			'let gridHandle: KilasFlowDatastoreHandle | null = null;',
 			'',
 			'// @ts-expect-error the exports map must block deep imports',
 			"import type {} from '@kilaslab/flow-react/dist/react.js';",
 			'',
-			'export { editor, editorProps, handle, runs, runsProps };',
+			'export { editor, editorProps, grid, gridHandle, gridProps, handle, runs, runsProps };',
 			''
 		],
-		runtimeNames: ['KilasFlowEditor', 'KilasFlowExecutions']
+		runtimeNames: ['KilasFlowDatastore', 'KilasFlowEditor', 'KilasFlowExecutions'],
+		// A React Server Component tree (the Next.js App Router) may import only
+		// a module that declares itself a client module; without the directive
+		// the components fail there with "useRef only works in Client Components".
+		clientModules: ['dist/index.js', 'dist/react.js']
 	},
 	vue: {
 		borrow: ['vue'],
 		consumer: [
-			"import { KilasFlowEditor, KilasFlowExecutions } from '@kilaslab/flow-vue';",
-			"import type { EmbedCallbacks, KilasFlowEditorExposed, SessionRefresher } from '@kilaslab/flow-vue';",
+			"import { KilasFlowDatastore, KilasFlowEditor, KilasFlowExecutions } from '@kilaslab/flow-vue';",
+			"import type { DatastoreCallbacks, EmbedCallbacks, KilasFlowDatastoreExposed, KilasFlowEditorExposed, SessionRefresher } from '@kilaslab/flow-vue';",
 			"import type { EmbedSessionHandle } from '@kilaslab/flow-sdk/browser';",
 			"import { defineComponent, h } from 'vue';",
 			'',
@@ -99,17 +107,19 @@ const FRAMEWORKS = {
 			'const refresh: SessionRefresher = async () => session;',
 			"const callbacks: EmbedCallbacks = { onWorkflowSaved: (event) => console.log(event.revision) };",
 			'const Host = defineComponent({',
-			"	setup: () => () => [h(KilasFlowEditor, { baseUrl: 'https://flows.example', session, refreshSession: refresh }), h(KilasFlowExecutions, { baseUrl: 'https://flows.example', session })]",
+			"	setup: () => () => [h(KilasFlowEditor, { baseUrl: 'https://flows.example', session, refreshSession: refresh }), h(KilasFlowExecutions, { baseUrl: 'https://flows.example', session }), h(KilasFlowDatastore, { baseUrl: 'https://flows.example', session })]",
 			'});',
+			"const gridCallbacks: DatastoreCallbacks = { onRowsChanged: (event) => console.log(event.change, event.count) };",
 			'let exposed: KilasFlowEditorExposed | null = null;',
+			'let gridExposed: KilasFlowDatastoreExposed | null = null;',
 			'',
 			'// @ts-expect-error the exports map must block deep imports',
 			"import type {} from '@kilaslab/flow-vue/dist/vue.js';",
 			'',
-			'export { Host, callbacks, exposed };',
+			'export { Host, callbacks, exposed, gridCallbacks, gridExposed };',
 			''
 		],
-		runtimeNames: ['KilasFlowEditor', 'KilasFlowExecutions']
+		runtimeNames: ['KilasFlowDatastore', 'KilasFlowEditor', 'KilasFlowExecutions']
 	},
 	svelte: {
 		// svelte-check and its dependencies resolve from their real paths in the
@@ -123,8 +133,8 @@ const FRAMEWORKS = {
 		// covers the `.svelte` side.
 		typecheckVariants: [{ slug: 'bundler', module: 'ESNext', moduleResolution: 'bundler' }],
 		consumer: [
-			"import { KilasFlowEditor, KilasFlowExecutions } from '@kilaslab/flow-svelte';",
-			"import type { EmbedCallbacks, KilasFlowEditorHandle, KilasFlowEditorProps, KilasFlowExecutionsProps, SessionRefresher } from '@kilaslab/flow-svelte';",
+			"import { KilasFlowDatastore, KilasFlowEditor, KilasFlowExecutions } from '@kilaslab/flow-svelte';",
+			"import type { DatastoreCallbacks, EmbedCallbacks, KilasFlowDatastoreHandle, KilasFlowDatastoreProps, KilasFlowEditorHandle, KilasFlowEditorProps, KilasFlowExecutionsProps, SessionRefresher } from '@kilaslab/flow-svelte';",
 			"import type { EmbedSessionHandle } from '@kilaslab/flow-sdk/browser';",
 			"import type { ComponentProps } from 'svelte';",
 			'',
@@ -133,23 +143,28 @@ const FRAMEWORKS = {
 			"const callbacks: EmbedCallbacks = { onWorkflowSaved: (event) => console.log(event.revision) };",
 			"const editorProps: ComponentProps<typeof KilasFlowEditor> = { baseUrl: 'https://flows.example', session, refreshSession: refresh, ...callbacks };",
 			"const runsProps: ComponentProps<typeof KilasFlowExecutions> = { baseUrl: 'https://flows.example', session, filters: { status: 'failed' } };",
+			"const gridCallbacks: DatastoreCallbacks = { onRowsChanged: (event) => console.log(event.change, event.count) };",
+			"const gridProps: ComponentProps<typeof KilasFlowDatastore> = { baseUrl: 'https://flows.example', session, refreshSession: refresh, ...gridCallbacks };",
 			'const sameEditor: KilasFlowEditorProps = editorProps;',
 			'const sameRuns: KilasFlowExecutionsProps = runsProps;',
+			'const sameGrid: KilasFlowDatastoreProps = gridProps;',
 			'let handle: KilasFlowEditorHandle | null = null;',
+			'let gridHandle: KilasFlowDatastoreHandle | null = null;',
 			'',
 			'// @ts-expect-error the exports map must block deep imports',
 			"import type {} from '@kilaslab/flow-svelte/dist/frame.svelte.js';",
 			'',
-			'export { editorProps, handle, runsProps, sameEditor, sameRuns };',
+			'export { editorProps, gridHandle, gridProps, handle, runsProps, sameEditor, sameGrid, sameRuns };',
 			''
 		],
 		// A host component, checked by svelte-check under the consumer's tsconfig.
 		component: [
 			'<script lang="ts">',
-			"	import { KilasFlowEditor, KilasFlowExecutions, type EmbedSessionHandle, type SessionRefresher } from '@kilaslab/flow-svelte';",
+			"	import { KilasFlowDatastore, KilasFlowEditor, KilasFlowExecutions, type EmbedSessionHandle, type SessionRefresher } from '@kilaslab/flow-svelte';",
 			'',
-			'	let { session }: { session: EmbedSessionHandle } = $props();',
+			'	let { session, tableSession }: { session: EmbedSessionHandle; tableSession: EmbedSessionHandle } = $props();',
 			'	let editor: KilasFlowEditor | undefined = $state();',
+			'	let grid: KilasFlowDatastore | undefined = $state();',
 			"	const refresh: SessionRefresher = () => fetch('/api/embed-session', { method: 'POST' }).then((r) => r.json());",
 			'	const save = async () => {',
 			'		const result = await editor?.save();',
@@ -168,9 +183,11 @@ const FRAMEWORKS = {
 			'	style="height: 640px"',
 			'/>',
 			'<KilasFlowExecutions baseUrl="https://flows.example" {session} filters={{ status: \'failed\' }} onExecutionSelected={(event) => console.log(event.executionId)} />',
+			'<button onclick={() => grid?.refresh()}>Reload table</button>',
+			'<KilasFlowDatastore bind:this={grid} baseUrl="https://flows.example" session={tableSession} onRowsChanged={(event) => console.log(event.change, event.count)} />',
 			''
 		],
-		runtimeNames: ['KilasFlowEditor', 'KilasFlowExecutions']
+		runtimeNames: ['KilasFlowDatastore', 'KilasFlowEditor', 'KilasFlowExecutions']
 	}
 };
 
@@ -397,6 +414,20 @@ async function main() {
 				const configPath = join(scratch, `tsconfig.${variant.slug}.json`);
 				await writeFile(configPath, `${JSON.stringify(config, null, 2)}\n`);
 				await run(process.execPath, [tscPath, '-p', configPath], { cwd: scratch });
+			});
+		}
+
+		if (framework.clientModules) {
+			await step('client module directive', async () => {
+				const installed = join(scratch, 'node_modules', ...pkg.name.split('/'));
+				const missing = [];
+				for (const file of framework.clientModules) {
+					const source = await readFile(join(installed, file), 'utf8');
+					if (!/^['"]use client['"];?\s*$/.test(source.split('\n')[0] ?? '')) missing.push(file);
+				}
+				if (missing.length > 0) {
+					throw new Error(`${missing.join(', ')} must open with 'use client' so a React Server Component tree can import the components`);
+				}
 			});
 		}
 
