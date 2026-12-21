@@ -74,6 +74,58 @@ export function chatWorkflowDocument(name: string): Record<string, unknown> {
 	};
 }
 
+// A chat answered by Respond to Chat nodes (response mode responseNodes):
+// one message before a step, one after. The Set node between them echoes the
+// message as `output`, which a chat answered by its last node would show; the
+// dock must show the two messages instead.
+export function respondToChatWorkflowDocument(name: string): Record<string, unknown> {
+	const message = (value: string) => ({ mode: 'expression', value });
+	return {
+		schemaVersion: 1,
+		name,
+		nodes: [
+			{
+				id: 'chat',
+				name: 'When chat message received',
+				type: 'kilasflow.chatTrigger',
+				typeVersion: 1,
+				position: { x: 0, y: 0 },
+				parameters: { options: { responseMode: 'responseNodes' } }
+			},
+			{
+				id: 'ack',
+				name: 'Acknowledge',
+				type: 'kilasflow.respondToChat',
+				typeVersion: 1,
+				position: { x: 240, y: 0 },
+				parameters: { operation: 'send', message: message('Looking up {{ $json.chatInput }}…') }
+			},
+			{
+				id: 'set',
+				name: 'Work',
+				type: 'kilasflow.set',
+				typeVersion: 1,
+				position: { x: 480, y: 0 },
+				parameters: { assignments: { output: { mode: 'expression', value: 'last node: {{ $json.chatInput }}' } } }
+			},
+			{
+				id: 'answer',
+				name: 'Answer',
+				type: 'kilasflow.respondToChat',
+				typeVersion: 1,
+				position: { x: 720, y: 0 },
+				parameters: { operation: 'send', message: message('Found {{ $json.chatInput }}.') }
+			}
+		],
+		connections: [
+			{ id: 'c1', kind: 'main', source: { nodeId: 'chat', port: 'main' }, target: { nodeId: 'ack', port: 'main' } },
+			{ id: 'c2', kind: 'main', source: { nodeId: 'ack', port: 'main' }, target: { nodeId: 'set', port: 'main' } },
+			{ id: 'c3', kind: 'main', source: { nodeId: 'set', port: 'main' }, target: { nodeId: 'answer', port: 'main' } }
+		],
+		settings: {}
+	};
+}
+
 // A manual trigger driving one HTTP node. The workflow under test calls the
 // local stub through the outbound policy; the suite never touches the internet.
 export function httpWorkflowDocument(name: string, url: string): Record<string, unknown> {

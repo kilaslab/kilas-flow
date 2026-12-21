@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
 import { chatAgentWorkflowDocument, startScriptedModel } from '../helpers/scripted-model';
 import { startServer } from '../helpers/server';
-import { blockedChatWorkflowDocument, chatWorkflowDocument, createWorkflow } from '../helpers/seed';
+import { blockedChatWorkflowDocument, chatWorkflowDocument, createWorkflow, respondToChatWorkflowDocument } from '../helpers/seed';
 
 // The dock under the canvas (FEAT-rwitwa): the Chat Trigger's test chat on
 // the left, the run it started on the right. editor-chat.spec.ts keeps what a
@@ -409,4 +409,24 @@ test('an agent’s reply shows its tool step in the chat, and its steps and call
 		await server.close();
 		await model.close();
 	}
+});
+
+test('a chat answered by Respond to Chat nodes shows each message as its own reply, in order, not the last node', async ({ page, server }) => {
+	const workflow = await createWorkflow(server.baseURL, respondToChatWorkflowDocument('E2E Dock Respond to Chat'));
+	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+	await page.getByTestId('workflow-chat-button').click();
+
+	const input = page.getByTestId('workflow-chat-input');
+	await input.fill('order 42');
+	await input.press('Enter');
+
+	const replies = messages(page).locator('[data-role="assistant"]');
+	await expect(replies).toHaveCount(2, { timeout: 30_000 });
+	await expect(replies.nth(0)).toContainText('Looking up order 42…');
+	await expect(replies.nth(1)).toContainText('Found order 42.');
+	await expect(messages(page)).not.toContainText('last node: order 42');
+	await expect(messages(page).locator('[data-role="error"]')).toHaveCount(0);
+	// One run, one meta line: under the last thing it said.
+	await expect(messages(page).getByTestId('workflow-chat-show-run')).toHaveCount(1);
+	await expect(replies.nth(1).getByTestId('workflow-chat-show-run')).toHaveCount(1);
 });
