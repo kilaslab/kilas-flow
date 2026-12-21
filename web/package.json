@@ -30,7 +30,7 @@
     "@inlang/plugin-message-format": "4.6.4",
     "@internationalized/date": "^3.12.4",
     "@lucide/svelte": "^1.94.0",
-    "@scalar/api-reference": "^1.88.2",
+    "@scalar/api-reference": "^1.89.0",
     "@sveltejs/adapter-static": "4.0.1",
     "@sveltejs/kit": "3.5.3",
     "@sveltejs/vite-plugin-svelte": "7.3.3",
@@ -65,7 +65,7 @@
     "@lezer/highlight": "^1.2.5",
     "@tanstack/svelte-query": "^6.4.11",
     "@xyflow/svelte": "1.6.5",
-    "bits-ui": "^2.24.0"
+    "bits-ui": "^2.24.2"
   },
   "pnpm": {
     "overrides": {
