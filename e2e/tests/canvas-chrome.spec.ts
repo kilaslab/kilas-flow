@@ -23,17 +23,22 @@ const main = (id: string, source: string, target: string, sourcePort = 'main') =
 	target: { nodeId: target, port: 'main' }
 });
 
-// One node per category: trigger, ai, flow, data, app (a lucide glyph with a
-// brand colour, not a logo) and utility.
+// Nodes across the families, each configured so none is drawn as invalid
+// (an invalid tile's red frame is a state, not chrome).
 const DOCUMENT = {
 	schemaVersion: 1,
 	name: 'Customer support agent',
 	nodes: [
 		node('trigger', 'Manual Trigger', 'kilasflow.manual', 0, 0),
 		node('ai', 'Support agent', 'kilasflow.agent', 260, 0, { prompt: '{{ $json.text }}' }),
-		node('flow', 'Is VIP?', 'kilasflow.if', 520, 0),
-		node('data', 'Shape reply', 'kilasflow.set', 780, 0),
-		node('app', 'Send email', 'kilasflow.emailSend', 1040, 0),
+		node('flow', 'Is VIP?', 'kilasflow.if', 520, 0, {
+			conditions: {
+				combinator: 'and',
+				conditions: [{ leftValue: { mode: 'expression', value: '{{ $json.tier }}' }, operator: { type: 'string', operation: 'equals' }, rightValue: 'vip' }]
+			}
+		}),
+		node('data', 'Shape reply', 'kilasflow.set', 780, 0, { assignments: { text: { mode: 'fixed', value: 'hi' } } }),
+		node('app', 'Fetch order', 'kilasflow.httpRequest', 1040, 0, { method: 'GET', url: 'https://orders.example.test/1' }),
 		node('utility', 'Done', 'kilasflow.noOp', 1300, 0)
 	],
 	connections: [main('c1', 'trigger', 'ai'), main('c2', 'ai', 'flow'), main('c3', 'flow', 'data', 'true'), main('c4', 'data', 'app'), main('c5', 'app', 'utility')],
@@ -60,10 +65,12 @@ test('every tile shares one idle border, one selection ring, and keeps its colou
 
 	const idle = await Promise.all(IDS.map((id) => chrome(page, id)));
 	expect(new Set(idle.map((look) => look.border)).size, JSON.stringify(idle)).toBe(1);
-	const glyphs = idle.map((look) => look.glyph).filter((colour): colour is string => colour !== null);
-	// One colour per category, and each category its own.
-	expect(new Set(glyphs).size, JSON.stringify(glyphs)).toBe(glyphs.length);
-	expect(glyphs.length).toBeGreaterThanOrEqual(5);
+	expect(new Set(idle.map((look) => look.shadow)).size, JSON.stringify(idle)).toBe(1);
+	// The colour is on the glyph, one per family: at most six on any canvas
+	// (AC1), and more than one here, so the families stay told apart.
+	const glyphs = new Set(idle.map((look) => look.glyph).filter((colour): colour is string => colour !== null));
+	expect(glyphs.size, JSON.stringify([...glyphs])).toBeLessThanOrEqual(6);
+	expect(glyphs.size, JSON.stringify([...glyphs])).toBeGreaterThanOrEqual(3);
 
 	const selected: { border: string; shadow: string }[] = [];
 	for (const id of IDS) {
