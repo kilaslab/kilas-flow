@@ -104,6 +104,7 @@ var catalogueAliases = map[string][]string{
 	"kilasflow.googleSheets":     {"spreadsheet", "sheet", "gsheets", "excel", "rows", "table"},
 	"kilasflow.googleCalendar":   {"gcal", "calendar", "event", "meeting", "schedule meeting", "availability", "free busy"},
 	"kilasflow.googleDocs":       {"gdocs", "document", "doc", "word", "text", "write"},
+	"kilasflow.googleAnalytics":  {"ga4", "ga", "analytics", "traffic", "visitors", "pageviews", "report"},
 	"kilasflow.youTube":          {"youtube", "yt", "video", "upload", "playlist", "channel"},
 	"kilasflow.airtable":         {"database", "spreadsheet", "base", "table", "records", "rows", "no-code"},
 	"pack.telegram":              {"bot", "chat", "message", "messenger", "send message", "notify"},

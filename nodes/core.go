@@ -113,6 +113,8 @@ func RegisterAll(registry *node.Registry) error {
 		googleCalendarNode(),
 		googleCalendarTrigger(),
 		googleDocsNode(),
+		// Google Analytics 4 reports, under n8n's version 2 parameter keys.
+		googleAnalyticsNode(),
 		// YouTube Data API v3, under n8n's resource, operation and parameter
 		// names so an import runs unchanged.
 		youTubeNode(),

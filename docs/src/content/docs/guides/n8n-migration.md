@@ -542,6 +542,7 @@ on.)
 | `n8n-nodes-base.facebookGraphApi` | `kilasflow.facebookGraphApi` |
 | `n8n-nodes-base.googleCalendar` | `kilasflow.googleCalendar` |
 | `n8n-nodes-base.googleDocs` | `kilasflow.googleDocs` |
+| `n8n-nodes-base.googleAnalytics` (version 2, GA4 reports) | `kilasflow.googleAnalytics` |
 | `n8n-nodes-base.youTube` | `kilasflow.youTube` |
 | `n8n-nodes-base.gmail` | `kilasflow.gmail` (messages, threads, drafts, labels) |
 | `n8n-nodes-base.gmailTrigger` | `kilasflow.gmailTrigger` |
@@ -578,6 +579,27 @@ reply (such as `occurrencesChanged`). Docs' "delete a content range" action has
 no n8n equivalent and is named in the export report. The Docs credential asks
 only for `drive.file` access, so Create can put a document only in a folder
 this app made.
+
+**Google Analytics** (version 2) reads a Google Analytics 4 report with
+n8n's own parameter names: the property (by ID, or an analytics.google.com
+address with `/p<ID>/` in it), Date Range, Metrics and Dimensions (the listed
+ones, any other by its API name, and derived metrics with an expression),
+Return All or Limit (50 when left out), Simplify Output and every Additional
+Field (currency, dimension and metric filters, metric aggregation, Keep Empty
+Rows, order by, property quota) cross as written. The node calls the
+Analytics Data API's `runReport`. Date Range presets count days in the
+workflow's time zone: Last 7 Days runs from seven days ago through today, as
+in n8n, and a calendar week runs Monday to Sunday. A custom
+start after its end stops the run before anything is sent. Return All reads
+pages of 100,000 rows until Google's row count, and stops with an error on a
+page that brings no rows. Simplify Output gives one item per row, keyed by
+dimension and metric name with Google's text values; off, the whole answer is
+one item. n8n names the credential `googleAnalyticsOAuth2`; create a
+`googleAnalyticsOAuth2Api` credential (read-only Analytics scope) and attach
+it. Universal Analytics, which Google stopped serving in July 2024, is not
+read: a version 1 node, a version 2 node set to a Universal Analytics property,
+and the User Activity resource import as placeholders that say so, as does a
+Date Range or Additional Field the node does not apply.
 
 **YouTube** (version 1) imports with n8n's own parameter names, so a node runs
 as written: the resource, operation, Fields (`part`), filters, options and
