@@ -113,7 +113,7 @@ func chatTrigger() node.Definition {
 							{Label: "Streaming", Value: webhook.ChatRespondStreaming},
 							{Label: "Using a Respond to Webhook node", Value: webhook.ChatRespondNode},
 						},
-						Description: "When the workflow finishes, the chat shows the output or text of the last node that produced one. Streaming shows an AI node's text as it is written. A Respond to Webhook node answers with what it is set to send.",
+						Description: "When the workflow finishes, the chat answers with the first item of the last node that ran, so a step after the agent has the final word. Streaming shows an AI node's text as it is written. A Respond to Webhook node answers with what it is set to send.",
 					},
 					{
 						Key: "loadPreviousSession", Label: "Show earlier messages", Kind: node.PropertyOptions, Default: webhook.ChatLoadOff,

@@ -1698,6 +1698,13 @@ func (handler *Handler) respondFromLastNode(w http.ResponseWriter, binding repos
 
 // lastNodeItems returns the items of the last node run that produced any.
 func lastNodeItems(runs []execution.NodeRun) []workflow.Item {
+	_, items := lastNodeOutput(runs)
+	return items
+}
+
+// lastNodeOutput is lastNodeItems with the ID of the node whose run they
+// came from, for an answer that has to say which node it shows.
+func lastNodeOutput(runs []execution.NodeRun) (string, []workflow.Item) {
 	ordered := append([]execution.NodeRun(nil), runs...)
 	sort.SliceStable(ordered, func(left, right int) bool {
 		return ordered[left].Sequence > ordered[right].Sequence
@@ -1715,10 +1722,10 @@ func lastNodeItems(runs []execution.NodeRun) []workflow.Item {
 			items = append(items, port...)
 		}
 		if len(items) > 0 {
-			return items
+			return run.NodeID, items
 		}
 	}
-	return nil
+	return "", nil
 }
 
 func itemJSON(item workflow.Item) map[string]any {

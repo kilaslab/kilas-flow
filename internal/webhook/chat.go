@@ -18,7 +18,6 @@ import (
 	"net/url"
 	"path/filepath"
 	"regexp"
-	"sort"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -815,10 +814,6 @@ func serializeChatHistory(messages []ChatMessage) []any {
 }
 
 // answerChatReply answers a message from its finished run.
-//
-// The reply is the item the canvas Chat shows too (chatReplyFromExecution in
-// web/src/lib/workflow-editor/chat.ts), so a conversation tested on the
-// canvas answers the same in public.
 func answerChatReply(w http.ResponseWriter, binding repository.WebhookBinding, record execution.Record) {
 	if record.Status != execution.StatusSucceeded {
 		writeWorkflowError(w)
@@ -830,40 +825,25 @@ func answerChatReply(w http.ResponseWriter, binding repository.WebhookBinding, r
 }
 
 // chatReply is the item a finished run answers a chat with, and the node
-// that produced it.
+// that produced it: the first item of the last node that put any out, read
+// by lastNodeItems exactly as a webhook answering from its last node is.
+// That is n8n's rule, and it is the one that keeps a chat safe to put a
+// step after its agent: a moderation or guardrails node that blanks or
+// rewrites the agent's text is the last node, and its item is what the
+// visitor is shown, never the raw text it replaced. A run that put out no
+// item at all answers an empty object.
 //
-// n8n answers with the last node's item, which fails a chat whose chain ends
-// on a Set, an HTTP call or a data table write. The node runs are walked
-// newest first instead, past the trigger and anything that did not succeed,
-// to the first whose first item says something: an `output` or a `text`.
-// Without one, the newest such run's first item is the answer, and a run that
-// produced nothing at all answers an empty object.
+// The canvas Chat (chatReplyFromExecution in
+// web/src/lib/workflow-editor/chat.ts) still walks back to the newest item
+// that says something, because there the author is testing their own
+// workflow and the agent's text is what they want to see; the public
+// boundary does not walk past the workflow's own last word.
 func chatReply(record execution.Record, triggerNodeID string) (map[string]any, string) {
-	runs := append([]execution.NodeRun(nil), record.NodeRuns...)
-	sort.SliceStable(runs, func(left, right int) bool { return runs[left].Sequence > runs[right].Sequence })
-	var (
-		fallback       map[string]any
-		fallbackNodeID string
-	)
-	for _, run := range runs {
-		if run.NodeID == triggerNodeID || run.Status != execution.StatusSucceeded {
-			continue
-		}
-		item, found := firstItemJSON(run.Output)
-		if !found {
-			continue
-		}
-		if _, says := chatReplyText(item); says {
-			return item, run.NodeID
-		}
-		if fallback == nil {
-			fallback, fallbackNodeID = item, run.NodeID
-		}
+	nodeID, items := lastNodeOutput(record.NodeRuns)
+	if len(items) == 0 {
+		return map[string]any{}, triggerNodeID
 	}
-	if fallback != nil {
-		return fallback, fallbackNodeID
-	}
-	return map[string]any{}, triggerNodeID
+	return itemJSON(items[0]), nodeID
 }
 
 // chatReplyText is the text an item answers with: its `output`, else its

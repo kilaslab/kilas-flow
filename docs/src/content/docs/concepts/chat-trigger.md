@@ -155,12 +155,19 @@ binary) are left to the declared type. A file's name loses any directory part.
 **Response mode** decides how a message is answered.
 
 **When the workflow finishes** (`lastNode`, the default) holds the request
-until the run ends and answers with one item as JSON. The canvas Chat panel
-chooses the same item, so a conversation tested there answers the same in
-public: the newest node run that succeeded and whose first item has an `output`
-or a `text`, past the trigger; failing that, the newest succeeded run's first
-item; failing that, `{}`. A workflow ending on an AI Agent answers
-`{"output": "…"}`, as n8n's does.
+until the run ends and answers with one item as JSON: the first item of the
+last node that ran and put any out, exactly as a webhook answering from its
+last node does, and as n8n's chat does. A workflow ending on an AI Agent
+answers `{"output": "…"}`. A run that put out no item at all answers `{}`.
+
+The last node's word is final. Put a moderation or guardrails step after the
+agent and the visitor sees what that step returns — a rewritten answer, or an
+empty one — never the agent's raw text. The flip side: a workflow that ends on
+a write or an HTTP call answers with that node's item, so end it on a node that
+says what the visitor should see (an Edit Fields node setting `output` is
+enough). The canvas Chat panel is more forgiving while you build — it shows the
+newest item that has an `output` or a `text` — so test the public answer with
+the workflow active.
 
 **Using a Respond to Webhook node** (`responseNode`) answers with whatever a
 Respond to Webhook node in the workflow returns, exactly as for a webhook
@@ -182,8 +189,9 @@ newline-delimited JSON, one chunk per line:
 - `nodeId` is an opaque label that groups one node's chunks. It is derived
   from the node with a key of this chat's own, so it is stable for the chat
   and never the node's real ID.
-- A run in which no node streams still answers in this shape: its reply (as
-  chosen for `lastNode`) arrives as one `item` between a `begin` and an `end`.
+- A run in which nothing streamed still answers in this shape: its reply (as
+  chosen for `lastNode`) arrives as one `item` between a `begin` and an `end`,
+  the item's `output`, else its `text`, else the item as JSON.
 - A failed run ends what began and then sends
   `{"type":"error","content":"Error in workflow",…}`; a run that outlives the
   stream's bound sends an `error` saying it did not finish in time. Neither
@@ -325,13 +333,10 @@ have set anything, so no workflow can loosen it or give it to another answer.
 The trigger's parameters keep n8n's keys and values (`public`, `mode`,
 `authentication`, `initialMessages`, and the `options` collection), and the
 wire format is n8n's: the request fields, the item, the streaming chunks and
-the LangChain history. Two differences are deliberate:
+the LangChain history. One difference is deliberate:
 
 - n8n's `n8nUserAuth` is `kilasflowUserAuth` here, and it also admits embed
   sessions, which is how a SaaS lets its own customers into a chat.
-- **When the workflow finishes** answers with the newest node run that says
-  something, not strictly the last one, so a chat whose workflow ends on a
-  write or an HTTP call still answers with the agent's reply.
 
 Importing an n8n workflow does not yet carry the public chat's settings: the
 trigger arrives private, and the import report lists what was dropped.

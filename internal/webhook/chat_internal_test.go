@@ -36,10 +36,11 @@ func chatBinding(parameters map[string]any) repository.WebhookBinding {
 	}
 }
 
-// The reply walk mirrors the canvas Chat's (chatReplyFromExecution): newest
-// first, past the trigger and anything that did not succeed, to the first item
-// that says something; else the newest item there is; else nothing.
-func TestAChatRepliesWithTheNewestItemThatSaysSomething(t *testing.T) {
+// A chat answers with the last executed node's first item, as a webhook
+// answering from its last node does (n8n's rule): whatever a later node did to
+// the agent's text — blanked it, rewrote it, replaced it with a record — is
+// the answer, and nothing earlier is walked back to.
+func TestAChatRepliesWithTheLastNodesFirstItem(t *testing.T) {
 	t.Parallel()
 	succeeded, skipped, failed := execution.StatusSucceeded, execution.StatusSkipped, execution.StatusFailed
 	for name, test := range map[string]struct {
@@ -47,47 +48,47 @@ func TestAChatRepliesWithTheNewestItemThatSaysSomething(t *testing.T) {
 		want       string
 		wantNodeID string
 	}{
-		"the agent's output past a later write": {
+		"a guardrails step that blanks the agent's text wins": {
 			runs: []execution.NodeRun{
-				chatNodeRun("chat", 1, succeeded, map[string]any{"chatInput": "hi", "output": "the trigger is never the answer"}),
+				chatNodeRun("chat", 1, succeeded, map[string]any{"chatInput": "hi"}),
+				chatNodeRun("agent", 2, succeeded, map[string]any{"output": "raw text with a secret"}),
+				chatNodeRun("guard", 3, succeeded, map[string]any{"output": ""}),
+			},
+			want: `{"output":""}`, wantNodeID: "guard",
+		},
+		"a later write that says nothing is still the answer": {
+			runs: []execution.NodeRun{
 				chatNodeRun("agent", 2, succeeded, map[string]any{"output": "Hello!"}),
 				chatNodeRun("table", 3, succeeded, map[string]any{"id": float64(7)}),
 			},
-			want: `{"output":"Hello!"}`, wantNodeID: "agent",
+			want: `{"id":7}`, wantNodeID: "table",
 		},
-		"text when there is no output": {
-			runs: []execution.NodeRun{chatNodeRun("chain", 2, succeeded, map[string]any{"text": "From a chain"})},
-			want: `{"text":"From a chain"}`, wantNodeID: "chain",
+		"the first item of several": {
+			runs: []execution.NodeRun{chatNodeRun("split", 2, succeeded, map[string]any{"text": "one"}, map[string]any{"text": "two"})},
+			want: `{"text":"one"}`, wantNodeID: "split",
 		},
-		"an empty output says nothing": {
+		"order is by sequence, not by position": {
 			runs: []execution.NodeRun{
-				chatNodeRun("first", 1, succeeded, map[string]any{"text": "earlier"}),
-				chatNodeRun("second", 2, succeeded, map[string]any{"output": "", "text": nil}),
+				chatNodeRun("late", 5, succeeded, map[string]any{"output": "late"}),
+				chatNodeRun("early", 2, succeeded, map[string]any{"output": "early"}),
 			},
-			want: `{"text":"earlier"}`, wantNodeID: "first",
+			want: `{"output":"late"}`, wantNodeID: "late",
 		},
-		"a number and an object say something": {
-			runs: []execution.NodeRun{chatNodeRun("calc", 1, succeeded, map[string]any{"output": float64(42)})},
-			want: `{"output":42}`, wantNodeID: "calc",
-		},
-		"skipped and failed runs are passed over": {
+		"skipped, failed and empty runs are passed over": {
 			runs: []execution.NodeRun{
 				chatNodeRun("agent", 1, succeeded, map[string]any{"output": "kept"}),
 				chatNodeRun("branch", 2, skipped, map[string]any{"output": "never ran"}),
 				chatNodeRun("broken", 3, failed, map[string]any{"output": "half"}),
+				chatNodeRun("filter", 4, succeeded),
 			},
 			want: `{"output":"kept"}`, wantNodeID: "agent",
 		},
-		"the newest item when nothing says anything": {
-			runs: []execution.NodeRun{
-				chatNodeRun("older", 1, succeeded, map[string]any{"a": float64(1)}),
-				chatNodeRun("newer", 2, succeeded, map[string]any{"b": float64(2)}),
-				chatNodeRun("empty", 3, succeeded),
-			},
-			want: `{"b":2}`, wantNodeID: "newer",
-		},
 		"only the trigger ran": {
 			runs: []execution.NodeRun{chatNodeRun("chat", 1, succeeded, map[string]any{"chatInput": "hi"})},
+			want: `{"chatInput":"hi"}`, wantNodeID: "chat",
+		},
+		"nothing put out an item": {
+			runs: []execution.NodeRun{chatNodeRun("empty", 1, succeeded)},
 			want: `{}`, wantNodeID: "chat",
 		},
 	} {
