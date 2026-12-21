@@ -464,7 +464,7 @@ Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `operationMode` | options | yes | `nodeInputJson` | Summarize each incoming item, or the documents a Default Data Loader on the document port hands over. Options: `nodeInputJson`, `documentLoader`. |
+| `operationMode` | options | yes | `nodeInputJson` | Summarize each incoming item, the file each item carries (PDF, plain text, CSV, Markdown, HTML or JSON), or the documents a Default Data Loader on the document port hands over. Options: `nodeInputJson`, `nodeInputBinary`, `documentLoader`. |
 | `textToSummarize` | string | no | — | Optional. Supports expressions. Left empty, every text value in the item is summarized. |
 | `chunkingMode` | options | no | `simple` | Split long text with the sizes below, or with the Text Splitter connected to the splitter port. Options: `simple`, `advanced`. |
 | `chunkSize` | number | no | `1000` | Longest chunk, in characters. Text is split at paragraphs, then lines, then words. |
@@ -515,6 +515,7 @@ Rewrite the summary so that it also covers the next part. If the next part adds 
 Summary:` | The prompt for each next chunk. {existing_answer} is the summary so far and {text} the chunk. |
 | `outputKey` | options | no | `response` | The field the summary lands in: response as n8n's version 2 writes it, or output as its version 2.1 does. The summary is written twice under it, as text and as output_text, so expressions written for any method (response.text, output.output_text) find it. Options: `response`, `output`. |
 | `options` | collection | no | — |  |
+| `options.binaryDataKey` | string | no | `data` | The binary property that holds each item's file. Left at data, an item with no file there is read from its only file, if it has one. |
 | `options.maxChunks` | number | no | `100` | The most chunks one item may split into, at most 1000. An item that splits into more fails before any model call is made. One item costs at most 4 model calls per chunk (Map Reduce; Refine makes one per chunk and Stuff one in all). |
 
 ## kilasflow.characterTextSplitter

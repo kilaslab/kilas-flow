@@ -280,5 +280,10 @@
   "workflows_error_tags_too_many": "Use at most {max} tags.",
   "workflows_error_tag_too_long": "The tag \"{tag}\" is longer than {max} characters.",
   "workflows_error_tag_control": "The tag \"{tag}\" contains a character that is not allowed.",
-  "workflows_active_switch": "Active: {name}"
+  "workflows_active_switch": "Active: {name}",
+  "workflows_saved_toast": "Workflow saved",
+  "workflows_imported_toast": "Imported “{name}”",
+  "workflows_deleted_toast": "Deleted “{name}”",
+  "workflows_bulk_deleted_one_toast": "Deleted 1 workflow",
+  "workflows_bulk_deleted_toast": "Deleted {count} workflows"
 }

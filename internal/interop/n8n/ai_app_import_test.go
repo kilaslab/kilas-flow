@@ -346,8 +346,8 @@ func TestTheChainsRefuseTheShapesTheyCannotRun(t *testing.T) {
 			wantNeedle: "several categories",
 		},
 		{
-			name: "a summarization over binary input", n8nType: "@n8n/n8n-nodes-langchain.chainSummarization",
-			parameters: `{"operationMode":"nodeInputBinary"}`, wantNeedle: "binary input",
+			name: "a summarization over an input mode it does not have", n8nType: "@n8n/n8n-nodes-langchain.chainSummarization",
+			parameters: `{"operationMode":"nodeInputMarkdown"}`, wantNeedle: `"nodeInputMarkdown"`,
 		},
 		{
 			name: "a custom sentiment scale", n8nType: "@n8n/n8n-nodes-langchain.sentimentAnalysis",
