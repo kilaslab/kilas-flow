@@ -8789,79 +8789,154 @@ func chainRetrievalQaToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	return parameters, nil
 }
 
-// sentimentAnalysisToKilas maps the sentiment chain. Its own default scale is
-// the one the target node runs; a custom scale changes what the model is held
-// to and is refused in the mapping table.
+// sentimentTargetVersion is where every n8n Sentiment Analysis lands: this
+// server's version 2, which has one output per category as n8n's analyser
+// does at 1 and 1.1 alike. Version 1 here is the older single-output shape
+// only native workflows use.
+var sentimentTargetVersion = workflow.V(2)
+
+// sentimentImportVersion lands every n8n version on version 2. Keeping n8n's
+// own 1 or 1.1 would resolve down to this server's version 1, whose single
+// output cannot take the template's per-category wires.
+func sentimentImportVersion(Node) workflow.TypeVersion {
+	return sentimentTargetVersion
+}
+
+// sentimentExportVersion writes n8n's version 1. Both of n8n's versions read
+// the same four options (categories, system prompt, detailed results and
+// auto-fixing); 1.1 adds batching, which is on by default there and sends
+// five items at a time in parallel, where this server analyses them one after
+// another. Version 1 runs them in order, as this server does.
+func sentimentExportVersion(workflow.Node) float64 {
+	return 1
+}
+
+// sentimentAutoFixingKey is the option that turns the repair loop on. Its
+// absence means off in n8n, whose code reads it as a plain truthy value, and
+// on here, where the field defaults to true; each side writes it explicitly
+// for the other.
+const sentimentAutoFixingKey = "enableAutoFixing"
+
+// sentimentAnalysisToKilas maps the analyser. The categories, the system
+// prompt (whose {categories} both sides fill the same way), the detailed
+// results and auto-fixing carry under their own names; the outputs follow
+// from the categories, so n8n's output indexes land on the same categories.
+// Auto-fixing absent is off in n8n, so it imports as false, explicitly.
 func sentimentAnalysisToKilas(node Node) (map[string]any, []Unsupported) {
 	converted := map[string]any{}
 	issues := make([]Unsupported, 0)
 	if value, present := node.Parameters["inputText"]; present {
 		converted["inputText"] = fromN8NValue(value)
 	}
-	if options, present := node.Parameters["options"]; present {
-		if collection, isCollection := options.(map[string]any); isCollection {
-			carried := map[string]any{}
-			if value, present := collection["systemPromptTemplate"]; present {
-				carried["systemPromptTemplate"] = fromN8NValue(value)
-			}
-			if len(carried) > 0 {
-				converted["options"] = carried
-			}
-			if detailed, _ := collection["includeDetailedResults"].(bool); detailed {
-				issues = append(issues, Unsupported{
-					Severity: SeverityDropped, Field: "options.includeDetailedResults",
-					Reason: "this analyser included per-category detail with its answer. This server's analyser answers " +
-						"sentiment and a confidence score; the detail is not carried",
-				})
-			}
+	options, _ := node.Parameters["options"].(map[string]any)
+	carried := map[string]any{}
+	consumed := map[string]bool{}
+	for _, key := range []string{"categories", "systemPromptTemplate", "includeDetailedResults", sentimentAutoFixingKey} {
+		if value, present := options[key]; present {
+			consumed[key] = true
+			carried[key] = fromN8NValue(value)
 		}
 	}
-	return converted, issues
+	if _, present := carried[sentimentAutoFixingKey]; !present {
+		carried[sentimentAutoFixingKey] = false
+	}
+	if batching, present := options["batching"]; present {
+		consumed["batching"] = true
+		if settings, isMap := batching.(map[string]any); batching != nil && (!isMap || len(settings) > 0) {
+			issues = append(issues, Unsupported{
+				Severity: SeverityDropped, Field: "options.batching",
+				Reason: "this analyser ran its items in parallel batches, which this server does not implement. " +
+					"The batching options were dropped and items run in order; each still goes to its own category",
+			})
+		}
+	}
+	converted["options"] = carried
+	return converted, reportUnconsumedOptions(options, consumed, issues)
 }
 
-// sentimentAnalysisToN8N writes the analyser back.
+// sentimentAnalysisToN8N writes the analyser back. Version 2 goes out as it
+// is. Version 1 has one output where n8n's has one per category, so its wires
+// land on n8n's first category only; that is reported rather than hidden.
+// Both repair an answer outside the categories unless auto-fixing is set off,
+// so an absent option goes out as true, which is how n8n reads it as on.
 func sentimentAnalysisToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	parameters := map[string]any{}
 	if value, present := node.Parameters["inputText"]; present {
 		parameters["inputText"] = toN8NValue(value)
 	}
-	if options, present := node.Parameters["options"]; present {
-		parameters["options"] = toN8NValue(options)
-	}
-	return parameters, nil
-}
-
-// refuseCustomSentimentCategories refuses a scale the target node does not
-// run: the schema's enum is what holds the answer to the three sentiments.
-func refuseCustomSentimentCategories(node Node) string {
 	options, _ := node.Parameters["options"].(map[string]any)
-	categories, _ := options["categories"].(map[string]any)
-	if categories == nil {
-		return ""
-	}
-	names, _ := categories["categories"].([]any)
-	if len(names) == 0 {
-		return ""
-	}
-	declared := make([]string, 0, len(names))
-	for _, name := range names {
-		if category, isMap := name.(map[string]any); isMap {
-			if label := strings.TrimSpace(stringParameter(category, "category")); label != "" {
-				declared = append(declared, label)
-			}
+	written := map[string]any{}
+	if node.TypeVersion.Compare(sentimentTargetVersion) >= 0 {
+		for key, value := range options {
+			written[key] = toN8NValue(value)
 		}
+		if _, present := written[sentimentAutoFixingKey]; !present {
+			written[sentimentAutoFixingKey] = true
+		}
+		parameters["options"] = written
+		return parameters, nil
 	}
-	sortStringsCI(declared)
-	if strings.Join(declared, ",") == "negative,neutral,positive" {
-		return ""
+	if template, present := options["systemPromptTemplate"]; present {
+		written["systemPromptTemplate"] = toN8NValue(template)
 	}
-	return fmt.Sprintf("this analyser classified into its own categories (%s). This server's analyser scores positive, "+
-		"neutral or negative; running a custom scale would need a Text Classifier with those categories instead. "+
-		"Rebuild the step before activating", strings.Join(declared, ", "))
+	written[sentimentAutoFixingKey] = true
+	parameters["options"] = written
+	return parameters, []Lossy{{
+		NodeName: node.Name, Field: "outputs", Severity: SeverityLossy,
+		Reason: "this is the version 1 analyser, with one output and its answer under output.sentiment. n8n's analyser " +
+			"routes each item to one output per category and writes sentimentAnalysis.category, so the exported wires " +
+			"leave from its first category (Positive) only. Wire the Neutral and Negative outputs in n8n, and read " +
+			"sentimentAnalysis.category downstream",
+	}}
 }
 
-func sortStringsCI(values []string) {
-	sort.Slice(values, func(left, right int) bool { return strings.ToLower(values[left]) < strings.ToLower(values[right]) })
+// sentimentMaxCategories is the analyser's own ceiling on categories
+// (nodes.MaxSentimentCategories), restated here because the adapter does not
+// import the node package.
+const sentimentMaxCategories = 16
+
+// refuseUnbuildableSentimentCategories refuses categories this server cannot
+// build outputs from. Each category is one output, so the list must be one
+// fixed text of distinct, non-blank names within the ceiling: the analyser's
+// own validation, stated at import so the report names the list rather than
+// the wires that could not land.
+func refuseUnbuildableSentimentCategories(node Node) string {
+	options, _ := node.Parameters["options"].(map[string]any)
+	value, present := options["categories"]
+	if !present || value == nil {
+		return ""
+	}
+	text, isText := value.(string)
+	if !isText {
+		return "this analyser's categories are not a comma-separated text, so its outputs cannot be built from them. " +
+			"Set Sentiment Categories to the categories, separated by commas, before activating"
+	}
+	if strings.HasPrefix(text, "=") {
+		return "this analyser's categories are an expression, which this server's Sentiment Analysis cannot follow: " +
+			"each category is one of its outputs. Set Sentiment Categories to fixed text before activating"
+	}
+	entries := strings.Split(text, ",")
+	if strings.TrimSpace(text) == "" {
+		return "this analyser names no category. Set Sentiment Categories, or remove the option to use Positive, Neutral, Negative"
+	}
+	if len(entries) > sentimentMaxCategories {
+		return fmt.Sprintf("this analyser names %d categories; this server's Sentiment Analysis builds at most %d outputs. "+
+			"Split the categories across two analysers before activating", len(entries), sentimentMaxCategories)
+	}
+	seen := map[string]bool{}
+	for index, entry := range entries {
+		name := strings.TrimSpace(entry)
+		if name == "" {
+			return fmt.Sprintf("this analyser's category %d is blank, which gives it an output no item can reach. "+
+				"Remove the empty entry from Sentiment Categories before activating", index+1)
+		}
+		if seen[strings.ToLower(name)] {
+			return fmt.Sprintf("this analyser names the category %q twice, so an answer could not tell its outputs apart. "+
+				"Name each category once before activating", name)
+		}
+		seen[strings.ToLower(name)] = true
+	}
+	return ""
 }
 
 // itemListParserToKilas maps n8n's Item List Output Parser onto the item-list

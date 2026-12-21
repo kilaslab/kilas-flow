@@ -285,7 +285,7 @@ func sidecarOutputs(ir workflow.IRNode, result sidecar.Result) (workflow.NodeOut
 	if len(outputs) == 0 {
 		outputs = [][]sidecar.Item{result.Items}
 	}
-	want := sidecarExpectedPorts(ir)
+	want := executorOutputCount(ir)
 	if len(outputs) > want {
 		for position, extra := range outputs[want:] {
 			if len(extra) > 0 {
@@ -319,14 +319,15 @@ func sidecarOutputs(ir workflow.IRNode, result sidecar.Result) (workflow.NodeOut
 	return built, nil
 }
 
-// sidecarExpectedPorts is how many streams the engine expects from this node,
-// which is the declared arity minus the error port the engine owns.
+// executorOutputCount is how many streams the engine expects from this node's
+// executor, which is the declared arity minus the error port the engine owns.
+// The sidecar and the Sentiment Analysis executor both check against it.
 //
 // It mirrors internal/engine's own rule (errorPortIndex/expectedPorts): the
 // port exists only under continueErrorOutput, and only when the definition's
 // last port is named "error". Conversion refuses a package that declares that
 // name itself, so the two rules cannot disagree.
-func sidecarExpectedPorts(ir workflow.IRNode) int {
+func executorOutputCount(ir workflow.IRNode) int {
 	ports := len(ir.Definition.Outputs)
 	if onErrorSetting(ir.Settings) != "continueErrorOutput" {
 		return ports
