@@ -3,6 +3,7 @@ package webhook_test
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -1046,26 +1047,38 @@ func TestAChatTakesMessagesOnlyFromTheOriginsItAllows(t *testing.T) {
 		return request
 	}
 	send := func(build message, address string, headers map[string]string) *httptest.ResponseRecorder {
-		request := build(address)
-		for name, value := range headers {
-			request.Header.Set(name, value)
-		}
-		return site.serve(request)
+		return site.serve(withHeaders(build(address), headers))
 	}
 	kinds := map[string]message{"JSON": jsonMessage, "multipart": multipartMessage, "loadPreviousSession": historyLoad}
 
+	refused := []struct {
+		name    string
+		headers map[string]string
+	}{
+		{"another site", map[string]string{"Origin": "https://evil.example"}},
+		{"a listed name under another site", map[string]string{"Origin": "https://shop.example.evil.example"}},
+		{"a listed host on another scheme", map[string]string{"Origin": "http://shop.example"}},
+		{"a sandboxed frame", map[string]string{"Origin": "null"}},
+		{"server.public_url's name under another site", map[string]string{"Origin": "https://flows.example.evil"}},
+		// With server.public_url set, the request's Host is not this
+		// instance's origin. A page on a name its author controls, rebound by
+		// DNS to this instance's address, sends that name as Host and as
+		// Origin alike; it must not pass for the hosted page.
+		{"the request's own Host when public_url is set", map[string]string{"Origin": "http://example.com"}},
+		{"a DNS-rebound name, as Host and Origin", map[string]string{"Origin": "http://rebound.example", "Host": "rebound.example"}},
+	}
 	for name, build := range kinds {
-		for _, origin := range []string{"https://evil.example", "https://shop.example.evil.example", "http://shop.example", "null", "https://flows.example.evil"} {
+		for _, sender := range refused {
 			queued, spent := site.queuedCount(), workspace.spent()
-			answer := send(build, listed, map[string]string{"Origin": origin})
+			answer := send(build, listed, sender.headers)
 			if answer.Code != http.StatusForbidden || answer.Header().Get("Content-Type") != "application/problem+json" {
-				t.Errorf("%s from %s = %d %q %s, want 403 as a problem", name, origin, answer.Code, answer.Header().Get("Content-Type"), answer.Body)
+				t.Errorf("%s from %s = %d %q %s, want 403 as a problem", name, sender.name, answer.Code, answer.Header().Get("Content-Type"), answer.Body)
 			}
 			if got := answer.Header().Get("Access-Control-Allow-Origin"); got != "" {
-				t.Errorf("%s from %s carried Access-Control-Allow-Origin %q", name, origin, got)
+				t.Errorf("%s from %s carried Access-Control-Allow-Origin %q", name, sender.name, got)
 			}
 			if site.queuedCount() != queued || workspace.spent() != spent {
-				t.Errorf("%s from %s queued %d runs and spent %d workspace tokens, want none", name, origin,
+				t.Errorf("%s from %s queued %d runs and spent %d workspace tokens, want none", name, sender.name,
 					site.queuedCount()-queued, workspace.spent()-spent)
 			}
 		}
@@ -1079,9 +1092,8 @@ func TestAChatTakesMessagesOnlyFromTheOriginsItAllows(t *testing.T) {
 		{"a listed origin", listed, map[string]string{"Origin": "https://shop.example"}},
 		{"another listed origin, in other case", listed, map[string]string{"Origin": "https://WWW.shop.example"}},
 		{"no Origin (a server, curl)", listed, nil},
-		{"the instance's own origin, unlisted", listed, map[string]string{"Origin": "http://example.com"}},
-		{"the instance's own origin behind a TLS proxy", listed, map[string]string{"Origin": "https://example.com", "X-Forwarded-Proto": "https"}},
-		{"server.public_url's origin", listed, map[string]string{"Origin": "https://flows.example"}},
+		{"server.public_url's origin, its default port left out", listed, map[string]string{"Origin": "https://flows.example"}},
+		{"server.public_url's origin, whatever Host the proxy sends", listed, map[string]string{"Origin": "https://flows.example", "Host": "kilasflow:8080"}},
 		{"any origin when the list is *", anyone, map[string]string{"Origin": "https://evil.example"}},
 		{"null when the list is *", anyone, map[string]string{"Origin": "null"}},
 		{"any origin with no list", unlisted, map[string]string{"Origin": "https://evil.example"}},
@@ -1113,12 +1125,6 @@ func TestAChatTakesMessagesOnlyFromTheOriginsItAllows(t *testing.T) {
 		t.Errorf("a listed origin at /chat = %d %s, want 200", answer.Code, answer.Body)
 	}
 
-	// The instance's own origin is the one the request arrived at: plain
-	// http is another origin than the https a proxy says the browser used.
-	if answer := send(jsonMessage, listed, map[string]string{"Origin": "http://example.com", "X-Forwarded-Proto": "https"}); answer.Code != http.StatusForbidden {
-		t.Errorf("http origin on an https request = %d, want 403", answer.Code)
-	}
-
 	// Another webhook keeps today's answer: the list only withholds the CORS
 	// header, and the request runs.
 	hook := site.url(t, site.activate(t, webhookDocument("Hook", map[string]any{
@@ -1131,6 +1137,117 @@ func TestAChatTakesMessagesOnlyFromTheOriginsItAllows(t *testing.T) {
 	if answer := site.serve(request); answer.Code != http.StatusOK || answer.Header().Get("Access-Control-Allow-Origin") != "" || site.queuedCount() != queued+1 {
 		t.Errorf("a plain webhook from an unlisted origin = %d (Allow-Origin %q, %d queued), want 200 with no Allow-Origin and one run",
 			answer.Code, answer.Header().Get("Access-Control-Allow-Origin"), site.queuedCount()-queued)
+	}
+}
+
+// withHeaders sets headers on request, Host as the request's own Host (the
+// name a browser asked for), and returns it.
+func withHeaders(request *http.Request, headers map[string]string) *http.Request {
+	for name, value := range headers {
+		if name == "Host" {
+			request.Host = value
+			continue
+		}
+		request.Header.Set(name, value)
+	}
+	return request
+}
+
+// Without server.public_url, this instance's origin is the one the request
+// arrived at: its scheme (TLS, else the first entry of a proxy's
+// X-Forwarded-Proto, in any case) and its Host. It is the same rule the
+// embedded editor and KilasFlow user auth hold an Origin to (embed.SelfOrigin).
+func TestAChatWithoutAPublicURLTakesTheRequestsOwnOrigin(t *testing.T) {
+	site := newChatSite(t, nil, webhook.Limits{})
+	listed := site.url(t, site.activate(t, chatDocument("Shop chat", publicChat(map[string]any{
+		"allowedOrigins": "https://shop.example",
+	}, nil), replyNode("reply", "hi"))))
+
+	for _, test := range []struct {
+		name    string
+		headers map[string]string
+		tls     bool
+		want    int
+	}{
+		{"the instance's own origin, unlisted", map[string]string{"Origin": "http://example.com"}, false, http.StatusOK},
+		{"the instance's own origin behind a TLS proxy", map[string]string{"Origin": "https://example.com", "X-Forwarded-Proto": "https"}, false, http.StatusOK},
+		{"a proxy chain's first entry, in any case", map[string]string{"Origin": "https://example.com", "X-Forwarded-Proto": "HTTPS, http"}, false, http.StatusOK},
+		{"a TLS connection, whatever a header says", map[string]string{"Origin": "https://example.com", "X-Forwarded-Proto": "http"}, true, http.StatusOK},
+		{"the request's Host, as the browser named it", map[string]string{"Origin": "http://flows.internal:8080", "Host": "flows.internal:8080"}, false, http.StatusOK},
+		{"plain http on a request a proxy says is https", map[string]string{"Origin": "http://example.com", "X-Forwarded-Proto": "https"}, false, http.StatusForbidden},
+		{"https on a plain request", map[string]string{"Origin": "https://example.com"}, false, http.StatusForbidden},
+		{"another host", map[string]string{"Origin": "http://evil.example"}, false, http.StatusForbidden},
+	} {
+		request := withHeaders(chatPost(listed, helloMessage), test.headers)
+		if test.tls {
+			request.TLS = &tls.ConnectionState{}
+		}
+		queued := site.queuedCount()
+		answer := site.serve(request)
+		if answer.Code != test.want {
+			t.Errorf("%s = %d %s, want %d", test.name, answer.Code, answer.Body, test.want)
+		}
+		if want := map[bool]int{true: 1, false: 0}[test.want == http.StatusOK]; site.queuedCount()-queued != want {
+			t.Errorf("%s queued %d runs, want %d", test.name, site.queuedCount()-queued, want)
+		}
+	}
+}
+
+// The origin check holds every chat message to the list, whatever mode or
+// authentication the chat has, and nothing else: an embedded chat at both of
+// its addresses; a KilasFlow user auth chat before its sign-in check is
+// asked; and never the page (GET, HEAD) or a preflight (OPTIONS), which run
+// nothing and only lack the CORS header the list withholds.
+func TestTheOriginCheckHoldsEveryChatMessageAndNothingElse(t *testing.T) {
+	var asked int
+	site := newChatSite(t, nil, webhook.Limits{}, func(handler *webhook.Handler) {
+		handler.WithPublicURL("https://flows.example").WithChatIdentity(webhook.ChatIdentityFunc(func(*http.Request, string, string) (webhook.ChatCaller, bool) {
+			asked++
+			return webhook.ChatCaller{UserID: "usr-ada"}, true
+		}))
+	})
+	list := map[string]any{"allowedOrigins": "https://shop.example"}
+	embedded := site.url(t, site.activate(t, chatDocument("Embedded", publicChat(list, map[string]any{"mode": webhook.ChatModeWebhook}), replyNode("reply", "hi"))))
+	members := site.url(t, site.activate(t, chatDocument("Members", publicChat(list, map[string]any{"authentication": webhook.ChatAuthUser}), replyNode("reply", "hi"))))
+	hosted := site.url(t, site.activate(t, chatDocument("Hosted", publicChat(list, nil), replyNode("reply", "hi"))))
+
+	message := func(address, origin string) *httptest.ResponseRecorder {
+		return site.serve(withHeaders(chatPost(address, helloMessage), map[string]string{"Origin": origin}))
+	}
+	for _, address := range []string{embedded, embedded + "/chat"} {
+		queued := site.queuedCount()
+		if answer := message(address, "https://evil.example"); answer.Code != http.StatusForbidden || site.queuedCount() != queued {
+			t.Errorf("an embedded chat at %s, from another site = %d (%d queued), want 403 and none", address, answer.Code, site.queuedCount()-queued)
+		}
+		if answer := message(address, "https://shop.example"); answer.Code != http.StatusOK {
+			t.Errorf("an embedded chat at %s, from a listed site = %d %s, want 200", address, answer.Code, answer.Body)
+		}
+	}
+
+	queued := site.queuedCount()
+	if answer := message(members, "https://evil.example"); answer.Code != http.StatusForbidden || asked != 0 || site.queuedCount() != queued {
+		t.Errorf("a user auth chat from another site = %d (sign-in check asked %d times, %d queued), want 403 before the check", answer.Code, asked, site.queuedCount()-queued)
+	}
+	if answer := message(members, "https://flows.example"); answer.Code != http.StatusOK || asked != 1 {
+		t.Errorf("a user auth chat from its own page = %d (sign-in check asked %d times), want 200 after the check", answer.Code, asked)
+	}
+
+	for _, origin := range []string{"https://evil.example", "null", "http://example.com"} {
+		for _, method := range []string{http.MethodGet, http.MethodHead} {
+			page := site.serve(withHeaders(httptest.NewRequest(method, hosted, nil), map[string]string{"Origin": origin}))
+			if page.Code != http.StatusOK || page.Header().Get("Access-Control-Allow-Origin") != "" {
+				t.Errorf("%s of the page from %s = %d (Allow-Origin %q), want 200 with none", method, origin, page.Code, page.Header().Get("Access-Control-Allow-Origin"))
+			}
+		}
+		preflight := withHeaders(httptest.NewRequest(http.MethodOptions, hosted, nil), map[string]string{
+			"Origin": origin, "Access-Control-Request-Method": http.MethodPost, "Access-Control-Request-Headers": "content-type",
+		})
+		if answer := site.serve(preflight); answer.Code != http.StatusNoContent || answer.Header().Get("Access-Control-Allow-Origin") != "" {
+			t.Errorf("a preflight from %s = %d (Allow-Origin %q), want 204 with none", origin, answer.Code, answer.Header().Get("Access-Control-Allow-Origin"))
+		}
+	}
+	if site.queuedCount() != queued+1 {
+		t.Errorf("the pages and preflights queued %d runs, want none", site.queuedCount()-queued-1)
 	}
 }
 
@@ -1430,6 +1547,44 @@ func TestAKilasFlowUserAuthChatAdmitsASessionAsComposedInProduction(t *testing.T
 		signedOut := site.serve(httptest.NewRequest(method, address, nil))
 		if signedOut.Code != http.StatusUnauthorized {
 			t.Errorf("%s of the page, signed out = %d, want 401", method, signedOut.Code)
+		}
+	}
+
+	// With server.public_url set, the sign-in check and the chat's own origin
+	// check name the same origin as this instance's (embed.SelfOrigin):
+	// public_url's, never the request's Host, which a DNS-rebound name would
+	// make its own. The chat here takes any origin, so the sign-in check
+	// alone decides; the listed chat refuses before it.
+	public := middleware.NewChatCallers(sessions, nil, "https://flows.example:443/", nil)
+	behindProxy := newChatSite(t, nil, webhook.Limits{}, func(handler *webhook.Handler) {
+		handler.WithChatIdentity(webhook.ChatIdentityFunc(public.Identify)).WithPublicURL("https://flows.example:443/")
+	})
+	member.TenantID = behindProxy.tenant.ID
+	users[member.Email] = member
+	open := behindProxy.url(t, behindProxy.activate(t, chatDocument("Members", publicChat(map[string]any{"allowedOrigins": "*"},
+		map[string]any{"authentication": webhook.ChatAuthUser}), replyNode("reply", "hi"))))
+	listed := behindProxy.url(t, behindProxy.activate(t, chatDocument("Listed members", publicChat(map[string]any{"allowedOrigins": "https://shop.example"},
+		map[string]any{"authentication": webhook.ChatAuthUser}), replyNode("reply", "hi"))))
+	for _, test := range []struct {
+		name, address string
+		headers       map[string]string
+		want          int
+	}{
+		{"public_url's origin", open, map[string]string{"Origin": "https://flows.example"}, http.StatusOK},
+		{"public_url's origin, listed chat", listed, map[string]string{"Origin": "https://flows.example"}, http.StatusOK},
+		{"the request's Host", open, map[string]string{"Origin": "http://example.com"}, http.StatusUnauthorized},
+		{"a DNS-rebound name", open, map[string]string{"Origin": "http://rebound.example", "Host": "rebound.example"}, http.StatusUnauthorized},
+		{"a DNS-rebound name, listed chat", listed, map[string]string{"Origin": "http://rebound.example", "Host": "rebound.example"}, http.StatusForbidden},
+	} {
+		request := withHeaders(chatPost(test.address, helloMessage), test.headers)
+		request.AddCookie(cookie(member))
+		queued := behindProxy.queuedCount()
+		answer := behindProxy.serve(request)
+		if answer.Code != test.want {
+			t.Errorf("behind public_url, %s = %d %s, want %d", test.name, answer.Code, answer.Body, test.want)
+		}
+		if test.want != http.StatusOK && behindProxy.queuedCount() != queued {
+			t.Errorf("behind public_url, %s queued a run", test.name)
 		}
 	}
 }

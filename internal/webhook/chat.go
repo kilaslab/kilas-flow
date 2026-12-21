@@ -22,6 +22,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/kilaslab/kilas-flow/internal/embed"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/metrics"
 	"github.com/kilaslab/kilas-flow/internal/repository"
@@ -399,9 +400,10 @@ func (handler *Handler) refuseChatOrigin(w http.ResponseWriter, r *http.Request,
 // names. No Origin, no list, an empty list or `*` allow every caller; `null`,
 // the origin of a sandboxed frame or a local file, only then. Otherwise the
 // origin must be one the list names, compared as the CORS answer compares it
-// (originEntries), or this instance's own: the hosted page posts from it, as
-// a browser reaches it — the request's own scheme and host, or
-// server.public_url's origin when the deployment names one.
+// (originEntries), or this instance's own, where the hosted page posts from:
+// embed.IsSelfOrigin, the rule KilasFlow user auth's sign-in check applies
+// too — server.public_url's origin when the deployment names one, and the
+// request's own scheme and Host only when it does not.
 func (handler *Handler) chatOriginAllowed(r *http.Request, binding repository.WebhookBinding) bool {
 	origin := strings.ToLower(strings.TrimRight(strings.TrimSpace(r.Header.Get("Origin")), "/"))
 	if origin == "" {
@@ -414,28 +416,7 @@ func (handler *Handler) chatOriginAllowed(r *http.Request, binding repository.We
 	if origin == "null" {
 		return false
 	}
-	if allowed[origin] {
-		return true
-	}
-	caller := canonicalOrigin(origin)
-	if caller == "" {
-		return false
-	}
-	return caller == canonicalOrigin(requestScheme(r)+"://"+r.Host) || caller == canonicalOrigin(handler.publicURL)
-}
-
-// canonicalOrigin is originOf without a default port (443 for https, 80 for
-// http), which a browser leaves out of an Origin and a configured address may
-// still spell out.
-func canonicalOrigin(raw string) string {
-	origin := originOf(raw)
-	switch {
-	case strings.HasPrefix(origin, "https://"):
-		return strings.TrimSuffix(origin, ":443")
-	case strings.HasPrefix(origin, "http://"):
-		return strings.TrimSuffix(origin, ":80")
-	}
-	return origin
+	return allowed[origin] || embed.IsSelfOrigin(r, handler.publicURL, origin)
 }
 
 // chatAnswerMode is how one message is answered.
@@ -1389,12 +1370,13 @@ func (handler *Handler) writeChatPage(w http.ResponseWriter, r *http.Request, bi
 	w.Header().Set("Content-Security-Policy", policy)
 	trustPolicy(w, policy)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	// same-origin rather than no-referrer: a link a reply carries still
-	// tells the site it opens nothing of this page, while the page's own
-	// posts keep naming their origin. Under no-referrer a browser may send
-	// `Origin: null` on a post to its own origin (the Fetch standard does for
-	// a form's), which a chat whose allowed origins name other sites refuses
-	// (refuseChatOrigin).
+	// A link a reply carries tells the site it opens nothing of this page.
+	// The widget's own messages name their origin under any policy: fetch's
+	// default cors mode sends the real Origin, which is what refuseChatOrigin
+	// reads. same-origin rather than no-referrer is kept as harmless defence:
+	// a no-cors fetch or a form post (which this page's form-action 'none'
+	// already shuts) would send `Origin: null` under no-referrer, which a chat
+	// whose allowed origins name other sites refuses.
 	w.Header().Set("Referrer-Policy", "same-origin")
 	// The page is per chat, and its nonce per response: a cached copy would
 	// replay a nonce and could serve one chat's page as another's.

@@ -18,6 +18,7 @@ import (
 	"unicode"
 
 	"github.com/kilaslab/kilas-flow/internal/binary"
+	"github.com/kilaslab/kilas-flow/internal/embed"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/events"
 	"github.com/kilaslab/kilas-flow/internal/execution"
@@ -1344,18 +1345,11 @@ func requestURL(r *http.Request) string {
 	return requestScheme(r) + "://" + r.Host + r.URL.Path
 }
 
-// requestScheme is the scheme the request arrived with: https on a TLS
-// connection, and what a proxy in front says in X-Forwarded-Proto (its first
-// entry) when that is http or https.
+// requestScheme is the scheme the request arrived with, by the one rule the
+// whole server uses (embed.RequestScheme): https on a TLS connection, else the
+// first entry of a proxy's X-Forwarded-Proto.
 func requestScheme(r *http.Request) string {
-	scheme := "http"
-	if r.TLS != nil {
-		scheme = "https"
-	}
-	if forwarded := strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-Proto"), ",")[0]); forwarded == "http" || forwarded == "https" {
-		scheme = forwarded
-	}
-	return scheme
+	return embed.RequestScheme(r.Header.Get("X-Forwarded-Proto"), r.TLS != nil)
 }
 
 // stateReader is the cheap half of a runner: one status read with no node runs
