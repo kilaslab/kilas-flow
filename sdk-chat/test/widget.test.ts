@@ -373,6 +373,19 @@ describe('streaming', () => {
 		]);
 	});
 
+	it.each(['application/x-ndjson', 'application/json'])('reads a %s stream as a stream when streaming is off', async (contentType) => {
+		fetchMock.mockResolvedValue(
+			streamResponse([ndjson({ type: 'item', content: 'Streamed **anyway**', metadata: { nodeId: '0' } }, { type: 'end', metadata: { nodeId: '0' } })], contentType)
+		);
+		const { chat, root } = mount({ mode: 'fullscreen' });
+		await chat.send('Hi');
+		expect(conversation(root)).toEqual([
+			['user', 'Hi'],
+			['bot', 'Streamed anyway']
+		]);
+		expect(root.innerHTML).not.toContain('"type"');
+	});
+
 	it('falls back to a whole reply when the trigger does not stream', async () => {
 		fetchMock.mockResolvedValue(jsonResponse({ output: 'Whole' }));
 		const { chat, root } = mount({ mode: 'fullscreen', streaming: true });

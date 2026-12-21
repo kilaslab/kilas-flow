@@ -195,6 +195,37 @@ describe('sendMessage: whole replies', () => {
 		fetchMock.mockResolvedValue(new Response('{oops', { headers: { 'Content-Type': 'application/json' } }));
 		expect(((await send().catch((caught: unknown) => caught)) as ChatRequestError).kind).toBe('invalid-response');
 	});
+
+	// A trigger set to stream streams whatever the widget asked for; its raw
+	// chunks must never show up as the reply's text.
+	const chunks = ndjson(
+		{ type: 'begin', metadata: { nodeId: '0' } },
+		{ type: 'item', content: 'Hel', metadata: { nodeId: '0' } },
+		{ type: 'item', content: 'lo', metadata: { nodeId: '0' } },
+		{ type: 'end', metadata: { nodeId: '0' } }
+	);
+
+	it('reads a stream-typed answer as a stream without streaming, as it arrives', async () => {
+		const updates: string[] = [];
+		fetchMock.mockResolvedValue(streamResponse([chunks], 'application/x-ndjson'));
+		const reply = await send({ onUpdate: (update) => updates.push(update.messages.map((message) => message.text).join()) });
+		expect(headersOf().get('Accept')).toBe('application/json');
+		expect(reply).toEqual({ messages: [{ id: '0', text: 'Hello', done: true }] });
+		expect(updates).toEqual(['Hel', 'Hello', 'Hello']);
+	});
+
+	it('reads chunk lines in a JSON-typed answer as a stream without streaming', async () => {
+		fetchMock.mockResolvedValue(new Response(`\n${chunks}`, { headers: { 'Content-Type': 'application/json' } }));
+		expect(await send()).toEqual({ messages: [{ id: '0', text: 'Hello', done: true }] });
+
+		fetchMock.mockResolvedValue(new Response(ndjson({ type: 'error', content: 'Error in workflow' }), { headers: { 'Content-Type': 'application/json' } }));
+		expect(await send()).toEqual({ messages: [], error: { message: 'Error in workflow' } });
+	});
+
+	it('still reads a whole reply that only mentions a type as a whole reply', async () => {
+		fetchMock.mockResolvedValue(jsonResponse({ type: 'answer', output: 'Not a chunk' }));
+		expect(await send()).toEqual({ messages: [{ id: '', text: 'Not a chunk', done: true }] });
+	});
 });
 
 describe('sendMessage: failures', () => {

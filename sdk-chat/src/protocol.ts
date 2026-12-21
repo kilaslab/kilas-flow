@@ -99,7 +99,11 @@ export class ChatRequestError extends Error {
  * non-empty string, else `text`, else the object itself as compact JSON. A
  * streamed reply is read chunk by chunk (`begin`, `item`, `end`, `error`,
  * `reset`); a trigger that answers a streaming request with one plain JSON
- * object is read as a whole reply instead.
+ * object is read as a whole reply instead. What the trigger sent decides, not
+ * what was asked for: a stream-typed answer to a request without `streaming`
+ * is read as it streams, and a body whose first line is a chunk is read as
+ * chunks whatever its type says, so a trigger set to stream never shows its
+ * raw chunks to a widget that did not ask for them.
  *
  * Rejects with {@link ChatRequestError} on failure, and with the signal's
  * reason when aborted.
@@ -130,8 +134,11 @@ export async function sendMessage(input: SendMessageInput, options: SendMessageO
 	}
 
 	const response = await post(options, headers, body);
-	if (options.streaming && response.body) return readStreamedReply(response, options);
-	return wholeReply(await readText(response, options.signal), mediaType(response));
+	const media = mediaType(response);
+	if (response.body && (options.streaming || isStreamMedia(media))) return readStreamedReply(response, options);
+	const text = await readText(response, options.signal);
+	if (media !== 'text/html' && isChunk(parseLine(firstLine(text)))) return chunkedReply(text);
+	return wholeReply(text, media);
 }
 
 /**
@@ -347,6 +354,23 @@ async function readStreamedReply(response: Response, options: SendMessageOptions
 	// A body labelled as a stream that held no chunk is still JSON-shaped, so
 	// it is read as JSON: its lines were not chunks, and they are not prose.
 	if (!sawChunk) return wholeReply(raw, isStreamMedia(media) ? 'application/json' : media);
+	assembly.finish();
+	return assembly.snapshot();
+}
+
+/** The first line of a body that holds anything but blank lines, or ''. */
+function firstLine(text: string): string {
+	for (const line of text.split('\n', 64)) if (line.trim() !== '') return line;
+	return '';
+}
+
+/** A body of chunks that arrived in one piece (a stream sent as plain JSON). */
+function chunkedReply(text: string): ChatReply {
+	const assembly = new ReplyAssembly();
+	for (const line of text.split('\n')) {
+		const value = parseLine(line);
+		if (isChunk(value)) assembly.apply(value);
+	}
 	assembly.finish();
 	return assembly.snapshot();
 }
