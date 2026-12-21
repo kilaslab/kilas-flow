@@ -13,6 +13,7 @@
 	import { AiLog } from '#lib/workflow-editor/ai-log.svelte.js';
 	import type { ChatSendPayload } from '#lib/workflow-editor/chat.js';
 	import { ChatSession } from '#lib/workflow-editor/chat-session.svelte.js';
+	import { copyToClipboard } from '#lib/clipboard.js';
 	import { CopyFeedback } from '#lib/workflow-editor/copy-feedback.svelte.js';
 	import type { ExecutionEvent } from '#lib/workflow-editor/event-stream.svelte.js';
 	import {
@@ -91,7 +92,12 @@
 		nodes: () => chatNodes,
 		busy: () => running
 	});
-	const copy = new CopyFeedback();
+	// The write goes through the app's one copy helper, so success and failure
+	// are announced by its toast like every other copy button (FEAT-3ykb4v);
+	// the feedback here is only the control's own tick.
+	const copy = new CopyFeedback(async (text) => {
+		if (!(await copyToClipboard(text))) throw new Error('copy failed');
+	});
 	$effect(() => () => copy.clear());
 
 	// Any new run is the one to follow; a run picked from an older message
@@ -242,14 +248,10 @@
 	>
 		{#if sessionCopy === 'copied'}
 			<Check aria-hidden="true" class="size-3.5 shrink-0 text-success" /><span class="truncate font-sans">{m.workflows_copied()}</span>
-		{:else if sessionCopy === 'failed'}
-			<span class="truncate font-sans text-destructive">{m.editor_chat_copy_failed()}</span>
 		{:else}
 			<span class="truncate">{m.editor_chat_session({ id: session.sessionId.slice(0, 5) })}</span>
 		{/if}
 	</button>
-	<!-- The chip's own name stays "Copy session ID …"; the outcome is told here. -->
-	<span class="sr-only" role="status">{#if sessionCopy === 'copied'}{m.workflows_copied()}{:else if sessionCopy === 'failed'}{m.editor_chat_copy_failed()}{/if}</span>
 	<button type="button" class={ICON_BUTTON} title={m.editor_chat_reset()} aria-label={m.editor_chat_reset()} disabled={session.sending} data-testid="workflow-chat-new" onclick={resetSession}>
 		<RotateCcw aria-hidden="true" class="size-3.5" />
 	</button>

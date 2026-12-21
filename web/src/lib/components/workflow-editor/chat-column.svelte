@@ -277,10 +277,9 @@
 						</div>
 						<div class="flex min-h-6 flex-wrap items-center gap-x-2 text-[0.625rem] text-muted-foreground">
 							{@render runMeta(message.id, message.execution.id, message.seconds)}
-							<!-- A copy that worked shows as the tick; one that failed says so,
-							     because the clipboard still holds whatever it held before. -->
+							<!-- A copy that worked shows as the tick; the app's toast says
+							     whether it worked, failure included. -->
 							<div class="ml-auto flex items-center gap-2">
-								<span role="status" class={copied === 'failed' ? 'text-destructive' : 'sr-only'}>{#if copied === 'failed'}{m.editor_chat_copy_failed()}{:else if copied === 'copied'}{m.workflows_copied()}{/if}</span>
 								<div class={ACTIONS} role="group" aria-label={m.editor_chat_message_actions()}>
 									<button type="button" class={ACTION} title={m.editor_chat_copy()} aria-label={m.editor_chat_copy()} data-testid="workflow-chat-copy" onclick={() => void copy.copy(message.id, message.text)}>
 										{#if copied === 'copied'}<Check aria-hidden="true" class="size-3.5 text-success" />{:else}<Copy aria-hidden="true" class="size-3.5" />{/if}

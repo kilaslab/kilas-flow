@@ -191,7 +191,6 @@
 	"editor_chat_reset": "Reset session",
 	"editor_chat_session": "Session {id}…",
 	"editor_chat_session_copy": "Copy session ID {id}",
-	"editor_chat_copy_failed": "Couldn’t copy",
 	"editor_chat_send_again": "Send again",
 	"editor_chat_copy_to_input": "Copy to input",
 	"editor_chat_copy": "Copy",
