@@ -25,6 +25,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/metrics"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/shutdown"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -888,6 +889,13 @@ func serializeChatHistory(messages []ChatMessage) []any {
 	return shown[start:]
 }
 
+// chatShutdownCancelledDetail is what a streamed chat shows its visitor when
+// the server's shutdown stopped the run before it answered. It is written
+// for a person in a chat, where shutdownCancelledDetail is written for a
+// webhook's sender, and like every chat error it names nothing inside the
+// workflow.
+const chatShutdownCancelledDetail = "The chat is restarting and stopped before it answered. Send your message again in a moment."
+
 // answerChatReply answers a message from its finished run.
 func answerChatReply(w http.ResponseWriter, binding repository.WebhookBinding, record execution.Record) {
 	if record.Status != execution.StatusSucceeded {
@@ -1040,10 +1048,11 @@ func (handler *Handler) streamChat(w http.ResponseWriter, r, released *http.Requ
 	})
 	switch end {
 	case runFinished:
-		if finished.Status == execution.StatusCancelled && released.Context().Err() != nil && r.Context().Err() == nil {
-			// The server is stopping (the request as it was handed over has
-			// ended while the caller is still here) and cancelled the run.
-			chunks.fail(failedNodeID(finished, binding.NodeID), shutdownCancelledDetail)
+		if finished.Status == execution.StatusCancelled && shutdown.Stopping(released.Context()) && r.Context().Err() == nil {
+			// The server is stopping (the request as it was handed over ended
+			// for the shutdown, the way a held answer's wait tells it, while
+			// the caller is still here) and cancelled the run.
+			chunks.fail(failedNodeID(finished, binding.NodeID), chatShutdownCancelledDetail)
 			return
 		}
 		if finished.Status != execution.StatusSucceeded {

@@ -16,6 +16,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/events"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/shutdown"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -359,17 +360,18 @@ func TestFailedNodeIDIsTheLastFailure(t *testing.T) {
 }
 
 // A run the server's shutdown cancelled while the caller was still there ends
-// the stream in the shutdown's words, as a held answer's 503 does; a run
-// cancelled any other way is the generic failure.
+// the stream in words for a chat visitor, as a held answer's 503 does for a
+// webhook's sender; a run cancelled any other way, the released context
+// ending for another cause included, is the generic failure.
 func TestAStreamedChatCancelledByShutdownSaysSo(t *testing.T) {
 	t.Parallel()
-	for name, stopping := range map[string]bool{"during a shutdown": true, "with no shutdown": false} {
+	for name, cause := range map[string]error{"during a shutdown": shutdown.ErrStopping, "with no shutdown": nil, "released for another cause": context.Canceled} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			runner := runningRunner()
 			handler := newStreamHandler(runner, events.NewBroker(events.BrokerOptions{}), Limits{})
-			releasedContext, stop := context.WithCancel(context.Background())
-			defer stop()
+			releasedContext, stop := context.WithCancelCause(context.Background())
+			defer stop(nil)
 			request := httptest.NewRequest(http.MethodPost, "/webhook/route-chat", nil)
 			released := request.WithContext(releasedContext)
 			recorder := httptest.NewRecorder()
@@ -379,8 +381,8 @@ func TestAStreamedChatCancelledByShutdownSaysSo(t *testing.T) {
 				handler.streamChat(recorder, request, released, chatBinding(nil), execution.Record{ID: streamExecution, TenantID: streamTenant})
 			}()
 			runner.waitPolling(t)
-			if stopping {
-				stop()
+			if cause != nil {
+				stop(cause)
 			}
 			runner.finish(execution.StatusCancelled)
 			select {
@@ -390,8 +392,8 @@ func TestAStreamedChatCancelledByShutdownSaysSo(t *testing.T) {
 			}
 			chunks := ndjson(t, recorder.Body.String())
 			want := "Error in workflow"
-			if stopping {
-				want = shutdownCancelledDetail
+			if cause == shutdown.ErrStopping {
+				want = chatShutdownCancelledDetail
 			}
 			if len(chunks) != 1 || chunks[0]["type"] != "error" || chunks[0]["content"] != want {
 				t.Errorf("chunks = %v, want one error saying %q", chunks, want)
