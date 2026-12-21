@@ -720,6 +720,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   success colours are a step darker, and the canvas badges use a semibold
   weight instead of bold, so every page keeps to three weights.
 
+- The right rail (inspector, version panel, node picker) opens at its 360px default on a first visit; nothing stored read as 0 and clamped it to the 320px minimum. Skeleton rows in the light theme are dark enough to read as placeholders (1.3:1 on the page, was 1.18:1).
+
 - Start and last-called timestamps in the executions and API tables use tabular figures, and a sticky note's image chip reads in the sans family. Clean reimplementation inspired by n8n's table and canvas UX.
 
 - A Date & Time node exported to n8n put a format's, a rounding's or an

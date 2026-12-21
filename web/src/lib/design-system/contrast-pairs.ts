@@ -78,7 +78,10 @@ export const RUN_STATE_PAIRS: ContrastPair[] = [
  */
 export const PAGE_PAIRS: ContrastPair[] = [
 	...STATUSES.map((s) => text(`--kf-${s}`, `--kf-${s}-subtle`, '--kf-bg')),
-	text('--kf-fg-muted', '--kf-canvas')
+	text('--kf-fg-muted', '--kf-canvas'),
+	// FEAT-f3hx3a criterion 4: a skeleton row reads as a placeholder on the
+	// page, at least 1.3:1, in both themes.
+	{ fg: '--kf-skeleton', bg: '--kf-bg', min: 1.3, kind: 'state' }
 ];
 
 /** Guards the shadcn/Tailwind aliases that existing markup still uses. */
