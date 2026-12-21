@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/poller"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
@@ -107,12 +108,32 @@ func gmailNode() node.Definition {
 				Options: []node.PropertyOption{
 					{Label: "Approval", Value: "approval"},
 					{Label: "Free Text", Value: "freeText"},
+					{Label: "Custom Form", Value: "customForm"},
 				},
 				Description: "How the recipient answers: an approval link (approve, or approve and disapprove), " +
-					"or a page with a text box. The run waits until they answer, then continues with " +
-					"{data: {approved}} or {data: {text}}.",
+					"a page with a text box, or a page with the fields you define. The run waits until they answer, then continues with " +
+					"{data: {approved}}, {data: {text}} or {data: {<field>: value}}.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: "sendAndWait"}},
 			},
+			{
+				Key: "defineForm", Label: "Define Form", Kind: node.PropertyOptions, Default: formDefineFields,
+				Options: []node.PropertyOption{
+					{Label: "Using Fields Below", Value: formDefineFields},
+					{Label: "Using JSON", Value: formDefineJSON},
+				},
+				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: "sendAndWait"}, {Key: "responseType", Equals: "customForm"}},
+			},
+			{
+				Key: "jsonOutput", Label: "Form Fields (JSON)", Kind: node.PropertyJSON,
+				Description: "An array of fields in the same shape as the rows below, such as " +
+					"[{\"fieldLabel\": \"Name\", \"requiredField\": true}]. Supports expressions.",
+				VisibleWhen: []node.VisibilityCondition{
+					{Key: "operation", Equals: "sendAndWait"}, {Key: "responseType", Equals: "customForm"}, {Key: "defineForm", Equals: formDefineJSON},
+				},
+			},
+			formFieldsProperty([]node.VisibilityCondition{
+				{Key: "operation", Equals: "sendAndWait"}, {Key: "responseType", Equals: "customForm"}, {Key: "defineForm", Equals: formDefineFields},
+			}),
 			{
 				Key: "approvalOptions", Label: "Approval Options", Kind: node.PropertyCollection,
 				Description: "values.approvalType (single: approve only; double: approve and disapprove), " +
@@ -156,7 +177,47 @@ func validateGmailConfiguration(n workflow.Node) error {
 	if !gmailIsSendAndWait(n.Parameters) {
 		return nil
 	}
-	return webhook.ValidateSendAndWaitSettings(n.Parameters)
+	responseType, literal := n.Parameters["responseType"].(string)
+	if literal && responseType != "" {
+		if err := webhook.SendAndWaitResponseTypeRefusal(responseType, true); err != nil {
+			return fmt.Errorf("send and wait %w", err)
+		}
+		if responseType == webhook.SendAndWaitCustomForm {
+			if err := validateGmailCustomForm(n.Parameters); err != nil {
+				return err
+			}
+		}
+	}
+	return webhook.ValidateSendAndWaitLimit(n.Parameters)
+}
+
+// validateGmailCustomForm checks a custom form's fields as written; fields an
+// expression supplies are checked when the node runs.
+func validateGmailCustomForm(parameters map[string]any) error {
+	switch define := parameters["defineForm"].(type) {
+	case nil:
+	case string:
+		if define == formDefineJSON {
+			raw := parameters["jsonOutput"]
+			if raw == nil {
+				return fmt.Errorf("a custom form defined using JSON needs its fields in jsonOutput")
+			}
+			if expression.IsExpression(raw) {
+				return nil
+			}
+		} else if define != formDefineFields {
+			return fmt.Errorf("the custom form's defineForm %q is not supported; use fields or json", define)
+		}
+	default:
+		if expression.IsExpression(define) {
+			return nil
+		}
+	}
+	if textValue(parameters["defineForm"], formDefineFields) == formDefineFields && expression.IsExpression(parameters["formFields"]) {
+		return nil
+	}
+	_, err := sendAndWaitCustomFormFields(parameters)
+	return err
 }
 
 func gmailTrigger() node.Definition {

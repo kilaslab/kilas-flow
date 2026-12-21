@@ -125,6 +125,29 @@ var toolForms = []toolForm{
 		validate:       validateAirtableTool,
 	},
 	{
+		toolType: DateTimeToolNodeType, baseType: DateTimeNodeType, baseVersion: workflow.V(1),
+		displayName: "Date & Time Tool",
+		description: "Lets an AI Agent read the current date, shift, round, format and compare dates, and take a part of one, " +
+			"through the Date & Time node. You choose the operation; the model fills in the dates and amounts.",
+	},
+	{
+		toolType: SlackToolNodeType, baseType: SlackNodeType, baseVersion: workflow.V(2),
+		displayName: "Slack Tool",
+		description: "Lets an AI Agent send, update and search Slack messages, read a channel's history and a thread's " +
+			"replies, and look members up through the Slack node. You choose the operation and who a message comes from; " +
+			"the model fills in the channel, the member and the text.",
+		structuralKeys: slackToolStructuralKeys,
+		validate:       validateSlackTool,
+	},
+	{
+		toolType: SupabaseToolNodeType, baseType: SupabaseNodeType, baseVersion: workflow.V(1),
+		displayName: "Supabase Tool",
+		description: "Lets an AI Agent create, read, update and delete the rows of a Supabase table through the Supabase node. " +
+			"You choose the table, the filter's columns and the columns a write sends; the model fills in values.",
+		structuralKeys: supabaseToolStructuralKeys,
+		validate:       validateSupabaseTool,
+	},
+	{
 		toolType: RssFeedReadToolNodeType, baseType: RssFeedReadNodeType, baseVersion: workflow.V(1),
 		displayName: "RSS Read Tool",
 		description: "Lets an AI Agent read an RSS or Atom feed through the RSS Read node. You set the URL; the model only fills in values.",

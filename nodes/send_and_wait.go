@@ -21,9 +21,11 @@ import (
 // The links are the run's own hosted page, $execution.resumeFormUrl: the
 // address of the wait the node suspends on, unguessable, scoped to this one
 // execution and spent by the first answer. The page (internal/webhook's
-// send-and-wait page) records an approval or a free-text reply and resumes the
-// run with n8n's output, {data: {approved, respondedAt}} or {data: {text,
-// respondedAt}}. A limit on the wait, when the author sets one, is held as a
+// send-and-wait page) records an approval, a free-text reply or, on a channel
+// that offers one, a custom form, and resumes the run with n8n's output,
+// {data: {approved, respondedAt}}, {data: {text, respondedAt}} or {data:
+// {<field>: value, …, respondedAt}}. A custom form's fields are the Form
+// node's own rows, drawn by the same hosted-form renderer. A limit on the wait, when the author sets one, is held as a
 // timer like a Wait's: at the limit the run goes on with the node's input
 // items, which is what n8n hands on when nobody answers in time.
 
@@ -38,13 +40,17 @@ type sendAndWaitButton struct {
 	label, url, style string
 }
 
-// sendAndWaitLabels are a channel's default button labels.
-type sendAndWaitLabels struct {
+// sendAndWaitChannel is what differs between channels' send and wait: their
+// default button labels, and whether they answer by a custom form.
+type sendAndWaitChannel struct {
 	// approve and disapprove are the labels when approvalOptions sets values
 	// but no label; bareApprove is the approve label when it sets none at
 	// all. Gmail uses one pair throughout; Telegram's node defaults its
 	// labels with marks, but only when the collection is present.
 	approve, disapprove, bareApprove string
+	// customForm allows n8n's customForm response type, a page of the
+	// author's own fields; a channel without it refuses that type.
+	customForm bool
 }
 
 // sendAndWaitPlan is a send and wait ready to send: the links to put in the
@@ -81,13 +87,23 @@ func sendAndWaitRefusesUnrunnable(ir workflow.IRNode, request engine.Request) er
 // title and message are the question as the channel sends it, and noun is
 // what the channel calls what it sends ("mail", "message"), for its errors.
 func planSendAndWait(ir workflow.IRNode, parameters map[string]any, request engine.Request, noun, title, message string,
-	labels sendAndWaitLabels) (sendAndWaitPlan, error) {
+	channel sendAndWaitChannel) (sendAndWaitPlan, error) {
 	if strings.TrimSpace(message) == "" {
 		return sendAndWaitPlan{}, fmt.Errorf("node %q: send and wait needs a message", ir.Name)
 	}
 	responseType := textValue(parameters["responseType"], webhook.SendAndWaitApproval)
-	if responseType != webhook.SendAndWaitApproval && responseType != webhook.SendAndWaitFreeText {
-		return sendAndWaitPlan{}, fmt.Errorf("node %q: response type %q is not supported; use approval or freeText", ir.Name, responseType)
+	if err := webhook.SendAndWaitResponseTypeRefusal(responseType, channel.customForm); err != nil {
+		return sendAndWaitPlan{}, fmt.Errorf("node %q: %w", ir.Name, err)
+	}
+	var customFields []webhook.FormField
+	if responseType == webhook.SendAndWaitCustomForm {
+		// Read before the message goes, as n8n does: a form that cannot be
+		// built must not be linked from a message.
+		fields, err := sendAndWaitCustomFormFields(parameters)
+		if err != nil {
+			return sendAndWaitPlan{}, fmt.Errorf("node %q: %w", ir.Name, err)
+		}
+		customFields = fields
 	}
 	pageURL := strings.TrimSpace(request.Execution.ResumeFormURL)
 	if pageURL == "" {
@@ -131,13 +147,17 @@ func planSendAndWait(ir workflow.IRNode, parameters map[string]any, request engi
 	}}
 	var buttons []sendAndWaitButton
 	switch responseType {
-	case webhook.SendAndWaitFreeText:
+	case webhook.SendAndWaitFreeText, webhook.SendAndWaitCustomForm:
+		fields := customFields
+		if responseType == webhook.SendAndWaitFreeText {
+			fields = []webhook.FormField{{Label: webhook.SendAndWaitResponseField, Kind: "textarea", Required: true}}
+		}
 		page.Form = webhook.Form{
 			Title:       textValue(options["responseFormTitle"], title),
 			Description: textValue(options["responseFormDescription"], message),
 			ButtonLabel: textValue(options["responseFormButtonLabel"], "Submit"),
 			Attribution: attribution,
-			Fields:      []webhook.FormField{{Label: webhook.SendAndWaitResponseField, Kind: "textarea", Required: true}},
+			Fields:      fields,
 		}
 		if strings.TrimSpace(page.Form.Title) == "" {
 			page.Form.Title = "Response"
@@ -145,9 +165,9 @@ func planSendAndWait(ir workflow.IRNode, parameters map[string]any, request engi
 		buttons = []sendAndWaitButton{{label: textValue(options["messageButtonLabel"], "Respond"), url: pageURL, style: "primary"}}
 	default:
 		approval, set := sendAndWaitApprovalOptions(parameters)
-		approveDefault := labels.approve
-		if !set && labels.bareApprove != "" {
-			approveDefault = labels.bareApprove
+		approveDefault := channel.approve
+		if !set && channel.bareApprove != "" {
+			approveDefault = channel.bareApprove
 		}
 		approveLink, err := withApproved(pageURL, "true")
 		if err != nil {
@@ -161,7 +181,7 @@ func planSendAndWait(ir workflow.IRNode, parameters map[string]any, request engi
 				return sendAndWaitPlan{}, fmt.Errorf("node %q: %w", ir.Name, err)
 			}
 			page.SendAndWait.Disapprove = true
-			page.SendAndWait.DisapproveLabel = textValue(approval["disapproveLabel"], labels.disapprove)
+			page.SendAndWait.DisapproveLabel = textValue(approval["disapproveLabel"], channel.disapprove)
 			// n8n's order: the disapprove button first, then approve.
 			buttons = append(buttons, sendAndWaitButton{label: page.SendAndWait.DisapproveLabel, url: disapproveLink,
 				style: textValue(approval["buttonDisapprovalStyle"], "secondary")})
@@ -188,6 +208,33 @@ func (plan sendAndWaitPlan) suspend() error {
 	// limit, an answer ends the wait early, and the limit itself passes the
 	// input items on.
 	return &engine.SuspendError{Mode: plan.limitMode, ExpiresAt: plan.limit, Page: plan.page}
+}
+
+// sendAndWaitCustomFormFields reads a custom form's fields from the resolved
+// parameters, as the Form node reads its page's: the formFields rows, or the
+// array jsonOutput holds when the form is defined using JSON. A form with no
+// field, or with a field this server's hosted form does not draw, is refused.
+func sendAndWaitCustomFormFields(parameters map[string]any) ([]webhook.FormField, error) {
+	var fields []webhook.FormField
+	switch define := textValue(parameters["defineForm"], formDefineFields); define {
+	case formDefineFields:
+		fields = webhook.FormFromParameters(parameters).Fields
+	case formDefineJSON:
+		rows, err := formRowsFromJSON(parameters["jsonOutput"])
+		if err != nil {
+			return nil, fmt.Errorf("the custom form: %w", err)
+		}
+		fields = webhook.FormFieldsFromRows(rows)
+	default:
+		return nil, fmt.Errorf("the custom form's defineForm %q is not supported; use fields or json", define)
+	}
+	if len(fields) == 0 {
+		return nil, fmt.Errorf("the custom form has no fields, so its answer would carry nothing")
+	}
+	if unrendered := webhook.UnrenderedFormFields(fields); len(unrendered) > 0 {
+		return nil, fmt.Errorf("the custom form has fields this server's hosted form cannot show: %s", strings.Join(unrendered, ", "))
+	}
+	return fields, nil
 }
 
 // sendAndWaitApprovalOptions reads n8n's approvalOptions fixed collection,

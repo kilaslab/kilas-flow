@@ -447,6 +447,7 @@ func RegisterTriggerKinds(registry *webhook.Registry) error {
 		SlackTriggerNodeType:    SlackTriggerKind(),
 		WhatsAppTriggerNodeType: WhatsAppTriggerKind(),
 		MCPTriggerNodeType:      MCPTriggerKind(),
+		ChatTriggerNodeType:     ChatTriggerKind(),
 	} {
 		if err := registry.Register(nodeType, kind); err != nil {
 			return err

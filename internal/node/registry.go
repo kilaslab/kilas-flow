@@ -287,6 +287,31 @@ type WebhookDeclaration struct {
 	// StaticPath binds a node with no path parameter at all, which is what a
 	// trigger whose route is entirely minted needs.
 	StaticPath string `json:"staticPath,omitempty"`
+	// BindWhen decides, from a node's own parameters, whether it binds a
+	// route at all. Nil always binds, which is what every webhook trigger
+	// did before this existed.
+	//
+	// It is for a trigger whose public endpoint is an opt-in: a Chat Trigger
+	// that is not public is tested from the editor's canvas and must answer
+	// nothing on the internet, so a document that leaves it private
+	// publishes no URL rather than one that answers 404 by hand. It is not
+	// part of the catalogue document because it is a Go function, like
+	// PortsFor; the editor reads the same parameter itself.
+	BindWhen func(parameters map[string]any) bool `json:"-"`
+	// StreamNodes names, from the whole document, the IDs of the nodes whose
+	// streamed text a streaming answer of this trigger shows; every other
+	// node's text stays inside the run. Nil leaves the stream to what the
+	// trigger's own parameters say (an API endpoint's streamNodes option),
+	// and an empty list streams nothing, so the answer arrives whole at the
+	// end.
+	//
+	// It is for a trigger whose stream is a conversation: a public chat
+	// shows its agents' replies as they are written, never the text a
+	// classifier, an extractor or an output parser's repair attempt
+	// generates on the way. Resolved once, where the document is, so the
+	// boundary filters on node IDs and needs to know no node type. Not part
+	// of the catalogue document because it is a Go function, like BindWhen.
+	StreamNodes func(document workflow.Document) []string `json:"-"`
 	// Endpoint marks a trigger served as a tenant API endpoint — at
 	// /endpoints/<handle>/<version>/<path> with its path matched as a pattern —
 	// rather than at an opaque /webhook/<route>. It is not part of the
@@ -656,8 +681,16 @@ func (registry *Registry) Lookup(nodeType string, version workflow.TypeVersion) 
 
 // attachmentRoot reports a trigger whose inputs all take attachments, which
 // the compiler counts as a root; see workflow.NodeDefinition.AttachmentRoot.
+//
+// A trigger that declares no static inputs at all qualifies too. Its ports are
+// what PortsFor makes of its parameters, and a Chat Trigger that loads earlier
+// messages from a memory takes one there: read from the static list alone, the
+// mark was missing exactly when that input appeared, and the workflow lost the
+// only node it could start from. A trigger with no inputs is a root whatever
+// the mark says (see workflow's isRoot), so the mark changes nothing for it
+// until its configuration gives it an attachment input.
 func attachmentRoot(definition Definition) bool {
-	if len(definition.Inputs) == 0 || !slices.Contains(definition.Group, GroupTrigger) {
+	if !slices.Contains(definition.Group, GroupTrigger) {
 		return false
 	}
 	for _, port := range definition.Inputs {

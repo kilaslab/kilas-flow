@@ -34,9 +34,10 @@ const (
 	TelegramSendAndWaitOperation = "sendAndWait"
 )
 
-// telegramSendAndWaitLabels are n8n's Telegram defaults: marked labels when
-// the approval options are set, a bare Approve when they are not.
-var telegramSendAndWaitLabels = sendAndWaitLabels{approve: "✅ Approve", disapprove: "❌ Decline", bareApprove: "Approve"}
+// telegramSendAndWaitChannel is n8n's Telegram defaults: marked labels when
+// the approval options are set, a bare Approve when they are not. It answers
+// by approval or free text only: no custom form.
+var telegramSendAndWaitChannel = sendAndWaitChannel{approve: "✅ Approve", disapprove: "❌ Decline", bareApprove: "Approve"}
 
 // telegramAttribution is the line appended to the message unless the author
 // turns it off, in Telegram's Markdown (italic).
@@ -87,7 +88,7 @@ func (executor *TelegramSendAndWaitExecutor) Execute(ctx context.Context, ir wor
 		return nil, fmt.Errorf("node %q: send and wait needs a chat ID", ir.Name)
 	}
 	message := strings.TrimSpace(textValue(parameters["message"], ""))
-	plan, err := planSendAndWait(ir, parameters, request, "message", "", message, telegramSendAndWaitLabels)
+	plan, err := planSendAndWait(ir, parameters, request, "message", "", message, telegramSendAndWaitChannel)
 	if err != nil {
 		return nil, err
 	}

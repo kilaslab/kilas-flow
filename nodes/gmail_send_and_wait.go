@@ -14,13 +14,17 @@ import (
 
 // Gmail's "Send and Wait for Response", n8n's sendAndWait operation on a
 // message: mail one recipient a question with links to answer it, park the
-// run, and continue with the answer. The page, the answer and the wait are
-// every channel's (send_and_wait.go); what is Gmail's is the mail.
+// run, and continue with the answer: an approval, a free-text reply, or a
+// custom form whose fields are the Form node's own rows (defineForm fields, or
+// jsonOutput when defined using JSON). The page, the answer and the wait are
+// every channel's (send_and_wait.go); what is Gmail's is the mail, and that
+// its answer may be a custom form.
 
 const gmailSendAndWait = "sendandwait"
 
-// gmailSendAndWaitLabels are Gmail's button labels when none is set.
-var gmailSendAndWaitLabels = sendAndWaitLabels{approve: "Approve", disapprove: "Disapprove"}
+// gmailSendAndWaitChannel is Gmail's send and wait: its button labels when
+// none is set, and a custom form among its answers.
+var gmailSendAndWaitChannel = sendAndWaitChannel{approve: "Approve", disapprove: "Disapprove", customForm: true}
 
 // sendAndWait sends the question once for the node, not once per item: the
 // parameters are read against the first item, as n8n reads them (item 0), and
@@ -48,7 +52,7 @@ func (executor *GmailExecutor) sendAndWait(ctx context.Context, ir workflow.IRNo
 	}
 	subject := strings.TrimSpace(textValue(parameters["subject"], ""))
 	message := strings.TrimSpace(textValue(parameters["message"], ""))
-	plan, err := planSendAndWait(ir, parameters, request, "mail", subject, message, gmailSendAndWaitLabels)
+	plan, err := planSendAndWait(ir, parameters, request, "mail", subject, message, gmailSendAndWaitChannel)
 	if err != nil {
 		return nil, err
 	}

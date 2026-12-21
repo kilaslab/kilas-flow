@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"html"
 	"io"
+	"math"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -29,7 +31,8 @@ import (
 //     following the run to its next page, and a run that stops on one of these
 //     pages is never where a form trigger sends its submitter on to.
 //   - The answer is n8n's shape: {data: {approved, respondedAt}} for an
-//     approval, {data: {text, respondedAt}} for free text.
+//     approval, {data: {text, respondedAt}} for free text, and for a custom
+//     form {data: {<each field's value under its name>, respondedAt}}.
 //
 // An approval link only shows the choice: the decision is recorded by the
 // page's own button, a POST. Mail security scanners fetch the links in a
@@ -41,6 +44,9 @@ import (
 const (
 	SendAndWaitApproval = "approval"
 	SendAndWaitFreeText = "freeText"
+	// SendAndWaitCustomForm is a page of the author's own fields, drawn by
+	// the hosted-form renderer from FormPage.Form.
+	SendAndWaitCustomForm = "customForm"
 )
 
 // SendAndWaitResponseField is the free-text page's one field, and the key its
@@ -49,7 +55,8 @@ const SendAndWaitResponseField = "Response"
 
 // SendAndWaitPage describes the page a send-and-wait message links to. A
 // free-text page is FormPage.Form, with one required field named
-// SendAndWaitResponseField; an approval page is drawn from this alone.
+// SendAndWaitResponseField; a custom form is FormPage.Form with the author's
+// fields; an approval page is drawn from this alone.
 type SendAndWaitPage struct {
 	ResponseType string `json:"responseType"`
 	// Title and Message are the message's subject and text, shown again on
@@ -137,7 +144,9 @@ func (handler *FormWaiting) serveSendAndWait(w http.ResponseWriter, r *http.Requ
 	if refused := handler.refuseSendAndWait(w, wait, *page.SendAndWait); refused {
 		return
 	}
-	if page.SendAndWait.ResponseType == SendAndWaitFreeText {
+	if responseType := page.SendAndWait.ResponseType; responseType == SendAndWaitFreeText || responseType == SendAndWaitCustomForm {
+		// Showing the form records nothing: a mail scanner fetching the
+		// link gets the page and the wait stays open for the recipient.
 		writePage(w, http.StatusOK, RenderForm(page.Form, ""))
 		return
 	}
@@ -168,6 +177,20 @@ func (handler *FormWaiting) submitSendAndWait(w http.ResponseWriter, r *http.Req
 			return
 		}
 		data = map[string]any{"text": text, "respondedAt": respondedAt}
+	case SendAndWaitCustomForm:
+		if body == nil {
+			body = map[string]any{}
+		}
+		pinHiddenFields(page.Form, body)
+		if missing := MissingRequiredFields(page.Form, body); len(missing) > 0 {
+			writePage(w, http.StatusBadRequest, RenderFormMessage("Response rejected",
+				"these fields are required: "+strings.Join(missing, ", "), sendAndWait.Attribution))
+			return
+		}
+		data = SendAndWaitFormData(page.Form, body)
+		// Set last, so a field of the same name cannot stand in for the
+		// server's own time of the answer.
+		data["respondedAt"] = respondedAt
 	default:
 		// Only a choice the page offers is recorded: a page with no
 		// disapprove button cannot be answered with a disapproval, whatever
@@ -193,6 +216,9 @@ func (handler *FormWaiting) submitSendAndWait(w http.ResponseWriter, r *http.Req
 			writeSendAndWaitExpired(w)
 		case errors.Is(err, repository.ErrWaitNotFound), errors.Is(err, engine.ErrWaitNotFound):
 			writeFormGone(w, http.StatusNotFound)
+		case errors.Is(err, engine.ErrWaitBadOutput):
+			writePage(w, http.StatusBadRequest, RenderFormMessage("Response rejected",
+				"The response could not be read.", sendAndWait.Attribution))
 		default:
 			handler.logger.Error("a send-and-wait response could not resume its run", "execution", wait.ExecutionID, "node", wait.NodeID, "error", err)
 			writePage(w, http.StatusInternalServerError, RenderFormMessage("Response failed",
@@ -203,6 +229,83 @@ func (handler *FormWaiting) submitSendAndWait(w http.ResponseWriter, r *http.Req
 	// The recipient is not walked into the run's later pages: whatever the
 	// run does next is the workflow's business, not theirs.
 	writePage(w, http.StatusOK, RenderFormMessage("Got it, thanks", "Your response has been recorded.", sendAndWait.Attribution))
+}
+
+// SendAndWaitFormData is a custom form's answer in n8n's shape: one key per
+// field the page declares, under the field's name (its label when it has no
+// name of its own), holding what was submitted for it or null when nothing
+// was. Only declared fields are read, so a post cannot add keys the form
+// never asked for. Values are read as n8n's form reads them: a number as a
+// number, text and email trimmed, checkboxes and a multiple-choice dropdown
+// as a list, a radio group as its one choice. A block of HTML submits
+// nothing and has no key.
+func SendAndWaitFormData(form Form, body map[string]any) map[string]any {
+	data := make(map[string]any, len(form.Fields)+1)
+	for _, field := range form.Fields {
+		if field.Kind == formFieldHTML {
+			continue
+		}
+		key := field.Label
+		if strings.TrimSpace(field.Name) != "" {
+			key = field.Name
+		}
+		value, present := body[field.Label]
+		if !present || value == nil {
+			data[key] = nil
+			continue
+		}
+		switch field.Kind {
+		case "number":
+			text := strings.TrimSpace(fmt.Sprint(value))
+			if text == "" {
+				data[key] = nil
+				continue
+			}
+			number, err := strconv.ParseFloat(text, 64)
+			if err != nil || math.IsNaN(number) || math.IsInf(number, 0) {
+				// A browser's number box sends nothing else; a hand-made
+				// post keeps what it sent rather than a made-up number.
+				// NaN and infinities parse but are no JSON number: kept
+				// as a number they would fail to store, so they stay the
+				// text that was posted, as any other non-number does.
+				data[key] = text
+				continue
+			}
+			data[key] = number
+		case "text", "email":
+			if typed, isText := value.(string); isText {
+				value = strings.TrimSpace(typed)
+			}
+			data[key] = value
+		case formFieldCheckbox:
+			data[key] = asList(value)
+		case formFieldRadio:
+			if list, isList := value.([]any); isList {
+				if len(list) == 0 {
+					data[key] = nil
+					continue
+				}
+				value = list[0]
+			}
+			data[key] = value
+		case "dropdown":
+			if field.Multiple {
+				value = asList(value)
+			}
+			data[key] = value
+		default:
+			data[key] = value
+		}
+	}
+	return data
+}
+
+// asList is a submitted value as a list: one choice arrives on its own.
+func asList(value any) []any {
+	if list, isList := value.([]any); isList {
+		return list
+	}
+	return []any{value}
 }
 
 // refuseSendAndWait answers a page that can no longer be answered: past its
@@ -233,15 +336,41 @@ func writeSendAndWaitExpired(w http.ResponseWriter) {
 
 // ValidateSendAndWaitSettings refuses the response settings no node's send
 // and wait can run: a response type other than approval or free text (n8n's
-// customForm among them), a negative wait limit, and a limit at a specified
-// time with no time. Values an expression supplies are checked when the node
-// runs. It lives here, beside the page those settings build, so a node pack's
-// own rule can share it with the built-in nodes'.
+// customForm among them: a node that answers by a custom form checks its
+// response type with SendAndWaitResponseTypeRefusal and its limit with
+// ValidateSendAndWaitLimit instead), a negative wait limit, and a limit at a
+// specified time with no time. Values an expression supplies are checked when
+// the node runs. It lives here, beside the page those settings build, so a
+// node pack's own rule can share it with the built-in nodes'.
 func ValidateSendAndWaitSettings(parameters map[string]any) error {
-	if responseType, literal := parameters["responseType"].(string); literal && responseType != "" &&
-		responseType != SendAndWaitApproval && responseType != SendAndWaitFreeText {
-		return fmt.Errorf("send and wait response type %q is not supported; use approval or freeText", responseType)
+	if responseType, literal := parameters["responseType"].(string); literal && responseType != "" {
+		if err := SendAndWaitResponseTypeRefusal(responseType, false); err != nil {
+			return fmt.Errorf("send and wait %w", err)
+		}
 	}
+	return ValidateSendAndWaitLimit(parameters)
+}
+
+// SendAndWaitResponseTypeRefusal refuses a response type a channel's send and
+// wait cannot answer by: approval and free text are every channel's, and a
+// custom form only a channel whose node draws one (customForm). It is nil for
+// a type the channel answers by.
+func SendAndWaitResponseTypeRefusal(responseType string, customForm bool) error {
+	switch {
+	case responseType == SendAndWaitApproval, responseType == SendAndWaitFreeText:
+		return nil
+	case customForm && responseType == SendAndWaitCustomForm:
+		return nil
+	case customForm:
+		return fmt.Errorf("response type %q is not supported; use approval, freeText or customForm", responseType)
+	default:
+		return fmt.Errorf("response type %q is not supported; use approval or freeText", responseType)
+	}
+}
+
+// ValidateSendAndWaitLimit refuses a wait limit no send and wait can hold: a
+// negative one, and one at a specified time with no time.
+func ValidateSendAndWaitLimit(parameters map[string]any) error {
 	options, _ := parameters["options"].(map[string]any)
 	limit, _ := options["limitWaitTime"].(map[string]any)
 	values, _ := limit["values"].(map[string]any)

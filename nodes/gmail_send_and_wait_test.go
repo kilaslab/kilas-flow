@@ -162,6 +162,45 @@ func TestGmailSendAndWaitFreeTextLinksTheResponseForm(t *testing.T) {
 	}
 }
 
+// A custom form mails one link to the page, which is the hosted form with the
+// author's fields, defined by rows or by JSON.
+func TestGmailSendAndWaitCustomFormLinksTheFormPage(t *testing.T) {
+	for name, define := range map[string]map[string]any{
+		"fields": {"formFields": map[string]any{"values": []any{
+			map[string]any{"fieldLabel": "Name", "requiredField": true},
+			map[string]any{"fieldLabel": "Size", "fieldType": "dropdown", "fieldOptions": map[string]any{"values": []any{map[string]any{"option": "S"}, map[string]any{"option": "M"}}}},
+		}}},
+		"json": {"defineForm": "json", "jsonOutput": `[{"fieldLabel":"Name","requiredField":true},{"fieldLabel":"Size","fieldType":"dropdown","fieldOptions":{"values":[{"option":"S"},{"option":"M"}]}}]`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fake := newFakeGmail(t, map[string]string{"POST /users/me/messages/send": `{"id":"sent-1"}`})
+			parameters := map[string]any{
+				"to": "ops@example.com", "subject": "Order 7", "message": "Fill this in", "responseType": "customForm",
+				"options": map[string]any{"messageButtonLabel": "Open form", "responseFormButtonLabel": "Send"},
+			}
+			for key, value := range define {
+				parameters[key] = value
+			}
+			_, err := fake.sendAndWait(parameters, []workflow.Item{{JSON: map[string]any{}}})
+			_, page := suspended(t, err)
+			if page.SendAndWait.ResponseType != webhook.SendAndWaitCustomForm {
+				t.Errorf("response type = %q", page.SendAndWait.ResponseType)
+			}
+			if page.Form.Title != "Order 7" || page.Form.Description != "Fill this in" || page.Form.ButtonLabel != "Send" {
+				t.Errorf("form = %+v", page.Form)
+			}
+			if len(page.Form.Fields) != 2 || page.Form.Fields[0].Label != "Name" || !page.Form.Fields[0].Required ||
+				page.Form.Fields[1].Kind != "dropdown" || strings.Join(page.Form.Fields[1].Options, ",") != "S,M" {
+				t.Errorf("fields = %+v, want the author's two", page.Form.Fields)
+			}
+			_, body := sentMail(t, fake)
+			if !strings.Contains(body, `href="`+sendAndWaitPageURL+`"`) || !strings.Contains(body, ">Open form</a>") || strings.Contains(body, "approved=") {
+				t.Errorf("custom-form mail = %s, want one link to the page itself", body)
+			}
+		})
+	}
+}
+
 // The limit is n8n's options.limitWaitTime, held as a timer so the input
 // items pass on when it is reached, as a limited Wait does.
 func TestGmailSendAndWaitHoldsItsLimitAsATimer(t *testing.T) {
@@ -229,14 +268,17 @@ func TestGmailSendAndWaitRefusesBeforeSending(t *testing.T) {
 		return parameters
 	}
 	for name, parameters := range map[string]map[string]any{
-		"two recipients":  base(map[string]any{"to": "a@example.com, b@example.com"}),
-		"no recipient":    base(map[string]any{"to": ""}),
-		"no message":      base(map[string]any{"message": ""}),
-		"a custom form":   base(map[string]any{"responseType": "customForm"}),
-		"a limit passed":  base(map[string]any{"options": map[string]any{"limitWaitTime": map[string]any{"values": map[string]any{"limitType": "atSpecifiedTime", "maxDateAndTime": "2001-01-01T00:00:00Z"}}}}),
-		"a limit of zero": base(map[string]any{"options": map[string]any{"limitWaitTime": map[string]any{"values": map[string]any{"resumeAmount": float64(0)}}}}),
-		"a limit too far": base(map[string]any{"options": map[string]any{"limitWaitTime": map[string]any{"values": map[string]any{"resumeAmount": float64(30), "resumeUnit": "days"}}}}),
-		"a header break":  base(map[string]any{"subject": "Hi\r\nBcc: x@evil.example"}),
+		"two recipients": base(map[string]any{"to": "a@example.com, b@example.com"}),
+		"no recipient":   base(map[string]any{"to": ""}),
+		"no message":     base(map[string]any{"message": ""}),
+		"a custom form":  base(map[string]any{"responseType": "customForm"}),
+		"a form with a field it cannot show": base(map[string]any{"responseType": "customForm",
+			"formFields": map[string]any{"values": []any{map[string]any{"fieldLabel": "When", "fieldType": "time"}}}}),
+		"a form whose JSON is not fields": base(map[string]any{"responseType": "customForm", "defineForm": "json", "jsonOutput": `{"fieldLabel":"Name"}`}),
+		"a limit passed":                  base(map[string]any{"options": map[string]any{"limitWaitTime": map[string]any{"values": map[string]any{"limitType": "atSpecifiedTime", "maxDateAndTime": "2001-01-01T00:00:00Z"}}}}),
+		"a limit of zero":                 base(map[string]any{"options": map[string]any{"limitWaitTime": map[string]any{"values": map[string]any{"resumeAmount": float64(0)}}}}),
+		"a limit too far":                 base(map[string]any{"options": map[string]any{"limitWaitTime": map[string]any{"values": map[string]any{"resumeAmount": float64(30), "resumeUnit": "days"}}}}),
+		"a header break":                  base(map[string]any{"subject": "Hi\r\nBcc: x@evil.example"}),
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := fake.sendAndWait(parameters, []workflow.Item{{JSON: map[string]any{}}})
@@ -276,7 +318,12 @@ func TestGmailSendAndWaitRefusesBeforeSending(t *testing.T) {
 func TestGmailValidatesSendAndWait(t *testing.T) {
 	definition := findDefinition(t, nodes.GmailNodeType)
 	for name, parameters := range map[string]map[string]any{
-		"a custom form":        {"operation": "sendAndWait", "responseType": "customForm"},
+		"a custom form": {"operation": "sendAndWait", "responseType": "customForm"},
+		"an unshown field": {"operation": "sendAndWait", "responseType": "customForm",
+			"formFields": map[string]any{"values": []any{map[string]any{"fieldLabel": "When", "fieldType": "time"}}}},
+		"JSON with no fields":  {"operation": "sendAndWait", "responseType": "customForm", "defineForm": "json"},
+		"unparsable JSON":      {"operation": "sendAndWait", "responseType": "customForm", "defineForm": "json", "jsonOutput": "[{"},
+		"an unknown define":    {"operation": "sendAndWait", "responseType": "customForm", "defineForm": "xml"},
 		"a negative limit":     {"operation": "sendAndWait", "options": map[string]any{"limitWaitTime": map[string]any{"values": map[string]any{"resumeAmount": float64(-1)}}}},
 		"a time limit no time": {"operation": "sendAndWait", "options": map[string]any{"limitWaitTime": map[string]any{"values": map[string]any{"limitType": "atSpecifiedTime"}}}},
 	} {
@@ -285,8 +332,14 @@ func TestGmailValidatesSendAndWait(t *testing.T) {
 		}
 	}
 	for name, parameters := range map[string]map[string]any{
-		"approval":         {"operation": "sendAndWait"},
-		"free text":        {"operation": "sendAndWait", "responseType": "freeText"},
+		"approval":  {"operation": "sendAndWait"},
+		"free text": {"operation": "sendAndWait", "responseType": "freeText"},
+		"a custom form's fields": {"operation": "sendAndWait", "responseType": "customForm",
+			"formFields": map[string]any{"values": []any{map[string]any{"fieldLabel": "Name", "requiredField": true}}}},
+		"a custom form's JSON": {"operation": "sendAndWait", "responseType": "customForm", "defineForm": "json",
+			"jsonOutput": `[{"fieldLabel":"Name","fieldType":"email"}]`},
+		"a custom form's JSON expression": {"operation": "sendAndWait", "responseType": "customForm", "defineForm": "json",
+			"jsonOutput": map[string]any{"mode": "expression", "value": "{{ $json.fields }}"}},
 		"an expression":    {"operation": "sendAndWait", "responseType": map[string]any{"mode": "expression", "value": "{{ $json.kind }}"}},
 		"another operator": {"operation": "send", "responseType": "customForm"},
 	} {
