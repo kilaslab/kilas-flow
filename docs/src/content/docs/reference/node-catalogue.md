@@ -3889,6 +3889,7 @@ Parameters:
 | `categories` | fixedCollection | yes | — | The categories to classify into. Each is one output of this node. |
 | `options` | collection | no | — |  |
 | `options.systemPromptTemplate` | string | no | `You are an expert text classifier. You read text and name the one category it belongs to, with no commentary.` | The system turn sent before the text. Supports expressions. |
+| `options.fallback` | options | no | `discard` | Hold the model to the categories, or let it answer other, which routes the item to an extra Other output after the categories, as n8n's option does. Options: `discard`, `other`. |
 | `options.fallbackCategory` | string | no | — | One of the categories, by name. An item the model cannot classify goes there instead of failing the run. |
 
 ## kilasflow.textSplitter

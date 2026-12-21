@@ -207,6 +207,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   as `workflowIds` on import (at most 200). The convert response gains
   `workflowReferences`, those IDs with the KilasFlow workflow the request's
   map sends each to.
+- The Text Classifier can send text that fits none of its categories to an
+  extra Other output after them (Options > When No Clear Match), as n8n's
+  "Output on Extra 'Other' Branch" does: the model may answer other, and the
+  item goes down that branch. An n8n classifier with that option imports with
+  the branch and the connection on it, where before the branch was dropped
+  and the node it led to was left with no input.
 - A Microsoft Excel 365 node and a `microsoftExcelOAuth2Api` credential
   connected with your own Entra app: list workbooks and sheets, add a sheet,
   read a sheet's or a table's rows, read a table's columns, look rows up and
