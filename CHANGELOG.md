@@ -32,23 +32,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
-- **Sentiment Analysis routes by category.** Version 2 of
-  `kilasflow.sentimentAnalysis` has one output per category in Options >
-  Sentiment Categories (a comma-separated list, "Positive, Neutral, Negative"
-  by default, at most 16), sends each item to its category's output with a
-  `sentimentAnalysis.category` field, and takes Include Detailed Results
-  (`strength` and `confidence`), Enable Auto-Fixing and a system prompt with
-  `{categories}`. n8n's Sentiment Analysis imports onto it, so a template that
-  wires a node to each sentiment output imports and runs instead of failing on
-  the outputs after the first, and exports back at n8n's version 1 (which runs
-  items in order, as this server does) with its wires and options. A custom
-  category list now imports instead of being refused, and a trailing comma
-  whose blank output has no wire is dropped and reported as lossy. Enable
-  Auto-Fixing absent means off in n8n and on here, so it imports as off and
-  exports as on when unset. Continue (using error output) routes an item whose
-  model call failed to the error output and the rest to their categories. A
-  blank system prompt sends the default one. New nodes get version 2; version
-  1, with its one output, is unchanged for the workflows saved with it.
+- The Summarization Chain summarizes the file each item carries ("Use Node
+  Input (Binary)", n8n's `nodeInputBinary`): a PDF's text layer, or a plain
+  text, CSV, Markdown, HTML, XML, YAML or JSON file, from the binary property
+  Options > Binary Property names (`data` by default, and then the item's
+  only file when it has nothing there), split with the chain's own chunk
+  sizes or its Text Splitter. Any other kind of file, or a file with no text,
+  fails the node with a message naming it. n8n templates that
+  summarize a file import with this mode instead of a blocking placeholder.
 - A loop that goes back through a branch now runs, with no Wait or Loop Over
   Items in it: retry a model until its answer passes an If, fetch the next
   page while there is one. n8n runs these, and 19 of its 500 most-viewed
@@ -250,6 +241,23 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   blocking only until you set its Server URL, which the n8n credential held.
   A List Tools node alone, fixed tool arguments and the prompt and resource
   operations import as blocking.
+- **Sentiment Analysis routes by category.** Version 2 of
+  `kilasflow.sentimentAnalysis` has one output per category in Options >
+  Sentiment Categories (a comma-separated list, "Positive, Neutral, Negative"
+  by default, at most 16), sends each item to its category's output with a
+  `sentimentAnalysis.category` field, and takes Include Detailed Results
+  (`strength` and `confidence`), Enable Auto-Fixing and a system prompt with
+  `{categories}`. n8n's Sentiment Analysis imports onto it, so a template that
+  wires a node to each sentiment output imports and runs instead of failing on
+  the outputs after the first, and exports back at n8n's version 1 (which runs
+  items in order, as this server does) with its wires and options. A custom
+  category list now imports instead of being refused, and a trailing comma
+  whose blank output has no wire is dropped and reported as lossy. Enable
+  Auto-Fixing absent means off in n8n and on here, so it imports as off and
+  exports as on when unset. Continue (using error output) routes an item whose
+  model call failed to the error output and the rest to their categories. A
+  blank system prompt sends the default one. New nodes get version 2; version
+  1, with its one output, is unchanged for the workflows saved with it.
 - The **Google Sheets** node creates and deletes spreadsheets (Document:
   Create with a title, starting tabs, `locale` and `autoRecalc`; Delete
   Document through Google Drive) and adds and deletes tabs (Sheet: Create with
@@ -289,6 +297,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   so no text is smaller than 11 px. Node subtitles, port labels and
   key-value field names are in the sans face; mono is left to expressions,
   code, JSON and ids. Table headers are sentence case.
+- Inspector: fixed values in key-value rows, Set rows and condition operands now read in the interface font; only expressions (and Set rows of array/object type, which hold JSON) keep the monospace face. Clean reimplementation inspired by n8n's inspector UX.
+
 - **Canvas visual pass.** Sticky notes take their seven colours from one
   token formula in both themes (the same hue, theme lightness), and the
   inspector's colour swatches are the notes themselves in the current theme.
@@ -296,6 +306,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   lift and its invalid halo are theme tokens, so light tiles no longer carry
   a dark-tuned shadow. An integration whose brand colour is a red that would
   read as an error draws in the app colour instead.
+- Saving a workflow, importing one, deleting a workflow, credential or data table, saving a credential or data table, and a working credential test now confirm in the root toast; a failed test keeps its reason in the dialog. Clean reimplementation inspired by n8n's notification UX.
+
 - **Toasts, menus and dialogs.** One toast system is mounted at the root for
   every page and the embedded editor, styled with the theme tokens and
   announced through a polite live region. Every copy button confirms (or says
