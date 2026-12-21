@@ -32,13 +32,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
-- A Google Analytics node reads Google Analytics 4 reports through the
-  Analytics Data API, with the metrics, dimensions, date range presets
-  (counted in the workflow's time zone), filters, ordering and paging of
-  n8n's version 2 node. n8n templates that use it import ready, needing only
-  a `googleAnalyticsOAuth2Api` credential. Universal Analytics, which Google
-  has switched off, and the User Activity resource import as placeholders
-  that say why.
+- The Summarization Chain summarizes the file each item carries ("Use Node
+  Input (Binary)", n8n's `nodeInputBinary`): a PDF's text layer, or a plain
+  text, CSV, Markdown, HTML, XML, YAML or JSON file, from the binary property
+  Options > Binary Property names (`data` by default, and then the item's
+  only file when it has nothing there), split with the chain's own chunk
+  sizes or its Text Splitter. Any other kind of file, or a file with no text,
+  fails the node with a message naming it. n8n templates that
+  summarize a file import with this mode instead of a blocking placeholder.
 - A loop that goes back through a branch now runs, with no Wait or Loop Over
   Items in it: retry a model until its answer passes an If, fetch the next
   page while there is one. n8n runs these, and 19 of its 500 most-viewed
@@ -219,6 +220,13 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   `retrieverVectorStore` (version 1) and its `ai_vectorStore` and
   `ai_retriever` edges import and export, so n8n's retrieval-QA templates run
   here.
+- A Google Analytics node reads Google Analytics 4 reports through the
+  Analytics Data API, with the metrics, dimensions, date range presets
+  (counted in the workflow's time zone), filters, ordering and paging of
+  n8n's version 2 node. n8n templates that use it import ready, needing only
+  a `googleAnalyticsOAuth2Api` credential. Universal Analytics, which Google
+  has switched off, and the User Activity resource import as placeholders
+  that say why.
 - **An Airtable tool for the AI Agent.** `kilasflow.airtableTool` offers the
   Airtable node to an agent, running the node itself with its token. You
   choose the base, the table, the operation and the output layout, and on a
@@ -279,6 +287,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   so no text is smaller than 11 px. Node subtitles, port labels and
   key-value field names are in the sans face; mono is left to expressions,
   code, JSON and ids. Table headers are sentence case.
+- Inspector: fixed values in key-value rows, Set rows and condition operands now read in the interface font; only expressions (and Set rows of array/object type, which hold JSON) keep the monospace face. Clean reimplementation inspired by n8n's inspector UX.
+
 - **Canvas visual pass.** Sticky notes take their seven colours from one
   token formula in both themes (the same hue, theme lightness), and the
   inspector's colour swatches are the notes themselves in the current theme.
@@ -286,6 +296,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   lift and its invalid halo are theme tokens, so light tiles no longer carry
   a dark-tuned shadow. An integration whose brand colour is a red that would
   read as an error draws in the app colour instead.
+- Saving a workflow, importing one, deleting a workflow, credential or data table, saving a credential or data table, and a working credential test now confirm in the root toast; a failed test keeps its reason in the dialog. Clean reimplementation inspired by n8n's notification UX.
+
 - **Toasts, menus and dialogs.** One toast system is mounted at the root for
   every page and the embedded editor, styled with the theme tokens and
   announced through a polite live region. Every copy button confirms (or says
@@ -294,6 +306,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   sit on the overlay surface with the level-2 shadow; dialogs and sheets use
   level 3. Dialogs take one of three widths (400, 560 or 720 px) and never
   scroll sideways. Tooltips are no longer inverted.
+
+- The inspector no longer draws a frame around a whole list of conditions,
+  rules, fields or assignments: each row keeps its own card, so the IF,
+  Switch and Set panels stack at most two bordered boxes.
 
 - n8n's Split In Batches version 1 and 2 import without a blocking entry when
   no node reads the loop's context; one whose `noItemsLeft`,

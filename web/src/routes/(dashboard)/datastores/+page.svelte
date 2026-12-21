@@ -21,6 +21,7 @@
 	import { DRAIN_PAGE_LIMIT, drainPages, headerCursor, readPage, type CursorPage } from '#lib/dashboard/cursor-page.js';
 	import { describedBy, focusFirstInvalid, FormErrors } from '#lib/dashboard/form-errors.svelte.js';
 	import { RequestGuard } from '#lib/dashboard/request-guard.js';
+	import { toast } from 'svelte-sonner';
 	import * as m from '#lib/paraglide/messages.js';
 
 	// The listing is paged by the server, so one request is only its first page:
@@ -98,6 +99,7 @@
 				throw new Error(m.datastores_error_save_response());
 			await loadDatastores();
 			editorOpen = false;
+			toast.success(m.datastores_saved_toast({ name: body.name }));
 		} catch (error) {
 			errors.fail(error);
 		} finally {
@@ -112,9 +114,11 @@
 		removing = true;
 		deleteError = null;
 		try {
+			const name = deleting.name;
 			await deleteDatastore(deleting.id);
 			deleting = null;
 			await loadDatastores();
+			toast.success(m.datastores_deleted_toast({ name }));
 		} catch (error) {
 			deleteError = message(error);
 		} finally {
