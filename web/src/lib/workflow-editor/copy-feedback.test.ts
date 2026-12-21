@@ -55,4 +55,24 @@ describe('CopyFeedback', () => {
 		copy.clear();
 		expect(copy.copied('message-2')).toBe(false);
 	});
+
+	it('gives a copy that lands while another is in flight its whole moment', async () => {
+		const pending: ((copied: boolean) => void)[] = [];
+		const copy = new CopyFeedback(() => new Promise<boolean>((resolve) => pending.push(resolve)));
+		const first = copy.copy('message-1', 'one');
+		const second = copy.copy('message-2', 'two');
+
+		pending[0](true);
+		await first;
+		vi.advanceTimersByTime(500);
+		pending[1](true);
+		await second;
+		expect(copy.copied('message-2')).toBe(true);
+
+		// The first copy's moment ends here; the second's does not.
+		vi.advanceTimersByTime(COPY_FEEDBACK_MS - 500);
+		expect(copy.copied('message-2')).toBe(true);
+		vi.advanceTimersByTime(500);
+		expect(copy.copied('message-2')).toBe(false);
+	});
 });

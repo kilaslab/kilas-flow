@@ -45,6 +45,9 @@ export class CopyFeedback {
 			return false;
 		}
 		this.key = key;
+		// Two copies can be in flight at once: the one that lands later starts
+		// the only timer, so the earlier one's cannot end the newer tick early.
+		clearTimeout(this.#timer);
 		this.#timer = setTimeout(() => this.clear(), this.#holdMs);
 		return true;
 	}
