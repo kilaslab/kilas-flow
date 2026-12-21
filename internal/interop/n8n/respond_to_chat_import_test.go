@@ -169,6 +169,8 @@ func TestRespondToChatImportReportsWhatDiffers(t *testing.T) {
 			"message", n8n.SeverityBlocking, "no message"},
 		{"options as one expression", "1.2", `{"message":"Hi","options":"={{ $json.options }}"}`, "",
 			"options", n8n.SeverityBlocking, "one expression"},
+		{"options that are no collection", "1.2", `{"message":"Hi","options":5}`, "",
+			"options", n8n.SeverityBlocking, "not a collection"},
 		{"the reply is not remembered", "1.2", `{"message":"Hi","operation":"sendAndWait","options":{"memoryConnection":true}}`, memoryIntoRespond,
 			"options.memoryConnection", n8n.SeverityLossy, "reply"},
 		{"an approval", "1.2", `{"message":"Ok?","operation":"sendAndWait","responseType":"approval"}`, "",
@@ -275,6 +277,24 @@ func TestRespondToChatImportKeepsTheMemoryEdgeOnlyWhereItIsRead(t *testing.T) {
 	if issue, said := respondIssue(text, "connections", "add the message to memory"); said {
 		t.Errorf("connections issue = %#v, want no claim that the option is off", issue)
 	}
+	if issue, said := respondIssue(text, "options.memoryConnection", "held back"); !said || issue.Severity != n8n.SeverityBlocking {
+		t.Errorf("memoryConnection issue = %#v, want blocking and saying the memory was held back", issue)
+	}
+	for _, parameters := range []string{
+		`{"message":"Hi","options":"={{ $json.options }}"}`,
+		`{"message":"Hi","options":{"memoryConnection":"={{ $json.remember }}"}}`,
+	} {
+		unknown := importFixture(t, respondWorkflow("1.2", parameters, memoryIntoRespond))
+		said := false
+		for _, issue := range unknown.Unsupported {
+			if issue.NodeName == respondName && strings.Contains(issue.Reason, "was kept") {
+				said = true
+			}
+		}
+		if !said {
+			t.Errorf("%s: issues = %#v, want the kept memory named", parameters, respondIssues(unknown))
+		}
+	}
 }
 
 // The reply under data at 1.1 and the message passed on at 1.3 are said only
@@ -333,6 +353,10 @@ func TestRespondToChatRoundTrips(t *testing.T) {
 			map[string]any{"message": "Hi", "operation": "send", "options": map[string]any{"memoryConnection": true}}},
 		{"1.3 expression", "1.3", `{"message":"={{ $json.output }}","operation":"sendAndWait"}`, "", 1.3,
 			map[string]any{"message": "={{ $json.output }}", "operation": "sendAndWait", "options": map[string]any{}}},
+		{"options as one expression", "1.2", `{"message":"Hi","options":"={{ $json.options }}"}`, memoryIntoRespond, 1.2,
+			map[string]any{"message": "Hi", "operation": "send", "options": "={{ $json.options }}"}},
+		{"memory option as one expression", "1.2", `{"message":"Hi","options":{"memoryConnection":"={{ $json.remember }}"}}`, memoryIntoRespond, 1.2,
+			map[string]any{"message": "Hi", "operation": "send", "options": map[string]any{"memoryConnection": "={{ $json.remember }}"}}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

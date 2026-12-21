@@ -135,12 +135,15 @@ func respondToChatToKilas(node Node) (map[string]any, []Unsupported) {
 		// goes to memory, and so whether the node has a Memory input, is
 		// unknown until a run, and an input is settled before one.
 		parameters["options"] = fromN8NValue(rawOptions)
-		issues = append(issues, Unsupported{
-			Severity: SeverityBlocking, Field: "options",
-			Reason: "the options are one expression, so whether the message is added to memory, and with it whether " +
+		reason := "the options are not a collection of settings, so whether the message is added to memory, and with " +
+			"it whether the node has a Memory input, cannot be read. They were carried as written, a memory connected " +
+			"to the node was held back, and the workflow cannot be saved until the options are set"
+		if expression.IsExpression(parameters["options"]) {
+			reason = "the options are one expression, so whether the message is added to memory, and with it whether " +
 				"the node has a Memory input, is unknown before a run. They were carried as written, a memory connected " +
-				"to the node was kept, and the workflow cannot be saved until the options are set",
-		})
+				"to the node was kept, and the workflow cannot be saved until the options are set"
+		}
+		issues = append(issues, Unsupported{Severity: SeverityBlocking, Field: "options", Reason: reason})
 	}
 	carried := map[string]any{}
 	remembers := false
@@ -157,11 +160,15 @@ func respondToChatToKilas(node Node) (map[string]any, []Unsupported) {
 				remembers = typed
 			default:
 				carried[key] = fromN8NValue(value)
+				memory := "held back"
+				if expression.IsExpression(carried[key]) {
+					memory = "kept"
+				}
 				issues = append(issues, Unsupported{
 					Severity: SeverityBlocking, Field: field,
 					Reason: "options.memoryConnection is not true or false. It decides whether the node has a Memory input, " +
-						"which is settled before any run, so it was carried as written, a memory connected to the node was kept, " +
-						"and the workflow cannot be saved until it is set",
+						"which is settled before any run, so it was carried as written, a memory connected to the node was " +
+						memory + ", and the workflow cannot be saved until it is set",
 				})
 			}
 		case "limitWaitTime":
@@ -387,12 +394,19 @@ func respondToChatToN8N(node workflow.Node) (map[string]any, []Lossy) {
 		parameters["responseType"] = toN8NValue(responseType)
 	}
 	written := map[string]any{}
-	if options, ok := node.Parameters["options"].(map[string]any); ok {
+	if options, ok := node.Parameters["options"].(map[string]any); ok && !expression.IsExpression(options) {
 		if remember, present := options["memoryConnection"]; present && remember != nil {
 			written["memoryConnection"] = toN8NValue(remember)
 		}
 	}
 	parameters["options"] = written
+	if raw := node.Parameters["options"]; raw != nil {
+		if _, isMap := raw.(map[string]any); !isMap || expression.IsExpression(raw) {
+			// Options carried as one expression, or as something else, go
+			// back as they came.
+			parameters["options"] = toN8NValue(raw)
+		}
+	}
 	if waits {
 		issues = append(issues, Lossy{
 			Severity: SeverityLossy, Field: "operation",
