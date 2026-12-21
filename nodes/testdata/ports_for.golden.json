@@ -39,6 +39,15 @@
         }
       ]
     },
+    "kilasflow.chatTrigger": {
+      "inputs": null,
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
     "kilasflow.documentLoader": {
       "inputs": [
         {
@@ -4027,6 +4036,330 @@
         {
           "name": "embedding",
           "kind": "ai_embedding"
+        }
+      ]
+    },
+    {
+      "name": "no parameters",
+      "nodeType": "kilasflow.chatTrigger",
+      "parameters": null,
+      "inputs": null,
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "empty parameters",
+      "nodeType": "kilasflow.chatTrigger",
+      "parameters": {},
+      "inputs": null,
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "empty options",
+      "nodeType": "kilasflow.chatTrigger",
+      "parameters": {
+        "options": {}
+      },
+      "inputs": null,
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "null options",
+      "nodeType": "kilasflow.chatTrigger",
+      "parameters": {
+        "options": null
+      },
+      "inputs": null,
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "options as text",
+      "nodeType": "kilasflow.chatTrigger",
+      "parameters": {
+        "options": "memory"
+      },
+      "inputs": null,
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "load from memory",
+      "nodeType": "kilasflow.chatTrigger",
+      "parameters": {
+        "options": {
+          "loadPreviousSession": "memory"
+        }
+      },
+      "inputs": [
+        {
+          "name": "memory",
+          "kind": "ai_memory",
+          "displayName": "Memory",
+          "required": true,
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "load from memory on a public hosted chat",
+      "nodeType": "kilasflow.chatTrigger",
+      "parameters": {
+        "mode": "hostedChat",
+        "options": {
+          "loadPreviousSession": "memory"
+        },
+        "public": true
+      },
+      "inputs": [
+        {
+          "name": "memory",
+          "kind": "ai_memory",
+          "displayName": "Memory",
+          "required": true,
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "load from memory on an embedded chat",
+      "nodeType": "kilasflow.chatTrigger",
+      "parameters": {
+        "mode": "webhook",
+        "options": {
+          "loadPreviousSession": "memory"
+        },
+        "public": true
+      },
+      "inputs": [
+        {
+          "name": "memory",
+          "kind": "ai_memory",
+          "displayName": "Memory",
+          "required": true,
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "load from memory on a private chat",
+      "nodeType": "kilasflow.chatTrigger",
+      "parameters": {
+        "options": {
+          "loadPreviousSession": "memory"
+        },
+        "public": false
+      },
+      "inputs": [
+        {
+          "name": "memory",
+          "kind": "ai_memory",
+          "displayName": "Memory",
+          "required": true,
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "load off",
+      "nodeType": "kilasflow.chatTrigger",
+      "parameters": {
+        "options": {
+          "loadPreviousSession": "notSupported"
+        }
+      },
+      "inputs": null,
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "load by a run",
+      "nodeType": "kilasflow.chatTrigger",
+      "parameters": {
+        "options": {
+          "loadPreviousSession": "manually"
+        }
+      },
+      "inputs": null,
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "load Memory in another case",
+      "nodeType": "kilasflow.chatTrigger",
+      "parameters": {
+        "options": {
+          "loadPreviousSession": "Memory"
+        }
+      },
+      "inputs": null,
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "load memory padded",
+      "nodeType": "kilasflow.chatTrigger",
+      "parameters": {
+        "options": {
+          "loadPreviousSession": " memory "
+        }
+      },
+      "inputs": null,
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "load null",
+      "nodeType": "kilasflow.chatTrigger",
+      "parameters": {
+        "options": {
+          "loadPreviousSession": null
+        }
+      },
+      "inputs": null,
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "load numeric",
+      "nodeType": "kilasflow.chatTrigger",
+      "parameters": {
+        "options": {
+          "loadPreviousSession": 1
+        }
+      },
+      "inputs": null,
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "load as an expression",
+      "nodeType": "kilasflow.chatTrigger",
+      "parameters": {
+        "options": {
+          "loadPreviousSession": {
+            "mode": "expression",
+            "value": "{{ 'memory' }}"
+          }
+        }
+      },
+      "inputs": null,
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "top-level load is not the option",
+      "nodeType": "kilasflow.chatTrigger",
+      "parameters": {
+        "loadPreviousSession": "memory"
+      },
+      "inputs": null,
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "offered mode hostedChat",
+      "nodeType": "kilasflow.chatTrigger",
+      "parameters": {
+        "mode": "hostedChat"
+      },
+      "inputs": null,
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "offered mode webhook",
+      "nodeType": "kilasflow.chatTrigger",
+      "parameters": {
+        "mode": "webhook"
+      },
+      "inputs": null,
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
         }
       ]
     }

@@ -22,6 +22,7 @@ func TestConnectAsksForTheSheetsScopeWhenTheCredentialSavedNone(t *testing.T) {
 		{credentials.GoogleCalendarOAuthType, "https://www.googleapis.com/auth/calendar"},
 		{credentials.GoogleDocsOAuthType, "https://www.googleapis.com/auth/documents https://www.googleapis.com/auth/drive.file"},
 		{credentials.YouTubeOAuthType, "https://www.googleapis.com/auth/youtube"},
+		{credentials.GoogleTasksOAuthType, "https://www.googleapis.com/auth/tasks"},
 	} {
 		t.Run(test.typeID, func(t *testing.T) {
 			fake := newFakeGoogle(t)

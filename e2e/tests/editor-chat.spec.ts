@@ -1,12 +1,15 @@
 import { test, expect } from '../fixtures';
 import { blockedChatWorkflowDocument, chatWorkflowDocument, createWorkflow } from '../helpers/seed';
 
-test('the editor Chat button queues a run with chatInput', async ({ page, server }) => {
+test('the toolbar’s Execute opens the chat on a chat-only workflow, and a message queues a run with chatInput', async ({ page, server }) => {
 	const workflow = await createWorkflow(server.baseURL, chatWorkflowDocument('E2E Chat Workflow'));
 
 	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
 	await expect(page.locator('[data-testid="workflow-canvas"]')).toBeVisible();
-	await expect(page.getByTestId('workflow-chat-button')).toBeVisible();
+	// The chat trigger is the only trigger: Open chat is the canvas's run
+	// button, and there is no Execute workflow beside it to fire it with {}.
+	await expect(page.getByTestId('workflow-chat-button')).toHaveText('Open chat');
+	await expect(page.getByTestId('canvas-execute')).toHaveCount(0);
 
 	const executeRuns: unknown[] = [];
 	page.on('request', (request) => {
@@ -16,7 +19,8 @@ test('the editor Chat button queues a run with chatInput', async ({ page, server
 	});
 
 	await page.getByTestId('toolbar-run').click();
-	await expect(page.getByTestId('workflow-chat-panel')).toBeVisible();
+	await expect(page.getByTestId('logs-dock').getByTestId('workflow-chat-panel')).toBeVisible();
+	await expect(page.getByTestId('workflow-chat-input')).toBeFocused();
 	expect(executeRuns).toEqual([]);
 
 	await page.getByTestId('workflow-chat-input').fill('hello from canvas');
