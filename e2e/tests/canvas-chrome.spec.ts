@@ -95,3 +95,39 @@ test('every tile shares one idle border, one selection ring, and keeps its colou
 	});
 	expect(selected[0].border).toBe(ring);
 });
+
+// FEAT-6m295t criterion 3: in light, an idle tile's border is the soft
+// --kf-border-strong (L ≈ 0.80), never a near-black outline. Only a selected
+// or failing tile may go darker than L 0.60.
+test('light tiles keep a soft border: none darker than L 0.60 at rest', async ({ page, server }) => {
+	await page.addInitScript(() => localStorage.setItem('kilasflow.theme', 'light'));
+	const workflow = await createWorkflow(server.baseURL, DOCUMENT);
+	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+	await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+	for (const id of IDS) await expect(tile(page, id)).toBeVisible();
+	const lightness = await page.evaluate(() => {
+		// sRGB → OKLab L (Ottosson), on the colour the browser computed.
+		const lin = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+		const okL = (css: string) => {
+			const canvas = document.createElement('canvas');
+			canvas.width = canvas.height = 1;
+			const context = canvas.getContext('2d')!;
+			context.fillStyle = css;
+			context.fillRect(0, 0, 1, 1);
+			const [r, g, b] = Array.from(context.getImageData(0, 0, 1, 1).data.slice(0, 3)).map((v) => lin(v / 255));
+			const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+			const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+			const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+			return 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s;
+		};
+		return Array.from(document.querySelectorAll('[data-testid="workflow-canvas"] .svelte-flow__node:not(.selected) .kf-node-tile')).map((element) => ({
+			id: element.closest('.svelte-flow__node')?.getAttribute('data-id'),
+			l: okL(getComputedStyle(element).borderTopColor)
+		}));
+	});
+	expect(lightness.length).toBe(IDS.length);
+	const dark = lightness.filter((entry) => entry.l < 0.6);
+	expect(dark, JSON.stringify(lightness)).toEqual([]);
+	// The idle border is the strong border token, around L 0.80.
+	for (const entry of lightness) expect(entry.l).toBeGreaterThan(0.7);
+});

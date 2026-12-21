@@ -81,6 +81,7 @@ func RegisterAll(registry *node.Registry) error {
 		chainSummarizationV2Node(),
 		chainRetrievalQaNode(),
 		sentimentAnalysisNode(),
+		sentimentAnalysisV2Node(),
 		calculatorNode(),
 		calculatorToolNode(),
 		thinkToolNode(),

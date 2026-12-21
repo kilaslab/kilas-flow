@@ -347,6 +347,23 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   blocking only until you set its Server URL, which the n8n credential held.
   A List Tools node alone, fixed tool arguments and the prompt and resource
   operations import as blocking.
+- **Sentiment Analysis routes by category.** Version 2 of
+  `kilasflow.sentimentAnalysis` has one output per category in Options >
+  Sentiment Categories (a comma-separated list, "Positive, Neutral, Negative"
+  by default, at most 16), sends each item to its category's output with a
+  `sentimentAnalysis.category` field, and takes Include Detailed Results
+  (`strength` and `confidence`), Enable Auto-Fixing and a system prompt with
+  `{categories}`. n8n's Sentiment Analysis imports onto it, so a template that
+  wires a node to each sentiment output imports and runs instead of failing on
+  the outputs after the first, and exports back at n8n's version 1 (which runs
+  items in order, as this server does) with its wires and options. A custom
+  category list now imports instead of being refused, and a trailing comma
+  whose blank output has no wire is dropped and reported as lossy. Enable
+  Auto-Fixing absent means off in n8n and on here, so it imports as off and
+  exports as on when unset. Continue (using error output) routes an item whose
+  model call failed to the error output and the rest to their categories. A
+  blank system prompt sends the default one. New nodes get version 2; version
+  1, with its one output, is unchanged for the workflows saved with it.
 - The **Google Sheets** node creates and deletes spreadsheets (Document:
   Create with a title, starting tabs, `locale` and `autoRecalc`; Delete
   Document through Google Drive) and adds and deletes tabs (Sheet: Create with

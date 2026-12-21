@@ -1302,10 +1302,15 @@ var mappings = []mapping{
 		toKilas: chainRetrievalQaToKilas, toN8N: chainRetrievalQaToN8N,
 	},
 	{
-		n8nType: "@n8n/n8n-nodes-langchain.sentimentAnalysis", kilasType: SentimentAnalysisType, kilasVersion: workflow.V(1),
-		exportTypeVersion: 1.1, publishedVersions: []float64{1, 1.1},
+		// Both n8n versions route each item to one output per category,
+		// which only this server's version 2 does, so both land on it; the
+		// version written back is 1, which reads every option it carries and
+		// runs the items in order, as this server does (1.1 batches them).
+		n8nType: "@n8n/n8n-nodes-langchain.sentimentAnalysis", kilasType: SentimentAnalysisType, kilasVersion: sentimentTargetVersion,
+		exportTypeVersion: 1, publishedVersions: []float64{1, 1.1},
 		toKilas: sentimentAnalysisToKilas, toN8N: sentimentAnalysisToN8N,
-		refuseKilas: refuseCustomSentimentCategories,
+		refuseKilas: refuseUnbuildableSentimentCategories, importVersionFor: sentimentImportVersion,
+		versionFor: sentimentExportVersion,
 	},
 	// The Data Table family. Twelve operations across two resources — seven
 	// row operations and five table ones, with the table update surfaced as
@@ -1925,6 +1930,9 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 	// Before anything reads the connections: an appending Merge's unwired
 	// inputs are closed up, which renumbers edges into it.
 	mergeCompacted := compactMergeInputs(&source)
+	// A Sentiment Analysis list's trailing blank categories, with no wire on
+	// their outputs, are dropped, which moves its error output down too.
+	sentimentTrimmed := trimSentimentTrailingBlanks(&source)
 	// And a reranker wire n8n ignores is dropped, as n8n treats it.
 	rerankerIssues := rerankerWireIssues(&source)
 	// A Split In Batches v1/v2 whose context another node reads cannot be
@@ -1987,6 +1995,12 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 		if note, compacted := mergeCompacted[node.Name]; compacted {
 			unsupported = append(unsupported, ImportIssue{
 				Severity: SeverityLossy, NodeName: name, NodeID: id, Field: "numberInputs",
+				Type: node.Type, TypeVersion: sourceTypeVersion(node.TypeVersion), Reason: note,
+			})
+		}
+		if note, trimmed := sentimentTrimmed[node.Name]; trimmed {
+			unsupported = append(unsupported, ImportIssue{
+				Severity: SeverityLossy, NodeName: name, NodeID: id, Field: "options.categories",
 				Type: node.Type, TypeVersion: sourceTypeVersion(node.TypeVersion), Reason: note,
 			})
 		}

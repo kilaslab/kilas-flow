@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **151 distinct node types** across **159 type-and-version pairs**: 147 types (153 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **151 distinct node types** across **160 type-and-version pairs**: 147 types (154 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`.
 
@@ -128,7 +128,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.rssFeedReadTool`](#kilasflowrssfeedreadtool) | RSS Read Tool | 1 | AI | builtin | — |
 | [`kilasflow.rssFeedReadTrigger`](#kilasflowrssfeedreadtrigger) | RSS Feed Trigger | 1 | Triggers | builtin | — |
 | [`kilasflow.schedule`](#kilasflowschedule) | Schedule | 1 | Triggers | builtin | `n8n-nodes-base.scheduleTrigger`, `n8n-nodes-base.cron`, `n8n-nodes-base.interval` |
-| [`kilasflow.sentimentAnalysis`](#kilasflowsentimentanalysis) | Sentiment Analysis | 1 | AI | builtin | — |
+| [`kilasflow.sentimentAnalysis`](#kilasflowsentimentanalysis) | Sentiment Analysis | 1, 2 | AI | builtin | — |
 | [`kilasflow.serpApiTool`](#kilasflowserpapitool) | SerpAPI Tool | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.toolSerpApi` |
 | [`kilasflow.set`](#kilasflowset) | Set | 1 | Core | builtin | `n8n-nodes-base.set` |
 | [`kilasflow.slack`](#kilasflowslack) | Slack | 2 | Communication | builtin | — |
@@ -3737,17 +3737,19 @@ Parameters:
 
 ## kilasflow.sentimentAnalysis
 
-Scores each item's text as positive, neutral, or negative, with a confidence score.
+Places each item's text in one of the sentiment categories you name, and routes it to that category's output.
 
 | | |
 | --- | --- |
 | Display name | Sentiment Analysis |
 | Category | AI (transform) |
-| Versions | `1` |
+| Versions | `1`, `2` |
 | Inputs | `main` (main), `model` (ai_languageModel, Chat Model) |
-| Outputs | `main` (main) |
+| Outputs | `0` (main, Positive), `1` (main, Neutral), `2` (main, Negative) |
 | Credentials | — |
 | n8n equivalent | — |
+
+Parameters below are version `2`, the newest; earlier versions may differ.
 
 Parameters:
 
@@ -3755,7 +3757,10 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `inputText` | string | no | — | The text to analyse. Supports expressions. Left empty, the item's chatInput field is read. |
 | `options` | collection | no | — |  |
-| `options.systemPromptTemplate` | string | no | `You are an expert sentiment analyser. You read text and report its sentiment on the stated scale, with no commentary.` | The system turn sent before the prompt. Supports expressions. |
+| `options.categories` | string | no | `Positive, Neutral, Negative` | The categories, separated by commas. Each is one output of this node, in order. Fixed text only, at most 16. |
+| `options.systemPromptTemplate` | string | no | `You are an expert sentiment analyser. You read text and place its sentiment in exactly one of these categories: {categories}. You answer with no commentary.` | The system turn sent before the text. {categories} is replaced with the category list. Left blank, the default is sent. Supports expressions. |
+| `options.includeDetailedResults` | boolean | no | `false` | Add a strength and a confidence, each from 0 to 1, to the result. Both are the model's estimates, not measurements. |
+| `options.enableAutoFixing` | boolean | no | `true` | Ask the model again when its answer does not fit the categories. Off, such an answer fails the item. |
 
 ## kilasflow.serpApiTool
 
