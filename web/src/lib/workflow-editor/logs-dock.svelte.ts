@@ -14,12 +14,23 @@
 export const DOCK_STRIP_HEIGHT = 32;
 export const DOCK_HEIGHT_MIN = 180;
 export const DOCK_HEIGHT_DEFAULT = 320;
+/**
+ * The most a stored size is read back as. Storage is shared with every build
+ * that ran on this origin, and a huge value would render as a huge dock for
+ * the moment before the editor around it is measured.
+ */
+export const STORED_SIZE_MAX = 2000;
 /** The canvas keeps at least this share of the editor's height. */
 export const DOCK_HEIGHT_MAX_SHARE = 0.7;
 export const CHAT_WIDTH_MIN = 280;
 export const CHAT_WIDTH_DEFAULT = 380;
-/** The Logs column keeps at least this much beside the chat. */
-export const LOGS_WIDTH_MIN = 320;
+/**
+ * The Logs column keeps at least this much beside the chat: its step list
+ * stacked over the AI call browser, which is what a column this narrow
+ * shows (logsColumnLayout). A dock too narrow for both minimums shows one
+ * column at a time, as a narrow window does (showsOneColumn).
+ */
+export const LOGS_WIDTH_MIN = 360;
 /** One arrow-key press on a resize handle. */
 export const DOCK_RESIZE_STEP = 16;
 
@@ -38,6 +49,33 @@ export function clampDockHeight(px: number, editorHeight: number): number {
 	const wanted = Number.isFinite(px) ? px : DOCK_HEIGHT_DEFAULT;
 	const ceiling = editorHeight > 0 ? Math.max(DOCK_HEIGHT_MIN, Math.floor(editorHeight * DOCK_HEIGHT_MAX_SHARE)) : Number.POSITIVE_INFINITY;
 	return Math.round(Math.min(ceiling, Math.max(DOCK_HEIGHT_MIN, wanted)));
+}
+
+/**
+ * Whether the dock shows one column at a time, its headers the switch between
+ * them: in a narrow window, or in a dock (measured, so > 0) too narrow for
+ * the chat's minimum beside the logs' minimum.
+ */
+export function showsOneColumn(narrowWindow: boolean, dockWidth: number): boolean {
+	return narrowWindow || (dockWidth > 0 && dockWidth < CHAT_WIDTH_MIN + LOGS_WIDTH_MIN);
+}
+
+/** The step list sits beside the AI call browser from this column width up; the container query in logs-column.svelte is `@xl` (36rem). */
+export const LOGS_SIDE_BY_SIDE_MIN = 576;
+/** The step list's width when it sits beside the browser (`w-64`). */
+const LOGS_OVERVIEW_WIDTH = 256;
+/** The AI call browser splits its list and the call beside it from this width up. */
+const AI_BROWSER_SPLIT_MIN = 480;
+
+/**
+ * How the Logs column lays out at `width`: the step list beside the AI call
+ * browser or above it, and whether the browser has room to put its list
+ * beside the call it shows. Unmeasured (0), it stacks.
+ */
+export function logsColumnLayout(width: number, overview: boolean): { sideBySide: boolean; browser: 'split' | 'stack' } {
+	const sideBySide = overview && width >= LOGS_SIDE_BY_SIDE_MIN;
+	const browserWidth = sideBySide ? width - LOGS_OVERVIEW_WIDTH : width;
+	return { sideBySide, browser: browserWidth >= AI_BROWSER_SPLIT_MIN ? 'split' : 'stack' };
 }
 
 /** The Chat column's width in a dock `dockWidth` wide, leaving the Logs column its minimum. */
@@ -61,7 +99,8 @@ export function parseDockLayout(raw: string | null): DockLayout {
 		return { ...DEFAULT_DOCK_LAYOUT };
 	}
 	const record = value !== null && typeof value === 'object' ? (value as Record<string, unknown>) : {};
-	const number = (field: unknown, fallback: number, min: number) => (typeof field === 'number' && Number.isFinite(field) ? Math.max(min, Math.round(field)) : fallback);
+	const number = (field: unknown, fallback: number, min: number) =>
+		typeof field === 'number' && Number.isFinite(field) ? Math.min(STORED_SIZE_MAX, Math.max(min, Math.round(field))) : fallback;
 	return {
 		open: typeof record.open === 'boolean' ? record.open : DEFAULT_DOCK_LAYOUT.open,
 		height: number(record.height, DEFAULT_DOCK_LAYOUT.height, DOCK_HEIGHT_MIN),
@@ -107,32 +146,46 @@ export function setChatWidth(px: number, dockWidth: number): void {
 }
 
 /**
- * A pointer drag on one of the dock's handles. Listeners live on the window
- * for the gesture's span only, and the body keeps the handle's cursor and no
- * text selection until the pointer comes up (`bodyClass`, in app.css).
+ * A pointer drag on one of the dock's handles: the primary button only, so a
+ * right click opens the context menu instead of starting a resize. The
+ * handle captures the pointer, so the gesture follows it over the canvas and
+ * out of the window; listeners live for the gesture's span only, and the
+ * body keeps the handle's cursor and no text selection until the pointer
+ * comes up (`bodyClass`, in app.css). False when no drag started.
  */
-function drag(start: PointerEvent, bodyClass: string, onMove: (event: PointerEvent) => void): void {
+function drag(start: PointerEvent, bodyClass: string, onMove: (event: PointerEvent) => void): boolean {
+	if (start.button !== 0) return false;
 	start.preventDefault();
+	const handle = start.currentTarget instanceof Element ? start.currentTarget : null;
+	try {
+		handle?.setPointerCapture(start.pointerId);
+	} catch {
+		// A pointer that is already gone cannot be captured; the window
+		// listeners still end the gesture.
+	}
 	document.body.classList.add(bodyClass);
 	const up = () => {
 		window.removeEventListener('pointermove', onMove);
 		window.removeEventListener('pointerup', up);
 		window.removeEventListener('pointercancel', up);
+		handle?.removeEventListener('lostpointercapture', up);
 		document.body.classList.remove(bodyClass);
 	};
 	window.addEventListener('pointermove', onMove);
 	window.addEventListener('pointerup', up);
 	window.addEventListener('pointercancel', up);
+	handle?.addEventListener('lostpointercapture', up);
+	return true;
 }
 
 /** Drags the dock's top edge: moving the pointer up makes the dock taller. */
-export function startDockResize(start: PointerEvent, editorHeight: number, renderedHeight: number): void {
+export function startDockResize(start: PointerEvent, editorHeight: number, renderedHeight: number): boolean {
 	const startY = start.clientY;
-	drag(start, 'kf-dock-resizing', (event) => setDockHeight(renderedHeight + (startY - event.clientY), editorHeight));
+	return drag(start, 'kf-dock-resizing', (event) => setDockHeight(renderedHeight + (startY - event.clientY), editorHeight));
 }
 
 /** Drags the line between Chat and Logs: moving the pointer right widens the chat. */
-export function startChatResize(start: PointerEvent, dockWidth: number, renderedWidth: number): void {
+export function startChatResize(start: PointerEvent, dockWidth: number, renderedWidth: number): boolean {
 	const startX = start.clientX;
-	drag(start, 'kf-rail-resizing', (event) => setChatWidth(renderedWidth + (event.clientX - startX), dockWidth));
+	return drag(start, 'kf-rail-resizing', (event) => setChatWidth(renderedWidth + (event.clientX - startX), dockWidth));
 }

@@ -6,10 +6,16 @@ import {
 	DEFAULT_DOCK_LAYOUT,
 	DOCK_HEIGHT_DEFAULT,
 	DOCK_HEIGHT_MIN,
+	LOGS_SIDE_BY_SIDE_MIN,
 	LOGS_WIDTH_MIN,
+	STORED_SIZE_MAX,
 	clampChatWidth,
 	clampDockHeight,
-	parseDockLayout
+	logsColumnLayout,
+	parseDockLayout,
+	showsOneColumn,
+	startChatResize,
+	startDockResize
 } from './logs-dock.svelte';
 
 // The closest test is the right rail's width (rail-width.svelte.ts has none of
@@ -42,6 +48,51 @@ describe('clampChatWidth', () => {
 		expect(clampChatWidth(400, 500)).toBe(CHAT_WIDTH_MIN);
 		expect(clampChatWidth(Number.POSITIVE_INFINITY, 0)).toBe(CHAT_WIDTH_DEFAULT);
 	});
+
+	it('leaves the logs at least their minimum in every dock that shows both columns', () => {
+		for (const dockWidth of [CHAT_WIDTH_MIN + LOGS_WIDTH_MIN, 700, 900, 1400]) {
+			expect(showsOneColumn(false, dockWidth)).toBe(false);
+			for (const wanted of [0, CHAT_WIDTH_MIN, 500, 5000]) {
+				expect(dockWidth - clampChatWidth(wanted, dockWidth), `${wanted} in ${dockWidth}`).toBeGreaterThanOrEqual(LOGS_WIDTH_MIN);
+			}
+		}
+	});
+});
+
+describe('showsOneColumn', () => {
+	it('shows one column at a time in a narrow window, or in a dock too narrow for both minimums', () => {
+		expect(showsOneColumn(true, 1400)).toBe(true);
+		expect(showsOneColumn(false, CHAT_WIDTH_MIN + LOGS_WIDTH_MIN - 1)).toBe(true);
+		expect(showsOneColumn(false, CHAT_WIDTH_MIN + LOGS_WIDTH_MIN)).toBe(false);
+		// Not measured yet: the window decides.
+		expect(showsOneColumn(false, 0)).toBe(false);
+	});
+});
+
+describe('logsColumnLayout', () => {
+	it('stacks the step list over a stacked call browser in a narrow column', () => {
+		expect(logsColumnLayout(0, true)).toEqual({ sideBySide: false, browser: 'stack' });
+		expect(logsColumnLayout(LOGS_WIDTH_MIN, true)).toEqual({ sideBySide: false, browser: 'stack' });
+		expect(logsColumnLayout(LOGS_SIDE_BY_SIDE_MIN - 1, true)).toEqual({ sideBySide: false, browser: 'split' });
+	});
+
+	it('puts the step list beside the browser from 36rem, and splits the browser only when what is left can hold it', () => {
+		expect(logsColumnLayout(LOGS_SIDE_BY_SIDE_MIN, true)).toEqual({ sideBySide: true, browser: 'stack' });
+		expect(logsColumnLayout(900, true)).toEqual({ sideBySide: true, browser: 'split' });
+		// Without the step list (no chat) the browser has the whole column.
+		expect(logsColumnLayout(LOGS_SIDE_BY_SIDE_MIN, false)).toEqual({ sideBySide: false, browser: 'split' });
+		expect(logsColumnLayout(LOGS_WIDTH_MIN, false)).toEqual({ sideBySide: false, browser: 'stack' });
+	});
+});
+
+describe('the resize handles', () => {
+	it('start a drag on the primary button only', () => {
+		let prevented = false;
+		const secondary = { button: 2, clientX: 0, clientY: 0, pointerId: 1, currentTarget: null, preventDefault: () => (prevented = true) } as unknown as PointerEvent;
+		expect(startDockResize(secondary, 900, 320)).toBe(false);
+		expect(startChatResize(secondary, 1200, 380)).toBe(false);
+		expect(prevented).toBe(false);
+	});
 });
 
 describe('parseDockLayout', () => {
@@ -54,6 +105,12 @@ describe('parseDockLayout', () => {
 		expect(parseDockLayout('not json')).toEqual(DEFAULT_DOCK_LAYOUT);
 		expect(parseDockLayout('[1,2]')).toEqual(DEFAULT_DOCK_LAYOUT);
 		expect(parseDockLayout(JSON.stringify({ open: 'yes', height: 40, chatWidth: 'wide' }))).toEqual({ open: false, height: DOCK_HEIGHT_MIN, chatWidth: CHAT_WIDTH_DEFAULT });
+	});
+
+	it('caps a stored size, so a stale or hostile value never renders huge before the editor is measured', () => {
+		expect(parseDockLayout(JSON.stringify({ open: true, height: 1e9, chatWidth: 99_999 }))).toEqual({ open: true, height: STORED_SIZE_MAX, chatWidth: STORED_SIZE_MAX });
+		expect(parseDockLayout(JSON.stringify({ height: STORED_SIZE_MAX, chatWidth: 1999.6 }))).toMatchObject({ height: STORED_SIZE_MAX, chatWidth: STORED_SIZE_MAX });
+		expect(parseDockLayout(JSON.stringify({ height: Number.MAX_VALUE }))).toMatchObject({ height: STORED_SIZE_MAX });
 	});
 });
 
