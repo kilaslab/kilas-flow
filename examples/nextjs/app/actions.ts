@@ -3,7 +3,7 @@
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import type { EmbedSessionHandle } from '@kilaslab/flow-sdk/browser';
-import { HostError } from '@/lib/orderly/host';
+import { HostError, SESSION_TTL_SECONDS } from '@/lib/orderly/host';
 import { getOrderly, requireUser, SESSION_COOKIE } from '@/lib/server';
 
 /**
@@ -18,7 +18,8 @@ export async function signIn(form: FormData): Promise<void> {
 		httpOnly: true,
 		sameSite: 'lax',
 		secure: process.env.APP_ORIGIN?.startsWith('https:') ?? false,
-		path: '/'
+		path: '/',
+		maxAge: SESSION_TTL_SECONDS
 	});
 	redirect('/automations');
 }

@@ -1,5 +1,5 @@
 import { error, redirect } from '@sveltejs/kit';
-import { HostError, TENANTS, USERS } from '#lib/orderly/host.ts';
+import { HostError, SESSION_TTL_SECONDS, TENANTS, USERS } from '#lib/orderly/host.ts';
 import { orderly, SESSION_COOKIE } from '#lib/server/orderly.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -18,7 +18,13 @@ export const actions: Actions = {
 			if (failure instanceof HostError) error(failure.status, failure.message);
 			throw failure;
 		}
-		cookies.set(SESSION_COOKIE, value, { httpOnly: true, sameSite: 'lax', secure: url.protocol === 'https:', path: '/' });
+		cookies.set(SESSION_COOKIE, value, {
+			httpOnly: true,
+			sameSite: 'lax',
+			secure: url.protocol === 'https:',
+			path: '/',
+			maxAge: SESSION_TTL_SECONDS
+		});
 		redirect(303, '/automations');
 	}
 };

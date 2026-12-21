@@ -22,6 +22,7 @@ import {
 	type KilasFlowClient
 } from '@kilaslab/flow-sdk/server';
 import type { EmbedSessionHandle } from '@kilaslab/flow-sdk/browser';
+import type { WorkflowCreateInput } from '@kilaslab/flow-sdk';
 
 // --- The host's own customers and users ----------------------------------------
 
@@ -91,6 +92,10 @@ const SCOPES: Record<Role, { workflow: EmbedScope[]; workspace: EmbedScope[]; or
 
 /** The metadata key Orderly files automations under; the value is the tenant's workspace. */
 export const WORKSPACE_KEY = 'orderly:workspace';
+
+/** How long a sign-in lasts. The signed cookie value carries its own expiry. */
+export const SESSION_TTL_SECONDS = 8 * 60 * 60;
+
 /** Marks the automation Orderly provisions for every customer. */
 const STARTER_KEY = 'orderly:starter';
 /** The one host event Orderly publishes. */
@@ -154,7 +159,6 @@ export interface OrderOutcome {
 /** Everything Orderly's backend knows about one customer's KilasFlow tenant. */
 interface Provisioned {
 	ordersTableId: string;
-	starterWorkflowId: string;
 }
 
 export type Orderly = ReturnType<typeof createOrderly>;
@@ -195,8 +199,8 @@ export function createOrderly(config: HostConfig) {
 		return pending;
 	}
 
-	function sign(userId: string): string {
-		return createHmac('sha256', config.sessionSecret).update(userId).digest('base64url');
+	function sign(payload: string): string {
+		return createHmac('sha256', config.sessionSecret).update(payload).digest('base64url');
 	}
 
 	function client(user: User): KilasFlowClient {
@@ -246,19 +250,24 @@ export function createOrderly(config: HostConfig) {
 			return TENANTS[user.tenant];
 		},
 
-		/** The cookie value that signs `userId` in. */
-		signIn(userId: string): string {
+		/**
+		 * The cookie value that signs `userId` in until SESSION_TTL_SECONDS
+		 * from now. Set the cookie's own max-age to the same.
+		 */
+		signIn(userId: string, now = Date.now()): string {
 			if (!USERS.some((user) => user.id === userId)) throw new HostError(404, 'No such user');
-			return `${userId}.${sign(userId)}`;
+			const payload = `${userId}.${Math.floor(now / 1000) + SESSION_TTL_SECONDS}`;
+			return `${payload}.${sign(payload)}`;
 		},
 
-		/** The user a cookie value names, or null for no cookie or a forged one. */
-		currentUser(cookie: string | undefined): User | null {
-			const [userId, signature] = (cookie ?? '').split('.');
-			if (!userId || !signature) return null;
-			const expected = Buffer.from(sign(userId));
+		/** The user a cookie value names, or null for no cookie, a forged one or an expired one. */
+		currentUser(cookie: string | undefined, now = Date.now()): User | null {
+			const [userId, expires, signature, ...rest] = (cookie ?? '').split('.');
+			if (!userId || !expires || !signature || rest.length > 0) return null;
+			const expected = Buffer.from(sign(`${userId}.${expires}`));
 			const given = Buffer.from(signature);
 			if (expected.length !== given.length || !timingSafeEqual(expected, given)) return null;
+			if (!/^\d+$/.test(expires) || Number(expires) * 1000 <= now) return null;
 			return USERS.find((user) => user.id === userId) ?? null;
 		},
 
@@ -337,28 +346,68 @@ export function createOrderly(config: HostConfig) {
 
 /**
  * Creates what Orderly gives every customer, unless the tenant has it already:
- * an `orders` data table and a starter automation, filed in the customer's
- * folder, that saves each `order.created` event into the table.
+ * an `orders` data table and one active starter automation, filed in the
+ * customer's folder, that saves each `order.created` event into the table.
+ *
+ * Two hosts can share a tenant (both example apps run against one KilasFlow),
+ * and their first requests can provision at the same moment. The table's name
+ * is unique per tenant, so the loser of that race reads the winner's table.
+ * Two starters can still both be created; every pass keeps the one with the
+ * lowest id and deletes the others, so each order is saved once. A starter
+ * left inactive by a failed activation is activated on the next pass.
  */
 async function provision(client: KilasFlowClient, tenant: Tenant): Promise<Provisioned> {
-	const tables = await client.listDatastores();
-	const ordersTableId =
-		tables.items?.find((table) => table.name === 'orders')?.id ??
-		(
-			await client.createDatastore({
-				name: 'orders',
-				columns: [
-					{ name: 'orderId', type: 'string' },
-					{ name: 'customer', type: 'string' },
-					{ name: 'total', type: 'number' }
-				]
-			})
-		).id;
+	const ordersTableId = await ordersTable(client);
 
-	const [existing] = await client.listWorkflows({ metadata: { [STARTER_KEY]: 'true' } });
-	if (existing) return { ordersTableId, starterWorkflowId: existing.id };
+	const listStarters = () => client.listWorkflows({ metadata: { [STARTER_KEY]: 'true' } });
+	let starters = await listStarters();
+	if (starters.length === 0) {
+		await client.createWorkflow(starterDocument(tenant, ordersTableId));
+		starters = await listStarters();
+	}
+	const [keep, ...extra] = [...starters].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+	if (!keep) throw new Error(`the starter automation for ${tenant.name} was created but is not listed`);
+	for (const duplicate of extra) {
+		try {
+			await client.deleteWorkflow(duplicate.id);
+		} catch (error) {
+			// The other host deleted it first.
+			if (!(error instanceof KilasFlowError && error.status === 404)) throw error;
+		}
+	}
+	// Active, so a published order.created runs it.
+	if (!keep.active) await client.activateWorkflow(keep.id);
+	return { ordersTableId };
+}
 
-	const starter = await client.createWorkflow({
+/** The tenant's `orders` table, made on first use. */
+async function ordersTable(client: KilasFlowClient): Promise<string> {
+	const find = async () => (await client.listDatastores()).items?.find((table) => table.name === 'orders')?.id;
+	const found = await find();
+	if (found) return found;
+	try {
+		const created = await client.createDatastore({
+			name: 'orders',
+			columns: [
+				{ name: 'orderId', type: 'string' },
+				{ name: 'customer', type: 'string' },
+				{ name: 'total', type: 'number' }
+			]
+		});
+		return created.id;
+	} catch (error) {
+		// Another host made it between the list and the create.
+		if (error instanceof KilasFlowError && error.status === 409) {
+			const raced = await find();
+			if (raced) return raced;
+		}
+		throw error;
+	}
+}
+
+/** The starter automation: Host Event "order.created" into the orders table. */
+function starterDocument(tenant: Tenant, ordersTableId: string): WorkflowCreateInput {
+	return {
 		schemaVersion: 1,
 		name: tenant.locale === 'id' ? 'Simpan pesanan baru' : 'Save new orders',
 		settings: {},
@@ -395,8 +444,5 @@ async function provision(client: KilasFlowClient, tenant: Tenant): Promise<Provi
 			}
 		],
 		connections: [{ id: 'order-save', kind: 'main', source: { nodeId: 'order', port: 'main' }, target: { nodeId: 'save', port: 'main' } }]
-	});
-	// Active, so a published order.created runs it from this revision.
-	await client.activateWorkflow(starter.id);
-	return { ordersTableId, starterWorkflowId: starter.id };
+	};
 }

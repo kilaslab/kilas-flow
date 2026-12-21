@@ -4,7 +4,7 @@ import { once } from 'node:events';
 import { mkdir } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { test, expect, type Browser, type Page } from '@playwright/test';
+import { test, expect, type Browser, type FrameLocator, type Page } from '@playwright/test';
 
 import { freePort, operatorKey, startServer, type E2EServer } from '../helpers/server';
 import { provisionTenants } from '../../examples/provision.mjs';
@@ -15,8 +15,8 @@ import { provisionTenants } from '../../examples/provision.mjs';
 // the operator key creates the two tenants exactly as examples/setup.mjs does,
 // and the app holds only the tenant keys. One server and one app per example.
 //
-// The apps are built beforehand (`make examples-build`); this spec only starts
-// them. Each scene is also saved to e2e/examples/output/ for the showcase.
+// The apps are built beforehand (`make examples-check`, which `make
+// test-examples` runs first); this spec only starts them. Each scene is also saved to e2e/examples/output/ for the showcase.
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const output = join(repo, 'e2e', 'examples', 'output');
@@ -109,6 +109,7 @@ async function signIn(browser: Browser, appUrl: string, user: 'ana' | 'vic' | 'b
 }
 
 const frame = (page: Page, surface: 'editor' | 'executions' | 'datastore') => page.frameLocator(`[data-kilasflow="${surface}"] iframe`);
+const readOnly = (surface: FrameLocator) => surface.getByText('Read only', { exact: true }).filter({ visible: true }).first();
 
 for (const example of APPS) {
 	test.describe(`${example.name} example`, () => {
@@ -120,11 +121,16 @@ for (const example of APPS) {
 			await mkdir(output, { recursive: true });
 		});
 
-		test.afterAll(async ({}, testInfo) => {
+		// A failed test carries both logs. (afterAll's testInfo is the hook's
+		// own, which has not failed, so the logs are attached per test.)
+		test.afterEach(async ({}, testInfo) => {
 			if (running && testInfo.status !== testInfo.expectedStatus) {
 				await testInfo.attach(`${example.name}-app-log`, { body: running.logs.join(''), contentType: 'text/plain' });
 				await testInfo.attach(`${example.name}-kilasflow-log`, { path: running.server.logPath, contentType: 'text/plain' });
 			}
+		});
+
+		test.afterAll(async () => {
 			await stopExample(running);
 		});
 
@@ -198,9 +204,10 @@ for (const example of APPS) {
 			await expect(page.getByTestId('simulate-order')).toHaveCount(0);
 
 			await page.getByTestId('automation-row').filter({ hasText: 'Save new orders' }).locator('a').click();
-			await expect(frame(page, 'editor').getByText('Read only')).toBeVisible({ timeout: 30_000 });
+			// The editor says so in the brand bar and in its own status, so take any one that shows.
+			await expect(readOnly(frame(page, 'editor'))).toBeVisible({ timeout: 30_000 });
 			await page.goto(`${running!.appUrl}/orders`);
-			await expect(frame(page, 'datastore').getByText('Read only')).toBeVisible({ timeout: 30_000 });
+			await expect(readOnly(frame(page, 'datastore'))).toBeVisible({ timeout: 30_000 });
 			await shot(page, '06-viewer-orders');
 			await page.close();
 		});

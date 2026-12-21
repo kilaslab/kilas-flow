@@ -10,14 +10,23 @@ export const SESSION_COOKIE = 'orderly_session';
 
 let instance: Orderly | undefined;
 
-/** Built on first use, so a page that needs no KilasFlow call never builds it. */
+/**
+ * Built on the first request (hooks.server.ts reads the signed-in user on
+ * every request), so a build needs no secrets and a missing one fails the
+ * first request with a message that names it.
+ */
 export function orderly(): Orderly {
 	instance ??= createOrderly({
-		kilasflowUrl: KILASFLOW_URL,
-		publicUrl: KILASFLOW_PUBLIC_URL ?? KILASFLOW_URL,
-		appOrigin: APP_ORIGIN,
-		sessionSecret: SESSION_SECRET,
+		kilasflowUrl: required('KILASFLOW_URL', KILASFLOW_URL),
+		publicUrl: KILASFLOW_PUBLIC_URL ?? required('KILASFLOW_URL', KILASFLOW_URL),
+		appOrigin: required('APP_ORIGIN', APP_ORIGIN),
+		sessionSecret: required('SESSION_SECRET', SESSION_SECRET),
 		tenantKeys: { acme: ACME_API_KEY, birch: BIRCH_API_KEY }
 	});
 	return instance;
+}
+
+function required(name: string, value: string | undefined): string {
+	if (!value) throw new Error(`${name} is not set: run examples/setup.mjs, or copy .env.example to .env and fill it in`);
+	return value;
 }

@@ -41,7 +41,7 @@ All the KilasFlow calls live in one framework-neutral file,
 
 ## Run them
 
-You need Node 20 or later, pnpm and Docker.
+You need Node 22.17 or later, pnpm and Docker.
 
 ```sh
 node examples/setup.mjs
@@ -55,9 +55,8 @@ cd examples/sveltekit && pnpm install && pnpm dev    # http://localhost:3001
    by path.
 2. Writes `examples/.env` for KilasFlow with fresh secrets: authentication on,
    an operator key, and both apps' origins allowed to frame the editor.
-3. Starts KilasFlow with `docker compose up` on http://localhost:8080. Until
-   v0.2.0 is published as an image, this builds it from the checkout, which
-   takes a few minutes the first time.
+3. Starts KilasFlow with `docker compose up` on http://localhost:8080, built
+   from the checkout, which takes a few minutes the first time.
 4. Creates the two tenants with the operator key and mints one API key for
    each (`provision.mjs`). This is the job your own control plane runs when a
    customer signs up.
@@ -84,16 +83,18 @@ The apps depend on the packages in this repository by path:
 "@kilaslab/flow-react": "file:../../sdk-react"
 ```
 
-Once `@kilaslab/flow-react` and `@kilaslab/flow-svelte` 0.2.0 are on npm, copy
-an app out of the repository and switch with one command:
+The orders page uses `<KilasFlowDatastore>`, which is newer than the 0.2.0
+packages, so the path stays until the next release of the wrappers is on npm.
+Then copy an app out of the repository and switch with one command:
 
 ```sh
-pnpm add @kilaslab/flow-sdk@^0.2.0 @kilaslab/flow-react@^0.2.0     # nextjs
-pnpm add @kilaslab/flow-sdk@^0.2.0 @kilaslab/flow-svelte@^0.2.0    # sveltekit
+pnpm add @kilaslab/flow-sdk@latest @kilaslab/flow-react@latest     # nextjs
+pnpm add @kilaslab/flow-sdk@latest @kilaslab/flow-svelte@latest    # sveltekit
 ```
 
-Then run `setup.mjs --skip-packages`, and set `KILASFLOW_IMAGE` in
-`examples/.env` to the released image to pull it instead of building it.
+Run `setup.mjs --skip-packages` after that. To pull a released KilasFlow
+image instead of building one, set `KILASFLOW_IMAGE` in `examples/.env` to a
+release newer than v0.2.0.
 
 ## Tested
 

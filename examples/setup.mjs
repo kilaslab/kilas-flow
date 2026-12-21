@@ -35,6 +35,21 @@ if (args.has('--help')) {
 	process.exit(0);
 }
 
+// SvelteKit 3 needs Node 22.17 or later; Next.js 16 runs on less, but one
+// floor for both keeps the README to one line.
+const [major, minor] = process.versions.node.split('.').map(Number);
+if (major < 22 || (major === 22 && minor < 17)) {
+	console.error(`The examples need Node 22.17 or later; this is Node ${process.versions.node}.`);
+	process.exit(1);
+}
+
+// Without Docker, the KilasFlow is the caller's own, and only the caller
+// knows its operator key: the one setup.mjs generates fits only its container.
+if (args.has('--no-docker') && !process.env.KILASFLOW_AUTH_OPERATOR_KEY) {
+	console.error('--no-docker needs KILASFLOW_AUTH_OPERATOR_KEY (and KILASFLOW_URL, if not http://127.0.0.1:8080) for the KilasFlow you run.');
+	process.exit(1);
+}
+
 function run(command, commandArgs, cwd) {
 	console.log(`$ ${command} ${commandArgs.join(' ')}${cwd === repo ? '' : `   (in ${cwd.slice(repo.length + 1)})`}`);
 	const result = spawnSync(command, commandArgs, { cwd, stdio: 'inherit' });
@@ -85,8 +100,9 @@ if (!existsSync(kilasflowEnvPath)) {
 		kilasflowEnvPath,
 		[
 			'# KilasFlow for the examples. Written once by setup.mjs; keep it out of git.',
-			'# To run a released image instead of building this checkout, add:',
-			'#   KILASFLOW_IMAGE=ghcr.io/kilaslab/kilasflow:v0.2.0',
+			'# To run a released image instead of building this checkout, add a release',
+			'# newer than v0.2.0 (the examples use features that came after it):',
+			'#   KILASFLOW_IMAGE=ghcr.io/kilaslab/kilasflow:<version>',
 			...Object.entries(kilasflowEnv).map(([key, value]) => `${key}=${value}`),
 			''
 		].join('\n'),
