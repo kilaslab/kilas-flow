@@ -69,8 +69,9 @@ var perItemNodes = map[string]bool{
 	nodes.HackerNewsNodeType:       true,
 	nodes.LinkedInNodeType:         true,
 	nodes.GoogleCalendarNodeType:   true, nodes.GoogleDocsNodeType: true,
-	nodes.GoogleTasksNodeType: true,
-	nodes.YouTubeNodeType:     true, nodes.ExecutionDataNodeType: true,
+	nodes.GoogleAnalyticsNodeType: true,
+	nodes.GoogleTasksNodeType:     true,
+	nodes.YouTubeNodeType:         true, nodes.ExecutionDataNodeType: true,
 	nodes.APITemplateIoNodeType: true,
 	nodes.KilasFlowNodeType:     true,
 }

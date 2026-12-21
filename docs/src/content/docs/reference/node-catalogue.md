@@ -64,6 +64,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.gmail`](#kilasflowgmail) | Gmail | 1 | Communication | builtin | — |
 | [`kilasflow.gmailTool`](#kilasflowgmailtool) | Gmail Tool | 1 | AI | builtin | — |
 | [`kilasflow.gmailTrigger`](#kilasflowgmailtrigger) | Gmail Trigger | 1 | Triggers | builtin | — |
+| [`kilasflow.googleAnalytics`](#kilasflowgoogleanalytics) | Google Analytics | 1 | Analytics | builtin | `n8n-nodes-base.googleAnalytics` |
 | [`kilasflow.googleCalendar`](#kilasflowgooglecalendar) | Google Calendar | 1 | Productivity | builtin | `n8n-nodes-base.googleCalendar` |
 | [`kilasflow.googleCalendarTool`](#kilasflowgooglecalendartool) | Google Calendar Tool | 1 | AI | builtin | — |
 | [`kilasflow.googleCalendarTrigger`](#kilasflowgooglecalendartrigger) | Google Calendar Trigger | 1 | Triggers | builtin | `n8n-nodes-base.googleCalendarTrigger` |
@@ -1573,6 +1574,45 @@ Parameters:
 | `q` | string | no | — |  |
 | `options` | collection | no | — | downloadAttachments (each attachment as a binary property when the run starts), dataPropertyAttachmentsPrefixName (default attachment_). |
 | `pollTimes` | collection | no | — |  |
+
+## kilasflow.googleAnalytics
+
+Reads a Google Analytics 4 report: metrics over a date range, split by dimensions.
+
+| | |
+| --- | --- |
+| Display name | Google Analytics |
+| Category | Analytics (transform) |
+| Versions | `1` |
+| Inputs | `main` (main) |
+| Outputs | `main` (main) |
+| Credentials | `googleAnalyticsOAuth2Api` (required) |
+| n8n equivalent | `n8n-nodes-base.googleAnalytics` |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `resource` | options | no | `report` |  Options: `report`. |
+| `operation` | options | no | `get` |  Options: `get`. |
+| `propertyType` | options | no | `ga4` | Universal Analytics properties stopped collecting and answering in 2024, so only GA4 is offered. Options: `ga4`. |
+| `propertyId` | resourceLocator | yes | `{"__rl":true,"mode":"id","value":""}` | The GA4 property to report on: its numeric ID, or an analytics.google.com address that names it (…/p123456/…). Modes: `id`, `url`. |
+| `dateRange` | options | yes | `last7days` | Days are counted in the workflow's time zone. Last 7 Days runs from seven days ago through today, Last 30 Days from thirty days ago through today, and a calendar week from Monday to Sunday. Options: `last7days`, `last30days`, `today`, `yesterday`, `lastCalendarWeek`, `lastCalendarMonth`, `custom`. |
+| `startDate` | dateTime | no | — | The first day of the report. Empty is eight days ago. |
+| `endDate` | dateTime | no | — | The last day of the report, included. Empty is yesterday. |
+| `metricsGA4` | fixedCollection | no | `{"metricValues":[{"listName":"totalUsers"}]}` | What the report counts. Google takes up to 10 metrics. |
+| `dimensionsGA4` | fixedCollection | no | `{"dimensionValues":[{"listName":"date"}]}` | What the rows are split by. Google takes up to 9 dimensions. |
+| `returnAll` | boolean | no | `false` | Read every row of the report, a page at a time. |
+| `limit` | number | no | `50` |  |
+| `simple` | boolean | no | `true` | One item per row, keyed by dimension and metric name. Off returns Google's whole answer as one item. |
+| `additionalFields` | collection | no | — |  |
+| `additionalFields.currencyCode` | string | no | — | An ISO 4217 code for money metrics. Empty uses the property's own currency. |
+| `additionalFields.dimensionFiltersUI` | fixedCollection | no | — |  |
+| `additionalFields.metricAggregations` | multiOptions | no | — | Totals, minimums or maximums over all rows, returned beside the rows (seen with Simplify Output off). Options: `MAXIMUM`, `MINIMUM`, `TOTAL`. |
+| `additionalFields.metricsFiltersUI` | fixedCollection | no | — |  |
+| `additionalFields.keepEmptyRows` | boolean | no | `false` | Return rows whose metrics are all zero, which Google leaves out by default. |
+| `additionalFields.orderByUI` | fixedCollection | no | — |  |
+| `additionalFields.returnPropertyQuota` | boolean | no | `false` | Include how much of the property's API quota is left (seen with Simplify Output off). |
 
 ## kilasflow.googleCalendar
 

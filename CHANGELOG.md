@@ -266,6 +266,13 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   `retrieverVectorStore` (version 1) and its `ai_vectorStore` and
   `ai_retriever` edges import and export, so n8n's retrieval-QA templates run
   here.
+- A Google Analytics node reads Google Analytics 4 reports through the
+  Analytics Data API, with the metrics, dimensions, date range presets
+  (counted in the workflow's time zone), filters, ordering and paging of
+  n8n's version 2 node. n8n templates that use it import ready, needing only
+  a `googleAnalyticsOAuth2Api` credential. Universal Analytics, which Google
+  has switched off, and the User Activity resource import as placeholders
+  that say why.
 - **An Airtable tool for the AI Agent.** `kilasflow.airtableTool` offers the
   Airtable node to an agent, running the node itself with its token. You
   choose the base, the table, the operation and the output layout, and on a
