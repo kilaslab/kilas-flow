@@ -251,7 +251,6 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Changed
 
-- Inspector: fixed values in key-value rows, Set rows and condition operands now read in the interface font; only expressions (and Set rows of array/object type, which hold JSON) keep the monospace face. Clean reimplementation inspired by n8n's inspector UX.
 - Every empty list uses one empty-state composition (a glyph chip, a title, a
   line of what to do and at most one action), including the Executions tab
   of a workflow, which had its own.
@@ -261,6 +260,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   so no text is smaller than 11 px. Node subtitles, port labels and
   key-value field names are in the sans face; mono is left to expressions,
   code, JSON and ids. Table headers are sentence case.
+- Inspector: fixed values in key-value rows, Set rows and condition operands now read in the interface font; only expressions (and Set rows of array/object type, which hold JSON) keep the monospace face. Clean reimplementation inspired by n8n's inspector UX.
+
 - **Canvas visual pass.** Sticky notes take their seven colours from one
   token formula in both themes (the same hue, theme lightness), and the
   inspector's colour swatches are the notes themselves in the current theme.
