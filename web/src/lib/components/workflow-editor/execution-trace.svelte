@@ -179,7 +179,7 @@
 		{/if}
 		<details class="mt-2">
 			<summary class="cursor-pointer text-xs text-muted-foreground underline-offset-4 hover:underline">{m.executions_full_error_json()}</summary>
-			<pre class="mt-2 max-h-40 overflow-auto rounded-lg bg-background p-3 font-mono text-[0.6875rem] leading-5 break-all whitespace-pre-wrap text-muted-foreground">{prettyJSON(execution.error)}</pre>
+			<pre class="mt-2 max-h-40 overflow-auto rounded-lg bg-background p-3 font-mono text-2xs leading-5 break-all whitespace-pre-wrap text-muted-foreground">{prettyJSON(execution.error)}</pre>
 		</details>
 		<Button class="mt-2" variant="outline" onclick={() => copyText(prettyJSON(execution.error), 'error')}>{m.executions_copy_error()}</Button>
 		{#if copied === 'error'}<span class="ml-2 text-xs text-muted-foreground" role="status">{m.executions_copied()}</span>{/if}

@@ -29,7 +29,7 @@
 {#snippet inline(text: string)}
 	{#each inlineParts(text) as part, index (index)}
 		{#if part.kind === 'code'}
-			<code class="rounded bg-muted px-1 font-mono text-[0.6875rem] break-words">{part.text}</code>
+			<code class="rounded bg-muted px-1 font-mono text-2xs break-words">{part.text}</code>
 		{:else if part.kind === 'strong'}
 			<strong class="font-medium text-foreground">{part.text}</strong>
 		{:else if part.kind === 'link'}

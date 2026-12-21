@@ -905,7 +905,7 @@
 			<div class="overflow-hidden rounded-xl border border-border bg-card">
 				<Table.Root class="min-w-[44rem]">
 					<Table.Caption class="sr-only">{m.datastores_rows_caption({ name: detail.name })}</Table.Caption>
-					<Table.Header class="[&_th]:h-7 [&_th]:px-3 [&_th]:text-xs [&_th]:uppercase [&_th]:tracking-wide [&_th]:text-muted-foreground [&_td]:h-(--kf-row-h-table)">
+					<Table.Header class="[&_th]:h-7 [&_th]:px-3 [&_th]:text-xs [&_th]:font-medium [&_th]:text-muted-foreground [&_td]:h-(--kf-row-h-table)">
 						<Table.Row>
 							{#if canWriteRows}
 								<Table.Head scope="col" class="w-8">
@@ -958,7 +958,7 @@
 											{#if !column.system}
 												<span class="font-normal text-muted-foreground">· {displayType(column.type)}</span>
 												{#each columnBadges(column) as badge (badge)}
-													<span class="rounded border border-border px-1 text-[10px] font-normal text-muted-foreground" title={badge === 'required' ? m.datastores_required_title() : m.datastores_unique_title()}>{badge === 'required' ? m.datastores_required_badge() : m.datastores_unique_badge()}</span>
+													<span class="rounded border border-border px-1 text-2xs font-normal text-muted-foreground" title={badge === 'required' ? m.datastores_required_title() : m.datastores_unique_title()}>{badge === 'required' ? m.datastores_required_badge() : m.datastores_unique_badge()}</span>
 												{/each}
 											{/if}
 											{#if !column.system && canManageColumns}
@@ -1427,8 +1427,8 @@
 					<ul class="grid gap-2">
 						{#each transferReport.failed as issue (`${issue.line}-${issue.column}`)}
 							<li class="flex flex-wrap items-baseline gap-x-2 rounded-lg border border-border px-3 py-2 text-xs leading-5">
-								<span class="inline-flex items-center rounded-full border border-destructive/30 bg-destructive/10 px-2 py-0 text-[0.6875rem] font-medium text-destructive">{severityLabel(issue.severity)}</span>
-								<span class="font-mono text-[0.6875rem] text-muted-foreground">{m.datastores_issue_line({ line: issue.line, column: issue.column })}</span>
+								<span class="inline-flex items-center rounded-full border border-destructive/30 bg-destructive/10 px-2 py-0 text-2xs font-medium text-destructive">{severityLabel(issue.severity)}</span>
+								<span class="font-mono text-2xs text-muted-foreground">{m.datastores_issue_line({ line: issue.line, column: issue.column })}</span>
 								<span class="w-full text-muted-foreground">{issue.reason}</span>
 							</li>
 						{/each}

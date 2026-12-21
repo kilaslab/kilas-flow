@@ -68,7 +68,7 @@
 		data-testid="activation-notices"
 	>
 		{#if heading}
-			<p class="border-b border-warning/20 px-3 py-1 text-[0.6875rem] font-medium text-muted-foreground">{heading}</p>
+			<p class="border-b border-warning/20 px-3 py-1 text-2xs font-medium text-muted-foreground">{heading}</p>
 		{/if}
 		<ul class="divide-y divide-warning/15">
 			{#each notices as notice (notice.key)}
@@ -84,10 +84,10 @@
 								<!-- Selectable rather than truncated: when the clipboard is
 								     unavailable, reading the URL by eye is the only way left
 								     to get it into somebody else's console. -->
-								<code class="min-w-0 flex-1 break-all rounded border border-border bg-muted/60 px-1 py-0 font-mono text-[0.6875rem] leading-4">{notice.url}</code>
+								<code class="min-w-0 flex-1 break-all rounded border border-border bg-muted/60 px-1 py-0 font-mono text-2xs leading-4">{notice.url}</code>
 								<button
 									type="button"
-									class="inline-flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-border bg-card px-1 text-[0.6875rem] font-medium transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
+									class="inline-flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-border bg-card px-1 text-2xs font-medium transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
 									onclick={() => void copy(notice)}
 								>
 									{#if copiedKey === notice.key && !copyFailed}
@@ -102,7 +102,7 @@
 								</button>
 							</div>
 							{#if copiedKey === notice.key && copyFailed}
-								<p role="alert" class="mt-1 text-[0.6875rem] text-destructive">{m.editor_clipboard_unavailable()}</p>
+								<p role="alert" class="mt-1 text-2xs text-destructive">{m.editor_clipboard_unavailable()}</p>
 							{/if}
 						{/if}
 					</div>
