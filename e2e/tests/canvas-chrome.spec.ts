@@ -131,3 +131,34 @@ test('light tiles keep a soft border: none darker than L 0.60 at rest', async ({
 	// The idle border is the strong border token, around L 0.80.
 	for (const entry of lightness) expect(entry.l).toBeGreaterThan(0.7);
 });
+
+// FEAT-6m295t criterion 4: the minimap follows the theme's tokens too. It
+// appears above twelve nodes; in light its panel is the light card surface,
+// and the same canvas in dark draws a different (dark) one.
+test('the minimap takes the light card surface in light and the dark one in dark', async ({ page, server }) => {
+	const nodes = Array.from({ length: 14 }, (_, i) => node(`n${i}`, `Step ${i}`, 'kilasflow.noOp', i * 220, (i % 3) * 120));
+	const connections = nodes.slice(1).map((target, i) => main(`c${i}`, nodes[i].id, target.id));
+	const workflow = await createWorkflow(server.baseURL, { schemaVersion: 1, name: 'Minimap theme', nodes, connections, settings: {} });
+	const panel = async (theme: 'light' | 'dark') => {
+		await page.addInitScript((value) => localStorage.setItem('kilasflow.theme', value), theme);
+		await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+		await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+		await expect(page.locator('.svelte-flow__minimap')).toBeVisible();
+		return page.evaluate(() => {
+			const map = document.querySelector('.svelte-flow__minimap');
+			const probe = document.createElement('div');
+			probe.style.backgroundColor = 'var(--card)';
+			document.body.append(probe);
+			const card = getComputedStyle(probe).backgroundColor;
+			probe.remove();
+			// xyflow paints bgColor on the minimap panel itself.
+			const painted = map ? getComputedStyle(map).backgroundColor : '';
+			return { card, painted };
+		});
+	};
+	const light = await panel('light');
+	expect(light.painted, JSON.stringify(light)).toBe(light.card);
+	const dark = await panel('dark');
+	expect(dark.painted, JSON.stringify(dark)).toBe(dark.card);
+	expect(dark.painted).not.toBe(light.painted);
+});
