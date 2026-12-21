@@ -279,6 +279,51 @@ func TestAStreamingChatSendsAReplyItCouldNotStreamWhole(t *testing.T) {
 	}
 }
 
+// A last node that drops the item (a Filter that keeps nothing after a step
+// that set the text) answers {}: n8n's last-node-executed rule. An earlier
+// node's text is never the answer — not held, not to a history load by a
+// run, and not as a streamed reply, which then sends no item at all.
+func TestAChatWhoseLastNodeDroppedTheItemAnswersNothingEarlier(t *testing.T) {
+	site := newChatSite(t, nil, webhook.Limits{})
+	dropAll := func() workflow.Node {
+		return workflow.Node{
+			ID: "filter", Name: "Filter", Type: nodes.FilterNodeType, TypeVersion: workflow.V(1),
+			Parameters: map[string]any{"conditions": []any{map[string]any{"field": "absent", "operator": "equals", "value": "yes"}}},
+		}
+	}
+	for name, test := range map[string]struct {
+		options map[string]any
+		message string
+	}{
+		"held":                {nil, helloMessage},
+		"history load by run": {map[string]any{"loadPreviousSession": webhook.ChatLoadManually}, `{"action":"loadPreviousSession","sessionId":"session-1"}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			address := site.url(t, site.activate(t, chatDocument("Dropped "+name, publicChat(test.options, nil), replyNode("set", "RAW"), dropAll())))
+			answer := site.serve(chatPost(address, test.message))
+			if answer.Code != http.StatusOK || strings.TrimSpace(answer.Body.String()) != "{}" {
+				t.Fatalf("answer = %d %s, want 200 {}", answer.Code, answer.Body)
+			}
+			if strings.Contains(answer.Body.String(), "RAW") {
+				t.Errorf("answer = %s carries the dropped text", answer.Body)
+			}
+		})
+	}
+	t.Run("streamed", func(t *testing.T) {
+		address := site.url(t, site.activate(t, chatDocument("Dropped streamed",
+			publicChat(map[string]any{"responseMode": webhook.ChatRespondStreaming}, nil), replyNode("set", "RAW"), dropAll())))
+		answer := site.serve(chatPost(address, helloMessage))
+		if answer.Code != http.StatusOK || strings.Contains(answer.Body.String(), "RAW") {
+			t.Fatalf("answer = %d %s, want 200 without the dropped text", answer.Code, answer.Body)
+		}
+		for _, line := range strings.Split(answer.Body.String(), "\n") {
+			if strings.Contains(line, `"type":"item"`) || strings.Contains(line, `"type":"error"`) {
+				t.Errorf("chunk %s, want no item and no error", line)
+			}
+		}
+	})
+}
+
 // fakeHistory records what the boundary asked and answers a fixed
 // conversation.
 type fakeHistory struct {

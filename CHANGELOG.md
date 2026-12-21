@@ -245,9 +245,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   parameters and speaks n8n's chat protocol, so a chat or widget moved from
   n8n keeps working: `sendMessage` and `loadPreviousSession`, JSON or
   multipart with files (stored under the run as `data0`, `data1`, … with a
-  `files` summary), answered when the workflow finishes (the last node's first
-  item, as n8n answers, so a guardrails step after the agent has the final
-  word), from a Respond to Webhook node, or streamed as newline-delimited
+  `files` summary), answered when the workflow finishes (the first item of the
+  last node that ran, or `{}` when it put out none, as n8n answers, so a
+  guardrails step after the agent has the final word), from a Respond to
+  Webhook node, or streamed as newline-delimited
   `begin`/`item`/`end` chunks of the workflow's AI Agents only.
   Authentication is none, basic auth (a realm per chat), or
   `kilasflowUserAuth`: a person signed in to the chat's workspace (who
