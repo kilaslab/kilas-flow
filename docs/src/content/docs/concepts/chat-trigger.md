@@ -428,19 +428,30 @@ names what changes:
 
 - `n8nUserAuth` arrives as `kilasflowUserAuth`. n8n's
   `requireExecuteAccess` and `trustedSource` are not carried, so any signed-in
-  member of the workspace can chat, and the item always carries `user`.
+  member of the workspace can chat. The item carries `user` as `{id, email}`
+  for signed-in members, whatever `includeUserInOutput` said, and without
+  n8n's `firstName` and `lastName`; an embed session's message carries no
+  `user`.
+- A private chat's authentication is not carried: n8n never asks a private
+  chat's visitors to sign in.
 - The memory wired into a public chat that shows earlier messages from memory
   stays wired. A private chat has no Memory input in n8n, so a memory wired to
   one, and its `loadPreviousSession: memory`, are not carried.
 - `responseNodes` is kept and flagged; the chat is refused at activation until
   Respond to Chat arrives or the response mode is changed.
-- An expression in a chat setting is kept and flagged, since the chat refuses
-  one.
-- n8n Chat Hub's settings, `options.autoSaveHighlightedData` and
-  `binaryPropertyName` are not carried, and texts left at n8n's defaults show
-  KilasFlow's own wording.
+- An expression in a chat setting, or in place of the whole `options`, is kept
+  and flagged, since the chat refuses one; so is a value the chat does not
+  accept, such as a `public` that is not true or false.
+- n8n Chat Hub's settings and `options.autoSaveHighlightedData` are not
+  carried, and files are named `data0`, `data1`, … whatever
+  `options.binaryPropertyName` said.
+- Texts left at n8n's defaults show KilasFlow's own wording, and a hosted page
+  left at n8n's greeting opens with KilasFlow's default one.
 
-The chat's address is minted here on activation, so share the new link.
-Exporting writes the chat back under n8n's keys, `kilasflowUserAuth` as
-`n8nUserAuth` with `includeUserInOutput` on. The full list is in
+The chat's address is minted here on activation, so every page that embeds the
+chat and every link shared to it needs the new address. Exporting writes the
+chat back under n8n's keys, `kilasflowUserAuth` as `n8nUserAuth` with
+`includeUserInOutput` on; a private chat is written without the authentication,
+hosted-page options and Respond to Webhook answer n8n's private chat does not
+have. The full list is in
 [Migrating from n8n](/guides/n8n-migration/#triggers).
