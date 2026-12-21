@@ -65,9 +65,12 @@ export interface ChatI18n {
 	attachedFiles: string;
 	/** Announced while a reply is on its way. */
 	typing: string;
-	/** Announced when a reply has finished arriving. */
+	/**
+	 * Announced when a streamed reply has finished arriving. A reply that
+	 * arrives whole is read out by the message log instead.
+	 */
 	replyReceived: string;
-	/** Shown and announced when the workflow answered with no text at all. */
+	/** Shown (and so read out by the message log) when the workflow answered with no text at all. */
 	noReply: string;
 	/** Announced while a previous conversation is being loaded. */
 	loadingConversation: string;
