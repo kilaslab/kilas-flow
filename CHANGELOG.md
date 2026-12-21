@@ -32,6 +32,16 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- `examples/`: two example host apps, a Next.js one on `@kilaslab/flow-react`
+  and a SvelteKit one on `@kilaslab/flow-svelte`. Each is a pretend two-tenant
+  SaaS that mints embed sessions on the server, embeds the editor, the run
+  history and the data table grid, lists and creates a customer's workflows
+  with a workspace session, white-labels each tenant, publishes host events
+  and shows per-tenant usage. `node examples/setup.mjs` starts KilasFlow with
+  Docker Compose and provisions both tenants. CI builds both apps and drives
+  them in a browser against a real binary (`make test-examples`). The docs
+  guide "Embed KilasFlow in your SaaS" walks through their code, and its
+  excerpts are compared with the apps' files.
 - `@kilaslab/flow-react`, `@kilaslab/flow-vue` and `@kilaslab/flow-svelte`
   have a `<KilasFlowDatastore>` component: the embedded data table grid,
   mounted from a datastore session with the same session refresh as the
@@ -244,6 +254,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 - The inspector no longer draws a frame around a whole list of conditions,
   rules, fields or assignments: each row keeps its own card, so the IF,
   Switch and Set panels stack at most two bordered boxes.
+- Every empty list uses one empty-state composition (a glyph chip, a title, a
+  line of what to do and at most one action), including the Executions tab
+  of a workflow, which had its own.
 - **One type scale.** Tailwind's `text-*` utilities now map to the six sizes
   of the UI, 11/12/13/14/16/20 px (`text-2xs` is new, `text-sm` is the 13 px
   body size, `text-base` 14 px), and every arbitrary `text-[…]` size is gone,

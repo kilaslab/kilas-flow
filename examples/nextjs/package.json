@@ -1,0 +1,29 @@
+{
+	"name": "orderly-nextjs",
+	"version": "0.0.0",
+	"private": true,
+	"description": "Orderly, a pretend two-tenant SaaS that embeds KilasFlow with Next.js and @kilaslab/flow-react.",
+	"license": "Apache-2.0",
+	"type": "module",
+	"packageManager": "pnpm@10.15.0",
+	"scripts": {
+		"dev": "next dev",
+		"build": "next build",
+		"start": "next start",
+		"check": "next typegen && tsc --noEmit"
+	},
+	"dependencies": {
+		"@kilaslab/flow-react": "file:../../sdk-react",
+		"@kilaslab/flow-sdk": "file:../../sdk",
+		"next": "16.5.3",
+		"react": "19.3.1",
+		"react-dom": "19.3.1",
+		"server-only": "0.0.1"
+	},
+	"devDependencies": {
+		"@types/node": "24.19.5",
+		"@types/react": "19.3.4",
+		"@types/react-dom": "19.3.0",
+		"typescript": "6.0.3"
+	}
+}
