@@ -17,9 +17,10 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { packSdk, scaffoldExternalSource } from '../fixtures/epic-external';
-import { readCapstoneConfig } from '../fixtures/epic-config';
+import { capstoneSecrets, readCapstoneConfig } from '../fixtures/epic-config';
 import { EMULATED_SESSIONS, EMULATED_WAHA_KEY, startEmulators } from '../fixtures/epic-emulators';
-import { isPrivateAddress, loadPinnedChattingTemplate, parseQuickTunnelUrl } from '../fixtures/epic-real';
+import { containerView, isPrivateAddress, loadPinnedChattingTemplate, parseQuickTunnelUrl } from '../fixtures/epic-real';
+import { isInboundPing } from '../fixtures/epic-proofs';
 import {
 	classifyFailure,
 	classifyNpmError,
@@ -609,15 +610,48 @@ test('tunnel: the quick-tunnel address is read out of cloudflared output, nothin
 	expect(parseQuickTunnelUrl('INF Requesting new quick Tunnel on trycloudflare.com...')).toBeNull();
 	expect(parseQuickTunnelUrl('http://plain.trycloudflare.com')).toBeNull();
 	expect(parseQuickTunnelUrl('https://api.trycloudflare.com.evil.example')).toBeNull();
+	// cloudflared's own error line names the API it asked, which is no tunnel.
+	expect(parseQuickTunnelUrl('ERR failed to request quick Tunnel: Post "https://api.trycloudflare.com/tunnel": dial tcp: i/o timeout')).toBeNull();
 });
 
 test('outbound: literal private addresses need a private-endpoint admission, public names do not', () => {
-	for (const host of ['localhost', 'host.docker.internal', '10.1.2.3', '127.0.0.1', '172.20.0.5', '192.168.1.10', '100.100.1.1', '::1', 'fd00::1']) {
+	for (const host of ['localhost', 'host.docker.internal', '10.1.2.3', '127.0.0.1', '172.20.0.5', '192.168.1.10', '100.100.1.1', '169.254.1.1', '0.0.0.0', '::1', '[::1]', 'fd00::1', new URL('http://[fe80::1]:3000').hostname]) {
 		expect(isPrivateAddress(host), host).toBe(true);
 	}
 	for (const host of ['api.telegram.org', 'openrouter.ai', '8.8.8.8', '172.32.0.1', 'waha.example.com']) {
 		expect(isPrivateAddress(host), host).toBe(false);
 	}
+});
+
+test('outbound: a service on the operator machine is reached from the container as host.docker.internal', () => {
+	expect(containerView('http://localhost:3000/')).toBe('http://host.docker.internal:3000');
+	expect(containerView('http://127.0.0.1:3000')).toBe('http://host.docker.internal:3000');
+	expect(containerView('http://[::1]:3000')).toBe('http://host.docker.internal:3000');
+	expect(containerView('https://waha.example.com')).toBe('https://waha.example.com');
+	expect(containerView('http://192.168.1.5:3000')).toBe('http://192.168.1.5:3000');
+});
+
+test('proof 2 matches only the inbound ping, not the status and ack events a real session also delivers', () => {
+	expect(isInboundPing({ event: 'message', payload: { body: 'ping', fromMe: false } })).toBe(true);
+	expect(isInboundPing({ event: 'message', session: 'default', payload: { from: 'x@s.whatsapp.net', body: 'ping' } })).toBe(true);
+	expect(isInboundPing({ event: 'message', payload: { body: 'pong', fromMe: false } })).toBe(false);
+	expect(isInboundPing({ event: 'message', payload: { body: 'ping', fromMe: true } })).toBe(false);
+	expect(isInboundPing({ event: 'message.any', payload: { body: 'ping' } })).toBe(false);
+	expect(isInboundPing({ event: 'session.status', payload: { status: 'WORKING' } })).toBe(false);
+	expect(isInboundPing(null)).toBe(false);
+});
+
+test('redaction: WhatsApp addresses and the operator chat never reach a report', () => {
+	const config = readCapstoneConfig({ KILASFLOW_CAPSTONE_TELEGRAM_CHAT_ID: '987654321', KILASFLOW_CAPSTONE_WAHA_SESSION_A: 'acme-sales' });
+	const text = redact(
+		'WAHA GET /api/acme-sales/chats/6281234567890@c.us/messages answered 500; reply went to chat 987654321 from 628111@s.whatsapp.net',
+		capstoneSecrets(config)
+	);
+	expect(text).not.toContain('6281234567890');
+	expect(text).not.toContain('628111@');
+	expect(text).not.toContain('987654321');
+	expect(text).not.toContain('acme-sales');
+	expect(text).toContain('<whatsapp-id>@c.us');
 });
 
 test('template: the pinned WAHA chatting template is refused when its bytes differ from the manifest', async () => {

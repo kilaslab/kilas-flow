@@ -48,6 +48,8 @@ import {
 	type ProofContext
 } from '../fixtures/epic-proofs';
 import {
+	SideNotReady,
+	SideUnavailable,
 	TemplateUnavailable,
 	configuredTelegramSide,
 	configuredWahaSide,
@@ -168,8 +170,11 @@ async function classifyError(
 			...(error.classification.outcome === 'unavailable' ? { recovery } : {})
 		};
 	}
-	if (error instanceof TemplateUnavailable) {
+	if (error instanceof TemplateUnavailable || error instanceof SideUnavailable) {
 		return { outcome: 'unavailable', cause: 'third-party', reason: error.message, recovery };
+	}
+	if (error instanceof SideNotReady) {
+		return { outcome: 'skipped', reason: error.message, recovery: error.recovery };
 	}
 	// Docker first: without it nothing ran. Then the proof's own third party,
 	// so a Telegram or WAHA outage reads as unavailable rather than as red.
@@ -246,7 +251,9 @@ async function recorded(
 		...(cause ? { cause } : {}),
 		reason: redact(reason, secrets),
 		...(recovery ? { recovery: redact(recovery, secrets) } : {}),
-		evidence,
+		// Evidence is redacted like every other field: it is uploaded as an
+		// artifact, and a side may note an address or an id.
+		evidence: JSON.parse(redact(JSON.stringify(evidence), secrets)) as Record<string, unknown>,
 		noNode,
 		gaps: gaps.map((gap) => redact(gap, secrets)),
 		startedAt,
@@ -286,18 +293,25 @@ async function tunnelMissing(): Promise<CapstoneAbort | null> {
 		await execFileAsync(config.tunnelBinary, ['--version'], { timeout: 20_000 });
 		return null;
 	} catch {
+		// Unavailable, not skipped: the credentials are configured, so a
+		// missing tunnel must not turn the real proofs quietly green.
 		return new CapstoneAbort(
-			'skipped',
+			'unavailable',
 			`the real sides need a public HTTPS address and \`${config.tunnelBinary}\` could not be run`,
 			'install cloudflared (https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) or set KILASFLOW_CAPSTONE_TUNNEL to its path, then re-run `make test-e2e-capstone e2e-capstone-report`'
 		);
 	}
 }
 
-const reprobeTelegram = () =>
-	config.sides === 'emulated'
-		? Promise.resolve({ healthy: true })
-		: reprobeThirdParty(`https://api.telegram.org/bot${config.telegram.botToken ?? 'none'}/getMe`);
+const reprobeTelegram = async () => {
+	if (config.sides === 'emulated') return { healthy: true };
+	const telegram = await reprobeThirdParty(`https://api.telegram.org/bot${config.telegram.botToken ?? 'none'}/getMe`);
+	if (!telegram.healthy) return telegram;
+	// The model provider is the proof's second third party.
+	return reprobeThirdParty(`${config.telegram.modelBaseUrl}/models`, {
+		headers: { authorization: `Bearer ${config.telegram.openRouterKey ?? ''}` }
+	});
+};
 const reprobeWaha = () =>
 	config.sides === 'emulated' || !config.waha.url
 		? Promise.resolve({ healthy: true })

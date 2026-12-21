@@ -305,11 +305,12 @@ export async function waitForMatchingExecution(
 // --- Proof 1: Telegram + AI agent ------------------------------------------
 
 export async function proofTelegramAgent(host: EpicHost, side: TelegramSide, ctx?: ProofContext): Promise<void> {
-	const options = await side.prepare();
-	const bot = side.botCredential();
-	const model = side.model();
-	const server = await host.start(options);
+	let server: EpicServer | undefined;
 	try {
+		const options = await side.prepare();
+		const bot = side.botCredential();
+		const model = side.model();
+		server = await host.start(options);
 		const baseURL = server.baseURL;
 
 		const botId = (
@@ -450,12 +451,23 @@ export async function proofTelegramAgent(host: EpicHost, side: TelegramSide, ctx
 		const update = epicUpdate('What is the capital of France? Answer in ten words or fewer.');
 		expect((await deliverTelegramUpdate(baseURL, route, update, secret)).status).toBe(404);
 	} finally {
-		await server.close();
+		// The side closes even when the server never started: a real side has
+		// already opened a tunnel and touched the bot's webhook in prepare().
+		await server?.close();
 		await side.close();
 	}
 }
 
 // --- Proof 2: WAHA chatting template, two tenants, HMAC --------------------
+
+// The delivery the proof provoked: an inbound "ping" message. A real WAHA
+// session also delivers session.status, message.ack and message.any events
+// (the webhook subscribes to "*"), and any of those runs to `succeeded`, so
+// "any new execution" would let the proof pass with no ping handled.
+export function isInboundPing(item: unknown): boolean {
+	const event = item as { event?: unknown; payload?: { body?: unknown; fromMe?: unknown } } | null;
+	return event?.event === 'message' && event.payload?.fromMe !== true && event.payload?.body === 'ping';
+}
 
 export async function proofWahaTwoTenants(
 	host: EpicHost,
@@ -463,9 +475,11 @@ export async function proofWahaTwoTenants(
 	template: Record<string, unknown>,
 	ctx?: ProofContext
 ): Promise<void> {
-	const serverA = await host.start(await side.prepare(0));
-	const serverB = await host.start(await side.prepare(1));
+	let serverA: EpicServer | undefined;
+	let serverB: EpicServer | undefined;
 	try {
+		serverA = await host.start(await side.prepare(0));
+		serverB = await host.start(await side.prepare(1));
 		const tenants = [
 			{ server: serverA, label: 'client A', secret: randomBytes(24).toString('hex') },
 			{ server: serverB, label: 'client B', secret: randomBytes(24).toString('hex') }
@@ -521,7 +535,7 @@ export async function proofWahaTwoTenants(
 			serverA.baseURL,
 			imported[0].workflow.id,
 			knownFirst.map((item) => item.id),
-			() => true,
+			isInboundPing,
 			imported[0].triggerId
 		);
 		expect(one.status).toBe('succeeded');
@@ -530,7 +544,7 @@ export async function proofWahaTwoTenants(
 			serverB.baseURL,
 			imported[1].workflow.id,
 			knownSecond.map((item) => item.id),
-			() => true,
+			isInboundPing,
 			imported[1].triggerId
 		);
 		expect(two.status).toBe('succeeded');
@@ -555,8 +569,8 @@ export async function proofWahaTwoTenants(
 		}
 	} finally {
 		await side.close();
-		await serverB.close();
-		await serverA.close();
+		await serverB?.close();
+		await serverA?.close();
 	}
 }
 

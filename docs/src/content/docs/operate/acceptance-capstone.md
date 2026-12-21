@@ -170,22 +170,34 @@ Notes that shape the real proofs:
   [Webhooks](/concepts/webhooks/#receiving-telegram-updates-on-a-laptop) is the
   approach, automated. The run waits until the tunnel's hostname resolves,
   because Telegram refuses a host it cannot resolve.
-- The bot token's webhook is cleared at the start of the proof and again on the
-  way out, so a crashed run never leaves the bot pointed at a dead tunnel. Use a
-  bot that serves nothing else: the proof replaces its webhook.
+- Use a bot that serves nothing else: the proof replaces its webhook. If the bot
+  already delivers somewhere other than an earlier run's quick tunnel, the proof
+  refuses (`skipped`, with the fix) instead of taking it over; an earlier run's
+  stale webhook is cleared, and the run removes its own on the way out, so a
+  crash never leaves the bot pointed at a dead tunnel.
+  `KILASFLOW_CAPSTONE_TELEGRAM_CHAT_ID` is the numeric chat id (`message.chat.id`
+  in `getUpdates`).
 - The two WAHA sessions must be different WhatsApp accounts that can message
   each other. The proof writes `ping` from each to the other and the official
-  template answers `pong`; nothing else is sent. Each session's webhook list is
-  restored on the way out. A WAHA server on a private address works when the
-  runner can reach it; the image is admitted to it as a private endpoint.
+  template answers `pong`; nothing else is sent. Registering a webhook restarts
+  a WAHA session, so the proof waits (up to two minutes) for both to report
+  `WORKING` before it writes. Each `pong` is read back from
+  `GET /api/{session}/chats/{chatId}/messages`, which on the NOWEB engine needs
+  its message store enabled. Each session's webhook list is restored on the way
+  out.
+- The server under test runs in a container, so it is the container that must
+  reach the WAHA server: a `localhost` or `127.0.0.1` address is handed to the
+  server as `host.docker.internal`, and a private address is admitted as a
+  private endpoint.
 - A real WAHA server delivers `session.status` and `message.ack` events as
   well as messages, which is why the suite waits for an execution whose trigger
   output matches the message it sent rather than for any new execution.
 
-Nothing in the report ever carries a secret: every record and both rendered
-reports pass through a redaction step that strips the configured values, bearer
-values a service echoes, and the webhook routes (a capability in their own
-right) before a byte is written or printed.
+Nothing in the report ever carries a secret: every record (its evidence
+included) and both rendered reports pass through a redaction step that strips
+the configured values, the Telegram chat id, the WAHA session names, WhatsApp
+addresses, bearer values a service echoes, and the webhook routes (a capability
+in their own right) before a byte is written or printed.
 
 ## Configuration
 
@@ -250,7 +262,9 @@ on a pull request, in two jobs:
 
 Both upload the report (`report.md`, `report.json` and every record) as a run
 artifact. A dispatch can pick one job, the image, the package spec and the
-Telegram inbound mode.
+Telegram inbound mode. When credentials are configured but cloudflared cannot
+be run, the real proofs report `unavailable` rather than `skipped`, so a broken
+tunnel install never turns them quietly green.
 
 ## Where the numbers come from
 

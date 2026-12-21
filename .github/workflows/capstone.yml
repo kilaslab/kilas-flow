@@ -43,7 +43,7 @@ name: Capstone
 #   emulated Bot API delivers to the webhook the trigger registered, and the two
 #   emulated WAHA sessions message each other with HMAC-signed deliveries. It
 #   needs no secret, so it is green or it is a regression.
-# - `published` pulls the published image, installs the published package and
+# - `capstone` pulls the published image, installs the published package and
 #   talks to the real Telegram Bot API, OpenRouter and the operator's WAHA
 #   server through cloudflared quick tunnels. A proof whose credentials are not
 #   configured reports `skipped` with the recovery command.

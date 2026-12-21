@@ -70,7 +70,9 @@ export async function freePort(): Promise<number> {
 	return port;
 }
 
-const QUICK_TUNNEL_URL = /https:\/\/[a-z0-9-]+\.trycloudflare\.com(?![a-z0-9.-])/;
+// `api.trycloudflare.com` is the service cloudflared asks for a tunnel, and it
+// appears in cloudflared's own error lines; it is never a tunnel's address.
+const QUICK_TUNNEL_URL = /https:\/\/(?!api\.)[a-z0-9-]+\.trycloudflare\.com(?![a-z0-9.-])/;
 
 /** The quick-tunnel address cloudflared prints, or null. Pure, for the machinery tests. */
 export function parseQuickTunnelUrl(text: string): string | null {
@@ -91,7 +93,12 @@ export function cloudflaredTunnels(binary: string): TunnelFactory {
 		});
 		let output = '';
 		const publicUrl = await new Promise<string>((resolve, reject) => {
-			const timer = setTimeout(() => reject(new Error(`cloudflared printed no quick-tunnel address for ${label} within 60s:\n${output.slice(-2000)}`)), 60_000);
+			const fail = (message: string) => {
+				clearTimeout(timer);
+				if (child.exitCode === null) child.kill('SIGTERM');
+				reject(new SideUnavailable(message));
+			};
+			const timer = setTimeout(() => fail(`cloudflared printed no quick-tunnel address for ${label} within 60s:\n${output.slice(-2000)}`), 60_000);
 			const read = (chunk: Buffer) => {
 				output += chunk.toString('utf-8');
 				const found = parseQuickTunnelUrl(output);
@@ -102,14 +109,8 @@ export function cloudflaredTunnels(binary: string): TunnelFactory {
 			};
 			child.stdout?.on('data', read);
 			child.stderr?.on('data', read);
-			child.once('error', (error) => {
-				clearTimeout(timer);
-				reject(new Error(`could not start ${binary}: ${error.message}`));
-			});
-			child.once('exit', (code) => {
-				clearTimeout(timer);
-				reject(new Error(`cloudflared exited (${code}) before printing an address:\n${output.slice(-2000)}`));
-			});
+			child.once('error', (error) => fail(`could not start ${binary}: ${error.message}`));
+			child.once('exit', (code) => fail(`cloudflared exited (${code}) before printing an address:\n${output.slice(-2000)}`));
 		});
 		const host = new URL(publicUrl).hostname;
 		for (let attempt = 0; ; attempt += 1) {
@@ -119,7 +120,7 @@ export function cloudflaredTunnels(binary: string): TunnelFactory {
 			} catch (error) {
 				if (attempt >= 60) {
 					child.kill('SIGTERM');
-					throw new Error(`the quick tunnel ${host} never resolved: ${error instanceof Error ? error.message : String(error)}`);
+					throw new SideUnavailable(`the quick tunnel ${host} never resolved: ${error instanceof Error ? error.message : String(error)}`);
 				}
 				await delay(1000);
 			}
@@ -132,6 +133,46 @@ export function cloudflaredTunnels(binary: string): TunnelFactory {
 			}
 		};
 	};
+}
+
+/** A tunnel or a third-party session was not available: an outage, not a regression. */
+export class SideUnavailable extends Error {
+	constructor(message: string) {
+		super(message);
+		this.name = 'SideUnavailable';
+	}
+}
+
+/** The side cannot run as configured: the operator's to fix, reported as skipped. */
+export class SideNotReady extends Error {
+	readonly recovery: string;
+	constructor(message: string, recovery: string) {
+		super(message);
+		this.name = 'SideNotReady';
+		this.recovery = recovery;
+	}
+}
+
+/**
+ * A quick tunnel prints its address before its connection to Cloudflare is
+ * registered, and answers 502/530 until then. The first real use of a tunnel is
+ * a delivery whose status the proof asserts, so wait until the server answers
+ * through it.
+ */
+export async function waitForTunnel(tunnel: PublicTunnel, timeoutMs = 90_000): Promise<void> {
+	const deadline = Date.now() + timeoutMs;
+	let last = '';
+	while (Date.now() < deadline) {
+		try {
+			const response = await fetch(`${tunnel.runnerUrl}/api/v1/health`, { signal: AbortSignal.timeout(10_000) });
+			if (response.ok) return;
+			last = `status ${response.status}`;
+		} catch (error) {
+			last = error instanceof Error ? error.message : String(error);
+		}
+		await delay(1000);
+	}
+	throw new SideUnavailable(`the server never answered through ${new URL(tunnel.publicUrl).hostname} (${last})`);
 }
 
 /** The emulators' own address table, as a tunnel factory. */
@@ -169,14 +210,37 @@ async function wahaApi(base: string, apiKey: string, method: string, path: strin
 }
 
 /** A literal private or loopback address needs a private-endpoint admission. */
-export function isPrivateAddress(host: string): boolean {
+export function isPrivateAddress(hostname: string): boolean {
+	// URL.hostname keeps an IPv6 literal's brackets.
+	const host = hostname.replace(/^\[|\]$/g, '');
 	if (host === 'localhost' || host === 'host.docker.internal') return true;
 	if (isIP(host) === 4) {
 		const [a, b] = host.split('.').map(Number);
-		return a === 10 || a === 127 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
+		return (
+			a === 0 ||
+			a === 10 ||
+			a === 127 ||
+			(a === 169 && b === 254) ||
+			(a === 172 && b >= 16 && b <= 31) ||
+			(a === 192 && b === 168) ||
+			(a === 100 && b >= 64 && b <= 127)
+		);
 	}
-	if (isIP(host) === 6) return host === '::1' || /^f[cd]/i.test(host);
+	if (isIP(host) === 6) return host === '::1' || host === '::' || /^f[cd]/i.test(host) || /^fe[89ab]/i.test(host);
 	return false;
+}
+
+/**
+ * The server runs in a container, where loopback is the container itself: a
+ * service the operator runs on this machine is host.docker.internal there.
+ */
+export function containerView(raw: string): string {
+	const url = new URL(raw);
+	const host = url.hostname.replace(/^\[|\]$/g, '');
+	if (host === 'localhost' || host === '::1' || (isIP(host) === 4 && host.startsWith('127.'))) {
+		url.hostname = 'host.docker.internal';
+	}
+	return url.toString().replace(/\/+$/, '');
 }
 
 function outboundFor(urls: string[]): Pick<HostStartOptions, 'allowedHosts' | 'privateEndpoints'> {
@@ -227,9 +291,20 @@ export function realTelegramSide(options: RealTelegramOptions): TelegramSide {
 	return {
 		kind: 'real',
 		async prepare(): Promise<HostStartOptions> {
-			// A stale webhook from an earlier, crashed run would make
-			// getWebhookInfo report someone else's URL.
-			await botApi(options.apiBase, options.token, 'deleteWebhook', { drop_pending_updates: true });
+			// The proof replaces the bot's webhook. One that points anywhere but
+			// an earlier run's tunnel belongs to something live: refuse rather
+			// than take it over. A stale run's webhook is cleared.
+			const existing = ((await botApi(options.apiBase, options.token, 'getWebhookInfo')) as { url?: string }).url ?? '';
+			if (existing !== '') {
+				const host = new URL(existing).hostname;
+				if (!host.endsWith('.trycloudflare.com') && !host.endsWith('.emulated.invalid')) {
+					throw new SideNotReady(
+						`the bot already delivers to a webhook on ${host}; the proof would replace it`,
+						'use a bot that serves nothing else (a new one from @BotFather), or clear its webhook with deleteWebhook, then re-run'
+					);
+				}
+				await botApi(options.apiBase, options.token, 'deleteWebhook');
+			}
 			const hostPort = await freePort();
 			tunnel = await options.tunnels('telegram', hostPort);
 			const outbound = outboundFor([options.credentialBase ?? 'https://api.telegram.org', options.model.baseUrl]);
@@ -249,6 +324,7 @@ export function realTelegramSide(options: RealTelegramOptions): TelegramSide {
 			};
 			expect(info.url).toBe(`${current().publicUrl}${route}`);
 			if (Array.isArray(info.allowed_updates)) expect(info.allowed_updates).toContain('message');
+			await waitForTunnel(current());
 			ctx?.note('telegram.webhook', {
 				registered: true,
 				host: new URL(info.url ?? 'https://unknown.invalid').hostname,
@@ -337,6 +413,7 @@ interface SessionDocument {
 export function realWahaSide(options: RealWahaOptions): WahaSide {
 	const tunnels: Array<PublicTunnel | null> = [null, null];
 	const routes: string[] = ['', ''];
+	let provokedAt = 0;
 	const ours = (index: number): PublicTunnel => {
 		const tunnel = tunnels[index];
 		if (!tunnel) throw new Error(`the WAHA side was used before prepare(${index})`);
@@ -344,6 +421,16 @@ export function realWahaSide(options: RealWahaOptions): WahaSide {
 	};
 	const session = (index: number) =>
 		wahaApi(options.apiBase, options.apiKey, 'GET', `/api/sessions/${encodeURIComponent(options.sessions[index])}`) as Promise<SessionDocument>;
+	const untilWorking = async (index: number): Promise<void> => {
+		const deadline = Date.now() + 120_000;
+		let status = '';
+		while (Date.now() < deadline) {
+			status = String(((await session(index)) as { status?: unknown }).status ?? '');
+			if (status === 'WORKING') return;
+			await delay(2000);
+		}
+		throw new SideUnavailable(`WAHA session ${options.sessions[index]} did not return to WORKING within 120s (last status ${status || 'unknown'})`);
+	};
 	const meId = async (index: number): Promise<string> => {
 		const document = await session(index);
 		if (document.me?.id) return document.me.id;
@@ -385,10 +472,14 @@ export function realWahaSide(options: RealWahaOptions): WahaSide {
 			if (hook?.hmac && typeof hook.hmac.key === 'string' && hook.hmac.key !== '') {
 				expect(hook.hmac.key, 'the session signs with the trigger secret').toBe(secret);
 			}
+			await waitForTunnel(ours(tenantIndex));
 		},
 		async provoke(): Promise<void> {
 			// Each session writes "ping" to the other, so each tenant's inbound
-			// delivery is WAHA's own, signed by WAHA over the raw body.
+			// delivery is WAHA's own, signed by WAHA over the raw body. Writing
+			// a session's webhooks restarts it, so wait until both work again.
+			for (const index of [0, 1]) await untilWorking(index);
+			provokedAt = Math.floor(Date.now() / 1000) - 5;
 			const [a, b] = [await meId(0), await meId(1)];
 			await wahaApi(options.apiBase, options.apiKey, 'POST', '/api/sendText', { session: options.sessions[0], chatId: b, text: 'ping' });
 			await wahaApi(options.apiBase, options.apiKey, 'POST', '/api/sendText', { session: options.sessions[1], chatId: a, text: 'ping' });
@@ -403,8 +494,15 @@ export function realWahaSide(options: RealWahaOptions): WahaSide {
 				await expect
 					.poll(
 						async () => {
-							const history = (await wahaApi(options.apiBase, options.apiKey, 'GET', path)) as Array<{ body?: string; fromMe?: boolean }>;
-							return history.some((message) => message.fromMe === true && message.body === 'pong');
+							const history = (await wahaApi(options.apiBase, options.apiKey, 'GET', path)) as Array<{
+								body?: string;
+								fromMe?: boolean;
+								timestamp?: number;
+							}>;
+							// This run's pong only: a session's history keeps earlier runs'.
+							return history.some(
+								(message) => message.fromMe === true && message.body === 'pong' && (message.timestamp ?? 0) >= provokedAt
+							);
 						},
 						{ message: `session ${options.sessions[index]} sent "pong" to the other session`, timeout: options.replyWaitMs ?? 90_000 }
 					)
@@ -491,7 +589,7 @@ export function configuredWahaSide(config: CapstoneConfig): WahaSide {
 	const base = waha.url.replace(/\/+$/, '');
 	return realWahaSide({
 		apiBase: base,
-		credentialBase: base,
+		credentialBase: containerView(base),
 		apiKey: waha.apiKey,
 		sessions: [waha.sessionA, waha.sessionB],
 		tunnels: cloudflaredTunnels(config.tunnelBinary)
@@ -545,7 +643,9 @@ export async function loadPinnedChattingTemplate(
 		const { repository, commit } = manifest.sources['waha-templates'];
 		const slug = new URL(repository).pathname.replace(/^\/+|\/+$/g, '');
 		const url = `https://raw.githubusercontent.com/${slug}/${commit}/${CHATTING_TEMPLATE_PATH.replace(/^waha-templates\//, '')}`;
-		const response = await fetch(url, { signal: AbortSignal.timeout(30_000) });
+		const response = await fetch(url, { signal: AbortSignal.timeout(30_000) }).catch((error: unknown) => {
+			throw new TemplateUnavailable(`fetching the pinned WAHA chatting template failed: ${error instanceof Error ? error.message : String(error)}`);
+		});
 		if (!response.ok) throw new TemplateUnavailable(`fetching the pinned WAHA chatting template answered ${response.status} (${url})`);
 		bytes = Buffer.from(await response.arrayBuffer());
 		source = `${slug}@${commit.slice(0, 12)}`;

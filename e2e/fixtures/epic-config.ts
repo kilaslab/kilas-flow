@@ -152,6 +152,12 @@ export function readCapstoneConfig(env: Record<string, string | undefined> = pro
 				['KILASFLOW_CAPSTONE_MODEL', config.telegram.model]
 			];
 			const absent = required.filter(([, value]) => value === null).map(([name]) => name);
+			if (absent.length === 0 && !/^-?\d+$/.test(config.telegram.chatId ?? '')) {
+				return {
+					reason: 'KILASFLOW_CAPSTONE_TELEGRAM_CHAT_ID must be the numeric chat id (the reply is checked against it)',
+					recovery: 'send the bot a message, read `message.chat.id` from https://api.telegram.org/bot<token>/getUpdates, and export it'
+				};
+			}
 			if (absent.length > 0) {
 				return {
 					reason: `real Telegram proof needs ${absent.join(', ')} (bot token from BotFather, a chat that has started the bot, an OpenRouter key and its model id)`,
@@ -189,6 +195,11 @@ export function capstoneSecrets(config: CapstoneConfig): string[] {
 		config.telegram.openRouterKey,
 		config.waha.apiKey,
 		config.waha.url,
-		config.npmRegistry
+		config.npmRegistry,
+		// Not credentials, but personal: the operator's Telegram chat and the
+		// names of their WhatsApp sessions never reach a report.
+		config.telegram.chatId,
+		config.waha.sessionA,
+		config.waha.sessionB
 	].filter((value): value is string => typeof value === 'string' && value.length > 0);
 }
