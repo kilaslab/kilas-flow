@@ -274,7 +274,7 @@ func TestEditImageNamesAnOperationItDoesNotRun(t *testing.T) {
 		parameters map[string]any
 		needle     string
 	}{
-		"draw":        {map[string]any{"operation": "draw"}, `"draw" operation is not supported`},
+		"a primitive": {map[string]any{"operation": "draw", "primitive": "ellipse"}, `primitive "ellipse" is not supported`},
 		"shear":       {map[string]any{"operation": "shear"}, `"shear" operation is not supported`},
 		"transparent": {map[string]any{"operation": "transparent"}, `"transparent" operation is not supported`},
 		"a step": {map[string]any{"operation": "multiStep", "operations": map[string]any{"operations": []any{

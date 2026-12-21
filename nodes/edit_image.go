@@ -46,6 +46,7 @@ const (
 	EditImageComposite   = "composite"
 	EditImageCreate      = "create"
 	EditImageCrop        = "crop"
+	EditImageDraw        = "draw"
 	EditImageInformation = "information"
 	EditImageMultiStep   = "multiStep"
 	EditImageResize      = "resize"
@@ -54,17 +55,16 @@ const (
 )
 
 // EditImageOperations are the operations the node runs. n8n's node also has
-// draw, shear and transparent; those are refused by name, here and by the
-// importer.
+// shear and transparent; those are refused by name, here and by the importer.
 var EditImageOperations = []string{
-	EditImageBlur, EditImageBorder, EditImageComposite, EditImageCreate, EditImageCrop,
+	EditImageBlur, EditImageBorder, EditImageComposite, EditImageCreate, EditImageCrop, EditImageDraw,
 	EditImageInformation, EditImageMultiStep, EditImageResize, EditImageRotate, EditImageText,
 }
 
 // editImageStepOperations are the operations one step of a multi-step edit may
 // be: every one that changes the picture.
 var editImageStepOperations = []string{
-	EditImageBlur, EditImageBorder, EditImageComposite, EditImageCreate, EditImageCrop,
+	EditImageBlur, EditImageBorder, EditImageComposite, EditImageCreate, EditImageCrop, EditImageDraw,
 	EditImageResize, EditImageRotate, EditImageText,
 }
 
@@ -158,7 +158,7 @@ func editImageNode() node.Definition {
 
 var editImageOperationLabels = map[string]string{
 	EditImageBlur: "Blur", EditImageBorder: "Border", EditImageComposite: "Composite", EditImageCreate: "Create",
-	EditImageCrop: "Crop", EditImageInformation: "Get Information", EditImageMultiStep: "Multi Step",
+	EditImageCrop: "Crop", EditImageDraw: "Draw", EditImageInformation: "Get Information", EditImageMultiStep: "Multi Step",
 	EditImageResize: "Resize", EditImageRotate: "Rotate", EditImageText: "Text",
 }
 
@@ -227,6 +227,25 @@ func editImageOperationFields() []node.PropertyDefinition {
 			Description: "The text's size in pixels."},
 		{Key: "fontColor", Label: "Font Color", Kind: node.PropertyString, Default: "#000000", VisibleWhen: when(EditImageText),
 			Description: "The text's colour." + colourHelp},
+		{Key: "primitive", Label: "Primitive", Kind: node.PropertyOptions, Default: editImagePrimitiveRectangle, VisibleWhen: when(EditImageDraw),
+			Options: []node.PropertyOption{
+				{Label: "Circle", Value: editImagePrimitiveCircle},
+				{Label: "Line", Value: editImagePrimitiveLine},
+				{Label: "Rectangle", Value: editImagePrimitiveRectangle},
+			},
+			Description: "The shape to draw. A circle is filled around the start position, out to the end position. A line is one pixel wide, from the start to the end. A rectangle is filled between the start and the end as opposite corners."},
+		{Key: "color", Label: "Color", Kind: node.PropertyString, Default: "#ff000000", VisibleWhen: when(EditImageDraw),
+			Description: "The shape's colour." + colourHelp},
+		{Key: "startPositionX", Label: "Start Position X", Kind: node.PropertyNumber, Default: float64(50), VisibleWhen: when(EditImageDraw),
+			Description: "Pixels from the left edge where the shape starts: a circle's centre, a line's first end, a rectangle's corner."},
+		{Key: "startPositionY", Label: "Start Position Y", Kind: node.PropertyNumber, Default: float64(50), VisibleWhen: when(EditImageDraw),
+			Description: "Pixels from the top edge where the shape starts."},
+		{Key: "endPositionX", Label: "End Position X", Kind: node.PropertyNumber, Default: float64(250), VisibleWhen: when(EditImageDraw),
+			Description: "Pixels from the left edge where the shape ends: a point on a circle's edge, a line's other end, a rectangle's opposite corner."},
+		{Key: "endPositionY", Label: "End Position Y", Kind: node.PropertyNumber, Default: float64(250), VisibleWhen: when(EditImageDraw),
+			Description: "Pixels from the top edge where the shape ends."},
+		{Key: "cornerRadius", Label: "Corner Radius", Kind: node.PropertyNumber, Default: float64(0), VisibleWhen: when(EditImageDraw),
+			Description: "Rectangle only: how far, in pixels, its corners round. 0 keeps them square; a radius past half the shorter side rounds that side fully."},
 		{Key: "lineLength", Label: "Max Line Length", Kind: node.PropertyNumber, Default: float64(80), VisibleWhen: when(EditImageText),
 			Description: "The most characters a line may hold before the text breaks onto the next line, at a space."},
 	}
@@ -304,6 +323,12 @@ func validateEditImageStep(operation string, step map[string]any) error {
 	case EditImageComposite:
 		if operator, isText := step["operator"].(string); isText && operator != "" && operator != "Over" {
 			return fmt.Errorf("the composite operator %q is not supported: Edit Image composites with Over", operator)
+		}
+	case EditImageDraw:
+		if primitive, isText := step["primitive"].(string); isText && primitive != "" && !expression.IsExpression(primitive) {
+			if err := checkImagePrimitive(primitive); err != nil {
+				return err
+			}
 		}
 	case EditImageResize:
 		if option, isText := step["resizeOption"].(string); isText && option != "" {
@@ -756,6 +781,12 @@ func applyImageStep(ctx context.Context, canvas *image.RGBA, step imageStep, ite
 			return nil, fmt.Errorf("sigma must be above 0 and at most %d", editImageMaxBlurRadius)
 		}
 		return blurImage(ctx, canvas, reach, sigma)
+
+	case EditImageDraw:
+		if err := drawImagePrimitive(canvas, fields); err != nil {
+			return nil, err
+		}
+		return canvas, nil
 
 	case EditImageText:
 		if err := drawImageText(canvas, fields); err != nil {
