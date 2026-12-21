@@ -37,6 +37,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   except in the few files whose colours are data (each named with its reason),
   and caps the arbitrary `text-[…]` and `rounded-[…]` classes at their
   audited counts so they can only go down.
+- A **Visual baselines** workflow records the linux screenshots of the visual
+  regression suite for any branch on a GitHub runner, reruns the suite three
+  times against them as a flake check, and pushes them to
+  `visual-baselines/<branch>`; `scripts/pull-visual-baselines.sh` copies them
+  into a checkout to commit. Contributors no longer need to download a CI
+  artefact to update a baseline.
 - An import report entry that says an n8n node arrived without its
   credential has an **Attach credential** action in the editor's import
   report and paste report. It lists this workspace's credentials of the type
