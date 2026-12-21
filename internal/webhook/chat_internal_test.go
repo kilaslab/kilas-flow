@@ -818,3 +818,54 @@ func TestChatReadSlotsArePerTenant(t *testing.T) {
 		release()
 	}
 }
+
+// manyPartForm is a multipart body of count small fields.
+func manyPartForm(t *testing.T, count int) (*bytes.Buffer, string) {
+	t.Helper()
+	var body bytes.Buffer
+	form := multipart.NewWriter(&body)
+	for index := range count {
+		if err := form.WriteField(fmt.Sprintf("f%d", index), "x"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := form.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return &body, form.FormDataContentType()
+}
+
+// A chat and an MCP server read their raw body themselves, so the generic
+// decode is not run for them: a multipart body of thousands of parts sent to a
+// chat that takes no files is refused with 415 by the chat's own reader, and
+// was never parsed into a delivery body on the way. Any other trigger still
+// gets its body decoded.
+func TestAChatsBodyIsNotDecodedGenerically(t *testing.T) {
+	t.Parallel()
+	triggers := NewRegistry()
+	for nodeType, kind := range map[string]TriggerKind{"test.chat": {Chat: true}, "test.mcp": {MCP: true}, "test.hook": {Shape: ShapeEnvelope}} {
+		if err := triggers.Register(nodeType, kind); err != nil {
+			t.Fatal(err)
+		}
+	}
+	handler := NewHandler(nil, nil, nil, nil, Limits{MaxBodyBytes: 1 << 20}).WithTriggers(triggers)
+	for nodeType, wantDecoded := range map[string]bool{"test.chat": false, "test.mcp": false, "test.hook": true} {
+		body, contentType := manyPartForm(t, 5000)
+		request := httptest.NewRequest(http.MethodPost, "/webhook/route-chat/chat", body)
+		request.Header.Set("Content-Type", contentType)
+		binding := chatBinding(map[string]any{"public": true})
+		binding.NodeType = nodeType
+		delivery, err := handler.readDelivery(request, binding, nil)
+		if err != nil {
+			t.Fatalf("%s: readDelivery() error = %v", nodeType, err)
+		}
+		if decoded := delivery.Body != nil; decoded != wantDecoded {
+			t.Errorf("%s: body decoded = %v, want %v", nodeType, decoded, wantDecoded)
+		}
+		if nodeType == "test.chat" {
+			if _, refusal := readChatMessage(delivery, chatSettingsOf(binding)); refusal == nil || refusal.status != http.StatusUnsupportedMediaType {
+				t.Errorf("a form to a chat without uploads = %+v, want 415", refusal)
+			}
+		}
+	}
+}

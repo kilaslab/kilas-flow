@@ -1289,10 +1289,18 @@ func (handler *Handler) readDelivery(r *http.Request, binding repository.Webhook
 	query := RequestQuery(r)
 
 	contentType := r.Header.Get("Content-Type")
+	// A chat and an MCP server read the raw body themselves, each with its
+	// own bounds (a chat's multipart reader counts its parts; the generic one
+	// does not, and would parse a form the chat refuses anyway). Decoding it
+	// here too would only spend the work the size cap above still bounds.
+	var body any
+	if kind := handler.triggers.Lookup(binding.NodeType); !kind.Chat && !kind.MCP {
+		body = decodeBody(raw, contentType)
+	}
 	return Delivery{
 		Request: r, RawBody: raw, ContentType: contentType, Binding: binding,
 		Headers: headers, Query: query, Params: params, WebhookURL: requestURL(r),
-		Body: decodeBody(raw, contentType),
+		Body: body,
 		// A verified token's payload, when this trigger's mode put one on the
 		// request context. Empty for every other mode.
 		Claims: jwtClaims(r),
