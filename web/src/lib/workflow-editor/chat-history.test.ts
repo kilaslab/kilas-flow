@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { IDLE_RECALL, recall, recallsOnKey, sentHistory, type RecallState } from './chat-history';
+import { IDLE_RECALL, recall, recallsOnKey, sentHistory, settleRecall, type RecallState } from './chat-history';
 
 // Standalone: nothing else in the editor walks a history with the arrow keys.
 
@@ -39,6 +39,18 @@ describe('recall', () => {
 		const forward = press(history, back.state, back.current, 'newer', 2);
 		expect(forward.texts).toEqual(['third', 'half a thought']);
 		expect(forward.state).toEqual(IDLE_RECALL);
+	});
+
+	it('treats an edited recalled message as a draft: ↓ keeps it, ↑ recalls with it as the draft to return to', () => {
+		const back = press(history, IDLE_RECALL, 'half a thought', 'older');
+		expect(back.current).toBe('third');
+		expect(settleRecall(history, back.state, 'third')).toBe(back.state);
+		expect(settleRecall(history, back.state, 'third, edited')).toEqual(IDLE_RECALL);
+
+		expect(recall(history, back.state, 'third, edited', 'newer')).toBeNull();
+		const again = press(history, back.state, 'third, edited', 'older');
+		expect(again.current).toBe('third');
+		expect(press(history, again.state, again.current, 'newer').current).toBe('third, edited');
 	});
 
 	it('does nothing on ↓ while the input is not a recalled message, or with nothing sent', () => {

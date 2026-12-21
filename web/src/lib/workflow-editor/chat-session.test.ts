@@ -172,6 +172,66 @@ describe('ChatSession', () => {
 		expect(session.recall('newer')).toBe(false);
 	});
 
+	it('stops recalling once the recalled message is edited, so ↓ keeps the edit', async () => {
+		const session = new ChatSession(host().value);
+		await session.send('one');
+		await session.send('two');
+		session.draft = 'half typed';
+
+		session.recall('older');
+		expect(session.draft).toBe('two');
+		session.draft = 'two, edited';
+		expect(session.recalling).toBe(false);
+		// ↓ is no longer a recall key, and if it were asked it has nowhere to go.
+		expect(session.recall('newer')).toBe(false);
+		expect(session.draft).toBe('two, edited');
+
+		// ↑ recalls again, and the edit is the draft ↓ comes back to.
+		expect(session.recall('older')).toBe(true);
+		expect(session.draft).toBe('two');
+		expect(session.recall('newer')).toBe(true);
+		expect(session.draft).toBe('two, edited');
+	});
+
+	it('Send again and Try again while a message is recalled give back what was typed before ↑', async () => {
+		let fail = false;
+		const fake = host(async (payload) => (fail ? execution(null, { status: 'failed', error: { message: 'boom' } }) : execution(`echo: ${payload.chatInput}`)));
+		const session = new ChatSession(fake.value);
+		await session.send('one');
+		await session.send('two');
+
+		session.draft = 'half typed';
+		session.recall('older');
+		expect(session.draft).toBe('two');
+		await session.repost(session.messages[0].id);
+		expect(fake.sent.at(-1)?.chatInput).toBe('one');
+		expect(session.draft).toBe('half typed');
+		expect(session.recalling).toBe(false);
+
+		fail = true;
+		await session.send('three');
+		const error = session.messages.at(-1)!;
+		fail = false;
+		session.draft = 'still typing';
+		session.recall('older');
+		expect(session.draft).toBe('three');
+		await session.retry(error.id);
+		expect(fake.sent.at(-1)?.chatInput).toBe('three');
+		expect(session.draft).toBe('still typing');
+
+		// An edit made while the send ran is kept as it is.
+		let finish: (value: ExecutionResource) => void = () => {};
+		const slow = new ChatSession(host(() => new Promise((resolve) => (finish = resolve))).value);
+		slow.messages = session.messages;
+		slow.draft = 'typed first';
+		slow.recall('older');
+		const pending = slow.repost(slow.messages[0].id);
+		slow.draft = 'edited while it ran';
+		finish(execution('ok'));
+		await pending;
+		expect(slow.draft).toBe('edited while it ran');
+	});
+
 	it('shows a picked message’s run until it is picked again or a new message is sent', async () => {
 		const session = new ChatSession(host().value);
 		await session.send('first');

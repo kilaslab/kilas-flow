@@ -2,7 +2,7 @@ import type { ExecutionResource } from '#lib/api/generated/models/index.js';
 import * as m from '#lib/paraglide/messages.js';
 
 import { chatReplyFromExecution, newChatSessionId, type ChatSendPayload } from './chat';
-import { IDLE_RECALL, recall, sentHistory, type RecallDirection, type RecallState } from './chat-history';
+import { IDLE_RECALL, recall, sentHistory, settleRecall, type RecallDirection, type RecallState } from './chat-history';
 import { reduceChatStream, type ChatToolStep } from './chat-stream';
 import type { ExecutionEvent } from './event-stream.svelte';
 import { validationIssuesFromApiError, withNodeNames, type CanvasValidationIssue } from './validation';
@@ -81,21 +81,27 @@ export class ChatSession {
 		return !this.sending && !this.#host.busy() && this.draft.trim() !== '';
 	}
 
-	/** Whether ↓ can step forward: the input holds a recalled message. */
+	/** Whether ↑/↓ step through the history: the input holds a recalled message, untouched. */
 	get recalling(): boolean {
-		return this.#recall.index !== null;
+		return settleRecall(this.history, this.#recall, this.draft).index !== null;
 	}
 
 	/**
 	 * Sends `text`, or the draft when none is given. Only a send from the draft
 	 * clears it: Send again and Try again leave whatever is being typed alone.
+	 * If the input held a recalled message when one of those was pressed, what
+	 * was being typed before ↑ is what comes back once the send is done, since
+	 * the recalled text was only being looked at.
 	 */
 	async send(text?: string): Promise<void> {
 		const fromDraft = text === undefined;
 		const chatInput = (text ?? this.draft).trim();
 		if (!chatInput || this.sending || this.#host.busy()) return;
-		if (fromDraft) this.draft = '';
-		this.#recall = IDLE_RECALL;
+		const browsing = !fromDraft && this.recalling ? this.#recall : null;
+		if (fromDraft) {
+			this.draft = '';
+			this.#recall = IDLE_RECALL;
+		}
 		// A new message is the run the logs should follow.
 		this.selectedRun = null;
 		this.messages = [...this.messages, { id: crypto.randomUUID(), role: 'user', text: chatInput }];
@@ -129,6 +135,11 @@ export class ChatSession {
 		} finally {
 			this.sending = false;
 			this.liveEvents = [];
+			// Still on the same recalled message, untouched: give the draft back.
+			if (browsing && this.#recall === browsing && this.recalling) {
+				this.draft = browsing.draft;
+				this.#recall = IDLE_RECALL;
+			}
 		}
 	}
 

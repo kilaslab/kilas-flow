@@ -9,6 +9,11 @@
  * very start (an empty input included); once recalling, ↑ goes on from
  * anywhere on the first line and ↓ from anywhere on the last, so the keys
  * still move between the lines of a message that has several.
+ *
+ * Recalling lasts only while the recalled text is untouched. An edit makes it
+ * a draft of its own: ↓ would otherwise replace it with the next message and
+ * the edit would be gone, so the keys go back to moving the caret, and ↑ at
+ * the very start recalls again with the edited text as the draft to return to.
  */
 
 /** Where the input is in the history: `index` into it, or null while editing the draft. */
@@ -28,6 +33,15 @@ export function sentHistory(texts: readonly string[]): string[] {
 		if (text !== '' && history.at(-1) !== text) history.push(text);
 	}
 	return history;
+}
+
+/**
+ * The recall state as it stands with `current` in the input: idle once the
+ * recalled message has been edited, so the edit is a draft like any other.
+ */
+export function settleRecall(history: readonly string[], state: RecallState, current: string): RecallState {
+	if (state.index === null) return state;
+	return history[state.index] === current ? state : IDLE_RECALL;
 }
 
 /**
@@ -59,6 +73,7 @@ export function recall(
 	direction: RecallDirection
 ): { state: RecallState; text: string } | null {
 	if (history.length === 0) return null;
+	state = settleRecall(history, state, current);
 	if (direction === 'older') {
 		if (state.index === null) {
 			const index = history.length - 1;
