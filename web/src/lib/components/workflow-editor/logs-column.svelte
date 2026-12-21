@@ -14,6 +14,7 @@
 	import { rootKey, type AiLog, type CallGroup } from '#lib/workflow-editor/ai-log.svelte.js';
 	import { resolveDefinition } from '#lib/workflow-editor/document.js';
 	import { formatDuration, runState, statusLabel, type RunState } from '#lib/workflow-editor/execution.js';
+	import { logsColumnLayout } from '#lib/workflow-editor/logs-dock.svelte.js';
 	import { nodeVisual } from '#lib/workflow-editor/node-visual.js';
 	import type { RunRow } from '#lib/workflow-editor/run-overview.js';
 
@@ -31,6 +32,7 @@
 	 */
 	let {
 		rows,
+		executionId = null,
 		log,
 		live = false,
 		overview = false,
@@ -42,6 +44,8 @@
 		emptyText
 	}: {
 		rows: RunRow[];
+		/** The run the rows are of, once it has a record; null while it is live. */
+		executionId?: string | null;
 		/** The model and tool calls of the run shown. */
 		log: AiLog;
 		/** The run shown is in flight: an empty list is waiting, not empty. */
@@ -64,6 +68,14 @@
 		log.nodeIds.map((id) => ({ key: id, name: nodeName(id), roots: log.children.get(rootKey(id)) ?? [], dropped: log.dropped.get(id) }))
 	);
 	const calls = $derived(log.calls.size);
+
+	// The column is as wide as the person left it beside the chat, often far
+	// narrower than the window, so its layout follows its own width: a
+	// container query for the step list beside or above the call browser
+	// (`@xl`, the same 36rem as logsColumnLayout), and the measured width for
+	// the browser's own split, which is a prop.
+	let width = $state(0);
+	const layout = $derived(logsColumnLayout(width, overview));
 
 	// Each state has a glyph of its own, so a row never reads on colour alone;
 	// the tones are the run-state tokens the canvas badges use.
@@ -99,47 +111,49 @@
 	{/if}
 {/snippet}
 
-<div class="flex h-full min-h-0 flex-col lg:flex-row">
-	{#if overview}
-		<div class="min-h-0 overflow-y-auto {calls > 0 ? 'max-h-[45%] shrink-0 border-b border-border lg:max-h-none lg:w-64 lg:border-r lg:border-b-0' : 'flex-1'}">
-			{#if rows.length === 0}
-				<p class="grid h-full place-items-center p-4 text-center text-xs leading-5 text-muted-foreground" aria-live="polite">
-					{live ? m.editor_logs_waiting() : m.editor_logs_empty()}
-				</p>
-			{:else}
-				<ul class="py-1" aria-label={m.editor_logs_steps_aria()} data-testid="chat-logs-overview">
-					{#each rows as row (row.nodeId)}
-						<li data-node-id={row.nodeId} data-status={row.status}>
-							{#if byId.has(row.nodeId)}
-								<button
-									type="button"
-									class="focus-inset flex h-7 w-full items-center gap-2 px-3 text-left text-xs transition-colors hover:bg-(--kf-hover) aria-[current=true]:bg-(--kf-selection-row) aria-[current=true]:shadow-[inset_2px_0_0_var(--kf-selection)]"
-									aria-current={selectedNodeId === row.nodeId ? 'true' : undefined}
-									title={m.editor_logs_select_node({ name: byId.get(row.nodeId)?.name ?? '' })}
-									onclick={() => onSelectNode(row.nodeId)}
-								>
-									{@render stepRow(row)}
-								</button>
-							{:else}
-								<!-- Deleted since the run: listed, so the run reads whole, but
-								     there is nothing on the canvas to select. -->
-								<div class="flex h-7 items-center gap-2 px-3 text-xs opacity-60" title={m.editor_logs_not_on_canvas({ name: nodeName(row.nodeId) })}>
-									{@render stepRow(row)}
-								</div>
-							{/if}
-						</li>
-					{/each}
-				</ul>
-			{/if}
-		</div>
-	{/if}
-	{#if calls > 0}
-		<div class="min-h-0 min-w-0 flex-1" data-testid="ai-logs-panel">
-			<AiCallBrowser {log} {groups} />
-		</div>
-	{:else if !overview}
-		<p class="grid h-full place-items-center p-4 text-center text-xs leading-5 text-muted-foreground" aria-live="polite" data-testid="ai-logs-panel">
-			{live ? m.executions_ai_logs_waiting() : emptyText}
-		</p>
-	{/if}
+<div class="@container h-full min-h-0" bind:clientWidth={width}>
+	<div class="flex h-full min-h-0 flex-col @xl:flex-row" data-layout={layout.sideBySide ? 'side-by-side' : 'stacked'}>
+		{#if overview}
+			<div class="min-h-0 overflow-y-auto {calls > 0 ? 'max-h-[45%] shrink-0 border-b border-border @xl:max-h-none @xl:w-64 @xl:border-r @xl:border-b-0' : 'flex-1'}">
+				{#if rows.length === 0}
+					<p class="grid h-full place-items-center p-4 text-center text-xs leading-5 text-muted-foreground" aria-live="polite">
+						{live ? m.editor_logs_waiting() : m.editor_logs_empty()}
+					</p>
+				{:else}
+					<ul class="py-1" aria-label={m.editor_logs_steps_aria()} data-testid="chat-logs-overview" data-execution-id={executionId ?? undefined}>
+						{#each rows as row (row.nodeId)}
+							<li data-node-id={row.nodeId} data-status={row.status}>
+								{#if byId.has(row.nodeId)}
+									<button
+										type="button"
+										class="focus-inset flex h-7 w-full items-center gap-2 px-3 text-left text-xs transition-colors hover:bg-(--kf-hover) aria-[current=true]:bg-(--kf-selection-row) aria-[current=true]:shadow-[inset_2px_0_0_var(--kf-selection)]"
+										aria-current={selectedNodeId === row.nodeId ? 'true' : undefined}
+										title={m.editor_logs_select_node({ name: byId.get(row.nodeId)?.name ?? '' })}
+										onclick={() => onSelectNode(row.nodeId)}
+									>
+										{@render stepRow(row)}
+									</button>
+								{:else}
+									<!-- Deleted since the run: listed, so the run reads whole, but
+									     there is nothing on the canvas to select. -->
+									<div class="flex h-7 items-center gap-2 px-3 text-xs text-muted-foreground" title={m.editor_logs_not_on_canvas({ name: nodeName(row.nodeId) })}>
+										{@render stepRow(row)}
+									</div>
+								{/if}
+							</li>
+						{/each}
+					</ul>
+				{/if}
+			</div>
+		{/if}
+		{#if calls > 0}
+			<div class="min-h-0 min-w-0 flex-1 {layout.browser === 'stack' ? 'overflow-y-auto p-2' : ''}" data-testid="ai-logs-panel">
+				<AiCallBrowser {log} {groups} layout={layout.browser} />
+			</div>
+		{:else if !overview}
+			<p class="grid h-full place-items-center p-4 text-center text-xs leading-5 text-muted-foreground" aria-live="polite" data-testid="ai-logs-panel">
+				{live ? m.executions_ai_logs_waiting() : emptyText}
+			</p>
+		{/if}
+	</div>
 </div>
