@@ -3,11 +3,8 @@ package webhook
 import (
 	"bytes"
 	"context"
-	"crypto/hmac"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"html"
@@ -127,13 +124,14 @@ const (
 	// is refused with 503, and chatHistoryRetryAfter what it is told to wait.
 	chatHistoryReadWait   = 2 * time.Second
 	chatHistoryRetryAfter = 2 * time.Second
-	// defaultChatTimeout is the shortest a chat waits for its answer.
-	defaultChatTimeout = 5 * time.Minute
+	// defaultChatTimeout is the shortest a chat waits for its answer, held
+	// or streamed: an agent that calls tools can take minutes.
+	defaultChatTimeout = 10 * time.Minute
 )
 
 // chatSessionID is what a session id may hold. n8n's widget sends a UUID; the
 // bound keeps a session id usable as a memory key and a log value.
-var chatSessionID = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,128}$`)
+var chatSessionID = regexp.MustCompile(`^[A-Za-z0-9._:-]+$`)
 
 // ChatCaller is who a chat that requires a KilasFlow sign-in admitted.
 // UserID and Email name a signed-in user; both are empty for the holder of an
@@ -285,13 +283,8 @@ func (handler *Handler) serveChat(w http.ResponseWriter, r, released *http.Reque
 	settings := chatSettingsOf(binding)
 	switch r.Method {
 	case http.MethodGet, http.MethodHead:
-		// An embedded chat has no page: its widget lives on someone else's
-		// site and speaks to this address by POST alone.
-		if settings.mode != ChatModeHosted {
-			handler.count(binding.TenantID, metrics.WebhookRefused)
-			problem(w, http.StatusNotFound, "No active workflow is bound to this webhook.")
-			return
-		}
+		// An embedded chat's GET never reaches here: serveBinding answers it
+		// 404 before admission (see refuseChatWithoutPage).
 		handler.count(binding.TenantID, metrics.WebhookAccepted)
 		handler.writeChatPage(w, r, binding, settings)
 		return
@@ -339,7 +332,7 @@ func (handler *Handler) serveChat(w http.ResponseWriter, r, released *http.Reque
 
 	switch chatAnswerMode(settings, message.action) {
 	case ChatRespondStreaming:
-		handler.streamChat(w, r, binding, record)
+		handler.streamChat(w, r, released, binding, record)
 	case ChatRespondNode:
 		// The Respond to Webhook node answers, exactly as a webhook set to
 		// answer from a node is answered.
@@ -358,6 +351,23 @@ func (handler *Handler) serveChat(w http.ResponseWriter, r, released *http.Reque
 			settle:  answerChatReply,
 		})
 	}
+}
+
+// refuseChatWithoutPage answers GET or HEAD to an embedded chat, which has
+// no page: its widget lives on someone else's site and speaks to this
+// address by POST alone. It runs before admission, so an address with no
+// page shows no sign-in page and asks for no password either. It reports
+// whether it answered.
+func (handler *Handler) refuseChatWithoutPage(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding) bool {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		return false
+	}
+	if !handler.triggers.Lookup(binding.NodeType).Chat || chatSettingsOf(binding).mode == ChatModeHosted {
+		return false
+	}
+	handler.count(binding.TenantID, metrics.WebhookRefused)
+	problem(w, http.StatusNotFound, "No active workflow is bound to this webhook.")
+	return true
 }
 
 // chatAnswerMode is how one message is answered.
@@ -466,14 +476,17 @@ func readChatJSON(raw []byte) (chatMessage, *chatRefusal) {
 	if len(bytes.TrimSpace(raw)) == 0 {
 		return chatMessage{}, refuseChat(http.StatusBadRequest, "The request has no body: send a JSON object with action and sessionId.")
 	}
-	if !json.Valid(raw) {
-		return chatMessage{}, refuseChat(http.StatusBadRequest, "The request body is not valid JSON.")
-	}
 	if jsonDepth(raw) > maxBodyDepth {
 		return chatMessage{}, refuseChat(http.StatusBadRequest, "The request body nests too deeply.")
 	}
+	// One decode, which is also the validation: a syntax error is not JSON,
+	// anything else that fails or decodes to null is not an object.
 	var body map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &body); err != nil || body == nil {
+		var syntax *json.SyntaxError
+		if errors.As(err, &syntax) || errors.Is(err, io.ErrUnexpectedEOF) {
+			return chatMessage{}, refuseChat(http.StatusBadRequest, "The request body is not valid JSON.")
+		}
 		return chatMessage{}, refuseChat(http.StatusBadRequest, "The request body must be a JSON object.")
 	}
 	var fields chatFields
@@ -618,9 +631,9 @@ func checkChatFields(fields chatFields, files []chatFile) (chatMessage, *chatRef
 	if fields.sessionID == "" {
 		return chatMessage{}, refuseChat(http.StatusBadRequest, "sessionId is required.")
 	}
-	if !chatSessionID.MatchString(fields.sessionID) {
+	if len(fields.sessionID) > MaxChatSessionIDLength || !chatSessionID.MatchString(fields.sessionID) {
 		return chatMessage{}, refuseChat(http.StatusBadRequest,
-			"sessionId must be 1 to 128 characters of letters, digits, and . _ : -")
+			"sessionId must be 1 to "+strconv.Itoa(MaxChatSessionIDLength)+" characters of letters, digits, and . _ : -")
 	}
 	message := chatMessage{action: fields.action, sessionID: fields.sessionID, metadata: fields.metadata}
 	if fields.action == ChatActionLoad {
@@ -962,16 +975,21 @@ func firstItemJSON(output json.RawMessage) (map[string]any, bool) {
 //	{"type":"error","content":"…","metadata":M}    last, when the run failed
 //	{"type":"reset"}                               a recovered run starts over
 //
-// M is {nodeId, runIndex, itemIndex, timestamp}. nodeId is an opaque label
-// that groups one node's chunks (see chatChunks.label), never the node's own
-// ID. A run that streamed nothing, because no node in it streams, sends its
+// M is {nodeId, runIndex, itemIndex, timestamp}. nodeId is a positional
+// label, "0" for the first node the answer names, that groups one node's
+// chunks (see chatChunks.label), never the node's own ID. A run that streamed nothing, because no node in it streams, sends its
 // reply as one item between a begin and an end, so a widget reads every
 // answer the same way. A blank line is the keep-alive, which a reader skips.
 //
 // The rest is the API endpoint's stream (see followRun): the feed opens before
 // the first byte, a recovered run resets, the tail of a relayed feed is
 // awaited, and a caller who leaves leaves the run running.
-func (handler *Handler) streamChat(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, record execution.Record) {
+//
+// The stream is bounded by the chat timeout, as a held chat answer is. A run
+// the server's own shutdown cancelled while the caller was still there ends
+// in the shutdown's words, as a held answer's 503 does, rather than in the
+// generic failure a widget would show as the workflow breaking.
+func (handler *Handler) streamChat(w http.ResponseWriter, r, released *http.Request, binding repository.WebhookBinding, record execution.Record) {
 	subscription := handler.subscribe(binding, record)
 	if subscription != nil {
 		defer subscription.Close()
@@ -987,15 +1005,22 @@ func (handler *Handler) streamChat(w http.ResponseWriter, r *http.Request, bindi
 	if controller.Flush() != nil {
 		return
 	}
-	chunks := &chatChunks{w: w, controller: controller, key: chatLabelKey(binding), now: time.Now}
+	chunks := &chatChunks{w: w, controller: controller, now: time.Now}
 
 	finished, end := handler.followRun(r.Context(), subscription, binding, record, runFeed{
-		delta: chunks.item,
-		reset: chunks.reset,
-		idle:  chunks.idle,
+		delta:   chunks.item,
+		reset:   chunks.reset,
+		idle:    chunks.idle,
+		timeout: handler.limits.ChatTimeout,
 	})
 	switch end {
 	case runFinished:
+		if finished.Status == execution.StatusCancelled && released.Context().Err() != nil && r.Context().Err() == nil {
+			// The server is stopping (the request as it was handed over has
+			// ended while the caller is still here) and cancelled the run.
+			chunks.fail(failedNodeID(finished, binding.NodeID), shutdownCancelledDetail)
+			return
+		}
 		if finished.Status != execution.StatusSucceeded {
 			chunks.fail(failedNodeID(finished, binding.NodeID), "Error in workflow")
 			return
@@ -1019,23 +1044,27 @@ func (handler *Handler) streamChat(w http.ResponseWriter, r *http.Request, bindi
 	}
 }
 
-// failedNodeID is the node whose failure ended a run, or the trigger's when
-// the run names none.
+// failedNodeID is the node whose failure ended a run — the last to fail, as
+// a run that continued past an earlier failure may have several — or the
+// trigger's when the run names none.
 func failedNodeID(record execution.Record, fallback string) string {
+	nodeID, sequence := fallback, -1
 	for _, run := range record.NodeRuns {
-		if run.Status == execution.StatusFailed {
-			return run.NodeID
+		if run.Status == execution.StatusFailed && run.Sequence > sequence {
+			nodeID, sequence = run.NodeID, run.Sequence
 		}
 	}
-	return fallback
+	return nodeID
 }
 
 // chatChunks writes one streamed chat answer.
 type chatChunks struct {
 	w          io.Writer
 	controller *http.ResponseController
-	key        []byte
 	now        func() time.Time
+	// labels are the nodes' labels in this answer, by node ID: "0", "1", …
+	// in the order each node first appeared.
+	labels map[string]string
 	// begun are the labels of the nodes whose text has begun, in order, so
 	// each is ended once and in the order it began.
 	begun []string
@@ -1043,19 +1072,20 @@ type chatChunks struct {
 	streamed bool
 }
 
-// chatLabelKey is the key a chat's node labels are derived under: one per
-// chat, so the same node reads differently in two chats.
-func chatLabelKey(binding repository.WebhookBinding) []byte {
-	return []byte("kilasflow chat stream\x00" + binding.TenantID + "\x00" + binding.WorkflowID + "\x00" + binding.Route)
-}
-
-// label is a node's opaque label in this chat: a keyed digest of its ID,
-// short and stable for the run. A widget groups chunks by it; it is not a
-// secret, and it is not the node's ID, which this caller is never told.
+// label is a node's label in this answer: its position among the nodes the
+// answer has named so far, counted from "0". A widget groups chunks by it;
+// it says nothing of the node, whose ID this caller is never told, and it
+// stays the same for a node across a reset within the answer.
 func (chunks *chatChunks) label(nodeID string) string {
-	mac := hmac.New(sha256.New, chunks.key)
-	mac.Write([]byte(nodeID))
-	return hex.EncodeToString(mac.Sum(nil)[:8])
+	if chunks.labels == nil {
+		chunks.labels = map[string]string{}
+	}
+	label, found := chunks.labels[nodeID]
+	if !found {
+		label = strconv.Itoa(len(chunks.labels))
+		chunks.labels[nodeID] = label
+	}
+	return label
 }
 
 func (chunks *chatChunks) metadata(label string) map[string]any {
@@ -1225,7 +1255,7 @@ func (handler *Handler) writeChatPage(w http.ResponseWriter, r *http.Request, bi
 		WebhookURL:          handler.instanceURL(r.URL.Path),
 		Mode:                "fullscreen",
 		ShowWelcomeScreen:   showWelcome,
-		LoadPreviousSession: settings.loadPrevious == ChatLoadMemory || settings.loadPrevious == ChatLoadManually,
+		LoadPreviousSession: (settings.loadPrevious == ChatLoadMemory && handler.chatHistory != nil) || settings.loadPrevious == ChatLoadManually,
 		InitialMessages:     initialChatMessages(binding.Parameters["initialMessages"]),
 		I18n: map[string]string{
 			"title":            title,
@@ -1233,7 +1263,10 @@ func (handler *Handler) writeChatPage(w http.ResponseWriter, r *http.Request, bi
 			"inputPlaceholder": option("inputPlaceholder", ChatDefaultInputPlaceholder),
 			"getStarted":       option("getStarted", ChatDefaultGetStarted),
 		},
-		AllowFileUploads:      settings.allowFiles,
+		// Advertised only where a message's files can be kept: a server with
+		// no binary storage refuses them (415), and a widget should not offer
+		// an attach button that can only fail.
+		AllowFileUploads:      settings.allowFiles && handler.binaries != nil,
 		AllowedFilesMimeTypes: settings.mimeTypes,
 		Streaming:             settings.responseMode == ChatRespondStreaming,
 		CustomCSS:             customCSS,

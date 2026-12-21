@@ -46,10 +46,10 @@ type Limits struct {
 	// ceiling for a run that never does.
 	StreamTimeout time.Duration
 	// ChatTimeout bounds how long a chat message waits for the run that
-	// answers it, when its chat does not stream. An agent that calls tools
-	// takes far longer than a webhook's sender waits, and a person typing
-	// into a chat waits longer too, so zero means ResponseTimeout or five
-	// minutes, whichever is longer.
+	// answers it, held or streamed. An agent that calls tools takes far
+	// longer than a webhook's sender waits, and a person typing into a chat
+	// waits longer too, so zero means ResponseTimeout or ten minutes,
+	// whichever is longer.
 	ChatTimeout time.Duration
 	// ChatCallerPerMinute is how many messages (sendMessage and
 	// loadPreviousSession alike) one caller network may send one public chat
@@ -409,6 +409,9 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 	defer release()
 
 	if !handler.allow(w, r, binding.TenantID) {
+		return
+	}
+	if handler.refuseChatWithoutPage(w, r, binding) {
 		return
 	}
 	applyCORS(w, r, binding)

@@ -20,12 +20,17 @@ import (
 // It is built over the same pieces the agent and the Chat Memory Manager use —
 // the deployment's Simple Memory store, the outbound guards a customer's
 // database or Redis is reached through, and a credential resolver confined
-// to the chat's own tenant — and it resolves the memory exactly as a run
-// would: the same descriptor, the same session key rules (Simple Memory's
-// per-node suffix included), the same key expressions evaluated over the
-// same trigger item. So the conversation a visitor is shown is the one the
-// agent answering them remembers, and nothing another tenant's credential or
-// session could name.
+// to the chat's own tenant — and it resolves the memory as a run does: the
+// same descriptor and the same session key rules (Simple Memory's per-node
+// suffix included), with key expressions evaluated over the trigger item the
+// run would start with. What it cannot give an expression is what only a run
+// has: there is no execution (no $execution.id or mode), no other node has
+// run (no $('Name') or $node output), and nothing the workflow computes
+// exists yet. A session key read from the trigger item ($json.sessionId,
+// $json.user.id) therefore resolves as in the run; one that reads anything
+// else does not, and the chat shows that key's conversation, not the
+// agent's. Nothing another tenant's credential or session could name is
+// reached either way.
 type ChatHistoryReader struct {
 	sources     memorySources
 	credentials func(repository.TenantScope) engine.CredentialResolver

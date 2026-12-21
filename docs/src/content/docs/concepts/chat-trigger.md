@@ -43,7 +43,8 @@ canvas Chat panel works either way.
 
 - **Hosted chat page** (`hostedChat`, the default) serves a full-page chat at the
   address. Share the link and people chat with the workflow there.
-- **Embedded chat widget** (`webhook`) serves no page: a `GET` is `404`. The address
+- **Embedded chat widget** (`webhook`) serves no page: a `GET` or `HEAD` is
+  `404`, before any authentication is asked for. The address
   only takes messages, from a chat widget on your own site. Point the widget at
   the address and list your site under **Allowed origins (CORS)**.
 
@@ -189,10 +190,10 @@ trigger.
 newline-delimited JSON, one chunk per line:
 
 ```
-{"type":"begin","metadata":{"nodeId":"9f2c41d07ab3e815","runIndex":0,"itemIndex":0,"timestamp":1766300000000}}
-{"type":"item","content":"We ship to","metadata":{"nodeId":"9f2c41d07ab3e815",…}}
-{"type":"item","content":" Bali in three days.","metadata":{"nodeId":"9f2c41d07ab3e815",…}}
-{"type":"end","metadata":{"nodeId":"9f2c41d07ab3e815",…}}
+{"type":"begin","metadata":{"nodeId":"0","runIndex":0,"itemIndex":0,"timestamp":1766300000000}}
+{"type":"item","content":"We ship to","metadata":{"nodeId":"0",…}}
+{"type":"item","content":" Bali in three days.","metadata":{"nodeId":"0",…}}
+{"type":"end","metadata":{"nodeId":"0",…}}
 ```
 
 - Only the workflow's **AI Agents** stream. Other nodes that call a model — a
@@ -201,16 +202,17 @@ newline-delimited JSON, one chunk per line:
   inside the run. A workflow with no agent streams nothing until its reply.
   Each agent's text is opened by a `begin`, carried by `item` chunks, and
   closed by an `end` once the run is over.
-- `nodeId` is an opaque label that groups one node's chunks. It is derived
-  from the node with a key of this chat's own, so it is stable for the chat
-  and never the node's real ID.
+- `nodeId` is a positional label that groups one node's chunks: `"0"` for the
+  first node the answer names, `"1"` for the next, and so on. It is stable
+  within one answer and never the node's real ID.
 - A run in which nothing streamed still answers in this shape: its reply (as
   chosen for `lastNode`) arrives as one `item` between a `begin` and an `end`,
   the item's `output`, else its `text`, else the item as JSON.
 - A failed run ends what began and then sends
   `{"type":"error","content":"Error in workflow",…}`; a run that outlives the
-  stream's bound sends an `error` saying it did not finish in time. Neither
-  names what failed inside the workflow.
+  chat's time limit sends an `error` saying it did not finish in time, and a
+  run the server's own shutdown stopped sends one saying so, as a held answer's
+  `503` does. None names what failed inside the workflow.
 - `{"type":"reset"}` means the run was recovered after a server restart and
   starts over: drop what was shown.
 - A blank line is a keep-alive, sent every 15 seconds while the run goes on;
@@ -225,11 +227,11 @@ or a document written by hand) is flagged by the editor's check and refused at
 activation, with that reason.
 
 A run that fails answers `500` with `{"message":"Error in workflow"}` in the
-held modes. A held answer waits the longer of
+held modes. An answer, held or streamed, waits the longer of
 [`webhook.response_timeout`](/operate/configuration-reference/#webhookresponse_timeout)
-and five minutes, since an agent's answer often takes longer than an API
-call's; past that it is `504` and the run keeps going. A stream is bounded by
-[`execution.max_timeout`](/operate/configuration-reference/#executionmax_timeout).
+and ten minutes, since an agent's answer often takes longer than an API
+call's; past that a held answer is `504`, a stream ends in an `error` chunk,
+and the run keeps going either way.
 
 ## Earlier messages
 
@@ -286,8 +288,7 @@ and a chat whose conversations are private should require authentication.
 | `metadata` | a JSON object of 4 KiB, nested less than 1,000 deep |
 | Files | 10 per message, each within the body limit and binary storage's own |
 | Earlier messages returned | the newest 200, within 512 KiB |
-| Held answer | the longer of `webhook.response_timeout` and 5 minutes; `504` past it |
-| Streamed answer | `execution.max_timeout` |
+| Held or streamed answer | the longer of `webhook.response_timeout` and 10 minutes; `504` (or an `error` chunk) past it |
 | Messages | the workspace's webhook rate limit ([`ratelimit.webhook_per_minute`](/operate/configuration-reference/#ratelimitwebhook_per_minute)) and queue bound, `429` past either |
 
 A message that breaks the protocol is `400` with a problem body that says what

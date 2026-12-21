@@ -527,7 +527,13 @@ func TestAnEmbeddedChatHasNoPage(t *testing.T) {
 // data, at its address and the address with the n8n-style suffix, to GET and
 // to HEAD.
 func TestAHostedChatServesItsPage(t *testing.T) {
-	site := newChatSite(t, nil, webhook.Limits{}, func(handler *webhook.Handler) { handler.WithPublicURL("https://flows.example/") })
+	store, err := binary.NewFileStore(t.TempDir(), 1<<20)
+	if err != nil {
+		t.Fatalf("NewFileStore() error = %v", err)
+	}
+	site := newChatSite(t, nil, webhook.Limits{}, func(handler *webhook.Handler) {
+		handler.WithPublicURL("https://flows.example/").WithBinaries(store)
+	})
 	hostile := `</script><script>alert(document.cookie)</script>`
 	address := site.url(t, site.activate(t, chatDocument("Page", publicChat(map[string]any{
 		"title": hostile, "customCss": "body { color: red } " + hostile, "responseMode": webhook.ChatRespondStreaming,
@@ -587,6 +593,74 @@ func TestAHostedChatServesItsPage(t *testing.T) {
 }
 
 // A HEAD is a page's alone: a webhook bound on GET is not run by one.
+// pageConfig is the configuration a hosted chat page hands its widget.
+func pageConfig(t *testing.T, page *httptest.ResponseRecorder) map[string]any {
+	t.Helper()
+	body := page.Body.String()
+	start := strings.Index(body, `id="kilasflow-chat-config">`)
+	if page.Code != http.StatusOK || start < 0 {
+		t.Fatalf("page = %d %s", page.Code, body)
+	}
+	start += len(`id="kilasflow-chat-config">`)
+	var config map[string]any
+	if err := json.Unmarshal([]byte(body[start:start+strings.Index(body[start:], "</script>")]), &config); err != nil {
+		t.Fatalf("config is not JSON: %v", err)
+	}
+	return config
+}
+
+// The page offers only what this server can serve: no attach button where
+// there is no binary storage to keep a file in, and no history from memory
+// where no history reader is wired. A history the workflow builds itself
+// needs neither.
+func TestAHostedChatAdvertisesOnlyWhatTheServerServes(t *testing.T) {
+	bare := newChatSite(t, nil, webhook.Limits{})
+	document := memoryChat("Bare")
+	document.Nodes[0].Parameters["options"].(map[string]any)["allowFileUploads"] = true
+	config := pageConfig(t, bare.serve(httptest.NewRequest(http.MethodGet, bare.url(t, bare.activate(t, document)), nil)))
+	if config["allowFileUploads"] != false || config["loadPreviousSession"] != false {
+		t.Errorf("config = %v, want neither uploads nor history from memory offered", config)
+	}
+	manual := bare.url(t, bare.activate(t, chatDocument("Manual", publicChat(map[string]any{"loadPreviousSession": webhook.ChatLoadManually}, nil), replyNode("reply", "x"))))
+	if config := pageConfig(t, bare.serve(httptest.NewRequest(http.MethodGet, manual, nil))); config["loadPreviousSession"] != true {
+		t.Errorf("config = %v, want a history built by a run offered", config)
+	}
+
+	wired := newChatSite(t, nil, webhook.Limits{}, func(handler *webhook.Handler) { handler.WithChatHistory(&fakeHistory{}) })
+	if config := pageConfig(t, wired.serve(httptest.NewRequest(http.MethodGet, wired.url(t, wired.activate(t, memoryChat("Wired"))), nil))); config["loadPreviousSession"] != true {
+		t.Errorf("config = %v, want history from memory offered once a reader is wired", config)
+	}
+}
+
+// An embedded chat has no page, and says so before anything else: no sign-in
+// page and no password prompt for an address that has no page to protect.
+func TestAnEmbeddedChatAnswersItsMissingPageBeforeAuthenticating(t *testing.T) {
+	site := newChatSite(t, nil, webhook.Limits{}, func(handler *webhook.Handler) {
+		handler.WithChatIdentity(webhook.ChatIdentityFunc(func(*http.Request, string, string) (webhook.ChatCaller, bool) {
+			return webhook.ChatCaller{}, false
+		}))
+	})
+	for _, authentication := range []string{webhook.ChatAuthUser, "basicAuth"} {
+		document := chatDocument("Embedded "+authentication, publicChat(nil, map[string]any{"mode": webhook.ChatModeWebhook, "authentication": authentication}), replyNode("reply", "x"))
+		if authentication == "basicAuth" {
+			credential, err := site.credentials.Create(context.Background(), site.tenant, credentials.Record{
+				Name: "Chat door", Type: "httpBasicAuth", Fields: map[string]string{"user": "ada", "password": "hunter2"},
+			})
+			if err != nil {
+				t.Fatalf("Create() error = %v", err)
+			}
+			document.Nodes[0].Credentials = map[string]string{"httpBasicAuth": credential.ID}
+		}
+		address := site.url(t, site.activate(t, document))
+		for _, method := range []string{http.MethodGet, http.MethodHead} {
+			answer := site.serve(httptest.NewRequest(method, address, nil))
+			if answer.Code != http.StatusNotFound || answer.Header().Get("WWW-Authenticate") != "" || strings.Contains(answer.Body.String(), "Sign in") {
+				t.Errorf("%s %s = %d (WWW-Authenticate %q) %s, want a plain 404", authentication, method, answer.Code, answer.Header().Get("WWW-Authenticate"), answer.Body)
+			}
+		}
+	}
+}
+
 func TestHeadDoesNotRunAGetWebhook(t *testing.T) {
 	site := newChatSite(t, nil, webhook.Limits{})
 	address := site.url(t, site.activate(t, webhookDocument("GET hook", map[string]any{"path": "get", "httpMethod": http.MethodGet})))

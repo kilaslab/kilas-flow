@@ -166,6 +166,9 @@ type runFeed struct {
 	reset func() bool
 	// idle keeps a response open while the run publishes nothing.
 	idle func() bool
+	// timeout is how long the run is followed before the stream gives up on
+	// it; zero means the stream ceiling (Limits.StreamTimeout).
+	timeout time.Duration
 }
 
 // runEnd is how following a run ended.
@@ -233,7 +236,11 @@ func (handler *Handler) followRun(ctx context.Context, subscription *events.Subs
 		return feed.delta(event.NodeID, detail.Delta)
 	}
 
-	deadline := time.Now().Add(handler.limits.StreamTimeout)
+	ceiling := feed.timeout
+	if ceiling <= 0 {
+		ceiling = handler.limits.StreamTimeout
+	}
+	deadline := time.Now().Add(ceiling)
 	ticker := time.NewTicker(25 * time.Millisecond)
 	defer ticker.Stop()
 	keepAlive := time.NewTicker(streamKeepAlive)

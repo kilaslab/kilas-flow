@@ -158,7 +158,7 @@ func runChatStream(t *testing.T, handler *Handler, runner *streamRunner, binding
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		handler.streamChat(recorder, request, binding, execution.Record{ID: streamExecution, TenantID: streamTenant})
+		handler.streamChat(recorder, request, request, binding, execution.Record{ID: streamExecution, TenantID: streamTenant})
 	}()
 	runner.waitPolling(t)
 	if publish != nil {
@@ -310,26 +310,78 @@ func TestAStreamedChatAnswerIsSentAsOrderedChunks(t *testing.T) {
 	}
 }
 
-// A node's label is stable within a chat, differs between chats, and is not
-// the node's ID.
-func TestAChatNodeLabelIsOpaqueAndPerChat(t *testing.T) {
+// A node's label is its position among the nodes the answer has named, from
+// "0", stable for the node within the answer and never its ID.
+func TestAChatNodeLabelIsPositional(t *testing.T) {
 	t.Parallel()
-	one := &chatChunks{key: chatLabelKey(chatBinding(nil))}
-	again := &chatChunks{key: chatLabelKey(chatBinding(nil))}
-	otherBinding := chatBinding(nil)
-	otherBinding.Route = "route-other"
-	other := &chatChunks{key: chatLabelKey(otherBinding)}
-	if one.label("agent") != again.label("agent") {
-		t.Error("a node's label changed between two answers of one chat")
+	chunks := &chatChunks{}
+	for _, step := range []struct{ nodeID, want string }{
+		{"agent-7f3a", "0"}, {"writer", "1"}, {"agent-7f3a", "0"}, {"chat", "2"}, {"writer", "1"},
+	} {
+		if got := chunks.label(step.nodeID); got != step.want {
+			t.Errorf("label(%q) = %q, want %q", step.nodeID, got, step.want)
+		}
 	}
-	if one.label("agent") == one.label("writer") {
-		t.Error("two nodes share a label")
+	if fresh := (&chatChunks{}).label("writer"); fresh != "0" {
+		t.Errorf("a new answer labels its first node %q, want \"0\"", fresh)
 	}
-	if one.label("agent") == other.label("agent") {
-		t.Error("one node reads the same in two chats")
+}
+
+// The node a failed run names is the last one to fail.
+func TestFailedNodeIDIsTheLastFailure(t *testing.T) {
+	t.Parallel()
+	record := execution.Record{NodeRuns: []execution.NodeRun{
+		chatNodeRun("late", 7, execution.StatusFailed),
+		chatNodeRun("early", 2, execution.StatusFailed),
+		chatNodeRun("fine", 9, execution.StatusSucceeded),
+	}}
+	if got := failedNodeID(record, "chat"); got != "late" {
+		t.Errorf("failedNodeID = %q, want the failure with the highest sequence", got)
 	}
-	if label := one.label("agent"); len(label) != 16 || strings.Contains(label, "agent") {
-		t.Errorf("label = %q, want 16 hex characters that are not the ID", label)
+	if got := failedNodeID(execution.Record{}, "chat"); got != "chat" {
+		t.Errorf("failedNodeID of a run with no failure = %q, want the fallback", got)
+	}
+}
+
+// A run the server's shutdown cancelled while the caller was still there ends
+// the stream in the shutdown's words, as a held answer's 503 does; a run
+// cancelled any other way is the generic failure.
+func TestAStreamedChatCancelledByShutdownSaysSo(t *testing.T) {
+	t.Parallel()
+	for name, stopping := range map[string]bool{"during a shutdown": true, "with no shutdown": false} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			runner := runningRunner()
+			handler := newStreamHandler(runner, events.NewBroker(events.BrokerOptions{}), Limits{})
+			releasedContext, stop := context.WithCancel(context.Background())
+			defer stop()
+			request := httptest.NewRequest(http.MethodPost, "/webhook/route-chat", nil)
+			released := request.WithContext(releasedContext)
+			recorder := httptest.NewRecorder()
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				handler.streamChat(recorder, request, released, chatBinding(nil), execution.Record{ID: streamExecution, TenantID: streamTenant})
+			}()
+			runner.waitPolling(t)
+			if stopping {
+				stop()
+			}
+			runner.finish(execution.StatusCancelled)
+			select {
+			case <-done:
+			case <-time.After(5 * time.Second):
+				t.Fatal("the chat stream did not end")
+			}
+			chunks := ndjson(t, recorder.Body.String())
+			want := "Error in workflow"
+			if stopping {
+				want = shutdownCancelledDetail
+			}
+			if len(chunks) != 1 || chunks[0]["type"] != "error" || chunks[0]["content"] != want {
+				t.Errorf("chunks = %v, want one error saying %q", chunks, want)
+			}
+		})
 	}
 }
 
@@ -345,7 +397,7 @@ func TestAChatStreamStopsWhenItsCallerLeaves(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		handler.streamChat(recorder, request, chatBinding(nil), execution.Record{ID: streamExecution, TenantID: streamTenant})
+		handler.streamChat(recorder, request, request, chatBinding(nil), execution.Record{ID: streamExecution, TenantID: streamTenant})
 	}()
 	runner.waitPolling(t)
 	cancel()
@@ -364,11 +416,12 @@ func TestAChatStreamStopsWhenItsCallerLeaves(t *testing.T) {
 	}
 }
 
-// A run that outlives the stream's ceiling ends in an error chunk saying so.
+// A run that outlives the chat timeout ends in an error chunk saying so.
 func TestAChatStreamEndsAtItsTimeLimit(t *testing.T) {
 	t.Parallel()
 	runner := runningRunner()
-	handler := newStreamHandler(runner, events.NewBroker(events.BrokerOptions{}), Limits{StreamTimeout: 60 * time.Millisecond})
+	// The chat timeout bounds a streamed answer, not the API stream ceiling.
+	handler := newStreamHandler(runner, events.NewBroker(events.BrokerOptions{}), Limits{ChatTimeout: 60 * time.Millisecond, StreamTimeout: time.Hour})
 	recorder := runChatStream(t, handler, runner, chatBinding(nil), nil, nil)
 	chunks := ndjson(t, recorder.Body.String())
 	if len(chunks) != 1 || chunks[0]["type"] != "error" || !strings.Contains(chunks[0]["content"].(string), "in time") {
