@@ -209,8 +209,10 @@
 <!-- The meta line under a reply or a failed run: how long it took, the run
      in the logs, and the run's own page. -->
 {#snippet runMeta(messageId: string, executionId: string, seconds: number | undefined)}
-	<span class="tabular-nums">{#if seconds !== undefined}{m.editor_chat_took({ seconds: String(seconds) })}{/if}</span>
-	{#if seconds !== undefined}<span aria-hidden="true">·</span>{/if}
+	{#if seconds !== undefined}
+		<span class="tabular-nums">{m.editor_chat_took({ seconds: String(seconds) })}</span>
+		<span aria-hidden="true">·</span>
+	{/if}
 	<button
 		type="button"
 		class="rounded-(--kf-radius-xs) underline-offset-2 hover:text-foreground hover:underline aria-pressed:font-medium aria-pressed:text-(--kf-accent-text)"

@@ -134,7 +134,7 @@
 		</div>
 	{/if}
 	{#if calls > 0}
-		<div class="min-h-0 flex-1" data-testid="ai-logs-panel">
+		<div class="min-h-0 min-w-0 flex-1" data-testid="ai-logs-panel">
 			<AiCallBrowser {log} {groups} />
 		</div>
 	{:else if !overview}

@@ -254,6 +254,22 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   number on the error item. n8n's WhatsApp node now imports its Media
   resource and Send from binary data instead of the placeholder, and drops
   n8n's Request Options, naming any that was set.
+- The editor's test chat for a Chat Trigger moves from the floating card in
+  the canvas's corner into a dock under the canvas, beside the run it
+  started, and the dock replaces the AI logs strip there. Its Chat column
+  shows the session (`Session 1a2b3…`, a click copies the whole id), Reset
+  session, replies as text on the page with Copy, your messages with Send
+  again and Copy to input, and Try again on a failed run; ↑ in an empty input
+  brings back what you sent. Its Logs column lists the run's steps in the
+  order they ran, with each one's status and time, live while it runs; a step
+  selects its node, and the run's model and tool calls sit beside the list.
+  A reply's Show in logs shows that message's run instead of the latest. The
+  dock collapses to its header strip, its top edge and the line between the
+  columns resize it, and it remembers all three. **Open chat** sits beside
+  Execute workflow at the bottom of the canvas (and replaces it when the chat
+  trigger is the only trigger), and the Chat Trigger node has an Open chat of
+  its own instead of Execute step. A workflow without a chat trigger keeps
+  the AI logs alone, in the same dock.
 
 ### Changed
 
