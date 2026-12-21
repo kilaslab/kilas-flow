@@ -40,6 +40,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   package's entry is a client module, so a Next.js App Router page can import
   and render the components (callbacks and refs still need a client component). The SDK's `allow` type gains `nodeTypes`, which the
   server already took.
+- `pnpm lint:tokens` now also refuses a colour literal (hex, `rgb()`,
+  `hsl()`, `oklch()` and friends) anywhere in `web/src` outside `app.css`,
+  except in the few files whose colours are data (each named with its reason),
+  and caps the arbitrary `text-[…]` and `rounded-[…]` classes at their
+  audited counts so they can only go down.
 - A **Visual baselines** workflow records the linux screenshots of the visual
   regression suite for any branch on a GitHub runner, reruns the suite three
   times against them as a flake check, and pushes them to
@@ -235,6 +240,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   delete and Get Version stay placeholders with the reason.
 
 ### Changed
+
+- **Toasts, menus and dialogs.** One toast system is mounted at the root for
+  every page and the embedded editor, styled with the theme tokens and
+  announced through a polite live region. Every copy button confirms (or says
+  it could not copy) in a toast instead of an inline line of its own, and a
+  data table export confirms there too. Menus, popovers, selects and tooltips
+  sit on the overlay surface with the level-2 shadow; dialogs and sheets use
+  level 3. Dialogs take one of three widths (400, 560 or 720 px) and never
+  scroll sideways. Tooltips are no longer inverted.
 
 - n8n's Split In Batches version 1 and 2 import without a blocking entry when
   no node reads the loop's context; one whose `noItemsLeft`,
