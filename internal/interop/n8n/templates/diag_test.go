@@ -65,6 +65,38 @@ func TestDiagnoseShapes(t *testing.T) {
 					message = message[:index]
 				}
 				fmt.Printf("DIAG %d topology %.220s\n", current.Template, message)
+				if issue.NodeName != "" {
+					var wf struct {
+						Connections map[string]map[string][][]struct {
+							Node string `json:"node"`
+							Type string `json:"type"`
+						} `json:"connections"`
+					}
+					_ = json.Unmarshal(current.payload, &wf)
+					for kind, slots := range wf.Connections[issue.NodeName] {
+						for _, targets := range slots {
+							for _, target := range targets {
+								fmt.Printf("DIAG %d   out %s -> %s (%s)\n", current.Template, kind, short(typeByName[target.Node]), target.Type)
+							}
+						}
+					}
+					for sourceName, kinds := range wf.Connections {
+						for kind, slots := range kinds {
+							for _, targets := range slots {
+								for _, target := range targets {
+									if target.Node == issue.NodeName {
+										fmt.Printf("DIAG %d   in %s <- %s\n", current.Template, kind, short(typeByName[sourceName]))
+									}
+								}
+							}
+						}
+					}
+					for _, node := range imported.Document.Nodes {
+						if node.Name == issue.NodeName {
+							fmt.Printf("DIAG %d   imported as %s disabled=%v\n", current.Template, node.Type, node.Disabled)
+						}
+					}
+				}
 			}
 		}
 		var envelope map[string]any
