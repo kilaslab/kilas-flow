@@ -25,13 +25,21 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   [`CONTRIBUTING.md`](CONTRIBUTING.md).
 - The SDK and the three wrappers keep their own histories in
   [`sdk/CHANGELOG.md`](sdk/CHANGELOG.md), `sdk-react/CHANGELOG.md`,
-  `sdk-vue/CHANGELOG.md` and `sdk-svelte/CHANGELOG.md`; this file is the
-  product.
+  `sdk-vue/CHANGELOG.md` and `sdk-svelte/CHANGELOG.md`, and the chat widget
+  in `sdk-chat/CHANGELOG.md`; this file is the product.
 
 ## [Unreleased]
 
 ### Added
 
+- The Summarization Chain summarizes the file each item carries ("Use Node
+  Input (Binary)", n8n's `nodeInputBinary`): a PDF's text layer, or a plain
+  text, CSV, Markdown, HTML, XML, YAML or JSON file, from the binary property
+  Options > Binary Property names (`data` by default, and then the item's
+  only file when it has nothing there), split with the chain's own chunk
+  sizes or its Text Splitter. Any other kind of file, or a file with no text,
+  fails the node with a message naming it. n8n templates that
+  summarize a file import with this mode instead of a blocking placeholder.
 - A loop that goes back through a branch now runs, with no Wait or Loop Over
   Items in it: retry a model until its answer passes an If, fetch the next
   page while there is one. n8n runs these, and 19 of its 500 most-viewed
@@ -73,6 +81,20 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   `visual-baselines/<branch>`; `scripts/pull-visual-baselines.sh` copies them
   into a checkout to commit. Contributors no longer need to download a CI
   artefact to update a baseline.
+- A **chat widget** for the Chat Trigger, served by every instance at
+  `/chat-widget/v1/`: `element.js` registers `<kilasflow-chat>`, `index.js`
+  exports `createChat` and the protocol helpers, and `hosted.js` is the script
+  of the trigger's hosted chat page. It renders in a shadow root as a floating
+  window or full screen, with streaming replies (one bubble per streaming
+  node), safe markdown, file uploads, previous-session history, a welcome
+  screen, retry, copy, Up-arrow recall, light and dark themes and
+  `--kf-chat-*` / `::part()` theming. The files are public, cached for an hour,
+  sent with CORS open to any site and gzip-compressed on request; anything
+  else under `/chat-widget/` is a 404. The source is the new
+  `@kilaslab/flow-chat` package in `sdk-chat/` (not published to npm), whose
+  build the binary embeds; `make chat-widget-check` fails when the embedded
+  copy is stale. See [the chat widget guide](docs/src/content/docs/guides/chat-widget.md).
+
 - An import report entry that says an n8n node arrived without its
   credential has an **Attach credential** action in the editor's import
   report and paste report. It lists this workspace's credentials of the type
@@ -330,6 +352,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 - Every empty list uses one empty-state composition (a glyph chip, a title, a
   line of what to do and at most one action), including the Executions tab
   of a workflow, which had its own.
+- Hand-made overlays in the editor (node and edge toolbars, the node context menu, expression suggestions, the run-issues toast, the node picker, the node view, the small-screen property sheet and the shortcuts dialog) sit on the overlay surface with the --kf-shadow-2/3 elevation tokens instead of Tailwind's stock shadows; a lint keeps it that way. Clean reimplementation inspired by n8n's elevation UX.
+
 - **One type scale.** Tailwind's `text-*` utilities now map to the six sizes
   of the UI, 11/12/13/14/16/20 px (`text-2xs` is new, `text-sm` is the 13 px
   body size, `text-base` 14 px), and every arbitrary `text-[…]` size is gone,
@@ -499,6 +523,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   Succeeded badges over the page background (4.4:1). The light danger and
   success colours are a step darker, and the canvas badges use a semibold
   weight instead of bold, so every page keeps to three weights.
+
+- Start and last-called timestamps in the executions and API tables use tabular figures, and a sticky note's image chip reads in the sans family. Clean reimplementation inspired by n8n's table and canvas UX.
 
 - The Question and Answer Chain fills `{context}` in a custom System Prompt
   Template with the retrieved documents (or the item's context field) and
