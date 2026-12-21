@@ -255,7 +255,7 @@ is missing. Put as many as the conversation needs, in any branch.
 | --- | --- |
 | **Message** (`message`, required) | What the chat shows. An expression is read from the node's first item. |
 | **Operation** (`operation`) | `send` (the default) says the message and passes the node's items on unchanged. `sendAndWait` says it and pauses the workflow until the visitor answers. |
-| **Add the message to memory** (`options.memoryConnection`) | Gives the node a **Memory** input. The message is stored there as the AI's turn, so an agent using the same memory knows it was said. Left unwired, nothing is stored. |
+| **Add the message to memory** (`options.memoryConnection`) | Gives the node a **Memory** input. The message is stored there as the AI's turn, so an agent using the same memory knows it was said. Left unwired, nothing is stored. A memory keyed from the input (the default, `{{ $json.sessionId }}`) reads the chat's session from the run's trigger item when the node's item carries none, as after an AI Agent, whose item is its answer. |
 
 The node runs once for all its items, so three items still send one message.
 n8n's first version spelled waiting as `waitUserReply: true`, and a workflow
@@ -274,8 +274,12 @@ item, which a widget shows as an empty reply. A failed run ends with the same
 any setting.
 
 Messages are read from the run's record, not from the node as it runs, so a
-run on another worker answers the same. That means they arrive **when the run
-pauses or finishes**, all at once, rather than one by one as each node runs.
+run on another worker answers the same. While the run works the record is
+read again about once a second, so a message sent before a slow step ("One
+moment…") reaches the visitor within a second or so, before the step ends;
+the rest arrive when the run pauses or finishes. Each message is sent once.
+If the run outlasts the chat timeout (`webhook.chat_timeout`), the messages it
+sent by then are streamed before the timeout's `error` chunk.
 
 ### Waiting for the visitor's reply
 
@@ -288,20 +292,44 @@ items the node was given, so the next node reads the answer as
 messages then stream back as the answer to that message.
 
 - The chat remembers, per chat and per `sessionId`, the run that session's
-  last message started. Only that session's next message can resume it; the
-  wait has no resume link, and the [resume URL](/concepts/execution-model/#suspending-to-storage-and-resuming)
-  answers `404` for it, so nobody can put words in the visitor's mouth.
-- Two messages racing for one wait resume it once. The loser is refused with
-  `409` (`This conversation is already answering a message`), rather than
-  starting a second conversation beside the first.
-- A wait lasts **24 hours**. Unanswered by then, the run fails, as any wait
-  that expires does, and the session's next message starts a new run.
-- A run that finished, failed, is still running, or is waiting on something
-  else (a Wait node, a form) is not resumed either: the message starts a new
-  run, which the session then remembers.
+  last message started or resumed. Only that session's next message can resume
+  it; the wait has no resume link, and the [resume URL](/concepts/execution-model/#suspending-to-storage-and-resuming)
+  answers `404` for it, so nobody can put words in the visitor's mouth. In a
+  chat that requires a KilasFlow sign-in, the session also belongs to the
+  signed-in account: another account sending the same `sessionId` starts a
+  conversation of its own, and the reply's `user` is whoever sent it.
+- **The `sessionId` is the only key to the conversation.** Whoever sends a
+  message with it answers the run waiting there. The widget makes a random one
+  for each conversation; if you choose your own (an embed that passes
+  `sessionId` in its metadata, a host app), make it just as hard to guess:
+  never an email address, a customer number or anything another visitor could
+  know.
+- A message while the session's run is still answering the previous one
+  (queued or running, and active within the chat timeout) is refused with
+  `409` (`The previous message is still being answered`): it does not start a
+  second run beside the first. Send it again once the answer arrives. Two
+  messages racing for one wait resume it once, and the loser gets the same
+  `409`. A run silent for longer than the chat timeout is presumed stuck, and
+  the next message starts a new run.
+- A wait lasts **24 hours**; the node's `options.limitWaitTime` (n8n's
+  limit on the wait) is not read. Unanswered by then, the run fails, as any
+  wait that expires does, and the session's next message starts a new run.
+  The session itself is remembered for 25 hours from its last message.
+- A run that finished, failed, or is waiting on something else (a Wait node,
+  a form) is not resumed either: the message starts a new run, which the
+  session then remembers.
+- A reply is admitted like a new message: refused with `503` while the server
+  stops, and with `429` when the workspace's queue is full, before the wait is
+  touched. If the session's last run cannot be read (the database is
+  unreachable), the message is refused with `503` rather than starting a run
+  beside one that may be waiting.
 - A message with files is refused with `415` while the session's run waits:
   the reply becomes a node's output, and only the trigger stores a message's
   files. Send the reply as text.
+- Waiting is refused in a run no message of the session can reach: a retry of
+  a chat run (retry it by sending the message again), and a run that a session
+  loaded by hand started (`loadPreviousSession`). The node fails, saying so,
+  before it says anything.
 - Respond to Chat answers only in the workflow the chat starts. A
   sub-workflow called from it starts from its own trigger, so a Respond to
   Chat node there fails, and waiting is refused in any called sub-workflow,
@@ -494,10 +522,11 @@ the LangChain history. One difference is deliberate:
   sessions, which is how a SaaS lets its own customers into a chat.
 
 Respond to Chat keeps n8n's keys too (`message`, `operation`,
-`options.memoryConnection`, and the first version's `waitUserReply`). Two
+`options.memoryConnection`, and the first version's `waitUserReply`). Three
 things differ: a node can wait only for a free-text reply, not an approval or
-a form, and its messages reach the chat when the run pauses or finishes rather
-than as each node runs.
+a form; a wait always lasts 24 hours (`options.limitWaitTime` is not read);
+and its messages reach the chat from the run's record, read about once a
+second while the run works, rather than as each node runs.
 
 Importing an n8n workflow does not yet carry the public chat's settings: the
 trigger arrives private, and the import report lists what was dropped.

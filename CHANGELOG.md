@@ -296,17 +296,27 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   (`responseNodes`) answers through it, with n8n's keys (`message`,
   `operation` `send` or `sendAndWait`, `options.memoryConnection`, and the
   first version's `waitUserReply`). Each message reaches the chat as one
-  `begin`/`item`/`end` in the streaming format, read from the run's record, so
-  messages arrive when the run pauses or finishes rather than as each node
-  runs. A node that waits pauses the run until the visitor's next message in
-  the same session, which becomes its output (`$json.chatInput`); nothing else
-  resumes it (the resume URL answers `404`), two messages racing for one wait
-  resume it once and the other is `409`, a message with files is `415` while
-  the run waits, and a wait unanswered after 24 hours fails the run, so the
-  session's next message starts a new one. With the memory option the message
-  is stored in the wired memory as the AI's turn. A node outside such a chat,
-  a wait inside a called sub-workflow, a wait on the canvas, and a reply type
-  other than free text are refused, by name. The canvas Chat panel does not
+  `begin`/`item`/`end` in the streaming format, read from the run's record
+  (again about once a second while the run works, so a "one moment" message
+  arrives before a slow step ends, and what was said is still sent when the
+  chat times out). A node that waits pauses the run until the visitor's next
+  message in the same session, which becomes its output (`$json.chatInput`,
+  `user` being whoever replied); nothing else resumes it (the resume URL
+  answers `404`), and in a chat behind a sign-in the session belongs to the
+  signed-in account, so another account's message with the same `sessionId`
+  starts its own run. A message while the session's run is still answering,
+  or racing another for one wait, is refused with `409` rather than starting
+  a second run; a reply is admitted like a new message (`503` while the
+  server stops, `429` with the workspace's queue full), and an unreadable
+  session is `503`, never a second run. A message with files is `415` while
+  the run waits, and a wait unanswered after 24 hours (`limitWaitTime` is not
+  read) fails the run, so the session's next message starts a new one. The
+  `sessionId` is the only key to a conversation: choose one nobody can guess.
+  With the memory option the message is stored in the wired memory as the
+  AI's turn, in the chat's session even after an AI Agent. A node outside
+  such a chat, a wait inside a called sub-workflow, on the canvas, in a retry
+  or in a run a session loaded by hand, and a reply type other than free text
+  are refused, by name. The canvas Chat panel does not
   show these messages yet; it answers with the newest item that has an
   `output` or a `text`. See
   [Chat Trigger](docs/src/content/docs/concepts/chat-trigger.md#respond-to-chat).
