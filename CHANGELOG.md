@@ -32,6 +32,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- `@kilaslab/flow-react`, `@kilaslab/flow-vue` and `@kilaslab/flow-svelte`
+  have a `<KilasFlowDatastore>` component: the embedded data table grid,
+  mounted from a datastore session with the same session refresh as the
+  editor, the grid's events as callbacks and `refresh()` on its handle. Until
+  now a host mounted the grid with `mountDatastore` by hand. The React
+  package's entry is a client module, so a Next.js App Router page can import
+  and render the components (callbacks and refs still need a client component). The SDK's `allow` type gains `nodeTypes`, which the
+  server already took.
 - `pnpm lint:tokens` now also refuses a colour literal (hex, `rgb()`,
   `hsl()`, `oklch()` and friends) anywhere in `web/src` outside `app.css`,
   except in the few files whose colours are data (each named with its reason),
