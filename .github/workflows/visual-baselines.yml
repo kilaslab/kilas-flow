@@ -1,0 +1,164 @@
+# Records the linux baselines for the visual regression suite (VR-03,
+# FEAT-egm8bf) on a GitHub runner, for any branch, and hands them back through
+# git rather than an artifact download.
+#
+# Baselines are per platform: a screenshot is a baseline only for the font
+# rendering of the machine that took it, so a laptop cannot record CI's. This
+# workflow is how a branch that changes the UI gets new linux baselines:
+#
+#   1. dispatch it with the branch name (Actions tab, or
+#      `gh api -X POST repos/<owner>/<repo>/actions/workflows/visual-baselines.yml/dispatches
+#       -f ref=main -f 'inputs[ref]=<branch>'`);
+#   2. it builds that branch, records every screenshot, then runs the whole
+#      suite three more times against what it just recorded (the flake check:
+#      an unchanged build must give 0 diffs);
+#   3. it commits the result to the branch `visual-baselines/<branch>` (with
+#      `/` replaced by `-`), one commit per run on top of the last, never a
+#      force push;
+#   4. `scripts/pull-visual-baselines.sh <branch>` copies them into
+#      e2e/visual/__screenshots__/linux/ in your checkout, and you commit them
+#      on your branch like any other change, so the pull request's own CI run
+#      compares against them.
+#
+# A failed flake check still pushes, so the diffs can be read: report/ holds
+# the run's output and every expected/actual/diff image, and FLAKY is present.
+# Do not commit baselines from a run that wrote FLAKY.
+name: Visual baselines
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch to record baselines for
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: visual-baselines-${{ inputs.ref }}
+  cancel-in-progress: false
+
+jobs:
+  record:
+    name: Record visual baselines
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      # Only to push the baselines to their visual-baselines/<branch> branch.
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          # The branch's own code (installs, the build, the specs) runs below
+          # and must not find the write token in .git/config; the commit step
+          # builds its own authenticated remote.
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - uses: ./.github/actions/js-toolchain
+
+      - name: Install web dependencies
+        working-directory: web
+        run: pnpm install --frozen-lockfile
+
+      - name: Install e2e dependencies
+        working-directory: e2e
+        run: pnpm install --frozen-lockfile
+
+      - name: Install SDK dependencies
+        working-directory: sdk
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Playwright browsers
+        working-directory: e2e
+        run: pnpm exec playwright install --with-deps chromium
+
+      # KILASFLOW_VISUAL_RECORD lets the specs run on CI without committed
+      # baselines (they skip otherwise), and --update-snapshots=all replaces
+      # the branch's own baselines with what this build renders.
+      - name: Record
+        working-directory: e2e
+        env:
+          KILASFLOW_VISUAL_RECORD: '1'
+        run: |
+          set -o pipefail
+          rm -rf visual/__screenshots__/linux
+          pnpm test:visual --update-snapshots=all 2>&1 | tee "$RUNNER_TEMP/record.log"
+
+      # The flake check: the same build, compared against what it just
+      # recorded, three times over. Anything but 0 diffs means a screenshot
+      # depends on time, data or timing, and must be fixed before it gates.
+      - name: Flake check
+        id: verify
+        continue-on-error: true
+        working-directory: e2e
+        env:
+          KILASFLOW_E2E_PREBUILT: '1'
+        run: |
+          set -o pipefail
+          pnpm test:visual --repeat-each=3 2>&1 | tee "$RUNNER_TEMP/verify.log"
+
+      - name: Commit to visual-baselines/<branch>
+        if: always()
+        env:
+          SOURCE_REF: ${{ inputs.ref }}
+          VERIFY: ${{ steps.verify.outcome }}
+        run: |
+          set -euo pipefail
+          branch="visual-baselines/${SOURCE_REF//\//-}"
+          sha="$(git rev-parse HEAD)"
+          out="$RUNNER_TEMP/baselines"
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898297+github-actions[bot]@users.noreply.github.com"
+          remote="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          if ! git clone --quiet --branch "$branch" --single-branch "$remote" "$out" 2>/dev/null; then
+            rm -rf "$out"
+            git init --quiet -b "$branch" "$out"
+            git -C "$out" remote add origin "$remote"
+          fi
+          find "$out" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          if [ -d e2e/visual/__screenshots__/linux ]; then
+            cp -R e2e/visual/__screenshots__/linux "$out/linux"
+          fi
+          mkdir -p "$out/report"
+          cp "$RUNNER_TEMP"/record.log "$RUNNER_TEMP"/verify.log "$out/report/" 2>/dev/null || true
+          if [ -d e2e/test-results-visual ]; then
+            find e2e/test-results-visual -name '*.png' | while read -r f; do
+              rel="${f#e2e/test-results-visual/}"
+              mkdir -p "$out/report/$(dirname "$rel")"
+              cp "$f" "$out/report/$rel"
+            done
+          fi
+          if [ "$VERIFY" = "skipped" ]; then
+            echo "Recording failed on ${sha}, so the flake check never ran: do not commit these baselines. See report/record.log." > "$out/FLAKY"
+          elif [ "$VERIFY" != "success" ]; then
+            echo "The flake check failed on ${sha}: do not commit these baselines. See report/." > "$out/FLAKY"
+          fi
+          {
+            echo "# Visual baselines for ${SOURCE_REF}"
+            echo
+            echo "Recorded by the Visual baselines workflow from ${sha}."
+            echo "Flake check (three reruns against these baselines): ${VERIFY}."
+            echo
+            echo "Copy them into a checkout with \`scripts/pull-visual-baselines.sh ${SOURCE_REF}\`."
+          } > "$out/README.md"
+          git -C "$out" add -A
+          if git -C "$out" diff --cached --quiet; then
+            echo "Baselines unchanged."
+          else
+            git -C "$out" commit --quiet -m "visual baselines: ${SOURCE_REF} at ${sha} (flake check: ${VERIFY})"
+            git -C "$out" push --quiet origin "$branch"
+          fi
+          if [ "$VERIFY" = "skipped" ]; then
+            echo "::error title=Visual recording failed::See report/record.log on ${branch}."
+            exit 1
+          elif [ "$VERIFY" != "success" ]; then
+            echo "::error title=Visual flake check failed::Reruns against fresh baselines gave diffs; see report/ on ${branch}."
+            exit 1
+          fi

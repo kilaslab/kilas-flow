@@ -64,9 +64,11 @@ export const test = base.extend<VisualFixtures & VisualOptions, VisualWorkerFixt
 	// mechanism that runs for every test using this builder, deterministically.
 	baselinesCommitted: [
 		async ({}, use) => {
+			// KILASFLOW_VISUAL_RECORD is set only by the Visual baselines
+			// workflow, which records a branch's linux baselines on a runner.
 			base.skip(
-				process.env.CI !== undefined && !existsSync(platformBaselines),
-				`no ${process.platform} visual baselines are committed (e2e/visual/__screenshots__/${process.platform}/ is absent); record them locally with 'cd e2e && pnpm test:visual' and commit them`
+				process.env.CI !== undefined && process.env.KILASFLOW_VISUAL_RECORD !== '1' && !existsSync(platformBaselines),
+				`no ${process.platform} visual baselines are committed (e2e/visual/__screenshots__/${process.platform}/ is absent); record them with the Visual baselines workflow and scripts/pull-visual-baselines.sh`
 			);
 			await use();
 		},
