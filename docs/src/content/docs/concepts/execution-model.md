@@ -636,7 +636,9 @@ carries a `call`: one half of a call-log entry, published when a model call or a
 tool call starts and again when it ends. The runner merges the halves by `id`
 and writes the result with the node's own run, where
 `GET /api/v1/executions/{id}` returns it as `aiLog` on that node run. The
-execution page and the editor show it in the AI logs panel under the canvas.
+execution page shows it in the AI logs panel under the canvas, and the editor
+in the Logs column of the dock under its canvas, beside the test chat when the
+workflow starts with a Chat Trigger.
 
 An entry is a model call or a tool call:
 
