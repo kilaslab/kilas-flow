@@ -724,7 +724,7 @@ func TestTelegramSendAndWaitResendsUnparseableMarkdownAsPlainText(t *testing.T) 
 	} {
 		t.Run(name, func(t *testing.T) {
 			bot := markdownBot(t)
-			suspended(t, installTelegram(t).sendAndWait(t, bot, map[string]any{"message": "Ship order_123?",
+			_, _ = suspended(t, installTelegram(t).sendAndWait(t, bot, map[string]any{"message": "Ship order_123?",
 				"options": map[string]any{"appendAttribution": test.attribution}}))
 			calls := bot.sent(t)
 			if len(calls) != 2 {
@@ -745,7 +745,7 @@ func TestTelegramSendAndWaitResendsUnparseableMarkdownAsPlainText(t *testing.T) 
 
 	// Markdown that parses is sent once, formatted.
 	bot := markdownBot(t)
-	suspended(t, installTelegram(t).sendAndWait(t, bot, map[string]any{"message": "Ship *order* 123?"}))
+	_, _ = suspended(t, installTelegram(t).sendAndWait(t, bot, map[string]any{"message": "Ship *order* 123?"}))
 	if body := bot.message(t); body["parse_mode"] != "Markdown" {
 		t.Errorf("body = %#v, want one Markdown send", body)
 	}
