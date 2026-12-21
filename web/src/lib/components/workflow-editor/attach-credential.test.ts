@@ -1,6 +1,6 @@
 import type { ComponentProps } from 'svelte';
 import { render } from 'svelte/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { CredentialResource } from '#lib/api/generated/models/index.js';
 import type { DiagnosticRow } from '#lib/workflow-editor/diagnostic-groups.js';
@@ -8,6 +8,15 @@ import { credentialAttachment, type CredentialAttachHost } from '#lib/workflow-e
 
 import AttachCredential from './attach-credential.svelte';
 import DiagnosticsSection from './diagnostics-section.svelte';
+
+// The styled select mounts its list only when opened, so these server
+// renders read the options the picker is given through a stand-in that
+// lists them (option-select-double.svelte). The real trigger is tested,
+// unmocked, in editor-styled-selects.test.ts.
+vi.mock('#lib/components/dashboard/option-select.svelte', async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	default: (await import('#lib/components/dashboard/option-select-double.svelte')).default
+}));
 
 /**
  * The "Attach credential" action on an import report entry, as the report
@@ -53,7 +62,7 @@ describe('attach credential', () => {
 		expect(markup).toContain('Attach credential');
 		expect(markup).toContain('aria-label="Attach a credential to Send"');
 		expect(markup).toContain('aria-expanded="false"');
-		expect(markup).not.toContain('<select');
+		expect(markup).not.toContain('<option-select');
 	});
 
 	it('lists only credentials of the matching type, then the editor\'s own "new" entry', () => {
@@ -65,6 +74,40 @@ describe('attach credential', () => {
 		expect(markup).toContain('data-testid="attach-credential-new"');
 		expect(markup).toContain('New Telegram credential…');
 		expect(markup.indexOf('Alerts bot')).toBeLessThan(markup.indexOf('New Telegram credential…'));
+	});
+
+	it('stays on "Choose …": every entry is an action, so the picker is controlled and shows nothing as picked', () => {
+		const markup = html({ host: host(), open: true });
+		const picker = markup.match(/<option-select[^>]*>/)?.[0] ?? '';
+		expect(picker).toContain('data-testid="attach-credential-select"');
+		expect(picker).toContain('data-value=""');
+		expect(picker).toContain('data-controlled=""');
+		expect(markup).toMatch(/<option value="" selected="">Choose a credential…<\/option>/);
+		expect(markup.match(/<option-select[\s\S]*?<\/option-select>/)?.[0].match(/selected=""/g)).toHaveLength(1);
+	});
+
+	it('opens its list above the report\'s raised credential dialog', () => {
+		const picker = html({ host: host(), open: true }).match(/<option-select[^>]*>/)?.[0] ?? '';
+		expect(picker).toContain('data-content-class="z-[70] max-w-96"');
+	});
+
+	it('lists one type\'s credentials flat, and several types\' under their names, the way optgroups did', () => {
+		const flat = html({ host: host(), open: true });
+		expect(flat).not.toContain('data-group=');
+
+		const both: CredentialAttachHost = { ...host(), acceptedTypes: () => ['telegramApi', 'slackApi'], typeName: (typeID) => (typeID === 'telegramApi' ? 'Telegram' : 'Slack') };
+		const attachment = credentialAttachment({ credentialTypes: ['telegramApi', 'slackApi'], nodes: [{ id: 'send', name: 'Send' }] }, both);
+		if (!attachment) throw new Error('no attachment');
+		const grouped = render(AttachCredential, { props: { attachment, host: both, nodesLabel: 'Send', open: true } }).body.replace(/<!--.*?-->/g, '');
+		const rows = [...grouped.matchAll(/<option value="[^"]*"[^>]*?(?: data-group="([^"]*)")?[^>]*>([^<]*)<\/option>/g)].map((match) => [match[1] ?? null, match[2]]);
+		expect(rows).toEqual([
+			[null, 'Choose a credential…'],
+			['Telegram', 'Support bot'],
+			['Telegram', 'Alerts bot'],
+			['Telegram', 'New Telegram credential…'],
+			['Slack', 'Workspace Slack'],
+			['Slack', 'New Slack credential…']
+		]);
 	});
 
 	it('offers no "new" entry where the editor makes no credentials, as in an embed', () => {

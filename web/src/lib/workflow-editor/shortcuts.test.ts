@@ -103,6 +103,22 @@ describe('isTypingTarget', () => {
 		).toBe(true);
 	});
 
+	it('is true for a styled select, a button with the combobox role, and for what is inside it', () => {
+		const inCombobox = (selector: string) => (selector.includes('combobox') ? {} : null);
+		expect(isTypingTarget({ tagName: 'BUTTON', closest: inCombobox } as unknown as EventTarget)).toBe(true);
+		expect(isTypingTarget({ tagName: 'SPAN', closest: inCombobox } as unknown as EventTarget)).toBe(true);
+		// A plain button is not: the canvas keeps its keys there.
+		expect(isTypingTarget({ tagName: 'BUTTON', closest: () => null } as unknown as EventTarget)).toBe(false);
+	});
+
+	it('gives a focused styled select the keys a native one owned, so a typed letter never reaches the canvas', () => {
+		const trigger = { tagName: 'BUTTON', closest: (selector: string) => (selector.includes('combobox') ? {} : null) } as unknown as EventTarget;
+		for (const key of ['d', 'p', 'Delete', 'Backspace', 'ArrowDown', 'Enter', ' ']) {
+			expect(editorShortcut(press(key), trigger), key).toBeNull();
+		}
+		expect(editorShortcut(press('s', { metaKey: true }), trigger)).toBe('save');
+	});
+
 	it('is false for the canvas itself', () => {
 		expect(isTypingTarget({ tagName: 'DIV' } as unknown as EventTarget)).toBe(false);
 		expect(isTypingTarget(null)).toBe(false);
