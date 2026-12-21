@@ -62,7 +62,7 @@
 	{#if authRequired}
 		<section aria-label={m.auth_sign_in()} class="w-full rounded-xl border border-border bg-card p-6 shadow-sm">
 			<div class="flex items-center gap-2">
-				<span aria-hidden="true" class="grid size-6 place-items-center rounded bg-primary text-xs font-bold text-primary-foreground">K</span>
+				<span aria-hidden="true" class="grid size-6 place-items-center rounded bg-primary text-xs font-semibold text-primary-foreground">K</span>
 				<h1 class="text-base font-semibold tracking-tight">{m.auth_sign_in_to()}</h1>
 			</div>
 			<p class="mt-1 text-xs leading-5 text-muted-foreground">

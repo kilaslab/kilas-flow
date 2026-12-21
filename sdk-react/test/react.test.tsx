@@ -2,7 +2,14 @@ import { act, createRef, StrictMode, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { KilasFlowEditor, KilasFlowExecutions, type EmbedSessionHandle, type KilasFlowEditorHandle } from '../src/index.js';
+import {
+	KilasFlowDatastore,
+	KilasFlowEditor,
+	KilasFlowExecutions,
+	type EmbedSessionHandle,
+	type KilasFlowDatastoreHandle,
+	type KilasFlowEditorHandle
+} from '../src/index.js';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -280,3 +287,122 @@ describe('frameWorkflow', () => {
 		expect(frameWorkflow(undefined, undefined)).toBe('');
 	});
 });
+
+function datastoreSession(token = 'kfe1.d.s', table = 'ds-1', extra: Partial<EmbedSessionHandle> = {}): EmbedSessionHandle {
+	return session(token, 'unused', {
+		embedUrl: `/embed/datastores/${table}`,
+		scopes: ['datastore:read', 'datastore:write'],
+		datastoreId: table,
+		...extra
+	});
+}
+
+describe('<KilasFlowDatastore>', () => {
+	it('mounts the grid on the session table with the download sandbox, and removes it on unmount', () => {
+		render(<KilasFlowDatastore baseUrl={ORIGIN} session={datastoreSession()} className="shell" frameClassName="grid" locale="id" />);
+		const { iframe } = frame();
+		expect(iframe.src).toBe(`${ORIGIN}/embed/datastores/ds-1`);
+		expect(iframe.className).toBe('grid');
+		expect(iframe.title).toBe('Data table');
+		expect(iframe.parentElement?.getAttribute('data-kilasflow')).toBe('datastore');
+		expect(iframe.getAttribute('sandbox')).toContain('allow-downloads');
+
+		act(() => root!.unmount());
+		root = null;
+		expect(document.querySelectorAll('iframe')).toHaveLength(0);
+	});
+
+	it('routes grid events to onEvent and the typed callbacks, reading the newest callbacks', () => {
+		const first = vi.fn();
+		render(<KilasFlowDatastore baseUrl={ORIGIN} session={datastoreSession()} onRowsChanged={first} />);
+		const { iframe, win } = frame();
+		const onReady = vi.fn();
+		const onRowsChanged = vi.fn();
+		const onGridError = vi.fn();
+		const onEvent = vi.fn();
+		render(
+			<KilasFlowDatastore
+				baseUrl={ORIGIN}
+				session={datastoreSession()}
+				onReady={onReady}
+				onRowsChanged={onRowsChanged}
+				onGridError={onGridError}
+				onEvent={onEvent}
+			/>
+		);
+		expect(frame().iframe).toBe(iframe);
+
+		ready(win);
+		send(win, { type: 'kilasflow:rows-changed', datastoreId: 'ds-1', change: 'inserted', count: 1 });
+		send(win, { type: 'kilasflow:error', datastoreId: 'ds-1', code: 'write-failed' });
+
+		expect(first).not.toHaveBeenCalled();
+		expect(onReady).toHaveBeenCalledWith(expect.objectContaining({ type: 'ready', datastoreId: 'ds-1' }));
+		expect(onRowsChanged).toHaveBeenCalledWith({ type: 'rows-changed', datastoreId: 'ds-1', change: 'inserted', count: 1 });
+		expect(onGridError).toHaveBeenCalledWith(expect.objectContaining({ code: 'write-failed' }));
+		expect(onEvent.mock.calls.map((call) => call[0].type)).toEqual(['ready', 'rows-changed', 'error']);
+	});
+
+	it('swaps a new session for the same table in place and remounts for another table', () => {
+		render(<KilasFlowDatastore baseUrl={ORIGIN} session={datastoreSession('t1')} />);
+		const { iframe, win, posted } = frame();
+		ready(win);
+		render(<KilasFlowDatastore baseUrl={ORIGIN} session={datastoreSession('t2')} />);
+		expect(frame().iframe).toBe(iframe);
+		expect(sessionsPosted(posted())).toEqual(['t1', 't2']);
+
+		render(<KilasFlowDatastore baseUrl={ORIGIN} session={datastoreSession('t3', 'ds-2')} />);
+		expect(frame().iframe).not.toBe(iframe);
+		expect(frame().iframe.src).toBe(`${ORIGIN}/embed/datastores/ds-2`);
+	});
+
+	it('refreshes an expiring session once and hands the new one to the grid', async () => {
+		const refreshSession = vi.fn(async () => datastoreSession('t2'));
+		render(<KilasFlowDatastore baseUrl={ORIGIN} session={datastoreSession('t1')} refreshSession={refreshSession} />);
+		const { win, posted } = frame();
+		ready(win);
+		send(win, { type: 'kilasflow:session-expiring', datastoreId: 'ds-1', expiresAt: 'soon' });
+		send(win, { type: 'kilasflow:unauthorized', datastoreId: 'ds-1' });
+		await act(async () => {
+			await new Promise((r) => setTimeout(r, 0));
+		});
+		expect(refreshSession).toHaveBeenCalledTimes(1);
+		expect(sessionsPosted(posted())).toEqual(['t1', 't2']);
+	});
+
+	it('refuses a workflow session through onError instead of mounting an editor', () => {
+		const onError = vi.fn();
+		render(<KilasFlowDatastore baseUrl={ORIGIN} session={session()} onError={onError} />);
+		expect(host.querySelectorAll('iframe')).toHaveLength(0);
+		expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('needs a datastore session') }));
+	});
+
+	it('sends refresh through its ref and resolves it with the grid answer', async () => {
+		const ref = createRef<KilasFlowDatastoreHandle>();
+		render(<KilasFlowDatastore ref={ref} baseUrl={ORIGIN} session={datastoreSession()} />);
+		const { win, posted, iframe } = frame();
+		expect(ref.current?.iframe).toBe(iframe);
+		ready(win);
+		const refreshed = ref.current!.refresh();
+		const command = posted().find((message) => message.type === 'kilasflow:command')!;
+		expect(command).toMatchObject({ command: 'refresh' });
+		send(win, { type: 'kilasflow:command-result', requestId: command.requestId, ok: true });
+		await expect(refreshed).resolves.toEqual({ ok: true });
+
+		act(() => root!.unmount());
+		root = null;
+		expect(ref.current).toBeNull();
+	});
+});
+
+describe('frameDatastore', () => {
+	it('reads the table from the session, its grid URL or the prop, never from an editor URL', async () => {
+		const { frameDatastore } = await import('../src/core.js');
+		expect(frameDatastore(undefined, datastoreSession('t', 'ds-1'))).toBe('ds-1');
+		expect(frameDatastore(undefined, datastoreSession('t', 'ds-1', { datastoreId: undefined, embedUrl: '/embed/datastores/ds%202' }))).toBe('ds 2');
+		expect(frameDatastore('ds-9', datastoreSession('t', 'ds-1'))).toBe('ds-9');
+		expect(frameDatastore(undefined, session('t', 'wf-1'))).toBe('');
+		expect(frameDatastore(undefined, undefined)).toBe('');
+	});
+});
+

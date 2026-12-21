@@ -165,7 +165,7 @@
 </script>
 
 {#snippet header(extra: string[] = [])}
-	<div class="contents text-[0.6875rem] font-medium text-muted-foreground">
+	<div class="contents text-2xs font-medium text-muted-foreground">
 		<span></span>
 		{#each STATES as state (state.key)}<span>{state.label}</span>{/each}
 		{#each extra as label (label)}<span>{label}</span>{/each}
@@ -314,7 +314,7 @@
 			<div bind:this={navPanel} class="w-52 rounded-(--kf-radius-md) border border-sidebar-border bg-sidebar p-2 text-sidebar-foreground" data-testid="nav-panel">
 				<DashboardNav path="/app/workflows" />
 			</div>
-			<div class="grid gap-1 pt-2 text-[0.6875rem] text-muted-foreground">
+			<div class="grid gap-1 pt-2 text-2xs text-muted-foreground">
 				<span class="flex h-8 items-center">current page</span>
 				<span class="flex h-8 items-center">default</span>
 				<span class="flex h-8 items-center">hover</span>
