@@ -39,6 +39,16 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   a `googleAnalyticsOAuth2Api` credential. Universal Analytics, which Google
   has switched off, and the User Activity resource import as placeholders
   that say why.
+- `examples/`: two example host apps, a Next.js one on `@kilaslab/flow-react`
+  and a SvelteKit one on `@kilaslab/flow-svelte`. Each is a pretend two-tenant
+  SaaS that mints embed sessions on the server, embeds the editor, the run
+  history and the data table grid, lists and creates a customer's workflows
+  with a workspace session, white-labels each tenant, publishes host events
+  and shows per-tenant usage. `node examples/setup.mjs` starts KilasFlow with
+  Docker Compose and provisions both tenants. CI builds both apps and drives
+  them in a browser against a real binary (`make test-examples`). The docs
+  guide "Embed KilasFlow in your SaaS" walks through their code, and its
+  excerpts are compared with the apps' files.
 - `@kilaslab/flow-react`, `@kilaslab/flow-vue` and `@kilaslab/flow-svelte`
   have a `<KilasFlowDatastore>` component: the embedded data table grid,
   mounted from a datastore session with the same session refresh as the
@@ -248,6 +258,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Changed
 
+- **One type scale.** Tailwind's `text-*` utilities now map to the six sizes
+  of the UI, 11/12/13/14/16/20 px (`text-2xs` is new, `text-sm` is the 13 px
+  body size, `text-base` 14 px), and every arbitrary `text-[…]` size is gone,
+  so no text is smaller than 11 px. Node subtitles, port labels and
+  key-value field names are in the sans face; mono is left to expressions,
+  code, JSON and ids. Table headers are sentence case.
 - **Canvas visual pass.** Sticky notes take their seven colours from one
   token formula in both themes (the same hue, theme lightness), and the
   inspector's colour swatches are the notes themselves in the current theme.
