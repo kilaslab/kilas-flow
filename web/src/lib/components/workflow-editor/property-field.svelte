@@ -412,7 +412,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 		else next.delete(option);
 		onChange([...next]);
 	}
-	const expressionMode = $derived(isExpression(value));
+	const expressionMode = $derived(property.kind !== 'collection' && isExpression(value));
 	const template = $derived(expressionTemplate(value));
 	/**
 	 * The engine's own placeholder syntax, shown as the fallback hint.
