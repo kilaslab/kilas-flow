@@ -200,7 +200,7 @@
 							<pre class="max-h-32 overflow-auto rounded bg-background/70 px-1 py-1 font-mono text-[0.625rem] leading-4 whitespace-pre-wrap">{preview(tool.input)}</pre>
 						{/if}
 						{#if tool.status === 'failed'}
-							<pre class="max-h-32 overflow-auto rounded bg-destructive/10 px-1 py-1 font-mono text-[0.625rem] leading-4 whitespace-pre-wrap text-destructive">{tool.error}</pre>
+							<pre class="max-h-32 overflow-auto rounded bg-(--kf-danger-subtle) px-1 py-1 font-mono text-[0.625rem] leading-4 whitespace-pre-wrap text-destructive">{tool.error}</pre>
 						{:else if tool.output !== undefined}
 							<p class="text-[0.625rem] font-medium tracking-wide text-muted-foreground uppercase">{m.editor_chat_tool_output()}</p>
 							<pre class="max-h-32 overflow-auto rounded bg-background/70 px-1 py-1 font-mono text-[0.625rem] leading-4 whitespace-pre-wrap">{preview(tool.output)}</pre>
@@ -247,10 +247,10 @@
 	>
 		{#if session.messages.length === 0 && !session.sending}
 			<div class="flex h-full flex-col items-center justify-center gap-2 px-4 text-center">
-				<MessageCircle aria-hidden="true" class="size-5 text-muted-foreground/70" />
+				<MessageCircle aria-hidden="true" class="size-5 text-muted-foreground" />
 				<p class="text-xs text-muted-foreground">{m.editor_chat_empty()}</p>
 				{#if hasMemory}
-					<p class="text-[0.6875rem] leading-4 text-muted-foreground/80" data-testid="workflow-chat-memory-notice">{m.editor_chat_memory_notice()}</p>
+					<p class="text-[0.6875rem] leading-4 text-muted-foreground" data-testid="workflow-chat-memory-notice">{m.editor_chat_memory_notice()}</p>
 				{/if}
 			</div>
 		{/if}
@@ -292,16 +292,16 @@
 						</div>
 					</div>
 				{:else}
-					<div class="space-y-1 rounded-(--kf-radius-md) border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs leading-5 text-destructive" data-role="error">
+					<div class="space-y-1 rounded-(--kf-radius-md) border border-destructive/30 bg-(--kf-danger-subtle) px-3 py-2 text-xs leading-5 text-destructive" data-role="error">
 						<p class="flex items-start gap-2 font-medium">
 							<CircleAlert aria-hidden="true" class="mt-1 size-3.5 shrink-0" />
 							<span>{message.node ? m.editor_chat_node_failed({ node: message.node }) : message.text}</span>
 						</p>
 						{#if message.node}
-							<p class="text-foreground/90">{message.text}</p>
+							<p class="text-foreground">{message.text}</p>
 						{/if}
 						{#if message.detail}
-							<p class="font-mono text-[0.625rem] leading-4 text-destructive/80">{message.detail}</p>
+							<p class="font-mono text-[0.625rem] leading-4 text-destructive">{message.detail}</p>
 						{/if}
 						{#if message.issues && message.issues.length > 0}
 							<ul class="space-y-1 pt-0">
@@ -310,19 +310,19 @@
 										{#if issue.nodeID && onFocusIssue}
 											<button
 												type="button"
-												class="text-left text-foreground/90 underline decoration-destructive/50 underline-offset-2 hover:decoration-destructive"
+												class="text-left text-foreground underline decoration-destructive/50 underline-offset-2 hover:decoration-destructive"
 												onclick={() => onFocusIssue?.(issue)}
 											>
 												{issue.message}
 											</button>
 										{:else}
-											<span class="text-foreground/90">{issue.message}</span>
+											<span class="text-foreground">{issue.message}</span>
 										{/if}
 									</li>
 								{/each}
 							</ul>
 						{/if}
-						<div class="flex flex-wrap items-center gap-x-2 pt-1 text-[0.625rem] text-destructive/90">
+						<div class="flex flex-wrap items-center gap-x-2 pt-1 text-[0.625rem] text-destructive">
 							<button
 								type="button"
 								class="inline-flex h-6 items-center gap-1 rounded-(--kf-radius-sm) border border-destructive/40 px-2 font-medium transition-colors hover:bg-destructive/10 disabled:pointer-events-none disabled:opacity-40"
@@ -359,7 +359,7 @@
 							<span>
 								{#if dirty}{m.editor_chat_saving()}{:else if live.phase === 'tool'}{m.editor_chat_using_tool({ tool: toolLabel(runningTool(live.tools)) })}{:else}{m.editor_chat_thinking()}{/if}
 							</span>
-							{#if elapsed >= 2}<span class="text-muted-foreground/70 tabular-nums" data-testid="workflow-chat-elapsed">{m.editor_chat_took({ seconds: String(elapsed) })}</span>{/if}
+							{#if elapsed >= 2}<span class="text-muted-foreground tabular-nums" data-testid="workflow-chat-elapsed">{m.editor_chat_took({ seconds: String(elapsed) })}</span>{/if}
 						</div>
 					{/if}
 				</div>
@@ -368,7 +368,7 @@
 	</div>
 
 	{#if dirty && !session.sending}
-		<p class="shrink-0 border-t border-border bg-warning/10 px-3 py-1 text-[0.6875rem] leading-4 text-foreground/90" data-testid="workflow-chat-unsaved">
+		<p class="shrink-0 border-t border-border bg-warning/10 px-3 py-1 text-[0.6875rem] leading-4 text-foreground" data-testid="workflow-chat-unsaved">
 			{m.editor_chat_unsaved()}
 		</p>
 	{:else if busy && !session.sending}
