@@ -4,34 +4,38 @@ cd e2e && pnpm test:showcase
 > playwright test -c playwright.showcase.config.ts
 
 
-Running 28 tests using 2 workers
+Running 32 tests using 2 workers
 
-[1/28] showcase/api-endpoints.spec.ts:27:1 › 16 an API endpoint in the editor
-[2/28] showcase/api-endpoints.spec.ts:38:1 › 18 requests against a published API, and its reference
-[3/28] showcase/api-endpoints.spec.ts:112:1 › 29 how a published API answered, on the API page
-[4/28] showcase/api-endpoints.spec.ts:169:1 › 30 endpoint keys made on the API page
-[5/28] showcase/tour.spec.ts:117:1 › 01 workflows list
-[6/28] showcase/tour.spec.ts:125:1 › 02 editor with an AI agent
-[7/28] showcase/tour.spec.ts:132:1 › 03 editor after a run, node detail open
-[8/28] showcase/tour.spec.ts:143:1 › 05 executions list and one run
-[9/28] showcase/tour.spec.ts:157:1 › 07 credentials
-[10/28] showcase/tour.spec.ts:164:1 › 08 editor embedded in a host page
-[11/28] showcase/tour.spec.ts:178:1 › 09 overview
-[12/28] showcase/tour.spec.ts:191:1 › 10 a run on the canvas with Last run, then stale badges after an edit
-[13/28] showcase/tour.spec.ts:209:1 › 12 Last run in the narrow node dialog
-[14/28] showcase/tour.spec.ts:224:1 › 13 a webhook run asks for a sample request
-[15/28] showcase/tour.spec.ts:256:1 › 14 a data table sorted by a column
-[16/28] showcase/tour.spec.ts:278:1 › 15 run history embedded in a host page
-[17/28] showcase/tour.spec.ts:330:1 › 21 the node view with an item marked across the node
-[18/28] showcase/tour.spec.ts:347:1 › 22 a file from a run, viewed in the editor
-[19/28] showcase/tour.spec.ts:375:1 › 23 a required field marked while editing
-[20/28] showcase/tour.spec.ts:393:1 › 24 condition operators that follow each row’s type
-[21/28] showcase/tour.spec.ts:431:1 › 25 a new webhook with a path of its own
-[22/28] showcase/tour.spec.ts:490:1 › 26 an expression showing its result for an item of the last run
-[23/28] showcase/tour.spec.ts:500:1 › 27 the fields a node received, offered while typing an expression
-[24/28] showcase/tour.spec.ts:507:1 › 28 the node picker over a canvas coloured by what each node does
-[25/28] showcase/tour.spec.ts:560:1 › 33 the import report, one entry per cause with the nodes it hit
-[26/28] showcase/tour.spec.ts:570:1 › 34 an unsupported step from an import, with Replace node
-[27/28] showcase/tour.spec.ts:582:1 › 35 a workflow’s Executions tab, its runs beside the one picked
-[28/28] showcase/tour.spec.ts:598:1 › 36 the chat and its run in the dock under the canvas
-  28 passed (59.1s)
+[1/32] showcase/api-endpoints.spec.ts:27:1 › 16 an API endpoint in the editor
+[2/32] showcase/api-endpoints.spec.ts:38:1 › 18 requests against a published API, and its reference
+[3/32] showcase/api-endpoints.spec.ts:112:1 › 29 how a published API answered, on the API page
+[4/32] showcase/api-endpoints.spec.ts:169:1 › 30 endpoint keys made on the API page
+[5/32] showcase/hosted-chat.spec.ts:41:1 › 37 a hosted chat page mid-conversation
+[6/32] showcase/hosted-chat.spec.ts:61:1 › 38 the welcome screen of a hosted chat
+[7/32] showcase/hosted-chat.spec.ts:106:1 › 39 the chat widget open on a host page
+[8/32] showcase/hosted-chat.spec.ts:137:1 › 40 a public Chat Trigger’s settings with its chat address
+[9/32] showcase/tour.spec.ts:117:1 › 01 workflows list
+[10/32] showcase/tour.spec.ts:125:1 › 02 editor with an AI agent
+[11/32] showcase/tour.spec.ts:132:1 › 03 editor after a run, node detail open
+[12/32] showcase/tour.spec.ts:143:1 › 05 executions list and one run
+[13/32] showcase/tour.spec.ts:157:1 › 07 credentials
+[14/32] showcase/tour.spec.ts:164:1 › 08 editor embedded in a host page
+[15/32] showcase/tour.spec.ts:178:1 › 09 overview
+[16/32] showcase/tour.spec.ts:191:1 › 10 a run on the canvas with Last run, then stale badges after an edit
+[17/32] showcase/tour.spec.ts:209:1 › 12 Last run in the narrow node dialog
+[18/32] showcase/tour.spec.ts:224:1 › 13 a webhook run asks for a sample request
+[19/32] showcase/tour.spec.ts:256:1 › 14 a data table sorted by a column
+[20/32] showcase/tour.spec.ts:278:1 › 15 run history embedded in a host page
+[21/32] showcase/tour.spec.ts:330:1 › 21 the node view with an item marked across the node
+[22/32] showcase/tour.spec.ts:347:1 › 22 a file from a run, viewed in the editor
+[23/32] showcase/tour.spec.ts:375:1 › 23 a required field marked while editing
+[24/32] showcase/tour.spec.ts:393:1 › 24 condition operators that follow each row’s type
+[25/32] showcase/tour.spec.ts:431:1 › 25 a new webhook with a path of its own
+[26/32] showcase/tour.spec.ts:490:1 › 26 an expression showing its result for an item of the last run
+[27/32] showcase/tour.spec.ts:500:1 › 27 the fields a node received, offered while typing an expression
+[28/32] showcase/tour.spec.ts:507:1 › 28 the node picker over a canvas coloured by what each node does
+[29/32] showcase/tour.spec.ts:560:1 › 33 the import report, one entry per cause with the nodes it hit
+[30/32] showcase/tour.spec.ts:570:1 › 34 an unsupported step from an import, with Replace node
+[31/32] showcase/tour.spec.ts:582:1 › 35 a workflow’s Executions tab, its runs beside the one picked
+[32/32] showcase/tour.spec.ts:598:1 › 36 the chat and its run in the dock under the canvas
+  32 passed (56.1s)
