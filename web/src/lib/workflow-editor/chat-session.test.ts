@@ -307,4 +307,93 @@ describe('ChatSession', () => {
 		expect(session.draft).toBe('');
 		expect(session.recall('older')).toBe(false);
 	});
+	describe('a chat answered by Respond to Chat nodes', () => {
+		function responders(messages: string[], partial: Partial<ExecutionResource> = {}): ExecutionResource {
+			return execution('the agent’s own output', {
+				id: 'exec_responders',
+				nodeRuns: [
+					{ nodeId: 'chat', status: 'succeeded', sequence: 0, attempt: 1, runIndex: 0, startedAt: '', output: [[{ json: {} }]] },
+					{ nodeId: 'agent', status: 'succeeded', sequence: 1, attempt: 1, runIndex: 0, startedAt: '', output: [[{ json: { output: 'the agent’s own output' } }]] },
+					...messages.map((text, index) => ({
+						nodeId: 'respond',
+						status: 'succeeded',
+						sequence: 2 + index,
+						attempt: 1,
+						runIndex: index,
+						startedAt: '',
+						output: [[{ json: {} }]],
+						response: { chatMessage: text }
+					}))
+				],
+				...partial
+			});
+		}
+
+		it('shows each message as its own bubble, in order, instead of the last node’s output, keeping the tools with the first', async () => {
+			const session = new ChatSession({
+				...host(async (_payload, onEvent) => {
+					onEvent({ id: 1, type: 'ai.tool.started', executionId: 'e', nodeId: 'agent', at: '', data: { tool: 'lookup' } });
+					onEvent({ id: 2, type: 'ai.tool.completed', executionId: 'e', nodeId: 'agent', at: '', data: { tool: 'lookup', detail: 'ok' } });
+					return responders(['One moment…', 'Here is your order.']);
+				}).value,
+				respondsWithNodes: () => true
+			});
+			await session.send('where is my order?');
+			const replies = session.messages.slice(1);
+			expect(replies.map((message) => [message.role, message.text])).toEqual([
+				['assistant', 'One moment…'],
+				['assistant', 'Here is your order.']
+			]);
+			expect(replies.every((message) => message.role === 'assistant' && message.execution.id === 'exec_responders')).toBe(true);
+			expect(replies[0].role === 'assistant' && replies[0].tools.map((tool) => tool.name)).toEqual(['lookup']);
+			expect(replies[1].role === 'assistant' && replies[1].tools).toEqual([]);
+		});
+
+		it('shows the messages live as the run sends them, and the run’s record once it ends', async () => {
+			let finish: (value: ExecutionResource) => void = () => {};
+			let emit: (event: ExecutionEvent) => void = () => {};
+			const session = new ChatSession({
+				...host((_payload, onEvent) => {
+					emit = onEvent;
+					return new Promise((resolve) => (finish = resolve));
+				}).value,
+				respondsWithNodes: () => true
+			});
+			const pending = session.send('hi');
+			emit({ id: 7, type: 'chat.message', executionId: 'e', nodeId: 'respond', at: '', data: { chatMessage: 'One moment…' } });
+			emit({ id: 8, type: 'node.completed', executionId: 'e', nodeId: 'respond', at: '', status: 'succeeded' });
+			expect(session.liveSent).toEqual([{ key: '7', text: 'One moment…' }]);
+			expect(session.messages).toHaveLength(1);
+
+			finish(responders(['One moment…', 'Done.']));
+			await pending;
+			expect(session.liveSent).toEqual([]);
+			expect(session.messages.slice(1).map((message) => message.text)).toEqual(['One moment…', 'Done.']);
+		});
+
+		it('keeps what was said before a failure, then the failure with Try again', async () => {
+			const session = new ChatSession({
+				...host(async () => responders(['Checking…'], { status: 'failed', error: { message: 'execute node "Lookup": node "Lookup": timed out' } })).value,
+				respondsWithNodes: () => true
+			});
+			await session.send('status?');
+			const replies = session.messages.slice(1);
+			expect(replies.map((message) => message.role)).toEqual(['assistant', 'error']);
+			expect(replies[1].role === 'error' && [replies[1].text, replies[1].node, replies[1].prompt]).toEqual(['timed out', 'Lookup', 'status?']);
+		});
+
+		it('says the run sent nothing rather than showing the last node', async () => {
+			const session = new ChatSession({ ...host(async () => responders([])).value, respondsWithNodes: () => true });
+			await session.send('hello');
+			const reply = session.messages[1];
+			expect(reply.role).toBe('error');
+			expect(reply.text).toBe('The run finished without sending a message: no Respond to Chat node ran.');
+		});
+
+		it('reads the messages even when the host did not say the trigger answers through them', async () => {
+			const session = new ChatSession(host(async () => responders(['From the node.'])).value);
+			await session.send('hello');
+			expect(session.messages.slice(1).map((message) => message.text)).toEqual(['From the node.']);
+		});
+	});
 });

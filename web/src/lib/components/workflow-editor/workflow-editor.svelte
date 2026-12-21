@@ -141,7 +141,7 @@
 	import { afterExit, canvasDuration, revealDuration, wheelZoomViewport } from '#lib/workflow-editor/motion.js';
 	import { railWidth } from '#lib/workflow-editor/rail-width.svelte.js';
 	import { isAnnotation } from '#lib/workflow-editor/node-visual.js';
-	import { chatHasMemory, chatTriggerIn, type ChatSendPayload } from '#lib/workflow-editor/chat.js';
+	import { chatHasMemory, chatRespondsWithNodes, chatTriggerIn, type ChatSendPayload } from '#lib/workflow-editor/chat.js';
 	import { executableTriggerNodes, executeIntent, isTriggerNode } from '#lib/workflow-editor/run-trigger.js';
 	import { RunLog } from '#lib/workflow-editor/run-log.svelte.js';
 	import { defaultSampleInput, sampleInputTrigger, storedSampleInput, storeSampleInput } from '#lib/workflow-editor/sample-input.js';
@@ -2786,6 +2786,7 @@
 				chatTriggerId={showChat && chatTrigger ? chatTrigger.id : null}
 				{chatNodes}
 				{chatMemory}
+				chatResponseNodes={chatRespondsWithNodes(chatTrigger)}
 				{dirty}
 				{running}
 				onSendChat={sendChat}

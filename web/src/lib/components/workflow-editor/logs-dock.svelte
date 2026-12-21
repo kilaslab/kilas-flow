@@ -57,6 +57,7 @@
 		chatTriggerId = null,
 		chatNodes = [],
 		chatMemory = false,
+		chatResponseNodes = false,
 		dirty = false,
 		running = false,
 		onSendChat,
@@ -74,6 +75,8 @@
 		chatTriggerId?: string | null;
 		chatNodes?: { id: string; name: string }[];
 		chatMemory?: boolean;
+		/** The chat trigger answers through Respond to Chat nodes (response mode responseNodes). */
+		chatResponseNodes?: boolean;
 		dirty?: boolean;
 		/** A run of this workflow is in flight, whoever started it. */
 		running?: boolean;
@@ -98,7 +101,8 @@
 		send: (payload, onEvent) => onSendChat(payload, onEvent),
 		triggerNodeId: () => chatTriggerId ?? '',
 		nodes: () => chatNodes,
-		busy: () => running
+		busy: () => running,
+		respondsWithNodes: () => chatResponseNodes
 	});
 	// The write goes through the app's one copy helper, so success and failure
 	// are announced by its toast like every other copy button (FEAT-3ykb4v);

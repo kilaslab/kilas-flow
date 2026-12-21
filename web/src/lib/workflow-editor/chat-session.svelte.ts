@@ -1,7 +1,7 @@
 import type { ExecutionResource } from '#lib/api/generated/models/index.js';
 import * as m from '#lib/paraglide/messages.js';
 
-import { chatReplyFromExecution, newChatSessionId, type ChatSendPayload } from './chat';
+import { chatReplyFromExecution, chatResponderReplies, liveChatMessage, newChatSessionId, sentChatMessages, type ChatReply, type ChatSendPayload } from './chat';
 import { IDLE_RECALL, recall, sentHistory, settleRecall, type RecallDirection, type RecallState } from './chat-history';
 import { reduceChatStream, type ChatToolStep } from './chat-stream';
 import type { ExecutionEvent } from './event-stream.svelte';
@@ -40,7 +40,16 @@ export type ChatHost = {
 	nodes: () => NamedNode[];
 	/** Another run of the workflow is in flight, so nothing can be sent. */
 	busy: () => boolean;
+	/**
+	 * The Chat Trigger answers through Respond to Chat nodes (response mode
+	 * responseNodes): the reply is the messages they sent, not the last node's
+	 * output. Absent means it does not.
+	 */
+	respondsWithNodes?: () => boolean;
 };
+
+/** A message a Respond to Chat node sent while its run is still going. */
+export type LiveChatMessage = { key: string; text: string };
 
 /**
  * One test conversation with a Chat Trigger: its session id, its messages,
@@ -60,6 +69,11 @@ export class ChatSession {
 	sending = $state(false);
 	/** The `ai.*` events of the reply in flight; node events are the logs' business. */
 	liveEvents = $state.raw<ExecutionEvent[]>([]);
+	/**
+	 * The messages the run in flight's Respond to Chat nodes sent so far, as
+	 * they arrive; the finished run's own record replaces them.
+	 */
+	liveSent = $state.raw<LiveChatMessage[]>([]);
 	/** The message whose run the logs show in place of the latest run. */
 	selectedRun = $state<string | null>(null);
 	/**
@@ -114,22 +128,36 @@ export class ChatSession {
 		this.sending = true;
 		this.startedAt = Date.now();
 		this.liveEvents = [];
+		this.liveSent = [];
 		const started = performance.now();
 		try {
 			const execution = await this.#host.send({ action: 'sendMessage', sessionId: this.sessionId, chatInput }, (event) => {
 				if (event.type.startsWith('ai.')) this.liveEvents = [...this.liveEvents, event];
+				const sent = liveChatMessage(event);
+				if (sent !== null) this.liveSent = [...this.liveSent, { key: String(event.id), text: sent }];
 			});
 			const seconds = Math.max(0.1, Math.round((performance.now() - started) / 100) / 10);
 			const nodes = this.#host.nodes();
-			const reply = chatReplyFromExecution(execution, this.#host.triggerNodeId(), nodes);
-			if (reply.kind === 'reply') {
-				const tools = reduceChatStream(this.liveEvents).tools;
-				this.#append({ id: crypto.randomUUID(), role: 'assistant', text: reply.text, tools, execution, seconds });
-			} else if (reply.kind === 'error') {
-				this.#append({ id: crypto.randomUUID(), role: 'error', text: reply.text, prompt: chatInput, node: reply.node, detail: reply.detail, execution });
-			} else {
-				const node = nodes.find((candidate) => candidate.id === reply.nodeId)?.name || m.editor_chat_last_node();
-				this.#append({ id: crypto.randomUUID(), role: 'error', text: m.editor_chat_reply_missing({ node }), prompt: chatInput, execution });
+			// A run whose Respond to Chat nodes sent messages is answered by them,
+			// even if the trigger was switched away from responseNodes since.
+			const replies: ChatReply[] =
+				this.#host.respondsWithNodes?.() || sentChatMessages(execution).length > 0
+					? chatResponderReplies(execution, nodes)
+					: [chatReplyFromExecution(execution, this.#host.triggerNodeId(), nodes)];
+			// The tools the run streamed belong to the first thing it said.
+			let tools = reduceChatStream(this.liveEvents).tools;
+			for (const reply of replies) {
+				if (reply.kind === 'reply') {
+					this.#append({ id: crypto.randomUUID(), role: 'assistant', text: reply.text, tools, execution, seconds });
+					tools = [];
+				} else if (reply.kind === 'error') {
+					this.#append({ id: crypto.randomUUID(), role: 'error', text: reply.text, prompt: chatInput, node: reply.node, detail: reply.detail, execution });
+				} else if (reply.kind === 'silent') {
+					this.#append({ id: crypto.randomUUID(), role: 'error', text: m.editor_chat_no_message_sent(), prompt: chatInput, execution });
+				} else {
+					const node = nodes.find((candidate) => candidate.id === reply.nodeId)?.name || m.editor_chat_last_node();
+					this.#append({ id: crypto.randomUUID(), role: 'error', text: m.editor_chat_reply_missing({ node }), prompt: chatInput, execution });
+				}
 			}
 		} catch (error) {
 			const issues = withNodeNames(validationIssuesFromApiError(error), this.#host.nodes());
@@ -143,6 +171,7 @@ export class ChatSession {
 			this.sending = false;
 			this.startedAt = null;
 			this.liveEvents = [];
+			this.liveSent = [];
 			// Still on the same recalled message, untouched: give the draft back.
 			if (browsing && this.#recall === browsing && this.recalling) {
 				this.draft = browsing.draft;
