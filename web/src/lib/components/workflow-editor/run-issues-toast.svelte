@@ -27,7 +27,7 @@
 	const hidden = $derived(issues.length - shown.length);
 </script>
 
-<div data-testid="run-issues-toast" class="w-(--width) rounded-(--kf-radius-md) border border-border bg-popover p-3 text-popover-foreground shadow-md">
+<div data-testid="run-issues-toast" class="w-(--width) rounded-(--kf-radius-md) border border-border bg-popover p-3 text-popover-foreground shadow-(--kf-shadow-2)">
 	<div class="flex items-center gap-2">
 		<p class="min-w-0 flex-1 text-xs font-semibold">{m.editor_chat_blocked()}</p>
 		<button type="button" class="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground" aria-label={m.editor_dismiss()} onclick={onDismiss}>

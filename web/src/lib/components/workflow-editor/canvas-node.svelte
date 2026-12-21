@@ -214,7 +214,7 @@
 	>
 		{#if editable}
 			<NodeToolbar position={Position.Top} offset={8}>
-				<div class="nodrag flex items-center gap-1 rounded-lg border border-border bg-popover p-0 shadow-md">
+				<div class="nodrag flex items-center gap-1 rounded-lg border border-border bg-popover p-0 shadow-(--kf-shadow-2)">
 					{#if actions?.canRun()}
 						<button
 							type="button"
