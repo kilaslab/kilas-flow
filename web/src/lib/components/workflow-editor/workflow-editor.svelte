@@ -51,6 +51,13 @@
 		 * `after` (the pause). Only the Chat panel sets it.
 		 */
 		chatReply?: { executionId: string; sessionId: string; chatInput: string; after: number };
+		/**
+		 * The Chat panel started or answered this run, so a question its
+		 * Respond to Chat node asks is the panel's to answer. Any other run
+		 * that stops on one (Execute with a chat message as its sample input)
+		 * has nobody to answer it, and the host cancels it.
+		 */
+		chat?: boolean;
 	};
 
 	export type WorkflowHistoryHost = {
@@ -2383,7 +2390,7 @@
 			await tick();
 			if (dirty) throw new Error(m.editor_chat_save_failed());
 		}
-		const execution = await trackedRun({ triggerNodeId: trigger.id, input: payload, onEvent });
+		const execution = await trackedRun({ triggerNodeId: trigger.id, input: payload, onEvent, chat: true });
 		if (!execution) {
 			throw new Error(m.editor_chat_send_failed({ error: m.workflows_run_watch_stopped() }));
 		}
@@ -2396,16 +2403,19 @@
 	 * while it waited is the next run's).
 	 */
 	async function replyChat(executionId: string, payload: ChatSendPayload, onEvent: (event: ExecutionEvent) => void, after: number): Promise<ExecutionResource> {
-		const execution = await trackedRun({ chatReply: { executionId, sessionId: payload.sessionId, chatInput: payload.chatInput, after }, onEvent });
+		const execution = await trackedRun({ chatReply: { executionId, sessionId: payload.sessionId, chatInput: payload.chatInput, after }, onEvent, chat: true });
 		if (!execution) {
 			throw new Error(m.editor_chat_send_failed({ error: m.workflows_run_watch_stopped() }));
 		}
 		return execution;
 	}
 
-	/** A run left waiting for a chat that was reset: nobody will answer it. */
-	async function abandonChat(executionId: string): Promise<void> {
-		await cancelExecution(executionId);
+	/**
+	 * A run left waiting for a chat that was reset or left: nobody will answer
+	 * it. Leaving, the request is keepalive, so it outlives the page.
+	 */
+	async function abandonChat(executionId: string, leaving = false): Promise<void> {
+		await cancelExecution(executionId, leaving ? { keepalive: true } : undefined);
 	}
 
 	async function toggleActivation() {

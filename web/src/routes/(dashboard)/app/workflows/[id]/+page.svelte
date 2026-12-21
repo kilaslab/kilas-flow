@@ -11,7 +11,7 @@
 	import { message } from '#lib/api/http.js';
 	import { listCredentials } from '#lib/api/generated/credentials/credentials.js';
 	import { createGetExpressionGrammar, createListNodeTypes } from '#lib/api/generated/nodes/nodes.js';
-	import { getExecution, replyToExecutionChat } from '#lib/api/generated/executions/executions.js';
+	import { cancelExecution, getExecution, replyToExecutionChat } from '#lib/api/generated/executions/executions.js';
 	import { workflowDiagnostics } from '#lib/api/generated/interop/interop.js';
 	import { activateWorkflow, deactivateWorkflow, runWorkflow, runWorkflowDraft } from '#lib/api/generated/workflow-lifecycle/workflow-lifecycle.js';
 	import { watchExecutionEvents } from '#lib/workflow-editor/execution-watch.js';
@@ -583,9 +583,17 @@
 					}
 					// Waiting for the chat's answer: the Chat panel shows the question
 					// and its next message resumes the run.
-					// The stream gets a moment to deliver the pause itself, so the
-					// panel knows where the run's answered part will start.
 					if (status === 'waiting' && execution.data.waitingChatMessage !== undefined) {
+						// Not the Chat panel's run (Execute with a chat message as its
+						// sample input): nothing here can answer it, so it is cancelled
+						// rather than left waiting until it expires.
+						if (!selection?.chat) {
+							await cancelExecution(queued.data.id).catch(() => undefined);
+							runError = m.workflows_run_chat_wait_cancelled();
+							throw new Error(runError);
+						}
+						// The stream gets a moment to deliver the pause itself, so the
+						// panel knows where the run's answered part will start.
 						await Promise.race([pauseSeen, sleep(2000)]);
 						return execution.data;
 					}

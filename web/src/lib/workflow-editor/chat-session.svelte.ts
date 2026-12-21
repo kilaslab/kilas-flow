@@ -54,8 +54,12 @@ export type ChatHost = {
 	 * run.
 	 */
 	reply?: (executionId: string, payload: ChatSendPayload, onEvent: (event: ExecutionEvent) => void, after: number) => Promise<ExecutionResource>;
-	/** Gives up on a run waiting for the chat's reply: Reset session cancels it. */
-	abandon?: (executionId: string) => Promise<void>;
+	/**
+	 * Gives up on a run waiting for the chat's reply: Reset session cancels
+	 * it, and so does leaving the editor (`leaving`), where the request must
+	 * outlive the page.
+	 */
+	abandon?: (executionId: string, leaving?: boolean) => Promise<void>;
 };
 
 /** A run of this session waiting on a Respond to Chat node's question. */
@@ -118,6 +122,8 @@ export class ChatSession {
 	 * that event arrived. The resumed run's stream opens after it.
 	 */
 	#pausedAfter = 0;
+	/** The editor went away: a run that asks now has nobody to answer it. */
+	#left = false;
 
 	constructor(host: ChatHost) {
 		this.#host = host;
@@ -200,7 +206,10 @@ export class ChatSession {
 				this.#host.respondsWithNodes?.() || sent.length > 0 || question !== null
 					? chatResponderReplies(execution, nodes, this.#shown)
 					: [chatReplyFromExecution(execution, this.#host.triggerNodeId(), nodes)];
-			if (question !== null) {
+			if (question !== null && this.#left) {
+				// Asked after the editor went away: nobody is left to answer it.
+				void this.#host.abandon?.(execution.id, true).catch(() => {});
+			} else if (question !== null) {
 				this.#shown = new Set(sent.map((message) => message.key));
 				this.#pausedAfter = pausedAt || lastEvent;
 				this.waiting = { executionId: execution.id, question };
@@ -295,16 +304,33 @@ export class ChatSession {
 	 */
 	reset(): void {
 		if (this.sending) return;
-		const waiting = this.waiting;
-		this.waiting = null;
-		this.#shown = new Set();
-		this.#pausedAfter = 0;
-		if (waiting) void this.#host.abandon?.(waiting.executionId).catch(() => {});
+		this.#abandonWaiting(false);
 		this.sessionId = newChatSessionId();
 		this.messages = [];
 		this.draft = '';
 		this.selectedRun = null;
 		this.#recall = IDLE_RECALL;
+	}
+
+	/**
+	 * The editor is going away (the dock unmounts, or the page is left or
+	 * closed). The conversation goes with it, so a run waiting for its answer
+	 * is cancelled, best effort and without holding anything up, and a reply
+	 * still running is cancelled if it asks again. The session id is not kept
+	 * anywhere, so a dock opened later starts a new conversation rather than
+	 * picking this one up.
+	 */
+	leave(): void {
+		this.#left = true;
+		this.#abandonWaiting(true);
+	}
+
+	#abandonWaiting(leaving: boolean) {
+		const waiting = this.waiting;
+		this.waiting = null;
+		this.#shown = new Set();
+		this.#pausedAfter = 0;
+		if (waiting) void this.#host.abandon?.(waiting.executionId, leaving).catch(() => {});
 	}
 
 	#append(message: ChatMessage) {

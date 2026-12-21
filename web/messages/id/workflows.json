@@ -180,6 +180,7 @@
   "workflows_run_status": "Proses {status}…",
   "workflows_execution_status": "Eksekusi {status}.",
   "workflows_run_watch_stopped": "Editor ini berhenti memantau proses yang masih berjalan. Periksa riwayat eksekusi untuk keadaan akhirnya.",
+  "workflows_run_chat_wait_cancelled": "Proses ini berhenti di node Respond to Chat yang menunggu balasan, yang hanya bisa dikirim dari panel Chat, jadi proses ini dibatalkan. Kirim pesannya dari panel Chat untuk menjawabnya.",
   "workflows_export_n8n": "Ekspor sebagai n8n JSON",
   "workflows_export_title": "Ekspor {name} sebagai n8n JSON",
   "workflows_export_description": "Bentuk alur kerja ini di luar KilasFlow. Baca apa yang tidak terbawa sebelum mengunduh.",

@@ -529,6 +529,44 @@ describe('ChatSession', () => {
 			expect(abandoned).toEqual(['exec_wait']);
 		});
 
+		it('leaving the editor cancels a run waiting for the answer, as a request that outlives the page', async () => {
+			const abandoned: [string, boolean | undefined][] = [];
+			const session = new ChatSession({
+				...host(async () => responders([], { id: 'exec_wait', status: 'waiting', waitingChatMessage: 'Which size?' })).value,
+				respondsWithNodes: () => true,
+				reply: async () => responders([]),
+				abandon: async (executionId, leaving) => {
+					abandoned.push([executionId, leaving]);
+				}
+			});
+			await session.send('a shirt');
+			session.leave();
+			expect(abandoned).toEqual([['exec_wait', true]]);
+			expect(session.waiting).toBeNull();
+			// pagehide after the unmount, or the other way round: one cancel.
+			session.leave();
+			expect(abandoned).toHaveLength(1);
+		});
+
+		it('a reply still running when the editor is left is cancelled if its run asks again', async () => {
+			const abandoned: [string, boolean | undefined][] = [];
+			let finish: (value: ExecutionResource) => void = () => {};
+			const session = new ChatSession({
+				...host(() => new Promise((resolve) => (finish = resolve))).value,
+				respondsWithNodes: () => true,
+				abandon: async (executionId, leaving) => {
+					abandoned.push([executionId, leaving]);
+				}
+			});
+			const pending = session.send('a shirt');
+			session.leave();
+			expect(abandoned).toEqual([]);
+			finish(responders([], { id: 'exec_wait', status: 'waiting', waitingChatMessage: 'Which size?' }));
+			await pending;
+			expect(abandoned).toEqual([['exec_wait', true]]);
+			expect(session.waiting).toBeNull();
+		});
+
 		it('reads the messages even when the host did not say the trigger answers through them', async () => {
 			const session = new ChatSession(host(async () => responders(['From the node.'])).value);
 			await session.send('hello');

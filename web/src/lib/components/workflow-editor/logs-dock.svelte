@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tick, untrack } from 'svelte';
+	import { onDestroy, tick, untrack } from 'svelte';
 
 	import Check from '@lucide/svelte/icons/check';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
@@ -85,8 +85,8 @@
 		onSendChat: (payload: ChatSendPayload, onEvent: (event: ExecutionEvent) => void) => Promise<ExecutionResource>;
 		/** Answers a Respond to Chat node's question in a run the chat started; absent, a waiting run is not answered here. */
 		onReplyChat?: (executionId: string, payload: ChatSendPayload, onEvent: (event: ExecutionEvent) => void, after: number) => Promise<ExecutionResource>;
-		/** Cancels a run left waiting for the chat's answer, when the session is reset. */
-		onAbandonChat?: (executionId: string) => Promise<void>;
+		/** Cancels a run left waiting for the chat's answer: the session is reset, or the editor left (`leaving`). */
+		onAbandonChat?: (executionId: string, leaving?: boolean) => Promise<void>;
 		onFocusIssue?: (issue: CanvasValidationIssue) => void;
 		/** The editor's latest run: its calls and its steps. */
 		aiLog: AiLog;
@@ -113,8 +113,12 @@
 			if (!onReplyChat) throw new Error(m.editor_chat_reply_unavailable());
 			return onReplyChat(executionId, payload, onEvent, after);
 		},
-		abandon: (executionId) => onAbandonChat?.(executionId) ?? Promise.resolve()
+		abandon: (executionId, leaving) => onAbandonChat?.(executionId, leaving) ?? Promise.resolve()
 	});
+	// Leaving the editor takes the conversation with it: a run still waiting
+	// for its answer is cancelled rather than left until it expires. pagehide
+	// covers a closed tab or a full reload, which never destroy the component.
+	onDestroy(() => session.leave());
 	// The write goes through the app's one copy helper, so success and failure
 	// are announced by its toast like every other copy button (FEAT-3ykb4v);
 	// the feedback here is only the control's own tick.
@@ -297,6 +301,8 @@
 	const HEADER_TITLE = 'flex h-full min-w-0 items-center gap-2 text-left text-xs font-semibold';
 	const ICON_BUTTON = 'grid size-6 shrink-0 place-items-center rounded-(--kf-radius-sm) text-muted-foreground transition-colors hover:bg-(--kf-hover) hover:text-foreground disabled:pointer-events-none disabled:opacity-40';
 </script>
+
+<svelte:window onpagehide={() => session.leave()} />
 
 <!-- A column's title. Wide, it fills its header so a click anywhere there
      collapses or opens the dock, and it is out of the tab order because the

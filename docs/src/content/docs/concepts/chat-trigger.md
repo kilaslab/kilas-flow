@@ -390,7 +390,11 @@ run the editor's chat started (a manual run a signed-in member queued, with the
 message's `sessionId` as its trigger item; on an install with sign-in turned
 off, the dashboard's own run), in the same session, while it waits on the
 chat; a second reply to the same question is refused with `409`. **Reset
-session** cancels a run still waiting for an answer. Waiting is still refused,
+session** cancels a run still waiting for an answer, and so does leaving the
+editor: the panel's conversation is not kept, so nothing could answer it later.
+A run started with **Execute** whose sample input is a chat message stops at
+the question with nobody to answer it, so the editor cancels it and says to
+send the message from the Chat panel instead. Waiting is still refused,
 before anything is said, in a manual run an API key or an embed session queued
 (the embedded editor's Chat panel cannot answer it), in a retry and in a
 called sub-workflow. A reply from the panel carries text only.
