@@ -66,7 +66,11 @@ export class SessionStore {
     storage;
     /** The id of a store that does not persist. */
     own = null;
-    constructor(webhookUrl, kind, persist = true) {
+    /**
+     * `persist` defaults to off, the safe side: a store only keeps its id in
+     * the browser when its caller asks for that (`loadPreviousSession`).
+     */
+    constructor(webhookUrl, kind, persist = false) {
         this.key = sessionKey(webhookUrl);
         this.persist = persist;
         this.storage = !persist || kind === 'memory' ? null : openStorage(kind);
