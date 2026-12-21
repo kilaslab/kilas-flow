@@ -389,7 +389,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   reference, so an empty cell a workbook leaves out of the file no longer
   shifts the cells after it into the wrong column, and a cell repeated or out
   of order lands in its own column; a header cell left out before a later one
-  names its column `__EMPTY`, `__EMPTY_1` and on, as n8n's reader does. A
+  names its column `__EMPTY`, `__EMPTY_1` and on, as n8n's reader does, and
+  so does a styled header cell written with no value; columns left of the
+  sheet's first used column make no field. A
   workbook or ODS table whose records would hold more than 5,000,000 fields
   (a header far to the right over many rows) is refused before they are built.
 - **Extract From File** reads ODS spreadsheets (operation `ods`, the first

@@ -50,17 +50,17 @@ func allocatedBy(run func()) uint64 {
 	return after.TotalAlloc - before.TotalAlloc
 }
 
-// A few kilobytes of XLSX (a header at XFD1, the last column, so 16384
-// header columns once the gap before it is filled in, over ten thousand
-// empty rows) would make 160 million fields if read; it is refused before
-// any record is built.
+// A few kilobytes of XLSX (a header at A1 and XFD1, the last column, so
+// 16384 header columns once the gap between them is filled in, over ten
+// thousand empty rows) would make 160 million fields if read; it is refused
+// before any record is built.
 func TestExtractFromFileRefusesAnXLSXHeaderSpreadOverManyEmptyRows(t *testing.T) {
 	var rows strings.Builder
-	rows.WriteString(`<row r="1"><c r="XFD1" t="s"><v>0</v></c></row>`)
+	rows.WriteString(`<row r="1"><c r="A1" t="s"><v>1</v></c><c r="XFD1" t="s"><v>0</v></c></row>`)
 	for range 10_000 {
 		rows.WriteString(`<row/>`)
 	}
-	file := spreadsheetFile{name: "wide.xlsx", mediaType: xlsxMediaType, contents: sheetXLSX(t, []string{"far"}, rows.String())}
+	file := spreadsheetFile{name: "wide.xlsx", mediaType: xlsxMediaType, contents: sheetXLSX(t, []string{"far", "near"}, rows.String())}
 	var err error
 	allocated := allocatedBy(func() {
 		_, err = runExtract(t, map[string]any{"operation": "xlsx"}, file)
@@ -165,6 +165,26 @@ func TestExtractFromFileKeepsAnODSEmptyHeaderCellNamedEmpty(t *testing.T) {
 	  <table:table-cell office:value-type="string"><text:p>Ada</text:p></table:table-cell></table:table-row></table:table>`
 	got := extractedRows(t, map[string]any{"operation": "ods"}, spreadsheetFile{name: "t.ods", contents: odsBytes(t, odsMediaType, table)})
 	want := []map[string]any{{"id": "1", "": "b", "name": "Ada"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("rows = %#v\nwant %#v", got, want)
+	}
+}
+
+// A styled empty header cell, written with no value as Excel writes one,
+// names its column as a left-out one does; and a table that starts right of
+// column A reads from its first used column, so the columns before it make
+// no field, as SheetJS reads both.
+func TestExtractFromFileReadsXLSXStubCellsAndLeadingColumnsAsSheetJSDoes(t *testing.T) {
+	t.Parallel()
+	sheet := `<row r="1"><c r="A1" s="2"/><c r="B1" t="s"><v>0</v></c><c r="C1" s="2"/><c r="D1" t="s"><v>1</v></c></row>` +
+		`<row r="2"><c r="A2" s="2"/><c r="B2"><v>1</v></c><c r="C2"><v>5</v></c><c r="D2" t="s"><v>2</v></c></row>` +
+		`<row r="3"><c r="B3"><v>2</v></c><c r="C3" s="2"/></row>`
+	file := spreadsheetFile{name: "styled.xlsx", mediaType: xlsxMediaType, contents: sheetXLSX(t, []string{"id", "name", "Ada"}, sheet)}
+	got := extractedRows(t, map[string]any{"operation": "xlsx"}, file)
+	want := []map[string]any{
+		{"id": "1", "__EMPTY": "5", "name": "Ada"},
+		{"id": "2", "__EMPTY": "", "name": ""},
+	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("rows = %#v\nwant %#v", got, want)
 	}

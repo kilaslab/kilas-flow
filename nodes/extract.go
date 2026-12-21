@@ -476,6 +476,12 @@ func extractXLSXRows(payload []byte, raw bool) (any, error) {
 			case "c":
 				inCell = false
 				cell := xlsxReadCell(cellType, strings.TrimSpace(cellText.String()), shared)
+				if (cellType == "" || cellType == "n") && !cell.typed && cell.text == "" {
+					// A cell with no value, as Excel writes for a styled
+					// empty cell, holds nothing SheetJS reads: it reads
+					// as one the file left out.
+					cell.gap = true
+				}
 				if cells++; cells > xlsxMaxCells {
 					return nil, errXLSXTooManyCells()
 				}
@@ -513,6 +519,7 @@ func extractXLSXRows(payload []byte, raw bool) (any, error) {
 			}
 		}
 	}
+	rows = xlsxDropLeadingColumns(rows)
 	// Every record has a field for every column the header spans, so a
 	// header far to the right over many short rows expands to far more
 	// than the file holds.
@@ -703,4 +710,33 @@ func readZipFile(file *zip.File) ([]byte, error) {
 		return nil, errZipPartTooLarge(file.Name)
 	}
 	return data, nil
+}
+
+// xlsxDropLeadingColumns drops the columns left of the first one any row
+// holds a value in. SheetJS reads a sheet from its first used column, so a
+// table that starts at column B has no field for column A.
+func xlsxDropLeadingColumns(rows [][]sheetCell) [][]sheetCell {
+	first := -1
+	for _, row := range rows {
+		for index, cell := range row {
+			if first >= 0 && index >= first {
+				break
+			}
+			if !cell.gap {
+				first = index
+				break
+			}
+		}
+	}
+	if first <= 0 {
+		return rows
+	}
+	for index, row := range rows {
+		if len(row) <= first {
+			rows[index] = nil
+			continue
+		}
+		rows[index] = row[first:]
+	}
+	return rows
 }
