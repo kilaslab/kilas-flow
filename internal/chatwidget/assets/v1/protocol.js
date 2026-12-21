@@ -1,0 +1,373 @@
+/**
+ * The Chat Trigger's wire protocol, usable without the widget.
+ *
+ * Every request is a POST to the trigger's URL with an `action`:
+ * `sendMessage` carries the visitor's text (JSON, or multipart when files go
+ * with it) and `loadPreviousSession` asks for the stored history of a session.
+ * A reply is either one JSON object or, when the trigger streams, a body of
+ * newline-delimited JSON chunks; see {@link sendMessage}.
+ */
+import { parseLine, readLines } from './ndjson.js';
+export { readNdjsonStream } from './ndjson.js';
+/**
+ * A request that failed before a reply could be read. `kind` says why:
+ * `http` is a non-2xx answer (see `status` and the server's `detail`),
+ * `network` is a request that never got an answer, `auth` is an `authToken`
+ * function that threw, and `invalid-response` is a 2xx answer in a format the
+ * protocol does not have. An aborted request rejects with the signal's own
+ * reason instead, so a caller can tell "cancelled" from "failed".
+ */
+export class ChatRequestError extends Error {
+    kind;
+    status;
+    detail;
+    constructor(kind, message, init = {}) {
+        super(message, init.cause === undefined ? undefined : { cause: init.cause });
+        this.name = 'ChatRequestError';
+        this.kind = kind;
+        this.status = init.status;
+        this.detail = init.detail;
+    }
+}
+/**
+ * Sends one message and reads the reply.
+ *
+ * A whole reply is a JSON object whose text is `output` when that is a
+ * non-empty string, else `text`, else the object itself as compact JSON. A
+ * streamed reply is read chunk by chunk (`begin`, `item`, `end`, `error`,
+ * `reset`); a trigger that answers a streaming request with one plain JSON
+ * object is read as a whole reply instead.
+ *
+ * Rejects with {@link ChatRequestError} on failure, and with the signal's
+ * reason when aborted.
+ */
+export async function sendMessage(input, options) {
+    const sessionKey = options.chatSessionKey || 'sessionId';
+    const inputKey = options.chatInputKey || 'chatInput';
+    const files = input.files ?? [];
+    const headers = await requestHeaders(options, options.streaming ? STREAM_ACCEPT : JSON_ACCEPT);
+    let body;
+    if (files.length > 0) {
+        const form = new FormData();
+        form.append('action', 'sendMessage');
+        form.append(sessionKey, input.sessionId);
+        form.append(inputKey, input.chatInput);
+        if (input.metadata !== undefined)
+            form.append('metadata', JSON.stringify(input.metadata));
+        for (const file of files)
+            form.append('files', file, file.name);
+        // The browser writes the multipart boundary into Content-Type itself; a
+        // type copied from `headers` would carry no boundary and break the body.
+        headers.delete('Content-Type');
+        body = form;
+    }
+    else {
+        const payload = { action: 'sendMessage', [sessionKey]: input.sessionId, [inputKey]: input.chatInput };
+        if (input.metadata !== undefined)
+            payload.metadata = input.metadata;
+        headers.set('Content-Type', 'application/json');
+        body = JSON.stringify(payload);
+    }
+    const response = await post(options, headers, body);
+    if (options.streaming && response.body)
+        return readStreamedReply(response, options);
+    return readWholeReply(response);
+}
+/**
+ * Fetches the stored history of a session, oldest first. Entries that are
+ * neither the visitor's nor a reply (system and tool messages) and entries
+ * without text are left out; an unknown session is an empty list.
+ */
+export async function loadPreviousSession(sessionId, options) {
+    const sessionKey = options.chatSessionKey || 'sessionId';
+    const headers = await requestHeaders(options, JSON_ACCEPT);
+    headers.set('Content-Type', 'application/json');
+    const response = await post(options, headers, JSON.stringify({ action: 'loadPreviousSession', [sessionKey]: sessionId }));
+    const text = await response.text();
+    if (text.trim() === '')
+        return [];
+    let value;
+    try {
+        value = JSON.parse(text);
+    }
+    catch (error) {
+        throw new ChatRequestError('invalid-response', 'The history is not JSON.', { cause: error });
+    }
+    return parseHistory(value);
+}
+/**
+ * Reads a history answer: `{ data: [...] }` of LangChain's serialized
+ * messages. The last element of `id` names the class; `kwargs.content` is the
+ * text, or an array of content parts whose text parts are joined.
+ */
+export function parseHistory(value) {
+    const data = isRecord(value) ? value.data : undefined;
+    if (!Array.isArray(data))
+        return [];
+    const messages = [];
+    for (const entry of data) {
+        if (!isRecord(entry) || !Array.isArray(entry.id))
+            continue;
+        const className = entry.id[entry.id.length - 1];
+        const role = className === 'HumanMessage' ? 'user' : className === 'AIMessage' ? 'bot' : null;
+        if (!role)
+            continue;
+        const text = contentText(isRecord(entry.kwargs) ? entry.kwargs.content : undefined);
+        // An AI message that only called a tool has empty content: there is
+        // nothing to show for it.
+        if (text.trim() === '')
+            continue;
+        messages.push({ role, text });
+    }
+    return messages;
+}
+/**
+ * The text of a LangChain message content. Parts are separate blocks of the
+ * same message, so they are joined with a line break rather than run together.
+ */
+function contentText(content) {
+    if (typeof content === 'string')
+        return content;
+    if (!Array.isArray(content))
+        return '';
+    return content
+        .filter((part) => isRecord(part) && part.type === 'text' && typeof part.text === 'string')
+        .map((part) => part.text)
+        .join('\n');
+}
+/**
+ * The text a whole reply shows. A one-element array is unwrapped, because a
+ * trigger configured to answer with every item sends its single item that way.
+ */
+export function replyText(value) {
+    const reply = Array.isArray(value) && value.length === 1 ? value[0] : value;
+    if (isRecord(reply)) {
+        if (typeof reply.output === 'string' && reply.output !== '')
+            return reply.output;
+        if (typeof reply.text === 'string' && reply.text !== '')
+            return reply.text;
+    }
+    if (typeof reply === 'string')
+        return reply;
+    return JSON.stringify(reply) ?? '';
+}
+const JSON_ACCEPT = 'application/json';
+const STREAM_ACCEPT = 'application/x-ndjson, application/json;q=0.9';
+/** The headers of one request: the host's, then the bearer token, which wins. */
+async function requestHeaders(options, accept) {
+    const headers = new Headers(options.headers);
+    headers.set('Accept', accept);
+    let token;
+    try {
+        token = typeof options.authToken === 'function' ? await options.authToken() : options.authToken;
+    }
+    catch (error) {
+        throw new ChatRequestError('auth', 'The authToken function threw.', { cause: error });
+    }
+    if (typeof token === 'string' && token !== '')
+        headers.set('Authorization', `Bearer ${token}`);
+    return headers;
+}
+/** POSTs and returns a 2xx response; anything else becomes a ChatRequestError. */
+async function post(options, headers, body) {
+    let response;
+    try {
+        response = await fetch(options.webhookUrl, {
+            method: 'POST',
+            headers,
+            body,
+            credentials: options.credentials ?? 'omit',
+            signal: options.signal
+        });
+    }
+    catch (error) {
+        if (options.signal?.aborted)
+            throw options.signal.reason;
+        throw new ChatRequestError('network', 'The chat request failed.', { cause: error });
+    }
+    if (!response.ok) {
+        throw new ChatRequestError('http', `The chat answered ${response.status}.`, {
+            status: response.status,
+            detail: await problemDetail(response)
+        });
+    }
+    return response;
+}
+/**
+ * The explanation a failed answer carries, when it is JSON with a `detail`
+ * (a problem document) or a `message`. Anything else — an HTML error page
+ * from a proxy above all — yields nothing, so it can never reach the screen.
+ */
+async function problemDetail(response) {
+    if (!isJsonMedia(mediaType(response)))
+        return undefined;
+    try {
+        const value = await response.json();
+        if (!isRecord(value))
+            return undefined;
+        if (typeof value.detail === 'string' && value.detail.trim() !== '')
+            return value.detail;
+        if (typeof value.message === 'string' && value.message.trim() !== '')
+            return value.message;
+    }
+    catch {
+        // A body that says it is JSON and is not: no detail to show.
+    }
+    return undefined;
+}
+/** A reply that arrived in one piece. */
+async function readWholeReply(response) {
+    const text = await response.text();
+    return wholeReply(text, mediaType(response));
+}
+function wholeReply(text, media) {
+    if (text.trim() === '')
+        return { messages: [] };
+    if (isJsonMedia(media) || media === '') {
+        try {
+            return single(replyText(JSON.parse(text)));
+        }
+        catch (error) {
+            if (media !== '')
+                throw new ChatRequestError('invalid-response', 'The reply is not valid JSON.', { cause: error });
+        }
+    }
+    // A Respond to Webhook node may answer with plain text, which reads as
+    // it is. HTML or anything else is not a chat reply and is never shown.
+    if (media === 'text/plain' || media === '')
+        return single(text);
+    throw new ChatRequestError('invalid-response', `The reply's type ${media} is not one the chat reads.`);
+}
+function single(text) {
+    return text === '' ? { messages: [] } : { messages: [{ id: '', text, done: true }] };
+}
+const CHUNK_TYPES = new Set(['begin', 'item', 'end', 'error', 'reset']);
+function isChunk(value) {
+    return isRecord(value) && typeof value.type === 'string' && CHUNK_TYPES.has(value.type);
+}
+/**
+ * A streamed reply, assembled as it arrives.
+ *
+ * The body is read line by line whatever its Content-Type says, because the
+ * only reliable sign of a stream is its chunks. Until the first chunk the raw
+ * text is kept, so a trigger that answered with one JSON object after all —
+ * on one line or pretty-printed over many — is read as a whole reply when the
+ * body ends without a single chunk in it.
+ */
+async function readStreamedReply(response, options) {
+    const media = mediaType(response);
+    if (media === 'text/html')
+        throw new ChatRequestError('invalid-response', 'The reply is an HTML page.');
+    const assembly = new ReplyAssembly();
+    let raw = '';
+    let sawChunk = false;
+    for await (const line of readLines(response.body)) {
+        // A reply the caller has given up on must not paint into a conversation
+        // that has moved on; stopping here also cancels the body.
+        if (options.signal?.aborted)
+            throw options.signal.reason;
+        const value = parseLine(line);
+        if (!isChunk(value)) {
+            if (!sawChunk)
+                raw += `${line}\n`;
+            continue;
+        }
+        sawChunk = true;
+        raw = '';
+        if (assembly.apply(value))
+            options.onUpdate?.(assembly.snapshot());
+    }
+    if (options.signal?.aborted)
+        throw options.signal.reason;
+    // A body labelled as a stream that held no chunk is still JSON-shaped, so
+    // it is read as JSON: its lines were not chunks, and they are not prose.
+    if (!sawChunk)
+        return wholeReply(raw, isStreamMedia(media) ? 'application/json' : media);
+    assembly.finish();
+    return assembly.snapshot();
+}
+/**
+ * The state of one streamed reply. Each distinct `metadata.nodeId` is its own
+ * message, ordered by when that node was first seen, so two nodes streaming
+ * interleaved still come out as two coherent bubbles.
+ */
+class ReplyAssembly {
+    messages = new Map();
+    /** Nodes that began again after ending, whose next text starts a new paragraph. */
+    resumed = new Set();
+    error;
+    /** Applies one chunk; returns whether the visible reply changed. */
+    apply(chunk) {
+        const id = isRecord(chunk.metadata) && typeof chunk.metadata.nodeId === 'string' ? chunk.metadata.nodeId : '';
+        switch (chunk.type) {
+            case 'begin': {
+                // A node streams more than once when it runs more than once, an
+                // agent thinking aloud before a tool call and answering after it.
+                // Both stay in its one bubble, as separate paragraphs.
+                const message = this.message(id);
+                if (message.done && message.text !== '')
+                    this.resumed.add(id);
+                message.done = false;
+                return false;
+            }
+            case 'item': {
+                if (typeof chunk.content !== 'string' || chunk.content === '')
+                    return false;
+                const message = this.message(id);
+                if (this.resumed.delete(id))
+                    message.text += '\n\n';
+                message.text += chunk.content;
+                return true;
+            }
+            case 'end': {
+                const message = this.messages.get(id);
+                if (!message || message.done)
+                    return false;
+                message.done = true;
+                return message.text !== '';
+            }
+            case 'error':
+                this.error = { message: typeof chunk.content === 'string' ? chunk.content : '' };
+                return true;
+            case 'reset':
+                // The run restarted from the top: what streamed so far belongs to an
+                // attempt that no longer counts, error included.
+                this.messages.clear();
+                this.resumed.clear();
+                this.error = undefined;
+                return true;
+            default:
+                return false;
+        }
+    }
+    /** The body ended: whatever is still open is as complete as it will get. */
+    finish() {
+        for (const message of this.messages.values())
+            message.done = true;
+    }
+    snapshot() {
+        const messages = [...this.messages.values()].filter((message) => message.text !== '').map((message) => ({ ...message }));
+        return this.error ? { messages, error: { ...this.error } } : { messages };
+    }
+    message(id) {
+        let message = this.messages.get(id);
+        if (!message) {
+            message = { id, text: '', done: false };
+            this.messages.set(id, message);
+        }
+        return message;
+    }
+}
+/** The media type of a response, lowercased and without parameters. */
+function mediaType(response) {
+    return (response.headers.get('Content-Type') ?? '').split(';')[0].trim().toLowerCase();
+}
+function isJsonMedia(media) {
+    return media === 'application/json' || media.endsWith('+json');
+}
+function isStreamMedia(media) {
+    return media === 'application/x-ndjson' || media === 'application/jsonl' || media === 'application/json-seq';
+}
+function isRecord(value) {
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
