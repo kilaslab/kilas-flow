@@ -54,6 +54,11 @@ func (r Runtime) Run(ctx context.Context, request ai.AgentRequest, sink ai.Event
 	if err := request.Validate(); err != nil {
 		return ai.AgentResult{}, err
 	}
+	if len(request.Conversation) > 0 {
+		// The framework agent takes one input turn and its instructions; a
+		// whole stored conversation would lose its order and roles here.
+		return ai.AgentResult{}, fmt.Errorf("this runtime runs one input turn; a run that opens with its own conversation needs the built-in loop runtime")
+	}
 
 	input := message.New(&message.TextContent{Text: request.Input})
 	var options []agent.Option

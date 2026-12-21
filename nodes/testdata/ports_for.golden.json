@@ -102,6 +102,25 @@
         }
       ]
     },
+    "kilasflow.openAi": {
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "tools",
+          "kind": "ai_tool",
+          "displayName": "Tools"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
     "kilasflow.textSplitter": {
       "inputs": null,
       "outputs": [
@@ -4356,6 +4375,588 @@
         "mode": "webhook"
       },
       "inputs": null,
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "no parameters",
+      "nodeType": "kilasflow.openAi",
+      "parameters": null,
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "tools",
+          "kind": "ai_tool",
+          "displayName": "Tools"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "empty parameters",
+      "nodeType": "kilasflow.openAi",
+      "parameters": {},
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "tools",
+          "kind": "ai_tool",
+          "displayName": "Tools"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "text",
+      "nodeType": "kilasflow.openAi",
+      "parameters": {
+        "resource": "text"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "tools",
+          "kind": "ai_tool",
+          "displayName": "Tools"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "text message",
+      "nodeType": "kilasflow.openAi",
+      "parameters": {
+        "operation": "message",
+        "resource": "text"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "tools",
+          "kind": "ai_tool",
+          "displayName": "Tools"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "empty resource and operation",
+      "nodeType": "kilasflow.openAi",
+      "parameters": {
+        "operation": "",
+        "resource": ""
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "tools",
+          "kind": "ai_tool",
+          "displayName": "Tools"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "null resource",
+      "nodeType": "kilasflow.openAi",
+      "parameters": {
+        "operation": "message",
+        "resource": null
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "tools",
+          "kind": "ai_tool",
+          "displayName": "Tools"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "image",
+      "nodeType": "kilasflow.openAi",
+      "parameters": {
+        "resource": "image"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "image analyze",
+      "nodeType": "kilasflow.openAi",
+      "parameters": {
+        "operation": "analyze",
+        "resource": "image"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "image generate",
+      "nodeType": "kilasflow.openAi",
+      "parameters": {
+        "operation": "generate",
+        "resource": "image"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "audio",
+      "nodeType": "kilasflow.openAi",
+      "parameters": {
+        "resource": "audio"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "audio transcribe",
+      "nodeType": "kilasflow.openAi",
+      "parameters": {
+        "operation": "transcribe",
+        "resource": "audio"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "audio translate",
+      "nodeType": "kilasflow.openAi",
+      "parameters": {
+        "operation": "translate",
+        "resource": "audio"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "audio generate",
+      "nodeType": "kilasflow.openAi",
+      "parameters": {
+        "operation": "generate",
+        "resource": "audio"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "text with a media operation",
+      "nodeType": "kilasflow.openAi",
+      "parameters": {
+        "operation": "analyze",
+        "resource": "text"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "message on another resource",
+      "nodeType": "kilasflow.openAi",
+      "parameters": {
+        "operation": "message",
+        "resource": "image"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "Text in another case",
+      "nodeType": "kilasflow.openAi",
+      "parameters": {
+        "resource": "Text"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "text padded",
+      "nodeType": "kilasflow.openAi",
+      "parameters": {
+        "resource": " text "
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "unknown resource",
+      "nodeType": "kilasflow.openAi",
+      "parameters": {
+        "operation": "message",
+        "resource": "assistant"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "resource in an expression",
+      "nodeType": "kilasflow.openAi",
+      "parameters": {
+        "resource": {
+          "mode": "expression",
+          "value": "{{ $json.r }}"
+        }
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "tools",
+          "kind": "ai_tool",
+          "displayName": "Tools"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "operation in an expression",
+      "nodeType": "kilasflow.openAi",
+      "parameters": {
+        "operation": {
+          "mode": "expression",
+          "value": "{{ $json.o }}"
+        },
+        "resource": "image"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "tools",
+          "kind": "ai_tool",
+          "displayName": "Tools"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "numeric resource",
+      "nodeType": "kilasflow.openAi",
+      "parameters": {
+        "resource": 1
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "tools",
+          "kind": "ai_tool",
+          "displayName": "Tools"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "boolean operation",
+      "nodeType": "kilasflow.openAi",
+      "parameters": {
+        "operation": true
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "tools",
+          "kind": "ai_tool",
+          "displayName": "Tools"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "offered operation message",
+      "nodeType": "kilasflow.openAi",
+      "parameters": {
+        "operation": "message"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "tools",
+          "kind": "ai_tool",
+          "displayName": "Tools"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "offered operation analyze",
+      "nodeType": "kilasflow.openAi",
+      "parameters": {
+        "operation": "analyze"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "offered operation generate",
+      "nodeType": "kilasflow.openAi",
+      "parameters": {
+        "operation": "generate"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "offered operation transcribe",
+      "nodeType": "kilasflow.openAi",
+      "parameters": {
+        "operation": "transcribe"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "offered operation translate",
+      "nodeType": "kilasflow.openAi",
+      "parameters": {
+        "operation": "translate"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
       "outputs": [
         {
           "name": "main",

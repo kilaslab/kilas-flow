@@ -9,10 +9,10 @@ import { isExpression } from './parameter';
 // wire the compiler would accept is refused before it is drawn.
 //
 // Every type listed here mirrors a Go `PortsFor`, and a hand-written mirror
-// drifts. The vector stores, the embeddings node and the chat trigger are
-// therefore held to a table the Go suite generates from the real registry
-// (nodes/testdata/ports_for.golden.json, read by ports.golden.test.ts), and a
-// Go test fails when a registered node resolves its ports in Go without
+// drifts. The vector stores, the embeddings node, the chat trigger and the
+// OpenAI node are therefore held to a table the Go suite generates from the
+// real registry (nodes/testdata/ports_for.golden.json, read by
+// ports.golden.test.ts), and a Go test fails when a registered node resolves its ports in Go without
 // appearing in that table or being named as mirrored by hand.
 const SWITCH_NODE_TYPE = 'kilasflow.switch';
 const MERGE_NODE_TYPE = 'kilasflow.merge';
@@ -26,6 +26,7 @@ const EMBEDDINGS_NODE_TYPE = 'kilasflow.embeddings';
 const CHAIN_SUMMARIZATION_NODE_TYPE = 'kilasflow.chainSummarization';
 const CHAT_TRIGGER_NODE_TYPE = 'kilasflow.chatTrigger';
 const TEXT_CLASSIFIER_NODE_TYPE = 'kilasflow.textClassifier';
+const OPEN_AI_NODE_TYPE = 'kilasflow.openAi';
 
 // Both numbers come from a document rather than from the user, so both are
 // bounded before anything builds a port for them.
@@ -339,6 +340,8 @@ export function resolvedPorts(node: Node, definition: Definition): { inputs: Por
 			return { inputs: summarizationInputs(node.parameters), outputs: withErrorPort(outputs, node.settings) };
 		case TEXT_CLASSIFIER_NODE_TYPE:
 			return { inputs, outputs: withErrorPort(classifierOutputs(node.parameters), node.settings) };
+		case OPEN_AI_NODE_TYPE:
+			return { inputs: openAiInputs(node.parameters), outputs: withErrorPort(outputs, node.settings) };
 		default:
 			return { inputs, outputs: withErrorPort(outputs, node.settings) };
 	}
@@ -610,6 +613,28 @@ function summarizationInputs(parameters: Node['parameters']): Port[] {
 		ports.push({ name: 'splitter', displayName: 'Text Splitter', kind: 'ai_textSplitter', maxConnections: 1 });
 	}
 	return ports;
+}
+
+const OPEN_AI_TOOLS_PORT: Port = { name: 'tools', kind: 'ai_tool', displayName: 'Tools' };
+
+/**
+ * The OpenAI node's inputs: nodes/openai_app.go `appModelPortsFor`. Only
+ * Message a Model (text/message, or text with no operation) takes a tools
+ * port. A resource or operation that is not a plain string is read only by
+ * the run, so the port stays for it.
+ */
+function openAiInputs(parameters: Node['parameters']): Port[] {
+	const resource = storedText(parameters?.['resource'], 'text');
+	const operation = storedText(parameters?.['operation'], '');
+	if (resource === undefined || operation === undefined) return [MAIN_PORT, OPEN_AI_TOOLS_PORT];
+	if (resource !== 'text') return [MAIN_PORT];
+	return operation === '' || operation === 'message' ? [MAIN_PORT, OPEN_AI_TOOLS_PORT] : [MAIN_PORT];
+}
+
+/** A stored string as nodes/openai_app.go `appPortText` reads it: the fallback for absent or empty, undefined for anything not a string. */
+function storedText(value: unknown, fallback: string): string | undefined {
+	if (value === null || value === undefined || value === '') return fallback;
+	return typeof value === 'string' ? value : undefined;
 }
 
 function createID(): string {

@@ -117,6 +117,22 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   import issue gains `credentialTypes`, the local credential types that can
   fill the gap on the node type the import landed on.
 
+- The **OpenAI** node's **Message a Model** step calls the tools connected to
+  it, as n8n's OpenAI node does. It gains a **Tools** input on that operation
+  alone (the media operations keep none), and with tools connected the step
+  runs the AI Agent's tool loop over its own message rows: each tool the model
+  asks for runs, its result goes back to the model, a failing tool or a
+  malformed call is answered to the model to recover from, and every call is
+  in the run's AI log. **Max Tool Calls Iterations** (n8n's
+  `maxToolsIterations`, default 15) counts model calls as n8n does; on the last
+  call it allows, the step answers with that call's own text and reports
+  `maxToolsIterationsReached`, and 0 leaves the bound to this server's 100
+  calls and the deployment's model time limit. The output item adds
+  `toolCalls` and `iterations` when tools are connected; without tools the
+  step is unchanged. n8n templates that wire a tool such as Wikipedia to the
+  OpenAI node now import with the edge instead of holding it back and leaving
+  the tool disconnected from the trigger, and export it back.
+
 - A **Hugging Face Inference Model** (`kilasflow.lmOpenHuggingFaceInference`)
   supplies a model served through Hugging Face Inference Providers to an AI
   Agent or a chain, over the router's OpenAI-compatible chat completions

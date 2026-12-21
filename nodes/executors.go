@@ -69,7 +69,7 @@ func RegisterExecutors(registry *engine.Registry, httpPolicy safehttp.Policy, da
 		AzureOpenAIChatModelExecutorID:   engine.ExecutorFunc(executeAzureOpenAIChatModel),
 		ProviderEmbeddingsExecutorID:     engine.ExecutorFunc(executeProviderEmbeddings),
 		RerankerCohereExecutorID:         engine.ExecutorFunc(executeRerankerCohere),
-		OpenAIAppExecutorID:              NewAppModelExecutor(openAIAppProvider(), httpPolicy, settings.modelTimeoutCeiling),
+		OpenAIAppExecutorID:              NewAppModelExecutor(openAIAppProvider(), httpPolicy, settings.modelTimeoutCeiling).withTools(agent),
 		GoogleGeminiAppExecutorID:        NewAppModelExecutor(googleGeminiAppProvider(), httpPolicy, settings.modelTimeoutCeiling),
 		MemoryExecutorID:                 engine.ExecutorFunc(executeMemory),
 		MemoryPostgresChatExecutorID:     executeExternalMemory(memoryBackendPostgresChat, "postgres"),

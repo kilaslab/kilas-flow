@@ -188,6 +188,35 @@ var portsGoldenChatParameters = []portsGoldenParameterCase{
 	{"top-level load is not the option", map[string]any{"loadPreviousSession": "memory"}},
 }
 
+// portsGoldenOpenAIParameters are the configurations the OpenAI node is
+// resolved for: only Message a Model takes a tools port, an unset operation is
+// the one its resource runs, and a value held in an expression keeps the port
+// because only the run can read it.
+var portsGoldenOpenAIParameters = []portsGoldenParameterCase{
+	{"no parameters", nil},
+	{"empty parameters", map[string]any{}},
+	{"text", map[string]any{"resource": "text"}},
+	{"text message", map[string]any{"resource": "text", "operation": "message"}},
+	{"empty resource and operation", map[string]any{"resource": "", "operation": ""}},
+	{"null resource", map[string]any{"resource": nil, "operation": "message"}},
+	{"image", map[string]any{"resource": "image"}},
+	{"image analyze", map[string]any{"resource": "image", "operation": "analyze"}},
+	{"image generate", map[string]any{"resource": "image", "operation": "generate"}},
+	{"audio", map[string]any{"resource": "audio"}},
+	{"audio transcribe", map[string]any{"resource": "audio", "operation": "transcribe"}},
+	{"audio translate", map[string]any{"resource": "audio", "operation": "translate"}},
+	{"audio generate", map[string]any{"resource": "audio", "operation": "generate"}},
+	{"text with a media operation", map[string]any{"resource": "text", "operation": "analyze"}},
+	{"message on another resource", map[string]any{"resource": "image", "operation": "message"}},
+	{"Text in another case", map[string]any{"resource": "Text"}},
+	{"text padded", map[string]any{"resource": " text "}},
+	{"unknown resource", map[string]any{"resource": "assistant", "operation": "message"}},
+	{"resource in an expression", map[string]any{"resource": map[string]any{"mode": "expression", "value": "{{ $json.r }}"}}},
+	{"operation in an expression", map[string]any{"resource": "image", "operation": map[string]any{"mode": "expression", "value": "{{ $json.o }}"}}},
+	{"numeric resource", map[string]any{"resource": float64(1)}},
+	{"boolean operation", map[string]any{"operation": true}},
+}
+
 func portsGoldenRegistry(t *testing.T) *node.Registry {
 	t.Helper()
 	registry := aiRegistry(t)
@@ -224,6 +253,7 @@ func buildPortsGolden(t *testing.T, registry *node.Registry) portsGolden {
 		{nodes.VectorStoreSupabaseNodeType, portsGoldenStoreParameters},
 		{nodes.EmbeddingsNodeType, portsGoldenEmbeddingsParameters},
 		{nodes.ChatTriggerNodeType, portsGoldenChatParameters},
+		{nodes.OpenAIAppNodeType, portsGoldenOpenAIParameters},
 	}
 	for _, entry := range covered {
 		definition := resolve(entry.nodeType)

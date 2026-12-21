@@ -19,6 +19,7 @@ package nodes
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -59,6 +60,22 @@ const (
 	appOperationTranscribe = "transcribe"
 	appOperationGenerate   = "generate"
 	appOperationTranslate  = "translate"
+)
+
+// The tools the OpenAI node's message operation calls, under n8n's names.
+const (
+	// appToolsPortName is the port connected tools arrive on, named as the
+	// AI Agent's is so the two read the same on the canvas and in a run.
+	appToolsPortName = "tools"
+	// appOptionMaxToolsIterations bounds the model calls of a run with
+	// tools, under n8n's option key.
+	appOptionMaxToolsIterations = "maxToolsIterations"
+	// defaultAppToolsIterations is n8n's own default for the option.
+	defaultAppToolsIterations = 15
+	// maxAppToolsIterations is the bound this server keeps when the option
+	// asks for none: a model that never stops asking for tools ends here
+	// rather than spending until the deployment's time limit.
+	maxAppToolsIterations = 100
 )
 
 // maxTranscriptionUploadBytes is the size OpenAI itself refuses an audio file
@@ -243,7 +260,22 @@ func appModelNode(provider appModelProvider, fullSurface bool) node.Definition {
 		)
 		parameters = append(parameters, appMediaParameters()...)
 	}
-	parameters = append(parameters, appModelOptions(provider))
+	options := appModelOptions(provider)
+	inputs := mainInput()
+	var portsFor func(map[string]any, workflow.TypeVersion) ([]workflow.Port, []workflow.Port)
+	if fullSurface {
+		// Only the OpenAI node calls tools, and only on its message
+		// operation, as n8n's does: its Gemini sibling has no tools port.
+		options.Fields = append(options.Fields, node.PropertyDefinition{
+			Key: appOptionMaxToolsIterations, Label: "Max Tool Calls Iterations", Kind: node.PropertyNumber,
+			Default:     float64(defaultAppToolsIterations),
+			TypeOptions: &node.TypeOptions{MinValue: numberBound(0)},
+			Description: "With tools connected to a Message a Model step: how many times the model may be called while it asks for tools. One call can ask for several tools. 0 sets no bound of the node's own; the run still stops at " + fmt.Sprint(maxAppToolsIterations) + " calls and at the deployment's model time limit.",
+		})
+		inputs = appToolInputs()
+		portsFor = appModelPortsFor
+	}
+	parameters = append(parameters, options)
 	return node.Definition{
 		Type:        provider.nodeType,
 		Version:     workflow.V(1),
@@ -254,12 +286,16 @@ func appModelNode(provider appModelProvider, fullSurface bool) node.Definition {
 		Group:       []node.NodeGroup{node.GroupTransform},
 		// A provider's own mark is the node's own artwork rather than a shared
 		// glyph: it is served by the icon route and needs no editor change.
-		Icon:           &node.NodeIcon{Light: provider.artworkKey},
-		IconLight:      appProviderArtwork(provider),
-		IconColor:      provider.accent,
-		Subtitle:       "{{ $parameter.resource }}: {{ $parameter.operation }}",
-		Inputs:         mainInput(),
+		Icon:      &node.NodeIcon{Light: provider.artworkKey},
+		IconLight: appProviderArtwork(provider),
+		IconColor: provider.accent,
+		Subtitle:  "{{ $parameter.resource }}: {{ $parameter.operation }}",
+		// An unconfigured node is a Message a Model step, so the catalogue
+		// advertises its tools port; PortsFor takes it away for the media
+		// operations, which never call a tool.
+		Inputs:         inputs,
 		Outputs:        mainOutput(),
+		PortsFor:       portsFor,
 		Parameters:     parameters,
 		SharedSettings: sharedSettings(),
 		ExecutorID:     provider.executorID,
@@ -294,6 +330,60 @@ func appMessagesParameter() node.PropertyDefinition {
 				},
 			},
 		}},
+	}
+}
+
+// appToolInputs are the OpenAI node's inputs on its message operation: the
+// items, and as many tools as the step should offer the model, unbounded as
+// the AI Agent's tools port is.
+func appToolInputs() []workflow.Port {
+	return []workflow.Port{
+		{Name: "main", Kind: workflow.ConnectionMain},
+		{Name: appToolsPortName, DisplayName: "Tools", Kind: workflow.ConnectionTool},
+	}
+}
+
+// appModelPortsFor gives the OpenAI node its tools port on the one operation
+// that calls tools. Mirrored in web/src/lib/workflow-editor/ports.ts
+// (openAiInputs) and held to nodes/testdata/ports_for.golden.json.
+func appModelPortsFor(parameters map[string]any, _ workflow.TypeVersion) ([]workflow.Port, []workflow.Port) {
+	if appCallsTools(parameters) {
+		return appToolInputs(), mainOutput()
+	}
+	return mainInput(), mainOutput()
+}
+
+// appCallsTools says whether the node is configured to message a model, the
+// operation connected tools serve. It reads the resource and the operation
+// as the executor does (appResourceOperation): unset is text, and an unset
+// operation is the one its resource runs. A resource or operation held in an
+// expression is only known at run time, so the port stays and the run
+// refuses tools on any other operation.
+func appCallsTools(parameters map[string]any) bool {
+	resource, resourceKnown := appPortText(parameters["resource"], appResourceText)
+	operation, operationKnown := appPortText(parameters["operation"], "")
+	if !resourceKnown || !operationKnown {
+		return true
+	}
+	if resource != appResourceText {
+		return false
+	}
+	return operation == "" || operation == appOperationMessage
+}
+
+// appPortText reads a stored string, with fallback for one that is absent or
+// empty; any other value cannot be read before the run.
+func appPortText(value any, fallback string) (string, bool) {
+	switch typed := value.(type) {
+	case nil:
+		return fallback, true
+	case string:
+		if typed == "" {
+			return fallback, true
+		}
+		return typed, true
+	default:
+		return "", false
 	}
 }
 
@@ -478,6 +568,11 @@ func validateAppMessageRows(rows []appMessageRow) error {
 type AppModelExecutor struct {
 	provider appModelProvider
 	models   modelBackend
+	// tools builds the tools connected to a message step, through the same
+	// code the AI Agent builds its own with: one shared agent executor, so a
+	// tool reaches the same stores, guards and runtimes wherever it is
+	// called from.
+	tools *AgentExecutor
 }
 
 // NewAppModelExecutor builds the executor from the deployment's outbound
@@ -490,7 +585,20 @@ func NewAppModelExecutor(provider appModelProvider, policy safehttp.Policy, ceil
 	if ceiling > 0 {
 		backend.timeoutCeiling = ceiling
 	}
-	return &AppModelExecutor{provider: provider, models: backend}
+	return &AppModelExecutor{
+		provider: provider, models: backend,
+		tools: NewAgentExecutor(ai.NewLoopRuntime(), policy, nil, WithModelTimeoutCeiling(ceiling)),
+	}
+}
+
+// withTools has connected tools built by the deployment's shared agent
+// executor rather than by a bare one, so a datastore, vector store, form or
+// Code tool finds the install's own backends.
+func (executor *AppModelExecutor) withTools(agent *AgentExecutor) *AppModelExecutor {
+	if agent != nil {
+		executor.tools = agent
+	}
+	return executor
 }
 
 // resolvedAppModel is one provider app node bound to a deployment: the adapter
@@ -535,6 +643,10 @@ func (executor *AppModelExecutor) Execute(ctx context.Context, ir workflow.IRNod
 	// it is what the run's row shows and what usage metering counts this
 	// node's tokens from.
 	calls := ai.NewCallRecorder(request.Scrub)
+	tools, err := executor.connectedTools(ctx, ir, input, request, calls)
+	if err != nil {
+		return nil, err
+	}
 	for index, item := range items {
 		calls.BeginItem(index)
 		parameters, err := expression.Resolve(ir.Parameters, expressionContext(item, input, request, index))
@@ -542,9 +654,15 @@ func (executor *AppModelExecutor) Execute(ctx context.Context, ir workflow.IRNod
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
 		resource, operation := appResourceOperation(parameters)
+		if len(tools) > 0 && (resource != appResourceText || operation != appOperationMessage) {
+			// Connected tools that this step would never offer the model are
+			// a wiring mistake to name, not something to drop quietly.
+			return nil, fmt.Errorf("node %q: tools are connected, but %s/%s does not call tools; only Message a Model (text/message) does",
+				ir.Name, resource, operation)
+		}
 		switch resource + "/" + operation {
 		case appResourceText + "/" + appOperationMessage:
-			produced, err := executor.message(ctx, ir, request, calls, bound, parameters)
+			produced, err := executor.message(ctx, ir, request, calls, bound, parameters, tools, item)
 			if err != nil {
 				return nil, err
 			}
@@ -698,7 +816,10 @@ func appResourceOperation(parameters map[string]any) (string, string) {
 // message runs the text resource's message operation: the stored rows as one
 // conversation, one completion, with the JSON ask added when the node wants
 // JSON output.
-func (executor *AppModelExecutor) message(ctx context.Context, ir workflow.IRNode, request engine.Request, calls *ai.CallRecorder, bound resolvedAppModel, parameters map[string]any) (workflow.Item, error) {
+//
+// With tools connected the completion becomes a tool loop over the same
+// conversation (messageWithTools).
+func (executor *AppModelExecutor) message(ctx context.Context, ir workflow.IRNode, request engine.Request, calls *ai.CallRecorder, bound resolvedAppModel, parameters map[string]any, tools []ai.Tool, item workflow.Item) (workflow.Item, error) {
 	rows, err := appMessageRows(parameters["messages"])
 	if err != nil {
 		return workflow.Item{}, fmt.Errorf("node %q: %w", ir.Name, err)
@@ -725,6 +846,9 @@ func (executor *AppModelExecutor) message(ctx context.Context, ir workflow.IRNod
 		}
 		messages = append(messages, ai.Message{Role: role, Content: row.Content})
 	}
+	if len(tools) > 0 {
+		return executor.messageWithTools(ctx, ir, request, calls, bound, parameters, messages, bindToolsToItem(tools, item), jsonOutput)
+	}
 	modelRequest := ai.ModelRequest{
 		Model: bound.name, Messages: messages,
 		Temperature: bound.temperature, TopP: bound.topP,
@@ -739,6 +863,106 @@ func (executor *AppModelExecutor) message(ctx context.Context, ir workflow.IRNod
 		return workflow.Item{}, err
 	}
 	return appCompletionItem(bound.name, response, jsonOutput), nil
+}
+
+// connectedTools builds the tools wired to the node's tools port, once per
+// node run and in the order the runner delivers them, exactly as the AI Agent
+// builds its own: two tools under one name are refused before any model call,
+// and each tool's call is filed under the node it came from.
+func (executor *AppModelExecutor) connectedTools(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request, calls *ai.CallRecorder) ([]ai.Tool, error) {
+	descriptors := descriptorsFrom(input[appToolsPortName])
+	if len(descriptors) == 0 {
+		return nil, nil
+	}
+	if err := CheckDuplicateToolNames(descriptors); err != nil {
+		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+	}
+	if executor.tools == nil {
+		return nil, fmt.Errorf("node %q: tools are connected, but this runtime has no tool executor", ir.Name)
+	}
+	tools := make([]ai.Tool, 0, len(descriptors))
+	for _, descriptor := range descriptors {
+		tool, err := executor.tools.toolFrom(ctx, ir, descriptor, request)
+		if err != nil {
+			return nil, err
+		}
+		tools = append(tools, tool)
+		calls.SetToolSource(tool.Definition().Name, textValue(descriptor["nodeName"], ""))
+	}
+	return tools, nil
+}
+
+// appToolsIterations reads the Max Tool Calls Iterations option: n8n's 15
+// when unset, and this server's own bound when the option asks for none.
+func appToolsIterations(parameters map[string]any) int {
+	options := mapValue(parameters[modelOptionsKey])
+	value, present := options[appOptionMaxToolsIterations]
+	if !present || value == nil {
+		return defaultAppToolsIterations
+	}
+	iterations := positiveInt(numberValue(value))
+	if iterations <= 0 || iterations > maxAppToolsIterations {
+		return maxAppToolsIterations
+	}
+	return iterations
+}
+
+// messageWithTools runs the message operation as a tool loop: the stored rows
+// open the conversation, the connected tools are offered to the model, and
+// every tool it asks for runs and is answered back to it until it answers
+// without one. The loop is the AI Agent's own (ai.LoopRuntime), so a tool
+// that fails, one the model names wrongly and arguments that do not parse are
+// all answered to the model to recover from, and every model and tool call
+// lands in the node's call log and on the execution feed as an agent's do.
+//
+// The bound counts model calls, as n8n's OpenAI node counts its iterations:
+// on the last call it allows, the node answers with that call's own text and
+// the tools the call asked for do not run.
+func (executor *AppModelExecutor) messageWithTools(ctx context.Context, ir workflow.IRNode, request engine.Request, calls *ai.CallRecorder, bound resolvedAppModel, parameters map[string]any, messages []ai.Message, tools []ai.Tool, jsonOutput bool) (workflow.Item, error) {
+	agentRequest := ai.AgentRequest{
+		Model: bound.model, ModelName: bound.name,
+		Conversation:  messages,
+		Tools:         tools,
+		MaxIterations: appToolsIterations(parameters),
+		AnswerAtBound: true,
+		Temperature:   bound.temperature, TopP: bound.topP,
+		FrequencyPenalty: bound.frequency, PresencePenalty: bound.presence,
+		MaxTokens: bound.maxTokens, MaxRetries: bound.maxRetries,
+		RequestTimeout: bound.timeout,
+		Calls:          calls,
+	}
+	if jsonOutput {
+		agentRequest.ResponseFormat = "json_object"
+	}
+	// One model request is bounded by the node's timeout; the whole loop by
+	// the deployment's ceiling, as the agent's is.
+	runCtx, cancel := context.WithTimeout(ctx, executor.models.runTimeout())
+	defer cancel()
+	result, err := ai.NewLoopRuntime().Run(runCtx, agentRequest, func(event ai.Event) {
+		request.Events.Emit(engine.NodeEvent{NodeID: ir.ID, Name: string(event.Kind), Detail: eventDetail(event)})
+	})
+	if err != nil {
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return workflow.Item{}, fmt.Errorf("node %q: the workflow's execution time limit ended the tool loop before it finished: %w", ir.Name, err)
+		}
+		if errors.Is(runCtx.Err(), context.DeadlineExceeded) {
+			return workflow.Item{}, fmt.Errorf("node %q: the tool loop did not finish within the deployment's %s model timeout ceiling: %w", ir.Name, executor.models.runTimeout(), err)
+		}
+		return workflow.Item{}, fmt.Errorf("node %q: %w", ir.Name, err)
+	}
+	item := appCompletionItem(bound.name, ai.ModelResponse{
+		Message:      ai.Message{Role: ai.RoleAssistant, Content: result.Output},
+		Usage:        result.Usage,
+		FinishReason: result.FinishReason,
+	}, jsonOutput)
+	// What the loop did travels beside the answer, so a workflow can tell
+	// an answer the tools informed from one the bound cut short.
+	item.JSON["toolCalls"] = float64(result.ToolCalls)
+	item.JSON["iterations"] = float64(result.Iterations)
+	if result.MaxIterationsReached {
+		item.JSON["maxToolsIterationsReached"] = true
+	}
+	return item, nil
 }
 
 // analyze runs the image resource's analyze operation: the item's picture and

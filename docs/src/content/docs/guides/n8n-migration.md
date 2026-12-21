@@ -2063,6 +2063,20 @@ rebuild the step as an AI Agent with an OpenAI Chat Model, the assistant's
 instructions as the agent's system message, its file search as a vector store
 tool and its conversation as a chat memory.
 
+Tools wired to the OpenAI node's **Message a Model** step import with their
+edges and run: the node offers them to the model and runs each one it asks
+for, through the same tool loop as the AI Agent, until the model answers
+without one. **Max Tool Calls Iterations** (`maxToolsIterations`) imports as
+set and counts model calls as n8n does, 15 when unset; on the last call it
+allows, the step answers with that call's own text, as n8n's does, and marks
+the item `maxToolsIterationsReached`. Two differences: a tool that fails is
+answered to the model to recover from rather than failing the node, as in an
+AI Agent; and 0, which n8n reads as no bound, stops at 100 model calls here
+(and at the deployment's model time limit). An n8n OpenAI node before version
+1.5 had no bound at all and imports with the default 15. A tool wired to a
+media operation (an image or audio step) has no port to land on, in n8n or
+here, and is reported as held back.
+
 **A node's agent-tool form imports as the same node's tool.** n8n offers a node
 to an agent as its own type with `Tool` appended, at the node's own versions,
 with the node's parameters plus a tool description. KilasFlow's tool forms are
