@@ -1,6 +1,8 @@
 package templates
 
 import (
+	"encoding/json"
+	"regexp"
 	"fmt"
 	"os"
 	"sort"
@@ -65,6 +67,42 @@ func TestDiagnoseShapes(t *testing.T) {
 				fmt.Printf("DIAG %d topology %.220s\n", current.Template, message)
 			}
 		}
+		var envelope map[string]any
+		_ = json.Unmarshal(current.payload, &envelope)
+		keys := []string{}
+		for key := range envelope {
+			keys = append(keys, key)
+		}
+		sort.Strings(keys)
+		workflowID := ""
+		if inner, ok := envelope["workflow"].(map[string]any); ok {
+			workflowID, _ = inner["id"].(string)
+			innerKeys := []string{}
+			for key := range inner {
+				innerKeys = append(innerKeys, key)
+			}
+			sort.Strings(innerKeys)
+			keys = append(keys, "workflow:"+strings.Join(innerKeys, ","))
+		}
+		if id, ok := envelope["id"].(string); ok && workflowID == "" {
+			workflowID = id
+		}
+		hasTrigger := false
+		for _, node := range current.Nodes {
+			if node.Type == "n8n-nodes-base.executeWorkflowTrigger" {
+				hasTrigger = true
+			}
+		}
+		quoted := regexp.MustCompile(`"[^"]*"|“[^”]*”`)
+		for _, issue := range imported.Unsupported {
+			if issue.Severity != n8n.SeverityBlocking || issue.Field == "credentials" || issue.Field == "topology" {
+				continue
+			}
+			switch short(typeByName[issue.NodeName]) {
+			case "httpRequest", "chainSummarization", "code", "executeWorkflow", "toolWorkflow", "agent", "gmail", "set", "if", "form", "telegram", "extractFromFile", "googleSheets", "mcpClientTool":
+				fmt.Printf("DIAG %d issue %s %s %.140s\n", current.Template, short(typeByName[issue.NodeName]), issue.Field, quoted.ReplaceAllString(issue.Reason, "<q>"))
+			}
+		}
 		for _, node := range current.Nodes {
 			switch node.Type {
 			case "@n8n/n8n-nodes-langchain.toolWorkflow", "n8n-nodes-base.executeWorkflow":
@@ -82,7 +120,13 @@ func TestDiagnoseShapes(t *testing.T) {
 				}
 				source, _ := node.Parameters["source"].(string)
 				_, inputs := node.Parameters["workflowInputs"]
-				fmt.Printf("DIAG %d subworkflow %s v%s source=%s idmode=%s inputs=%v\n", current.Template, short(node.Type), node.TypeVersion, source, mode, inputs)
+				value := ""
+				if reference, ok := node.Parameters["workflowId"].(map[string]any); ok {
+					value = fmt.Sprint(reference["value"])
+				} else {
+					value = fmt.Sprint(node.Parameters["workflowId"])
+				}
+				fmt.Printf("DIAG %d subworkflow %s v%s source=%s idmode=%s inputs=%v trigger=%v selfID=%v haveID=%v keys=%s\n", current.Template, short(node.Type), node.TypeVersion, source, mode, inputs, hasTrigger, workflowID != "" && strings.Contains(value, workflowID), workflowID != "", strings.Join(keys, ","))
 			case "n8n-nodes-base.httpRequest":
 				auth, _ := node.Parameters["authentication"].(string)
 				predefined, _ := node.Parameters["nodeCredentialType"].(string)
