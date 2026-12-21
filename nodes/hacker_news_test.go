@@ -405,6 +405,7 @@ func TestHackerNewsRefusesAMissingIDOrNameWithoutCallingTheAPI(t *testing.T) {
 		{map[string]any{"articleId": map[string]any{"mode": "expression", "value": "{{ $json.missing }}"}}, "the article ID is empty"},
 		{map[string]any{"articleId": "8863/../../users/pg"}, `the article ID "8863/../../users/pg" is not a number`},
 		{map[string]any{"resource": "user", "username": "  "}, "the username is empty"},
+		{map[string]any{"resource": "user", "username": ".."}, `".." is not a username`},
 		{map[string]any{"resource": "job"}, `the resource "job" is not one this node reads`},
 		{map[string]any{"resource": "user", "operation": "getAll"}, `the operation "getAll" is not one resource user runs`},
 	} {

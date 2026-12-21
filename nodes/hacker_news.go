@@ -554,6 +554,10 @@ func (executor *HackerNewsExecutor) user(ctx context.Context, ir workflow.IRNode
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
+	// A dot segment would leave the users path once the URL is resolved.
+	if name == "." || name == ".." {
+		return nil, fmt.Errorf("node %q: %q is not a username", ir.Name, name)
+	}
 	return executor.read(ctx, ir, "users/"+url.PathEscape(name), nil, "user "+name)
 }
 
