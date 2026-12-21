@@ -387,7 +387,7 @@ describe('ChatSession', () => {
 			await session.send('hello');
 			const reply = session.messages[1];
 			expect(reply.role).toBe('error');
-			expect(reply.text).toBe('The run finished without sending a message: no Respond to Chat node ran.');
+			expect(reply.text).toBe('The run finished without a Respond to Chat node sending a message.');
 		});
 
 		it('shows the question a waiting run asked, answers it with the next message, and shows only what follows', async () => {

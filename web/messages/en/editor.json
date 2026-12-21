@@ -121,7 +121,7 @@
 	"editor_chat_memory_notice": "This chat remembers the conversation, within the limits set on its memory node.",
 	"editor_chat_reply_missing": "The last node ({node}) did not return output or text.",
 	"editor_chat_last_node": "the last node",
-	"editor_chat_no_message_sent": "The run finished without sending a message: no Respond to Chat node ran.",
+	"editor_chat_no_message_sent": "The run finished without a Respond to Chat node sending a message.",
 	"editor_chat_waiting_hint": "The workflow is waiting for your answer: your next message answers its question.",
 	"editor_chat_answer_placeholder": "Answer the question…",
 	"editor_chat_reply_unavailable": "This editor cannot answer a waiting chat question.",
