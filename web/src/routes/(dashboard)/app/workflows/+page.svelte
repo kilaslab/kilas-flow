@@ -560,7 +560,7 @@
 			<ul aria-label={m.nav_workflows()} class="divide-y divide-border">
 				<li class="flex items-center gap-3 border-b border-border bg-muted/40 px-3 py-1">
 					<input type="checkbox" checked={rows.length > 0 && rows.every((entry) => selected.has(entry.id))} onchange={(event) => togglePage(event.currentTarget.checked)} aria-label={m.workflows_select_all()} class="size-3.5 accent-primary" />
-					<span class="text-[0.6875rem] tabular-nums text-muted-foreground">{workflowCountLabel(filtered.length, allRows.length)} · {m.workflows_page_of({ page: currentPage, pages: totalPages })}</span>
+					<span class="text-2xs tabular-nums text-muted-foreground">{workflowCountLabel(filtered.length, allRows.length)} · {m.workflows_page_of({ page: currentPage, pages: totalPages })}</span>
 					{#if totalPages > 1}
 						<span class="ml-auto flex items-center gap-1">
 							<Button variant="ghost" class="h-6 px-2 text-xs" disabled={currentPage <= 1} onclick={() => (listPage = currentPage - 1)}>{m.workflows_previous()}</Button>
@@ -573,21 +573,21 @@
 						<input type="checkbox" checked={selected.has(workflow.id)} onchange={(event) => toggleSelected(workflow.id, event.currentTarget.checked)} aria-label={m.workflows_select_row({ name: workflow.name })} class="ml-3 size-3.5 shrink-0 accent-primary" />
 						<a href={`/app/workflows/${workflow.id}`} class="flex h-(--kf-row-h) min-w-0 flex-1 items-center gap-3 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring">
 								<span aria-hidden="true" class="size-1.5 shrink-0 rounded-full {workflow.active ? 'bg-success' : 'bg-muted-foreground/40'}"></span>
-								<span class="min-w-0 flex-1 truncate text-[0.8125rem] font-medium" title={workflow.name}>{workflow.name}</span>
+								<span class="min-w-0 flex-1 truncate text-sm font-medium" title={workflow.name}>{workflow.name}</span>
 								<WorkflowTagChips tags={workflow.tags ?? []} />
-								<span class="hidden shrink-0 text-[0.6875rem] text-muted-foreground sm:inline">{workflow.active ? m.workflows_state_active() : m.workflows_state_draft()}</span>
+								<span class="hidden shrink-0 text-2xs text-muted-foreground sm:inline">{workflow.active ? m.workflows_state_active() : m.workflows_state_draft()}</span>
 								<span class="sr-only sm:hidden">{workflow.active ? m.workflows_state_active() : m.workflows_state_draft()}</span>
 								<!-- A fixed width, right-aligned: revision numbers of different
 								     lengths line up down the list like a column. -->
-								<span class="hidden min-w-10 shrink-0 text-right font-mono text-[0.6875rem] tabular-nums text-muted-foreground md:inline-block" data-testid="workflow-revision">
+								<span class="hidden min-w-10 shrink-0 text-right font-mono text-2xs tabular-nums text-muted-foreground md:inline-block" data-testid="workflow-revision">
 									<span class="sr-only">{m.workflows_revision_label()}{' '}</span>{m.workflows_revision_abbrev()}{workflow.latestRevision}
 								</span>
-								<span class="hidden shrink-0 text-[0.6875rem] text-muted-foreground lg:inline" title={workflow.updatedAt}>
+								<span class="hidden shrink-0 text-2xs text-muted-foreground lg:inline" title={workflow.updatedAt}>
 									<span class="sr-only">{m.workflows_updated_label()}{' '}</span>{formatUpdatedAt(workflow.updatedAt)}
 								</span>
 							</a>
 							{#if rowError?.id === workflow.id}
-								<p role="alert" class="hidden max-w-64 truncate text-[0.6875rem] text-destructive xl:block" title={rowError.text}>{rowError.text}</p>
+								<p role="alert" class="hidden max-w-64 truncate text-2xs text-destructive xl:block" title={rowError.text}>{rowError.text}</p>
 							{/if}
 							<!-- On and off is one switch, as a list of workflows reads at a
 							     glance; the label beside the name says which state it is in. -->
