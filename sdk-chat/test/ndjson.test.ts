@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { readLines, readNdjsonStream } from '../src/ndjson.js';
+import { MAX_LINE_LENGTH, readLines, readNdjsonStream } from '../src/ndjson.js';
 import { collect, streamOf } from './helpers.js';
 
 describe('readNdjsonStream', () => {
@@ -53,5 +53,29 @@ describe('readNdjsonStream', () => {
 		}
 		expect(cancelled).toBe(true);
 		expect(stream.locked).toBe(false);
+	});
+
+	it('skips a line over the cap, split across reads, and reads the next one', async () => {
+		const third = 'a'.repeat(Math.ceil(MAX_LINE_LENGTH / 3) + 1);
+		const lines = await collect(readLines(streamOf(['{"x":"', third, third, third, '"}\n{"ok":1}\n'])));
+		expect(lines).toEqual(['{"ok":1}']);
+	});
+
+	it('skips an over-long line that arrives whole, and one at the very end', async () => {
+		const long = 'b'.repeat(MAX_LINE_LENGTH + 1);
+		expect(await collect(readLines(streamOf([`${long}\nnext\n`])))).toEqual(['next']);
+		expect(await collect(readLines(streamOf(['first\n', long])))).toEqual(['first']);
+		expect(await collect(readLines(streamOf(['c'.repeat(MAX_LINE_LENGTH), '\n'])))).toEqual(['c'.repeat(MAX_LINE_LENGTH)]);
+	});
+
+	// Each read is searched once: a long line in many small reads must not
+	// rescan everything before it on every read.
+	it('reads a long line in many small reads in linear time', async () => {
+		const reads = Array.from({ length: 20_000 }, () => 'x'.repeat(50));
+		const started = performance.now();
+		const lines = await collect(readLines(streamOf([...reads, '\n'])));
+		const elapsed = performance.now() - started;
+		expect(lines).toEqual(['x'.repeat(1_000_000)]);
+		expect(elapsed).toBeLessThan(1000);
 	});
 });

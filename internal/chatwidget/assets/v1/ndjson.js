@@ -17,27 +17,60 @@
 export async function* readLines(stream) {
     const reader = stream.getReader();
     const decoder = new TextDecoder();
-    let buffer = '';
+    // The line in progress, as the pieces it arrived in: each read is searched
+    // for newlines once, and never again with the reads before it.
+    let pieces = [];
+    let length = 0;
+    // Inside a line that went over MAX_LINE_LENGTH: dropped up to its newline.
+    let skipping = false;
     let finished = false;
+    const take = (text) => {
+        if (skipping || text === '')
+            return;
+        if (length + text.length > MAX_LINE_LENGTH) {
+            pieces = [];
+            length = 0;
+            skipping = true;
+            return;
+        }
+        pieces.push(text);
+        length += text.length;
+    };
+    /** Ends the line in progress; its text, or null for a dropped one. */
+    const end = () => {
+        const line = skipping ? null : stripCarriageReturn(pieces.join(''));
+        pieces = [];
+        length = 0;
+        skipping = false;
+        return line;
+    };
     try {
         for (;;) {
             const { done, value } = await reader.read();
             if (done)
                 break;
-            buffer += decoder.decode(value, { stream: true });
-            let newline = buffer.indexOf('\n');
+            const text = decoder.decode(value, { stream: true });
+            let start = 0;
+            let newline = text.indexOf('\n');
             while (newline !== -1) {
-                yield stripCarriageReturn(buffer.slice(0, newline));
-                buffer = buffer.slice(newline + 1);
-                newline = buffer.indexOf('\n');
+                take(text.slice(start, newline));
+                const line = end();
+                if (line !== null)
+                    yield line;
+                start = newline + 1;
+                newline = text.indexOf('\n', start);
             }
+            take(text.slice(start));
         }
         finished = true;
         // Flushes a character whose last bytes never arrived as U+FFFD rather
         // than dropping it silently.
-        buffer += decoder.decode();
-        if (buffer !== '')
-            yield stripCarriageReturn(buffer);
+        take(decoder.decode());
+        if (length > 0) {
+            const line = end();
+            if (line !== null)
+                yield line;
+        }
     }
     finally {
         if (!finished)
@@ -45,6 +78,13 @@ export async function* readLines(stream) {
         reader.releaseLock();
     }
 }
+/**
+ * The longest line read, in UTF-16 code units (4 Mi, so at least 4 MiB of
+ * bytes). A longer one is no chunk a chat sends: it is skipped whole rather
+ * than buffered without end, so a misbehaving server cannot grow the page's
+ * memory one unterminated line at a time.
+ */
+export const MAX_LINE_LENGTH = 4 * 1024 * 1024;
 function stripCarriageReturn(line) {
     return line.endsWith('\r') ? line.slice(0, -1) : line;
 }

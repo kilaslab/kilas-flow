@@ -168,6 +168,14 @@ describe('sendMessage: whole replies', () => {
 		expect((await send()).messages[0]!.text).toBe('Just text');
 	});
 
+	it('treats a JSON null as a reply with no messages, not the text "null"', async () => {
+		fetchMock.mockResolvedValueOnce(jsonResponse(null));
+		fetchMock.mockResolvedValueOnce(jsonResponse([null]));
+		expect(await send()).toEqual({ messages: [] });
+		expect(await send()).toEqual({ messages: [] });
+		expect(replyText(null)).toBe('');
+	});
+
 	it('treats an empty body as a reply with no messages', async () => {
 		fetchMock.mockResolvedValue(new Response('', { status: 200, headers: { 'Content-Type': 'application/json' } }));
 		expect(await send()).toEqual({ messages: [] });
@@ -512,6 +520,21 @@ describe('parseHistory', () => {
 				]
 			})
 		).toEqual([{ role: 'bot', text: 'Kept' }]);
+	});
+
+	it('reads messages stored under their streaming chunk classes', () => {
+		expect(
+			parseHistory({
+				data: [
+					{ id: ['langchain_core', 'messages', 'HumanMessageChunk'], kwargs: { content: 'Question' } },
+					{ id: ['langchain_core', 'messages', 'AIMessageChunk'], kwargs: { content: [{ type: 'text', text: 'Answer' }] } },
+					{ id: ['langchain_core', 'messages', 'ToolMessageChunk'], kwargs: { content: 'tool output' } }
+				]
+			})
+		).toEqual([
+			{ role: 'user', text: 'Question' },
+			{ role: 'bot', text: 'Answer' }
+		]);
 	});
 
 	it('returns nothing for an answer without a data array', () => {

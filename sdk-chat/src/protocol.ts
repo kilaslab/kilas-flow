@@ -174,7 +174,13 @@ export function parseHistory(value: unknown): ChatHistoryMessage[] {
 	for (const entry of data) {
 		if (!isRecord(entry) || !Array.isArray(entry.id)) continue;
 		const className = entry.id[entry.id.length - 1];
-		const role = className === 'HumanMessage' ? 'user' : className === 'AIMessage' ? 'bot' : null;
+		// A message saved while it streamed is stored under its chunk class.
+		const role =
+			className === 'HumanMessage' || className === 'HumanMessageChunk'
+				? 'user'
+				: className === 'AIMessage' || className === 'AIMessageChunk'
+					? 'bot'
+					: null;
 		if (!role) continue;
 		const text = contentText(isRecord(entry.kwargs) ? entry.kwargs.content : undefined);
 		// An AI message that only called a tool has empty content: there is
@@ -201,12 +207,18 @@ function contentText(content: unknown): string {
 /**
  * The text a whole reply shows. A one-element array is unwrapped, because a
  * trigger configured to answer with every item sends its single item that way.
+ * `null`, and an object whose `output` or `text` is there but empty, read as
+ * no text at all.
  */
 export function replyText(value: unknown): string {
 	const reply = Array.isArray(value) && value.length === 1 ? value[0] : value;
+	// `null` is JSON's word for nothing, not a reply that reads "null".
+	if (reply === null || reply === undefined) return '';
 	if (isRecord(reply)) {
 		if (typeof reply.output === 'string' && reply.output !== '') return reply.output;
 		if (typeof reply.text === 'string' && reply.text !== '') return reply.text;
+		// A reply field that is there but empty is an empty reply, not data.
+		if (typeof reply.output === 'string' || typeof reply.text === 'string') return '';
 	}
 	if (typeof reply === 'string') return reply;
 	return JSON.stringify(reply) ?? '';
