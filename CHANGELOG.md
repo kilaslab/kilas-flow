@@ -288,6 +288,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   level 3. Dialogs take one of three widths (400, 560 or 720 px) and never
   scroll sideways. Tooltips are no longer inverted.
 
+- The inspector no longer draws a frame around a whole list of conditions,
+  rules, fields or assignments: each row keeps its own card, so the IF,
+  Switch and Set panels stack at most two bordered boxes.
+
 - n8n's Split In Batches version 1 and 2 import without a blocking entry when
   no node reads the loop's context; one whose `noItemsLeft`,
   `currentRunIndex` or `maxRunIndex` another node reads is still blocking, and

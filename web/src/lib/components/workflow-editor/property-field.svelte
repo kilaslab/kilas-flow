@@ -1093,7 +1093,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 			<p class="text-2xs leading-4 text-muted-foreground">{loadState.reason}</p>
 		{/if}
 	{:else if property.kind === 'multiOptions'}
-		<div class="grid gap-1 rounded-md border border-input p-1">
+		<div class="grid gap-1">
 			<!-- The loaded list when the property declares a loader (the column
 			     names of a sheet), its fixed options otherwise. A saved choice
 			     the list does not hold is still a row, checked and labelled by its
@@ -1121,7 +1121,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 		     node's query pairs. Rendered as real controls rather than a JSON
 		     textarea, because the whole point of the shape is that the user
 		     does not have to know what it serialises to. -->
-		<div class="grid gap-2 rounded-md border border-input p-1">
+		<div class="grid gap-2">
 			{#each entries as entry, index (index)}
 				<div class="grid gap-1 rounded border border-border/70 p-1">
 					<div class="flex items-center justify-between">
@@ -1236,7 +1236,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 			}}></textarea>
 		</div>
 	{:else if property.kind === 'keyValue'}
-		<div class="grid gap-2 rounded-md border border-input p-1">
+		<div class="grid gap-2">
 			{#each Object.entries(objectValue) as [key, item] (key)}
 				<div class="grid gap-1 rounded border border-border/70 p-1">
 					<div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1">
@@ -1260,7 +1260,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 			</button>
 		</div>
 	{:else if property.kind === 'assignmentCollection'}
-		<div class="grid gap-2 rounded-md border border-input p-1">
+		<div class="grid gap-2">
 			{#each assignments as row, index (row.id)}
 				{@const rowProblem = assignmentProblem(row)}
 				{@const problemID = `property-${fieldID}-row-${index}-problem`}
@@ -1325,7 +1325,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 			{/if}
 		</div>
 	{:else if property.kind === 'resourceMapper'}
-		<div class="grid gap-2 rounded-md border border-input p-1">
+		<div class="grid gap-2">
 			{#if mapperIsExpression}
 				<!-- The mapper's own value is the expression (the bare expression
 				     takes the textarea above). Shown, not editable here: this shape
@@ -1423,7 +1423,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 			{/if}
 		</div>
 	{:else if property.kind === 'conditions'}
-		<div class="grid gap-2 rounded-md border border-input p-1">
+		<div class="grid gap-2">
 			<div class="flex items-center gap-2">
 				<span class="text-2xs text-muted-foreground">{m.properties_conditions_match()}</span>
 				<OptionSelect aria-label={m.properties_combinator_aria({ label: property.label })} value={conditionFilter.combinator} options={combinatorChoices} class="text-2xs" onchange={(next) => writeFilter({ combinator: next === 'or' ? 'or' : 'and' })} />
