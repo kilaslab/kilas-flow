@@ -110,7 +110,7 @@
 		busy: () => running,
 		respondsWithNodes: () => chatResponseNodes,
 		reply: (executionId, payload, onEvent) => {
-			if (!onReplyChat) throw new Error('no chat reply');
+			if (!onReplyChat) throw new Error(m.editor_chat_reply_unavailable());
 			return onReplyChat(executionId, payload, onEvent);
 		},
 		abandon: (executionId) => onAbandonChat?.(executionId) ?? Promise.resolve()
