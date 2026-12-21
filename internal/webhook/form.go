@@ -38,6 +38,39 @@ type FormField struct {
 	// HTML is a Custom HTML field's content as the author wrote it. It is
 	// never served as markup: see renderField.
 	HTML string `json:"html,omitempty"`
+	// Name is n8n's custom field name, set beside a label: the key a send
+	// and wait's custom-form answer carries this field's value under (see
+	// SendAndWaitFormData). The page itself still posts under the label, and
+	// every other form keys its submission by the label alone.
+	Name string `json:"name,omitempty"`
+}
+
+// renderedFormFieldKinds are the field kinds renderField draws as their own
+// control. Any other kind would be drawn as a text box, which is not the
+// field its author asked for.
+var renderedFormFieldKinds = map[string]bool{
+	"text": true, "email": true, "number": true, "date": true, "textarea": true, "dropdown": true, "file": true,
+	formFieldPassword: true, formFieldHidden: true, formFieldHTML: true, formFieldCheckbox: true, formFieldRadio: true,
+}
+
+// FormFieldKindRendered reports whether the hosted form draws a field of this
+// kind (n8n's fieldType) as its own control.
+func FormFieldKindRendered(kind string) bool {
+	return renderedFormFieldKinds[kind]
+}
+
+// UnrenderedFormFields names the fields whose kind this server's hosted form
+// does not draw, each as "label (kind)". A page that must ask exactly what
+// its author wrote refuses them rather than showing a text box in their
+// place.
+func UnrenderedFormFields(fields []FormField) []string {
+	var unrendered []string
+	for _, field := range fields {
+		if !renderedFormFieldKinds[field.Kind] {
+			unrendered = append(unrendered, fmt.Sprintf("%s (%s)", field.Label, field.Kind))
+		}
+	}
+	return unrendered
 }
 
 // Form is the page a form trigger serves.
@@ -158,6 +191,10 @@ func FormFieldsFromRows(entries []any) []FormField {
 		// optional elementName rather than by a label, and a form defined
 		// using JSON is written in n8n's shape, so both are read as the label.
 		label := strings.TrimSpace(text(row["fieldLabel"]))
+		name := ""
+		if label != "" && kind != formFieldHTML {
+			name = strings.TrimSpace(text(row["fieldName"]))
+		}
 		if label == "" {
 			label = strings.TrimSpace(text(row["fieldName"]))
 		}
@@ -176,6 +213,7 @@ func FormFieldsFromRows(entries []any) []FormField {
 			Label:       label,
 			Kind:        kind,
 			Placeholder: text(row["placeholder"]),
+			Name:        name,
 		}
 		if field.Kind == "" {
 			field.Kind = "text"

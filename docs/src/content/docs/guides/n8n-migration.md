@@ -543,6 +543,8 @@ on.)
 | `n8n-nodes-base.facebookGraphApi` | `kilasflow.facebookGraphApi` |
 | `n8n-nodes-base.googleCalendar` | `kilasflow.googleCalendar` |
 | `n8n-nodes-base.googleDocs` | `kilasflow.googleDocs` |
+| `n8n-nodes-base.googleAnalytics` (version 2, GA4 reports) | `kilasflow.googleAnalytics` |
+| `n8n-nodes-base.googleTasks` | `kilasflow.googleTasks` |
 | `n8n-nodes-base.youTube` | `kilasflow.youTube` |
 | `n8n-nodes-base.gmail` | `kilasflow.gmail` (messages, threads, drafts, labels) |
 | `n8n-nodes-base.gmailTrigger` | `kilasflow.gmailTrigger` |
@@ -579,6 +581,43 @@ reply (such as `occurrencesChanged`). Docs' "delete a content range" action has
 no n8n equivalent and is named in the export report. The Docs credential asks
 only for `drive.file` access, so Create can put a document only in a folder
 this app made.
+
+**Google Analytics** (version 2) reads a Google Analytics 4 report with
+n8n's own parameter names: the property (by ID, or an analytics.google.com
+address with `/p<ID>/` in it), Date Range, Metrics and Dimensions (the listed
+ones, any other by its API name, and derived metrics with an expression),
+Return All or Limit (50 when left out), Simplify Output and every Additional
+Field (currency, dimension and metric filters, metric aggregation, Keep Empty
+Rows, order by, property quota) cross as written. The node calls the
+Analytics Data API's `runReport`. Date Range presets count days in the
+workflow's time zone: Last 7 Days runs from seven days ago through today, as
+in n8n, and a calendar week runs Monday to Sunday. A custom
+start after its end stops the run before anything is sent. Return All reads
+pages of 100,000 rows until Google's row count, and stops with an error on a
+page that brings no rows. Simplify Output gives one item per row, keyed by
+dimension and metric name with Google's text values; off, the whole answer is
+one item. n8n names the credential `googleAnalyticsOAuth2`; create a
+`googleAnalyticsOAuth2Api` credential (read-only Analytics scope) and attach
+it. Universal Analytics, which Google stopped serving in July 2024, is not
+read: a version 1 node, a version 2 node set to a Universal Analytics property,
+and the User Activity resource import as placeholders that say so, as does a
+Date Range or Additional Field the node does not apply.
+
+Google Tasks imports with its parameters as n8n wrote them: the task list under
+`task` (a plain ID or a list-picker value, `@default` for the account's own
+list) and the task under `taskId`. Tasks are created (with notes, a due date,
+a status, a completion time, a parent and the sibling they follow), read,
+listed (every page under Return All, otherwise up to Limit, default 20, with
+n8n's due, completion and change windows and its show completed, hidden and
+deleted switches), updated and deleted (answering `{"success": true}`). A due
+date keeps the day it was written on, since Google stores the date alone. An
+update's After Task (`previous`) moves the task among its siblings, which
+Google's update call does not do. A field outside an operation's own set, such
+as a parent on an update, imports as a placeholder that names it. The
+credential to create is `googleTasksOAuth2Api` (scope `tasks`). The AI tool
+variant (`googleTasksTool`) imports onto the node's tool form: the operation
+and which fields Additional Fields and Update Fields send are the author's,
+and the model fills the task list, the task and each field's value.
 
 **YouTube** (version 1) imports with n8n's own parameter names, so a node runs
 as written: the resource, operation, Fields (`part`), filters, options and
@@ -655,20 +694,42 @@ included. KilasFlow appends no attribution line, so a send or reply exports with
 `format`, for one) is reported as **dropped**.
 
 Send and Wait (`sendAndWait`) imports with n8n's names: `sendTo`, `subject`,
-`message`, `responseType` (`approval` or `freeText`), `approvalOptions.values`
+`message`, `responseType` (`approval`, `freeText` or `customForm`), `approvalOptions.values`
 (`approvalType`, `approveLabel`, `disapproveLabel` and the button styles) and
 the options `limitWaitTime`, `appendAttribution`, `messageButtonLabel`,
 `responseFormTitle`, `responseFormDescription` and `responseFormButtonLabel`.
-It answers with n8n's `{data: {approved}}` or `{data: {text}}` (each with
-`respondedAt`), and passes the input items on when its limit passes. Three
+It answers with n8n's `{data: {approved}}`, `{data: {text}}` or, for a custom
+form, `{data: {<field>: value, …}}` (each with `respondedAt`), and passes the input items on when its limit passes. Three
 differences: an approval link opens a page whose button records the decision,
 rather than recording it on the click itself, so a mail scanner cannot answer
 for the recipient; `responseFormCustomCss` is dropped, because the page is
 KilasFlow's own; and with no `limitWaitTime`, n8n waits for ever, while
 KilasFlow waits at most seven days and then fails the run with
 `wait.expired` (set a limit to pass the items on instead). The node also needs
-the server's public URL set, so the mailed links name a server. A custom form (`responseType: customForm`) and a Send and Wait
-on the Gmail tool import as **blocking**. See
+the server's public URL set, so the mailed links name a server.
+
+A custom form (`responseType: customForm`) keeps its definition: `defineForm`
+`fields` carries the `formFields.values` rows as a Form page's are (label,
+type, required, placeholder, options, multiple choice, hidden value, HTML shown
+as text), and `defineForm` `json` carries `jsonOutput` as written. The mail
+links to the form page, and the answer holds every field of the form under its
+label (from Gmail 2.3, under its custom field name when it has one), `null`
+for a field left empty, a number field as a number, checkboxes and a
+multiple-choice dropdown as a list. Two differences from n8n's answer: a file
+field arrives in the JSON as `{fileName, mimeType, fileSize, data}` with the
+bytes base64-encoded in `data`, where n8n puts the file in the item's binary
+data; and an empty number field is `null`, where n8n gives `0`. A number field
+posted as `NaN` or an infinity keeps the posted text. Before Gmail 2.3 n8n keys
+a JSON-defined form's answer by label, so a literal `jsonOutput` row's
+`fieldName` is dropped on import (reported as **lossy**; a hidden field keeps
+its name), and a form whose fields carry custom names, defined either way,
+exports at 2.3. Gmail 2.3's custom form has no multiple-choice switch on a
+dropdown, so exporting one at 2.3 is reported as **lossy**; use Checkboxes. A
+field type the hosted form cannot show, or a form with no fields (an empty
+JSON array included), imports as **blocking**, naming the field; a JSON row's
+settings the hosted form does not read (`acceptFileTypes`, `multipleFiles`,
+`formatDate`, …) are reported as **dropped**, as on a fields row. A Send and
+Wait on the Gmail tool imports as **blocking**. See
 [Send and wait](/concepts/webhooks/#send-and-wait).
 
 The Gmail Trigger starts each run with the whole message, fetched as the Get
@@ -1547,7 +1608,7 @@ to the project's host.
 
 | Runs | Imports as a placeholder |
 | --- | --- |
-| Row: Create, Get, Get Many, Update, Delete. Filters built from conditions (Equals, Not Equals, Greater/Less Than (or Equal), LIKE, ILIKE, Is, Full-Text with any of the four search functions), matching any or all of them, or written as a string with `$1`, `$2` parameters; Get Many with no filter too. Rows sent by auto-mapping the item (less the inputs to ignore) or column by column. A custom schema. | A resource, an operation, a filter mode, a match type, a condition, a search function or a way to send a row not in that list, or a key in a condition or column row the node does not read. A sign-in other than a secret key or OAuth2. The agent-tool form, `n8n-nodes-base.supabaseTool`, which has no native counterpart yet. |
+| Row: Create, Get, Get Many, Update, Delete. Filters built from conditions (Equals, Not Equals, Greater/Less Than (or Equal), LIKE, ILIKE, Is, Full-Text with any of the four search functions), matching any or all of them, or written as a string with `$1`, `$2` parameters; Get Many with no filter too. Rows sent by auto-mapping the item (less the inputs to ignore) or column by column. A custom schema. | A resource, an operation, a filter mode, a match type, a condition, a search function or a way to send a row not in that list, or a key in a condition or column row the node does not read. A sign-in other than a secret key or OAuth2. |
 
 - **OAuth2 imports set to Secret Key, blocking.** The REST API answers a key
   as it answers OAuth2, so the node imports runnable once a `supabaseApi`
@@ -1628,7 +1689,11 @@ to the project's host.
 | `n8n-nodes-base.googleSheetsTool` | `kilasflow.googleSheetsTool` |
 | `n8n-nodes-base.googleCalendarTool` | `kilasflow.googleCalendarTool` |
 | `n8n-nodes-base.googleDocsTool` | `kilasflow.googleDocsTool` |
+| `n8n-nodes-base.googleTasksTool` | `kilasflow.googleTasksTool` |
 | `n8n-nodes-base.airtableTool` | `kilasflow.airtableTool` |
+| `n8n-nodes-base.dateTimeTool` | `kilasflow.dateTimeTool` |
+| `n8n-nodes-base.slackTool` | `kilasflow.slackTool` |
+| `n8n-nodes-base.supabaseTool` | `kilasflow.supabaseTool` |
 | `n8n-nodes-base.telegramTool` | `pack.telegramTool` |
 | `@n8n/n8n-nodes-langchain.mcpClientTool` | `kilasflow.mcpClientTool` |
 | `n8n-nodes-mcp.mcpClientTool` (community package) | `kilasflow.mcpClientTool` (import only; see below) |
@@ -2123,6 +2188,34 @@ The model may fill the record ID, a search's formula, sort, view, fields,
 Return All and limit. A `$fromAI` or an expression where the author's choice
 belongs is a **blocking** diagnostic on that field, as for the other tool
 forms, and the node checks the same again each time the agent calls it.
+The Date & Time tool (version 2, n8n's only tool version) keeps its operation
+the author's; the model may fill the dates, the amount and unit, the format and
+the zone. As a step the node writes its answer onto the item it was given; as a
+tool it answers with the result alone, under its output field, as n8n's tool
+does. An operation the node does not run, or one an expression or `$fromAI`
+chooses, is a **blocking** diagnostic rather than the step node's fallback to
+the current date. The Slack tool (versions 2 to 2.5) keeps the resource, the
+operation, the sign-in, whether a message goes to a channel or a user (Send
+Message To) and the message type the author's, and so are a custom bot name and
+bot photo, so the model cannot post under another name; Options are an object
+the author writes. The model may fill the channel or member, the text, blocks
+or attachments, the thread to reply in, a search's query and how many to read.
+A channel the model names may not be a member (an ID starting `U` or `W`, or
+an `@name`), nor a member a channel (an ID starting `C`, `G` or `D`, or a
+`#name`), and a search the author confined to channels refuses a query with
+`in:` or `-in:`.
+The Supabase tool keeps the table, the schema, the sign-in, the filter mode and
+match type, each condition's column, comparison and search function, a string
+filter's text, a read's order and each column a write sends the author's; the
+model fills a condition's value, a column's value, a string filter's `$1`, `$2`
+parameters and the limit. A parameter goes in as a value, so it cannot add a
+filter: inside a logic tree or a list it must be the whole value, or sit in a
+value written in double quotes (`or=(name.ilike."*$1*")`), where it is escaped.
+An Update or a Delete run as a tool refuses a like or ilike pattern made only
+of wildcards. A create or update that maps its columns automatically is a
+**blocking** diagnostic, as for the PostgreSQL tool. Slack and Supabase refuse at import
+whatever their nodes refuse, with the same reason, and check the call again each
+time the agent makes it.
 A tool whose base node is mapped but that has no tool form here yet (Google
 Drive's, for one) imports as a placeholder that says so.
 

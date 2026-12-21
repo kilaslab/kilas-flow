@@ -153,6 +153,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   Update, History, Replies, Get, Get Status) onto version 2's names; a
   version 1 setting with no equivalent still imports as a placeholder that
   names it.
+- Gmail's **Send and Wait for Response** answers by a **custom form**
+  (`responseType: customForm`): the mail links to the run's own form page,
+  drawn from Form-page field rows (`defineForm: fields`) or a JSON array
+  (`defineForm: json`), and the run resumes with n8n's `{data: {<field>:
+  value, …, respondedAt}}`. Opening the link records nothing, required fields
+  are enforced, and the page takes one answer. The n8n importer now carries
+  custom forms (fields, JSON, Gmail 2.3's custom field names) and exports them
+  back, blocking only a field the hosted form cannot show or a form with no
+  fields; Gmail 2.3 nodes now go back out at 2.3.
 - A **Reddit** node (`kilasflow.reddit`) that creates, gets, lists, searches
   and deletes posts; creates, lists, replies to and deletes comments; reads
   the signed-in profile (identity, karma, preferences, trophies), subreddits
@@ -247,6 +256,16 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   Notion node (versions 2 to 2.2) imports onto it; version 1, an OAuth2
   sign-in, the user resource, and any property type, block type, filter or
   option the node would not honour import as the placeholder with the reason.
+- A **Google Tasks** node (`kilasflow.googleTasks`) and its AI Agent tool
+  (`kilasflow.googleTasksTool`) create, read, list, update and delete the tasks
+  of a Google Tasks list over a new `googleTasksOAuth2Api` credential (scope
+  `tasks`). n8n's `googleTasks` and `googleTasksTool` nodes import onto them
+  with their parameters as written, leaving only the credential to attach. A
+  due date keeps the day it was written on, Get Many pages up to its limit or
+  through every page, an update leaves a field that comes out empty as the
+  task has it, and an update's After Task moves the task among its siblings
+  once the fields are saved. On the tool, the operation and the fields it sends stay the
+  author's; the model fills their values.
 - A Vector Store Retriever node (`kilasflow.retrieverVectorStore`) that
   hands a store in Retrieve mode to the Question and Answer Chain, which now
   has an optional retriever input. With a retriever attached, the chain
@@ -256,6 +275,13 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   `retrieverVectorStore` (version 1) and its `ai_vectorStore` and
   `ai_retriever` edges import and export, so n8n's retrieval-QA templates run
   here.
+- A Google Analytics node reads Google Analytics 4 reports through the
+  Analytics Data API, with the metrics, dimensions, date range presets
+  (counted in the workflow's time zone), filters, ordering and paging of
+  n8n's version 2 node. n8n templates that use it import ready, needing only
+  a `googleAnalyticsOAuth2Api` credential. Universal Analytics, which Google
+  has switched off, and the User Activity resource import as placeholders
+  that say why.
 - **An Airtable tool for the AI Agent.** `kilasflow.airtableTool` offers the
   Airtable node to an agent, running the node itself with its token. You
   choose the base, the table, the operation and the output layout, and on a
@@ -267,6 +293,25 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   validated and again before anything is sent to Airtable. n8n's
   `airtableTool` now imports onto it and exports back at its version;
   each choice left to the model imports as blocking on its own field.
+- Three more nodes have an AI Agent tool form: Date & Time
+  (`kilasflow.dateTimeTool`), Slack (`kilasflow.slackTool`) and Supabase
+  (`kilasflow.supabaseTool`), each running its node's every operation. n8n's
+  `dateTimeTool` (version 2), `slackTool` (versions 2 to 2.5) and
+  `supabaseTool` import onto them ready, leaving only the Slack or Supabase
+  credential to attach, and export back. What kind of call each makes stays the
+  author's and the model fills values: the Date & Time operation; Slack's
+  resource, operation, Send Message To, message type, bot name and bot photo;
+  Supabase's table, schema, filter mode, each condition's column and
+  comparison, a string filter's text, the order a read returns and the columns
+  a write sends. A Supabase write cannot map its columns from the agent's
+  input, and a tool's Update or Delete refuses a like or ilike pattern made
+  only of wildcards, which would write every row. A Slack tool's message goes
+  only to the kind of target the author chose (no member ID or `@name` as the
+  channel, no channel ID or `#name` as the member), and a search the author
+  confined to channels refuses a query that names others with `in:` or
+  `-in:`. The Date & Time tool answers the model with its result alone, and
+  an operation it does not run is a blocking import issue rather than the
+  current date.
 - **The community MCP client imports.** n8n's community
   `n8n-nodes-mcp.mcpClientTool` now imports onto the MCP Client Tool instead
   of a placeholder. A List Tools node and an Execute Tool node on one agent
@@ -321,9 +366,44 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   blocking until set or mapped (`workflowIds` now lists those too); the
   Audit, Credential, Project and User resources and workflow create, update,
   delete and Get Version stay placeholders with the reason.
+- **A public chat.** The Chat Trigger (`kilasflow.chatTrigger`) can be made
+  public: while its workflow is active it answers at
+  `/webhook/<route>/chat`, as a hosted chat page (`hostedChat`) or as an
+  endpoint a chat widget on your own site posts to (`webhook`). It takes n8n's
+  parameters and speaks n8n's chat protocol, so a chat or widget moved from
+  n8n keeps working: `sendMessage` and `loadPreviousSession`, JSON or
+  multipart with files (stored under the run as `data0`, `data1`, … with a
+  `files` summary), answered when the workflow finishes (the first item of the
+  last node that ran, or `{}` when it put out none, as n8n answers, so a
+  guardrails step after the agent has the final word), from a Respond to
+  Webhook node, or streamed as newline-delimited
+  `begin`/`item`/`end` chunks of the workflow's AI Agents only.
+  Authentication is none, basic auth (a realm per chat), or
+  `kilasflowUserAuth`: a person signed in to the chat's workspace (who
+  reaches the workflow as `user`) or an embed session allowed to run the
+  workflow. Earlier messages can be shown from the memory wired into the
+  trigger's new Memory input, read with no run, or by a run of the workflow.
+  Every limit is the server's: a 128-character session id, 16 KiB of text,
+  4 KiB of metadata, ten files held to an allow list by declared and sniffed
+  type, the webhook body limit, rate limit and queue bound, 30 messages a
+  minute per caller network by default (`webhook.chat_caller_per_minute`,
+  checked before the workspace's allowance so a network past its share spends
+  none of it; raise it or turn it off behind a reverse proxy, where every
+  visitor shares one address), and at most four memory reads in flight per
+  workspace (a visitor's read runs no DDL and cannot tell a missing Redis key
+  from one of another type). The hosted page runs only the chat widget's
+  script under a per-response nonce and Trusted Types, with the author's text
+  passed as data; a chat behind KilasFlow sign-in is framed only by this
+  instance and origins listed by name. Respond to Chat nodes (`responseNodes`) are
+  not available yet and a chat set to answer through them is refused at
+  activation. See [Chat Trigger](docs/src/content/docs/concepts/chat-trigger.md).
 
 ### Changed
 
+- A webhook trigger's `allowedOrigins` option (the CORS allow-list) now also
+  separates entries with newlines and tabs, where it took only commas and
+  spaces, and ignores a trailing slash on an entry, so an origin pasted from
+  the address bar (`https://shop.example/`) matches the browser's `Origin`.
 - Every empty list uses one empty-state composition (a glyph chip, a title, a
   line of what to do and at most one action), including the Executions tab
   of a workflow, which had its own.
@@ -376,6 +456,22 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   number on the error item. n8n's WhatsApp node now imports its Media
   resource and Send from binary data instead of the placeholder, and drops
   n8n's Request Options, naming any that was set.
+- The editor's test chat for a Chat Trigger moves from the floating card in
+  the canvas's corner into a dock under the canvas, beside the run it
+  started, and the dock replaces the AI logs strip there. Its Chat column
+  shows the session (`Session 1a2b3…`, a click copies the whole id), Reset
+  session, replies as text on the page with Copy, your messages with Send
+  again and Copy to input, and Try again on a failed run; ↑ in an empty input
+  brings back what you sent. Its Logs column lists the run's steps in the
+  order they ran, with each one's status and time, live while it runs; a step
+  selects its node, and the run's model and tool calls sit beside the list.
+  A reply's Show in logs shows that message's run instead of the latest. The
+  dock collapses to its header strip, its top edge and the line between the
+  columns resize it, and it remembers all three. **Open chat** sits beside
+  Execute workflow at the bottom of the canvas (and replaces it when the chat
+  trigger is the only trigger), and the Chat Trigger node has an Open chat of
+  its own instead of Execute step. A workflow without a chat trigger keeps
+  the AI logs alone, in the same dock.
 
 ### Changed
 
@@ -517,6 +613,31 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 - Start and last-called timestamps in the executions and API tables use tabular figures, and a sticky note's image chip reads in the sans family. Clean reimplementation inspired by n8n's table and canvas UX.
 
+- A Date & Time node exported to n8n put a format's, a rounding's or an
+  extraction's date under `magnitude`, which n8n reads only for adding and
+  subtracting, and its tokens under Custom Format without setting Format to
+  custom, so n8n ignored both; a unit, rounding, part or zone written as an
+  expression was dropped. Each now goes out under the name n8n reads.
+- A Date & Time node's rounding and comparison now cross to and from n8n's
+  version 2 as n8n reads them. Rounding down exported its unit under `to`,
+  which n8n reads only for rounding up, so n8n rounded to a month; the unit
+  now goes under `toNearest` when rounding down and `to` when rounding up, in
+  n8n's singular names (`day`, `hour`). Importing read `to` whatever the
+  mode, and an absent unit as this node's day where n8n's default is a month;
+  both now follow n8n. A comparison's units went out as `timeUnit`, which
+  n8n's comparison does not read, and n8n's list of units came in as nothing,
+  so a difference in hours imported as one in days; they now cross as n8n's
+  `units` list. A comparison in several units, which n8n splits across them
+  (1 day and 3 hours) where this node gives each unit the whole difference,
+  imports with a blocking issue asking for one unit.
+- A Supabase string filter could let a parameter's value add a condition:
+  inside a logic tree or a list, a `$1` written next to other text in the
+  same value (`or=(name.ilike.*$1*)`, `id=in.(a$1)`) was quoted on its own,
+  and PostgREST split the value at the comma of a parameter such as
+  `x,id.gt.0`. Inside parentheses or braces a parameter must now be the whole
+  value, or sit inside a value written in double quotes
+  (`or=(name.ilike."*$1*")`), where it is escaped; anything else is refused
+  before any request.
 - The Question and Answer Chain fills `{context}` in a custom System Prompt
   Template with the retrieved documents (or the item's context field) and
   then sends the question alone as the user turn, as n8n's chain does;
@@ -533,6 +654,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   expression. The Summarization Chain's together mode makes one call and
   takes the first item's value.
 
+- The canvas's library credit link renders at the type scale's 11px floor instead of the library's 10px.
+
 - An imported n8n Extract From File text or JSON read with no destination
   field now writes to `data`, n8n's default, instead of the native node's
   `text`, so the nodes after it find the file's contents. A read's `encoding`
@@ -542,6 +665,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   PostgreSQL database no longer both spend one Microsoft refresh token, which
   Microsoft rotates and refuses the second time. A refreshed Microsoft token is
   also stored when the run that asked for it is cancelled mid-refresh.
+- An imported n8n workflow whose Auto-fixing Output Parser had its own repair
+  model no longer leaves that model standing wired to nothing, which run and
+  activate refused as a node cut off from the trigger. The wrapper already
+  merged into the parser it wrapped, repairing through the chain's model; a
+  model that fed only the wrapper is now left out with a note, and a model
+  that also feeds something else stays.
 - An imported AI workflow tool that called an n8n workflow ID now says so as
   a blocking entry, as the Execute Workflow node does; it used to import clean
   and fail when the agent picked the tool. An Execute Workflow node that takes

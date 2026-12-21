@@ -17,6 +17,7 @@ import Brain from '@lucide/svelte/icons/brain';
 import Calculator from '@lucide/svelte/icons/calculator';
 import CalendarClock from '@lucide/svelte/icons/calendar-clock';
 import CalendarDays from '@lucide/svelte/icons/calendar-days';
+import ChartColumn from '@lucide/svelte/icons/chart-column';
 import ChartScatter from '@lucide/svelte/icons/chart-scatter';
 import CircleHelp from '@lucide/svelte/icons/circle-help';
 import ClipboardList from '@lucide/svelte/icons/clipboard-list';
@@ -62,6 +63,7 @@ import Layers from '@lucide/svelte/icons/layers';
 import LayoutTemplate from '@lucide/svelte/icons/layout-template';
 import Lightbulb from '@lucide/svelte/icons/lightbulb';
 import Link from '@lucide/svelte/icons/link';
+import ListChecks from '@lucide/svelte/icons/list-checks';
 import ListEnd from '@lucide/svelte/icons/list-end';
 import Mail from '@lucide/svelte/icons/mail';
 import MemoryStick from '@lucide/svelte/icons/memory-stick';
@@ -287,6 +289,7 @@ const GLYPHS: Record<string, Component> = {
 	'octagon-alert': OctagonAlert,
 	'calendar-clock': CalendarClock,
 	'calendar-days': CalendarDays,
+	'chart-column': ChartColumn,
 	'chart-scatter': ChartScatter,
 	calculator: Calculator,
 	clock: Clock,
@@ -328,6 +331,7 @@ const GLYPHS: Record<string, Component> = {
 	lightbulb: Lightbulb,
 	link: Link,
 	'list-end': ListEnd,
+	'list-checks': ListChecks,
 	mail: Mail,
 	'message-circle': MessageCircle,
 	'message-circle-more': MessageCircleMore,

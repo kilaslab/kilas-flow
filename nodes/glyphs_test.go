@@ -45,7 +45,11 @@ var glyphVariants = map[string]string{
 	"kilasflow.googleSheetsTool":   "kilasflow.googleSheets",
 	"kilasflow.googleCalendarTool": "kilasflow.googleCalendar",
 	"kilasflow.googleDocsTool":     "kilasflow.googleDocs",
+	"kilasflow.googleTasksTool":    "kilasflow.googleTasks",
 	"kilasflow.airtableTool":       "kilasflow.airtable",
+	"kilasflow.dateTimeTool":       "kilasflow.dateTime",
+	"kilasflow.slackTool":          "kilasflow.slack",
+	"kilasflow.supabaseTool":       "kilasflow.supabase",
 	"pack.telegramTool":            "pack.telegram",
 	"kilasflow.vectorStoreTool":    "kilasflow.vectorStorePGVector",
 }

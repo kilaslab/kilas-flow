@@ -112,24 +112,128 @@ func TestGmailSendAndWaitImportRefusesWhatTheNodeCannotDo(t *testing.T) {
 		t.Errorf("options = %#v, want the label carried and the CSS not", options)
 	}
 
-	customForm := importFixture(t, gmailFixture("2.1", `{"operation":"sendAndWait","sendTo":"a@example.com","message":"Fill",
-	  "responseType":"customForm","formFields":{"values":[{"fieldLabel":"Name"}]}}`))
-	blocked := false
-	for _, issue := range customForm.Unsupported {
-		blocked = blocked || (issue.Severity == n8n.SeverityBlocking && issue.Field == "responseType")
+	// A field the hosted form cannot draw blocks by name; the others import.
+	unshown := importFixture(t, gmailFixture("2.1", `{"operation":"sendAndWait","sendTo":"a@example.com","message":"Fill",
+	  "responseType":"customForm","formFields":{"values":[{"fieldLabel":"Name"},{"fieldLabel":"When","fieldType":"time"}]}}`))
+	var blocking []n8n.Unsupported
+	for _, issue := range unshown.Unsupported {
+		if issue.Severity == n8n.SeverityBlocking {
+			blocking = append(blocking, issue)
+		}
 	}
-	if !blocked {
-		t.Errorf("a custom form imported with no blocking issue: %#v", customForm.Unsupported)
+	if len(blocking) != 1 || blocking[0].Field != "formFields.values[1].fieldType" || !strings.Contains(blocking[0].Reason, `"When"`) {
+		t.Errorf("blocking = %#v, want the time field alone", blocking)
+	}
+	empty := importFixture(t, gmailFixture("2.1", `{"operation":"sendAndWait","sendTo":"a@example.com","message":"Fill","responseType":"customForm"}`))
+	if !hasBlocking(empty, "formFields", "no fields") {
+		t.Errorf("a custom form with no fields imported with no blocking issue: %#v", empty.Unsupported)
 	}
 
 	tool := strings.Replace(gmailToolNode, `"sendTo":`, `"operation":"sendAndWait","sendTo":`, 1)
 	asTool := importFixture(t, agentWithTool(tool))
-	blocked = false
+	blocked := false
 	for _, issue := range asTool.Unsupported {
 		blocked = blocked || (issue.Severity == n8n.SeverityBlocking && issue.Field == "operation" && issue.NodeName == "Tool")
 	}
 	if !blocked {
 		t.Errorf("a send and wait as an agent's tool imported with no blocking issue: %#v", asTool.Unsupported)
+	}
+}
+
+// A custom-form send and wait, as n8n 2.3+ stores it, imports with nothing
+// blocking, keeps its fields (with their custom names) and options, validates,
+// and goes back out in n8n's shape.
+func TestGmailSendAndWaitCustomFormImportsReadyAndExportsBack(t *testing.T) {
+	t.Parallel()
+
+	const parameters = `{
+	  "operation": "sendAndWait",
+	  "sendTo": "boss@example.com",
+	  "subject": "Order {{ $json.id }}",
+	  "message": "Please fill in",
+	  "responseType": "customForm",
+	  "formFields": {"values": [
+	    {"fieldLabel": "Your name", "fieldName": "name", "requiredField": true},
+	    {"fieldLabel": "Size", "fieldType": "dropdown", "fieldOptions": {"values": [{"option": "S"}, {"option": "M"}]}},
+	    {"fieldLabel": "Count", "fieldType": "number"}
+	  ]},
+	  "options": {"messageButtonLabel": "Open", "responseFormTitle": "Details", "responseFormButtonLabel": "Send",
+	    "limitWaitTime": {"values": {"resumeAmount": 2, "resumeUnit": "hours"}}}
+	}`
+	first := importFixture(t, gmailFixture("2.3", parameters))
+	for _, issue := range first.Unsupported {
+		if issue.NodeName == "Gmail" {
+			t.Errorf("import reported %s %s: %s", issue.Severity, issue.Field, issue.Reason)
+		}
+	}
+	gmail := nodeByName(first.Document, "Gmail")
+	if gmail.Parameters["responseType"] != "customForm" || gmail.Parameters["defineForm"] != "fields" {
+		t.Fatalf("parameters = %#v", gmail.Parameters)
+	}
+	rows, _ := gmail.Parameters["formFields"].(map[string]any)["values"].([]any)
+	if len(rows) != 3 {
+		t.Fatalf("formFields = %#v, want three rows", gmail.Parameters["formFields"])
+	}
+	if name, _ := rows[0].(map[string]any); name["fieldName"] != "name" || name["fieldLabel"] != "Your name" || name["requiredField"] != true {
+		t.Errorf("first field = %#v, want its label, custom name and required flag", name)
+	}
+	options, _ := gmail.Parameters["options"].(map[string]any)
+	if options["messageButtonLabel"] != "Open" || options["responseFormTitle"] != "Details" || options["limitWaitTime"] == nil {
+		t.Errorf("options = %#v", options)
+	}
+	definition, found := registry(t).Lookup(gmail.Type, gmail.TypeVersion)
+	if !found || definition.Validate == nil {
+		t.Fatalf("no validated Gmail definition for %s", gmail.Type)
+	}
+	if err := definition.Validate(gmail); err != nil {
+		t.Errorf("the imported node does not validate: %v", err)
+	}
+
+	out := gmailNodeOf(t, exportFixture(t, first.Document))
+	if out.TypeVersion != 2.3 {
+		t.Errorf("exported version = %v, want 2.3, the first whose form keys an answer by its custom names", out.TypeVersion)
+	}
+	var want map[string]any
+	if err := json.Unmarshal([]byte(parameters), &want); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"responseType", "formFields", "options", "message"} {
+		if !reflect.DeepEqual(out.Parameters[key], want[key]) {
+			t.Errorf("exported %s = %#v\nwant n8n's     %#v", key, out.Parameters[key], want[key])
+		}
+	}
+	encoded, err := json.Marshal(exportFixture(t, first.Document))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again := nodeByName(importFixture(t, string(encoded)).Document, "Gmail"); !reflect.DeepEqual(again.Parameters, gmail.Parameters) {
+		t.Errorf("second import = %#v\nfirst import  = %#v", again.Parameters, gmail.Parameters)
+	}
+
+	// Before 2.3 n8n keys the answer by label, so no custom name is carried.
+	older := nodeByName(importFixture(t, gmailFixture("2.2", parameters)).Document, "Gmail")
+	if rows, _ := older.Parameters["formFields"].(map[string]any)["values"].([]any); len(rows) == 0 || rows[0].(map[string]any)["fieldName"] != nil {
+		t.Errorf("2.2 fields = %#v, want no custom name", older.Parameters["formFields"])
+	}
+
+	// Defined using JSON: the JSON is carried as written.
+	asJSON := importFixture(t, gmailFixture("2.3", `{"operation":"sendAndWait","sendTo":"a@example.com","message":"Fill",
+	  "responseType":"customForm","defineForm":"json","jsonOutput":"[{\"fieldLabel\":\"Name\"}]"}`))
+	for _, issue := range asJSON.Unsupported {
+		if issue.Severity == n8n.SeverityBlocking {
+			t.Errorf("JSON form blocked: %s %s", issue.Field, issue.Reason)
+		}
+	}
+	if node := nodeByName(asJSON.Document, "Gmail"); node.Parameters["defineForm"] != "json" || node.Parameters["jsonOutput"] != `[{"fieldLabel":"Name"}]` {
+		t.Errorf("JSON form = %#v", node.Parameters)
+	}
+	if out := gmailNodeOf(t, exportFixture(t, asJSON.Document)); out.Parameters["jsonOutput"] != `[{"fieldLabel":"Name"}]` || out.Parameters["defineForm"] != "json" {
+		t.Errorf("exported JSON form = %#v", out.Parameters)
+	}
+	badJSON := importFixture(t, gmailFixture("2.3", `{"operation":"sendAndWait","sendTo":"a@example.com","message":"Fill",
+	  "responseType":"customForm","defineForm":"json","jsonOutput":"[{\"fieldLabel\":\"At\",\"fieldType\":\"time\"}]"}`))
+	if !hasBlocking(badJSON, "jsonOutput", "At") {
+		t.Errorf("a JSON form with a field it cannot show imported with no blocking issue: %#v", badJSON.Unsupported)
 	}
 }
 

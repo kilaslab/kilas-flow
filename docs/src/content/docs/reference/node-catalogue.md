@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **144 distinct node types** across **153 type-and-version pairs**: 140 types (147 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **150 distinct node types** across **159 type-and-version pairs**: 146 types (153 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`.
 
@@ -40,6 +40,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.datastore`](#kilasflowdatastore) | Data table | 1 | Datastore | builtin | — |
 | [`kilasflow.datastoreTool`](#kilasflowdatastoretool) | Data table Tool | 1 | AI | builtin | — |
 | [`kilasflow.dateTime`](#kilasflowdatetime) | Date & Time | 1 | Transform | builtin | — |
+| [`kilasflow.dateTimeTool`](#kilasflowdatetimetool) | Date & Time Tool | 1 | AI | builtin | — |
 | [`kilasflow.discord`](#kilasflowdiscord) | Discord | 2 | Communication | builtin | — |
 | [`kilasflow.documentLoader`](#kilasflowdocumentloader) | Default Data Loader | 1 | AI | builtin | — |
 | [`kilasflow.editImage`](#kilasfloweditimage) | Edit Image | 1 | Transform | builtin | — |
@@ -64,6 +65,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.gmail`](#kilasflowgmail) | Gmail | 1 | Communication | builtin | — |
 | [`kilasflow.gmailTool`](#kilasflowgmailtool) | Gmail Tool | 1 | AI | builtin | — |
 | [`kilasflow.gmailTrigger`](#kilasflowgmailtrigger) | Gmail Trigger | 1 | Triggers | builtin | — |
+| [`kilasflow.googleAnalytics`](#kilasflowgoogleanalytics) | Google Analytics | 1 | Analytics | builtin | `n8n-nodes-base.googleAnalytics` |
 | [`kilasflow.googleCalendar`](#kilasflowgooglecalendar) | Google Calendar | 1 | Productivity | builtin | `n8n-nodes-base.googleCalendar` |
 | [`kilasflow.googleCalendarTool`](#kilasflowgooglecalendartool) | Google Calendar Tool | 1 | AI | builtin | — |
 | [`kilasflow.googleCalendarTrigger`](#kilasflowgooglecalendartrigger) | Google Calendar Trigger | 1 | Triggers | builtin | `n8n-nodes-base.googleCalendarTrigger` |
@@ -75,6 +77,8 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.googleSheets`](#kilasflowgooglesheets) | Google Sheets | 1 | Files | builtin | — |
 | [`kilasflow.googleSheetsTool`](#kilasflowgooglesheetstool) | Google Sheets Tool | 1 | AI | builtin | — |
 | [`kilasflow.googleSheetsTrigger`](#kilasflowgooglesheetstrigger) | Google Sheets Trigger | 1 | Triggers | builtin | — |
+| [`kilasflow.googleTasks`](#kilasflowgoogletasks) | Google Tasks | 1 | Productivity | builtin | `n8n-nodes-base.googleTasks` |
+| [`kilasflow.googleTasksTool`](#kilasflowgoogletaskstool) | Google Tasks Tool | 1 | AI | builtin | — |
 | [`kilasflow.hackerNews`](#kilasflowhackernews) | Hacker News | 1 | Core | builtin | `n8n-nodes-base.hackerNews` |
 | [`kilasflow.hostEvent`](#kilasflowhostevent) | Host Event | 1 | Triggers | builtin | — |
 | [`kilasflow.html`](#kilasflowhtml) | HTML | 1 | Transform | builtin | — |
@@ -127,6 +131,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.serpApiTool`](#kilasflowserpapitool) | SerpAPI Tool | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.toolSerpApi` |
 | [`kilasflow.set`](#kilasflowset) | Set | 1 | Core | builtin | `n8n-nodes-base.set` |
 | [`kilasflow.slack`](#kilasflowslack) | Slack | 2 | Communication | builtin | — |
+| [`kilasflow.slackTool`](#kilasflowslacktool) | Slack Tool | 2 | AI | builtin | — |
 | [`kilasflow.slackTrigger`](#kilasflowslacktrigger) | Slack Trigger | 1 | Triggers | builtin | — |
 | [`kilasflow.sort`](#kilasflowsort) | Sort | 1 | Transform | builtin | — |
 | [`kilasflow.splitOut`](#kilasflowsplitout) | Split Out | 1 | Transform | builtin | — |
@@ -135,6 +140,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.stopAndError`](#kilasflowstopanderror) | Stop and Error | 1 | Core | builtin | — |
 | [`kilasflow.summarize`](#kilasflowsummarize) | Summarize | 1 | Transform | builtin | — |
 | [`kilasflow.supabase`](#kilasflowsupabase) | Supabase | 1 | Database | builtin | — |
+| [`kilasflow.supabaseTool`](#kilasflowsupabasetool) | Supabase Tool | 1 | AI | builtin | — |
 | [`kilasflow.switch`](#kilasflowswitch) | Switch | 1 | Flow | builtin | — |
 | [`kilasflow.telegramTrigger`](#kilasflowtelegramtrigger) | Telegram Trigger | 1 | Triggers | builtin | — |
 | [`kilasflow.textClassifier`](#kilasflowtextclassifier) | Text Classifier | 1 | AI | builtin | — |
@@ -572,7 +578,7 @@ Parameters:
 
 ## kilasflow.chatTrigger
 
-Starts a workflow from a chat message in the editor.
+Starts a workflow from a chat message: in the editor, on a hosted chat page, or from a chat widget on your own site.
 
 | | |
 | --- | --- |
@@ -581,14 +587,31 @@ Starts a workflow from a chat message in the editor.
 | Versions | `1` |
 | Inputs | — |
 | Outputs | `main` (main) |
-| Credentials | — |
+| Credentials | `httpBasicAuth` |
 | n8n equivalent | — |
 
 Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `editorChatNotice` | notice | no | — | Send a message from the Chat panel. Hosted chat pages and embed widgets are not in this version. |
+| `editorChatNotice` | notice | no | — | Open Chat on the canvas and send a message to run this workflow while you build it. That works whether or not the chat is public. |
+| `public` | boolean | no | `false` | Give this chat an address of its own while the workflow is active, for people outside the editor to chat with. |
+| `mode` | options | no | `hostedChat` | A hosted chat is a page this server serves at the chat's address. An embedded chat is a widget on your own site, or any client, posting messages to that address. Options: `hostedChat`, `webhook`. |
+| `publicChatNotice` | notice | no | — | The chat's address appears once the workflow is active. Until then, and whenever the chat is private, it answers nothing. |
+| `authentication` | options | no | `none` | Who may chat. Basic auth asks for the user name and password of an attached credential. KilasFlow user auth admits people signed in to this workspace, and embed sessions that may run this workflow. Options: `none`, `basicAuth`, `kilasflowUserAuth`. |
+| `initialMessages` | string | no | `Hello! How can I help?` | Messages the chat shows before anyone writes, one per line. |
+| `options` | collection | no | — |  |
+| `options.responseMode` | options | no | `lastNode` | When the workflow finishes, the chat answers with the first item of the last node that ran, so a step after the agent has the final word. Streaming shows an AI Agent's text as it is written. A Respond to Webhook node answers with what it is set to send. Options: `lastNode`, `streaming`, `responseNode`. |
+| `options.loadPreviousSession` | options | no | `notSupported` | Whether a returning visitor sees their conversation so far. From memory reads it from the memory connected to this trigger, which should be the one the agent keeps the conversation in. From a workflow run runs this workflow with the action loadPreviousSession and shows what it answers. Options: `notSupported`, `memory`, `manually`. |
+| `options.allowedOrigins` | string | no | `*` | Comma-separated origins whose pages may call this chat from a browser, and frame its hosted page. `*` allows any. |
+| `options.allowFileUploads` | boolean | no | `false` | Let a message carry files. They reach the workflow as binary data, data0 for the first. |
+| `options.allowedFilesMimeTypes` | string | no | `*` | Comma-separated MIME types a file may have, such as image/*, application/pdf. `*` allows any. |
+| `options.title` | string | no | `Chat` | The heading of the hosted chat page. |
+| `options.subtitle` | string | no | `Ask anything and the answer appears here.` | The line under the heading. |
+| `options.inputPlaceholder` | string | no | `Write a message…` | The hint in the empty message box. |
+| `options.showWelcomeScreen` | boolean | no | `false` | Show a screen with a button that opens the conversation, rather than opening it straight away. |
+| `options.getStarted` | string | no | `Start chatting` | The button on the welcome screen. |
+| `options.customCss` | string | no | — | Styles added to the hosted chat page. They change how it looks and nothing else: the page runs no script but the chat's own. |
 
 ## kilasflow.code
 
@@ -847,6 +870,38 @@ Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
+| `operation` | options | yes | `getCurrentDate` |  Options: `getCurrentDate`, `addToDate`, `subtractFromDate`, `formatDate`, `roundDate`, `extractDate`, `getTimeBetweenDates`. |
+| `date` | string | no | `={{ $json.date }}` | The date to work on. Accepts ISO 8601, a Unix timestamp in seconds or milliseconds, and the common human forms. Supports expressions. |
+| `endDate` | string | no | — | The date the first is compared against. Supports expressions. |
+| `duration` | number | no | `1` |  |
+| `unit` | options | no | `days` |  Options: `years`, `months`, `weeks`, `days`, `hours`, `minutes`, `seconds`, `milliseconds`. |
+| `roundTo` | options | no | `days` |  Options: `years`, `months`, `weeks`, `days`, `hours`, `minutes`, `seconds`, `milliseconds`. |
+| `roundMode` | options | no | `roundDown` |  Options: `roundDown`, `roundUp`. |
+| `part` | options | no | `year` |  Options: `year`, `quarter`, `month`, `week`, `dayOfYear`, `day`, `weekday`, `hour`, `minute`, `second`. |
+| `format` | string | no | `yyyy-MM-dd'T'HH:mm:ssZZ` | Luxon format tokens, which is what n8n writes: yyyy-MM-dd, cccc for the weekday, HH:mm for the time. Text inside single quotes is kept as written. |
+| `timezone` | string | no | `UTC` | IANA zone name, such as UTC or Asia/Jakarta. A date that already carries an offset keeps the instant it names; only a date without one is read in this zone. |
+| `outputField` | string | no | `date` | Which field on the outgoing item the result is written to. |
+
+## kilasflow.dateTimeTool
+
+Lets an AI Agent read the current date, shift, round, format and compare dates, and take a part of one, through the Date & Time node. You choose the operation; the model fills in the dates and amounts.
+
+| | |
+| --- | --- |
+| Display name | Date & Time Tool |
+| Category | AI (transform) |
+| Versions | `1` |
+| Inputs | — |
+| Outputs | `tool` (ai_tool) |
+| Credentials | — |
+| n8n equivalent | — |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `toolName` | string | no | — | Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
+| `toolDescription` | string | yes | — | What the tool does, written for the model. |
 | `operation` | options | yes | `getCurrentDate` |  Options: `getCurrentDate`, `addToDate`, `subtractFromDate`, `formatDate`, `roundDate`, `extractDate`, `getTimeBetweenDates`. |
 | `date` | string | no | `={{ $json.date }}` | The date to work on. Accepts ISO 8601, a Unix timestamp in seconds or milliseconds, and the common human forms. Supports expressions. |
 | `endDate` | string | no | — | The date the first is compared against. Supports expressions. |
@@ -1482,7 +1537,10 @@ Parameters:
 | `subject` | string | no | — |  |
 | `message` | string | no | — |  |
 | `emailType` | options | no | `text` |  Options: `text`, `html`. |
-| `responseType` | options | no | `approval` | How the recipient answers: an approval link (approve, or approve and disapprove), or a page with a text box. The run waits until they answer, then continues with {data: {approved}} or {data: {text}}. Options: `approval`, `freeText`. |
+| `responseType` | options | no | `approval` | How the recipient answers: an approval link (approve, or approve and disapprove), a page with a text box, or a page with the fields you define. The run waits until they answer, then continues with {data: {approved}}, {data: {text}} or {data: {<field>: value}}. Options: `approval`, `freeText`, `customForm`. |
+| `defineForm` | options | no | `fields` |  Options: `fields`, `json`. |
+| `jsonOutput` | json | no | — | An array of fields in the same shape as the rows below, such as [{"fieldLabel": "Name", "requiredField": true}]. Supports expressions. |
+| `formFields` | fixedCollection | no | — | One row per field. Each field's label is the key the submitted value arrives under. |
 | `approvalOptions` | collection | no | — | values.approvalType (single: approve only; double: approve and disapprove), values.approveLabel, values.disapproveLabel, values.buttonApprovalStyle, values.buttonDisapprovalStyle (primary or secondary). |
 | `q` | string | no | — |  |
 | `returnAll` | boolean | no | `false` | Follow every page, up to 500 results. |
@@ -1522,7 +1580,10 @@ Parameters:
 | `subject` | string | no | — |  |
 | `message` | string | no | — |  |
 | `emailType` | options | no | `text` |  Options: `text`, `html`. |
-| `responseType` | options | no | `approval` | How the recipient answers: an approval link (approve, or approve and disapprove), or a page with a text box. The run waits until they answer, then continues with {data: {approved}} or {data: {text}}. Options: `approval`, `freeText`. |
+| `responseType` | options | no | `approval` | How the recipient answers: an approval link (approve, or approve and disapprove), a page with a text box, or a page with the fields you define. The run waits until they answer, then continues with {data: {approved}}, {data: {text}} or {data: {<field>: value}}. Options: `approval`, `freeText`, `customForm`. |
+| `defineForm` | options | no | `fields` |  Options: `fields`, `json`. |
+| `jsonOutput` | json | no | — | An array of fields in the same shape as the rows below, such as [{"fieldLabel": "Name", "requiredField": true}]. Supports expressions. |
+| `formFields` | fixedCollection | no | — | One row per field. Each field's label is the key the submitted value arrives under. |
 | `approvalOptions` | collection | no | — | values.approvalType (single: approve only; double: approve and disapprove), values.approveLabel, values.disapproveLabel, values.buttonApprovalStyle, values.buttonDisapprovalStyle (primary or secondary). |
 | `q` | string | no | — |  |
 | `returnAll` | boolean | no | `false` | Follow every page, up to 500 results. |
@@ -1553,6 +1614,45 @@ Parameters:
 | `q` | string | no | — |  |
 | `options` | collection | no | — | downloadAttachments (each attachment as a binary property when the run starts), dataPropertyAttachmentsPrefixName (default attachment_). |
 | `pollTimes` | collection | no | — |  |
+
+## kilasflow.googleAnalytics
+
+Reads a Google Analytics 4 report: metrics over a date range, split by dimensions.
+
+| | |
+| --- | --- |
+| Display name | Google Analytics |
+| Category | Analytics (transform) |
+| Versions | `1` |
+| Inputs | `main` (main) |
+| Outputs | `main` (main) |
+| Credentials | `googleAnalyticsOAuth2Api` (required) |
+| n8n equivalent | `n8n-nodes-base.googleAnalytics` |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `resource` | options | no | `report` |  Options: `report`. |
+| `operation` | options | no | `get` |  Options: `get`. |
+| `propertyType` | options | no | `ga4` | Universal Analytics properties stopped collecting and answering in 2024, so only GA4 is offered. Options: `ga4`. |
+| `propertyId` | resourceLocator | yes | `{"__rl":true,"mode":"id","value":""}` | The GA4 property to report on: its numeric ID, or an analytics.google.com address that names it (…/p123456/…). Modes: `id`, `url`. |
+| `dateRange` | options | yes | `last7days` | Days are counted in the workflow's time zone. Last 7 Days runs from seven days ago through today, Last 30 Days from thirty days ago through today, and a calendar week from Monday to Sunday. Options: `last7days`, `last30days`, `today`, `yesterday`, `lastCalendarWeek`, `lastCalendarMonth`, `custom`. |
+| `startDate` | dateTime | no | — | The first day of the report. Empty is eight days ago. |
+| `endDate` | dateTime | no | — | The last day of the report, included. Empty is yesterday. |
+| `metricsGA4` | fixedCollection | no | `{"metricValues":[{"listName":"totalUsers"}]}` | What the report counts. Google takes up to 10 metrics. |
+| `dimensionsGA4` | fixedCollection | no | `{"dimensionValues":[{"listName":"date"}]}` | What the rows are split by. Google takes up to 9 dimensions. |
+| `returnAll` | boolean | no | `false` | Read every row of the report, a page at a time. |
+| `limit` | number | no | `50` |  |
+| `simple` | boolean | no | `true` | One item per row, keyed by dimension and metric name. Off returns Google's whole answer as one item. |
+| `additionalFields` | collection | no | — |  |
+| `additionalFields.currencyCode` | string | no | — | An ISO 4217 code for money metrics. Empty uses the property's own currency. |
+| `additionalFields.dimensionFiltersUI` | fixedCollection | no | — |  |
+| `additionalFields.metricAggregations` | multiOptions | no | — | Totals, minimums or maximums over all rows, returned beside the rows (seen with Simplify Output off). Options: `MAXIMUM`, `MINIMUM`, `TOTAL`. |
+| `additionalFields.metricsFiltersUI` | fixedCollection | no | — |  |
+| `additionalFields.keepEmptyRows` | boolean | no | `false` | Return rows whose metrics are all zero, which Google leaves out by default. |
+| `additionalFields.orderByUI` | fixedCollection | no | — |  |
+| `additionalFields.returnPropertyQuota` | boolean | no | `false` | Include how much of the property's API quota is left (seen with Simplify Output off). |
 
 ## kilasflow.googleCalendar
 
@@ -2045,6 +2145,108 @@ Parameters:
 | `options.valueRender` | options | no | `UNFORMATTED_VALUE` |  Options: `UNFORMATTED_VALUE`, `FORMATTED_VALUE`, `FORMULA`. |
 | `options.dateTimeRenderOption` | options | no | `FORMATTED_STRING` |  Options: `FORMATTED_STRING`, `SERIAL_NUMBER`. |
 | `pollTimes` | collection | no | — |  |
+
+## kilasflow.googleTasks
+
+Adds, reads, lists, changes and removes the tasks of a Google Tasks list.
+
+| | |
+| --- | --- |
+| Display name | Google Tasks |
+| Category | Productivity (output) |
+| Versions | `1` |
+| Inputs | `main` (main) |
+| Outputs | `main` (main) |
+| Credentials | `googleTasksOAuth2Api` (required) |
+| n8n equivalent | `n8n-nodes-base.googleTasks` |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `resource` | options | no | `task` |  Options: `task`. |
+| `operation` | options | no | `create` |  Options: `create`, `delete`, `get`, `getAll`, `update`. |
+| `task` | string | yes | `@default` | The ID of the task list. @default is the signed-in account's own default list. |
+| `title` | string | yes | — |  |
+| `taskId` | string | yes | — |  |
+| `additionalFields` | collection | no | — |  |
+| `additionalFields.notes` | string | no | — |  |
+| `additionalFields.dueDate` | dateTime | no | — | The day the task is due. Google keeps the date only, so any time of day is dropped; a value without an offset is read in the workflow's time zone. |
+| `additionalFields.status` | options | no | — |  Options: `needsAction`, `completed`. |
+| `additionalFields.completed` | dateTime | no | — | When the task was done. Set Status to Done as well. |
+| `additionalFields.deleted` | boolean | no | `false` | Marks the task as deleted without removing it. |
+| `additionalFields.previous` | string | no | — | The ID of the sibling task this one goes after. Empty puts it first among its siblings. |
+| `additionalFields.parent` | string | no | — | The ID of the task this one becomes a subtask of. |
+| `additionalFields.showCompleted` | boolean | no | `true` | Get Many: list the tasks marked done. |
+| `additionalFields.showHidden` | boolean | no | `false` | Get Many: list done tasks that were cleared from view, including those marked done in Google's own apps. |
+| `additionalFields.showDeleted` | boolean | no | `false` | Get Many: list the tasks marked deleted. |
+| `additionalFields.dueMin` | dateTime | no | — | Get Many: the earliest due date listed. |
+| `additionalFields.dueMax` | dateTime | no | — | Get Many: list only tasks due before this. |
+| `additionalFields.completedMin` | dateTime | no | — | Get Many: the earliest completion listed. |
+| `additionalFields.completedMax` | dateTime | no | — | Get Many: list only tasks done before this. |
+| `additionalFields.updatedMin` | dateTime | no | — | Get Many: list only tasks changed since this. |
+| `updateFields` | collection | no | — |  |
+| `updateFields.title` | string | no | — |  |
+| `updateFields.notes` | string | no | — |  |
+| `updateFields.dueDate` | dateTime | no | — | The day the task is due. Google keeps the date only, so any time of day is dropped; a value without an offset is read in the workflow's time zone. |
+| `updateFields.status` | options | no | — |  Options: `needsAction`, `completed`. |
+| `updateFields.completed` | dateTime | no | — | When the task was done. Set Status to Done as well. |
+| `updateFields.deleted` | boolean | no | `false` | Marks the task as deleted without removing it. |
+| `updateFields.previous` | string | no | — | The ID of the sibling task this one goes after. Empty puts it first among its siblings. |
+| `returnAll` | boolean | no | `false` |  |
+| `limit` | number | no | `20` |  |
+
+## kilasflow.googleTasksTool
+
+Lets an AI Agent add, read, list, change and remove tasks in a Google Tasks list through the Google Tasks node. You choose the operation and the fields it sends; the model fills in their values.
+
+| | |
+| --- | --- |
+| Display name | Google Tasks Tool |
+| Category | AI (output) |
+| Versions | `1` |
+| Inputs | — |
+| Outputs | `tool` (ai_tool) |
+| Credentials | `googleTasksOAuth2Api` (required) |
+| n8n equivalent | — |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `toolName` | string | no | — | Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
+| `toolDescription` | string | yes | — | What the tool does, written for the model. |
+| `resource` | options | no | `task` |  Options: `task`. |
+| `operation` | options | no | `create` |  Options: `create`, `delete`, `get`, `getAll`, `update`. |
+| `task` | string | yes | `@default` | The ID of the task list. @default is the signed-in account's own default list. |
+| `title` | string | yes | — |  |
+| `taskId` | string | yes | — |  |
+| `additionalFields` | collection | no | — |  |
+| `additionalFields.notes` | string | no | — |  |
+| `additionalFields.dueDate` | dateTime | no | — | The day the task is due. Google keeps the date only, so any time of day is dropped; a value without an offset is read in the workflow's time zone. |
+| `additionalFields.status` | options | no | — |  Options: `needsAction`, `completed`. |
+| `additionalFields.completed` | dateTime | no | — | When the task was done. Set Status to Done as well. |
+| `additionalFields.deleted` | boolean | no | `false` | Marks the task as deleted without removing it. |
+| `additionalFields.previous` | string | no | — | The ID of the sibling task this one goes after. Empty puts it first among its siblings. |
+| `additionalFields.parent` | string | no | — | The ID of the task this one becomes a subtask of. |
+| `additionalFields.showCompleted` | boolean | no | `true` | Get Many: list the tasks marked done. |
+| `additionalFields.showHidden` | boolean | no | `false` | Get Many: list done tasks that were cleared from view, including those marked done in Google's own apps. |
+| `additionalFields.showDeleted` | boolean | no | `false` | Get Many: list the tasks marked deleted. |
+| `additionalFields.dueMin` | dateTime | no | — | Get Many: the earliest due date listed. |
+| `additionalFields.dueMax` | dateTime | no | — | Get Many: list only tasks due before this. |
+| `additionalFields.completedMin` | dateTime | no | — | Get Many: the earliest completion listed. |
+| `additionalFields.completedMax` | dateTime | no | — | Get Many: list only tasks done before this. |
+| `additionalFields.updatedMin` | dateTime | no | — | Get Many: list only tasks changed since this. |
+| `updateFields` | collection | no | — |  |
+| `updateFields.title` | string | no | — |  |
+| `updateFields.notes` | string | no | — |  |
+| `updateFields.dueDate` | dateTime | no | — | The day the task is due. Google keeps the date only, so any time of day is dropped; a value without an offset is read in the workflow's time zone. |
+| `updateFields.status` | options | no | — |  Options: `needsAction`, `completed`. |
+| `updateFields.completed` | dateTime | no | — | When the task was done. Set Status to Done as well. |
+| `updateFields.deleted` | boolean | no | `false` | Marks the task as deleted without removing it. |
+| `updateFields.previous` | string | no | — | The ID of the sibling task this one goes after. Empty puts it first among its siblings. |
+| `returnAll` | boolean | no | `false` |  |
+| `limit` | number | no | `20` |  |
 
 ## kilasflow.hackerNews
 
@@ -3646,6 +3848,60 @@ Parameters:
 | `options.searchChannel` | json | no | — | Message search only: a list of channels, by name (#general) or ID, to search in. Each is added to the query as in:. |
 | `options.include_labels` | boolean | no | `false` | Get Profile only: include the labels of the workspace's custom profile fields. |
 
+## kilasflow.slackTool
+
+Lets an AI Agent send, update and search Slack messages, read a channel's history and a thread's replies, and look members up through the Slack node. You choose the operation and who a message comes from; the model fills in the channel, the member and the text.
+
+| | |
+| --- | --- |
+| Display name | Slack Tool |
+| Category | AI (output) |
+| Versions | `2` |
+| Inputs | — |
+| Outputs | `tool` (ai_tool) |
+| Credentials | `slackApi` (required), `slackOAuth2Api` (required) |
+| n8n equivalent | — |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `toolName` | string | no | — | Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
+| `toolDescription` | string | yes | — | What the tool does, written for the model. |
+| `authentication` | options | no | `accessToken` | An access token pasted from the Slack app's settings, or the app connected to the workspace with Connect. OAuth2 acts as the app's bot, and searches with the user token Connect was granted. Options: `accessToken`, `oAuth2`. |
+| `resource` | options | no | `message` |  Options: `message`, `channel`, `user`. |
+| `operation` | options | no | `post` | Send, Update and Search belong to the Message resource; History and Replies to Channel; Get, Get Many, Get Status and Get Profile to User. Options: `post`, `update`, `search`, `history`, `replies`, `info`, `getAll`, `getPresence`, `getProfile`. |
+| `select` | options | no | `channel` |  Options: `channel`, `user`. |
+| `channelId` | resourceLocator | no | — | The channel to act on. The bot must be a member of it. Modes: `id`, `name`, `url`. |
+| `user` | resourceLocator | no | — | The member to read, or to message directly when Send Message To is User. Modes: `id`, `username`. |
+| `ts` | string | no | — | The timestamp of the message to update, or of the thread's parent message, as Slack returned it, for example 1663233118.856619. |
+| `query` | string | no | — | What to search for, in Slack's search syntax. Slack searches with a user token only: an OAuth2 credential's user token, or an access token that is a user token (xoxp-) with the search:read scope. |
+| `sort` | options | no | `desc` |  Options: `desc`, `asc`, `relevance`. |
+| `messageType` | options | no | `text` |  Options: `text`, `block`, `attachment`. |
+| `text` | string | no | — | The message, in Slack's mrkdwn. With blocks or attachments it is the fallback shown in notifications. |
+| `blocksUi` | json | no | — | Block Kit JSON: either a list of blocks or an object with a `blocks` list, as Slack's Block Kit Builder writes it. |
+| `attachments` | json | no | — | A list of Slack attachment objects. An attachment's fields may be a list, or n8n's `{"item": [...]}` collection of them. |
+| `otherOptions` | collection | no | — |  |
+| `otherOptions.thread_ts` | json | no | — | `{"replyValues": {"thread_ts": "…", "reply_broadcast": false}}`: the timestamp of the message to reply to, and whether the reply is also shown in the channel. |
+| `otherOptions.mrkdwn` | boolean | no | `true` |  |
+| `otherOptions.link_names` | boolean | no | `false` |  |
+| `otherOptions.unfurl_links` | boolean | no | `false` |  |
+| `otherOptions.unfurl_media` | boolean | no | `true` |  |
+| `otherOptions.sendAsUser` | string | no | — | Post under this name. It needs the chat:write.customize scope. |
+| `otherOptions.botProfile` | json | no | — | `{"imageValues": {"profilePhotoType": "emoji", "icon_emoji": ":robot_face:"}}` or the same with `"image"` and an `icon_url`. |
+| `updateFields` | collection | no | — |  |
+| `updateFields.link_names` | boolean | no | `false` |  |
+| `updateFields.parse` | options | no | `none` |  Options: `none`, `full`. |
+| `returnAll` | boolean | no | `false` |  |
+| `limit` | number | no | `100` | How many to return: messages (a channel's newest first), members or search matches. |
+| `filters` | collection | no | — |  |
+| `filters.inclusive` | boolean | no | `false` | Include messages whose timestamp equals Latest or Oldest. |
+| `filters.latest` | string | no | — | Only messages up to this moment: a date and time, or a Slack timestamp. |
+| `filters.oldest` | string | no | — | Only messages from this moment on: a date and time, or a Slack timestamp. |
+| `options` | collection | no | — |  |
+| `options.searchChannel` | json | no | — | Message search only: a list of channels, by name (#general) or ID, to search in. Each is added to the query as in:. |
+| `options.include_labels` | boolean | no | `false` | Get Profile only: include the labels of the workspace's custom profile fields. |
+
 ## kilasflow.slackTrigger
 
 Starts a workflow when Slack's Events API delivers an event. Every request is checked against the app's signing secret.
@@ -3832,6 +4088,44 @@ Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
+| `authentication` | options | no | `secretKey` | The project URL and a service role or secret key in a Supabase credential. OAuth2 sign-in is not supported. Options: `secretKey`. |
+| `resource` | options | no | `row` |  Options: `row`. |
+| `operation` | options | no | `create` |  Options: `create`, `delete`, `get`, `getAll`, `update`. |
+| `useCustomSchema` | boolean | no | `false` | Work in a schema other than public. The schema must be exposed in the project's API settings. |
+| `schema` | string | no | `public` | The schema the table is in, sent as Accept-Profile on a read and Content-Profile on a write. |
+| `tableId` | string | yes | — | The table (or view) to work on, by its name as PostgreSQL has it, capitals included. An expression is read for each item. |
+| `filterType` | options | no | `manual` | Which rows to work on. Update and Delete need a filter: an empty one would change every row, so it is refused. Options: `none`, `manual`, `string`. |
+| `matchType` | options | no | `anyFilter` |  Options: `anyFilter`, `allFilters`. |
+| `filters` | fixedCollection | no | — | For Get, the columns that identify the row, each matched with Equals. For the others, the conditions a row must meet. |
+| `filterString` | string | no | — | PostgREST filters as query parameters, such as name=eq.Ada&age=gte.18 or or=(a.eq.1,b.eq.2). Write values as text; they are encoded for you. $1, $2 and so on stand for the parameters below. |
+| `filterStringParameters` | fixedCollection | no | — | Values for $1, $2 and so on in the filter string, encoded as values so that they cannot add a filter. A parameter goes where a value goes: after an operator (name=eq.$1), after a condition's operator inside or=(...) or and=(...), or in an in list; one put anywhere else is refused. One used inside parentheses is also quoted. |
+| `dataToSend` | options | no | `defineBelow` | Auto-map sends each of the item's fields as the column of the same name. Options: `autoMapInputData`, `defineBelow`. |
+| `inputsToIgnore` | string | no | — | The item's fields not to send, separated by commas. Empty sends them all. |
+| `fieldsUi` | fixedCollection | no | — |  |
+| `returnAll` | boolean | no | `false` | Read every row, a thousand to a request, instead of stopping at the limit. A read stops with an error past 100000 rows. |
+| `limit` | number | no | `50` | The most rows to return. |
+| `orderBy` | string | no | — | PostgREST's order, such as id or created_at.desc,id. Set one when reading more than a page, or rows may repeat or go missing between pages. |
+
+## kilasflow.supabaseTool
+
+Lets an AI Agent create, read, update and delete the rows of a Supabase table through the Supabase node. You choose the table, the filter's columns and the columns a write sends; the model fills in values.
+
+| | |
+| --- | --- |
+| Display name | Supabase Tool |
+| Category | AI (input) |
+| Versions | `1` |
+| Inputs | — |
+| Outputs | `tool` (ai_tool) |
+| Credentials | `supabaseApi` (required) |
+| n8n equivalent | — |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `toolName` | string | no | — | Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
+| `toolDescription` | string | yes | — | What the tool does, written for the model. |
 | `authentication` | options | no | `secretKey` | The project URL and a service role or secret key in a Supabase credential. OAuth2 sign-in is not supported. Options: `secretKey`. |
 | `resource` | options | no | `row` |  Options: `row`. |
 | `operation` | options | no | `create` |  Options: `create`, `delete`, `get`, `getAll`, `update`. |
