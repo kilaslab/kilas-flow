@@ -387,6 +387,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Fixed
 
+- The canvas's library credit link renders at the type scale's 11px floor instead of the library's 10px.
+
 - Text that read below 4.5:1 on a live page in the light theme: the canvas
   credit link (2.6:1), the breadcrumb separator (2.9:1), and the Failed and
   Succeeded badges over the page background (4.4:1). The light danger and
