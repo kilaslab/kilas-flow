@@ -4,6 +4,7 @@
 
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as m from '#lib/paraglide/messages.js';
+	import { copyToClipboard } from '#lib/clipboard.js';
 	import type { WebhookAddress } from '#lib/workflow-editor/webhook-address.js';
 
 	/**
@@ -35,16 +36,9 @@
 
 	async function copy(url: string) {
 		clearTimeout(resetTimer);
-		try {
-			await navigator.clipboard.writeText(url);
-			copyFailed = false;
-		} catch {
-			// A page served over plain HTTP has no clipboard API at all. The URL
-			// sits beside the button as selectable text for exactly that case, so
-			// the failure is named rather than leaving the user to paste whatever
-			// was on the clipboard before.
-			copyFailed = true;
-		}
+		// The toast confirms or names the failure; the URL beside the button
+		// stays selectable for a page with no clipboard API.
+		copyFailed = !(await copyToClipboard(url));
 		copied = true;
 		resetTimer = setTimeout(() => {
 			copied = false;
@@ -68,9 +62,6 @@
 				{/if}
 			</Button>
 		</div>
-		{#if copied && copyFailed}
-			<p role="alert" class="text-[0.625rem] leading-4 text-destructive">{m.editor_clipboard_unavailable()}</p>
-		{/if}
 		<!-- Top-aligned, because the note wraps in the narrow panel and a
 		     centred dot would float between its two lines. -->
 		<p class="flex items-start gap-2 text-[0.625rem] leading-4 text-muted-foreground">

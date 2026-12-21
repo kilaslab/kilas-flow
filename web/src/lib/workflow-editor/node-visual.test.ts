@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Definition, Node, Port } from '#lib/api/generated/models/index.js';
 
-import { BUILTIN_GLYPHS, FALLBACK_GLYPH, TILE, attachmentLabelRows, attachmentPorts, friendlyOriginalType, mainPorts, nodeChromeBorder, nodeChromeShadow, nodeCategory, nodeIconBadgeClass, nodeIconHasBadge, nodeGlyphKind, glyphClass, nodeShape, nodeSubtitle, nodeVisual, placeholderDefinition, portOffset } from './node-visual';
+import { BUILTIN_GLYPHS, FALLBACK_GLYPH, TILE, attachmentLabelRows, attachmentPorts, friendlyOriginalType, mainPorts, nodeChromeBorder, nodeChromeShadow, nodeCategory, nodeIconBadgeClass, nodeIconHasBadge, nodeGlyphKind, readsAsDanger, hexToOklch, glyphClass, nodeShape, nodeSubtitle, nodeVisual, placeholderDefinition, portOffset } from './node-visual';
 
 const MAIN: Port = { name: 'main', kind: 'main' };
 
@@ -229,9 +229,32 @@ describe('nodeCategory', () => {
 describe('nodeVisual', () => {
 	it('keeps an integration’s brand hue, through the harmoniser', () => {
 		const [, d] = typed('pack.neverSeenBefore');
-		const visual = nodeVisual({ ...d, category: 'Marketing', iconColor: '#ff0000' });
+		const visual = nodeVisual({ ...d, category: 'Marketing', iconColor: '#0866ff' });
 		expect(visual.category).toBe('app');
-		expect(visual.accent).toBe('oklch(from #ff0000 var(--kf-glyph-l) min(c, 0.12) h)');
+		expect(visual.accent).toBe('oklch(from #0866ff var(--kf-glyph-l) min(c, 0.12) h)');
+	});
+
+	it('never draws an integration in a red that reads as the error state', () => {
+		const [, d] = typed('pack.neverSeenBefore');
+		// Pure red, Gmail's red, a brick: all within 20° of --kf-danger's hue.
+		for (const iconColor of ['#ff0000', '#ea4335', '#b5341f']) {
+			expect(readsAsDanger(iconColor), iconColor).toBe(true);
+			expect(nodeVisual({ ...d, category: 'Marketing', iconColor }).accent, iconColor).toBe('var(--kf-cat-app)');
+		}
+		// Orange, magenta, a red-tinted grey and black stay outside the guard.
+		for (const iconColor of ['#ff8a00', '#c026d3', '#8a8080', '#000000']) {
+			expect(readsAsDanger(iconColor), iconColor).toBe(false);
+		}
+	});
+
+	it('converts sRGB hex to OKLCH like the CSS engine does', () => {
+		const red = hexToOklch('#ff0000');
+		expect(red.l).toBeCloseTo(0.628, 2);
+		expect(red.c).toBeCloseTo(0.258, 2);
+		expect(red.h).toBeCloseTo(29.2, 0);
+		expect(hexToOklch('#fff').l).toBeCloseTo(1, 3);
+		expect(hexToOklch('#000000').c).toBeCloseTo(0, 5);
+		expect(hexToOklch('#0000ff').h).toBeCloseTo(264.1, 0);
 	});
 
 	it('draws a building block in its family’s colour, whatever brand colour it sends', () => {
@@ -333,7 +356,7 @@ describe('nodeChrome', () => {
 		expect(selected).not.toBe(idle);
 		expect(selected).toBe('0 0 0 calc(2px + var(--run-ring-reach, 0px)) var(--kf-selection-halo), var(--kf-shadow-1)');
 		expect(selected).not.toContain('--node-accent');
-		expect(nodeChromeShadow({ invalid: true })).toContain('var(--kf-run-error)');
+		expect(nodeChromeShadow({ invalid: true })).toBe('var(--kf-node-shadow-invalid)');
 	});
 
 	it('draws a step, trigger or attachment picture on the tile itself, and only a hub in a badge', () => {

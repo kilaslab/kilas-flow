@@ -302,7 +302,8 @@
 	<Dialog.Content
 		aria-describedby="import-n8n-description"
 		bind:ref={dialogScroll}
-		class={result ? 'max-h-[85vh] overflow-y-auto sm:max-w-3xl' : 'max-h-[85vh] overflow-y-auto sm:max-w-lg'}
+		size={result ? 'lg' : 'md'}
+		class="max-h-[85vh] overflow-y-auto"
 	>
 		<Dialog.Header>
 			<Dialog.Title>{result ? m.workflows_imported_title({ name: result.workflow.name }) : m.workflows_import_title()}</Dialog.Title>

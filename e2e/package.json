@@ -11,7 +11,7 @@
     "test:examples": "playwright test -c playwright.examples.config.ts"
   },
   "devDependencies": {
-    "@playwright/test": "^1.66.0",
+    "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.4"
   }
 }
