@@ -466,7 +466,8 @@ type Request struct {
 	// Trigger is the node this run started from, for a node that answers its
 	// trigger and must know how (Respond to Chat reads the Chat Trigger's
 	// response mode). Empty for a run whose trigger the document no longer
-	// holds, and for a called sub-workflow.
+	// holds. A called sub-workflow carries its own trigger (the one its call
+	// selected, normally an Execute Workflow Trigger), never its caller's.
 	Trigger TriggerNode
 	// NodeState is per-node memory the runner owns for the whole execution,
 	// keyed by node ID.
