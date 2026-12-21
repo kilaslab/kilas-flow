@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 
 import { test, expect } from '../fixtures';
 import { createEmbedSession, createWorkflow, runWorkflow, waitForExecution } from '../helpers/seed';
+import { expectSelectValue, pickOption } from '../helpers/styled-select';
 
 // FEAT-t58m89. The embed's execution history: `/embed/{id}/executions` lists
 // the session workflow's runs (status and trigger filters, paging) and opens a
@@ -77,12 +78,17 @@ test('the embedded run list opens a read-only trace and tells the host which run
 
 	// Filters narrow through the server: a status the run does not have empties
 	// the list, clearing restores it.
-	await list.locator('#embed-run-status').selectOption('failed');
+	const status = list.getByRole('combobox', { name: 'Status', exact: true });
+	const trigger = list.getByRole('combobox', { name: 'Trigger', exact: true });
+	await pickOption(frame, status, 'Failed');
+	await expectSelectValue(status, 'failed');
 	await expect(row).toHaveCount(0);
 	await expect(list.getByRole('button', { name: 'Clear filters' }).first()).toBeVisible();
 	await list.getByRole('button', { name: 'Clear filters' }).first().click();
 	await expect(row).toBeVisible();
-	await list.locator('#embed-run-trigger').selectOption('manual');
+	await expectSelectValue(status, '');
+	await pickOption(frame, trigger, 'Manual');
+	await expectSelectValue(trigger, 'manual');
 	await expect(row).toBeVisible();
 
 	// Opening the run shows its trace in the same frame and tells the host.

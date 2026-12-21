@@ -1,5 +1,6 @@
 import { test, expect } from '../fixtures';
 import { createWorkflow } from '../helpers/seed';
+import { expectSelectValue, listedOptions, pickOption } from '../helpers/styled-select';
 
 // FEAT-mxmjt7 UXE-19: a condition row's operator list is its type's own, and
 // an operation only some types have (an array's length, a date's "on or
@@ -27,22 +28,24 @@ test('the operator list follows the row’s type, and a length check survives a 
 	const operator = panel.getByLabel('Conditions operator 1', { exact: true });
 
 	// A new row is a string row: text operators, no numbers or dates.
-	await expect(operator).toHaveValue('equals');
-	await expect(operator.locator('option', { hasText: 'starts with' })).toHaveCount(1);
-	await expect(operator.locator('option', { hasText: 'larger than' })).toHaveCount(0);
-	await expect(operator.locator('option', { hasText: 'is true' })).toHaveCount(0);
+	await expectSelectValue(operator, 'equals');
+	let offered = await listedOptions(page, operator);
+	expect(offered).toContain('starts with');
+	expect(offered).not.toContain('larger than');
+	expect(offered).not.toContain('is true');
 
 	// Number keeps "equals" and offers the comparisons, not the text checks.
-	await type.selectOption('number');
-	await expect(operator).toHaveValue('equals');
-	await expect(operator.locator('option', { hasText: 'larger than' })).toHaveCount(1);
-	await expect(operator.locator('option', { hasText: 'starts with' })).toHaveCount(0);
+	await pickOption(page, type, 'Number');
+	await expectSelectValue(operator, 'equals');
+	offered = await listedOptions(page, operator);
+	expect(offered).toContain('larger than');
+	expect(offered).not.toContain('starts with');
 
 	// A list asks "larger than" of its length, so the question carries over.
-	await operator.selectOption('gt');
-	await type.selectOption('array');
-	await expect(operator).toHaveValue('lengthGt');
-	await expect(operator.locator('option', { hasText: 'starts with' })).toHaveCount(0);
+	await pickOption(page, operator, 'larger than');
+	await pickOption(page, type, 'Array');
+	await expectSelectValue(operator, 'lengthGt');
+	expect(await listedOptions(page, operator)).not.toContain('starts with');
 	await panel.getByLabel('Conditions right value 1', { exact: true }).fill('2');
 
 	await page.getByRole('button', { name: 'Save', exact: true }).click();
@@ -58,8 +61,8 @@ test('the operator list follows the row’s type, and a length check survives a 
 	await page.reload();
 	await page.locator('[data-testid="workflow-canvas"] .svelte-flow__node[aria-label^="Check"]').click();
 	const reloaded = page.getByRole('region', { name: 'Check properties' });
-	await expect(reloaded.getByLabel('Conditions operator 1', { exact: true })).toHaveValue('lengthGt');
-	await expect(reloaded.getByLabel('Conditions type 1', { exact: true })).toHaveValue('array');
+	await expectSelectValue(reloaded.getByLabel('Conditions operator 1', { exact: true }), 'lengthGt');
+	await expectSelectValue(reloaded.getByLabel('Conditions type 1', { exact: true }), 'array');
 });
 
 // A row's left value is a parameter: typing `{{` makes it an expression, saved
@@ -83,8 +86,8 @@ test('typing {{ into a condition’s left value saves an expression, and a reloa
 	await left.pressSequentially('$json.total');
 	await expect(left).toHaveValue('{{ $json.total }}');
 
-	await panel.getByLabel('Conditions type 1', { exact: true }).selectOption('number');
-	await panel.getByLabel('Conditions operator 1', { exact: true }).selectOption('gt');
+	await pickOption(page, panel.getByLabel('Conditions type 1', { exact: true }), 'Number');
+	await pickOption(page, panel.getByLabel('Conditions operator 1', { exact: true }), 'larger than');
 	await panel.getByLabel('Conditions right value 1', { exact: true }).fill('100');
 
 	await page.getByRole('button', { name: 'Save', exact: true }).click();
