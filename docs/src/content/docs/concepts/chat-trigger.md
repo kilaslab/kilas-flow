@@ -306,6 +306,16 @@ messages then stream back as the answer to that message.
   token was minted for (its `actor`, or the embed session itself when the host
   named none), so two of your customers who pick the same `sessionId` never
   answer each other's run; they are still never named as the item's `user`.
+  A token minted with no `actor` keys the conversation on its own embed
+  session, which lasts 15 minutes by default
+  ([`embed.session_ttl`](/operate/configuration-reference/#embedsession_ttl),
+  30 at most). A host that mints a fresh token when the old one runs out
+  starts another embed session, and the visitor's next message no longer
+  finds the run waiting for them: it starts a new conversation. To keep a
+  Respond to Chat conversation across token rotation, set `actor` to your own
+  stable, opaque id for the visitor when you
+  [create the embed session](/reference/api/embed/); the conversation then
+  follows the visitor from one token to the next.
 - **The `sessionId` is the only key to the conversation.** Whoever sends a
   message with it answers the run waiting there. The widget makes a random one
   for each conversation; if you choose your own (an embed that passes
@@ -326,7 +336,7 @@ messages then stream back as the answer to that message.
   limit on the wait) is not read. Unanswered by then, the run fails, as any
   wait that expires does, and the session's next message starts a new run.
   The session itself is remembered for 25 hours from its last message, and
-  for an hour past the wait when the run took longer to reach it.
+  at least an hour past the end of a wait its run pauses on.
 - A run that finished or failed is not resumed either, nor is a run waiting
   on something else (a Wait node, a form) once the chat timeout after the
   previous message has passed: the message starts a new run, which the
