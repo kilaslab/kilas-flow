@@ -1,0 +1,337 @@
+---
+title: Chat Trigger
+description: Open a workflow's chat to the world — a hosted chat page or an embedded widget — with authentication, streaming answers, earlier messages and file uploads, on the same guarded webhook surface as every other trigger.
+sidebar:
+  order: 10
+---
+
+**When chat message received** (`kilasflow.chatTrigger`) starts a workflow from
+a chat message. Out of the box it answers only the **Chat** panel on the
+canvas, where the workflow's author tries it out. Switch on **Make chat
+public** and the same workflow also answers people outside the
+editor: on a chat page this instance hosts, or through a chat widget you place
+on your own site.
+
+The trigger's settings and the protocol the widget speaks use n8n's names and
+values, so a chat moved from n8n and a widget written for n8n's chat keep
+working. The page, the limits, the security model and every word on the page
+are KilasFlow's own.
+
+## The address
+
+A public chat is a webhook binding. Its address is the trigger's route with
+`/chat` after it:
+
+```
+https://<your instance>/webhook/<route>/chat
+```
+
+The editor's address panel and `GET /api/v1/workflows/{id}/webhooks` show it.
+Everything [Triggers and webhooks](/concepts/webhooks/) says about routes holds:
+the route is opaque and per trigger node, it exists only while the workflow is
+active, and every miss is the same `404`. A chat that is not public has no
+binding at all, so its address answers `404` exactly like one that never
+existed. Turning **public** off and on again, or deactivating and activating
+the workflow, keeps the same route, so a link you shared keeps working.
+
+A chat that is public only goes live when the workflow is activated; the
+canvas Chat panel works either way.
+
+## Hosted page or embedded widget
+
+**Mode** decides what a browser that opens the address gets.
+
+- **Hosted chat page** (`hostedChat`, the default) serves a full-page chat at the
+  address. Share the link and people chat with the workflow there.
+- **Embedded chat widget** (`webhook`) serves no page: a `GET` is `404`. The address
+  only takes messages, from a chat widget on your own site. Point the widget at
+  the address and list your site under **Allowed origins (CORS)**.
+
+Both take messages by `POST` at the same address, and both are answered the
+same way.
+
+The hosted page's own settings shape what visitors see: **Opening messages**
+(one per line, shown before the visitor types), **Title**, **Subtitle**,
+**Input placeholder**, **Start with a welcome screen** with its **Welcome
+button text**, and **Custom CSS** (styles added to the page). They have no effect in
+embedded mode, where your widget decides its own look.
+
+## Authentication
+
+| Authentication | Who may chat |
+| --- | --- |
+| None (`none`) | Anyone with the address. |
+| Basic auth (`basicAuth`) | A caller with the user name and password of the trigger's `httpBasicAuth` credential. A browser prompts for them. |
+| KilasFlow user auth (`kilasflowUserAuth`) | A person signed in to this instance in the chat's own workspace, or the holder of an embed session allowed to run the workflow. |
+
+Basic auth is checked like any webhook's, in constant time against the stored
+credential. Its challenge names the chat's own route as the realm, so a browser
+that remembers the password of one chat does not offer it to another.
+
+**KilasFlow user auth** admits exactly the callers the API would:
+
+- **A signed-in person.** The dashboard's session cookie is revalidated the
+  way the API revalidates it: a disabled account, a changed password or a
+  session from another workspace is refused. The cookie is `SameSite=Lax`, so
+  a request that names its origin must come from this instance itself, which
+  is where the hosted page is; a sibling subdomain cannot ride on the session.
+  The person reaches the workflow as `user: {id, email}` on the trigger item.
+- **An embed session.** A request carrying an embed token (`X-KilasFlow-Embed`,
+  or `Authorization: Bearer kfe1.…`) is that token's alone: it must be valid,
+  used from the origin it was minted for, of this workspace, carry the `run`
+  scope (a chat message is a run), and be minted for this workflow or for a
+  workspace folder that holds it. A token that does not admit the request is a
+  refusal, never a fall back to a cookie the same browser holds. The holder is
+  your customer rather than an account here, so no `user` is put on the item.
+
+A refused message is `401` with a problem body. A person who opens the hosted
+page without being signed in gets a `401` page that links to the sign-in page,
+which brings them back to the chat afterwards. A server that cannot check
+sign-ins refuses every such chat (`500`) rather than answering everyone.
+
+With [`webhook.require_auth`](/concepts/webhooks/#requiring-authentication-on-every-trigger)
+on, Basic auth and KilasFlow user auth both count as authenticated, and a chat
+set to None is refused like any unauthenticated trigger — its page included.
+
+## Sending a message
+
+A message is one `POST` to the address. As JSON:
+
+```json
+{
+  "action": "sendMessage",
+  "sessionId": "c1f0a6e2-5d1b-4b8e-9a51-6f3d2c7e8a90",
+  "chatInput": "Do you ship to Bali?",
+  "metadata": { "page": "/pricing" }
+}
+```
+
+- `action` is `sendMessage`, or `loadPreviousSession` (below).
+- `sessionId` names the conversation: 1 to 128 letters, digits and `. _ : -`.
+  The widget makes one up per visitor; it is what a memory keys the
+  conversation by.
+- `chatInput` is the text, up to 16 KiB. It is required with `sendMessage`,
+  and may be empty when files carry the message.
+- `metadata` is optional: a JSON object of at most 4 KiB that travels into the
+  run as it came.
+
+When **Allow file uploads** is on, the same fields may come as
+`multipart/form-data`, with up to ten `files` parts beside them. Without it a
+multipart message is `415`.
+
+The run starts from one item:
+
+```json
+{
+  "action": "sendMessage",
+  "sessionId": "c1f0a6e2-…",
+  "chatInput": "Do you ship to Bali?",
+  "metadata": { "page": "/pricing" },
+  "files": [
+    { "fileName": "invoice.pdf", "fileSize": 48211, "mimeType": "application/pdf",
+      "fileExtension": "pdf", "binaryKey": "data0" }
+  ],
+  "user": { "id": "usr_…", "email": "ada@example.com" }
+}
+```
+
+The item is built from the checked fields alone: any other key a caller sends
+is dropped, and `user` is only ever the server's, so a caller cannot name
+itself. Each file is stored under the run and attached as binary `data0`,
+`data1`, … in the order sent, and `files` describes them. File uploads need
+binary storage ([`binary.root`](/operate/configuration-reference/#binaryroot));
+on a server without it, a message with files is refused with `415` before
+anything runs.
+
+**Allowed file types** is a comma-separated list of exact types and
+`type/*` families (`image/*, application/pdf`); `*` takes anything. A file is
+held to the list by the type its sender declared *and* by the type its bytes
+show: a page renamed `photo.png` is refused as `text/html`. Bytes that say
+little (plain text, XML, a zip container such as a Word document, unrecognised
+binary) are left to the declared type. A file's name loses any directory part.
+
+## Answering
+
+**Response mode** decides how a message is answered.
+
+**When the workflow finishes** (`lastNode`, the default) holds the request
+until the run ends and answers with one item as JSON. The canvas Chat panel
+chooses the same item, so a conversation tested there answers the same in
+public: the newest node run that succeeded and whose first item has an `output`
+or a `text`, past the trigger; failing that, the newest succeeded run's first
+item; failing that, `{}`. A workflow ending on an AI Agent answers
+`{"output": "…"}`, as n8n's does.
+
+**Using a Respond to Webhook node** (`responseNode`) answers with whatever a
+Respond to Webhook node in the workflow returns, exactly as for a webhook
+trigger.
+
+**Streaming** (`streaming`) answers while the run goes on, as
+newline-delimited JSON, one chunk per line:
+
+```
+{"type":"begin","metadata":{"nodeId":"9f2c41d07ab3e815","runIndex":0,"itemIndex":0,"timestamp":1766300000000}}
+{"type":"item","content":"We ship to","metadata":{"nodeId":"9f2c41d07ab3e815",…}}
+{"type":"item","content":" Bali in three days.","metadata":{"nodeId":"9f2c41d07ab3e815",…}}
+{"type":"end","metadata":{"nodeId":"9f2c41d07ab3e815",…}}
+```
+
+- Text comes from a node that streams, such as an AI Agent with streaming on.
+  Each node's text is opened by a `begin`, carried by `item` chunks, and closed
+  by an `end` once the run is over.
+- `nodeId` is an opaque label that groups one node's chunks. It is derived
+  from the node with a key of this chat's own, so it is stable for the chat
+  and never the node's real ID.
+- A run in which no node streams still answers in this shape: its reply (as
+  chosen for `lastNode`) arrives as one `item` between a `begin` and an `end`.
+- A failed run ends what began and then sends
+  `{"type":"error","content":"Error in workflow",…}`; a run that outlives the
+  stream's bound sends an `error` saying it did not finish in time. Neither
+  names what failed inside the workflow.
+- `{"type":"reset"}` means the run was recovered after a server restart and
+  starts over: drop what was shown.
+- A blank line is a keep-alive, sent every 15 seconds while the run goes on;
+  skip it.
+
+A visitor who closes the page leaves the run running; only the answer is
+abandoned.
+
+`responseNodes`, n8n's answer through Respond to Chat nodes, is not offered:
+KilasFlow does not have those nodes yet. A workflow that carries it (an import,
+or a document written by hand) is flagged by the editor's check and refused at
+activation, with that reason.
+
+A run that fails answers `500` with `{"message":"Error in workflow"}` in the
+held modes. A held answer waits the longer of
+[`webhook.response_timeout`](/operate/configuration-reference/#webhookresponse_timeout)
+and five minutes, since an agent's answer often takes longer than an API
+call's; past that it is `504` and the run keeps going. A stream is bounded by
+[`execution.max_timeout`](/operate/configuration-reference/#executionmax_timeout).
+
+## Earlier messages
+
+A returning visitor's widget sends `{"action":"loadPreviousSession",
+"sessionId":"…"}` to show the conversation so far. **Show earlier messages**
+decides what it gets:
+
+- **Off** (`notSupported`, the default) answers `{"data": []}`. No run starts.
+- **From memory** (`memory`) gives the trigger a **Memory** input. Wire the
+  memory the workflow's agent uses — Simple Memory, Postgres Chat Memory or
+  Redis Chat Memory — into it, and the conversation is read from that memory
+  directly, with no run: the same store, under the same session key (an
+  expression over the trigger item resolves as it does in the run), with the
+  chat's own workspace's credentials. The input is required while this option
+  is on, so a chat cannot be activated without it.
+- **From a workflow run** (`manually`) runs the workflow with the load as its trigger
+  item (`action` is `loadPreviousSession`, and there is no `chatInput`), and
+  answers with what the run answers, as in **When the workflow finishes** or
+  **Using a Respond to Webhook node**. Never streamed: what the widget waits
+  for is the list. The workflow branches on `$json.action` and returns
+  `{"data": [...]}` itself.
+
+From memory, the answer is the conversation as LangChain serialises messages,
+which is what n8n answers and what n8n's widget reads:
+
+```json
+{"data": [
+  {"lc": 1, "type": "constructor", "id": ["langchain_core", "messages", "HumanMessage"],
+   "kwargs": {"content": "Do you ship to Bali?", "additional_kwargs": {}, "response_metadata": {}}},
+  {"lc": 1, "type": "constructor", "id": ["langchain_core", "messages", "AIMessage"],
+   "kwargs": {"content": "Yes, in three days.", "additional_kwargs": {}, "response_metadata": {}}}
+]}
+```
+
+Only what was said is shown: the visitor's messages and the agent's answers.
+Tool calls, tool results, system prompts and an answer turn with no text are
+how the agent got there, and are left out. At most the newest 200 messages and
+512 KiB are returned, oldest first. The memory's own age bound still applies,
+so a conversation it has let lapse is not brought back. A memory that cannot be
+read answers `500` with a generic message; the cause goes to the server log.
+
+The `sessionId` is the only key to a conversation. Anyone holding a visitor's
+session id can load that visitor's conversation from a chat that loads from
+memory, the same way they could continue it. The widget makes the id random,
+and a chat whose conversations are private should require authentication.
+
+## Limits
+
+| Bound | Value |
+| --- | --- |
+| Request body | [`webhook.max_body_bytes`](/operate/configuration-reference/), 1 MiB by default; `413` past it |
+| `sessionId` | 1 to 128 of `A-Z a-z 0-9 . _ : -` |
+| `chatInput` | 16 KiB |
+| `metadata` | a JSON object of 4 KiB, nested less than 1,000 deep |
+| Files | 10 per message, each within the body limit and binary storage's own |
+| Earlier messages returned | the newest 200, within 512 KiB |
+| Held answer | the longer of `webhook.response_timeout` and 5 minutes; `504` past it |
+| Streamed answer | `execution.max_timeout` |
+| Messages | the workspace's webhook rate limit ([`ratelimit.webhook_per_minute`](/operate/configuration-reference/#ratelimitwebhook_per_minute)) and queue bound, `429` past either |
+
+A message that breaks the protocol is `400` with a problem body that says what
+to fix, and nothing runs. A message the queue or rate limit turns away is `429`
+with `Retry-After`, and nothing is queued; loading from memory, which starts
+no run, still counts against the rate limit. Every request is counted in
+[`kilasflow_webhook_requests_total`](/operate/metrics/).
+
+## Browsers: CORS and framing
+
+**Allowed origins (CORS)** lists the sites whose pages may call the chat, as
+for any webhook: `*` (the default) answers any origin, and a list answers only
+its own. A browser's preflight `OPTIONS` is answered without running anything,
+and advertises `GET`, `POST` and `OPTIONS`.
+
+The same list decides who may frame the hosted page: `*` lets any site put it in
+an `<iframe>`, and a list of origins lets only those sites (and this instance)
+do so. An entry that is not exactly an origin, such as one with a path, is left
+out rather than guessed at.
+
+## The hosted page's security model
+
+Every other answer under `/webhook/` is
+[sandboxed](/concepts/webhooks/#responses-render-sandboxed), because a workflow
+writes it. The chat page is KilasFlow's own document, so it keeps its origin —
+which is what lets a signed-in person's session reach the chat — and is held to
+a policy that leaves nothing on it for the workflow to run:
+
+```
+Content-Security-Policy: default-src 'none'; script-src 'nonce-<fresh>'; style-src 'unsafe-inline';
+  connect-src 'self'; img-src 'self' data: https:; font-src 'self' data:;
+  base-uri 'none'; form-action 'none'; frame-ancestors <allowed origins>
+X-Content-Type-Options: nosniff
+Referrer-Policy: no-referrer
+Cache-Control: no-store
+```
+
+- The one script is this instance's chat widget, at `/chat-widget/v1/hosted.js`,
+  admitted by a nonce drawn fresh for every response. No other script runs,
+  inline or loaded.
+- What the chat's author wrote — the title, subtitle, initial messages,
+  placeholder, button text and custom CSS — reaches the page as JSON data in a
+  script element the browser never executes, encoded so it cannot close that
+  element, and the title as escaped text. The widget renders it as text and
+  styles, never as markup.
+- Custom CSS can restyle the page and nothing more: styles are the one thing
+  the policy admits inline, while scripts, frames, forms, plugins and the base
+  URL stay shut, and the page connects to this instance alone. When
+  `server.public_url` names another origin than the one the page was opened
+  at, that origin is allowed to be connected to as well.
+- The page is never cached, because its nonce is per response.
+
+The policy is set by the server for this page alone, after the workflow could
+have set anything, so no workflow can loosen it or give it to another answer.
+
+## Moving from n8n
+
+The trigger's parameters keep n8n's keys and values (`public`, `mode`,
+`authentication`, `initialMessages`, and the `options` collection), and the
+wire format is n8n's: the request fields, the item, the streaming chunks and
+the LangChain history. Two differences are deliberate:
+
+- n8n's `n8nUserAuth` is `kilasflowUserAuth` here, and it also admits embed
+  sessions, which is how a SaaS lets its own customers into a chat.
+- **When the workflow finishes** answers with the newest node run that says
+  something, not strictly the last one, so a chat whose workflow ends on a
+  write or an HTTP call still answers with the agent's reply.
+
+Importing an n8n workflow does not yet carry the public chat's settings: the
+trigger arrives private, and the import report lists what was dropped.
