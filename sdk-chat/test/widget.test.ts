@@ -153,6 +153,7 @@ describe('options', () => {
 	it('refuses an unusable webhook URL or a target that matches nothing', () => {
 		expect(() => createChat({ webhookUrl: 'javascript:alert(1)' })).toThrow(TypeError);
 		expect(() => createChat({ webhookUrl: '//evil.example/hook' })).toThrow(TypeError);
+		expect(() => createChat({ webhookUrl: '/\\evil.example/hook' })).toThrow(TypeError);
 		expect(() => createChat({ webhookUrl: '/webhook/a', target: '#missing' })).toThrow(/#missing/);
 		expect(document.body.children).toHaveLength(0);
 	});

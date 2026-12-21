@@ -40,8 +40,10 @@ export interface ResolvedOptions {
 
 /**
  * Whether a string can be the webhook URL: absolute http(s), or a path on the
- * page's own origin. A protocol-relative `//host/…` is refused: it reads like
- * a path and silently names another host.
+ * page's own origin. A root-relative value is resolved against the page the
+ * way `fetch` will resolve it, and refused unless it stays on the page's
+ * origin: `//host/…`, and `/\host/…` (a backslash reads as a slash in an
+ * http(s) URL), read like paths but silently name another host.
  */
 export function isValidWebhookUrl(value: unknown): value is string {
 	if (typeof value !== 'string') return false;
@@ -54,7 +56,23 @@ export function isValidWebhookUrl(value: unknown): value is string {
 			return false;
 		}
 	}
-	return url.startsWith('/') && !url.startsWith('//') && !/\s/.test(url);
+	if (!url.startsWith('/') || /\s/.test(url)) return false;
+	const base = pageBase();
+	try {
+		return new URL(url, base).origin === new URL(base).origin;
+	} catch {
+		return false;
+	}
+}
+
+/**
+ * What a root-relative URL resolves against: the page, or, where there is no
+ * http(s) page (server rendering, a test runner, an `about:srcdoc` frame), a
+ * stand-in origin that only a path can keep.
+ */
+function pageBase(): string {
+	const href = (globalThis as { location?: { href?: unknown } }).location?.href;
+	return typeof href === 'string' && /^https?:/i.test(href) ? href : 'http://kilasflow.invalid/';
 }
 
 /** Applies the defaults. Throws a TypeError when the webhook URL is unusable. */
