@@ -117,6 +117,24 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   import issue gains `credentialTypes`, the local credential types that can
   fill the gap on the node type the import landed on.
 
+- The **Edit Image** node draws (operation `draw`): a filled circle, a
+  one-pixel line or a filled rectangle with optional rounded corners
+  (`primitive`, `color`, `startPositionX`/`Y`, `endPositionX`/`Y`,
+  `cornerRadius`), smoothed and blended over the picture as n8n's canvas
+  draws, on its own or as a step of a multi-step edit. Colours read as n8n's
+  do (`#rrggbb`, or `#rrggbbtt` with `tt` the transparency), and a shape
+  partly off the picture draws the part on it. n8n's draw imports and exports
+  back instead of blocking.
+- **Extract From File** has a **RAW data** option (`rawData`) for its XLSX,
+  ODS and detect-per-file reads: each cell comes out as the value it stores,
+  typed, as n8n's RAW Data gives it: a number (a percentage as its fraction) as
+  a number, a boolean as `true` or `false`, a date as its spreadsheet serial
+  number (2 July 2026 is `46205`) and an ODS time as a fraction of a day. A CSV
+  file's text is read as it is either way. n8n's `rawData` option now imports
+  from Spreadsheet File and Extract From File instead of blocking, and goes
+  back out among n8n's options. The XLSX reader now places each cell by its
+  reference, so an empty cell a workbook leaves out of the file no longer
+  shifts the cells after it into the wrong column.
 - A **Hugging Face Inference Model** (`kilasflow.lmOpenHuggingFaceInference`)
   supplies a model served through Hugging Face Inference Providers to an AI
   Agent or a chain, over the router's OpenAI-compatible chat completions
@@ -129,14 +147,6 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   with a note that the model must now be a chat model a provider serves (n8n
   used the text-generation task, which no provider serves any more) and
   `topK` dropped.
-- The **Edit Image** node draws (operation `draw`): a filled circle, a
-  one-pixel line or a filled rectangle with optional rounded corners
-  (`primitive`, `color`, `startPositionX`/`Y`, `endPositionX`/`Y`,
-  `cornerRadius`), smoothed and blended over the picture as n8n's canvas
-  draws, on its own or as a step of a multi-step edit. Colours read as n8n's
-  do (`#rrggbb`, or `#rrggbbtt` with `tt` the transparency), and a shape
-  partly off the picture draws the part on it. n8n's draw imports and exports
-  back instead of blocking.
 - An **APITemplate.io** node (`kilasflow.apiTemplateIo`) creates an image or a
   PDF from an APITemplate.io template, with overrides or properties given row
   by row or as JSON, and can download the file it made into a binary field. It
@@ -161,6 +171,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   Update, History, Replies, Get, Get Status) onto version 2's names; a
   version 1 setting with no equivalent still imports as a placeholder that
   names it.
+- Gmail's **Send and Wait for Response** answers by a **custom form**
+  (`responseType: customForm`): the mail links to the run's own form page,
+  drawn from Form-page field rows (`defineForm: fields`) or a JSON array
+  (`defineForm: json`), and the run resumes with n8n's `{data: {<field>:
+  value, …, respondedAt}}`. Opening the link records nothing, required fields
+  are enforced, and the page takes one answer. The n8n importer now carries
+  custom forms (fields, JSON, Gmail 2.3's custom field names) and exports them
+  back, blocking only a field the hosted form cannot show or a form with no
+  fields; Gmail 2.3 nodes now go back out at 2.3.
 - A **Reddit** node (`kilasflow.reddit`) that creates, gets, lists, searches
   and deletes posts; creates, lists, replies to and deletes comments; reads
   the signed-in profile (identity, karma, preferences, trophies), subreddits
@@ -292,6 +311,25 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   validated and again before anything is sent to Airtable. n8n's
   `airtableTool` now imports onto it and exports back at its version;
   each choice left to the model imports as blocking on its own field.
+- Three more nodes have an AI Agent tool form: Date & Time
+  (`kilasflow.dateTimeTool`), Slack (`kilasflow.slackTool`) and Supabase
+  (`kilasflow.supabaseTool`), each running its node's every operation. n8n's
+  `dateTimeTool` (version 2), `slackTool` (versions 2 to 2.5) and
+  `supabaseTool` import onto them ready, leaving only the Slack or Supabase
+  credential to attach, and export back. What kind of call each makes stays the
+  author's and the model fills values: the Date & Time operation; Slack's
+  resource, operation, Send Message To, message type, bot name and bot photo;
+  Supabase's table, schema, filter mode, each condition's column and
+  comparison, a string filter's text, the order a read returns and the columns
+  a write sends. A Supabase write cannot map its columns from the agent's
+  input, and a tool's Update or Delete refuses a like or ilike pattern made
+  only of wildcards, which would write every row. A Slack tool's message goes
+  only to the kind of target the author chose (no member ID or `@name` as the
+  channel, no channel ID or `#name` as the member), and a search the author
+  confined to channels refuses a query that names others with `in:` or
+  `-in:`. The Date & Time tool answers the model with its result alone, and
+  an operation it does not run is a blocking import issue rather than the
+  current date.
 - **The community MCP client imports.** n8n's community
   `n8n-nodes-mcp.mcpClientTool` now imports onto the MCP Client Tool instead
   of a placeholder. A List Tools node and an Execute Tool node on one agent
@@ -308,16 +346,6 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   a title, hidden, right to left, ID, position and color; Delete Sheet). n8n's
   Google Sheets nodes (4.x) that do so import without a blocking entry. The
   Google Sheets AI Agent tool does not offer these.
-- **Extract From File** has a **RAW data** option (`rawData`) for its XLSX,
-  ODS and detect-per-file reads: each cell comes out as the value it stores,
-  typed, as n8n's RAW Data gives it: a number (a percentage as its fraction) as
-  a number, a boolean as `true` or `false`, a date as its spreadsheet serial
-  number (2 July 2026 is `46205`) and an ODS time as a fraction of a day. A CSV
-  file's text is read as it is either way. n8n's `rawData` option now imports
-  from Spreadsheet File and Extract From File instead of blocking, and goes
-  back out among n8n's options. The XLSX reader now places each cell by its
-  reference, so an empty cell a workbook leaves out of the file no longer
-  shifts the cells after it into the wrong column.
 - **Extract From File** reads ODS spreadsheets (operation `ods`, the first
   sheet, one item per row). n8n's Extract From File imports its ODS read, and
   its XML read as the text read that it is; an XLS read is blocking with what
@@ -367,11 +395,28 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   from one of another type). The hosted page runs only the chat widget's
   script under a per-response nonce and Trusted Types, with the author's text
   passed as data; a chat behind KilasFlow sign-in is framed only by this
-  instance and origins listed by name. Respond to Chat nodes (`responseNodes`) are
+  instance and origins listed by name. A chat's allowed origins decide which
+  sites may send it messages at all, not only which may read the answers: a
+  message (JSON or multipart) whose `Origin` the list does not name, `null`
+  included, is refused with `403` before it is counted, reads history or
+  runs. The instance's own page always may send, and a caller with no
+  `Origin` (a server, `curl`) is held to the chat's Authentication instead.
+  The instance's own origin is `server.public_url`'s when set, otherwise the
+  request's scheme and `Host`: behind a proxy that rewrites `Host` (nginx
+  without `proxy_set_header Host`, Vite's `changeOrigin` under `make dev`)
+  set `server.public_url`, or the hosted page of a chat with a list is
+  refused.
+  Respond to Chat nodes (`responseNodes`) are
   not available yet and a chat set to answer through them is refused at
   activation. See [Chat Trigger](docs/src/content/docs/concepts/chat-trigger.md).
 
 ### Changed
+
+- `server.public_url` must now be an absolute `http` or `https` URL when it is set: the
+  server refuses to start on a value such as `flows.example.com` or `https://`. Such a
+  value already named no origin, so the embedded editor, a hosted chat's own page and
+  KilasFlow user auth on a chat refused this instance's own requests with nothing in
+  the log to say why.
 
 - A webhook trigger's `allowedOrigins` option (the CORS allow-list) now also
   separates entries with newlines and tabs, where it took only commas and
@@ -586,6 +631,31 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 - Start and last-called timestamps in the executions and API tables use tabular figures, and a sticky note's image chip reads in the sans family. Clean reimplementation inspired by n8n's table and canvas UX.
 
+- A Date & Time node exported to n8n put a format's, a rounding's or an
+  extraction's date under `magnitude`, which n8n reads only for adding and
+  subtracting, and its tokens under Custom Format without setting Format to
+  custom, so n8n ignored both; a unit, rounding, part or zone written as an
+  expression was dropped. Each now goes out under the name n8n reads.
+- A Date & Time node's rounding and comparison now cross to and from n8n's
+  version 2 as n8n reads them. Rounding down exported its unit under `to`,
+  which n8n reads only for rounding up, so n8n rounded to a month; the unit
+  now goes under `toNearest` when rounding down and `to` when rounding up, in
+  n8n's singular names (`day`, `hour`). Importing read `to` whatever the
+  mode, and an absent unit as this node's day where n8n's default is a month;
+  both now follow n8n. A comparison's units went out as `timeUnit`, which
+  n8n's comparison does not read, and n8n's list of units came in as nothing,
+  so a difference in hours imported as one in days; they now cross as n8n's
+  `units` list. A comparison in several units, which n8n splits across them
+  (1 day and 3 hours) where this node gives each unit the whole difference,
+  imports with a blocking issue asking for one unit.
+- A Supabase string filter could let a parameter's value add a condition:
+  inside a logic tree or a list, a `$1` written next to other text in the
+  same value (`or=(name.ilike.*$1*)`, `id=in.(a$1)`) was quoted on its own,
+  and PostgREST split the value at the comma of a parameter such as
+  `x,id.gt.0`. Inside parentheses or braces a parameter must now be the whole
+  value, or sit inside a value written in double quotes
+  (`or=(name.ilike."*$1*")`), where it is escaped; anything else is refused
+  before any request.
 - The Question and Answer Chain fills `{context}` in a custom System Prompt
   Template with the retrieved documents (or the item's context field) and
   then sends the question alone as the user turn, as n8n's chain does;
@@ -601,6 +671,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   Template for each item; it used to reach the model as the unevaluated
   expression. The Summarization Chain's together mode makes one call and
   takes the first item's value.
+
+- The canvas's library credit link renders at the type scale's 11px floor instead of the library's 10px.
 
 - An imported n8n Extract From File text or JSON read with no destination
   field now writes to `data`, n8n's default, instead of the native node's

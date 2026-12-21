@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strings"
 	"sync"
@@ -323,6 +324,53 @@ func TestGmailSendAndWaitResumesOnTheRecipientsAnswer(t *testing.T) {
 			t.Errorf("data = %#v, want the text as written", data)
 		}
 	})
+}
+
+// A custom form: the link shows the author's fields and records nothing when
+// opened, a submission without a required field leaves the run waiting, and
+// the answer resumes it with n8n's {data: {<field>: value, respondedAt}},
+// once.
+func TestGmailSendAndWaitCustomFormResumesWithTheSubmittedFields(t *testing.T) {
+	site := newSendAndWaitSite(t)
+	executionID, links := site.start(t, map[string]any{"message": "Order details?", "responseType": "customForm",
+		"formFields": map[string]any{"values": []any{
+			map[string]any{"fieldLabel": "Name", "requiredField": true},
+			map[string]any{"fieldLabel": "How many", "fieldName": "quantity", "fieldType": "number"},
+			map[string]any{"fieldLabel": "Notes", "fieldType": "textarea"},
+		}}})
+	if len(links) != 1 || strings.Contains(links[0], "approved") {
+		t.Fatalf("links = %v, want the page itself", links)
+	}
+	for _, method := range []string{http.MethodGet, http.MethodHead, http.MethodGet} {
+		shown := site.visit(t, method, links[0], nil)
+		if shown.Code != http.StatusOK {
+			t.Fatalf("%s = %d %s", method, shown.Code, shown.Body)
+		}
+		if method == http.MethodGet && (!strings.Contains(shown.Body.String(), `<input type="text" id="Name" name="Name" required>`) ||
+			!strings.Contains(shown.Body.String(), `<input type="number" id="How many" name="How many">`)) {
+			t.Fatalf("custom-form page = %s", shown.Body)
+		}
+	}
+	if record, _ := site.service.Get(site.ctx, site.tenant, executionID); record.Status != execution.StatusWaiting {
+		t.Fatalf("status after opening the link = %q, want still waiting", record.Status)
+	}
+	if missing := site.visit(t, http.MethodPost, links[0], url.Values{"How many": {"3"}}); missing.Code != http.StatusBadRequest {
+		t.Fatalf("a submission without Name = %d %s, want refused", missing.Code, missing.Body)
+	}
+	if record, _ := site.service.Get(site.ctx, site.tenant, executionID); record.Status != execution.StatusWaiting {
+		t.Fatalf("status after a refused submission = %q, want still waiting", record.Status)
+	}
+	if recorded := site.visit(t, http.MethodPost, links[0], url.Values{"Name": {"Ada"}, "How many": {"3"}}); recorded.Code != http.StatusOK {
+		t.Fatalf("answer = %d %s", recorded.Code, recorded.Body)
+	}
+	data := answer(t, site, executionID)
+	delete(data, "respondedAt")
+	if want := map[string]any{"Name": "Ada", "quantity": float64(3), "Notes": nil}; !reflect.DeepEqual(data, want) {
+		t.Errorf("data = %#v, want %#v", data, want)
+	}
+	if again := site.visit(t, http.MethodPost, links[0], url.Values{"Name": {"Eve"}}); again.Code != http.StatusConflict {
+		t.Errorf("second answer = %d %s, want 409", again.Code, again.Body)
+	}
 }
 
 // A link resumes only its own execution, once, and only with a choice its

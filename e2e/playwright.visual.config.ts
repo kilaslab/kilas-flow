@@ -54,6 +54,11 @@ export default defineConfig<VisualOptions>({
 	projects: [
 		{ name: 'dark-1440', use: { kfTheme: 'dark' } },
 		// The light-subtree check is a dark page by definition.
-		{ name: 'light-1440', use: { kfTheme: 'light' }, testIgnore: /theme-subtree/ }
+		{ name: 'light-1440', use: { kfTheme: 'light' }, testIgnore: /theme-subtree/ },
+		// The product surfaces again on a smaller laptop screen (FEAT-egm8bf
+		// AC1). The primitives in the state matrix do not change with the
+		// viewport, so only the surfaces run here.
+		{ name: 'dark-1280', use: { kfTheme: 'dark', viewport: { width: 1280, height: 800 } }, testMatch: /surfaces\.spec/ },
+		{ name: 'light-1280', use: { kfTheme: 'light', viewport: { width: 1280, height: 800 } }, testMatch: /surfaces\.spec/ }
 	]
 });

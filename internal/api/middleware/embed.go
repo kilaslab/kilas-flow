@@ -111,8 +111,7 @@ func originPermitted(r *http.Request, session embed.Session, publicURL string) b
 	if origin == "" || session.MatchesOrigin(origin) {
 		return true
 	}
-	self := embed.SelfOrigin(r, publicURL)
-	if self == "" || embed.NormalizeOrigin(origin) != self {
+	if !embed.IsSelfOrigin(r, publicURL, origin) {
 		return false
 	}
 	if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" {

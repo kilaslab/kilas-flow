@@ -156,12 +156,21 @@ func dateTimeNode() node.Definition {
 	}
 }
 
+// DateTimeSupports reports whether the node runs an operation, by n8n's
+// name for it. The importer asks, so the list an import is judged against is
+// the list the executor runs.
+func DateTimeSupports(operation string) bool {
+	switch operation {
+	case dateOperationCurrent, dateOperationAdd, dateOperationSubtract,
+		dateOperationFormat, dateOperationRound, dateOperationExtract, dateOperationCompare:
+		return true
+	}
+	return false
+}
+
 func validateDateTimeConfiguration(n workflow.Node) error {
 	operation := textParameter(n.Parameters, "operation")
-	switch operation {
-	case "", dateOperationCurrent, dateOperationAdd, dateOperationSubtract,
-		dateOperationFormat, dateOperationRound, dateOperationExtract, dateOperationCompare:
-	default:
+	if operation != "" && !DateTimeSupports(operation) {
 		return fmt.Errorf("operation %q is not supported", operation)
 	}
 	// The zone is checked here, not at run time. A zone name is a fixed string
@@ -201,13 +210,19 @@ func executeDateTime(ctx context.Context, ir workflow.IRNode, input workflow.Nod
 			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
 		}
 		produced := cloneMap(item.JSON)
-		if produced == nil {
+		if produced == nil || request.FromAIArguments != nil {
+			// Run as an agent's tool, the item is the agent's input: the
+			// model reads the result alone (datetime_tool.go).
 			produced = map[string]any{}
 		}
 		// Dot notation on, as the Set node does, so `result.date` writes a
 		// nested object rather than a key with a dot in its name.
 		writeField(produced, defaultString(textValue(parameters["outputField"], ""), "date"), value, true)
-		out = append(out, workflow.Item{JSON: produced, Binary: item.Binary, Paired: item.Paired})
+		binary := item.Binary
+		if request.FromAIArguments != nil {
+			binary = nil
+		}
+		out = append(out, workflow.Item{JSON: produced, Binary: binary, Paired: item.Paired})
 	}
 	return workflow.NodeOutput{out}, nil
 }
