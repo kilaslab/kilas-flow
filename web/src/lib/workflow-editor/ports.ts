@@ -1,6 +1,7 @@
 import type { Connection, Definition, Document, Node, Port } from '#lib/api/generated/models/index.js';
 import * as m from '#lib/paraglide/messages.js';
 import { resolveDefinition } from './document';
+import { isExpression } from './parameter';
 
 // A few node types derive their ports from their own parameters on the server
 // (nodes/flow.go, nodes/datastore.go, nodes/rag.go). The canvas has to derive
@@ -529,12 +530,26 @@ const CHAT_MEMORY_PORT: Port = {
 };
 
 /**
- * The Chat Trigger's inputs: nodes/chat.go `chatTriggerPorts`. Only
+ * The memory input of a chat whose options are one expression: whether it shows
+ * earlier messages from memory is unknown, so a connected memory is kept and
+ * none is required. nodes/chat.go `chatUnknownMemoryPort`.
+ */
+const CHAT_UNKNOWN_MEMORY_PORT: Port = {
+	name: 'memory',
+	displayName: 'Memory',
+	kind: 'ai_memory',
+	maxConnections: 1
+};
+
+/**
+ * The Chat Trigger's inputs: nodes/chat.go `chatTriggerPorts`.
  * options.loadPreviousSession holding exactly the string `memory` gives it one;
  * Go compares the stored string as it is, so no trimming or case folding here.
+ * Options that are one expression give it an optional one.
  */
 function chatTriggerInputs(parameters: Node['parameters']): Port[] {
 	const options = parameters?.['options'];
+	if (isExpression(options)) return [CHAT_UNKNOWN_MEMORY_PORT];
 	if (options === null || typeof options !== 'object' || Array.isArray(options)) return [];
 	return (options as Record<string, unknown>)['loadPreviousSession'] === 'memory' ? [CHAT_MEMORY_PORT] : [];
 }

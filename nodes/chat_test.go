@@ -181,6 +181,11 @@ func TestChatTriggerValidation(t *testing.T) {
 		{name: "embedded widget", parameters: map[string]any{"public": true, "mode": "webhook", "authentication": "kilasflowUserAuth",
 			"options": map[string]any{"responseMode": "responseNode", "loadPreviousSession": "manually"}}},
 		{name: "basic auth with its credential", parameters: map[string]any{"public": true, "authentication": "basicAuth"}, credentials: basic},
+		// A private chat asks no one to sign in, and the editor hides its
+		// authentication, so basic auth left over from when it was public
+		// needs no credential.
+		{name: "private with basic auth left over", parameters: map[string]any{"public": false, "authentication": "basicAuth"}},
+		{name: "public unset with basic auth left over", parameters: map[string]any{"authentication": "basicAuth"}},
 
 		{name: "public as text", parameters: map[string]any{"public": "true"}, refused: "public must be true or false"},
 		{name: "public as an expression", parameters: map[string]any{"public": expression}, refused: "public cannot be an expression"},
