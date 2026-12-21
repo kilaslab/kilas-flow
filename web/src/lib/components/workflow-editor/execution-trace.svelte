@@ -15,6 +15,7 @@
 	import RailGrip from '#lib/components/workflow-editor/rail-grip.svelte';
 	import RunSelector from '#lib/components/workflow-editor/run-selector.svelte';
 	import * as m from '#lib/paraglide/messages.js';
+	import { copyToClipboard } from '#lib/clipboard.js';
 	import { cn } from '#lib/utils.js';
 	import { AiLog, callIdsOfSubNode, hasAiNodes, subNodeCalls } from '#lib/workflow-editor/ai-log.svelte.js';
 	import { applyEvents, liveConsole, type ExecutionEvent } from '#lib/workflow-editor/event-stream.svelte.js';
@@ -158,16 +159,6 @@
 	const attached = $derived(selectedNodeID ? subNodeCalls(document?.connections, selectedNodeID) : null);
 	const subNodeCallIds = $derived(attached && selectedNode ? callIdsOfSubNode(aiLog, attached, selectedNode.name) : []);
 
-	let copied = $state<string | null>(null);
-
-	async function copyText(text: string, key: string) {
-		try {
-			await navigator.clipboard.writeText(text);
-			copied = key;
-		} catch {
-			copied = null;
-		}
-	}
 </script>
 
 {#if execution.error}
@@ -181,8 +172,7 @@
 			<summary class="cursor-pointer text-xs text-muted-foreground underline-offset-4 hover:underline">{m.executions_full_error_json()}</summary>
 			<pre class="mt-2 max-h-40 overflow-auto rounded-lg bg-background p-3 font-mono text-2xs leading-5 break-all whitespace-pre-wrap text-muted-foreground">{prettyJSON(execution.error)}</pre>
 		</details>
-		<Button class="mt-2" variant="outline" onclick={() => copyText(prettyJSON(execution.error), 'error')}>{m.executions_copy_error()}</Button>
-		{#if copied === 'error'}<span class="ml-2 text-xs text-muted-foreground" role="status">{m.executions_copied()}</span>{/if}
+		<Button class="mt-2" variant="outline" onclick={() => copyToClipboard(prettyJSON(execution.error))}>{m.executions_copy_error()}</Button>
 	</div>
 {/if}
 

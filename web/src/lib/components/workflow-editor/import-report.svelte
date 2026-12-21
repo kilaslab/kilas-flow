@@ -5,6 +5,7 @@
 	import type { ImportIssue, WebhookRouteResource } from '#lib/api/generated/models/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as m from '#lib/paraglide/messages.js';
+	import { copyToClipboard } from '#lib/clipboard.js';
 	import type { CredentialAttachHost } from '#lib/workflow-editor/credential-attach.js';
 
 	import DiagnosticsSection from './diagnostics-section.svelte';
@@ -59,16 +60,9 @@
 
 	async function copyURL(url: string) {
 		clearTimeout(resetTimer);
-		try {
-			await navigator.clipboard.writeText(url);
-			copyFailed = false;
-		} catch {
-			// A page served over plain HTTP has no clipboard API at all. The
-			// URL sits beside this button as selectable text for exactly that
-			// case, so the failure is worth naming rather than leaving the
-			// user to wonder whether their paste holds the old clipboard.
-			copyFailed = true;
-		}
+		// The toast confirms or names the failure; the URL beside the button
+		// stays selectable for a page with no clipboard API.
+		copyFailed = !(await copyToClipboard(url));
 		copiedURL = url;
 		resetTimer = setTimeout(() => {
 			copiedURL = null;
@@ -130,9 +124,6 @@
 						</li>
 					{/each}
 				</ul>
-				{#if copyFailed}
-					<p role="status" class="mt-2 text-xs text-muted-foreground">{m.workflows_error_copy()}</p>
-				{/if}
 			{/if}
 		</section>
 	{/if}

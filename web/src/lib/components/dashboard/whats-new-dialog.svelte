@@ -41,7 +41,7 @@
 {/snippet}
 
 <Dialog.Root bind:open>
-	<Dialog.Content aria-describedby="whats-new-description" class="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
+	<Dialog.Content aria-describedby="whats-new-description" size="lg" class="max-h-[85vh] overflow-y-auto">
 		<Dialog.Header>
 			<Dialog.Title>{m.nav_help_whats_new()}</Dialog.Title>
 			<Dialog.Description id="whats-new-description">{m.nav_whats_new_description()}</Dialog.Description>

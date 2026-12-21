@@ -163,7 +163,6 @@
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import { StatusBadge } from '#lib/components/ui/status-badge/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
-	import { Toaster } from '#lib/components/ui/sonner/index.js';
 
 	import ActivationNotices from './activation-notices.svelte';
 	import AiCallBrowser from './ai-call-browser.svelte';
@@ -2368,7 +2367,6 @@
 {/snippet}
 
 <!-- Lifted clear of the canvas's Execute button at the bottom centre. -->
-<Toaster position="bottom-center" offset={{ bottom: 64 }} />
 
 <section bind:this={editorSection} data-workflow-editor onpaste={onPaste} class="relative flex h-full min-h-0 flex-col bg-background" aria-label={m.editor_aria_label()}>
 	{#snippet workflowTitle()}

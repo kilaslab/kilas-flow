@@ -151,7 +151,6 @@
   "workflows_copied": "Tersalin",
   "workflows_copy_url": "Salin URL",
   "workflows_copy_webhook_url_for": "Salin URL webhook untuk {name}",
-  "workflows_error_copy": "Penyalinan gagal di peramban ini — pilih alamat di atas dan salin secara manual.",
   "workflows_open_named_in_editor": "Buka {name} di editor",
   "workflows_import_empty_note": "Tidak ada masalah — semua di berkas ini terbawa dengan tepat.",
   "workflows_report_title": "Laporan impor",

@@ -6,6 +6,7 @@
 
 	import { cn } from '#lib/utils.js';
 	import * as m from '#lib/paraglide/messages.js';
+	import { copyToClipboard } from '#lib/clipboard.js';
 	import type { ActivationNoticeView } from '#lib/workflow-editor/activation.js';
 
 	let {
@@ -33,17 +34,9 @@
 	async function copy(notice: ActivationNoticeView) {
 		if (!notice.url) return;
 		clearTimeout(resetTimer);
-		try {
-			await navigator.clipboard.writeText(notice.url);
-			copyFailed = false;
-		} catch {
-			// A page served over plain HTTP has no clipboard API at all, and a
-			// browser can refuse the write outright. The URL sits beside this
-			// button as selectable text for exactly that case, so the failure is
-			// worth naming rather than leaving the user to wonder whether the
-			// paste they are about to make is the old contents of their clipboard.
-			copyFailed = true;
-		}
+		// The toast confirms or names the failure; the URL beside the button
+		// stays selectable for a page with no clipboard API.
+		copyFailed = !(await copyToClipboard(notice.url));
 		copiedKey = notice.key;
 		resetTimer = setTimeout(() => {
 			copiedKey = null;
@@ -101,9 +94,6 @@
 									<span class="sr-only"> {m.editor_copy_for_node({ name: notice.nodeName })}</span>
 								</button>
 							</div>
-							{#if copiedKey === notice.key && copyFailed}
-								<p role="alert" class="mt-1 text-2xs text-destructive">{m.editor_clipboard_unavailable()}</p>
-							{/if}
 						{/if}
 					</div>
 					<button

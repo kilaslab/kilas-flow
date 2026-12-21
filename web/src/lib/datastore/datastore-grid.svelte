@@ -83,6 +83,7 @@
 		type CSVImportReport
 	} from '#lib/datastore/transfer.js';
 	import * as m from '#lib/paraglide/messages.js';
+	import { toast } from 'svelte-sonner';
 	import { hasStatus } from '#lib/workflow-editor/save-feedback.js';
 	import CreateApiDialog from './create-api-dialog.svelte';
 	import GridFilterBar from './grid-filter-bar.svelte';
@@ -728,6 +729,7 @@
 		try {
 			const saved = await downloadExport(id, detail?.name ?? '', includeSystem);
 			savedFilename = saved.filename;
+			toast.success(m.datastores_saved({ filename: saved.filename }));
 		} catch (error) {
 			transferError = message(error);
 		} finally {
@@ -1407,9 +1409,6 @@
 
 		{#if transferError}
 			<p role="alert" class="text-xs leading-5 text-destructive">{transferError}</p>
-		{/if}
-		{#if savedFilename}
-			<p role="status" class="text-xs leading-5 text-muted-foreground">{m.datastores_saved({ filename: savedFilename })}</p>
 		{/if}
 		{#if transferReport}
 			{#if transferReport.failed.length === 0}
