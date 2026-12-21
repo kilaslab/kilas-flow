@@ -199,6 +199,8 @@ func TestAScopedKeyReachesWhatItsScopesName(t *testing.T) {
 		{"write cannot retry", http.MethodPost, "/api/v1/executions/ex_1/retry", writer, http.StatusForbidden, "cannot run workflows"},
 		{"read cannot cancel", http.MethodPost, "/api/v1/executions/ex_1/cancel", reader, http.StatusForbidden, "cannot cancel executions"},
 		{"write cannot cancel", http.MethodPost, "/api/v1/executions/ex_1/cancel", writer, http.StatusForbidden, "cannot cancel executions"},
+		// The editor's test chat is a signed-in member's: no scope answers it.
+		{"run cannot answer the editor's chat", http.MethodPost, "/api/v1/executions/ex_1/chat-reply", runner, http.StatusForbidden, "cannot answer the editor's chat"},
 		// A copy is a new workflow, so it is the write scope or nothing.
 		{"read cannot duplicate", http.MethodPost, "/api/v1/workflows/wf_1/duplicate", reader, http.StatusForbidden, "is read-only"},
 		// Host metadata is set with the tenant-wide key only (FEAT-7t0xks):

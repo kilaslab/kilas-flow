@@ -143,6 +143,7 @@ Fields of the `ExecutionResource` body:
 | `test` | no | `boolean` | True for a test run: one queued with test, a retry of one, or a sub-workflow run one called. Node pack requests for it carried X-KilasFlow-Execution-Test: true. |
 | `trigger` | yes | `string` | — |
 | `triggerNodeId` | no | `string` | The trigger node this run started from, when one workflow declares several |
+| `waitingChatMessage` | no | `string` | The question a Respond to Chat node asked, for a run waiting on the chat's reply only |
 | `workflowId` | yes | `string` | — |
 | `workflowVersionId` | yes | `string` | — |
 
@@ -197,6 +198,7 @@ Response (skeleton — every field, placeholder values):
   "test": false,
   "trigger": "string",
   "triggerNodeId": "string",
+  "waitingChatMessage": "string",
   "workflowId": "string",
   "workflowVersionId": "string"
 }
@@ -465,6 +467,7 @@ Fields of the `ExecutionResource` body:
 | `test` | no | `boolean` | True for a test run: one queued with test, a retry of one, or a sub-workflow run one called. Node pack requests for it carried X-KilasFlow-Execution-Test: true. |
 | `trigger` | yes | `string` | — |
 | `triggerNodeId` | no | `string` | The trigger node this run started from, when one workflow declares several |
+| `waitingChatMessage` | no | `string` | The question a Respond to Chat node asked, for a run waiting on the chat's reply only |
 | `workflowId` | yes | `string` | — |
 | `workflowVersionId` | yes | `string` | — |
 
@@ -525,6 +528,7 @@ Response (skeleton — every field, placeholder values):
   "test": false,
   "trigger": "string",
   "triggerNodeId": "string",
+  "waitingChatMessage": "string",
   "workflowId": "string",
   "workflowVersionId": "string"
 }
@@ -552,6 +556,90 @@ resp, err := http.Post(baseURL+"/api/v1/executions/"+url.PathEscape(executionId)
 :::
 
 Embed: Allow with `workflow:run`. Only a run of the session’s own workflow can be retried: a sub-workflow run it started is readable but answers `404` here, because its retry would start the other workflow. The document that would run is checked against the session’s confinement first; see [Embed sessions](/guides/embed-sessions/#confinement).
+
+## Answer a run's chat question from the editor (`reply-to-execution-chat`)
+
+`POST /api/v1/executions/{id}/chat-reply`
+
+Answers the question a Respond to Chat node set to wait asked in a run the editor's test chat started, as the public chat's next message in the session would: the reply becomes the waiting node's output, with the text in chatInput, and the run is queued again. Only a signed-in member may answer, only a manual run a signed-in member queued from the chat (not a retry), and only in the session that started it. A run that is not waiting on the chat, whose wait expired, or whose question another reply answered first is refused with 409; the wait is consumed in one step, so of two racing replies one resumes the run. Text only: a reply carries no files.
+
+Parameters:
+
+| Name | In | Required | Type | Description |
+| --- | --- | --- | --- | --- |
+| `id` | path | yes | string | Execution identifier |
+
+Request body: `application/json` — `ChatReplyInputBody` (required)
+
+Request fields:
+
+| Field | Required | Type | Description |
+| --- | --- | --- | --- |
+| `chatInput` | yes | `string` | The reply, which becomes the waiting node's output as chatInput |
+| `sessionId` | yes | `string` | The editor chat's session: the sessionId of the message that started the run |
+
+Responses:
+
+| Status | Description | Body |
+| --- | --- | --- |
+| `202` | Accepted | `application/json` — `ExecutionRequestResource` |
+| `default` | Error | `application/problem+json` |
+
+Fields of the `ExecutionRequestResource` body:
+
+| Field | Required | Type | Description |
+| --- | --- | --- | --- |
+| `createdAt` | yes | `string` | — |
+| `destinationMode` | no | `string` | Whether a partial run executes its destination node (inclusive) or only the nodes before it (exclusive). |
+| `destinationNodeId` | no | `string` | The node this partial run stops at. Absent for a run of the whole graph. |
+| `draft` | no | `boolean` | True when the run executes an unsaved draft rather than the revision workflowVersionId names. |
+| `id` | yes | `string` | — |
+| `input` | no |  | — |
+| `reusedExecutionId` | no | `string` | The earlier manual run whose node outputs this partial run may reuse instead of executing those nodes again. Absent when there was none to build on. |
+| `status` | yes | `string` | — |
+| `test` | no | `boolean` | True when the run was queued as a test run. |
+| `trigger` | yes | `string` | — |
+| `triggerNodeId` | no | `string` | — |
+| `workflowId` | yes | `string` | — |
+| `workflowVersionId` | yes | `string` | — |
+
+Request (minimal — required fields only):
+
+```json
+{
+  "chatInput": "string",
+  "sessionId": "string"
+}
+```
+
+Response (skeleton — every field, placeholder values):
+
+```json
+{
+  "createdAt": "2026-01-02T15:04:05Z",
+  "destinationMode": "inclusive",
+  "destinationNodeId": "string",
+  "draft": false,
+  "id": "string",
+  "input": null,
+  "reusedExecutionId": "string",
+  "status": "string",
+  "test": false,
+  "trigger": "string",
+  "triggerNodeId": "string",
+  "workflowId": "string",
+  "workflowVersionId": "string"
+}
+```
+
+```sh
+curl -X POST "$KILASFLOW_HOST/api/v1/executions/{id}/chat-reply" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY" \
+  -H "content-type: application/json" \
+  -d '{"chatInput":"string","sessionId":"string"}'
+```
+
+Embed: Deny — `403` “This embed session cannot answer the editor's chat.”
 
 ## Delete a finished execution (`delete-execution`)
 

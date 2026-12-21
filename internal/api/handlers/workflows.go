@@ -508,11 +508,16 @@ type ExecutionResource struct {
 	// ApprovalURL its human page when it waits on an approval, and ResumeAt
 	// when a timer wait continues on its own. All are present only while the
 	// execution waits; any other status omits them.
-	ResumeURL   string                     `json:"resumeUrl,omitempty"`
-	ApprovalURL string                     `json:"approvalUrl,omitempty" doc:"The approval page, for a run waiting on an approval only"`
-	ResumeAt    *time.Time                 `json:"resumeAt,omitempty" doc:"When a run waiting on a timer resumes on its own"`
-	NodeRuns    []ExecutionNodeRunResource `json:"nodeRuns"`
-	CustomData  map[string]string          `json:"customData,omitempty" doc:"Key/value pairs an Execution Data node saved on this run, such as a customer or order ID: at most 10, keys of up to 50 characters, values of up to 255. Absent when none was saved."`
+	ResumeURL   string     `json:"resumeUrl,omitempty"`
+	ApprovalURL string     `json:"approvalUrl,omitempty" doc:"The approval page, for a run waiting on an approval only"`
+	ResumeAt    *time.Time `json:"resumeAt,omitempty" doc:"When a run waiting on a timer resumes on its own"`
+	// WaitingChatMessage is the question a Respond to Chat node asked, while
+	// the run waits for the chat's reply (POST /executions/{id}/chat-reply
+	// answers it from the editor). A pointer, so an empty question is still
+	// a chat wait.
+	WaitingChatMessage *string                    `json:"waitingChatMessage,omitempty" doc:"The question a Respond to Chat node asked, for a run waiting on the chat's reply only"`
+	NodeRuns           []ExecutionNodeRunResource `json:"nodeRuns"`
+	CustomData         map[string]string          `json:"customData,omitempty" doc:"Key/value pairs an Execution Data node saved on this run, such as a customer or order ID: at most 10, keys of up to 50 characters, values of up to 255. Absent when none was saved."`
 }
 
 type executionOutput struct {

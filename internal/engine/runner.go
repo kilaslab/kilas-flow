@@ -107,6 +107,10 @@ type ExecutionContext struct {
 	// the original's trigger item, but nobody who sent that item is waiting
 	// on it any more (Respond to Chat refuses to wait in one).
 	RetryOf string
+	// ActorKind is who queued a manual run or a retry (execution.Record's
+	// ActorKind): user for a signed-in person, key for an API key, embed for
+	// an embed session. Empty for trigger-started runs.
+	ActorKind string
 	// Stack is the workflow IDs already on the call chain, outermost first,
 	// including this one.
 	//

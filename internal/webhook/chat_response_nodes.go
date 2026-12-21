@@ -486,6 +486,14 @@ func chatReplyOutput(items []workflow.Item, message chatMessage, caller ChatCall
 	return workflow.NodeOutput{merged}
 }
 
+// ChatReplyOutput is the waiting node's output for a reply sent from the
+// editor's test chat, which answers a run the editor's own message started:
+// the same items chatReplyOutput builds for the public chat, from a text
+// reply with no files, metadata or account.
+func ChatReplyOutput(items []workflow.Item, sessionID, chatInput string) workflow.NodeOutput {
+	return chatReplyOutput(items, chatMessage{action: ChatActionSend, sessionID: sessionID, chatInput: chatInput}, ChatCaller{})
+}
+
 // withoutChatFiles is an item's binaries less the ones its files list names:
 // the files the earlier message brought, which the Chat Trigger stored.
 func withoutChatFiles(item workflow.Item) map[string]workflow.BinaryRef {

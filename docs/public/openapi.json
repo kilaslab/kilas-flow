@@ -935,6 +935,37 @@
         ],
         "type": "object"
       },
+      "ChatReplyInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/ChatReplyInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "chatInput": {
+            "description": "The reply, which becomes the waiting node's output as chatInput",
+            "maxLength": 65536,
+            "minLength": 1,
+            "type": "string"
+          },
+          "sessionId": {
+            "description": "The editor chat's session: the sessionId of the message that started the run",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "sessionId",
+          "chatInput"
+        ],
+        "type": "object"
+      },
       "ClearedDatastoreOutputBody": {
         "additionalProperties": false,
         "properties": {
@@ -3505,6 +3536,10 @@
           },
           "triggerNodeId": {
             "description": "The trigger node this run started from, when one workflow declares several",
+            "type": "string"
+          },
+          "waitingChatMessage": {
+            "description": "The question a Respond to Chat node asked, for a run waiting on the chat's reply only",
             "type": "string"
           },
           "workflowId": {
@@ -11152,6 +11187,61 @@
           }
         },
         "summary": "Cancel a workflow execution",
+        "tags": [
+          "Executions"
+        ]
+      }
+    },
+    "/api/v1/executions/{id}/chat-reply": {
+      "post": {
+        "description": "Answers the question a Respond to Chat node set to wait asked in a run the editor's test chat started, as the public chat's next message in the session would: the reply becomes the waiting node's output, with the text in chatInput, and the run is queued again. Only a signed-in member may answer, only a manual run a signed-in member queued from the chat (not a retry), and only in the session that started it. A run that is not waiting on the chat, whose wait expired, or whose question another reply answered first is refused with 409; the wait is consumed in one step, so of two racing replies one resumes the run. Text only: a reply carries no files.",
+        "operationId": "reply-to-execution-chat",
+        "parameters": [
+          {
+            "description": "Execution identifier",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Execution identifier",
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatReplyInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutionRequestResource"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Answer a run's chat question from the editor",
         "tags": [
           "Executions"
         ]

@@ -55,6 +55,8 @@ export interface ExecutionResource {
   trigger: string;
   /** The trigger node this run started from, when one workflow declares several */
   triggerNodeId?: string;
+  /** The question a Respond to Chat node asked, for a run waiting on the chat's reply only */
+  waitingChatMessage?: string;
   workflowId: string;
   workflowVersionId: string;
 }

@@ -481,6 +481,7 @@ func (service *Service) newRequest(record execution.Record, document workflow.Do
 			ID: record.ID, Mode: string(record.Trigger), Test: record.Test,
 			TenantID: record.TenantID, WorkflowID: record.WorkflowID,
 			ParentID: record.ParentExecutionID, RetryOf: record.RetryOf, Stack: stack,
+			ActorKind: record.ActorKind,
 			ResumeURL: resume.resumeURL, ApprovalURL: resume.approvalURL,
 			ResumeFormURL: resume.formURL,
 		},
