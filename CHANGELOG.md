@@ -508,7 +508,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   activate refused as a node cut off from the trigger. The wrapper already
   merged into the parser it wrapped, repairing through the chain's model; a
   model that fed only the wrapper is now left out with a note, and a model
-  that also drives something else stays.
+  that also feeds something else stays.
 - An imported AI workflow tool that called an n8n workflow ID now says so as
   a blocking entry, as the Execute Workflow node does; it used to import clean
   and fail when the agent picked the tool. An Execute Workflow node that takes
