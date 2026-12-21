@@ -346,5 +346,6 @@ rm -rf first-workflow-data .env.first-workflow cookies.txt order-triage.json
 - **Embed the editor in your own product.** Tenants, embed sessions and the host
   SDK, in fifteen minutes: [Embed quickstart](/guides/embed-quickstart/).
 - **Poll until something is ready.** A loop that passes through a Wait node asks
-  a service, waits and asks again, and holds no worker while it waits:
+  a service, waits and asks again, and holds no worker while it waits. A loop
+  that goes back through an If, retrying until the answer passes, runs too:
   [Inside one run](/concepts/execution-model/#inside-one-run).

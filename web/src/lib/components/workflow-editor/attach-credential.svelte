@@ -3,6 +3,7 @@
 	import Check from '@lucide/svelte/icons/check';
 	import KeyRound from '@lucide/svelte/icons/key-round';
 
+	import OptionSelect, { type OptionSelectOption } from '#lib/components/dashboard/option-select.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { currentLocale } from '#lib/i18n/locale.svelte.js';
 	import * as m from '#lib/paraglide/messages.js';
@@ -45,7 +46,7 @@
 	const anchor = $derived(`credential-attach-${attachment.nodeIDs.join('-')}`);
 	// Seeded from the prop once: after that the entry's own buttons decide.
 	let expanded = $state((() => open)());
-	let select = $state<HTMLSelectElement | null>(null);
+	let select = $state<HTMLButtonElement | null>(null);
 	let toggle = $state<HTMLButtonElement | null>(null);
 
 	const multiple = $derived(attachment.choices.length > 1);
@@ -71,9 +72,30 @@
 		(toggle?.isConnected ? toggle : globalThis.document?.getElementById(anchor)?.querySelector('button'))?.focus();
 	}
 
-	function pick(target: HTMLSelectElement) {
-		const value = target.value;
-		target.value = '';
+	// The report's credential form opens at z-[60] over the report sheet and
+	// its own lists at z-[70]; the picker's list goes there too, so it is never
+	// drawn beneath a layer the report raised.
+	const POPUP_ABOVE_REPORT = 'z-[70]';
+
+	// "Choose …" first, then each type's credentials and its "New …"; grouped
+	// under the type's name when the entry names more than one type. The
+	// picker is controlled and stays on "Choose …": every row is an action.
+	const choices = $derived.by<OptionSelectOption[]>(() => {
+		const rows: OptionSelectOption[] = [{ value: '', label: m.workflows_attach_credential_choose() }];
+		for (const choice of attachment.choices) {
+			const labels = credentialOptionLabels(choice.credentials, addedLabel);
+			const group = multiple ? choice.typeName : undefined;
+			for (const credential of choice.credentials) {
+				rows.push({ value: credentialValue(choice.typeID, credential.id), label: labels.get(credential.id) ?? credential.name, group });
+			}
+			if (canCreate) {
+				rows.push({ value: newCredentialValue(choice.typeID), label: m.properties_credential_new_option({ type: choice.typeName }), group, testid: 'attach-credential-new' });
+			}
+		}
+		return rows;
+	});
+
+	function pick(value: string) {
 		const before = attachment.resolved?.credentialID ?? null;
 		const outcome = chooseCredential(value, attachment, host);
 		// The picker goes and the entry reads as resolved; focus moves to its
@@ -133,36 +155,18 @@
 			<div id={`${id}-picker`} class="grid min-w-0 gap-1">
 				<label class="text-2xs font-medium" for={`${id}-select`}>{m.workflows_attach_credential_label()}</label>
 				<div class="flex min-w-0 items-center gap-2">
-					<select
-						bind:this={select}
+					<OptionSelect
+						bind:ref={select}
 						id={`${id}-select`}
-						class="h-7 w-full min-w-0 flex-1 truncate rounded-md border border-input bg-background px-1 text-xs"
+						value=""
+						options={choices}
+						controlled
+						class="w-full flex-1"
+						contentClass="{POPUP_ABOVE_REPORT} max-w-96"
 						aria-describedby={attachment.nodeIDs.length > 1 ? `${id}-scope` : undefined}
 						data-testid="attach-credential-select"
-						onchange={(event) => pick(event.currentTarget)}
-					>
-						<option value="" selected>{m.workflows_attach_credential_choose()}</option>
-						{#each attachment.choices as choice (choice.typeID)}
-							{@const labels = credentialOptionLabels(choice.credentials, addedLabel)}
-							{#if multiple}
-								<optgroup label={choice.typeName}>
-									{#each choice.credentials as credential (credential.id)}
-										<option value={credentialValue(choice.typeID, credential.id)}>{labels.get(credential.id) ?? credential.name}</option>
-									{/each}
-									{#if canCreate}
-										<option value={newCredentialValue(choice.typeID)} data-testid="attach-credential-new">{m.properties_credential_new_option({ type: choice.typeName })}</option>
-									{/if}
-								</optgroup>
-							{:else}
-								{#each choice.credentials as credential (credential.id)}
-									<option value={credentialValue(choice.typeID, credential.id)}>{labels.get(credential.id) ?? credential.name}</option>
-								{/each}
-								{#if canCreate}
-									<option value={newCredentialValue(choice.typeID)} data-testid="attach-credential-new">{m.properties_credential_new_option({ type: choice.typeName })}</option>
-								{/if}
-							{/if}
-						{/each}
-					</select>
+						onchange={pick}
+					/>
 					<Button type="button" variant="ghost" class="h-7 shrink-0 px-2 text-2xs" onclick={() => void hide()}>{m.workflows_attach_credential_cancel()}</Button>
 				</div>
 				{#if attachment.nodeIDs.length > 1}
