@@ -56,6 +56,7 @@ curl -s -H "Authorization: Bearer $KILASFLOW_API_KEY" \
 | `n8n-nodes-base.googleCalendarTrigger` | `kilasflow.googleCalendarTrigger` |
 | `@n8n/n8n-nodes-langchain.mcpTrigger` | `kilasflow.mcpTrigger` |
 | `@n8n/n8n-nodes-langchain.chatTrigger` | `kilasflow.chatTrigger` |
+| `@n8n/n8n-nodes-langchain.chat` (Respond to Chat, not a trigger; listed beside its chat) | `kilasflow.respondToChat` |
 | `@devlikeapro/n8n-nodes-waha.wahaTrigger` | `pack.wahaTrigger` |
 | `n8n-nodes-waha.wahaTrigger` | `pack.wahaTrigger` |
 | `n8n-nodes-base.formTrigger` | `kilasflow.formTrigger` |
@@ -100,10 +101,34 @@ named in the report:
   since whether the chat reads it is then unknown. Anywhere else n8n gave the
   trigger no Memory input, so the edge did nothing there and is not carried,
   and a private chat's `loadPreviousSession: memory` is not carried either.
-- `responseNodes` is kept as written and reported as blocking: KilasFlow does
-  not have Respond to Chat (`@n8n/n8n-nodes-langchain.chat`) yet, which imports
-  as the placeholder, and the chat is refused at activation until its response
-  mode is changed.
+- `responseNodes` is kept, and the chat's Respond to Chat nodes
+  (`@n8n/n8n-nodes-langchain.chat`, versions 1 to 1.3) import onto
+  `kilasflow.respondToChat` under n8n's keys: `message`, its expressions
+  included, and `options.memoryConnection` with the Memory edge it gives the
+  node. Whether a node waits is written as `operation`, read from the key its
+  version read: version 1 reads `waitUserReply`, which n8n leaves out of the
+  export when it holds its default, true, so such a node waits
+  (`sendAndWait`); 1.1 onwards read `operation`, `send` when left out. The key
+  the version ignored is not carried. A node with no `message` is reported as
+  blocking, as is `options` (or `options.memoryConnection`) given as one
+  expression: whether the node has a Memory input is then unknown, so a
+  wired memory is kept and the node is refused until the option is set. The
+  report names what differs:
+  - A wait here always lasts 24 hours, after which the run fails, so
+    `options.limitWaitTime` is not carried, and a wait n8n held with no limit
+    is reported too. Only a free-text reply is waited for: a `responseType` of
+    `approval` or a form is carried, reported as blocking, and refused when
+    the workflow is saved.
+  - n8n's node also added the visitor's reply to the memory as their turn;
+    here only the message sent is added.
+  - Version 1.1 put the reply under `data` (`$json.data.chatInput`); here it is
+    at the top of the item, as from 1.2. Version 1.3 passes on the chat's
+    message after sending rather than the node's items; here the items pass
+    on, as in 1.0 to 1.2. Both are reported only where a step reads the
+    node's output.
+  - `options.autoSaveHighlightedData` is not carried, and a memory wired to a
+    node whose message does not go to memory did nothing in n8n and is not
+    carried either.
 - Respond to Chat as an agent's tool (`@n8n/n8n-nodes-langchain.chatTool`)
   has no counterpart: it imports as the placeholder, with a sentence on having
   the agent put the message in its answer instead.
@@ -135,7 +160,12 @@ authentication, the hosted page's options, `allowedOrigins`,
 trigger, which no version of n8n's private chat has; each is named in the
 export report. Its `lastNode` response mode is n8n's private default and is
 not written. A chat whose `public` is an expression is written with everything,
-as one that may be public. See
+as one that may be public. A Respond to Chat node goes back at the version it
+came from, at 1 only while it keeps that version's `waitUserReply` alone, and at
+1.2 when written here or imported from 1, since 1.2's reply and passed-on items
+are what this server's node does (and, for a free-text reply, 1.0's); a waiting
+node is written with no time limit, n8n's default, and the export report says
+so, as it does for a node kept at 1.1 that waits or at 1.3 that only sends. See
 [Chat Trigger](/concepts/chat-trigger/#moving-from-n8n).
 
 The legacy Cron and Interval triggers map onto Schedule Trigger, which is what

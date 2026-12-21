@@ -480,11 +480,12 @@ func (service *Service) newRequest(record execution.Record, document workflow.Do
 		Execution: ExecutionContext{
 			ID: record.ID, Mode: string(record.Trigger), Test: record.Test,
 			TenantID: record.TenantID, WorkflowID: record.WorkflowID,
-			ParentID: record.ParentExecutionID, Stack: stack,
+			ParentID: record.ParentExecutionID, RetryOf: record.RetryOf, Stack: stack,
 			ResumeURL: resume.resumeURL, ApprovalURL: resume.approvalURL,
 			ResumeFormURL: resume.formURL,
 		},
 		Workflow:    service.workflowContext(document),
+		Trigger:     triggerOf(document, record.TriggerNodeID),
 		Workflows:   service,
 		StaticData:  service.staticDataFor(record),
 		Dedupe:      service.dedupe,
@@ -509,6 +510,18 @@ func (service *Service) newRequest(record execution.Record, document workflow.Do
 		request.NodeStartSink = trace.start
 	}
 	return request
+}
+
+// triggerOf is the node a run started from, as a node that answers its
+// trigger reads it: its type and parameters, shared rather than copied, and
+// read only.
+func triggerOf(document workflow.Document, triggerNodeID string) TriggerNode {
+	for _, node := range document.Nodes {
+		if node.ID == triggerNodeID {
+			return TriggerNode{Type: node.Type, Parameters: node.Parameters}
+		}
+	}
+	return TriggerNode{}
 }
 
 // workflowTimezoneSetting names the document setting holding a workflow's own
@@ -555,7 +568,7 @@ func validateSuspend(suspended *SuspendError, now time.Time) (time.Time, error) 
 		mode = suspended.Ticket.Mode
 	}
 	switch mode {
-	case WaitModeApproval, WaitModeInterval, WaitModeUntil, WaitModeWebhook, WaitModeForm:
+	case WaitModeApproval, WaitModeInterval, WaitModeUntil, WaitModeWebhook, WaitModeForm, WaitModeChat:
 	default:
 		return time.Time{}, fmt.Errorf("node %q asked to wait without a wait mode", suspended.NodeID)
 	}
@@ -884,6 +897,28 @@ func FormPageOf(wait repository.Wait) (json.RawMessage, bool) {
 	return checkpoint.Page, true
 }
 
+// ChatPause is what a chat wait holds for the chat that resumes it: the
+// message its node sent before waiting, and the items the node was given,
+// which the reply is merged onto.
+type ChatPause struct {
+	Message string
+	Items   []workflow.Item
+}
+
+// ChatPauseOf reads a chat wait's pause from its checkpoint. It reports false
+// for any other wait, and for a checkpoint that cannot be read. Nothing else
+// of the checkpoint leaves this function.
+func ChatPauseOf(wait repository.Wait) (ChatPause, bool) {
+	if wait.Mode != WaitModeChat || len(wait.Checkpoint) == 0 {
+		return ChatPause{}, false
+	}
+	checkpoint, err := unmarshalCheckpoint(wait.Checkpoint)
+	if err != nil {
+		return ChatPause{}, false
+	}
+	return ChatPause{Message: checkpoint.ChatMessage, Items: checkpoint.Input["main"]}, true
+}
+
 // refuseSuspendInChild turns a wait inside a called sub-workflow into a clear
 // failure. The child runs inline in its parent's worker: suspending it would
 // snapshot the parent at the calling node and re-execute the child's
@@ -944,6 +979,10 @@ func (service *Service) WaitingLinks(ctx context.Context, tenant repository.Tena
 	}
 	if strings.TrimSpace(wait.ResumeToken) == "" {
 		return ResumeLinks{}, false
+	}
+	if wait.Mode == WaitModeChat {
+		// Only the chat's next message resumes it: there is no link to give.
+		return ResumeLinks{}, true
 	}
 	links := ResumeLinks{ResumeURL: service.ResumeURL(wait.ResumeToken)}
 	if _, servesPage := FormPageOf(wait); servesPage {

@@ -74,6 +74,12 @@ const (
 	// wait, by a call whose body becomes the node's output, and failed by name
 	// like one when nobody answers before the deadline.
 	WaitModeForm = "form"
+	// WaitModeChat suspends until the person chatting answers: a Respond to
+	// Chat node that waits for the user's reply. Only the public chat the
+	// run answers resumes it, with the next message of the same session; the
+	// resume URL refuses it, and nobody answering before the deadline fails
+	// the run by name, like a webhook wait.
+	WaitModeChat = "chat"
 )
 
 // EventExecutionWaiting is published when an execution suspends. Non-terminal
@@ -174,6 +180,12 @@ type SuspendError struct {
 	// checkpoint, which is the only durable state a wait has, so the page
 	// survives a restart exactly as the rest of the suspension does.
 	Page json.RawMessage
+	// ChatMessage is what a Respond to Chat node said before it waits for
+	// the reply: the chat shows it when the run pauses. Kept in the
+	// checkpoint for the reason Page is: a suspending node has no trace row
+	// of its own until it resumes, and the chat may be answered from another
+	// process. Empty for every other wait.
+	ChatMessage string
 	// NodeID and Checkpoint are filled by the runner at catch time: the
 	// suspending node and the exact run state a resumed run continues from.
 	NodeID     string

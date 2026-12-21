@@ -515,14 +515,31 @@ const DefaultDeliveryWindow = 5 * time.Minute
 // the other tenant's execution. Dedupe fails open on that label and never
 // crosses tenants, which is the safe half of the trade.
 func (store *GORMWorkflowStore) ClaimDelivery(ctx context.Context, tenantID, route, deliveryID, executionID string, window time.Duration) (string, bool, error) {
+	claim, claimed, err := store.ClaimDeliveryRecord(ctx, tenantID, route, deliveryID, executionID, window)
+	return claim.ExecutionID, claimed, err
+}
+
+// DeliveryClaim is one delivery claim as ClaimDeliveryRecord took or found
+// it: the execution it names and when it expires.
+type DeliveryClaim struct {
+	ExecutionID string
+	ExpiresAt   time.Time
+}
+
+// ClaimDeliveryRecord is ClaimDelivery that also answers the claim's expiry,
+// from the same statements: the one it wrote when it won, the one it found
+// when it lost. A chat derives from it when its session's last message
+// renewed the claim (see RenewDelivery). A delivery with no identifier has no
+// claim and answers a zero expiry.
+func (store *GORMWorkflowStore) ClaimDeliveryRecord(ctx context.Context, tenantID, route, deliveryID, executionID string, window time.Duration) (DeliveryClaim, bool, error) {
 	if route == "" || deliveryID == "" {
 		// Nothing to dedupe on. A delivery with no identifier is never
 		// collapsed with another, because the only alternative — hashing the
 		// body — would treat two genuinely identical messages as one.
-		return "", true, nil
+		return DeliveryClaim{}, true, nil
 	}
 	if tenantID == "" {
-		return "", false, ErrTenantRequired
+		return DeliveryClaim{}, false, ErrTenantRequired
 	}
 	if window <= 0 {
 		window = DefaultDeliveryWindow
@@ -535,7 +552,7 @@ func (store *GORMWorkflowStore) ClaimDelivery(ctx context.Context, tenantID, rou
 	if err := store.db.WithContext(ctx).
 		Where("tenant_id = ? AND route = ? AND delivery_id = ? AND expires_at < ?", tenantID, route, deliveryID, now).
 		Delete(&webhookDeliveryModel{}).Error; err != nil {
-		return "", false, fmt.Errorf("clear expired delivery: %w", err)
+		return DeliveryClaim{}, false, fmt.Errorf("clear expired delivery: %w", err)
 	}
 
 	claim := webhookDeliveryModel{
@@ -544,16 +561,16 @@ func (store *GORMWorkflowStore) ClaimDelivery(ctx context.Context, tenantID, rou
 		ExpiresAt: now.Add(window), CreatedAt: now,
 	}
 	if err := store.db.WithContext(ctx).Create(&claim).Error; err == nil {
-		return executionID, true, nil
+		return DeliveryClaim{ExecutionID: executionID, ExpiresAt: claim.ExpiresAt}, true, nil
 	}
 
 	var existing webhookDeliveryModel
 	if err := store.db.WithContext(ctx).
 		Where("tenant_id = ? AND route = ? AND delivery_id = ?", tenantID, route, deliveryID).
 		First(&existing).Error; err != nil {
-		return "", false, fmt.Errorf("read existing delivery: %w", err)
+		return DeliveryClaim{}, false, fmt.Errorf("read existing delivery: %w", err)
 	}
-	return existing.ExecutionID, false, nil
+	return DeliveryClaim{ExecutionID: existing.ExecutionID, ExpiresAt: existing.ExpiresAt.UTC()}, false, nil
 }
 
 // RecordDeliveryExecution attaches the queued execution to a claim taken before
@@ -573,6 +590,58 @@ func (store *GORMWorkflowStore) RecordDeliveryExecution(ctx context.Context, ten
 	return store.db.WithContext(ctx).Model(&webhookDeliveryModel{}).
 		Where("tenant_id = ? AND route = ? AND delivery_id = ?", tenantID, route, deliveryID).
 		Update("execution_id", executionID).Error
+}
+
+// RenewDelivery points a claim at an execution and keeps it for window from
+// now, scoped by tenant like RecordDeliveryExecution. A chat remembers a
+// session's run under such a claim and renews it with every message, so a
+// conversation is remembered as long as its last message's wait may last,
+// not as long as its first one's; and since every message renews it with the
+// same window, the claim's expiry less that window is when the session's last
+// message arrived (unless ExtendDelivery has since stretched it over a long
+// wait, which the chat accounts for).
+//
+// A claim it finds no row of (expired and cleared, purged, or another
+// tenant's) is reported as ErrNotFound rather than as a renewal that did not
+// happen: the chat logs that its session will start anew.
+func (store *GORMWorkflowStore) RenewDelivery(ctx context.Context, tenantID, route, deliveryID, executionID string, window time.Duration) error {
+	if route == "" || deliveryID == "" || executionID == "" {
+		return nil
+	}
+	if tenantID == "" {
+		return ErrTenantRequired
+	}
+	if window <= 0 {
+		window = DefaultDeliveryWindow
+	}
+	result := store.db.WithContext(ctx).Model(&webhookDeliveryModel{}).
+		Where("tenant_id = ? AND route = ? AND delivery_id = ?", tenantID, route, deliveryID).
+		Updates(map[string]any{"execution_id": executionID, "expires_at": time.Now().UTC().Add(window)})
+	if result.Error != nil {
+		return fmt.Errorf("renew delivery: %w", result.Error)
+	}
+	if result.RowsAffected == 0 {
+		return fmt.Errorf("renew delivery: %w", ErrNotFound)
+	}
+	return nil
+}
+
+// ExtendDelivery keeps a claim that still names executionID until at least
+// until, scoped by tenant. It never shortens a claim and never touches one a
+// later message has pointed at another run, so it reports nothing when it
+// finds no such row. A chat uses it when its run pauses on a wait that outlasts
+// the window its last message renewed the claim for.
+func (store *GORMWorkflowStore) ExtendDelivery(ctx context.Context, tenantID, route, deliveryID, executionID string, until time.Time) error {
+	if route == "" || deliveryID == "" || executionID == "" {
+		return nil
+	}
+	if tenantID == "" {
+		return ErrTenantRequired
+	}
+	return store.db.WithContext(ctx).Model(&webhookDeliveryModel{}).
+		Where("tenant_id = ? AND route = ? AND delivery_id = ? AND execution_id = ? AND expires_at < ?",
+			tenantID, route, deliveryID, executionID, until.UTC()).
+		Update("expires_at", until.UTC()).Error
 }
 
 // ReleaseDelivery drops a claim that never got an execution. It deletes only

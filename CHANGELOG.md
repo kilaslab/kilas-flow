@@ -32,6 +32,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- **n8n's Respond to Chat imports and exports.** `@n8n/n8n-nodes-langchain.chat` (1 to 1.3) maps onto `kilasflow.respondToChat` with its message, operation (version 1's `waitUserReply`, true when left out, becomes the matching operation), memory option and Memory edge, so a chat set to `responseNodes` imports without a blocking note; the report names the wait limit or a wait with none (a wait here ends after 24 hours), approval and form replies, a missing message and options given as one expression (blocking; a memory wired to such a node is kept), the reply n8n also added to memory, and, where a step reads the node's output, 1.1's and 1.3's output shapes; export writes the version it came from, or 1.2 for a node written here or imported from 1. See [Migrating from n8n](docs/src/content/docs/guides/n8n-migration.md#triggers).
+
 - **Importing an n8n chat keeps it public.** The n8n importer carries the Chat
   Trigger's settings from every version n8n publishes (1 to 1.5): public,
   hosted page or embedded widget, authentication, opening messages and every
@@ -44,11 +46,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   carry: n8n Chat Hub's settings, `requireExecuteAccess`, `trustedSource`, the
   signed-in user's `firstName` and `lastName`, `autoSaveHighlightedData`,
   `options.binaryPropertyName`, default wording, the chat's public address
-  (every embedding page and shared link needs the new one), and, as blocking,
-  `responseNodes` (kept as written; Respond to Chat imports as the placeholder,
-  with a suggestion, and its agent-tool form with a sentence on doing without
-  it), expressions in chat settings or in the whole options, and values the
-  chat does not accept. Export writes the chat back under n8n's keys at a
+  (every embedding page and shared link needs the new one), Respond to
+  Chat's agent-tool form (imported as the placeholder, with a sentence on doing
+  without it), and, as blocking, expressions in chat settings or in the whole
+  options, and values the chat does not accept. Export writes the chat back under n8n's keys at a
   version that has its response mode, leaving a private chat's
   authentication, hosted-page options and Respond to Webhook answer out, as
   n8n's private chat has none. Until now every chat setting was dropped and an
@@ -445,6 +446,42 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   from one of another type). The hosted page runs only the chat widget's
   script under a per-response nonce and Trusted Types, with the author's text
   passed as data; a chat behind KilasFlow sign-in is framed only by this
+  instance and origins listed by name. See
+  [Chat Trigger](docs/src/content/docs/concepts/chat-trigger.md).
+- **Respond to Chat.** A new node, Respond to Chat
+  (`kilasflow.respondToChat`), sends a message into the chat that started the
+  run, and the Chat Trigger's response mode **Using Respond to Chat nodes**
+  (`responseNodes`) answers through it, with n8n's keys (`message`,
+  `operation` `send` or `sendAndWait`, `options.memoryConnection`, and the
+  first version's `waitUserReply`). Each message reaches the chat as one
+  `begin`/`item`/`end` in the streaming format, read from the run's record
+  (again about once a second while the run works, reading only the node runs
+  that sent something, so a "one moment" message arrives before a slow step
+  ends, and what was said is still sent when the chat times out); a workflow
+  with the node saves its progress as it goes even with
+  `saveExecutionProgress` off. A node that waits pauses the run until the visitor's next
+  message in the same session, which becomes its output (`$json.chatInput`,
+  `user` being whoever replied); nothing else resumes it (the resume URL
+  answers `404`), and in a chat behind a sign-in the session belongs to the
+  signed-in account (for an embed session, to the host's user it was minted
+  for), so another account's or customer's message with the same `sessionId`
+  starts its own run. A message while the session's run is still answering
+  (queued, running, or waiting on a Wait node or a form, within the chat
+  timeout of the previous message), or racing another for one wait, is
+  refused with `409` rather than starting a second run; a reply is admitted like a new message (`503` while the
+  server stops, `429` with the workspace's queue full), and an unreadable
+  session is `503`, never a second run. A message with files is `415` while
+  the run waits, and a wait unanswered after 24 hours (`limitWaitTime` is not
+  read) fails the run, so the session's next message starts a new one. The
+  `sessionId` is the only key to a conversation: choose one nobody can guess.
+  With the memory option the message is stored in the wired memory as the
+  AI's turn, in the chat's session even after an AI Agent. A node outside
+  such a chat, a wait inside a called sub-workflow, on the canvas, in a retry
+  or in a run a session loaded by hand, and a reply type other than free text
+  are refused, by name. The canvas Chat panel does not
+  show these messages yet; it answers with the newest item that has an
+  `output` or a `text`. See
+  [Chat Trigger](docs/src/content/docs/concepts/chat-trigger.md#respond-to-chat).
   instance and origins listed by name. A chat's allowed origins decide which
   sites may send it messages at all, not only which may read the answers: a
   message (JSON or multipart) whose `Origin` the list does not name, `null`

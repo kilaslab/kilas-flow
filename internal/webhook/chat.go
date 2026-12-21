@@ -143,9 +143,15 @@ var chatSessionID = regexp.MustCompile(`^[A-Za-z0-9._:-]+$`)
 // ChatCaller is who a chat that requires a KilasFlow sign-in admitted.
 // UserID and Email name a signed-in user; both are empty for the holder of an
 // embed session, who is the host's customer rather than an account here.
+//
+// Subject names an embed session's end user (the host's actor, or the embed
+// session itself when the host named none). It is never a user of the item a
+// message becomes: it only keeps one end user's Respond to Chat sessions apart
+// from another's (see chatSessionKey), as UserID keeps accounts apart.
 type ChatCaller struct {
-	UserID string
-	Email  string
+	UserID  string
+	Email   string
+	Subject string
 }
 
 // ChatIdentity decides who may use a chat whose authentication is
@@ -287,6 +293,7 @@ func attachedMemory(document workflow.Document, triggerID string) (map[string]an
 // within the body limit; r is the request on its unstopped context and
 // released the request as the server handed it over.
 func (handler *Handler) serveChat(w http.ResponseWriter, r, released *http.Request, binding repository.WebhookBinding, delivery Delivery) {
+	binding = withoutDeliveryHeader(binding)
 	settings := chatSettingsOf(binding)
 	switch r.Method {
 	case http.MethodGet, http.MethodHead:
@@ -332,6 +339,12 @@ func (handler *Handler) serveChat(w http.ResponseWriter, r, released *http.Reque
 		problem(w, http.StatusBadRequest, "The message could not be encoded.")
 		return
 	}
+	if settings.responseMode == ChatRespondNodes && message.action == ChatActionSend {
+		// Respond to Chat nodes answer, and the message may be the reply a
+		// waiting run is held for (see chat_response_nodes.go).
+		handler.serveChatResponseNodes(w, r, released, binding, message, payload)
+		return
+	}
 	record, queued := handler.queueDelivery(w, r, released, binding, payload)
 	if !queued {
 		return
@@ -358,6 +371,26 @@ func (handler *Handler) serveChat(w http.ResponseWriter, r, released *http.Reque
 			settle:  answerChatReply,
 		})
 	}
+}
+
+// withoutDeliveryHeader is a chat's binding with no deliveryIdHeader: a chat
+// message is never deduplicated by a header its sender sets, so a header can
+// neither swallow a visitor's message as a duplicate nor name a delivery claim
+// beside the sessions' (see chatSessionKeyPrefix). The Chat Trigger offers no
+// such option; a document that carries one anyway is answered as if it did
+// not.
+func withoutDeliveryHeader(binding repository.WebhookBinding) repository.WebhookBinding {
+	if _, present := binding.Parameters["deliveryIdHeader"]; !present {
+		return binding
+	}
+	parameters := make(map[string]any, len(binding.Parameters))
+	for key, value := range binding.Parameters {
+		if key != "deliveryIdHeader" {
+			parameters[key] = value
+		}
+	}
+	binding.Parameters = parameters
+	return binding
 }
 
 // refuseChatWithoutPage answers GET or HEAD to an embedded chat, which has
@@ -430,7 +463,9 @@ func (handler *Handler) chatOriginAllowed(r *http.Request, binding repository.We
 // list of messages, which no model streams. A run that answers from a Respond
 // node still does, because that is how its author chose to answer. A mode
 // this server does not serve, which only a document that skipped validation
-// can carry, is answered from the run's result.
+// can carry, is answered from the run's result. A message to a chat answered
+// by Respond to Chat nodes never reaches here (serveChatResponseNodes); a
+// session loaded by hand there is answered from the run's result too.
 func chatAnswerMode(settings chatSettings, action string) string {
 	switch settings.responseMode {
 	case ChatRespondStreaming:
@@ -1358,8 +1393,10 @@ func (handler *Handler) writeChatPage(w http.ResponseWriter, r *http.Request, bi
 		// an attach button that can only fail.
 		AllowFileUploads:      settings.allowFiles && handler.binaries != nil,
 		AllowedFilesMimeTypes: settings.mimeTypes,
-		Streaming:             settings.responseMode == ChatRespondStreaming,
-		CustomCSS:             customCSS,
+		// A chat answered by Respond to Chat nodes answers in the streaming
+		// format too, one whole message per node.
+		Streaming: settings.responseMode == ChatRespondStreaming || settings.responseMode == ChatRespondNodes,
+		CustomCSS: customCSS,
 		// The page and the chat share this origin, so the visitor's session
 		// cookie travels with a chat that requires a sign-in, and with no
 		// other.

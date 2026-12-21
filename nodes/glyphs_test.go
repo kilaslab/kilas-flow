@@ -19,6 +19,9 @@ import (
 // entry maps the variant to the type whose glyph it borrows, so the exception
 // is spelled out rather than inferred from a naming pattern.
 var glyphVariants = map[string]string{
+	// Respond to Chat answers the chat its trigger opened, and draws its
+	// trigger's glyph, as n8n draws both with one icon.
+	"kilasflow.respondToChat":  "kilasflow.chatTrigger",
 	"kilasflow.calculatorTool": "kilasflow.calculator",
 	"kilasflow.datastoreTool":  "kilasflow.datastore",
 	"kilasflow.httpTool":       "kilasflow.httpRequest",

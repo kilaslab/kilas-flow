@@ -18,6 +18,7 @@ func RegisterAll(registry *node.Registry) error {
 	for _, definition := range []node.Definition{
 		manualTrigger(),
 		chatTrigger(),
+		respondToChatNode(),
 		setNode(),
 		ifNode(),
 		mergeNode(),
