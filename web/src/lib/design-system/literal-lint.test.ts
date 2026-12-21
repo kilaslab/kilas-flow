@@ -34,19 +34,15 @@ const ALLOWED: Record<string, string> = {
 };
 
 /**
- * Colour literals still owed by a ticket, per file. May only go down.
- * sticky.ts: the inspector's swatches (FEAT-xj5tv6 AC4).
- * node-visual.ts: the tile's idle and error shadows (FEAT-xj5tv6, FEAT-6m295t).
+ * Colour literals still owed by a ticket, per file. May only go down; the
+ * canvas pass (FEAT-xj5tv6) paid off the sticky swatches and tile shadows.
  */
-const COLOUR_BUDGET: Record<string, number> = {
-	'lib/workflow-editor/sticky.ts': 14,
-	'lib/workflow-editor/node-visual.ts': 3
-};
+const COLOUR_BUDGET: Record<string, number> = {};
 
 /** Arbitrary classes owed by a ticket, in all of web/src. May only go down. */
 const CLASS_BUDGET = {
-	// FEAT-pqnxx4: the 11/12/13/14/16/20 px scale replaces them.
-	text: 216,
+	// FEAT-pqnxx4: the 11/12/13/14/16/20 px scale replaced all 216.
+	text: 0,
 	// FEAT-xj5tv6 and the primitives' radius pass.
 	rounded: 7
 };

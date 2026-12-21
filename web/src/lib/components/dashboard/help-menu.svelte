@@ -50,7 +50,7 @@
 	<Dropdown.Trigger
 		aria-label={collapsed ? m.nav_help() : undefined}
 		title={collapsed ? m.nav_help() : undefined}
-		class="flex h-7 w-full items-center rounded-md text-[0.8125rem] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-sidebar-accent-foreground active:bg-sidebar-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring {collapsed
+		class="flex h-7 w-full items-center rounded-md text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-sidebar-accent-foreground active:bg-sidebar-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring {collapsed
 			? 'justify-center px-0'
 			: 'gap-3 px-2'}"
 	>

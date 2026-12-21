@@ -1,6 +1,25 @@
 import { computed, defineComponent, h, onBeforeUnmount, onMounted, ref, shallowRef, watch, type PropType } from 'vue';
-import type { EditorEvent, EmbedSessionHandle, ExecutionListFilters, FocusResult, RunResult, SaveResult } from '@kilaslab/flow-sdk/browser';
-import { createController, frameKey, type Controller, type EmbedCallbacks, type SessionRefresher } from './core.js';
+import type {
+	DatastoreEvent,
+	EditorEvent,
+	EmbedSessionHandle,
+	ExecutionListFilters,
+	FocusResult,
+	RefreshResult,
+	RunResult,
+	SaveResult
+} from '@kilaslab/flow-sdk/browser';
+import {
+	createController,
+	createDatastoreController,
+	datastoreFrameKey,
+	frameKey,
+	type Controller,
+	type DatastoreCallbacks,
+	type DatastoreController,
+	type EmbedCallbacks,
+	type SessionRefresher
+} from './core.js';
 
 /** Props both components take. A change to anything but `session` and `refreshSession` remounts the frame. */
 const frameProps = {
@@ -132,8 +151,8 @@ function useFrame(kind: 'editor' | 'executions', props: FrameProps, emit: Emit) 
 	return { container, controller };
 }
 
-function notMounted(command: string): Promise<never> {
-	return Promise.reject(new Error(`<KilasFlowEditor> is not mounted, so ${command}() has nothing to answer it.`));
+function notMounted(command: string, component = '<KilasFlowEditor>'): Promise<never> {
+	return Promise.reject(new Error(`${component} is not mounted, so ${command}() has nothing to answer it.`));
 }
 
 /** The embedded KilasFlow workflow editor (or, with `executionId`, one run's trace). */
@@ -187,4 +206,111 @@ export interface KilasFlowEditorExposed {
 	save(): Promise<SaveResult>;
 	run(): Promise<RunResult>;
 	focusNode(nodeId: string): Promise<FocusResult>;
+}
+
+/**
+ * Emitted by `<KilasFlowDatastore>`, named after the grid's own events:
+ * `ready`, `rows-changed`, `session-expiring`, `unauthorized`, `grid-error`
+ * (the grid's `error` event), plus `event` for every one of them and `error`
+ * when the component itself could not do its part.
+ */
+const datastoreEmitted = ['event', 'ready', 'rows-changed', 'session-expiring', 'unauthorized', 'grid-error', 'error'] as const;
+
+type DatastoreEmit = (name: (typeof datastoreEmitted)[number], payload: DatastoreEvent | Error) => void;
+
+/** One embedded data table: the grid, with the session's branding and scopes. */
+export const KilasFlowDatastore = defineComponent({
+	name: 'KilasFlowDatastore',
+	props: {
+		/** Absolute base URL of the KilasFlow deployment. */
+		baseUrl: { type: String, required: true },
+		/**
+		 * A datastore session minted by the host's backend: `datastore:read` for a
+		 * read-only grid, `datastore:write` to edit rows. A new object for the same
+		 * table is handed to the open grid without a reload; a session for another
+		 * table remounts it.
+		 */
+		session: { type: Object as PropType<EmbedSessionHandle>, required: true },
+		/** Table to open. Defaults to the one the session was minted for; another is refused. */
+		datastoreId: String,
+		/** Language tag for the grid's chrome, e.g. `'id'`. */
+		locale: String,
+		/** The iframe's accessible title. */
+		title: String,
+		/** Class for the iframe itself. The wrapper element takes `class` as usual. */
+		frameClass: String,
+		/** Mints a replacement session; called on `session-expiring` and `unauthorized`. */
+		refreshSession: Function as PropType<SessionRefresher>,
+		/** How long to wait for the grid to announce itself. Default 15s. */
+		handshakeTimeoutMs: Number,
+		/** How long `refresh` may go unanswered. Default 15s. */
+		commandTimeoutMs: Number
+	},
+	emits: datastoreEmitted as unknown as string[],
+	setup(props, { emit, expose }) {
+		const container = ref<HTMLElement | null>(null);
+		const controller = shallowRef<DatastoreController | null>(null);
+		const send = emit as DatastoreEmit;
+
+		const identity = () => ({
+			baseUrl: props.baseUrl,
+			datastoreId: props.datastoreId,
+			locale: props.locale,
+			title: props.title,
+			className: props.frameClass,
+			handshakeTimeoutMs: props.handshakeTimeoutMs,
+			commandTimeoutMs: props.commandTimeoutMs
+		});
+		const key = computed(() => datastoreFrameKey(identity(), props.session));
+		const callbacks: DatastoreCallbacks & { refreshSession?: SessionRefresher } = {
+			onEvent: (event) => send('event', event),
+			onReady: (event) => send('ready', event),
+			onRowsChanged: (event) => send('rows-changed', event),
+			onSessionExpiring: (event) => send('session-expiring', event),
+			onUnauthorized: (event) => send('unauthorized', event),
+			onGridError: (event) => send('grid-error', event),
+			onError: (error) => send('error', error),
+			get refreshSession() {
+				return props.refreshSession;
+			}
+		};
+
+		const mount = () => {
+			controller.value?.dispose();
+			controller.value = null;
+			if (!container.value) return;
+			controller.value = createDatastoreController({
+				...identity(),
+				container: container.value,
+				session: props.session,
+				callbacks: () => callbacks
+			});
+		};
+
+		onMounted(mount);
+		watch(key, mount);
+		watch(
+			() => props.session,
+			(session) => controller.value?.updateSession(session)
+		);
+		onBeforeUnmount(() => {
+			controller.value?.dispose();
+			controller.value = null;
+		});
+
+		expose({
+			get iframe(): HTMLIFrameElement | null {
+				return controller.value?.iframe ?? null;
+			},
+			refresh: (): Promise<RefreshResult> => controller.value?.refresh() ?? notMounted('refresh', '<KilasFlowDatastore>')
+		});
+		return () => h('div', { ref: container, 'data-kilasflow': 'datastore' });
+	}
+});
+
+/** What a template ref on `<KilasFlowDatastore>` reaches. */
+export interface KilasFlowDatastoreExposed {
+	readonly iframe: HTMLIFrameElement | null;
+	/** Rereads the table, keeping the reader's filters and sort: for rows your backend changed. */
+	refresh(): Promise<RefreshResult>;
 }

@@ -303,9 +303,9 @@
 								{m.schedules_row_timing({ next: rowTime(schedule.nextRunAt), last: rowTime(schedule.lastRunAt) })}
 							</p>
 							{#if triggerOwned(schedule)}
-								<p class="text-[0.625rem] text-muted-foreground">{m.schedules_trigger_managed()} <a class="text-(--kf-accent-text) underline underline-offset-2" href={`/app/workflows/${schedule.workflowId}`}>{m.schedules_open_in_editor()}</a>.</p>
+								<p class="text-2xs text-muted-foreground">{m.schedules_trigger_managed()} <a class="text-(--kf-accent-text) underline underline-offset-2" href={`/app/workflows/${schedule.workflowId}`}>{m.schedules_open_in_editor()}</a>.</p>
 							{:else if inactiveWarning(schedule)}
-								<p class="text-[0.625rem] text-warning" role="note">{inactiveWarning(schedule)}</p>
+								<p class="text-2xs text-warning" role="note">{inactiveWarning(schedule)}</p>
 							{/if}
 						</div>
 					<StatusBadge
