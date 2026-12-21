@@ -1,12 +1,14 @@
 package n8n
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
 	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/expression"
+	"github.com/kilaslab/kilas-flow/internal/webhook"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 	"github.com/kilaslab/kilas-flow/nodes"
 )
@@ -532,22 +534,17 @@ func gmailToKilas(node Node) (map[string]any, []Unsupported) {
 }
 
 // gmailSendAndWaitToKilas reads a send-and-wait's response settings. The
-// approval choices keep n8n's fixed-collection shape, which the node reads; a
-// custom form is refused, because this server's node answers by approval or
-// free text only, and the form's own fields go with it.
+// approval choices keep n8n's fixed-collection shape, which the node reads. A
+// custom form keeps its definition: the field rows, converted as a Form
+// node's are, or the JSON that defines them; a field this server's hosted
+// form cannot draw blocks the import by name. Form settings on a node that
+// answers by approval or free text are named and dropped.
 func gmailSendAndWaitToKilas(node Node, parameters map[string]any) []Unsupported {
 	var issues []Unsupported
 	if approval, present := node.Parameters["approvalOptions"]; present {
 		parameters["approvalOptions"] = deepFromN8NValue(approval)
 	}
 	responseType := stringParameter(node.Parameters, "responseType")
-	if responseType == "customForm" {
-		issues = append(issues, Unsupported{
-			Severity: SeverityBlocking, Field: "responseType",
-			Reason: "this server's Gmail send and wait answers by approval or free text, and this node asks for a custom form; " +
-				"switch it to free text, or send the form's link with a Wait set to resume on a form, before activating",
-		})
-	}
 	for _, key := range []string{"defineForm", "formFields", "jsonOutput"} {
 		if _, present := parameters[key]; present {
 			delete(parameters, key)
@@ -559,7 +556,111 @@ func gmailSendAndWaitToKilas(node Node, parameters map[string]any) []Unsupported
 			}
 		}
 	}
+	if responseType != "customForm" {
+		return issues
+	}
+	define := defaultString(stringParameter(node.Parameters, "defineForm"), "fields")
+	parameters["defineForm"] = define
+	var rows []any
+	switch define {
+	case "json":
+		value, present := node.Parameters["jsonOutput"]
+		if !present || value == nil {
+			issues = append(issues, Unsupported{
+				Severity: SeverityBlocking, Field: "jsonOutput",
+				Reason: "this custom form is defined using JSON and holds no fields; add them before activating",
+			})
+			return issues
+		}
+		parameters["jsonOutput"] = fromN8NValue(value)
+		if text, isText := value.(string); isText && !strings.HasPrefix(strings.TrimSpace(text), "=") {
+			// Literal JSON is checked now; an expression is checked when the
+			// node runs, against the data it resolves.
+			if err := json.Unmarshal([]byte(strings.TrimSpace(text)), &rows); err != nil {
+				issues = append(issues, Unsupported{
+					Severity: SeverityBlocking, Field: "jsonOutput",
+					Reason: "this custom form's JSON is not an array of field objects; fix it before activating",
+				})
+			}
+		} else if list, isList := value.([]any); isList {
+			rows = list
+		}
+	case "fields":
+		fields, fieldIssues := formFieldsToKilas(node.Parameters["formFields"], "formFields")
+		issues = append(issues, fieldIssues...)
+		gmailCarryFieldNames(node, fields)
+		if len(fields) == 0 {
+			issues = append(issues, Unsupported{
+				Severity: SeverityBlocking, Field: "formFields",
+				Reason: "this custom form has no fields, so its answer would carry nothing; add them before activating",
+			})
+			return issues
+		}
+		parameters["formFields"] = map[string]any{"values": fields}
+		rows = fields
+	default:
+		issues = append(issues, Unsupported{
+			Severity: SeverityBlocking, Field: "defineForm",
+			Reason: fmt.Sprintf("this custom form is defined by %q; this server reads fields or json", define),
+		})
+		return issues
+	}
+	for index, entry := range rows {
+		row, _ := entry.(map[string]any)
+		kind := stringParameter(row, "fieldType")
+		if row == nil || kind == "" || webhook.FormFieldKindRendered(kind) {
+			continue
+		}
+		label := defaultString(stringParameter(row, "fieldLabel"), stringParameter(row, "fieldName"))
+		at := fmt.Sprintf("formFields.values[%d].fieldType", index)
+		if define == "json" {
+			at = "jsonOutput"
+		}
+		issues = append(issues, Unsupported{
+			Severity: SeverityBlocking, Field: at,
+			Reason: fmt.Sprintf("the custom form's field %q is a %q field, which this server's hosted form cannot show; "+
+				"change or remove it before activating", label, kind),
+		})
+	}
 	return issues
+}
+
+// gmailCarryFieldNames keeps each field's custom name beside its label. From
+// Gmail 2.3 n8n's custom form keys a field's answer by its custom field name
+// when it has one, and this server's node does the same with the name it
+// carries; before 2.3 the label is the key, and the name is not read.
+func gmailCarryFieldNames(node Node, fields []any) {
+	if node.TypeVersion < 2.3 {
+		return
+	}
+	wrapper, _ := node.Parameters["formFields"].(map[string]any)
+	rows, _ := wrapper["values"].([]any)
+	next := 0
+	for _, entry := range rows {
+		row, ok := entry.(map[string]any)
+		if !ok {
+			continue
+		}
+		// formFieldsToKilas keeps a row in order unless it reads nothing
+		// from it; the same test on one row says which rows those are.
+		if single, _ := formFieldsToKilas(map[string]any{"values": []any{row}}, ""); len(single) == 0 {
+			continue
+		}
+		if next >= len(fields) {
+			return
+		}
+		field, _ := fields[next].(map[string]any)
+		next++
+		name := stringParameter(row, "fieldName")
+		if field == nil || name == "" || stringParameter(row, "fieldLabel") == "" {
+			continue
+		}
+		switch row["fieldType"] {
+		case "html", "hiddenField":
+			continue
+		}
+		field["fieldName"] = name
+	}
 }
 
 // gmailToolToKilas is the Gmail tool's import: the tool form of the base
@@ -575,6 +676,47 @@ func gmailToolToKilas(node Node) (map[string]any, []Unsupported) {
 		})
 	}
 	return parameters, issues
+}
+
+// gmailWriteFieldNames puts back the custom names gmailCarryFieldNames kept:
+// formFieldsToN8N writes one row for each row it is given, in order.
+func gmailWriteFieldNames(raw any, values []any) {
+	wrapper, _ := raw.(map[string]any)
+	rows, _ := wrapper["values"].([]any)
+	next := 0
+	for _, entry := range rows {
+		row, ok := entry.(map[string]any)
+		if !ok {
+			continue
+		}
+		if next >= len(values) {
+			return
+		}
+		written, _ := values[next].(map[string]any)
+		next++
+		if name := stringParameter(row, "fieldName"); name != "" && written != nil {
+			if _, named := written["fieldName"]; !named {
+				written["fieldName"] = toN8NValue(row["fieldName"])
+			}
+		}
+	}
+}
+
+// gmailMinimumExportVersion writes a custom form whose fields carry custom
+// names at 2.3, the first Gmail version whose form keys an answer by them:
+// at an older version n8n would key it by label and the workflow reading the
+// names would read nothing.
+func gmailMinimumExportVersion(node workflow.Node) float64 {
+	wrapper, _ := node.Parameters["formFields"].(map[string]any)
+	rows, _ := wrapper["values"].([]any)
+	for _, entry := range rows {
+		row, _ := entry.(map[string]any)
+		if stringParameter(row, "fieldName") != "" && stringParameter(row, "fieldLabel") != "" &&
+			row["fieldType"] != "hiddenField" && row["fieldType"] != "html" {
+			return 2.3
+		}
+	}
+	return 0
 }
 
 // gmailRecipients joins version 1's recipient list into one address line.
@@ -601,6 +743,15 @@ func gmailToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	for _, collection := range []string{"options", "filters", "approvalOptions"} {
 		if nested, present := parameters[collection]; present {
 			parameters[collection] = deepToN8NValue(nested)
+		}
+	}
+	if _, present := node.Parameters["formFields"]; present {
+		// A custom form's rows go out as a Form node's do, with each
+		// field's custom name beside its label.
+		delete(parameters, "formFields")
+		if values := formFieldsToN8N(node.Parameters["formFields"]); len(values) > 0 {
+			gmailWriteFieldNames(node.Parameters["formFields"], values)
+			parameters["formFields"] = map[string]any{"values": values}
 		}
 	}
 	resource := stringParameter(node.Parameters, "resource")
