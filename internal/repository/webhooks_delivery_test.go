@@ -241,3 +241,47 @@ func TestPruneExpiredDeliveriesKeepsLiveClaims(t *testing.T) {
 		}
 	})
 }
+
+// Renewing a claim points it at the newest execution and keeps it for the
+// window from now, for the owning tenant only.
+func TestRenewDeliveryMovesTheClaimAndItsExpiry(t *testing.T) {
+	eachDriver(t, func(t *testing.T, db *database.DB) {
+		ctx := context.Background()
+		store := repository.NewWorkflowStore(db.DB)
+		// The longest key a chat session claims under: a fixed prefix and a
+		// SHA-256 in hex, well inside delivery_id's 128 characters.
+		key := "chat-session:" + "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+
+		if _, claimed, err := store.ClaimDelivery(ctx, "drv-renew-a", "drv-renew-route", key, "", time.Minute); err != nil || !claimed {
+			t.Fatalf("ClaimDelivery() = (%v, %v), want it to win", claimed, err)
+		}
+		expiry := func() time.Time {
+			var expires time.Time
+			if err := db.Raw(`SELECT expires_at FROM webhook_deliveries WHERE route = ? AND delivery_id = ?`, "drv-renew-route", key).
+				Row().Scan(&expires); err != nil {
+				t.Fatalf("read the expiry: %v", err)
+			}
+			return expires
+		}
+		before := expiry()
+
+		if err := store.RenewDelivery(ctx, "drv-renew-b", "drv-renew-route", key, "exec-b", 48*time.Hour); err != nil {
+			t.Fatalf("RenewDelivery(other tenant) error = %v", err)
+		}
+		if _, executionID := deliveryRow(t, db, "drv-renew-route", key); executionID != "" {
+			t.Errorf("another tenant renewed the claim to %q", executionID)
+		}
+		if err := store.RenewDelivery(ctx, "drv-renew-a", "drv-renew-route", key, "exec-2", 48*time.Hour); err != nil {
+			t.Fatalf("RenewDelivery(owner) error = %v", err)
+		}
+		if _, executionID := deliveryRow(t, db, "drv-renew-route", key); executionID != "exec-2" {
+			t.Errorf("the renewed claim's execution = %q, want exec-2", executionID)
+		}
+		if after := expiry(); !after.After(before.Add(47 * time.Hour)) {
+			t.Errorf("the renewed claim expires at %v, want about 48 hours from now (was %v)", after, before)
+		}
+		if err := store.RenewDelivery(ctx, "", "drv-renew-route", key, "exec-x", time.Hour); err == nil {
+			t.Error("RenewDelivery(empty tenant) = nil, want an error")
+		}
+	})
+}

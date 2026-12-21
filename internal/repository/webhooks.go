@@ -575,6 +575,26 @@ func (store *GORMWorkflowStore) RecordDeliveryExecution(ctx context.Context, ten
 		Update("execution_id", executionID).Error
 }
 
+// RenewDelivery points a claim at an execution and keeps it for window from
+// now, scoped by tenant like RecordDeliveryExecution. A chat remembers a
+// session's run under such a claim and renews it with every message, so a
+// conversation is remembered as long as its last message's wait may last,
+// not as long as its first one's.
+func (store *GORMWorkflowStore) RenewDelivery(ctx context.Context, tenantID, route, deliveryID, executionID string, window time.Duration) error {
+	if route == "" || deliveryID == "" || executionID == "" {
+		return nil
+	}
+	if tenantID == "" {
+		return ErrTenantRequired
+	}
+	if window <= 0 {
+		window = DefaultDeliveryWindow
+	}
+	return store.db.WithContext(ctx).Model(&webhookDeliveryModel{}).
+		Where("tenant_id = ? AND route = ? AND delivery_id = ?", tenantID, route, deliveryID).
+		Updates(map[string]any{"execution_id": executionID, "expires_at": time.Now().UTC().Add(window)}).Error
+}
+
 // ReleaseDelivery drops a claim that never got an execution. It deletes only
 // a row still without one, scoped by tenant, so it cannot undo a claim another
 // request has since completed or reach another tenant's row.
