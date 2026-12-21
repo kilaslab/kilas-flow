@@ -1,0 +1,96 @@
+package templates
+
+import (
+	"fmt"
+	"os"
+	"sort"
+	"strings"
+	"testing"
+
+	"github.com/kilaslab/kilas-flow/internal/interop/n8n"
+	"github.com/kilaslab/kilas-flow/internal/workflow"
+)
+
+// TestDiagnoseShapes prints, for each template, the n8n node types on its
+// refused loops and the option values behind a few blockers. Only template
+// ids, node type names and option values are printed.
+func TestDiagnoseShapes(t *testing.T) {
+	if os.Getenv("KF_DIAG") == "" || !available() {
+		t.Skip("diagnostic")
+	}
+	catalog := shippedCatalog(t)
+	for _, current := range loadFixtures(t) {
+		imported, err := n8n.Import(current.payload, catalog)
+		if err != nil {
+			continue
+		}
+		typeByName := map[string]string{}
+		for _, node := range current.Nodes {
+			typeByName[node.Name] = node.Type
+		}
+		typeByID := map[string]string{}
+		for _, node := range imported.Document.Nodes {
+			typeByID[node.ID] = typeByName[node.Name]
+		}
+		short := func(nodeType string) string {
+			if index := strings.LastIndex(nodeType, "."); index >= 0 {
+				return nodeType[index+1:]
+			}
+			return nodeType
+		}
+		for _, cycle := range workflow.IllegalCycles(imported.Document, catalog) {
+			path := []string{}
+			for _, id := range cycle {
+				path = append(path, short(typeByID[id]))
+			}
+			fmt.Printf("DIAG %d cycle %s\n", current.Template, strings.Join(path, ">"))
+		}
+		for _, issue := range imported.Unsupported {
+			if issue.Severity != n8n.SeverityBlocking {
+				continue
+			}
+			if issue.Field == "topology" {
+				message := issue.Reason
+				names := []string{}
+				for name := range typeByName {
+					names = append(names, name)
+				}
+				sort.Slice(names, func(i, j int) bool { return len(names[i]) > len(names[j]) })
+				for _, name := range names {
+					message = strings.ReplaceAll(message, fmt.Sprintf("%q", name), "<"+short(typeByName[name])+">")
+				}
+				if index := strings.Index(message, ". Run and activate"); index > 0 {
+					message = message[:index]
+				}
+				fmt.Printf("DIAG %d topology %.220s\n", current.Template, message)
+			}
+		}
+		for _, node := range current.Nodes {
+			switch node.Type {
+			case "@n8n/n8n-nodes-langchain.toolWorkflow", "n8n-nodes-base.executeWorkflow":
+				mode := ""
+				if reference, ok := node.Parameters["workflowId"].(map[string]any); ok {
+					mode, _ = reference["mode"].(string)
+					if cached, ok := reference["cachedResultUrl"].(string); ok && cached != "" {
+						mode += "+cachedUrl"
+					}
+				} else if value, ok := node.Parameters["workflowId"].(string); ok {
+					mode = "string"
+					if strings.HasPrefix(value, "=") {
+						mode = "expression"
+					}
+				}
+				source, _ := node.Parameters["source"].(string)
+				_, inputs := node.Parameters["workflowInputs"]
+				fmt.Printf("DIAG %d subworkflow %s v%s source=%s idmode=%s inputs=%v\n", current.Template, short(node.Type), node.TypeVersion, source, mode, inputs)
+			case "n8n-nodes-base.httpRequest":
+				auth, _ := node.Parameters["authentication"].(string)
+				predefined, _ := node.Parameters["nodeCredentialType"].(string)
+				generic, _ := node.Parameters["genericAuthType"].(string)
+				if auth != "" && auth != "none" {
+					fmt.Printf("DIAG %d http v%s auth=%s predefined=%s generic=%s creds=%v\n", current.Template, node.TypeVersion, auth, predefined, generic, node.Credentials)
+				}
+			}
+		}
+	}
+}

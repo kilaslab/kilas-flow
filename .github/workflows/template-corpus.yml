@@ -65,6 +65,10 @@ jobs:
             *) echo "::error::pinned templates drifted upstream; re-pin by running this workflow with repin: true"; exit "$status" ;;
           esac
 
+      - name: Diagnose
+        if: steps.sync.outputs.fetched == 'true'
+        run: KF_DIAG=1 go test ./internal/interop/n8n/templates -run TestDiagnoseShapes -count=1 -v | grep '^DIAG' | sort -t' ' -k3,3 -k2,2n
+
       - name: Hold the importer to the baseline
         if: steps.sync.outputs.fetched == 'true'
         run: make templates-check
