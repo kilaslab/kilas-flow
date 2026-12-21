@@ -278,7 +278,7 @@ test('the datastore list right-aligns its column counts in tabular figures', asy
 	await addColumn(server.baseURL, store.id, 'email', 'string');
 
 	await page.goto(`${server.baseURL}/datastores`);
-	const count = page.getByRole('listitem').filter({ hasText: name }).getByTestId('datastore-column-count');
+	const count = page.getByRole('main').getByRole('listitem').filter({ hasText: name }).getByTestId('datastore-column-count');
 	await expect(count).toHaveText('1 column');
 	await expect(count).toHaveCSS('text-align', 'right');
 	await expect(count).toHaveCSS('font-variant-numeric', 'tabular-nums');

@@ -25,6 +25,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/metrics"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/shutdown"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -888,37 +889,86 @@ func serializeChatHistory(messages []ChatMessage) []any {
 	return shown[start:]
 }
 
+// chatShutdownCancelledDetail is what a streamed chat shows its visitor when
+// the server's shutdown stopped the run before it answered. It is written
+// for a person in a chat, where shutdownCancelledDetail is written for a
+// webhook's sender, and like every chat error it names nothing inside the
+// workflow.
+const chatShutdownCancelledDetail = "The chat is restarting and stopped before it answered. Send your message again in a moment."
+
 // answerChatReply answers a message from its finished run.
 func answerChatReply(w http.ResponseWriter, binding repository.WebhookBinding, record execution.Record) {
 	if record.Status != execution.StatusSucceeded {
 		writeWorkflowError(w)
 		return
 	}
-	reply, _ := chatReply(record, binding.NodeID)
+	reply, _, _ := chatReply(record, binding.NodeID)
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, reply)
 }
 
 // chatReply is the item a finished run answers a chat with, and the node
-// that produced it: the first item of the last node that put any out, read
-// by lastNodeItems exactly as a webhook answering from its last node is.
-// That is n8n's rule, and it is the one that keeps a chat safe to put a
-// step after its agent: a moderation or guardrails node that blanks or
-// rewrites the agent's text is the last node, and its item is what the
-// visitor is shown, never the raw text it replaced. A run that put out no
-// item at all answers an empty object.
+// that produced it: the first item of the last node that ran — the
+// succeeded run with the highest sequence, skipped (pruned) branches aside —
+// and an empty object when that node put out no item. That is n8n's
+// last-node-executed rule, and it is the one that keeps a chat safe to put a
+// step after its agent: a moderation or guardrails node that blanks,
+// rewrites or drops the agent's text is the last node, and what it returns
+// (nothing included) is what the visitor is shown, never the raw text it
+// replaced or an earlier node's item. found reports whether the reply came
+// from a node's item; an empty reply names the last node that ran, or the
+// trigger when none did.
+//
+// This differs from a webhook answering from its last node on purpose: that
+// one passes over a node that produced nothing (see respondFromLastNode) and
+// is left as it is.
 //
 // The canvas Chat (chatReplyFromExecution in
 // web/src/lib/workflow-editor/chat.ts) still walks back to the newest item
 // that says something, because there the author is testing their own
 // workflow and the agent's text is what they want to see; the public
 // boundary does not walk past the workflow's own last word.
-func chatReply(record execution.Record, triggerNodeID string) (map[string]any, string) {
-	nodeID, items := lastNodeOutput(record.NodeRuns)
-	if len(items) == 0 {
-		return map[string]any{}, triggerNodeID
+func chatReply(record execution.Record, triggerNodeID string) (reply map[string]any, nodeID string, found bool) {
+	nodeID, items, ran := lastExecutedOutput(record.NodeRuns)
+	if !ran {
+		return map[string]any{}, triggerNodeID, false
 	}
-	return itemJSON(items[0]), nodeID
+	if len(items) == 0 {
+		return map[string]any{}, nodeID, false
+	}
+	return itemJSON(items[0]), nodeID, true
+}
+
+// lastExecutedOutput is the output of the last node that ran: the succeeded
+// run with the highest sequence, whether it put out items or not. Skipped
+// runs (an untaken branch, or a node after one that put out nothing) never
+// ran, so they are passed over. ran is false when no node succeeded, or when
+// the last one's output cannot be read.
+func lastExecutedOutput(runs []execution.NodeRun) (nodeID string, items []workflow.Item, ran bool) {
+	last := -1
+	for index, run := range runs {
+		if run.Status != execution.StatusSucceeded {
+			continue
+		}
+		if last < 0 || run.Sequence > runs[last].Sequence {
+			last = index
+		}
+	}
+	if last < 0 {
+		return "", nil, false
+	}
+	run := runs[last]
+	if len(run.Output) == 0 {
+		return run.NodeID, nil, true
+	}
+	var ports [][]workflow.Item
+	if err := json.Unmarshal(run.Output, &ports); err != nil {
+		return "", nil, false
+	}
+	for _, port := range ports {
+		items = append(items, port...)
+	}
+	return run.NodeID, items, true
 }
 
 // chatReplyText is the text an item answers with: its `output`, else its
@@ -998,10 +1048,11 @@ func (handler *Handler) streamChat(w http.ResponseWriter, r, released *http.Requ
 	})
 	switch end {
 	case runFinished:
-		if finished.Status == execution.StatusCancelled && released.Context().Err() != nil && r.Context().Err() == nil {
-			// The server is stopping (the request as it was handed over has
-			// ended while the caller is still here) and cancelled the run.
-			chunks.fail(failedNodeID(finished, binding.NodeID), shutdownCancelledDetail)
+		if finished.Status == execution.StatusCancelled && shutdown.Stopping(released.Context()) && r.Context().Err() == nil {
+			// The server is stopping (the request as it was handed over ended
+			// for the shutdown, the way a held answer's wait tells it, while
+			// the caller is still here) and cancelled the run.
+			chunks.fail(failedNodeID(finished, binding.NodeID), chatShutdownCancelledDetail)
 			return
 		}
 		if finished.Status != execution.StatusSucceeded {
@@ -1009,14 +1060,17 @@ func (handler *Handler) streamChat(w http.ResponseWriter, r, released *http.Requ
 			return
 		}
 		if !chunks.streamed {
-			reply, nodeID := chatReply(finished, binding.NodeID)
-			text, says := chatReplyText(reply)
-			if !says {
-				encoded, _ := json.Marshal(reply)
-				text = string(encoded)
-			}
-			if !chunks.item(nodeID, text) {
-				return
+			// A last node that put out nothing has nothing to say, so no
+			// item is sent, rather than "{}" or an earlier node's text.
+			if reply, nodeID, found := chatReply(finished, binding.NodeID); found {
+				text, says := chatReplyText(reply)
+				if !says {
+					encoded, _ := json.Marshal(reply)
+					text = string(encoded)
+				}
+				if !chunks.item(nodeID, text) {
+					return
+				}
 			}
 		}
 		chunks.finish()

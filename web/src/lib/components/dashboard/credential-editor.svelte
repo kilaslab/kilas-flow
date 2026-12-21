@@ -35,6 +35,7 @@
 	import { defaultScope } from '#lib/dashboard/credential-scope.js';
 	import { canTest, testVerdict, type TestVerdict } from '#lib/dashboard/credential-test.js';
 	import { describedBy, focusFirstInvalid, FormErrors } from '#lib/dashboard/form-errors.svelte.js';
+	import { toast } from 'svelte-sonner';
 	import * as m from '#lib/paraglide/messages.js';
 	import { copyToClipboard } from '#lib/clipboard.js';
 
@@ -330,7 +331,9 @@
 
 	async function save() {
 		const stored = await persist();
-		if (stored) open = false;
+		if (!stored) return;
+		open = false;
+		toast.success(m.credentials_saved_toast({ name: stored.name }));
 	}
 
 	async function refresh(id: string) {
@@ -403,6 +406,12 @@
 			const response = await testCredentialPayload(typeID, payload);
 			if (response.status !== 200) throw new Error(m.credentials_error_test());
 			testResult = testVerdict(response.data);
+			// A working connection is a confirmation, so it goes to the one toast
+			// system; a failure stays in the dialog with its reason beside the form.
+			if (testResult.kind === 'ok') {
+				toast.success(testResult.detail ? m.credentials_test_ok_detail_toast({ detail: testResult.detail }) : m.credentials_test_ok_toast());
+				testResult = null;
+			}
 		} catch (error) {
 			// A payload the server would not test is refused the way a save is:
 			// under the field it names. Anything else is the test's own answer.
@@ -570,9 +579,7 @@
 				<p id="credential-domains-hint" class="text-xs leading-5 text-muted-foreground">{hostsHint}</p>
 			</div>
 			{#if testResult}
-				{#if testResult.kind === 'ok'}
-					<p role="status" class="text-sm text-success">{testResult.detail ? m.credentials_test_connected_detail({ detail: testResult.detail }) : m.credentials_test_connected()}</p>
-				{:else if testResult.kind === 'untestable'}
+				{#if testResult.kind === 'untestable'}
 					<p role="status" class="text-sm text-muted-foreground">{m.credentials_test_untestable()}</p>
 				{:else}
 					<p role="status" class="text-sm text-destructive">{m.credentials_test_failed({ detail: testResult.detail })}</p>

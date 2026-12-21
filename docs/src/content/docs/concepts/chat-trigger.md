@@ -177,16 +177,19 @@ binary) are left to the declared type. A file's name loses any directory part.
 
 **When the workflow finishes** (`lastNode`, the default) holds the request
 until the run ends and answers with one item as JSON: the first item of the
-last node that ran and put any out, exactly as a webhook answering from its
-last node does, and as n8n's chat does. A workflow ending on an AI Agent
-answers `{"output": "…"}`. A run that put out no item at all answers `{}`.
+last node that ran, as n8n's chat does. A workflow ending on an AI Agent
+answers `{"output": "…"}`. When the last node that ran put out no item — a
+Filter that kept nothing, say — the answer is `{}`, never an earlier node's
+item; nodes after it that never ran (an untaken branch) do not count. This is
+where a chat differs from a webhook answering from its last node, which passes
+over a node that produced nothing.
 
 The last node's word is final. Put a moderation or guardrails step after the
-agent and the visitor sees what that step returns — a rewritten answer, or an
-empty one — never the agent's raw text. The flip side: a workflow that ends on
-a write or an HTTP call answers with that node's item, so end it on a node that
-says what the visitor should see (an Edit Fields node setting `output` is
-enough). The canvas Chat panel is more forgiving while you build — it shows the
+agent and the visitor sees what that step returns — a rewritten answer, an
+empty one, or `{}` when it drops the item — never the agent's raw text. The
+flip side: a workflow that ends on a write or an HTTP call answers with that
+node's item, so end it on a node that says what the visitor should see (an
+Edit Fields node setting `output` is enough). The canvas Chat panel is more forgiving while you build — it shows the
 newest item that has an `output` or a `text` — so test the public answer with
 the workflow active.
 
@@ -210,12 +213,19 @@ newline-delimited JSON, one chunk per line:
   inside the run. A workflow with no agent streams nothing until its reply.
   Each agent's text is opened by a `begin`, carried by `item` chunks, and
   closed by an `end` once the run is over.
+- Every model turn of an agent streams, not just its final answer: text the
+  model writes before it calls a tool reaches the visitor too.
+- Streamed text reaches the visitor as the agent writes it, before any later
+  node runs. A moderation or guardrails step after the agent cannot take back
+  what already streamed; it can only add to it. When a later step must have
+  the final word, use **When the workflow finishes** (`lastNode`) instead.
 - `nodeId` is a positional label that groups one node's chunks: `"0"` for the
   first node the answer names, `"1"` for the next, and so on. It is stable
   within one answer and never the node's real ID.
 - A run in which nothing streamed still answers in this shape: its reply (as
   chosen for `lastNode`) arrives as one `item` between a `begin` and an `end`,
-  the item's `output`, else its `text`, else the item as JSON.
+  the item's `output`, else its `text`, else the item as JSON. When the last
+  node that ran put out no item, no `item` (and no `begin`) is sent.
 - A failed run ends what began and then sends
   `{"type":"error","content":"Error in workflow",…}`; a run that outlives the
   chat's time limit sends an `error` saying it did not finish in time, and a
@@ -318,7 +328,7 @@ exist, so a session id cannot be used to probe the store.
 | Files | 10 per message, each within the body limit and binary storage's own |
 | Earlier messages returned | the newest 200, within 512 KiB |
 | Held or streamed answer | the longer of `webhook.response_timeout` and 10 minutes; `504` (or an `error` chunk) past it |
-| Messages per caller | 30 a minute per chat from one network (an IPv4 address, or an IPv6 `/64`), `sendMessage` and `loadPreviousSession` alike; `429` with `Retry-After` past it |
+| Messages per caller | [`webhook.chat_caller_per_minute`](/operate/configuration-reference/#webhookchat_caller_per_minute), 30 a minute per chat from one network (an IPv4 address, or an IPv6 `/64`) by default, `sendMessage` and `loadPreviousSession` alike; `429` with `Retry-After` past it |
 | Messages | the workspace's webhook rate limit ([`ratelimit.webhook_per_minute`](/operate/configuration-reference/#ratelimitwebhook_per_minute)) and queue bound, `429` past either |
 | Loads from memory at once | 4 per workspace, waiting up to 2 seconds for a slot; `503` with `Retry-After` past it |
 
@@ -327,9 +337,26 @@ to fix, and nothing runs. A message the queue or a rate limit turns away is
 `429` with `Retry-After`, and nothing is queued; loading from memory, which
 starts no run, still counts against both rate limits. The per-caller limit is
 what keeps one anonymous client from spending the whole workspace's allowance
-and locking every other visitor out. Opening the hosted page spends none of
-it, though the page is still a request to the workspace's webhook rate limit. Every request is counted in
+and locking every other visitor out: it is checked first, so a message it
+refuses spends none of the workspace's allowance. Opening the hosted page
+spends none of the per-caller limit, though the page is still a request to the
+workspace's webhook rate limit. Every request is counted in
 [`kilasflow_webhook_requests_total`](/operate/metrics/).
+
+A caller is the connection's own address; `X-Forwarded-For` is not trusted, as
+for a trigger's IP allow-list and an endpoint's
+[per-caller rate limit](/concepts/api-endpoints/#rate-limit-per-caller). Behind a reverse
+proxy every visitor arrives from the proxy's address and so shares one
+allowance, and an office behind one NAT shares one too. There, raise
+`webhook.chat_caller_per_minute`, or set it to a negative number to turn it
+off, and rate-limit per visitor at the proxy instead. `0` means the default.
+
+The allowance is checked before a message is authenticated, so refused
+messages count too: wrong Basic Auth credentials, or a caller that
+KilasFlow user auth turns away, spend the network's allowance like any
+other message. That caps password guessing, and it also means one
+misbehaving client can hold back the other visitors on its network for the
+rest of the minute.
 
 ## Browsers: CORS and framing
 

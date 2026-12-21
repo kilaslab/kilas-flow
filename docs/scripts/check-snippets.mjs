@@ -32,8 +32,12 @@ const sdkDir = join(repoDir, 'sdk');
 const contentDir = join(repoDir, 'docs', 'src', 'content', 'docs');
 const generatedDir = join(contentDir, 'reference');
 
-/** The pages whose every block is verified. The e2e specs name the same pages. */
+/**
+ * The pages whose every block is verified. The e2e specs name the same pages,
+ * except embed-in-your-saas, whose blocks are all excerpts compared here.
+ */
 const verifiedPages = [
+	'docs/src/content/docs/guides/embed-in-your-saas.md',
 	'docs/src/content/docs/guides/embed-quickstart.md',
 	'docs/src/content/docs/guides/saas-playbook.md',
 	'docs/src/content/docs/start/first-workflow.md'

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { EmptyState } from '#lib/components/ui/empty-state/index.js';
 	import type { Component, Snippet } from 'svelte';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 
@@ -116,14 +117,7 @@
 		</Button>
 	</div>
 {:else if state === 'empty'}
-	<div class="grid min-h-56 place-items-center rounded-lg border border-dashed border-border px-6 py-10 text-center">
-		<div class="max-w-xs">
-			<div aria-hidden="true" class="mx-auto grid size-8 place-items-center rounded-lg bg-accent text-accent-foreground"><EmptyIcon class="size-4" /></div>
-			<h2 class="mt-3 text-sm font-semibold tracking-tight">{emptyTitle}</h2>
-			<p class="mt-1 text-xs leading-5 text-muted-foreground">{emptyBody}</p>
-			{@render emptyAction?.()}
-		</div>
-	</div>
+	<EmptyState icon={EmptyIcon} title={emptyTitle} body={emptyBody} action={emptyAction} />
 {:else}
 	{@render children()}
 	{#if besideRows}

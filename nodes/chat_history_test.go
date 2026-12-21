@@ -226,11 +226,10 @@ func TestAChatHistoryFromRedisIsNoOracle(t *testing.T) {
 		t.Parallel()
 		server := redistest.Start(t)
 		server.Put("queue:jobs", []string{"job-1", `{"id":7}`, `{"type":"human"}`, "not json"})
-		messages := read(t, server, "queue:jobs")
-		for _, message := range messages {
-			if message.Content != "" {
-				t.Errorf("history = %v, want nothing readable from a foreign list", historyOf(messages))
-			}
+		// Not even an empty message: one would tell this key from a missing
+		// one.
+		if messages := read(t, server, "queue:jobs"); len(messages) != 0 {
+			t.Errorf("history = %v, want none from a foreign list", historyOf(messages))
 		}
 	})
 	t.Run("a missing key", func(t *testing.T) {
