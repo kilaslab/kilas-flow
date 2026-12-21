@@ -59,6 +59,14 @@ function recordRow(nodeId: string, group: ExecutionNodeRunResource[]): RunRow {
 export class LiveRunFold {
 	readonly rows = new Map<string, RunRow>();
 	#startedAt = new Map<string, string>();
+	/**
+	 * The sequences each node ended, and those of them that count as a run
+	 * (all but a skip): the record counts runs by distinct sequence, so the
+	 * feed does too, and a run announced twice — a wait that is then
+	 * cancelled, a retry — is one run in both.
+	 */
+	#ended = new Map<string, Set<number>>();
+	#ran = new Map<string, Set<number>>();
 
 	/** Takes one event; false when it says nothing the rows show. */
 	apply(event: ExecutionEvent): boolean {
@@ -79,19 +87,29 @@ export class LiveRunFold {
 		const row = this.rows.get(nodeId) ?? { nodeId, status: 'running', durationMs: null, runs: 0 };
 		switch (event.type) {
 			case 'node.started':
+				// A start that arrives after its own run ended is late, not a
+				// new run: it must not light a finished row up as running again.
+				if (event.sequence !== undefined && this.#ended.get(nodeId)?.has(event.sequence)) return false;
 				this.#startedAt.set(nodeId, event.at);
 				this.rows.set(nodeId, { ...row, status: 'running' });
 				return true;
 			case 'node.completed':
 			case 'node.failed': {
+				const status = event.status ?? (event.type === 'node.failed' ? 'failed' : 'succeeded');
 				const spent = elapsed(this.#startedAt.get(nodeId), event.at);
 				this.#startedAt.delete(nodeId);
-				this.rows.set(nodeId, {
-					...row,
-					status: event.status ?? (event.type === 'node.failed' ? 'failed' : 'succeeded'),
-					runs: row.runs + 1,
-					durationMs: spent === null ? row.durationMs : (row.durationMs ?? 0) + spent
-				});
+				let runs = row.runs;
+				if (event.sequence === undefined) {
+					if (status !== 'skipped') runs += 1;
+				} else {
+					setOf(this.#ended, nodeId).add(event.sequence);
+					const ran = setOf(this.#ran, nodeId);
+					if (status !== 'skipped' && !ran.has(event.sequence)) {
+						ran.add(event.sequence);
+						runs += 1;
+					}
+				}
+				this.rows.set(nodeId, { ...row, status, runs, durationMs: spent === null ? row.durationMs : (row.durationMs ?? 0) + spent });
 				return true;
 			}
 			default:
@@ -100,6 +118,12 @@ export class LiveRunFold {
 				return true;
 		}
 	}
+}
+
+function setOf(sets: Map<string, Set<number>>, key: string): Set<number> {
+	let set = sets.get(key);
+	if (!set) sets.set(key, (set = new Set()));
+	return set;
 }
 
 /**
