@@ -2,7 +2,9 @@ package workflow_test
 
 import (
 	"errors"
+	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -44,6 +46,14 @@ func cycleCatalog() catalog {
 				{Name: "in2", Kind: workflow.ConnectionMain},
 			},
 			Outputs: []workflow.Port{{Name: "main", Kind: workflow.ConnectionMain}},
+		},
+		"kilasflow.branch": {
+			Type: "kilasflow.branch", Version: workflow.V(1),
+			Inputs: []workflow.Port{{Name: "main", Kind: workflow.ConnectionMain}},
+			Outputs: []workflow.Port{
+				{Name: "true", Kind: workflow.ConnectionMain},
+				{Name: "false", Kind: workflow.ConnectionMain},
+			},
 		},
 		"kilasflow.configured": {
 			Type: "kilasflow.configured", Version: workflow.V(1),
@@ -215,6 +225,136 @@ func TestIllegalCyclesNameTheCyclesCompileRefuses(t *testing.T) {
 				t.Errorf("IllegalCycles() = %v, want %v", got, tc.want)
 			}
 			// The whole point: the rule asked on its own agrees with Compile.
+			_, err := workflow.Compile(tc.document, cycleCatalog())
+			if refused := refusesACycle(err); refused != (len(got) > 0) {
+				t.Errorf("Compile() refused a cycle = %t (error %v), but IllegalCycles() = %v", refused, err, got)
+			}
+		})
+	}
+}
+
+// wired builds a document from connections that name their source port, for a
+// node with more than one output: "branch.false" is the branch node's false
+// output, a bare id its main output. A target "join:in1" names the input.
+func wired(nodes []workflow.Node, links ...[2]string) workflow.Document {
+	connections := make([]workflow.Connection, 0, len(links))
+	for index, link := range links {
+		source, port, found := strings.Cut(link[0], ".")
+		if !found {
+			port = "main"
+		}
+		target, input, found := strings.Cut(link[1], ":")
+		if !found {
+			input = "main"
+		}
+		connections = append(connections, workflow.Connection{
+			ID: fmt.Sprintf("edge-%d", index), Kind: workflow.ConnectionMain,
+			Source: workflow.Endpoint{NodeID: source, Port: port},
+			Target: workflow.Endpoint{NodeID: target, Port: input},
+		})
+	}
+	return workflow.Document{
+		SchemaVersion: workflow.CurrentSchemaVersion, ID: "wf_repeat", Name: "Repeat",
+		Nodes: nodes, Connections: connections, Settings: map[string]any{},
+	}
+}
+
+// A repeat: a loop with no Wait and no Loop Over Items that goes back through
+// a branch. n8n runs it, and it ends when the branch sends the items out, so
+// it is accepted when one of its outputs leaves the loop, and refused when no
+// output does, which is a loop only an empty result could end.
+func TestARepeatIsAcceptedWhenABranchCanLeaveIt(t *testing.T) {
+	manual := workflow.Node{ID: "manual", Name: "Manual", Type: "kilasflow.manual", TypeVersion: workflow.V(1)}
+	branch := func(id string) workflow.Node {
+		return workflow.Node{ID: id, Name: id, Type: "kilasflow.branch", TypeVersion: workflow.V(1)}
+	}
+	pause := workflow.Node{ID: "pause", Name: "Pause", Type: "kilasflow.pause", TypeVersion: workflow.V(1)}
+	join := workflow.Node{ID: "join", Name: "join", Type: "kilasflow.join", TypeVersion: workflow.V(1)}
+
+	for _, tc := range []struct {
+		name     string
+		document workflow.Document
+		want     [][]string
+	}{
+		{
+			// Ask a model, check the answer, ask again until it passes.
+			name: "a retry that leaves through the branch",
+			document: wired([]workflow.Node{manual, step("ask"), branch("ok"), step("done")},
+				[2]string{"manual", "ask"}, [2]string{"ask", "ok"},
+				[2]string{"ok.true", "done"}, [2]string{"ok.false", "ask"}),
+			want: nil,
+		},
+		{
+			// Fetch a page, and while there is a next one fetch again; the
+			// last page's items are dropped on the unconnected branch.
+			name: "a loop whose way out is an unconnected branch",
+			document: wired([]workflow.Node{manual, step("fetch"), branch("more"), step("next")},
+				[2]string{"manual", "fetch"}, [2]string{"fetch", "more"},
+				[2]string{"more.true", "next"}, [2]string{"next", "fetch"}),
+			want: nil,
+		},
+		{
+			name: "a branch that sends both outputs back into the loop",
+			document: wired([]workflow.Node{manual, step("ask"), branch("ok"), step("fix")},
+				[2]string{"manual", "ask"}, [2]string{"ask", "ok"},
+				[2]string{"ok.true", "fix"}, [2]string{"fix", "ask"}, [2]string{"ok.false", "ask"}),
+			want: [][]string{{"ask", "ok"}},
+		},
+		{
+			// An output that fans out to the loop and somewhere else still
+			// sends every item round again, so it is no way out.
+			name: "a branch output that also leads back into the loop",
+			document: wired([]workflow.Node{manual, step("ask"), branch("ok"), step("log")},
+				[2]string{"manual", "ask"}, [2]string{"ask", "ok"},
+				[2]string{"ok.true", "ask"}, [2]string{"ok.true", "log"}, [2]string{"ok.false", "ask"}),
+			want: [][]string{{"ask", "ok"}},
+		},
+		{
+			// A Merge in the loop runs once, so the loop would stop there on
+			// its second pass and report success.
+			name: "a repeat with a node that joins two inputs",
+			document: wired([]workflow.Node{manual, step("ask"), branch("ok"), step("done"), join},
+				[2]string{"manual", "ask"}, [2]string{"ask", "ok"}, [2]string{"ok.true", "done"},
+				[2]string{"ok.false", "join:in1"}, [2]string{"manual", "join:in2"}, [2]string{"join", "ask"}),
+			want: [][]string{{"ask", "ok", "join"}},
+		},
+		{
+			// A Merge before the loop is no part of it.
+			name: "a repeat after a node that joins two inputs",
+			document: wired([]workflow.Node{manual, step("a"), join, step("ask"), branch("ok"), step("done")},
+				[2]string{"manual", "join:in1"}, [2]string{"manual", "a"}, [2]string{"a", "join:in2"},
+				[2]string{"join", "ask"}, [2]string{"ask", "ok"}, [2]string{"ok.true", "done"}, [2]string{"ok.false", "ask"}),
+			want: nil,
+		},
+		{
+			// A node's error output is no way out: the loop would leave only
+			// when the node fails.
+			name: "a loop whose only other output is an error output",
+			document: func() workflow.Document {
+				guarded := step("ask")
+				guarded.Settings = map[string]any{"onError": "continueErrorOutput"}
+				return wired([]workflow.Node{manual, guarded, step("fix")},
+					[2]string{"manual", "ask"}, [2]string{"ask", "fix"}, [2]string{"fix", "ask"})
+			}(),
+			want: [][]string{{"ask", "fix"}},
+		},
+		{
+			// A retry inside a poll that skips the pause: the poll is set
+			// aside through its Wait, and what is left goes back through a
+			// branch that can leave it.
+			name: "a retry inside a poll",
+			document: wired([]workflow.Node{manual, pause, step("ask"), branch("ok"), branch("again"), step("done")},
+				[2]string{"manual", "pause"}, [2]string{"pause", "ask"}, [2]string{"ask", "ok"},
+				[2]string{"ok.true", "done"}, [2]string{"ok.false", "again"},
+				[2]string{"again.true", "ask"}, [2]string{"again.false", "pause"}),
+			want: nil,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := workflow.IllegalCycles(tc.document, cycleCatalog())
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("IllegalCycles() = %v, want %v", got, tc.want)
+			}
 			_, err := workflow.Compile(tc.document, cycleCatalog())
 			if refused := refusesACycle(err); refused != (len(got) > 0) {
 				t.Errorf("Compile() refused a cycle = %t (error %v), but IllegalCycles() = %v", refused, err, got)
