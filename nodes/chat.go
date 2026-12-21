@@ -59,6 +59,7 @@ func chatTrigger() node.Definition {
 			Method:          http.MethodPost,
 			HandshakeMethod: http.MethodGet,
 			BindWhen:        chatIsPublic,
+			StreamNodes:     chatStreamNodes,
 		},
 		Credentials: authCredentials(WebhookAuthBasic),
 		Outputs:     mainOutput(),
@@ -113,7 +114,7 @@ func chatTrigger() node.Definition {
 							{Label: "Streaming", Value: webhook.ChatRespondStreaming},
 							{Label: "Using a Respond to Webhook node", Value: webhook.ChatRespondNode},
 						},
-						Description: "When the workflow finishes, the chat answers with the first item of the last node that ran, so a step after the agent has the final word. Streaming shows an AI node's text as it is written. A Respond to Webhook node answers with what it is set to send.",
+						Description: "When the workflow finishes, the chat answers with the first item of the last node that ran, so a step after the agent has the final word. Streaming shows an AI Agent's text as it is written. A Respond to Webhook node answers with what it is set to send.",
 					},
 					{
 						Key: "loadPreviousSession", Label: "Show earlier messages", Kind: node.PropertyOptions, Default: webhook.ChatLoadOff,
@@ -180,6 +181,23 @@ func chatTrigger() node.Definition {
 func chatIsPublic(parameters map[string]any) bool {
 	public, _ := parameters["public"].(bool)
 	return public
+}
+
+// chatStreamNodes is the trigger's StreamNodes: the AI Agents of the
+// document, whose text is the conversation. A text classifier, an
+// information extractor, a chain or an output parser's repair attempt also
+// streams what its model writes, and none of that is a reply the visitor
+// should see half-written, so a streaming chat shows its agents alone, and a
+// workflow with no agent streams nothing until its reply arrives whole.
+// A disabled agent never runs, so it is left out.
+func chatStreamNodes(document workflow.Document) []string {
+	ids := make([]string, 0, 1)
+	for _, candidate := range document.Nodes {
+		if candidate.Type == AgentNodeType && !candidate.Disabled {
+			ids = append(ids, candidate.ID)
+		}
+	}
+	return ids
 }
 
 // chatTriggerPorts gives the trigger a memory input when it shows earlier

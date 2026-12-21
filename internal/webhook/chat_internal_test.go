@@ -185,10 +185,32 @@ func TestAStreamedChatAnswerIsSentAsOrderedChunks(t *testing.T) {
 	succeeded := execution.StatusSucceeded
 	for name, test := range map[string]struct {
 		publish func(*events.Broker)
-		status  execution.Status
-		runs    []execution.NodeRun
-		want    string
+		// streamNodes is the binding's $streamNodes, as Extract carries a
+		// chat's agents; nil leaves the key out.
+		streamNodes []string
+		status      execution.Status
+		runs        []execution.NodeRun
+		want        string
 	}{
+		"only the chat's agents stream": {
+			publish: func(broker *events.Broker) {
+				broker.Publish(delta("classifier", "billing"))
+				broker.Publish(delta("writer", "Hel"))
+				broker.Publish(delta("extractor", "leaked text"))
+				broker.Publish(delta("writer", "lo"))
+			},
+			streamNodes: []string{"writer"},
+			status:      succeeded, runs: []execution.NodeRun{chatNodeRun("writer", 2, succeeded, map[string]any{"output": "Hello"})},
+			want: "begin@n1 item@n1:Hel item@n1:lo end@n1",
+		},
+		"a chat with no agent streams nothing until its reply": {
+			publish: func(broker *events.Broker) {
+				broker.Publish(delta("chain", "leaked text"))
+			},
+			streamNodes: []string{},
+			status:      succeeded, runs: []execution.NodeRun{chatNodeRun("set", 3, succeeded, map[string]any{"output": "whole"})},
+			want: "begin@n1 item@n1:whole end@n1",
+		},
 		"two streaming nodes": {
 			publish: func(broker *events.Broker) {
 				broker.Publish(delta("classifier", "billing"))
@@ -259,11 +281,15 @@ func TestAStreamedChatAnswerIsSentAsOrderedChunks(t *testing.T) {
 			if test.publish != nil {
 				publish = func() { test.publish(broker) }
 			}
-			recorder := runChatStream(t, handler, runner, chatBinding(nil), publish, func() {
+			var parameters map[string]any
+			if test.streamNodes != nil {
+				parameters = map[string]any{streamNodesParameter: test.streamNodes}
+			}
+			recorder := runChatStream(t, handler, runner, chatBinding(parameters), publish, func() {
 				runner.finish(test.status, test.runs...)
 			})
 			body := recorder.Body.String()
-			for _, hidden := range []string{"writer", "classifier", "secret-model-name", "wf-chat", streamExecution} {
+			for _, hidden := range []string{"writer", "classifier", "secret-model-name", "wf-chat", streamExecution, "leaked text"} {
 				if strings.Contains(body, hidden) {
 					t.Errorf("stream %q names %q", body, hidden)
 				}

@@ -298,6 +298,20 @@ type WebhookDeclaration struct {
 	// part of the catalogue document because it is a Go function, like
 	// PortsFor; the editor reads the same parameter itself.
 	BindWhen func(parameters map[string]any) bool `json:"-"`
+	// StreamNodes names, from the whole document, the IDs of the nodes whose
+	// streamed text a streaming answer of this trigger shows; every other
+	// node's text stays inside the run. Nil leaves the stream to what the
+	// trigger's own parameters say (an API endpoint's streamNodes option),
+	// and an empty list streams nothing, so the answer arrives whole at the
+	// end.
+	//
+	// It is for a trigger whose stream is a conversation: a public chat
+	// shows its agents' replies as they are written, never the text a
+	// classifier, an extractor or an output parser's repair attempt
+	// generates on the way. Resolved once, where the document is, so the
+	// boundary filters on node IDs and needs to know no node type. Not part
+	// of the catalogue document because it is a Go function, like BindWhen.
+	StreamNodes func(document workflow.Document) []string `json:"-"`
 	// Endpoint marks a trigger served as a tenant API endpoint — at
 	// /endpoints/<handle>/<version>/<path> with its path matched as a pattern —
 	// rather than at an opaque /webhook/<route>. It is not part of the

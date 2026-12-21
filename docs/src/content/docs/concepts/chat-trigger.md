@@ -183,9 +183,12 @@ newline-delimited JSON, one chunk per line:
 {"type":"end","metadata":{"nodeId":"9f2c41d07ab3e815",…}}
 ```
 
-- Text comes from a node that streams, such as an AI Agent with streaming on.
-  Each node's text is opened by a `begin`, carried by `item` chunks, and closed
-  by an `end` once the run is over.
+- Only the workflow's **AI Agents** stream. Other nodes that call a model — a
+  text classifier, an information extractor, a basic chain, an output parser
+  retrying a malformed answer — write text that is not a reply, so it stays
+  inside the run. A workflow with no agent streams nothing until its reply.
+  Each agent's text is opened by a `begin`, carried by `item` chunks, and
+  closed by an `end` once the run is over.
 - `nodeId` is an opaque label that groups one node's chunks. It is derived
   from the node with a key of this chat's own, so it is stable for the chat
   and never the node's real ID.

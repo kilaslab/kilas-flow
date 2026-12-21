@@ -838,3 +838,37 @@ func TestExtractHonoursBindWhenAndCarriesTheTriggersMemory(t *testing.T) {
 		t.Error("a disabled memory was carried")
 	}
 }
+
+// A chat streams its agents and nothing else: Extract carries their IDs under
+// $streamNodes, and a workflow with no agent carries an empty list, which
+// streams nothing rather than everything.
+func TestExtractCarriesAChatsAgentsAsItsStreamNodes(t *testing.T) {
+	extract := webhook.Extract(newHarness(t).registry, nodes.WebhookPath)
+	streaming := publicChat(map[string]any{"responseMode": webhook.ChatRespondStreaming}, nil)
+	agent := func(id string, disabled bool) workflow.Node {
+		return workflow.Node{ID: id, Name: "Agent " + id, Type: nodes.AgentNodeType, TypeVersion: workflow.V(1), Disabled: disabled}
+	}
+	chain := workflow.Node{ID: "chain", Name: "Classify", Type: nodes.ChainNodeType, TypeVersion: workflow.V(1)}
+	streamed := func(document workflow.Document) any {
+		t.Helper()
+		triggers := extract(document)
+		if len(triggers) == 0 {
+			t.Fatal("the chat bound nothing")
+		}
+		value, present := triggers[0].Parameters["$streamNodes"]
+		if !present {
+			t.Fatal("the chat carries no $streamNodes, so every node would stream")
+		}
+		return value
+	}
+	document := chatDocument("Agents", streaming, replyNode("reply", "hi"))
+	document.Nodes = append(document.Nodes, chain, agent("agent-a", false), agent("agent-b", false), agent("agent-off", true))
+	if got := fmt.Sprint(streamed(document)); got != "[agent-a agent-b]" {
+		t.Errorf("stream nodes = %s, want the two enabled agents", got)
+	}
+	bare := chatDocument("No agent", streaming, replyNode("reply", "hi"))
+	bare.Nodes = append(bare.Nodes, chain)
+	if ids, ok := streamed(bare).([]string); !ok || ids == nil || len(ids) != 0 {
+		t.Errorf("stream nodes = %#v, want an empty list (stream nothing)", streamed(bare))
+	}
+}

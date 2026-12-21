@@ -1994,6 +1994,15 @@ func Extract(catalog Catalog, normalizePath func(string) string) repository.Webh
 					parameters[streamNodesParameter] = streamNodeIDs(document, names)
 				}
 			}
+			if declaration.StreamNodes != nil {
+				// The trigger decides from the document which nodes may
+				// stream to its caller (a chat: its agents), carried under
+				// the same reserved key, so the filter followRun applies is
+				// the one an endpoint's list gets. An empty list is kept as
+				// one: it means none, not all.
+				ids := append([]string{}, declaration.StreamNodes(document)...)
+				parameters[streamNodesParameter] = ids
+			}
 			if memory, attached := attachedMemory(document, node.ID); attached {
 				// The memory wired into the trigger, carried under a reserved
 				// key like the two above: a chat that shows its earlier
