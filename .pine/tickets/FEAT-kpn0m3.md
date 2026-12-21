@@ -1,7 +1,7 @@
 ---
 id: FEAT-kpn0m3
 title: "Inspector (NDV) visual pass: field anatomy, switches, segmented expr/fixed toggle, one tab style, max two nesting borders"
-status: doing
+status: done
 priority: medium
 labels:
     - frontend
