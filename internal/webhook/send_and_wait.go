@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"html"
 	"io"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -215,6 +216,9 @@ func (handler *FormWaiting) submitSendAndWait(w http.ResponseWriter, r *http.Req
 			writeSendAndWaitExpired(w)
 		case errors.Is(err, repository.ErrWaitNotFound), errors.Is(err, engine.ErrWaitNotFound):
 			writeFormGone(w, http.StatusNotFound)
+		case errors.Is(err, engine.ErrWaitBadOutput):
+			writePage(w, http.StatusBadRequest, RenderFormMessage("Response rejected",
+				"The response could not be read.", sendAndWait.Attribution))
 		default:
 			handler.logger.Error("a send-and-wait response could not resume its run", "execution", wait.ExecutionID, "node", wait.NodeID, "error", err)
 			writePage(w, http.StatusInternalServerError, RenderFormMessage("Response failed",
@@ -258,9 +262,12 @@ func SendAndWaitFormData(form Form, body map[string]any) map[string]any {
 				continue
 			}
 			number, err := strconv.ParseFloat(text, 64)
-			if err != nil {
+			if err != nil || math.IsNaN(number) || math.IsInf(number, 0) {
 				// A browser's number box sends nothing else; a hand-made
 				// post keeps what it sent rather than a made-up number.
+				// NaN and infinities parse but are no JSON number: kept
+				// as a number they would fail to store, so they stay the
+				// text that was posted, as any other non-number does.
 				data[key] = text
 				continue
 			}

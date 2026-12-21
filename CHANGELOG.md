@@ -149,7 +149,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   value, …, respondedAt}}`. Opening the link records nothing, required fields
   are enforced, and the page takes one answer. The n8n importer now carries
   custom forms (fields, JSON, Gmail 2.3's custom field names) and exports them
-  back, blocking only a field the hosted form cannot show.
+  back, blocking only a field the hosted form cannot show or a form with no
+  fields; Gmail 2.3 nodes now go back out at 2.3.
 - A **Reddit** node (`kilasflow.reddit`) that creates, gets, lists, searches
   and deletes posts; creates, lists, replies to and deletes comments; reads
   the signed-in profile (identity, karma, preferences, trophies), subreddits

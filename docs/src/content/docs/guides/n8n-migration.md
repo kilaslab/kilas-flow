@@ -675,8 +675,20 @@ as text), and `defineForm` `json` carries `jsonOutput` as written. The mail
 links to the form page, and the answer holds every field of the form under its
 label (from Gmail 2.3, under its custom field name when it has one), `null`
 for a field left empty, a number field as a number, checkboxes and a
-multiple-choice dropdown as a list. A field type the hosted form cannot show,
-or a form with no fields, imports as **blocking**, naming the field. A Send and
+multiple-choice dropdown as a list. Two differences from n8n's answer: a file
+field arrives in the JSON as `{fileName, mimeType, fileSize, data}` with the
+bytes base64-encoded in `data`, where n8n puts the file in the item's binary
+data; and an empty number field is `null`, where n8n gives `0`. A number field
+posted as `NaN` or an infinity keeps the posted text. Before Gmail 2.3 n8n keys
+a JSON-defined form's answer by label, so a literal `jsonOutput` row's
+`fieldName` is dropped on import (reported as **lossy**; a hidden field keeps
+its name), and a form whose fields carry custom names, defined either way,
+exports at 2.3. Gmail 2.3's custom form has no multiple-choice switch on a
+dropdown, so exporting one at 2.3 is reported as **lossy**; use Checkboxes. A
+field type the hosted form cannot show, or a form with no fields (an empty
+JSON array included), imports as **blocking**, naming the field; a JSON row's
+settings the hosted form does not read (`acceptFileTypes`, `multipleFiles`,
+`formatDate`, …) are reported as **dropped**, as on a fields row. A Send and
 Wait on the Gmail tool imports as **blocking**. See
 [Send and wait](/concepts/webhooks/#send-and-wait).
 

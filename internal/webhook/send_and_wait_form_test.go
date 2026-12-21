@@ -1,8 +1,11 @@
 package webhook_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -25,6 +28,8 @@ type customFormWaits struct {
 	mu      sync.Mutex
 	wait    repository.Wait
 	resumed []workflow.NodeOutput
+	// resumeErr, when set, is what a resume answers in place of recording.
+	resumeErr error
 }
 
 func newCustomFormWaits(t *testing.T, form webhook.Form) *customFormWaits {
@@ -55,8 +60,16 @@ func (waits *customFormWaits) WaitInfo(_ context.Context, _, token string) (repo
 func (waits *customFormWaits) ResumeItems(_ context.Context, _, _ string, output workflow.NodeOutput, _ bool) (repository.Wait, execution.Record, error) {
 	waits.mu.Lock()
 	defer waits.mu.Unlock()
+	if waits.resumeErr != nil {
+		return repository.Wait{}, execution.Record{}, waits.resumeErr
+	}
 	if waits.wait.ConsumedAt != nil {
 		return repository.Wait{}, execution.Record{}, repository.ErrWaitConsumed
+	}
+	// Storage keeps the output as JSON, and refuses what cannot be encoded
+	// as engine.Service.ResumeItems does.
+	if _, err := json.Marshal(output); err != nil {
+		return repository.Wait{}, execution.Record{}, fmt.Errorf("%w: %v", engine.ErrWaitBadOutput, err)
 	}
 	now := time.Now()
 	waits.wait.ConsumedAt = &now
@@ -200,5 +213,122 @@ func TestUnrenderedFormFieldsNamesOnlyTheFieldsTheFormCannotDraw(t *testing.T) {
 	})
 	if got := webhook.UnrenderedFormFields(fields); !reflect.DeepEqual(got, []string{"B (time)"}) {
 		t.Errorf("UnrenderedFormFields() = %#v", got)
+	}
+}
+
+// A number box posted as NaN or an infinity parses as a float but is no JSON
+// number: the answer keeps the posted text, so the run resumes rather than
+// the page answering 500.
+func TestASendAndWaitCustomFormKeepsANonFiniteNumberAsText(t *testing.T) {
+	for _, posted := range []string{"NaN", "Inf", "-Infinity", " nan "} {
+		waits := newCustomFormWaits(t, webhook.Form{Fields: []webhook.FormField{{Label: "Quantity", Kind: "number"}}})
+		pages := webhook.NewFormWaiting(waits, webhook.Limits{})
+		recorded := customFormRequest(t, pages, http.MethodPost, url.Values{"Quantity": {posted}}, nil)
+		if recorded.Code != http.StatusOK {
+			t.Fatalf("Quantity=%q = %d %s, want recorded", posted, recorded.Code, recorded.Body)
+		}
+		if len(waits.resumed) != 1 {
+			t.Fatalf("Quantity=%q resumed %d times, want once", posted, len(waits.resumed))
+		}
+		data, _ := waits.resumed[0][0][0].JSON["data"].(map[string]any)
+		if data["Quantity"] != strings.TrimSpace(posted) {
+			t.Errorf("Quantity=%q recorded %#v, want the trimmed text", posted, data["Quantity"])
+		}
+	}
+}
+
+// A resume whose output storage cannot keep is the post's fault, not the
+// server's: the page answers 400, as the hosted form page does.
+func TestASendAndWaitCustomFormRefusesAnUnstorableAnswerAs400(t *testing.T) {
+	waits := newCustomFormWaits(t, webhook.Form{Fields: []webhook.FormField{{Label: "Name", Kind: "text"}}})
+	waits.resumeErr = fmt.Errorf("%w: boom", engine.ErrWaitBadOutput)
+	pages := webhook.NewFormWaiting(waits, webhook.Limits{})
+	refused := customFormRequest(t, pages, http.MethodPost, url.Values{"Name": {"Ada"}}, nil)
+	if refused.Code != http.StatusBadRequest || !strings.Contains(refused.Body.String(), "Response rejected") {
+		t.Errorf("unstorable answer = %d %s, want 400 rejected", refused.Code, refused.Body)
+	}
+}
+
+// A file field's answer is the uploaded file's name, type, size and bytes
+// (base64) in the JSON, under the field's name.
+func TestASendAndWaitCustomFormFileAnswerShape(t *testing.T) {
+	waits := newCustomFormWaits(t, webhook.Form{Fields: []webhook.FormField{
+		{Label: "Name", Kind: "text"},
+		{Label: "Attachment", Name: "doc", Kind: "file"},
+	}})
+	pages := webhook.NewFormWaiting(waits, webhook.Limits{})
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	if err := writer.WriteField("Name", "Ada"); err != nil {
+		t.Fatal(err)
+	}
+	part, err := writer.CreateFormFile("Attachment", "note.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := part.Write([]byte("hello file")); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	request := httptest.NewRequest(http.MethodPost, engine.FormWaitingPath("tok"), &body)
+	request.Header.Set("Content-Type", writer.FormDataContentType())
+	recorder := httptest.NewRecorder()
+	pages.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("answer = %d %s", recorder.Code, recorder.Body)
+	}
+	if len(waits.resumed) != 1 {
+		t.Fatalf("resumed %d times, want once", len(waits.resumed))
+	}
+	data, _ := waits.resumed[0][0][0].JSON["data"].(map[string]any)
+	want := map[string]any{
+		"fileName": "note.txt", "mimeType": "application/octet-stream",
+		"fileSize": float64(len("hello file")), "data": "aGVsbG8gZmlsZQ==",
+	}
+	if !reflect.DeepEqual(data["doc"], want) {
+		t.Errorf("doc = %#v, want %#v", data["doc"], want)
+	}
+	if data["Name"] != "Ada" {
+		t.Errorf("Name = %#v", data["Name"])
+	}
+}
+
+// A post larger than the page accepts is refused with 413 and leaves the
+// wait open.
+func TestASendAndWaitCustomFormRefusesATooLargeAnswer(t *testing.T) {
+	waits := newCustomFormWaits(t, webhook.Form{Fields: []webhook.FormField{{Label: "Name", Kind: "text"}}})
+	pages := webhook.NewFormWaiting(waits, webhook.Limits{MaxBodyBytes: 8})
+	refused := customFormRequest(t, pages, http.MethodPost, url.Values{"Name": {strings.Repeat("a", 64)}}, nil)
+	if refused.Code != http.StatusRequestEntityTooLarge {
+		t.Errorf("too large = %d %s, want 413", refused.Code, refused.Body)
+	}
+	if len(waits.resumed) != 0 {
+		t.Errorf("a refused answer resumed the run: %#v", waits.resumed)
+	}
+}
+
+// A page past its deadline answers 410 to a view and to an answer, records
+// nothing and shows no form; a wait that storage reports expired at resume
+// answers 410 too.
+func TestASendAndWaitCustomFormExpiredPageIsGone(t *testing.T) {
+	waits := newCustomFormWaits(t, webhook.Form{Fields: []webhook.FormField{{Label: "Name", Kind: "text"}}})
+	waits.wait.ExpiresAt = time.Now().Add(-time.Minute)
+	pages := webhook.NewFormWaiting(waits, webhook.Limits{})
+	if shown := customFormRequest(t, pages, http.MethodGet, nil, nil); shown.Code != http.StatusGone || strings.Contains(shown.Body.String(), "<form") {
+		t.Errorf("expired page = %d %s, want 410 with nothing to fill in", shown.Code, shown.Body)
+	}
+	if answer := customFormRequest(t, pages, http.MethodPost, url.Values{"Name": {"Ada"}}, nil); answer.Code != http.StatusGone {
+		t.Errorf("answer to an expired page = %d %s, want 410", answer.Code, answer.Body)
+	}
+	if len(waits.resumed) != 0 {
+		t.Errorf("an expired page resumed the run: %#v", waits.resumed)
+	}
+
+	raced := newCustomFormWaits(t, webhook.Form{Fields: []webhook.FormField{{Label: "Name", Kind: "text"}}})
+	raced.resumeErr = repository.ErrWaitExpired
+	if answer := customFormRequest(t, webhook.NewFormWaiting(raced, webhook.Limits{}), http.MethodPost, url.Values{"Name": {"Ada"}}, nil); answer.Code != http.StatusGone {
+		t.Errorf("answer expiring at resume = %d %s, want 410", answer.Code, answer.Body)
 	}
 }
