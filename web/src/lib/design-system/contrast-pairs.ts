@@ -51,7 +51,11 @@ export const TOKEN_PAIRS: ContrastPair[] = [
 	// idle segment is muted text and whose expression segment is accent text
 	// on the selection row, which is translucent over that track.
 	text('--kf-fg-muted', '--kf-hover', '--kf-panel'),
-	text('--kf-accent-text', '--kf-selection-row', '--kf-hover')
+	text('--kf-accent-text', '--kf-selection-row', '--kf-hover'),
+	// FEAT-xj5tv6 AC4: a note's own text, and the node labels that sit on a
+	// note, on each of the seven sticky fills.
+	...[1, 2, 3, 4, 5, 6, 7].map((index) => text('--kf-sticky-text', `--kf-sticky-${index}-fill`)),
+	...[1, 2, 3, 4, 5, 6, 7].map((index) => text('--kf-fg', `--kf-sticky-${index}-fill`))
 ];
 
 /**

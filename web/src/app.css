@@ -334,6 +334,7 @@
 	--kf-edge-hover: oklch(0.68 0.012 var(--kf-neutral-h));
 	--kf-edge-attachment: oklch(0.5 0.01 var(--kf-neutral-h));
 	--kf-node-shadow: 0 1px 2px oklch(0 0 0 / 0.5), 0 0 0 1px oklch(0 0 0 / 0.25);
+	--kf-node-shadow-invalid: 0 0 0 2px color-mix(in oklch, var(--kf-run-error) 42%, transparent), 0 2px 8px oklch(0 0 0 / 0.4);
 
 	/* stickies: the formula BUG-rbask0's successor will use, fill
 	   oklch(l c h), border oklch(border-l border-c h), text --kf-fg. The
@@ -342,23 +343,35 @@
 	--kf-sticky-c: 0.04;
 	--kf-sticky-border-l: 0.45;
 	--kf-sticky-border-c: 0.08;
-	/* Sticky notes, dark: the same seven choices n8n offers, tinted dark so
-	   the near-white node labels that sit on a note keep their contrast. The
-	   pastel light fills under white labels read at ~1.2:1 — unreadable. */
-	--kf-sticky-1-fill: #3b2c10;
-	--kf-sticky-1-border: #b45309;
-	--kf-sticky-2-fill: #3c2410;
-	--kf-sticky-2-border: #c2410c;
-	--kf-sticky-3-fill: #411418;
-	--kf-sticky-3-border: #dc2626;
-	--kf-sticky-4-fill: #123320;
-	--kf-sticky-4-border: #15803d;
-	--kf-sticky-5-fill: #16283f;
-	--kf-sticky-5-border: #2563eb;
-	--kf-sticky-6-fill: #2c1a42;
-	--kf-sticky-6-border: #9333ea;
-	--kf-sticky-7-fill: #26303f;
-	--kf-sticky-7-border: #64748b;
+	--kf-sticky-c-neutral: 0.015;
+	--kf-sticky-border-c-neutral: 0.03;
+	/* The hue of each of the seven sticky colours, in the order an imported
+	   note numbers them: yellow, orange, red, green, blue, purple, slate.
+	   Both themes share them; only lightness and chroma change. */
+	--kf-sticky-h-1: 90;
+	--kf-sticky-h-2: 60;
+	--kf-sticky-h-3: 25;
+	--kf-sticky-h-4: 150;
+	--kf-sticky-h-5: 255;
+	--kf-sticky-h-6: 305;
+	--kf-sticky-h-7: 250;
+	/* Sticky notes, dark: the seven choices an imported note carries, each a
+	   hue on the formula above (FEAT-xj5tv6 AC4). Tinted dark, so the
+	   near-white node labels that sit on a note keep their contrast. */
+	--kf-sticky-1-fill: oklch(var(--kf-sticky-l) var(--kf-sticky-c) var(--kf-sticky-h-1));
+	--kf-sticky-1-border: oklch(var(--kf-sticky-border-l) var(--kf-sticky-border-c) var(--kf-sticky-h-1));
+	--kf-sticky-2-fill: oklch(var(--kf-sticky-l) var(--kf-sticky-c) var(--kf-sticky-h-2));
+	--kf-sticky-2-border: oklch(var(--kf-sticky-border-l) var(--kf-sticky-border-c) var(--kf-sticky-h-2));
+	--kf-sticky-3-fill: oklch(var(--kf-sticky-l) var(--kf-sticky-c) var(--kf-sticky-h-3));
+	--kf-sticky-3-border: oklch(var(--kf-sticky-border-l) var(--kf-sticky-border-c) var(--kf-sticky-h-3));
+	--kf-sticky-4-fill: oklch(var(--kf-sticky-l) var(--kf-sticky-c) var(--kf-sticky-h-4));
+	--kf-sticky-4-border: oklch(var(--kf-sticky-border-l) var(--kf-sticky-border-c) var(--kf-sticky-h-4));
+	--kf-sticky-5-fill: oklch(var(--kf-sticky-l) var(--kf-sticky-c) var(--kf-sticky-h-5));
+	--kf-sticky-5-border: oklch(var(--kf-sticky-border-l) var(--kf-sticky-border-c) var(--kf-sticky-h-5));
+	--kf-sticky-6-fill: oklch(var(--kf-sticky-l) var(--kf-sticky-c) var(--kf-sticky-h-6));
+	--kf-sticky-6-border: oklch(var(--kf-sticky-border-l) var(--kf-sticky-border-c) var(--kf-sticky-h-6));
+	--kf-sticky-7-fill: oklch(var(--kf-sticky-l) var(--kf-sticky-c-neutral) var(--kf-sticky-h-7));
+	--kf-sticky-7-border: oklch(var(--kf-sticky-border-l) var(--kf-sticky-border-c-neutral) var(--kf-sticky-h-7));
 
 	/* data-viz, categorical (status charts use the status tokens) */
 	--kf-viz-1: oklch(0.82 0.14 95);
@@ -456,27 +469,37 @@
 	--kf-edge-hover: oklch(0.5 0.01 var(--kf-neutral-h));
 	--kf-edge-attachment: oklch(0.63 0.008 var(--kf-neutral-h));
 	--kf-node-shadow: 0 1px 2px oklch(0.2 0.012 235 / 0.08), 0 0 0 1px oklch(0.2 0.012 235 / 0.04);
+	--kf-node-shadow-invalid: 0 0 0 2px color-mix(in oklch, var(--kf-run-error) 36%, transparent), 0 2px 8px oklch(0.2 0.012 235 / 0.14);
 
 	--kf-sticky-l: 0.955;
 	--kf-sticky-c: 0.03;
 	--kf-sticky-border-l: 0.8;
 	--kf-sticky-border-c: 0.1;
-	/* Sticky notes, light: n8n's pastels, with the dark note text the pastels
-	   were designed for. */
-	--kf-sticky-1-fill: #fef3c7;
-	--kf-sticky-1-border: #eab308;
-	--kf-sticky-2-fill: #ffedd5;
-	--kf-sticky-2-border: #f97316;
-	--kf-sticky-3-fill: #fee2e2;
-	--kf-sticky-3-border: #ef4444;
-	--kf-sticky-4-fill: #dcfce7;
-	--kf-sticky-4-border: #22c55e;
-	--kf-sticky-5-fill: #dbeafe;
-	--kf-sticky-5-border: #3b82f6;
-	--kf-sticky-6-fill: #f3e8ff;
-	--kf-sticky-6-border: #a855f7;
-	--kf-sticky-7-fill: #f1f5f9;
-	--kf-sticky-7-border: #64748b;
+	--kf-sticky-h-1: 90;
+	--kf-sticky-h-2: 60;
+	--kf-sticky-h-3: 25;
+	--kf-sticky-h-4: 150;
+	--kf-sticky-h-5: 255;
+	--kf-sticky-h-6: 305;
+	--kf-sticky-h-7: 250;
+	--kf-sticky-c-neutral: 0.01;
+	--kf-sticky-border-c-neutral: 0.03;
+	/* Sticky notes, light: the same seven hues as pale pastels under dark
+	   note text. */
+	--kf-sticky-1-fill: oklch(var(--kf-sticky-l) var(--kf-sticky-c) var(--kf-sticky-h-1));
+	--kf-sticky-1-border: oklch(var(--kf-sticky-border-l) var(--kf-sticky-border-c) var(--kf-sticky-h-1));
+	--kf-sticky-2-fill: oklch(var(--kf-sticky-l) var(--kf-sticky-c) var(--kf-sticky-h-2));
+	--kf-sticky-2-border: oklch(var(--kf-sticky-border-l) var(--kf-sticky-border-c) var(--kf-sticky-h-2));
+	--kf-sticky-3-fill: oklch(var(--kf-sticky-l) var(--kf-sticky-c) var(--kf-sticky-h-3));
+	--kf-sticky-3-border: oklch(var(--kf-sticky-border-l) var(--kf-sticky-border-c) var(--kf-sticky-h-3));
+	--kf-sticky-4-fill: oklch(var(--kf-sticky-l) var(--kf-sticky-c) var(--kf-sticky-h-4));
+	--kf-sticky-4-border: oklch(var(--kf-sticky-border-l) var(--kf-sticky-border-c) var(--kf-sticky-h-4));
+	--kf-sticky-5-fill: oklch(var(--kf-sticky-l) var(--kf-sticky-c) var(--kf-sticky-h-5));
+	--kf-sticky-5-border: oklch(var(--kf-sticky-border-l) var(--kf-sticky-border-c) var(--kf-sticky-h-5));
+	--kf-sticky-6-fill: oklch(var(--kf-sticky-l) var(--kf-sticky-c) var(--kf-sticky-h-6));
+	--kf-sticky-6-border: oklch(var(--kf-sticky-border-l) var(--kf-sticky-border-c) var(--kf-sticky-h-6));
+	--kf-sticky-7-fill: oklch(var(--kf-sticky-l) var(--kf-sticky-c-neutral) var(--kf-sticky-h-7));
+	--kf-sticky-7-border: oklch(var(--kf-sticky-border-l) var(--kf-sticky-border-c-neutral) var(--kf-sticky-h-7));
 
 	--kf-viz-1: oklch(0.66 0.13 88);
 	--kf-viz-2: oklch(0.52 0.12 245);
@@ -831,16 +854,31 @@
 	fill: none;
 }
 
-/* v1.6 renders an edge label as an HTML element, not SVG text. The item count
-   of a run is read off this pill, so it is set at the canvas micro size. */
+/* v1.6 renders an edge label as an HTML element, not SVG text: the wire's
+   insert/delete toolbar and its item count both sit in one. */
 .svelte-flow__edge-label {
-	font-family: var(--font-mono);
 	font-size: var(--kf-text-2xs);
-	font-variant-numeric: tabular-nums;
 	color: var(--muted-foreground);
 	background: var(--card);
 	padding: 0 0.25rem;
 	border-radius: 0.25rem;
+}
+
+/* The item count of a run, read off this pill at the canvas micro size. The
+   toolbar keeps the plain rule above: it draws its own frame. */
+.svelte-flow__edge-label[data-edge-items] {
+	/* A pill on the raised surface, in the UI's sans face (FEAT-xj5tv6 AC3):
+	   it labels the wire, so it reads as chrome, not as data. */
+	font-family: var(--font-sans);
+	font-size: var(--kf-text-2xs);
+	font-weight: 500;
+	line-height: 1rem;
+	font-variant-numeric: tabular-nums;
+	color: var(--kf-fg-muted);
+	background: var(--kf-raised);
+	border: 1px solid var(--kf-border);
+	padding: 0 0.375rem;
+	border-radius: 9999px;
 }
 
 /* The run-state language (FEAT-4bvcrb), one rule set for the editor canvas
