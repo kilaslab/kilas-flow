@@ -22,6 +22,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/kilaslab/kilas-flow/internal/embed"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/metrics"
 	"github.com/kilaslab/kilas-flow/internal/repository"
@@ -407,6 +408,53 @@ func (handler *Handler) refuseChatWithoutPage(w http.ResponseWriter, r *http.Req
 	handler.count(binding.TenantID, metrics.WebhookRefused)
 	problem(w, http.StatusNotFound, "No active workflow is bound to this webhook.")
 	return true
+}
+
+// refuseChatOrigin answers 403 to a chat message (sendMessage or
+// loadPreviousSession, JSON or multipart) that a browser sent from a site the
+// chat's allowed origins do not name, and reports whether it answered.
+//
+// CORS alone does not keep such a site out. Withholding the Allow-Origin
+// header only stops the page from reading the answer, after the message has
+// run; and a message with files is a multipart post, a "simple" request a
+// browser sends with no preflight. So any page on any site could run an
+// allow-listed chat's workflow from its visitors' browsers. A browser always
+// names the page's origin on such a post, so the refusal is made here, before
+// the message spends an allowance, reads a history or queues a run.
+//
+// A request with no Origin is not a browser page's, and is not limited by
+// the list: a server-to-server caller can send any header it likes, which is
+// what the chat's Authentication is for.
+func (handler *Handler) refuseChatOrigin(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding) bool {
+	if handler.chatOriginAllowed(r, binding) {
+		return false
+	}
+	handler.count(binding.TenantID, metrics.WebhookRefused)
+	problem(w, http.StatusForbidden, "This chat does not take messages from this site: its allowed origins do not name it.")
+	return true
+}
+
+// chatOriginAllowed reports whether a chat takes messages from the origin r
+// names. No Origin, no list, an empty list or `*` allow every caller; `null`,
+// the origin of a sandboxed frame or a local file, only then. Otherwise the
+// origin must be one the list names, compared as the CORS answer compares it
+// (originEntries), or this instance's own, where the hosted page posts from:
+// embed.IsSelfOrigin, the rule KilasFlow user auth's sign-in check applies
+// too — server.public_url's origin when the deployment names one, and the
+// request's own scheme and Host only when it does not.
+func (handler *Handler) chatOriginAllowed(r *http.Request, binding repository.WebhookBinding) bool {
+	origin := strings.ToLower(strings.TrimRight(strings.TrimSpace(r.Header.Get("Origin")), "/"))
+	if origin == "" {
+		return true
+	}
+	allowed := allowedOrigins(binding)
+	if len(allowed) == 0 || allowed["*"] {
+		return true
+	}
+	if origin == "null" {
+		return false
+	}
+	return allowed[origin] || embed.IsSelfOrigin(r, handler.publicURL, origin)
 }
 
 // chatAnswerMode is how one message is answered.
@@ -1364,7 +1412,14 @@ func (handler *Handler) writeChatPage(w http.ResponseWriter, r *http.Request, bi
 	w.Header().Set("Content-Security-Policy", policy)
 	trustPolicy(w, policy)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Referrer-Policy", "no-referrer")
+	// A link a reply carries tells the site it opens nothing of this page.
+	// The widget's own messages name their origin under any policy: fetch's
+	// default cors mode sends the real Origin, which is what refuseChatOrigin
+	// reads. same-origin rather than no-referrer is kept as harmless defence:
+	// a no-cors fetch or a form post (which this page's form-action 'none'
+	// already shuts) would send `Origin: null` under no-referrer, which a chat
+	// whose allowed origins name other sites refuses.
+	w.Header().Set("Referrer-Policy", "same-origin")
 	// The page is per chat, and its nonce per response: a cached copy would
 	// replay a nonce and could serve one chat's page as another's.
 	w.Header().Set("Cache-Control", "no-store")

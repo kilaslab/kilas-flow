@@ -101,6 +101,30 @@ var toolFormRows = []struct {
 		},
 	},
 	{
+		toolType: nodes.DateTimeToolNodeType, baseType: nodes.DateTimeNodeType, version: workflow.V(1), source: node.SourceBuiltin,
+		valid: map[string]any{
+			"toolDescription": "Formats a date.", "operation": "formatDate",
+			"date": formExpression("{{ $fromAI('date', 'the date') }}"), "format": "yyyy-MM-dd",
+		},
+	},
+	{
+		toolType: nodes.SlackToolNodeType, baseType: nodes.SlackNodeType, version: workflow.V(2), source: node.SourceBuiltin,
+		valid: map[string]any{
+			"toolDescription": "Posts to the team.", "resource": "message", "operation": "post", "select": "channel",
+			"channelId": map[string]any{"__rl": true, "mode": "id", "value": "C0123456789"},
+			"text":      formExpression("{{ $fromAI('text', 'the message') }}"),
+		},
+	},
+	{
+		toolType: nodes.SupabaseToolNodeType, baseType: nodes.SupabaseNodeType, version: workflow.V(1), source: node.SourceBuiltin,
+		valid: map[string]any{
+			"toolDescription": "Reads a lead.", "resource": "row", "operation": "get", "tableId": "leads",
+			"filters": map[string]any{"conditions": []any{map[string]any{
+				"keyName": "id", "keyValue": formExpression("{{ $fromAI('id', 'the lead ID') }}"),
+			}}},
+		},
+	},
+	{
 		toolType: nodes.TelegramToolNodeType, baseType: telegram.NodeType, version: workflow.V(1), source: node.SourcePack,
 		valid: map[string]any{
 			"toolDescription": "Messages the team.", "resource": "message", "operation": "sendMessage",

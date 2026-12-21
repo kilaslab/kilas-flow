@@ -3379,22 +3379,33 @@ func dateTimeToKilas(node Node) (map[string]any, []Unsupported) {
 		parameters["duration"] = value
 	}
 	// Singular units (`day`, `month`) are n8n's own vocabulary beside the
-	// plural; both land on the executor's plural units.
-	if unit := defaultString(stringParameter(node.Parameters, "timeUnit"), stringParameter(node.Parameters, "units")); unit != "" {
-		parameters["unit"] = dateUnit(unit)
+	// plural; both land on the executor's plural units. Arithmetic reads
+	// `timeUnit`; a comparison reads `units`, a list (see dateTimeUnits).
+	if unit := stringParameter(node.Parameters, "timeUnit"); unit != "" {
+		parameters["unit"] = dateUnitValue(unit)
+	} else if operation == "getTimeBetweenDates" {
+		if unit, issue := dateTimeUnits(node.Parameters["units"]); issue != nil {
+			parameters["unit"] = unit
+			issues = append(issues, *issue)
+		} else if unit != nil {
+			parameters["unit"] = unit
+		}
 	}
 	if part := stringParameter(node.Parameters, "part"); part != "" {
 		parameters["part"] = part
 	}
-	if mode := stringParameter(node.Parameters, "mode"); mode != "" {
-		parameters["roundMode"] = mode
-	}
-	// Rounding down snaps to the start of `toNearest`; n8n's singular `day`
-	// is this node's plural `days`.
-	if to := stringParameter(node.Parameters, "to"); to != "" {
-		parameters["roundTo"] = dateUnit(to)
-	} else if to := stringParameter(node.Parameters, "toNearest"); to != "" {
-		parameters["roundTo"] = dateUnit(to)
+	if operation == "roundDate" {
+		// n8n reads `toNearest` when rounding down and `to` when rounding
+		// up, each a singular unit defaulting to month, and leaves out a
+		// setting at its default: an absent unit is a month, not this
+		// node's default day.
+		mode := defaultString(stringParameter(node.Parameters, "mode"), "roundDown")
+		parameters["roundMode"] = fromN8NValue(mode)
+		key := "toNearest"
+		if mode == "roundUp" {
+			key = "to"
+		}
+		parameters["roundTo"] = dateUnitValue(defaultString(stringParameter(node.Parameters, key), "month"))
 	}
 	if layout := defaultString(stringParameter(node.Parameters, "customFormat"), stringParameter(node.Parameters, "format")); layout != "" {
 		parameters["format"] = luxonFormat(layout)
@@ -3411,9 +3422,55 @@ func dateTimeToKilas(node Node) (map[string]any, []Unsupported) {
 	return withDateOutputField(parameters, options, node, defaultString(stringParameter(node.Parameters, "operation"), "getCurrentDate")), issues
 }
 
+// dateUnitValue is dateUnit for a parameter that may be an expression,
+// which crosses as one.
+func dateUnitValue(unit string) any {
+	if strings.HasPrefix(unit, "=") {
+		return fromN8NValue(unit)
+	}
+	return dateUnit(unit)
+}
+
+// dateTimeUnits reads Get Time Between Dates' `units`, which n8n keeps as a
+// list of singular units and hands to Luxon's diff whole. One unit is this
+// node's unit. Several make Luxon split the difference across them (1 day
+// and 3 hours), where this node gives each unit the whole difference (1 day
+// or 27 hours), so the numbers would differ: the units are carried, as this
+// node's comma-separated list, with a blocking issue asking for one. nil is
+// no units, n8n's default of a day.
+func dateTimeUnits(raw any) (any, *Unsupported) {
+	switch typed := raw.(type) {
+	case string:
+		if strings.TrimSpace(typed) == "" {
+			return nil, nil
+		}
+		return dateUnitValue(typed), nil
+	case []any:
+		units := make([]string, 0, len(typed))
+		for _, entry := range typed {
+			if text, isText := entry.(string); isText && strings.TrimSpace(text) != "" {
+				units = append(units, dateUnit(text))
+			}
+		}
+		switch len(units) {
+		case 0:
+			return nil, nil
+		case 1:
+			return units[0], nil
+		}
+		return strings.Join(units, ","), &Unsupported{Severity: SeverityBlocking, Field: "units", Reason: fmt.Sprintf(
+			"the difference is asked for in %d units (%s), which n8n splits across them, as in 1 day and 3 hours; this node gives each "+
+				"unit the whole difference, as in 1 day or 27 hours, so the numbers would differ. Choose the one unit the workflow reads",
+			len(units), strings.Join(units, ", "))}
+	}
+	return nil, nil
+}
+
 // dateUnit normalises n8n's singular units onto the executor's plural ones.
 func dateUnit(unit string) string {
 	switch strings.ToLower(strings.TrimSpace(unit)) {
+	case "millisecond":
+		return "milliseconds"
 	case "day":
 		return "days"
 	case "month":
@@ -3530,38 +3587,114 @@ func momentToLuxon(layout string) string {
 }
 
 func dateTimeToN8N(node workflow.Node) (map[string]any, []Lossy) {
+	operation := defaultString(stringParameter(node.Parameters, "operation"), "getCurrentDate")
 	parameters := map[string]any{
-		"operation":       defaultString(stringParameter(node.Parameters, "operation"), "getCurrentDate"),
+		"operation":       operation,
 		"outputFieldName": defaultString(stringParameter(node.Parameters, "outputField"), "date"),
 	}
+	// The one date has three names in n8n (see dateTimeToKilas): arithmetic
+	// reads magnitude, a comparison startDate, the rest date.
 	if value, present := node.Parameters["date"]; present {
-		parameters["magnitude"] = toN8NValue(value)
+		key := "date"
+		switch operation {
+		case "addToDate", "subtractFromDate":
+			key = "magnitude"
+		case "getTimeBetweenDates":
+			key = "startDate"
+		}
+		parameters[key] = toN8NValue(value)
 	}
 	if value, present := node.Parameters["endDate"]; present {
 		parameters["endDate"] = toN8NValue(value)
 	}
 	if value, present := node.Parameters["duration"]; present {
-		parameters["duration"] = value
+		parameters["duration"] = toN8NValue(value)
 	}
-	if unit := stringParameter(node.Parameters, "unit"); unit != "" {
-		parameters["timeUnit"] = unit
+	// Each setting below may be an expression (a tool's model fills one
+	// through $fromAI), which goes out as n8n's `=` string rather than being
+	// left behind.
+	var issues []Lossy
+	set := func(kilasKey string, write func(value any)) {
+		if value, present := node.Parameters[kilasKey]; present && value != nil && value != "" {
+			write(value)
+		}
 	}
-	if part := stringParameter(node.Parameters, "part"); part != "" {
-		parameters["part"] = part
+	set("part", func(value any) { parameters["part"] = toN8NValue(value) })
+	switch operation {
+	case "getTimeBetweenDates":
+		// n8n reads `units`, a list of singular units.
+		set("unit", func(value any) {
+			if text, isText := value.(string); isText {
+				units := []any{}
+				for _, unit := range splitDateUnits(text) {
+					units = append(units, dateUnitSingular(unit))
+				}
+				parameters["units"] = units
+				return
+			}
+			parameters["units"] = toN8NValue(value)
+		})
+	case "roundDate":
+		// n8n reads the unit from `toNearest` when rounding down and from
+		// `to` when rounding up, singular, and both default to a month
+		// where this node defaults to a day: written out either way.
+		mode := defaultString(stringParameter(node.Parameters, "roundMode"), "roundDown")
+		if value, present := node.Parameters["roundMode"]; present && value != nil && value != "" {
+			parameters["mode"] = toN8NValue(value)
+		} else {
+			parameters["mode"] = mode
+		}
+		key := "toNearest"
+		if mode == "roundUp" {
+			key = "to"
+		}
+		var unit any = "day"
+		set("roundTo", func(value any) {
+			if text, isText := value.(string); isText {
+				unit = dateUnitSingular(text)
+				return
+			}
+			unit = toN8NValue(value)
+		})
+		parameters[key] = unit
+		if text, isText := unit.(string); isText && key == "to" && text != "month" {
+			issues = append(issues, Lossy{Severity: SeverityLossy, NodeName: node.Name, Field: "roundTo", Reason: fmt.Sprintf(
+				"rounds up to the start of the next %s; n8n computes that from the same setting, but its editor offers rounding up to a month only "+
+					"and shows %q as an unknown choice", text, text)})
+		}
+	default:
+		set("unit", func(value any) { parameters["timeUnit"] = toN8NValue(value) })
 	}
-	if mode := stringParameter(node.Parameters, "roundMode"); mode != "" {
-		parameters["mode"] = mode
+	// n8n reads Custom Format only when Format is set to custom.
+	if value, present := node.Parameters["format"]; present && value != nil && value != "" {
+		parameters["format"] = "custom"
+		parameters["customFormat"] = toN8NValue(value)
 	}
-	if to := stringParameter(node.Parameters, "roundTo"); to != "" {
-		parameters["to"] = to
+	if value, present := node.Parameters["timezone"]; present && value != nil && value != "" {
+		parameters["options"] = map[string]any{"timezone": toN8NValue(value)}
 	}
-	if layout := stringParameter(node.Parameters, "format"); layout != "" {
-		parameters["customFormat"] = layout
+	return parameters, issues
+}
+
+// splitDateUnits reads this node's unit, one unit or a comma-separated list.
+func splitDateUnits(text string) []string {
+	units := []string{}
+	for _, unit := range strings.Split(text, ",") {
+		if unit = strings.TrimSpace(unit); unit != "" {
+			units = append(units, unit)
+		}
 	}
-	if zone := stringParameter(node.Parameters, "timezone"); zone != "" {
-		parameters["options"] = map[string]any{"timezone": zone}
+	return units
+}
+
+// dateUnitSingular is n8n's singular name for this node's plural unit.
+func dateUnitSingular(unit string) string {
+	unit = strings.ToLower(strings.TrimSpace(unit))
+	switch unit {
+	case "years", "months", "weeks", "days", "hours", "minutes", "seconds", "milliseconds":
+		return strings.TrimSuffix(unit, "s")
 	}
-	return parameters, nil
+	return unit
 }
 
 // waitDefaults are n8n's own Wait defaults for a node version.

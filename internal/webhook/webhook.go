@@ -18,6 +18,7 @@ import (
 	"unicode"
 
 	"github.com/kilaslab/kilas-flow/internal/binary"
+	"github.com/kilaslab/kilas-flow/internal/embed"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/events"
 	"github.com/kilaslab/kilas-flow/internal/execution"
@@ -413,9 +414,16 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 	// tenant token, so one network sending past its share cannot drain the
 	// workspace's allowance and lock every other visitor out. The refusal
 	// carries the CORS answer, so a widget on another origin can read it.
+	//
+	// Before either, a message from a site the chat's allowed origins do not
+	// name is refused (see refuseChatOrigin), so it spends neither allowance
+	// and queues nothing.
 	chatMessage := handler.isChatMessage(r, binding)
 	if chatMessage {
 		applyCORS(w, r, binding)
+		if handler.refuseChatOrigin(w, r, binding) {
+			return
+		}
 		if !handler.allowChatCaller(w, r, binding) {
 			return
 		}
@@ -1346,14 +1354,14 @@ func (handler *Handler) readDelivery(r *http.Request, binding repository.Webhook
 // requestURL is the address the request arrived at, which n8n puts on the item
 // as `webhookUrl`.
 func requestURL(r *http.Request) string {
-	scheme := "http"
-	if r.TLS != nil {
-		scheme = "https"
-	}
-	if forwarded := strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-Proto"), ",")[0]); forwarded == "http" || forwarded == "https" {
-		scheme = forwarded
-	}
-	return scheme + "://" + r.Host + r.URL.Path
+	return requestScheme(r) + "://" + r.Host + r.URL.Path
+}
+
+// requestScheme is the scheme the request arrived with, by the one rule the
+// whole server uses (embed.RequestScheme): https on a TLS connection, else the
+// first entry of a proxy's X-Forwarded-Proto.
+func requestScheme(r *http.Request) string {
+	return embed.RequestScheme(r.Header.Get("X-Forwarded-Proto"), r.TLS != nil)
 }
 
 // stateReader is the cheap half of a runner: one status read with no node runs
