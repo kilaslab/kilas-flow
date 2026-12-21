@@ -95,8 +95,19 @@ CI runs it on your pull request, so it is not part of the local loop.
 `make test-visual` shares that build (`KILASFLOW_E2E_PREBUILT=1` reuses it). CI
 compares against the linux screenshots committed under
 `e2e/visual/__screenshots__/linux/`; screenshots taken on a Mac stay local and are
-gitignored. When a change alters a screenshot on purpose, take the new linux
-baselines from the `visual-regression` artefact of the CI run and commit them.
+gitignored. When a change alters a screenshot on purpose, record new linux
+baselines on a runner and commit them on your branch:
+
+1. push the branch, then run the **Visual baselines** workflow for it (Actions
+   tab, or `gh api -X POST repos/kilaslab/kilas-flow/actions/workflows/visual-baselines.yml/dispatches -f ref=main -f 'inputs[ref]=<branch>'`);
+2. it records every screenshot, reruns the suite three times against them (an
+   unchanged build must give 0 diffs) and pushes them to
+   `visual-baselines/<branch>` (with `/` turned into `-`);
+3. `scripts/pull-visual-baselines.sh <branch>` copies them into
+   `e2e/visual/__screenshots__/linux/`; review the changed images and commit
+   them. It refuses a run whose flake check failed; that run's `report/`
+   holds the diffs.
+
 The focus lint (`pnpm lint:focus` in `web/`, also part of `make lint`) fails on
 any `outline-none` that removes the focus ring without a replacement; its
 message names the utility to use instead.
