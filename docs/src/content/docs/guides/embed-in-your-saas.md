@@ -108,7 +108,7 @@ const SCOPES: Record<Role, { workflow: EmbedScope[]; workspace: EmbedScope[]; or
 ```
 
 Opening one automation mints only after Orderly has checked the workflow is in
-this user's folder. KilasFlow itself would refuse another tenant's workflow,
+this customer's folder. KilasFlow itself would refuse another tenant's workflow,
 because the tenant key cannot see it; the folder check is the host's own rule on
 top.
 
@@ -184,8 +184,8 @@ async workspaceSession(user: User): Promise<EmbedSessionHandle> {
 },
 ```
 
-With it, the browser lists, reads and creates workflows in the folder, and
-nothing else. A workflow it creates is filed in the folder by KilasFlow. Any
+With it, the browser lists, reads, creates and duplicates workflows in the
+folder, and nothing else. A workflow it creates is filed in the folder by KilasFlow. Any
 workflow outside the folder, including another tenant's, answers 404. The call
 carries the token in `X-KilasFlow-Embed`, from the origin the session is bound
 to:
@@ -262,9 +262,9 @@ const totals = usage.totals;
 
 ## Embedded chat
 
-A chat surface for workflows that start from a Chat Trigger is being built.
-This section will show how to mount it from the same kind of server-minted
-session once it ships.
+Not in the example apps yet. A chat for workflows that start from a Chat
+Trigger is being worked on as its own embed surface, and it gets its section
+here once it ships.
 
 ## From the checkout to the published packages
 

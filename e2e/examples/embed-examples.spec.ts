@@ -56,9 +56,21 @@ async function startExample(example: ExampleApp): Promise<Running> {
 	const key = operatorKey();
 	// The app's origin is the one origin this KilasFlow lets frame the editor.
 	const server = await startServer({ operatorKey: key, allowedOrigin: appUrl });
+	const logs: string[] = [];
+	let app: ChildProcess | undefined;
+	try {
+		app = await spawnApp(example, port, appUrl, server, key, logs);
+		return { server, app, appUrl, logs };
+	} catch (error) {
+		// A start that fails stops what it started: afterAll has nothing to stop.
+		await stopExample({ server, app });
+		throw error;
+	}
+}
+
+async function spawnApp(example: ExampleApp, port: number, appUrl: string, server: E2EServer, key: string, logs: string[]): Promise<ChildProcess> {
 	const keys = await provisionTenants({ baseUrl: server.baseURL, operatorKey: key });
 	const [program, ...args] = [process.execPath, ...example.command(port)];
-	const logs: string[] = [];
 	const app = spawn(program!, args, {
 		cwd: example.dir,
 		env: {
@@ -84,18 +96,22 @@ async function startExample(example: ExampleApp): Promise<Running> {
 		} catch {
 			// Not listening yet.
 		}
-		if (attempt > 120) throw new Error(`${example.name} did not serve /login:\n${logs.join('')}`);
+		if (attempt > 120) {
+			app.kill('SIGKILL');
+			throw new Error(`${example.name} did not serve /login:\n${logs.join('')}`);
+		}
 		await new Promise((resolveDelay) => setTimeout(resolveDelay, 250));
 	}
-	return { server, app, appUrl, logs };
+	return app;
 }
 
-async function stopExample(running: Running | undefined): Promise<void> {
+async function stopExample(running: { server: E2EServer; app?: ChildProcess } | undefined): Promise<void> {
 	if (!running) return;
-	if (running.app.exitCode === null) {
-		running.app.kill('SIGTERM');
-		await Promise.race([once(running.app, 'exit'), new Promise((resolveDelay) => setTimeout(resolveDelay, 5_000))]);
-		if (running.app.exitCode === null) running.app.kill('SIGKILL');
+	const { app } = running;
+	if (app && app.exitCode === null) {
+		app.kill('SIGTERM');
+		await Promise.race([once(app, 'exit'), new Promise((resolveDelay) => setTimeout(resolveDelay, 5_000))]);
+		if (app.exitCode === null) app.kill('SIGKILL');
 	}
 	await running.server.close();
 }

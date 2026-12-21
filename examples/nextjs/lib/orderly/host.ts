@@ -98,6 +98,8 @@ export const SESSION_TTL_SECONDS = 8 * 60 * 60;
 
 /** Marks the automation Orderly provisions for every customer. */
 const STARTER_KEY = 'orderly:starter';
+/** Set once the starter has been activated, so provisioning never turns it back on. */
+const STARTER_ACTIVATED_KEY = 'orderly:starter-activated';
 /** The one host event Orderly publishes. */
 export const ORDER_EVENT = 'order.created';
 /** The only node types an Orderly customer may place. */
@@ -225,7 +227,7 @@ export function createOrderly(config: HostConfig) {
 	}
 
 	/**
-	 * The workflow, if it is in the user's own folder. Another tenant's id
+	 * The workflow, if it is in the user's customer's folder. Another tenant's id
 	 * answers 404 from KilasFlow itself (the tenant key cannot see it); a
 	 * workflow of this tenant outside the folder answers 404 here.
 	 */
@@ -262,8 +264,12 @@ export function createOrderly(config: HostConfig) {
 
 		/** The user a cookie value names, or null for no cookie, a forged one or an expired one. */
 		currentUser(cookie: string | undefined, now = Date.now()): User | null {
-			const [userId, expires, signature, ...rest] = (cookie ?? '').split('.');
-			if (!userId || !expires || !signature || rest.length > 0) return null;
+			// Read from the right, so a user id may hold dots (an email, say).
+			const parts = (cookie ?? '').split('.');
+			const signature = parts.pop();
+			const expires = parts.pop();
+			const userId = parts.join('.');
+			if (!userId || !expires || !signature) return null;
 			const expected = Buffer.from(sign(`${userId}.${expires}`));
 			const given = Buffer.from(signature);
 			if (expected.length !== given.length || !timingSafeEqual(expected, given)) return null;
@@ -353,12 +359,29 @@ export function createOrderly(config: HostConfig) {
  * and their first requests can provision at the same moment. The table's name
  * is unique per tenant, so the loser of that race reads the winner's table.
  * Two starters can still both be created; every pass keeps the one with the
- * lowest id and deletes the others, so each order is saved once. A starter
- * left inactive by a failed activation is activated on the next pass.
+ * lowest id and deletes the others, so each order is saved once. (Between
+ * those deletes and the survivor's activation an order is saved by no
+ * starter; that window exists only while two hosts provision at once.)
+ *
+ * The starter is activated once: a label records it, so a customer who turns
+ * it off keeps it off, and an activation that failed is tried again on the
+ * next pass.
  */
 async function provision(client: KilasFlowClient, tenant: Tenant): Promise<Provisioned> {
 	const ordersTableId = await ordersTable(client);
+	for (let attempt = 1; ; attempt += 1) {
+		try {
+			await starter(client, tenant, ordersTableId);
+			return { ordersTableId };
+		} catch (error) {
+			// The other host deleted the survivor this pass picked: look again.
+			if (!(error instanceof KilasFlowError && error.status === 404) || attempt === 3) throw error;
+		}
+	}
+}
 
+/** Makes sure exactly one starter exists, and activates it the first time. */
+async function starter(client: KilasFlowClient, tenant: Tenant, ordersTableId: string): Promise<void> {
 	const listStarters = () => client.listWorkflows({ metadata: { [STARTER_KEY]: 'true' } });
 	let starters = await listStarters();
 	if (starters.length === 0) {
@@ -375,9 +398,10 @@ async function provision(client: KilasFlowClient, tenant: Tenant): Promise<Provi
 			if (!(error instanceof KilasFlowError && error.status === 404)) throw error;
 		}
 	}
+	if (keep.metadata?.[STARTER_ACTIVATED_KEY] === 'true') return;
 	// Active, so a published order.created runs it.
 	if (!keep.active) await client.activateWorkflow(keep.id);
-	return { ordersTableId };
+	await client.setWorkflowMetadata(keep.id, { ...keep.metadata, [STARTER_ACTIVATED_KEY]: 'true' });
 }
 
 /** The tenant's `orders` table, made on first use. */

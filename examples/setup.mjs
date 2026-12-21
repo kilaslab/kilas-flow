@@ -16,7 +16,7 @@
  *    and never the operator key.
  *
  * Safe to run again: it keeps the secrets, the tenants and the keys it made.
- * No dependencies beyond Node 20+, pnpm and Docker.
+ * No dependencies beyond Node 22.17+, pnpm and Docker.
  */
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
