@@ -127,7 +127,7 @@ func hnIR(parameters map[string]any) workflow.IRNode {
 }
 
 // The search template's shape: a keyword, two tags and a limit. The keyword
-// is the query, the tags are one OR group, the limit is the page size, and
+// is the query, the tags must all match, the limit is the page size, and
 // each hit is one item.
 func TestHackerNewsSearchSendsKeywordTagsAndLimit(t *testing.T) {
 	t.Parallel()
@@ -148,7 +148,7 @@ func TestHackerNewsSearchSendsKeywordTagsAndLimit(t *testing.T) {
 	if got.Path != "/api/v1/search" {
 		t.Errorf("path = %q, want /api/v1/search", got.Path)
 	}
-	want := url.Values{"query": {"rust compiler"}, "tags": {"(story,show_hn)"}, "hitsPerPage": {"3"}}
+	want := url.Values{"query": {"rust compiler"}, "tags": {"story,show_hn"}, "hitsPerPage": {"3"}}
 	if got.Query.Encode() != want.Encode() {
 		t.Errorf("query = %s, want %s", got.Query.Encode(), want.Encode())
 	}
@@ -298,7 +298,7 @@ func TestHackerNewsSearchReadsTagsFromText(t *testing.T) {
 	}, oneItem()); err != nil {
 		t.Fatalf("Execute() error = %v", err)
 	}
-	if got := stub.received()[0].Query.Get("tags"); got != "(front_page,ask_hn)" {
+	if got := stub.received()[0].Query.Get("tags"); got != "front_page,ask_hn" {
 		t.Errorf("tags = %q, want (front_page,ask_hn)", got)
 	}
 }
@@ -592,7 +592,7 @@ func TestAnImportedHackerNewsWorkflowRuns(t *testing.T) {
 		t.Fatalf("requests = %#v, want one search and one article read per hit", requests)
 	}
 	if search := requests[0].Query; requests[0].Path != "/api/v1/search" ||
-		search.Get("query") != "sqlite" || search.Get("tags") != "(story)" || search.Get("hitsPerPage") != "2" {
+		search.Get("query") != "sqlite" || search.Get("tags") != "story" || search.Get("hitsPerPage") != "2" {
 		t.Errorf("search request = %#v, want query=sqlite tags=(story) hitsPerPage=2", requests[0])
 	}
 	if requests[1].Path != "/api/v1/items/0" || requests[2].Path != "/api/v1/items/1" {

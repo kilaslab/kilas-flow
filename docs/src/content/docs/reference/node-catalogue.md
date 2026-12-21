@@ -2071,7 +2071,7 @@ Parameters:
 | `limit` | number | no | `100` | The most results to return, from 1; the API returns at most 1000 to one search. |
 | `additionalFields` | collection | no | — |  |
 | `additionalFields.keyword` | string | no | — | Words to search for. Empty matches every item. |
-| `additionalFields.tags` | multiOptions | no | — | Only items of these kinds; an item of any one of them matches. Empty matches every kind. Options: `ask_hn`, `comment`, `front_page`, `poll`, `show_hn`, `story`. |
+| `additionalFields.tags` | multiOptions | no | — | Only items that carry every one of these tags, such as a story that is also on the front page. Empty matches every kind. Options: `ask_hn`, `comment`, `front_page`, `poll`, `show_hn`, `story`. |
 | `additionalFields.includeComments` | boolean | no | `false` | Keep the item's comment tree in children. Off, children is left out. |
 
 ## kilasflow.hostEvent

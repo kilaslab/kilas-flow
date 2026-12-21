@@ -195,7 +195,7 @@ func hackerNewsNode() node.Definition {
 					},
 					{
 						Key: "tags", Label: "Tags", Kind: node.PropertyMultiOptions, Options: slices.Clone(hackerNewsTagOptions),
-						Description:    "Only items of these kinds; an item of any one of them matches. Empty matches every kind.",
+						Description:    "Only items that carry every one of these tags, such as a story that is also on the front page. Empty matches every kind.",
 						DisplayOptions: outlookShown(all),
 					},
 					{
@@ -400,8 +400,9 @@ func hackerNewsSearchQuery(parameters map[string]any) (url.Values, error) {
 		return nil, err
 	}
 	if len(tags) > 0 {
-		// Parentheses make the search API match any one of the tags.
-		query.Set("tags", "("+strings.Join(tags, ",")+")")
+		// A plain comma list makes the search API keep only hits that carry
+		// every tag, as n8n's Hacker News node asks for them.
+		query.Set("tags", strings.Join(tags, ","))
 	}
 	return query, nil
 }
