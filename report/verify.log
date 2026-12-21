@@ -5,8 +5,8 @@
 
 Running 225 tests using 2 workers
 
-[1/225] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: button
-[2/225] [dark-1440] › visual/focus-ring.spec.ts:14:1 › the primary button focus ring is a separate 2px ring on the surface
+[1/225] [dark-1440] › visual/focus-ring.spec.ts:14:1 › the primary button focus ring is a separate 2px ring on the surface
+[2/225] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: button
 [3/225] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: icon-button
 [4/225] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: input
 [5/225] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: select
@@ -92,10 +92,10 @@ DESIGN-BUDGET {"surface":"credentials-dialog","project":"dark-1440","fontSizes":
 [dark-1440] › visual/surfaces.spec.ts:455:2 › product surfaces › data table detail
 DESIGN-BUDGET {"surface":"datastore-detail","project":"dark-1440","fontSizes":["11px","12px","13px","14px","16px"],"smallText":[],"fontWeights":["400","500","600"],"radii":["4px","8px","10px","14px"],"controlHeights":[16,20,24,28],"backgrounds":5,"contrastFailures":[]}
 
-[55/225] [dark-1440] › visual/surfaces.spec.ts:378:2 › product surfaces › workflows list
 [dark-1440] › visual/surfaces.spec.ts:463:2 › product surfaces › settings
 DESIGN-BUDGET {"surface":"settings","project":"dark-1440","fontSizes":["11px","12px","13px","14px"],"smallText":[],"fontWeights":["400","500","600"],"radii":["4px","8px","10px","14px"],"controlHeights":[28],"backgrounds":6,"contrastFailures":[]}
 
+[55/225] [dark-1440] › visual/surfaces.spec.ts:378:2 › product surfaces › workflows list
 [56/225] [dark-1440] › visual/surfaces.spec.ts:386:2 › product surfaces › editor with a nine-node agent workflow
 [dark-1440] › visual/surfaces.spec.ts:378:2 › product surfaces › workflows list
 DESIGN-BUDGET {"surface":"workflows-list","project":"dark-1440","fontSizes":["11px","12px","13px","14px"],"smallText":[],"fontWeights":["400","500","600"],"radii":["4px","8px","10px","3.35544e+07px"],"controlHeights":[18,28],"backgrounds":5,"contrastFailures":[]}
@@ -188,10 +188,10 @@ DESIGN-BUDGET {"surface":"credentials-dialog","project":"dark-1440","fontSizes":
 [dark-1440] › visual/surfaces.spec.ts:455:2 › product surfaces › data table detail
 DESIGN-BUDGET {"surface":"datastore-detail","project":"dark-1440","fontSizes":["11px","12px","13px","14px","16px"],"smallText":[],"fontWeights":["400","500","600"],"radii":["4px","8px","10px","14px"],"controlHeights":[16,20,24,28],"backgrounds":5,"contrastFailures":[]}
 
-[79/225] [light-1440] › visual/focus-ring.spec.ts:14:1 › the primary button focus ring is a separate 2px ring on the surface
 [dark-1440] › visual/surfaces.spec.ts:463:2 › product surfaces › settings
 DESIGN-BUDGET {"surface":"settings","project":"dark-1440","fontSizes":["11px","12px","13px","14px"],"smallText":[],"fontWeights":["400","500","600"],"radii":["4px","8px","10px","14px"],"controlHeights":[28],"backgrounds":6,"contrastFailures":[]}
 
+[79/225] [light-1440] › visual/focus-ring.spec.ts:14:1 › the primary button focus ring is a separate 2px ring on the surface
 [80/225] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: button
 [81/225] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: icon-button
 [82/225] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: input
@@ -275,10 +275,10 @@ DESIGN-BUDGET {"surface":"credentials-dialog","project":"light-1440","fontSizes"
 [light-1440] › visual/surfaces.spec.ts:455:2 › product surfaces › data table detail
 DESIGN-BUDGET {"surface":"datastore-detail","project":"light-1440","fontSizes":["11px","12px","13px","14px","16px"],"smallText":[],"fontWeights":["400","500","600"],"radii":["4px","8px","10px","14px"],"controlHeights":[16,20,24,28],"backgrounds":5,"contrastFailures":[]}
 
-[130/225] [light-1440] › visual/surfaces.spec.ts:378:2 › product surfaces › workflows list
 [light-1440] › visual/surfaces.spec.ts:463:2 › product surfaces › settings
 DESIGN-BUDGET {"surface":"settings","project":"light-1440","fontSizes":["11px","12px","13px","14px"],"smallText":[],"fontWeights":["400","500","600"],"radii":["4px","8px","10px","14px"],"controlHeights":[28],"backgrounds":6,"contrastFailures":[]}
 
+[130/225] [light-1440] › visual/surfaces.spec.ts:378:2 › product surfaces › workflows list
 [131/225] [light-1440] › visual/surfaces.spec.ts:386:2 › product surfaces › editor with a nine-node agent workflow
 [light-1440] › visual/surfaces.spec.ts:378:2 › product surfaces › workflows list
 DESIGN-BUDGET {"surface":"workflows-list","project":"light-1440","fontSizes":["11px","12px","13px","14px"],"smallText":[],"fontWeights":["400","500","600"],"radii":["4px","8px","10px","3.35544e+07px"],"controlHeights":[18,28],"backgrounds":5,"contrastFailures":[]}
@@ -515,10 +515,10 @@ DESIGN-BUDGET {"surface":"credentials-dialog","project":"dark-1280","fontSizes":
 [dark-1280] › visual/surfaces.spec.ts:455:2 › product surfaces › data table detail
 DESIGN-BUDGET {"surface":"datastore-detail","project":"dark-1280","fontSizes":["11px","12px","13px","14px","16px"],"smallText":[],"fontWeights":["400","500","600"],"radii":["4px","8px","10px","14px"],"controlHeights":[16,20,24,28],"backgrounds":5,"contrastFailures":[]}
 
-[190/225] [light-1280] › visual/surfaces.spec.ts:378:2 › product surfaces › workflows list
 [dark-1280] › visual/surfaces.spec.ts:463:2 › product surfaces › settings
 DESIGN-BUDGET {"surface":"settings","project":"dark-1280","fontSizes":["11px","12px","13px","14px"],"smallText":[],"fontWeights":["400","500","600"],"radii":["4px","8px","10px","14px"],"controlHeights":[28],"backgrounds":6,"contrastFailures":[]}
 
+[190/225] [light-1280] › visual/surfaces.spec.ts:378:2 › product surfaces › workflows list
 [191/225] [light-1280] › visual/surfaces.spec.ts:386:2 › product surfaces › editor with a nine-node agent workflow
 [light-1280] › visual/surfaces.spec.ts:378:2 › product surfaces › workflows list
 DESIGN-BUDGET {"surface":"workflows-list","project":"light-1280","fontSizes":["11px","12px","13px","14px"],"smallText":[],"fontWeights":["400","500","600"],"radii":["4px","8px","10px","3.35544e+07px"],"controlHeights":[18,28],"backgrounds":5,"contrastFailures":[]}
@@ -563,10 +563,10 @@ DESIGN-BUDGET {"surface":"credentials-dialog","project":"light-1280","fontSizes"
 [light-1280] › visual/surfaces.spec.ts:455:2 › product surfaces › data table detail
 DESIGN-BUDGET {"surface":"datastore-detail","project":"light-1280","fontSizes":["11px","12px","13px","14px","16px"],"smallText":[],"fontWeights":["400","500","600"],"radii":["4px","8px","10px","14px"],"controlHeights":[16,20,24,28],"backgrounds":5,"contrastFailures":[]}
 
-[202/225] [light-1280] › visual/surfaces.spec.ts:378:2 › product surfaces › workflows list
 [light-1280] › visual/surfaces.spec.ts:463:2 › product surfaces › settings
 DESIGN-BUDGET {"surface":"settings","project":"light-1280","fontSizes":["11px","12px","13px","14px"],"smallText":[],"fontWeights":["400","500","600"],"radii":["4px","8px","10px","14px"],"controlHeights":[28],"backgrounds":6,"contrastFailures":[]}
 
+[202/225] [light-1280] › visual/surfaces.spec.ts:378:2 › product surfaces › workflows list
 [203/225] [light-1280] › visual/surfaces.spec.ts:386:2 › product surfaces › editor with a nine-node agent workflow
 [light-1280] › visual/surfaces.spec.ts:378:2 › product surfaces › workflows list
 DESIGN-BUDGET {"surface":"workflows-list","project":"light-1280","fontSizes":["11px","12px","13px","14px"],"smallText":[],"fontWeights":["400","500","600"],"radii":["4px","8px","10px","3.35544e+07px"],"controlHeights":[18,28],"backgrounds":5,"contrastFailures":[]}
@@ -662,4 +662,4 @@ DESIGN-BUDGET {"surface":"datastore-detail","project":"light-1280","fontSizes":[
 [light-1280] › visual/surfaces.spec.ts:463:2 › product surfaces › settings
 DESIGN-BUDGET {"surface":"settings","project":"light-1280","fontSizes":["11px","12px","13px","14px"],"smallText":[],"fontWeights":["400","500","600"],"radii":["4px","8px","10px","14px"],"controlHeights":[28],"backgrounds":6,"contrastFailures":[]}
 
-  225 passed (2.3m)
+  225 passed (2.7m)
