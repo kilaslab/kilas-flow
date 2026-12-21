@@ -47,4 +47,5 @@ Review follow-up (PR #358 review):
 - 30 messages a minute per (chat, caller network) on every chat POST (`Limits.ChatCallerPerMinute`); the page GET spends none of it.
 - Page CSP: `img-src 'self' data: blob:`, `require-trusted-types-for 'script'`, and `frame-ancestors 'self'` plus named origins only for `kilasflowUserAuth`. The chat widget must therefore be Trusted Types clean.
 - The generic body decode skips Chat and MCP triggers; `$chatFiles` is honoured only on runs the chat boundary queued (mode `webhook`). The stored input's base64 copy is FEAT-x99nzy.
+- The `responseNodes` refusal is lifted by FEAT-pla7rg, which adds the Respond to Chat node and the mode.
 - Left for follow-ups: the n8n importer still drops the public chat's settings (`internal/interop/n8n` `chatTriggerToKilas`), and the editor draws a Chat Trigger with its memory input as a hub, as it draws the MCP Server Trigger.

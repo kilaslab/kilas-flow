@@ -262,9 +262,28 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   from one of another type). The hosted page runs only the chat widget's
   script under a per-response nonce and Trusted Types, with the author's text
   passed as data; a chat behind KilasFlow sign-in is framed only by this
-  instance and origins listed by name. Respond to Chat nodes (`responseNodes`) are
-  not available yet and a chat set to answer through them is refused at
-  activation. See [Chat Trigger](docs/src/content/docs/concepts/chat-trigger.md).
+  instance and origins listed by name. See
+  [Chat Trigger](docs/src/content/docs/concepts/chat-trigger.md).
+- **Respond to Chat.** A new node, Respond to Chat
+  (`kilasflow.respondToChat`), sends a message into the chat that started the
+  run, and the Chat Trigger's response mode **Using Respond to Chat nodes**
+  (`responseNodes`) answers through it, with n8n's keys (`message`,
+  `operation` `send` or `sendAndWait`, `options.memoryConnection`, and the
+  first version's `waitUserReply`). Each message reaches the chat as one
+  `begin`/`item`/`end` in the streaming format, read from the run's record, so
+  messages arrive when the run pauses or finishes rather than as each node
+  runs. A node that waits pauses the run until the visitor's next message in
+  the same session, which becomes its output (`$json.chatInput`); nothing else
+  resumes it (the resume URL answers `404`), two messages racing for one wait
+  resume it once and the other is `409`, a message with files is `415` while
+  the run waits, and a wait unanswered after 24 hours fails the run, so the
+  session's next message starts a new one. With the memory option the message
+  is stored in the wired memory as the AI's turn. A node outside such a chat,
+  a wait inside a called sub-workflow, a wait on the canvas, and a reply type
+  other than free text are refused, by name. The canvas Chat panel does not
+  show these messages yet; it answers with the newest item that has an
+  `output` or a `text`. See
+  [Chat Trigger](docs/src/content/docs/concepts/chat-trigger.md#respond-to-chat).
 
 ### Changed
 

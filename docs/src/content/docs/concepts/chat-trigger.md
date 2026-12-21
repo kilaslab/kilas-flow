@@ -1,6 +1,6 @@
 ---
 title: Chat Trigger
-description: Open a workflow's chat to the world — a hosted chat page or an embedded widget — with authentication, streaming answers, earlier messages and file uploads, on the same guarded webhook surface as every other trigger.
+description: Open a workflow's chat to the world — a hosted chat page or an embedded widget — with authentication, streaming answers, Respond to Chat nodes, earlier messages and file uploads, on the same guarded webhook surface as every other trigger.
 sidebar:
   order: 10
 ---
@@ -221,10 +221,10 @@ newline-delimited JSON, one chunk per line:
 A visitor who closes the page leaves the run running; only the answer is
 abandoned.
 
-`responseNodes`, n8n's answer through Respond to Chat nodes, is not offered:
-KilasFlow does not have those nodes yet. A workflow that carries it (an import,
-or a document written by hand) is flagged by the editor's check and refused at
-activation, with that reason.
+**Using Respond to Chat nodes** (`responseNodes`) lets the workflow say what
+it wants, when it wants, with [Respond to Chat](#respond-to-chat) nodes, and
+hold the conversation open for the visitor's answer. It is described in its
+own section below.
 
 A run that fails answers `500` with `{"message":"Error in workflow"}` in the
 held modes. An answer, held or streamed, waits the longer of
@@ -232,6 +232,79 @@ held modes. An answer, held or streamed, waits the longer of
 and ten minutes, since an agent's answer often takes longer than an API
 call's; past that a held answer is `504`, a stream ends in an `error` chunk,
 and the run keeps going either way.
+
+## Respond to Chat
+
+**Respond to Chat** (`kilasflow.respondToChat`) sends a message into the chat
+that started the run. It works only in a workflow started by **When chat
+message received** with **Response mode** set to **Using Respond to Chat
+nodes** (`responseNodes`); in any other run it fails, saying which of the two
+is missing. Put as many as the conversation needs, in any branch.
+
+| Parameter | What it does |
+| --- | --- |
+| **Message** (`message`, required) | What the chat shows. An expression is read from the node's first item. |
+| **Operation** (`operation`) | `send` (the default) says the message and passes the node's items on unchanged. `sendAndWait` says it and pauses the workflow until the visitor answers. |
+| **Add the message to memory** (`options.memoryConnection`) | Gives the node a **Memory** input. The message is stored there as the AI's turn, so an agent using the same memory knows it was said. Left unwired, nothing is stored. |
+
+The node runs once for all its items, so three items still send one message.
+n8n's first version spelled waiting as `waitUserReply: true`, and a workflow
+that carries it waits too. Only a free-text reply is supported: a node set to
+wait for an approval or a form (`responseType` other than `freeText`) is
+refused when the workflow is saved.
+
+### How the messages reach the chat
+
+The answer is the [streaming](#answering) wire format, so a widget that
+reads a streaming chat reads this one too. Each message is one `begin`, one
+`item` holding the whole message, and one `end`, under a `nodeId` label of its
+own, in the order the nodes sent them. A run that sent nothing ends with no
+item, which a widget shows as an empty reply. A failed run ends with the same
+`error` chunk as a streaming chat. The hosted page reads this format without
+any setting.
+
+Messages are read from the run's record, not from the node as it runs, so a
+run on another worker answers the same. That means they arrive **when the run
+pauses or finishes**, all at once, rather than one by one as each node runs.
+
+### Waiting for the visitor's reply
+
+A Respond to Chat node set to `sendAndWait` pauses the run. The chat shows the
+messages sent so far, ending with the waiting node's own, and the answer ends.
+The visitor's next message **in the same session** resumes the run instead of
+starting a new one: it becomes the waiting node's output, merged onto the
+items the node was given, so the next node reads the answer as
+`$json.chatInput` (with the message's `metadata`, if any). The run's later
+messages then stream back as the answer to that message.
+
+- The chat remembers, per chat and per `sessionId`, the run that session's
+  last message started. Only that session's next message can resume it; the
+  wait has no resume link, and the [resume URL](/concepts/execution-model/#suspending-to-storage-and-resuming)
+  answers `404` for it, so nobody can put words in the visitor's mouth.
+- Two messages racing for one wait resume it once. The loser is refused with
+  `409` (`This conversation is already answering a message`), rather than
+  starting a second conversation beside the first.
+- A wait lasts **24 hours**. Unanswered by then, the run fails, as any wait
+  that expires does, and the session's next message starts a new run.
+- A run that finished, failed, is still running, or is waiting on something
+  else (a Wait node, a form) is not resumed either: the message starts a new
+  run, which the session then remembers.
+- A message with files is refused with `415` while the session's run waits:
+  the reply becomes a node's output, and only the trigger stores a message's
+  files. Send the reply as text.
+- Respond to Chat answers only in the workflow the chat starts. A
+  sub-workflow called from it starts from its own trigger, so a Respond to
+  Chat node there fails, and waiting is refused in any called sub-workflow,
+  as every wait is.
+
+### On the canvas
+
+The canvas **Chat** panel runs the workflow from the editor, where nobody can
+answer a wait. A Respond to Chat node set to `send` runs there, but the panel
+does not show its messages: it answers as it always does, with the newest item
+that has an `output` or a `text`. A node set to `sendAndWait` fails the run on
+the canvas, saying so. Test the conversation itself on the public chat, with
+the workflow active, or set the node to `send` while you build.
 
 ## Earlier messages
 
@@ -392,6 +465,12 @@ the LangChain history. One difference is deliberate:
 
 - n8n's `n8nUserAuth` is `kilasflowUserAuth` here, and it also admits embed
   sessions, which is how a SaaS lets its own customers into a chat.
+
+Respond to Chat keeps n8n's keys too (`message`, `operation`,
+`options.memoryConnection`, and the first version's `waitUserReply`). Two
+things differ: a node can wait only for a free-text reply, not an approval or
+a form, and its messages reach the chat when the run pauses or finishes rather
+than as each node runs.
 
 Importing an n8n workflow does not yet carry the public chat's settings: the
 trigger arrives private, and the import report lists what was dropped.
