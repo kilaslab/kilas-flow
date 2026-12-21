@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import FilePicker from './file-picker.svelte';
 import { cn } from '#lib/utils.js';
 
-import OptionSelect, { distinctOptions, optionKey, optionLabel, optionValue } from './option-select.svelte';
+import OptionSelect, { distinctOptions, groupOptions, optionKey, optionLabel, optionValue, typeaheadMatch } from './option-select.svelte';
 
 /** Server-rendered markup, hydration markers removed. */
 const html = (body: string) => body.replace(/<!--.*?-->/g, '');
@@ -73,6 +73,81 @@ describe('the dashboard option select (FEAT-f3hx3a)', () => {
 		const trigger = (value: string) => html(render(OptionSelect, { props: { value, options: statuses } }).body).match(/<button[^>]*>/)?.[0] ?? '';
 		expect(trigger('failed')).toContain('data-value="failed"');
 		expect(trigger('')).toContain('data-value=""');
+	});
+
+	it('groups options that share a heading in a row, in their order, the way optgroups did', () => {
+		const options = [
+			{ value: '', label: 'Choose' },
+			{ value: 'a', label: 'A', group: 'Telegram' },
+			{ value: 'b', label: 'B', group: 'Telegram' },
+			{ value: 'c', label: 'C', group: 'Slack' },
+			{ value: 'd', label: 'D', group: 'Telegram' }
+		];
+		expect(groupOptions(options).map((run) => [run.heading, run.options.map((option) => option.value)])).toEqual([
+			[undefined, ['']],
+			['Telegram', ['a', 'b']],
+			['Slack', ['c']],
+			// Out of order, a heading starts a run of its own rather than moving options.
+			['Telegram', ['d']]
+		]);
+		expect(groupOptions([])).toEqual([]);
+	});
+
+	describe('typing on the closed select', () => {
+		const methods = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].map((value) => ({ value, label: value }));
+		const at = (current: string, typed: string) => typeaheadMatch(methods, current, typed)?.value;
+
+		it('moves to the next option that starts with the letter, and a repeated letter steps on, wrapping round', () => {
+			expect(at('GET', 'p')).toBe('POST');
+			expect(at('POST', 'pp')).toBe('PUT');
+			expect(at('PUT', 'ppp')).toBe('PATCH');
+			expect(at('PATCH', 'pppp')).toBe('POST');
+			expect(at('GET', 'D')).toBe('DELETE');
+		});
+
+		it('keeps the chosen option while a longer search still fits it', () => {
+			expect(at('PATCH', 'pa')).toBe('PATCH');
+			expect(at('GET', 'pu')).toBe('PUT');
+		});
+
+		it('matches nothing for a search no label starts with, and skips disabled options', () => {
+			expect(at('GET', 'x')).toBeUndefined();
+			expect(at('GET', '')).toBeUndefined();
+			expect(typeaheadMatch([{ value: 'a', label: 'Alpha' }, { value: 'b', label: 'Apple', disabled: true }, { value: 'c', label: 'Avocado' }], 'a', 'a')?.value).toBe('c');
+		});
+
+		// The primitive's own closed typeahead searched named keys too: Tab
+		// picked "Table" as focus left, Delete picked "Delete". It is given no
+		// items, which turns it off, and the trigger runs typeaheadMatch on
+		// printable keys only.
+		it('leaves named keys alone', () => {
+			const source = readFileSync(new URL('./option-select.svelte', import.meta.url), 'utf8');
+			const root = source.match(/<Select\.Root[\s\S]*?>\n/)?.[0] ?? '';
+			expect(root).not.toMatch(/\{items\}|items=/);
+			expect(source).toMatch(/event\.key\.length !== 1/);
+			expect(source).toContain('onkeydown={closedTypeahead}');
+		});
+	});
+
+	it('marks the trigger nokey, so the editor canvas leaves its Backspace and Delete alone', () => {
+		const trigger = html(render(OptionSelect, { props: { value: '', options: statuses } }).body).match(/<button[^>]*>/)?.[0] ?? '';
+		expect(trigger).toMatch(/class="[^"]*\bnokey\b/);
+	});
+
+	// The inspector draws many selects at once; a closed one must cost a
+	// trigger and nothing else. Its list (and the portal that holds it) is
+	// mounted on the first open and kept, so the exit animation still plays.
+	it('mounts its list only once it has been opened', () => {
+		const source = readFileSync(new URL('./option-select.svelte', import.meta.url), 'utf8');
+		expect(source).toMatch(/onOpenChange=\{\(open\) => \{\s*if \(open\) mounted = true;\s*\}\}/);
+		expect(source).toMatch(/\{#if mounted\}\s*<Select\.Content class=\{cn\('nokey /);
+		expect(html(render(OptionSelect, { props: { value: 'failed', options: statuses } }).body)).not.toContain('Succeeded');
+	});
+
+	it('reads the value the primitive holds through the caller\'s value, so a controlled select never drifts from it', () => {
+		const source = readFileSync(new URL('./option-select.svelte', import.meta.url), 'utf8');
+		expect(source).toContain('bind:value={current, pick}');
+		expect(source).toMatch(/if \(!controlled\) value = chosen;\s*onchange\?\.\(chosen\);/);
 	});
 
 	it('passes disabled to the trigger', () => {

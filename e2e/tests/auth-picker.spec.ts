@@ -1,5 +1,6 @@
 import { test, expect } from '../fixtures';
 import { createWorkflow } from '../helpers/seed';
+import { expectSelectValue, pickOption } from '../helpers/styled-select';
 
 // A step that can sign in several ways asks which way first, then offers the
 // saved credentials of that one way.
@@ -19,10 +20,11 @@ test('HTTP Request asks for the way to sign in, then shows that one credential p
 
 	const panel = page.getByRole('region', { name: 'Call API properties' });
 	const way = panel.getByTestId('credential-auth-type');
-	await expect(way).toHaveValue('');
+	await expectSelectValue(way, '');
 	await expect(panel.getByLabel('HTTP Header Auth', { exact: true })).toHaveCount(0);
 
-	await way.selectOption({ label: 'HTTP Header Auth' });
+	await pickOption(page, way, 'HTTP Header Auth');
+	await expectSelectValue(way, 'httpHeaderAuth');
 	await expect(panel.getByLabel('HTTP Header Auth', { exact: true })).toBeVisible();
 	await expect(panel.getByLabel('HTTP Basic Auth', { exact: true })).toHaveCount(0);
 });
