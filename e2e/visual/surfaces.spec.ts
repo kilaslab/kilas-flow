@@ -84,6 +84,8 @@ async function pinResponses(page: Page): Promise<void> {
 
 export interface DesignMetrics {
 	fontSizes: string[];
+	/** Text under 11px, named so a failure says where it is. */
+	smallText: string[];
 	fontWeights: string[];
 	radii: string[];
 	controlHeights: number[];
@@ -153,6 +155,7 @@ export async function measureDesign(page: Page): Promise<DesignMetrics> {
 		const heights = new Set<number>();
 		const backgrounds = new Set<string>();
 		const failures: string[] = [];
+		const small: string[] = [];
 		for (const element of Array.from(document.body.querySelectorAll('*'))) {
 			if (!visible(element) || element.closest('svg')) continue;
 			const style = getComputedStyle(element);
@@ -165,6 +168,10 @@ export async function measureDesign(page: Page): Promise<DesignMetrics> {
 			const ownText = Array.from(element.childNodes).some((child) => child.nodeType === Node.TEXT_NODE && (child.textContent ?? '').trim() !== '');
 			if (!ownText) continue;
 			sizes.add(style.fontSize);
+			if (parseFloat(style.fontSize) < 11 && small.length < 8) {
+				const cls = (element.getAttribute('class') ?? '').split(/\s+/).slice(0, 4).join('.');
+				small.push(`${element.tagName.toLowerCase()}.${cls} "${(element.textContent ?? '').trim().slice(0, 24)}" ${style.fontSize}`);
+			}
 			weights.add(style.fontWeight);
 			const fg = rgba(style.color);
 			if (!fg || fg[3] === 0) continue;
@@ -181,6 +188,7 @@ export async function measureDesign(page: Page): Promise<DesignMetrics> {
 		const sorted = (values: Iterable<string>) => [...values].sort((a, b) => parseFloat(a) - parseFloat(b));
 		return {
 			fontSizes: sorted(sizes),
+			smallText: small,
 			fontWeights: sorted(weights),
 			radii: sorted(radii),
 			controlHeights: [...heights].sort((a, b) => a - b),
@@ -204,7 +212,7 @@ async function report(page: Page, surface: string, testInfo: { project: { name: 
 	const where = `${surface} (${testInfo.project.name})`;
 	expect.soft(metrics.contrastFailures, `${where}: text under its contrast minimum`).toEqual([]);
 	expect.soft(metrics.fontSizes.length, `${where}: font sizes ${metrics.fontSizes.join(', ')}`).toBeLessThanOrEqual(6);
-	expect.soft(Math.min(...metrics.fontSizes.map(parseFloat)), `${where}: font sizes ${metrics.fontSizes.join(', ')}`).toBeGreaterThanOrEqual(11);
+	expect.soft(Math.min(...metrics.fontSizes.map(parseFloat)), `${where}: text under 11px: ${metrics.smallText.join('; ')}`).toBeGreaterThanOrEqual(11);
 	expect.soft(metrics.fontWeights.length, `${where}: font weights ${metrics.fontWeights.join(', ')}`).toBeLessThanOrEqual(3);
 }
 
