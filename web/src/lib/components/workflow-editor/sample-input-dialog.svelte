@@ -50,7 +50,7 @@
 </script>
 
 <Dialog.Root bind:open>
-	<Dialog.Content class="sm:max-w-2xl" aria-describedby="sample-input-description" data-testid="sample-input-dialog">
+	<Dialog.Content size="lg" aria-describedby="sample-input-description" data-testid="sample-input-dialog">
 		<Dialog.Header>
 			<Dialog.Title>{m.editor_sample_input_title({ name })}</Dialog.Title>
 			<Dialog.Description id="sample-input-description">{m.editor_sample_input_description()}</Dialog.Description>
