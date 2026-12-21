@@ -236,7 +236,6 @@ func TestSummarizationImportNamesWhatItCannotCarry(t *testing.T) {
 	}
 
 	for _, refused := range []struct{ mode, needle string }{
-		{"nodeInputBinary", "binary input"},
 		{"fromTheAether", `"fromTheAether"`},
 	} {
 		result := importFixture(t, chainFixture(summarizationType, 2, `{"operationMode":"`+refused.mode+`"}`, `{}`))
@@ -394,4 +393,46 @@ func TestSummarizationExportWritesTheVersionOfItsOutputField(t *testing.T) {
 	if exported.Document.Nodes[0].TypeVersion != 2 {
 		t.Fatalf("typeVersion = %v, want 2 for response", exported.Document.Nodes[0].TypeVersion)
 	}
+}
+
+// Binary input imports onto the same mode, with the binary property and the
+// chunking it reads the file with, and nothing blocking; and it exports back.
+func TestSummarizationImportsBinaryInput(t *testing.T) {
+	t.Parallel()
+
+	result := importFixture(t, chainFixture(summarizationType, 2,
+		`{"operationMode":"nodeInputBinary","chunkingMode":"simple","chunkSize":2000,"chunkOverlap":50,
+		  "options":{"binaryDataKey":"report"}}`, `{}`))
+	node := nodeByName(result.Document, "Chain")
+	if node.Type != n8n.ChainSummarizationType {
+		t.Fatalf("imported as %q, want the chain", node.Type)
+	}
+	if blocking := blockingFor(result, "Chain"); len(blocking) != 0 {
+		t.Fatalf("blocking = %+v, want none", blocking)
+	}
+	if issue, found := summaryIssue(issuesOn(result, "Chain"), "options.binaryDataKey"); found {
+		t.Fatalf("binaryDataKey reported as %+v, want it carried", issue)
+	}
+	options, _ := node.Parameters["options"].(map[string]any)
+	if node.Parameters["operationMode"] != "nodeInputBinary" || options["binaryDataKey"] != "report" ||
+		node.Parameters["chunkSize"] != float64(2000) || node.Parameters["chunkOverlap"] != float64(50) {
+		t.Fatalf("parameters = %#v, want binary input from report, split at 2000 with 50 overlap", node.Parameters)
+	}
+
+	exported, err := n8n.Export(result.Document, registry(t))
+	if err != nil {
+		t.Fatalf("Export() error = %v", err)
+	}
+	for _, exportedNode := range exported.Document.Nodes {
+		if exportedNode.Name != "Chain" {
+			continue
+		}
+		exportedOptions, _ := exportedNode.Parameters["options"].(map[string]any)
+		if exportedNode.Parameters["operationMode"] != "nodeInputBinary" || exportedOptions["binaryDataKey"] != "report" ||
+			exportedNode.Parameters["chunkSize"] == nil {
+			t.Fatalf("exported = %#v, want binary input from report with its chunking", exportedNode.Parameters)
+		}
+		return
+	}
+	t.Fatal("the chain did not export")
 }

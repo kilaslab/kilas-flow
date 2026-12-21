@@ -186,7 +186,7 @@
 					     text), opened detached so a note cannot navigate the editor. -->
 					<a href={run.link} target="_blank" rel="noopener noreferrer nofollow" class="underline underline-offset-2" onclick={(event) => event.stopPropagation()}>{run.text}</a>
 				{:else if run.image}
-					<span class="mx-1 inline-flex max-w-full items-center gap-1 truncate rounded border border-current/30 bg-current/10 px-1 font-mono text-2xs" title={run.text}>🖼 {run.text}</span>
+					<span class="mx-1 inline-flex max-w-full items-center gap-1 truncate rounded border border-current/30 bg-current/10 px-1 font-sans text-2xs" title={run.text}>🖼 {run.text}</span>
 				{:else if run.bullet}
 					<span class={run.code ? 'font-mono' : run.bold ? 'font-semibold' : ''}><span class="opacity-60">• </span>{run.text}</span>
 				{:else}
@@ -220,7 +220,7 @@
 	>
 		{#if editable}
 			<NodeToolbar position={Position.Top} offset={8}>
-				<div class="nodrag flex items-center gap-1 rounded-lg border border-border bg-popover p-0 shadow-md">
+				<div class="nodrag flex items-center gap-1 rounded-lg border border-border bg-popover p-0 shadow-(--kf-shadow-2)">
 					{#if actions?.canRun() && !chatTrigger}
 						<button
 							type="button"
@@ -334,7 +334,7 @@
 				type="button"
 				data-testid="canvas-node-open-chat"
 				tabindex="-1"
-				class="nokey nodrag nopan pointer-events-none absolute top-1/2 right-full mr-3 inline-flex h-6 -translate-y-1/2 items-center gap-1 rounded-full border border-border bg-card px-2 text-xs font-medium whitespace-nowrap text-foreground opacity-0 shadow-md transition-[opacity,background-color] group-hover/node:pointer-events-auto group-hover/node:opacity-100 group-focus-within/node:pointer-events-auto group-focus-within/node:opacity-100 group-data-[selected=true]/node:pointer-events-auto group-data-[selected=true]/node:opacity-100 before:absolute before:inset-y-0 before:left-full before:w-3 before:content-[''] hover:bg-(--kf-hover) focus:pointer-events-auto focus:opacity-100 motion-reduce:transition-none"
+				class="nokey nodrag nopan pointer-events-none absolute top-1/2 right-full mr-3 inline-flex h-6 -translate-y-1/2 items-center gap-1 rounded-full border border-border bg-card px-2 text-xs font-medium whitespace-nowrap text-foreground opacity-0 shadow-(--kf-shadow-2) transition-[opacity,background-color] group-hover/node:pointer-events-auto group-hover/node:opacity-100 group-focus-within/node:pointer-events-auto group-focus-within/node:opacity-100 group-data-[selected=true]/node:pointer-events-auto group-data-[selected=true]/node:opacity-100 before:absolute before:inset-y-0 before:left-full before:w-3 before:content-[''] hover:bg-(--kf-hover) focus:pointer-events-auto focus:opacity-100 motion-reduce:transition-none"
 				onclick={(event) => {
 					event.stopPropagation();
 					actions?.openChat(event.currentTarget);
