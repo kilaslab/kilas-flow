@@ -1,13 +1,7 @@
-import type {
-	Connection,
-	Definition,
-	Document,
-	Node,
-	Port,
-} from "#lib/api/generated/models/index.js";
-import * as m from "#lib/paraglide/messages.js";
-import { resolveDefinition } from "./document";
-import { isExpression } from "./parameter";
+import type { Connection, Definition, Document, Node, Port } from '#lib/api/generated/models/index.js';
+import * as m from '#lib/paraglide/messages.js';
+import { resolveDefinition } from './document';
+import { isExpression } from './parameter';
 
 // A few node types derive their ports from their own parameters on the server
 // (nodes/flow.go, nodes/datastore.go, nodes/rag.go). The canvas has to derive
@@ -20,27 +14,27 @@ import { isExpression } from "./parameter";
 // (nodes/testdata/ports_for.golden.json, read by ports.golden.test.ts), and a
 // Go test fails when a registered node resolves its ports in Go without
 // appearing in that table or being named as mirrored by hand.
-const SWITCH_NODE_TYPE = "kilasflow.switch";
-const MERGE_NODE_TYPE = "kilasflow.merge";
-const DATASTORE_NODE_TYPE = "kilasflow.datastore";
-const VECTOR_STORE_NODE_TYPE = "kilasflow.vectorStore";
-const VECTOR_STORE_PGVECTOR_NODE_TYPE = "kilasflow.vectorStorePGVector";
-const VECTOR_STORE_PINECONE_NODE_TYPE = "kilasflow.vectorStorePinecone";
-const VECTOR_STORE_QDRANT_NODE_TYPE = "kilasflow.vectorStoreQdrant";
-const VECTOR_STORE_SUPABASE_NODE_TYPE = "kilasflow.vectorStoreSupabase";
-const EMBEDDINGS_NODE_TYPE = "kilasflow.embeddings";
-const CHAIN_SUMMARIZATION_NODE_TYPE = "kilasflow.chainSummarization";
-const TEXT_CLASSIFIER_NODE_TYPE = "kilasflow.textClassifier";
-/** nodes/ai_chains.go MaxClassifierCategories. */
-const MAX_CLASSIFIER_CATEGORIES = 16;
+const SWITCH_NODE_TYPE = 'kilasflow.switch';
+const MERGE_NODE_TYPE = 'kilasflow.merge';
+const DATASTORE_NODE_TYPE = 'kilasflow.datastore';
+const VECTOR_STORE_NODE_TYPE = 'kilasflow.vectorStore';
+const VECTOR_STORE_PGVECTOR_NODE_TYPE = 'kilasflow.vectorStorePGVector';
+const VECTOR_STORE_PINECONE_NODE_TYPE = 'kilasflow.vectorStorePinecone';
+const VECTOR_STORE_QDRANT_NODE_TYPE = 'kilasflow.vectorStoreQdrant';
+const VECTOR_STORE_SUPABASE_NODE_TYPE = 'kilasflow.vectorStoreSupabase';
+const EMBEDDINGS_NODE_TYPE = 'kilasflow.embeddings';
+const CHAIN_SUMMARIZATION_NODE_TYPE = 'kilasflow.chainSummarization';
+const TEXT_CLASSIFIER_NODE_TYPE = 'kilasflow.textClassifier';
 
 // Both numbers come from a document rather than from the user, so both are
 // bounded before anything builds a port for them.
 const MAX_SWITCH_OUTPUTS = 64;
 const MAX_MERGE_INPUTS = 32;
+/** nodes/ai_chains.go MaxClassifierCategories. */
+const MAX_CLASSIFIER_CATEGORIES = 16;
 
 /** The branch the server declares for a Switch whose rules it cannot read. */
-const RULE_ONE_PORT: Port = { name: "0", displayName: "Rule 1", kind: "main" };
+const RULE_ONE_PORT: Port = { name: '0', displayName: 'Rule 1', kind: 'main' };
 
 type CanvasConnection = {
 	source?: string | null;
@@ -53,31 +47,13 @@ export function canConnect(
 	connection: CanvasConnection,
 	nodes: Node[],
 	definitions: Definition[],
-	existing: Connection[],
+	existing: Connection[]
 ): boolean {
-	if (
-		!connection.source ||
-		!connection.sourceHandle ||
-		!connection.target ||
-		!connection.targetHandle
-	)
-		return false;
+	if (!connection.source || !connection.sourceHandle || !connection.target || !connection.targetHandle) return false;
 	if (connection.source === connection.target) return false;
 
-	const source = lookupPort(
-		connection.source,
-		connection.sourceHandle,
-		"outputs",
-		nodes,
-		definitions,
-	);
-	const target = lookupPort(
-		connection.target,
-		connection.targetHandle,
-		"inputs",
-		nodes,
-		definitions,
-	);
+	const source = lookupPort(connection.source, connection.sourceHandle, 'outputs', nodes, definitions);
+	const target = lookupPort(connection.target, connection.targetHandle, 'inputs', nodes, definitions);
 	if (!source || !target || source.kind !== target.kind) return false;
 
 	const duplicate = existing.some(
@@ -86,7 +62,7 @@ export function canConnect(
 			edge.source.nodeId === connection.source &&
 			edge.source.port === connection.sourceHandle &&
 			edge.target.nodeId === connection.target &&
-			edge.target.port === connection.targetHandle,
+			edge.target.port === connection.targetHandle
 	);
 	if (duplicate) return false;
 
@@ -95,9 +71,7 @@ export function canConnect(
 	// stops the editor offering a connection the server will reject on save.
 	if (target.maxConnections && target.maxConnections > 0) {
 		const attached = existing.filter(
-			(edge) =>
-				edge.target.nodeId === connection.target &&
-				edge.target.port === connection.targetHandle,
+			(edge) => edge.target.nodeId === connection.target && edge.target.port === connection.targetHandle
 		).length;
 		if (attached >= target.maxConnections) return false;
 	}
@@ -105,8 +79,7 @@ export function canConnect(
 	// And it may name which node types it accepts.
 	if (target.allowedNodeTypes && target.allowedNodeTypes.length > 0) {
 		const sourceNode = nodes.find((node) => node.id === connection.source);
-		if (!sourceNode || !target.allowedNodeTypes.includes(sourceNode.type))
-			return false;
+		if (!sourceNode || !target.allowedNodeTypes.includes(sourceNode.type)) return false;
 	}
 
 	return true;
@@ -118,21 +91,10 @@ export function canConnect(
  * horizontal room after such a node, because the labels sit to the right of
  * the tile where the next rank used to start.
  */
-export function hasLabelledOutputs(
-	node: Node,
-	definitions: Definition[],
-): boolean {
-	const definition = resolveDefinition(
-		node.type,
-		node.typeVersion,
-		definitions,
-	);
+export function hasLabelledOutputs(node: Node, definitions: Definition[]): boolean {
+	const definition = resolveDefinition(node.type, node.typeVersion, definitions);
 	if (!definition) return false;
-	return (
-		resolvedPorts(node, definition).outputs.filter(
-			(port) => port.kind === "main",
-		).length > 1
-	);
+	return resolvedPorts(node, definition).outputs.filter((port) => port.kind === 'main').length > 1;
 }
 
 /** What the editor labels a port with: its display name, else its own name. */
@@ -145,24 +107,18 @@ export function connectionFromCanvas(
 	nodes: Node[],
 	definitions: Definition[],
 	existing: Connection[],
-	newConnectionID: () => string = createID,
+	newConnectionID: () => string = createID
 ): Connection | null {
 	if (!canConnect(connection, nodes, definitions, existing)) return null;
 
-	const source = lookupPort(
-		connection.source!,
-		connection.sourceHandle!,
-		"outputs",
-		nodes,
-		definitions,
-	);
+	const source = lookupPort(connection.source!, connection.sourceHandle!, 'outputs', nodes, definitions);
 	if (!source) return null;
 
 	return {
 		id: newConnectionID(),
 		kind: source.kind,
 		source: { nodeId: connection.source!, port: connection.sourceHandle! },
-		target: { nodeId: connection.target!, port: connection.targetHandle! },
+		target: { nodeId: connection.target!, port: connection.targetHandle! }
 	};
 }
 
@@ -187,37 +143,27 @@ export function connectionForPickedNode(
 	nodes: Node[],
 	definitions: Definition[],
 	existing: Connection[],
-	newConnectionID?: () => string,
+	newConnectionID?: () => string
 ): Connection | null {
 	if (kind) {
 		const output = picked.ports.outputs.find((port) => port.kind === kind);
 		if (!output) return null;
 		return connectionFromCanvas(
-			{
-				source: picked.id,
-				sourceHandle: output.name,
-				target: from.nodeID,
-				targetHandle: from.port,
-			},
+			{ source: picked.id, sourceHandle: output.name, target: from.nodeID, targetHandle: from.port },
 			nodes,
 			definitions,
 			existing,
-			newConnectionID,
+			newConnectionID
 		);
 	}
-	const input = picked.ports.inputs.find((port) => port.kind === "main");
+	const input = picked.ports.inputs.find((port) => port.kind === 'main');
 	if (!input) return null;
 	return connectionFromCanvas(
-		{
-			source: from.nodeID,
-			sourceHandle: from.port,
-			target: picked.id,
-			targetHandle: input.name,
-		},
+		{ source: from.nodeID, sourceHandle: from.port, target: picked.id, targetHandle: input.name },
 		nodes,
 		definitions,
 		existing,
-		newConnectionID,
+		newConnectionID
 	);
 }
 
@@ -236,29 +182,17 @@ export function connectionForPickedNode(
  * node whose type has no definition here is not judged at all: its ports are
  * unknown, which is not the same as absent.
  */
-export function staleConnections(
-	document: Document,
-	nodeID: string,
-	definitions: Definition[],
-): Connection[] {
-	const node = (document.nodes ?? []).find(
-		(candidate) => candidate.id === nodeID,
-	);
+export function staleConnections(document: Document, nodeID: string, definitions: Definition[]): Connection[] {
+	const node = (document.nodes ?? []).find((candidate) => candidate.id === nodeID);
 	if (!node) return [];
-	const definition = resolveDefinition(
-		node.type,
-		node.typeVersion,
-		definitions,
-	);
+	const definition = resolveDefinition(node.type, node.typeVersion, definitions);
 	if (!definition) return [];
 
 	const ports = resolvedPorts(node, definition);
 	return (document.connections ?? []).filter(
 		(connection) =>
-			(connection.source.nodeId === nodeID &&
-				!ports.outputs.some((port) => port.name === connection.source.port)) ||
-			(connection.target.nodeId === nodeID &&
-				!ports.inputs.some((port) => port.name === connection.target.port)),
+			(connection.source.nodeId === nodeID && !ports.outputs.some((port) => port.name === connection.source.port)) ||
+			(connection.target.nodeId === nodeID && !ports.inputs.some((port) => port.name === connection.target.port))
 	);
 }
 
@@ -294,43 +228,28 @@ export function removeNodesReconnecting(
 	document: Document,
 	nodeIDs: readonly string[],
 	definitions: Definition[],
-	newConnectionID?: () => string,
+	newConnectionID?: () => string
 ): { document: Document; bridged: Connection[] } {
 	let nodes = document.nodes ?? [];
 	let connections = document.connections ?? [];
 	const bridged: Connection[] = [];
 	for (const nodeID of nodeIDs) {
 		if (!nodes.some((node) => node.id === nodeID)) continue;
-		const incoming = connections.filter(
-			(connection) =>
-				connection.kind === "main" && connection.target.nodeId === nodeID,
-		);
+		const incoming = connections.filter((connection) => connection.kind === 'main' && connection.target.nodeId === nodeID);
 		const outgoing = connections.filter(
-			(connection) =>
-				connection.kind === "main" &&
-				connection.source.nodeId === nodeID &&
-				connection.source.port !== ERROR_PORT_NAME,
+			(connection) => connection.kind === 'main' && connection.source.nodeId === nodeID && connection.source.port !== ERROR_PORT_NAME
 		);
 		nodes = nodes.filter((node) => node.id !== nodeID);
-		connections = connections.filter(
-			(connection) =>
-				connection.source.nodeId !== nodeID &&
-				connection.target.nodeId !== nodeID,
-		);
+		connections = connections.filter((connection) => connection.source.nodeId !== nodeID && connection.target.nodeId !== nodeID);
 		if (incoming.length !== 1 || outgoing.length !== 1) continue;
 		const { source } = incoming[0];
 		const { target } = outgoing[0];
 		const bridge = connectionFromCanvas(
-			{
-				source: source.nodeId,
-				sourceHandle: source.port,
-				target: target.nodeId,
-				targetHandle: target.port,
-			},
+			{ source: source.nodeId, sourceHandle: source.port, target: target.nodeId, targetHandle: target.port },
 			nodes,
 			definitions,
 			connections,
-			newConnectionID,
+			newConnectionID
 		);
 		if (!bridge) continue;
 		connections = [...connections, bridge];
@@ -339,10 +258,7 @@ export function removeNodesReconnecting(
 	// A bridge made early can be removed again by a later deletion in the same
 	// call; only the ones that survived are reported.
 	const kept = new Set(connections.map((connection) => connection.id));
-	return {
-		document: { ...document, nodes, connections },
-		bridged: bridged.filter((connection) => kept.has(connection.id)),
-	};
+	return { document: { ...document, nodes, connections }, bridged: bridged.filter((connection) => kept.has(connection.id)) };
 }
 
 /**
@@ -350,41 +266,26 @@ export function removeNodesReconnecting(
  * port, not by id — for the notice that says what was removed. At most `limit`
  * are spelled out; the rest are counted.
  */
-export function describeConnections(
-	connections: Connection[],
-	nodes: Node[] | null | undefined,
-	limit = 3,
-): string {
+export function describeConnections(connections: Connection[], nodes: Node[] | null | undefined, limit = 3): string {
 	const names = new Map((nodes ?? []).map((node) => [node.id, node.name]));
 	const label = (id: string, port: string) => `${names.get(id) ?? id} ${port}`;
-	const shown = connections
-		.slice(0, limit)
-		.map(
-			(connection) =>
-				`${label(connection.source.nodeId, connection.source.port)} → ${label(connection.target.nodeId, connection.target.port)}`,
-		);
+	const shown = connections.slice(0, limit).map((connection) => `${label(connection.source.nodeId, connection.source.port)} → ${label(connection.target.nodeId, connection.target.port)}`);
 	const hidden = connections.length - shown.length;
-	return hidden > 0 ? `${shown.join("; ")}; +${hidden} more` : shown.join("; ");
+	return hidden > 0 ? `${shown.join('; ')}; +${hidden} more` : shown.join('; ');
 }
 
 function lookupPort(
 	nodeID: string,
 	portName: string,
-	direction: "inputs" | "outputs",
+	direction: 'inputs' | 'outputs',
 	nodes: Node[],
-	definitions: Definition[],
+	definitions: Definition[]
 ): Port | undefined {
 	const node = nodes.find((candidate) => candidate.id === nodeID);
 	if (!node) return undefined;
-	const definition = resolveDefinition(
-		node.type,
-		node.typeVersion,
-		definitions,
-	);
+	const definition = resolveDefinition(node.type, node.typeVersion, definitions);
 	if (!definition) return undefined;
-	return resolvedPorts(node, definition)[direction].find(
-		(port) => port.name === portName,
-	);
+	return resolvedPorts(node, definition)[direction].find((port) => port.name === portName);
 }
 
 // The extra output a node declares when its failed items route to their own
@@ -392,89 +293,92 @@ function lookupPort(
 // the connection to a node downstream of a failure names this port, and a
 // canvas that does not draw it leaves the error branch invisible and
 // uneditable even though the engine routes items down it.
-const ERROR_PORT_NAME = "error";
+const ERROR_PORT_NAME = 'error';
 
-const ERROR_PORT: Port = {
-	name: ERROR_PORT_NAME,
-	kind: "main",
-	displayName: "Error",
-};
+const ERROR_PORT: Port = { name: ERROR_PORT_NAME, kind: 'main', displayName: 'Error' };
 
-function withErrorPort(outputs: Port[], settings: Node["settings"]): Port[] {
-	if (settings?.["onError"] !== "continueErrorOutput") return outputs;
+function withErrorPort(outputs: Port[], settings: Node['settings']): Port[] {
+	if (settings?.['onError'] !== 'continueErrorOutput') return outputs;
 	if (outputs.some((port) => port.name === ERROR_PORT_NAME)) return outputs;
 	const labelled = outputs.map((port, index) =>
-		index === 0 && port.kind === "main" && !port.displayName
-			? { ...port, displayName: "Success" }
-			: port,
+		index === 0 && port.kind === 'main' && !port.displayName ? { ...port, displayName: 'Success' } : port
 	);
 	return [...labelled, ERROR_PORT];
 }
 
 /** A node's ports as the server resolves them for this configuration. */
-export function resolvedPorts(
-	node: Node,
-	definition: Definition,
-): { inputs: Port[]; outputs: Port[] } {
+export function resolvedPorts(node: Node, definition: Definition): { inputs: Port[]; outputs: Port[] } {
 	const inputs = definition.inputs ?? [];
 	const outputs = definition.outputs ?? [];
 
 	switch (node.type) {
 		case SWITCH_NODE_TYPE:
-			return {
-				inputs,
-				outputs: withErrorPort(switchOutputs(node.parameters), node.settings),
-			};
+			return { inputs, outputs: withErrorPort(switchOutputs(node.parameters), node.settings) };
 		case MERGE_NODE_TYPE:
-			return {
-				inputs: mergeInputs(node.parameters),
-				outputs: withErrorPort(outputs, node.settings),
-			};
+			return { inputs: mergeInputs(node.parameters), outputs: withErrorPort(outputs, node.settings) };
 		case DATASTORE_NODE_TYPE:
-			return {
-				inputs,
-				outputs: withErrorPort(
-					datastoreOutputs(node.parameters, outputs),
-					node.settings,
-				),
-			};
+			return { inputs, outputs: withErrorPort(datastoreOutputs(node.parameters, outputs), node.settings) };
 		case VECTOR_STORE_NODE_TYPE:
 		case VECTOR_STORE_PGVECTOR_NODE_TYPE:
 		case VECTOR_STORE_PINECONE_NODE_TYPE:
 		case VECTOR_STORE_QDRANT_NODE_TYPE:
 		case VECTOR_STORE_SUPABASE_NODE_TYPE: {
 			const store = vectorStorePorts(node.parameters);
-			return {
-				inputs: store.inputs,
-				outputs: withErrorPort(store.outputs, node.settings),
-			};
+			return { inputs: store.inputs, outputs: withErrorPort(store.outputs, node.settings) };
 		}
 		case EMBEDDINGS_NODE_TYPE: {
 			const embeddings = embeddingsPorts(node.parameters);
-			return {
-				inputs: embeddings.inputs,
-				outputs: withErrorPort(embeddings.outputs, node.settings),
-			};
+			return { inputs: embeddings.inputs, outputs: withErrorPort(embeddings.outputs, node.settings) };
 		}
-		case TEXT_CLASSIFIER_NODE_TYPE:
-			return {
-				inputs,
-				outputs: withErrorPort(
-					classifierOutputs(node.parameters),
-					node.settings,
-				),
-			};
 		case CHAIN_SUMMARIZATION_NODE_TYPE:
 			// Version 1 declares fixed ports; only version 2 resolves them.
-			if ((node.typeVersion ?? 1) < 2)
-				return { inputs, outputs: withErrorPort(outputs, node.settings) };
-			return {
-				inputs: summarizationInputs(node.parameters),
-				outputs: withErrorPort(outputs, node.settings),
-			};
+			if ((node.typeVersion ?? 1) < 2) return { inputs, outputs: withErrorPort(outputs, node.settings) };
+			return { inputs: summarizationInputs(node.parameters), outputs: withErrorPort(outputs, node.settings) };
+		case TEXT_CLASSIFIER_NODE_TYPE:
+			return { inputs, outputs: withErrorPort(classifierOutputs(node.parameters), node.settings) };
 		default:
 			return { inputs, outputs: withErrorPort(outputs, node.settings) };
 	}
+}
+
+/**
+ * A Text Classifier's outputs are its categories, named by position and
+ * labelled by category, then Other when Options > When No Clear Match adds it:
+ * nodes/ai_chains.go `classifierPorts`. A category set the server rejects (no
+ * rows, a blank or repeated name, too many, a misshapen collection, an Other
+ * branch beside a category named other) draws the one placeholder output the
+ * server declares for it.
+ */
+function classifierOutputs(parameters: Node['parameters']): Port[] {
+	const placeholder: Port[] = [{ name: '0', displayName: 'Category 1', kind: 'main' }];
+	const collection = parameters?.['categories'];
+	if (collection === undefined || collection === null || isExpression(collection)) return placeholder;
+	if (typeof collection !== 'object' || Array.isArray(collection)) return placeholder;
+	const rows = (collection as { values?: unknown }).values;
+	if (!Array.isArray(rows) || rows.length === 0 || rows.length > MAX_CLASSIFIER_CATEGORIES) return placeholder;
+	const names: string[] = [];
+	for (const row of rows) {
+		if (row === null || typeof row !== 'object' || Array.isArray(row)) return placeholder;
+		const cell = (row as { category?: unknown }).category;
+		const name = (isExpression(cell) ? 'expression' : typeof cell === 'string' ? cell : '').trim();
+		if (name === '' || names.includes(name)) return placeholder;
+		names.push(name);
+	}
+	const options = parameters?.['options'];
+	const optionsObject = options && typeof options === 'object' && !Array.isArray(options) ? options : undefined;
+	const fallback = (optionsObject as { fallback?: unknown } | undefined)?.fallback;
+	if (fallback !== undefined && fallback !== null && typeof fallback !== 'string') return placeholder;
+	const other = typeof fallback === 'string' && fallback.trim() === 'other';
+	if (typeof fallback === 'string' && fallback !== '' && fallback !== 'discard' && fallback !== 'other') return placeholder;
+	if (other && (names.includes('other') || names.length >= MAX_CLASSIFIER_CATEGORIES)) return placeholder;
+	const fallbackCategory = (optionsObject as { fallbackCategory?: unknown } | undefined)?.fallbackCategory;
+	if (typeof fallbackCategory === 'string') {
+		const named = fallbackCategory.trim();
+		if (named !== '' && !names.includes(named) && !(named === 'other' && other)) return placeholder;
+	}
+	const outputs: Port[] = names.map((name, index) => ({ name: String(index), displayName: name, kind: 'main' }));
+	if (other) outputs.push({ name: String(outputs.length), displayName: 'Other', kind: 'main' });
+	return outputs;
 }
 
 /**
@@ -488,129 +392,32 @@ export function resolvedPorts(
  * Drawing the branches of a configuration the compiler refuses would offer
  * wires that cannot be saved.
  */
-function switchOutputs(parameters: Node["parameters"]): Port[] {
+function switchOutputs(parameters: Node['parameters']): Port[] {
 	const list = switchRuleList(parameters);
-	if (!list || list.length === 0 || list.length > MAX_SWITCH_OUTPUTS)
-		return [RULE_ONE_PORT];
-	if (
-		list.some(
-			(entry) =>
-				entry === null || typeof entry !== "object" || Array.isArray(entry),
-		)
-	) {
+	if (!list || list.length === 0 || list.length > MAX_SWITCH_OUTPUTS) return [RULE_ONE_PORT];
+	if (list.some((entry) => entry === null || typeof entry !== 'object' || Array.isArray(entry))) {
 		return [RULE_ONE_PORT];
 	}
 
 	const outputs: Port[] = list.map((entry, index) => {
 		const rule = entry as { outputKey?: unknown; renameOutput?: unknown };
-		const outputKey = typeof rule.outputKey === "string" ? rule.outputKey : "";
-		const renameOutput =
-			typeof rule.renameOutput === "string" ? rule.renameOutput : "";
+		const outputKey = typeof rule.outputKey === 'string' ? rule.outputKey : '';
+		const renameOutput = typeof rule.renameOutput === 'string' ? rule.renameOutput : '';
 		return {
 			name: String(index),
 			displayName: outputKey || renameOutput || `Rule ${index + 1}`,
-			kind: "main",
+			kind: 'main'
 		};
 	});
-	if (parameters?.["fallbackOutput"] === "extra") {
-		outputs.push({
-			name: String(outputs.length),
-			displayName: "Fallback",
-			kind: "main",
-		});
+	if (parameters?.['fallbackOutput'] === 'extra') {
+		outputs.push({ name: String(outputs.length), displayName: 'Fallback', kind: 'main' });
 	}
-	return outputs;
-}
-
-/**
- * A Text Classifier's outputs are its categories, named by position and
- * labelled by category, then Other when Options > When No Clear Match adds it:
- * nodes/ai_chains.go `classifierPorts`. A category set the server rejects (no
- * rows, a blank or repeated name, too many, a misshapen collection, an Other
- * branch beside a category named other) draws the one placeholder output the
- * server declares for it.
- */
-function classifierOutputs(parameters: Node["parameters"]): Port[] {
-	const placeholder: Port[] = [
-		{ name: "0", displayName: "Category 1", kind: "main" },
-	];
-	const collection = parameters?.["categories"];
-	if (
-		collection === undefined ||
-		collection === null ||
-		isExpression(collection)
-	)
-		return placeholder;
-	if (typeof collection !== "object" || Array.isArray(collection))
-		return placeholder;
-	const rows = (collection as { values?: unknown }).values;
-	if (
-		!Array.isArray(rows) ||
-		rows.length === 0 ||
-		rows.length > MAX_CLASSIFIER_CATEGORIES
-	)
-		return placeholder;
-	const names: string[] = [];
-	for (const row of rows) {
-		if (row === null || typeof row !== "object" || Array.isArray(row))
-			return placeholder;
-		const cell = (row as { category?: unknown }).category;
-		const name = (
-			isExpression(cell) ? "expression" : typeof cell === "string" ? cell : ""
-		).trim();
-		if (name === "" || names.includes(name)) return placeholder;
-		names.push(name);
-	}
-	const options = parameters?.["options"];
-	const fallback =
-		options && typeof options === "object" && !Array.isArray(options)
-			? (options as { fallback?: unknown }).fallback
-			: undefined;
-	if (
-		fallback !== undefined &&
-		fallback !== null &&
-		typeof fallback !== "string"
-	)
-		return placeholder;
-	const other = typeof fallback === "string" && fallback.trim() === "other";
-	if (
-		typeof fallback === "string" &&
-		fallback !== "" &&
-		fallback !== "discard" &&
-		fallback !== "other"
-	)
-		return placeholder;
-	if (
-		other &&
-		(names.includes("other") || names.length >= MAX_CLASSIFIER_CATEGORIES)
-	)
-		return placeholder;
-	const fallbackCategory =
-		options && typeof options === "object" && !Array.isArray(options)
-			? (options as { fallbackCategory?: unknown }).fallbackCategory
-			: undefined;
-	if (typeof fallbackCategory === "string") {
-		const named = fallbackCategory.trim();
-		if (named !== "" && !names.includes(named) && !(named === "other" && other))
-			return placeholder;
-	}
-	const outputs: Port[] = names.map((name, index) => ({
-		name: String(index),
-		displayName: name,
-		kind: "main",
-	}));
-	if (other)
-		outputs.push({
-			name: String(outputs.length),
-			displayName: "Other",
-			kind: "main",
-		});
 	return outputs;
 }
 
 /** The rules parameter, in either shape a document may hold it. */
-function switchRuleList(parameters: Node["parameters"]): unknown[] | null {
-	const rules = parameters?.["rules"] as { values?: unknown } | undefined;
+function switchRuleList(parameters: Node['parameters']): unknown[] | null {
+	const rules = parameters?.['rules'] as { values?: unknown } | undefined;
 	if (Array.isArray(rules)) return rules;
 	// n8n nests them under `values`; both forms are accepted so an import needs
 	// no rewriting.
@@ -619,20 +426,15 @@ function switchRuleList(parameters: Node["parameters"]): unknown[] | null {
 }
 
 /** Merge takes as many streams as it was told to, within the cap. */
-function mergeInputs(parameters: Node["parameters"]): Port[] {
-	const declared = parameters?.["numberInputs"];
+function mergeInputs(parameters: Node['parameters']): Port[] {
+	const declared = parameters?.['numberInputs'];
 	let count = 2;
-	if (typeof declared === "number" && declared >= 2)
-		count = Math.trunc(declared);
+	if (typeof declared === 'number' && declared >= 2) count = Math.trunc(declared);
 	if (count > MAX_MERGE_INPUTS) count = MAX_MERGE_INPUTS;
 
 	const inputs: Port[] = [];
 	for (let index = 0; index < count; index++) {
-		inputs.push({
-			name: `input${index + 1}`,
-			displayName: `Input ${index + 1}`,
-			kind: "main",
-		});
+		inputs.push({ name: `input${index + 1}`, displayName: `Input ${index + 1}`, kind: 'main' });
 	}
 	return inputs;
 }
@@ -648,37 +450,30 @@ function mergeInputs(parameters: Node["parameters"]): Port[] {
  * the second unreachable: a connection's port is resolved by name, so every
  * wire landed on the first branch.
  */
-function datastoreOutputs(
-	parameters: Node["parameters"],
-	declared: Port[],
-): Port[] {
-	const operation = parameters?.["operation"];
-	if (operation === "ifExists") {
+function datastoreOutputs(parameters: Node['parameters'], declared: Port[]): Port[] {
+	const operation = parameters?.['operation'];
+	if (operation === 'ifExists') {
 		return [
-			{ name: "true", displayName: m.canvas_port_row_found(), kind: "main" },
-			{ name: "false", displayName: m.canvas_port_no_row(), kind: "main" },
+			{ name: 'true', displayName: m.canvas_port_row_found(), kind: 'main' },
+			{ name: 'false', displayName: m.canvas_port_no_row(), kind: 'main' }
 		];
 	}
-	if (operation === "ifNotExists") {
+	if (operation === 'ifNotExists') {
 		return [
-			{ name: "true", displayName: m.canvas_port_no_row(), kind: "main" },
-			{ name: "false", displayName: m.canvas_port_row_found(), kind: "main" },
+			{ name: 'true', displayName: m.canvas_port_no_row(), kind: 'main' },
+			{ name: 'false', displayName: m.canvas_port_row_found(), kind: 'main' }
 		];
 	}
 	return declared;
 }
 
-const MAIN_PORT: Port = { name: "main", kind: "main" };
-const EMBEDDING_PORT: Port = { name: "embedding", kind: "ai_embedding" };
-const DOCUMENT_PORT: Port = { name: "document", kind: "ai_document" };
-const TOOL_PORT: Port = { name: "tool", kind: "ai_tool" };
-const VECTOR_STORE_PORT: Port = { name: "vectorStore", kind: "ai_vectorStore" };
+const MAIN_PORT: Port = { name: 'main', kind: 'main' };
+const EMBEDDING_PORT: Port = { name: 'embedding', kind: 'ai_embedding' };
+const DOCUMENT_PORT: Port = { name: 'document', kind: 'ai_document' };
+const TOOL_PORT: Port = { name: 'tool', kind: 'ai_tool' };
+const VECTOR_STORE_PORT: Port = { name: 'vectorStore', kind: 'ai_vectorStore' };
 /** What a retrieve-mode store needs: one embeddings model, and the compiler refuses it without. */
-const RETRIEVE_EMBEDDING_PORT: Port = {
-	...EMBEDDING_PORT,
-	required: true,
-	maxConnections: 1,
-};
+const RETRIEVE_EMBEDDING_PORT: Port = { ...EMBEDDING_PORT, required: true, maxConnections: 1 };
 
 /**
  * Go's textValue (nodes/http.go) followed by TrimSpace: an absent, null or
@@ -688,19 +483,13 @@ const RETRIEVE_EMBEDDING_PORT: Port = {
  */
 function goText(value: unknown, fallback: string): string {
 	if (value === null || value === undefined) return fallback.trim();
-	if (typeof value === "string")
-		return (value === "" ? fallback : value).trim();
+	if (typeof value === 'string') return (value === '' ? fallback : value).trim();
 	return (JSON.stringify(value) ?? fallback).trim();
 }
 
 /** Whether the document carries a `mode` key at all, which is all Go's `_, hasMode := parameters["mode"]` asks. */
-function hasModeKey(parameters: Node["parameters"]): boolean {
-	return (
-		parameters !== undefined &&
-		parameters !== null &&
-		Object.hasOwn(parameters, "mode") &&
-		parameters["mode"] !== undefined
-	);
+function hasModeKey(parameters: Node['parameters']): boolean {
+	return parameters !== undefined && parameters !== null && Object.hasOwn(parameters, 'mode') && parameters['mode'] !== undefined;
 }
 
 /**
@@ -713,24 +502,24 @@ function hasModeKey(parameters: Node["parameters"]): boolean {
  * "GETMANY" mode resolves to the plain main ports on the server), so it is
  * reproduced rather than tidied.
  */
-function vectorStoreModeOf(parameters: Node["parameters"]): string {
-	let mode = goText(parameters?.["mode"], "");
-	if (mode.toLowerCase() === "retrieve") return "retrieve";
-	if (mode === "") mode = goText(parameters?.["operation"], "insert");
+function vectorStoreModeOf(parameters: Node['parameters']): string {
+	let mode = goText(parameters?.['mode'], '');
+	if (mode.toLowerCase() === 'retrieve') return 'retrieve';
+	if (mode === '') mode = goText(parameters?.['operation'], 'insert');
 	switch (mode.toLowerCase()) {
-		case "insert":
-			return "insert";
-		case "get_many":
-		case "load":
-		case "retrieve":
-		case "search":
-			return "getMany";
-		case "retrieve-as-tool":
-		case "retrieve_as_tool":
-		case "retrieveastool":
-			return "retrieve-as-tool";
-		case "delete":
-			return "delete";
+		case 'insert':
+			return 'insert';
+		case 'get_many':
+		case 'load':
+		case 'retrieve':
+		case 'search':
+			return 'getMany';
+		case 'retrieve-as-tool':
+		case 'retrieve_as_tool':
+		case 'retrieveastool':
+			return 'retrieve-as-tool';
+		case 'delete':
+			return 'delete';
 		default:
 			return mode;
 	}
@@ -745,27 +534,17 @@ function vectorStoreModeOf(parameters: Node["parameters"]): string {
  * typed ports, and the retrieve modes hand the store itself, or its tool, to
  * the node that queries it.
  */
-function vectorStorePorts(parameters: Node["parameters"]): {
-	inputs: Port[];
-	outputs: Port[];
-} {
+function vectorStorePorts(parameters: Node['parameters']): { inputs: Port[]; outputs: Port[] } {
 	const mainToMain = { inputs: [MAIN_PORT], outputs: [MAIN_PORT] };
 	switch (vectorStoreModeOf(parameters)) {
-		case "insert":
-			return hasModeKey(parameters)
-				? { inputs: [EMBEDDING_PORT, DOCUMENT_PORT], outputs: [MAIN_PORT] }
-				: mainToMain;
-		case "getMany":
-			return hasModeKey(parameters)
-				? { inputs: [MAIN_PORT, EMBEDDING_PORT], outputs: [MAIN_PORT] }
-				: mainToMain;
-		case "retrieve-as-tool":
+		case 'insert':
+			return hasModeKey(parameters) ? { inputs: [EMBEDDING_PORT, DOCUMENT_PORT], outputs: [MAIN_PORT] } : mainToMain;
+		case 'getMany':
+			return hasModeKey(parameters) ? { inputs: [MAIN_PORT, EMBEDDING_PORT], outputs: [MAIN_PORT] } : mainToMain;
+		case 'retrieve-as-tool':
 			return { inputs: [EMBEDDING_PORT], outputs: [TOOL_PORT] };
-		case "retrieve":
-			return {
-				inputs: [RETRIEVE_EMBEDDING_PORT],
-				outputs: [VECTOR_STORE_PORT],
-			};
+		case 'retrieve':
+			return { inputs: [RETRIEVE_EMBEDDING_PORT], outputs: [VECTOR_STORE_PORT] };
 		default:
 			return mainToMain;
 	}
@@ -776,22 +555,19 @@ function vectorStorePorts(parameters: Node["parameters"]): {
  * an n8n import writes) it is a sub-node of the store, with no input and only
  * the embedding output; otherwise it also embeds the items on main.
  */
-function embeddingsPorts(parameters: Node["parameters"]): {
-	inputs: Port[];
-	outputs: Port[];
-} {
-	if (goText(parameters?.["mode"], "").toLowerCase() === "cluster") {
+function embeddingsPorts(parameters: Node['parameters']): { inputs: Port[]; outputs: Port[] } {
+	if (goText(parameters?.['mode'], '').toLowerCase() === 'cluster') {
 		return { inputs: [], outputs: [EMBEDDING_PORT] };
 	}
 	return { inputs: [MAIN_PORT], outputs: [MAIN_PORT, EMBEDDING_PORT] };
 }
 
 const SUMMARY_MODEL_PORT: Port = {
-	name: "model",
-	displayName: "Chat Model",
-	kind: "ai_languageModel",
+	name: 'model',
+	displayName: 'Chat Model',
+	kind: 'ai_languageModel',
 	required: true,
-	maxConnections: 1,
+	maxConnections: 1
 };
 
 /**
@@ -799,29 +575,16 @@ const SUMMARY_MODEL_PORT: Port = {
  * `summarizationV2Inputs`. Reading documents from a loader replaces the main
  * input with a document port; advanced chunking adds a text splitter port.
  */
-function summarizationInputs(parameters: Node["parameters"]): Port[] {
-	if (
-		goText(parameters?.["operationMode"], "nodeInputJson") === "documentLoader"
-	) {
+function summarizationInputs(parameters: Node['parameters']): Port[] {
+	if (goText(parameters?.['operationMode'], 'nodeInputJson') === 'documentLoader') {
 		return [
 			SUMMARY_MODEL_PORT,
-			{
-				name: "document",
-				displayName: "Document",
-				kind: "ai_document",
-				required: true,
-				maxConnections: 1,
-			},
+			{ name: 'document', displayName: 'Document', kind: 'ai_document', required: true, maxConnections: 1 }
 		];
 	}
 	const ports: Port[] = [MAIN_PORT, SUMMARY_MODEL_PORT];
-	if (goText(parameters?.["chunkingMode"], "simple") === "advanced") {
-		ports.push({
-			name: "splitter",
-			displayName: "Text Splitter",
-			kind: "ai_textSplitter",
-			maxConnections: 1,
-		});
+	if (goText(parameters?.['chunkingMode'], 'simple') === 'advanced') {
+		ports.push({ name: 'splitter', displayName: 'Text Splitter', kind: 'ai_textSplitter', maxConnections: 1 });
 	}
 	return ports;
 }
