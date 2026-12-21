@@ -66,6 +66,7 @@ it (CORS), including the `Authorization` header if you send one.
 | `customCss` | `''` | CSS appended inside the shadow root. |
 | `storage` | `'local'` | Where the session id persists: `local`, `session` or `memory`. Falls back to memory if the browser refuses storage. |
 | `showPoweredBy` | `false` | A small "Powered by KilasFlow" footer link. |
+| `showErrorDetails` | `false` | Show the server's explanation of a 4xx answer and a streamed error's text under the error message. Off, the visitor sees only the plain message; a 5xx explanation is never shown. `onEvent` gets the text either way. |
 | `i18n` | English | Every visible or announced string; see `ChatI18n`. |
 | `onEvent` | none | `open`, `close`, `send`, `reply` and `error` events, for analytics. |
 
@@ -145,7 +146,9 @@ Replies render through a small markdown parser into DOM nodes; nothing a reply
 contains is ever assigned as HTML. Links open only for `http`, `https` and
 `mailto` targets, in a new tab with `rel="noopener noreferrer nofollow"`. An
 error page from a proxy is never shown; the visitor sees a plain message for
-its status.
+its status. The server's own explanation of a failure (a 4xx `detail`, a
+streamed error's text) is written for the workflow's author, so it is shown
+only with `showErrorDetails`, and a 5xx explanation never is.
 
 ## Development
 

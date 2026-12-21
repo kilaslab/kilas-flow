@@ -583,7 +583,7 @@ export class ChatWidget {
     }
     /** Shows a failed reply as an error bubble with Retry, and reports it. */
     fail(pending, sessionId, info, partial) {
-        const detail = shownDetail(info);
+        const detail = this.options.showErrorDetails ? shownDetail(info) : undefined;
         this.addMessage({ role: 'bot', text: this.errorText(info), status: 'error', retry: { pending, partial }, ...(detail ? { detail } : {}) });
         this.emit({ type: 'error', sessionId, error: info });
     }
@@ -807,9 +807,9 @@ function errorInfo(error) {
     return { kind: 'unknown' };
 }
 /**
- * The server's own words to show under an error, when they help the visitor:
- * a 4xx explanation (a refused file type) or a streamed error. A 5xx detail
- * is the server's business, not the visitor's.
+ * The server's own words to show under an error, when the host opted in with
+ * `showErrorDetails`: a 4xx explanation (a refused file type) or a streamed
+ * error. A 5xx detail is the server's business, never the visitor's.
  */
 function shownDetail(info) {
     if (!info.detail)

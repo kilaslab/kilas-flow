@@ -178,6 +178,15 @@ export interface ChatOptions extends ChatConnectionOptions {
 	/** Show a small "Powered by KilasFlow" footer link. Default false. */
 	showPoweredBy?: boolean;
 	/**
+	 * Show the server's own explanation under an error message: the `detail`
+	 * (or `message`) of a 4xx JSON answer, and the content of a streamed
+	 * `error` chunk. Default false, because that text is written for the
+	 * workflow's author, not for visitors, and can name internals; the visitor
+	 * sees only the plain message for the failure. A 5xx explanation is never
+	 * shown. Either way the text reaches `onEvent` as `error.detail`.
+	 */
+	showErrorDetails?: boolean;
+	/**
 	 * Called for analytics hooks. An exception thrown here is logged and does
 	 * not affect the chat.
 	 */

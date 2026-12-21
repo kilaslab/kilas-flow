@@ -387,9 +387,11 @@ describe('errors and retry', () => {
 		await chat.send('Hello?');
 		expect(conversation(root)).toEqual([
 			['user', 'Hello?'],
-			['error', 'Too many messages in a short time. Wait a moment, then try again.Slow down']
+			['error', 'Too many messages in a short time. Wait a moment, then try again.']
 		]);
-		expect($(root, '.kf-error-detail')!.textContent).toBe('Slow down');
+		// The server's own words are for the author, not the visitor, unless the
+		// host opts in; the event carries them either way.
+		expect($(root, '.kf-error-detail')).toBeNull();
 		expect($(root, '[part~="message-error"]')).not.toBeNull();
 		expect(events.at(-1)).toMatchObject({ type: 'error', error: { kind: 'http', status: 429, detail: 'Slow down' } });
 
@@ -418,6 +420,27 @@ describe('errors and retry', () => {
 		expect(root.innerHTML).not.toContain('proxy page');
 	});
 
+	it('shows a 4xx explanation and an error chunk only with showErrorDetails', async () => {
+		fetchMock.mockResolvedValueOnce(jsonResponse({ detail: 'Slow down' }, { status: 429, headers: { 'Content-Type': 'application/problem+json' } }));
+		const { chat, root, events } = mount({ mode: 'fullscreen', streaming: true, showErrorDetails: true });
+		await chat.send('Hello?');
+		expect($(root, '.kf-error-detail')!.textContent).toBe('Slow down');
+		expect(events.at(-1)).toMatchObject({ type: 'error', error: { kind: 'http', status: 429, detail: 'Slow down' } });
+
+		fetchMock.mockResolvedValueOnce(streamResponse([ndjson({ type: 'error', content: 'Error in workflow' })]));
+		$<HTMLButtonElement>(root, '.kf-retry')!.click();
+		await until(() => expect(conversation(root)[1]).toEqual(['error', 'The reply stopped because of an error.Error in workflow']));
+		expect(events.at(-1)).toMatchObject({ type: 'error', error: { kind: 'reply', detail: 'Error in workflow' } });
+	});
+
+	it('never shows a 5xx explanation, even with showErrorDetails', async () => {
+		fetchMock.mockResolvedValue(jsonResponse({ detail: 'pq: connection refused' }, { status: 500 }));
+		const { chat, root } = mount({ mode: 'fullscreen', showErrorDetails: true });
+		await chat.send('Hi');
+		expect($(root, '.kf-error-detail')).toBeNull();
+		expect(root.innerHTML).not.toContain('pq: connection refused');
+	});
+
 	it('keeps a 5xx explanation to itself', async () => {
 		fetchMock.mockResolvedValue(jsonResponse({ detail: 'pq: connection refused' }, { status: 500 }));
 		const { chat, root, events } = mount({ mode: 'fullscreen' });
@@ -440,9 +463,10 @@ describe('errors and retry', () => {
 			expect(conversation(root)).toEqual([
 				['user', 'Hi'],
 				['bot', 'Half an'],
-				['error', 'The reply stopped because of an error.Model timed out']
+				['error', 'The reply stopped because of an error.']
 			])
 		);
+		expect(root.innerHTML).not.toContain('Model timed out');
 
 		fetchMock.mockResolvedValueOnce(streamResponse([ndjson({ type: 'item', content: 'Full answer', metadata: { nodeId: 'a' } })]));
 		$<HTMLButtonElement>(root, '.kf-retry')!.click();

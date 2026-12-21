@@ -62,6 +62,7 @@ export function resolveOptions(options) {
         customCss: typeof options.customCss === 'string' ? options.customCss : '',
         storage: oneOf(options.storage, ['local', 'session', 'memory'], 'local'),
         showPoweredBy: bool(options.showPoweredBy, false),
+        showErrorDetails: bool(options.showErrorDetails, false),
         onEvent: typeof options.onEvent === 'function' ? options.onEvent : undefined
     };
 }

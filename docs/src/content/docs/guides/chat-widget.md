@@ -101,6 +101,7 @@ its `options` property.
 | `storage` | | `local` | Where the session id persists: `local`, `session` or `memory`. |
 | `customCss` | | none | CSS added inside the widget. |
 | `showPoweredBy` | | off | A small "Powered by KilasFlow" link under the composer. |
+| `showErrorDetails` | | off | Show the server's explanation under an error message; see [Conversations and replies](#conversations-and-replies). |
 | `onEvent` | | none | Receives `open`, `close`, `send`, `reply` and `error`, for analytics. |
 
 A boolean attribute is on when present, unless its value is `"false"`.
@@ -184,7 +185,11 @@ With `streaming`, each node that streams text gets its own reply bubble, in
 the order the nodes started, and a typing indicator shows until the first
 words arrive. A reply that fails shows a message for people, worded by the
 HTTP status (never the server's error page), with a Retry button that sends
-the same message again. Replies are rendered as a safe subset of markdown,
+the same message again. The server's own explanation (the `detail` of a 4xx
+answer, the text of a streamed error) is written for you, not for visitors,
+and can name the workflow's internals, so the visitor sees it only when you
+set `showErrorDetails`; a 5xx explanation is never shown. Your `onEvent`
+handler receives it as `error.detail` either way. Replies are rendered as a safe subset of markdown,
 built as DOM nodes: markup in a reply shows as text, and only `http`, `https`
 and `mailto` links are made clickable.
 

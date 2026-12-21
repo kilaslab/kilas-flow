@@ -34,6 +34,7 @@ export interface ResolvedOptions {
 	customCss: string;
 	storage: ChatStorage;
 	showPoweredBy: boolean;
+	showErrorDetails: boolean;
 	onEvent: ((event: ChatEvent) => void) | undefined;
 }
 
@@ -89,6 +90,7 @@ export function resolveOptions(options: ChatOptions): ResolvedOptions {
 		customCss: typeof options.customCss === 'string' ? options.customCss : '',
 		storage: oneOf(options.storage, ['local', 'session', 'memory'], 'local'),
 		showPoweredBy: bool(options.showPoweredBy, false),
+		showErrorDetails: bool(options.showErrorDetails, false),
 		onEvent: typeof options.onEvent === 'function' ? options.onEvent : undefined
 	};
 }
