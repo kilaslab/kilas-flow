@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"math"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -101,8 +102,10 @@ func analyticsFieldPicker(metric bool) []node.PropertyDefinition {
 	if metric {
 		return []node.PropertyDefinition{
 			{Key: "listName", Label: "Metric", Kind: node.PropertyOptions, Default: "totalUsers", Options: analyticsMetricChoices()},
-			{Key: "name", Label: "Name", Kind: node.PropertyString, Default: "totalUsers",
-				Description: "The metric's API name, such as newUsers. A derived metric's name is any label you choose.",
+			// No prefilled name: one field serves both choices, and a name
+			// fit for one (totalUsers) would clash as the other's.
+			{Key: "name", Label: "Name", Kind: node.PropertyString,
+				Description: "The metric's API name, such as newUsers; for a derived metric, a label of your choosing that names its column in the answer.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "listName", Equals: "other"}, {Key: "listName", Equals: "custom"}}},
 		}
 	}
@@ -225,9 +228,9 @@ func googleAnalyticsNode() node.Definition {
 					{Label: "Custom", Value: "custom"},
 				},
 			},
-			{Key: "startDate", Label: "Start", Kind: node.PropertyDateTime, Required: true, VisibleWhen: custom,
+			{Key: "startDate", Label: "Start", Kind: node.PropertyDateTime, VisibleWhen: custom,
 				Description: "The first day of the report. Empty is eight days ago."},
-			{Key: "endDate", Label: "End", Kind: node.PropertyDateTime, Required: true, VisibleWhen: custom,
+			{Key: "endDate", Label: "End", Kind: node.PropertyDateTime, VisibleWhen: custom,
 				Description: "The last day of the report, included. Empty is yesterday."},
 			{
 				Key: "metricsGA4", Label: "Metrics", Kind: node.PropertyFixedCollection,
@@ -468,7 +471,8 @@ func analyticsRows(answer map[string]any) []workflow.Item {
 					break
 				}
 				if cell, ok := values[index].(map[string]any); ok {
-					flat[name] = cell["value"]
+					// Google leaves out a value that is "", so a missing one is "".
+					flat[name] = textValue(cell["value"], "")
 				}
 			}
 		}
@@ -487,7 +491,7 @@ func analyticsHeaderNames(raw any) []string {
 	return names
 }
 
-var analyticsPropertyInURL = regexp.MustCompile(`analytics\.google\.com/analytics.*/p([0-9]+)(?:/|$)`)
+var analyticsPropertyInURL = regexp.MustCompile(`analytics\.google\.com/analytics.*/p([0-9]+)(?:[/?#]|$)`)
 
 // analyticsPropertyID reads the property: a numeric ID, properties/ID, or
 // (in n8n's By URL mode) an Analytics address with /p<ID>/ in it.
@@ -667,11 +671,23 @@ func analyticsFieldName(row map[string]any, metric bool) string {
 	listName := strings.TrimSpace(textValue(row["listName"], fallback))
 	switch {
 	case listName == "other":
-		return strings.TrimSpace(textValue(row["name"], fallback))
+		return analyticsTypedName(row, fallback)
 	case listName == "custom" && metric:
-		return strings.TrimSpace(textValue(row["name"], "custom_metric"))
+		return analyticsTypedName(row, "custom_metric")
 	}
 	return listName
+}
+
+// analyticsTypedName is a typed name, with n8n's default only when the row
+// leaves the field out. A name that is there but blank, or an expression that
+// found nothing (which resolves to nil), is "" so the caller refuses it rather
+// than reporting on a field nobody asked for.
+func analyticsTypedName(row map[string]any, fallback string) string {
+	raw, present := row["name"]
+	if !present {
+		return fallback
+	}
+	return strings.TrimSpace(textValue(raw, ""))
 }
 
 func analyticsMetrics(parameters map[string]any) ([]any, error) {
@@ -787,7 +803,15 @@ func analyticsCondition(filterType string, row map[string]any) (map[string]any, 
 		}, nil
 	case "inListFilter":
 		values := make([]any, 0)
-		for _, value := range strings.Split(textValue(row["values"], ""), ",") {
+		listed := []string{}
+		if array, isArray := row["values"].([]any); isArray {
+			for _, entry := range array {
+				listed = append(listed, textValue(entry, ""))
+			}
+		} else {
+			listed = strings.Split(textValue(row["values"], ""), ",")
+		}
+		for _, value := range listed {
 			if value = strings.TrimSpace(value); value != "" {
 				values = append(values, value)
 			}
@@ -801,18 +825,30 @@ func analyticsCondition(filterType string, row map[string]any) (map[string]any, 
 		if err != nil {
 			return nil, err
 		}
+		value, err := analyticsNumber(row["value"], valueType, "value")
+		if err != nil {
+			return nil, err
+		}
 		return map[string]any{
 			"operation": strings.TrimSpace(textValue(row["operation"], "EQUAL")),
-			"value":     map[string]any{valueType: analyticsNumber(row["value"])},
+			"value":     map[string]any{valueType: value},
 		}, nil
 	default: // betweenFilter
 		valueType, err := analyticsValueType(row)
 		if err != nil {
 			return nil, err
 		}
+		from, err := analyticsNumber(row["fromValue"], valueType, "from value")
+		if err != nil {
+			return nil, err
+		}
+		to, err := analyticsNumber(row["toValue"], valueType, "to value")
+		if err != nil {
+			return nil, err
+		}
 		return map[string]any{
-			"fromValue": map[string]any{valueType: analyticsNumber(row["fromValue"])},
-			"toValue":   map[string]any{valueType: analyticsNumber(row["toValue"])},
+			"fromValue": map[string]any{valueType: from},
+			"toValue":   map[string]any{valueType: to},
 		}, nil
 	}
 }
@@ -825,14 +861,26 @@ func analyticsValueType(row map[string]any) (string, error) {
 	return valueType, nil
 }
 
-// analyticsNumber keeps a number an expression produced as a number, and
-// sends text as written: Google reads either.
-func analyticsNumber(raw any) any {
-	switch raw.(type) {
-	case float64, int, int64:
-		return raw
+// analyticsNumber reads a filter's number for its value type: a whole
+// number for int64Value, sent as text as the API's JSON form of int64 is, and
+// any number for doubleValue. A blank or unreadable value is refused here,
+// where Google would answer only that the value is invalid.
+func analyticsNumber(raw any, valueType, field string) (any, error) {
+	text := strings.TrimSpace(textValue(raw, ""))
+	if text == "" {
+		return nil, fmt.Errorf("a numeric filter's %s is empty", field)
 	}
-	return strings.TrimSpace(textValue(raw, ""))
+	number, err := strconv.ParseFloat(text, 64)
+	if err != nil {
+		return nil, fmt.Errorf("a numeric filter's %s %q is not a number", field, text)
+	}
+	if valueType == "int64Value" {
+		if number != math.Trunc(number) || math.Abs(number) > 1<<53 {
+			return nil, fmt.Errorf("a numeric filter's %s %q is not a whole number, which an integer comparison needs", field, text)
+		}
+		return strconv.FormatInt(int64(number), 10), nil
+	}
+	return number, nil
 }
 
 var analyticsAggregationNames = map[string]bool{"TOTAL": true, "MAXIMUM": true, "MINIMUM": true}

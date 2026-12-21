@@ -1576,8 +1576,8 @@ Parameters:
 | `propertyType` | options | no | `ga4` | Universal Analytics properties stopped collecting and answering in 2024, so only GA4 is offered. Options: `ga4`. |
 | `propertyId` | resourceLocator | yes | `{"__rl":true,"mode":"id","value":""}` | The GA4 property to report on: its numeric ID, or an analytics.google.com address that names it (…/p123456/…). Modes: `id`, `url`. |
 | `dateRange` | options | yes | `last7days` | Days are counted in the workflow's time zone. Last 7 Days runs from seven days ago through today, Last 30 Days from thirty days ago through today, and a calendar week from Monday to Sunday. Options: `last7days`, `last30days`, `today`, `yesterday`, `lastCalendarWeek`, `lastCalendarMonth`, `custom`. |
-| `startDate` | dateTime | yes | — | The first day of the report. Empty is eight days ago. |
-| `endDate` | dateTime | yes | — | The last day of the report, included. Empty is yesterday. |
+| `startDate` | dateTime | no | — | The first day of the report. Empty is eight days ago. |
+| `endDate` | dateTime | no | — | The last day of the report, included. Empty is yesterday. |
 | `metricsGA4` | fixedCollection | no | `{"metricValues":[{"listName":"totalUsers"}]}` | What the report counts. Google takes up to 10 metrics. |
 | `dimensionsGA4` | fixedCollection | no | `{"dimensionValues":[{"listName":"date"}]}` | What the rows are split by. Google takes up to 9 dimensions. |
 | `returnAll` | boolean | no | `false` | Read every row of the report, a page at a time. |

@@ -998,8 +998,9 @@ func RegisterAll(registry *Registry) error {
 		youTubeOAuthType(YouTubeOAuthType, "YouTube OAuth2",
 			"Connects to YouTube. Client ID and secret can be from your Google Cloud project or the platform app.",
 			"https://www.googleapis.com/auth/youtube"),
-		// Google Analytics, read only: n8n's HTTP Request templates sign GA4
-		// Data API reports with it (Predefined Credential Type).
+		// Google Analytics, read only: the Google Analytics node reads GA4
+		// Data API reports with it, and n8n's HTTP Request templates sign
+		// with it too (Predefined Credential Type).
 		googleAnalyticsOAuthType(GoogleAnalyticsOAuthType, "Google Analytics OAuth2",
 			"Connects to Google Analytics, read only. Client ID and secret can be from your Google Cloud project or the platform app.",
 			"https://www.googleapis.com/auth/analytics.readonly"),

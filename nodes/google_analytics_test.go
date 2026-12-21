@@ -3,6 +3,7 @@ package nodes_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"reflect"
 	"strings"
@@ -418,7 +419,7 @@ func TestGoogleAnalyticsBuildsDimensionAndMetricFilters(t *testing.T) {
 	}
 	wantMetric := map[string]any{"orGroup": map[string]any{"expressions": []any{
 		map[string]any{"filter": map[string]any{"fieldName": "sessions", "betweenFilter": map[string]any{
-			"fromValue": map[string]any{"doubleValue": "1"}, "toValue": map[string]any{"doubleValue": "10"}}}},
+			"fromValue": map[string]any{"doubleValue": 1.0}, "toValue": map[string]any{"doubleValue": 10.0}}}},
 		map[string]any{"filter": map[string]any{"fieldName": "perUser", "numericFilter": map[string]any{
 			"operation": "LESS_THAN", "value": map[string]any{"doubleValue": 2.5}}}},
 	}}}
@@ -479,6 +480,25 @@ func TestGoogleAnalyticsRefusesWhatItDoesNotRunBeforeCallingGoogle(t *testing.T)
 		"an empty in-list filter": {map[string]any{"propertyId": "123456", "additionalFields": map[string]any{"dimensionFiltersUI": map[string]any{
 			"filterExpressions": map[string]any{"expression": map[string]any{"inListFilter": []any{map[string]any{"listName": "city", "values": " , "}}}},
 		}}}, "at least one value"},
+		"an other metric left blank": {map[string]any{"propertyId": "123456", "metricsGA4": map[string]any{"metricValues": []any{
+			map[string]any{"listName": "other", "name": "  "},
+		}}}, "a metric has no name"},
+		"a derived metric whose name came out empty": {map[string]any{"propertyId": "123456", "metricsGA4": map[string]any{"metricValues": []any{
+			map[string]any{"listName": "custom", "name": "={{ $json.missing }}", "expression": "sessions/totalUsers"},
+		}}}, "a metric has no name"},
+		"an other dimension left blank": {map[string]any{"propertyId": "123456", "dimensionsGA4": map[string]any{"dimensionValues": []any{
+			map[string]any{"listName": "other", "name": ""},
+		}}}, "a dimension has no name"},
+		"a blank numeric value": {map[string]any{"propertyId": "123456", "additionalFields": map[string]any{"metricsFiltersUI": map[string]any{
+			"filterExpressions": map[string]any{"expression": map[string]any{"numericFilter": []any{map[string]any{"listName": "sessions", "value": ""}}}},
+		}}}, "value is empty"},
+		"a fraction for a whole-number filter": {map[string]any{"propertyId": "123456", "additionalFields": map[string]any{"metricsFiltersUI": map[string]any{
+			"filterExpressions": map[string]any{"expression": map[string]any{"betweenFilter": []any{
+				map[string]any{"listName": "sessions", "valueType": "int64Value", "fromValue": "1.5", "toValue": "3"}}}},
+		}}}, "not a whole number"},
+		"text for a number": {map[string]any{"propertyId": "123456", "additionalFields": map[string]any{"metricsFiltersUI": map[string]any{
+			"filterExpressions": map[string]any{"expression": map[string]any{"numericFilter": []any{map[string]any{"listName": "sessions", "value": "many"}}}},
+		}}}, "not a number"},
 		"an order with no metric": {map[string]any{"propertyId": "123456", "additionalFields": map[string]any{"orderByUI": map[string]any{
 			"metricOrderBy": []any{map[string]any{"desc": true}},
 		}}}, "no metric name"},
@@ -535,5 +555,67 @@ func TestGoogleAnalyticsValidateRefusesWhatTheNodeDoesNotRun(t *testing.T) {
 		if (err != nil) != test.refused {
 			t.Errorf("%v: Validate() error = %v, want refused = %v", test.parameters, err, test.refused)
 		}
+	}
+}
+
+// n8n's default name applies only to a row that leaves the name out: an
+// other metric with no name key reports totalUsers, a derived one is
+// custom_metric, and an in-list filter given a list from an expression sends
+// each entry rather than the list's text.
+func TestGoogleAnalyticsDefaultsANameOnlyWhenTheRowLeavesItOut(t *testing.T) {
+	fake := newFakeAnalytics(t)
+	fake.on("POST /v1beta/properties/123456:runReport", func(fakeGoogleCall) (int, any) { return http.StatusOK, analyticsReport() })
+	if _, err := runAnalytics(t, fake, "UTC", analyticsNow, map[string]any{"pages": []any{"/a", " /b "}}, map[string]any{
+		"propertyId": "123456",
+		"metricsGA4": map[string]any{"metricValues": []any{
+			map[string]any{"listName": "other"},
+			map[string]any{"listName": "custom", "expression": "sessions/totalUsers"},
+		}},
+		"additionalFields": map[string]any{"dimensionFiltersUI": map[string]any{"filterExpressions": map[string]any{"expression": map[string]any{
+			"inListFilter": []any{map[string]any{"listName": "pagePath", "values": "={{ $json.pages }}"}},
+		}}}},
+	}); err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	body := fake.recorded()[0].Body
+	wantMetrics := []any{
+		map[string]any{"name": "totalUsers"},
+		map[string]any{"name": "custom_metric", "expression": "sessions/totalUsers"},
+	}
+	if !reflect.DeepEqual(body["metrics"], wantMetrics) {
+		t.Errorf("metrics = %#v, want %#v", body["metrics"], wantMetrics)
+	}
+	filter, _ := body["dimensionFilter"].(map[string]any)
+	got := fmt.Sprint(filter)
+	if !strings.Contains(got, "values:[/a /b]") {
+		t.Errorf("dimensionFilter = %v, want the list's two entries", filter)
+	}
+}
+
+// A whole number for an integer comparison goes as the API's text form of
+// int64, and a cell Google leaves out (it omits "") comes out as "".
+func TestGoogleAnalyticsSendsWholeNumbersAsInt64TextAndKeepsEmptyCells(t *testing.T) {
+	fake := newFakeAnalytics(t)
+	fake.on("POST /v1beta/properties/123456:runReport", func(fakeGoogleCall) (int, any) {
+		answer := analyticsReport([]string{"20261220", "ID", "5", "7"})
+		row := answer["rows"].([]any)[0].(map[string]any)
+		row["dimensionValues"].([]any)[1] = map[string]any{}
+		return http.StatusOK, answer
+	})
+	items, err := runAnalytics(t, fake, "UTC", analyticsNow, nil, map[string]any{
+		"propertyId": "123456",
+		"additionalFields": map[string]any{"metricsFiltersUI": map[string]any{"filterExpressions": map[string]any{"expression": map[string]any{
+			"numericFilter": []any{map[string]any{"listName": "sessions", "valueType": "int64Value", "value": 40.0, "operation": "GREATER_THAN"}},
+		}}}},
+	})
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	filter := fmt.Sprint(fake.recorded()[0].Body["metricFilter"])
+	if !strings.Contains(filter, "int64Value:40]") {
+		t.Errorf("metricFilter = %v, want int64Value 40 as text", filter)
+	}
+	if len(items) != 1 || items[0].JSON["country"] != "" || items[0].JSON["date"] != "20261220" {
+		t.Errorf("items = %#v, want the missing country as \"\"", items)
 	}
 }

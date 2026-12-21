@@ -38,8 +38,9 @@ const (
 	// YouTubeOAuthType is n8n's ID for the YouTube node's credential, which
 	// n8n's HTTP Request node also names as a predefined credential type.
 	YouTubeOAuthType = "youTubeOAuth2Api"
-	// n8n's Google Analytics type. No node here uses it yet: an HTTP Request
-	// in Predefined Credential Type mode signs with it, as n8n's templates do.
+	// n8n's Google Analytics type: the Google Analytics node reads GA4
+	// reports with it, and an HTTP Request in Predefined Credential Type mode
+	// signs with it, as n8n's templates do.
 	GoogleAnalyticsOAuthType = "googleAnalyticsOAuth2Api"
 	// GoogleOAuth2Type is n8n's generic Google type: the scopes are the
 	// credential's own, so it signs any Google API an HTTP Request in
