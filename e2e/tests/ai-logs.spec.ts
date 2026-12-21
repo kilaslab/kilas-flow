@@ -1,69 +1,22 @@
-import { createServer, type Server } from 'node:http';
-import { once } from 'node:events';
-
 import { test, expect } from '../fixtures';
+import { startScriptedModel } from '../helpers/scripted-model';
 import { startServer } from '../helpers/server';
 import { createWorkflow, runWorkflow, waitForExecution } from '../helpers/seed';
 
 // The AI logs panel (FEAT-ky75b5): the calls an agent made, kept on its node
-// run and shown under the canvas on the execution page and in the editor.
+// run and shown under the canvas on the execution page and, in the editor,
+// in the dock under the canvas (FEAT-rwitwa).
 //
 // A spec of its own: the closest one, workflow-tool-inputs.spec.ts, scripts a
-// model the same way but keeps that server private to its file and asserts on
-// the Workflow Tool's mapper; nothing in it opens an execution's logs.
-
-/**
- * An OpenAI-compatible endpoint that asks for the calculator once and then
- * answers. It reads the turn from the request, so every run gets both turns.
- */
-async function startProvider(): Promise<{ port: number; close: () => Promise<void> }> {
-	const server: Server = createServer((request, response) => {
-		const chunks: Buffer[] = [];
-		request.on('data', (chunk: Buffer) => chunks.push(chunk));
-		request.on('end', () => {
-			const body = JSON.parse(Buffer.concat(chunks).toString('utf-8') || '{}');
-			const answered = (body.messages ?? []).some((message: any) => message.role === 'tool');
-			response.writeHead(200, { 'content-type': 'application/json' });
-			if (!answered) {
-				response.end(
-					JSON.stringify({
-						choices: [
-							{
-								message: { role: 'assistant', tool_calls: [{ id: 'call_1', type: 'function', function: { name: 'calculator', arguments: '{"expression":"17 * 23"}' } }] },
-								finish_reason: 'tool_calls'
-							}
-						],
-						usage: { prompt_tokens: 20, completion_tokens: 7, total_tokens: 27 }
-					})
-				);
-				return;
-			}
-			response.end(
-				JSON.stringify({
-					choices: [{ message: { role: 'assistant', content: '17 times 23 is 391.' }, finish_reason: 'stop' }],
-					usage: { prompt_tokens: 31, completion_tokens: 9, total_tokens: 40 }
-				})
-			);
-		});
-	});
-	server.listen(0, '127.0.0.1');
-	await once(server, 'listening');
-	const address = server.address();
-	if (!address || typeof address === 'string') throw new Error('unable to reserve a port for the scripted model');
-	return {
-		port: address.port,
-		close: async () => {
-			server.close();
-			await once(server, 'close');
-		}
-	};
-}
+// model the same way but asserts on the Workflow Tool's mapper; nothing in it
+// opens an execution's logs. The scripted model itself is shared with the
+// dock's own spec (helpers/scripted-model.ts).
 
 // Longer than the log keeps of one text field, so the truncation marker shows.
 const longPrompt = `What is 17 * 23? ${'Show your working. '.repeat(600)}`;
 
 test('an agent’s model and tool calls are kept with its run and shown as a tree, live and on replay', async ({ page }) => {
-	const provider = await startProvider();
+	const provider = await startScriptedModel();
 	const server = await startServer({ stubEndpoint: `127.0.0.1:${provider.port}` });
 	try {
 		const workflow = await createWorkflow(server.baseURL, {
@@ -164,14 +117,20 @@ test('an agent’s model and tool calls are kept with its run and shown as a tre
 		await canvas.locator('.svelte-flow__node').filter({ hasText: 'Sums' }).first().click();
 		await expect(inspector.getByTestId('sub-node-calls').getByRole('treeitem')).toHaveCount(1);
 
-		// Live: a run from the editor opens the panel with the same tree.
+		// Live: a run from the editor opens the dock under the canvas on the
+		// same tree. Without a chat trigger the dock is the AI logs alone.
 		await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
-		const editorPanel = page.getByTestId('ai-logs-panel');
-		await expect(editorPanel.getByRole('button', { name: /AI logs/ })).toHaveAttribute('aria-expanded', 'false');
+		const dock = page.getByTestId('logs-dock');
+		const toggle = dock.getByTestId('logs-dock-toggle');
+		await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+		await expect(toggle).toHaveAccessibleName('AI logs');
 		await page.getByTestId('toolbar-run').click();
+		await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+		const editorPanel = dock.getByTestId('ai-logs-panel');
 		await expect(editorPanel.getByRole('treeitem')).toHaveCount(3);
-		await expect(editorPanel.getByRole('button', { name: /AI logs/ })).toContainText('Calls: 3');
+		await expect(dock).toContainText('Calls: 3');
 		await expect(editorPanel.getByTestId('ai-call-detail')).toContainText('Be exact.');
+		await expect(dock.getByTestId('workflow-chat-panel')).toHaveCount(0);
 	} finally {
 		await server.close();
 		await provider.close();

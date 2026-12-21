@@ -313,18 +313,18 @@
 
 		{#if chatTrigger && actions?.canOpenChat()}
 			<!-- The Chat Trigger's run action, on its free left side (a trigger has
-			     no input): shown while the node is hovered, selected or holds
-			     focus, and a tab stop inside the node either way. The padding, not
-			     a margin, spaces it from the tile, so the pointer crossing that gap
-			     never leaves the node and hides it. The click is kept from the
-			     node, so opening the chat does not change the selection. -->
-			<div
-				class="nodrag nopan pointer-events-none absolute top-1/2 right-full -translate-y-1/2 pr-3 opacity-0 transition-opacity group-focus-within/node:pointer-events-auto group-focus-within/node:opacity-100 group-hover/node:pointer-events-auto group-hover/node:opacity-100 group-data-[selected=true]/node:pointer-events-auto group-data-[selected=true]/node:opacity-100 motion-reduce:transition-none"
-			>
+			     no input). It shows while the node is hovered or selected, or while
+			     it holds focus, and it is a tab stop inside the node either way.
+			     Only the button turns pointer events off while hidden: the strip
+			     around it keeps them, so a pointer that lands there in one jump
+			     still hovers the node and brings the button up under it. The click
+			     is kept from the node, so opening the chat leaves the selection as
+			     it was. -->
+			<div class="nodrag nopan absolute top-1/2 right-full -translate-y-1/2 pr-3">
 				<button
 					type="button"
 					data-testid="canvas-node-open-chat"
-					class="inline-flex h-6 items-center gap-1 rounded-full border border-border bg-card px-2 text-xs font-medium whitespace-nowrap text-foreground shadow-md transition-colors hover:bg-(--kf-hover)"
+					class="pointer-events-none inline-flex h-6 items-center gap-1 rounded-full border border-border bg-card px-2 text-xs font-medium whitespace-nowrap text-foreground opacity-0 shadow-md transition-[opacity,background-color] group-hover/node:pointer-events-auto group-hover/node:opacity-100 group-data-[selected=true]/node:pointer-events-auto group-data-[selected=true]/node:opacity-100 hover:bg-(--kf-hover) focus:opacity-100 motion-reduce:transition-none"
 					onclick={(event) => {
 						event.stopPropagation();
 						actions?.openChat();

@@ -48,16 +48,22 @@ describe('recall', () => {
 });
 
 describe('recallsOnKey', () => {
-	it('takes ↑ only with the caret collapsed at the start, so it still moves up a multi-line draft', () => {
+	it('starts recalling a draft only from its very start, so ↑ still moves the caret inside it', () => {
 		expect(recallsOnKey('older', '', 0, 0, false)).toBe(true);
 		expect(recallsOnKey('older', 'line one\nline two', 0, 0, false)).toBe(true);
-		expect(recallsOnKey('older', 'line one\nline two', 12, 12, false)).toBe(false);
+		expect(recallsOnKey('older', 'half typed', 10, 10, false)).toBe(false);
 		expect(recallsOnKey('older', 'selected', 0, 4, false)).toBe(false);
 	});
 
-	it('takes ↓ only at the end of a recalled message', () => {
+	it('goes on recalling from anywhere on the first line, with the caret where the last step left it', () => {
+		expect(recallsOnKey('older', 'second', 6, 6, true)).toBe(true);
+		expect(recallsOnKey('older', 'line one\nline two', 12, 12, true)).toBe(false);
+	});
+
+	it('steps forward only from the last line of a recalled message', () => {
 		expect(recallsOnKey('newer', 'third', 5, 5, true)).toBe(true);
-		expect(recallsOnKey('newer', 'third', 2, 2, true)).toBe(false);
+		expect(recallsOnKey('newer', 'third', 2, 2, true)).toBe(true);
+		expect(recallsOnKey('newer', 'line one\nline two', 3, 3, true)).toBe(false);
 		expect(recallsOnKey('newer', 'my draft', 8, 8, false)).toBe(false);
 	});
 });

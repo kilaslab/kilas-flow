@@ -5,10 +5,10 @@
  * Testing a chat flow is mostly sending the same few messages again after an
  * edit. ↑ steps back through what this session sent, newest first; ↓ steps
  * forward again and, past the newest, gives back whatever was being typed
- * before the first ↑. Only a caret at the very start (an empty input
- * included) recalls with ↑, and only a caret at the very end while recalling
- * moves forward with ↓, so the keys still move between the lines of a draft
- * that has several.
+ * before the first ↑. A draft starts recalling only with the caret at its
+ * very start (an empty input included); once recalling, ↑ goes on from
+ * anywhere on the first line and ↓ from anywhere on the last, so the keys
+ * still move between the lines of a message that has several.
  */
 
 /** Where the input is in the history: `index` into it, or null while editing the draft. */
@@ -31,9 +31,9 @@ export function sentHistory(texts: readonly string[]): string[] {
 }
 
 /**
- * Whether an arrow key recalls a message rather than moving the caret: ↑ with
- * the caret collapsed at the start, ↓ with it collapsed at the end of a
- * recalled message.
+ * Whether an arrow key recalls a message rather than moving the caret. The
+ * caret has to be collapsed: ↑ at the start of a draft, or on the first line
+ * of a recalled message; ↓ on the last line of a recalled message.
  */
 export function recallsOnKey(
 	direction: RecallDirection,
@@ -43,8 +43,8 @@ export function recallsOnKey(
 	recalling: boolean
 ): boolean {
 	if (selectionStart !== selectionEnd) return false;
-	if (direction === 'older') return selectionStart === 0;
-	return recalling && selectionStart === value.length;
+	if (direction === 'older') return selectionStart === 0 || (recalling && !value.slice(0, selectionStart).includes('\n'));
+	return recalling && !value.slice(selectionEnd).includes('\n');
 }
 
 /**
