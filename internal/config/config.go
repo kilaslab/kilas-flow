@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"net/url"
 	"os"
 	"reflect"
 	"regexp"
@@ -258,6 +259,24 @@ func (d Database) PoolSize(maxConcurrent int) (open, idle int) {
 // refusal: past byte 63 two names that differ only at the tail collapse into
 // one, and CREATE INDEX IF NOT EXISTS then skips the second without complaint
 // while the constraint it was meant to enforce never exists.
+// validatePublicURL refuses a server.public_url that names no http(s) origin.
+//
+// The value is this instance's own origin wherever one is compared — the
+// embedded editor's saves, a hosted chat page's messages, KilasFlow user auth
+// on a chat — and a value with no scheme or host (flows.example, ftp://…,
+// https://) reads as no origin at all, so every one of those checks would
+// refuse the instance's own pages with nothing in the log to say why.
+func validatePublicURL(raw string) error {
+	if strings.TrimSpace(raw) == "" {
+		return nil
+	}
+	parsed, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" || parsed.User != nil {
+		return fmt.Errorf("server.public_url %q must be an absolute http or https URL, such as https://flows.example.com", raw)
+	}
+	return nil
+}
+
 func validateTablePrefix(prefix string) error {
 	if prefix == "" {
 		return nil
@@ -1821,6 +1840,10 @@ func (c Config) Validate() error {
 
 	if c.Database.DSN == "" {
 		return fmt.Errorf("database.dsn is required")
+	}
+
+	if err := validatePublicURL(c.Server.PublicURL); err != nil {
+		return err
 	}
 
 	// Negative is off and zero the default, so only a number past the ceiling

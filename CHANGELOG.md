@@ -327,6 +327,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Changed
 
+- `server.public_url` must now be an absolute `http` or `https` URL when it is set: the
+  server refuses to start on a value such as `flows.example.com` or `https://`. Such a
+  value already named no origin, so the embedded editor, a hosted chat's own page and
+  KilasFlow user auth on a chat refused this instance's own requests with nothing in
+  the log to say why.
+
 - A webhook trigger's `allowedOrigins` option (the CORS allow-list) now also
   separates entries with newlines and tabs, where it took only commas and
   spaces, and ignores a trailing slash on an entry, so an origin pasted from
