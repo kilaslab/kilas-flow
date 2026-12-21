@@ -193,6 +193,9 @@ func TestChatTriggerValidation(t *testing.T) {
 		{name: "a switch as text", parameters: map[string]any{"options": map[string]any{"allowFileUploads": "yes"}}, refused: "options.allowFileUploads must be true or false"},
 		{name: "a label not text", parameters: map[string]any{"options": map[string]any{"title": float64(3)}}, refused: "options.title must be text"},
 		{name: "an option as an expression", parameters: map[string]any{"options": map[string]any{"allowedOrigins": expression}}, refused: "options.allowedOrigins cannot be an expression"},
+		// An expression is a map; read as options it holds none, and the
+		// chat would serve its defaults.
+		{name: "the options as one expression", parameters: map[string]any{"options": expression}, refused: "options cannot be an expression"},
 		{name: "Respond to Chat answers", parameters: map[string]any{"options": map[string]any{"responseMode": "responseNodes"}}, refused: "Respond to Chat nodes, which are not available yet"},
 		{name: "unknown response mode", parameters: map[string]any{"options": map[string]any{"responseMode": "eventually"}}, refused: `options.responseMode "eventually"`},
 		{name: "unknown history source", parameters: map[string]any{"options": map[string]any{"loadPreviousSession": "cookies"}}, refused: `options.loadPreviousSession "cookies"`},

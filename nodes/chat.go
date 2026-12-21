@@ -100,7 +100,7 @@ func chatTrigger() node.Definition {
 			},
 			{
 				Key: "initialMessages", Label: "Opening messages", Kind: node.PropertyString,
-				Default:     "Hello! How can I help?",
+				Default:     webhook.ChatDefaultInitialMessages,
 				TypeOptions: &node.TypeOptions{Rows: 3},
 				Description: "Messages the chat shows before anyone writes, one per line.",
 				VisibleWhen: hosted,
@@ -263,6 +263,11 @@ func validateChatTrigger(n workflow.Node) error {
 func validateChatOptions(value any) error {
 	if value == nil {
 		return nil
+	}
+	if expression.IsExpression(value) {
+		// An expression is a map too; read as one, its keys are no options
+		// and the chat would serve its defaults, every origin allowed.
+		return fmt.Errorf("options cannot be an expression: the chat reads them before any run exists to evaluate one")
 	}
 	options, isMap := value.(map[string]any)
 	if !isMap {
