@@ -32,6 +32,17 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- The epic acceptance capstone now runs all four proofs. Its real Telegram and
+  WAHA sides (`e2e/fixtures/epic-real.ts`) register the trigger's own webhook
+  at the real Bot API and in the real WAHA session over a cloudflared quick
+  tunnel, read the registration back from the service, have the two paired
+  WAHA sessions message each other, and clean up after a crash. The same code
+  runs with no credentials against emulated Telegram, model and WAHA APIs
+  (`KILASFLOW_CAPSTONE_SIDES=emulated`, `make test-e2e-capstone-rehearsal`),
+  which `.github/workflows/capstone.yml` now runs weekly as a `rehearsal` job
+  next to the published-artefact job; both upload their report as an artifact.
+  The WAHA chatting template is fetched at the pinned commit and checked
+  against `MANIFEST.json` when no corpus is materialised.
 - The Summarization Chain summarizes the file each item carries ("Use Node
   Input (Binary)", n8n's `nodeInputBinary`): a PDF's text layer, or a plain
   text, CSV, Markdown, HTML, XML, YAML or JSON file, from the binary property

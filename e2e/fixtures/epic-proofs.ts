@@ -186,6 +186,8 @@ export interface TelegramSide {
 	prepare(): Promise<HostStartOptions>;
 	botCredential(): { accessToken: string; baseUrl?: string };
 	model(): { token: string; baseUrl: string; model: string };
+	// The chat the inbound message comes from, so the reply is addressed there.
+	chatId(): string;
 	afterActivate(route: string, ctx?: ProofContext): Promise<void>;
 	inbound(server: EpicServer, route: string, text: string): Promise<{ secret?: string; via: string }>;
 	afterDeactivate(route: string): Promise<void>;
@@ -303,11 +305,12 @@ export async function waitForMatchingExecution(
 // --- Proof 1: Telegram + AI agent ------------------------------------------
 
 export async function proofTelegramAgent(host: EpicHost, side: TelegramSide, ctx?: ProofContext): Promise<void> {
-	const options = await side.prepare();
-	const bot = side.botCredential();
-	const model = side.model();
-	const server = await host.start(options);
+	let server: EpicServer | undefined;
 	try {
+		const options = await side.prepare();
+		const bot = side.botCredential();
+		const model = side.model();
+		server = await host.start(options);
 		const baseURL = server.baseURL;
 
 		const botId = (
@@ -426,8 +429,10 @@ export async function proofTelegramAgent(host: EpicHost, side: TelegramSide, ctx
 		const sent = itemJsonEpic(record, 'send');
 		expect(sent.ok).toBe(true);
 		expect(typeof sent.result?.message_id).toBe('number');
-		expect(String(sent.result?.chat?.id)).toContain('774411');
-		expect(sent.result?.text).toBe(agentOutput.output);
+		expect(String(sent.result?.chat?.id)).toBe(side.chatId());
+		// Trimmed: the Bot API strips surrounding whitespace from a message's
+		// text, so a model answer ending in a newline comes back without it.
+		expect(String(sent.result?.text ?? '').trim()).toBe(agentOutput.output.trim());
 
 		// The same loop observed live: the model streamed and the run completed
 		// on one channel. Structural assertions only — never the words the
@@ -446,12 +451,23 @@ export async function proofTelegramAgent(host: EpicHost, side: TelegramSide, ctx
 		const update = epicUpdate('What is the capital of France? Answer in ten words or fewer.');
 		expect((await deliverTelegramUpdate(baseURL, route, update, secret)).status).toBe(404);
 	} finally {
-		await server.close();
+		// The side closes even when the server never started: a real side has
+		// already opened a tunnel and touched the bot's webhook in prepare().
+		await server?.close();
 		await side.close();
 	}
 }
 
 // --- Proof 2: WAHA chatting template, two tenants, HMAC --------------------
+
+// The delivery the proof provoked: an inbound "ping" message. A real WAHA
+// session also delivers session.status, message.ack and message.any events
+// (the webhook subscribes to "*"), and any of those runs to `succeeded`, so
+// "any new execution" would let the proof pass with no ping handled.
+export function isInboundPing(item: unknown): boolean {
+	const event = item as { event?: unknown; payload?: { body?: unknown; fromMe?: unknown } } | null;
+	return event?.event === 'message' && event.payload?.fromMe !== true && event.payload?.body === 'ping';
+}
 
 export async function proofWahaTwoTenants(
 	host: EpicHost,
@@ -459,9 +475,11 @@ export async function proofWahaTwoTenants(
 	template: Record<string, unknown>,
 	ctx?: ProofContext
 ): Promise<void> {
-	const serverA = await host.start(await side.prepare(0));
-	const serverB = await host.start(await side.prepare(1));
+	let serverA: EpicServer | undefined;
+	let serverB: EpicServer | undefined;
 	try {
+		serverA = await host.start(await side.prepare(0));
+		serverB = await host.start(await side.prepare(1));
 		const tenants = [
 			{ server: serverA, label: 'client A', secret: randomBytes(24).toString('hex') },
 			{ server: serverB, label: 'client B', secret: randomBytes(24).toString('hex') }
@@ -501,7 +519,9 @@ export async function proofWahaTwoTenants(
 		// execution exists; the right one runs to a reply.
 		const knownFirst = await listExecutions(serverA.baseURL, imported[0].workflow.id);
 		const knownSecond = await listExecutions(serverB.baseURL, imported[1].workflow.id);
-		expect(await deliverWahaSigned(serverA.baseURL, imported[0].url, wahaPingDelivery(), 'not-the-secret')).toBe(401);
+		// Forged along the public path a real delivery takes (the tunnel, when
+		// there is one), so the refusal is the one WAHA's sender would meet.
+		expect(await deliverWahaSigned(side.publicBase(0, serverA), imported[0].url, wahaPingDelivery(), 'not-the-secret')).toBe(401);
 		expect((await listExecutions(serverA.baseURL, imported[0].workflow.id)).map((item) => item.id)).toEqual(
 			knownFirst.map((item) => item.id)
 		);
@@ -515,7 +535,7 @@ export async function proofWahaTwoTenants(
 			serverA.baseURL,
 			imported[0].workflow.id,
 			knownFirst.map((item) => item.id),
-			() => true,
+			isInboundPing,
 			imported[0].triggerId
 		);
 		expect(one.status).toBe('succeeded');
@@ -524,7 +544,7 @@ export async function proofWahaTwoTenants(
 			serverB.baseURL,
 			imported[1].workflow.id,
 			knownSecond.map((item) => item.id),
-			() => true,
+			isInboundPing,
 			imported[1].triggerId
 		);
 		expect(two.status).toBe('succeeded');
@@ -540,12 +560,17 @@ export async function proofWahaTwoTenants(
 		// A tenant's live server runs imported n8n Code nodes too, both modes,
 		// with no Node.js process at any point of the run (FEAT-afkx3k).
 		await proveCodeNodeWorkflow(serverA.baseURL, codeNodeSampler(host, serverA));
+
+		// Deactivation unregisters each tenant's webhook at the side (WAHA's
+		// own session config, when the trigger registered itself there).
+		for (const [index, tenant] of tenants.entries()) {
+			await apiJson(tenant.server.baseURL, 'POST', `/workflows/${imported[index].workflow.id}/deactivate`, {});
+			await side.afterDeactivate(index);
+		}
 	} finally {
-		await side.afterDeactivate(1);
-		await side.afterDeactivate(0);
 		await side.close();
-		await serverB.close();
-		await serverA.close();
+		await serverB?.close();
+		await serverA?.close();
 	}
 }
 
