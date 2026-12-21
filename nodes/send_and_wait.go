@@ -1,0 +1,255 @@
+package nodes
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/webhook"
+	"github.com/kilaslab/kilas-flow/internal/workflow"
+)
+
+// n8n's "Send and Wait for Response", the part every channel shares: read
+// the response settings, build the hosted page the links open, and suspend
+// on it. What differs per channel is only how the question and its links are
+// sent — a mail with buttons for Gmail, a message with an inline keyboard for
+// Telegram — so each node sends its own way and suspends through this.
+//
+// The links are the run's own hosted page, $execution.resumeFormUrl: the
+// address of the wait the node suspends on, unguessable, scoped to this one
+// execution and spent by the first answer. The page (internal/webhook's
+// send-and-wait page) records an approval or a free-text reply and resumes the
+// run with n8n's output, {data: {approved, respondedAt}} or {data: {text,
+// respondedAt}}. A limit on the wait, when the author sets one, is held as a
+// timer like a Wait's: at the limit the run goes on with the node's input
+// items, which is what n8n hands on when nobody answers in time.
+
+// Approval types, n8n's approvalOptions.values.approvalType.
+const (
+	sendAndWaitApprovalSingle = "single"
+	sendAndWaitApprovalDouble = "double"
+)
+
+// sendAndWaitButton is one link in the message.
+type sendAndWaitButton struct {
+	label, url, style string
+}
+
+// sendAndWaitLabels are a channel's default button labels.
+type sendAndWaitLabels struct {
+	// approve and disapprove are the labels when approvalOptions sets values
+	// but no label; bareApprove is the approve label when it sets none at
+	// all. Gmail uses one pair throughout; Telegram's node defaults its
+	// labels with marks, but only when the collection is present.
+	approve, disapprove, bareApprove string
+}
+
+// sendAndWaitPlan is a send and wait ready to send: the links to put in the
+// message, and the suspension that follows it.
+type sendAndWaitPlan struct {
+	buttons     []sendAndWaitButton
+	attribution bool
+	page        json.RawMessage
+	// limit is zero for a wait with no limit of its own.
+	limit     time.Time
+	limitMode string
+	now       time.Time
+}
+
+// sendAndWaitRefusesUnrunnable refuses the two contexts a send and wait
+// cannot run in, before anything is sent.
+func sendAndWaitRefusesUnrunnable(ir workflow.IRNode, request engine.Request) error {
+	if request.FromAIArguments != nil {
+		// A tool call answers its agent now; parking the agent's whole run on
+		// a person's answer is not something a tool can do.
+		return fmt.Errorf("node %q: send and wait for response cannot run as an agent's tool", ir.Name)
+	}
+	if request.Execution.CalledWorkflow() {
+		// A called workflow is refused when it suspends, after this node
+		// would already have sent links to a wait that is never made.
+		return engine.SuspendInCalledWorkflowError(request.Execution.WorkflowID, ir.ID)
+	}
+	return nil
+}
+
+// planSendAndWait reads the response settings of a resolved node and builds
+// the page its links open. Everything that can refuse is read here, before
+// the node sends: a message whose links could never be answered must not go.
+// title and message are the question as the channel sends it.
+func planSendAndWait(ir workflow.IRNode, parameters map[string]any, request engine.Request, title, message string, labels sendAndWaitLabels) (sendAndWaitPlan, error) {
+	if strings.TrimSpace(message) == "" {
+		return sendAndWaitPlan{}, fmt.Errorf("node %q: send and wait needs a message", ir.Name)
+	}
+	responseType := textValue(parameters["responseType"], webhook.SendAndWaitApproval)
+	if responseType != webhook.SendAndWaitApproval && responseType != webhook.SendAndWaitFreeText {
+		return sendAndWaitPlan{}, fmt.Errorf("node %q: response type %q is not supported; use approval or freeText", ir.Name, responseType)
+	}
+	pageURL := strings.TrimSpace(request.Execution.ResumeFormURL)
+	if pageURL == "" {
+		return sendAndWaitPlan{}, fmt.Errorf("node %q: send and wait needs this run's response page ($execution.resumeFormUrl), "+
+			"which only a stored execution has", ir.Name)
+	}
+	if !absoluteWebURL(pageURL) {
+		// With no public URL the page is a bare path, and a link in a
+		// message that names no server opens nothing.
+		return sendAndWaitPlan{}, fmt.Errorf("node %q: the response page address %q is not a full http(s) URL; "+
+			"set the server's public URL (server.public_url, KILASFLOW_SERVER_PUBLIC_URL) so the links in the message can be opened", ir.Name, pageURL)
+	}
+	options := mapValue(parameters["options"])
+	// Read from the run's clock, which the service validates the deadline
+	// against too; nil is the wall clock.
+	now := time.Now()
+	if request.Now != nil {
+		now = request.Now()
+	}
+	limit, limitMode, err := sendAndWaitLimit(options, now)
+	if err != nil {
+		return sendAndWaitPlan{}, fmt.Errorf("node %q: %w", ir.Name, err)
+	}
+	if !limit.IsZero() {
+		if !limit.After(now) {
+			return sendAndWaitPlan{}, fmt.Errorf("node %q: the wait limit has already passed, so the message could never be answered", ir.Name)
+		}
+		if limit.Sub(now) > MaxWaitDuration {
+			return sendAndWaitPlan{}, fmt.Errorf("node %q: a wait of %s is longer than this server's limit of %s",
+				ir.Name, limit.Sub(now).Truncate(time.Second), MaxWaitDuration)
+		}
+	}
+
+	attribution := true
+	if value, set := options["appendAttribution"].(bool); set {
+		attribution = value
+	}
+	page := webhook.FormPage{SendAndWait: &webhook.SendAndWaitPage{
+		ResponseType: responseType, Title: title, Message: message, Attribution: attribution,
+	}}
+	var buttons []sendAndWaitButton
+	switch responseType {
+	case webhook.SendAndWaitFreeText:
+		page.Form = webhook.Form{
+			Title:       textValue(options["responseFormTitle"], title),
+			Description: textValue(options["responseFormDescription"], message),
+			ButtonLabel: textValue(options["responseFormButtonLabel"], "Submit"),
+			Attribution: attribution,
+			Fields:      []webhook.FormField{{Label: webhook.SendAndWaitResponseField, Kind: "textarea", Required: true}},
+		}
+		if strings.TrimSpace(page.Form.Title) == "" {
+			page.Form.Title = "Response"
+		}
+		buttons = []sendAndWaitButton{{label: textValue(options["messageButtonLabel"], "Respond"), url: pageURL, style: "primary"}}
+	default:
+		approval, set := sendAndWaitApprovalOptions(parameters)
+		approveDefault := labels.approve
+		if !set && labels.bareApprove != "" {
+			approveDefault = labels.bareApprove
+		}
+		approveLink, err := withApproved(pageURL, "true")
+		if err != nil {
+			return sendAndWaitPlan{}, fmt.Errorf("node %q: %w", ir.Name, err)
+		}
+		page.SendAndWait.ApproveLabel = textValue(approval["approveLabel"], approveDefault)
+		approve := sendAndWaitButton{label: page.SendAndWait.ApproveLabel, url: approveLink, style: textValue(approval["buttonApprovalStyle"], "primary")}
+		if textValue(approval["approvalType"], sendAndWaitApprovalSingle) == sendAndWaitApprovalDouble {
+			disapproveLink, err := withApproved(pageURL, "false")
+			if err != nil {
+				return sendAndWaitPlan{}, fmt.Errorf("node %q: %w", ir.Name, err)
+			}
+			page.SendAndWait.Disapprove = true
+			page.SendAndWait.DisapproveLabel = textValue(approval["disapproveLabel"], labels.disapprove)
+			// n8n's order: the disapprove button first, then approve.
+			buttons = append(buttons, sendAndWaitButton{label: page.SendAndWait.DisapproveLabel, url: disapproveLink,
+				style: textValue(approval["buttonDisapprovalStyle"], "secondary")})
+		}
+		buttons = append(buttons, approve)
+	}
+	encodedPage, err := json.Marshal(page)
+	if err != nil {
+		return sendAndWaitPlan{}, fmt.Errorf("node %q: encode the response page: %w", ir.Name, err)
+	}
+	return sendAndWaitPlan{buttons: buttons, attribution: attribution, page: encodedPage, limit: limit, limitMode: limitMode, now: now}, nil
+}
+
+// suspend is the suspension that follows the sent message.
+func (plan sendAndWaitPlan) suspend() error {
+	if plan.limit.IsZero() {
+		// No limit of its own. n8n waits for ever; a wait here is held at
+		// most MaxWaitDuration, so an unlimited one is given all of it rather
+		// than the engine's one-day default, and a message nobody answers in
+		// that time fails the run by name.
+		return &engine.SuspendError{Mode: engine.WaitModeForm, ExpiresAt: plan.now.Add(MaxWaitDuration), Page: plan.page}
+	}
+	// Held as a timer, as a limited Wait is: the page is served until the
+	// limit, an answer ends the wait early, and the limit itself passes the
+	// input items on.
+	return &engine.SuspendError{Mode: plan.limitMode, ExpiresAt: plan.limit, Page: plan.page}
+}
+
+// sendAndWaitApprovalOptions reads n8n's approvalOptions fixed collection,
+// whose one set of values sits under "values"; a flat collection is read too.
+// set reports whether the collection carried anything.
+func sendAndWaitApprovalOptions(parameters map[string]any) (map[string]any, bool) {
+	collection := mapValue(parameters["approvalOptions"])
+	if values := mapValue(collection["values"]); values != nil {
+		return values, true
+	}
+	if len(collection) == 0 {
+		return map[string]any{}, false
+	}
+	return collection, true
+}
+
+// sendAndWaitLimit reads n8n's options.limitWaitTime: absent (or with no
+// values) is no limit; present, its missing fields take n8n's own defaults,
+// after one hour. The result is the instant the wait ends and the timer mode
+// it is held in.
+func sendAndWaitLimit(options map[string]any, now time.Time) (time.Time, string, error) {
+	values := mapValue(mapValue(options["limitWaitTime"])["values"])
+	if values == nil {
+		return time.Time{}, "", nil
+	}
+	// The same reader as the Wait node's limit, under the Wait's names.
+	limit, mode, err := waitLimit(map[string]any{
+		"limitWaitTime": true,
+		"limitType":     textValue(values["limitType"], waitLimitAfterInterval),
+		"limitAmount":   sendAndWaitLimitAmount(values["resumeAmount"]),
+		"limitUnit":     textValue(values["resumeUnit"], "hours"),
+		"limitAt":       values["maxDateAndTime"],
+	}, now)
+	if err != nil {
+		return time.Time{}, "", fmt.Errorf("the wait limit: %w", err)
+	}
+	return limit, mode, nil
+}
+
+// sendAndWaitLimitAmount is n8n's resumeAmount, whose default is 1.
+func sendAndWaitLimitAmount(value any) any {
+	if value == nil {
+		return float64(1)
+	}
+	return value
+}
+
+// withApproved adds n8n's approved query value to the page's address.
+func withApproved(pageURL, approved string) (string, error) {
+	parsed, err := url.Parse(pageURL)
+	if err != nil {
+		return "", fmt.Errorf("the response page address is not a URL: %w", err)
+	}
+	query := parsed.Query()
+	query.Set("approved", approved)
+	parsed.RawQuery = query.Encode()
+	return parsed.String(), nil
+}
+
+// absoluteWebURL reports whether address is an http(s) URL with a host, one
+// a message's reader can open.
+func absoluteWebURL(address string) bool {
+	parsed, err := url.Parse(address)
+	if err != nil {
+		return false
+	}
+	return (parsed.Scheme == "http" || parsed.Scheme == "https") && parsed.Host != ""
+}

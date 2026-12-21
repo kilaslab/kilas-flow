@@ -20,7 +20,10 @@ which is the check to run on the server's own host before a restart; see the
 
 The reference to imitate is `packs/telegram/pack.json`: a hand-written
 declarative pack with resources, operations, a credential type and the
-resource/operation cascade. The `packs/waha/` packs are generated from a
+resource/operation cascade. One operation in it is not to imitate: `sendAndWait`
+is marked `native`, which only a pack built into the server may declare (its
+Go is installed by the server itself); a pack you write declares requests, and
+`kilasflow pack validate` refuses a native operation. The `packs/waha/` packs are generated from a
 vendored OpenAPI document and carry a `generator` provenance block — do not
 copy that block into a hand-written pack.
 

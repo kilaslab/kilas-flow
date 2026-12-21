@@ -16,6 +16,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/poller"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
+	"github.com/kilaslab/kilas-flow/internal/webhook"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -155,18 +156,7 @@ func validateGmailConfiguration(n workflow.Node) error {
 	if !gmailIsSendAndWait(n.Parameters) {
 		return nil
 	}
-	if responseType, literal := n.Parameters["responseType"].(string); literal && responseType != "" &&
-		responseType != "approval" && responseType != "freeText" {
-		return fmt.Errorf("send and wait response type %q is not supported; use approval or freeText", responseType)
-	}
-	values := mapValue(mapValue(mapValue(n.Parameters["options"])["limitWaitTime"])["values"])
-	if amount, ok := values["resumeAmount"].(float64); ok && amount < 0 {
-		return fmt.Errorf("a wait limit cannot be negative")
-	}
-	if textValue(values["limitType"], waitLimitAfterInterval) == waitLimitAtTime && values != nil && values["maxDateAndTime"] == nil {
-		return fmt.Errorf("a wait limit at a specified time needs that time")
-	}
-	return nil
+	return webhook.ValidateSendAndWaitSettings(n.Parameters)
 }
 
 func gmailTrigger() node.Definition {

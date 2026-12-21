@@ -12,16 +12,25 @@
 // own executor. The one thing it does not do is what the trigger does — it
 // makes no long-lived connection and holds no state — which is why the trigger
 // stayed Go and this did not.
+//
+// One operation is the exception: Send and Wait for Response suspends the run,
+// which no request can, so the pack marks it native and the server's own Go
+// runs it (nodes.TelegramSendAndWaitExecutor, installed on the interpreter by
+// nodes.RegisterRoutingExecutor). The pack still declares its parameters, and
+// Register adds the node's rule for them (Validate).
 package telegram
 
 import (
 	_ "embed"
 	"fmt"
+	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/loadoptions"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/nodepack"
 	"github.com/kilaslab/kilas-flow/internal/routing"
+	"github.com/kilaslab/kilas-flow/internal/webhook"
+	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
 //go:embed pack.json
@@ -54,5 +63,24 @@ func Register(
 	if err != nil {
 		return err
 	}
-	return nodepack.Register(definitions, routes, executors, options, pack)
+	return nodepack.RegisterValidated(definitions, routes, executors, options, pack, Validate)
+}
+
+// Validate is the node's own rule: a send and wait this server cannot run is
+// refused when the workflow is validated, not on its first run. Values an
+// expression supplies are checked when the node runs.
+func Validate(n workflow.Node) error {
+	resource, _ := n.Parameters["resource"].(string)
+	operation, _ := n.Parameters["operation"].(string)
+	if (resource != "" && resource != "message") || operation != "sendAndWait" {
+		return nil
+	}
+	if approval, _ := n.Parameters["chatApproval"].(bool); approval {
+		return fmt.Errorf("send and wait approves through link buttons here; " +
+			"approving within the chat (chatApproval) is not supported, turn it off")
+	}
+	if message, literal := n.Parameters["message"].(string); literal && strings.TrimSpace(message) == "" {
+		return fmt.Errorf("send and wait needs a message")
+	}
+	return webhook.ValidateSendAndWaitSettings(n.Parameters)
 }

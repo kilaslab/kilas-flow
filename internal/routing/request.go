@@ -107,6 +107,11 @@ func buildPlan(
 			if !found {
 				return plan{}, fmt.Errorf("no request is declared for resource %q operation %q", resource, operation)
 			}
+			if routed.Native {
+				// Execute hands a native operation to its handler before a
+				// plan is built; reaching here means none is installed.
+				return plan{}, fmt.Errorf("resource %q operation %q is run by this server's own code, which is not installed here", resource, operation)
+			}
 			if err := built.apply(routed, value, visible, item, base); err != nil {
 				return plan{}, fmt.Errorf("resource %q operation %q: %w", resource, operation, err)
 			}

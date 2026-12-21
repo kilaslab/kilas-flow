@@ -127,7 +127,19 @@ var toolForms = []toolForm{
 		displayName: "Telegram Tool",
 		description: "Lets an AI Agent send Telegram messages and run the Telegram node's other operations.",
 		pack:        true,
+		validate:    validateTelegramTool,
 	},
+}
+
+// validateTelegramTool refuses a send and wait as a tool: it parks the whole
+// run on a person's answer, which is nothing a tool call can answer its agent
+// with.
+func validateTelegramTool(n workflow.Node) error {
+	if operation, _ := n.Parameters["operation"].(string); operation == TelegramSendAndWaitOperation {
+		return fmt.Errorf("a send and wait cannot run as an agent's tool: the agent would wait on a person's answer; " +
+			"use the Telegram node in the workflow instead")
+	}
+	return nil
 }
 
 func toolFormFor(toolType string) (toolForm, bool) {

@@ -4560,7 +4560,7 @@ Parameters:
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `resource` | options | yes | `message` |  Options: `message`, `chat`, `callback`, `file`. |
-| `operation` | options | yes | `sendMessage` |  Options: `administrators`, `answerInlineQuery`, `answerQuery`, `deleteMessage`, `editMessageText`, `get`, `leave`, `member`, `pinChatMessage`, `sendAnimation`, `sendAudio`, `sendChatAction`, …. |
+| `operation` | options | yes | `sendMessage` |  Options: `administrators`, `answerInlineQuery`, `answerQuery`, `deleteMessage`, `editMessageText`, `get`, `leave`, `member`, `pinChatMessage`, `sendAndWait`, `sendAnimation`, `sendAudio`, …. |
 | `chatId` | string | yes | — | A numeric chat id or an @channelusername. Sent as written: coercing it to a number breaks every channel username, and Telegram accepts both forms. |
 | `text` | string | no | — | The message text. |
 | `file` | string | no | — | A file_id Telegram already holds, or a public URL. Leave empty and name a binary property to upload the item's own attachment instead. |
@@ -4582,6 +4582,10 @@ Parameters:
 | `queryId` | string | no | — | The callback or inline query to answer. |
 | `results` | json | no | — | The inline query results, as the Bot API's JSON array. |
 | `fileId` | string | no | — | The file to resolve and download. |
+| `message` | string | yes | — | The question to send. Sent in Telegram's Markdown, as n8n sends it, with the response buttons under it. |
+| `responseType` | options | no | `approval` | How the chat answers: approval buttons (approve, or approve and decline), or a link to a page with a text box. The run waits until someone answers, then continues with {data: {approved}} or {data: {text}}. Options: `approval`, `freeText`. |
+| `approvalOptions` | collection | no | — | For an approval: values.approvalType (single: approve only; double: approve and decline), values.approveLabel, values.disapproveLabel. |
+| `options` | collection | no | — | limitWaitTime.values (limitType afterTimeInterval with resumeAmount and resumeUnit, or atSpecifiedTime with maxDateAndTime: at the limit the run goes on with this node's input), appendAttribution, messageButtonLabel, responseFormTitle, responseFormDescription, responseFormButtonLabel. |
 
 ## pack.telegramTool
 
@@ -4605,7 +4609,7 @@ Parameters:
 | `toolName` | string | no | — | Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
 | `toolDescription` | string | yes | — | What the tool does, written for the model. |
 | `resource` | options | yes | `message` |  Options: `message`, `chat`, `callback`, `file`. |
-| `operation` | options | yes | `sendMessage` |  Options: `administrators`, `answerInlineQuery`, `answerQuery`, `deleteMessage`, `editMessageText`, `get`, `leave`, `member`, `pinChatMessage`, `sendAnimation`, `sendAudio`, `sendChatAction`, …. |
+| `operation` | options | yes | `sendMessage` |  Options: `administrators`, `answerInlineQuery`, `answerQuery`, `deleteMessage`, `editMessageText`, `get`, `leave`, `member`, `pinChatMessage`, `sendAndWait`, `sendAnimation`, `sendAudio`, …. |
 | `chatId` | string | yes | — | A numeric chat id or an @channelusername. Sent as written: coercing it to a number breaks every channel username, and Telegram accepts both forms. |
 | `text` | string | no | — | The message text. |
 | `file` | string | no | — | A file_id Telegram already holds, or a public URL. Leave empty and name a binary property to upload the item's own attachment instead. |
@@ -4627,6 +4631,10 @@ Parameters:
 | `queryId` | string | no | — | The callback or inline query to answer. |
 | `results` | json | no | — | The inline query results, as the Bot API's JSON array. |
 | `fileId` | string | no | — | The file to resolve and download. |
+| `message` | string | yes | — | The question to send. Sent in Telegram's Markdown, as n8n sends it, with the response buttons under it. |
+| `responseType` | options | no | `approval` | How the chat answers: approval buttons (approve, or approve and decline), or a link to a page with a text box. The run waits until someone answers, then continues with {data: {approved}} or {data: {text}}. Options: `approval`, `freeText`. |
+| `approvalOptions` | collection | no | — | For an approval: values.approvalType (single: approve only; double: approve and decline), values.approveLabel, values.disapproveLabel. |
+| `options` | collection | no | — | limitWaitTime.values (limitType afterTimeInterval with resumeAmount and resumeUnit, or atSpecifiedTime with maxDateAndTime: at the limit the run goes on with this node's input), appendAttribution, messageButtonLabel, responseFormTitle, responseFormDescription, responseFormButtonLabel. |
 
 ## pack.waha
 

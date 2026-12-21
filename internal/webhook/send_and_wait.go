@@ -3,6 +3,7 @@ package webhook
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"html"
 	"io"
 	"net/http"
@@ -228,4 +229,30 @@ func writeSendAndWaitAnswered(w http.ResponseWriter, attribution bool) {
 func writeSendAndWaitExpired(w http.ResponseWriter) {
 	writePage(w, http.StatusGone, RenderFormMessage("No longer waiting",
 		"This message is no longer waiting for a response.", false))
+}
+
+// ValidateSendAndWaitSettings refuses the response settings no node's send
+// and wait can run: a response type other than approval or free text (n8n's
+// customForm among them), a negative wait limit, and a limit at a specified
+// time with no time. Values an expression supplies are checked when the node
+// runs. It lives here, beside the page those settings build, so a node pack's
+// own rule can share it with the built-in nodes'.
+func ValidateSendAndWaitSettings(parameters map[string]any) error {
+	if responseType, literal := parameters["responseType"].(string); literal && responseType != "" &&
+		responseType != SendAndWaitApproval && responseType != SendAndWaitFreeText {
+		return fmt.Errorf("send and wait response type %q is not supported; use approval or freeText", responseType)
+	}
+	options, _ := parameters["options"].(map[string]any)
+	limit, _ := options["limitWaitTime"].(map[string]any)
+	values, _ := limit["values"].(map[string]any)
+	if values == nil {
+		return nil
+	}
+	if amount, ok := values["resumeAmount"].(float64); ok && amount < 0 {
+		return fmt.Errorf("a wait limit cannot be negative")
+	}
+	if limitType, _ := values["limitType"].(string); limitType == "atSpecifiedTime" && values["maxDateAndTime"] == nil {
+		return fmt.Errorf("a wait limit at a specified time needs that time")
+	}
+	return nil
 }

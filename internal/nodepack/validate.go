@@ -307,6 +307,10 @@ func checkStructure(pack *Pack, filename string) []Issue {
 			} else {
 				seenOperation[operation.Name] = true
 			}
+			if operation.Native {
+				fail(at+".native", "operation %q is marked native, which only a pack built into the server may declare", operation.Name)
+				continue
+			}
 			if strings.TrimSpace(operation.Method) == "" {
 				fail(at+".method", "operation %q needs an HTTP method", operation.Name)
 			}

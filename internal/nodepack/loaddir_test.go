@@ -97,7 +97,65 @@ func telegramManifest(t *testing.T) []byte {
 	if err != nil {
 		t.Fatalf("ReadFile(pack.json) error = %v", err)
 	}
-	return manifest
+	return withoutNativeOperations(t, manifest)
+}
+
+// withoutNativeOperations is the shipped manifest as a directory may carry
+// it: its native operation (send and wait) is the server's own Go, which a
+// pack from disk cannot declare, so the copy drops it.
+func withoutNativeOperations(t *testing.T, manifest []byte) []byte {
+	t.Helper()
+	var decoded map[string]any
+	if err := json.Unmarshal(manifest, &decoded); err != nil {
+		t.Fatalf("Unmarshal() error = %v", err)
+	}
+	resources, _ := decoded["resources"].([]any)
+	for _, entry := range resources {
+		resource := entry.(map[string]any)
+		operations, _ := resource["operations"].([]any)
+		kept := operations[:0]
+		for _, operation := range operations {
+			if native, _ := operation.(map[string]any)["native"].(bool); !native {
+				kept = append(kept, operation)
+			}
+		}
+		resource["operations"] = kept
+	}
+	encoded, err := json.Marshal(decoded)
+	if err != nil {
+		t.Fatalf("Marshal() error = %v", err)
+	}
+	return encoded
+}
+
+// The shipped manifest itself, native operation and all, is refused from a
+// directory: only the server composes a native operation's Go, and a pack on
+// disk could otherwise claim one.
+func TestLoadDirRefusesANativeOperation(t *testing.T) {
+	t.Parallel()
+	manifest, err := os.ReadFile("../../packs/telegram/pack.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	writePack(t, dir, "telegram", manifest)
+	set := installDirDeps(safehttp.DefaultPolicy())
+	if err := nodepack.LoadDir(set.deps(), dir); err == nil || !strings.Contains(err.Error(), "native operation") {
+		t.Fatalf("LoadDir() error = %v, want the native operation refused", err)
+	}
+	if _, found := set.definitions.Get("pack.telegram", workflow.V(1)); found {
+		t.Error("the refused pack was registered")
+	}
+	issues := nodepack.ValidateBytes(manifest, "pack.json")
+	refused := false
+	for _, issue := range issues {
+		if strings.Contains(issue.Message, "marked native") {
+			refused = true
+		}
+	}
+	if !refused {
+		t.Errorf("ValidateBytes() issues = %#v, want the native operation reported", issues)
+	}
 }
 
 // A copy of the Telegram pack loaded from disk registers as a pack source
@@ -332,5 +390,5 @@ func telegramManifestForTable(t *testing.T) []byte {
 	if err := json.Unmarshal(manifest, &decoded); err != nil {
 		t.Fatalf("Unmarshal() error = %v", err)
 	}
-	return manifest
+	return withoutNativeOperations(t, manifest)
 }

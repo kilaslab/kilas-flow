@@ -802,3 +802,16 @@ func TestRoutedCallCarriesTheExecutionHeaders(t *testing.T) {
 		}
 	}
 }
+
+// A native operation is the server's own Go: its routing carries nothing
+// the interpreter would build a request from.
+func TestDecodeRefusesANativeOperationWithARequest(t *testing.T) {
+	t.Parallel()
+	if _, err := routing.Decode([]byte(`{"type":"pack.chat","cascade":{"routes":{"message":{"ask":{"native":true}}}}}`)); err != nil {
+		t.Fatalf("a bare native operation: %v", err)
+	}
+	if _, err := routing.Decode([]byte(`{"type":"pack.chat","cascade":{"routes":{"message":{"ask":{"native":true,"request":{"method":"POST","url":"/x"}}}}}}`)); err == nil ||
+		!strings.Contains(err.Error(), "native") {
+		t.Fatalf("error = %v, want a native operation with a request refused", err)
+	}
+}

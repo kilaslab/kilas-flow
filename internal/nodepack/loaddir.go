@@ -173,6 +173,12 @@ func installPack(deps DirDeps, dir, name string, pack *Pack) error {
 		}
 		return nil
 	}
+	if declaresNative(pack) {
+		// A native operation is run by Go the server composed for one of
+		// its own packs; a pack from disk has none and could only point at
+		// someone else's.
+		return fmt.Errorf("load node pack %q: a pack loaded from a directory cannot declare a native operation", name)
+	}
 	if err := Register(deps.Definitions, deps.Routes, deps.Executors, deps.Options, pack); err != nil {
 		return fmt.Errorf("load node pack %q: %w", name, err)
 	}
@@ -275,4 +281,16 @@ func registerModule(deps DirDeps, dir, name string, pack *Pack) error {
 		return fmt.Errorf("load node pack %q: %w", name, err)
 	}
 	return nil
+}
+
+// declaresNative reports whether any of a pack's operations is native.
+func declaresNative(pack *Pack) bool {
+	for _, resource := range pack.Resources {
+		for _, operation := range resource.Operations {
+			if operation.Native {
+				return true
+			}
+		}
+	}
+	return false
 }

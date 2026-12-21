@@ -18,6 +18,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
+	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -39,11 +40,61 @@ type Executor struct {
 	client  *http.Client
 	routes  *Registry
 	catalog Catalog
+	// natives run the operations a routing marks Native, keyed by the
+	// exact node type, version, resource and operation they serve.
+	natives map[nativeKey]engine.Executor
+}
+
+type nativeKey struct {
+	nodeType            string
+	version             workflow.TypeVersion
+	resource, operation string
 }
 
 // NewExecutor builds the interpreter.
 func NewExecutor(policy safehttp.Policy, routes *Registry, catalog Catalog) *Executor {
-	return &Executor{policy: policy, client: safehttp.NewClient(policy), routes: routes, catalog: catalog}
+	return &Executor{policy: policy, client: safehttp.NewClient(policy), routes: routes, catalog: catalog,
+		natives: map[nativeKey]engine.Executor{}}
+}
+
+// InstallNative binds the server's own executor to one operation a pack
+// marks native. It is the composition root's to call, before the executor is
+// shared, and it serves only the operation named: a native routing on any
+// other node type, resource or operation still has no handler.
+func (executor *Executor) InstallNative(nodeType string, version workflow.TypeVersion, resource, operation string, handler engine.Executor) error {
+	if handler == nil {
+		return fmt.Errorf("a native operation needs an executor")
+	}
+	key := nativeKey{nodeType: nodeType, version: version, resource: resource, operation: operation}
+	if _, exists := executor.natives[key]; exists {
+		return fmt.Errorf("%s v%s %s/%s already has a native executor", nodeType, version, resource, operation)
+	}
+	executor.natives[key] = handler
+	return nil
+}
+
+// native returns the handler of the operation the node is set to, when its
+// routing marks it native. The resource and operation are read as authored,
+// with the definition's defaults filled in: both are structural, and an
+// expression in either matches no native operation.
+func (executor *Executor) native(ir workflow.IRNode, definition node.Definition, description *Node) (engine.Executor, bool, error) {
+	if description.Cascade == nil {
+		return nil, false, nil
+	}
+	resourceKey, operationKey := description.Cascade.Keys()
+	shown := property.WithDefaults(definition.Parameters, ir.Parameters)
+	resource, _ := shown[resourceKey].(string)
+	operation, _ := shown[operationKey].(string)
+	routed, found := description.Cascade.Routes[resource][operation]
+	if !found || !routed.Native {
+		return nil, false, nil
+	}
+	handler, installed := executor.natives[nativeKey{nodeType: ir.Type, version: ir.TypeVersion, resource: resource, operation: operation}]
+	if !installed {
+		return nil, true, fmt.Errorf("node %q: resource %q operation %q is run by this server's own code, which is not installed here",
+			ir.Name, resource, operation)
+	}
+	return handler, true, nil
 }
 
 // Execute runs the node once per incoming item.
@@ -59,6 +110,12 @@ func (executor *Executor) Execute(ctx context.Context, ir workflow.IRNode, input
 	definition, found := executor.catalog.Get(ir.Type, ir.TypeVersion)
 	if !found {
 		return nil, fmt.Errorf("node %q: %s v%s is not in the node catalogue", ir.Name, ir.Type, ir.TypeVersion)
+	}
+	if handler, native, err := executor.native(ir, definition, description); native {
+		if err != nil {
+			return nil, err
+		}
+		return handler.Execute(ctx, ir, input, request)
 	}
 
 	// The credential is resolved once. It does not vary per item, and resolving

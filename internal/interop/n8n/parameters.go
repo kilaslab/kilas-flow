@@ -4786,6 +4786,13 @@ func telegramToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	if len(additional) > 0 {
 		parameters["additionalFields"] = additional
 	}
+	// A send and wait's collections nest their expressions (a wait limit's
+	// time, a label): each goes back with its own `=`.
+	for _, key := range []string{"approvalOptions", "options"} {
+		if value, present := node.Parameters[key]; present {
+			parameters[key] = deepToN8NValue(value)
+		}
+	}
 	return parameters, nil
 }
 
@@ -4799,7 +4806,7 @@ func telegramToN8N(node workflow.Node) (map[string]any, []Lossy) {
 var telegramOperations = map[string][]string{
 	"message": {"sendMessage", "sendPhoto", "sendDocument", "sendAnimation", "sendAudio", "sendVideo",
 		"sendSticker", "sendMediaGroup", "sendLocation", "sendChatAction", "editMessageText",
-		"deleteMessage", "pinChatMessage", "unpinChatMessage"},
+		"deleteMessage", "pinChatMessage", "unpinChatMessage", "sendAndWait"},
 	"chat":     {"get", "administrators", "member", "leave", "setTitle", "setDescription"},
 	"callback": {"answerQuery", "answerInlineQuery"},
 	"file":     {"get"},
@@ -4839,8 +4846,8 @@ func telegramToKilas(node Node) (map[string]any, []Unsupported) {
 	}
 	if operation != "" && !telegramOperationKnown(resource, operation) {
 		// Blocking, and it blocks *before* the node can activate: n8n's
-		// sendAndWait and its rich-message operations have no pack request, so
-		// the node would activate and then fail on its first run.
+		// rich-message operations have no pack request, so the node would
+		// activate and then fail on its first run.
 		issues = append(issues, Unsupported{
 			Severity: SeverityBlocking, Field: "operation",
 			Reason: fmt.Sprintf("the n8n Telegram operation %q on resource %q has no equivalent in this "+
@@ -4894,6 +4901,9 @@ func telegramToKilas(node Node) (map[string]any, []Unsupported) {
 			})
 		}
 	}
+	if resource == "message" && operation == "sendAndWait" {
+		issues = append(issues, telegramSendAndWaitToKilas(node, converted)...)
+	}
 	if _, present := node.Parameters["appendAttribution"]; present {
 		issues = append(issues, Unsupported{
 			Severity: SeverityDropped, Field: "appendAttribution",
@@ -4902,6 +4912,52 @@ func telegramToKilas(node Node) (map[string]any, []Unsupported) {
 		})
 	}
 	return converted, issues
+}
+
+// telegramHitlParameters are n8n's "Approve Within Chat" settings: callback
+// buttons answered through the bot's own webhook, which this server's node
+// does not offer (its buttons open the run's response page).
+var telegramHitlParameters = []string{"chatApproval", "approverIds", "unauthorizedReplyText", "postDecisionBehavior",
+	"advancedInteractivityNotice"}
+
+// telegramSendAndWaitToKilas reads a Telegram send and wait: the response
+// settings every channel shares, its options (the same ones Gmail's reads),
+// and n8n's in-chat approval, which is refused when it is on.
+func telegramSendAndWaitToKilas(node Node, converted map[string]any) []Unsupported {
+	issues := sendAndWaitToKilas("Telegram", node, converted)
+	delete(converted, "options")
+	if options, _ := node.Parameters["options"].(map[string]any); len(options) > 0 {
+		carried := map[string]any{}
+		for _, key := range sortedKeys(options) {
+			value := options[key]
+			if value == nil {
+				continue
+			}
+			if !gmailSendAndWaitOptions[key] {
+				issues = append(issues, Unsupported{
+					Severity: SeverityDropped, Field: "options." + key,
+					Reason: fmt.Sprintf("the n8n send-and-wait option %q has no equivalent in this server's Telegram node and was not carried", key),
+				})
+				continue
+			}
+			carried[key] = deepFromN8NValue(value)
+		}
+		if len(carried) > 0 {
+			converted["options"] = carried
+		}
+	}
+	if approval, _ := node.Parameters["chatApproval"].(bool); approval {
+		issues = append(issues, Unsupported{
+			Severity: SeverityBlocking, Field: "chatApproval",
+			Reason: "this node approves within the Telegram chat, which takes the bot's webhook over; this server's " +
+				"Telegram send and wait approves through link buttons that open the run's response page. Turn Approve " +
+				"Within Chat off before activating",
+		})
+	}
+	for _, key := range telegramHitlParameters {
+		delete(converted, key)
+	}
+	return issues
 }
 
 // TelegramOperationKnown reports whether the pack declares a resource/operation
