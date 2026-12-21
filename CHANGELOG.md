@@ -32,6 +32,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- The Summarization Chain summarizes the file each item carries ("Use Node
+  Input (Binary)", n8n's `nodeInputBinary`): a PDF's text layer, or a plain
+  text, CSV, Markdown, HTML, XML, YAML or JSON file, from the binary property
+  Options > Binary Property names (`data` by default) or the item's only file,
+  split with the chain's own chunk sizes or its Text Splitter. Any other kind
+  of file fails the node with a message naming it. n8n templates that
+  summarize a file import with this mode instead of a blocking placeholder.
+
 - A **Visual baselines** workflow records the linux screenshots of the visual
   regression suite for any branch on a GitHub runner, reruns the suite three
   times against them as a flake check, and pushes them to

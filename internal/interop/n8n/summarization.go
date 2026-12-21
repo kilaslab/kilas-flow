@@ -46,14 +46,11 @@ func refuseUnsupportedSummarizationInput(node Node) string {
 		return ""
 	}
 	switch operation {
-	case "", "nodeInputJson", "documentLoader":
+	case "", "nodeInputJson", "nodeInputBinary", "documentLoader":
 		return ""
-	case "nodeInputBinary":
-		return "this chain summarized binary input, which this server's Summarization Chain does not read: it takes the " +
-			"text from the items or from a Default Data Loader. Extract the text first (Extract From File) or rebuild the step before activating"
 	default:
 		return fmt.Sprintf("this chain's input mode %q is not one this server's Summarization Chain has; it reads the "+
-			"items or a Default Data Loader. Rebuild the step before activating", operation)
+			"items, the file each item carries or a Default Data Loader. Rebuild the step before activating", operation)
 	}
 }
 
@@ -79,7 +76,8 @@ func chainSummarizationToKilas(node Node) (map[string]any, []Unsupported) {
 		} else {
 			converted["operationMode"] = "nodeInputJson"
 		}
-		if converted["operationMode"] == "nodeInputJson" {
+		readsItself := converted["operationMode"] == "nodeInputJson" || converted["operationMode"] == "nodeInputBinary"
+		if readsItself {
 			switch chunking := node.Parameters["chunkingMode"].(type) {
 			case nil:
 			case string:
@@ -116,11 +114,15 @@ func chainSummarizationToKilas(node Node) (map[string]any, []Unsupported) {
 			"summarizationMethodAndPrompts", "batching", "binaryDataKey")...)
 		issues = append(issues, unknownSummarizationKeys(prompts, "options.summarizationMethodAndPrompts.values.",
 			"summarizationMethod", "combineMapPrompt", "prompt", "refinePrompt", "refineQuestionPrompt")...)
-		if _, present := options["binaryDataKey"]; present {
-			issues = append(issues, Unsupported{
-				Severity: SeverityDropped, Field: "options.binaryDataKey",
-				Reason: "the binary field only matters when the chain summarizes binary input, which this one does not; n8n ignores it too",
-			})
+		if key, present := options["binaryDataKey"]; present {
+			if converted["operationMode"] == "nodeInputBinary" {
+				converted["options"] = map[string]any{"binaryDataKey": fromN8NValue(key)}
+			} else {
+				issues = append(issues, Unsupported{
+					Severity: SeverityDropped, Field: "options.binaryDataKey",
+					Reason: "the binary field only matters when the chain summarizes binary input, which this one does not; n8n ignores it too",
+				})
+			}
 		}
 	}
 
@@ -313,7 +315,7 @@ func chainSummarizationToN8N(node workflow.Node) (map[string]any, []Lossy) {
 		mode = "nodeInputJson"
 	}
 	parameters["operationMode"] = mode
-	if mode == "nodeInputJson" {
+	if mode == "nodeInputJson" || mode == "nodeInputBinary" {
 		for _, key := range []string{"chunkingMode", "chunkSize", "chunkOverlap"} {
 			if value, present := node.Parameters[key]; present {
 				parameters[key] = toN8NValue(value)
@@ -361,6 +363,9 @@ func chainSummarizationToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	options := map[string]any{}
 	if len(values) > 0 {
 		options["summarizationMethodAndPrompts"] = map[string]any{"values": values}
+	}
+	if key, present := mapValue(node.Parameters["options"])["binaryDataKey"]; present && key != nil && key != "" && mode == "nodeInputBinary" {
+		options["binaryDataKey"] = toN8NValue(key)
 	}
 	if limit, present := mapValue(node.Parameters["options"])["maxChunks"]; present && limit != nil {
 		if number, isNumber := limit.(float64); !isNumber || number != 100 {

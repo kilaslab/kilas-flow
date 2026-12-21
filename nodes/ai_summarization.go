@@ -25,8 +25,10 @@ package nodes
 import (
 	"context"
 	"fmt"
+	"io"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/kilaslab/kilas-flow/internal/ai"
 	"github.com/kilaslab/kilas-flow/internal/engine"
@@ -45,8 +47,13 @@ var ChainSummarizationV2Version = workflow.V(2)
 // Where version 2 reads its text, under n8n's names.
 const (
 	SummaryInputJSON      = "nodeInputJson"
+	SummaryInputBinary    = "nodeInputBinary"
 	SummaryInputDocuments = "documentLoader"
 )
+
+// DefaultSummaryBinaryKey is the binary property binary input reads when
+// Options > Binary Property names none, as in n8n.
+const DefaultSummaryBinaryKey = "data"
 
 // How version 2 splits the text it reads.
 const (
@@ -119,8 +126,16 @@ const (
 
 func chainSummarizationV2Node() node.Definition {
 	fromItems := []node.VisibilityCondition{{Key: "operationMode", Equals: SummaryInputJSON}}
+	// The chunking settings apply to the text the chain reads itself, from
+	// the items' JSON or from a file they carry; a Default Data Loader chunks
+	// its own.
+	readsItself := []node.VisibilityCondition{
+		{Key: "operationMode", Equals: SummaryInputJSON},
+		{Key: "operationMode", Equals: SummaryInputBinary},
+	}
 	simple := []node.VisibilityCondition{
 		{Key: "operationMode", Equals: SummaryInputJSON},
+		{Key: "operationMode", Equals: SummaryInputBinary},
 		{Key: "chunkingMode", Equals: SummaryChunkingSimple},
 	}
 	method := func(value string) []node.VisibilityCondition {
@@ -153,9 +168,11 @@ func chainSummarizationV2Node() node.Definition {
 				Default: SummaryInputJSON,
 				Options: []node.PropertyOption{
 					{Label: "Use Node Input (JSON)", Value: SummaryInputJSON},
+					{Label: "Use Node Input (Binary)", Value: SummaryInputBinary},
 					{Label: "Use Document Loader", Value: SummaryInputDocuments},
 				},
-				Description: "Summarize each incoming item, or the documents a Default Data Loader on the document port hands over.",
+				Description: "Summarize each incoming item, the file each item carries (PDF, plain text, CSV, Markdown, " +
+					"HTML or JSON), or the documents a Default Data Loader on the document port hands over.",
 			},
 			{
 				Key: "textToSummarize", Label: "Text to Summarize", Kind: node.PropertyString,
@@ -169,7 +186,7 @@ func chainSummarizationV2Node() node.Definition {
 					{Label: "Advanced (Text Splitter Sub-Node)", Value: SummaryChunkingAdvanced},
 				},
 				Description: "Split long text with the sizes below, or with the Text Splitter connected to the splitter port.",
-				VisibleWhen: fromItems,
+				VisibleWhen: readsItself,
 			},
 			{
 				Key: "chunkSize", Label: "Characters Per Chunk", Kind: node.PropertyNumber, Default: float64(DefaultTextSplitterSize),
@@ -218,6 +235,11 @@ func chainSummarizationV2Node() node.Definition {
 			{
 				Key: modelOptionsKey, Label: "Options", Kind: node.PropertyCollection,
 				Fields: []node.PropertyDefinition{
+					{
+						Key: "binaryDataKey", Label: "Binary Property", Kind: node.PropertyString, Default: DefaultSummaryBinaryKey,
+						Description: "The binary property that holds each item's file, when summarizing binary input. An " +
+							"item with no file there is read from its only file, if it has one.",
+					},
 					{
 						Key: "maxChunks", Label: "Max Chunks", Kind: node.PropertyNumber, Default: float64(DefaultSummaryMaxChunks),
 						Description: fmt.Sprintf("The most chunks one item may split into, at most %d. An item that splits into "+
@@ -285,7 +307,7 @@ func validateChainSummarizationV2(n workflow.Node) error {
 		key     string
 		allowed []string
 	}{
-		{"operationMode", []string{SummaryInputJSON, SummaryInputDocuments}},
+		{"operationMode", []string{SummaryInputJSON, SummaryInputBinary, SummaryInputDocuments}},
 		{"chunkingMode", []string{SummaryChunkingSimple, SummaryChunkingAdvanced}},
 		{"summarizationMethod", []string{SummaryMethodMapReduce, SummaryMethodRefine, SummaryMethodStuff}},
 		{"outputKey", []string{SummaryOutputResponse, SummaryOutputOutput}},
@@ -509,6 +531,8 @@ type summaryJob struct {
 	texts  []string
 	paired *workflow.PairedItem
 	split  bool
+	// binary reads the text from the file the item carries.
+	binary bool
 }
 
 // itemTexts reads every text value in an item, depth first and in key order,
@@ -607,12 +631,16 @@ func (executor *RootChainExecutor) executeChainSummarizationV2(ctx context.Conte
 		for _, item := range input["main"] {
 			jobs = append(jobs, summaryJob{item: item, split: true})
 		}
+	case SummaryInputBinary:
+		for _, item := range input["main"] {
+			jobs = append(jobs, summaryJob{item: item, split: true, binary: true})
+		}
 	default:
 		return nil, fmt.Errorf("node %q: operationMode %q is not supported", ir.Name, mode)
 	}
 
 	var splitter *splitterConfig
-	if mode == SummaryInputJSON && textValue(ir.Parameters["chunkingMode"], SummaryChunkingSimple) == SummaryChunkingAdvanced {
+	if mode != SummaryInputDocuments && textValue(ir.Parameters["chunkingMode"], SummaryChunkingSimple) == SummaryChunkingAdvanced {
 		// A Text Splitter on the port decides the chunks. With none
 		// connected, nothing splits the text: each text is one chunk.
 		descriptor, found, descriptorErr := soleDescriptor(input["splitter"], "splitter")
@@ -638,6 +666,15 @@ func (executor *RootChainExecutor) executeChainSummarizationV2(ctx context.Conte
 			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
 		}
 		chunks := job.texts
+		if job.binary {
+			text, readErr := summaryFileText(request, resolved, job.item)
+			if readErr != nil {
+				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, readErr)
+			}
+			// The file's text is what the chunking reads, in place of the
+			// item's JSON.
+			resolved["textToSummarize"] = text
+		}
 		if job.split {
 			chunks, err = summaryItemChunks(resolved, job.item, splitter)
 			if err != nil {
@@ -645,6 +682,10 @@ func (executor *RootChainExecutor) executeChainSummarizationV2(ctx context.Conte
 			}
 		}
 		if len(chunks) == 0 {
+			if mode == SummaryInputBinary {
+				return nil, fmt.Errorf("node %q: item %d has no text to summarize: its file holds none "+
+					"(a scanned PDF needs OCR first)", ir.Name, index+1)
+			}
 			if mode == SummaryInputDocuments {
 				return nil, fmt.Errorf("node %q: item %d has no text to summarize: every document the loader handed "+
 					"over for it is blank; check the loader's text field", ir.Name, index+1)
@@ -666,6 +707,83 @@ func (executor *RootChainExecutor) executeChainSummarizationV2(ctx context.Conte
 		})
 	}
 	return workflow.NodeOutput{out}, nil
+}
+
+// summaryFileText reads the text of the file an item carries, for binary
+// input: the binary property Options > Binary Property names, or the item's
+// only file. A PDF's text layer, and text files (plain, CSV, Markdown, HTML,
+// XML, JSON) as they are; any other kind is refused by name, rather than
+// summarized as bytes.
+func summaryFileText(request engine.Request, resolved map[string]any, item workflow.Item) (string, error) {
+	if request.Binaries == nil {
+		return "", fmt.Errorf("binary storage is not configured on this install")
+	}
+	key := strings.TrimSpace(textValue(mapValue(resolved[modelOptionsKey])["binaryDataKey"], DefaultSummaryBinaryKey))
+	if key == "" {
+		key = DefaultSummaryBinaryKey
+	}
+	ref, found := item.Binary[key]
+	if !found || ref.ID == "" {
+		if len(item.Binary) != 1 {
+			return "", fmt.Errorf("it has no file in binary property %q to summarize; set Options > Binary Property "+
+				"to the property that holds it", key)
+		}
+		for _, only := range item.Binary {
+			ref = only
+		}
+		if ref.ID == "" {
+			return "", fmt.Errorf("it has no file in binary property %q to summarize", key)
+		}
+	}
+	body, meta, err := request.Binaries.Get(ref.ID)
+	if err != nil {
+		return "", fmt.Errorf("read its file: %w", err)
+	}
+	defer body.Close()
+	payload, err := io.ReadAll(io.LimitReader(body, maxSummaryFileBytes+1))
+	if err != nil {
+		return "", fmt.Errorf("read its file: %w", err)
+	}
+	if len(payload) > maxSummaryFileBytes {
+		return "", fmt.Errorf("its file is larger than the %d MB this chain reads", maxSummaryFileBytes>>20)
+	}
+	mediaType := strings.ToLower(strings.TrimSpace(firstNonEmpty(meta.MediaType, ref.MediaType)))
+	if semicolon := strings.Index(mediaType, ";"); semicolon >= 0 {
+		mediaType = strings.TrimSpace(mediaType[:semicolon])
+	}
+	name := strings.ToLower(firstNonEmpty(meta.FileName, ref.FileName))
+	switch {
+	case mediaType == "application/pdf" || strings.HasSuffix(name, ".pdf"):
+		return extractPDFText(payload)
+	case strings.HasPrefix(mediaType, "text/") || summaryTextTypes[mediaType] ||
+		(mediaType == "" || mediaType == "application/octet-stream") && summaryTextExtension(name):
+		if !utf8.Valid(payload) {
+			return "", fmt.Errorf("its file (%s) is not valid UTF-8 text", firstNonEmpty(mediaType, name))
+		}
+		return string(payload), nil
+	}
+	return "", fmt.Errorf("its file is %s, which this chain cannot read text from: it reads PDF, plain text, "+
+		"CSV, Markdown, HTML, XML and JSON. Convert the file to text first (Extract From File)", firstNonEmpty(mediaType, name, "of no known type"))
+}
+
+// maxSummaryFileBytes bounds the file binary input reads into memory.
+const maxSummaryFileBytes = 64 << 20
+
+// summaryTextTypes are the non-text/* media types binary input reads as text.
+var summaryTextTypes = map[string]bool{
+	"application/json": true, "application/xml": true, "application/x-yaml": true, "application/yaml": true,
+	"application/csv": true, "application/x-ndjson": true,
+}
+
+// summaryTextExtension reports a file name binary input reads as text when the
+// file came with no media type of its own.
+func summaryTextExtension(name string) bool {
+	for _, extension := range []string{".txt", ".md", ".markdown", ".csv", ".tsv", ".json", ".xml", ".html", ".htm", ".yaml", ".yml", ".log"} {
+		if strings.HasSuffix(name, extension) {
+			return true
+		}
+	}
+	return false
 }
 
 // summaryItemChunks reads one item's text and splits it: the named text, or
