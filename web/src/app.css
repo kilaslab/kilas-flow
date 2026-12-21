@@ -669,10 +669,17 @@
 	background: var(--kf-text-selection);
 }
 
-/* A right-rail resize gesture in flight (rail-width.svelte.ts): the cursor
+/* A right-rail resize gesture in flight (rail-width.svelte.ts), or the line
+   between the dock's Chat and Logs columns (logs-dock.svelte.ts): the cursor
    stays a col-resize over everything and no text selects mid-drag. */
 .kf-rail-resizing {
 	cursor: col-resize;
+	user-select: none;
+}
+
+/* The dock under the canvas being made taller or shorter by its top edge. */
+.kf-dock-resizing {
+	cursor: row-resize;
 	user-select: none;
 }
 

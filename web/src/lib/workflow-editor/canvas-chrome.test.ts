@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { CHAT_DOCK_BOTTOM, chatDockBottom, MINIMAP_BOTTOM, MINIMAP_HEIGHT, MINIMAP_WIDTH, PANEL_MARGIN, showsMinimap, viewportRevealing } from './canvas-chrome';
+import { MINIMAP_BOTTOM, MINIMAP_HEIGHT, MINIMAP_WIDTH, PANEL_MARGIN, showsMinimap, viewportRevealing } from './canvas-chrome';
 
 type Rect = { left: number; top: number; right: number; bottom: number };
 
@@ -9,9 +9,10 @@ function overlaps(a: Rect, b: Rect): boolean {
 }
 
 /**
- * The three floating pieces of canvas chrome, laid out the way the editor
- * places them: controls bottom-left, minimap bottom-right, the Chat button in
- * the bottom-right corner above whatever the minimap occupies.
+ * The floating pieces of canvas chrome in the corners, laid out the way the
+ * editor places them: controls bottom-left, minimap bottom-right, and Svelte
+ * Flow's attribution under the minimap. The chat is in the dock under the
+ * canvas, so no corner has to make room for it.
  */
 function chrome(width: number, height: number, nodeCount: number) {
 	const controls: Rect = { left: PANEL_MARGIN, top: height - PANEL_MARGIN - 4 * 26, right: PANEL_MARGIN + 26, bottom: height - PANEL_MARGIN };
@@ -20,9 +21,7 @@ function chrome(width: number, height: number, nodeCount: number) {
 		: null;
 	// Svelte Flow's attribution link, bottom-right, measured at about 59x19.
 	const attribution: Rect = { left: width - 60, top: height - 20, right: width, bottom: height };
-	const chatBottom = height - chatDockBottom(minimap !== null);
-	const chat: Rect = { left: width - 16 - 90, top: chatBottom - 40, right: width - 16, bottom: chatBottom };
-	return { controls, minimap, chat, attribution };
+	return { controls, minimap, attribution };
 }
 
 describe('canvas chrome', () => {
@@ -32,22 +31,12 @@ describe('canvas chrome', () => {
 		expect(showsMinimap(300, true)).toBe(false);
 	});
 
-	it('keeps the Chat button in its corner when there is no minimap to clear', () => {
-		expect(chatDockBottom(false)).toBe(CHAT_DOCK_BOTTOM);
-	});
-
-	it('lifts the Chat button clear of the minimap', () => {
-		expect(chatDockBottom(true)).toBeGreaterThan(MINIMAP_BOTTOM + MINIMAP_HEIGHT);
-	});
-
-	it('never lets the minimap, the controls and the Chat button overlap', () => {
+	it('never lets the minimap overlap the controls or the attribution', () => {
 		for (const width of [480, 648, 900, 1100, 1384]) {
 			for (const nodeCount of [0, 5, 12, 13, 63, 300]) {
-				const { controls, minimap, chat, attribution } = chrome(width, 640, nodeCount);
-				expect(overlaps(controls, chat), `controls/chat at ${width}px, ${nodeCount} nodes`).toBe(false);
+				const { controls, minimap, attribution } = chrome(width, 640, nodeCount);
 				if (minimap) {
 					expect(overlaps(controls, minimap), `controls/minimap at ${width}px`).toBe(false);
-					expect(overlaps(minimap, chat), `minimap/chat at ${width}px`).toBe(false);
 					expect(overlaps(minimap, attribution), `minimap/attribution at ${width}px`).toBe(false);
 				}
 			}

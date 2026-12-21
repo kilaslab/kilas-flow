@@ -1,0 +1,186 @@
+import type { ExecutionResource } from '#lib/api/generated/models/index.js';
+import * as m from '#lib/paraglide/messages.js';
+
+import { chatReplyFromExecution, newChatSessionId, type ChatSendPayload } from './chat';
+import { IDLE_RECALL, recall, sentHistory, type RecallDirection, type RecallState } from './chat-history';
+import { reduceChatStream, type ChatToolStep } from './chat-stream';
+import type { ExecutionEvent } from './event-stream.svelte';
+import { validationIssuesFromApiError, withNodeNames, type CanvasValidationIssue } from './validation';
+
+type NamedNode = { id: string; name: string };
+
+export type ChatMessage =
+	| { id: string; role: 'user'; text: string }
+	| {
+			id: string;
+			role: 'assistant';
+			text: string;
+			tools: ChatToolStep[];
+			/** The run that answered, for its meta line and for the logs. */
+			execution: ExecutionResource;
+			seconds: number;
+	  }
+	| {
+			id: string;
+			role: 'error';
+			text: string;
+			/** The message that failed, which Try again sends once more. */
+			prompt: string;
+			node?: string;
+			detail?: string;
+			/** Absent when the run was refused before it was queued. */
+			execution?: ExecutionResource;
+			issues?: CanvasValidationIssue[];
+	  };
+
+/** What the session needs from the editor it tests. Functions, so each read is current. */
+export type ChatHost = {
+	send: (payload: ChatSendPayload, onEvent: (event: ExecutionEvent) => void) => Promise<ExecutionResource>;
+	triggerNodeId: () => string;
+	nodes: () => NamedNode[];
+	/** Another run of the workflow is in flight, so nothing can be sent. */
+	busy: () => boolean;
+};
+
+/**
+ * One test conversation with a Chat Trigger: its session id, its messages,
+ * the draft being typed and the reply streaming in.
+ *
+ * It lives in the dock rather than in the chat column, so collapsing the dock
+ * (which unmounts the column) keeps the conversation and a reply that is
+ * still running; only Reset session starts over. Everything the column does
+ * — send, Send again, Copy to input, Try again, ↑ recall — is a method here,
+ * which is also what lets the wiring be tested without a DOM.
+ */
+export class ChatSession {
+	sessionId = $state(newChatSessionId());
+	/** Raw: a message holds its whole execution, which must not be deep-proxied. */
+	messages = $state.raw<ChatMessage[]>([]);
+	draft = $state('');
+	sending = $state(false);
+	/** The `ai.*` events of the reply in flight; node events are the logs' business. */
+	liveEvents = $state.raw<ExecutionEvent[]>([]);
+	/** The message whose run the logs show in place of the latest run. */
+	selectedRun = $state<string | null>(null);
+
+	readonly live = $derived(reduceChatStream(this.liveEvents));
+	readonly history = $derived(sentHistory(this.messages.flatMap((message) => (message.role === 'user' ? [message.text] : []))));
+	readonly selectedExecution = $derived.by((): ExecutionResource | null => {
+		const message = this.messages.find((candidate) => candidate.id === this.selectedRun);
+		return message && message.role !== 'user' ? (message.execution ?? null) : null;
+	});
+
+	#host: ChatHost;
+	#recall: RecallState = IDLE_RECALL;
+
+	constructor(host: ChatHost) {
+		this.#host = host;
+	}
+
+	get canSend(): boolean {
+		return !this.sending && !this.#host.busy() && this.draft.trim() !== '';
+	}
+
+	/** Whether ↓ can step forward: the input holds a recalled message. */
+	get recalling(): boolean {
+		return this.#recall.index !== null;
+	}
+
+	/**
+	 * Sends `text`, or the draft when none is given. Only a send from the draft
+	 * clears it: Send again and Try again leave whatever is being typed alone.
+	 */
+	async send(text?: string): Promise<void> {
+		const fromDraft = text === undefined;
+		const chatInput = (text ?? this.draft).trim();
+		if (!chatInput || this.sending || this.#host.busy()) return;
+		if (fromDraft) this.draft = '';
+		this.#recall = IDLE_RECALL;
+		// A new message is the run the logs should follow.
+		this.selectedRun = null;
+		this.messages = [...this.messages, { id: crypto.randomUUID(), role: 'user', text: chatInput }];
+		this.sending = true;
+		this.liveEvents = [];
+		const started = performance.now();
+		try {
+			const execution = await this.#host.send({ action: 'sendMessage', sessionId: this.sessionId, chatInput }, (event) => {
+				if (event.type.startsWith('ai.')) this.liveEvents = [...this.liveEvents, event];
+			});
+			const seconds = Math.max(0.1, Math.round((performance.now() - started) / 100) / 10);
+			const nodes = this.#host.nodes();
+			const reply = chatReplyFromExecution(execution, this.#host.triggerNodeId(), nodes);
+			if (reply.kind === 'reply') {
+				const tools = reduceChatStream(this.liveEvents).tools;
+				this.#append({ id: crypto.randomUUID(), role: 'assistant', text: reply.text, tools, execution, seconds });
+			} else if (reply.kind === 'error') {
+				this.#append({ id: crypto.randomUUID(), role: 'error', text: reply.text, prompt: chatInput, node: reply.node, detail: reply.detail, execution });
+			} else {
+				const node = nodes.find((candidate) => candidate.id === reply.nodeId)?.name || m.editor_chat_last_node();
+				this.#append({ id: crypto.randomUUID(), role: 'error', text: m.editor_chat_reply_missing({ node }), prompt: chatInput, execution });
+			}
+		} catch (error) {
+			const issues = withNodeNames(validationIssuesFromApiError(error), this.#host.nodes());
+			if (issues.length > 0) {
+				this.#append({ id: crypto.randomUUID(), role: 'error', text: m.editor_chat_blocked(), prompt: chatInput, issues });
+			} else {
+				const text = error instanceof Error && error.message ? error.message : m.editor_chat_send_failed({ error: String(error) });
+				this.#append({ id: crypto.randomUUID(), role: 'error', text, prompt: chatInput });
+			}
+		} finally {
+			this.sending = false;
+			this.liveEvents = [];
+		}
+	}
+
+	/** Sends a user message's text again, as a new message. */
+	async repost(messageId: string): Promise<void> {
+		const message = this.messages.find((candidate) => candidate.id === messageId);
+		if (message?.role === 'user') await this.send(message.text);
+	}
+
+	/** Sends the message an error answered, once more. */
+	async retry(messageId: string): Promise<void> {
+		const message = this.messages.find((candidate) => candidate.id === messageId);
+		if (message?.role === 'error') await this.send(message.prompt);
+	}
+
+	/** Puts a user message's text in the input to edit before sending. False when there is no such message. */
+	copyToInput(messageId: string): boolean {
+		const message = this.messages.find((candidate) => candidate.id === messageId);
+		if (message?.role !== 'user') return false;
+		this.draft = message.text;
+		this.#recall = IDLE_RECALL;
+		return true;
+	}
+
+	/**
+	 * One ↑ or ↓ step through what this session sent. False when there is
+	 * nowhere to go, so the key keeps its ordinary meaning.
+	 */
+	recall(direction: RecallDirection): boolean {
+		const step = recall(this.history, this.#recall, this.draft, direction);
+		if (!step) return false;
+		this.#recall = step.state;
+		this.draft = step.text;
+		return true;
+	}
+
+	/** Shows a message's run in the logs, or the latest run again when it is already shown. */
+	selectRun(messageId: string | null): void {
+		this.selectedRun = messageId === this.selectedRun ? null : messageId;
+	}
+
+	/** A new session id and an empty conversation; not while a reply is running. */
+	reset(): void {
+		if (this.sending) return;
+		this.sessionId = newChatSessionId();
+		this.messages = [];
+		this.draft = '';
+		this.selectedRun = null;
+		this.#recall = IDLE_RECALL;
+	}
+
+	#append(message: ChatMessage) {
+		this.messages = [...this.messages, message];
+	}
+}

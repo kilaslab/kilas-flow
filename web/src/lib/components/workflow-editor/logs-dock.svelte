@@ -1,0 +1,385 @@
+<script lang="ts">
+	import { tick, untrack } from 'svelte';
+
+	import Check from '@lucide/svelte/icons/check';
+	import ChevronDown from '@lucide/svelte/icons/chevron-down';
+	import ChevronUp from '@lucide/svelte/icons/chevron-up';
+	import Logs from '@lucide/svelte/icons/logs';
+	import MessageCircle from '@lucide/svelte/icons/message-circle';
+	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
+
+	import type { Definition, ExecutionResource, Node as WorkflowNode } from '#lib/api/generated/models/index.js';
+	import * as m from '#lib/paraglide/messages.js';
+	import { AiLog } from '#lib/workflow-editor/ai-log.svelte.js';
+	import type { ChatSendPayload } from '#lib/workflow-editor/chat.js';
+	import { ChatSession } from '#lib/workflow-editor/chat-session.svelte.js';
+	import { CopyFeedback } from '#lib/workflow-editor/copy-feedback.svelte.js';
+	import type { ExecutionEvent } from '#lib/workflow-editor/event-stream.svelte.js';
+	import {
+		CHAT_WIDTH_MIN,
+		DOCK_HEIGHT_MIN,
+		DOCK_RESIZE_STEP,
+		DOCK_STRIP_HEIGHT,
+		clampChatWidth,
+		clampDockHeight,
+		dockLayout,
+		setChatWidth,
+		setDockHeight,
+		setDockOpen,
+		startChatResize,
+		startDockResize
+	} from '#lib/workflow-editor/logs-dock.svelte.js';
+	import { mediaQuery } from '#lib/workflow-editor/media.svelte.js';
+	import type { RunLog } from '#lib/workflow-editor/run-log.svelte.js';
+	import { runOverview } from '#lib/workflow-editor/run-overview.js';
+	import type { CanvasValidationIssue } from '#lib/workflow-editor/validation.js';
+
+	import ChatColumn from './chat-column.svelte';
+	import LogsColumn from './logs-column.svelte';
+
+	/**
+	 * The dock under the canvas (FEAT-rwitwa): the Chat Trigger's test chat on
+	 * the left and the run it started on the right, the way n8n lays them out,
+	 * drawn in this editor's own tokens.
+	 *
+	 * A workflow without a chat trigger gets the Logs column alone, which is the
+	 * AI logs strip this replaces, and only where that strip used to appear.
+	 * Collapsed, the dock is its header strip; open, it is as tall as the
+	 * person dragged it, and both choices outlive the page (logs-dock.svelte.ts).
+	 */
+	let {
+		chatTriggerId = null,
+		chatNodes = [],
+		chatMemory = false,
+		dirty = false,
+		running = false,
+		onSendChat,
+		onFocusIssue,
+		aiLog,
+		runLog,
+		nodes,
+		definitions,
+		nodeName,
+		selectedNodeId = null,
+		onSelectNode
+	}: {
+		/** The chat trigger on the canvas; null shows the Logs column alone. */
+		chatTriggerId?: string | null;
+		chatNodes?: { id: string; name: string }[];
+		chatMemory?: boolean;
+		dirty?: boolean;
+		/** A run of this workflow is in flight, whoever started it. */
+		running?: boolean;
+		onSendChat: (payload: ChatSendPayload, onEvent: (event: ExecutionEvent) => void) => Promise<ExecutionResource>;
+		onFocusIssue?: (issue: CanvasValidationIssue) => void;
+		/** The editor's latest run: its calls and its steps. */
+		aiLog: AiLog;
+		runLog: RunLog;
+		nodes: WorkflowNode[];
+		definitions: Definition[];
+		nodeName: (id: string) => string;
+		selectedNodeId?: string | null;
+		onSelectNode: (id: string) => void;
+	} = $props();
+
+	const hasChat = $derived(chatTriggerId !== null);
+
+	// The conversation outlives the collapsed dock, which unmounts the column.
+	const session = new ChatSession({
+		send: (payload, onEvent) => onSendChat(payload, onEvent),
+		triggerNodeId: () => chatTriggerId ?? '',
+		nodes: () => chatNodes,
+		busy: () => running
+	});
+	const copy = new CopyFeedback();
+	$effect(() => () => copy.clear());
+
+	// Any new run is the one to follow; a run picked from an older message
+	// gives way to it.
+	$effect(() => {
+		if (running) untrack(() => session.selectRun(null));
+	});
+
+	const picked = $derived(hasChat ? session.selectedExecution : null);
+	const pickedLog = new AiLog();
+	$effect(() => {
+		const execution = picked;
+		untrack(() => {
+			pickedLog.clear();
+			if (execution) pickedLog.seed(execution.nodeRuns);
+		});
+	});
+	const shownRows = $derived(picked ? runOverview(picked.nodeRuns) : runLog.rows);
+	const shownLog = $derived(picked ? pickedLog : aiLog);
+	const calls = $derived(shownLog.calls.size);
+
+	// Below lg there is room for one column: the headers become the switch
+	// between them, and the chat is the one shown first.
+	const narrow = mediaQuery('(max-width: 1023.98px)');
+	let pane = $state<'chat' | 'logs'>('chat');
+	const showsChat = $derived(hasChat && (!narrow.current || pane === 'chat'));
+	const showsLogs = $derived(!hasChat || !narrow.current || pane === 'logs');
+
+	let root = $state<HTMLElement>();
+	let dockWidth = $state(0);
+	let editorHeight = $state(0);
+	// The dock's 70 % cap is of the column it shares with the canvas.
+	$effect(() => {
+		const parent = root?.parentElement;
+		if (!parent) return;
+		const observer = new ResizeObserver(() => (editorHeight = parent.clientHeight));
+		observer.observe(parent);
+		return () => observer.disconnect();
+	});
+	const height = $derived(clampDockHeight(dockLayout.height, editorHeight));
+	const heightMax = $derived(editorHeight > 0 ? clampDockHeight(Number.MAX_SAFE_INTEGER, editorHeight) : undefined);
+	const chatWidth = $derived(clampChatWidth(dockLayout.chatWidth, dockWidth));
+	const open = $derived(dockLayout.open);
+
+	let chatColumn = $state<ReturnType<typeof ChatColumn>>();
+	let toggleButton = $state<HTMLButtonElement>();
+
+	/** Opens the dock on the chat and puts the caret in its input. */
+	export async function openChat(): Promise<void> {
+		setDockOpen(true);
+		pane = 'chat';
+		await tick();
+		chatColumn?.focus();
+	}
+
+	function toggle() {
+		setDockOpen(!open);
+	}
+
+	/** A column header: on a narrow screen it picks the column, and otherwise it collapses or opens the dock. */
+	function header(which: 'chat' | 'logs') {
+		if (narrow.current && hasChat && (pane !== which || !open)) {
+			pane = which;
+			setDockOpen(true);
+			return;
+		}
+		toggle();
+	}
+
+	function collapseFromChat() {
+		setDockOpen(false);
+		// The column that held focus is gone; the chevron is where it can come back from.
+		void tick().then(() => toggleButton?.focus());
+	}
+
+	function resetSession() {
+		session.reset();
+		chatColumn?.focus();
+	}
+
+	function onHeightKey(event: KeyboardEvent) {
+		const step = event.key === 'ArrowUp' ? DOCK_RESIZE_STEP : event.key === 'ArrowDown' ? -DOCK_RESIZE_STEP : 0;
+		if (!step) return;
+		event.preventDefault();
+		setDockHeight(height + step, editorHeight);
+	}
+
+	function onSplitKey(event: KeyboardEvent) {
+		const step = event.key === 'ArrowRight' ? DOCK_RESIZE_STEP : event.key === 'ArrowLeft' ? -DOCK_RESIZE_STEP : 0;
+		if (!step) return;
+		event.preventDefault();
+		setChatWidth(chatWidth + step, dockWidth);
+	}
+
+	const sessionCopy = $derived(copy.for('session'));
+	const HEADER_TITLE = 'flex h-full min-w-0 items-center gap-2 text-left text-xs font-semibold';
+	const ICON_BUTTON = 'grid size-6 shrink-0 place-items-center rounded-(--kf-radius-sm) text-muted-foreground transition-colors hover:bg-(--kf-hover) hover:text-foreground disabled:pointer-events-none disabled:opacity-40';
+</script>
+
+<!-- A column's title. Wide, it fills its header so a click anywhere there
+     collapses or opens the dock, and it is out of the tab order because the
+     chevron does the same; narrow, it is the switch to its column, a tab stop
+     that says whether its column is the one shown. -->
+{#snippet chatTitle(tab: boolean)}
+	<button
+		type="button"
+		class="{HEADER_TITLE} {tab ? 'px-1' : 'flex-1'} {tab && !(pane === 'chat' && open) ? 'text-muted-foreground' : ''}"
+		tabindex={tab ? 0 : -1}
+		aria-pressed={tab ? pane === 'chat' && open : undefined}
+		onclick={() => header('chat')}
+	>
+		<MessageCircle aria-hidden="true" class="size-3.5 shrink-0 text-muted-foreground" />
+		<span class="truncate">{m.editor_chat()}</span>
+	</button>
+{/snippet}
+
+{#snippet logsTitle(tab: boolean)}
+	<button
+		type="button"
+		class="{HEADER_TITLE} {tab ? 'px-1' : 'flex-1'} {tab && !(pane === 'logs' && open) ? 'text-muted-foreground' : ''}"
+		tabindex={tab ? 0 : -1}
+		aria-pressed={tab ? pane === 'logs' && open : undefined}
+		onclick={() => header('logs')}
+	>
+		<Logs aria-hidden="true" class="size-3.5 shrink-0 text-muted-foreground" />
+		<span class="truncate">{hasChat ? m.editor_logs() : m.executions_ai_logs()}</span>
+		{#if calls > 0}
+			<span class="shrink-0 font-normal text-muted-foreground tabular-nums">{m.executions_ai_logs_count({ count: calls.toLocaleString() })}</span>
+		{/if}
+	</button>
+{/snippet}
+
+<!-- The session the chat runs as, which a click copies whole, and the reset
+     that starts another. -->
+{#snippet sessionControls()}
+	<button
+		type="button"
+		class="ml-auto inline-flex h-6 min-w-0 items-center gap-1 rounded-(--kf-radius-xs) border border-border px-2 font-mono text-[0.6875rem] text-muted-foreground transition-colors hover:bg-(--kf-hover) hover:text-foreground"
+		title={session.sessionId}
+		aria-label={m.editor_chat_session_copy({ id: session.sessionId })}
+		data-testid="workflow-chat-session"
+		onclick={() => void copy.copy('session', session.sessionId)}
+	>
+		{#if sessionCopy === 'copied'}
+			<Check aria-hidden="true" class="size-3.5 shrink-0 text-success" /><span class="truncate font-sans">{m.workflows_copied()}</span>
+		{:else if sessionCopy === 'failed'}
+			<span class="truncate font-sans text-destructive">{m.editor_chat_copy_failed()}</span>
+		{:else}
+			<span class="truncate">{m.editor_chat_session({ id: session.sessionId.slice(0, 5) })}</span>
+		{/if}
+	</button>
+	<!-- The chip's own name stays "Copy session ID …"; the outcome is told here. -->
+	<span class="sr-only" role="status">{#if sessionCopy === 'copied'}{m.workflows_copied()}{:else if sessionCopy === 'failed'}{m.editor_chat_copy_failed()}{/if}</span>
+	<button type="button" class={ICON_BUTTON} title={m.editor_chat_reset()} aria-label={m.editor_chat_reset()} disabled={session.sending} data-testid="workflow-chat-new" onclick={resetSession}>
+		<RotateCcw aria-hidden="true" class="size-3.5" />
+	</button>
+{/snippet}
+
+<!-- Said while the logs show an earlier message's run rather than the latest. -->
+{#snippet pickedControls()}
+	<span class="hidden min-w-0 truncate text-[0.6875rem] text-muted-foreground sm:inline">{m.editor_logs_earlier_run()}</span>
+	<button
+		type="button"
+		class="inline-flex h-6 shrink-0 items-center rounded-(--kf-radius-sm) border border-border px-2 text-[0.6875rem] font-medium transition-colors hover:bg-(--kf-hover)"
+		onclick={() => session.selectRun(null)}
+	>
+		{m.editor_logs_show_latest()}
+	</button>
+{/snippet}
+
+{#snippet chevron()}
+	<button
+		bind:this={toggleButton}
+		type="button"
+		class={ICON_BUTTON}
+		title={open ? m.editor_logs_dock_collapse() : m.editor_logs_dock_expand()}
+		aria-label={hasChat ? m.editor_logs_dock_aria() : m.executions_ai_logs()}
+		aria-expanded={open}
+		aria-controls={open ? 'logs-dock-body' : undefined}
+		data-testid="logs-dock-toggle"
+		onclick={toggle}
+	>
+		{#if open}<ChevronDown aria-hidden="true" class="size-3.5" />{:else}<ChevronUp aria-hidden="true" class="size-3.5" />{/if}
+	</button>
+{/snippet}
+
+<section
+	bind:this={root}
+	bind:clientWidth={dockWidth}
+	data-testid="logs-dock"
+	data-open={open ? 'true' : 'false'}
+	aria-label={hasChat ? m.editor_logs_dock_aria() : m.executions_ai_logs()}
+	class="relative flex shrink-0 flex-col border-t border-border bg-card"
+	style:height={open ? `${height}px` : undefined}
+>
+	{#if open}
+		<!-- The top edge resizes the dock: the WAI-ARIA window-splitter pattern,
+		     as the right rail's grip, so a separator that is focusable and
+		     valued earns its keyboard handler. -->
+		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+		<div
+			role="separator"
+			aria-orientation="horizontal"
+			aria-label={m.editor_logs_dock_resize()}
+			aria-valuemin={DOCK_HEIGHT_MIN}
+			aria-valuemax={heightMax}
+			aria-valuenow={height}
+			tabindex="0"
+			title={m.editor_logs_dock_resize()}
+			data-testid="logs-dock-resize"
+			class="absolute inset-x-0 top-0 z-10 h-2 -translate-y-1/2 cursor-row-resize touch-none transition-colors hover:bg-(--kf-selection)/40 focus-visible:outline-2 focus-visible:-outline-offset-2"
+			onpointerdown={(event) => startDockResize(event, editorHeight, height)}
+			onkeydown={onHeightKey}
+		></div>
+	{/if}
+
+	<div class="flex shrink-0 items-stretch {open ? 'border-b border-border' : ''}" style:height="{DOCK_STRIP_HEIGHT}px">
+		{#if hasChat && !narrow.current}
+			<div class="flex shrink-0 items-center gap-1 border-r border-border px-2" style:width="{chatWidth}px">
+				{@render chatTitle(false)}
+				{#if open}{@render sessionControls()}{/if}
+			</div>
+			<div class="flex min-w-0 flex-1 items-center gap-2 px-2">
+				{@render logsTitle(false)}
+				{#if open && picked}{@render pickedControls()}{/if}
+				{@render chevron()}
+			</div>
+		{:else if hasChat}
+			<div class="flex min-w-0 flex-1 items-center gap-1 px-2">
+				{@render chatTitle(true)}
+				{@render logsTitle(true)}
+				<div class="ml-auto flex min-w-0 items-center gap-1">
+					{#if open && pane === 'chat'}{@render sessionControls()}{/if}
+					{#if open && pane === 'logs' && picked}{@render pickedControls()}{/if}
+				</div>
+				{@render chevron()}
+			</div>
+		{:else}
+			<div class="flex min-w-0 flex-1 items-center gap-2 px-2">
+				{@render logsTitle(false)}
+				{@render chevron()}
+			</div>
+		{/if}
+	</div>
+
+	{#if open}
+		<div id="logs-dock-body" class="relative flex min-h-0 flex-1 animate-in fade-in-0 duration-(--kf-dur-base) ease-(--kf-ease-out)">
+			{#if showsChat}
+				<div class="min-h-0 shrink-0 {narrow.current ? 'w-full' : 'border-r border-border'}" style:width={narrow.current ? undefined : `${chatWidth}px`}>
+					<ChatColumn bind:this={chatColumn} {session} {copy} hasMemory={chatMemory} {dirty} busy={running} {onFocusIssue} onEscape={collapseFromChat} />
+				</div>
+				{#if !narrow.current}
+					<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+					<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+					<div
+						role="separator"
+						aria-orientation="vertical"
+						aria-label={m.editor_logs_chat_resize()}
+						aria-valuemin={CHAT_WIDTH_MIN}
+						aria-valuemax={dockWidth > 0 ? clampChatWidth(Number.MAX_SAFE_INTEGER, dockWidth) : undefined}
+						aria-valuenow={chatWidth}
+						tabindex="0"
+						title={m.editor_logs_chat_resize()}
+						data-testid="logs-dock-split"
+						class="absolute inset-y-0 z-10 w-2 -translate-x-1/2 cursor-col-resize touch-none transition-colors hover:bg-(--kf-selection)/40 focus-visible:outline-2 focus-visible:-outline-offset-2"
+						style:left="{chatWidth}px"
+						onpointerdown={(event) => startChatResize(event, dockWidth, chatWidth)}
+						onkeydown={onSplitKey}
+					></div>
+				{/if}
+			{/if}
+			{#if showsLogs}
+				<div class="min-h-0 min-w-0 flex-1">
+					<LogsColumn
+						rows={shownRows}
+						log={shownLog}
+						live={!picked && running}
+						overview={hasChat}
+						{nodes}
+						{definitions}
+						{nodeName}
+						{selectedNodeId}
+						{onSelectNode}
+						emptyText={m.executions_ai_logs_empty_editor()}
+					/>
+				</div>
+			{/if}
+		</div>
+	{/if}
+</section>

@@ -1,0 +1,145 @@
+<script lang="ts">
+	import type { Component } from 'svelte';
+
+	import CircleCheck from '@lucide/svelte/icons/circle-check';
+	import CircleDashed from '@lucide/svelte/icons/circle-dashed';
+	import CircleMinus from '@lucide/svelte/icons/circle-minus';
+	import CircleX from '@lucide/svelte/icons/circle-x';
+	import Clock from '@lucide/svelte/icons/clock';
+	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
+	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
+
+	import type { Definition, Node as WorkflowNode } from '#lib/api/generated/models/index.js';
+	import * as m from '#lib/paraglide/messages.js';
+	import { rootKey, type AiLog, type CallGroup } from '#lib/workflow-editor/ai-log.svelte.js';
+	import { resolveDefinition } from '#lib/workflow-editor/document.js';
+	import { formatDuration, runState, statusLabel, type RunState } from '#lib/workflow-editor/execution.js';
+	import { nodeVisual } from '#lib/workflow-editor/node-visual.js';
+	import type { RunRow } from '#lib/workflow-editor/run-overview.js';
+
+	import AiCallBrowser from './ai-call-browser.svelte';
+	import NodeGlyph from './node-glyph.svelte';
+
+	/**
+	 * The Logs column of the dock under the canvas (FEAT-rwitwa).
+	 *
+	 * With a chat it lists the steps of the run it shows — the latest, or the
+	 * one a message's "Show in logs" picked — in the order they ran, beside
+	 * that run's model and tool calls. Without a chat it is the AI logs alone,
+	 * as the strip under the canvas was. It draws no run data of its own: a
+	 * row selects its node, and the inspector's Last run section shows it.
+	 */
+	let {
+		rows,
+		log,
+		live = false,
+		overview = false,
+		nodes,
+		definitions,
+		nodeName,
+		selectedNodeId = null,
+		onSelectNode,
+		emptyText
+	}: {
+		rows: RunRow[];
+		/** The model and tool calls of the run shown. */
+		log: AiLog;
+		/** The run shown is in flight: an empty list is waiting, not empty. */
+		live?: boolean;
+		/** List the run's steps; off, the column is the AI logs alone. */
+		overview?: boolean;
+		/** The canvas, for names and icons, and for whether a row's node can still be selected. */
+		nodes: WorkflowNode[];
+		definitions: Definition[];
+		/** A node's name in the graph that ran, for a step the canvas no longer has. */
+		nodeName: (id: string) => string;
+		selectedNodeId?: string | null;
+		onSelectNode: (id: string) => void;
+		/** What the AI logs say once a run is over and made no call. */
+		emptyText: string;
+	} = $props();
+
+	const byId = $derived(new Map(nodes.map((node) => [node.id, node])));
+	const groups = $derived<CallGroup[]>(
+		log.nodeIds.map((id) => ({ key: id, name: nodeName(id), roots: log.children.get(rootKey(id)) ?? [], dropped: log.dropped.get(id) }))
+	);
+	const calls = $derived(log.calls.size);
+
+	// Each state has a glyph of its own, so a row never reads on colour alone;
+	// the tones are the run-state tokens the canvas badges use.
+	const STATE_ICONS: Record<RunState, { icon: Component; tone: string }> = {
+		running: { icon: LoaderCircle, tone: 'animate-spin text-(--kf-info) motion-reduce:animate-none' },
+		success: { icon: CircleCheck, tone: 'text-(--kf-success)' },
+		warning: { icon: TriangleAlert, tone: 'text-(--kf-warning)' },
+		error: { icon: CircleX, tone: 'text-(--kf-danger)' },
+		waiting: { icon: Clock, tone: 'text-(--kf-info)' },
+		skipped: { icon: CircleMinus, tone: 'text-muted-foreground' }
+	};
+	const UNKNOWN_STATE = { icon: CircleDashed, tone: 'text-muted-foreground' };
+</script>
+
+{#snippet stepRow(row: RunRow)}
+	{@const node = byId.get(row.nodeId)}
+	{@const definition = node ? resolveDefinition(node.type, node.typeVersion, definitions) : null}
+	{@const visual = definition ? nodeVisual(definition) : null}
+	{@const state = runState({ status: row.status })}
+	{@const shown = state ? STATE_ICONS[state] : UNKNOWN_STATE}
+	{@const name = node?.name ?? nodeName(row.nodeId)}
+	<shown.icon aria-hidden="true" class="size-3.5 shrink-0 {shown.tone}" />
+	<span class="sr-only">{statusLabel(row.status)}:</span>
+	<span class="grid size-4 shrink-0 place-items-center" style={visual ? `--node-accent: ${visual.accent}` : undefined} aria-hidden="true">
+		{#if visual}<NodeGlyph {visual} class="size-4" iconClass="size-3.5" />{/if}
+	</span>
+	<span class="min-w-0 flex-1 truncate {row.status === 'skipped' ? 'text-muted-foreground' : 'font-medium'}">{name}</span>
+	{#if row.runs > 1}
+		<span class="shrink-0 text-muted-foreground">{m.canvas_run_count({ count: row.runs })}</span>
+	{/if}
+	{#if row.durationMs !== null}
+		<span class="shrink-0 text-muted-foreground tabular-nums">{formatDuration(row.durationMs)}</span>
+	{/if}
+{/snippet}
+
+<div class="flex h-full min-h-0 flex-col lg:flex-row">
+	{#if overview}
+		<div class="min-h-0 overflow-y-auto {calls > 0 ? 'max-h-[45%] shrink-0 border-b border-border lg:max-h-none lg:w-64 lg:border-r lg:border-b-0' : 'flex-1'}">
+			{#if rows.length === 0}
+				<p class="grid h-full place-items-center p-4 text-center text-xs leading-5 text-muted-foreground" aria-live="polite">
+					{live ? m.editor_logs_waiting() : m.editor_logs_empty()}
+				</p>
+			{:else}
+				<ul class="py-1" aria-label={m.editor_logs_steps_aria()} data-testid="chat-logs-overview">
+					{#each rows as row (row.nodeId)}
+						<li data-node-id={row.nodeId} data-status={row.status}>
+							{#if byId.has(row.nodeId)}
+								<button
+									type="button"
+									class="focus-inset flex h-7 w-full items-center gap-2 px-3 text-left text-xs transition-colors hover:bg-(--kf-hover) aria-[current=true]:bg-(--kf-selection-row) aria-[current=true]:shadow-[inset_2px_0_0_var(--kf-selection)]"
+									aria-current={selectedNodeId === row.nodeId ? 'true' : undefined}
+									title={m.editor_logs_select_node({ name: byId.get(row.nodeId)?.name ?? '' })}
+									onclick={() => onSelectNode(row.nodeId)}
+								>
+									{@render stepRow(row)}
+								</button>
+							{:else}
+								<!-- Deleted since the run: listed, so the run reads whole, but
+								     there is nothing on the canvas to select. -->
+								<div class="flex h-7 items-center gap-2 px-3 text-xs opacity-60" title={m.editor_logs_not_on_canvas({ name: nodeName(row.nodeId) })}>
+									{@render stepRow(row)}
+								</div>
+							{/if}
+						</li>
+					{/each}
+				</ul>
+			{/if}
+		</div>
+	{/if}
+	{#if calls > 0}
+		<div class="min-h-0 flex-1" data-testid="ai-logs-panel">
+			<AiCallBrowser {log} {groups} />
+		</div>
+	{:else if !overview}
+		<p class="grid h-full place-items-center p-4 text-center text-xs leading-5 text-muted-foreground" aria-live="polite" data-testid="ai-logs-panel">
+			{live ? m.executions_ai_logs_waiting() : emptyText}
+		</p>
+	{/if}
+</div>

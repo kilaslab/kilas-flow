@@ -37,6 +37,10 @@ export type CanvasActions = {
 	canRun: () => boolean;
 	/** Runs up to and including this node, feeding what still holds from the last run (n8n's "Execute step"). */
 	runStep: (nodeID: string) => void;
+	/** Whether the canvas can chat: a chat trigger is on it and the host can run. */
+	canOpenChat: () => boolean;
+	/** Opens the dock on the chat with the caret in its input: a Chat Trigger's own run action. */
+	openChat: () => void;
 	/** Pins this node's last output, or unpins it; with no output to pin it opens the pinned-data editor. */
 	togglePinned: (nodeID: string) => void;
 	/** Opens the pinned-data editor on this node. */
