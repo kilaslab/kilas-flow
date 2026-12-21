@@ -18,6 +18,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -1246,7 +1247,7 @@ func (handler *Handler) writeChatPage(w http.ResponseWriter, r *http.Request, bi
 		problem(w, http.StatusInternalServerError, "The chat could not be opened.")
 		return
 	}
-	policy := handler.chatPagePolicy(nonce, settings.options)
+	policy := handler.chatPagePolicy(nonce, binding, settings)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Content-Security-Policy", policy)
 	trustPolicy(w, policy)
@@ -1296,34 +1297,43 @@ func scriptJSON(value any) ([]byte, error) {
 
 // chatPagePolicy is the hosted page's Content-Security-Policy.
 //
-// frame-ancestors follows the chat's allowed origins, so a page that may call
-// the chat may also frame it; `*`, or no list, lets any site frame it, as n8n
-// does. An entry that is not exactly an origin is left out rather than
-// written, so the list cannot add a directive of its own to the policy.
-// connect-src names the deployment's public origin beside the page's own, for
-// a page reached at another address than the one it posts to.
-func (handler *Handler) chatPagePolicy(nonce string, options map[string]any) string {
+// frame-ancestors follows the chat's allowed origins (originEntries), so a
+// page that may call the chat may also frame it; `*`, or no list, lets any
+// site frame an open chat, as n8n does. A chat that requires a KilasFlow
+// sign-in is framed by this instance and by the origins listed by name, never
+// by any site: framed, it acts with the visitor's session, which is what
+// clickjacking needs. An entry that is not exactly an origin is left out
+// rather than written, so the list cannot add a directive of its own to the
+// policy.
+//
+// connect-src names the deployment's public origin beside the page's own,
+// for a page reached at another address than the one it posts to. img-src
+// is this origin and inline data only, so no image the author's CSS names
+// reports a visitor to another host. require-trusted-types-for keeps every
+// DOM sink that parses markup or script closed to plain strings, so the
+// widget's own code cannot be turned into an injection by the text it
+// renders.
+func (handler *Handler) chatPagePolicy(nonce string, binding repository.WebhookBinding, settings chatSettings) string {
 	connect := "'self'"
 	if origin := originOf(handler.publicURL); origin != "" {
 		connect += " " + origin
 	}
+	entries := originEntries(binding)
+	anyOrigin := len(entries) == 0 || slices.Contains(entries, "*")
 	ancestors := "'self'"
-	raw, _ := options["allowedOrigins"].(string)
-	entries := strings.FieldsFunc(raw, func(r rune) bool { return r == ',' || r == ' ' || r == '\n' || r == '\t' })
-	if len(entries) == 0 {
+	switch {
+	case anyOrigin && settings.authentication != ChatAuthUser:
 		ancestors = "*"
-	}
-	for _, entry := range entries {
-		if entry == "*" {
-			ancestors = "*"
-			break
-		}
-		if origin := originOf(entry); origin != "" && strings.TrimRight(strings.ToLower(entry), "/") == origin {
-			ancestors += " " + origin
+	case !anyOrigin:
+		for _, entry := range entries {
+			if originOf(entry) == entry {
+				ancestors += " " + entry
+			}
 		}
 	}
 	return "default-src 'none'; script-src 'nonce-" + nonce + "'; style-src 'unsafe-inline'; connect-src " + connect +
-		"; img-src 'self' data: https:; font-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors " + ancestors
+		"; img-src 'self' data: blob:; font-src 'self' data:; base-uri 'none'; form-action 'none'" +
+		"; require-trusted-types-for 'script'; frame-ancestors " + ancestors
 }
 
 // originOf reduces an http(s) address to its origin, scheme://host[:port] in

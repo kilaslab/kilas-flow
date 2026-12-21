@@ -607,33 +607,79 @@ func TestAChatFileIsCheckedByItsTypeAndItsContents(t *testing.T) {
 func TestAChatPagePolicyFollowsTheAllowedOrigins(t *testing.T) {
 	t.Parallel()
 	handler := NewHandler(nil, nil, nil, nil, Limits{})
+	policyFor := func(handler *Handler, options map[string]any, authentication string) string {
+		parameters := map[string]any{"options": options}
+		if authentication != "" {
+			parameters["authentication"] = authentication
+		}
+		binding := chatBinding(parameters)
+		return handler.chatPagePolicy("N0nce", binding, chatSettingsOf(binding))
+	}
 	for name, test := range map[string]struct {
 		allowed string
 		want    string
+		// wantSignedIn is the ending for the same list on a chat that
+		// requires a KilasFlow sign-in.
+		wantSignedIn string
 	}{
-		"no list":            {allowed: "", want: "frame-ancestors *"},
-		"any origin":         {allowed: "*", want: "frame-ancestors *"},
-		"a star in the list": {allowed: "https://a.example, *", want: "frame-ancestors *"},
-		"named origins":      {allowed: "https://a.example, https://B.example:8443/", want: "frame-ancestors 'self' https://a.example https://b.example:8443"},
+		"no list":            {allowed: "", want: "frame-ancestors *", wantSignedIn: "frame-ancestors 'self'"},
+		"any origin":         {allowed: "*", want: "frame-ancestors *", wantSignedIn: "frame-ancestors 'self'"},
+		"a star in the list": {allowed: "https://a.example, *", want: "frame-ancestors *", wantSignedIn: "frame-ancestors 'self'"},
+		"named origins": {
+			allowed:      "https://a.example,\n  https://B.example:8443/\thttp://c.example",
+			want:         "frame-ancestors 'self' https://a.example https://b.example:8443 http://c.example",
+			wantSignedIn: "frame-ancestors 'self' https://a.example https://b.example:8443 http://c.example",
+		},
 		"a directive smuggled in": {
-			allowed: "https://a.example; script-src 'self', javascript:alert(1), https://c.example/path",
-			want:    "frame-ancestors 'self'",
+			allowed:      "https://a.example; script-src 'self', javascript:alert(1), https://c.example/path",
+			want:         "frame-ancestors 'self'",
+			wantSignedIn: "frame-ancestors 'self'",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			policy := handler.chatPagePolicy("N0nce", map[string]any{"allowedOrigins": test.allowed})
-			if !strings.HasSuffix(policy, test.want) {
-				t.Errorf("policy = %q, want it to end %q", policy, test.want)
-			}
-			if strings.Count(policy, "script-src") != 1 || !strings.Contains(policy, "script-src 'nonce-N0nce';") {
-				t.Errorf("policy = %q, want one script-src admitting the nonce alone", policy)
+			for authentication, want := range map[string]string{"none": test.want, ChatAuthUser: test.wantSignedIn} {
+				policy := policyFor(handler, map[string]any{"allowedOrigins": test.allowed}, authentication)
+				if !strings.HasSuffix(policy, "; "+want) {
+					t.Errorf("%s: policy = %q, want it to end %q", authentication, policy, want)
+				}
+				if strings.Count(policy, "script-src") != 1 || !strings.Contains(policy, "script-src 'nonce-N0nce';") {
+					t.Errorf("policy = %q, want one script-src admitting the nonce alone", policy)
+				}
+				for _, directive := range []string{"img-src 'self' data: blob:;", "require-trusted-types-for 'script';"} {
+					if !strings.Contains(policy, directive) {
+						t.Errorf("policy = %q, want %q", policy, directive)
+					}
+				}
+				if strings.Contains(policy, "https:;") || strings.Contains(policy, " https: ") {
+					t.Errorf("policy = %q admits any https source", policy)
+				}
 			}
 		})
 	}
 	public := NewHandler(nil, nil, nil, nil, Limits{}).WithPublicURL("https://flows.example/kf/")
-	if policy := public.chatPagePolicy("n", nil); !strings.Contains(policy, "connect-src 'self' https://flows.example;") {
+	if policy := policyFor(public, nil, ""); !strings.Contains(policy, "connect-src 'self' https://flows.example;") {
 		t.Errorf("policy = %q, want the public origin beside the page's own", policy)
+	}
+}
+
+// CORS and frame-ancestors read the list the same way: commas, whitespace and
+// line breaks separate entries, and a trailing slash or upper case does not
+// keep a browser's Origin from matching.
+func TestAllowedOriginsAreReadOneWay(t *testing.T) {
+	t.Parallel()
+	binding := chatBinding(map[string]any{"options": map[string]any{"allowedOrigins": " https://A.example/ ,https://b.example\n\thttps://c.example:8443 ,, "}})
+	if got := strings.Join(originEntries(binding), " "); got != "https://a.example https://b.example https://c.example:8443" {
+		t.Errorf("entries = %q", got)
+	}
+	for _, origin := range []string{"https://a.example", "https://b.example", "https://c.example:8443"} {
+		request := httptest.NewRequest(http.MethodPost, "/webhook/route-chat/chat", nil)
+		request.Header.Set("Origin", origin)
+		recorder := httptest.NewRecorder()
+		applyCORS(recorder, request, binding)
+		if recorder.Header().Get("Access-Control-Allow-Origin") != origin {
+			t.Errorf("CORS for %s = %q, want it allowed", origin, recorder.Header().Get("Access-Control-Allow-Origin"))
+		}
 	}
 }
 

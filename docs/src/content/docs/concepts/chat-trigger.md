@@ -291,10 +291,17 @@ for any webhook: `*` (the default) answers any origin, and a list answers only
 its own. A browser's preflight `OPTIONS` is answered without running anything,
 and advertises `GET`, `POST` and `OPTIONS`.
 
+Entries are separated by commas, spaces or line breaks; case and a trailing
+slash do not matter (`https://Shop.example/` matches a page at
+`https://shop.example`).
+
 The same list decides who may frame the hosted page: `*` lets any site put it in
 an `<iframe>`, and a list of origins lets only those sites (and this instance)
-do so. An entry that is not exactly an origin, such as one with a path, is left
-out rather than guessed at.
+do so. A chat with **KilasFlow user auth** is never framed by any site: with `*`
+or no list it can be framed by this instance alone, and with a list by this
+instance and the origins it names, because a framed page acts with the
+visitor's session. An entry that is not exactly an origin, such as one with a
+path, is left out rather than guessed at.
 
 ## The hosted page's security model
 
@@ -306,8 +313,9 @@ a policy that leaves nothing on it for the workflow to run:
 
 ```
 Content-Security-Policy: default-src 'none'; script-src 'nonce-<fresh>'; style-src 'unsafe-inline';
-  connect-src 'self'; img-src 'self' data: https:; font-src 'self' data:;
-  base-uri 'none'; form-action 'none'; frame-ancestors <allowed origins>
+  connect-src 'self'; img-src 'self' data: blob:; font-src 'self' data:;
+  base-uri 'none'; form-action 'none'; require-trusted-types-for 'script';
+  frame-ancestors <allowed origins>
 X-Content-Type-Options: nosniff
 Referrer-Policy: no-referrer
 Cache-Control: no-store
@@ -326,6 +334,11 @@ Cache-Control: no-store
   URL stay shut, and the page connects to this instance alone. When
   `server.public_url` names another origin than the one the page was opened
   at, that origin is allowed to be connected to as well.
+- Images load from this instance or inline `data:` and `blob:` URLs only, so
+  custom CSS cannot point an image at another host to learn who opened the
+  page.
+- `require-trusted-types-for 'script'` keeps the DOM's markup and script sinks
+  closed to plain strings, so text the widget renders cannot become markup.
 - The page is never cached, because its nonce is per response.
 
 The policy is set by the server for this page alone, after the workflow could

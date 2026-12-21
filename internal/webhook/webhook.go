@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/engine"
@@ -923,15 +924,31 @@ func applyCORS(w http.ResponseWriter, r *http.Request, binding repository.Webhoo
 // caller's origin sets no header at all, which is what makes the browser refuse
 // the response rather than the workflow silently accepting it.
 func allowedOrigins(binding repository.WebhookBinding) map[string]bool {
-	options, _ := binding.Parameters["options"].(map[string]any)
-	raw, _ := options["allowedOrigins"].(string)
 	allowed := map[string]bool{}
-	for _, entry := range strings.FieldsFunc(raw, func(r rune) bool { return r == ',' || r == ' ' }) {
-		if entry = strings.ToLower(strings.TrimSpace(entry)); entry != "" {
-			allowed[entry] = true
-		}
+	for _, entry := range originEntries(binding) {
+		allowed[entry] = true
 	}
 	return allowed
+}
+
+// originEntries reads the trigger's allowedOrigins option, the one way every
+// reader of it does — the CORS answer and a chat page's frame-ancestors: the
+// entries split on commas, whitespace and line breaks, each trimmed, without
+// a trailing slash (a browser's Origin has none, and an origin copied from
+// the address bar often does), and in lower case. Empty entries are dropped.
+// What an entry means is each reader's own: `*` stays `*`, and anything that
+// is not exactly an origin is left for the reader to refuse.
+func originEntries(binding repository.WebhookBinding) []string {
+	options, _ := binding.Parameters["options"].(map[string]any)
+	raw, _ := options["allowedOrigins"].(string)
+	fields := strings.FieldsFunc(raw, func(r rune) bool { return r == ',' || unicode.IsSpace(r) })
+	entries := make([]string, 0, len(fields))
+	for _, field := range fields {
+		if entry := strings.ToLower(strings.TrimRight(strings.TrimSpace(field), "/")); entry != "" {
+			entries = append(entries, entry)
+		}
+	}
+	return entries
 }
 
 // addressAllowed applies the trigger's IP allow-list.
