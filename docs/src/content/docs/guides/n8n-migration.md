@@ -543,6 +543,7 @@ on.)
 | `n8n-nodes-base.facebookGraphApi` | `kilasflow.facebookGraphApi` |
 | `n8n-nodes-base.googleCalendar` | `kilasflow.googleCalendar` |
 | `n8n-nodes-base.googleDocs` | `kilasflow.googleDocs` |
+| `n8n-nodes-base.googleTasks` | `kilasflow.googleTasks` |
 | `n8n-nodes-base.youTube` | `kilasflow.youTube` |
 | `n8n-nodes-base.gmail` | `kilasflow.gmail` (messages, threads, drafts, labels) |
 | `n8n-nodes-base.gmailTrigger` | `kilasflow.gmailTrigger` |
@@ -579,6 +580,22 @@ reply (such as `occurrencesChanged`). Docs' "delete a content range" action has
 no n8n equivalent and is named in the export report. The Docs credential asks
 only for `drive.file` access, so Create can put a document only in a folder
 this app made.
+
+Google Tasks imports with its parameters as n8n wrote them: the task list under
+`task` (a plain ID or a list-picker value, `@default` for the account's own
+list) and the task under `taskId`. Tasks are created (with notes, a due date,
+a status, a completion time, a parent and the sibling they follow), read,
+listed (every page under Return All, otherwise up to Limit, default 20, with
+n8n's due, completion and change windows and its show completed, hidden and
+deleted switches), updated and deleted (answering `{"success": true}`). A due
+date keeps the day it was written on, since Google stores the date alone. An
+update's After Task (`previous`) moves the task among its siblings, which
+Google's update call does not do. A field outside an operation's own set, such
+as a parent on an update, imports as a placeholder that names it. The
+credential to create is `googleTasksOAuth2Api` (scope `tasks`). The AI tool
+variant (`googleTasksTool`) imports onto the node's tool form: the operation
+and which fields Additional Fields and Update Fields send are the author's,
+and the model fills the task list, the task and each field's value.
 
 **YouTube** (version 1) imports with n8n's own parameter names, so a node runs
 as written: the resource, operation, Fields (`part`), filters, options and
@@ -1628,6 +1645,7 @@ to the project's host.
 | `n8n-nodes-base.googleSheetsTool` | `kilasflow.googleSheetsTool` |
 | `n8n-nodes-base.googleCalendarTool` | `kilasflow.googleCalendarTool` |
 | `n8n-nodes-base.googleDocsTool` | `kilasflow.googleDocsTool` |
+| `n8n-nodes-base.googleTasksTool` | `kilasflow.googleTasksTool` |
 | `n8n-nodes-base.airtableTool` | `kilasflow.airtableTool` |
 | `n8n-nodes-base.telegramTool` | `pack.telegramTool` |
 | `@n8n/n8n-nodes-langchain.mcpClientTool` | `kilasflow.mcpClientTool` |
