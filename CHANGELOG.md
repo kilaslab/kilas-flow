@@ -32,6 +32,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- The Summarization Chain summarizes the file each item carries ("Use Node
+  Input (Binary)", n8n's `nodeInputBinary`): a PDF's text layer, or a plain
+  text, CSV, Markdown, HTML, XML, YAML or JSON file, from the binary property
+  Options > Binary Property names (`data` by default, and then the item's
+  only file when it has nothing there), split with the chain's own chunk
+  sizes or its Text Splitter. Any other kind of file, or a file with no text,
+  fails the node with a message naming it. n8n templates that
+  summarize a file import with this mode instead of a blocking placeholder.
 - A loop that goes back through a branch now runs, with no Wait or Loop Over
   Items in it: retry a model until its answer passes an If, fetch the next
   page while there is one. n8n runs these, and 19 of its 500 most-viewed
