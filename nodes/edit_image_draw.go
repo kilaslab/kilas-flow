@@ -76,15 +76,38 @@ func drawImagePrimitive(canvas *image.RGBA, fields map[string]any) error {
 	if len(shape) < 3 {
 		return nil
 	}
-	rasterizer := vector.NewRasterizer(bounds.Dx(), bounds.Dy())
+	// Only the pixels under the clipped shape are rasterized: a mask the
+	// size of the whole picture would cost a large picture's worth of memory
+	// for a dot.
+	area := polygonBounds(shape).Intersect(bounds)
+	if area.Empty() {
+		return nil
+	}
+	rasterizer := vector.NewRasterizer(area.Dx(), area.Dy())
 	rasterizer.DrawOp = draw.Over
-	rasterizer.MoveTo(float32(shape[0][0]-float64(bounds.Min.X)), float32(shape[0][1]-float64(bounds.Min.Y)))
+	originX, originY := float64(area.Min.X), float64(area.Min.Y)
+	rasterizer.MoveTo(float32(shape[0][0]-originX), float32(shape[0][1]-originY))
 	for _, point := range shape[1:] {
-		rasterizer.LineTo(float32(point[0]-float64(bounds.Min.X)), float32(point[1]-float64(bounds.Min.Y)))
+		rasterizer.LineTo(float32(point[0]-originX), float32(point[1]-originY))
 	}
 	rasterizer.ClosePath()
-	rasterizer.Draw(canvas, bounds, image.NewUniform(colour), image.Point{})
+	rasterizer.Draw(canvas, area, image.NewUniform(colour), image.Point{})
 	return nil
+}
+
+// polygonBounds is the smallest rectangle of whole pixels that holds every
+// point of a polygon.
+func polygonBounds(points [][2]float64) image.Rectangle {
+	minX, minY := math.Inf(1), math.Inf(1)
+	maxX, maxY := math.Inf(-1), math.Inf(-1)
+	for _, point := range points {
+		minX, maxX = math.Min(minX, point[0]), math.Max(maxX, point[0])
+		minY, maxY = math.Min(minY, point[1]), math.Max(maxY, point[1])
+	}
+	if !(minX <= maxX && minY <= maxY) {
+		return image.Rectangle{}
+	}
+	return image.Rect(int(math.Floor(minX)), int(math.Floor(minY)), int(math.Ceil(maxX)), int(math.Ceil(maxY)))
 }
 
 // linePolygon is the area a stroke of the given width covers along a line,
@@ -113,9 +136,14 @@ func arcPoints(points [][2]float64, centreX, centreY, radius, from, to float64) 
 	sweep := to - from
 	// A chord across an angle a strays from the arc by r(1 - cos(a/2)).
 	step := 2 * math.Acos(math.Max(-1, 1-0.05/radius))
-	segments := int(math.Ceil(math.Abs(sweep) / step))
-	segments = max(segments, 1)
-	segments = min(segments, editImageMaxCurvePoints)
+	// The count is clamped while it is still a float: a radius so large
+	// that the step rounds to nothing makes it infinite, and converting an
+	// infinite or NaN float to an int gives no particular number.
+	count := math.Ceil(math.Abs(sweep) / step)
+	if !(count < editImageMaxCurvePoints) {
+		count = editImageMaxCurvePoints
+	}
+	segments := max(int(count), 1)
 	for index := 0; index <= segments; index++ {
 		angle := from + sweep*float64(index)/float64(segments)
 		points = append(points, [2]float64{centreX + radius*math.Cos(angle), centreY + radius*math.Sin(angle)})

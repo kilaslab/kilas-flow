@@ -476,19 +476,35 @@ func extractXLSXRows(payload []byte, raw bool) (any, error) {
 			case "c":
 				inCell = false
 				cell := xlsxReadCell(cellType, strings.TrimSpace(cellText.String()), shared)
-				// A cell placed past the ones before it has empty cells
-				// before it that the file left out.
-				if cellColumn > len(current) {
+				if cells++; cells > xlsxMaxCells {
+					return nil, errXLSXTooManyCells()
+				}
+				switch {
+				case cellColumn < 0:
+					// A cell with no reference, or one past the last
+					// column, follows the one before it.
+					current = append(current, cell)
+				case cellColumn < len(current):
+					// A cell repeated or out of order takes its own
+					// column, as a later write over an earlier one.
+					current[cellColumn] = cell
+				default:
+					// A cell placed past the ones before it has empty
+					// cells before it that the file left out.
 					if cells += cellColumn - len(current); cells > xlsxMaxCells {
-						return nil, fmt.Errorf("the workbook's first sheet spreads over more than %d cells, more than Extract From File reads", xlsxMaxCells)
+						return nil, errXLSXTooManyCells()
 					}
 					for len(current) < cellColumn {
-						current = append(current, sheetCell{})
+						current = append(current, sheetCell{gap: true})
 					}
+					current = append(current, cell)
 				}
-				cells++
-				current = append(current, cell)
 			case "row":
+				// Every row counts, even an empty one, since each becomes
+				// a record as wide as the header.
+				if cells++; cells > xlsxMaxCells {
+					return nil, errXLSXTooManyCells()
+				}
 				rows = append(rows, current)
 			}
 		case xml.CharData:
@@ -497,16 +513,31 @@ func extractXLSXRows(payload []byte, raw bool) (any, error) {
 			}
 		}
 	}
+	// Every record has a field for every column the header spans, so a
+	// header far to the right over many short rows expands to far more
+	// than the file holds.
+	if spreadsheetRecordCells(rows) > xlsxMaxCells {
+		return nil, errXLSXTooManyCells()
+	}
 	return spreadsheetRecords(rows, raw), nil
 }
 
 // xlsxMaxCells caps the cells a sheet may spread over, empty ones included,
 // since a cell reference far to the right (XFD1) stands for every empty cell
-// before it.
+// before it. It also caps the fields the records read from the sheet hold.
 const xlsxMaxCells = 5_000_000
 
+// xlsxMaxColumn is the zero-based index of a sheet's last column, XFD.
+const xlsxMaxColumn = 16383
+
+func errXLSXTooManyCells() error {
+	return fmt.Errorf("the workbook's first sheet spreads over more than %d cells, more than Extract From File reads", xlsxMaxCells)
+}
+
 // xlsxColumnIndex reads the column of a cell reference such as C12 as a
-// zero-based index, or -1 when the reference has no column letters.
+// zero-based index, or -1 when the reference has no column letters or names a
+// column past XFD, the last one a sheet has; the reader places such a cell
+// after the one before it, as it does a cell with no reference.
 func xlsxColumnIndex(reference string) int {
 	column := 0
 	letters := 0
@@ -524,7 +555,7 @@ func xlsxColumnIndex(reference string) int {
 			return -1
 		}
 	}
-	if letters == 0 {
+	if letters == 0 || column-1 > xlsxMaxColumn {
 		return -1
 	}
 	return column - 1

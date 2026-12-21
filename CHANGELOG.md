@@ -343,9 +343,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   number (2 July 2026 is `46205`) and an ODS time as a fraction of a day. A CSV
   file's text is read as it is either way. n8n's `rawData` option now imports
   from Spreadsheet File and Extract From File instead of blocking, and goes
-  back out among n8n's options. The XLSX reader now places each cell by its
+  back out among n8n's options. A date-time's clock is read as written, with
+  any offset after it left aside. The XLSX reader now places each cell by its
   reference, so an empty cell a workbook leaves out of the file no longer
-  shifts the cells after it into the wrong column.
+  shifts the cells after it into the wrong column, and a cell repeated or out
+  of order lands in its own column; a header cell left out before a later one
+  names its column `__EMPTY`, `__EMPTY_1` and on, as n8n's reader does. A
+  workbook or ODS table whose records would hold more than 5,000,000 fields
+  (a header far to the right over many rows) is refused before they are built.
 - **Extract From File** reads ODS spreadsheets (operation `ods`, the first
   sheet, one item per row). n8n's Extract From File imports its ODS read, and
   its XML read as the text read that it is; an XLS read is blocking with what

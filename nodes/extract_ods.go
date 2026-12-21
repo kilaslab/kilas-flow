@@ -6,6 +6,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"io"
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -54,6 +55,12 @@ func extractODSRows(payload []byte, raw bool) (any, error) {
 	rows, err := odsFirstTable(data)
 	if err != nil {
 		return nil, err
+	}
+	// Every record has a field for every column the header spans, so a
+	// header far to the right over many one-cell rows expands to far more
+	// than the table holds.
+	if spreadsheetRecordCells(rows) > odsMaxCells {
+		return nil, errODSTooManyCells()
 	}
 	return spreadsheetRecords(rows, raw), nil
 }
@@ -291,9 +298,13 @@ func (reader *odsReader) endRow() error {
 func (reader *odsReader) count(cells int) error {
 	reader.cells += cells
 	if reader.cells > odsMaxCells {
-		return fmt.Errorf("the spreadsheet's first table expands to more than %d cells, more than Extract From File reads", odsMaxCells)
+		return errODSTooManyCells()
 	}
 	return nil
+}
+
+func errODSTooManyCells() error {
+	return fmt.Errorf("the spreadsheet's first table expands to more than %d cells, more than Extract From File reads", odsMaxCells)
 }
 
 const (
@@ -335,6 +346,10 @@ type sheetCell struct {
 	text  string
 	value any
 	typed bool // value holds the typed value, even when it is nil
+	// gap marks an empty cell an XLSX file left out before a cell placed
+	// further right, which the reader filled in; a header cell so filled
+	// names its column as SheetJS does.
+	gap bool
 }
 
 // rawValue is the cell as RAW Data reads it.
@@ -394,9 +409,13 @@ func odsTypedValue(valueType, value string) any {
 // February 1900.
 var spreadsheetEpoch = time.Date(1899, time.December, 30, 0, 0, 0, 0, time.UTC)
 
-// spreadsheetDateSerial turns an ISO date or date-time, read as UTC, into its
-// serial number: whole days since the epoch plus the time as a fraction of a
-// day.
+// spreadsheetDateSerial turns an ISO date or date-time into its serial
+// number: whole days since the epoch plus the time as a fraction of a day. A
+// spreadsheet date has no time zone, so the date and clock time are read as
+// written and an offset after them is left aside, as a sheet shows the time
+// it was given. The days are counted in seconds rather than as a
+// time.Duration, which stops at about 292 years and so cannot reach 9999 or
+// the 1600s.
 func spreadsheetDateSerial(value string) (float64, bool) {
 	text := strings.TrimSpace(value)
 	for _, layout := range []string{time.RFC3339Nano, "2006-01-02T15:04:05.999999999", "2006-01-02T15:04", "2006-01-02"} {
@@ -404,7 +423,11 @@ func spreadsheetDateSerial(value string) (float64, bool) {
 		if err != nil {
 			continue
 		}
-		return parsed.Sub(spreadsheetEpoch).Seconds() / 86400, true
+		year, month, day := parsed.Date()
+		hour, minute, second := parsed.Clock()
+		wall := time.Date(year, month, day, hour, minute, second, parsed.Nanosecond(), time.UTC)
+		seconds := wall.Unix() - spreadsheetEpoch.Unix()
+		return (float64(seconds) + float64(wall.Nanosecond())/1e9) / 86400, true
 	}
 	return 0, false
 }
@@ -469,18 +492,38 @@ func isoDurationSeconds(value string) (float64, bool) {
 	return total, true
 }
 
+// spreadsheetRecordCells is how many fields the records of rows hold in all:
+// one for each column of the header in every row after it. It stops at
+// math.MaxInt rather than overflowing.
+func spreadsheetRecordCells(rows [][]sheetCell) int {
+	if len(rows) < 2 || len(rows[0]) == 0 {
+		return 0
+	}
+	records, columns := len(rows)-1, len(rows[0])
+	if records > math.MaxInt/columns {
+		return math.MaxInt
+	}
+	return records * columns
+}
+
 // spreadsheetRecords turns rows into records keyed by the first row, the
 // shape every native spreadsheet reader emits. A column is named by its
-// header cell's text; with raw on, a cell's value is its typed value.
+// header cell's text; with raw on, a cell's value is its typed value. A
+// header cell an XLSX file left out, before a header further right, names its
+// column __EMPTY, then __EMPTY_1, __EMPTY_2 and on, as SheetJS (n8n's reader)
+// does, skipping any name another header already has; a header cell the file
+// holds with no text names its column "" as it always has. Callers cap the
+// fields first with spreadsheetRecordCells.
 func spreadsheetRecords(rows [][]sheetCell, raw bool) []any {
 	if len(rows) == 0 {
 		return []any{}
 	}
 	headers := rows[0]
+	keys := spreadsheetHeaderKeys(headers)
 	items := make([]any, 0, len(rows)-1)
 	for _, row := range rows[1:] {
-		record := make(map[string]any, len(headers))
-		for index, header := range headers {
+		record := make(map[string]any, min(len(keys), 64))
+		for index, key := range keys {
 			var value any = ""
 			if index < len(row) {
 				value = row[index].text
@@ -488,9 +531,40 @@ func spreadsheetRecords(rows [][]sheetCell, raw bool) []any {
 					value = row[index].rawValue()
 				}
 			}
-			record[strings.TrimSpace(header.text)] = value
+			record[key] = value
 		}
 		items = append(items, record)
 	}
 	return items
+}
+
+// spreadsheetHeaderKeys names each column by its header cell.
+func spreadsheetHeaderKeys(headers []sheetCell) []string {
+	keys := make([]string, len(headers))
+	taken := map[string]bool{}
+	for index, header := range headers {
+		if !header.gap {
+			keys[index] = strings.TrimSpace(header.text)
+			taken[keys[index]] = true
+		}
+	}
+	next := 0
+	for index, header := range headers {
+		if !header.gap {
+			continue
+		}
+		for {
+			name := "__EMPTY"
+			if next > 0 {
+				name = fmt.Sprintf("__EMPTY_%d", next)
+			}
+			next++
+			if !taken[name] {
+				keys[index] = name
+				taken[name] = true
+				break
+			}
+		}
+	}
+	return keys
 }
