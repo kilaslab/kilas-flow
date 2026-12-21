@@ -107,4 +107,64 @@ describe('parseChatMarkdown', () => {
 	it('leaves a lone asterisk alone', () => {
 		expect(parseChatMarkdown('2 * 3 = 6')).toEqual([{ kind: 'paragraph', inline: [{ kind: 'text', text: '2 * 3 = 6' }] }]);
 	});
+
+	it('keeps a link label free of brackets', () => {
+		expect(parseChatMarkdown('[a [b](https://example.com)')).toEqual([
+			{
+				kind: 'paragraph',
+				inline: [
+					{ kind: 'text', text: '[a ' },
+					{ kind: 'link', href: 'https://example.com', children: [{ kind: 'text', text: 'b' }] }
+				]
+			}
+		]);
+		expect(parseChatMarkdown('[v6](http://[::1]/)')).toEqual([
+			{ kind: 'paragraph', inline: [{ kind: 'link', href: 'http://[::1]/', children: [{ kind: 'text', text: 'v6' }] }] }
+		]);
+	});
+
+	// A streamed reply is parsed again on every chunk, so a reply full of
+	// unclosed brackets must not cost time quadratic in its length. Doubling
+	// the input may at most triple the time (linear doubles it, quadratic
+	// quadruples it, and quadratic mixed with linear work lands near 3.4), with a
+	// generous absolute ceiling, so a slow CI machine does not fail it; a
+	// retry absorbs a burst of load, which a real regression fails every time.
+	it.each([
+		['[', 50_000],
+		['[a](b', 10_000],
+		['[a](', 12_500],
+		['[x]', 16_000]
+	])('parses %j repeated in linear time', { retry: 2 }, (unit, count) => {
+		const source = unit.repeat(count * 2);
+		expect(parseChatMarkdown(source)).toEqual([{ kind: 'paragraph', inline: [{ kind: 'text', text: source }] }]);
+		const { single, double } = doublingParseTimes(unit, count);
+		expect(double).toBeLessThan(1000);
+		expect(double).toBeLessThanOrEqual(3 * single);
+	});
 });
+
+/**
+ * How long parsing `unit` repeated `count` and `2 * count` times takes, in
+ * ms, read so that a busy CI machine does not decide the result: both are
+ * parsed once first to warm the JIT, then nine times each, alternating so
+ * that both see the same load, and the fastest run of each is kept, being
+ * the one least disturbed by garbage collection or other work.
+ */
+function doublingParseTimes(unit: string, count: number): { single: number; double: number } {
+	const small = unit.repeat(count);
+	const large = unit.repeat(count * 2);
+	const time = (source: string): number => {
+		const started = performance.now();
+		parseChatMarkdown(source);
+		return performance.now() - started;
+	};
+	parseChatMarkdown(small);
+	parseChatMarkdown(large);
+	let single = Number.POSITIVE_INFINITY;
+	let double = Number.POSITIVE_INFINITY;
+	for (let run = 0; run < 9; run += 1) {
+		single = Math.min(single, time(small));
+		double = Math.min(double, time(large));
+	}
+	return { single, double };
+}
