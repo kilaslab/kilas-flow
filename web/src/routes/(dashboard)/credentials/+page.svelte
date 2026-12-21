@@ -16,6 +16,7 @@
 	import { deleteParams, isInUseConflict, usageOf, type CredentialUsage } from '#lib/dashboard/credential-usage.js';
 	import { DRAIN_PAGE_LIMIT, drainPages, headerCursor, readPage, type CursorPage } from '#lib/dashboard/cursor-page.js';
 	import { RequestGuard } from '#lib/dashboard/request-guard.js';
+	import { toast } from 'svelte-sonner';
 	import * as m from '#lib/paraglide/messages.js';
 
 	// The listing is paged by the server, so one request is only its first
@@ -108,10 +109,12 @@
 		deleting = true;
 		deleteError = null;
 		try {
+			const name = pendingDelete.name;
 			await deleteCredential(id, deleteParams(deleteUsage));
 			await loadCredentials();
 			deleteOpen = false;
 			pendingDelete = null;
+			toast.success(m.credentials_deleted_toast({ name }));
 		} catch (error) {
 			deleteError = message(error);
 			// A workflow attached it after the dialog opened: show which one,

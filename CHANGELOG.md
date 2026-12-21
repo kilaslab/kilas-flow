@@ -281,6 +281,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   lift and its invalid halo are theme tokens, so light tiles no longer carry
   a dark-tuned shadow. An integration whose brand colour is a red that would
   read as an error draws in the app colour instead.
+- Saving a workflow, importing one, deleting a workflow, credential or data table, saving a credential or data table, and a working credential test now confirm in the root toast; a failed test keeps its reason in the dialog. Clean reimplementation inspired by n8n's notification UX.
+
 - **Toasts, menus and dialogs.** One toast system is mounted at the root for
   every page and the embedded editor, styled with the theme tokens and
   announced through a polite live region. Every copy button confirms (or says
