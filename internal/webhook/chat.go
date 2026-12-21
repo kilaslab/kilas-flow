@@ -949,23 +949,6 @@ func fieldText(value any) (string, bool) {
 	}
 }
 
-// firstItemJSON is the first item a node run put out, on any of its outputs.
-func firstItemJSON(output json.RawMessage) (map[string]any, bool) {
-	if len(output) == 0 {
-		return nil, false
-	}
-	var ports [][]workflow.Item
-	if err := json.Unmarshal(output, &ports); err != nil {
-		return nil, false
-	}
-	for _, port := range ports {
-		for _, item := range port {
-			return itemJSON(item), true
-		}
-	}
-	return nil, false
-}
-
 // streamChat answers a message while its run goes on, as newline-delimited
 // JSON chunks: n8n's streaming wire format.
 //
