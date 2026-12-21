@@ -127,7 +127,7 @@
 							{#if attachment && credentialHost}
 								<AttachCredential {attachment} host={credentialHost} nodesLabel={group.nodes.map(nodeName).join(', ')} />
 							{/if}
-							<dl class="flex min-w-0 flex-wrap gap-x-3 gap-y-1 text-[0.6875rem] leading-4 text-muted-foreground">
+							<dl class="flex min-w-0 flex-wrap gap-x-3 gap-y-1 text-2xs leading-4 text-muted-foreground">
 								<div class="flex min-w-0 gap-1">
 									<dt class="shrink-0">{m.workflows_column_node()}</dt>
 									<dd class="min-w-0 wrap-anywhere" data-diagnostic-nodes>

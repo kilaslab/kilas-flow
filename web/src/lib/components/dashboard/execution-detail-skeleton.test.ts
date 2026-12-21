@@ -50,7 +50,7 @@ describe('the execution detail skeleton', () => {
 		const lists = classLists(html());
 		expect(lists).toContain('flex h-7 items-center gap-2');
 		expect(lists).toContain('grid grid-cols-3 gap-x-6 gap-y-1');
-		expect(source('./execution-detail.svelte')).toContain('<dl class="grid grid-cols-3 gap-x-6 gap-y-1 text-[0.8125rem]">');
+		expect(source('./execution-detail.svelte')).toContain('<dl class="grid grid-cols-3 gap-x-6 gap-y-1 text-sm">');
 	});
 
 	it('replaces the detail’s loading text', () => {

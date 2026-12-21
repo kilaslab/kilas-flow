@@ -13,7 +13,7 @@
  * bits-ui Tabs trigger both set, so one string serves both.
  */
 export const panelTabClass =
-	'h-7 shrink-0 border-b-2 border-transparent px-0 py-0 text-[0.8125rem] leading-none font-medium text-muted-foreground transition-colors hover:text-foreground aria-selected:border-(--kf-selection) aria-selected:text-foreground';
+	'h-7 shrink-0 border-b-2 border-transparent px-0 py-0 text-sm leading-none font-medium text-muted-foreground transition-colors hover:text-foreground aria-selected:border-(--kf-selection) aria-selected:text-foreground';
 
 /** The row the panel tabs sit in, ruled off from the panel below. Padding is the panel's own. */
 export const panelTabListClass = 'flex shrink-0 items-end gap-3 border-b border-border';
