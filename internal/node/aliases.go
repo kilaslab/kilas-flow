@@ -121,6 +121,7 @@ var catalogueAliases = map[string][]string{
 
 	"kilasflow.linkedIn":       {"linkedin", "social", "post", "share", "publish", "company page"},
 	"kilasflow.openWeatherMap": {"weather", "forecast", "temperature", "rain", "climate", "owm"},
+	"kilasflow.hackerNews":     {"hn", "ycombinator", "news", "stories", "tech news", "algolia", "show hn", "ask hn"},
 
 	// AI
 	"kilasflow.agent":                {"tools agent", "assistant", "llm", "chatbot", "gpt", "tools"},
