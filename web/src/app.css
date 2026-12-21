@@ -844,9 +844,19 @@
 	fill: none;
 }
 
-/* v1.6 renders an edge label as an HTML element, not SVG text. The item count
-   of a run is read off this pill, so it is set at the canvas micro size. */
+/* v1.6 renders an edge label as an HTML element, not SVG text: the wire's
+   insert/delete toolbar and its item count both sit in one. */
 .svelte-flow__edge-label {
+	font-size: var(--kf-text-2xs);
+	color: var(--muted-foreground);
+	background: var(--card);
+	padding: 0 0.25rem;
+	border-radius: 0.25rem;
+}
+
+/* The item count of a run, read off this pill at the canvas micro size. The
+   toolbar keeps the plain rule above: it draws its own frame. */
+.svelte-flow__edge-label[data-edge-items] {
 	/* A pill on the raised surface, in the UI's sans face (FEAT-xj5tv6 AC3):
 	   it labels the wire, so it reads as chrome, not as data. */
 	font-family: var(--font-sans);
