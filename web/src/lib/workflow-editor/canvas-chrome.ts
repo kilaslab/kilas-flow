@@ -1,17 +1,17 @@
 /**
  * Where the canvas's floating chrome sits, and how the view follows a node.
  *
- * The zoom controls, the minimap and the Chat button are three overlays on one
- * canvas. Left to their defaults the minimap was drawn exactly over the zoom,
- * fit and tidy buttons on any workflow past twelve nodes, so none of them could
- * be clicked (BUG-bcahaj). Each now owns a corner: the controls bottom-left, the
- * minimap bottom-right as in n8n, and the Chat button bottom-right *above* the
- * minimap when there is one.
+ * The zoom controls and the minimap are two overlays on one canvas. Left to
+ * their defaults the minimap was drawn exactly over the zoom, fit and tidy
+ * buttons on any workflow past twelve nodes, so none of them could be clicked
+ * (BUG-bcahaj). Each now owns a corner: the controls bottom-left and the
+ * minimap bottom-right as in n8n. The run buttons hold the bottom centre, and
+ * the chat lives in the dock under the canvas (FEAT-rwitwa), not over it.
  */
 
 /** Svelte Flow's own `.svelte-flow__panel` margin, which places both the controls and the minimap. */
 export const PANEL_MARGIN = 15;
-/** The minimap's size, passed to `<MiniMap>` so the Chat dock can clear it. */
+/** The minimap's size, passed to `<MiniMap>`. */
 export const MINIMAP_WIDTH = 200;
 export const MINIMAP_HEIGHT = 150;
 /**
@@ -19,19 +19,49 @@ export const MINIMAP_HEIGHT = 150;
  * left it over the bottom-right "Svelte Flow" attribution, about 19 px tall.
  */
 export const MINIMAP_BOTTOM = 26;
-/** Bottom offset of the Chat dock with nothing beneath it. */
-export const CHAT_DOCK_BOTTOM = 16;
-/** Space left between the minimap's top edge and the Chat button. */
-const CHAT_DOCK_GAP = 12;
+
+/** The run buttons' bottom offset with nothing beneath them (`bottom-4`). */
+export const RUN_BUTTONS_BOTTOM = 16;
+/** Space kept between the run buttons and the minimap, beside it or below them. */
+const RUN_BUTTONS_GAP = 12;
+
+/** Where the run buttons sit, and whether the minimap stays to make room for them. */
+export type RunButtonsPlacement = {
+	/** Pixels between the canvas's bottom edge and the run buttons. */
+	bottom: number;
+	/** The minimap is drawn; false where it gives way to the run buttons. */
+	minimap: boolean;
+};
+
+/**
+ * Where the run buttons (Execute and Open chat) sit, centred at the bottom
+ * of a canvas `canvas` in size, and whether the minimap keeps its corner.
+ *
+ * In a canvas narrow enough that the centred group would reach into the
+ * minimap in the bottom-right corner — a 1024 px window with the right rail
+ * open is enough — the group lifts above the minimap instead of covering it.
+ * Lifted, it needs about 230 px of height, which a short window with the
+ * dock open does not leave the canvas: there the group stays down and the
+ * minimap is not drawn, because running the workflow matters more than the
+ * overview. Before the canvas's width or the group is measured (0) the
+ * group stays down; before the canvas's height is, it lifts as it would in a
+ * tall canvas. Either way the minimap stays.
+ */
+export function runButtonsPlacement(canvas: { width: number; height: number }, buttons: { width: number; height: number }, minimap: boolean): RunButtonsPlacement {
+	const down = { bottom: RUN_BUTTONS_BOTTOM, minimap };
+	if (!minimap || canvas.width <= 0 || buttons.width <= 0) return down;
+	const buttonsRight = (canvas.width + buttons.width) / 2;
+	const minimapLeft = canvas.width - PANEL_MARGIN - MINIMAP_WIDTH;
+	if (buttonsRight + RUN_BUTTONS_GAP <= minimapLeft) return down;
+	const lifted = MINIMAP_BOTTOM + MINIMAP_HEIGHT + RUN_BUTTONS_GAP;
+	// The lifted group keeps the same margin above it as below it unlifted.
+	if (canvas.height > 0 && lifted + buttons.height + RUN_BUTTONS_BOTTOM > canvas.height) return { bottom: RUN_BUTTONS_BOTTOM, minimap: false };
+	return { bottom: lifted, minimap };
+}
 
 /** A minimap over a few nodes is noise; on a 63-node import it is the only way to know where you are. */
 export function showsMinimap(nodeCount: number, narrow: boolean): boolean {
 	return nodeCount > 12 && !narrow;
-}
-
-/** Pixels between the canvas's bottom edge and the Chat dock in the bottom-right corner. */
-export function chatDockBottom(minimap: boolean): number {
-	return minimap ? MINIMAP_BOTTOM + MINIMAP_HEIGHT + CHAT_DOCK_GAP : CHAT_DOCK_BOTTOM;
 }
 
 export type Viewport = { x: number; y: number; zoom: number };

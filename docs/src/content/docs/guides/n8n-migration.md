@@ -523,6 +523,7 @@ on.)
 | `n8n-nodes-base.mySql` | `kilasflow.mysql` |
 | `n8n-nodes-base.redis` | `kilasflow.redis` |
 | `n8n-nodes-base.openWeatherMap` | `kilasflow.openWeatherMap` |
+| `n8n-nodes-base.hackerNews` | `kilasflow.hackerNews` |
 | `n8n-nodes-base.telegram` | `pack.telegram` |
 | `n8n-nodes-base.slack` | `kilasflow.slack` |
 | `n8n-nodes-base.discord` | `kilasflow.discord` |
@@ -745,6 +746,15 @@ written:
   so: switch it to a generic credential that carries the same secret.
 - **None** sends no credential, whatever is attached.
 
+Only the credential the selected mode reads is asked for. n8n keeps a
+credential chosen under an earlier setting in the node's credentials map, for
+example a `googlePalmApi` beside the `anthropicApi` the node names, and never
+uses it; the report lists such a type as dropped, not used by the node, and
+asks for nothing for it. A node set to **None** asks for no credential, and one
+whose mode or type is an expression keeps every listed type, since which one
+it reads is not known until it runs. The client certificate credential
+`httpSslAuth` counts as used only when the node provides certificates.
+
 The report names the KilasFlow type to create for each, for example
 `create a KilasFlow "OpenAI" credential (type openAiApi) and attach it`. An
 `oAuth2Api` credential uses n8n's fields; for authorization code and PKCE you
@@ -868,6 +878,37 @@ signs in with an **OpenWeatherMap** credential (`openWeatherMapApi`, field
   format or location selection outside the lists above imports as blocking.
 
 The OpenWeatherMap Tool form for an AI Agent is not mapped and imports as a
+placeholder.
+
+**Hacker News** imports from version 1 with n8n's parameter names and
+defaults, and goes back out as it came. It needs no credential: it reads the
+public Hacker News search API at `hn.algolia.com/api/v1`. A node that names no
+resource reads an article, as in n8n; the import writes the resource and the
+operation down so the editor shows the fields they read, and the export leaves
+them out again where they are n8n's defaults.
+
+- **All (Get Many)** searches every item. The Keyword is the search's text and
+  the Tags (`story`, `comment`, `poll`, `show_hn`, `ask_hn`, `front_page`)
+  narrow it to items of any one of the kinds picked. Each result is one output
+  item. Without Return All it reads one page of Limit results (100 when unset;
+  the API returns at most 1,000 to one search). With Return All it reads 100
+  to a request, page after page, until the last page the API reports, and
+  stops after 50 pages in any case; the API itself stops paging after its
+  first thousand results.
+- **Article (Get)** reads one item by its numeric ID. Its comment tree,
+  `children`, is left out unless Include Comments is on.
+- **User (Get)** reads one user's profile by name.
+- **Each input item runs on its own values**, so an ID or keyword from an
+  expression reads per item. An empty ID or name, an ID that is not a number,
+  a limit that is not a whole number from 1 and an unknown tag fail the item
+  before any request.
+- **A refusal fails the item** with the status and the API's own message, such
+  as `404 … Not Found`. Under Continue on fail the item becomes an error item
+  and the others are read.
+- **A parameter the resource does not read** is dropped and named, and a
+  resource, operation or tag outside the lists above imports as blocking.
+
+The Hacker News Tool form for an AI Agent is not mapped and imports as a
 placeholder.
 
 **LinkedIn** (version 1) imports with n8n's own parameter names and defaults,
