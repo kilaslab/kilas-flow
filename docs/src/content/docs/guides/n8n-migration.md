@@ -100,10 +100,10 @@ named in the report:
   since whether the chat reads it is then unknown. Anywhere else n8n gave the
   trigger no Memory input, so the edge did nothing there and is not carried,
   and a private chat's `loadPreviousSession: memory` is not carried either.
-- `responseNodes` is kept as written and reported as blocking: KilasFlow does
-  not have Respond to Chat (`@n8n/n8n-nodes-langchain.chat`) yet, which imports
-  as the placeholder, and the chat is refused at activation until its response
-  mode is changed.
+- `responseNodes` is kept as written and reported as blocking for now: n8n's
+  Respond to Chat (`@n8n/n8n-nodes-langchain.chat`) imports as the
+  placeholder, pointing at KilasFlow's Respond to Chat
+  (`kilasflow.respondToChat`), which takes its place once you swap it in.
 - Respond to Chat as an agent's tool (`@n8n/n8n-nodes-langchain.chatTool`)
   has no counterpart: it imports as the placeholder, with a sentence on having
   the agent put the message in its answer instead.

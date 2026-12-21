@@ -272,9 +272,9 @@ func chatTriggerToKilas(node Node) (map[string]any, []Unsupported) {
 		if options["responseMode"] == chatResponseNodes && !respondToChatImports {
 			issues = append(issues, Unsupported{
 				Severity: SeverityBlocking, Field: "options.responseMode",
-				Reason: "this chat answers through Respond to Chat nodes (responseNodes), which KilasFlow does not support yet. " +
-					"The value was kept so the chat reads as it did in n8n, and the chat cannot be activated until its " +
-					"response mode is changed to lastNode, streaming or responseNode",
+				Reason: "this chat answers through Respond to Chat nodes (responseNodes). The value was kept, but n8n's " +
+					"Respond to Chat nodes import as placeholders for now: replace each with KilasFlow's Respond to Chat " +
+					"(kilasflow.respondToChat) before activating the workflow",
 			})
 		}
 		parameters["options"] = options

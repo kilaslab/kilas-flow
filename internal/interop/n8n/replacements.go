@@ -157,8 +157,8 @@ var replacements = map[string]Replacement{
 	// Respond to Chat, until its mapping arrives: then this entry goes, with
 	// respondToChatImports in chat_trigger.go.
 	n8nRespondToChatType: {
-		Type: nodes.RespondNodeType,
-		Hint: "For one reply per message, set the Chat Trigger's response mode to responseNode and answer with a Respond to Webhook node (kilasflow.respondToWebhook), or to lastNode and end the branch on the reply. Neither sends several messages in one run or waits for the visitor's answer, as n8n's Respond to Chat can.",
+		Type: nodes.RespondToChatNodeType,
+		Hint: "Replace it with KilasFlow's Respond to Chat (kilasflow.respondToChat): it sends the visitor a message, or sends one and waits for the visitor's answer, as n8n's node does. Copy the message over, and pick Send and Wait where n8n's node waited.",
 	},
 }
 

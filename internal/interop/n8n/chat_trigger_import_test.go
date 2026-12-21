@@ -603,9 +603,9 @@ func TestChatTriggerImportNamesDefaultWording(t *testing.T) {
 	}
 }
 
-// responseNodes is kept as written and reported as blocking: the chat
-// validator refuses it until Respond to Chat exists here, and a value mapped
-// to lastNode would keep answering from the last node after it does.
+// responseNodes is kept as written and reported as blocking while n8n's
+// Respond to Chat imports as a placeholder: a value mapped to lastNode would
+// answer from the last node instead of the Respond to Chat nodes.
 func TestChatTriggerImportKeepsResponseNodesAndReportsIt(t *testing.T) {
 	t.Parallel()
 
@@ -631,11 +631,12 @@ func TestChatTriggerImportKeepsResponseNodesAndReportsIt(t *testing.T) {
 	if placeholder.Severity != n8n.SeverityBlocking || !strings.Contains(placeholder.Reason, "@n8n/n8n-nodes-langchain.chat") {
 		t.Errorf("Respond to Chat placeholder issue = %#v", placeholder)
 	}
-	if placeholder.ReplacementType != "kilasflow.respondToWebhook" {
-		t.Errorf("Respond to Chat suggests %q, want kilasflow.respondToWebhook", placeholder.ReplacementType)
+	if placeholder.ReplacementType != "kilasflow.respondToChat" {
+		t.Errorf("Respond to Chat suggests %q, want kilasflow.respondToChat", placeholder.ReplacementType)
 	}
 
-	// The chat's own validator says the same thing at activation.
+	// The chat itself answers through Respond to Chat nodes: once the
+	// placeholder is replaced, it compiles.
 	document := result.Document
 	document.ID = "wf_chat"
 	kept := document.Nodes[:0]
@@ -652,9 +653,8 @@ func TestChatTriggerImportKeepsResponseNodesAndReportsIt(t *testing.T) {
 		}
 	}
 	document.Connections = edges
-	_, err := workflow.Compile(withAttachedCredentials(t, document), registry(t))
-	if err == nil || !strings.Contains(err.Error(), "responseNodes") {
-		t.Errorf("Compile() error = %v, want the chat's refusal of responseNodes", err)
+	if _, err := workflow.Compile(withAttachedCredentials(t, document), registry(t)); err != nil {
+		t.Errorf("Compile() error = %v, want the chat to accept responseNodes", err)
 	}
 }
 
