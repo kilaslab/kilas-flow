@@ -1858,8 +1858,15 @@ it was saved at, and writes one summary per item as n8n's does:
   for an insert-mode vector store, and each item the loader read gets its own
   summary. An item whose documents are all blank fails the node, as an item
   with no text does in JSON mode; no items at all (nothing reached the loader)
-  writes no summaries. n8n's version 1 always read a loader and lands on this mode. Binary
-  input imports as a blocking placeholder: extract the text first.
+  writes no summaries. n8n's version 1 always read a loader and lands on this mode.
+  "Use Node Input (Binary)" summarizes the file each item carries, from the
+  binary property Options names (`data` by default, as in n8n; left at
+  `data`, an item with no file there is read from its only file): a PDF's
+  text layer, and plain text, CSV, Markdown, HTML, XML, YAML and JSON files
+  as they are. A Word document, an EPUB, or a file with no text (a scanned
+  PDF, an empty file) fails the node with a message saying so, and the
+  item's JSON is never summarized in its place; n8n reads Word and EPUB files
+  here, so extract their text first.
 - **Chunking.** Simple splits with the node's own Characters Per Chunk and
   Overlap (1000 and 200 by default) at paragraphs, then lines, then words;
   Advanced uses the Text Splitter on the chain's splitter port, and with none
@@ -2211,16 +2218,24 @@ lists every such construct.
 
 n8n runs a workflow whose nodes route back to an earlier node. A common case is
 a poll that waits, asks a service again and checks the answer. Another is a
-branch that returns to the If that decided it. KilasFlow runs two kinds of loop:
+branch that returns to the If that decided it: retry a model until its answer
+passes, fetch the next page while there is one. KilasFlow runs three kinds of
+loop:
 
 - one whose back edge closes onto a Loop Over Items (`splitInBatches`, imported
   as `kilasflow.loop`) node, which bounds how many times it goes round;
 - one that passes through a Wait, so every pass pauses. The poll above imports
   and runs as it did in n8n, unless a Merge sits on the loop. One execution may
   go round such a loop at most 100 times, and the run fails with a message on
-  the next pass ([why](/concepts/execution-model/)).
+  the next pass ([why](/concepts/execution-model/));
+- one that goes back through a branch whose other output leaves the loop: an
+  If whose true branch goes on to the rest of the workflow, or is left
+  unconnected, while false asks again. It runs as in n8n, unless a Merge sits
+  on it, and each of its nodes may run at most 100 times in one execution.
 
-Any other loop is refused by run and activate with `workflow.invalid_topology`.
+Any other loop is refused by run and activate with `workflow.invalid_topology`:
+one where every branch leads back in, which only a node that returns nothing
+could end.
 
 The import reports each such loop as `blocking`, with `field` set to
 `connections`. The issue is attached to the node where the flow enters the
