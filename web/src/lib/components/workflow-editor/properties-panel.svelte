@@ -15,6 +15,7 @@
 	import { credentialGone, credentialIdsToProbe, credentialPresenceKey, credentialTypesFor, loaderCredentialId, probeCredentials, requiresCredential } from '#lib/workflow-editor/credentials.js';
 	import { API_ENDPOINT_NODE_TYPE, savedNodeBinds, webhookAddress } from '#lib/workflow-editor/webhook-address.js';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import OptionSelect, { type OptionSelectOption } from '#lib/components/dashboard/option-select.svelte';
 	import * as m from '#lib/paraglide/messages.js';
 
 	import NodeIcon from './node-icon.svelte';
@@ -149,13 +150,27 @@
 	// take, so choosing it opens the form and leaves the attachment as it was.
 	const NEW_CREDENTIAL = ':new-credential';
 
-	function pickCredential(typeID: string, select: HTMLSelectElement) {
-		if (select.value !== NEW_CREDENTIAL) {
-			onCredentialChange?.(typeID, select.value);
+	// The picker is controlled: "New … credential" is an action, so it opens
+	// the form and the picker goes on showing the credential that is attached.
+	function pickCredential(typeID: string, value: string) {
+		if (value !== NEW_CREDENTIAL) {
+			onCredentialChange?.(typeID, value);
 			return;
 		}
-		select.value = selectedCredential(typeID);
 		onCreateCredential?.(typeID);
+	}
+
+	const authChoices = $derived<OptionSelectOption[]>([
+		{ value: '', label: m.properties_credential_none() },
+		...applicableCredentialTypes.map((typeID) => ({ value: typeID, label: credentialTypeName(typeID) }))
+	]);
+
+	function credentialChoices(typeID: string, matching: readonly CredentialResource[], labels: Map<string, string>): OptionSelectOption[] {
+		return [
+			{ value: '', label: m.properties_credential_none() },
+			...matching.map((candidate) => ({ value: candidate.id, label: labels.get(candidate.id) ?? candidate.name })),
+			...(onCreateCredential ? [{ value: NEW_CREDENTIAL, label: m.properties_credential_new_option({ type: credentialTypeName(typeID) }), testid: 'credential-new-option' }] : [])
+		];
 	}
 
 	// The suffix that tells two same-name credentials apart by when they were
@@ -365,9 +380,9 @@
 		{/if}
 		<div class="space-y-3" inert={readOnly} class:opacity-70={readOnly}>
 			{#if activeTab === 'parameters' && applicableCredentialTypes.length > 0 && onCredentialChange}
-				<!-- One column that may shrink below its content: a native select is as
-				     wide as its longest option, so a long credential name would
-				     otherwise push the block, and the panel, sideways. -->
+				<!-- One column that may shrink below its content: the selects' triggers
+				     truncate a long credential name, which would otherwise push the
+				     block, and the panel, sideways. -->
 				<div class="grid grid-cols-[minmax(0,1fr)] gap-2 rounded-lg border border-border bg-background/40 p-2" data-credential-block>
 					<p class="text-[0.6875rem] font-medium uppercase tracking-wider text-muted-foreground">
 						{m.properties_credential()}{#if credentialRequired}<span class="text-destructive" aria-hidden="true">*</span><span class="sr-only">{m.properties_credential_required()}</span>{/if}
@@ -377,19 +392,15 @@
 					{/if}
 					{#if authPicker}
 						<label class="text-[0.6875rem] font-medium" for={`credential-auth-${node.id}`}>{m.properties_auth_type()}</label>
-						<select
+						<OptionSelect
 							id={`credential-auth-${node.id}`}
 							data-testid="credential-auth-type"
 							value={authType}
-							class="h-7 w-full min-w-0 truncate rounded-md border border-input bg-background px-1 text-xs"
+							options={authChoices}
+							class="w-full"
 							aria-describedby={`credential-auth-${node.id}-hint`}
-							onchange={(event) => chooseAuth(event.currentTarget.value)}
-						>
-							<option value="">{m.properties_credential_none()}</option>
-							{#each applicableCredentialTypes as typeID (typeID)}
-								<option value={typeID}>{credentialTypeName(typeID)}</option>
-							{/each}
-						</select>
+							onchange={chooseAuth}
+						/>
 						<p id={`credential-auth-${node.id}-hint`} class="text-[0.625rem] leading-4 text-muted-foreground">{m.properties_auth_type_hint()}</p>
 					{/if}
 					{#each shownCredentialTypes as typeID (typeID)}
@@ -397,24 +408,19 @@
 						{@const labels = credentialOptionLabels(matching, addedLabel)}
 						<label class="text-[0.6875rem] font-medium" for={`credential-${typeID}`}>{credentialTypeName(typeID)}</label>
 						<div class="flex min-w-0 items-center gap-2">
-							<select
+							<OptionSelect
 								id={`credential-${typeID}`}
 								value={selectedCredential(typeID)}
+								options={credentialChoices(typeID, matching, labels)}
+								controlled
 								title={labels.get(selectedCredential(typeID))}
-								class="h-7 w-full min-w-0 flex-1 truncate rounded-md border border-input bg-background px-1 text-xs"
+								class="w-full flex-1"
+								contentClass="max-w-96"
 								aria-invalid={credentialDeleted(typeID) ? 'true' : undefined}
 								aria-describedby={credentialDeleted(typeID) ? `credential-${typeID}-deleted` : undefined}
 								data-testid="credential-select"
-								onchange={(event) => pickCredential(typeID, event.currentTarget)}
-							>
-								<option value="">{m.properties_credential_none()}</option>
-								{#each matching as candidate (candidate.id)}
-									<option value={candidate.id}>{labels.get(candidate.id) ?? candidate.name}</option>
-								{/each}
-								{#if onCreateCredential}
-									<option value={NEW_CREDENTIAL} data-testid="credential-new-option">{m.properties_credential_new_option({ type: credentialTypeName(typeID) })}</option>
-								{/if}
-							</select>
+								onchange={(value) => pickCredential(typeID, value)}
+							/>
 							{#if selectedCredential(typeID) && !credentialDeleted(typeID)}
 								<Button variant="outline" class="shrink-0 px-2 text-[0.6875rem]" disabled={testingCredentialID !== null} onclick={() => void testSelectedCredential(typeID)}>
 									{testingCredentialID ? m.credentials_testing() : m.credentials_test()}

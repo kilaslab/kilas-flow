@@ -1,5 +1,6 @@
 import { test, expect } from '../fixtures';
 import { createEmbedSession, createWorkflow } from '../helpers/seed';
+import { expectSelectValue, listedOptions, pickOption } from '../helpers/styled-select';
 
 // A node that needs a credential nobody has made yet gets one made in place:
 // the form opens over the canvas with the type already chosen, and the saved
@@ -20,12 +21,12 @@ test('a missing credential is made from the node and attached on save', async ({
 	await page.locator('.svelte-flow__node').filter({ hasText: 'Call API' }).first().click();
 
 	const panel = page.getByRole('region', { name: 'Call API properties' });
-	await panel.getByTestId('credential-auth-type').selectOption({ label: 'HTTP Header Auth' });
-	const picker = panel.getByLabel('HTTP Header Auth', { exact: true });
+	await pickOption(page, panel.getByTestId('credential-auth-type'), 'HTTP Header Auth');
+	const picker = panel.getByRole('combobox', { name: 'HTTP Header Auth', exact: true });
 
 	// Choosing the "new" entry opens the form and leaves the node as it was
-	// until something is saved.
-	await picker.selectOption({ label: 'New HTTP Header Auth credential…' });
+	// until something is saved: the picker goes on showing "None".
+	await pickOption(page, picker, 'New HTTP Header Auth credential…');
 	const dialog = page.getByRole('dialog');
 	// The form's Type is a styled select (FEAT-f3hx3a): a combobox button,
 	// held on the type the node asked for, its value on data-value.
@@ -35,7 +36,8 @@ test('a missing credential is made from the node and attached on save', async ({
 	await expect(type).toHaveText('HTTP Header Auth');
 	await dialog.getByRole('button', { name: 'Cancel' }).click();
 	await expect(dialog).toBeHidden();
-	await expect(picker).toHaveValue('');
+	await expectSelectValue(picker, '');
+	await expect(picker).toHaveText('None');
 
 	await panel.getByTestId('credential-create-here').click();
 	await expect(dialog.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue('HTTP Header Auth credential');
@@ -46,21 +48,22 @@ test('a missing credential is made from the node and attached on save', async ({
 	await expect(dialog).toBeHidden();
 
 	await expect(page).toHaveURL(editorURL);
-	await expect(picker.locator('option:checked')).toHaveText('E2E inline header');
+	await expect(picker).toHaveText('E2E inline header');
 	// The link that opened the form is gone now there is one to pick, so
 	// focus lands on the picker rather than on the page.
 	await expect(picker).toBeFocused();
 
 	// A second one made from the picker's own entry takes the first one's
 	// place on the step, and both stay on offer.
-	await picker.selectOption({ label: 'New HTTP Header Auth credential…' });
+	await pickOption(page, picker, 'New HTTP Header Auth credential…');
+	await expect(picker).toHaveText('E2E inline header');
 	await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('E2E second header');
 	await dialog.getByRole('textbox', { name: 'Header name', exact: true }).fill('X-Other-Key');
 	await dialog.locator('#credential-field-value').fill('an0ther');
 	await dialog.getByRole('button', { name: 'Save credential' }).click();
 	await expect(dialog).toBeHidden();
-	await expect(picker.locator('option:checked')).toHaveText('E2E second header');
-	await expect(picker.locator('option')).toHaveText(['None', 'E2E inline header', 'E2E second header', 'New HTTP Header Auth credential…']);
+	await expect(picker).toHaveText('E2E second header');
+	expect(await listedOptions(page, picker)).toEqual(['None', 'E2E inline header', 'E2E second header', 'New HTTP Header Auth credential…']);
 });
 
 
@@ -88,9 +91,16 @@ test('the embedded editor offers no new credential', async ({ page, server, stub
 	await frame.locator('.svelte-flow__node').filter({ hasText: 'Call API' }).first().click({ timeout: 30_000 });
 
 	const panel = frame.getByRole('region', { name: 'Call API properties' });
-	await panel.getByTestId('credential-auth-type').selectOption({ label: 'HTTP Header Auth' });
-	await expect(panel.getByLabel('HTTP Header Auth', { exact: true })).toBeVisible();
-	await expect(panel.getByTestId('credential-new-option')).toHaveCount(0);
+	await pickOption(frame, panel.getByTestId('credential-auth-type'), 'HTTP Header Auth');
+	const picker = panel.getByRole('combobox', { name: 'HTTP Header Auth', exact: true });
+	await expect(picker).toBeVisible();
+	// The list is portalled to the frame's body, so the "new" entry is looked
+	// for there with the list open.
+	await picker.click();
+	await expect(frame.locator('[data-slot="select-content"]').getByRole('option', { name: 'None', exact: true })).toBeVisible();
+	await expect(frame.getByTestId('credential-new-option')).toHaveCount(0);
+	await page.keyboard.press('Escape');
+	await expect(frame.locator('[data-slot="select-content"]')).toBeHidden();
 	await expect(panel.getByTestId('credential-create-here')).toHaveCount(0);
 	await expect(panel).toContainText('add one under Credentials');
 });

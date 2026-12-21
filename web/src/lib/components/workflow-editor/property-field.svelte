@@ -7,6 +7,13 @@
 	// not re-ask the server for it.
 	const optionsCache = new Map<string, { options: { label: string; value: string }[]; reason: string }>();
 	const schemaCache = new Map<string, { fields: MapperColumnShape[]; reason: string }>();
+
+	// A true/false value as a choice of two, the way a boolean column or a
+	// boolean assignment row is picked.
+	const BOOLEAN_CHOICES = [
+		{ value: 'true', label: 'true' },
+		{ value: 'false', label: 'false' }
+	] as const;
 </script>
 
 <script lang="ts">
@@ -86,6 +93,7 @@ import { assistKey, completionInsertion, expressionCompletions, type CompletionC
 	} from '#lib/workflow-editor/collection.js';
 import { asExpression, asFixed, expressionFromTyping, expressionTemplate, isExpression, needsMultiline } from '#lib/workflow-editor/parameter.js';
 	import CodeEditor from './code-editor.svelte';
+	import OptionSelect, { type OptionSelectOption } from '#lib/components/dashboard/option-select.svelte';
 	import { Switch } from '#lib/components/ui/switch/index.js';
 import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js';
 	import * as m from '#lib/paraglide/messages.js';
@@ -727,6 +735,54 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 	// rows pick no value type: the database compares in the column's own.
 	const declaredOperations = $derived(property.typeOptions?.operations?.length ? property.typeOptions.operations : null);
 
+	// The lists the styled selects below offer (FEAT-f3hx3a). Each is derived
+	// and so worked out only when its select is drawn: a field of another kind
+	// never reads it.
+	const optionChoices = $derived<OptionSelectOption[]>([
+		// A stored value the list does not hold is a choice of its own, shown
+		// first, so a saved node, a pending loader or a failed one never reads
+		// as the first option and a silent change.
+		...(stringValue !== '' && !selectableOptions.some((option) => option.value === stringValue) ? [{ value: stringValue, label: stringValue }] : []),
+		...selectableOptions.map((option) => ({ value: option.value, label: option.label }))
+	]);
+	const addChoices = $derived<OptionSelectOption[]>([
+		{ value: '', label: m.properties_add_option() },
+		...addable.map((field) => ({ value: field.key, label: field.label }))
+	]);
+	const assignmentTypeChoices = $derived<OptionSelectOption<AssignmentType>[]>(ASSIGNMENT_TYPES.map((type) => ({ value: type, label: assignmentTypeLabels[type]() })));
+	const locatorModeChoices = $derived<OptionSelectOption[]>([
+		...(property.modes ?? []).map((mode) => ({ value: mode.name, label: mode.label })),
+		...(!locatorMode ? [{ value: locator.mode, label: locator.mode || m.properties_unknown_locator_mode() }] : [])
+	]);
+	const locatorValueChoices = $derived<OptionSelectOption[]>([
+		{ value: '', label: (locatorMode?.kind === 'options' ? locatorMode.placeholder : '') || m.properties_choose() },
+		...selectableOptions.map((option) => ({ value: option.value, label: option.label }))
+	]);
+	const mappingModeChoices = $derived<OptionSelectOption[]>([
+		{ value: 'defineBelow', label: m.properties_map_manually() },
+		{ value: 'autoMapInputData', label: m.properties_map_automatically() }
+	]);
+	const combinatorChoices = $derived<OptionSelectOption<'and' | 'or'>[]>([
+		{ value: 'and', label: m.properties_all_and() },
+		{ value: 'or', label: m.properties_any_or() }
+	]);
+	const conditionTypeChoices = $derived<OptionSelectOption<ConditionValueType>[]>([
+		{ value: 'string', label: m.properties_type_string() },
+		{ value: 'number', label: m.properties_type_number() },
+		{ value: 'boolean', label: m.properties_type_boolean() },
+		{ value: 'dateTime', label: m.properties_type_datetime() },
+		{ value: 'array', label: m.properties_type_array() },
+		{ value: 'object', label: m.properties_type_object() }
+	]);
+
+	function operatorChoices(type: ConditionValueType, operation: ConditionOperator): OptionSelectOption<ConditionOperator>[] {
+		return operationsFor(type, operation, declaredOperations).map((option) => ({ value: option, label: operatorLabels[option]() }));
+	}
+
+	function columnChoices(column: MapperColumn): OptionSelectOption[] {
+		return [{ value: '', label: m.properties_choose() }, ...(column.options ?? []).map((option) => ({ value: option.value, label: option.label }))];
+	}
+
 	function writeFilter(next: { combinator?: 'and' | 'or'; conditions?: Condition[] }) {
 		onChange(
 			writeFilterValue({
@@ -861,17 +917,9 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 
 {#snippet columnInput(column: MapperColumn)}
 	{#if columnControl(column.type) === 'boolean'}
-		<select aria-label={column.displayName} value={String(mapping.value[column.id] ?? 'false')} class="h-7 rounded border border-input bg-background px-1 text-[0.6875rem]" onchange={(event) => setColumn(column.id, event.currentTarget.value === 'true')}>
-			<option value="true">true</option>
-			<option value="false">false</option>
-		</select>
+		<OptionSelect aria-label={column.displayName} value={String(mapping.value[column.id] ?? 'false')} options={BOOLEAN_CHOICES} class="w-full text-[0.6875rem]" onchange={(next) => setColumn(column.id, next === 'true')} />
 	{:else if column.options && column.options.length > 0}
-		<select aria-label={column.displayName} value={displayValue(mapping.value[column.id])} class="h-7 rounded border border-input bg-background px-1 text-[0.6875rem]" onchange={(event) => setColumn(column.id, event.currentTarget.value)}>
-			<option value="">{m.properties_choose()}</option>
-			{#each column.options as option (option.value)}
-				<option value={option.value}>{option.label}</option>
-			{/each}
-		</select>
+		<OptionSelect aria-label={column.displayName} value={displayValue(mapping.value[column.id])} options={columnChoices(column)} class="w-full text-[0.6875rem]" onchange={(next) => setColumn(column.id, next)} />
 	{:else}
 		<!-- A number column of a mapper the model can fill is a text box: a
 		     number input refuses the braces a fixed expression needs. -->
@@ -1040,14 +1088,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 		     even when it is not in the list — a saved node, a loader still
 		     pending, or a loader that failed must not render as the first
 		     option and read back as a silent change. -->
-		<select id={`property-${fieldID}`} value={stringValue} class="h-7 rounded-md border border-input bg-background px-1 text-xs" onchange={(event) => onChange(event.currentTarget.value)}>
-			{#if stringValue !== '' && !selectableOptions.some((option) => option.value === stringValue)}
-				<option value={stringValue}>{stringValue}</option>
-			{/if}
-			{#each selectableOptions as option (option.value)}
-				<option value={option.value}>{option.label}</option>
-			{/each}
-		</select>
+		<OptionSelect id={`property-${fieldID}`} value={stringValue} options={optionChoices} class="w-full" onchange={(next) => onChange(next)} />
 		{#if loadState.reason}
 			<p class="text-[0.6875rem] leading-4 text-muted-foreground">{loadState.reason}</p>
 		{/if}
@@ -1166,21 +1207,19 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 				</div>
 			{/each}
 			{#if addable.length > 0}
-				<select
+				<!-- Every row is an action: a pick adds that option, and the
+				     select, which is controlled, goes on reading "Add option". -->
+				<OptionSelect
 					aria-label={m.properties_add_property({ label: property.label })}
 					value=""
-					class="h-7 justify-self-start rounded-md border border-input bg-background px-1 text-xs"
-					onchange={(event) => {
-						const field = addable.find((candidate) => candidate.key === event.currentTarget.value);
+					options={addChoices}
+					controlled
+					class="justify-self-start"
+					onchange={(key) => {
+						const field = addable.find((candidate) => candidate.key === key);
 						if (field) onChange(addOption(value, field));
-						event.currentTarget.value = '';
 					}}
-				>
-					<option value="">{m.properties_add_option()}</option>
-					{#each addable as field (field.key)}
-						<option value={field.key}>{field.label}</option>
-					{/each}
-				</select>
+				/>
 			{:else if chosenOptions.length === 0 && strandedKeys.length === 0}
 				<p class="text-[0.6875rem] leading-4 text-muted-foreground">{m.properties_no_applicable_options()}</p>
 			{/if}
@@ -1231,19 +1270,12 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 					     and the type reads in full. -->
 					<div class="grid grid-cols-[minmax(0,1fr)_6.5rem] items-center gap-1">
 						<input aria-label={m.properties_field_name_aria({ label: property.label })} value={row.name} placeholder={m.properties_field_name_placeholder()} class="h-7 min-w-0 rounded border border-input bg-background px-1 font-mono text-[0.6875rem]" oninput={(event) => updateAssignment(index, { name: event.currentTarget.value })} />
-						<select aria-label={`${property.label} field type`} value={row.type} class="h-7 min-w-0 rounded border border-input bg-background px-1 text-[0.6875rem]" onchange={(event) => retypeAssignment(index, event.currentTarget.value as AssignmentType)}>
-							{#each ASSIGNMENT_TYPES as type (type)}
-								<option value={type}>{assignmentTypeLabels[type]()}</option>
-							{/each}
-						</select>
+						<OptionSelect aria-label={`${property.label} field type`} value={row.type} options={assignmentTypeChoices} class="w-full text-[0.6875rem]" onchange={(next) => retypeAssignment(index, next)} />
 					</div>
 					<div class="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-1">
 						<span class="sr-only">{m.properties_value_label()}</span>
 						{#if row.type === 'boolean' && !assignmentIsExpression(row)}
-							<select aria-label={m.properties_field_value_aria({ label: property.label })} value={row.value === true ? 'true' : 'false'} class="h-7 rounded border border-input bg-background px-1 text-[0.6875rem]" onchange={(event) => updateAssignment(index, { value: event.currentTarget.value === 'true' })}>
-								<option value="true">true</option>
-								<option value="false">false</option>
-							</select>
+							<OptionSelect aria-label={m.properties_field_value_aria({ label: property.label })} value={row.value === true ? 'true' : 'false'} options={BOOLEAN_CHOICES} class="w-full text-[0.6875rem]" onchange={(next) => updateAssignment(index, { value: next === 'true' })} />
 						{:else if assignmentText(row).includes('\n')}
 							<!-- Same rule as top-level strings: a multi-line row value
 							     gets a textarea, never an input that would flatten it. -->
@@ -1271,14 +1303,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 		     it rather than above it as a separate field. -->
 		<div class="grid gap-1">
 			<div class="flex items-start gap-1">
-				<select aria-label={m.properties_locator_mode_aria({ label: property.label })} value={locator.mode} class="h-7 w-28 shrink-0 rounded-md border border-input bg-background px-1 text-[0.6875rem]" onchange={(event) => onChange(writeLocator(switchMode(property, locator, event.currentTarget.value)))}>
-					{#each property.modes ?? [] as mode (mode.name)}
-						<option value={mode.name}>{mode.label}</option>
-					{/each}
-					{#if !locatorMode}
-						<option value={locator.mode}>{locator.mode || m.properties_unknown_locator_mode()}</option>
-					{/if}
-				</select>
+				<OptionSelect aria-label={m.properties_locator_mode_aria({ label: property.label })} value={locator.mode} options={locatorModeChoices} class="w-28 shrink-0 text-[0.6875rem]" onchange={(next) => onChange(writeLocator(switchMode(property, locator, next)))} />
 				{#if !locatorMode}
 					<!-- A mode this build does not know. Read-only and named,
 					     rather than an empty control that reads as "this field
@@ -1287,12 +1312,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 						{locatorDisplay ? m.properties_unknown_mode({ mode: locator.mode, value: locatorDisplay }) : m.properties_unknown_mode_empty({ mode: locator.mode })}
 					</p>
 				{:else if locatorMode.kind === 'options'}
-					<select id={`property-${fieldID}`} value={displayValue(locator.value)} class="h-7 min-w-0 flex-1 rounded-md border border-input bg-background px-1 text-xs" onchange={(event) => onChange(writeLocator({ ...locator, value: event.currentTarget.value, cachedResultName: selectedLabel(event.currentTarget.value) }))}>
-						<option value="">{locatorMode.placeholder || m.properties_choose()}</option>
-						{#each selectableOptions as option (option.value)}
-							<option value={option.value}>{option.label}</option>
-						{/each}
-					</select>
+					<OptionSelect id={`property-${fieldID}`} value={displayValue(locator.value)} options={locatorValueChoices} class="flex-1" onchange={(next) => onChange(writeLocator({ ...locator, value: next, cachedResultName: selectedLabel(next) }))} />
 				{:else}
 					<input id={`property-${fieldID}`} value={displayValue(locator.value)} placeholder={locatorMode.placeholder ?? ''} class="h-7 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-xs" oninput={(event) => onChange(writeLocator({ ...locator, value: event.currentTarget.value }))} />
 				{/if}
@@ -1316,10 +1336,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 			{#if property.mapper?.supportsAutoMap}
 				<label class="grid gap-1 text-[0.6875rem]">
 					<span class="text-muted-foreground">{m.properties_mapping_column_mode()}</span>
-					<select aria-label={m.properties_mapping_mode_aria({ label: property.label })} value={mapping.mappingMode} class="h-7 rounded border border-input bg-background px-1 text-[0.6875rem]" onchange={(event) => onChange(writeMapping({ ...mapping, mappingMode: event.currentTarget.value }, schemaColumns))}>
-						<option value="defineBelow">{m.properties_map_manually()}</option>
-						<option value="autoMapInputData">{m.properties_map_automatically()}</option>
-					</select>
+					<OptionSelect aria-label={m.properties_mapping_mode_aria({ label: property.label })} value={mapping.mappingMode} options={mappingModeChoices} class="w-full text-[0.6875rem]" onchange={(next) => onChange(writeMapping({ ...mapping, mappingMode: next }, schemaColumns))} />
 				</label>
 			{/if}
 			{#if matchableColumns(schemaColumns).length > 0}
@@ -1409,10 +1426,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 		<div class="grid gap-2 rounded-md border border-input p-1">
 			<div class="flex items-center gap-2">
 				<span class="text-[0.6875rem] text-muted-foreground">{m.properties_conditions_match()}</span>
-				<select aria-label={m.properties_combinator_aria({ label: property.label })} value={conditionFilter.combinator} class="h-7 rounded border border-input bg-background px-1 text-[0.6875rem]" onchange={(event) => writeFilter({ combinator: event.currentTarget.value === 'or' ? 'or' : 'and' })}>
-					<option value="and">{m.properties_all_and()}</option>
-					<option value="or">{m.properties_any_or()}</option>
-				</select>
+				<OptionSelect aria-label={m.properties_combinator_aria({ label: property.label })} value={conditionFilter.combinator} options={combinatorChoices} class="text-[0.6875rem]" onchange={(next) => writeFilter({ combinator: next === 'or' ? 'or' : 'and' })} />
 			</div>
 			{#each conditionFilter.conditions as row, index (index)}
 				<div class="grid gap-1 rounded border border-border/70 p-1">
@@ -1431,23 +1445,9 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 					</div>
 					<div class={declaredOperations ? 'grid gap-1' : 'grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-1'}>
 						{#if !declaredOperations}
-							<select aria-label={m.properties_condition_type_aria({ label: property.label, index: index + 1 })} value={row.operator.type} class="h-7 rounded border border-input bg-background px-1 text-[0.6875rem]" onchange={(event) => writeFilter({ conditions: updateCondition(conditionFilter.conditions, index, { operator: operatorForType(event.currentTarget.value as ConditionValueType, row.operator.operation) }) })}>
-								<option value="string">{m.properties_type_string()}</option>
-								<option value="number">{m.properties_type_number()}</option>
-								<option value="boolean">{m.properties_type_boolean()}</option>
-								<option value="dateTime">{m.properties_type_datetime()}</option>
-								<option value="array">{m.properties_type_array()}</option>
-								<option value="object">{m.properties_type_object()}</option>
-							</select>
+							<OptionSelect aria-label={m.properties_condition_type_aria({ label: property.label, index: index + 1 })} value={row.operator.type} options={conditionTypeChoices} class="w-full text-[0.6875rem]" onchange={(next) => writeFilter({ conditions: updateCondition(conditionFilter.conditions, index, { operator: operatorForType(next, row.operator.operation) }) })} />
 						{/if}
-						<select aria-label={m.properties_condition_operator_aria({ label: property.label, index: index + 1 })} value={row.operator.operation} class="h-7 rounded border border-input bg-background px-1 text-[0.6875rem]" onchange={(event) => {
-							const operation = event.currentTarget.value as ConditionOperator;
-							writeFilter({ conditions: updateCondition(conditionFilter.conditions, index, { operator: { type: row.operator.type, operation } }) });
-						}}>
-							{#each operationsFor(row.operator.type, row.operator.operation, declaredOperations) as operation (operation)}
-								<option value={operation}>{operatorLabels[operation]()}</option>
-							{/each}
-						</select>
+						<OptionSelect aria-label={m.properties_condition_operator_aria({ label: property.label, index: index + 1 })} value={row.operator.operation} options={operatorChoices(row.operator.type, row.operator.operation)} class="w-full text-[0.6875rem]" onchange={(operation) => writeFilter({ conditions: updateCondition(conditionFilter.conditions, index, { operator: { type: row.operator.type, operation } }) })} />
 					</div>
 					{#if !VALUELESS_OPERATORS.includes(row.operator.operation)}
 						<div class="flex items-center gap-1">

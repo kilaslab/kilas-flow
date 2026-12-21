@@ -1,0 +1,49 @@
+import { expect, type FrameLocator, type Locator, type Page } from '@playwright/test';
+
+// The styled select (FEAT-f3hx3a, web/src/lib/components/dashboard/option-select.svelte)
+// is a button with the combobox role. Its label names it, its value is on the
+// trigger's data-value, and its options are in a list portalled to the end of
+// the body once it is opened, so an option is found on the page, not inside
+// the trigger. A native select's selectOption, toHaveValue and
+// locator('option') have these in their place.
+
+/** Where a list is looked for: the page, or the frame an embed runs in. */
+type Scope = Page | FrameLocator;
+
+/**
+ * The open list of a styled select. Found by its slot rather than by the
+ * listbox role: the expression editor's suggestions are a listbox too.
+ */
+export function selectList(scope: Scope): Locator {
+	return scope.locator('[data-slot="select-content"]');
+}
+
+/**
+ * Opens `trigger` with the pointer and picks the option named `option`. The
+ * list closes. A controlled select (one whose options are actions, such as
+ * "New … credential") goes on showing its own value, so the trigger's text is
+ * the caller's to check.
+ */
+export async function pickOption(scope: Scope, trigger: Locator, option: string): Promise<void> {
+	await trigger.click();
+	const list = selectList(scope);
+	await expect(list).toBeVisible();
+	await list.getByRole('option', { name: option, exact: true }).click();
+	await expect(list).toBeHidden();
+}
+
+/** The options `trigger` offers, by their text, read from its open list; the list is closed again. */
+export async function listedOptions(page: Page, trigger: Locator): Promise<string[]> {
+	await trigger.click();
+	const list = selectList(page);
+	await expect(list).toBeVisible();
+	const names = (await list.getByRole('option').allTextContents()).map((name) => name.trim());
+	await page.keyboard.press('Escape');
+	await expect(list).toBeHidden();
+	return names;
+}
+
+/** The value a styled select holds: its trigger's data-value. */
+export async function expectSelectValue(trigger: Locator, value: string): Promise<void> {
+	await expect(trigger).toHaveAttribute('data-value', value);
+}
