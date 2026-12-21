@@ -388,18 +388,46 @@ test('the widget embedded on an origin the chat does not allow is refused, by th
 	expect(await executionCount(kf.baseURL, chat.workflowId)).toBe(0);
 
 	// A message with a file is a multipart form post, which a browser sends
-	// from any site with no preflight to stop it. The chat refuses it itself,
+	// from any site with no preflight to stop it: here a real form on the
+	// host page, submitted as a navigation, which every browser sends with
+	// the page's Origin and no CORS check at all. The chat refuses it itself,
 	// from the Origin the browser names, and nothing runs.
 	const refused = page.waitForResponse((response) => response.request().method() === 'POST' && response.url() === chat.url);
-	await page.evaluate(async (url) => {
-		const form = new FormData();
-		form.append('action', 'sendMessage');
-		form.append('sessionId', 'cross-site-1');
-		form.append('chatInput', 'Run this from a site the chat does not know');
-		form.append('files', new Blob(['hello'], { type: 'text/plain' }), 'note.txt');
-		await fetch(url, { method: 'POST', mode: 'no-cors', body: form });
+	await page.evaluate((url) => {
+		const form = document.createElement('form');
+		form.method = 'POST';
+		form.action = url;
+		form.enctype = 'multipart/form-data';
+		const fields: Record<string, string> = {
+			action: 'sendMessage',
+			sessionId: 'cross-site-1',
+			chatInput: 'Run this from a site the chat does not know'
+		};
+		for (const [name, value] of Object.entries(fields)) {
+			const input = document.createElement('input');
+			input.type = 'hidden';
+			input.name = name;
+			input.value = value;
+			form.append(input);
+		}
+		const files = document.createElement('input');
+		files.type = 'file';
+		files.name = 'files';
+		const transfer = new DataTransfer();
+		transfer.items.add(new File(['hello'], 'note.txt', { type: 'text/plain' }));
+		files.files = transfer.files;
+		form.append(files);
+		document.body.append(form);
+		// After this evaluation has answered, so the navigation the submit
+		// starts cannot take its execution context away first.
+		setTimeout(() => form.submit(), 0);
 	}, chat.url);
-	expect((await refused).status()).toBe(403);
+	const refusal = await refused;
+	expect(refusal.status()).toBe(403);
+	expect(refusal.request().isNavigationRequest()).toBe(true);
+	const sent = await refusal.request().allHeaders();
+	expect(sent['origin']).toBe(host.origin);
+	expect(sent['content-type']).toMatch(/^multipart\/form-data; boundary=/);
 	expect(await executionCount(kf.baseURL, chat.workflowId)).toBe(0);
 	// The same post from the allowed site's origin, as a server can send it,
 	// is taken: the refusal is the origin's, not the post's.
