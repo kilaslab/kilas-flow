@@ -16,7 +16,7 @@ describe('the panel tab style (FEAT-kpn0m3 AC4)', () => {
 		const classes = tokens(panelTabClass);
 
 		expect(classes).toContain('h-7');
-		expect(classes).toContain('text-[0.8125rem]');
+		expect(classes).toContain('text-sm');
 		expect(classes).toContain('font-medium');
 		expect(classes).toContain('border-b-2');
 		expect(classes).toContain('border-transparent');

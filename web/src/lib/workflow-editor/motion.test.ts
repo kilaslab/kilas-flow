@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest';
 
 import {
 	CANVAS_DURATION_FALLBACK_MS,
+	LARGE_CANVAS_NODES,
 	WHEEL_ZOOM_STEP,
 	afterExit,
 	canvasDuration,
 	durationToken,
 	parseCssDuration,
 	prefersReducedMotion,
+	revealDuration,
 	wheelDeltaPixels,
 	wheelZoomFactor,
 	wheelZoomViewport,
@@ -51,6 +53,23 @@ describe('parseCssDuration', () => {
 
 	it.each(['', '   ', 'var(--kf-dur-canvas)', '280', '-1s', 'fast', '1e3ms', null, undefined])('refuses %j', (value) => {
 		expect(parseCssDuration(value)).toBeNull();
+	});
+});
+
+describe('revealDuration (FEAT-zhdxc4 AC2)', () => {
+	it('animates the reveal over --kf-dur-canvas up to LARGE_CANVAS_NODES nodes', () => {
+		expect(LARGE_CANVAS_NODES).toBe(150);
+		expect(revealDuration(1, env({ '--kf-dur-canvas': '280ms' }))).toBe(280);
+		expect(revealDuration(LARGE_CANVAS_NODES, env({ '--kf-dur-canvas': '280ms' }))).toBe(280);
+	});
+
+	it('jumps on a larger canvas, whatever the token says', () => {
+		expect(revealDuration(LARGE_CANVAS_NODES + 1, env({ '--kf-dur-canvas': '280ms' }))).toBe(0);
+		expect(revealDuration(300, env({ '--kf-dur-canvas': '1s' }))).toBe(0);
+	});
+
+	it('still jumps under prefers-reduced-motion on any canvas', () => {
+		expect(revealDuration(3, env({ '--kf-dur-canvas': '280ms' }, true))).toBe(0);
 	});
 });
 

@@ -210,7 +210,7 @@
 					{#if identity.data.email}
 						<div class="flex gap-2"><dt class="w-20 shrink-0 text-muted-foreground">{m.settings_email()}</dt><dd class="min-w-0 truncate">{identity.data.email}</dd></div>
 					{/if}
-					<div class="flex gap-2"><dt class="w-20 shrink-0 text-muted-foreground">{m.settings_tenant()}</dt><dd class="min-w-0 truncate font-mono text-[0.6875rem]">{identity.data.tenantId}</dd></div>
+					<div class="flex gap-2"><dt class="w-20 shrink-0 text-muted-foreground">{m.settings_tenant()}</dt><dd class="min-w-0 truncate font-mono text-2xs">{identity.data.tenantId}</dd></div>
 					<div class="flex gap-2"><dt class="w-20 shrink-0 text-muted-foreground">{m.common_signed_in()}</dt><dd>{m.settings_signed_in_as({ kind: identity.data.kind })}</dd></div>
 				</dl>
 				<Button variant="outline" class="mt-3" onclick={() => void signOut()}>
@@ -309,7 +309,7 @@
 										<span class="font-mono">{key.prefix}</span>
 										{m.settings_key_created({ at: formatTimestamp(key.createdAt) })}
 										{#if key.lastUsedAt}{m.settings_key_last_used({ at: formatTimestamp(key.lastUsedAt) })}{/if}
-										{#if key.revokedAt}<span class="ml-1 rounded border border-border bg-muted px-1 py-0 text-[0.625rem]">{m.settings_key_revoked()}</span>{/if}
+										{#if key.revokedAt}<span class="ml-1 rounded border border-border bg-muted px-1 py-0 text-2xs">{m.settings_key_revoked()}</span>{/if}
 									</p>
 								</div>
 								{#if !key.revokedAt}
@@ -353,7 +353,7 @@
 			{:else if health.data}
 				<dl class="mt-2 grid gap-1 text-xs">
 					<div class="flex gap-2"><dt class="w-20 shrink-0 text-muted-foreground">{m.settings_status()}</dt><dd>{health.data.status}</dd></div>
-					<div class="flex gap-2"><dt class="w-20 shrink-0 text-muted-foreground">{m.settings_version()}</dt><dd class="font-mono text-[0.6875rem]">{health.data.version}</dd></div>
+					<div class="flex gap-2"><dt class="w-20 shrink-0 text-muted-foreground">{m.settings_version()}</dt><dd class="font-mono text-2xs">{health.data.version}</dd></div>
 				</dl>
 			{/if}
 		</section>
