@@ -106,10 +106,17 @@ func (reader *ChatHistoryReader) ChatHistory(ctx context.Context, request webhoo
 	}
 	messages := make([]webhook.ChatMessage, 0, len(stored))
 	for _, message := range stored {
-		switch {
-		case message.Role == ai.RoleUser:
+		// An entry with no text is dropped, whoever it claims to be from: a
+		// visitor has nothing to read in it, and showing it would tell a
+		// foreign list (a `{"type":"human"}` that some other program wrote
+		// under the key the visitor named) from a missing key.
+		if strings.TrimSpace(message.Content) == "" {
+			continue
+		}
+		switch message.Role {
+		case ai.RoleUser:
 			messages = append(messages, webhook.ChatMessage{Role: webhook.ChatRoleHuman, Content: message.Content})
-		case message.Role == ai.RoleAssistant && strings.TrimSpace(message.Content) != "":
+		case ai.RoleAssistant:
 			messages = append(messages, webhook.ChatMessage{Role: webhook.ChatRoleAI, Content: message.Content})
 		}
 	}
