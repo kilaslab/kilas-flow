@@ -190,9 +190,22 @@ export async function measureDesign(page: Page): Promise<DesignMetrics> {
 	});
 }
 
+/**
+ * Logs the surface's design metrics and holds the budgets the UI already
+ * meets (FEAT-egm8bf AC3, FEAT-pqnxx4 AC1, FEAT-6m295t AC1): no text under
+ * 4.5:1 (3:1 large), at most six font sizes and none under 11px, at most
+ * three weights. Radii (<=4), control heights (<=3 of 24/28/32) and editor
+ * backgrounds (<=12) are logged and not yet held: the canvas still draws
+ * more than that.
+ */
 async function report(page: Page, surface: string, testInfo: { project: { name: string } }): Promise<void> {
 	const metrics = await measureDesign(page);
 	console.log(`DESIGN-BUDGET ${JSON.stringify({ surface, project: testInfo.project.name, ...metrics })}`);
+	const where = `${surface} (${testInfo.project.name})`;
+	expect.soft(metrics.contrastFailures, `${where}: text under its contrast minimum`).toEqual([]);
+	expect.soft(metrics.fontSizes.length, `${where}: font sizes ${metrics.fontSizes.join(', ')}`).toBeLessThanOrEqual(6);
+	expect.soft(Math.min(...metrics.fontSizes.map(parseFloat)), `${where}: font sizes ${metrics.fontSizes.join(', ')}`).toBeGreaterThanOrEqual(11);
+	expect.soft(metrics.fontWeights.length, `${where}: font weights ${metrics.fontWeights.join(', ')}`).toBeLessThanOrEqual(3);
 }
 
 // --- The seeded workspace ---
