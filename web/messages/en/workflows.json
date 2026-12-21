@@ -151,7 +151,6 @@
   "workflows_copied": "Copied",
   "workflows_copy_url": "Copy URL",
   "workflows_copy_webhook_url_for": "Copy webhook URL for {name}",
-  "workflows_error_copy": "Copying failed in this browser — select the address above and copy it by hand.",
   "workflows_open_named_in_editor": "Open {name} in the editor",
   "workflows_import_empty_note": "No issues — everything in this file carried exactly.",
   "workflows_report_title": "Import report",

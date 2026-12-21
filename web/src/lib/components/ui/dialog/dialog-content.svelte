@@ -16,6 +16,7 @@
 		children,
 		showCloseButton = true,
 		overlayClass,
+		size = 'sm',
 		...restProps
 	}: WithoutChildrenOrChild<DialogPrimitive.ContentProps> & {
 		portalProps?: WithoutChildrenOrChild<ComponentProps<typeof DialogPortal>>;
@@ -23,7 +24,14 @@
 		showCloseButton?: boolean;
 		/** Classes for this dialog's own overlay, such as a higher layer. */
 		overlayClass?: string;
+		/**
+		 * The width step (FEAT-3ykb4v AC3): sm 400px for a question or a short
+		 * form, md 560px for a full form, lg 720px for a viewer or an editor.
+		 */
+		size?: 'sm' | 'md' | 'lg';
 	} = $props();
+
+	const WIDTH = { sm: 'sm:max-w-(--kf-dialog-sm)', md: 'sm:max-w-(--kf-dialog-md)', lg: 'sm:max-w-(--kf-dialog-lg)' } as const;
 </script>
 
 <DialogPortal {...portalProps}>
@@ -32,7 +40,8 @@
 		bind:ref
 		data-slot="dialog-content"
 		class={cn(
-			"grid max-h-[calc(100dvh-2rem)] max-w-[calc(100%-2rem)] gap-4 overflow-y-auto overscroll-contain rounded-xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 data-open:duration-(--kf-dur-panel) data-open:ease-(--kf-ease-out) data-closed:duration-(--kf-dur-exit) data-closed:ease-(--kf-ease-in) sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 fixed top-1/2 left-1/2 z-50 w-full -translate-x-1/2 -translate-y-1/2 focus-region",
+			"grid max-h-[calc(100dvh-2rem)] max-w-[calc(100%-2rem)] gap-4 overflow-x-hidden overflow-y-auto overscroll-contain rounded-xl bg-popover p-4 text-sm text-popover-foreground shadow-(--kf-shadow-3) data-open:duration-(--kf-dur-panel) data-open:ease-(--kf-ease-out) data-closed:duration-(--kf-dur-exit) data-closed:ease-(--kf-ease-in) data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 fixed top-1/2 left-1/2 z-50 w-full -translate-x-1/2 -translate-y-1/2 focus-region",
+			WIDTH[size],
 			className
 		)}
 		{...restProps}
