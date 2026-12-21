@@ -564,7 +564,7 @@ func compile(document Document, catalog Catalog, rule requiredRule) (IR, error) 
 			issues.add(ValidationError{
 				Code:    ErrorInvalidTopology,
 				Path:    "/connections",
-				Message: "workflow graph must not contain a cycle, except a loop that closes onto a Loop Over Items node or passes through a Wait with no Merge on it",
+				Message: "workflow graph must not contain a cycle, except a loop that closes onto a Loop Over Items node, passes through a Wait, or goes through a branch that can leave it, with no Merge on it",
 			})
 		}
 		validateExecutableTopology(ir, stranded, issues)
@@ -765,7 +765,27 @@ func illegalCycles(order []string, edges []IREdge, definitions map[string]NodeDe
 // node once every branch it joins has run, which inside a loop happens once,
 // so the poll would stop at the Merge on its second pass and the run would
 // report success having done half its work.
+//
+// What is left after that may still loop through a node that routes items: an
+// If, a Switch, or any node with an output that leaves the loop. Such a loop
+// can end, because the condition sends its items out (see repeatGroups), so
+// every edge inside it is set aside as well.
 func loopClosingEdges(edges []IREdge, definitions map[string]NodeDefinition) map[string]bool {
+	closing := pollClosingEdges(edges, definitions)
+	remaining := withoutEdges(edges, closing)
+	for _, group := range repeatGroups(remaining, definitions) {
+		for _, edge := range remaining {
+			if group[edge.Source.NodeID] && group[edge.Target.NodeID] {
+				closing[edge.ID] = true
+			}
+		}
+	}
+	return closing
+}
+
+// pollClosingEdges finds the edges that close a loop onto a loop entry, and
+// then the edges into a poll's Wait from inside its poll.
+func pollClosingEdges(edges []IREdge, definitions map[string]NodeDefinition) map[string]bool {
 	closing := entryClosingEdges(edges, definitions)
 	remaining := withoutEdges(edges, closing)
 	for _, group := range pollGroups(remaining, definitions) {
@@ -779,6 +799,95 @@ func loopClosingEdges(edges []IREdge, definitions map[string]NodeDefinition) map
 		}
 	}
 	return closing
+}
+
+// repeatGroups returns each group of nodes that loop among themselves, given
+// the edges left once every loop entry's and every poll's closing edges are
+// set aside, that a run can leave: a repeat. n8n runs any loop; the common
+// ones in its templates retry a model until its answer passes a check, or
+// fetch the next page until there is none. Each goes back through an If or a
+// Switch whose other branch leaves the loop.
+//
+// A group qualifies when one of its nodes has an item output none of whose
+// connections lead back into the group: an If's false branch that continues
+// elsewhere or is left unconnected, a Switch rule that ends the loop, but not
+// an error output, which a loop leaves only by failing. Items
+// routed there leave, so the loop ends when the condition says so. A group
+// with no such output only ends when a node returns nothing, which is a spin,
+// and stays refused. A group with a node that joins several item inputs stays
+// refused for the reason a poll with one does: the runner starts such a node
+// once, so the loop would stop at it on its second pass.
+//
+// Nothing counts batches here, so the runner caps how often each of these
+// nodes may run in one execution (see RepeatGroups).
+func repeatGroups(edges []IREdge, definitions map[string]NodeDefinition) []map[string]bool {
+	var groups []map[string]bool
+	for _, group := range loopingGroups(edges) {
+		if joinsInputs(group, definitions) || !leavable(group, edges, definitions) {
+			continue
+		}
+		groups = append(groups, group)
+	}
+	return groups
+}
+
+// loopingGroups returns each group of nodes that loop among themselves: a
+// strongly connected group of more than one node, or one node wired to itself.
+func loopingGroups(edges []IREdge) []map[string]bool {
+	adjacent := make(map[string][]string)
+	sequence := make([]string, 0)
+	placed := map[string]bool{}
+	selfLoop := map[string]bool{}
+	for _, edge := range edges {
+		for _, nodeID := range []string{edge.Source.NodeID, edge.Target.NodeID} {
+			if !placed[nodeID] {
+				placed[nodeID] = true
+				sequence = append(sequence, nodeID)
+			}
+		}
+		adjacent[edge.Source.NodeID] = append(adjacent[edge.Source.NodeID], edge.Target.NodeID)
+		if edge.Source.NodeID == edge.Target.NodeID {
+			selfLoop[edge.Source.NodeID] = true
+		}
+	}
+	var groups []map[string]bool
+	for _, members := range stronglyConnected(sequence, adjacent) {
+		if len(members) == 1 && !selfLoop[members[0]] {
+			continue
+		}
+		group := make(map[string]bool, len(members))
+		for _, nodeID := range members {
+			group[nodeID] = true
+		}
+		groups = append(groups, group)
+	}
+	return groups
+}
+
+// leavable reports whether some node of the group has an item output whose
+// items do not go back into the group: unconnected, or connected only to nodes
+// outside it.
+func leavable(group map[string]bool, edges []IREdge, definitions map[string]NodeDefinition) bool {
+	inward := map[string]map[string]bool{}
+	for _, edge := range edges {
+		if edge.Kind != ConnectionMain || !group[edge.Source.NodeID] || !group[edge.Target.NodeID] {
+			continue
+		}
+		if inward[edge.Source.NodeID] == nil {
+			inward[edge.Source.NodeID] = map[string]bool{}
+		}
+		inward[edge.Source.NodeID][edge.Source.Port] = true
+	}
+	for nodeID := range group {
+		for _, port := range definitions[nodeID].Outputs {
+			// A node's error output is no way out: a loop that leaves only
+			// when a node fails ends only at the cap.
+			if port.Kind == ConnectionMain && port.Name != errorPortName && !inward[nodeID][port.Name] {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // entryClosingEdges finds the edges whose target is a loop entry and whose
@@ -813,35 +922,13 @@ func withoutEdges(edges []IREdge, removed map[string]bool) []IREdge {
 // throttles the batches is in no such group, because its loop closes onto the
 // loop entry, not through the Wait.
 func pollGroups(edges []IREdge, definitions map[string]NodeDefinition) []map[string]bool {
-	adjacent := make(map[string][]string)
-	sequence := make([]string, 0)
-	placed := map[string]bool{}
-	selfLoop := map[string]bool{}
-	for _, edge := range edges {
-		for _, nodeID := range []string{edge.Source.NodeID, edge.Target.NodeID} {
-			if !placed[nodeID] {
-				placed[nodeID] = true
-				sequence = append(sequence, nodeID)
-			}
-		}
-		adjacent[edge.Source.NodeID] = append(adjacent[edge.Source.NodeID], edge.Target.NodeID)
-		if edge.Source.NodeID == edge.Target.NodeID {
-			selfLoop[edge.Source.NodeID] = true
-		}
-	}
 	var groups []map[string]bool
-	for _, members := range stronglyConnected(sequence, adjacent) {
-		if len(members) == 1 && !selfLoop[members[0]] {
-			continue
-		}
-		group := make(map[string]bool, len(members))
-		polls := false
-		for _, nodeID := range members {
-			group[nodeID] = true
-			polls = polls || definitions[nodeID].ReentryPoint
-		}
-		if polls {
-			groups = append(groups, group)
+	for _, group := range loopingGroups(edges) {
+		for nodeID := range group {
+			if definitions[nodeID].ReentryPoint {
+				groups = append(groups, group)
+				break
+			}
 		}
 	}
 	return groups
@@ -885,6 +972,44 @@ func PollGroups(ir IR) map[string]map[string]bool {
 		}
 	}
 	return polls
+}
+
+// RepeatGroups maps each node of a repeat in a compiled workflow to the nodes
+// of that repeat: a loop that is neither a Loop Over Items nor a poll through
+// a Wait, which runs because a branch inside it can leave it (see
+// repeatGroups). The runner caps how often each of these nodes runs in one
+// execution, since no batch count or pause bounds the loop.
+func RepeatGroups(ir IR) map[string]map[string]bool {
+	definitions := make(map[string]NodeDefinition, len(ir.Nodes))
+	for _, node := range ir.Nodes {
+		definitions[node.ID] = node.Definition
+	}
+	repeats := map[string]map[string]bool{}
+	remaining := withoutEdges(ir.Edges, pollClosingEdges(ir.Edges, definitions))
+	for _, group := range repeatGroups(remaining, definitions) {
+		for nodeID := range group {
+			repeats[nodeID] = group
+		}
+	}
+	return repeats
+}
+
+// LoopBodies maps each Loop Over Items node of a compiled workflow to the nodes
+// that loop with it: its body, and every loop it is the body of. A poll or a
+// repeat among those nodes runs inside its batches, so the runner counts the
+// poll's or the repeat's passes afresh for each batch. One that only feeds the
+// loop, or hangs off its done branch, is not among them, and its count keeps
+// running whatever the loop does.
+func LoopBodies(ir IR) map[string]map[string]bool {
+	bodies := map[string]map[string]bool{}
+	for _, group := range loopingGroups(ir.Edges) {
+		for _, node := range ir.Nodes {
+			if node.Definition.LoopEntry && group[node.ID] {
+				bodies[node.ID] = group
+			}
+		}
+	}
+	return bodies
 }
 
 // reaches reports whether `to` is reachable from `from`.

@@ -55,7 +55,7 @@ JSON path, and the node or connection it is about.
 
 | Code | What it means | Fix |
 | --- | --- | --- |
-| `workflow.invalid_topology` | the graph itself is wrong: no nodes at all, a connection whose ends are not registered nodes, a duplicate connection, or a cycle that neither closes onto a Loop Over Items node nor passes through a Wait with no Merge on it | fix the shape the message names |
+| `workflow.invalid_topology` | the graph itself is wrong: no nodes at all, a connection whose ends are not registered nodes, a duplicate connection, or a cycle that neither closes onto a Loop Over Items node, passes through a Wait, nor goes back through a branch that can leave it, with no Merge on it | fix the shape the message names |
 | `node.unknown_type` | the node's `type` is not a registered type | list the types from the server and use one of them |
 | `node.unknown_version` | the `typeVersion` is not a version that type registers | use the registered version, or leave `typeVersion` unset for the current one |
 | `node.not_available` | the type exists but is scoped to other tenants, so it is not visible to this one | pick a type your tenant can see. The catalogue is served per tenant, and a scoped type is absent from it exactly as if it were unregistered |

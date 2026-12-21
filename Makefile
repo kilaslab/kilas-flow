@@ -749,6 +749,39 @@ test-visual: ## Run the Playwright visual regression suite (state matrix, focus 
 screenshots: ## Capture the product showcase screenshots into e2e/showcase/output
 	cd e2e && pnpm test:showcase
 
+# The example host apps (examples/nextjs, examples/sveltekit): a pretend
+# two-tenant SaaS embedding KilasFlow through @kilaslab/flow-react and
+# @kilaslab/flow-svelte. They install the SDK and the wrappers from this
+# checkout (`file:` dependencies), so those are built first. Their shared
+# framework-neutral files are carried byte for byte by both apps.
+EXAMPLE_SHARED := lib/orderly/host.ts lib/orderly/workspace.ts lib/orderly/orderly.css
+
+.PHONY: examples-core-check
+examples-core-check: ## Fail if the two example apps' shared Orderly files differ
+	@for file in $(EXAMPLE_SHARED); do \
+		cmp -s examples/nextjs/$$file examples/sveltekit/src/$$file || { echo "examples/nextjs/$$file and examples/sveltekit/src/$$file differ: edit one, copy it to the other"; exit 1; }; \
+	done
+
+.PHONY: examples-packages
+examples-packages: ## Build the SDK and the React and Svelte wrappers the examples install (needs each package's pnpm install)
+	$(MAKE) sdk-build
+	cd sdk-react && pnpm build
+	cd sdk-svelte && pnpm build
+
+.PHONY: examples-check
+examples-check: examples-core-check ## Install, typecheck and build both example apps (needs examples-packages)
+	cd examples/nextjs && pnpm install --frozen-lockfile && pnpm check && pnpm build
+	cd examples/sveltekit && pnpm install --frozen-lockfile && pnpm check && pnpm build
+
+# Both apps' production builds against a real binary, one KilasFlow each with
+# authentication on: sign-in, the workspace list, a host event, the editor, the
+# run history, the data table grid, usage, a viewer's read-only frames, and one
+# tenant failing to reach the other's automations. Pictures of each scene land
+# in e2e/examples/output/. KILASFLOW_E2E_PREBUILT=1 reuses bin/kilasflow.
+.PHONY: test-examples
+test-examples: examples-check ## Build the example apps and run their Playwright smoke tests
+	cd e2e && pnpm test:examples
+
 # Run after test-e2e (and after a failure, hence the CI `if: always()`): the
 # JSON report it reads exists either way. A skipped test is not a passing test,
 # and this is the step that says so — see e2e/skip-budget.json.

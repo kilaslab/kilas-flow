@@ -32,6 +32,28 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- A loop that goes back through a branch now runs, with no Wait or Loop Over
+  Items in it: retry a model until its answer passes an If, fetch the next
+  page while there is one. n8n runs these, and 19 of its 500 most-viewed
+  templates were refused for one. The compiler accepts such a loop when one of
+  its nodes has an item output that leaves it (an If's other branch going on
+  elsewhere or left unconnected, a Switch rule that ends it), and refuses one
+  where every output leads back in, whose only way out is an error output, or
+  with a Merge on it. Each node of the loop may run at most 100 times in one
+  execution, counted across a suspension and afresh for each batch of a Loop
+  Over Items, or pass of a poll, around it, and the n8n import no longer
+  blocks these loops.
+
+- `examples/`: two example host apps, a Next.js one on `@kilaslab/flow-react`
+  and a SvelteKit one on `@kilaslab/flow-svelte`. Each is a pretend two-tenant
+  SaaS that mints embed sessions on the server, embeds the editor, the run
+  history and the data table grid, lists and creates a customer's workflows
+  with a workspace session, white-labels each tenant, publishes host events
+  and shows per-tenant usage. `node examples/setup.mjs` starts KilasFlow with
+  Docker Compose and provisions both tenants. CI builds both apps and drives
+  them in a browser against a real binary (`make test-examples`). The docs
+  guide "Embed KilasFlow in your SaaS" walks through their code, and its
+  excerpts are compared with the apps' files.
 - `@kilaslab/flow-react`, `@kilaslab/flow-vue` and `@kilaslab/flow-svelte`
   have a `<KilasFlowDatastore>` component: the embedded data table grid,
   mounted from a datastore session with the same session refresh as the
@@ -276,12 +298,17 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   separates entries with newlines and tabs, where it took only commas and
   spaces, and ignores a trailing slash on an entry, so an origin pasted from
   the address bar (`https://shop.example/`) matches the browser's `Origin`.
+- Every empty list uses one empty-state composition (a glyph chip, a title, a
+  line of what to do and at most one action), including the Executions tab
+  of a workflow, which had its own.
 - **One type scale.** Tailwind's `text-*` utilities now map to the six sizes
   of the UI, 11/12/13/14/16/20 px (`text-2xs` is new, `text-sm` is the 13 px
   body size, `text-base` 14 px), and every arbitrary `text-[…]` size is gone,
   so no text is smaller than 11 px. Node subtitles, port labels and
   key-value field names are in the sans face; mono is left to expressions,
   code, JSON and ids. Table headers are sentence case.
+- Inspector: fixed values in key-value rows, Set rows and condition operands now read in the interface font; only expressions (and Set rows of array/object type, which hold JSON) keep the monospace face. Clean reimplementation inspired by n8n's inspector UX.
+
 - **Canvas visual pass.** Sticky notes take their seven colours from one
   token formula in both themes (the same hue, theme lightness), and the
   inspector's colour swatches are the notes themselves in the current theme.
@@ -289,6 +316,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   lift and its invalid halo are theme tokens, so light tiles no longer carry
   a dark-tuned shadow. An integration whose brand colour is a red that would
   read as an error draws in the app colour instead.
+- Saving a workflow, importing one, deleting a workflow, credential or data table, saving a credential or data table, and a working credential test now confirm in the root toast; a failed test keeps its reason in the dialog. Clean reimplementation inspired by n8n's notification UX.
+
 - **Toasts, menus and dialogs.** One toast system is mounted at the root for
   every page and the embedded editor, styled with the theme tokens and
   announced through a polite live region. Every copy button confirms (or says
@@ -297,6 +326,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   sit on the overlay surface with the level-2 shadow; dialogs and sheets use
   level 3. Dialogs take one of three widths (400, 560 or 720 px) and never
   scroll sideways. Tooltips are no longer inverted.
+
+- The inspector no longer draws a frame around a whole list of conditions,
+  rules, fields or assignments: each row keeps its own card, so the IF,
+  Switch and Set panels stack at most two bordered boxes.
 
 - n8n's Split In Batches version 1 and 2 import without a blocking entry when
   no node reads the loop's context; one whose `noItemsLeft`,
@@ -390,6 +423,22 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   state and its hints; a credential's Type stays locked while editing or when
   a node chose it, and an empty "Choose…" entry is offered exactly where it
   was before. The workflow editor's own pickers are unchanged.
+- The workflow editor's and the embed's pickers are the styled select too:
+  every list in a node's inspector (an options property, a resource
+  locator's mode and list, a mapper's mode and columns, a condition's
+  combinator, type and operator, a Set row's type and true/false value, a
+  collection's "Add option"), the credential and sign-in way pickers, the
+  workflow settings dialog's error workflow, timezone and saving rows, the
+  run data's page size, the import report's credential picker (its types
+  grouped as before) and the embedded run list's status and trigger filters.
+  Values, labels and what is saved are unchanged, and "New … credential" and
+  "Add option" still act without becoming the shown value. A focused select
+  keeps its keys from the canvas as a native one did, so Backspace or Delete
+  there no longer deletes the selected node and a typed letter no longer
+  runs a canvas shortcut; on any styled select, a named key such as Tab or
+  Delete no longer picks an option whose label starts with its name (an
+  option called "Table" or "Delete"). A closed select's list is not built
+  until it is first opened.
 - The Notion node's Block: Get Many has Simplify Output, off by default: each
   block gets `root_id`, loses its created and edited times and creator, and
   has its text as `content`, as n8n's node gives it from version 2.1. A
@@ -409,6 +458,13 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Fixed
 
+- A batch of any Loop Over Items no longer starts afresh the 100-pass count of
+  a poll through a Wait that the Loop Over Items is not wrapped around, so a
+  poll that feeds batches on every pass still stops at its cap.
+- A node that ran on an earlier pass of a loop keeps that run as its output
+  when a later pass leaves it behind, so a Merge after the loop is handed the
+  last real result instead of nothing (the skipped pass is still a row in the
+  trace).
 - Text that read below 4.5:1 on a live page in the light theme: the canvas
   credit link (2.6:1), the breadcrumb separator (2.9:1), and the Failed and
   Succeeded badges over the page background (4.4:1). The light danger and
