@@ -32,6 +32,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- `pnpm lint:tokens` now also refuses a colour literal (hex, `rgb()`,
+  `hsl()`, `oklch()` and friends) anywhere in `web/src` outside `app.css`,
+  except in the few files whose colours are data (each named with its reason),
+  and caps the arbitrary `text-[…]` and `rounded-[…]` classes at their
+  audited counts so they can only go down.
 - An import report entry that says an n8n node arrived without its
   credential has an **Attach credential** action in the editor's import
   report and paste report. It lists this workspace's credentials of the type
