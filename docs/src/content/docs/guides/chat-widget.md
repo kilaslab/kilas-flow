@@ -252,10 +252,18 @@ read the answers. A message with files is a form post that a browser sends
 without a preflight; from a site the list does not name, the chat refuses it
 with `403` before anything runs or is counted, and does the same for any
 message whose `Origin` it does not allow. The hosted page needs no allowance:
-it is on the instance's own origin (or `server.public_url`'s), which may
-always send messages. A request with no `Origin`, from a server or `curl`, is
-not limited by the list, since such a caller can claim any origin; the
-trigger's **Authentication** is what limits those.
+it is on the instance's own origin, which may always send messages. That is
+`server.public_url`'s origin when it is set, otherwise the request's. Set
+`server.public_url` on an instance the internet can reach, so that no other
+name pointed at it passes for it; a proxy that rewrites `Host` (nginx without
+`proxy_set_header Host $host`, Vite's `changeOrigin`) needs it too. A request
+with no `Origin`, from a server or `curl`, is not limited by the list, since
+such a caller can claim any origin; the trigger's **Authentication** is what
+limits those.
+
+Write list entries as a browser sends an origin: no default port
+(`https://shop.example`, not `:443`) and an internationalized domain name in
+punycode (`https://xn--bcher-kva.example`).
 
 The same list decides which sites may frame the hosted page, as the
 [Chat Trigger page](/concepts/chat-trigger/#browsers-cors-and-framing)

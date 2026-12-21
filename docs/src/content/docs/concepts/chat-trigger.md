@@ -376,21 +376,32 @@ Two callers are never held to the list:
 
 - **This instance's own pages.** The hosted page posts from the instance's own
   origin, so it may always send messages, whatever the list names. That origin
-  is the one the request arrived at (https on TLS or when a proxy says so in
-  `X-Forwarded-Proto`, and the request's `Host`), or `server.public_url`'s.
-  Behind a proxy that changes the scheme or the host without saying so, set
-  `server.public_url`, or the hosted page of a chat with a list is refused.
+  is `server.public_url`'s when it is set, and otherwise the request's: https
+  on a TLS connection, else the first entry of a proxy's `X-Forwarded-Proto`,
+  with the request's `Host`. It is the same origin KilasFlow user auth and
+  the embedded editor hold a request to.
 - **Callers that send no `Origin`.** A server-to-server call, `curl` or a
   backend sends none and can claim any it likes, so the list is no gate for
   it. Use [Authentication](#authentication) to decide who may call the chat
   from a server.
+
+Set `server.public_url` on an instance the internet can reach. Without it,
+the instance takes any name a request arrives under as its own, including a
+name someone else controls that they point at your instance's address (DNS
+rebinding); with it, only that address's origin is. A proxy that rewrites
+`Host` — nginx without `proxy_set_header Host $host`, or Vite's dev proxy
+with `changeOrigin` — also needs it, or the hosted page of a chat with a list
+is refused.
 
 A browser's preflight `OPTIONS` is answered without running anything, and
 advertises `GET`, `POST` and `OPTIONS`.
 
 Entries are separated by commas, spaces or line breaks; case and a trailing
 slash do not matter (`https://Shop.example/` matches a page at
-`https://shop.example`).
+`https://shop.example`). Write each entry as a browser sends it: without a
+default port (`https://shop.example`, not `https://shop.example:443`), and an
+internationalized domain name in punycode (`https://xn--bcher-kva.example`,
+not `https://bücher.example`).
 
 The same list decides who may frame the hosted page: `*` lets any site put it in
 an `<iframe>`, and a list of origins lets only those sites (and this instance)
@@ -438,9 +449,12 @@ Cache-Control: no-store
   closed to plain strings, so text the widget renders cannot become markup.
 - The page is never cached, because its nonce is per response.
 - A link in a reply tells the site it opens nothing about the page
-  (`same-origin`), while the page's own messages still name their origin, which
-  is how the chat tells them from another site's (see
-  [Browsers: CORS and framing](#browsers-cors-and-framing)).
+  (`same-origin`). The page's own messages name their origin whatever the
+  policy, since the widget sends them as CORS-mode requests, and that is how
+  the chat tells them from another site's (see
+  [Browsers: CORS and framing](#browsers-cors-and-framing)); `same-origin`
+  rather than `no-referrer` also keeps a no-cors request or a form post from
+  the page naming its origin instead of `null`.
 
 The policy is set by the server for this page alone, after the workflow could
 have set anything, so no workflow can loosen it or give it to another answer.

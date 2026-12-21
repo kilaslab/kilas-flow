@@ -316,6 +316,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   included, is refused with `403` before it is counted, reads history or
   runs. The instance's own page always may send, and a caller with no
   `Origin` (a server, `curl`) is held to the chat's Authentication instead.
+  The instance's own origin is `server.public_url`'s when set, otherwise the
+  request's scheme and `Host`: behind a proxy that rewrites `Host` (nginx
+  without `proxy_set_header Host`, Vite's `changeOrigin` under `make dev`)
+  set `server.public_url`, or the hosted page of a chat with a list is
+  refused.
   Respond to Chat nodes (`responseNodes`) are
   not available yet and a chat set to answer through them is refused at
   activation. See [Chat Trigger](docs/src/content/docs/concepts/chat-trigger.md).
