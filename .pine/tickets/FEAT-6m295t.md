@@ -21,7 +21,7 @@ The light palette ships but is unreachable (FEAT-a3dwj2 adds the toggle). Forced
 # Acceptance Criteria
 - [x] measure.js reports 0 text contrast failures on all 12 VR-03 surfaces with data-theme='light' (baseline: 1–3 per editor, replay and datastore page).
 - [x] --kf-accent-src uses the same hue (95) in both themes with ΔL ≤ 0.01 and ΔC ≤ 0.01. The test parses both theme blocks, and also asserts that in light, links, focus and selection resolve to the ochre values (≥4.5:1, ≥3:1 and ≥3:1 respectively).
-- [ ] Node tiles in light use --kf-border-strong (L ≈ 0.80), not a near-black border, and the light canvas screenshot has no border darker than L 0.60 except on selected or error nodes.
+- [x] Node tiles in light use --kf-border-strong (L ≈ 0.80), not a near-black border, and the light canvas screenshot has no border darker than L 0.60 except on selected or error nodes.
 - [ ] Stickies, the minimap, controls, the attribution, the chat panel and the node picker all follow the light tokens (visual suite covers each).
 - [x] The theme-color meta and color-scheme switch with the theme (checked in both themes).
 
@@ -35,7 +35,7 @@ Pair with FEAT-a3dwj2 for the toggle and FEAT-yrnkz0 for embed theme selection. 
 
 - AC1: #353 fixed the light failures (attribution, breadcrumb, light danger/success); the visual suite asserts 0 contrast failures on all 12 surfaces in light at both sizes (#374).
 - AC2: #371 asserts hue 95 in both themes with ΔL and ΔC ≤ 0.01; ochre link/focus/selection are held by the fallback ΔE test.
-- AC3 open: idle tiles use --kf-border-strong (L 0.80), but nothing yet checks the light canvas for borders darker than L 0.60.
+- AC3: idle tiles use --kf-border-strong (L 0.80); canvas-chrome.spec.ts loads the six-category canvas in light and fails on any unselected tile border under OKLab L 0.60.
 - AC4 open: light baselines cover stickies, controls, attribution, chat panel and node picker; the minimap is not on any surface.
 - AC5: e2e/tests/theme-color.spec.ts switches the theme both ways and checks theme-color and color-scheme (#371).
 
