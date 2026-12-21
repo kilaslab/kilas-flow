@@ -331,6 +331,11 @@ func TestChatTriggerImportNamesWhatItDoesNotCarry(t *testing.T) {
 	if got := jsonOf(chatParameters(t, result)); got != want {
 		t.Errorf("parameters = %s\nwant       %s", got, want)
 	}
+	// One Chat Hub setting reads as one.
+	alone := chatIssues(importFixture(t, chatWorkflow("1.5", `{"public":true,"availableInChat":true}`, "", "", "")))["availableInChat"]
+	if !strings.Contains(alone.Reason, "availableInChat lists the workflow") || !strings.Contains(alone.Reason, "it was not carried") {
+		t.Errorf("the Chat Hub note for one setting = %q, want it worded for one", alone.Reason)
+	}
 	// availableInChat left false is n8n's default and says nothing.
 	quiet := importFixture(t, chatWorkflow("1.5", `{"availableInChat":false}`, "", "", ""))
 	if issue, reported := chatIssues(quiet)["availableInChat"]; reported {
@@ -355,6 +360,19 @@ func TestChatTriggerImportReportsUnreadableOptions(t *testing.T) {
 	}
 	if err := compileImportedChat(t, expression.Document, false); err == nil || !strings.Contains(err.Error(), "options") {
 		t.Errorf("Compile() error = %v, want the chat's refusal of its options", err)
+	}
+	if reason := chatIssues(expression)["options"].Reason; !strings.Contains(reason, "clear the trigger's Options field") {
+		t.Errorf("the options note does not say how to fix it in the editor: %s", reason)
+	}
+	// initialMessages is top-level, so its default is known whatever the
+	// options hold: the note names it, and only it.
+	greeting := chatIssues(expression)["initialMessages"]
+	if greeting.Severity != n8n.SeverityLossy || !strings.Contains(greeting.Reason, webhook.ChatDefaultInitialMessages) ||
+		strings.Contains(greeting.Reason, "options.") {
+		t.Errorf("initialMessages issue = %#v, want the default greeting named and no option guessed", greeting)
+	}
+	if got := chatParameters(t, expression)["initialMessages"]; got != webhook.ChatDefaultInitialMessages {
+		t.Errorf("initialMessages = %#v, want the default greeting", got)
 	}
 
 	unreadable := importFixture(t, chatWorkflow("1.4", `{"public":true,"options":7}`, "", "", ""))
@@ -485,6 +503,10 @@ func TestChatTriggerImportWritesTheDefaultGreeting(t *testing.T) {
 		{"hosted, set to nothing", `{"public":true,"initialMessages":""}`, ""},
 		{"embedded", `{"public":true,"mode":"webhook"}`, nil},
 		{"private", `{}`, nil},
+		// A chat that may be public greets like a public one.
+		{"public an expression, hosted", `{"public":"={{ $env.CHAT_PUBLIC }}"}`, webhook.ChatDefaultInitialMessages},
+		{"public an expression, hosted by name", `{"public":"={{ $env.CHAT_PUBLIC }}","mode":"hostedChat"}`, webhook.ChatDefaultInitialMessages},
+		{"public an expression, embedded", `{"public":"={{ $env.CHAT_PUBLIC }}","mode":"webhook"}`, nil},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -763,6 +785,9 @@ func TestChatTriggerRoundTrips(t *testing.T) {
 		// A Chat Hub chat streamed by default at 1.1; written back, it needs
 		// the first version whose options offer streaming.
 		{"Chat Hub at 1.1", "1.1", `{"public":true,"availableInChat":true}`, "", 1.2},
+		// A chat that may be public keeps what n8n reads only for a public
+		// one, on the way out as on the way in.
+		{"public an expression", "1.4", `{"public":"={{ $env.X }}","authentication":"basicAuth","options":{"title":"T","responseMode":"responseNode"}}`, "", 1.4},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -855,4 +880,169 @@ func withAttachedCredentials(t *testing.T, document workflow.Document) workflow.
 		document.Nodes[index].Credentials = attached
 	}
 	return document
+}
+
+// Options that are one expression leave unknown whether the chat shows
+// earlier messages from memory, so a memory connected to it is kept, on an
+// input that requires none, rather than dropped as unread.
+func TestChatTriggerImportKeepsTheMemoryEdgeWhenOptionsAreAnExpression(t *testing.T) {
+	t.Parallel()
+
+	result := importFixture(t, chatWorkflow("1.4", `{"public":true,"options":"={{ $json.options }}"}`, "", "", memoryIntoChat))
+	if memoryEdges(result.Document) != 1 {
+		t.Errorf("memory edges into the chat = %d, want the edge kept", memoryEdges(result.Document))
+	}
+	if issue, reported := chatIssues(result)["connections"]; reported {
+		t.Errorf("the kept memory edge was reported: %s", issue.Reason)
+	}
+	// Refused for its options, not for the memory.
+	if err := compileImportedChat(t, result.Document, false); err == nil || !strings.Contains(err.Error(), "options") {
+		t.Errorf("Compile() error = %v, want the chat's refusal of its options", err)
+	}
+	// No memory is required while the options are unknown.
+	bare := importFixture(t, chatWorkflow("1.4", `{"public":true,"options":"={{ $json.options }}"}`, "", "", ""))
+	if err := compileImportedChat(t, bare.Document, false); err == nil || !strings.Contains(err.Error(), "options") {
+		t.Errorf("Compile() error = %v, want the chat's refusal of its options", err)
+	}
+}
+
+// An expression in the chat's authentication may pick basic auth, so the
+// httpBasicAuth credential the chat names is kept for it, not left behind; a
+// private chat's never is.
+func TestChatTriggerImportKeepsTheCredentialForAnExpressionAuthentication(t *testing.T) {
+	t.Parallel()
+
+	credential := `{"httpBasicAuth":{"id":"7","name":"Chat login"}}`
+	for _, tc := range []struct {
+		name, parameters string
+		leftBehind       bool
+	}{
+		{"public", `{"public":true,"authentication":"={{ $env.CHAT_AUTH }}"}`, false},
+		{"public an expression", `{"public":"={{ $env.CHAT_PUBLIC }}","authentication":"={{ $env.CHAT_AUTH }}"}`, false},
+		{"private", `{"public":false,"authentication":"={{ $env.CHAT_AUTH }}"}`, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			result := importFixture(t, chatWorkflow("1.4", tc.parameters, credential, "", ""))
+			issues := chatIssues(result)
+			leftBehind := issues["credentials"].Severity == n8n.SeverityDropped
+			if leftBehind != tc.leftBehind {
+				t.Errorf("credential left behind = %t (%#v), want %t", leftBehind, issues["credentials"], tc.leftBehind)
+			}
+			if !tc.leftBehind {
+				if issue := issues["authentication"]; issue.Severity != n8n.SeverityBlocking || !strings.Contains(issue.Reason, "expression") {
+					t.Errorf("authentication issue = %#v, want the expression blocking", issue)
+				}
+			}
+		})
+	}
+}
+
+// An expression naming the files' key is not printed as written: the note
+// says an expression named them.
+func TestChatTriggerImportNamesAnExpressionBinaryPropertyName(t *testing.T) {
+	t.Parallel()
+
+	result := importFixture(t, chatWorkflow("1.5", `{"public":true,"options":{"binaryPropertyName":"={{ $json.key }}"}}`, "", "", ""))
+	issue := chatIssues(result)["options.binaryPropertyName"]
+	if issue.Severity != n8n.SeverityLossy || !strings.Contains(issue.Reason, "an expression named") || strings.Contains(issue.Reason, "{{") {
+		t.Errorf("options.binaryPropertyName issue = %#v, want lossy, without the raw expression", issue)
+	}
+}
+
+// A private chat here may show earlier messages from a connected memory;
+// n8n's private chat has no Memory input, no allowed origins and no earlier
+// messages, so none of them is written, and the edge is named. Its lastNode
+// response mode is n8n's private default and goes unwritten and unnamed. A
+// chat that may be public keeps them all.
+func TestChatTriggerExportLeavesAPrivateChatsMemoryOut(t *testing.T) {
+	t.Parallel()
+
+	export := func(public any) (n8n.Document, []n8n.Lossy) {
+		document := workflow.Document{
+			SchemaVersion: workflow.CurrentSchemaVersion, ID: "wf_native", Name: "Native chat",
+			Nodes: []workflow.Node{
+				{ID: "c", Name: chatName, Type: n8n.ChatTriggerNodeType, TypeVersion: workflow.V(1), Parameters: map[string]any{
+					"public": public, "options": map[string]any{
+						"responseMode": "lastNode", "loadPreviousSession": "memory", "allowedOrigins": "https://a.example",
+					},
+				}},
+				{ID: "w", Name: "Memory", Type: "kilasflow.memoryBufferWindow", TypeVersion: workflow.V(1), Parameters: map[string]any{}},
+			},
+			Connections: []workflow.Connection{{
+				Source: workflow.Endpoint{NodeID: "w", Port: "memory"}, Target: workflow.Endpoint{NodeID: "c", Port: "memory"},
+				Kind: workflow.ConnectionMemory,
+			}},
+		}
+		result, err := n8n.Export(document, registry(t))
+		if err != nil {
+			t.Fatalf("Export() error = %v", err)
+		}
+		var lossy []n8n.Lossy
+		for _, issue := range result.Lossy {
+			if issue.NodeName == chatName {
+				lossy = append(lossy, issue)
+			}
+		}
+		return result.Document, lossy
+	}
+	memoryWritten := func(document n8n.Document) bool {
+		for _, slot := range document.Connections["Memory"]["ai_memory"] {
+			for _, target := range slot {
+				if target.Node == chatName {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	chatOf := func(document n8n.Document) n8n.Node {
+		for _, candidate := range document.Nodes {
+			if candidate.Name == chatName {
+				return candidate
+			}
+		}
+		t.Fatalf("no chat in %#v", document.Nodes)
+		return n8n.Node{}
+	}
+
+	private, notes := export(false)
+	if got, want := jsonOf(chatOf(private).Parameters), `{"options":{},"public":false}`; got != want {
+		t.Errorf("private chat exported as %s\nwant                    %s", got, want)
+	}
+	if memoryWritten(private) {
+		t.Error("the memory edge into a private chat was written")
+	}
+	byField := map[string]n8n.Lossy{}
+	for _, note := range notes {
+		byField[note.Field] = note
+	}
+	if edge := byField["connections"]; edge.Severity != n8n.SeverityDropped || !strings.Contains(edge.Reason, `"Memory"`) {
+		t.Errorf("edge note = %#v, want dropped, naming the memory", edge)
+	}
+	left := byField["options.allowedOrigins"]
+	for _, field := range []string{"options.allowedOrigins", "options.loadPreviousSession"} {
+		if !strings.Contains(left.Reason, field) {
+			t.Errorf("the note does not name %s: %#v", field, notes)
+		}
+	}
+	if strings.Contains(left.Reason, "responseMode") {
+		t.Errorf("lastNode, n8n's private default, was named as left out: %s", left.Reason)
+	}
+
+	for _, public := range []any{true, map[string]any{"mode": "expression", "value": "{{ $env.CHAT_PUBLIC }}"}} {
+		document, notes := export(public)
+		options := chatOf(document).Parameters["options"].(map[string]any)
+		if options["loadPreviousSession"] != "memory" || options["allowedOrigins"] != "https://a.example" || options["responseMode"] != "lastNode" {
+			t.Errorf("public %v: options = %v, want every option written", public, options)
+		}
+		if !memoryWritten(document) {
+			t.Errorf("public %v: the memory edge was not written", public)
+		}
+		for _, note := range notes {
+			if note.Field == "connections" || strings.HasPrefix(note.Field, "options.") {
+				t.Errorf("public %v: unexpected note %#v", public, note)
+			}
+		}
+	}
 }

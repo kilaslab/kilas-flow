@@ -214,7 +214,8 @@ func chatTriggerToKilas(node Node) (map[string]any, []Unsupported) {
 			issues = append(issues, Unsupported{
 				Severity: SeverityBlocking, Field: "options",
 				Reason: "the chat's options are one expression. The chat reads its options before any run exists to evaluate one, " +
-					"so the expression was carried as written and the chat cannot be activated until the options are set as fixed values",
+					"so the expression was carried as written and the chat cannot be activated until the options are set as fixed values: " +
+					"in the editor, clear the trigger's Options field and add each option again",
 			})
 		} else {
 			issues = append(issues, Unsupported{
@@ -255,10 +256,14 @@ func chatTriggerToKilas(node Node) (map[string]any, []Unsupported) {
 			if value == nil || value == "" {
 				continue
 			}
+			named := fmt.Sprintf("n8n named a message's files after %v", value)
+			if text, isText := value.(string); isText && strings.HasPrefix(text, "=") {
+				named = "an expression named a message's files in n8n"
+			}
 			issues = append(issues, Unsupported{
 				Severity: SeverityLossy, Field: field,
-				Reason: fmt.Sprintf("n8n named a message's files after %v; KilasFlow names them data0, data1, … in the order sent, "+
-					"so a step that reads a file under n8n's name must read it under KilasFlow's", value),
+				Reason: named + "; KilasFlow names them data0, data1, … in the order sent, " +
+					"so a step that reads a file under n8n's name must read it under KilasFlow's",
 			})
 		default:
 			issues = append(issues, Unsupported{
@@ -283,11 +288,16 @@ func chatTriggerToKilas(node Node) (map[string]any, []Unsupported) {
 	}
 
 	issues = append(issues, chatDroppedTopLevel(node)...)
-	if public && parameters["mode"] == chatModeHosted {
+	// A chat that may be public greets like a public one: n8n's page showed
+	// its default greeting whenever the chat turned out public. Its mode is
+	// not defaulted above, and an unset mode is a hosted page here as there.
+	mode, moded := parameters["mode"]
+	if mayBePublic && (mode == chatModeHosted || !moded) {
 		_, greeted := parameters["initialMessages"]
 		// Which texts an options expression set is unknown, so the note
-		// would guess; the blocking note on the options stands instead.
-		if issue, defaulted := chatDefaultWordingIssue(parameters, options); defaulted && !optionsExpression {
+		// names only the top-level greeting; the blocking note on the
+		// options stands for the rest.
+		if issue, defaulted := chatDefaultWordingIssue(parameters, options, !optionsExpression); defaulted {
 			issues = append(issues, issue)
 		}
 		if !greeted {
@@ -425,10 +435,14 @@ func chatDroppedTopLevel(node Node) []Unsupported {
 		hub = append(hub, key)
 	}
 	if len(hub) > 0 {
+		verb, pronoun := "list", "they were"
+		if len(hub) == 1 {
+			verb, pronoun = "lists", "it was"
+		}
 		issues = append(issues, Unsupported{
 			Severity: SeverityDropped, Field: hub[0],
-			Reason: fmt.Sprintf("%s list the workflow as an agent in n8n's Chat Hub, n8n's own chat product, "+
-				"which KilasFlow does not have, so they were not carried", strings.Join(hub, ", ")),
+			Reason: fmt.Sprintf("%s %s the workflow as an agent in n8n's Chat Hub, n8n's own chat product, "+
+				"which KilasFlow does not have, so %s not carried", strings.Join(hub, ", "), verb, pronoun),
 		})
 	}
 	for _, key := range sortedKeys(node.Parameters) {
@@ -450,14 +464,18 @@ func chatDroppedTopLevel(node Node) []Unsupported {
 
 // chatDefaultWordingIssue names the hosted page's texts the n8n chat left at
 // n8n's defaults. The page shows this server's own default wording for them,
-// and the import writes this server's default opening message.
-func chatDefaultWordingIssue(parameters, options map[string]any) (Unsupported, bool) {
+// and the import writes this server's default opening message. Where the
+// options are unreadable, only the top-level texts are named.
+func chatDefaultWordingIssue(parameters, options map[string]any, optionsKnown bool) (Unsupported, bool) {
 	defaulted := make([]string, 0, len(chatHostedWording))
 	welcome, _ := options["showWelcomeScreen"].(bool)
 	for _, field := range chatHostedWording {
 		key, inOptions := strings.CutPrefix(field, "options.")
 		set := parameters
 		if inOptions {
+			if !optionsKnown {
+				continue
+			}
 			set = options
 		}
 		if key == "getStarted" && !welcome {
@@ -492,10 +510,19 @@ func chatUnusedCredentials(node Node) []string {
 }
 
 // chatUsesBasicAuth says whether n8n asked this chat's visitors for basic
-// auth's user name and password, or may have, where public is unreadable.
+// auth's user name and password, or may have, where public or the
+// authentication is an expression: the credential is kept for the second, so
+// settings that pick basic auth find it attached.
 func chatUsesBasicAuth(node Node) bool {
 	public, known := chatPublicity(node.Parameters)
-	return (public || !known) && node.Parameters["authentication"] == "basicAuth"
+	if !public && known {
+		return false
+	}
+	switch authentication := node.Parameters["authentication"].(type) {
+	case string:
+		return authentication == "basicAuth" || strings.HasPrefix(authentication, "=")
+	}
+	return false
 }
 
 // chatAddressReason is the note on a public chat's webhookId: the address the
@@ -533,10 +560,38 @@ func chatTriggerMinimumVersion(node workflow.Node) float64 {
 }
 
 // chatPublicOnlyOptions are the options n8n offers only for a public chat:
-// the hosted page's. Its private chat offers file uploads and a response mode
-// alone.
+// the hosted page's, the allowed origins and the earlier messages shown to a
+// returning visitor. Its private chat offers file uploads alone at 1 and 1.1,
+// no options at 1.2, and file uploads and a response mode from 1.3.
 var chatPublicOnlyOptions = map[string]bool{
 	"title": true, "subtitle": true, "inputPlaceholder": true, "showWelcomeScreen": true, "getStarted": true, "customCss": true,
+	"allowedOrigins": true, "loadPreviousSession": true,
+}
+
+// chatMayBePublic says whether a chat here is public or may be: public is
+// true, or is not true or false, such as an expression, whose value is
+// unknown until it is set. What n8n reads only for a public chat is written
+// for both, so setting public loses nothing.
+func chatMayBePublic(parameters map[string]any) bool {
+	switch value := parameters["public"].(type) {
+	case nil:
+		return false
+	case bool:
+		return value
+	}
+	return true
+}
+
+// chatPrivateMemoryEdge is the note on a memory connected to a private chat:
+// this server gives a private chat that shows earlier messages from memory a
+// Memory input, and n8n's private chat has none, so the edge is not written.
+func chatPrivateMemoryEdge(chatName, memoryName string) Lossy {
+	return Lossy{
+		NodeName: chatName, Field: "connections", Severity: SeverityDropped,
+		Reason: fmt.Sprintf("this chat is private, and n8n's private chat has no Memory input, so the memory %q "+
+			"connected to it was not written. Make the chat public in n8n and connect the memory again to show "+
+			"earlier messages from it", memoryName),
+	}
 }
 
 // chatTriggerToN8N writes the chat's settings back under n8n's keys. The only
@@ -544,11 +599,13 @@ var chatPublicOnlyOptions = map[string]bool{
 // includes the signed-in user, as this server's does for a signed-in member.
 //
 // A private chat is written without what no version of n8n's private chat
-// has: authentication, the hosted page's options and a Respond to Webhook
-// answer. What is left out is named in one note.
+// has: authentication, the hosted page's options, the allowed origins, the
+// earlier messages and a Respond to Webhook answer. What is left out is named
+// in one note. Its lastNode response mode is n8n's private default and is not
+// written, since n8n's private chat offers no response mode before 1.3.
 func chatTriggerToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	issues := make([]Lossy, 0)
-	public, _ := node.Parameters["public"].(bool)
+	public := chatMayBePublic(node.Parameters)
 	left := make([]string, 0)
 	answersLast := false
 	parameters := map[string]any{"public": false}
@@ -587,6 +644,9 @@ func chatTriggerToN8N(node workflow.Node) (map[string]any, []Lossy) {
 			if !public && key == "responseMode" && options[key] == chatResponseNode {
 				left = append(left, "options."+key)
 				answersLast = true
+				continue
+			}
+			if !public && key == "responseMode" && options[key] == chatResponseLastNode {
 				continue
 			}
 			written[key] = toN8NValue(options[key])

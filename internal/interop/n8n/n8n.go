@@ -3298,6 +3298,14 @@ func Export(document workflow.Document, catalog workflow.Catalog) (ExportResult,
 		}
 	}
 
+	// A private chat's Memory input is this server's own; n8n's private chat
+	// has none, so the edge into it is named and not written.
+	privateChats := map[string]bool{}
+	for _, node := range document.Nodes {
+		if node.Type == ChatTriggerNodeType && !chatMayBePublic(node.Parameters) {
+			privateChats[node.ID] = true
+		}
+	}
 	for _, connection := range document.Connections {
 		if store, served := storeByLoader[connection.Target.NodeID]; served && connection.Kind == workflow.ConnectionMain {
 			connection.Target = workflow.Endpoint{NodeID: store, Port: "main"}
@@ -3316,6 +3324,11 @@ func Export(document workflow.Document, catalog workflow.Catalog) (ExportResult,
 				Reason: fmt.Sprintf("the connection from %q to %q on channel %q has no n8n equivalent and was dropped",
 					sourceName, targetName, connection.Kind),
 			})
+			continue
+		}
+
+		if connection.Kind == workflow.ConnectionMemory && privateChats[connection.Target.NodeID] {
+			result.Lossy = append(result.Lossy, chatPrivateMemoryEdge(targetName, sourceName))
 			continue
 		}
 
