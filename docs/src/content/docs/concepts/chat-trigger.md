@@ -343,6 +343,13 @@ allowance, and an office behind one NAT shares one too. There, raise
 `webhook.chat_caller_per_minute`, or set it to a negative number to turn it
 off, and rate-limit per visitor at the proxy instead. `0` means the default.
 
+The allowance is checked before a message is authenticated, so refused
+messages count too: wrong Basic Auth credentials, or a caller that
+KilasFlow user auth turns away, spend the network's allowance like any
+other message. That caps password guessing, and it also means one
+misbehaving client can hold back the other visitors on its network for the
+rest of the minute.
+
 ## Browsers: CORS and framing
 
 **Allowed origins (CORS)** lists the sites whose pages may call the chat, as

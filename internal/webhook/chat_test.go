@@ -905,6 +905,7 @@ func TestAChatIsHeldToTheWebhookLimits(t *testing.T) {
 		for index := range 20 {
 			request := chatPost(address, helloMessage)
 			request.RemoteAddr = "198.51.100.7:4000"
+			request.Header.Set("Origin", "https://shop.example")
 			answer := site.serve(request)
 			want := http.StatusOK
 			if index >= 2 {
@@ -912,6 +913,11 @@ func TestAChatIsHeldToTheWebhookLimits(t *testing.T) {
 			}
 			if answer.Code != want {
 				t.Fatalf("message %d from the first network = %d %s, want %d", index+1, answer.Code, answer.Body, want)
+			}
+			// The refusal carries CORS, so a widget on another site can read
+			// the 429 and its Retry-After rather than seeing a network error.
+			if got := answer.Header().Get("Access-Control-Allow-Origin"); got != "https://shop.example" {
+				t.Fatalf("message %d from the first network: Access-Control-Allow-Origin = %q, want the page's origin", index+1, got)
 			}
 		}
 		if spent := workspace.spent(); spent != 2 {
