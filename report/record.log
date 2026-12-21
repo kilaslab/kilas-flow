@@ -1,0 +1,436 @@
+
+> kilasflow-e2e@0.1.0 test:visual /home/runner/work/kilas-flow/kilas-flow/e2e
+> playwright test -c playwright.visual.config.ts --update-snapshots=all
+
+
+Running 75 tests using 2 workers
+
+[1/75] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: button
+[2/75] [dark-1440] › visual/focus-ring.spec.ts:14:1 › the primary button focus ring is a separate 2px ring on the surface
+[dark-1440] › visual/focus-ring.spec.ts:14:1 › the primary button focus ring is a separate 2px ring on the surface
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/focus-ring.spec.ts/focus-primary-button.png, writing actual.
+
+[3/75] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: icon-button
+[dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: button
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/state-matrix.spec.ts/button.png, writing actual.
+
+[4/75] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: input
+[dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: icon-button
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/state-matrix.spec.ts/icon-button.png, writing actual.
+
+[5/75] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: select
+[dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: input
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/state-matrix.spec.ts/input.png, writing actual.
+
+[6/75] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: switch
+[dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: select
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/state-matrix.spec.ts/select.png, writing actual.
+
+[7/75] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: tab
+[dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: switch
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/state-matrix.spec.ts/switch.png, writing actual.
+
+[8/75] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: menu-item
+[dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: tab
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/state-matrix.spec.ts/tab.png, writing actual.
+
+[9/75] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: list-row
+[dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: menu-item
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/state-matrix.spec.ts/menu-item.png, writing actual.
+
+[10/75] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: nav
+[dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: list-row
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/state-matrix.spec.ts/list-row.png, writing actual.
+
+[11/75] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: canvas-node
+[dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: nav
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/state-matrix.spec.ts/nav.png, writing actual.
+
+[12/75] [dark-1440] › visual/state-matrix.spec.ts:56:1 › run states: one node per state, and each still reads through a greyscale filter
+[dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: canvas-node
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/state-matrix.spec.ts/canvas-node.png, writing actual.
+
+[13/75] [dark-1440] › visual/state-matrix.spec.ts:98:1 › run states: motion runs on the motion tokens, and stands still under reduced motion
+[14/75] [dark-1440] › visual/theme-subtree.spec.ts:12:1 › a light subtree in the dark page renders light surfaces, canvas and edges
+[dark-1440] › visual/state-matrix.spec.ts:56:1 › run states: one node per state, and each still reads through a greyscale filter
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/state-matrix.spec.ts/run-state.png, writing actual.
+
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/state-matrix.spec.ts/run-state-greyscale.png, writing actual.
+
+[15/75] [dark-1440] › visual/surfaces.spec.ts:225:2 › product surfaces › workflows list
+[dark-1440] › visual/theme-subtree.spec.ts:12:1 › a light subtree in the dark page renders light surfaces, canvas and edges
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/theme-subtree.spec.ts/theme-subtree.png, writing actual.
+
+[16/75] [dark-1440] › visual/surfaces.spec.ts:231:2 › product surfaces › editor with a nine-node agent workflow
+[dark-1440] › visual/surfaces.spec.ts:231:2 › product surfaces › editor with a nine-node agent workflow
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/surfaces.spec.ts/editor-agent.png, writing actual.
+
+[17/75] [dark-1440] › visual/surfaces.spec.ts:237:2 › product surfaces › editor with a sticky-heavy template
+[dark-1440] › visual/surfaces.spec.ts:237:2 › product surfaces › editor with a sticky-heavy template
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/surfaces.spec.ts/editor-stickies.png, writing actual.
+
+[18/75] [dark-1440] › visual/surfaces.spec.ts:242:2 › product surfaces › inspector open
+[dark-1440] › visual/surfaces.spec.ts:242:2 › product surfaces › inspector open
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/surfaces.spec.ts/inspector.png, writing actual.
+
+[19/75] [dark-1440] › visual/surfaces.spec.ts:249:2 › product surfaces › node picker
+[dark-1440] › visual/surfaces.spec.ts:249:2 › product surfaces › node picker
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/surfaces.spec.ts/node-picker.png, writing actual.
+
+[20/75] [dark-1440] › visual/surfaces.spec.ts:257:2 › product surfaces › version panel
+[dark-1440] › visual/surfaces.spec.ts:257:2 › product surfaces › version panel
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/surfaces.spec.ts/version-panel.png, writing actual.
+
+[21/75] [dark-1440] › visual/surfaces.spec.ts:264:2 › product surfaces › chat panel
+[dark-1440] › visual/surfaces.spec.ts:264:2 › product surfaces › chat panel
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/surfaces.spec.ts/chat-panel.png, writing actual.
+
+[22/75] [dark-1440] › visual/surfaces.spec.ts:271:2 › product surfaces › executions list
+[dark-1440] › visual/surfaces.spec.ts:271:2 › product surfaces › executions list
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/surfaces.spec.ts/executions-list.png, writing actual.
+
+[23/75] [dark-1440] › visual/surfaces.spec.ts:277:2 › product surfaces › failed execution replay
+[dark-1440] › visual/surfaces.spec.ts:277:2 › product surfaces › failed execution replay
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/surfaces.spec.ts/execution-failed.png, writing actual.
+
+[24/75] [dark-1440] › visual/surfaces.spec.ts:283:2 › product surfaces › credentials with the new-credential dialog open
+[dark-1440] › visual/surfaces.spec.ts:283:2 › product surfaces › credentials with the new-credential dialog open
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/surfaces.spec.ts/credentials-dialog.png, writing actual.
+
+[25/75] [dark-1440] › visual/surfaces.spec.ts:291:2 › product surfaces › data table detail
+[dark-1440] › visual/surfaces.spec.ts:291:2 › product surfaces › data table detail
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/surfaces.spec.ts/datastore-detail.png, writing actual.
+
+[26/75] [dark-1440] › visual/surfaces.spec.ts:298:2 › product surfaces › settings
+[dark-1440] › visual/surfaces.spec.ts:298:2 › product surfaces › settings
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/surfaces.spec.ts/settings.png, writing actual.
+
+[27/75] [light-1440] › visual/focus-ring.spec.ts:14:1 › the primary button focus ring is a separate 2px ring on the surface
+[light-1440] › visual/focus-ring.spec.ts:14:1 › the primary button focus ring is a separate 2px ring on the surface
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/focus-ring.spec.ts/focus-primary-button.png, writing actual.
+
+[28/75] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: button
+  1) [dark-1440] › visual/surfaces.spec.ts:225:2 › product surfaces › workflows list ───────────────
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('link', { name: /Customer support agent/ })
+    Expected: visible
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('link', { name: /Customer support agent/ }) with timeout 15000ms
+      - waiting for getByRole('link', { name: /Customer support agent/ })
+
+
+      225 | 	workspaceTest('workflows list', async ({ page, stable }) => {
+      226 | 		await stable.goto('/app/workflows');
+    > 227 | 		await expect(page.getByRole('link', { name: /Customer support agent/ })).toBeVisible();
+          | 		                                                                         ^
+      228 | 		await expect(page).toHaveScreenshot('workflows-list.png');
+      229 | 	});
+      230 |
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/surfaces.spec.ts:227:76
+
+    Error Context: test-results-visual/surfaces-product-surfaces-workflows-list-dark-1440/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results-visual/surfaces-product-surfaces-workflows-list-dark-1440/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results-visual/surfaces-product-surfaces-workflows-list-dark-1440/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+[29/75] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: icon-button
+[light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: button
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/state-matrix.spec.ts/button.png, writing actual.
+
+[30/75] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: input
+[light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: icon-button
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/state-matrix.spec.ts/icon-button.png, writing actual.
+
+[31/75] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: select
+[light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: input
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/state-matrix.spec.ts/input.png, writing actual.
+
+[32/75] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: switch
+[light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: select
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/state-matrix.spec.ts/select.png, writing actual.
+
+[33/75] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: tab
+[light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: switch
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/state-matrix.spec.ts/switch.png, writing actual.
+
+[34/75] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: menu-item
+[light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: tab
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/state-matrix.spec.ts/tab.png, writing actual.
+
+[35/75] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: list-row
+[light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: menu-item
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/state-matrix.spec.ts/menu-item.png, writing actual.
+
+[36/75] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: nav
+[light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: list-row
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/state-matrix.spec.ts/list-row.png, writing actual.
+
+[37/75] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: canvas-node
+[light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: nav
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/state-matrix.spec.ts/nav.png, writing actual.
+
+[38/75] [light-1440] › visual/state-matrix.spec.ts:56:1 › run states: one node per state, and each still reads through a greyscale filter
+[light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: canvas-node
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/state-matrix.spec.ts/canvas-node.png, writing actual.
+
+[39/75] [light-1440] › visual/state-matrix.spec.ts:98:1 › run states: motion runs on the motion tokens, and stands still under reduced motion
+[light-1440] › visual/state-matrix.spec.ts:56:1 › run states: one node per state, and each still reads through a greyscale filter
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/state-matrix.spec.ts/run-state.png, writing actual.
+
+[40/75] [light-1440] › visual/surfaces.spec.ts:225:2 › product surfaces › workflows list
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/state-matrix.spec.ts/run-state-greyscale.png, writing actual.
+
+[41/75] [light-1440] › visual/surfaces.spec.ts:231:2 › product surfaces › editor with a nine-node agent workflow
+[light-1440] › visual/surfaces.spec.ts:231:2 › product surfaces › editor with a nine-node agent workflow
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/surfaces.spec.ts/editor-agent.png, writing actual.
+
+[42/75] [light-1440] › visual/surfaces.spec.ts:237:2 › product surfaces › editor with a sticky-heavy template
+[light-1440] › visual/surfaces.spec.ts:237:2 › product surfaces › editor with a sticky-heavy template
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/surfaces.spec.ts/editor-stickies.png, writing actual.
+
+[43/75] [light-1440] › visual/surfaces.spec.ts:242:2 › product surfaces › inspector open
+[light-1440] › visual/surfaces.spec.ts:242:2 › product surfaces › inspector open
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/surfaces.spec.ts/inspector.png, writing actual.
+
+[44/75] [light-1440] › visual/surfaces.spec.ts:249:2 › product surfaces › node picker
+[light-1440] › visual/surfaces.spec.ts:249:2 › product surfaces › node picker
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/surfaces.spec.ts/node-picker.png, writing actual.
+
+[45/75] [light-1440] › visual/surfaces.spec.ts:257:2 › product surfaces › version panel
+[light-1440] › visual/surfaces.spec.ts:257:2 › product surfaces › version panel
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/surfaces.spec.ts/version-panel.png, writing actual.
+
+[46/75] [light-1440] › visual/surfaces.spec.ts:264:2 › product surfaces › chat panel
+[light-1440] › visual/surfaces.spec.ts:264:2 › product surfaces › chat panel
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/surfaces.spec.ts/chat-panel.png, writing actual.
+
+[47/75] [light-1440] › visual/surfaces.spec.ts:271:2 › product surfaces › executions list
+[light-1440] › visual/surfaces.spec.ts:271:2 › product surfaces › executions list
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/surfaces.spec.ts/executions-list.png, writing actual.
+
+[48/75] [light-1440] › visual/surfaces.spec.ts:277:2 › product surfaces › failed execution replay
+[light-1440] › visual/surfaces.spec.ts:277:2 › product surfaces › failed execution replay
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/surfaces.spec.ts/execution-failed.png, writing actual.
+
+[49/75] [light-1440] › visual/surfaces.spec.ts:283:2 › product surfaces › credentials with the new-credential dialog open
+[light-1440] › visual/surfaces.spec.ts:283:2 › product surfaces › credentials with the new-credential dialog open
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/surfaces.spec.ts/credentials-dialog.png, writing actual.
+
+[50/75] [light-1440] › visual/surfaces.spec.ts:291:2 › product surfaces › data table detail
+[light-1440] › visual/surfaces.spec.ts:291:2 › product surfaces › data table detail
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/surfaces.spec.ts/datastore-detail.png, writing actual.
+
+[51/75] [light-1440] › visual/surfaces.spec.ts:298:2 › product surfaces › settings
+[light-1440] › visual/surfaces.spec.ts:298:2 › product surfaces › settings
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/surfaces.spec.ts/settings.png, writing actual.
+
+[52/75] [dark-1280] › visual/surfaces.spec.ts:225:2 › product surfaces › workflows list
+  2) [light-1440] › visual/surfaces.spec.ts:225:2 › product surfaces › workflows list ──────────────
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('link', { name: /Customer support agent/ })
+    Expected: visible
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('link', { name: /Customer support agent/ }) with timeout 15000ms
+      - waiting for getByRole('link', { name: /Customer support agent/ })
+
+
+      225 | 	workspaceTest('workflows list', async ({ page, stable }) => {
+      226 | 		await stable.goto('/app/workflows');
+    > 227 | 		await expect(page.getByRole('link', { name: /Customer support agent/ })).toBeVisible();
+          | 		                                                                         ^
+      228 | 		await expect(page).toHaveScreenshot('workflows-list.png');
+      229 | 	});
+      230 |
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/surfaces.spec.ts:227:76
+
+    Error Context: test-results-visual/surfaces-product-surfaces-workflows-list-light-1440/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results-visual/surfaces-product-surfaces-workflows-list-light-1440/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results-visual/surfaces-product-surfaces-workflows-list-light-1440/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+[53/75] [dark-1280] › visual/surfaces.spec.ts:231:2 › product surfaces › editor with a nine-node agent workflow
+[dark-1280] › visual/surfaces.spec.ts:231:2 › product surfaces › editor with a nine-node agent workflow
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1280/surfaces.spec.ts/editor-agent.png, writing actual.
+
+[54/75] [dark-1280] › visual/surfaces.spec.ts:237:2 › product surfaces › editor with a sticky-heavy template
+[dark-1280] › visual/surfaces.spec.ts:237:2 › product surfaces › editor with a sticky-heavy template
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1280/surfaces.spec.ts/editor-stickies.png, writing actual.
+
+[55/75] [dark-1280] › visual/surfaces.spec.ts:242:2 › product surfaces › inspector open
+[dark-1280] › visual/surfaces.spec.ts:242:2 › product surfaces › inspector open
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1280/surfaces.spec.ts/inspector.png, writing actual.
+
+[56/75] [dark-1280] › visual/surfaces.spec.ts:249:2 › product surfaces › node picker
+[dark-1280] › visual/surfaces.spec.ts:249:2 › product surfaces › node picker
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1280/surfaces.spec.ts/node-picker.png, writing actual.
+
+[57/75] [dark-1280] › visual/surfaces.spec.ts:257:2 › product surfaces › version panel
+[dark-1280] › visual/surfaces.spec.ts:257:2 › product surfaces › version panel
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1280/surfaces.spec.ts/version-panel.png, writing actual.
+
+[58/75] [dark-1280] › visual/surfaces.spec.ts:264:2 › product surfaces › chat panel
+[dark-1280] › visual/surfaces.spec.ts:264:2 › product surfaces › chat panel
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1280/surfaces.spec.ts/chat-panel.png, writing actual.
+
+[59/75] [dark-1280] › visual/surfaces.spec.ts:271:2 › product surfaces › executions list
+[dark-1280] › visual/surfaces.spec.ts:271:2 › product surfaces › executions list
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1280/surfaces.spec.ts/executions-list.png, writing actual.
+
+[60/75] [dark-1280] › visual/surfaces.spec.ts:277:2 › product surfaces › failed execution replay
+[dark-1280] › visual/surfaces.spec.ts:277:2 › product surfaces › failed execution replay
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1280/surfaces.spec.ts/execution-failed.png, writing actual.
+
+[61/75] [dark-1280] › visual/surfaces.spec.ts:283:2 › product surfaces › credentials with the new-credential dialog open
+[dark-1280] › visual/surfaces.spec.ts:283:2 › product surfaces › credentials with the new-credential dialog open
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1280/surfaces.spec.ts/credentials-dialog.png, writing actual.
+
+[62/75] [dark-1280] › visual/surfaces.spec.ts:291:2 › product surfaces › data table detail
+[dark-1280] › visual/surfaces.spec.ts:291:2 › product surfaces › data table detail
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1280/surfaces.spec.ts/datastore-detail.png, writing actual.
+
+[63/75] [dark-1280] › visual/surfaces.spec.ts:298:2 › product surfaces › settings
+[dark-1280] › visual/surfaces.spec.ts:298:2 › product surfaces › settings
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1280/surfaces.spec.ts/settings.png, writing actual.
+
+[64/75] [light-1280] › visual/surfaces.spec.ts:225:2 › product surfaces › workflows list
+  3) [dark-1280] › visual/surfaces.spec.ts:225:2 › product surfaces › workflows list ───────────────
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('link', { name: /Customer support agent/ })
+    Expected: visible
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('link', { name: /Customer support agent/ }) with timeout 15000ms
+      - waiting for getByRole('link', { name: /Customer support agent/ })
+
+
+      225 | 	workspaceTest('workflows list', async ({ page, stable }) => {
+      226 | 		await stable.goto('/app/workflows');
+    > 227 | 		await expect(page.getByRole('link', { name: /Customer support agent/ })).toBeVisible();
+          | 		                                                                         ^
+      228 | 		await expect(page).toHaveScreenshot('workflows-list.png');
+      229 | 	});
+      230 |
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/surfaces.spec.ts:227:76
+
+    Error Context: test-results-visual/surfaces-product-surfaces-workflows-list-dark-1280/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results-visual/surfaces-product-surfaces-workflows-list-dark-1280/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results-visual/surfaces-product-surfaces-workflows-list-dark-1280/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+[65/75] [light-1280] › visual/surfaces.spec.ts:231:2 › product surfaces › editor with a nine-node agent workflow
+[light-1280] › visual/surfaces.spec.ts:231:2 › product surfaces › editor with a nine-node agent workflow
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1280/surfaces.spec.ts/editor-agent.png, writing actual.
+
+[66/75] [light-1280] › visual/surfaces.spec.ts:237:2 › product surfaces › editor with a sticky-heavy template
+[light-1280] › visual/surfaces.spec.ts:237:2 › product surfaces › editor with a sticky-heavy template
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1280/surfaces.spec.ts/editor-stickies.png, writing actual.
+
+[67/75] [light-1280] › visual/surfaces.spec.ts:242:2 › product surfaces › inspector open
+[light-1280] › visual/surfaces.spec.ts:242:2 › product surfaces › inspector open
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1280/surfaces.spec.ts/inspector.png, writing actual.
+
+[68/75] [light-1280] › visual/surfaces.spec.ts:249:2 › product surfaces › node picker
+[light-1280] › visual/surfaces.spec.ts:249:2 › product surfaces › node picker
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1280/surfaces.spec.ts/node-picker.png, writing actual.
+
+[69/75] [light-1280] › visual/surfaces.spec.ts:257:2 › product surfaces › version panel
+[light-1280] › visual/surfaces.spec.ts:257:2 › product surfaces › version panel
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1280/surfaces.spec.ts/version-panel.png, writing actual.
+
+[70/75] [light-1280] › visual/surfaces.spec.ts:264:2 › product surfaces › chat panel
+[light-1280] › visual/surfaces.spec.ts:264:2 › product surfaces › chat panel
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1280/surfaces.spec.ts/chat-panel.png, writing actual.
+
+[71/75] [light-1280] › visual/surfaces.spec.ts:271:2 › product surfaces › executions list
+[light-1280] › visual/surfaces.spec.ts:271:2 › product surfaces › executions list
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1280/surfaces.spec.ts/executions-list.png, writing actual.
+
+[72/75] [light-1280] › visual/surfaces.spec.ts:277:2 › product surfaces › failed execution replay
+[light-1280] › visual/surfaces.spec.ts:277:2 › product surfaces › failed execution replay
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1280/surfaces.spec.ts/execution-failed.png, writing actual.
+
+[73/75] [light-1280] › visual/surfaces.spec.ts:283:2 › product surfaces › credentials with the new-credential dialog open
+[light-1280] › visual/surfaces.spec.ts:283:2 › product surfaces › credentials with the new-credential dialog open
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1280/surfaces.spec.ts/credentials-dialog.png, writing actual.
+
+[74/75] [light-1280] › visual/surfaces.spec.ts:291:2 › product surfaces › data table detail
+[light-1280] › visual/surfaces.spec.ts:291:2 › product surfaces › data table detail
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1280/surfaces.spec.ts/datastore-detail.png, writing actual.
+
+[75/75] [light-1280] › visual/surfaces.spec.ts:298:2 › product surfaces › settings
+[light-1280] › visual/surfaces.spec.ts:298:2 › product surfaces › settings
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1280/surfaces.spec.ts/settings.png, writing actual.
+
+  4) [light-1280] › visual/surfaces.spec.ts:225:2 › product surfaces › workflows list ──────────────
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('link', { name: /Customer support agent/ })
+    Expected: visible
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('link', { name: /Customer support agent/ }) with timeout 15000ms
+      - waiting for getByRole('link', { name: /Customer support agent/ })
+
+
+      225 | 	workspaceTest('workflows list', async ({ page, stable }) => {
+      226 | 		await stable.goto('/app/workflows');
+    > 227 | 		await expect(page.getByRole('link', { name: /Customer support agent/ })).toBeVisible();
+          | 		                                                                         ^
+      228 | 		await expect(page).toHaveScreenshot('workflows-list.png');
+      229 | 	});
+      230 |
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/surfaces.spec.ts:227:76
+
+    Error Context: test-results-visual/surfaces-product-surfaces-workflows-list-light-1280/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results-visual/surfaces-product-surfaces-workflows-list-light-1280/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results-visual/surfaces-product-surfaces-workflows-list-light-1280/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+  4 failed
+    [dark-1440] › visual/surfaces.spec.ts:225:2 › product surfaces › workflows list ────────────────
+    [light-1440] › visual/surfaces.spec.ts:225:2 › product surfaces › workflows list ───────────────
+    [dark-1280] › visual/surfaces.spec.ts:225:2 › product surfaces › workflows list ────────────────
+    [light-1280] › visual/surfaces.spec.ts:225:2 › product surfaces › workflows list ───────────────
+  71 passed (1.7m)
+ ELIFECYCLE  Command failed with exit code 1.
