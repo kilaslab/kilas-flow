@@ -1,8 +1,8 @@
 # @kilaslab/flow-svelte
 
-Svelte 5 components for embedding the KilasFlow workflow editor and run
-history in a host application. They wrap `mountWorkflowEditor` and
-`mountExecutions` from
+Svelte 5 components for embedding the KilasFlow workflow editor, run history
+and data table grid in a host application. They wrap `mountWorkflowEditor`,
+`mountExecutions` and `mountDatastore` from
 [`@kilaslab/flow-sdk/browser`](https://github.com/kilaslab/kilas-flow/tree/main/sdk#readme).
 
 ```sh
@@ -68,6 +68,18 @@ iframe and its message listener, and a refresh still in flight is dropped.
 `bind:this` on `<KilasFlowEditor>` reaches `getIframe()`, `save()`, `run()`
 and `focusNode(id)`; on `<KilasFlowExecutions>`, `getIframe()`. The types
 `KilasFlowEditorHandle` and `KilasFlowExecutionsHandle` describe them.
+
+## The data table grid
+
+`<KilasFlowDatastore>` takes a datastore session (`datastoreId` with
+`datastore:read` or `datastore:write`) and mounts the grid with
+`mountDatastore`. Props: `baseUrl` and `session` (required), `datastoreId`,
+`locale`, `title`, `frameClass`, `class`, `style`, `refreshSession`,
+`handshakeTimeoutMs`, `commandTimeoutMs`. Callbacks: `onEvent`, then
+`onReady`, `onRowsChanged`, `onSessionExpiring`, `onUnauthorized` and
+`onGridError` (the grid's own `error` event), and `onError` for the
+component's own failures. `bind:this` reaches `getIframe()` and `refresh()`
+(`KilasFlowDatastoreHandle`).
 
 The shared logic lives in `src/core.ts`, which `@kilaslab/flow-react` and
 `@kilaslab/flow-vue` carry byte for byte; `make wrappers-core-check` keeps the

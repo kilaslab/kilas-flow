@@ -111,7 +111,7 @@
 			<Button type="button" variant="default" class="w-fit" data-testid="replace-node" aria-describedby={replaceHintID} onclick={onReplace}>
 				<Replace aria-hidden="true" class="size-3.5" />{m.properties_unsupported_replace()}
 			</Button>
-			<p id={replaceHintID} class="text-[0.6875rem] leading-4 text-muted-foreground">
+			<p id={replaceHintID} class="text-2xs leading-4 text-muted-foreground">
 				{suggestedReplacement ? m.properties_unsupported_replace_hint_suggested({ name: suggestedReplacement }) : m.properties_unsupported_replace_hint()}
 			</p>
 		</div>
@@ -120,11 +120,11 @@
 	{#if original}
 		<details class="group grid min-w-0 gap-2" data-unsupported-original>
 			<summary class="cursor-pointer text-xs font-medium select-none">{m.properties_unsupported_original()}</summary>
-			<p class="mt-2 text-[0.6875rem] leading-4 text-muted-foreground">{m.properties_unsupported_original_hint()}</p>
+			<p class="mt-2 text-2xs leading-4 text-muted-foreground">{m.properties_unsupported_original_hint()}</p>
 			<!-- A scroll box has to take focus, or its overflow cannot be read from
 			     the keyboard. -->
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-			<pre class="mt-2 max-h-72 overflow-auto rounded-md border border-border bg-muted/40 p-2 font-mono text-[0.6875rem] leading-4 whitespace-pre" role="region" tabindex="0" aria-label={m.properties_unsupported_original()}>{original}</pre>
+			<pre class="mt-2 max-h-72 overflow-auto rounded-md border border-border bg-muted/40 p-2 font-mono text-2xs leading-4 whitespace-pre" role="region" tabindex="0" aria-label={m.properties_unsupported_original()}>{original}</pre>
 		</details>
 	{/if}
 </div>

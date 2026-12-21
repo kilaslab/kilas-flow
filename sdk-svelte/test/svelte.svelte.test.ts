@@ -3,7 +3,15 @@
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { KilasFlowEditor, KilasFlowExecutions, type EmbedSessionHandle, type KilasFlowEditorHandle, type KilasFlowExecutionsHandle } from '../src/index.js';
+import {
+	KilasFlowDatastore,
+	KilasFlowEditor,
+	KilasFlowExecutions,
+	type EmbedSessionHandle,
+	type KilasFlowDatastoreHandle,
+	type KilasFlowEditorHandle,
+	type KilasFlowExecutionsHandle
+} from '../src/index.js';
 
 const ORIGIN = 'https://flows.example';
 
@@ -22,7 +30,10 @@ let host: HTMLDivElement;
 let mounted: Record<string, unknown> | null = null;
 
 /** Mounts a component with reactive props; mutate the returned object to re-render. */
-function render<P extends Record<string, unknown>, C extends typeof KilasFlowEditor | typeof KilasFlowExecutions>(component: C, initial: P) {
+function render<P extends Record<string, unknown>, C extends typeof KilasFlowEditor | typeof KilasFlowExecutions | typeof KilasFlowDatastore>(
+	component: C,
+	initial: P
+) {
 	const props = $state(initial);
 	host = document.createElement('div');
 	document.body.appendChild(host);
@@ -396,5 +407,110 @@ describe('<KilasFlowExecutions> (Svelte)', () => {
 		props.executionId = 'ex-1';
 		flushSync();
 		expect(frame().iframe).toBe(before);
+	});
+});
+
+function datastoreSession(token = 'kfe1.d.s', table = 'ds-1', extra: Partial<EmbedSessionHandle> = {}): EmbedSessionHandle {
+	return session(token, 'unused', {
+		embedUrl: `/embed/datastores/${table}`,
+		scopes: ['datastore:read', 'datastore:write'],
+		datastoreId: table,
+		...extra
+	});
+}
+
+describe('<KilasFlowDatastore> (Svelte)', () => {
+	it('mounts the grid on the session table and removes it, and its listener, on unmount', () => {
+		render(KilasFlowDatastore, { baseUrl: ORIGIN, session: datastoreSession(), class: 'shell', frameClass: 'grid' });
+		const { iframe } = frame();
+		expect(iframe.src).toBe(`${ORIGIN}/embed/datastores/ds-1`);
+		expect(iframe.className).toBe('grid');
+		expect(iframe.parentElement?.className).toBe('shell');
+		expect(iframe.parentElement?.getAttribute('data-kilasflow')).toBe('datastore');
+		expect(iframe.getAttribute('sandbox')).toContain('allow-downloads');
+		expect(messageListeners).toBe(1);
+
+		destroy();
+		expect(document.querySelectorAll('iframe')).toHaveLength(0);
+		expect(messageListeners).toBe(0);
+	});
+
+	it('routes grid events to onEvent and the newest typed callbacks without remounting', () => {
+		const first = vi.fn();
+		const { props } = render(KilasFlowDatastore, { baseUrl: ORIGIN, session: datastoreSession(), onRowsChanged: first } as Record<string, unknown>);
+		const { iframe, win } = frame();
+		const onRowsChanged = vi.fn();
+		const onGridError = vi.fn();
+		const onEvent = vi.fn();
+		props.onRowsChanged = onRowsChanged;
+		props.onGridError = onGridError;
+		props.onEvent = onEvent;
+		flushSync();
+		expect(frame().iframe).toBe(iframe);
+
+		ready(win);
+		send(win, { type: 'kilasflow:rows-changed', datastoreId: 'ds-1', change: 'imported', count: 12 });
+		send(win, { type: 'kilasflow:error', datastoreId: 'ds-1', code: 'not-found' });
+		expect(first).not.toHaveBeenCalled();
+		expect(onRowsChanged).toHaveBeenCalledWith({ type: 'rows-changed', datastoreId: 'ds-1', change: 'imported', count: 12 });
+		expect(onGridError).toHaveBeenCalledWith(expect.objectContaining({ code: 'not-found' }));
+		expect(onEvent.mock.calls.map((call) => call[0].type)).toEqual(['ready', 'rows-changed', 'error']);
+	});
+
+	it('hands a $state session for the same table over as a copy, and remounts for another table', () => {
+		const onError = vi.fn();
+		const { props } = render(KilasFlowDatastore, { baseUrl: ORIGIN, session: datastoreSession('t1'), onError } as Record<string, unknown>);
+		const { iframe, win, posted } = frame();
+		ready(win);
+
+		(props.session as EmbedSessionHandle).token = 't2';
+		flushSync();
+		expect(frame().iframe).toBe(iframe);
+		expect(sessionsPosted(posted())).toEqual(['t1', 't2']);
+		expect(onError).not.toHaveBeenCalled();
+
+		props.session = datastoreSession('t3', 'ds-2');
+		flushSync();
+		expect(frame().iframe).not.toBe(iframe);
+		expect(frame().iframe.src).toBe(`${ORIGIN}/embed/datastores/ds-2`);
+		expect(messageListeners).toBe(1);
+	});
+
+	it('refreshes an expiring session once and hands the new one to the grid', async () => {
+		const refreshSession = vi.fn(async () => datastoreSession('t2'));
+		render(KilasFlowDatastore, { baseUrl: ORIGIN, session: datastoreSession('t1'), refreshSession });
+		const { win, posted } = frame();
+		ready(win);
+		send(win, { type: 'kilasflow:session-expiring', datastoreId: 'ds-1', expiresAt: 'soon' });
+		send(win, { type: 'kilasflow:unauthorized', datastoreId: 'ds-1' });
+		await flush();
+		expect(refreshSession).toHaveBeenCalledTimes(1);
+		expect(sessionsPosted(posted())).toEqual(['t1', 't2']);
+	});
+
+	it('reports a workflow session through onError instead of mounting', () => {
+		const onError = vi.fn();
+		render(KilasFlowDatastore, { baseUrl: ORIGIN, session: session(), onError });
+		expect(host.querySelectorAll('iframe')).toHaveLength(0);
+		expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('needs a datastore session') }));
+	});
+
+	it('sends refresh through bind:this and refuses it once unmounted', async () => {
+		const { instance } = render(KilasFlowDatastore, { baseUrl: ORIGIN, session: datastoreSession() });
+		const grid = instance as unknown as KilasFlowDatastoreHandle;
+		const { win, posted, iframe } = frame();
+		expect(grid.getIframe()).toBe(iframe);
+		await expect(grid.refresh()).rejects.toThrow(/not ready yet/);
+
+		ready(win);
+		const refreshed = grid.refresh();
+		const command = posted().find((message) => message.type === 'kilasflow:command')!;
+		expect(command).toMatchObject({ command: 'refresh' });
+		send(win, { type: 'kilasflow:command-result', requestId: command.requestId, ok: true });
+		await expect(refreshed).resolves.toEqual({ ok: true });
+
+		destroy();
+		expect(grid.getIframe()).toBeNull();
+		await expect(grid.refresh()).rejects.toThrow('<KilasFlowDatastore> is not mounted, so refresh() has nothing to answer it.');
 	});
 });
