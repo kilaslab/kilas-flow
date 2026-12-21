@@ -17,6 +17,14 @@ func SetGoogleWorkspaceAPIRootsForTest(calendar, docs string) func() {
 	return func() { calendarAPIRoot, docsAPIRoot = previousCalendar, previousDocs }
 }
 
+// SetGoogleAnalyticsAPIRootForTest aims the Google Analytics node at a stub
+// and returns the function that puts the real address back.
+func SetGoogleAnalyticsAPIRootForTest(root string) func() {
+	previous := analyticsAPIRoot
+	analyticsAPIRoot = strings.TrimRight(root, "/")
+	return func() { analyticsAPIRoot = previous }
+}
+
 // SetGoogleTasksAPIRootForTest aims the Google Tasks node at a stub and returns
 // the function that puts the real address back.
 func SetGoogleTasksAPIRootForTest(root string) func() {

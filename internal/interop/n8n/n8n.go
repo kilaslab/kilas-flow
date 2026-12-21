@@ -967,6 +967,14 @@ var mappings = []mapping{
 		exportTypeVersion: 2, publishedVersions: []float64{1, 2},
 		toKilas: googleDocsToKilas, toN8N: googleDocsToN8N, refuseKilas: refuseUnsupportedGoogleDocs,
 	},
+	// Google Analytics, on the native node that reads n8n's version 2 GA4
+	// report keys; see googleanalytics.go. Version 1 spoke Universal
+	// Analytics only and is refused at import, so only 2 goes back out.
+	{
+		n8nType: "n8n-nodes-base.googleAnalytics", kilasType: "kilasflow.googleAnalytics", kilasVersion: workflow.V(1),
+		exportTypeVersion: 2, publishedVersions: []float64{2},
+		toKilas: googleAnalyticsToKilas, toN8N: packToN8N, refuseKilas: refuseUnsupportedGoogleAnalytics,
+	},
 	// Google Tasks, on the native node that reads n8n's own parameter keys;
 	// see googletasks.go. n8n has published one version.
 	{
