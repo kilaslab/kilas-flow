@@ -50,7 +50,7 @@ func respondToChatNode() node.Definition {
 	return node.Definition{
 		Type:        RespondToChatNodeType,
 		Group:       []node.NodeGroup{node.GroupTransform, node.GroupOutput},
-		Icon:        &node.NodeIcon{Light: "builtin:message-square-quote"},
+		Icon:        &node.NodeIcon{Light: "builtin:messages-square"},
 		IconColor:   "#14b8a6",
 		Version:     workflow.V(1),
 		DisplayName: "Respond to Chat",
