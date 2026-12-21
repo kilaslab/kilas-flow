@@ -273,10 +273,31 @@ how the agent got there, and are left out. At most the newest 200 messages and
 so a conversation it has let lapse is not brought back. A memory that cannot be
 read answers `500` with a generic message; the cause goes to the server log.
 
-The `sessionId` is the only key to a conversation. Anyone holding a visitor's
-session id can load that visitor's conversation from a chat that loads from
-memory, the same way they could continue it. The widget makes the id random,
-and a chat whose conversations are private should require authentication.
+:::caution[The session id is the only key to a conversation]
+Anyone holding a visitor's `sessionId` can load that visitor's conversation
+from a chat that loads from memory, and continue it, the same way the visitor
+can. The widget makes the id random, but nothing else ties it to the visitor.
+**KilasFlow user auth does not change this on its own:** it decides who may use
+the chat, not whose conversation a session id opens, so any signed-in member of
+the workspace who learns another member's session id can load that
+conversation. For a chat whose conversations are private, make the memory's
+session key include the signed-in user, for example
+`{{ $json.user.id + ':' + $json.sessionId }}`, in the memory the agent uses and
+the one wired into the trigger (the same node, normally). `user` is set by the
+server from the sign-in, so a caller cannot name someone else. An embed
+session's holder has no `user`, so such a key suits a chat used by signed-in
+members; give embedded customers a session key your own host makes for them.
+:::
+
+Reads from memory are bounded per workspace: at most four conversations load at
+once across all of a workspace's chats, since each read is a connection to a
+store that may be your own database or Redis. A load that finds no free slot
+within two seconds is refused with `503` and `Retry-After`; the widget can
+simply try again. A visitor's read never changes the store: a Postgres Chat
+Memory table that does not exist yet reads as an empty conversation (it is not
+created until the agent first writes), and a Redis key that holds something
+other than a conversation reads as empty too, exactly like a key that does not
+exist, so a session id cannot be used to probe the store.
 
 ## Limits
 
@@ -289,12 +310,17 @@ and a chat whose conversations are private should require authentication.
 | Files | 10 per message, each within the body limit and binary storage's own |
 | Earlier messages returned | the newest 200, within 512 KiB |
 | Held or streamed answer | the longer of `webhook.response_timeout` and 10 minutes; `504` (or an `error` chunk) past it |
+| Messages per caller | 30 a minute per chat from one network (an IPv4 address, or an IPv6 `/64`), `sendMessage` and `loadPreviousSession` alike; `429` with `Retry-After` past it |
 | Messages | the workspace's webhook rate limit ([`ratelimit.webhook_per_minute`](/operate/configuration-reference/#ratelimitwebhook_per_minute)) and queue bound, `429` past either |
+| Loads from memory at once | 4 per workspace, waiting up to 2 seconds for a slot; `503` with `Retry-After` past it |
 
 A message that breaks the protocol is `400` with a problem body that says what
-to fix, and nothing runs. A message the queue or rate limit turns away is `429`
-with `Retry-After`, and nothing is queued; loading from memory, which starts
-no run, still counts against the rate limit. Every request is counted in
+to fix, and nothing runs. A message the queue or a rate limit turns away is
+`429` with `Retry-After`, and nothing is queued; loading from memory, which
+starts no run, still counts against both rate limits. The per-caller limit is
+what keeps one anonymous client from spending the whole workspace's allowance
+and locking every other visitor out. Opening the hosted page spends none of
+it, though the page is still a request to the workspace's webhook rate limit. Every request is counted in
 [`kilasflow_webhook_requests_total`](/operate/metrics/).
 
 ## Browsers: CORS and framing

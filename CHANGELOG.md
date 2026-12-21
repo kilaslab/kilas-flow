@@ -232,18 +232,24 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   parameters and speaks n8n's chat protocol, so a chat or widget moved from
   n8n keeps working: `sendMessage` and `loadPreviousSession`, JSON or
   multipart with files (stored under the run as `data0`, `data1`, … with a
-  `files` summary), answered when the workflow finishes, from a Respond to
-  Webhook node, or streamed as newline-delimited `begin`/`item`/`end`
-  chunks. Authentication is none, basic auth (a realm per chat), or
+  `files` summary), answered when the workflow finishes (the last node's first
+  item, as n8n answers, so a guardrails step after the agent has the final
+  word), from a Respond to Webhook node, or streamed as newline-delimited
+  `begin`/`item`/`end` chunks of the workflow's AI Agents only.
+  Authentication is none, basic auth (a realm per chat), or
   `kilasflowUserAuth`: a person signed in to the chat's workspace (who
   reaches the workflow as `user`) or an embed session allowed to run the
   workflow. Earlier messages can be shown from the memory wired into the
   trigger's new Memory input, read with no run, or by a run of the workflow.
   Every limit is the server's: a 128-character session id, 16 KiB of text,
   4 KiB of metadata, ten files held to an allow list by declared and sniffed
-  type, the webhook body limit, rate limit and queue bound. The hosted page
-  runs only the chat widget's script under a per-response nonce, with the
-  author's text passed as data. Respond to Chat nodes (`responseNodes`) are
+  type, the webhook body limit, rate limit and queue bound, 30 messages a
+  minute per caller network, and at most four memory reads in flight per
+  workspace (a visitor's read runs no DDL and cannot tell a missing Redis key
+  from one of another type). The hosted page runs only the chat widget's
+  script under a per-response nonce and Trusted Types, with the author's text
+  passed as data; a chat behind KilasFlow sign-in is framed only by this
+  instance and origins listed by name. Respond to Chat nodes (`responseNodes`) are
   not available yet and a chat set to answer through them is refused at
   activation. See [Chat Trigger](docs/src/content/docs/concepts/chat-trigger.md).
 
