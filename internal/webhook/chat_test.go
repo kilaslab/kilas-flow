@@ -1,0 +1,840 @@
+package webhook_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
+	"net/textproto"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/kilaslab/kilas-flow/internal/binary"
+	"github.com/kilaslab/kilas-flow/internal/credentials"
+	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/webhook"
+	"github.com/kilaslab/kilas-flow/internal/workflow"
+	"github.com/kilaslab/kilas-flow/nodes"
+)
+
+// chatDocument is a workflow started by a Chat Trigger, its other nodes wired
+// one after the other.
+func chatDocument(name string, trigger map[string]any, extra ...workflow.Node) workflow.Document {
+	document := webhookDocument(name, trigger, extra...)
+	document.Nodes[0].ID, document.Nodes[0].Name, document.Nodes[0].Type = "chat", "When chat message received", nodes.ChatTriggerNodeType
+	for index := range document.Connections {
+		if document.Connections[index].Source.NodeID == "trigger" {
+			document.Connections[index].Source.NodeID = "chat"
+		}
+	}
+	return document
+}
+
+// replyNode is a Set node answering with the text a chat shows.
+func replyNode(id, output string) workflow.Node {
+	return workflow.Node{
+		ID: id, Name: "Reply " + id, Type: "kilasflow.set", TypeVersion: workflow.V(1),
+		Parameters: map[string]any{"assignments": map[string]any{"output": output}},
+	}
+}
+
+// chatSite is a harness with a boundary wired the way composition wires a
+// chat's: limits large enough for real messages, and the chat's own options.
+type chatSite struct {
+	harness
+	boundary *webhook.Handler
+}
+
+func newChatSite(t *testing.T, configure func(*engine.ServiceDeps), limits webhook.Limits, options ...func(*webhook.Handler)) chatSite {
+	t.Helper()
+	h := newHarnessWith(t, configure)
+	triggers := webhook.NewRegistry()
+	if err := nodes.RegisterTriggerKinds(triggers); err != nil {
+		t.Fatalf("RegisterTriggerKinds() error = %v", err)
+	}
+	if limits.MaxBodyBytes == 0 {
+		limits.MaxBodyBytes = 64 << 10
+	}
+	if limits.ResponseTimeout == 0 {
+		limits.ResponseTimeout = 5 * time.Second
+	}
+	boundary := webhook.NewHandler(h.workflows, h.runner, h.credentials, h.broker, limits).WithTriggers(triggers)
+	for _, option := range options {
+		option(boundary)
+	}
+	return chatSite{harness: h, boundary: boundary}
+}
+
+// serve answers one request while a worker drains the queue beside it, as a
+// deployment's workers would, and stops draining once the answer is in.
+func (site chatSite) serve(request *http.Request) *httptest.ResponseRecorder {
+	recorder := httptest.NewRecorder()
+	stop, drained := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(drained)
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+			if worked, _ := site.runtime.RunOnce(context.Background()); !worked {
+				time.Sleep(5 * time.Millisecond)
+			}
+		}
+	}()
+	site.boundary.ServeHTTP(recorder, request)
+	close(stop)
+	<-drained
+	return recorder
+}
+
+func chatPost(url, body string) *http.Request {
+	request := httptest.NewRequest(http.MethodPost, url, strings.NewReader(body))
+	request.Header.Set("Content-Type", "application/json")
+	return request
+}
+
+const helloMessage = `{"action":"sendMessage","sessionId":"session-1","chatInput":"Hello there"}`
+
+// publicChat is a chat's trigger parameters, public, with options merged in.
+func publicChat(options map[string]any, extra map[string]any) map[string]any {
+	parameters := map[string]any{"public": true, "mode": webhook.ChatModeHosted}
+	if options != nil {
+		parameters["options"] = options
+	}
+	for key, value := range extra {
+		parameters[key] = value
+	}
+	return parameters
+}
+
+// triggerItem is the item a chat's run started with: what the workflow saw.
+func (site chatSite) triggerItem(t *testing.T) map[string]any {
+	t.Helper()
+	record, err := site.runtime.Get(context.Background(), site.tenant, site.lastExecution(t))
+	if err != nil {
+		t.Fatalf("Get() error = %v", err)
+	}
+	for _, run := range record.NodeRuns {
+		if run.NodeID != "chat" {
+			continue
+		}
+		var ports [][]workflow.Item
+		if err := json.Unmarshal(run.Output, &ports); err != nil || len(ports) == 0 || len(ports[0]) == 0 {
+			t.Fatalf("the trigger's output %s is not one item", run.Output)
+		}
+		return ports[0][0].JSON
+	}
+	t.Fatalf("the run %s has no trigger run", record.ID)
+	return nil
+}
+
+// A private chat has no address at all, and making it public gives it one
+// that stays the same however often it is switched off and on again.
+func TestAChatHasAnAddressOnlyWhilePublic(t *testing.T) {
+	site := newChatSite(t, nil, webhook.Limits{})
+	ctx := context.Background()
+
+	private := site.activate(t, chatDocument("Private", map[string]any{"public": false}, replyNode("reply", "hi")))
+	if routes, err := site.workflows.WebhookRoutes(ctx, site.tenant, private.ID); err != nil || len(routes) != 0 {
+		t.Fatalf("routes = %v (%v), want none for a private chat", routes, err)
+	}
+
+	document := chatDocument("Toggled", publicChat(nil, nil), replyNode("reply", "hi"))
+	public := site.activate(t, document)
+	address := site.url(t, public)
+	if answer := site.serve(chatPost(address, helloMessage)); answer.Code != http.StatusOK {
+		t.Fatalf("public chat answered %d (%s)", answer.Code, answer.Body)
+	}
+
+	reactivate := func(isPublic bool) {
+		t.Helper()
+		next := chatDocument("Toggled", publicChat(nil, map[string]any{"public": isPublic}), replyNode("reply", "hi"))
+		next.ID = public.ID
+		if _, err := site.workflows.SaveDraft(ctx, site.tenant, next); err != nil {
+			t.Fatalf("SaveDraft() error = %v", err)
+		}
+		if _, err := site.workflows.Activate(ctx, site.tenant, public.ID, site.registry); err != nil {
+			t.Fatalf("Activate() error = %v", err)
+		}
+	}
+	reactivate(false)
+	if answer := site.serve(chatPost(address, helloMessage)); answer.Code != http.StatusNotFound {
+		t.Fatalf("a chat made private answered %d (%s), want 404", answer.Code, answer.Body)
+	}
+	if page := site.serve(httptest.NewRequest(http.MethodGet, address, nil)); page.Code != http.StatusNotFound {
+		t.Fatalf("a private chat's page answered %d, want 404", page.Code)
+	}
+	reactivate(true)
+	if again := site.url(t, public); again != address {
+		t.Fatalf("address after making the chat public again = %s, want the same %s", again, address)
+	}
+	if answer := site.serve(chatPost(address, helloMessage)); answer.Code != http.StatusOK {
+		t.Fatalf("the chat made public again answered %d (%s)", answer.Code, answer.Body)
+	}
+}
+
+// The default answer: the run's reply item, and a trigger item that carries
+// the protocol's fields and nothing the caller added — a `user` it names
+// above all.
+func TestAChatAnswersWithItsRunsReply(t *testing.T) {
+	site := newChatSite(t, nil, webhook.Limits{})
+	address := site.url(t, site.activate(t, chatDocument("Replies", publicChat(nil, nil), replyNode("reply", "Hi, how can I help?"))))
+
+	answer := site.serve(chatPost(address, `{"action":"sendMessage","sessionId":"s.1:a-b_c","chatInput":"Hello",`+
+		`"metadata":{"page":"/pricing"},"user":{"id":"admin"},"extra":"dropped"}`))
+	if answer.Code != http.StatusOK {
+		t.Fatalf("status = %d (%s)", answer.Code, answer.Body)
+	}
+	var reply map[string]any
+	if err := json.Unmarshal(answer.Body.Bytes(), &reply); err != nil || reply["output"] != "Hi, how can I help?" {
+		t.Fatalf("reply = %s, want the Set node's output", answer.Body)
+	}
+	if got := answer.Header().Get("Cache-Control"); got != "no-store" {
+		t.Errorf("Cache-Control = %q, want no-store", got)
+	}
+	item := site.triggerItem(t)
+	want := map[string]any{"action": "sendMessage", "sessionId": "s.1:a-b_c", "chatInput": "Hello", "metadata": map[string]any{"page": "/pricing"}}
+	encodedItem, _ := json.Marshal(item)
+	encodedWant, _ := json.Marshal(want)
+	if string(encodedItem) != string(encodedWant) {
+		t.Errorf("trigger item = %s, want %s", encodedItem, encodedWant)
+	}
+}
+
+// A failed run answers the generic failure, never the node that failed or its
+// message.
+func TestAChatWhoseRunFailsAnswersTheGenericError(t *testing.T) {
+	site := newChatSite(t, nil, webhook.Limits{})
+	address := site.url(t, site.activate(t, chatDocument("Fails", publicChat(nil, nil), workflow.Node{
+		ID: "stop", Name: "Secret step", Type: nodes.StopAndErrorNodeType, TypeVersion: workflow.V(1),
+		Parameters: map[string]any{"errorMessage": "database password rejected"},
+	})))
+	answer := site.serve(chatPost(address, helloMessage))
+	if answer.Code != http.StatusInternalServerError || strings.TrimSpace(answer.Body.String()) != `{"message":"Error in workflow"}` {
+		t.Fatalf("answer = %d %s, want 500 Error in workflow", answer.Code, answer.Body)
+	}
+}
+
+// A run that does not finish in time is answered 504; the bound is the chat's.
+func TestAChatThatWaitsTooLongIsAnswered504(t *testing.T) {
+	site := newChatSite(t, nil, webhook.Limits{ChatTimeout: 100 * time.Millisecond})
+	address := site.url(t, site.activate(t, chatDocument("Slow", publicChat(nil, nil), replyNode("reply", "late"))))
+	// No worker drains, so the run never starts.
+	recorder := httptest.NewRecorder()
+	site.boundary.ServeHTTP(recorder, chatPost(address, helloMessage))
+	if recorder.Code != http.StatusGatewayTimeout {
+		t.Fatalf("status = %d (%s), want 504", recorder.Code, recorder.Body)
+	}
+}
+
+// Answered by a Respond to Webhook node, exactly as a webhook is.
+func TestAChatAnswersFromARespondNode(t *testing.T) {
+	site := newChatSite(t, nil, webhook.Limits{})
+	address := site.url(t, site.activate(t, chatDocument("Responds", publicChat(map[string]any{"responseMode": webhook.ChatRespondNode}, nil), workflow.Node{
+		ID: "respond", Name: "Respond", Type: nodes.RespondNodeType, TypeVersion: workflow.V(1),
+		Parameters: map[string]any{"respondWith": "json", "responseCode": float64(202), "responseBody": `{"output":"from the node"}`},
+	})))
+	answer := site.serve(chatPost(address, helloMessage))
+	if answer.Code != http.StatusAccepted || answer.Body.String() != `{"output":"from the node"}` {
+		t.Fatalf("answer = %d %s, want the Respond node's 202", answer.Code, answer.Body)
+	}
+
+	// The same mode with no Respond node reached answers 200 and nothing.
+	silent := site.url(t, site.activate(t, chatDocument("Silent", publicChat(map[string]any{"responseMode": webhook.ChatRespondNode}, nil), replyNode("reply", "unsaid"))))
+	if answer := site.serve(chatPost(silent, helloMessage)); answer.Code != http.StatusOK || answer.Body.Len() != 0 {
+		t.Fatalf("answer = %d %q, want 200 and no body", answer.Code, answer.Body)
+	}
+}
+
+// A streaming chat whose run has nothing that streams still answers in the
+// stream's format: its reply, whole, between a begin and an end.
+func TestAStreamingChatSendsAReplyItCouldNotStreamWhole(t *testing.T) {
+	site := newChatSite(t, nil, webhook.Limits{})
+	address := site.url(t, site.activate(t, chatDocument("Streams", publicChat(map[string]any{"responseMode": webhook.ChatRespondStreaming}, nil), replyNode("reply", "No model here"))))
+	answer := site.serve(chatPost(address, helloMessage))
+	if answer.Code != http.StatusOK || answer.Header().Get("Content-Type") != "application/json; charset=utf-8" {
+		t.Fatalf("answer = %d %q", answer.Code, answer.Header().Get("Content-Type"))
+	}
+	var types []string
+	for _, line := range strings.Split(strings.TrimSpace(answer.Body.String()), "\n") {
+		var chunk map[string]any
+		if err := json.Unmarshal([]byte(line), &chunk); err != nil {
+			t.Fatalf("line %q is not JSON", line)
+		}
+		types = append(types, fmt.Sprint(chunk["type"], ":", chunk["content"]))
+	}
+	if got := strings.Join(types, " "); got != "begin:<nil> item:No model here end:<nil>" {
+		t.Errorf("chunks = %s", got)
+	}
+}
+
+// fakeHistory records what the boundary asked and answers a fixed
+// conversation.
+type fakeHistory struct {
+	mu       sync.Mutex
+	requests []webhook.ChatHistoryRequest
+	messages []webhook.ChatMessage
+	err      error
+}
+
+func (history *fakeHistory) ChatHistory(_ context.Context, request webhook.ChatHistoryRequest) ([]webhook.ChatMessage, error) {
+	history.mu.Lock()
+	defer history.mu.Unlock()
+	history.requests = append(history.requests, request)
+	return history.messages, history.err
+}
+
+func simpleMemory() workflow.Node {
+	return workflow.Node{
+		ID: "memory", Name: "Simple Memory", Type: nodes.MemoryNodeType, TypeVersion: workflow.V(1),
+		Parameters: map[string]any{"sessionIdType": "customKey", "sessionKey": "fixed"},
+	}
+}
+
+// loadPreviousSession in each of its three modes: off answers nothing without
+// a run, memory reads the trigger's memory without a run, and by hand runs the
+// workflow and answers with what it returns.
+func TestAChatLoadsItsEarlierMessagesTheWayItIsSetTo(t *testing.T) {
+	history := &fakeHistory{messages: []webhook.ChatMessage{
+		{Role: webhook.ChatRoleHuman, Content: "What is open on Sunday?"},
+		{Role: "tool", Content: "opening_hours: {...}"},
+		{Role: webhook.ChatRoleAI, Content: "The bakery."},
+	}}
+	site := newChatSite(t, nil, webhook.Limits{}, func(handler *webhook.Handler) { handler.WithChatHistory(history) })
+	load := `{"action":"loadPreviousSession","sessionId":"session-9"}`
+
+	t.Run("off", func(t *testing.T) {
+		address := site.url(t, site.activate(t, chatDocument("Off", publicChat(nil, nil), replyNode("reply", "x"))))
+		before := site.queuedCount()
+		answer := site.serve(chatPost(address, load))
+		if answer.Code != http.StatusOK || strings.TrimSpace(answer.Body.String()) != `{"data":[]}` {
+			t.Fatalf("answer = %d %s, want an empty list", answer.Code, answer.Body)
+		}
+		if site.queuedCount() != before {
+			t.Error("loading with the option off ran the workflow")
+		}
+	})
+
+	t.Run("from memory", func(t *testing.T) {
+		document := chatDocument("Memory", publicChat(map[string]any{"loadPreviousSession": webhook.ChatLoadMemory}, nil), replyNode("reply", "x"))
+		document.Nodes = append(document.Nodes, simpleMemory())
+		document.Connections = append(document.Connections, workflow.Connection{
+			ID: "c-memory", Kind: workflow.ConnectionMemory,
+			Source: workflow.Endpoint{NodeID: "memory", Port: "memory"}, Target: workflow.Endpoint{NodeID: "chat", Port: "memory"},
+		})
+		stored := site.activate(t, document)
+		before := site.queuedCount()
+		answer := site.serve(chatPost(site.url(t, stored), load))
+		if answer.Code != http.StatusOK {
+			t.Fatalf("answer = %d %s", answer.Code, answer.Body)
+		}
+		var body struct {
+			Data []struct {
+				ID     []string       `json:"id"`
+				Kwargs map[string]any `json:"kwargs"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal(answer.Body.Bytes(), &body); err != nil || len(body.Data) != 2 {
+			t.Fatalf("body = %s, want the human and the AI turn", answer.Body)
+		}
+		if body.Data[0].ID[2] != "HumanMessage" || body.Data[1].ID[2] != "AIMessage" || body.Data[1].Kwargs["content"] != "The bakery." {
+			t.Errorf("body = %s", answer.Body)
+		}
+		if site.queuedCount() != before {
+			t.Error("loading from memory ran the workflow")
+		}
+		history.mu.Lock()
+		request := history.requests[len(history.requests)-1]
+		history.mu.Unlock()
+		if request.TenantID != site.tenant.ID || request.WorkflowID != stored.ID || request.Limit != 200 {
+			t.Errorf("request = %+v, want this chat's tenant and workflow, at most 200 messages", request)
+		}
+		if request.Memory["type"] != nodes.MemoryNodeType || request.Memory["name"] != "Simple Memory" {
+			t.Errorf("memory = %v, want the node wired into the trigger", request.Memory)
+		}
+		if request.Item["sessionId"] != "session-9" || request.Item["action"] != webhook.ChatActionLoad {
+			t.Errorf("item = %v, want the session the visitor named", request.Item)
+		}
+	})
+
+	t.Run("from memory when it cannot be read", func(t *testing.T) {
+		failing := &fakeHistory{err: fmt.Errorf("dial redis: connection refused at 10.0.0.7")}
+		broken := newChatSite(t, nil, webhook.Limits{}, func(handler *webhook.Handler) { handler.WithChatHistory(failing) })
+		document := chatDocument("Broken", publicChat(map[string]any{"loadPreviousSession": webhook.ChatLoadMemory}, nil), replyNode("reply", "x"))
+		document.Nodes = append(document.Nodes, simpleMemory())
+		document.Connections = append(document.Connections, workflow.Connection{
+			ID: "c-memory", Kind: workflow.ConnectionMemory,
+			Source: workflow.Endpoint{NodeID: "memory", Port: "memory"}, Target: workflow.Endpoint{NodeID: "chat", Port: "memory"},
+		})
+		answer := broken.serve(chatPost(broken.url(t, broken.activate(t, document)), load))
+		if answer.Code != http.StatusInternalServerError || strings.Contains(answer.Body.String(), "10.0.0.7") {
+			t.Fatalf("answer = %d %s, want a 500 that names nothing", answer.Code, answer.Body)
+		}
+	})
+
+	t.Run("by a run", func(t *testing.T) {
+		address := site.url(t, site.activate(t, chatDocument("By hand", publicChat(map[string]any{
+			"loadPreviousSession": webhook.ChatLoadManually, "responseMode": webhook.ChatRespondStreaming,
+		}, nil), workflow.Node{
+			ID: "history", Name: "History", Type: "kilasflow.set", TypeVersion: workflow.V(1),
+			Parameters: map[string]any{"assignments": map[string]any{"data": map[string]any{"mode": "expression", "value": "{{ [$json.sessionId] }}"}}},
+		})))
+		answer := site.serve(chatPost(address, load))
+		// Answered as the run finishes, not streamed: what the widget waits for
+		// is the list.
+		var body struct {
+			Data []string `json:"data"`
+		}
+		if answer.Code != http.StatusOK || answer.Header().Get("Content-Type") != "application/json" ||
+			json.Unmarshal(answer.Body.Bytes(), &body) != nil || len(body.Data) != 1 || body.Data[0] != "session-9" {
+			t.Fatalf("answer = %d %s, want the run's own list as JSON", answer.Code, answer.Body)
+		}
+		item := site.triggerItem(t)
+		if item["action"] != webhook.ChatActionLoad || item["sessionId"] != "session-9" || item["chatInput"] != nil {
+			t.Errorf("trigger item = %v, want the load action and the session alone", item)
+		}
+	})
+}
+
+// An embedded chat has no page, and answers messages all the same.
+func TestAnEmbeddedChatHasNoPage(t *testing.T) {
+	site := newChatSite(t, nil, webhook.Limits{})
+	address := site.url(t, site.activate(t, chatDocument("Embedded", publicChat(nil, map[string]any{"mode": webhook.ChatModeWebhook}), replyNode("reply", "hi"))))
+	if page := site.serve(httptest.NewRequest(http.MethodGet, address, nil)); page.Code != http.StatusNotFound {
+		t.Fatalf("page = %d, want 404", page.Code)
+	}
+	if answer := site.serve(chatPost(address, helloMessage)); answer.Code != http.StatusOK {
+		t.Fatalf("message = %d %s, want it answered", answer.Code, answer.Body)
+	}
+}
+
+// The hosted page, served under its own policy with the chat's settings as
+// data, at its address and the address with the n8n-style suffix, to GET and
+// to HEAD.
+func TestAHostedChatServesItsPage(t *testing.T) {
+	site := newChatSite(t, nil, webhook.Limits{}, func(handler *webhook.Handler) { handler.WithPublicURL("https://flows.example/") })
+	hostile := `</script><script>alert(document.cookie)</script>`
+	address := site.url(t, site.activate(t, chatDocument("Page", publicChat(map[string]any{
+		"title": hostile, "customCss": "body { color: red } " + hostile, "responseMode": webhook.ChatRespondStreaming,
+		"loadPreviousSession": webhook.ChatLoadManually, "allowFileUploads": true, "allowedFilesMimeTypes": "image/*",
+		"allowedOrigins": "https://shop.example", "showWelcomeScreen": true,
+	}, map[string]any{"initialMessages": "Hi!\n\n  " + hostile + "  \n"}), replyNode("reply", "x"))))
+
+	for _, path := range []string{address, address + "/chat"} {
+		page := site.serve(httptest.NewRequest(http.MethodGet, path, nil))
+		if page.Code != http.StatusOK || page.Header().Get("Content-Type") != "text/html; charset=utf-8" {
+			t.Fatalf("GET %s = %d %q", path, page.Code, page.Header().Get("Content-Type"))
+		}
+		policy := page.Header().Get("Content-Security-Policy")
+		if !strings.Contains(policy, "script-src 'nonce-") || strings.Contains(policy, "sandbox") ||
+			!strings.HasSuffix(policy, "frame-ancestors 'self' https://shop.example") {
+			t.Errorf("policy = %q", policy)
+		}
+		for header, want := range map[string]string{"X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Cache-Control": "no-store"} {
+			if got := page.Header().Get(header); got != want {
+				t.Errorf("%s = %q, want %q", header, got, want)
+			}
+		}
+		body := page.Body.String()
+		nonce := policy[strings.Index(policy, "'nonce-")+7:]
+		nonce = nonce[:strings.Index(nonce, "'")]
+		if !strings.Contains(body, `<script type="module" nonce="`+nonce+`" src="https://flows.example/chat-widget/v1/hosted.js"></script>`) {
+			t.Errorf("the page does not load the widget under its nonce:\n%s", body)
+		}
+		if strings.Count(body, "<script") != 2 {
+			t.Errorf("the page has a script beside the config and the widget:\n%s", body)
+		}
+		start := strings.Index(body, `id="kilasflow-chat-config">`) + len(`id="kilasflow-chat-config">`)
+		var config map[string]any
+		if err := json.Unmarshal([]byte(body[start:start+strings.Index(body[start:], "</script>")]), &config); err != nil {
+			t.Fatalf("config is not JSON: %v", err)
+		}
+		i18n := config["i18n"].(map[string]any)
+		if config["webhookUrl"] != "https://flows.example"+path || config["mode"] != "fullscreen" || config["streaming"] != true ||
+			config["loadPreviousSession"] != true || config["allowFileUploads"] != true || config["allowedFilesMimeTypes"] != "image/*" ||
+			config["showWelcomeScreen"] != true || config["credentials"] != "same-origin" || i18n["title"] != hostile ||
+			i18n["inputPlaceholder"] != webhook.ChatDefaultInputPlaceholder {
+			t.Errorf("config = %v", config)
+		}
+		if messages := config["initialMessages"].([]any); len(messages) != 2 || messages[1] != hostile {
+			t.Errorf("initialMessages = %v, want the two lines that are not blank", messages)
+		}
+	}
+	first := site.serve(httptest.NewRequest(http.MethodGet, address, nil)).Header().Get("Content-Security-Policy")
+	second := site.serve(httptest.NewRequest(http.MethodGet, address, nil)).Header().Get("Content-Security-Policy")
+	if first == second {
+		t.Error("two page loads shared a nonce")
+	}
+	head := site.serve(httptest.NewRequest(http.MethodHead, address, nil))
+	if head.Code != http.StatusOK || head.Header().Get("Content-Type") != "text/html; charset=utf-8" {
+		t.Errorf("HEAD = %d %q, want the page's", head.Code, head.Header().Get("Content-Type"))
+	}
+}
+
+// A HEAD is a page's alone: a webhook bound on GET is not run by one.
+func TestHeadDoesNotRunAGetWebhook(t *testing.T) {
+	site := newChatSite(t, nil, webhook.Limits{})
+	address := site.url(t, site.activate(t, webhookDocument("GET hook", map[string]any{"path": "get", "httpMethod": http.MethodGet})))
+	if head := site.serve(httptest.NewRequest(http.MethodHead, address, nil)); head.Code != http.StatusNotFound {
+		t.Fatalf("HEAD to a GET webhook = %d, want 404", head.Code)
+	}
+	if site.queuedCount() != 0 {
+		t.Error("a HEAD ran a GET webhook")
+	}
+}
+
+// Basic auth: no header and a wrong password are refused with a challenge
+// whose realm names this chat, on the page and on a message alike.
+func TestABasicAuthChatChallengesPerChat(t *testing.T) {
+	site := newChatSite(t, nil, webhook.Limits{})
+	credential, err := site.credentials.Create(context.Background(), site.tenant, credentials.Record{
+		Name: "Chat door", Type: "httpBasicAuth", Fields: map[string]string{"user": "ada", "password": "hunter2"},
+	})
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	document := chatDocument("Locked", publicChat(nil, map[string]any{"authentication": "basicAuth"}), replyNode("reply", "hi"))
+	document.Nodes[0].Credentials = map[string]string{"httpBasicAuth": credential.ID}
+	address := site.url(t, site.activate(t, document))
+	route := strings.TrimPrefix(address, "/webhook/")
+
+	for name, request := range map[string]func() *http.Request{
+		"page without a password": func() *http.Request { return httptest.NewRequest(http.MethodGet, address, nil) },
+		"message with the wrong password": func() *http.Request {
+			request := chatPost(address, helloMessage)
+			request.SetBasicAuth("ada", "wrong")
+			return request
+		},
+	} {
+		answer := site.serve(request())
+		if answer.Code != http.StatusUnauthorized || answer.Header().Get("WWW-Authenticate") != `Basic realm="chat `+route+`"` {
+			t.Errorf("%s: %d %q, want 401 with this chat's realm", name, answer.Code, answer.Header().Get("WWW-Authenticate"))
+		}
+	}
+	if site.queuedCount() != 0 {
+		t.Fatal("a refused caller queued a run")
+	}
+	request := chatPost(address, helloMessage)
+	request.SetBasicAuth("ada", "hunter2")
+	if answer := site.serve(request); answer.Code != http.StatusOK {
+		t.Fatalf("the right password: %d %s", answer.Code, answer.Body)
+	}
+}
+
+// KilasFlow user auth: closed without a sign-in check; a refused message is
+// a problem document and a refused page is a page leading to sign-in; an
+// admitted user is named on the item.
+func TestAKilasFlowUserAuthChatAdmitsOnlyWhoTheSignInCheckAdmits(t *testing.T) {
+	var asked []string
+	identity := webhook.ChatIdentityFunc(func(r *http.Request, tenantID, workflowID string) (webhook.ChatCaller, bool) {
+		asked = append(asked, tenantID+"/"+workflowID)
+		if r.Header.Get("X-Test-User") == "ada" {
+			return webhook.ChatCaller{UserID: "usr-ada", Email: "ada@example.test"}, true
+		}
+		return webhook.ChatCaller{}, false
+	})
+	site := newChatSite(t, nil, webhook.Limits{}, func(handler *webhook.Handler) {
+		handler.WithChatIdentity(identity).WithPublicURL("https://flows.example")
+	})
+	stored := site.activate(t, chatDocument("Members", publicChat(nil, map[string]any{"authentication": webhook.ChatAuthUser}), replyNode("reply", "hi")))
+	address := site.url(t, stored)
+
+	refused := site.serve(chatPost(address, helloMessage))
+	if refused.Code != http.StatusUnauthorized || refused.Header().Get("Content-Type") != "application/problem+json" {
+		t.Fatalf("message without a sign-in = %d %q", refused.Code, refused.Header().Get("Content-Type"))
+	}
+	page := site.serve(httptest.NewRequest(http.MethodGet, address, nil))
+	if page.Code != http.StatusUnauthorized || page.Header().Get("Content-Type") != "text/html; charset=utf-8" ||
+		!strings.Contains(page.Body.String(), `href="https://flows.example/login?next=`+strings.ReplaceAll(address, "/", "%2F")+`"`) {
+		t.Fatalf("page without a sign-in = %d %q\n%s", page.Code, page.Header().Get("Content-Type"), page.Body)
+	}
+	if policy := page.Header().Get("Content-Security-Policy"); !strings.Contains(policy, "sandbox") || strings.Contains(policy, "script-src") {
+		t.Errorf("sign-in page policy = %q, want the hosted form pages' policy", policy)
+	}
+	if strings.Contains(page.Body.String(), "<script") {
+		t.Error("the sign-in page carries a script")
+	}
+
+	admitted := chatPost(address, helloMessage)
+	admitted.Header.Set("X-Test-User", "ada")
+	if answer := site.serve(admitted); answer.Code != http.StatusOK {
+		t.Fatalf("signed-in message = %d %s", answer.Code, answer.Body)
+	}
+	user, _ := site.triggerItem(t)["user"].(map[string]any)
+	if user["id"] != "usr-ada" || user["email"] != "ada@example.test" {
+		t.Errorf("user = %v, want the signed-in user", user)
+	}
+	if len(asked) == 0 || asked[0] != site.tenant.ID+"/"+stored.ID {
+		t.Errorf("the check was asked about %v, want this chat's tenant and workflow", asked)
+	}
+
+	// The same chat on a boundary with no sign-in check wired refuses
+	// everyone rather than admitting them.
+	unwired := newChatSite(t, nil, webhook.Limits{})
+	unwiredAddress := unwired.url(t, unwired.activate(t, chatDocument("Members", publicChat(nil, map[string]any{"authentication": webhook.ChatAuthUser}), replyNode("reply", "hi"))))
+	request := chatPost(unwiredAddress, helloMessage)
+	request.Header.Set("X-Test-User", "ada")
+	if answer := unwired.serve(request); answer.Code != http.StatusInternalServerError || unwired.queuedCount() != 0 {
+		t.Fatalf("with no sign-in check = %d %s, want it closed", answer.Code, answer.Body)
+	}
+}
+
+// webhook.require_auth refuses an open chat and admits one that
+// authenticates, naming the chat's own modes.
+func TestRequireAuthCountsAChatsOwnModes(t *testing.T) {
+	site := newChatSite(t, nil, webhook.Limits{}, func(handler *webhook.Handler) {
+		handler.RequireAuthentication(true).WithChatIdentity(webhook.ChatIdentityFunc(func(*http.Request, string, string) (webhook.ChatCaller, bool) {
+			return webhook.ChatCaller{}, true
+		}))
+	})
+	open := site.url(t, site.activate(t, chatDocument("Open", publicChat(nil, map[string]any{"authentication": "none"}), replyNode("reply", "hi"))))
+	refused := site.serve(chatPost(open, helloMessage))
+	if refused.Code != http.StatusForbidden || !strings.Contains(refused.Body.String(), "Basic auth or KilasFlow user auth") {
+		t.Fatalf("open chat = %d %s, want 403 naming the chat's modes", refused.Code, refused.Body)
+	}
+	members := site.url(t, site.activate(t, chatDocument("Members", publicChat(nil, map[string]any{"authentication": webhook.ChatAuthUser}), replyNode("reply", "hi"))))
+	if answer := site.serve(chatPost(members, helloMessage)); answer.Code != http.StatusOK {
+		t.Fatalf("authenticated chat = %d %s", answer.Code, answer.Body)
+	}
+}
+
+// The body limit, the queue bound and the rate limit hold for a chat as for
+// any webhook, and none of their refusals queues a run.
+func TestAChatIsHeldToTheWebhookLimits(t *testing.T) {
+	t.Run("body limit", func(t *testing.T) {
+		site := newChatSite(t, nil, webhook.Limits{MaxBodyBytes: 256})
+		address := site.url(t, site.activate(t, chatDocument("Small", publicChat(nil, nil), replyNode("reply", "hi"))))
+		answer := site.serve(chatPost(address, `{"action":"sendMessage","sessionId":"s","chatInput":"`+strings.Repeat("x", 300)+`"}`))
+		if answer.Code != http.StatusRequestEntityTooLarge {
+			t.Fatalf("status = %d, want 413", answer.Code)
+		}
+	})
+	t.Run("queue bound", func(t *testing.T) {
+		site := newChatSite(t, func(deps *engine.ServiceDeps) { deps.MaxQueuedPerTenant = 1 }, webhook.Limits{ChatTimeout: 50 * time.Millisecond})
+		address := site.url(t, site.activate(t, chatDocument("Busy", publicChat(nil, nil), replyNode("reply", "hi"))))
+		// Not drained: the first run stays queued and times out its caller.
+		first := httptest.NewRecorder()
+		site.boundary.ServeHTTP(first, chatPost(address, helloMessage))
+		second := httptest.NewRecorder()
+		site.boundary.ServeHTTP(second, chatPost(address, helloMessage))
+		if second.Code != http.StatusTooManyRequests || second.Header().Get("Retry-After") == "" {
+			t.Fatalf("second = %d %s, want 429 with Retry-After", second.Code, second.Body)
+		}
+		if site.queuedCount() != 1 {
+			t.Errorf("queued %d runs, want 1", site.queuedCount())
+		}
+	})
+	t.Run("rate limit", func(t *testing.T) {
+		site := newChatSite(t, nil, webhook.Limits{}, func(handler *webhook.Handler) { handler.WithRateLimiter(&tinyLimiter{}) })
+		address := site.url(t, site.activate(t, chatDocument("Throttled", publicChat(nil, nil), replyNode("reply", "hi"))))
+		if page := site.serve(httptest.NewRequest(http.MethodGet, address, nil)); page.Code != http.StatusOK {
+			t.Fatalf("page = %d", page.Code)
+		}
+		if answer := site.serve(chatPost(address, helloMessage)); answer.Code != http.StatusTooManyRequests {
+			t.Fatalf("a message past the allowance (the page spent it) = %d, want 429", answer.Code)
+		}
+		if site.queuedCount() != 0 {
+			t.Error("a throttled message queued a run")
+		}
+	})
+}
+
+// A browser's preflight for a JSON post: an allowed origin is answered with
+// the methods the chat takes, and another origin gets no Allow-Origin.
+func TestAChatAnswersABrowserPreflight(t *testing.T) {
+	site := newChatSite(t, nil, webhook.Limits{})
+	address := site.url(t, site.activate(t, chatDocument("Shop chat", publicChat(map[string]any{"allowedOrigins": "https://shop.example"}, nil), replyNode("reply", "hi"))))
+	preflight := func(origin string) *httptest.ResponseRecorder {
+		request := httptest.NewRequest(http.MethodOptions, address, nil)
+		request.Header.Set("Origin", origin)
+		request.Header.Set("Access-Control-Request-Method", http.MethodPost)
+		request.Header.Set("Access-Control-Request-Headers", "content-type")
+		return site.serve(request)
+	}
+	allowed := preflight("https://shop.example")
+	if allowed.Code != http.StatusNoContent || allowed.Header().Get("Access-Control-Allow-Origin") != "https://shop.example" ||
+		allowed.Header().Get("Access-Control-Allow-Methods") != "GET, POST, OPTIONS" ||
+		allowed.Header().Get("Access-Control-Allow-Headers") != "content-type" {
+		t.Errorf("allowed preflight = %d %v", allowed.Code, allowed.Header())
+	}
+	if other := preflight("https://evil.example"); other.Header().Get("Access-Control-Allow-Origin") != "" {
+		t.Errorf("another origin got Access-Control-Allow-Origin %q", other.Header().Get("Access-Control-Allow-Origin"))
+	}
+	request := chatPost(address, helloMessage)
+	request.Header.Set("Origin", "https://shop.example")
+	if answer := site.serve(request); answer.Header().Get("Access-Control-Allow-Origin") != "https://shop.example" {
+		t.Errorf("the message answer carried no Allow-Origin for the allowed page")
+	}
+}
+
+// A refused message is refused at the boundary: the caller learns what to
+// fix, and no run is queued.
+func TestAnInvalidChatMessageQueuesNothing(t *testing.T) {
+	site := newChatSite(t, nil, webhook.Limits{})
+	address := site.url(t, site.activate(t, chatDocument("Strict", publicChat(nil, nil), replyNode("reply", "hi"))))
+	for body, status := range map[string]int{
+		`{"action":"sendMessage","sessionId":"bad id","chatInput":"hi"}`:                http.StatusBadRequest,
+		`{"action":"sendMessage","sessionId":"s","chatInput":` + strings.Repeat("[", 5): http.StatusBadRequest,
+		`{"action":"shout","sessionId":"s"}`:                                            http.StatusBadRequest,
+	} {
+		if answer := site.serve(chatPost(address, body)); answer.Code != status || answer.Header().Get("Content-Type") != "application/problem+json" {
+			t.Errorf("%s = %d %s, want %d as a problem", body, answer.Code, answer.Body, status)
+		}
+	}
+	form := httptest.NewRequest(http.MethodPost, address, strings.NewReader("--x--"))
+	form.Header.Set("Content-Type", "multipart/form-data; boundary=x")
+	if answer := site.serve(form); answer.Code != http.StatusUnsupportedMediaType {
+		t.Errorf("multipart with uploads off = %d, want 415", answer.Code)
+	}
+	if site.queuedCount() != 0 {
+		t.Errorf("an invalid message queued %d runs", site.queuedCount())
+	}
+}
+
+// Files sent with a message reach the workflow as binary data, stored under
+// the run that received them, with n8n's `files` summary and no encoded
+// bytes left on the item.
+func TestAChatMessageCarriesItsFilesIntoTheRun(t *testing.T) {
+	store, err := binary.NewFileStore(t.TempDir(), 1<<20)
+	if err != nil {
+		t.Fatalf("NewFileStore() error = %v", err)
+	}
+	site := newChatSite(t, func(deps *engine.ServiceDeps) { deps.Binaries = store }, webhook.Limits{},
+		func(handler *webhook.Handler) { handler.WithBinaries(store) })
+	address := site.url(t, site.activate(t, chatDocument("Uploads", publicChat(map[string]any{
+		"allowFileUploads": true, "allowedFilesMimeTypes": "image/*, text/plain",
+	}, nil), replyNode("reply", "got it"))))
+
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	_ = writer.WriteField("action", "sendMessage")
+	_ = writer.WriteField("sessionId", "s-files")
+	_ = writer.WriteField("chatInput", "two files")
+	_ = writer.WriteField("metadata", `{"from":"widget"}`)
+	for _, file := range [][3]string{{"photo.png", "image/png", "\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"}, {"note.txt", "text/plain", "hello file"}} {
+		header := textproto.MIMEHeader{}
+		header.Set("Content-Disposition", fmt.Sprintf(`form-data; name="files"; filename=%q`, file[0]))
+		header.Set("Content-Type", file[1])
+		part, _ := writer.CreatePart(header)
+		_, _ = part.Write([]byte(file[2]))
+	}
+	_ = writer.Close()
+	request := httptest.NewRequest(http.MethodPost, address, &body)
+	request.Header.Set("Content-Type", writer.FormDataContentType())
+	if answer := site.serve(request); answer.Code != http.StatusOK {
+		t.Fatalf("answer = %d %s", answer.Code, answer.Body)
+	}
+
+	record, err := site.runtime.Get(context.Background(), site.tenant, site.lastExecution(t))
+	if err != nil {
+		t.Fatalf("Get() error = %v", err)
+	}
+	var trigger [][]workflow.Item
+	for _, run := range record.NodeRuns {
+		if run.NodeID == "chat" {
+			_ = json.Unmarshal(run.Output, &trigger)
+		}
+	}
+	if len(trigger) == 0 || len(trigger[0]) == 0 {
+		t.Fatalf("no trigger item in %s", record.ID)
+	}
+	item := trigger[0][0]
+	if _, encoded := item.JSON[webhook.ChatFilesKey]; encoded {
+		t.Error("the encoded files are still on the item")
+	}
+	files, _ := item.JSON["files"].([]any)
+	if len(files) != 2 || item.JSON["metadata"].(map[string]any)["from"] != "widget" {
+		t.Fatalf("item = %v, want two files described and the metadata", item.JSON)
+	}
+	described := files[1].(map[string]any)
+	if described["fileName"] != "note.txt" || described["mimeType"] != "text/plain" || described["fileExtension"] != "txt" ||
+		described["binaryKey"] != "data1" || described["fileSize"] != float64(len("hello file")) {
+		t.Errorf("file = %v", described)
+	}
+	reference, found := item.Binary["data1"]
+	if !found {
+		t.Fatalf("binaries = %v, want data0 and data1", item.Binary)
+	}
+	contents, _, err := store.Get(binary.Scope{TenantID: site.tenant.ID, ExecutionID: record.ID}, reference.ID)
+	if err != nil {
+		t.Fatalf("the file is not stored under its run: %v", err)
+	}
+	defer contents.Close()
+	if stored, _ := io.ReadAll(contents); string(stored) != "hello file" {
+		t.Errorf("stored = %q, want the bytes sent", stored)
+	}
+}
+
+// A message with files on a server with no binary storage is refused before
+// a run that could only fail.
+func TestAChatRefusesFilesItHasNowhereToKeep(t *testing.T) {
+	site := newChatSite(t, nil, webhook.Limits{})
+	address := site.url(t, site.activate(t, chatDocument("No storage", publicChat(map[string]any{"allowFileUploads": true}, nil), replyNode("reply", "hi"))))
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	_ = writer.WriteField("action", "sendMessage")
+	_ = writer.WriteField("sessionId", "s")
+	_ = writer.WriteField("chatInput", "")
+	part, _ := writer.CreateFormFile("files", "a.txt")
+	_, _ = part.Write([]byte("x"))
+	_ = writer.Close()
+	request := httptest.NewRequest(http.MethodPost, address, &body)
+	request.Header.Set("Content-Type", writer.FormDataContentType())
+	if answer := site.serve(request); answer.Code != http.StatusUnsupportedMediaType || site.queuedCount() != 0 {
+		t.Fatalf("answer = %d %s with %d queued, want 415 and nothing queued", answer.Code, answer.Body, site.queuedCount())
+	}
+}
+
+// Each chat request is counted once, accepted or refused.
+func TestEveryChatAnswerIsCountedOnce(t *testing.T) {
+	recorder := &outcomeRecorder{}
+	site := newChatSite(t, nil, webhook.Limits{}, func(handler *webhook.Handler) { handler.WithMetrics(recorder) })
+	address := site.url(t, site.activate(t, chatDocument("Counted", publicChat(nil, nil), replyNode("reply", "hi"))))
+	site.serve(httptest.NewRequest(http.MethodGet, address, nil))
+	site.serve(chatPost(address, helloMessage))
+	site.serve(chatPost(address, `{"action":"nope","sessionId":"s"}`))
+	site.serve(chatPost(address, `{"action":"loadPreviousSession","sessionId":"s"}`))
+	tenant := site.tenant.ID
+	want := []string{tenant + " accepted", tenant + " accepted", tenant + " refused", tenant + " accepted"}
+	if got := recorder.outcomes(); strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Errorf("outcomes = %v, want %v", got, want)
+	}
+}
+
+// Extract binds a trigger whose declaration says to, and carries the memory
+// wired into it; a node whose BindWhen says no binds nothing.
+func TestExtractHonoursBindWhenAndCarriesTheTriggersMemory(t *testing.T) {
+	extract := webhook.Extract(newHarness(t).registry, nodes.WebhookPath)
+	document := chatDocument("Extracted", publicChat(map[string]any{"loadPreviousSession": webhook.ChatLoadMemory}, nil), replyNode("reply", "hi"))
+	document.Nodes = append(document.Nodes, simpleMemory())
+	document.Connections = append(document.Connections, workflow.Connection{
+		ID: "c-memory", Kind: workflow.ConnectionMemory,
+		Source: workflow.Endpoint{NodeID: "memory", Port: "memory"}, Target: workflow.Endpoint{NodeID: "chat", Port: "memory"},
+	})
+	triggers := extract(document)
+	if len(triggers) != 2 || triggers[0].Method != http.MethodPost || triggers[1].Method != http.MethodGet {
+		t.Fatalf("triggers = %+v, want POST and GET", triggers)
+	}
+	memory, _ := triggers[0].Parameters["$chatMemory"].(map[string]any)
+	if memory["id"] != "memory" || memory["type"] != nodes.MemoryNodeType || memory["parameters"].(map[string]any)["sessionKey"] != "fixed" {
+		t.Errorf("carried memory = %v, want the node wired into the trigger", memory)
+	}
+
+	document.Nodes[0].Parameters["public"] = false
+	if private := extract(document); len(private) != 0 {
+		t.Errorf("a private chat extracted %d bindings, want none", len(private))
+	}
+	document.Nodes[0].Parameters["public"] = true
+	document.Nodes[len(document.Nodes)-1].Disabled = true
+	if carried := extract(document); carried[0].Parameters["$chatMemory"] != nil {
+		t.Error("a disabled memory was carried")
+	}
+}

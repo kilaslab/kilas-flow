@@ -8,8 +8,8 @@ import { resolveDefinition } from './document';
 // wire the compiler would accept is refused before it is drawn.
 //
 // Every type listed here mirrors a Go `PortsFor`, and a hand-written mirror
-// drifts. The vector stores and the embeddings node are therefore held to a
-// table the Go suite generates from the real registry
+// drifts. The vector stores, the embeddings node and the chat trigger are
+// therefore held to a table the Go suite generates from the real registry
 // (nodes/testdata/ports_for.golden.json, read by ports.golden.test.ts), and a
 // Go test fails when a registered node resolves its ports in Go without
 // appearing in that table or being named as mirrored by hand.
@@ -23,6 +23,7 @@ const VECTOR_STORE_QDRANT_NODE_TYPE = 'kilasflow.vectorStoreQdrant';
 const VECTOR_STORE_SUPABASE_NODE_TYPE = 'kilasflow.vectorStoreSupabase';
 const EMBEDDINGS_NODE_TYPE = 'kilasflow.embeddings';
 const CHAIN_SUMMARIZATION_NODE_TYPE = 'kilasflow.chainSummarization';
+const CHAT_TRIGGER_NODE_TYPE = 'kilasflow.chatTrigger';
 
 // Both numbers come from a document rather than from the user, so both are
 // bounded before anything builds a port for them.
@@ -326,6 +327,8 @@ export function resolvedPorts(node: Node, definition: Definition): { inputs: Por
 			const embeddings = embeddingsPorts(node.parameters);
 			return { inputs: embeddings.inputs, outputs: withErrorPort(embeddings.outputs, node.settings) };
 		}
+		case CHAT_TRIGGER_NODE_TYPE:
+			return { inputs: chatTriggerInputs(node.parameters), outputs: withErrorPort(outputs, node.settings) };
 		case CHAIN_SUMMARIZATION_NODE_TYPE:
 			// Version 1 declares fixed ports; only version 2 resolves them.
 			if ((node.typeVersion ?? 1) < 2) return { inputs, outputs: withErrorPort(outputs, node.settings) };
@@ -514,6 +517,26 @@ function embeddingsPorts(parameters: Node['parameters']): { inputs: Port[]; outp
 		return { inputs: [], outputs: [EMBEDDING_PORT] };
 	}
 	return { inputs: [MAIN_PORT], outputs: [MAIN_PORT, EMBEDDING_PORT] };
+}
+
+/** The memory a chat that shows earlier messages from memory reads them through. */
+const CHAT_MEMORY_PORT: Port = {
+	name: 'memory',
+	displayName: 'Memory',
+	kind: 'ai_memory',
+	required: true,
+	maxConnections: 1
+};
+
+/**
+ * The Chat Trigger's inputs: nodes/chat.go `chatTriggerPorts`. Only
+ * options.loadPreviousSession holding exactly the string `memory` gives it one;
+ * Go compares the stored string as it is, so no trimming or case folding here.
+ */
+function chatTriggerInputs(parameters: Node['parameters']): Port[] {
+	const options = parameters?.['options'];
+	if (options === null || typeof options !== 'object' || Array.isArray(options)) return [];
+	return (options as Record<string, unknown>)['loadPreviousSession'] === 'memory' ? [CHAT_MEMORY_PORT] : [];
 }
 
 const SUMMARY_MODEL_PORT: Port = {

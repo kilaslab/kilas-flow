@@ -2,11 +2,17 @@ package nodes_test
 
 import (
 	"context"
+	"encoding/base64"
+	"io"
+	"net/http"
 	"reflect"
+	"strings"
 	"testing"
 
+	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/node"
+	"github.com/kilaslab/kilas-flow/internal/webhook"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 	"github.com/kilaslab/kilas-flow/nodes"
 )
@@ -28,8 +34,31 @@ func TestChatTriggerIsRegisteredAndBound(t *testing.T) {
 	if len(definition.Inputs) != 0 || len(definition.Outputs) != 1 {
 		t.Errorf("ports = %d in / %d out, want a trigger with one output", len(definition.Inputs), len(definition.Outputs))
 	}
-	if definition.Webhook != nil {
-		t.Errorf("webhook = %#v, want none: hosted chat is out of this slice", definition.Webhook)
+	declaration := definition.Webhook
+	if declaration == nil {
+		t.Fatal("the chat trigger declares no webhook, so a public chat would have no address")
+	}
+	if declaration.Method != http.MethodPost || declaration.HandshakeMethod != http.MethodGet || declaration.StaticPath == "" {
+		t.Errorf("webhook = %+v, want POST for messages and GET for the page on a static label", declaration)
+	}
+	if declaration.BindWhen == nil {
+		t.Fatal("the chat trigger binds whatever its configuration; a private chat must have no address")
+	}
+	for _, c := range []struct {
+		parameters map[string]any
+		binds      bool
+	}{
+		{nil, false},
+		{map[string]any{}, false},
+		{map[string]any{"public": false}, false},
+		{map[string]any{"public": "true"}, false},
+		{map[string]any{"public": map[string]any{"mode": "expression", "value": "{{ true }}"}}, false},
+		{map[string]any{"public": true}, true},
+		{map[string]any{"public": true, "mode": "webhook"}, true},
+	} {
+		if got := declaration.BindWhen(c.parameters); got != c.binds {
+			t.Errorf("BindWhen(%v) = %v, want %v", c.parameters, got, c.binds)
+		}
 	}
 	flowExecutor(t, nodes.ChatTriggerExecutorID)
 }
@@ -106,5 +135,227 @@ func TestMemorySessionKeyDefaultIsAnExpressionMarker(t *testing.T) {
 	got, _ := sessionKey.Default.(map[string]any)
 	if got["mode"] != "expression" || got["value"] != "{{ $json.sessionId }}" {
 		t.Errorf("sessionKey default = %#v, want the expression marker for $json.sessionId", sessionKey.Default)
+	}
+}
+
+// chatTriggerDefinition is the registered Chat Trigger.
+func chatTriggerDefinition(t *testing.T) node.Definition {
+	t.Helper()
+	registry := node.NewRegistry()
+	if err := nodes.RegisterAll(registry); err != nil {
+		t.Fatalf("RegisterAll() error = %v", err)
+	}
+	definition, found := registry.Get(nodes.ChatTriggerNodeType, workflow.V(1))
+	if !found {
+		t.Fatalf("%s is not registered", nodes.ChatTriggerNodeType)
+	}
+	return definition
+}
+
+// A configuration the chat cannot serve is refused when it is saved, naming
+// what is wrong, and every configuration it can serve is accepted — today's
+// editor-only trigger included, unchanged.
+func TestChatTriggerValidation(t *testing.T) {
+	t.Parallel()
+	definition := chatTriggerDefinition(t)
+	expression := map[string]any{"mode": "expression", "value": "{{ $json.x }}"}
+	basic := map[string]string{"httpBasicAuth": "cred-basic"}
+
+	for _, c := range []struct {
+		name        string
+		parameters  map[string]any
+		credentials map[string]string
+		refused     string // a fragment of the refusal; empty when accepted
+	}{
+		{name: "today's trigger", parameters: nil},
+		{name: "private with options", parameters: map[string]any{"options": map[string]any{"responseMode": "streaming"}}},
+		{name: "hosted page", parameters: map[string]any{
+			"public": true, "mode": "hostedChat", "authentication": "none", "initialMessages": "Hi\nHow can I help?",
+			"options": map[string]any{
+				"allowFileUploads": true, "allowedFilesMimeTypes": "image/*,application/pdf", "allowedOrigins": "https://shop.example",
+				"inputPlaceholder": "Ask", "loadPreviousSession": "memory", "responseMode": "lastNode",
+				"showWelcomeScreen": true, "getStarted": "Go", "subtitle": "s", "title": "t", "customCss": ".x{}",
+			},
+		}},
+		{name: "embedded widget", parameters: map[string]any{"public": true, "mode": "webhook", "authentication": "kilasflowUserAuth",
+			"options": map[string]any{"responseMode": "responseNode", "loadPreviousSession": "manually"}}},
+		{name: "basic auth with its credential", parameters: map[string]any{"public": true, "authentication": "basicAuth"}, credentials: basic},
+
+		{name: "public as text", parameters: map[string]any{"public": "true"}, refused: "public must be true or false"},
+		{name: "public as an expression", parameters: map[string]any{"public": expression}, refused: "public cannot be an expression"},
+		{name: "unknown mode", parameters: map[string]any{"public": true, "mode": "popup"}, refused: `mode "popup"`},
+		{name: "mode as an expression", parameters: map[string]any{"mode": expression}, refused: "mode cannot be an expression"},
+		{name: "unknown authentication", parameters: map[string]any{"public": true, "authentication": "jwtAuth"}, refused: `authentication "jwtAuth"`},
+		{name: "basic auth without a credential", parameters: map[string]any{"public": true, "authentication": "basicAuth"}, refused: "httpBasicAuth credential"},
+		{name: "initial messages not text", parameters: map[string]any{"initialMessages": []any{"hi"}}, refused: "initialMessages must be text"},
+		{name: "options not a collection", parameters: map[string]any{"options": "streaming"}, refused: "options must be a collection"},
+		{name: "a switch as text", parameters: map[string]any{"options": map[string]any{"allowFileUploads": "yes"}}, refused: "options.allowFileUploads must be true or false"},
+		{name: "a label not text", parameters: map[string]any{"options": map[string]any{"title": float64(3)}}, refused: "options.title must be text"},
+		{name: "an option as an expression", parameters: map[string]any{"options": map[string]any{"allowedOrigins": expression}}, refused: "options.allowedOrigins cannot be an expression"},
+		{name: "Respond to Chat answers", parameters: map[string]any{"options": map[string]any{"responseMode": "responseNodes"}}, refused: "Respond to Chat nodes, which are not available yet"},
+		{name: "unknown response mode", parameters: map[string]any{"options": map[string]any{"responseMode": "eventually"}}, refused: `options.responseMode "eventually"`},
+		{name: "unknown history source", parameters: map[string]any{"options": map[string]any{"loadPreviousSession": "cookies"}}, refused: `options.loadPreviousSession "cookies"`},
+	} {
+		err := definition.Validate(workflow.Node{Parameters: c.parameters, Credentials: c.credentials})
+		switch {
+		case c.refused == "" && err != nil:
+			t.Errorf("%s: refused with %v, want accepted", c.name, err)
+		case c.refused != "" && (err == nil || !strings.Contains(err.Error(), c.refused)):
+			t.Errorf("%s: error = %v, want one saying %q", c.name, err, c.refused)
+		}
+	}
+}
+
+// chatFile is one file as the boundary hands it to the run.
+func chatFile(name, mimeType, contents string) map[string]any {
+	return map[string]any{"fileName": name, "mimeType": mimeType, "data": base64.StdEncoding.EncodeToString([]byte(contents))}
+}
+
+// The files a message brought are stored under the run and reach the
+// workflow as n8n shapes them: binary data0, data1, … beside a files list
+// describing each, with the encoded bytes gone from the item.
+func TestChatTriggerStoresTheFilesAMessageBrought(t *testing.T) {
+	t.Parallel()
+	backing, err := binary.NewFileStore(t.TempDir(), 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := binary.For(backing, "tenant-a", "exec-1")
+	executor := flowExecutor(t, nodes.ChatTriggerExecutorID)
+	input := workflow.Item{JSON: map[string]any{
+		"action": "sendMessage", "sessionId": "s-1", "chatInput": "see attached",
+		webhook.ChatFilesKey: []any{chatFile("notes.txt", "text/plain", "remember the milk"), chatFile("scan.final.pdf", "application/pdf", "%PDF-1.7")},
+	}}
+
+	output, err := executor.Execute(context.Background(), flowNode(t, nodes.ChatTriggerNodeType, nil), nil,
+		engine.Request{Input: input, Binaries: store})
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	item := output[0][0]
+	if _, kept := item.JSON[webhook.ChatFilesKey]; kept {
+		t.Error("the encoded files are still in the item")
+	}
+	if item.JSON["chatInput"] != "see attached" || item.JSON["sessionId"] != "s-1" {
+		t.Errorf("item = %v, want the message's fields kept", item.JSON)
+	}
+	wantFiles := []any{
+		map[string]any{"fileName": "notes.txt", "fileSize": float64(17), "mimeType": "text/plain", "fileExtension": "txt", "binaryKey": "data0"},
+		map[string]any{"fileName": "scan.final.pdf", "fileSize": float64(8), "mimeType": "application/pdf", "fileExtension": "pdf", "binaryKey": "data1"},
+	}
+	if !reflect.DeepEqual(item.JSON["files"], wantFiles) {
+		t.Errorf("files = %#v, want %#v", item.JSON["files"], wantFiles)
+	}
+	for key, want := range map[string]string{"data0": "remember the milk", "data1": "%PDF-1.7"} {
+		reference, found := item.Binary[key]
+		if !found {
+			t.Fatalf("binary %s is missing; binaries = %v", key, item.Binary)
+		}
+		body, _, err := store.Get(reference.ID)
+		if err != nil {
+			t.Fatalf("Get(%s) error = %v", key, err)
+		}
+		contents, _ := io.ReadAll(body)
+		_ = body.Close()
+		if string(contents) != want {
+			t.Errorf("binary %s = %q, want %q", key, contents, want)
+		}
+	}
+}
+
+// A message whose files cannot be kept fails its run, saying why, rather than
+// reaching the workflow without them.
+func TestChatTriggerRefusesFilesItCannotKeep(t *testing.T) {
+	t.Parallel()
+	backing, err := binary.NewFileStore(t.TempDir(), 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := binary.For(backing, "tenant-a", "exec-1")
+	executor := flowExecutor(t, nodes.ChatTriggerExecutorID)
+	for _, c := range []struct {
+		name    string
+		files   any
+		store   engine.BinaryStore
+		refused string
+	}{
+		{"no storage", []any{chatFile("a.txt", "text/plain", "x")}, nil, "no binary storage"},
+		{"not a list", map[string]any{"a.txt": "x"}, store, "shape this trigger cannot read"},
+		{"not base64", []any{map[string]any{"fileName": "a.txt", "mimeType": "text/plain", "data": "%%%"}}, store, "file 1 of the message could not be read"},
+		{"not a file", []any{chatFile("a.txt", "text/plain", "x"), "b.txt"}, store, "file 2 of the message could not be read"},
+	} {
+		input := workflow.Item{JSON: map[string]any{"action": "sendMessage", "sessionId": "s", "chatInput": "x", webhook.ChatFilesKey: c.files}}
+		_, err := executor.Execute(context.Background(), flowNode(t, nodes.ChatTriggerNodeType, nil), nil,
+			engine.Request{Input: input, Binaries: c.store})
+		if err == nil || !strings.Contains(err.Error(), c.refused) {
+			t.Errorf("%s: error = %v, want one saying %q", c.name, err, c.refused)
+		}
+	}
+}
+
+// chatMemoryDocument is a chat set to load its earlier messages as load says,
+// with a Simple Memory wired into the trigger when wired is true, and a Set
+// node after the trigger.
+func chatMemoryDocument(load string, wired bool) workflow.Document {
+	document := workflow.Document{
+		SchemaVersion: workflow.CurrentSchemaVersion, ID: "wf_chat", Name: "Chat",
+		Nodes: []workflow.Node{
+			{ID: "chat", Name: "When chat message received", Type: nodes.ChatTriggerNodeType, TypeVersion: workflow.V(1),
+				Parameters: map[string]any{"public": true, "options": map[string]any{"loadPreviousSession": load}}},
+			{ID: "echo", Name: "Echo", Type: "kilasflow.set", TypeVersion: workflow.V(1),
+				Parameters: map[string]any{"assignments": map[string]any{"answer": "ok"}}},
+		},
+		Connections: []workflow.Connection{
+			{ID: "c-main", Kind: workflow.ConnectionMain, Source: workflow.Endpoint{NodeID: "chat", Port: "main"}, Target: workflow.Endpoint{NodeID: "echo", Port: "main"}},
+		},
+		Settings: map[string]any{},
+	}
+	if wired {
+		document.Nodes = append(document.Nodes, workflow.Node{
+			ID: "memory", Name: "Simple Memory", Type: nodes.MemoryNodeType, TypeVersion: workflow.V(1),
+			Parameters: map[string]any{"sessionIdType": "customKey", "sessionKey": "k"},
+		})
+		document.Connections = append(document.Connections, workflow.Connection{
+			ID: "c-memory", Kind: workflow.ConnectionMemory,
+			Source: workflow.Endpoint{NodeID: "memory", Port: "memory"}, Target: workflow.Endpoint{NodeID: "chat", Port: "memory"},
+		})
+	}
+	return document
+}
+
+// A trigger that loads earlier messages from memory takes that memory on an
+// input of its own and is still where its runs start: the workflow compiles
+// and a message runs through it. The input is required while the option asks
+// for it, and absent otherwise.
+func TestChatTriggerWithItsMemoryIsStillARoot(t *testing.T) {
+	t.Parallel()
+	registry := aiRegistry(t)
+
+	ir, err := workflow.Compile(chatMemoryDocument(webhook.ChatLoadMemory, true), registry)
+	if err != nil {
+		t.Fatalf("Compile() error = %v, want a chat with its memory wired to compile", err)
+	}
+	executors := engine.NewRegistry()
+	if err := nodes.RegisterExecutors(executors, localPolicy(), sqlGuard(), nil, nil, nil); err != nil {
+		t.Fatalf("RegisterExecutors() error = %v", err)
+	}
+	message := map[string]any{"action": "sendMessage", "sessionId": "s-1", "chatInput": "hello"}
+	result, err := engine.NewRunner(executors).Run(context.Background(), ir, engine.Request{Input: workflow.Item{JSON: message}})
+	if err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	if got := result.Output["echo"]; len(got) != 1 || len(got[0]) != 1 || got[0][0].JSON["chatInput"] != "hello" || got[0][0].JSON["answer"] != "ok" {
+		t.Errorf("echo output = %#v, want the message carried through", got)
+	}
+
+	if _, err := workflow.Compile(chatMemoryDocument(webhook.ChatLoadMemory, false), registry); err == nil ||
+		!strings.Contains(err.Error(), `port "Memory"`) {
+		t.Errorf("Compile() without the memory = %v, want the missing memory port named", err)
+	}
+	if _, err := workflow.Compile(chatMemoryDocument(webhook.ChatLoadManually, true), registry); err == nil {
+		t.Error("a memory wired into a trigger that does not load from memory compiled")
+	}
+	if _, err := workflow.Compile(chatMemoryDocument(webhook.ChatLoadManually, false), registry); err != nil {
+		t.Errorf("Compile() of a chat that loads by hand = %v, want it to compile with the memory left unwired", err)
 	}
 }

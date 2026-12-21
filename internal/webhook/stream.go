@@ -88,11 +88,10 @@ func streamFilter(binding repository.WebhookBinding) (map[string]bool, bool) {
 // carries its text alone, not the node it came from, and a failure is the same
 // generic message the other response modes give.
 func (handler *Handler) streamResponse(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, record execution.Record) {
-	var subscription *events.Subscription
-	if handler.events != nil {
-		// Opened before the first byte goes out: subscribing replays what the
-		// run already published, so text generated in the meantime is kept.
-		subscription = handler.events.Subscribe(binding.TenantID, record.ID, 0)
+	// Opened before the first byte goes out: subscribing replays what the run
+	// already published, so text generated in the meantime is kept.
+	subscription := handler.subscribe(binding, record)
+	if subscription != nil {
 		defer subscription.Close()
 	}
 
@@ -125,6 +124,80 @@ func (handler *Handler) streamResponse(w http.ResponseWriter, r *http.Request, b
 		return
 	}
 
+	finished, end := handler.followRun(r.Context(), subscription, binding, record, runFeed{
+		delta: func(_, text string) bool { return send("delta", map[string]any{"text": text}) },
+		reset: func() bool { return send("reset", map[string]any{}) },
+		idle: func() bool {
+			_, err := fmt.Fprint(w, ": ping\n\n")
+			return err == nil && controller.Flush() == nil
+		},
+	})
+	switch end {
+	case runFinished:
+		name, payload := streamResult(binding, finished)
+		send(name, payload)
+	case runUnread:
+		send("error", map[string]any{"message": "The execution could not be read."})
+	case runTimedOut:
+		send("error", map[string]any{"message": "The workflow did not finish before the stream time limit."})
+	}
+}
+
+// subscribe opens the run's live feed, or returns nil when this process has
+// no broker; the durable record is then the only floor, as it is for every
+// other wait on a run.
+func (handler *Handler) subscribe(binding repository.WebhookBinding, record execution.Record) *events.Subscription {
+	if handler.events == nil {
+		return nil
+	}
+	return handler.events.Subscribe(binding.TenantID, record.ID, 0)
+}
+
+// runFeed is what a response that answers while its run goes on does with
+// what the run publishes. Each callback reports whether the caller can still
+// be written to; false ends the stream with nothing more sent.
+type runFeed struct {
+	// delta writes one piece of text a model generated, with the ID of the
+	// node that published it. The ID is the stream's to use or to hide: it
+	// is never meant for the caller as it is.
+	delta func(nodeID, text string) bool
+	// reset tells the caller that a recovered run starts over, so the text
+	// it was sent so far is about to be generated again.
+	reset func() bool
+	// idle keeps a response open while the run publishes nothing.
+	idle func() bool
+}
+
+// runEnd is how following a run ended.
+type runEnd int
+
+const (
+	// runFinished is a run that reached a terminal state; its record is
+	// returned whole.
+	runFinished runEnd = iota
+	// runUnread is a run that ended but whose record could not be read.
+	runUnread
+	// runTimedOut is a run still going when the stream's ceiling was reached.
+	runTimedOut
+	// runGone is a caller that left, or a write that failed: nothing more can
+	// be sent. The run goes on, queued like any other, and its record holds
+	// the result.
+	runGone
+)
+
+// followRun forwards a run's streamed text through feed until the run ends,
+// and returns its finished record.
+//
+// It is the loop both streaming answers share: an API endpoint's server-sent
+// events and a Chat Trigger's newline-delimited chunks. Only the wire format
+// differs, so everything that decides what the caller is shown lives here
+// once: the node filter an endpoint names, a recovered run's reset, the
+// keep-alive, the wait for a relayed feed's tail, and the ceiling.
+//
+// The subscription, when there is one, must be opened before the response's
+// first byte, so text the run published in the meantime is replayed rather
+// than lost.
+func (handler *Handler) followRun(ctx context.Context, subscription *events.Subscription, binding repository.WebhookBinding, record execution.Record, feed runFeed) (execution.Record, runEnd) {
 	allowed, filtered := streamFilter(binding)
 	// streamed is whether text went out since the run last started: a
 	// recovered start with nothing streamed before it has nothing to reset.
@@ -142,7 +215,7 @@ func (handler *Handler) streamResponse(w http.ResponseWriter, r *http.Request, b
 				return true
 			}
 			streamed = false
-			return send("reset", map[string]any{})
+			return feed.reset()
 		}
 		if string(event.Type) != modelDeltaEvent {
 			return true
@@ -157,7 +230,7 @@ func (handler *Handler) streamResponse(w http.ResponseWriter, r *http.Request, b
 			return true
 		}
 		streamed = true
-		return send("delta", map[string]any{"text": detail.Delta})
+		return feed.delta(event.NodeID, detail.Delta)
 	}
 
 	deadline := time.Now().Add(handler.limits.StreamTimeout)
@@ -168,54 +241,50 @@ func (handler *Handler) streamResponse(w http.ResponseWriter, r *http.Request, b
 	tenant := repository.TenantScope{ID: binding.TenantID}
 
 	for {
-		var feed <-chan events.Event
+		var stream <-chan events.Event
 		if subscription != nil {
-			feed = subscription.Events()
+			stream = subscription.Events()
 		}
 		select {
-		case event, open := <-feed:
+		case event, open := <-stream:
 			if !open {
 				// The broker released the stream; the record is the floor.
 				subscription = nil
 				continue
 			}
 			if !forward(event) {
-				return
+				return execution.Record{}, runGone
 			}
 			continue
 		case <-keepAlive.C:
-			if _, err := fmt.Fprint(w, ": ping\n\n"); err != nil || controller.Flush() != nil {
-				return
+			if !feed.idle() {
+				return execution.Record{}, runGone
 			}
 			continue
 		case <-ticker.C:
-		case <-r.Context().Done():
+		case <-ctx.Done():
 			// The caller left. The run goes on: it was queued like any other,
 			// and its record holds the result.
-			return
+			return execution.Record{}, runGone
 		}
 
-		status, err := handler.executionStatus(r.Context(), tenant, record.ID)
+		status, err := handler.executionStatus(ctx, tenant, record.ID)
 		if err == nil && terminal(status) {
 			// Text published before the run ended goes out ahead of the result
 			// it led to. In this process it is already queued; relayed from a
 			// worker elsewhere it can still be on its way, ahead of the
 			// run's terminal event, so wait for that.
-			if subscription != nil && !ended && !awaitTail(r.Context(), subscription, forward, streamTailGrace) {
-				return
+			if subscription != nil && !ended && !awaitTail(ctx, subscription, forward, streamTailGrace) {
+				return execution.Record{}, runGone
 			}
-			finished, err := handler.runner.Get(r.Context(), tenant, record.ID)
+			finished, err := handler.runner.Get(ctx, tenant, record.ID)
 			if err != nil {
-				send("error", map[string]any{"message": "The execution could not be read."})
-				return
+				return execution.Record{}, runUnread
 			}
-			name, payload := streamResult(binding, finished)
-			send(name, payload)
-			return
+			return finished, runFinished
 		}
 		if time.Now().After(deadline) {
-			send("error", map[string]any{"message": "The workflow did not finish before the stream time limit."})
-			return
+			return execution.Record{}, runTimedOut
 		}
 	}
 }

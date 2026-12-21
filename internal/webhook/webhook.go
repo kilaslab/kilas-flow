@@ -44,6 +44,12 @@ type Limits struct {
 	// held to ResponseTimeout; it ends when the run does, and this is the
 	// ceiling for a run that never does.
 	StreamTimeout time.Duration
+	// ChatTimeout bounds how long a chat message waits for the run that
+	// answers it, when its chat does not stream. An agent that calls tools
+	// takes far longer than a webhook's sender waits, and a person typing
+	// into a chat waits longer too, so zero means ResponseTimeout or five
+	// minutes, whichever is longer.
+	ChatTimeout time.Duration
 }
 
 // DefaultLimits are used when nothing is configured.
@@ -92,8 +98,19 @@ type Handler struct {
 	endpointRequests EndpointRequestRecorder
 	// binaries is where a Respond to Webhook node's file response is read
 	// from. Nil answers such a response with a generic 503 and logs the
-	// setting that is missing.
+	// setting that is missing. A chat that takes uploads also checks for it,
+	// because its run stores the files there.
 	binaries binary.Store
+	// chatIdentity decides who may use a chat that requires a KilasFlow
+	// sign-in. Nil refuses every such chat's callers.
+	chatIdentity ChatIdentity
+	// chatHistory reads a chat's earlier messages from the memory its
+	// trigger takes. Nil answers such a request with a generic failure.
+	chatHistory ChatHistory
+	// publicURL is server.public_url: where browsers reach this instance.
+	// A hosted chat page names its own address and its script through it,
+	// and falls back to addresses relative to the page's origin without it.
+	publicURL string
 }
 
 // RateLimiter decides whether one more request from a tenant may proceed,
@@ -204,6 +221,9 @@ func NewHandler(bindings repository.WebhookRepository, runner Runner, creds repo
 	if limits.StreamTimeout <= 0 {
 		limits.StreamTimeout = DefaultLimits().StreamTimeout
 	}
+	if limits.ChatTimeout <= 0 {
+		limits.ChatTimeout = max(limits.ResponseTimeout, defaultChatTimeout)
+	}
 	return &Handler{
 		bindings: bindings, runner: runner, credentials: creds,
 		events: broker, limits: limits, logger: slog.Default(),
@@ -276,6 +296,15 @@ func (handler *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	binding, params, err := handler.resolveBinding(r.Context(), strings.ToUpper(r.Method), path)
+	if errors.Is(err, repository.ErrNotFound) && r.Method == http.MethodHead {
+		// A chat's page answers HEAD as it answers GET, as a page does. Only
+		// a chat: any other trigger bound on GET runs its workflow, and a
+		// HEAD a monitor sends must not start a run nobody asked for.
+		if page, pageParams, pageErr := handler.resolveBinding(r.Context(), http.MethodGet, path); pageErr == nil &&
+			handler.triggers.Lookup(page.NodeType).Chat {
+			binding, params, err = page, pageParams, nil
+		}
+	}
 	if err == nil && binding.Endpoint != nil {
 		// An API endpoint has one address, under its tenant's handle. Its
 		// minted route is an internal identity, and answering on it as well
@@ -393,6 +422,12 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 		handler.serveMCP(w, r, binding, delivery)
 		return
 	}
+	// A public chat has passed the same gates; its page, its history and its
+	// messages are a protocol of their own too.
+	if kind.Chat {
+		handler.serveChat(w, r, released, binding, delivery)
+		return
+	}
 
 	// A trigger that owns a page answers GET with it and reads POST as the
 	// submission that page sent back. Neither is a workflow run of its own: the
@@ -475,16 +510,60 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 		return
 	}
 
+	record, queued := handler.queueDelivery(w, r, released, binding, payload)
+	if !queued {
+		return
+	}
+
+	// A form whose workflow goes on to further pages is answered with the
+	// next page rather than an acknowledgement: the person stays in one
+	// browser session from the first page to the ending, as on n8n. This
+	// takes precedence over the response mode, because a run that stops at a
+	// page never reaches a terminal state a held response could answer from.
+	if kind.Page != nil && continuesIntoFormPages(binding) {
+		if follower, ok := handler.runner.(FormFollower); ok {
+			title, message := "Form submitted", "Your response has been recorded."
+			if kind.Page.Message != nil {
+				title, message = kind.Page.Message(deliveryOf(r, binding, kind))
+			}
+			attribution := kind.Page.Form(deliveryOf(r, binding, kind)).Attribution
+			step := awaitFormStep(r.Context(), follower, repository.TenantScope{ID: binding.TenantID}, record.ID, handler.limits.ResponseTimeout)
+			answerFormStep(w, r, step, "", title, message, attribution)
+			return
+		}
+	}
+
+	switch responseMode(binding) {
+	case modeImmediate:
+		handler.respondImmediate(w, r, binding, kind)
+		return
+	case modeStreaming:
+		handler.streamResponse(w, r, binding, record)
+		return
+	}
+	// The request's own context: the wait tells a stop from a hang-up by it.
+	handler.awaitResponse(w, released, binding, record)
+}
+
+// queueDelivery is the accept decision and the queue: the one way a request
+// that passed every gate becomes an execution. It reports false when it
+// answered the caller itself — a stopping server, a full queue, a duplicate
+// delivery or a store that would not queue — and the record of the queued run
+// otherwise, with nothing written yet.
+//
+// r is the request on its unstopped context and released the request as the
+// server handed it over; see serveBinding for why both are needed.
+func (handler *Handler) queueDelivery(w http.ResponseWriter, r, released *http.Request, binding repository.WebhookBinding, payload json.RawMessage) (execution.Record, bool) {
 	// The accept decision. Nothing has been written anywhere yet, so a server
 	// that started to stop while the request was read turns it away with a
 	// retry hint, and a client that left is answered nothing.
 	if handler.refuseEnded(w, released, binding.TenantID) {
-		return
+		return execution.Record{}, false
 	}
 	// A tenant at its queue bound is refused before anything is claimed, so
 	// the sender's retry is a first attempt once the backlog drains.
 	if !handler.admitQueue(w, r, binding) {
-		return
+		return execution.Record{}, false
 	}
 	// The claim and the queue are one step: a claim with no execution behind
 	// it swallows every retry of the delivery as a duplicate for the whole
@@ -516,7 +595,7 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 				"route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID, "error", err)
 			handler.count(binding.TenantID, metrics.WebhookRefused)
 			problem(w, http.StatusServiceUnavailable, "The request could not be checked for replay. Try again.")
-			return
+			return execution.Record{}, false
 		}
 		if err == nil && !claimed {
 			// Consumed without a second run, which is what the sender wanted:
@@ -524,7 +603,7 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 			// choice the trigger made and this is the dedupe doing its job.
 			handler.count(binding.TenantID, metrics.WebhookAccepted)
 			handler.answerDuplicate(w, r, binding, owner)
-			return
+			return execution.Record{}, false
 		}
 	}
 
@@ -558,38 +637,10 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 		}
 		handler.count(binding.TenantID, metrics.WebhookRefused)
 		problem(w, http.StatusInternalServerError, "The workflow could not be queued.")
-		return
+		return execution.Record{}, false
 	}
 	handler.count(binding.TenantID, metrics.WebhookAccepted)
-
-	// A form whose workflow goes on to further pages is answered with the
-	// next page rather than an acknowledgement: the person stays in one
-	// browser session from the first page to the ending, as on n8n. This
-	// takes precedence over the response mode, because a run that stops at a
-	// page never reaches a terminal state a held response could answer from.
-	if kind.Page != nil && continuesIntoFormPages(binding) {
-		if follower, ok := handler.runner.(FormFollower); ok {
-			title, message := "Form submitted", "Your response has been recorded."
-			if kind.Page.Message != nil {
-				title, message = kind.Page.Message(deliveryOf(r, binding, kind))
-			}
-			attribution := kind.Page.Form(deliveryOf(r, binding, kind)).Attribution
-			step := awaitFormStep(r.Context(), follower, repository.TenantScope{ID: binding.TenantID}, record.ID, handler.limits.ResponseTimeout)
-			answerFormStep(w, r, step, "", title, message, attribution)
-			return
-		}
-	}
-
-	switch responseMode(binding) {
-	case modeImmediate:
-		handler.respondImmediate(w, r, binding, kind)
-		return
-	case modeStreaming:
-		handler.streamResponse(w, r, binding, record)
-		return
-	}
-	// The request's own context: the wait tells a stop from a hang-up by it.
-	handler.awaitResponse(w, released, binding, record)
+	return record, true
 }
 
 // acceptTimeout bounds the claim and the queue once a delivery is accepted.
@@ -697,11 +748,20 @@ func (handler *Handler) admit(w http.ResponseWriter, r *http.Request, binding re
 		// caller that was refused has no browser credential prompt to answer,
 		// and advertising one would invite a retry with a scheme this endpoint
 		// does not accept.
+		chat := handler.triggers.Lookup(binding.NodeType).Chat
 		if status == http.StatusUnauthorized && authentication == "basicAuth" {
-			w.Header().Set("WWW-Authenticate", `Basic realm="webhook"`)
+			w.Header().Set("WWW-Authenticate", basicChallenge(binding, chat))
 		}
 		if status == http.StatusUnauthorized && authentication == AuthAPIKey {
 			w.Header().Set("WWW-Authenticate", `Bearer realm="api"`)
+		}
+		if status == http.StatusUnauthorized && chat && authentication == ChatAuthUser &&
+			(r.Method == http.MethodGet || r.Method == http.MethodHead) {
+			// A person opened the chat's page without being signed in, so
+			// the answer is a page telling them how to be, not a problem
+			// document their browser would show as text.
+			handler.writeChatSignIn(w, r)
+			return false
 		}
 		message := err.Error()
 		if status == http.StatusUnauthorized && handler.triggers.Lookup(binding.NodeType).MCP {
@@ -1022,6 +1082,8 @@ func (handler *Handler) authenticate(r *http.Request, binding repository.Webhook
 		return 0, nil
 	case AuthAPIKey:
 		return handler.authenticateEndpointKey(r, binding)
+	case ChatAuthUser:
+		return handler.authenticateChatCaller(r, binding)
 	case "basicAuth", "headerAuth", "jwtAuth", "bearerAuth", AuthHMAC:
 	default:
 		return http.StatusInternalServerError, errors.New("The webhook authentication mode is not supported.")
@@ -1253,8 +1315,32 @@ type stateReader interface {
 // is what net/http sends as an empty 200 — a delivery the sender would record
 // as answered.
 func (handler *Handler) awaitResponse(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, record execution.Record) {
+	handler.awaitRun(w, r, binding, record, runWait{
+		nodeAnswers: true,
+		timeout:     handler.limits.ResponseTimeout,
+		settle:      handler.respondFromExecution,
+	})
+}
+
+// runWait is how one held request waits for its run: whether a Respond to
+// Webhook node may answer it while the run goes on, how long it waits, and
+// how a run that finished without such an answer is answered.
+type runWait struct {
+	// nodeAnswers lets a Respond node's published answer reply to the caller
+	// the moment it arrives. Off for a caller whose answer is the run's own
+	// result, which no Respond node writes.
+	nodeAnswers bool
+	timeout     time.Duration
+	// settle answers from the finished run. It is called once, with the
+	// whole record, on a live request.
+	settle func(http.ResponseWriter, repository.WebhookBinding, execution.Record)
+}
+
+// awaitRun holds a request until its run answers or ends; see awaitResponse,
+// which is the webhook's use of it, for what each outcome is owed.
+func (handler *Handler) awaitRun(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, record execution.Record, wait runWait) {
 	var subscription *events.Subscription
-	if handler.events != nil {
+	if handler.events != nil && wait.nodeAnswers {
 		// Subscribing replays the events already retained for this execution,
 		// so a response published before this line is not missed.
 		subscription = handler.events.Subscribe(binding.TenantID, record.ID, 0)
@@ -1268,7 +1354,7 @@ func (handler *Handler) awaitResponse(w http.ResponseWriter, r *http.Request, bi
 	// there to receive it. Dropping it would leave a responseNode caller
 	// waiting for the end of a run that already answered.
 	var answer *nodeResponse
-	deadline := time.Now().Add(handler.limits.ResponseTimeout)
+	deadline := time.Now().Add(wait.timeout)
 	ticker := time.NewTicker(25 * time.Millisecond)
 	defer ticker.Stop()
 	tenant := repository.TenantScope{ID: binding.TenantID}
@@ -1357,14 +1443,14 @@ func (handler *Handler) awaitResponse(w http.ResponseWriter, r *http.Request, bi
 				// the workflow broke, which most senders retry — the second
 				// run this 503 exists to avoid. A Respond node that answered
 				// before the interruption did answer, and still wins.
-				if response, found := findResponse(finished.NodeRuns); found {
+				if response, found := findResponse(finished.NodeRuns); found && wait.nodeAnswers {
 					writeResponse(w, handler.withFile(response, binding.TenantID, finished.ID))
 				} else {
 					problem(w, http.StatusServiceUnavailable, shutdownCancelledDetail)
 				}
 				return
 			}
-			handler.respondFromExecution(w, binding, finished)
+			wait.settle(w, binding, finished)
 			return
 		}
 		if time.Now().After(deadline) {
@@ -1505,16 +1591,7 @@ func writePage(w http.ResponseWriter, status int, page []byte) {
 // the answer back off the node's own run is what makes a split api+worker
 // deployment reply with the node's body instead of an empty 200 (BUG-cq4yk3).
 func (handler *Handler) respondFromExecution(w http.ResponseWriter, binding repository.WebhookBinding, record execution.Record) {
-	if response, found := findResponse(record.NodeRuns); found {
-		writeResponse(w, handler.withFile(response, binding.TenantID, record.ID))
-		return
-	}
-	if record.Status != execution.StatusSucceeded {
-		// A generic body on purpose. The caller is whoever found the URL, and
-		// the specific failure used to be returned here — node names and the
-		// upstream's own error text — which told an unauthenticated caller what
-		// the workflow is made of. n8n answers the same way.
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"message": "Error in workflow"})
+	if handler.answerFromNode(w, binding, record) {
 		return
 	}
 	if responseMode(binding) == modeResponseNode {
@@ -1525,6 +1602,32 @@ func (handler *Handler) respondFromExecution(w http.ResponseWriter, binding repo
 		return
 	}
 	handler.respondFromLastNode(w, binding, record)
+}
+
+// answerFromNode answers with what a Respond to Webhook node recorded on the
+// run, or with the generic failure when the run did not succeed, and reports
+// whether it answered. A run that succeeded without a Respond node is left to
+// the caller.
+func (handler *Handler) answerFromNode(w http.ResponseWriter, binding repository.WebhookBinding, record execution.Record) bool {
+	if response, found := findResponse(record.NodeRuns); found {
+		writeResponse(w, handler.withFile(response, binding.TenantID, record.ID))
+		return true
+	}
+	if record.Status != execution.StatusSucceeded {
+		writeWorkflowError(w)
+		return true
+	}
+	return false
+}
+
+// writeWorkflowError is the one failure a caller of a run is told.
+//
+// A generic body on purpose. The caller is whoever found the URL, and the
+// specific failure used to be returned here — node names and the upstream's
+// own error text — which told an unauthenticated caller what the workflow is
+// made of. n8n answers the same way.
+func writeWorkflowError(w http.ResponseWriter) {
+	writeJSON(w, http.StatusInternalServerError, map[string]any{"message": "Error in workflow"})
 }
 
 // findResponse returns the answer a Respond to Webhook node left on its run.
@@ -1821,6 +1924,12 @@ func Extract(catalog Catalog, normalizePath func(string) string) repository.Webh
 				continue
 			}
 			declaration := definition.Webhook
+			if declaration.BindWhen != nil && !declaration.BindWhen(node.Parameters) {
+				// The node's own configuration keeps it off the internet: a
+				// private Chat Trigger is tested from the canvas and has no
+				// public address, so it publishes none.
+				continue
+			}
 
 			// An API endpoint is served on its pattern under the tenant's
 			// handle, so its label is the canonical pattern rather than a
@@ -1877,6 +1986,13 @@ func Extract(catalog Catalog, normalizePath func(string) string) repository.Webh
 				if names := workflow.EndpointStreamNodes(node.Parameters); len(names) > 0 {
 					parameters[streamNodesParameter] = streamNodeIDs(document, names)
 				}
+			}
+			if memory, attached := attachedMemory(document, node.ID); attached {
+				// The memory wired into the trigger, carried under a reserved
+				// key like the two above: a chat that shows its earlier
+				// messages reads them from that memory with no run, and the
+				// boundary has no document to find it in.
+				parameters[chatMemoryParameter] = memory
 			}
 			if len(node.Credentials) > 0 {
 				// Carried under a reserved key so the HTTP boundary can
