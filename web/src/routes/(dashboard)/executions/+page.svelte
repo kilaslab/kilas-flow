@@ -640,7 +640,7 @@
 										{/if}
 									</span>
 								</Table.Cell>
-								<Table.Cell class="px-3 py-0 text-muted-foreground">{formatTimestamp(item.startedAt)}</Table.Cell>
+								<Table.Cell class="px-3 py-0 text-muted-foreground tabular-nums">{formatTimestamp(item.startedAt)}</Table.Cell>
 								<Table.Cell class="px-3 py-0 text-right tabular-nums text-muted-foreground" data-testid="execution-duration">{formatDuration(item.durationMs ?? null)}</Table.Cell>
 								<Table.Cell class="px-3 py-0 text-muted-foreground">{statusLabel(item.trigger)}</Table.Cell>
 								<!-- Sticky, so the row's controls stay in the frame when

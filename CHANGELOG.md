@@ -444,6 +444,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   success colours are a step darker, and the canvas badges use a semibold
   weight instead of bold, so every page keeps to three weights.
 
+- Start and last-called timestamps in the executions and API tables use tabular figures, and a sticky note's image chip reads in the sans family. Clean reimplementation inspired by n8n's table and canvas UX.
+
 - The Question and Answer Chain fills `{context}` in a custom System Prompt
   Template with the retrieved documents (or the item's context field) and
   then sends the question alone as the user turn, as n8n's chain does;
