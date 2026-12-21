@@ -60,7 +60,7 @@ export function showsOneColumn(narrowWindow: boolean, dockWidth: number): boolea
 	return narrowWindow || (dockWidth > 0 && dockWidth < CHAT_WIDTH_MIN + LOGS_WIDTH_MIN);
 }
 
-/** The step list sits beside the AI call browser from this column width up; the container query in logs-column.svelte is `@xl` (36rem). */
+/** The step list sits beside the AI call browser from this column width up (logs-column.svelte lays out from logsColumnLayout alone). */
 export const LOGS_SIDE_BY_SIDE_MIN = 576;
 /** The step list's width when it sits beside the browser (`w-64`). */
 const LOGS_OVERVIEW_WIDTH = 256;

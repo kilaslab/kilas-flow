@@ -132,7 +132,7 @@
 	import { hasLabelledOutputs } from '#lib/workflow-editor/ports.js';
 	import { isContextMenuKey, menuTargetIDs, nodeMenuItems, nodeMenuLabel, type NodeMenuAction } from '#lib/workflow-editor/node-menu.js';
 	import { setNodeDisabled, setNodeNote, type NodeNote } from '#lib/workflow-editor/node-state.js';
-	import { MINIMAP_BOTTOM, MINIMAP_HEIGHT, MINIMAP_WIDTH, runButtonsBottom, showsMinimap, viewportRevealing } from '#lib/workflow-editor/canvas-chrome.js';
+	import { MINIMAP_BOTTOM, MINIMAP_HEIGHT, MINIMAP_WIDTH, runButtonsPlacement, showsMinimap, viewportRevealing } from '#lib/workflow-editor/canvas-chrome.js';
 	import { tidyDocument } from '#lib/workflow-editor/layout.js';
 	import { suggestedReplacement } from '#lib/workflow-editor/placeholder.js';
 	import { replaceNode } from '#lib/workflow-editor/replace-node.js';
@@ -612,9 +612,20 @@
 	}
 	/** The chat is on screen: the dock open on its Chat column. What the canvas's chat button says and toggles. */
 	const chatShown = $derived(logsDock?.chatShown() ?? false);
-	// The run buttons lift above the minimap where, centred, they would cover it.
+	// The run buttons lift above the minimap where, centred, they would cover
+	// it; in a canvas too short for that they stay down and the minimap goes.
 	let canvasWidth = $state(0);
+	let canvasHeight = $state(0);
 	let runButtonsWidth = $state(0);
+	let runButtonsHeight = $state(0);
+	const runButtons = $derived(
+		runButtonsPlacement(
+			{ width: canvasWidth, height: canvasHeight },
+			// Hidden, the buttons keep their last measurement; they place nothing.
+			hideRun ? { width: 0, height: 0 } : { width: runButtonsWidth, height: runButtonsHeight },
+			minimapShown
+		)
+	);
 	const selectedNode = $derived((displayed.nodes ?? []).find((node) => node.id === selectedNodeID) ?? null);
 	const selectedUpstreamNames = $derived(selectedNodeID ? upstreamNodeNames(displayed, selectedNodeID) : []);
 	const workflowNodeNames = $derived((displayed.nodes ?? []).map((node) => node.name));
@@ -708,7 +719,7 @@
 		},
 		canRun: () => canRunStep,
 		runStep: (nodeID) => void runStep(nodeID, 'inclusive'),
-		canOpenChat: () => showChat,
+		isChatTarget: (nodeID) => showChat && chatTrigger?.id === nodeID,
 		openChat: (opener) => openChat(opener ?? null),
 		togglePinned: (nodeID) => togglePinned([nodeID]),
 		editPinned: (nodeID) => openPinEditor(nodeID),
@@ -2594,7 +2605,7 @@
 		<!-- tabindex makes this a place focus can land after a node is deleted; -1
 		     keeps it out of the tab sequence. -->
 		<div class="flex min-h-0 flex-1 flex-col">
-		<div bind:this={canvasRegion} bind:clientWidth={canvasWidth} tabindex="-1" class="focus-region relative min-h-0 flex-1 overflow-hidden" data-testid="workflow-canvas">
+		<div bind:this={canvasRegion} bind:clientWidth={canvasWidth} bind:clientHeight={canvasHeight} tabindex="-1" class="focus-region relative min-h-0 flex-1 overflow-hidden" data-testid="workflow-canvas">
 			<!-- Selection must not reorder the canvas: a sticky note selected with
 			     the default elevation jumped above the steps it groups and hid
 			     them, and its own ring is visible without the lift. -->
@@ -2638,8 +2649,9 @@
 				<CanvasBridge onReady={(next) => (flow = next)} />
 				<!-- A minimap over a few nodes is noise; on a 63-node import it is
 				     the only way to know where you are. Bottom-right as in n8n: in
-				     the controls' corner it covered zoom, fit and tidy. -->
-				{#if minimapShown}
+				     the controls' corner it covered zoom, fit and tidy. It gives way
+				     to the run buttons in a canvas too short to lift them over it. -->
+				{#if minimapShown && runButtons.minimap}
 					<MiniMap
 						position="bottom-right"
 						width={MINIMAP_WIDTH}
@@ -2702,9 +2714,12 @@
 				<!-- Bottom centre, where a workflow is run from: Execute, with the
 				     toolbar's guards, and Open chat beside it when a chat trigger can
 				     start the run. One of the two is the canvas's filled button. On a
-				     canvas too narrow for them beside the minimap they sit above it. -->
-				<div class="pointer-events-none absolute inset-x-0 z-10 flex justify-center px-3" style:bottom="{runButtonsBottom(canvasWidth, runButtonsWidth, minimapShown)}px">
-				<div class="flex gap-2" bind:clientWidth={runButtonsWidth}>
+				     canvas too narrow for them beside the minimap they sit above it,
+				     and on one too short for that the minimap is not drawn.
+				     Open chat is named by what it says, Open chat or Hide chat (WCAG
+				     2.5.3), and aria-expanded says whether the chat is shown. -->
+				<div class="pointer-events-none absolute inset-x-0 z-10 flex justify-center px-3" style:bottom="{runButtons.bottom}px">
+				<div class="flex gap-2" bind:clientWidth={runButtonsWidth} bind:clientHeight={runButtonsHeight}>
 					{#if !chatOnly}
 						<button
 							type="button"
@@ -2725,7 +2740,6 @@
 							class="pointer-events-auto inline-flex h-7 pointer-coarse:h-8 items-center gap-2 rounded-full px-5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 {chatOnly
 								? 'bg-primary text-primary-foreground shadow-lg shadow-black/40 hover:bg-(--kf-accent-hover) active:bg-(--kf-accent-press)'
 								: 'border border-border bg-card text-foreground shadow-lg shadow-black/20 hover:bg-(--kf-hover)'}"
-							aria-label={m.editor_chat()}
 							aria-expanded={chatShown}
 							aria-controls={chatShown ? 'logs-dock-body' : undefined}
 							onclick={(event) => logsDock?.toggleChat(event.currentTarget)}

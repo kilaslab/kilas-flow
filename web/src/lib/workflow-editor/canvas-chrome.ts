@@ -25,18 +25,38 @@ export const RUN_BUTTONS_BOTTOM = 16;
 /** Space kept between the run buttons and the minimap, beside it or below them. */
 const RUN_BUTTONS_GAP = 12;
 
+/** Where the run buttons sit, and whether the minimap stays to make room for them. */
+export type RunButtonsPlacement = {
+	/** Pixels between the canvas's bottom edge and the run buttons. */
+	bottom: number;
+	/** The minimap is drawn; false where it gives way to the run buttons. */
+	minimap: boolean;
+};
+
 /**
- * Pixels between the canvas's bottom edge and the run buttons (Execute and
- * Open chat), which sit centred at the bottom. In a canvas narrow enough that
- * the centred group would reach into the minimap in the bottom-right corner
- * — a 1024 px window with the right rail open is enough — the group lifts
- * above the minimap instead of covering it. Unmeasured (0), it stays down.
+ * Where the run buttons (Execute and Open chat) sit, centred at the bottom
+ * of a canvas `canvas` in size, and whether the minimap keeps its corner.
+ *
+ * In a canvas narrow enough that the centred group would reach into the
+ * minimap in the bottom-right corner — a 1024 px window with the right rail
+ * open is enough — the group lifts above the minimap instead of covering it.
+ * Lifted, it needs about 230 px of height, which a short window with the
+ * dock open does not leave the canvas: there the group stays down and the
+ * minimap is not drawn, because running the workflow matters more than the
+ * overview. Before the canvas's width or the group is measured (0) the
+ * group stays down; before the canvas's height is, it lifts as it would in a
+ * tall canvas. Either way the minimap stays.
  */
-export function runButtonsBottom(canvasWidth: number, buttonsWidth: number, minimap: boolean): number {
-	if (!minimap || canvasWidth <= 0 || buttonsWidth <= 0) return RUN_BUTTONS_BOTTOM;
-	const buttonsRight = (canvasWidth + buttonsWidth) / 2;
-	const minimapLeft = canvasWidth - PANEL_MARGIN - MINIMAP_WIDTH;
-	return buttonsRight + RUN_BUTTONS_GAP > minimapLeft ? MINIMAP_BOTTOM + MINIMAP_HEIGHT + RUN_BUTTONS_GAP : RUN_BUTTONS_BOTTOM;
+export function runButtonsPlacement(canvas: { width: number; height: number }, buttons: { width: number; height: number }, minimap: boolean): RunButtonsPlacement {
+	const down = { bottom: RUN_BUTTONS_BOTTOM, minimap };
+	if (!minimap || canvas.width <= 0 || buttons.width <= 0) return down;
+	const buttonsRight = (canvas.width + buttons.width) / 2;
+	const minimapLeft = canvas.width - PANEL_MARGIN - MINIMAP_WIDTH;
+	if (buttonsRight + RUN_BUTTONS_GAP <= minimapLeft) return down;
+	const lifted = MINIMAP_BOTTOM + MINIMAP_HEIGHT + RUN_BUTTONS_GAP;
+	// The lifted group keeps the same margin above it as below it unlifted.
+	if (canvas.height > 0 && lifted + buttons.height + RUN_BUTTONS_BOTTOM > canvas.height) return { bottom: RUN_BUTTONS_BOTTOM, minimap: false };
+	return { bottom: lifted, minimap };
 }
 
 /** A minimap over a few nodes is noise; on a 63-node import it is the only way to know where you are. */

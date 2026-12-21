@@ -50,13 +50,13 @@ test('Open chat on the canvas and on the Chat Trigger opens the dock with the cu
 	await expect(open).toHaveAttribute('aria-expanded', 'false');
 	await expect(page.getByTestId('workflow-chat-panel')).toHaveCount(0);
 
-	// One name whatever it says, with the state in aria-expanded.
-	await expect(open).toHaveAccessibleName('Chat');
+	// Its name is the text it shows (WCAG 2.5.3); aria-expanded says the state.
+	await expect(open).toHaveAccessibleName('Open chat');
 	await open.click();
 	await expect(dock).toHaveAttribute('data-open', 'true');
 	await expect(input).toBeFocused();
 	await expect(open).toHaveText('Hide chat');
-	await expect(open).toHaveAccessibleName('Chat');
+	await expect(open).toHaveAccessibleName('Hide chat');
 	await expect(open).toHaveAttribute('aria-expanded', 'true');
 
 	await open.click();
@@ -90,14 +90,20 @@ test('Open chat on the canvas and on the Chat Trigger opens the dock with the cu
 	await expect(dock).toHaveAttribute('data-open', 'false');
 	await expect(nodeButton).toBeFocused();
 
-	// And from the keyboard: a tab stop inside the node that shows itself on
-	// focus, whose Enter opens the chat without selecting the node.
-	await page.mouse.move(1, 1);
-	await nodeButton.focus();
-	await expect(nodeButton).toHaveCSS('opacity', '1');
+	// The pill is a pointer control: Tab on a focused node opens the node
+	// picker, so it stays out of the tab order and only takes focus back from
+	// Escape, as above. From the keyboard the chat is the canvas's Open chat
+	// button, a tab stop of its own, whose Enter opens it with the cursor in
+	// the input and whose Escape comes back to it.
+	await expect(nodeButton).toHaveAttribute('tabindex', '-1');
+	expect(await open.getAttribute('tabindex')).toBeNull();
+	await open.focus();
 	await page.keyboard.press('Enter');
+	await expect(dock).toHaveAttribute('data-open', 'true');
 	await expect(input).toBeFocused();
-	await expect(trigger).not.toHaveClass(/\bselected\b/);
+	await page.keyboard.press('Escape');
+	await expect(dock).toHaveAttribute('data-open', 'false');
+	await expect(open).toBeFocused();
 });
 
 test('a disabled Chat Trigger offers no chat, on the canvas or on the node', async ({ page, server }) => {

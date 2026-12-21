@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { MINIMAP_BOTTOM, MINIMAP_HEIGHT, MINIMAP_WIDTH, PANEL_MARGIN, RUN_BUTTONS_BOTTOM, runButtonsBottom, showsMinimap, viewportRevealing } from './canvas-chrome';
+import { MINIMAP_BOTTOM, MINIMAP_HEIGHT, MINIMAP_WIDTH, PANEL_MARGIN, RUN_BUTTONS_BOTTOM, runButtonsPlacement, showsMinimap, viewportRevealing } from './canvas-chrome';
 
 type Rect = { left: number; top: number; right: number; bottom: number };
 
@@ -25,27 +25,52 @@ function chrome(width: number, height: number, nodeCount: number) {
 }
 
 describe('the run buttons', () => {
-	// Execute and Open chat, centred at the bottom; 28 px tall (h-7).
-	function buttons(width: number, height: number, buttonsWidth: number, minimap: boolean): Rect {
-		const bottom = height - runButtonsBottom(width, buttonsWidth, minimap);
-		return { left: (width - buttonsWidth) / 2, top: bottom - 28, right: (width + buttonsWidth) / 2, bottom };
+	// Execute and Open chat, centred at the bottom; 28 px tall (h-7), 32 on a coarse pointer.
+	function buttons(width: number, height: number, buttonsWidth: number, minimap: boolean, buttonsHeight = 28) {
+		const placement = runButtonsPlacement({ width, height }, { width: buttonsWidth, height: buttonsHeight }, minimap);
+		const bottom = height - placement.bottom;
+		const rect: Rect = { left: (width - buttonsWidth) / 2, top: bottom - buttonsHeight, right: (width + buttonsWidth) / 2, bottom };
+		return { rect, minimap: placement.minimap };
 	}
 
 	it('never overlap the minimap, lifting above it on a canvas too narrow for both side by side', () => {
 		for (const width of [520, 648, 720, 900, 1100, 1384]) {
 			for (const buttonsWidth of [170, 300, 340]) {
 				const { minimap } = chrome(width, 640, 63);
-				expect(overlaps(buttons(width, 640, buttonsWidth, true), minimap!), `${buttonsWidth}px buttons in ${width}px`).toBe(false);
+				const placed = buttons(width, 640, buttonsWidth, true);
+				expect(placed.minimap, `${buttonsWidth}px buttons in ${width}px`).toBe(true);
+				expect(overlaps(placed.rect, minimap!), `${buttonsWidth}px buttons in ${width}px`).toBe(false);
 			}
 		}
 	});
 
+	it('stay inside the canvas, and on one too short to lift them the minimap gives way instead', () => {
+		for (const height of [160, 200, 231, 232, 236, 260, 400, 640]) {
+			for (const width of [520, 648, 900, 1384]) {
+				for (const buttonsHeight of [28, 32]) {
+					const placed = buttons(width, height, 300, true, buttonsHeight);
+					const where = `${width}x${height}, ${buttonsHeight}px buttons`;
+					expect(placed.rect.top, where).toBeGreaterThanOrEqual(RUN_BUTTONS_BOTTOM);
+					if (placed.minimap) expect(overlaps(placed.rect, chrome(width, height, 63).minimap!), where).toBe(false);
+				}
+			}
+		}
+		// Lifted, 28 px buttons need 188 + 28 + 16 px.
+		expect(runButtonsPlacement({ width: 648, height: 231 }, { width: 300, height: 28 }, true)).toEqual({ bottom: RUN_BUTTONS_BOTTOM, minimap: false });
+		expect(runButtonsPlacement({ width: 648, height: 232 }, { width: 300, height: 28 }, true)).toEqual({ bottom: MINIMAP_BOTTOM + MINIMAP_HEIGHT + 12, minimap: true });
+		// A short canvas wide enough for both keeps its minimap: nothing has to move.
+		expect(runButtonsPlacement({ width: 1384, height: 200 }, { width: 300, height: 28 }, true)).toEqual({ bottom: RUN_BUTTONS_BOTTOM, minimap: true });
+	});
+
 	it('stay down where they clear the minimap, or where there is none, or before they are measured', () => {
-		expect(runButtonsBottom(1384, 300, true)).toBe(RUN_BUTTONS_BOTTOM);
-		expect(runButtonsBottom(648, 300, true)).toBeGreaterThan(MINIMAP_BOTTOM + MINIMAP_HEIGHT);
-		expect(runButtonsBottom(648, 300, false)).toBe(RUN_BUTTONS_BOTTOM);
-		expect(runButtonsBottom(0, 300, true)).toBe(RUN_BUTTONS_BOTTOM);
-		expect(runButtonsBottom(648, 0, true)).toBe(RUN_BUTTONS_BOTTOM);
+		const tall = { width: 0, height: 640 };
+		expect(runButtonsPlacement({ ...tall, width: 1384 }, { width: 300, height: 28 }, true)).toEqual({ bottom: RUN_BUTTONS_BOTTOM, minimap: true });
+		expect(runButtonsPlacement({ ...tall, width: 648 }, { width: 300, height: 28 }, true).bottom).toBeGreaterThan(MINIMAP_BOTTOM + MINIMAP_HEIGHT);
+		expect(runButtonsPlacement({ ...tall, width: 648 }, { width: 300, height: 28 }, false)).toEqual({ bottom: RUN_BUTTONS_BOTTOM, minimap: false });
+		expect(runButtonsPlacement(tall, { width: 300, height: 28 }, true)).toEqual({ bottom: RUN_BUTTONS_BOTTOM, minimap: true });
+		expect(runButtonsPlacement({ ...tall, width: 648 }, { width: 0, height: 0 }, true)).toEqual({ bottom: RUN_BUTTONS_BOTTOM, minimap: true });
+		// A canvas whose height is not measured yet lifts them as a tall one would.
+		expect(runButtonsPlacement({ width: 648, height: 0 }, { width: 300, height: 28 }, true)).toEqual({ bottom: MINIMAP_BOTTOM + MINIMAP_HEIGHT + 12, minimap: true });
 	});
 });
 

@@ -70,12 +70,13 @@
 	const calls = $derived(log.calls.size);
 
 	// The column is as wide as the person left it beside the chat, often far
-	// narrower than the window, so its layout follows its own width: a
-	// container query for the step list beside or above the call browser
-	// (`@xl`, the same 36rem as logsColumnLayout), and the measured width for
-	// the browser's own split, which is a prop.
+	// narrower than the window, so its layout follows its own measured width:
+	// one value (logsColumnLayout) puts the step list beside or above the call
+	// browser and tells the browser whether to split, so the two never
+	// disagree at the threshold.
 	let width = $state(0);
 	const layout = $derived(logsColumnLayout(width, overview));
+	const sideBySide = $derived(layout.sideBySide);
 
 	// Each state has a glyph of its own, so a row never reads on colour alone;
 	// the tones are the run-state tokens the canvas badges use.
@@ -111,10 +112,10 @@
 	{/if}
 {/snippet}
 
-<div class="@container h-full min-h-0" bind:clientWidth={width}>
-	<div class="flex h-full min-h-0 flex-col @xl:flex-row" data-layout={layout.sideBySide ? 'side-by-side' : 'stacked'}>
+<div class="h-full min-h-0" bind:clientWidth={width}>
+	<div class="flex h-full min-h-0 {sideBySide ? 'flex-row' : 'flex-col'}" data-layout={sideBySide ? 'side-by-side' : 'stacked'}>
 		{#if overview}
-			<div class="min-h-0 overflow-y-auto {calls > 0 ? 'max-h-[45%] shrink-0 border-b border-border @xl:max-h-none @xl:w-64 @xl:border-r @xl:border-b-0' : 'flex-1'}">
+			<div class="min-h-0 overflow-y-auto {calls > 0 ? `shrink-0 border-border ${sideBySide ? 'w-64 border-r' : 'max-h-[45%] border-b'}` : 'flex-1'}">
 				{#if rows.length === 0}
 					<p class="grid h-full place-items-center p-4 text-center text-xs leading-5 text-muted-foreground" aria-live="polite">
 						{live ? m.editor_logs_waiting() : m.editor_logs_empty()}

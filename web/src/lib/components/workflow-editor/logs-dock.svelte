@@ -133,13 +133,30 @@
 	let editorHeight = $state(typeof window === 'undefined' ? 0 : window.innerHeight);
 
 	// Below lg, or in a dock too narrow for both columns' minimums, there is
-	// room for one column: the headers become the switch between them, and the
-	// chat is the one shown first.
+	// room for one column: the headers become the switch between them. The
+	// one shown is the column the person used last (`pane`): side by side,
+	// a pointer or focus in a column, or a step picked in the Logs column,
+	// makes it that column, so a dock that narrows keeps showing what they
+	// were working in. Before either is used it is the chat.
 	const narrowWindow = mediaQuery('(max-width: 1023.98px)');
 	const narrow = $derived(showsOneColumn(narrowWindow.current, dockWidth));
 	let pane = $state<'chat' | 'logs'>('chat');
 	const showsChat = $derived(hasChat && (!narrow || pane === 'chat'));
 	const showsLogs = $derived(!hasChat || !narrow || pane === 'logs');
+	let chatWrap = $state<HTMLElement>();
+	let logsWrap = $state<HTMLElement>();
+	// The column that holds focus is never the one a narrowing unmounts,
+	// even where the last pointer went to the other one without moving focus.
+	// A pre effect, so `pane` is settled before the columns render.
+	$effect.pre(() => {
+		if (!narrow) return;
+		untrack(() => {
+			const active = typeof document === 'undefined' ? null : document.activeElement;
+			if (!active) return;
+			if (chatWrap?.contains(active)) pane = 'chat';
+			else if (logsWrap?.contains(active)) pane = 'logs';
+		});
+	});
 	// The dock's 70 % cap is of the column it shares with the canvas.
 	$effect(() => {
 		const parent = root?.parentElement;
@@ -221,12 +238,24 @@
 		const opener = chatOpener?.isConnected ? chatOpener : null;
 		chatOpener = null;
 		setOpen(false);
-		void tick().then(() => (opener ?? toggleButton)?.focus());
+		// The opener may be a node's pill near the canvas's edge: focusing it
+		// must not scroll the canvas (as canvas-focus.ts focuses a node).
+		void tick().then(() => (opener ?? toggleButton)?.focus({ preventScroll: true }));
 	}
 
-	/** In one-column mode the logs are the other column: a picked run is shown by switching to them. */
+	/**
+	 * A message's Show in logs: the logs are the column in use now, so in
+	 * one-column mode the dock switches to them, and a dock that narrows
+	 * later shows them.
+	 */
 	function showPickedRun() {
-		if (narrow) pane = 'logs';
+		pane = 'logs';
+	}
+
+	/** A step picked in the Logs column selects its node, and makes the logs the column in use. */
+	function selectStep(nodeId: string) {
+		pane = 'logs';
+		onSelectNode(nodeId);
 	}
 
 	function resetSession() {
@@ -337,13 +366,15 @@
 	</button>
 {/snippet}
 
+<!-- `nokey`: Svelte Flow's Backspace and Delete leave the canvas selection
+     alone while focus is anywhere in the dock, not only in its fields. -->
 <section
 	bind:this={root}
 	bind:clientWidth={dockWidth}
 	data-testid="logs-dock"
 	data-open={open ? 'true' : 'false'}
 	aria-label={hasChat ? m.editor_logs_dock_aria() : m.executions_ai_logs()}
-	class="relative flex shrink-0 flex-col border-t border-border bg-card"
+	class="nokey relative flex shrink-0 flex-col border-t border-border bg-card"
 	style:height={open ? `${height}px` : undefined}
 >
 	{#if open}
@@ -402,7 +433,16 @@
 	{#if open}
 		<div id="logs-dock-body" class="relative flex min-h-0 flex-1 animate-in fade-in-0 duration-(--kf-dur-base) ease-(--kf-ease-out)">
 			{#if showsChat}
-				<div class="min-h-0 shrink-0 {narrow ? 'w-full' : 'border-r border-border'}" style:width={narrow ? undefined : `${chatWidth}px`}>
+				<!-- The column wrappers listen, they do not act: a pointer or focus
+				     in a column only records it as the one in use (`pane`). -->
+				<!-- svelte-ignore a11y_no_static_element_interactions -->
+				<div
+					bind:this={chatWrap}
+					class="min-h-0 shrink-0 {narrow ? 'w-full' : 'border-r border-border'}"
+					style:width={narrow ? undefined : `${chatWidth}px`}
+					onfocusin={() => (pane = 'chat')}
+					onpointerdown={() => (pane = 'chat')}
+				>
 					<ChatColumn bind:this={chatColumn} {session} {copy} hasMemory={chatMemory} {dirty} busy={running} {onFocusIssue} onShowRun={showPickedRun} onEscape={collapseFromChat} />
 				</div>
 				{#if !narrow}
@@ -426,7 +466,8 @@
 				{/if}
 			{/if}
 			{#if showsLogs}
-				<div class="min-h-0 min-w-0 flex-1">
+				<!-- svelte-ignore a11y_no_static_element_interactions -->
+				<div bind:this={logsWrap} class="min-h-0 min-w-0 flex-1" onfocusin={() => (pane = 'logs')} onpointerdown={() => (pane = 'logs')}>
 					<LogsColumn
 						rows={shownRows}
 						executionId={picked ? picked.id : runLog.execution?.id}
@@ -437,7 +478,7 @@
 						{definitions}
 						{nodeName}
 						{selectedNodeId}
-						{onSelectNode}
+						onSelectNode={selectStep}
 						emptyText={m.executions_ai_logs_empty_editor()}
 					/>
 				</div>
