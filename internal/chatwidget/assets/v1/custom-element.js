@@ -37,6 +37,12 @@ export function defineChatElement(tagName = 'kilasflow-chat') {
     class Element extends HTMLElement {
         static observedAttributes = CHAT_ELEMENT_ATTRIBUTES;
         #options = {};
+        /**
+         * The plain data of `#options` as it was when assigned. The caller's
+         * objects are theirs to change in place, which would change
+         * `#options` too; the next assignment is compared with this copy.
+         */
+        #assigned = {};
         #widget = null;
         #scheduled = false;
         /** Attributes or options changed since the chat was mounted. */
@@ -57,10 +63,13 @@ export function defineChatElement(tagName = 'kilasflow-chat') {
         }
         set options(value) {
             const next = value && typeof value === 'object' ? value : {};
-            const changed = !sameOptions(this.#options, next);
+            // The same object again can only mean it was changed in place, and
+            // comparing it with itself would never see the change.
+            const changed = next === this.#options || !sameOptions(this.#assigned, next);
             // Kept even when equal: the mounted chat reads onEvent and authToken
             // from here, so the newest functions are the ones called.
             this.#options = next;
+            this.#assigned = copyData(next);
             if (!changed)
                 return;
             this.#dirty = true;
@@ -196,12 +205,18 @@ export function sameOptions(previous, next) {
     }
     return true;
 }
+/** How deep options are compared and copied; no option is nested deeper. */
+const MAX_DEPTH = 8;
 function sameData(a, b, depth = 0) {
     if (Object.is(a, b))
         return true;
     // Deeper than any option is nested: a cycle, or nothing an option holds.
-    if (depth > 8 || isElement(a) || isElement(b))
+    if (depth > MAX_DEPTH || isElement(a) || isElement(b))
         return false;
+    const aTime = dateValue(a);
+    const bTime = dateValue(b);
+    if (aTime !== undefined || bTime !== undefined)
+        return aTime !== undefined && bTime !== undefined && Object.is(aTime, bTime);
     if (Array.isArray(a) || Array.isArray(b)) {
         if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length)
             return false;
@@ -214,10 +229,51 @@ function sameData(a, b, depth = 0) {
         return false;
     return aKeys.every((key) => Object.prototype.hasOwnProperty.call(b, key) && sameData(a[key], b[key], depth + 1));
 }
-/** An object literal (or a JSON-parsed one), not a class instance, map or element. */
+/**
+ * A copy of the plain data in `value` (arrays, plain objects, dates), to the
+ * depth {@link sameData} compares; anything else is kept as it is.
+ */
+function copyData(value, depth = 0) {
+    if (depth > MAX_DEPTH || isElement(value))
+        return value;
+    const time = dateValue(value);
+    if (time !== undefined)
+        return new Date(time);
+    if (Array.isArray(value))
+        return value.map((entry) => copyData(entry, depth + 1));
+    if (!isPlainData(value))
+        return value;
+    const copy = {};
+    for (const key of Object.keys(value))
+        copy[key] = copyData(value[key], depth + 1);
+    return copy;
+}
+/**
+ * The time of a `Date`, from this realm or another (an iframe's), or
+ * undefined for anything else. `getTime` checks for a real date itself, so a
+ * look-alike with a forged `Symbol.toStringTag` is not one.
+ */
+function dateValue(value) {
+    if (typeof value !== 'object' || value === null)
+        return undefined;
+    try {
+        return Date.prototype.getTime.call(value);
+    }
+    catch {
+        return undefined;
+    }
+}
+/**
+ * An object literal (or a JSON-parsed one), not a class instance, map or
+ * element. One built in another realm (an iframe) counts: its prototype is
+ * that realm's `Object.prototype`, which is not this one's but is likewise
+ * the root of its chain.
+ */
 function isPlainData(value) {
     if (typeof value !== 'object' || value === null)
         return false;
+    if (Object.prototype.toString.call(value) !== '[object Object]')
+        return false;
     const proto = Object.getPrototypeOf(value);
-    return proto === Object.prototype || proto === null;
+    return proto === null || Object.getPrototypeOf(proto) === null;
 }
