@@ -1537,7 +1537,10 @@ Parameters:
 | `subject` | string | no | — |  |
 | `message` | string | no | — |  |
 | `emailType` | options | no | `text` |  Options: `text`, `html`. |
-| `responseType` | options | no | `approval` | How the recipient answers: an approval link (approve, or approve and disapprove), or a page with a text box. The run waits until they answer, then continues with {data: {approved}} or {data: {text}}. Options: `approval`, `freeText`. |
+| `responseType` | options | no | `approval` | How the recipient answers: an approval link (approve, or approve and disapprove), a page with a text box, or a page with the fields you define. The run waits until they answer, then continues with {data: {approved}}, {data: {text}} or {data: {<field>: value}}. Options: `approval`, `freeText`, `customForm`. |
+| `defineForm` | options | no | `fields` |  Options: `fields`, `json`. |
+| `jsonOutput` | json | no | — | An array of fields in the same shape as the rows below, such as [{"fieldLabel": "Name", "requiredField": true}]. Supports expressions. |
+| `formFields` | fixedCollection | no | — | One row per field. Each field's label is the key the submitted value arrives under. |
 | `approvalOptions` | collection | no | — | values.approvalType (single: approve only; double: approve and disapprove), values.approveLabel, values.disapproveLabel, values.buttonApprovalStyle, values.buttonDisapprovalStyle (primary or secondary). |
 | `q` | string | no | — |  |
 | `returnAll` | boolean | no | `false` | Follow every page, up to 500 results. |
@@ -1577,7 +1580,10 @@ Parameters:
 | `subject` | string | no | — |  |
 | `message` | string | no | — |  |
 | `emailType` | options | no | `text` |  Options: `text`, `html`. |
-| `responseType` | options | no | `approval` | How the recipient answers: an approval link (approve, or approve and disapprove), or a page with a text box. The run waits until they answer, then continues with {data: {approved}} or {data: {text}}. Options: `approval`, `freeText`. |
+| `responseType` | options | no | `approval` | How the recipient answers: an approval link (approve, or approve and disapprove), a page with a text box, or a page with the fields you define. The run waits until they answer, then continues with {data: {approved}}, {data: {text}} or {data: {<field>: value}}. Options: `approval`, `freeText`, `customForm`. |
+| `defineForm` | options | no | `fields` |  Options: `fields`, `json`. |
+| `jsonOutput` | json | no | — | An array of fields in the same shape as the rows below, such as [{"fieldLabel": "Name", "requiredField": true}]. Supports expressions. |
+| `formFields` | fixedCollection | no | — | One row per field. Each field's label is the key the submitted value arrives under. |
 | `approvalOptions` | collection | no | — | values.approvalType (single: approve only; double: approve and disapprove), values.approveLabel, values.disapproveLabel, values.buttonApprovalStyle, values.buttonDisapprovalStyle (primary or secondary). |
 | `q` | string | no | — |  |
 | `returnAll` | boolean | no | `false` | Follow every page, up to 500 results. |

@@ -694,20 +694,42 @@ included. KilasFlow appends no attribution line, so a send or reply exports with
 `format`, for one) is reported as **dropped**.
 
 Send and Wait (`sendAndWait`) imports with n8n's names: `sendTo`, `subject`,
-`message`, `responseType` (`approval` or `freeText`), `approvalOptions.values`
+`message`, `responseType` (`approval`, `freeText` or `customForm`), `approvalOptions.values`
 (`approvalType`, `approveLabel`, `disapproveLabel` and the button styles) and
 the options `limitWaitTime`, `appendAttribution`, `messageButtonLabel`,
 `responseFormTitle`, `responseFormDescription` and `responseFormButtonLabel`.
-It answers with n8n's `{data: {approved}}` or `{data: {text}}` (each with
-`respondedAt`), and passes the input items on when its limit passes. Three
+It answers with n8n's `{data: {approved}}`, `{data: {text}}` or, for a custom
+form, `{data: {<field>: value, …}}` (each with `respondedAt`), and passes the input items on when its limit passes. Three
 differences: an approval link opens a page whose button records the decision,
 rather than recording it on the click itself, so a mail scanner cannot answer
 for the recipient; `responseFormCustomCss` is dropped, because the page is
 KilasFlow's own; and with no `limitWaitTime`, n8n waits for ever, while
 KilasFlow waits at most seven days and then fails the run with
 `wait.expired` (set a limit to pass the items on instead). The node also needs
-the server's public URL set, so the mailed links name a server. A custom form (`responseType: customForm`) and a Send and Wait
-on the Gmail tool import as **blocking**. See
+the server's public URL set, so the mailed links name a server.
+
+A custom form (`responseType: customForm`) keeps its definition: `defineForm`
+`fields` carries the `formFields.values` rows as a Form page's are (label,
+type, required, placeholder, options, multiple choice, hidden value, HTML shown
+as text), and `defineForm` `json` carries `jsonOutput` as written. The mail
+links to the form page, and the answer holds every field of the form under its
+label (from Gmail 2.3, under its custom field name when it has one), `null`
+for a field left empty, a number field as a number, checkboxes and a
+multiple-choice dropdown as a list. Two differences from n8n's answer: a file
+field arrives in the JSON as `{fileName, mimeType, fileSize, data}` with the
+bytes base64-encoded in `data`, where n8n puts the file in the item's binary
+data; and an empty number field is `null`, where n8n gives `0`. A number field
+posted as `NaN` or an infinity keeps the posted text. Before Gmail 2.3 n8n keys
+a JSON-defined form's answer by label, so a literal `jsonOutput` row's
+`fieldName` is dropped on import (reported as **lossy**; a hidden field keeps
+its name), and a form whose fields carry custom names, defined either way,
+exports at 2.3. Gmail 2.3's custom form has no multiple-choice switch on a
+dropdown, so exporting one at 2.3 is reported as **lossy**; use Checkboxes. A
+field type the hosted form cannot show, or a form with no fields (an empty
+JSON array included), imports as **blocking**, naming the field; a JSON row's
+settings the hosted form does not read (`acceptFileTypes`, `multipleFiles`,
+`formatDate`, …) are reported as **dropped**, as on a fields row. A Send and
+Wait on the Gmail tool imports as **blocking**. See
 [Send and wait](/concepts/webhooks/#send-and-wait).
 
 The Gmail Trigger starts each run with the whole message, fetched as the Get

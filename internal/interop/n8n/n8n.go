@@ -912,9 +912,13 @@ var mappings = []mapping{
 	{
 		n8nType: "n8n-nodes-base.gmail", kilasType: GmailNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 2.1, toKilas: gmailToKilas, toN8N: gmailToN8N,
+		minimumExportVersion: gmailMinimumExportVersion,
 		// The version-2 implementation's versions: export writes that shape
-		// (sendTo, emailType), which version 1 does not read.
-		publishedVersions: []float64{2, 2.1, 2.2},
+		// (sendTo, emailType), which version 1 does not read. 2.3 is the
+		// same implementation with the same parameters; only its custom
+		// form changes, keying an answer by a field's custom name and no
+		// longer offering a multiple-choice dropdown (gmailToN8N names that).
+		publishedVersions: []float64{2, 2.1, 2.2, 2.3},
 	},
 	{
 		n8nType: "n8n-nodes-base.gmailTrigger", kilasType: GmailTriggerNodeType, kilasVersion: workflow.V(1),
