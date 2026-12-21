@@ -32,6 +32,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- `pnpm lint:tokens` now also refuses a colour literal (hex, `rgb()`,
+  `hsl()`, `oklch()` and friends) anywhere in `web/src` outside `app.css`,
+  except in the few files whose colours are data (each named with its reason),
+  and caps the arbitrary `text-[…]` and `rounded-[…]` classes at their
+  audited counts so they can only go down.
 - A **Visual baselines** workflow records the linux screenshots of the visual
   regression suite for any branch on a GitHub runner, reruns the suite three
   times against them as a flake check, and pushes them to
