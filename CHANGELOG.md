@@ -25,8 +25,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   [`CONTRIBUTING.md`](CONTRIBUTING.md).
 - The SDK and the three wrappers keep their own histories in
   [`sdk/CHANGELOG.md`](sdk/CHANGELOG.md), `sdk-react/CHANGELOG.md`,
-  `sdk-vue/CHANGELOG.md` and `sdk-svelte/CHANGELOG.md`; this file is the
-  product.
+  `sdk-vue/CHANGELOG.md` and `sdk-svelte/CHANGELOG.md`, and the chat widget
+  in `sdk-chat/CHANGELOG.md`; this file is the product.
 
 ## [Unreleased]
 
@@ -51,6 +51,20 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   `visual-baselines/<branch>`; `scripts/pull-visual-baselines.sh` copies them
   into a checkout to commit. Contributors no longer need to download a CI
   artefact to update a baseline.
+- A **chat widget** for the Chat Trigger, served by every instance at
+  `/chat-widget/v1/`: `element.js` registers `<kilasflow-chat>`, `index.js`
+  exports `createChat` and the protocol helpers, and `hosted.js` is the script
+  of the trigger's hosted chat page. It renders in a shadow root as a floating
+  window or full screen, with streaming replies (one bubble per streaming
+  node), safe markdown, file uploads, previous-session history, a welcome
+  screen, retry, copy, Up-arrow recall, light and dark themes and
+  `--kf-chat-*` / `::part()` theming. The files are public, cached for an hour,
+  sent with CORS open to any site and gzip-compressed on request; anything
+  else under `/chat-widget/` is a 404. The source is the new
+  `@kilaslab/flow-chat` package in `sdk-chat/` (not published to npm), whose
+  build the binary embeds; `make chat-widget-check` fails when the embedded
+  copy is stale. See [the chat widget guide](docs/src/content/docs/guides/chat-widget.md).
+
 - An import report entry that says an n8n node arrived without its
   credential has an **Attach credential** action in the editor's import
   report and paste report. It lists this workspace's credentials of the type

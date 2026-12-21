@@ -107,4 +107,32 @@ describe('parseChatMarkdown', () => {
 	it('leaves a lone asterisk alone', () => {
 		expect(parseChatMarkdown('2 * 3 = 6')).toEqual([{ kind: 'paragraph', inline: [{ kind: 'text', text: '2 * 3 = 6' }] }]);
 	});
+
+	it('keeps a link label free of brackets', () => {
+		expect(parseChatMarkdown('[a [b](https://example.com)')).toEqual([
+			{
+				kind: 'paragraph',
+				inline: [
+					{ kind: 'text', text: '[a ' },
+					{ kind: 'link', href: 'https://example.com', children: [{ kind: 'text', text: 'b' }] }
+				]
+			}
+		]);
+		expect(parseChatMarkdown('[v6](http://[::1]/)')).toEqual([
+			{ kind: 'paragraph', inline: [{ kind: 'link', href: 'http://[::1]/', children: [{ kind: 'text', text: 'v6' }] }] }
+		]);
+	});
+
+	// A streamed reply is parsed again on every chunk, so a reply full of
+	// unclosed brackets must not cost time quadratic in its length.
+	it('parses unclosed brackets in linear time', () => {
+		const sources = ['['.repeat(50_000), '[a](b'.repeat(10_000), '[a]('.repeat(12_500), '[x]'.repeat(16_000)];
+		for (const source of sources) {
+			const started = performance.now();
+			const blocks = parseChatMarkdown(source);
+			const elapsed = performance.now() - started;
+			expect(blocks).toEqual([{ kind: 'paragraph', inline: [{ kind: 'text', text: source }] }]);
+			expect(elapsed).toBeLessThan(100);
+		}
+	});
 });

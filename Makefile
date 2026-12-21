@@ -2,6 +2,7 @@ APP_NAME    := kilasflow
 GO          := go
 WEB_DIR     := web
 SDK_DIR     := sdk
+CHAT_DIR    := sdk-chat
 DOCS_DIR    := docs
 DIST_DIR    := internal/web/dist
 BIN_DIR     := bin
@@ -265,6 +266,24 @@ flow-svelte-release-check: ## Run every gate a @kilaslab/flow-svelte release mus
 	$(MAKE) wrappers-core-check
 	$(MAKE) flow-svelte-check
 	$(MAKE) flow-svelte-package-check
+
+# The chat widget (@kilaslab/flow-chat, sdk-chat/) is a package and a set of
+# files the binary serves at /chat-widget/v1/: the compiled modules are
+# committed under internal/chatwidget/assets/v1 so a `go build` needs no Node.
+# `chat-widget-build` rebuilds them; `chat-widget-check` fails when that copy
+# differs from a fresh build, the way the generate-*-check targets do for
+# theirs. Both need `pnpm install` in sdk-chat/.
+.PHONY: chat-widget-build
+chat-widget-build: ## Build the chat widget and sync its modules into internal/chatwidget/assets
+	cd $(CHAT_DIR) && pnpm build && node scripts/sync-assets.mjs
+
+.PHONY: chat-widget-test
+chat-widget-test: ## Run the chat widget test suite
+	cd $(CHAT_DIR) && pnpm test
+
+.PHONY: chat-widget-check
+chat-widget-check: ## Typecheck, test and build the chat widget; fail if the embedded copy is stale
+	cd $(CHAT_DIR) && pnpm check && pnpm test && pnpm build && node scripts/sync-assets.mjs --check
 
 # `SDK_VERSION` in sdk/src/version.ts mirrors `version` in sdk/package.json by
 # contract (see docs/src/content/docs/reference/api-contract.md), and the

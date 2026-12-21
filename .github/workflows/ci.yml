@@ -7,6 +7,7 @@ name: CI
 #   test            go test ./... (cgo-free, like the production binary), against real PostgreSQL, MySQL and MariaDB
 #   drift           the committed API client, SDK types, docs reference, config reference, and docs facts (catalogue size, exit codes) still match the binary
 #   sdk             the host SDK typechecks, tests, compiles, and packs into a tarball a consumer can install
+#   chat-widget     the chat widget typechecks, tests and builds, and the copy the binary embeds matches that build
 #   smoke           the binary, the agent CLI (and every example in its reference page), the Vite proxy and the distroless image all serve
 #   smoke-postgres  the image against a Compose PostgreSQL (not on pull requests)
 #   e2e             Playwright against a real binary and SPA, one isolated instance per test
@@ -451,6 +452,25 @@ jobs:
       - run: make flow-react-package-check
       - run: make flow-vue-package-check
       - run: make flow-svelte-package-check
+
+  chat-widget:
+    name: Chat widget
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/js-toolchain
+
+      - name: Install chat widget dependencies
+        working-directory: sdk-chat
+        run: pnpm install --frozen-lockfile
+
+      # Typecheck, tests and build, then the drift gate: the modules the
+      # binary embeds (internal/chatwidget/assets/v1) must be byte for byte the
+      # build of sdk-chat/src, or a widget change would ship only to npm and
+      # never to the instances serving the hosted chat page. The Go side, that
+      # the embed holds exactly those files, is tested by the test job.
+      - run: make chat-widget-check
 
   smoke:
     name: Smoke
