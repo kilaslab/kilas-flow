@@ -32,6 +32,19 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- Three more nodes have an AI Agent tool form: Date & Time
+  (`kilasflow.dateTimeTool`), Slack (`kilasflow.slackTool`) and Supabase
+  (`kilasflow.supabaseTool`), each running its node's every operation. n8n's
+  `dateTimeTool` (version 2), `slackTool` (versions 2 to 2.5) and
+  `supabaseTool` import onto them ready, leaving only the Slack or Supabase
+  credential to attach, and export back. What kind of call each makes stays the
+  author's and the model fills values: the Date & Time operation; Slack's
+  resource, operation, Send Message To, message type, bot name and bot photo;
+  Supabase's table, schema, filter mode, each condition's column and
+  comparison, a string filter's text and the columns a write sends. A Supabase
+  write cannot map its columns from the agent's input. The Date & Time tool
+  answers the model with its result alone, and an operation it does not run
+  is a blocking import issue rather than the current date.
 - `examples/`: two example host apps, a Next.js one on `@kilaslab/flow-react`
   and a SvelteKit one on `@kilaslab/flow-svelte`. Each is a pretend two-tenant
   SaaS that mints embed sessions on the server, embeds the editor, the run
@@ -387,6 +400,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Fixed
 
+- A Date & Time node exported to n8n put a format's, a rounding's or an
+  extraction's date under `magnitude`, which n8n reads only for adding and
+  subtracting, and its tokens under Custom Format without setting Format to
+  custom, so n8n ignored both; a unit, rounding, part or zone written as an
+  expression was dropped. Each now goes out under the name n8n reads.
 - Text that read below 4.5:1 on a live page in the light theme: the canvas
   credit link (2.6:1), the breadcrumb separator (2.9:1), and the Failed and
   Succeeded badges over the page background (4.4:1). The light danger and

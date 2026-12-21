@@ -81,6 +81,14 @@ type supabaseCall struct {
 type supabasePair struct{ key, value string }
 
 func (executor *SupabaseExecutor) Execute(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
+	if request.FromAIArguments != nil {
+		// Run as an agent's tool form: refused before anything is sent. The
+		// agent validated the form already; the executor does not take its
+		// word.
+		if err := refuseWorkspaceToolRun(SupabaseToolNodeType, ir); err != nil {
+			return nil, err
+		}
+	}
 	return chatItems(ctx, ir, input, request, func(resolved workflow.IRNode, item workflow.Item) ([]workflow.Item, error) {
 		return executor.runItem(ctx, resolved, item, request)
 	})

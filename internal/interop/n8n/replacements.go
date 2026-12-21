@@ -129,12 +129,6 @@ var replacements = map[string]Replacement{
 		Type: "kilasflow.httpRequest",
 		Hint: "Read Hacker News's public API with the HTTP Request node (kilasflow.httpRequest); it needs no credential.",
 	},
-	// Supabase's database is PostgreSQL, so the database tool reads and writes
-	// its tables directly.
-	"n8n-nodes-base.supabaseTool": {
-		Type: "kilasflow.postgresTool",
-		Hint: "A Supabase database is PostgreSQL: the PostgreSQL Tool (kilasflow.postgresTool) gives an agent its tables with the project's database connection details.",
-	},
 	// n8n's tutorial node: it returns a fixed list of sample customers.
 	"n8n-nodes-base.n8nTrainingCustomerDatastore": {
 		Type: "kilasflow.jsCode",

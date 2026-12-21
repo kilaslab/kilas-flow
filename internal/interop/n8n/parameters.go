@@ -3562,36 +3562,44 @@ func momentToLuxon(layout string) string {
 }
 
 func dateTimeToN8N(node workflow.Node) (map[string]any, []Lossy) {
+	operation := defaultString(stringParameter(node.Parameters, "operation"), "getCurrentDate")
 	parameters := map[string]any{
-		"operation":       defaultString(stringParameter(node.Parameters, "operation"), "getCurrentDate"),
+		"operation":       operation,
 		"outputFieldName": defaultString(stringParameter(node.Parameters, "outputField"), "date"),
 	}
+	// The one date has three names in n8n (see dateTimeToKilas): arithmetic
+	// reads magnitude, a comparison startDate, the rest date.
 	if value, present := node.Parameters["date"]; present {
-		parameters["magnitude"] = toN8NValue(value)
+		key := "date"
+		switch operation {
+		case "addToDate", "subtractFromDate":
+			key = "magnitude"
+		case "getTimeBetweenDates":
+			key = "startDate"
+		}
+		parameters[key] = toN8NValue(value)
 	}
 	if value, present := node.Parameters["endDate"]; present {
 		parameters["endDate"] = toN8NValue(value)
 	}
 	if value, present := node.Parameters["duration"]; present {
-		parameters["duration"] = value
+		parameters["duration"] = toN8NValue(value)
 	}
-	if unit := stringParameter(node.Parameters, "unit"); unit != "" {
-		parameters["timeUnit"] = unit
+	// Each setting below may be an expression (a tool's model fills one
+	// through $fromAI), which goes out as n8n's `=` string rather than being
+	// left behind.
+	for kilasKey, n8nKey := range map[string]string{"unit": "timeUnit", "part": "part", "roundMode": "mode", "roundTo": "to"} {
+		if value, present := node.Parameters[kilasKey]; present && value != nil && value != "" {
+			parameters[n8nKey] = toN8NValue(value)
+		}
 	}
-	if part := stringParameter(node.Parameters, "part"); part != "" {
-		parameters["part"] = part
+	// n8n reads Custom Format only when Format is set to custom.
+	if value, present := node.Parameters["format"]; present && value != nil && value != "" {
+		parameters["format"] = "custom"
+		parameters["customFormat"] = toN8NValue(value)
 	}
-	if mode := stringParameter(node.Parameters, "roundMode"); mode != "" {
-		parameters["mode"] = mode
-	}
-	if to := stringParameter(node.Parameters, "roundTo"); to != "" {
-		parameters["to"] = to
-	}
-	if layout := stringParameter(node.Parameters, "format"); layout != "" {
-		parameters["customFormat"] = layout
-	}
-	if zone := stringParameter(node.Parameters, "timezone"); zone != "" {
-		parameters["options"] = map[string]any{"timezone": zone}
+	if value, present := node.Parameters["timezone"]; present && value != nil && value != "" {
+		parameters["options"] = map[string]any{"timezone": toN8NValue(value)}
 	}
 	return parameters, nil
 }
