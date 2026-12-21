@@ -363,7 +363,8 @@ const workspaceTest = test.extend<object, { workspace: Workspace }>({
 const canvasNodes = (page: Page) => page.locator('[data-testid="workflow-canvas"] .svelte-flow__node');
 
 /** Ids differ per seed: an execution id is masked wherever a surface prints one. */
-const volatile = (page: Page) => [page.getByText(/exec_[0-9a-f]{8}-/)];
+// Ids the server mints per run: executions and data tables.
+const volatile = (page: Page) => [page.getByText(/exec_[0-9a-f]{8}-/), page.getByText(/datastore_[0-9a-f]{8}-/)];
 
 async function openEditor(page: Page, goto: (path: string) => Promise<void>, id: string, firstNode: string): Promise<void> {
 	await goto(`/app/workflows/${id}`);
