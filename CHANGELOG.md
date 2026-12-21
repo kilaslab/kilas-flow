@@ -251,6 +251,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Changed
 
+- Every empty list uses one empty-state composition (a glyph chip, a title, a
+  line of what to do and at most one action), including the Executions tab
+  of a workflow, which had its own.
 - **One type scale.** Tailwind's `text-*` utilities now map to the six sizes
   of the UI, 11/12/13/14/16/20 px (`text-2xs` is new, `text-sm` is the 13 px
   body size, `text-base` 14 px), and every arbitrary `text-[…]` size is gone,
