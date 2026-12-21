@@ -1224,3 +1224,140 @@ func TestRespondToChatPollsTheNarrowReadWhileTheRunWorks(t *testing.T) {
 		}
 	}
 }
+
+// interleavedRunner runs between once, just before the first wait read: after
+// the message read its session's claim, which is when another message of the
+// same session can renew the claim and take the wait.
+type interleavedRunner struct {
+	*sessionRunner
+	once    sync.Once
+	between func()
+	// consumedRow answers a consumed wait as the row it is, as a store that
+	// keeps consumed waits readable would, instead of not found.
+	consumedRow bool
+}
+
+func (runner *interleavedRunner) ActiveWait(ctx context.Context, tenant repository.TenantScope, id string) (repository.Wait, error) {
+	runner.once.Do(runner.between)
+	if runner.consumedRow {
+		runner.mu.Lock()
+		wait, found := runner.waits[id]
+		runner.mu.Unlock()
+		if found && wait.TenantID == tenant.ID && wait.ConsumedAt != nil {
+			return *wait, nil
+		}
+	}
+	return runner.sessionRunner.ActiveWait(ctx, tenant, id)
+}
+
+// Two messages of a session that went quiet longer than the chat timeout ago
+// arrive together. A renews the claim and takes the wait, and the run is
+// queued again, all between B's claim read and B's wait read. B then finds
+// the run busy while the claim it read says the conversation went quiet: it
+// is refused with 409 rather than starting a second run that takes the
+// session over, whether the store answers the taken wait as gone or as
+// consumed.
+func TestRespondToChatRefusesAMessageThatRacedAReplyAfterAQuietSpell(t *testing.T) {
+	t.Parallel()
+	for name, consumedRow := range map[string]bool{"the wait gone": false, "the wait consumed": true} {
+		inner := &sessionRunner{runs: map[string]*execution.Record{}, waits: map[string]*repository.Wait{},
+			script: func(_ *sessionRunner, record *execution.Record, resumed bool) {
+				if resumed {
+					// Queued again and not yet picked up by a worker.
+					record.Status = execution.StatusQueued
+				}
+			}}
+		bindings := newSessionBindings()
+		quiet := time.Now().Add(-time.Hour)
+		inner.runs["run-asked"] = &execution.Record{ID: "run-asked", TenantID: streamTenant, WorkflowID: "wf-chat", StartedAt: quiet}
+		inner.pause(inner.runs["run-asked"], "ask", "Your name?", map[string]any{}, time.Now().Add(time.Hour))
+		bindings.rememberAt(ChatCaller{}, "s1", "run-asked", quiet)
+		key := chatSessionKey(ChatCaller{}, "s1")
+		runner := &interleavedRunner{sessionRunner: inner, consumedRow: consumedRow}
+		runner.between = func() {
+			// Message A, as resumeChatSession does it: the claim first, then
+			// the wait.
+			if err := bindings.RenewDelivery(context.Background(), streamTenant, "route-chat", key, "run-asked", chatSessionWindow); err != nil {
+				t.Errorf("%s: renewing A's claim: %v", name, err)
+			}
+			reply := workflow.NodeOutput{{{JSON: map[string]any{"chatInput": "Ada"}}}}
+			if _, _, err := inner.ResumeItems(context.Background(), streamTenant, "token-run-asked", reply, false); err != nil {
+				t.Errorf("%s: A's resume: %v", name, err)
+			}
+		}
+		handler := NewHandler(bindings, runner, nil, nil, Limits{ChatTimeout: 5 * time.Second})
+
+		raced := sendChat(t, handler, "s1", "Ada")
+		if raced.Code != http.StatusConflict || !strings.Contains(raced.Body.String(), "still being answered") {
+			t.Errorf("%s: the message that raced the reply answered %d %q, want 409", name, raced.Code, raced.Body.String())
+		}
+		if queued, resumed := inner.counts(); queued != 0 || resumed != 1 {
+			t.Errorf("%s: queued %d and resumed %d, want only A's resume", name, queued, resumed)
+		}
+		if owner, _ := bindings.claim(ChatCaller{}, "s1"); owner != "run-asked" {
+			t.Errorf("%s: the session names %q, want the resumed run-asked", name, owner)
+		}
+	}
+}
+
+// A session's last message is derived from its claim, and is never later
+// than now: a claim the stream stretched over a wait longer than the default
+// one would otherwise derive a last message in the future.
+func TestChatSessionLastMessageIsNeverAfterNow(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	for name, c := range map[string]struct {
+		expires time.Time
+		want    time.Time
+	}{
+		"renewed a minute ago":            {now.Add(chatSessionWindow - time.Minute), now.Add(-time.Minute)},
+		"stretched over the default wait": {now.Add(engine.DefaultApprovalTTL + chatWaitMargin), now},
+		"stretched over a 48-hour wait":   {now.Add(48*time.Hour + chatWaitMargin), now},
+		"stretched over a 30-day wait":    {now.Add(30*24*time.Hour + chatWaitMargin), now},
+		"with no expiry":                  {time.Time{}, time.Time{}},
+	} {
+		session := sessionOf(repository.DeliveryClaim{ExecutionID: "run-a", ExpiresAt: c.expires}, now)
+		if !session.lastMessage.Equal(c.want) {
+			t.Errorf("%s: last message %v, want %v", name, session.lastMessage, c.want)
+		}
+		if session.executionID != "run-a" {
+			t.Errorf("%s: execution %q, want run-a", name, session.executionID)
+		}
+	}
+}
+
+// When the claim cannot be read again after such a race, the message is
+// answered 503 rather than let through: nothing was started or consumed, and
+// trying again is safe.
+func TestRespondToChatAnswers503WhenTheRacedClaimCannotBeReadAgain(t *testing.T) {
+	t.Parallel()
+	inner := &sessionRunner{runs: map[string]*execution.Record{}, waits: map[string]*repository.Wait{},
+		script: func(_ *sessionRunner, record *execution.Record, resumed bool) {
+			if resumed {
+				record.Status = execution.StatusQueued
+			}
+		}}
+	bindings := newSessionBindings()
+	quiet := time.Now().Add(-time.Hour)
+	inner.runs["run-asked"] = &execution.Record{ID: "run-asked", TenantID: streamTenant, WorkflowID: "wf-chat", StartedAt: quiet}
+	inner.pause(inner.runs["run-asked"], "ask", "Your name?", map[string]any{}, time.Now().Add(time.Hour))
+	bindings.rememberAt(ChatCaller{}, "s1", "run-asked", quiet)
+	key := chatSessionKey(ChatCaller{}, "s1")
+	runner := &interleavedRunner{sessionRunner: inner}
+	runner.between = func() {
+		_ = bindings.RenewDelivery(context.Background(), streamTenant, "route-chat", key, "run-asked", chatSessionWindow)
+		reply := workflow.NodeOutput{{{JSON: map[string]any{"chatInput": "Ada"}}}}
+		_, _, _ = inner.ResumeItems(context.Background(), streamTenant, "token-run-asked", reply, false)
+		bindings.mu.Lock()
+		bindings.claimErr = errors.New("database is down")
+		bindings.mu.Unlock()
+	}
+	handler := NewHandler(bindings, runner, nil, nil, Limits{ChatTimeout: 5 * time.Second})
+
+	if raced := sendChat(t, handler, "s1", "Ada"); raced.Code != http.StatusServiceUnavailable {
+		t.Errorf("the message answered %d, want 503 when its claim cannot be read again", raced.Code)
+	}
+	if queued, _ := inner.counts(); queued != 0 {
+		t.Errorf("queued %d runs, want none", queued)
+	}
+}

@@ -105,12 +105,17 @@ func chatSessionKey(caller ChatCaller, sessionID string) string {
 const chatSessionWindow = engine.DefaultApprovalTTL + time.Hour
 
 // chatWaitMargin is how long past a Respond to Chat node's wait a session is
-// still remembered, when the stream sees the run pause on a wait that would
-// outlast the claim (a run that took longer than an hour to get there). It is
-// chatSessionWindow less the default wait, so a claim stretched over a wait
-// derives a last message at least the default wait before the wait ends: once
+// still remembered. The stream stretches the claim to the wait's end plus this
+// margin on every chat pause it sees (see extendChatSession); with the default
+// wait that is always later than the window the last message renewed the
+// claim for, by however long the run took to pause, so the stretch is the
+// rule rather than the exception. It is chatSessionWindow less the default
+// wait, so a claim stretched over a wait derives a last message the default
+// wait before the wait ends (the pause itself, for the default wait): once
 // the wait is over, that is never within the chat timeout, and the stretch
-// cannot make a later message busy.
+// cannot make a later message busy. A wait longer than the default would
+// derive a last message after the pause, possibly after now; sessionOf clamps
+// it to now, so the derived time is never in the future.
 const chatWaitMargin = chatSessionWindow - engine.DefaultApprovalTTL
 
 // sessionClaimer takes or finds a delivery claim together with its expiry.
@@ -155,14 +160,41 @@ type chatSession struct {
 func (handler *Handler) claimChatSession(ctx context.Context, binding repository.WebhookBinding, key string) (chatSession, bool, error) {
 	if claimer, ok := handler.bindings.(sessionClaimer); ok {
 		claim, claimed, err := claimer.ClaimDeliveryRecord(ctx, binding.TenantID, binding.Route, key, "", chatSessionWindow)
-		session := chatSession{executionID: claim.ExecutionID}
-		if !claim.ExpiresAt.IsZero() {
-			session.lastMessage = claim.ExpiresAt.Add(-chatSessionWindow)
-		}
-		return session, claimed, err
+		return sessionOf(claim, time.Now()), claimed, err
 	}
 	owner, claimed, err := handler.bindings.ClaimDelivery(ctx, binding.TenantID, binding.Route, key, "", chatSessionWindow)
 	return chatSession{executionID: owner}, claimed, err
+}
+
+// sessionOf is what a session's claim says as of now: its run, and its last
+// message as the claim's expiry less chatSessionWindow, never later than now.
+// A renewal never derives a time after now; a claim the stream stretched
+// over a wait longer than the default would (see chatWaitMargin), and so
+// would a clock ahead on the worker that wrote it.
+func sessionOf(claim repository.DeliveryClaim, now time.Time) chatSession {
+	session := chatSession{executionID: claim.ExecutionID}
+	if !claim.ExpiresAt.IsZero() {
+		session.lastMessage = claim.ExpiresAt.Add(-chatSessionWindow)
+		if session.lastMessage.After(now) {
+			session.lastMessage = now
+		}
+	}
+	return session
+}
+
+// rereadLastMessage reads the session's claim again for when its last
+// message arrived: zero when the store keeps no expiry, or when the claim
+// was gone and this read took it afresh (no other message is answering).
+func (handler *Handler) rereadLastMessage(ctx context.Context, binding repository.WebhookBinding, key string) (time.Time, error) {
+	claimer, ok := handler.bindings.(sessionClaimer)
+	if !ok {
+		return time.Time{}, nil
+	}
+	claim, claimed, err := claimer.ClaimDeliveryRecord(ctx, binding.TenantID, binding.Route, key, "", chatSessionWindow)
+	if err != nil || claimed {
+		return time.Time{}, err
+	}
+	return sessionOf(claim, time.Now()).lastMessage, nil
 }
 
 // deliveryRenewer moves a delivery claim to an execution and keeps it for a
@@ -209,7 +241,7 @@ func (handler *Handler) serveChatResponseNodes(w http.ResponseWriter, r, release
 		// pause, and a second message in between must already find this one
 		// as the session's last.
 		remember := func() { handler.rememberChatSession(r, binding, key, session.executionID) }
-		record, since, outcome := handler.resumeChatSession(accept, w, binding, tenant, session, message, caller, remember)
+		record, since, outcome := handler.resumeChatSession(accept, w, binding, tenant, key, session, message, caller, remember)
 		switch outcome {
 		case chatResumed:
 			handler.count(binding.TenantID, metrics.WebhookAccepted)
@@ -292,7 +324,7 @@ const chatBusyDetail = "The previous message is still being answered. Wait for i
 // run had recorded before it paused, so the stream shows only what follows.
 // remember renews the session's claim for this message; it is called just
 // before the resume.
-func (handler *Handler) resumeChatSession(ctx context.Context, w http.ResponseWriter, binding repository.WebhookBinding, tenant repository.TenantScope, session chatSession, message chatMessage, caller ChatCaller, remember func()) (execution.Record, int, chatResumeOutcome) {
+func (handler *Handler) resumeChatSession(ctx context.Context, w http.ResponseWriter, binding repository.WebhookBinding, tenant repository.TenantScope, key string, session chatSession, message chatMessage, caller ChatCaller, remember func()) (execution.Record, int, chatResumeOutcome) {
 	executionID := session.executionID
 	resumer, ok := handler.runner.(ChatResumer)
 	if !ok {
@@ -302,7 +334,7 @@ func (handler *Handler) resumeChatSession(ctx context.Context, w http.ResponseWr
 	switch {
 	case err == nil:
 	case errors.Is(err, repository.ErrNotFound), errors.Is(err, repository.ErrWaitNotFound), errors.Is(err, engine.ErrWaitNotFound):
-		return handler.chatSessionAnswering(ctx, w, binding, tenant, session)
+		return handler.chatSessionAnswering(ctx, w, binding, tenant, key, session)
 	default:
 		handler.logger.Warn("a chat session's wait could not be read",
 			"route", binding.Route, "workflow", binding.WorkflowID, "execution", executionID, "error", err)
@@ -316,8 +348,13 @@ func (handler *Handler) resumeChatSession(ctx context.Context, w http.ResponseWr
 		// Waiting on a timer or a form (due or not), or on the chat with the
 		// wait already taken by another message: the run is still answering
 		// the session's last message, which the stream follows for the chat
-		// timeout.
-		return handler.refuseWhileAnswering(w, binding, session.lastMessage)
+		// timeout. The message that took the wait arrived no later than it
+		// took it, so that moment counts as the session's last message too.
+		lastMessage := session.lastMessage
+		if wait.ConsumedAt != nil && wait.ConsumedAt.After(lastMessage) {
+			lastMessage = *wait.ConsumedAt
+		}
+		return handler.refuseWhileAnswering(ctx, w, binding, key, lastMessage)
 	}
 	if !time.Now().Before(wait.ExpiresAt) {
 		return execution.Record{}, 0, chatNotWaiting
@@ -360,7 +397,7 @@ func (handler *Handler) resumeChatSession(ctx context.Context, w http.ResponseWr
 // message is refused with 409 (see refuseWhileAnswering), rather than
 // starting a second run that would answer beside it and take the session
 // over.
-func (handler *Handler) chatSessionAnswering(ctx context.Context, w http.ResponseWriter, binding repository.WebhookBinding, tenant repository.TenantScope, session chatSession) (execution.Record, int, chatResumeOutcome) {
+func (handler *Handler) chatSessionAnswering(ctx context.Context, w http.ResponseWriter, binding repository.WebhookBinding, tenant repository.TenantScope, key string, session chatSession) (execution.Record, int, chatResumeOutcome) {
 	status, err := handler.executionStatus(ctx, tenant, session.executionID)
 	switch {
 	case err == nil:
@@ -376,7 +413,7 @@ func (handler *Handler) chatSessionAnswering(ctx context.Context, w http.Respons
 	if status != execution.StatusQueued && status != execution.StatusRunning {
 		return execution.Record{}, 0, chatNotWaiting
 	}
-	return handler.refuseWhileAnswering(w, binding, session.lastMessage)
+	return handler.refuseWhileAnswering(ctx, w, binding, key, session.lastMessage)
 }
 
 // refuseWhileAnswering answers 409 to a message whose session's run is still
@@ -386,13 +423,33 @@ func (handler *Handler) chatSessionAnswering(ctx context.Context, w http.Respons
 // own, and the message starts a new one. A session whose last message is not
 // known (a store that keeps no expiry) is not refused, as a run's activity
 // alone cannot tell a stuck run from a slow one.
-func (handler *Handler) refuseWhileAnswering(w http.ResponseWriter, binding repository.WebhookBinding, lastMessage time.Time) (execution.Record, int, chatResumeOutcome) {
+//
+// lastMessage is what the claim said when this message first read it. Another
+// message of the session may have arrived since: it renews the claim, then
+// takes the wait, and the run is queued again. Read in that order, between
+// this message's claim read and its wait read, the run looks busy while the
+// claim this message holds says the conversation went quiet long ago, and
+// the message would start a second run that takes the session over. So a
+// decision to let the message through is checked against the claim read
+// again: the other message renewed it before it took the wait this message
+// found taken.
+func (handler *Handler) refuseWhileAnswering(ctx context.Context, w http.ResponseWriter, binding repository.WebhookBinding, key string, lastMessage time.Time) (execution.Record, int, chatResumeOutcome) {
 	timeout := handler.limits.ChatTimeout
 	if timeout <= 0 {
 		timeout = defaultChatTimeout
 	}
-	if lastMessage.IsZero() || time.Since(lastMessage) >= timeout {
-		return execution.Record{}, 0, chatNotWaiting
+	answering := func(at time.Time) bool { return !at.IsZero() && time.Since(at) < timeout }
+	if !answering(lastMessage) {
+		reread, err := handler.rereadLastMessage(ctx, binding, key)
+		if err != nil {
+			handler.logger.Warn("a chat session's last message could not be read again",
+				"route", binding.Route, "workflow", binding.WorkflowID, "error", err)
+			handler.refuseUnavailable(w, binding)
+			return execution.Record{}, 0, chatRefused
+		}
+		if !answering(reread) {
+			return execution.Record{}, 0, chatNotWaiting
+		}
 	}
 	handler.count(binding.TenantID, metrics.WebhookRefused)
 	problem(w, http.StatusConflict, chatBusyDetail)
@@ -522,7 +579,10 @@ func (handler *Handler) chatMessagesSince(ctx context.Context, tenant repository
 
 // extendChatSession keeps the session remembered until at least until, while
 // its claim still names executionID: a run that pauses on a wait outlasting
-// the claim stays resumable for as long as it waits. It has an accept step's
+// the claim stays resumable for as long as it waits. The stream calls it on
+// every chat pause it sees, with the wait's end plus chatWaitMargin, which
+// with the default wait outlasts the claim whenever the run took any time to
+// pause; the store only ever lengthens the claim. It has an accept step's
 // time of its own, and a store that cannot extend keeps the claim as it is.
 func (handler *Handler) extendChatSession(r *http.Request, binding repository.WebhookBinding, key, executionID string, until time.Time) {
 	extender, ok := handler.bindings.(deliveryExtender)
