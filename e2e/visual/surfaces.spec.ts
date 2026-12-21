@@ -165,7 +165,20 @@ export async function measureDesign(page: Page): Promise<DesignMetrics> {
 			const bg = rgba(style.backgroundColor);
 			if (bg && bg[3] >= 1) backgrounds.add(bg.slice(0, 3).join(','));
 			if (style.borderTopLeftRadius !== '0px') radii.add(style.borderTopLeftRadius);
-			if (element.matches('button, input:not([type=checkbox]):not([type=radio]), select, [role="combobox"], [role="tab"]')) {
+			// A control is a field, a select, a tab, or a button drawn as a
+			// control (with its own fill or border). Switches and checkboxes
+			// are not controls of this kind, list rows are rows, and anything
+			// on the canvas is scaled by the zoom.
+			const filled = (style: CSSStyleDeclaration) => {
+				const bgc = rgba(style.backgroundColor);
+				const border = parseFloat(style.borderTopWidth) > 0 ? rgba(style.borderTopColor) : null;
+				return (bgc !== null && bgc[3] > 0) || (border !== null && border[3] > 0);
+			};
+			const isControl =
+				element.matches('input:not([type=checkbox]):not([type=radio]), select, [role="combobox"], [role="tab"]') ||
+				(element.matches('button, [role="button"]') && !element.matches('[role="switch"], [role="checkbox"], [role="option"]') && filled(style));
+			const height = element.getBoundingClientRect().height;
+			if (isControl && height < 40 && !element.closest('.svelte-flow__viewport, .svelte-flow__edgelabel-renderer')) {
 				const h = Math.round(element.getBoundingClientRect().height);
 				heights.add(h);
 				if (!(h in owners)) owners[h] = `${element.tagName.toLowerCase()}[${element.getAttribute('aria-label') ?? element.getAttribute('data-testid') ?? (element.textContent ?? '').trim().slice(0, 20)}].${(element.getAttribute('class') ?? '').split(/\s+/).slice(0, 5).join('.')}`;
