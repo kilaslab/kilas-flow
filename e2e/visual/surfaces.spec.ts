@@ -409,8 +409,13 @@ workspaceTest.describe('product surfaces', () => {
 		await page.getByRole('button', { name: 'Add step' }).click();
 		const picker = page.getByTestId('node-picker');
 		await expect(picker.getByRole('option').first()).toBeVisible();
+		// The full catalogue grows with every new node, so the baseline would
+		// move for reasons that are not the picker's look. A narrow search
+		// keeps one stable row, and the count footer is masked.
+		await picker.locator('#node-picker-search').fill('Wikipedia');
+		await expect(picker.getByRole('option')).toHaveCount(1);
 		await report(page, 'node-picker', workspaceTest.info());
-		await expect(page).toHaveScreenshot('node-picker.png', { mask: volatile(page) });
+		await expect(page).toHaveScreenshot('node-picker.png', { mask: [...volatile(page), picker.getByText(/ of \d+ nodes/)] });
 	});
 
 	workspaceTest('version panel', async ({ page, stable, workspace }) => {
