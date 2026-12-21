@@ -40,7 +40,7 @@ const verifiedPages = [
 ];
 
 /** Files outside the docs site whose code blocks must at least parse. */
-const extraSyntaxFiles = ['sdk/README.md'];
+const extraSyntaxFiles = ['sdk/README.md', 'sdk-chat/README.md'];
 
 const ts = createRequire(join(sdkDir, 'package.json'))('typescript');
 
