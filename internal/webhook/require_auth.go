@@ -71,8 +71,11 @@ func (handler *Handler) refuseUnauthenticated(w http.ResponseWriter, binding rep
 	// The fix names the modes this trigger offers: an MCP Server Trigger has
 	// no basic or JWT auth, and pointing its author at them is a dead end.
 	modes := "Basic auth, Header auth or JWT auth"
-	if handler.triggers.Lookup(binding.NodeType).MCP {
+	switch kind := handler.triggers.Lookup(binding.NodeType); {
+	case kind.MCP:
 		modes = "Bearer auth or Header auth"
+	case kind.Chat:
+		modes = "Basic auth or KilasFlow user auth"
 	}
 	problem(w, http.StatusForbidden, "This deployment requires webhook authentication (webhook.require_auth) and workflow "+
 		binding.WorkflowID+" does not authenticate this trigger. Set the trigger node's Authentication to "+modes+

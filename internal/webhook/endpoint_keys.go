@@ -123,7 +123,9 @@ func (handler *Handler) authenticateEndpointKey(r *http.Request, binding reposit
 // allowCaller applies the two limits that are about who is calling rather than
 // which tenant: the key's own allowance across every endpoint it calls, and
 // the endpoint's per-caller limit. It runs after admit, so the caller is
-// known; the tenant-wide allowance has already been spent before either.
+// known; the tenant-wide allowance has already been spent before either. A
+// chat message's per-caller limit is not here: it runs before the tenant's
+// allowance (see allowChatCaller).
 func (handler *Handler) allowCaller(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding) bool {
 	if binding.Endpoint == nil {
 		return true
@@ -155,6 +157,32 @@ func (handler *Handler) allowCaller(w http.ResponseWriter, r *http.Request, bind
 		float64(limit), float64(limit)/time.Minute.Seconds(), now)
 	return handler.answerLimit(w, binding, allowed, retryAfter, err,
 		"This endpoint allows "+strconv.Itoa(limit)+" requests a minute from each caller; retry after the named delay.")
+}
+
+// isChatMessage reports whether r posts a message (sendMessage or
+// loadPreviousSession) to a chat trigger, the requests allowChatCaller counts.
+func (handler *Handler) isChatMessage(r *http.Request, binding repository.WebhookBinding) bool {
+	return binding.Endpoint == nil && r.Method == http.MethodPost && handler.triggers.Lookup(binding.NodeType).Chat
+}
+
+// allowChatCaller holds one network to its share of a public chat: a message
+// or a history load spends from a bucket per (chat, caller network), so one
+// anonymous client cannot spend the whole workspace's webhook allowance and
+// lock every other visitor out. It runs before the tenant-wide allowance, so
+// a message it refuses spends none of the workspace's tokens. The page itself
+// is not counted: opening it sends no message, and it is still held to the
+// workspace's limit. A caller is its network (see callerNetwork), signed in
+// or not: a chat's callers are mostly people with no account here.
+func (handler *Handler) allowChatCaller(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding) bool {
+	limit := handler.limits.ChatCallerPerMinute
+	if limit <= 0 {
+		return true
+	}
+	sum := sha256.Sum256([]byte(binding.WorkflowID + "\x00" + binding.NodeID + "\x00ip:" + callerNetwork(peerAddress(r))))
+	allowed, retryAfter, err := handler.callerLimitStore(binding.TenantID).Spend(r.Context(), binding.TenantID, "chat:"+hex.EncodeToString(sum[:12]),
+		float64(limit), float64(limit)/time.Minute.Seconds(), time.Now())
+	return handler.answerLimit(w, binding, allowed, retryAfter, err,
+		"This chat allows "+strconv.Itoa(limit)+" messages a minute from each network; retry after the named delay.")
 }
 
 // callerNetwork is the address a per-caller limit counts by. An IPv4 address
@@ -215,9 +243,10 @@ func (handler *Handler) keyLimitStore(tenantID string) ratelimit.Store {
 // per-caller bucket exists for every address that calls, an unbounded set the
 // shared table is not meant for; a tenant's store tracks at most
 // callerBucketsPerTenant of them and admits new callers untracked past that.
-// The tenant-wide allowance has already been spent by then, so a flood of
-// addresses at one tenant's endpoint costs that tenant its per-caller limit
-// and nothing else: no other tenant's callers are refused for it.
+// For an endpoint the tenant-wide allowance has already been spent by then,
+// and a chat message spends it right after, so a flood of addresses at one
+// tenant's endpoint or chat costs that tenant its per-caller limit and
+// nothing else: no other tenant's callers are refused for it.
 func (handler *Handler) callerLimitStore(tenantID string) ratelimit.Store {
 	return handler.callerLimits.store(tenantID, callerBucketsPerTenant, true)
 }

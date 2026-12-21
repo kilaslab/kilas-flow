@@ -574,7 +574,7 @@ Parameters:
 
 ## kilasflow.chatTrigger
 
-Starts a workflow from a chat message in the editor.
+Starts a workflow from a chat message: in the editor, on a hosted chat page, or from a chat widget on your own site.
 
 | | |
 | --- | --- |
@@ -583,14 +583,31 @@ Starts a workflow from a chat message in the editor.
 | Versions | `1` |
 | Inputs | — |
 | Outputs | `main` (main) |
-| Credentials | — |
+| Credentials | `httpBasicAuth` |
 | n8n equivalent | — |
 
 Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `editorChatNotice` | notice | no | — | Send a message from the Chat panel. Hosted chat pages and embed widgets are not in this version. |
+| `editorChatNotice` | notice | no | — | Open Chat on the canvas and send a message to run this workflow while you build it. That works whether or not the chat is public. |
+| `public` | boolean | no | `false` | Give this chat an address of its own while the workflow is active, for people outside the editor to chat with. |
+| `mode` | options | no | `hostedChat` | A hosted chat is a page this server serves at the chat's address. An embedded chat is a widget on your own site, or any client, posting messages to that address. Options: `hostedChat`, `webhook`. |
+| `publicChatNotice` | notice | no | — | The chat's address appears once the workflow is active. Until then, and whenever the chat is private, it answers nothing. |
+| `authentication` | options | no | `none` | Who may chat. Basic auth asks for the user name and password of an attached credential. KilasFlow user auth admits people signed in to this workspace, and embed sessions that may run this workflow. Options: `none`, `basicAuth`, `kilasflowUserAuth`. |
+| `initialMessages` | string | no | `Hello! How can I help?` | Messages the chat shows before anyone writes, one per line. |
+| `options` | collection | no | — |  |
+| `options.responseMode` | options | no | `lastNode` | When the workflow finishes, the chat answers with the first item of the last node that ran, so a step after the agent has the final word. Streaming shows an AI Agent's text as it is written. A Respond to Webhook node answers with what it is set to send. Options: `lastNode`, `streaming`, `responseNode`. |
+| `options.loadPreviousSession` | options | no | `notSupported` | Whether a returning visitor sees their conversation so far. From memory reads it from the memory connected to this trigger, which should be the one the agent keeps the conversation in. From a workflow run runs this workflow with the action loadPreviousSession and shows what it answers. Options: `notSupported`, `memory`, `manually`. |
+| `options.allowedOrigins` | string | no | `*` | Comma-separated origins whose pages may call this chat from a browser, and frame its hosted page. `*` allows any. |
+| `options.allowFileUploads` | boolean | no | `false` | Let a message carry files. They reach the workflow as binary data, data0 for the first. |
+| `options.allowedFilesMimeTypes` | string | no | `*` | Comma-separated MIME types a file may have, such as image/*, application/pdf. `*` allows any. |
+| `options.title` | string | no | `Chat` | The heading of the hosted chat page. |
+| `options.subtitle` | string | no | `Ask anything and the answer appears here.` | The line under the heading. |
+| `options.inputPlaceholder` | string | no | `Write a message…` | The hint in the empty message box. |
+| `options.showWelcomeScreen` | boolean | no | `false` | Show a screen with a button that opens the conversation, rather than opening it straight away. |
+| `options.getStarted` | string | no | `Start chatting` | The button on the welcome screen. |
+| `options.customCss` | string | no | — | Styles added to the hosted chat page. They change how it looks and nothing else: the page runs no script but the chat's own. |
 
 ## kilasflow.code
 

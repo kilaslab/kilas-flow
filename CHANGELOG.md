@@ -314,9 +314,44 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   blocking until set or mapped (`workflowIds` now lists those too); the
   Audit, Credential, Project and User resources and workflow create, update,
   delete and Get Version stay placeholders with the reason.
+- **A public chat.** The Chat Trigger (`kilasflow.chatTrigger`) can be made
+  public: while its workflow is active it answers at
+  `/webhook/<route>/chat`, as a hosted chat page (`hostedChat`) or as an
+  endpoint a chat widget on your own site posts to (`webhook`). It takes n8n's
+  parameters and speaks n8n's chat protocol, so a chat or widget moved from
+  n8n keeps working: `sendMessage` and `loadPreviousSession`, JSON or
+  multipart with files (stored under the run as `data0`, `data1`, … with a
+  `files` summary), answered when the workflow finishes (the first item of the
+  last node that ran, or `{}` when it put out none, as n8n answers, so a
+  guardrails step after the agent has the final word), from a Respond to
+  Webhook node, or streamed as newline-delimited
+  `begin`/`item`/`end` chunks of the workflow's AI Agents only.
+  Authentication is none, basic auth (a realm per chat), or
+  `kilasflowUserAuth`: a person signed in to the chat's workspace (who
+  reaches the workflow as `user`) or an embed session allowed to run the
+  workflow. Earlier messages can be shown from the memory wired into the
+  trigger's new Memory input, read with no run, or by a run of the workflow.
+  Every limit is the server's: a 128-character session id, 16 KiB of text,
+  4 KiB of metadata, ten files held to an allow list by declared and sniffed
+  type, the webhook body limit, rate limit and queue bound, 30 messages a
+  minute per caller network by default (`webhook.chat_caller_per_minute`,
+  checked before the workspace's allowance so a network past its share spends
+  none of it; raise it or turn it off behind a reverse proxy, where every
+  visitor shares one address), and at most four memory reads in flight per
+  workspace (a visitor's read runs no DDL and cannot tell a missing Redis key
+  from one of another type). The hosted page runs only the chat widget's
+  script under a per-response nonce and Trusted Types, with the author's text
+  passed as data; a chat behind KilasFlow sign-in is framed only by this
+  instance and origins listed by name. Respond to Chat nodes (`responseNodes`) are
+  not available yet and a chat set to answer through them is refused at
+  activation. See [Chat Trigger](docs/src/content/docs/concepts/chat-trigger.md).
 
 ### Changed
 
+- A webhook trigger's `allowedOrigins` option (the CORS allow-list) now also
+  separates entries with newlines and tabs, where it took only commas and
+  spaces, and ignores a trailing slash on an entry, so an origin pasted from
+  the address bar (`https://shop.example/`) matches the browser's `Origin`.
 - Every empty list uses one empty-state composition (a glyph chip, a title, a
   line of what to do and at most one action), including the Executions tab
   of a workflow, which had its own.

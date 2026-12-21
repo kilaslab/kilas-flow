@@ -249,6 +249,11 @@ type TriggerKind struct {
 	// JSON-RPC message, answered by serveMCP, and the shape, page, filters and
 	// delivery dedupe above do not apply. See mcp.go.
 	MCP bool
+	// Chat makes the trigger a public chat: GET serves the hosted chat page
+	// and POST speaks the chat protocol a chat widget sends, answered by
+	// serveChat. Like MCP, it replaces the shape, page and filters above.
+	// See chat.go.
+	Chat bool
 }
 
 // Reply is what a trigger answers a handshake with. A zero Status is 200 and
