@@ -113,7 +113,9 @@ const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string 
   return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
 };
 
-const createEventStream = <T>(
+const createEventStream = (() => {
+  const failedAttempts = new globalThis.WeakMap<object, number>();
+  return globalThis.Object.assign(<T>(
   initialResponse: Response,
   fetchFn: (url: string, init?: RequestInit) => Promise<Response>,
   url: string,
@@ -122,6 +124,10 @@ const createEventStream = <T>(
     retryDelay?: number | undefined;
     maxRetryDelay?: number | undefined;
     reconnect?: boolean | undefined;
+    shouldRetry?: ((response: Response, attempt: number) => boolean) | undefined;
+    onRetry?: ((error: unknown, attempt: number) => void) | undefined;
+    onOpen?: ((response: Response) => void) | undefined;
+    onDisconnect?: ((error?: unknown) => void) | undefined;
   },
   reviver?: (key: string, value: unknown) => unknown,
   isNoContentStatus?: (status: number) => boolean,
@@ -187,6 +193,16 @@ const createEventStream = <T>(
     let hasServerEventIdBuffer = false;
     let res: Response | undefined = initialResponse;
     let isInitial = true;
+    let attempt = failedAttempts.get(initialResponse) ?? 0;
+    const shouldRetry =
+      sseOptions?.shouldRetry ??
+      ((response: Response) =>
+        !(response.status >= 400 && response.status < 500) ||
+        response.status === 408 ||
+        response.status === 429);
+    const notifyRetry = (error: unknown) => {
+      sseOptions?.onRetry?.(error, attempt);
+    };
 
     const cancelBody = (response: Response) => {
       const body = (
@@ -201,7 +217,7 @@ const createEventStream = <T>(
     }
 
     const waitDelay = (ms: number) =>
-      new Promise<boolean>((resolve) => {
+      new globalThis.Promise<boolean>((resolve) => {
         if (signal?.aborted) {
           resolve(false);
           return;
@@ -231,7 +247,7 @@ const createEventStream = <T>(
                   headers as Iterable<Iterable<string>>,
                   (entry) => Array.from(entry) as [string, string],
                 )
-              : Object.entries(headers as Record<string, string>);
+              : globalThis.Object.entries(headers as Record<string, string>);
         for (const [k, v] of raw) {
           if (k.toLowerCase() !== 'last-event-id') entries.push([k, v]);
         }
@@ -243,7 +259,7 @@ const createEventStream = <T>(
         ).join('');
         entries.push(['Last-Event-ID', encodedId]);
       }
-      return Object.fromEntries(entries) as NonNullable<RequestInit['headers']>;
+      return globalThis.Object.fromEntries(entries) as NonNullable<RequestInit['headers']>;
     };
 
     while (!signal?.aborted) {
@@ -265,7 +281,15 @@ const createEventStream = <T>(
             throw err;
           }
           currentDelay = Math.min(currentDelay * 2, maxDelay);
+          attempt++;
+          notifyRetry(err);
           continue;
+        }
+        // An abort that lands while the reconnect is in flight ends the
+        // stream without consulting the retry callbacks.
+        if (signal?.aborted) {
+          cancelBody(res);
+          return;
         }
       }
 
@@ -276,16 +300,20 @@ const createEventStream = <T>(
         return;
       }
       if (!res.ok) {
-        const status = res.status;
-        cancelBody(res);
+        const failed = res;
         res = undefined;
-        if (
-          wasInitial ||
-          (status >= 400 && status < 500 && status !== 408 && status !== 429)
-        ) {
-          return;
+        let retry = false;
+        try {
+          if (!wasInitial) {
+            attempt++;
+            retry = shouldRetry(failed, attempt);
+          }
+        } finally {
+          cancelBody(failed);
         }
+        if (!retry || signal?.aborted) return;
         currentDelay = Math.min(currentDelay * 2, maxDelay);
+        notifyRetry(failed);
         continue;
       }
       if (!wasInitial && res.status !== initialStatus) {
@@ -315,11 +343,17 @@ const createEventStream = <T>(
           } | null;
         }
       ).body;
-      res = undefined;
       if (!body) {
         if (!wasInitial) currentDelay = Math.min(currentDelay * 2, maxDelay);
+        if (canReconnect) {
+          attempt++;
+          notifyRetry(res);
+        }
+        res = undefined;
         continue;
       }
+      const openedResponse = res;
+      res = undefined;
 
       lastEventIdBuffer = lastEventId;
       hasServerEventIdBuffer = hasServerEventId;
@@ -336,6 +370,8 @@ const createEventStream = <T>(
       let receivedRetry = false;
       let streamDone = false;
       let isFatal = false;
+      let readFailed = false;
+      let readError: unknown;
 
       const onAbortRead = () => {
         void reader.cancel().catch(() => {});
@@ -391,6 +427,14 @@ const createEventStream = <T>(
       };
 
       try {
+        if (sseOptions?.onOpen) {
+          try {
+            sseOptions.onOpen(openedResponse);
+          } catch (err) {
+            isFatal = true;
+            throw err;
+          }
+        }
         while (!signal?.aborted) {
           const { done, value } = await reader.read();
           if (signal?.aborted) return;
@@ -438,6 +482,7 @@ const createEventStream = <T>(
               if (event) {
                 receivedEvent = true;
                 currentDelay = Math.min(baseDelay, maxDelay);
+                attempt = 0;
                 let parsed: T;
                 if (parseMode === 'text') {
                   parsed = event.data as T;
@@ -490,15 +535,13 @@ const createEventStream = <T>(
         if (isFatal) throw err;
         if (signal?.aborted) return;
         if (!canReconnect) throw err;
+        readFailed = true;
+        readError = err;
       } finally {
         signal?.removeEventListener('abort', onAbortRead);
-        if (!streamDone) {
-          try {
-            await reader.cancel();
-          } catch {
-            // ignore cancel errors
-          }
-        }
+        // Not awaited: a teed or cloned body settles its cancel only once
+        // the sibling is cancelled too, which would hold back the error.
+        if (!streamDone) void reader.cancel().catch(() => {});
         reader.releaseLock();
       }
 
@@ -506,9 +549,125 @@ const createEventStream = <T>(
       if (!wasInitial && !receivedEvent && !receivedRetry) {
         currentDelay = Math.min(currentDelay * 2, maxDelay);
       }
+      if (!canReconnect) return;
+      sseOptions?.onDisconnect?.(readFailed ? readError : undefined);
+      if (signal?.aborted) return;
+      if (readFailed) {
+        attempt++;
+        notifyRetry(readError);
+      }
+    }
+  },
+}), {
+  connect: async (
+    fetchFn: (url: string, init?: RequestInit) => Promise<Response>,
+    url: string,
+    init: RequestInit,
+    sseOptions?: {
+      retryDelay?: number | undefined;
+      maxRetryDelay?: number | undefined;
+      retryInitial?: boolean | undefined;
+      shouldRetry?: ((response: Response, attempt: number) => boolean) | undefined;
+      onRetry?: ((error: unknown, attempt: number) => void) | undefined;
+    },
+  ): Promise<Response> => {
+    // A stream body is consumed by the first request and cannot be resent.
+    if (
+      !sseOptions?.retryInitial ||
+      typeof (init.body as { getReader?: unknown } | null | undefined)
+        ?.getReader === 'function'
+    ) {
+      return fetchFn(url, init);
+    }
+    const g = globalThis as unknown as {
+      setTimeout: (cb: () => void, ms: number) => unknown;
+      clearTimeout: (id: unknown) => void;
+    };
+    const signal =
+      (
+        init as {
+          signal?: {
+            readonly aborted: boolean;
+            readonly reason?: unknown;
+            addEventListener(
+              type: 'abort',
+              listener: () => void,
+              options?: { once?: boolean },
+            ): void;
+            removeEventListener(type: 'abort', listener: () => void): void;
+          } | null;
+        }
+      ).signal ?? undefined;
+    const shouldRetry =
+      sseOptions.shouldRetry ??
+      ((response: Response) =>
+        !(response.status >= 400 && response.status < 500) ||
+        response.status === 408 ||
+        response.status === 429);
+    const maxDelay = Math.min(
+      2147483647,
+      Math.max(0, sseOptions.maxRetryDelay ?? 30000),
+    );
+    let delay = Math.min(Math.max(0, sseOptions.retryDelay ?? 3000), maxDelay);
+    for (let attempt = 1; ; attempt++) {
+      let failure: unknown;
+      let res: Response | undefined;
+      try {
+        res = await fetchFn(url, init);
+      } catch (err) {
+        if (
+          signal?.aborted ||
+          (err as { orvalSseFatal?: unknown } | null)?.orvalSseFatal === true
+        ) {
+          throw err;
+        }
+        failure = err;
+      }
+      if (res) {
+        if (res.ok) {
+          if (attempt > 1) failedAttempts.set(res, attempt - 1);
+          return res;
+        }
+        if (signal?.aborted) return res;
+        const cancelFailed = (response: Response) => {
+          void (
+            response as { body?: { cancel?(): Promise<unknown> } | null }
+          ).body?.cancel?.().catch(() => {});
+        };
+        let retry: boolean;
+        try {
+          retry = shouldRetry(res, attempt);
+        } catch (err) {
+          cancelFailed(res);
+          throw err;
+        }
+        // A declined response is returned unread, for the caller to decode.
+        if (!retry || signal?.aborted) return res;
+        failure = res;
+        cancelFailed(res);
+      }
+      sseOptions.onRetry?.(failure, attempt);
+      const waited = await new globalThis.Promise<boolean>((resolve) => {
+        if (signal?.aborted) {
+          resolve(false);
+          return;
+        }
+        const onAbort = () => {
+          g.clearTimeout(timer);
+          resolve(false);
+        };
+        const timer = g.setTimeout(() => {
+          signal?.removeEventListener('abort', onAbort);
+          resolve(true);
+        }, delay);
+        signal?.addEventListener('abort', onAbort, { once: true });
+      });
+      if (!waited) throw signal?.reason;
+      delay = Math.min(delay * 2, maxDelay);
     }
   },
 });
+})();
 
 
 export type listExecutionsResponse200 = {
@@ -1256,9 +1415,10 @@ export const getStreamExecutionEventsUrl = (id: string,
  * @summary Stream execution events
  */
 export const streamExecutionEvents = async (id: string,
-    params?: StreamExecutionEventsParams, options?: Parameters<typeof apiFetch>[1] & { retryDelay?: number; maxRetryDelay?: number; reconnect?: boolean }): Promise<streamExecutionEventsResponse> => {
+    params?: StreamExecutionEventsParams, options?: Parameters<typeof apiFetch>[1] & { retryDelay?: number; maxRetryDelay?: number; reconnect?: boolean; retryInitial?: boolean; shouldRetry?: (response: Response, attempt: number) => boolean; onRetry?: (error: unknown, attempt: number) => void; onOpen?: (response: Response) => void; onDisconnect?: (error?: unknown) => void }): Promise<streamExecutionEventsResponse> => {
 
-  const { retryDelay: _sseRetryDelay, maxRetryDelay: _sseMaxRetryDelay, reconnect: _sseReconnect, ..._sseFetchOptions } = options ?? {};
+  const { retryDelay: _sseRetryDelay, maxRetryDelay: _sseMaxRetryDelay, reconnect: _sseReconnect, retryInitial: _sseRetryInitial, shouldRetry: _sseShouldRetry, onRetry: _sseOnRetry, onOpen: _sseOnOpen, onDisconnect: _sseOnDisconnect, ..._sseFetchOptions } = options ?? {};
+  const _sseRetryOptions = { retryDelay: _sseRetryDelay, maxRetryDelay: _sseMaxRetryDelay, reconnect: _sseReconnect, retryInitial: _sseRetryInitial, shouldRetry: _sseShouldRetry, onRetry: _sseOnRetry, onOpen: _sseOnOpen, onDisconnect: _sseOnDisconnect };
   const _sseFetch = async (url: string, init?: globalThis.RequestInit): Promise<Response> => {
     const _sseResponse = await apiFetch<Response>(url, (init ?? {}) as unknown as NonNullable<Parameters<typeof apiFetch>[1]>);
     if (
@@ -1268,7 +1428,7 @@ export const streamExecutionEvents = async (id: string,
       (_sseResponse as { bodyUsed?: unknown } | null)?.bodyUsed === true ||
       (_sseResponse as { body?: { locked?: unknown } | null } | null)?.body?.locked === true
     ) {
-      throw Object.assign(new TypeError("apiFetch must resolve to the raw Response for a text/event-stream operation"), { orvalSseFatal: true });
+      throw globalThis.Object.assign(new globalThis.TypeError("apiFetch must resolve to the raw Response for a text/event-stream operation"), { orvalSseFatal: true });
     }
     return _sseResponse;
   };
@@ -1280,7 +1440,7 @@ export const streamExecutionEvents = async (id: string,
 
   };
   const _sseInit = requestInit as unknown as globalThis.RequestInit;
-  const res = await _sseFetch(_sseUrl, _sseInit);
+  const res = await createEventStream.connect(_sseFetch, _sseUrl, _sseInit, _sseRetryOptions);
   if (!res.ok) {
     const errorBody = [204, 205, 304].includes(res.status) ? null : await res.text();
     const errorMediaType = res.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase() ?? '';
@@ -1299,7 +1459,7 @@ export const streamExecutionEvents = async (id: string,
     }
     return { data: errorData, status: res.status, headers: res.headers } as streamExecutionEventsResponse;
   }
-  const _sseStream = createEventStream<StreamExecutionEvents200Item[]>(res, _sseFetch, _sseUrl, _sseInit, { retryDelay: _sseRetryDelay, maxRetryDelay: _sseMaxRetryDelay, reconnect: _sseReconnect });
+  const _sseStream = createEventStream<StreamExecutionEvents200Item[]>(res, _sseFetch, _sseUrl, _sseInit, _sseRetryOptions);
   return { status: res.status, stream: _sseStream, headers: res.headers } as streamExecutionEventsResponse;
 }
 
