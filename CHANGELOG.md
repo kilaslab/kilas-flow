@@ -32,6 +32,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- **n8n's Respond to Chat imports and exports.** `@n8n/n8n-nodes-langchain.chat` (1 to 1.3) maps onto `kilasflow.respondToChat` with its message, operation (version 1's `waitUserReply`, true when left out), memory option and Memory edge, so a chat set to `responseNodes` imports without a blocking note; the report names the wait limit (a wait here lasts 24 hours), approval and form replies (blocking), the reply n8n also added to memory, and 1.1's and 1.3's output shapes, and export writes the version it came from or 1.2. See [Migrating from n8n](docs/src/content/docs/guides/n8n-migration.md#triggers).
+
 - **Importing an n8n chat keeps it public.** The n8n importer carries the Chat
   Trigger's settings from every version n8n publishes (1 to 1.5): public,
   hosted page or embedded widget, authentication, opening messages and every
@@ -44,11 +46,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   carry: n8n Chat Hub's settings, `requireExecuteAccess`, `trustedSource`, the
   signed-in user's `firstName` and `lastName`, `autoSaveHighlightedData`,
   `options.binaryPropertyName`, default wording, the chat's public address
-  (every embedding page and shared link needs the new one), and, as blocking,
-  `responseNodes` (kept as written; Respond to Chat imports as the placeholder,
-  with a suggestion, and its agent-tool form with a sentence on doing without
-  it), expressions in chat settings or in the whole options, and values the
-  chat does not accept. Export writes the chat back under n8n's keys at a
+  (every embedding page and shared link needs the new one), Respond to
+  Chat's agent-tool form (imported as the placeholder, with a sentence on doing
+  without it), and, as blocking, expressions in chat settings or in the whole
+  options, and values the chat does not accept. Export writes the chat back under n8n's keys at a
   version that has its response mode, leaving a private chat's
   authentication, hosted-page options and Respond to Webhook answer out, as
   n8n's private chat has none. Until now every chat setting was dropped and an

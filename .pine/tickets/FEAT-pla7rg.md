@@ -10,7 +10,7 @@ labels:
     - n8n-parity
 parent: EPIC-tbt30a
 created: "2026-12-21T18:30:00Z"
-updated: "2026-12-21T19:30:00Z"
+updated: "2026-12-21T21:15:00Z"
 ---
 # Description
 
@@ -65,3 +65,7 @@ Known limitations, documented on the Chat Trigger page:
 - An unreadable session (claim, wait or run) is 503, never a new run. A chat route on a legacy path label two tenants share (pre-000011) cannot claim, so such a responseNodes chat answers 503.
 - The `sessionId` is the only capability for resuming a conversation (with the account, behind a sign-in); documented that it must not be guessable.
 - A Respond to Chat node in a sub-workflow called from a chat fails, because the run's trigger is the sub-workflow's own (`engine.Request.Trigger`), not the chat.
+
+# Follow-up: n8n import and export (2026-12-21)
+
+`@n8n/n8n-nodes-langchain.chat` 1 to 1.3 now maps onto `kilasflow.respondToChat` (`internal/interop/n8n/respond_to_chat.go`, tests in `respond_to_chat_import_test.go`). Import: `message` (expressions carried), version 1's `waitUserReply` (written true when n8n left it out, its default) or 1.1+'s `operation` (`send` when left out), the other key dropped as n8n ignored it; `options.memoryConnection` and its `ai_memory` edge (an edge to a node without the option is dropped with a note). Notes: `options.limitWaitTime` (lossy when waiting: 24 hours here), `autoSaveHighlightedData` (dropped), a non-free-text `responseType` while waiting (blocking, carried so the node refuses it), the reply n8n also added to memory (lossy), 1.1's reply under `data` and 1.3's passing on the chat message (lossy). Export: the version imported at, 1 only while the node keeps `waitUserReply` alone, otherwise 1.2 (whose output matches this node), with a lossy note that a wait is written with no time limit.

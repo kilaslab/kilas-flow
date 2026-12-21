@@ -9,7 +9,7 @@ labels:
     - n8n
 parent: EPIC-tbt30a
 created: "2026-12-21T18:10:00Z"
-updated: "2026-12-21T20:15:00Z"
+updated: "2026-12-21T21:15:00Z"
 ---
 # Description
 
@@ -31,3 +31,7 @@ Done in `internal/interop/n8n/chat_trigger.go` with table-driven tests in `chat_
 The template coverage corpus could not be re-measured from the sandbox (api.n8n.io refused by the proxy). The committed baseline (2026-12-15, 500 templates) has no chat-trigger blocker row, since the chat trigger only ever produced dropped notes; the change can add blocking issues only for `responseNodes` (whose Respond to Chat nodes already block), expression-valued chat settings or options, values the chat does not accept, and a public basic-auth chat that names no `httpBasicAuth` credential. Re-run `make templates-baseline` where the API is reachable.
 
 The chat's activation check refuses basic auth without a credential only for a public chat (`nodes/chat.go`), since the editor hides a private chat's authentication. In the editor, options that are one expression show as unreadable with a Clear button (`web/src/lib/workflow-editor/collection.ts`).
+
+# Follow-up: Respond to Chat imports (2026-12-21)
+
+Criteria 4 and 5 changed when the Respond to Chat mapping landed (`internal/interop/n8n/respond_to_chat.go`): `respondToChatImports` is true, so `responseNodes` imports with no blocking note, and the `@n8n/n8n-nodes-langchain.chat` replacements entry is gone. The tool form (`chatTool`) keeps its typeless entry, having no counterpart. `TestChatTriggerImportKeepsResponseNodesAndReportsIt` now asserts no blocking issue, the node imported as `kilasflow.respondToChat`, and a workflow that compiles. Template baseline still not re-measured (api.n8n.io refused): the one committed template whose only blocker is `@n8n/n8n-nodes-langchain.chat` should move when `make templates-baseline` runs where the API is reachable.

@@ -709,6 +709,15 @@ var mappings = []mapping{
 		toKilas: chatTriggerToKilas, toN8N: chatTriggerToN8N,
 	},
 	{
+		// Respond to Chat keeps n8n's keys; see respond_to_chat.go. Every
+		// published version lands here. A node goes back at the version it
+		// came in at, at 1.0 only while it keeps that version's waitUserReply,
+		// and at 1.2, whose behaviour this server's node has, when written here.
+		n8nType: n8nRespondToChatType, kilasType: RespondToChatNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: respondToChatExportVersion, publishedVersions: respondToChatPublishedVersions,
+		versionFor: respondToChatVersion, toKilas: respondToChatToKilas, toN8N: respondToChatToN8N,
+	},
+	{
 		n8nType: "@n8n/n8n-nodes-langchain.lmChatOpenAi", kilasType: "kilasflow.lmChatOpenAi", kilasVersion: workflow.V(1),
 		// 1.2 rather than the published 1.3: 1.3 switches to OpenAI's Responses
 		// API, which is a different wire protocol, and 1.2 is the highest
@@ -2728,6 +2737,18 @@ func importConnections(source Connections, listed []string, idByName, typeByID m
 								})
 							}
 						}
+					}
+					if sourceOK && !targetOK && kind == workflow.ConnectionMemory && typeByID[targetID] == RespondToChatNodeType {
+						// Respond to Chat has a Memory input only while it adds
+						// its message to memory, in n8n as here.
+						issues = append(issues, Unsupported{
+							Severity: SeverityDropped,
+							NodeName: target.Node, NodeID: targetID, Field: "connections",
+							Reason: fmt.Sprintf("the memory %q connected to this Respond to Chat node was not carried: the node reads a memory "+
+								"only when its option to add the message to memory is on, which it is not here, "+
+								"so n8n did not read it either", sourceName),
+						})
+						continue
 					}
 					if sourceOK && !targetOK && kind == workflow.ConnectionMemory && typeByID[targetID] == ChatTriggerNodeType {
 						// The trigger has a Memory input only while it shows a

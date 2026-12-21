@@ -156,15 +156,9 @@ var replacements = map[string]Replacement{
 	// Respond to Chat as an agent's tool lets the agent write to the visitor,
 	// and wait for their answer, in the middle of its run. Nothing here does
 	// either, so there is no node to start from: the sentence says how to
-	// keep the conversation working without it. It goes with the entry below.
+	// keep the conversation working without it. Respond to Chat itself imports.
 	n8nRespondToChatToolType: {
 		Hint: "KilasFlow has no tool that lets an agent send the visitor a message, or wait for their answer, partway through its run. Delete this tool and have the agent put what it would have sent into its answer, which the Chat Trigger (kilasflow.chatTrigger) shows when its response mode is lastNode or streaming; a question the agent needs answered becomes its reply, and the visitor's next message continues the conversation.",
-	},
-	// Respond to Chat, until its mapping arrives: then this entry goes, with
-	// respondToChatImports in chat_trigger.go.
-	n8nRespondToChatType: {
-		Type: nodes.RespondNodeType,
-		Hint: "For one reply per message, set the Chat Trigger's response mode to responseNode and answer with a Respond to Webhook node (kilasflow.respondToWebhook), or to lastNode and end the branch on the reply. Neither sends several messages in one run or waits for the visitor's answer, as n8n's Respond to Chat can.",
 	},
 }
 
