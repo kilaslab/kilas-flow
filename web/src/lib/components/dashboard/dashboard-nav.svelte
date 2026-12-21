@@ -48,7 +48,7 @@
 			aria-label={collapsed ? label : undefined}
 			title={collapsed ? label : undefined}
 			onclick={onNavigate}
-			class="group flex h-7 items-center rounded-md text-[0.8125rem] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring {collapsed
+			class="group flex h-7 items-center rounded-md text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring {collapsed
 				? 'justify-center px-0'
 				: 'gap-3 px-2'}"
 			class:bg-sidebar-accent={current}

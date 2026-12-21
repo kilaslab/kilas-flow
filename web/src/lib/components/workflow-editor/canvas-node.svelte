@@ -180,7 +180,7 @@
 					     text), opened detached so a note cannot navigate the editor. -->
 					<a href={run.link} target="_blank" rel="noopener noreferrer nofollow" class="underline underline-offset-2" onclick={(event) => event.stopPropagation()}>{run.text}</a>
 				{:else if run.image}
-					<span class="mx-1 inline-flex max-w-full items-center gap-1 truncate rounded border border-current/30 bg-current/10 px-1 font-mono text-[0.625rem]" title={run.text}>🖼 {run.text}</span>
+					<span class="mx-1 inline-flex max-w-full items-center gap-1 truncate rounded border border-current/30 bg-current/10 px-1 font-mono text-2xs" title={run.text}>🖼 {run.text}</span>
 				{:else if run.bullet}
 					<span class={run.code ? 'font-mono' : run.bold ? 'font-semibold' : ''}><span class="opacity-60">• </span>{run.text}</span>
 				{:else}
@@ -345,10 +345,10 @@
 				<p class="truncate text-xs font-semibold leading-tight {node.disabled ? 'line-through' : ''}">{node.name}{#if node.disabled}<span class="sr-only"> ({m.canvas_node_disabled()})</span>{/if}</p>
 			{/if}
 			{#if capsuleType}
-				<p class="mx-auto mt-1 w-fit truncate rounded-full border border-destructive/30 bg-destructive/10 px-1 py-0 text-[0.625rem] font-medium leading-tight text-destructive" title={m.canvas_node_unsupported_note({ type: capsuleType })}>{m.canvas_node_unsupported()}</p>
+				<p class="mx-auto mt-1 w-fit truncate rounded-full border border-destructive/30 bg-destructive/10 px-1 py-0 text-2xs font-medium leading-tight text-destructive" title={m.canvas_node_unsupported_note({ type: capsuleType })}>{m.canvas_node_unsupported()}</p>
 			{/if}
 			{#if subtitle}
-				<p class="truncate pt-0 font-mono text-[0.625rem] leading-tight text-muted-foreground">{subtitle}</p>
+				<p class="truncate pt-0 font-sans text-2xs leading-tight text-muted-foreground">{subtitle}</p>
 			{/if}
 			{#if runNote}
 				<p class="kf-run-caption" data-run-caption={node.id}>{runNote}</p>
@@ -360,7 +360,7 @@
 				<!-- The padding sits on the box and the clamp on the text inside it: a
 				     clamped element's own padding shows the top of the line it cut. -->
 				<div data-node-note={node.id} class="mx-auto mt-1 rounded border border-dashed border-border bg-card px-2 py-1">
-					<p class="line-clamp-3 whitespace-pre-wrap break-words text-[0.625rem] leading-tight text-muted-foreground">{flowNote}</p>
+					<p class="line-clamp-3 whitespace-pre-wrap break-words text-2xs leading-tight text-muted-foreground">{flowNote}</p>
 				</div>
 			{/if}
 		</div>
@@ -386,7 +386,7 @@
 				<!-- Above the wire, not centred on it: the edge leaves the handle at
 				     its own vertical centre, and a label sitting there reads as a
 				     strikethrough ("t̶r̶u̶e̶"). -->
-				<span class="pointer-events-none absolute left-full ml-3 max-w-20 -translate-y-full truncate whitespace-nowrap font-mono text-[0.625rem] text-muted-foreground" style={`top: calc(${top} - 0.375rem)`}>
+				<span class="pointer-events-none absolute left-full ml-3 max-w-20 -translate-y-full truncate whitespace-nowrap font-sans text-2xs text-muted-foreground" style={`top: calc(${top} - 0.375rem)`}>
 					{portLabel(port)}
 				</span>
 			{/if}
@@ -446,7 +446,7 @@
 			{#if attachmentRows !== null}
 				{@const row = index % attachmentRows}
 				<span
-					class="pointer-events-none absolute -translate-x-1/2 max-w-12 truncate font-mono text-[0.625rem] leading-tight text-muted-foreground"
+					class="pointer-events-none absolute -translate-x-1/2 max-w-12 truncate font-sans text-2xs leading-tight text-muted-foreground"
 					style={`left: ${left}; top: calc(100% + ${0.125 + row * 1.25}rem)`}
 					title={port.required && empty ? m.canvas_node_port_required_title({ port: portLabel(port) }) : portLabel(port)}
 				>

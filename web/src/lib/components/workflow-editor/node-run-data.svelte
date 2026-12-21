@@ -57,7 +57,7 @@
 			{/if}
 			<details class="mt-2">
 				<summary class="cursor-pointer text-xs text-muted-foreground underline-offset-4 hover:underline">{m.executions_full_error_json()}</summary>
-				<pre class="mt-2 overflow-x-auto rounded-lg bg-destructive/5 p-3 font-mono text-[0.6875rem] leading-5 break-all whitespace-pre-wrap text-destructive">{prettyJSON(run.error)}</pre>
+				<pre class="mt-2 overflow-x-auto rounded-lg bg-destructive/5 p-3 font-mono text-2xs leading-5 break-all whitespace-pre-wrap text-destructive">{prettyJSON(run.error)}</pre>
 			</details>
 		</div>
 	{/if}

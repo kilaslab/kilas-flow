@@ -293,6 +293,20 @@ describe('mountWorkflowEditor protocol v2', () => {
 		mounted.unmount();
 	});
 
+	it('answers a frame that announces itself again with the newest session, not the mount one', () => {
+		const { mounted, frameWindow } = mount();
+		announce(frameWindow);
+		mounted.setSession(session({ token: 'kfe1.c.d' }));
+		clearPosted(frameWindow);
+
+		// The frame reloaded (an error page's retry, a navigation inside it)
+		// and runs the handshake again.
+		announce(frameWindow);
+		expect(postedTo(frameWindow)).toHaveLength(1);
+		expect(postedTo(frameWindow)[0]![0]).toMatchObject({ type: 'kilasflow:embed-session', token: 'kfe1.c.d' });
+		mounted.unmount();
+	});
+
 	it('setSession refuses a session it cannot use', () => {
 		const { mounted, frameWindow } = mount();
 		// Before the handshake completed, there is no listener on the other

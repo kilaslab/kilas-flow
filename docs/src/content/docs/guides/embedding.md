@@ -947,8 +947,10 @@ await grid.refresh();
 - **Sandbox.** The iframe gets the editor's sandbox plus `allow-downloads`,
   because the CSV export is a download.
 
-The React, Vue and Svelte components wrap the editor and the run list only;
-mount the grid with `mountDatastore` from a ref, `onMounted` or `$effect`.
+The React, Vue and Svelte packages wrap the grid as `<KilasFlowDatastore>`,
+beside the editor and the run list: the same session refresh (`refreshSession`),
+the events as callbacks (`onRowsChanged`, `onGridError` for the grid's own
+`error` event) and `refresh()` on the component's handle.
 
 ### The datastore API from the backend
 

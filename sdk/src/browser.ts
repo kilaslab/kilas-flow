@@ -516,8 +516,14 @@ function resolveWorkflow(caller: string, options: { container: HTMLElement; sess
  * the name it called.
  */
 function mountFrame<E>(caller: string, options: FrameOptions<E>, surface: FrameSurface): MountedFrame {
-	const { container, session } = options;
+	const { container } = options;
 	const { subject, noun } = surface;
+	/**
+	 * The newest session the frame was handed: the mount's, then each
+	 * `setSession`. A frame that announces itself again (it reloaded) is sent
+	 * this one, never the mount's token, which may have expired since.
+	 */
+	let session = options.session;
 	const editorOrigin = new URL(options.baseUrl).origin;
 
 	const iframe = document.createElement('iframe');
@@ -676,6 +682,7 @@ function mountFrame<E>(caller: string, options: FrameOptions<E>, surface: FrameS
 				}
 			}
 			postSessionMessage(next);
+			session = next;
 		},
 		sendCommand,
 		unmount() {

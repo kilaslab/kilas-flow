@@ -4,8 +4,8 @@
  * `@kilaslab/flow-react` and `@kilaslab/flow-vue`.
  */
 import { untrack } from 'svelte';
-import { createController, frameKey, type Controller } from './core.js';
-import type { KilasFlowEditorProps, KilasFlowExecutionsProps } from './types.js';
+import { createController, createDatastoreController, datastoreFrameKey, frameKey, type Controller, type DatastoreController } from './core.js';
+import type { KilasFlowDatastoreProps, KilasFlowEditorProps, KilasFlowExecutionsProps } from './types.js';
 
 type AnyProps = KilasFlowEditorProps & KilasFlowExecutionsProps;
 
@@ -74,6 +74,59 @@ export function useFrame(kind: 'editor' | 'executions', getProps: () => AnyProps
 	};
 }
 
-export function notMounted(command: string): Promise<never> {
-	return Promise.reject(new Error(`<KilasFlowEditor> is not mounted, so ${command}() has nothing to answer it.`));
+export function notMounted(command: string, component = '<KilasFlowEditor>'): Promise<never> {
+	return Promise.reject(new Error(`${component} is not mounted, so ${command}() has nothing to answer it.`));
+}
+
+export interface DatastoreFrame {
+	readonly controller: DatastoreController | null;
+}
+
+/**
+ * `useFrame` for the data table grid: the same lifecycle (mount once in the
+ * DOM, remount when the table or a frame option changes, hand a new session
+ * to the open grid, dispose on teardown) over `createDatastoreController`.
+ */
+export function useDatastoreFrame(getProps: () => KilasFlowDatastoreProps, container: () => HTMLElement | undefined): DatastoreFrame {
+	let controller: DatastoreController | null = null;
+	const props = getProps();
+
+	const identity = () => ({
+		baseUrl: props.baseUrl,
+		datastoreId: props.datastoreId,
+		locale: props.locale,
+		title: props.title,
+		className: props.frameClass,
+		handshakeTimeoutMs: props.handshakeTimeoutMs,
+		commandTimeoutMs: props.commandTimeoutMs
+	});
+	// As in useFrame: a plain copy read deeply, so a `$state` session reaches
+	// postMessage cloneable and a write into it is handed over like a new one.
+	const session = $derived($state.snapshot(props.session));
+	const key = $derived(datastoreFrameKey(identity(), session));
+
+	$effect(() => {
+		void key;
+		const element = container();
+		if (!element) return;
+		const current = untrack(() =>
+			createDatastoreController({ ...identity(), container: element, session, callbacks: () => props })
+		);
+		controller = current;
+		return () => {
+			current.dispose();
+			if (controller === current) controller = null;
+		};
+	});
+
+	$effect(() => {
+		const current = session;
+		untrack(() => controller?.updateSession(current));
+	});
+
+	return {
+		get controller() {
+			return controller;
+		}
+	};
 }
