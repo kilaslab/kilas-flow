@@ -976,7 +976,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 				bind:this={assistList}
 				role="listbox"
 				aria-label={m.properties_expression_suggestions_aria({ label: property.label })}
-				class="max-h-36 overflow-y-auto rounded-md border border-border bg-popover p-1 shadow-md"
+				class="max-h-36 overflow-y-auto rounded-md border border-border bg-popover p-1 shadow-(--kf-shadow-2)"
 			>
 				{#each assistOptions as candidate, index (candidate.insert)}
 					<button

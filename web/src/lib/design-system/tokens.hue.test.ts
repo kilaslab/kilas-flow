@@ -96,6 +96,37 @@ describe('hue separation (FEAT-p75n7j criterion 3)', () => {
 	});
 });
 
+// FEAT-xj5tv6 criterion 6: the node category glyph colours stay out of the
+// competitor exclusion zones of audit §6.1 (0–60 and 270–360) in both themes.
+const CATEGORY_TOKENS = ['--kf-cat-trigger', '--kf-cat-ai', '--kf-cat-flow', '--kf-cat-data', '--kf-cat-app', '--kf-cat-utility'];
+
+describe('node category hues (FEAT-xj5tv6 criterion 6)', () => {
+	it.each(THEMES)('keeps every %s category hue in 60–270', (theme) => {
+		const env = tokenEnv(sheet, theme);
+		const off = CATEGORY_TOKENS.map((token) => [token, env.color(token).h] as const).filter(([, h]) => h < 60 || h > 270);
+		expect(off).toEqual([]);
+	});
+
+	it('names every category token the stylesheet declares', () => {
+		const declared = tokenEnv(sheet, 'dark')
+			.names()
+			.filter((token) => /^--kf-cat-[a-z]+$/.test(token) && token !== '--kf-cat-chip');
+		expect(declared.sort()).toEqual([...CATEGORY_TOKENS].sort());
+	});
+});
+
+// FEAT-6m295t criterion 2: one accent in both themes, not an inversion.
+describe('accent parity (FEAT-6m295t criterion 2)', () => {
+	it('keeps --kf-accent-src within ΔL 0.01 and ΔC 0.01 across themes at hue 95', () => {
+		const dark = tokenEnv(sheet, 'dark').color('--kf-accent-src');
+		const light = tokenEnv(sheet, 'light').color('--kf-accent-src');
+		expect(dark.h).toBeCloseTo(95, 6);
+		expect(light.h).toBeCloseTo(95, 6);
+		expect(Math.abs(dark.l - light.l)).toBeLessThanOrEqual(0.01 + 1e-9);
+		expect(Math.abs(dark.c - light.c)).toBeLessThanOrEqual(0.01 + 1e-9);
+	});
+});
+
 // ---------------------------------------------------------------------------
 // warning is never a button fill and always travels with a triangle glyph
 
