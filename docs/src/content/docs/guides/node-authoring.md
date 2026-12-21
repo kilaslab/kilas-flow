@@ -18,14 +18,18 @@ way the loader will read it — directory (sidecar first) or manifest file —
 which is the check to run on the server's own host before a restart; see the
 [CLI reference](/reference/cli/#kilasflow-pack-validate).
 
-The reference to imitate is `packs/telegram/pack.json`: a hand-written
+The reference to read is `packs/telegram/pack.json`: a hand-written
 declarative pack with resources, operations, a credential type and the
-resource/operation cascade. One operation in it is not to imitate: `sendAndWait`
-is marked `native`, which only a pack built into the server may declare (its
-Go is installed by the server itself); a pack you write declares requests, and
-`kilasflow pack validate` refuses a native operation. The `packs/waha/` packs are generated from a
-vendored OpenAPI document and carry a `generator` provenance block — do not
-copy that block into a hand-written pack.
+resource/operation cascade. Do not copy the file whole. Its `sendAndWait`
+operation is marked `native`: the server runs it with its own Go, installed by
+the server itself, and only a pack built into the server may declare one. A
+pack you write declares requests, and `kilasflow pack validate` refuses a
+native operation — run on the Telegram file as shipped, it reports exactly
+that one issue. Leave that operation and its parameters (`message`,
+`responseType`, `approvalOptions`, `options`, `chatApproval`) out of anything
+you base on it. The `packs/waha/` packs are generated from a vendored OpenAPI
+document and carry a `generator` provenance block — do not copy that block
+into a hand-written pack.
 
 ## What packs cannot do
 

@@ -815,3 +815,88 @@ func TestDecodeRefusesANativeOperationWithARequest(t *testing.T) {
 		t.Fatalf("error = %v, want a native operation with a request refused", err)
 	}
 }
+
+// nativeRouting is the test pack with Send marked native: the server's own Go
+// runs it, and List is still a request.
+func nativeRouting(baseURL string) *routing.Node {
+	return &routing.Node{
+		Type: packType, Version: workflow.V(1),
+		Defaults: routing.Request{BaseURL: baseURL},
+		Cascade: &routing.Cascade{Routes: map[string]map[string]routing.Routing{
+			"message": {
+				"send": {Native: true},
+				"list": {Request: &routing.Request{Method: "GET", URL: "/api/chats"}},
+			},
+		}},
+	}
+}
+
+type nativeStub struct{ calls int }
+
+func (stub *nativeStub) Execute(context.Context, workflow.IRNode, workflow.NodeInput, engine.Request) (workflow.NodeOutput, error) {
+	stub.calls++
+	return workflow.NodeOutput{{{JSON: map[string]any{"native": true}}}}, nil
+}
+
+// Every native operation the registered routes declare must have a handler
+// before the server serves: CheckNatives names the one that has none.
+func TestCheckNativesRefusesANativeOperationWithNoHandler(t *testing.T) {
+	t.Parallel()
+	test := newHarness(t, localPolicy(), nativeRouting("http://127.0.0.1:1"))
+	err := test.executor.CheckNatives()
+	if err == nil || !strings.Contains(err.Error(), packType) || !strings.Contains(err.Error(), "message/send") {
+		t.Fatalf("CheckNatives() = %v, want the uninstalled message/send named", err)
+	}
+	// A handler for another operation, or another version, does not count.
+	if err := test.executor.InstallNative(packType, workflow.V(2), "message", "send", &nativeStub{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := test.executor.InstallNative(packType, workflow.V(1), "message", "list", &nativeStub{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := test.executor.CheckNatives(); err == nil {
+		t.Fatal("CheckNatives() = nil with only other operations' handlers installed")
+	}
+	if err := test.executor.InstallNative(packType, workflow.V(1), "message", "send", &nativeStub{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := test.executor.CheckNatives(); err != nil {
+		t.Fatalf("CheckNatives() = %v with the handler installed", err)
+	}
+	// Routes with no native operation need nothing.
+	plain := newHarness(t, localPolicy(), packRouting("http://127.0.0.1:1"))
+	if err := plain.executor.CheckNatives(); err != nil {
+		t.Fatalf("CheckNatives() on a pack with no native operation = %v", err)
+	}
+}
+
+// A native operation is chosen once for the node, as authored. An expression
+// that resolves to it item by item is not run by its handler, and the error
+// says what to fix rather than calling the handler missing.
+func TestANativeOperationChosenByAnExpressionAsksForFixedValues(t *testing.T) {
+	t.Parallel()
+	test := newHarness(t, localPolicy(), nativeRouting("http://127.0.0.1:1"))
+	stub := &nativeStub{}
+	if err := test.executor.InstallNative(packType, workflow.V(1), "message", "send", stub); err != nil {
+		t.Fatal(err)
+	}
+	// Literal: the handler runs.
+	if _, err := test.executor.Execute(context.Background(), packNode(t, test.registry, map[string]any{
+		"resource": "message", "operation": "send",
+	}, nil), workflow.NodeInput{}, engine.Request{}); err != nil || stub.calls != 1 {
+		t.Fatalf("literal send: err = %v, calls = %d, want the handler run once", err, stub.calls)
+	}
+	for name, parameters := range map[string]map[string]any{
+		"operation": {"resource": "message", "operation": map[string]any{"mode": "expression", "value": "{{ 'send' }}"}},
+		"resource":  {"resource": map[string]any{"mode": "expression", "value": "{{ 'message' }}"}, "operation": "send"},
+	} {
+		_, err := test.executor.Execute(context.Background(), packNode(t, test.registry, parameters, nil),
+			workflow.NodeInput{"main": {{JSON: map[string]any{}}}}, engine.Request{})
+		if err == nil || !strings.Contains(err.Error(), "must be fixed values") || strings.Contains(err.Error(), "not installed") {
+			t.Errorf("%s as an expression: error = %v, want the resource and operation asked to be fixed", name, err)
+		}
+	}
+	if stub.calls != 1 {
+		t.Errorf("handler calls = %d, want the expression-chosen sends never to reach it", stub.calls)
+	}
+}

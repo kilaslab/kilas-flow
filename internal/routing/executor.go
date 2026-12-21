@@ -73,6 +73,41 @@ func (executor *Executor) InstallNative(nodeType string, version workflow.TypeVe
 	return nil
 }
 
+// CheckNatives refuses a routing registry holding a native operation with no
+// handler installed for it. The composition root calls it once every pack has
+// registered, so a native operation nobody installed refuses the boot, naming
+// the node type, resource and operation, rather than failing on the first run
+// of a workflow that uses it.
+func (executor *Executor) CheckNatives() error {
+	if executor.routes == nil {
+		return nil
+	}
+	executor.routes.mu.RLock()
+	defer executor.routes.mu.RUnlock()
+	var missing []string
+	for key, description := range executor.routes.nodes {
+		if description.Cascade == nil {
+			continue
+		}
+		for resource, operations := range description.Cascade.Routes {
+			for operation, routed := range operations {
+				if !routed.Native {
+					continue
+				}
+				if _, installed := executor.natives[nativeKey{nodeType: key.nodeType, version: key.version, resource: resource, operation: operation}]; !installed {
+					missing = append(missing, fmt.Sprintf("%s v%s %s/%s", key.nodeType, key.version, resource, operation))
+				}
+			}
+		}
+	}
+	if len(missing) == 0 {
+		return nil
+	}
+	sort.Strings(missing)
+	return fmt.Errorf("native operations with no handler installed (a pack marks them native and this server runs no code for them): %s",
+		strings.Join(missing, ", "))
+}
+
 // native returns the handler of the operation the node is set to, when its
 // routing marks it native. The resource and operation are read as authored,
 // with the definition's defaults filled in: both are structural, and an

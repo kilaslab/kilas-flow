@@ -142,10 +142,39 @@ func TestTelegramSendAndWaitImportRefusesWhatTheNodeCannotDo(t *testing.T) {
 	if !blockedOn(inChat, "Ask", "chatApproval") {
 		t.Errorf("approve within chat imported with no blocking issue: %#v", inChat.Unsupported)
 	}
-	for _, key := range []string{"chatApproval", "approverIds", "postDecisionBehavior"} {
-		if _, carried := nodeByName(inChat.Document, "Ask").Parameters[key]; carried {
-			t.Errorf("%s was carried", key)
+	// Who may approve is kept, not dropped: a blocking issue is advisory, and
+	// a node stripped of chatApproval would activate with link buttons anyone
+	// in the chat can press. Kept, the node's own rule refuses it.
+	inChatAsk := nodeByName(inChat.Document, "Ask").Parameters
+	if inChatAsk["chatApproval"] != true || inChatAsk["approverIds"] != "42" {
+		t.Errorf("parameters = %#v, want chatApproval and approverIds kept", inChatAsk)
+	}
+	if _, carried := inChatAsk["postDecisionBehavior"]; carried {
+		t.Error("postDecisionBehavior was carried")
+	}
+	inChatDocument := inChat.Document
+	inChatDocument.ID = "wf_in_chat"
+	for index := range inChatDocument.Nodes {
+		if inChatDocument.Nodes[index].Type == n8n.TelegramNodeType {
+			inChatDocument.Nodes[index].Credentials = map[string]string{"telegramApi": "cred"}
 		}
+	}
+	if _, err := workflow.Compile(inChatDocument, registry(t)); err == nil || !strings.Contains(err.Error(), "chatApproval") {
+		t.Errorf("Compile() error = %v, want the in-chat approval refused", err)
+	}
+	// Switched off in the editor, the same node compiles.
+	for index := range inChatDocument.Nodes {
+		if inChatDocument.Nodes[index].Type == n8n.TelegramNodeType {
+			parameters := map[string]any{}
+			for key, value := range inChatDocument.Nodes[index].Parameters {
+				parameters[key] = value
+			}
+			parameters["chatApproval"] = false
+			inChatDocument.Nodes[index].Parameters = parameters
+		}
+	}
+	if _, err := workflow.Compile(inChatDocument, registry(t)); err != nil {
+		t.Errorf("Compile() with Approve Within Chat off = %v", err)
 	}
 
 	css := importFixture(t, telegramSendAndWaitFixture(`{"operation":"sendAndWait","chatId":"1","message":"Why?",

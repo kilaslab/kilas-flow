@@ -1,6 +1,8 @@
 package nodes
 
 import (
+	"fmt"
+
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/routing"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
@@ -30,4 +32,21 @@ func RegisterRoutingExecutor(registry *engine.Registry, policy safehttp.Policy, 
 		return err
 	}
 	return registry.Register(routing.ExecutorID, executor)
+}
+
+// CheckRoutingNatives refuses a server whose packs mark an operation native
+// that no handler was installed for. RegisterRoutingExecutor installs the
+// handlers before any pack registers, so the composition root calls this once
+// every pack has: a pack whose native operation this build does not run then
+// refuses the boot, naming the operation, instead of failing each run.
+func CheckRoutingNatives(registry *engine.Registry) error {
+	installed, found := registry.Lookup(routing.ExecutorID)
+	if !found {
+		return fmt.Errorf("the declarative routing executor is not installed")
+	}
+	interpreter, ok := installed.(*routing.Executor)
+	if !ok {
+		return fmt.Errorf("executor %q is %T, not the routing interpreter", routing.ExecutorID, installed)
+	}
+	return interpreter.CheckNatives()
 }

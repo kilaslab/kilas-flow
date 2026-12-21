@@ -2,7 +2,9 @@ package nodes
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
@@ -38,7 +40,11 @@ var telegramSendAndWaitLabels = sendAndWaitLabels{approve: "✅ Approve", disapp
 
 // telegramAttribution is the line appended to the message unless the author
 // turns it off, in Telegram's Markdown (italic).
-const telegramAttribution = "_This message was sent automatically with KilasFlow_"
+const telegramAttribution = "_" + telegramPlainAttribution + "_"
+
+// telegramPlainAttribution is the attribution line as plain text, for a
+// message resent without a parse mode.
+const telegramPlainAttribution = "This message was sent automatically with KilasFlow"
 
 // TelegramSendAndWaitExecutor runs the Telegram pack's sendAndWait.
 type TelegramSendAndWaitExecutor struct {
@@ -81,7 +87,7 @@ func (executor *TelegramSendAndWaitExecutor) Execute(ctx context.Context, ir wor
 		return nil, fmt.Errorf("node %q: send and wait needs a chat ID", ir.Name)
 	}
 	message := strings.TrimSpace(textValue(parameters["message"], ""))
-	plan, err := planSendAndWait(ir, parameters, request, "", message, telegramSendAndWaitLabels)
+	plan, err := planSendAndWait(ir, parameters, request, "message", "", message, telegramSendAndWaitLabels)
 	if err != nil {
 		return nil, err
 	}
@@ -100,10 +106,38 @@ func (executor *TelegramSendAndWaitExecutor) Execute(ctx context.Context, ir wor
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
-	if _, err := telegramCall(ctx, executor.policy, bot, "sendMessage", telegramSendAndWaitMessage(chatID, message, plan)); err != nil {
+	_, err = telegramCall(ctx, executor.policy, bot, "sendMessage", telegramSendAndWaitMessage(chatID, message, plan))
+	if telegramMarkdownRefused(err) {
+		// The message is sent in Telegram's Markdown, as n8n sends it, and
+		// an unbalanced `_`, `*`, backtick or `[` (snake_case, an email, a
+		// URL) makes the Bot API refuse the whole message. Refused, nothing
+		// was delivered, so it goes once more as plain text.
+		_, err = telegramCall(ctx, executor.policy, bot, "sendMessage", telegramSendAndWaitPlainMessage(chatID, message, plan))
+	}
+	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
 	return nil, plan.suspend()
+}
+
+// telegramMarkdownRefused reports whether the Bot API refused a message
+// because its Markdown does not parse: a 400 whose description says it
+// cannot parse the entities.
+func telegramMarkdownRefused(err error) bool {
+	var refused *telegramAPIError
+	return errors.As(err, &refused) && refused.status == http.StatusBadRequest &&
+		strings.Contains(strings.ToLower(refused.reason), "parse entities")
+}
+
+// telegramSendAndWaitPlainMessage is the same message with no parse mode,
+// and the attribution line without its Markdown italics.
+func telegramSendAndWaitPlainMessage(chatID, message string, plan sendAndWaitPlan) map[string]any {
+	arguments := telegramSendAndWaitMessage(chatID, message, plan)
+	delete(arguments, "parse_mode")
+	if plan.attribution {
+		arguments["text"] = message + "\n\n" + telegramPlainAttribution
+	}
+	return arguments
 }
 
 // telegramSendAndWaitMessage is the sendMessage call: n8n's shape, the text

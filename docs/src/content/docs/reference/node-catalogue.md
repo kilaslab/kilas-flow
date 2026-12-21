@@ -4582,10 +4582,11 @@ Parameters:
 | `queryId` | string | no | — | The callback or inline query to answer. |
 | `results` | json | no | — | The inline query results, as the Bot API's JSON array. |
 | `fileId` | string | no | — | The file to resolve and download. |
-| `message` | string | yes | — | The question to send. Sent in Telegram's Markdown, as n8n sends it, with the response buttons under it. |
+| `message` | string | yes | — | The question to send. Sent in Telegram's Markdown, as n8n sends it, with the response buttons under it; a message Telegram cannot parse as Markdown (an unpaired _, *, ` or [) is resent once as plain text. |
 | `responseType` | options | no | `approval` | How the chat answers: approval buttons (approve, or approve and decline), or a link to a page with a text box. The run waits until someone answers, then continues with {data: {approved}} or {data: {text}}. Options: `approval`, `freeText`. |
 | `approvalOptions` | collection | no | — | For an approval: values.approvalType (single: approve only; double: approve and decline), values.approveLabel, values.disapproveLabel. |
 | `options` | collection | no | — | limitWaitTime.values (limitType afterTimeInterval with resumeAmount and resumeUnit, or atSpecifiedTime with maxDateAndTime: at the limit the run goes on with this node's input), appendAttribution, messageButtonLabel, responseFormTitle, responseFormDescription, responseFormButtonLabel. |
+| `chatApproval` | boolean | no | `false` | n8n's in-chat approval, which only named approvers could answer. Not supported here: the node is refused while it is on. Switch it off to approve through link buttons, which anyone in the chat can press. |
 
 ## pack.telegramTool
 
@@ -4631,10 +4632,11 @@ Parameters:
 | `queryId` | string | no | — | The callback or inline query to answer. |
 | `results` | json | no | — | The inline query results, as the Bot API's JSON array. |
 | `fileId` | string | no | — | The file to resolve and download. |
-| `message` | string | yes | — | The question to send. Sent in Telegram's Markdown, as n8n sends it, with the response buttons under it. |
+| `message` | string | yes | — | The question to send. Sent in Telegram's Markdown, as n8n sends it, with the response buttons under it; a message Telegram cannot parse as Markdown (an unpaired _, *, ` or [) is resent once as plain text. |
 | `responseType` | options | no | `approval` | How the chat answers: approval buttons (approve, or approve and decline), or a link to a page with a text box. The run waits until someone answers, then continues with {data: {approved}} or {data: {text}}. Options: `approval`, `freeText`. |
 | `approvalOptions` | collection | no | — | For an approval: values.approvalType (single: approve only; double: approve and decline), values.approveLabel, values.disapproveLabel. |
 | `options` | collection | no | — | limitWaitTime.values (limitType afterTimeInterval with resumeAmount and resumeUnit, or atSpecifiedTime with maxDateAndTime: at the limit the run goes on with this node's input), appendAttribution, messageButtonLabel, responseFormTitle, responseFormDescription, responseFormButtonLabel. |
+| `chatApproval` | boolean | no | `false` | n8n's in-chat approval, which only named approvers could answer. Not supported here: the node is refused while it is on. Switch it off to approve through link buttons, which anyone in the chat can press. |
 
 ## pack.waha
 

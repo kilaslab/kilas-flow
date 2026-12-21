@@ -348,7 +348,7 @@ var (
 	moduleCredKeys = []string{"type", "required"}
 	moduleLimKeys  = []string{"timeoutSeconds", "memoryPages", "maxOutputBytes", "maxHostCalls"}
 	resourceKeys   = []string{"name", "description", "operations"}
-	operationKeys  = []string{"name", "description", "method", "url", "sends", "output", "pagination"}
+	operationKeys  = []string{"name", "description", "method", "url", "sends", "output", "pagination", "native"}
 	parameterKeys  = []string{"key", "label", "description", "kind", "required", "default", "options", "typeOptions", "loadOptions", "modes", "resources", "operations"}
 	provenanceKeys = []string{"tool", "source", "sourceTitle", "sourceVersion", "sourceDigest"}
 	triggerKeys    = []string{"events", "catchAll", "eventPath", "shape", "webhook", "hmac", "lifecycle", "media", "notice", "hostEvents", "sourceNode"}

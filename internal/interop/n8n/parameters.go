@@ -4914,11 +4914,15 @@ func telegramToKilas(node Node) (map[string]any, []Unsupported) {
 	return converted, issues
 }
 
-// telegramHitlParameters are n8n's "Approve Within Chat" settings: callback
-// buttons answered through the bot's own webhook, which this server's node
-// does not offer (its buttons open the run's response page).
-var telegramHitlParameters = []string{"chatApproval", "approverIds", "unauthorizedReplyText", "postDecisionBehavior",
-	"advancedInteractivityNotice"}
+// telegramHitlParameters are n8n's "Approve Within Chat" settings that only
+// shape how the chat behaves around its callback buttons (answered through the
+// bot's own webhook, which this server's node does not offer). They are not
+// carried. chatApproval and approverIds are: they say who may approve, and
+// dropping them would let a node that only named approvers could answer run
+// with link buttons anyone in the chat can press once the advisory blocking
+// issue is overridden. Carried, chatApproval keeps the node's own rule
+// (packs/telegram Validate) refusing activation until it is switched off.
+var telegramHitlParameters = []string{"unauthorizedReplyText", "postDecisionBehavior", "advancedInteractivityNotice"}
 
 // telegramSendAndWaitToKilas reads a Telegram send and wait: the response
 // settings every channel shares, its options (the same ones Gmail's reads),
@@ -4951,7 +4955,8 @@ func telegramSendAndWaitToKilas(node Node, converted map[string]any) []Unsupport
 			Severity: SeverityBlocking, Field: "chatApproval",
 			Reason: "this node approves within the Telegram chat, which takes the bot's webhook over; this server's " +
 				"Telegram send and wait approves through link buttons that open the run's response page. Turn Approve " +
-				"Within Chat off before activating",
+				"Within Chat off before activating; until then the node is refused, so approvers it named are not " +
+				"replaced by anyone who can press a link",
 		})
 	}
 	for _, key := range telegramHitlParameters {

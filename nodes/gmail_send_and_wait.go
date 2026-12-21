@@ -48,7 +48,7 @@ func (executor *GmailExecutor) sendAndWait(ctx context.Context, ir workflow.IRNo
 	}
 	subject := strings.TrimSpace(textValue(parameters["subject"], ""))
 	message := strings.TrimSpace(textValue(parameters["message"], ""))
-	plan, err := planSendAndWait(ir, parameters, request, subject, message, gmailSendAndWaitLabels)
+	plan, err := planSendAndWait(ir, parameters, request, "mail", subject, message, gmailSendAndWaitLabels)
 	if err != nil {
 		return nil, err
 	}

@@ -420,7 +420,7 @@
       "operations": [
         "sendAndWait"
       ],
-      "description": "The question to send. Sent in Telegram's Markdown, as n8n sends it, with the response buttons under it.",
+      "description": "The question to send. Sent in Telegram's Markdown, as n8n sends it, with the response buttons under it; a message Telegram cannot parse as Markdown (an unpaired _, *, ` or [) is resent once as plain text.",
       "required": true,
       "typeOptions": {
         "rows": 4
@@ -472,6 +472,19 @@
         "sendAndWait"
       ],
       "description": "limitWaitTime.values (limitType afterTimeInterval with resumeAmount and resumeUnit, or atSpecifiedTime with maxDateAndTime: at the limit the run goes on with this node's input), appendAttribution, messageButtonLabel, responseFormTitle, responseFormDescription, responseFormButtonLabel."
+    },
+    {
+      "key": "chatApproval",
+      "label": "Approve Within Chat",
+      "kind": "boolean",
+      "resources": [
+        "message"
+      ],
+      "operations": [
+        "sendAndWait"
+      ],
+      "description": "n8n's in-chat approval, which only named approvers could answer. Not supported here: the node is refused while it is on. Switch it off to approve through link buttons, which anyone in the chat can press.",
+      "default": false
     }
   ],
   "resources": [

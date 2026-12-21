@@ -39,6 +39,9 @@ type fakeBot struct {
 	mu     sync.Mutex
 	calls  []botCall
 	answer string
+	// respond, when set, answers each call in place of answer, with the
+	// HTTP status the Bot API would use.
+	respond func(body map[string]any) (int, string)
 }
 
 type botCall struct {
@@ -55,9 +58,13 @@ func newFakeBot(t *testing.T) *fakeBot {
 		_ = json.Unmarshal(raw, &body)
 		bot.mu.Lock()
 		bot.calls = append(bot.calls, botCall{path: r.URL.Path, body: body})
-		answer := bot.answer
+		answer, status := bot.answer, http.StatusOK
+		if bot.respond != nil {
+			status, answer = bot.respond(body)
+		}
 		bot.mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
 		_, _ = w.Write([]byte(answer))
 	}))
 	t.Cleanup(bot.server.Close)
@@ -275,8 +282,8 @@ func TestTelegramSendAndWaitRefusesBeforeSending(t *testing.T) {
 	request := engine.Request{Credentials: botCredentials{baseURL: bot.server.URL}}
 	request.Execution.ResumeFormURL = "/form-waiting/tok-123"
 	if _, err := pack.executor.Execute(context.Background(), pack.node(t, map[string]any{"message": "Go?"}), workflow.NodeInput{}, request); err == nil ||
-		!strings.Contains(err.Error(), "public URL") {
-		t.Errorf("a page with no server = %v, want the public URL named", err)
+		!strings.Contains(err.Error(), "public URL") || !strings.Contains(err.Error(), "approval links in the message") {
+		t.Errorf("a page with no server = %v, want the public URL and the message's links named", err)
 	}
 	request.Execution.ResumeFormURL = sendAndWaitPageURL
 	request.FromAIArguments = map[string]any{}
@@ -647,4 +654,125 @@ func TestTelegramSendAndWaitResumesOnTheAnswer(t *testing.T) {
 			t.Errorf("second answer = %d, want 409", again.Code)
 		}
 	})
+}
+
+// The boot check: every native operation the registered packs declare has a
+// handler. Telegram's does; a pack marking one this build never installed is
+// refused by name.
+func TestCheckRoutingNativesRefusesAnUninstalledNativeOperation(t *testing.T) {
+	t.Parallel()
+	catalog := node.NewRegistry()
+	routes := routing.NewRegistry()
+	executors := engine.NewRegistry()
+	if err := nodes.RegisterRoutingExecutor(executors, localPolicy(), routes, catalog); err != nil {
+		t.Fatal(err)
+	}
+	if err := telegram.Register(catalog, routes, executors, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := nodes.CheckRoutingNatives(executors); err != nil {
+		t.Fatalf("CheckRoutingNatives() with the shipped packs = %v", err)
+	}
+	if err := routes.Register(&routing.Node{Type: "pack.elsewhere", Version: workflow.V(1),
+		Cascade: &routing.Cascade{Routes: map[string]map[string]routing.Routing{"message": {"ask": {Native: true}}}}}); err != nil {
+		t.Fatal(err)
+	}
+	err := nodes.CheckRoutingNatives(executors)
+	if err == nil || !strings.Contains(err.Error(), "pack.elsewhere") || !strings.Contains(err.Error(), "message/ask") {
+		t.Fatalf("CheckRoutingNatives() = %v, want pack.elsewhere message/ask named", err)
+	}
+	if err := nodes.CheckRoutingNatives(engine.NewRegistry()); err == nil {
+		t.Error("CheckRoutingNatives() with no routing executor = nil")
+	}
+}
+
+// markdownBot answers as the Bot API does for legacy Markdown: an odd number
+// of underscores, asterisks or backticks, or an unclosed bracket, is a 400
+// "can't parse entities"; anything else is sent.
+func markdownBot(t *testing.T) *fakeBot {
+	t.Helper()
+	bot := newFakeBot(t)
+	bot.respond = func(body map[string]any) (int, string) {
+		text, _ := body["text"].(string)
+		if body["parse_mode"] == "Markdown" {
+			for _, marker := range []string{"_", "*", "`"} {
+				if strings.Count(text, marker)%2 == 1 {
+					return http.StatusBadRequest, `{"ok":false,"error_code":400,` +
+						`"description":"Bad Request: can't parse entities: Can't find end of the entity starting at byte offset 9"}`
+				}
+			}
+			if strings.Count(text, "[") != strings.Count(text, "]") {
+				return http.StatusBadRequest, `{"ok":false,"error_code":400,"description":"Bad Request: can't parse entities: unclosed bracket"}`
+			}
+		}
+		return http.StatusOK, `{"ok":true,"result":{"message_id":5}}`
+	}
+	return bot
+}
+
+// A message Telegram's Markdown cannot parse (snake_case, an email, a URL)
+// is refused whole by the Bot API: it goes once more as plain text, with the
+// attribution line unformatted, and the run still parks on it.
+func TestTelegramSendAndWaitResendsUnparseableMarkdownAsPlainText(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct {
+		attribution bool
+		want        string
+	}{
+		"with attribution":    {true, "Ship order_123?\n\n" + "This message was sent automatically with KilasFlow"},
+		"without attribution": {false, "Ship order_123?"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			bot := markdownBot(t)
+			suspended(t, installTelegram(t).sendAndWait(t, bot, map[string]any{"message": "Ship order_123?",
+				"options": map[string]any{"appendAttribution": test.attribution}}))
+			calls := bot.sent(t)
+			if len(calls) != 2 {
+				t.Fatalf("calls = %#v, want the Markdown send and one plain resend", calls)
+			}
+			if calls[0].body["parse_mode"] != "Markdown" {
+				t.Errorf("first send = %#v, want Markdown first, as n8n sends it", calls[0].body)
+			}
+			plain := calls[1].body
+			if _, set := plain["parse_mode"]; set || plain["text"] != test.want {
+				t.Errorf("resend = %#v, want no parse mode and text %q", plain, test.want)
+			}
+			if len(keyboard(t, plain)) != 1 || plain["disable_web_page_preview"] != true {
+				t.Errorf("resend = %#v, want the same buttons and link previews off", plain)
+			}
+		})
+	}
+
+	// Markdown that parses is sent once, formatted.
+	bot := markdownBot(t)
+	suspended(t, installTelegram(t).sendAndWait(t, bot, map[string]any{"message": "Ship *order* 123?"}))
+	if body := bot.message(t); body["parse_mode"] != "Markdown" {
+		t.Errorf("body = %#v, want one Markdown send", body)
+	}
+
+	// Any other refusal is not retried, and a resend that is refused too
+	// fails the node rather than parking it.
+	for name, respond := range map[string]func(map[string]any) (int, string){
+		"another 400": func(map[string]any) (int, string) {
+			return http.StatusBadRequest, `{"ok":false,"description":"Bad Request: chat not found"}`
+		},
+		"refused twice": func(map[string]any) (int, string) {
+			return http.StatusBadRequest, `{"ok":false,"description":"Bad Request: can't parse entities: no"}`
+		},
+	} {
+		bot := newFakeBot(t)
+		bot.respond = respond
+		err := installTelegram(t).sendAndWait(t, bot, map[string]any{"message": "Ship order_123?"})
+		var suspend *engine.SuspendError
+		if err == nil || errors.As(err, &suspend) {
+			t.Errorf("%s: error = %v, want the node failed", name, err)
+		}
+		wantCalls := 1
+		if name == "refused twice" {
+			wantCalls = 2
+		}
+		if calls := bot.sent(t); len(calls) != wantCalls {
+			t.Errorf("%s: %d calls, want %d", name, len(calls), wantCalls)
+		}
+	}
 }

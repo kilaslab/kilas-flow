@@ -78,8 +78,10 @@ func sendAndWaitRefusesUnrunnable(ir workflow.IRNode, request engine.Request) er
 // planSendAndWait reads the response settings of a resolved node and builds
 // the page its links open. Everything that can refuse is read here, before
 // the node sends: a message whose links could never be answered must not go.
-// title and message are the question as the channel sends it.
-func planSendAndWait(ir workflow.IRNode, parameters map[string]any, request engine.Request, title, message string, labels sendAndWaitLabels) (sendAndWaitPlan, error) {
+// title and message are the question as the channel sends it, and noun is
+// what the channel calls what it sends ("mail", "message"), for its errors.
+func planSendAndWait(ir workflow.IRNode, parameters map[string]any, request engine.Request, noun, title, message string,
+	labels sendAndWaitLabels) (sendAndWaitPlan, error) {
 	if strings.TrimSpace(message) == "" {
 		return sendAndWaitPlan{}, fmt.Errorf("node %q: send and wait needs a message", ir.Name)
 	}
@@ -96,7 +98,8 @@ func planSendAndWait(ir workflow.IRNode, parameters map[string]any, request engi
 		// With no public URL the page is a bare path, and a link in a
 		// message that names no server opens nothing.
 		return sendAndWaitPlan{}, fmt.Errorf("node %q: the response page address %q is not a full http(s) URL; "+
-			"set the server's public URL (server.public_url, KILASFLOW_SERVER_PUBLIC_URL) so the links in the message can be opened", ir.Name, pageURL)
+			"set the server's public URL (server.public_url, KILASFLOW_SERVER_PUBLIC_URL) so the approval links in the %s can be opened",
+			ir.Name, pageURL, noun)
 	}
 	options := mapValue(parameters["options"])
 	// Read from the run's clock, which the service validates the deadline
@@ -111,7 +114,7 @@ func planSendAndWait(ir workflow.IRNode, parameters map[string]any, request engi
 	}
 	if !limit.IsZero() {
 		if !limit.After(now) {
-			return sendAndWaitPlan{}, fmt.Errorf("node %q: the wait limit has already passed, so the message could never be answered", ir.Name)
+			return sendAndWaitPlan{}, fmt.Errorf("node %q: the wait limit has already passed, so the %s could never be answered", ir.Name, noun)
 		}
 		if limit.Sub(now) > MaxWaitDuration {
 			return sendAndWaitPlan{}, fmt.Errorf("node %q: a wait of %s is longer than this server's limit of %s",
