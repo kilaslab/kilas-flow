@@ -138,7 +138,7 @@
 	import { replaceNode } from '#lib/workflow-editor/replace-node.js';
 	import { fitPaddingBeside, shownSaveError } from '#lib/workflow-editor/save-feedback.js';
 	import { mediaQuery } from '#lib/workflow-editor/media.svelte.js';
-	import { afterExit, canvasDuration, wheelZoomViewport } from '#lib/workflow-editor/motion.js';
+	import { afterExit, canvasDuration, revealDuration, wheelZoomViewport } from '#lib/workflow-editor/motion.js';
 	import { railWidth } from '#lib/workflow-editor/rail-width.svelte.js';
 	import { isAnnotation } from '#lib/workflow-editor/node-visual.js';
 	import { chatHasMemory, chatTriggerIn, type ChatSendPayload } from '#lib/workflow-editor/chat.js';
@@ -766,7 +766,9 @@
 		const measured = flow.getInternalNode(id)?.measured;
 		const box = { x: node.position.x, y: node.position.y, width: measured?.width ?? TILE_CENTRE * 2, height: measured?.height ?? TILE_CENTRE * 2 };
 		const next = viewportRevealing(box, flow.getViewport(), { width: canvasRegion.clientWidth, height: canvasRegion.clientHeight });
-		if (next) await flow.setViewport(next, { duration: canvasDuration() });
+		// A large canvas jumps: an animated pan there mounts tiles and lays the
+		// canvas out on every frame, beside the inspector's own entrance.
+		if (next) await flow.setViewport(next, { duration: revealDuration(displayed.nodes?.length ?? 0) });
 	}
 
 	// Ctrl/Cmd + wheel zoom at ×1.25 per 100 px of wheel travel (FEAT-zhdxc4

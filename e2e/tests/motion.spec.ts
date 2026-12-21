@@ -443,11 +443,17 @@ test.describe('with motion', () => {
 		const idle = await longFrames(span);
 
 		await sample();
+		await watchViewport(page);
 		await target.click();
 		await expect(page.getByRole('region', { name: 'Step 99 properties' })).toBeVisible();
 		await page.waitForTimeout(span);
 		const opening = await longFrames(span);
 		await expect.poll(() => nodeInsideCanvas(page, 'n99')).toBe(true);
+		// Above LARGE_CANVAS_NODES (motion.ts) the reveal jumps: one move from
+		// where the view was to where the node is in sight, no frames between.
+		// The animated pan is what cost 130 to 250 ms frames here.
+		const moves = new Set((await viewportTrail(page)).map((point) => Math.round(point.x)));
+		expect(moves.size, `the view jumps to the node on a ${COUNT}-node canvas: x went through ${[...moves].join(', ')}`).toBe(2);
 
 		const note = `${opening.long} of ${opening.counted} frames over 33 ms while the inspector opened (idle: ${idle.long} of ${idle.counted})`;
 		testInfo.annotations.push({ type: 'long frames', description: note });

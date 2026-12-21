@@ -285,7 +285,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 - The node inspector slides in over 220 ms and out over 140 ms instead of
   appearing and vanishing in one frame. The canvas beside it takes its new
   width in one step and the view pans so the selected node stays in sight;
-  while the inspector leaves it lies over the canvas and lets clicks through.
+  on a canvas of more than 150 nodes that pan is a jump, because animating it
+  there stalled frames for 130 to 250 ms while the inspector opened. While
+  the inspector leaves it lies over the canvas and lets clicks through.
   With *reduce motion* set it fades over 120 ms at most.
 - The workflow editor, an execution's page (and the run beside a workflow's
   Executions tab), an execution's graph and a webhook's address in the node
