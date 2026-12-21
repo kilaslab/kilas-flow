@@ -29,13 +29,17 @@
 	--font-sans: 'Geist Variable', sans-serif;
 	--font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
 
-	--radius-sm: calc(var(--radius) * 0.6);
-	--radius-md: calc(var(--radius) * 0.8);
-	--radius-lg: var(--radius);
-	--radius-xl: calc(var(--radius) * 1.4);
-	--radius-2xl: calc(var(--radius) * 1.8);
-	--radius-3xl: calc(var(--radius) * 2.2);
-	--radius-4xl: calc(var(--radius) * 2.6);
+	/* Tailwind's radius utilities land on the three --kf-radius steps
+	   (FEAT-egm8bf AC3: ≤4 radii per page): rounded/rounded-xs 4, rounded-sm
+	   and rounded-md 6 (controls), rounded-lg and up 10 (surfaces). */
+	--radius-xs: var(--kf-radius-xs);
+	--radius-sm: var(--kf-radius-sm);
+	--radius-md: var(--kf-radius-sm);
+	--radius-lg: var(--kf-radius-md);
+	--radius-xl: var(--kf-radius-md);
+	--radius-2xl: var(--kf-radius-md);
+	--radius-3xl: var(--kf-radius-md);
+	--radius-4xl: var(--kf-radius-md);
 
 	/* A plain `transition` / `transition-colors` utility with no duration of
 	   its own runs on these: hover and colour feedback, the fast token on the
@@ -229,8 +233,7 @@
 	--kf-weight-medium: 500;
 	--kf-weight-strong: 600;
 
-	/* radii: three steps + pill. Tailwind's --radius-* still derive from
-	   --radius until FEAT-npc3ge moves them onto these. */
+	/* radii: three steps + pill; Tailwind's --radius-* map onto them above. */
 	--radius: 0.625rem;
 	--kf-radius-xs: 4px; /* badges, chips, edge labels, sticky */
 	--kf-radius-sm: 6px; /* controls: buttons, inputs, menu items, node glyph chip */

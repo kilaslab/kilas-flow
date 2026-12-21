@@ -423,6 +423,12 @@ func run(args []string) error {
 	}, cfg.Packs.Dir); err != nil {
 		return fmt.Errorf("load directory node packs: %w", err)
 	}
+	// Every pack has registered its routing: a native operation (one the
+	// server's own Go runs) with no handler installed refuses the boot here,
+	// naming it, rather than failing each run of a workflow that uses it.
+	if err := nodes.CheckRoutingNatives(executorRegistry); err != nil {
+		return fmt.Errorf("check the node packs' native operations: %w", err)
+	}
 	// The agent-tool forms of pack nodes (Telegram's), after every pack and
 	// before packs.visible_to, so each form is registered with its base's
 	// scope and follows any override applied to the base below.

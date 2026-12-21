@@ -333,3 +333,55 @@ func writeSendAndWaitExpired(w http.ResponseWriter) {
 	writePage(w, http.StatusGone, RenderFormMessage("No longer waiting",
 		"This message is no longer waiting for a response.", false))
 }
+
+// ValidateSendAndWaitSettings refuses the response settings no node's send
+// and wait can run: a response type other than approval or free text (n8n's
+// customForm among them: a node that answers by a custom form checks its
+// response type with SendAndWaitResponseTypeRefusal and its limit with
+// ValidateSendAndWaitLimit instead), a negative wait limit, and a limit at a
+// specified time with no time. Values an expression supplies are checked when
+// the node runs. It lives here, beside the page those settings build, so a
+// node pack's own rule can share it with the built-in nodes'.
+func ValidateSendAndWaitSettings(parameters map[string]any) error {
+	if responseType, literal := parameters["responseType"].(string); literal && responseType != "" {
+		if err := SendAndWaitResponseTypeRefusal(responseType, false); err != nil {
+			return fmt.Errorf("send and wait %w", err)
+		}
+	}
+	return ValidateSendAndWaitLimit(parameters)
+}
+
+// SendAndWaitResponseTypeRefusal refuses a response type a channel's send and
+// wait cannot answer by: approval and free text are every channel's, and a
+// custom form only a channel whose node draws one (customForm). It is nil for
+// a type the channel answers by.
+func SendAndWaitResponseTypeRefusal(responseType string, customForm bool) error {
+	switch {
+	case responseType == SendAndWaitApproval, responseType == SendAndWaitFreeText:
+		return nil
+	case customForm && responseType == SendAndWaitCustomForm:
+		return nil
+	case customForm:
+		return fmt.Errorf("response type %q is not supported; use approval, freeText or customForm", responseType)
+	default:
+		return fmt.Errorf("response type %q is not supported; use approval or freeText", responseType)
+	}
+}
+
+// ValidateSendAndWaitLimit refuses a wait limit no send and wait can hold: a
+// negative one, and one at a specified time with no time.
+func ValidateSendAndWaitLimit(parameters map[string]any) error {
+	options, _ := parameters["options"].(map[string]any)
+	limit, _ := options["limitWaitTime"].(map[string]any)
+	values, _ := limit["values"].(map[string]any)
+	if values == nil {
+		return nil
+	}
+	if amount, ok := values["resumeAmount"].(float64); ok && amount < 0 {
+		return fmt.Errorf("a wait limit cannot be negative")
+	}
+	if limitType, _ := values["limitType"].(string); limitType == "atSpecifiedTime" && values["maxDateAndTime"] == nil {
+		return fmt.Errorf("a wait limit at a specified time needs that time")
+	}
+	return nil
+}

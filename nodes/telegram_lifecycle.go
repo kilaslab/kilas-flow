@@ -223,9 +223,21 @@ func telegramCall(ctx context.Context, policy safehttp.Policy, bot telegramBot, 
 		}
 		// The Bot API repeats the request URL in some errors, and the URL
 		// contains the token, so only the description is carried out.
-		return nil, fmt.Errorf("%s failed: %s", method, reason)
+		return nil, &telegramAPIError{method: method, status: response.StatusCode, reason: reason}
 	}
 	return contents, nil
+}
+
+// telegramAPIError is the Bot API's refusal of one call: the method, the HTTP
+// status and the API's own description, never the URL (it holds the token).
+type telegramAPIError struct {
+	method string
+	status int
+	reason string
+}
+
+func (err *telegramAPIError) Error() string {
+	return fmt.Sprintf("%s failed: %s", err.method, err.reason)
 }
 
 // TelegramPollers owns one getUpdates loop per active polling trigger.

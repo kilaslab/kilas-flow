@@ -11,7 +11,7 @@ life, which is what makes compiled graphs and the metadata served to the editor
 deterministic.
 
 <!-- generated:catalogue-size -->
-A default install serves 150 distinct node types across 159 type-and-version pairs: 146 types (153 pairs) compiled into the binary, counting the `kilasflow.unsupported` import placeholder for nodes KilasFlow does not implement, and 4 types (6 pairs) from the declarative packs it ships with.
+A default install serves 151 distinct node types across 160 type-and-version pairs: 147 types (154 pairs) compiled into the binary, counting the `kilasflow.unsupported` import placeholder for nodes KilasFlow does not implement, and 4 types (6 pairs) from the declarative packs it ships with.
 <!-- /generated:catalogue-size -->
 
 A pack loaded from `packs.dir` adds to that. The list of record is
@@ -267,6 +267,15 @@ A pack **cannot name its own executor.** Loading sets `ExecutorID` to the routin
 interpreter's, because a pack that could choose its binding could claim any
 executor the server has registered, including one with privileges no pack should
 reach.
+
+One operation of a pack built into the binary may be marked `native`: it
+declares its parameters but no request, and the server's own Go runs it,
+installed by the composition root on the interpreter for exactly that node
+type, resource and operation (`routing.Executor.InstallNative`). Telegram's Send
+and Wait is the one such operation, because it suspends the run and no request
+can. With no handler installed the node fails by name rather than making some
+other request. A pack loaded from a directory that declares a native operation
+is refused at load, and the pack linter reports it.
 
 Routing metadata is held in a separate registry keyed by `{node type, version}`
 and deliberately *not* on the definition, because the definition is served by the

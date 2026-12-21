@@ -103,6 +103,10 @@ type ExecutionContext struct {
 	ResumeFormURL string
 	// ParentID is the execution that called this one, for a sub-workflow run.
 	ParentID string
+	// RetryOf is the execution this run retries, for a retry: it starts from
+	// the original's trigger item, but nobody who sent that item is waiting
+	// on it any more (Respond to Chat refuses to wait in one).
+	RetryOf string
 	// Stack is the workflow IDs already on the call chain, outermost first,
 	// including this one.
 	//
@@ -142,6 +146,12 @@ const ResponseEventName = "webhook.response"
 // written with the node's own trace row, so an execution read later, or from
 // another process, still shows it.
 const ConsoleEventName = "code.console"
+
+// ChatMessageEventName is the nested event under which a Respond to Chat node
+// hands over the message it sends. It is captured into the node's trace row
+// as its Response, as a webhook answer is, so the public chat reads the
+// message from the run's record, in whichever process the run ran.
+const ChatMessageEventName = "chat.message"
 
 // ConsoleLine is one line a node's code printed.
 type ConsoleLine struct {
@@ -220,7 +230,7 @@ func (capture *responseCapture) secretValues() []string {
 // forwards every event, so wrapping a node's sink never costs a live update.
 func (capture *responseCapture) sink(next NodeEventSink) NodeEventSink {
 	return func(event NodeEvent) {
-		if event.Name == ResponseEventName && len(event.Detail) > 0 && capture.response == nil {
+		if (event.Name == ResponseEventName || event.Name == ChatMessageEventName) && len(event.Detail) > 0 && capture.response == nil {
 			capture.response = append(json.RawMessage(nil), event.Detail...)
 		}
 		if event.Name == ConsoleEventName && len(event.Detail) > 0 {
@@ -373,6 +383,13 @@ type Credential struct {
 	AllowedDomains []string
 }
 
+// TriggerNode is the trigger a run started from: its type and its
+// parameters, read only.
+type TriggerNode struct {
+	Type       string
+	Parameters map[string]any
+}
+
 // Request is runtime input supplied by the trigger that starts a graph, plus
 // the ambient context an executor needs to resolve expressions and
 // authenticate.
@@ -450,6 +467,12 @@ type Request struct {
 	ParameterLabel func(path []any, template string) string
 	// Workflow identifies the workflow, backing `$workflow`.
 	Workflow expression.WorkflowContext
+	// Trigger is the node this run started from, for a node that answers its
+	// trigger and must know how (Respond to Chat reads the Chat Trigger's
+	// response mode). Empty for a run whose trigger the document no longer
+	// holds. A called sub-workflow carries its own trigger (the one its call
+	// selected, normally an Execute Workflow Trigger), never its caller's.
+	Trigger TriggerNode
 	// NodeState is per-node memory the runner owns for the whole execution,
 	// keyed by node ID.
 	//
@@ -1347,6 +1370,7 @@ func suspendWithCheckpoint(suspended *SuspendError, nodeID string, input workflo
 	checkpoint := snapshotCheckpoint(nodeID, suspended.Mode, input, attempt, state, request)
 	checkpoint.Partial = partial
 	checkpoint.Page = suspended.Page
+	checkpoint.ChatMessage = suspended.ChatMessage
 	raw, err := marshalCheckpoint(checkpoint)
 	if err != nil {
 		return nil, err
@@ -2500,8 +2524,10 @@ func cloneRequest(request Request) Request {
 		Execution:     request.Execution,
 		TriggerNodeID: request.TriggerNodeID,
 		// Shared, not copied: nothing writes a partial run's plan once it starts.
-		Partial:       request.Partial,
-		Workflow:      request.Workflow,
+		Partial:  request.Partial,
+		Workflow: request.Workflow,
+		// Shared, not copied: nothing writes the trigger's parameters.
+		Trigger:       request.Trigger,
 		Binaries:      request.Binaries,
 		Credentials:   request.Credentials,
 		Events:        request.Events,

@@ -201,7 +201,7 @@ func TestChatTriggerValidation(t *testing.T) {
 		// An expression is a map; read as options it holds none, and the
 		// chat would serve its defaults.
 		{name: "the options as one expression", parameters: map[string]any{"options": expression}, refused: "options cannot be an expression"},
-		{name: "Respond to Chat answers", parameters: map[string]any{"options": map[string]any{"responseMode": "responseNodes"}}, refused: "Respond to Chat nodes, which are not available yet"},
+		{name: "Respond to Chat answers", parameters: map[string]any{"options": map[string]any{"responseMode": "responseNodes"}}},
 		{name: "unknown response mode", parameters: map[string]any{"options": map[string]any{"responseMode": "eventually"}}, refused: `options.responseMode "eventually"`},
 		{name: "unknown history source", parameters: map[string]any{"options": map[string]any{"loadPreviousSession": "cookies"}}, refused: `options.loadPreviousSession "cookies"`},
 	} {

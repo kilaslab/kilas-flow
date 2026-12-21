@@ -29,6 +29,7 @@
         "leave",
         "member",
         "pinChatMessage",
+        "sendAndWait",
         "sendAnimation",
         "sendAudio",
         "sendChatAction",
@@ -408,6 +409,82 @@
         "get"
       ],
       "description": "The file to resolve and download."
+    },
+    {
+      "key": "message",
+      "label": "Message",
+      "kind": "string",
+      "resources": [
+        "message"
+      ],
+      "operations": [
+        "sendAndWait"
+      ],
+      "description": "The question to send. Sent in Telegram's Markdown, as n8n sends it, with the response buttons under it; a message Telegram cannot parse as Markdown (an unpaired _, *, ` or [) is resent once as plain text.",
+      "required": true,
+      "typeOptions": {
+        "rows": 4
+      }
+    },
+    {
+      "key": "responseType",
+      "label": "Response Type",
+      "kind": "options",
+      "resources": [
+        "message"
+      ],
+      "operations": [
+        "sendAndWait"
+      ],
+      "description": "How the chat answers: approval buttons (approve, or approve and decline), or a link to a page with a text box. The run waits until someone answers, then continues with {data: {approved}} or {data: {text}}.",
+      "default": "approval",
+      "options": [
+        {
+          "label": "Approval",
+          "value": "approval"
+        },
+        {
+          "label": "Free Text",
+          "value": "freeText"
+        }
+      ]
+    },
+    {
+      "key": "approvalOptions",
+      "label": "Approval Options",
+      "kind": "collection",
+      "resources": [
+        "message"
+      ],
+      "operations": [
+        "sendAndWait"
+      ],
+      "description": "For an approval: values.approvalType (single: approve only; double: approve and decline), values.approveLabel, values.disapproveLabel."
+    },
+    {
+      "key": "options",
+      "label": "Options",
+      "kind": "collection",
+      "resources": [
+        "message"
+      ],
+      "operations": [
+        "sendAndWait"
+      ],
+      "description": "limitWaitTime.values (limitType afterTimeInterval with resumeAmount and resumeUnit, or atSpecifiedTime with maxDateAndTime: at the limit the run goes on with this node's input), appendAttribution, messageButtonLabel, responseFormTitle, responseFormDescription, responseFormButtonLabel."
+    },
+    {
+      "key": "chatApproval",
+      "label": "Approve Within Chat",
+      "kind": "boolean",
+      "resources": [
+        "message"
+      ],
+      "operations": [
+        "sendAndWait"
+      ],
+      "description": "n8n's in-chat approval, which only named approvers could answer. Not supported here: the node is refused while it is on. Switch it off to approve through link buttons, which anyone in the chat can press.",
+      "default": false
     }
   ],
   "resources": [
@@ -921,6 +998,11 @@
               "property": "message_id"
             }
           ]
+        },
+        {
+          "name": "sendAndWait",
+          "description": "Send a message with buttons that open this run's response page, and wait for the answer. Run by the server's own code: it suspends the run, which no request can.",
+          "native": true
         }
       ]
     },

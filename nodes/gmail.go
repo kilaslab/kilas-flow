@@ -17,6 +17,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/poller"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
+	"github.com/kilaslab/kilas-flow/internal/webhook"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -177,22 +178,17 @@ func validateGmailConfiguration(n workflow.Node) error {
 		return nil
 	}
 	responseType, literal := n.Parameters["responseType"].(string)
-	if literal && responseType != "" && responseType != "approval" && responseType != "freeText" && responseType != "customForm" {
-		return fmt.Errorf("send and wait response type %q is not supported; use approval, freeText or customForm", responseType)
-	}
-	if literal && responseType == "customForm" {
-		if err := validateGmailCustomForm(n.Parameters); err != nil {
-			return err
+	if literal && responseType != "" {
+		if err := webhook.SendAndWaitResponseTypeRefusal(responseType, true); err != nil {
+			return fmt.Errorf("send and wait %w", err)
+		}
+		if responseType == webhook.SendAndWaitCustomForm {
+			if err := validateGmailCustomForm(n.Parameters); err != nil {
+				return err
+			}
 		}
 	}
-	values := mapValue(mapValue(mapValue(n.Parameters["options"])["limitWaitTime"])["values"])
-	if amount, ok := values["resumeAmount"].(float64); ok && amount < 0 {
-		return fmt.Errorf("a wait limit cannot be negative")
-	}
-	if textValue(values["limitType"], waitLimitAfterInterval) == waitLimitAtTime && values != nil && values["maxDateAndTime"] == nil {
-		return fmt.Errorf("a wait limit at a specified time needs that time")
-	}
-	return nil
+	return webhook.ValidateSendAndWaitLimit(n.Parameters)
 }
 
 // validateGmailCustomForm checks a custom form's fields as written; fields an
@@ -220,7 +216,7 @@ func validateGmailCustomForm(parameters map[string]any) error {
 	if textValue(parameters["defineForm"], formDefineFields) == formDefineFields && expression.IsExpression(parameters["formFields"]) {
 		return nil
 	}
-	_, err := gmailCustomFormFields(parameters)
+	_, err := sendAndWaitCustomFormFields(parameters)
 	return err
 }
 

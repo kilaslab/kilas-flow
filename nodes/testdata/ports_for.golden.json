@@ -102,6 +102,20 @@
         }
       ]
     },
+    "kilasflow.respondToChat": {
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
     "kilasflow.textSplitter": {
       "inputs": null,
       "outputs": [
@@ -4380,6 +4394,273 @@
         "mode": "webhook"
       },
       "inputs": null,
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "no parameters",
+      "nodeType": "kilasflow.respondToChat",
+      "parameters": null,
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "empty options",
+      "nodeType": "kilasflow.respondToChat",
+      "parameters": {
+        "options": {}
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "options as text",
+      "nodeType": "kilasflow.respondToChat",
+      "parameters": {
+        "options": "memoryConnection"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "options as an expression",
+      "nodeType": "kilasflow.respondToChat",
+      "parameters": {
+        "options": {
+          "mode": "expression",
+          "value": "{{ $json.options }}"
+        }
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "memory",
+          "kind": "ai_memory",
+          "displayName": "Memory",
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "memory as an expression",
+      "nodeType": "kilasflow.respondToChat",
+      "parameters": {
+        "options": {
+          "memoryConnection": {
+            "mode": "expression",
+            "value": "{{ $json.remember }}"
+          }
+        }
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "memory",
+          "kind": "ai_memory",
+          "displayName": "Memory",
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "memory on",
+      "nodeType": "kilasflow.respondToChat",
+      "parameters": {
+        "options": {
+          "memoryConnection": true
+        }
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "memory",
+          "kind": "ai_memory",
+          "displayName": "Memory",
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "memory on while waiting",
+      "nodeType": "kilasflow.respondToChat",
+      "parameters": {
+        "operation": "sendAndWait",
+        "options": {
+          "memoryConnection": true
+        }
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "memory",
+          "kind": "ai_memory",
+          "displayName": "Memory",
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "memory off",
+      "nodeType": "kilasflow.respondToChat",
+      "parameters": {
+        "options": {
+          "memoryConnection": false
+        }
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "memory as text",
+      "nodeType": "kilasflow.respondToChat",
+      "parameters": {
+        "options": {
+          "memoryConnection": "true"
+        }
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "top-level switch is not the option",
+      "nodeType": "kilasflow.respondToChat",
+      "parameters": {
+        "memoryConnection": true
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "offered operation send",
+      "nodeType": "kilasflow.respondToChat",
+      "parameters": {
+        "operation": "send"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "offered operation sendAndWait",
+      "nodeType": "kilasflow.respondToChat",
+      "parameters": {
+        "operation": "sendAndWait"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
       "outputs": [
         {
           "name": "main",

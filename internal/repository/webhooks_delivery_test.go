@@ -2,6 +2,7 @@ package repository_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -238,6 +239,113 @@ func TestPruneExpiredDeliveriesKeepsLiveClaims(t *testing.T) {
 			t.Errorf("a second PruneExpiredDeliveries() error = %v", err)
 		} else if deliveryCount(t, db, "drv-prune-route", "live-1") != 1 {
 			t.Errorf("a second sweep (%d pruned) took a live claim", again)
+		}
+	})
+}
+
+// Renewing a claim points it at the newest execution and keeps it for the
+// window from now, for the owning tenant only.
+func TestRenewDeliveryMovesTheClaimAndItsExpiry(t *testing.T) {
+	eachDriver(t, func(t *testing.T, db *database.DB) {
+		ctx := context.Background()
+		store := repository.NewWorkflowStore(db.DB)
+		// The longest key a chat session claims under: a fixed prefix and a
+		// SHA-256 in hex, well inside delivery_id's 128 characters.
+		key := "chat-session:" + "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+
+		if _, claimed, err := store.ClaimDelivery(ctx, "drv-renew-a", "drv-renew-route", key, "", time.Minute); err != nil || !claimed {
+			t.Fatalf("ClaimDelivery() = (%v, %v), want it to win", claimed, err)
+		}
+		expiry := func() time.Time {
+			var expires time.Time
+			if err := db.Raw(`SELECT expires_at FROM webhook_deliveries WHERE route = ? AND delivery_id = ?`, "drv-renew-route", key).
+				Row().Scan(&expires); err != nil {
+				t.Fatalf("read the expiry: %v", err)
+			}
+			return expires
+		}
+		before := expiry()
+
+		if err := store.RenewDelivery(ctx, "drv-renew-b", "drv-renew-route", key, "exec-b", 48*time.Hour); !errors.Is(err, repository.ErrNotFound) {
+			t.Fatalf("RenewDelivery(other tenant) error = %v, want ErrNotFound: it found no row of its own", err)
+		}
+		if _, executionID := deliveryRow(t, db, "drv-renew-route", key); executionID != "" {
+			t.Errorf("another tenant renewed the claim to %q", executionID)
+		}
+		if unchanged := expiry(); !unchanged.Equal(before) {
+			t.Errorf("another tenant's renewal moved the expiry from %v to %v", before, unchanged)
+		}
+		if err := store.RenewDelivery(ctx, "drv-renew-a", "drv-renew-route", "chat-session:missing", "exec-m", time.Hour); !errors.Is(err, repository.ErrNotFound) {
+			t.Errorf("RenewDelivery(missing claim) error = %v, want ErrNotFound", err)
+		}
+		if err := store.RenewDelivery(ctx, "drv-renew-a", "drv-renew-route", key, "exec-2", 48*time.Hour); err != nil {
+			t.Fatalf("RenewDelivery(owner) error = %v", err)
+		}
+		if _, executionID := deliveryRow(t, db, "drv-renew-route", key); executionID != "exec-2" {
+			t.Errorf("the renewed claim's execution = %q, want exec-2", executionID)
+		}
+		if after := expiry(); !after.After(before.Add(47 * time.Hour)) {
+			t.Errorf("the renewed claim expires at %v, want about 48 hours from now (was %v)", after, before)
+		}
+		if err := store.RenewDelivery(ctx, "", "drv-renew-route", key, "exec-x", time.Hour); err == nil {
+			t.Error("RenewDelivery(empty tenant) = nil, want an error")
+		}
+	})
+}
+
+// ClaimDeliveryRecord answers the claim's expiry with its execution, as it
+// wrote it when it wins and as it found it when it loses; ExtendDelivery only
+// ever lengthens a claim that still names its execution, for its own tenant.
+func TestClaimDeliveryRecordAnswersTheExpiryAndExtendOnlyLengthens(t *testing.T) {
+	eachDriver(t, func(t *testing.T, db *database.DB) {
+		ctx := context.Background()
+		store := repository.NewWorkflowStore(db.DB)
+		key := "chat-session:extend"
+
+		won, claimed, err := store.ClaimDeliveryRecord(ctx, "drv-extend-a", "drv-extend-route", key, "", time.Hour)
+		if err != nil || !claimed {
+			t.Fatalf("ClaimDeliveryRecord() = (%v, %v), want it to win", claimed, err)
+		}
+		if until := time.Until(won.ExpiresAt); until < 59*time.Minute || until > time.Hour+time.Second {
+			t.Errorf("the won claim expires in %v, want an hour", until)
+		}
+		if err := store.RenewDelivery(ctx, "drv-extend-a", "drv-extend-route", key, "exec-1", time.Hour); err != nil {
+			t.Fatalf("RenewDelivery() error = %v", err)
+		}
+		found, claimed, err := store.ClaimDeliveryRecord(ctx, "drv-extend-a", "drv-extend-route", key, "", time.Hour)
+		if err != nil || claimed || found.ExecutionID != "exec-1" {
+			t.Fatalf("ClaimDeliveryRecord(again) = (%+v, %v, %v), want the renewed claim", found, claimed, err)
+		}
+		if found.ExpiresAt.Before(won.ExpiresAt.Add(-time.Second)) {
+			t.Errorf("the found claim expires at %v, before the first claim's %v", found.ExpiresAt, won.ExpiresAt)
+		}
+
+		later := time.Now().Add(30 * time.Hour)
+		for name, call := range map[string]func() error{
+			"another tenant": func() error {
+				return store.ExtendDelivery(ctx, "drv-extend-b", "drv-extend-route", key, "exec-1", later)
+			},
+			"another execution": func() error {
+				return store.ExtendDelivery(ctx, "drv-extend-a", "drv-extend-route", key, "exec-0", later)
+			},
+			"an earlier instant": func() error {
+				return store.ExtendDelivery(ctx, "drv-extend-a", "drv-extend-route", key, "exec-1", time.Now())
+			},
+		} {
+			if err := call(); err != nil {
+				t.Fatalf("ExtendDelivery(%s) error = %v", name, err)
+			}
+			again, _, _ := store.ClaimDeliveryRecord(ctx, "drv-extend-a", "drv-extend-route", key, "", time.Hour)
+			if again.ExpiresAt.Sub(found.ExpiresAt).Abs() > time.Second {
+				t.Errorf("ExtendDelivery(%s) moved the expiry from %v to %v", name, found.ExpiresAt, again.ExpiresAt)
+			}
+		}
+		if err := store.ExtendDelivery(ctx, "drv-extend-a", "drv-extend-route", key, "exec-1", later); err != nil {
+			t.Fatalf("ExtendDelivery() error = %v", err)
+		}
+		extended, _, _ := store.ClaimDeliveryRecord(ctx, "drv-extend-a", "drv-extend-route", key, "", time.Hour)
+		if extended.ExpiresAt.Sub(later).Abs() > time.Second {
+			t.Errorf("the extended claim expires at %v, want %v", extended.ExpiresAt, later)
 		}
 	})
 }

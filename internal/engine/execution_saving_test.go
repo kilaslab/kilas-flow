@@ -646,3 +646,26 @@ func TestACrashSettledRunFollowsItsSettings(t *testing.T) {
 		t.Fatalf("sweep deleted %d runs, want the crashed one", got)
 	}
 }
+
+// A workflow with a Respond to Chat node saves its progress as it goes
+// whatever saveExecutionProgress says: its chat reads the messages from the
+// stored node runs while the run works.
+func TestARespondToChatWorkflowAlwaysSavesItsProgress(t *testing.T) {
+	unsaved := workflow.Document{
+		Settings: map[string]any{"saveExecutionProgress": false},
+		Nodes:    []workflow.Node{{ID: "manual", Type: "kilasflow.manual"}},
+	}
+	if engine.ProgressPersisted(unsaved, false) {
+		t.Error("a workflow with progress off and no chat node saves its progress")
+	}
+	if !engine.ProgressPersisted(unsaved, true) {
+		t.Error("the relay did not force progress saving")
+	}
+	if !engine.ProgressPersisted(workflow.Document{}, false) {
+		t.Error("progress saving is off by default")
+	}
+	unsaved.Nodes = append(unsaved.Nodes, workflow.Node{ID: "say", Type: engine.RespondToChatNodeType})
+	if !engine.ProgressPersisted(unsaved, false) {
+		t.Error("a workflow with a Respond to Chat node does not save its progress with saveExecutionProgress false")
+	}
+}

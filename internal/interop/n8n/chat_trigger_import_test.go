@@ -603,10 +603,9 @@ func TestChatTriggerImportNamesDefaultWording(t *testing.T) {
 	}
 }
 
-// responseNodes is kept as written and reported as blocking: the chat
-// validator refuses it until Respond to Chat exists here, and a value mapped
-// to lastNode would keep answering from the last node after it does.
-func TestChatTriggerImportKeepsResponseNodesAndReportsIt(t *testing.T) {
+// A chat that answers through Respond to Chat nodes imports as it was, and
+// so do its Respond to Chat nodes: nothing blocks it, and it compiles.
+func TestChatTriggerImportKeepsResponseNodesWithItsRespondToChatNodes(t *testing.T) {
 	t.Parallel()
 
 	respond := `,{"id":"r","name":"Respond to Chat","type":"@n8n/n8n-nodes-langchain.chat","typeVersion":1.3,"position":[440,0],
@@ -618,43 +617,26 @@ func TestChatTriggerImportKeepsResponseNodesAndReportsIt(t *testing.T) {
 	if got := chatParameters(t, result)["options"].(map[string]any)["responseMode"]; got != "responseNodes" {
 		t.Errorf("responseMode = %#v, want responseNodes kept", got)
 	}
-	issue := chatIssues(result)["options.responseMode"]
-	if issue.Severity != n8n.SeverityBlocking || !strings.Contains(issue.Reason, "Respond to Chat") {
-		t.Errorf("responseNodes issue = %#v, want blocking and naming Respond to Chat", issue)
+	if issue, reported := chatIssues(result)["options.responseMode"]; reported {
+		t.Errorf("responseNodes reported %#v, want no note now that Respond to Chat imports", issue)
 	}
-	var placeholder n8n.ImportIssue
-	for _, candidate := range result.Unsupported {
-		if candidate.NodeName == "Respond to Chat" && candidate.Field == "" {
-			placeholder = candidate
+	for _, issue := range result.Unsupported {
+		if issue.Severity == n8n.SeverityBlocking {
+			t.Errorf("blocking issue %#v, want none", issue)
 		}
 	}
-	if placeholder.Severity != n8n.SeverityBlocking || !strings.Contains(placeholder.Reason, "@n8n/n8n-nodes-langchain.chat") {
-		t.Errorf("Respond to Chat placeholder issue = %#v", placeholder)
+	respondNode := nodeByName(result.Document, "Respond to Chat")
+	if respondNode.Type != n8n.RespondToChatNodeType {
+		t.Fatalf("Respond to Chat imported as %q, want %s", respondNode.Type, n8n.RespondToChatNodeType)
 	}
-	if placeholder.ReplacementType != "kilasflow.respondToWebhook" {
-		t.Errorf("Respond to Chat suggests %q, want kilasflow.respondToWebhook", placeholder.ReplacementType)
+	if got := respondNode.Parameters["message"]; !reflect.DeepEqual(got, map[string]any{"mode": "expression", "value": "{{ $json.output }}"}) {
+		t.Errorf("message = %#v, want the expression carried", got)
 	}
 
-	// The chat's own validator says the same thing at activation.
 	document := result.Document
 	document.ID = "wf_chat"
-	kept := document.Nodes[:0]
-	for _, candidate := range document.Nodes {
-		if candidate.Name != "Respond to Chat" {
-			kept = append(kept, candidate)
-		}
-	}
-	document.Nodes = kept
-	edges := document.Connections[:0]
-	for _, connection := range document.Connections {
-		if connection.Source.NodeID != "r" && connection.Target.NodeID != "r" {
-			edges = append(edges, connection)
-		}
-	}
-	document.Connections = edges
-	_, err := workflow.Compile(withAttachedCredentials(t, document), registry(t))
-	if err == nil || !strings.Contains(err.Error(), "responseNodes") {
-		t.Errorf("Compile() error = %v, want the chat's refusal of responseNodes", err)
+	if _, err := workflow.Compile(withAttachedCredentials(t, document), registry(t)); err != nil {
+		t.Errorf("Compile() error = %v, want the chat and its Respond to Chat node to compile", err)
 	}
 }
 

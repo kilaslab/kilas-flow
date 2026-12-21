@@ -34,7 +34,7 @@ Reuse the existing browser e2e harness (FEAT-cx3hq1). Seed a deterministic works
 
 - AC1: #374 adds e2e/visual/surfaces.spec.ts (12 surfaces × dark/light × 1440/1280, seeded worker workspace, fixed clock and timestamps) and commits 75 baselines; CI's make test-visual compares them on every PR. Re-record with the Visual baselines workflow (#340) and scripts/pull-visual-baselines.sh.
 - AC2: #341 colour-literal lint; text-[…] budget 0 (#348); rounded-[…] budget 3 (#371), all three geometry (trigger half-pill ×2, scroll-area inherit); palette and duration rules in palette-lint and motion-lint, all run by pnpm lint:tokens.
-- AC3 open: surfaces soft-assert 0 contrast failures, ≤6 sizes, ≥11px, ≤3 weights (all pass). Radii (editor 7 non-pill), control heights (inspector 6, picker 7) and backgrounds (sticky canvas 17, the 7 sticky fills included) are logged as DESIGN-BUDGET but over target; next: name offenders per height/radius, decide whether sticky fills count, then fix.
+- AC3 open: surfaces soft-assert 0 contrast failures, ≤6 sizes, ≥11px, ≤3 weights, ≤4 box radii (4/6/10 after the radius steps, plus a port or run badge on canvas) and ≤3 control heights on 24/28/32; all pass. Backgrounds are logged, not held: the sticky-heavy canvas counts 17 with its 7 sticky fills; decide whether content fills count before holding it.
 - AC4: the baselines workflow's flake check ran the suite 3× with 0 diffs (225/225).
 
 Source: the 2026-09-23 frontend visual audit. The owner chose direction A, "Kunyit", after rejecting "Nila" for resembling qonflo.ai. The full audit and draft tokens are attached to the parent epic.
