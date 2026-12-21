@@ -33,9 +33,13 @@ function browserSource(url: string): EventSourceLike | null {
 export function watchExecutionEvents(
 	executionID: string,
 	onEvent: (event: ExecutionEvent) => void,
-	open: (url: string) => EventSourceLike | null = browserSource
+	open: (url: string) => EventSourceLike | null = browserSource,
+	after = 0
 ): ExecutionWatch {
-	const source = open(`/api/v1/executions/${encodeURIComponent(executionID)}/events`);
+	// `after` resumes the feed past an event already seen, as Last-Event-ID
+	// does (EventSource cannot set that header on its first request).
+	const query = after > 0 ? `?from=${after}` : '';
+	const source = open(`/api/v1/executions/${encodeURIComponent(executionID)}/events${query}`);
 	if (!source) {
 		return { terminal: new Promise<string>(() => {}), close: () => {} };
 	}

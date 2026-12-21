@@ -48,10 +48,12 @@ export type ChatHost = {
 	respondsWithNodes?: () => boolean;
 	/**
 	 * Answers the question a run waiting on a Respond to Chat node asked, and
-	 * follows the run on until it finishes or asks again. Absent: a waiting
-	 * run is never answered here, and the next message starts a new run.
+	 * follows the run on until it finishes or asks again. Its stream opens
+	 * after event `after`, the pause, as Last-Event-ID would. Absent: a
+	 * waiting run is never answered here, and the next message starts a new
+	 * run.
 	 */
-	reply?: (executionId: string, payload: ChatSendPayload, onEvent: (event: ExecutionEvent) => void) => Promise<ExecutionResource>;
+	reply?: (executionId: string, payload: ChatSendPayload, onEvent: (event: ExecutionEvent) => void, after: number) => Promise<ExecutionResource>;
 	/** Gives up on a run waiting for the chat's reply: Reset session cancels it. */
 	abandon?: (executionId: string) => Promise<void>;
 };
@@ -111,8 +113,9 @@ export class ChatSession {
 	/** The messages of the waiting run already in the conversation, by key, so its next part adds only what follows. */
 	#shown = new Set<string>();
 	/**
-	 * The last live event of the waiting run before it paused: the resumed
-	 * run's stream may replay the events before it, which were already shown.
+	 * The waiting run's pause in its event stream: its `execution.waiting`
+	 * event, or the last event seen when the run's record said it waits before
+	 * that event arrived. The resumed run's stream opens after it.
 	 */
 	#pausedAfter = 0;
 
@@ -160,19 +163,33 @@ export class ChatSession {
 			this.#shown = new Set();
 			this.#pausedAfter = 0;
 		}
-		const replayedUpTo = this.#pausedAfter;
-		let lastEvent = replayedUpTo;
+		const after = this.#pausedAfter;
+		// Where this run's stream stands: its last event, and its pause once
+		// it pauses. Event ids count within one server process, so neither is
+		// compared with the resumed stream's ids, which start over at 1 after
+		// a restart; the server opens that stream after the pause instead.
+		let lastEvent = 0;
+		let pausedAt = 0;
+		// The resumed part of a run begins with its own execution.started.
+		// Anything before it is the paused part, which the server replays when
+		// the pause above was only the last event seen: the run's record said
+		// it waits before its stream had delivered all it sent.
+		let resumed = !answering;
 		const started = performance.now();
 		try {
 			const payload: ChatSendPayload = { action: 'sendMessage', sessionId: this.sessionId, chatInput };
 			const onEvent = (event: ExecutionEvent) => {
-				if (answering && event.id <= replayedUpTo) return;
-				lastEvent = Math.max(lastEvent, event.id);
+				if (!resumed) {
+					if (event.type !== 'execution.started') return;
+					resumed = true;
+				}
+				lastEvent = event.id;
+				if (event.type === 'execution.waiting') pausedAt = event.id;
 				if (event.type.startsWith('ai.')) this.liveEvents = [...this.liveEvents, event];
 				const sent = liveChatMessage(event);
 				if (sent !== null) this.liveSent = [...this.liveSent, { key: String(event.id), text: sent }];
 			};
-			const execution = answering && this.#host.reply ? await this.#host.reply(answering.executionId, payload, onEvent) : await this.#host.send(payload, onEvent);
+			const execution = answering && this.#host.reply ? await this.#host.reply(answering.executionId, payload, onEvent, after) : await this.#host.send(payload, onEvent);
 			const seconds = Math.max(0.1, Math.round((performance.now() - started) / 100) / 10);
 			const nodes = this.#host.nodes();
 			// A run whose Respond to Chat nodes sent messages is answered by them,
@@ -185,7 +202,7 @@ export class ChatSession {
 					: [chatReplyFromExecution(execution, this.#host.triggerNodeId(), nodes)];
 			if (question !== null) {
 				this.#shown = new Set(sent.map((message) => message.key));
-				this.#pausedAfter = lastEvent;
+				this.#pausedAfter = pausedAt || lastEvent;
 				this.waiting = { executionId: execution.id, question };
 			}
 			// The tools the run streamed belong to the first thing it said.

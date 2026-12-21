@@ -550,7 +550,19 @@
 			// The live stream ends the wait the moment the run does, instead of up
 			// to a poll later, and feeds the Chat panel its progress. The poll
 			// stays as the fallback and as the source of truth.
-			const watch = watchExecutionEvents(queued.data.id, (event) => selection?.onEvent?.(event));
+			// A run the chat resumes is followed from its pause on: what it sent
+			// before was shown when it asked.
+			let paused: () => void = () => {};
+			const pauseSeen = new Promise<void>((resolve) => (paused = resolve));
+			const watch = watchExecutionEvents(
+				queued.data.id,
+				(event) => {
+					selection?.onEvent?.(event);
+					if (event.type === 'execution.waiting') paused();
+				},
+				undefined,
+				reply?.after ?? 0
+			);
 			let streamEnded = false;
 			const ended = watch.terminal.then(() => {
 				streamEnded = true;
@@ -571,7 +583,12 @@
 					}
 					// Waiting for the chat's answer: the Chat panel shows the question
 					// and its next message resumes the run.
-					if (status === 'waiting' && execution.data.waitingChatMessage !== undefined) return execution.data;
+					// The stream gets a moment to deliver the pause itself, so the
+					// panel knows where the run's answered part will start.
+					if (status === 'waiting' && execution.data.waitingChatMessage !== undefined) {
+						await Promise.race([pauseSeen, sleep(2000)]);
+						return execution.data;
+					}
 				}
 			} finally {
 				watch.close();

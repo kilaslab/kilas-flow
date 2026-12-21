@@ -191,6 +191,13 @@ func (broker *Broker) Subscribe(tenantID, executionID string, afterID uint64) *S
 		current = &stream{subscribers: make(map[*Subscription]struct{})}
 		broker.streams[key] = current
 	}
+	// IDs count within one process. A resume point past the last one issued
+	// here was issued by an earlier process — the server restarted while the
+	// client held it, as a run paused on a chat question can — so every
+	// event retained here is one the client has not seen.
+	if afterID > current.lastID {
+		afterID = 0
+	}
 	replay := make([]Event, 0, len(current.history))
 	for _, event := range current.history {
 		if event.ID > afterID {

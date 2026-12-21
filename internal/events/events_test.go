@@ -112,6 +112,44 @@ func TestSubscribeReplaysEventsAfterTheRequestedID(t *testing.T) {
 	}
 }
 
+// IDs count within one process. A client holding an ID from before a
+// restart — a run paused on a chat question, answered after the server came
+// back — resumes past it, and the new process's first events, numbered from
+// 1 again, must not be skipped as already seen.
+func TestSubscribePastTheLastIssuedIDReplaysEverythingRetained(t *testing.T) {
+	t.Parallel()
+
+	broker := events.NewBroker(events.BrokerOptions{BufferPerExecution: 10})
+	broker.Publish(events.Event{TenantID: "tenant-a", ExecutionID: "exec-1", Type: events.ExecutionStarted})
+	broker.Publish(events.Event{TenantID: "tenant-a", ExecutionID: "exec-1", Type: events.NodeStarted})
+
+	subscription := broker.Subscribe("tenant-a", "exec-1", 40)
+	defer subscription.Close()
+	var ids []uint64
+	for range 2 {
+		select {
+		case event := <-subscription.Events():
+			ids = append(ids, event.ID)
+		case <-time.After(time.Second):
+			t.Fatal("the new process's events were not replayed")
+		}
+	}
+	if len(ids) != 2 || ids[0] != 1 || ids[1] != 2 {
+		t.Fatalf("replayed IDs = %v, want 1,2", ids)
+	}
+	if subscription.Truncated() {
+		t.Error("a restart's replay was reported as truncated")
+	}
+
+	// A resume point this process issued still resumes.
+	resumed := broker.Subscribe("tenant-a", "exec-1", 2)
+	defer resumed.Close()
+	broker.Publish(events.Event{TenantID: "tenant-a", ExecutionID: "exec-1", Type: events.ExecutionCompleted})
+	if event := <-resumed.Events(); event.ID != 3 {
+		t.Fatalf("resumed at ID %d, want 3", event.ID)
+	}
+}
+
 func TestSubscribeFromZeroReplaysTheWholeRetainedHistory(t *testing.T) {
 	t.Parallel()
 

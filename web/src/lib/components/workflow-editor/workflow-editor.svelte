@@ -47,9 +47,10 @@
 		/**
 		 * Answers the question a Respond to Chat node asked in a run the Chat
 		 * panel started, instead of starting a run: the host posts the reply
-		 * to that execution and follows it on. Only the Chat panel sets it.
+		 * to that execution and follows it on, its stream opened after event
+		 * `after` (the pause). Only the Chat panel sets it.
 		 */
-		chatReply?: { executionId: string; sessionId: string; chatInput: string };
+		chatReply?: { executionId: string; sessionId: string; chatInput: string; after: number };
 	};
 
 	export type WorkflowHistoryHost = {
@@ -2394,8 +2395,8 @@
 	 * run it already started goes on, so nothing is saved first (an edit made
 	 * while it waited is the next run's).
 	 */
-	async function replyChat(executionId: string, payload: ChatSendPayload, onEvent: (event: ExecutionEvent) => void): Promise<ExecutionResource> {
-		const execution = await trackedRun({ chatReply: { executionId, sessionId: payload.sessionId, chatInput: payload.chatInput }, onEvent });
+	async function replyChat(executionId: string, payload: ChatSendPayload, onEvent: (event: ExecutionEvent) => void, after: number): Promise<ExecutionResource> {
+		const execution = await trackedRun({ chatReply: { executionId, sessionId: payload.sessionId, chatInput: payload.chatInput, after }, onEvent });
 		if (!execution) {
 			throw new Error(m.editor_chat_send_failed({ error: m.workflows_run_watch_stopped() }));
 		}

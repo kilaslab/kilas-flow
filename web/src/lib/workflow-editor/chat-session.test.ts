@@ -426,28 +426,64 @@ describe('ChatSession', () => {
 			expect(replies).toHaveLength(1);
 		});
 
-		it('does not show again what the resumed run’s stream replays from before the pause', async () => {
+		/** A session whose first message pauses at a question, with its stream played by the test. */
+		function pausing(before: ExecutionEvent[]) {
+			const resumes: number[] = [];
 			let emitReply: (event: ExecutionEvent) => void = () => {};
 			let finish: (value: ExecutionResource) => void = () => {};
 			const session = new ChatSession({
 				...host(async (_payload, onEvent) => {
-					onEvent({ id: 3, type: 'chat.message', executionId: 'exec_wait', nodeId: 'respond', at: '', data: { chatMessage: 'Let me check.' } });
-					return responders(['Let me check.'], { id: 'exec_wait', status: 'waiting', waitingChatMessage: 'Which size?' });
+					for (const event of before) onEvent(event);
+					return responders(['Let me check.', 'Hold on.'], { id: 'exec_wait', status: 'waiting', waitingChatMessage: 'Which size?' });
 				}).value,
 				respondsWithNodes: () => true,
-				reply: (_executionId, _payload, onEvent) => {
+				reply: (_executionId, _payload, onEvent, after) => {
+					resumes.push(after);
 					emitReply = onEvent;
 					return new Promise((resolve) => (finish = resolve));
 				}
 			});
-			await session.send('a shirt');
-			const pending = session.send('Large');
-			emitReply({ id: 3, type: 'chat.message', executionId: 'exec_wait', nodeId: 'respond', at: '', data: { chatMessage: 'Let me check.' } });
-			emitReply({ id: 9, type: 'chat.message', executionId: 'exec_wait', nodeId: 'respond', at: '', data: { chatMessage: 'Large it is.' } });
-			expect(session.liveSent.map((message) => message.text)).toEqual(['Large it is.']);
-			finish(responders(['Let me check.', 'Large it is.'], { id: 'exec_wait' }));
+			return { session, resumes, emit: (event: ExecutionEvent) => emitReply(event), finish: (value: ExecutionResource) => finish(value) };
+		}
+		const event = (id: number, type: string, chatMessage?: string): ExecutionEvent => ({
+			id,
+			type,
+			executionId: 'exec_wait',
+			nodeId: chatMessage === undefined ? undefined : 'respond',
+			at: '',
+			data: chatMessage === undefined ? undefined : { chatMessage }
+		});
+
+		it('resumes after the pause when the record said it waits before the stream delivered all it sent', async () => {
+			// The poll saw `waiting` after event 2: "Hold on." and the pause
+			// itself had not come through the stream yet.
+			const chat = pausing([event(1, 'execution.started'), event(2, 'chat.message', 'Let me check.')]);
+			await chat.session.send('a shirt');
+			const pending = chat.session.send('Large');
+			expect(chat.resumes).toEqual([2]);
+			// The server replays what followed event 2: the paused part's tail, then the answered part.
+			chat.emit(event(3, 'chat.message', 'Hold on.'));
+			chat.emit(event(4, 'execution.waiting'));
+			chat.emit(event(5, 'execution.started'));
+			chat.emit(event(6, 'chat.message', 'Large it is.'));
+			expect(chat.session.liveSent.map((message) => message.text)).toEqual(['Large it is.']);
+			chat.finish(responders(['Let me check.', 'Hold on.', 'Large it is.'], { id: 'exec_wait' }));
 			await pending;
-			expect(session.messages.slice(-1).map((message) => message.text)).toEqual(['Large it is.']);
+			expect(chat.session.messages.map((message) => message.text)).toEqual(['a shirt', 'Let me check.', 'Hold on.', 'Which size?', 'Large', 'Large it is.']);
+		});
+
+		it('resumes after the pause event, and shows the answered part a restarted server numbers from 1 again', async () => {
+			const chat = pausing([event(1, 'execution.started'), event(2, 'chat.message', 'Let me check.'), event(3, 'chat.message', 'Hold on.'), event(4, 'execution.waiting')]);
+			await chat.session.send('a shirt');
+			const pending = chat.session.send('Large');
+			expect(chat.resumes).toEqual([4]);
+			// A new process: its ids start over, below the pause.
+			chat.emit(event(1, 'execution.started'));
+			chat.emit(event(2, 'chat.message', 'Large it is.'));
+			expect(chat.session.liveSent.map((message) => message.text)).toEqual(['Large it is.']);
+			chat.finish(responders(['Let me check.', 'Hold on.', 'Large it is.'], { id: 'exec_wait' }));
+			await pending;
+			expect(chat.session.messages.slice(-1).map((message) => message.text)).toEqual(['Large it is.']);
 		});
 
 		it('answers once: a refused answer leaves no wait behind, so the next message starts a new run', async () => {
