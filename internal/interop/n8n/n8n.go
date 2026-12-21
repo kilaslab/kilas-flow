@@ -689,12 +689,14 @@ var mappings = []mapping{
 		exportTypeVersion: 1.9, toKilas: chainToKilas, toN8N: chainToN8N,
 	},
 	{
-		// Editor-only in this slice: hosted chat, embed widgets, CORS and
-		// public auth are dropped rather than run. All published 1.x versions
-		// land here so a 1.1 corpus node and a 1.4 export are not placeholders.
-		n8nType: "@n8n/n8n-nodes-langchain.chatTrigger", kilasType: ChatTriggerNodeType, kilasVersion: workflow.V(1),
-		exportTypeVersion: 1.1, publishedVersions: []float64{1, 1.1, 1.2, 1.3, 1.4},
-		toKilas: chatTriggerToKilas, toN8N: chatTriggerToN8N,
+		// The chat's settings cross under n8n's own keys, the hosted page,
+		// the embedded widget and their auth included; see chat_trigger.go.
+		// Every published version lands here, and a chat that streams or
+		// answers through Respond to Chat goes back at a version that has it.
+		n8nType: n8nChatTriggerType, kilasType: ChatTriggerNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1.1, publishedVersions: []float64{1, 1.1, 1.2, 1.3, 1.4, 1.5},
+		minimumExportVersion: chatTriggerMinimumVersion,
+		toKilas:              chatTriggerToKilas, toN8N: chatTriggerToN8N,
 	},
 	{
 		n8nType: "@n8n/n8n-nodes-langchain.lmChatOpenAi", kilasType: "kilasflow.lmChatOpenAi", kilasVersion: workflow.V(1),
@@ -1319,8 +1321,9 @@ const FormTriggerType = "kilasflow.formTrigger"
 // trigger, mirrored from nodes.FormNodeType.
 const FormNodeType = "kilasflow.form"
 
-// ChatTriggerNodeType is the editor chat start, mirrored from
-// nodes.ChatTriggerNodeType. Hosted chat is not mapped; the node itself is.
+// ChatTriggerNodeType is the chat start, mirrored from
+// nodes.ChatTriggerNodeType: the canvas chat, a hosted page or an embedded
+// widget, all imported with their n8n settings.
 const ChatTriggerNodeType = "kilasflow.chatTrigger"
 
 const (
@@ -2666,6 +2669,19 @@ func importConnections(source Connections, listed []string, idByName, typeByID m
 								})
 							}
 						}
+					}
+					if sourceOK && !targetOK && kind == workflow.ConnectionMemory && typeByID[targetID] == ChatTriggerNodeType {
+						// The trigger has a Memory input only while it shows a
+						// public chat's earlier messages from memory, in n8n
+						// as here, so this edge did nothing there either.
+						issues = append(issues, Unsupported{
+							Severity: SeverityDropped,
+							NodeName: target.Node, NodeID: targetID, Field: "connections",
+							Reason: fmt.Sprintf("the memory %q connected to this chat trigger was not carried: the trigger reads a memory "+
+								"only when the chat is public and shows earlier messages from memory, which this chat does not, "+
+								"so n8n did not read it either", sourceName),
+						})
+						continue
 					}
 					if !sourceOK || !targetOK {
 						// Held back rather than dropped silently: recording an

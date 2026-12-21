@@ -393,5 +393,27 @@ the LangChain history. One difference is deliberate:
 - n8n's `n8nUserAuth` is `kilasflowUserAuth` here, and it also admits embed
   sessions, which is how a SaaS lets its own customers into a chat.
 
-Importing an n8n workflow does not yet carry the public chat's settings: the
-trigger arrives private, and the import report lists what was dropped.
+Importing an n8n workflow carries the chat as it was: public or private,
+hosted or embedded, its authentication, opening messages and options, from
+every version n8n publishes (1 to 1.5). A setting the export left out because it
+held n8n's default arrives as the value the chat ran with. The import report
+names what changes:
+
+- `n8nUserAuth` arrives as `kilasflowUserAuth`. n8n's
+  `requireExecuteAccess` and `trustedSource` are not carried, so any signed-in
+  member of the workspace can chat, and the item always carries `user`.
+- The memory wired into a public chat that shows earlier messages from memory
+  stays wired. A private chat has no Memory input in n8n, so a memory wired to
+  one, and its `loadPreviousSession: memory`, are not carried.
+- `responseNodes` is kept and flagged; the chat is refused at activation until
+  Respond to Chat arrives or the response mode is changed.
+- An expression in a chat setting is kept and flagged, since the chat refuses
+  one.
+- n8n Chat Hub's settings, `options.autoSaveHighlightedData` and
+  `binaryPropertyName` are not carried, and texts left at n8n's defaults show
+  KilasFlow's own wording.
+
+The chat's address is minted here on activation, so share the new link.
+Exporting writes the chat back under n8n's keys, `kilasflowUserAuth` as
+`n8nUserAuth` with `includeUserInOutput` on. The full list is in
+[Migrating from n8n](/guides/n8n-migration/#triggers).

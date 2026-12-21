@@ -32,6 +32,21 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- **Importing an n8n chat keeps it public.** The n8n importer carries the Chat
+  Trigger's settings from every version n8n publishes (1 to 1.5): public,
+  hosted page or embedded widget, authentication, opening messages and every
+  option, with n8n's per-version defaults written where the export left them
+  out (a Chat Hub chat streams from 1.2). `n8nUserAuth` becomes
+  `kilasflowUserAuth`; a memory wired into a public chat that shows earlier
+  messages from memory stays wired. The report names what does not carry: n8n
+  Chat Hub's settings, `requireExecuteAccess`, `trustedSource`,
+  `autoSaveHighlightedData`, `binaryPropertyName`, default wording, and, as
+  blocking, `responseNodes` (kept as written; Respond to Chat imports as the
+  placeholder, with a suggestion) and expressions in chat settings. Export
+  writes the chat back under n8n's keys at a version that has its response
+  mode. Until now every chat setting was dropped and an imported chat arrived
+  private. See [Migrating from n8n](docs/src/content/docs/guides/n8n-migration.md#triggers).
+
 - `@kilaslab/flow-react`, `@kilaslab/flow-vue` and `@kilaslab/flow-svelte`
   have a `<KilasFlowDatastore>` component: the embedded data table grid,
   mounted from a datastore session with the same session refresh as the

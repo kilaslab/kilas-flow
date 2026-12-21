@@ -55,6 +55,7 @@ curl -s -H "Authorization: Bearer $KILASFLOW_API_KEY" \
 | `n8n-nodes-base.whatsAppTrigger` | `kilasflow.whatsAppTrigger` |
 | `n8n-nodes-base.googleCalendarTrigger` | `kilasflow.googleCalendarTrigger` |
 | `@n8n/n8n-nodes-langchain.mcpTrigger` | `kilasflow.mcpTrigger` |
+| `@n8n/n8n-nodes-langchain.chatTrigger` | `kilasflow.chatTrigger` |
 | `@devlikeapro/n8n-nodes-waha.wahaTrigger` | `pack.wahaTrigger` |
 | `n8n-nodes-waha.wahaTrigger` | `pack.wahaTrigger` |
 | `n8n-nodes-base.formTrigger` | `kilasflow.formTrigger` |
@@ -68,6 +69,44 @@ trigger's own URL, and an import from those versions says so. A tool that
 fails tells the MCP client `The tool failed.` and the execution's id, where
 n8n's sends the failure's own text; the text is on the execution. See
 [MCP Server Trigger](/concepts/webhooks/#mcp-server-trigger).
+
+A Chat Trigger carries its chat, whichever of n8n's versions (1 to 1.5) it was
+written at: public or not, hosted page or embedded widget, authentication,
+opening messages and every option, under n8n's own keys. Where the export left
+a setting out because it held n8n's default, the import writes the value the
+chat ran with, including the response mode: streaming for a chat offered in
+n8n's Chat Hub from version 1.2, answering when the last node finishes
+otherwise. What changes on the way is named in the report:
+
+- `n8nUserAuth` becomes `kilasflowUserAuth`, which admits people signed in to
+  the workflow's workspace and embed sessions allowed to run it. n8n's
+  execute-permission check (`requireExecuteAccess`) and identity source
+  (`trustedSource`) have no counterpart, so any signed-in member of the
+  workspace can chat. The signed-in user is always on the trigger item here,
+  which n8n did only when asked before version 1.5.
+- Basic auth keeps its mode; the `httpBasicAuth` credential is re-bound like
+  any other.
+- A memory wired into the trigger stays wired when the chat is public and shows
+  earlier messages from memory. Anywhere else n8n gave the trigger no Memory
+  input, so the edge did nothing there and is not carried, and a private chat's
+  `loadPreviousSession: memory` is not carried either.
+- `responseNodes` is kept as written and reported as blocking: KilasFlow does
+  not have Respond to Chat (`@n8n/n8n-nodes-langchain.chat`) yet, which imports
+  as the placeholder, and the chat is refused at activation until its response
+  mode is changed.
+- An expression in a chat setting is carried and reported as blocking, because
+  the chat reads its settings before any run exists to evaluate one.
+- n8n Chat Hub's settings (`availableInChat`, `agentName`, `agentDescription`,
+  `agentIcon`, `suggestedPrompts`), `options.autoSaveHighlightedData` and
+  `binaryPropertyName` are not carried.
+- A hosted page whose title, subtitle, placeholder, welcome button or opening
+  messages were left at n8n's default shows KilasFlow's own default wording.
+
+The chat's address is a route KilasFlow mints on activation, so a link to the
+n8n chat does not carry. Export writes the settings back under n8n's keys, at
+the version the chat came from, or for a chat written here at the oldest
+version with its response mode (1.2 for a public stream, 1.3 for a private one
+or for `responseNodes`). See [Chat Trigger](/concepts/chat-trigger/#moving-from-n8n).
 
 The legacy Cron and Interval triggers map onto Schedule Trigger, which is what
 n8n replaced them with. A Cron node's trigger times translate one mode to one

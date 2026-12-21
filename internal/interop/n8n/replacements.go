@@ -155,6 +155,12 @@ var replacements = map[string]Replacement{
 		Type: "kilasflow.vectorStoreQdrant",
 		Hint: vectorStoreHint, keepsVectorStoreMode: true,
 	},
+	// Respond to Chat, until its mapping arrives: then this entry goes, with
+	// respondToChatImports in chat_trigger.go.
+	n8nRespondToChatType: {
+		Type: nodes.RespondNodeType,
+		Hint: "For one reply per message, set the Chat Trigger's response mode to responseNode and answer with a Respond to Webhook node (kilasflow.respondToWebhook), or to lastNode and end the branch on the reply. Neither sends several messages in one run or waits for the visitor's answer, as n8n's Respond to Chat can.",
+	},
 }
 
 // vectorStoreHint is the suggestion for a vector store KilasFlow has no node
