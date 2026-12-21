@@ -274,6 +274,8 @@ button:disabled { cursor: not-allowed; }
 	scrollbar-width: thin;
 	scrollbar-color: var(--_border) transparent;
 }
+/* Drawn inside: the panel clips anything outside the scroll area. */
+.kf-messages:focus-visible { outline-offset: -2px; }
 
 .kf-message { display: flex; flex-direction: column; gap: 4px; max-width: 85%; animation: kf-in 160ms ease-out; }
 .kf-message[data-role='user'] { align-self: flex-end; align-items: flex-end; }
