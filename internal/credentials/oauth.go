@@ -32,6 +32,8 @@ const (
 	// The Google Calendar node and its trigger share one type, as in n8n.
 	GoogleCalendarOAuthType = "googleCalendarOAuth2Api"
 	GoogleDocsOAuthType     = "googleDocsOAuth2Api"
+	// GoogleTasksOAuthType is n8n's ID for the Google Tasks node's credential.
+	GoogleTasksOAuthType = "googleTasksOAuth2Api"
 	// LinkedInOAuthType is n8n's ID for the LinkedIn node's credential. It
 	// holds a pasted access token: it has no Connect flow.
 	LinkedInOAuthType = "linkedInOAuth2Api"
@@ -118,6 +120,15 @@ func googleCalendarOAuthType(id, display, description, scope string) Type {
 	return credentialType
 }
 
+// googleTasksOAuthType is a Google type whose Test button lists one of the
+// signed-in user's task lists, a call the tasks scope answers. It records no
+// account label: no call under that scope names the account's address.
+func googleTasksOAuthType(id, display, description, scope string) Type {
+	credentialType := googleOAuthType(id, display, description, scope)
+	credentialType.Test = &TestRequest{URL: "https://tasks.googleapis.com/tasks/v1/users/@me/lists?maxResults=1"}
+	return credentialType
+}
+
 // googleDocsOAuthType is a Google type whose Test button asks Drive who the
 // signed-in user is: the drive.file scope a Docs credential asks for, to place
 // a new document in a folder, answers Drive's "about" call.
@@ -199,7 +210,7 @@ func googleAdsOAuthType() Type {
 func IsGoogleOAuth(typeID string) bool {
 	switch typeID {
 	case GoogleDriveOAuthType, GmailOAuthType, GoogleSheetsOAuthType, GoogleSheetsTriggerOAuthType,
-		GoogleCalendarOAuthType, GoogleDocsOAuthType, GoogleAnalyticsOAuthType, YouTubeOAuthType,
+		GoogleCalendarOAuthType, GoogleDocsOAuthType, GoogleTasksOAuthType, GoogleAnalyticsOAuthType, YouTubeOAuthType,
 		GoogleOAuth2Type, GoogleAdsOAuthType:
 		return true
 	default:

@@ -819,6 +819,8 @@ func TestSupportedMappingsAreAdvertisedExplicitly(t *testing.T) {
 		"n8n-nodes-base.googleSheets ↔ kilasflow.googleSheets",
 		"n8n-nodes-base.googleSheetsTool ↔ kilasflow.googleSheetsTool",
 		"n8n-nodes-base.googleSheetsTrigger ↔ kilasflow.googleSheetsTrigger",
+		"n8n-nodes-base.googleTasks ↔ kilasflow.googleTasks",
+		"n8n-nodes-base.googleTasksTool ↔ kilasflow.googleTasksTool",
 		"n8n-nodes-base.hackerNews ↔ kilasflow.hackerNews",
 		"n8n-nodes-base.html ↔ kilasflow.html",
 		"n8n-nodes-base.httpRequest ↔ kilasflow.httpRequest",

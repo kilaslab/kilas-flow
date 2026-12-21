@@ -988,6 +988,13 @@ func RegisterAll(registry *Registry) error {
 		googleDocsOAuthType(GoogleDocsOAuthType, "Google Docs OAuth2",
 			"Connects to Google Docs. Client ID and secret can be from your Google Cloud project or the platform app.",
 			"https://www.googleapis.com/auth/documents https://www.googleapis.com/auth/drive.file"),
+		// n8n's Google Tasks type, under the ID an imported workflow names.
+		// The tasks scope covers every call the node makes (listing, reading,
+		// adding, changing, moving and removing tasks) and the task-list read
+		// its Test button makes.
+		googleTasksOAuthType(GoogleTasksOAuthType, "Google Tasks OAuth2",
+			"Connects to Google Tasks. Client ID and secret can be from your Google Cloud project or the platform app.",
+			"https://www.googleapis.com/auth/tasks"),
 		// n8n's YouTube type, under the ID an imported YouTube node or HTTP
 		// Request node names. youtube covers every call the YouTube node
 		// makes (listing, writing, rating, deleting and uploading videos,

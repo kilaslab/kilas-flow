@@ -32,6 +32,17 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- The epic acceptance capstone now runs all four proofs. Its real Telegram and
+  WAHA sides (`e2e/fixtures/epic-real.ts`) register the trigger's own webhook
+  at the real Bot API and in the real WAHA session over a cloudflared quick
+  tunnel, read the registration back from the service, have the two paired
+  WAHA sessions message each other, and clean up after a crash. The same code
+  runs with no credentials against emulated Telegram, model and WAHA APIs
+  (`KILASFLOW_CAPSTONE_SIDES=emulated`, `make test-e2e-capstone-rehearsal`),
+  which `.github/workflows/capstone.yml` now runs weekly as a `rehearsal` job
+  next to the published-artefact job; both upload their report as an artifact.
+  The WAHA chatting template is fetched at the pinned commit and checked
+  against `MANIFEST.json` when no corpus is materialised.
 - The Summarization Chain summarizes the file each item carries ("Use Node
   Input (Binary)", n8n's `nodeInputBinary`): a PDF's text layer, or a plain
   text, CSV, Markdown, HTML, XML, YAML or JSON file, from the binary property
@@ -236,6 +247,16 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   Notion node (versions 2 to 2.2) imports onto it; version 1, an OAuth2
   sign-in, the user resource, and any property type, block type, filter or
   option the node would not honour import as the placeholder with the reason.
+- A **Google Tasks** node (`kilasflow.googleTasks`) and its AI Agent tool
+  (`kilasflow.googleTasksTool`) create, read, list, update and delete the tasks
+  of a Google Tasks list over a new `googleTasksOAuth2Api` credential (scope
+  `tasks`). n8n's `googleTasks` and `googleTasksTool` nodes import onto them
+  with their parameters as written, leaving only the credential to attach. A
+  due date keeps the day it was written on, Get Many pages up to its limit or
+  through every page, an update leaves a field that comes out empty as the
+  task has it, and an update's After Task moves the task among its siblings
+  once the fields are saved. On the tool, the operation and the fields it sends stay the
+  author's; the model fills their values.
 - A Vector Store Retriever node (`kilasflow.retrieverVectorStore`) that
   hands a store in Retrieve mode to the Question and Answer Chain, which now
   has an optional retriever input. With a retriever attached, the chain
@@ -355,6 +376,22 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   number on the error item. n8n's WhatsApp node now imports its Media
   resource and Send from binary data instead of the placeholder, and drops
   n8n's Request Options, naming any that was set.
+- The editor's test chat for a Chat Trigger moves from the floating card in
+  the canvas's corner into a dock under the canvas, beside the run it
+  started, and the dock replaces the AI logs strip there. Its Chat column
+  shows the session (`Session 1a2b3…`, a click copies the whole id), Reset
+  session, replies as text on the page with Copy, your messages with Send
+  again and Copy to input, and Try again on a failed run; ↑ in an empty input
+  brings back what you sent. Its Logs column lists the run's steps in the
+  order they ran, with each one's status and time, live while it runs; a step
+  selects its node, and the run's model and tool calls sit beside the list.
+  A reply's Show in logs shows that message's run instead of the latest. The
+  dock collapses to its header strip, its top edge and the line between the
+  columns resize it, and it remembers all three. **Open chat** sits beside
+  Execute workflow at the bottom of the canvas (and replaces it when the chat
+  trigger is the only trigger), and the Chat Trigger node has an Open chat of
+  its own instead of Execute step. A workflow without a chat trigger keeps
+  the AI logs alone, in the same dock.
 
 ### Changed
 

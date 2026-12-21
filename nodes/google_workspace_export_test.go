@@ -24,3 +24,11 @@ func SetGoogleAnalyticsAPIRootForTest(root string) func() {
 	analyticsAPIRoot = strings.TrimRight(root, "/")
 	return func() { analyticsAPIRoot = previous }
 }
+
+// SetGoogleTasksAPIRootForTest aims the Google Tasks node at a stub and returns
+// the function that puts the real address back.
+func SetGoogleTasksAPIRootForTest(root string) func() {
+	previous := tasksAPIRoot
+	tasksAPIRoot = strings.TrimRight(root, "/")
+	return func() { tasksAPIRoot = previous }
+}
