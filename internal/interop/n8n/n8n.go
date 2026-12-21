@@ -282,6 +282,15 @@ type mapping struct {
 	// key. They are left behind without the blocking issue an unbound
 	// credential otherwise raises; the translator says what became of each.
 	releasedCredentials []string
+	// credentialsInUse names which of the node's listed n8n credential types
+	// its parameters actually read. n8n keeps a stale entry in a node's
+	// credentials map when the author switches authentication mode or type,
+	// and runs with only the one the selected mode names; asking for every
+	// listed type would block an import on a credential the workflow never
+	// used. It returns a subset of the listed types, and all of them when the
+	// parameters cannot say (a mode chosen by an expression). Nil means every
+	// listed type is in use.
+	credentialsInUse func(node Node) []string
 }
 
 // SupportedMappings is the advertised subset, in stable order.
@@ -330,6 +339,7 @@ var mappings = []mapping{
 	{
 		n8nType: "n8n-nodes-base.httpRequest", kilasType: "kilasflow.httpRequest", kilasVersion: workflow.V(1),
 		exportTypeVersion: 4.2, toKilas: httpToKilas, toN8N: httpToN8N,
+		credentialsInUse: httpCredentialsInUse,
 	},
 	{
 		n8nType: "n8n-nodes-base.webhook", kilasType: "kilasflow.webhook", kilasVersion: workflow.V(1),
@@ -750,6 +760,7 @@ var mappings = []mapping{
 	{
 		n8nType: "@n8n/n8n-nodes-langchain.toolHttpRequest", kilasType: "kilasflow.httpTool", kilasVersion: workflow.V(1),
 		exportTypeVersion: 1.1, toKilas: httpToolToKilas, toN8N: httpToolToN8N,
+		credentialsInUse: httpCredentialsInUse,
 	},
 	// The tool and model nodes this server already implements, whose n8n
 	// equivalents had no entry at all — so they arrived as unsupported
@@ -1589,6 +1600,9 @@ func toolVariantMapping(nodeType string) (mapping, bool) {
 	return mapping{
 		n8nType: nodeType, kilasType: variant.kilasType, kilasVersion: base.kilasVersion,
 		toKilas: toKilas, refuseKilas: base.refuseKilas, importOnly: true,
+		// The tool form reads the base node's parameters, its authentication
+		// among them, so the same credentials are in use.
+		credentialsInUse: base.credentialsInUse,
 	}, true
 }
 
@@ -1998,7 +2012,11 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 		if node.Type != communityMCPClientToolType {
 			coveredListing = false
 		}
-		if issue, referenced := credentialIssue(name, id, converted.Type, withoutCredentials(node, entry.releasedCredentials)); referenced && !coveredListing {
+		inUse, unused := splitCredentialsInUse(entry, withoutCredentials(node, entry.releasedCredentials))
+		if notice, left := unusedCredentialsIssue(name, id, node, unused); left && !coveredListing {
+			unsupported = append(unsupported, notice)
+		}
+		if issue, referenced := credentialIssue(name, id, converted.Type, inUse); referenced && !coveredListing {
 			// Blocking, including for GOWA. An unbound credential on a node that
 			// had one in n8n is a node that will call somebody's service
 			// unauthenticated or not at all, and downgrading it to lossy let a
@@ -4092,6 +4110,10 @@ func credentialIssue(name, id, kilasType string, node Node) (ImportIssue, bool) 
 		} else {
 			advice = append(advice, fmt.Sprintf("KilasFlow has no %s credential type, so attach a local credential the node accepts", credentialType))
 		}
+		if _, unlisted := value.(unlistedCredential); unlisted {
+			described = append(described, credentialType+" (which its authentication setting names, with no credential of that type attached)")
+			continue
+		}
 		if display == "" {
 			described = append(described, credentialType)
 			continue
@@ -4111,6 +4133,96 @@ func credentialIssue(name, id, kilasType string, node Node) (ImportIssue, bool) 
 			"this node used %s in n8n. Credential identifiers belong to the instance they came from, so the node was imported unbound: %s before activating.",
 			strings.Join(described, ", "), strings.Join(advice, "; ")),
 		CredentialTypes: attachable,
+	}, true
+}
+
+// CredentialsInUse returns which of the n8n credential types listed on a node
+// its parameters actually use, sorted: the ones the imported node asks the
+// user to create and attach. n8n keeps a stale entry in a node's credentials
+// map after the author switches authentication mode or credential type, and
+// only the credential the selected mode names is read when the node runs.
+//
+// A node type whose mapping does not say which it reads, or whose deciding
+// parameter is an expression, has every listed type in use. typeVersion is
+// the node's n8n version, for a mapping whose modes differ between versions.
+func CredentialsInUse(nodeType string, typeVersion float64, parameters map[string]any, listed []string) []string {
+	node := Node{Type: nodeType, TypeVersion: typeVersion, Parameters: parameters, Credentials: map[string]any{}}
+	for _, credentialType := range listed {
+		node.Credentials[credentialType] = map[string]any{}
+	}
+	entry, found := staticN8NMapping(nodeType)
+	if !found {
+		return sortedKeys(node.Credentials)
+	}
+	inUse, _ := splitCredentialsInUse(entry, withoutCredentials(node, entry.releasedCredentials))
+	return sortedKeys(inUse.Credentials)
+}
+
+// staticN8NMapping is byN8NType without the community fallback, which needs a
+// catalogue: a community node's credentials are all in use.
+func staticN8NMapping(nodeType string) (mapping, bool) {
+	for _, entry := range mappings {
+		if entry.n8nType == nodeType && !entry.exportOnly {
+			return entry, true
+		}
+	}
+	return toolVariantMapping(nodeType)
+}
+
+// splitCredentialsInUse splits a node's listed credentials into the node with
+// only the ones its parameters read, and the sorted types it lists but does
+// not read. A type its parameters read that it does not list, beside one it
+// does (a credential attached under an earlier setting and none of the type
+// the current one names), is added as unlistedCredential, so the node still
+// blocks on it as it did when every listed type was asked for; a type the
+// mapping releases is not. A node that lists no credential at all is left as
+// it is: its translator names the type to create, without blocking, as an
+// n8n node that carried no credential always imported.
+func splitCredentialsInUse(entry mapping, node Node) (Node, []string) {
+	if entry.credentialsInUse == nil || len(node.Credentials) == 0 {
+		return node, nil
+	}
+	reads := entry.credentialsInUse(node)
+	kept := make(map[string]any, len(reads))
+	var unused []string
+	for _, credentialType := range sortedKeys(node.Credentials) {
+		if slices.Contains(reads, credentialType) {
+			kept[credentialType] = node.Credentials[credentialType]
+			continue
+		}
+		unused = append(unused, credentialType)
+	}
+	for _, credentialType := range reads {
+		if _, listed := kept[credentialType]; !listed && !slices.Contains(entry.releasedCredentials, credentialType) {
+			kept[credentialType] = unlistedCredential{}
+		}
+	}
+	node.Credentials = kept
+	return node, unused
+}
+
+// unlistedCredential stands, in a node's credentials, for a type its
+// parameters read that its n8n credentials map did not list.
+type unlistedCredential struct{}
+
+// unusedCredentialsIssue notes the credential types a node listed and did not
+// use, so leaving them behind is said rather than silent. It does not block:
+// the node never read them in n8n either.
+func unusedCredentialsIssue(name, id string, node Node, unused []string) (ImportIssue, bool) {
+	if len(unused) == 0 {
+		return ImportIssue{}, false
+	}
+	leftBehind := "it was left behind and needs nothing attached"
+	if len(unused) > 1 {
+		leftBehind = "they were left behind and need nothing attached"
+	}
+	return ImportIssue{
+		Severity: SeverityDropped,
+		NodeName: name, NodeID: id, Field: "credentials",
+		Type: node.Type, TypeVersion: sourceTypeVersion(node.TypeVersion),
+		Reason: fmt.Sprintf(
+			"this node listed %s in n8n, which its authentication setting does not read (n8n keeps a credential chosen under an earlier setting); %s.",
+			strings.Join(unused, ", "), leftBehind),
 	}, true
 }
 

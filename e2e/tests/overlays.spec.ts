@@ -1,3 +1,5 @@
+import type { Page } from '@playwright/test';
+
 import { test, expect } from '../fixtures';
 import { createWorkflow, runWorkflow, waitForExecution } from '../helpers/seed';
 
@@ -53,25 +55,73 @@ test('a copy confirms in the one root toast region, which announces politely', a
 	await expect(page.locator('section[aria-live]')).toHaveCount(1);
 });
 
+// FEAT-3ykb4v criterion 3: the five dialogs the ticket names each sit on one
+// width step (sm 400, md 560, lg 720) and never scroll sideways.
+const DIALOGS: { name: string; widest: number; open: (page: Page, baseURL: string, workflowID: string) => Promise<void> }[] = [
+	{
+		name: 'new credential',
+		widest: 560,
+		open: async (page, baseURL) => {
+			await page.goto(`${baseURL}/credentials`);
+			await page.getByRole('button', { name: 'New credential' }).first().click();
+		}
+	},
+	{
+		name: 'import',
+		widest: 560,
+		open: async (page, baseURL) => {
+			await page.goto(`${baseURL}/app/workflows`);
+			await page.getByRole('button', { name: 'Import n8n' }).first().click();
+		}
+	},
+	{
+		name: 'export',
+		widest: 720,
+		open: async (page, baseURL, workflowID) => {
+			await page.goto(`${baseURL}/app/workflows/${workflowID}`);
+			await page.getByRole('button', { name: 'Export as n8n JSON' }).click();
+		}
+	},
+	{
+		name: 'data table create',
+		widest: 400,
+		open: async (page, baseURL) => {
+			await page.goto(`${baseURL}/datastores`);
+			await page.getByRole('button', { name: 'New data table' }).first().click();
+		}
+	},
+	{
+		name: 'schedule create',
+		widest: 560,
+		open: async (page, baseURL) => {
+			await page.goto(`${baseURL}/schedules`);
+			await page.getByRole('button', { name: 'New schedule' }).first().click();
+		}
+	}
+];
+
 for (const viewport of [
 	{ width: 1440, height: 900 },
 	{ width: 1280, height: 800 }
 ]) {
 	test(`dialogs take a width step and never scroll sideways at ${viewport.width}×${viewport.height}`, async ({ page, server }) => {
 		await page.setViewportSize(viewport);
-		await page.goto(`${server.baseURL}/credentials`);
-		await page.getByRole('button', { name: 'New credential' }).first().click();
-		const dialog = page.getByRole('dialog');
-		await expect(dialog).toBeVisible();
-		const box = await dialog.evaluate((element) => ({
-			width: element.getBoundingClientRect().width,
-			scrollWidth: element.scrollWidth,
-			clientWidth: element.clientWidth,
-			shadow: getComputedStyle(element).boxShadow
-		}));
-		// md: 35rem.
-		expect(box.width).toBeLessThanOrEqual(560);
-		expect(box.scrollWidth).toBeLessThanOrEqual(box.clientWidth);
-		expect(box.shadow).not.toBe('none');
+		const workflow = await createWorkflow(server.baseURL, FAILING);
+		for (const dialog of DIALOGS) {
+			await dialog.open(page, server.baseURL, workflow.id);
+			const element = page.getByRole('dialog');
+			await expect(element, dialog.name).toBeVisible();
+			const box = await element.evaluate((node) => ({
+				width: node.getBoundingClientRect().width,
+				scrollWidth: node.scrollWidth,
+				clientWidth: node.clientWidth,
+				shadow: getComputedStyle(node).boxShadow
+			}));
+			expect(box.width, `${dialog.name}: width`).toBeLessThanOrEqual(dialog.widest + 1);
+			expect(box.scrollWidth, `${dialog.name}: sideways scroll`).toBeLessThanOrEqual(box.clientWidth);
+			expect(box.shadow, `${dialog.name}: shadow`).not.toBe('none');
+			await page.keyboard.press('Escape');
+			await expect(element).toBeHidden();
+		}
 	});
 }

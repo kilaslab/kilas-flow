@@ -23,6 +23,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/api/middleware"
 	"github.com/kilaslab/kilas-flow/internal/auth"
 	"github.com/kilaslab/kilas-flow/internal/binary"
+	"github.com/kilaslab/kilas-flow/internal/chatwidget"
 	"github.com/kilaslab/kilas-flow/internal/config"
 	"github.com/kilaslab/kilas-flow/internal/datastore"
 	"github.com/kilaslab/kilas-flow/internal/embed"
@@ -58,6 +59,10 @@ const (
 	// OAuthPrefix is the Google Connect popup callback. It is listed here
 	// because the Vite dev proxy mirrors this block.
 	OAuthPrefix = "/oauth"
+	// ChatWidgetPrefix serves the chat widget's JavaScript, which a Chat
+	// Trigger's hosted page and other sites load. Listed here because the
+	// Vite dev proxy mirrors this block.
+	ChatWidgetPrefix = chatwidget.Prefix
 )
 
 // Deps are the collaborators a Server needs, passed by the caller rather than
