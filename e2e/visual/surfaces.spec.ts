@@ -353,6 +353,13 @@ workspaceTest.describe('product surfaces', () => {
 	});
 
 	workspaceTest('workflows list', async ({ page, stable }) => {
+		page.on('pageerror', (error) => console.log(`WORKFLOWS-LIST pageerror ${error.message}\n${error.stack ?? ''}`.slice(0, 1500)));
+		page.on('console', (message) => {
+			if (message.type() === 'error') console.log(`WORKFLOWS-LIST console ${message.text()}`.slice(0, 800));
+		});
+		page.on('response', (response) => {
+			if (response.url().includes('/api/') && response.status() >= 400) console.log(`WORKFLOWS-LIST ${response.status()} ${response.url()}`);
+		});
 		await stable.goto('/app/workflows');
 		const row = page.getByText('Customer support agent').first();
 		// The run's own log is the only window into a failure here.
