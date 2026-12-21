@@ -106,7 +106,7 @@
 				class="flex items-center gap-2 rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-sidebar-ring"
 				title={sidebarCollapsed ? 'KilasFlow' : undefined}
 			>
-				<span aria-hidden="true" class="grid size-5 place-items-center rounded bg-sidebar-primary text-2xs font-bold tracking-tight text-sidebar-primary-foreground">K</span>
+				<span aria-hidden="true" class="grid size-5 place-items-center rounded bg-sidebar-primary text-2xs font-semibold tracking-tight text-sidebar-primary-foreground">K</span>
 				{#if !sidebarCollapsed}
 					<span class="text-sm font-semibold tracking-tight text-sidebar-foreground">KilasFlow</span>
 				{/if}
@@ -149,7 +149,7 @@
 				<Sheet.Content side="left" class="w-[min(19rem,86vw)] p-0" aria-label={m.common_workspace_navigation()}>
 					<div class="flex h-11 items-center border-b border-border px-3">
 						<a href="/app/workflows" class="flex items-center gap-2 rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">
-							<span aria-hidden="true" class="grid size-5 place-items-center rounded bg-primary text-2xs font-bold tracking-tight text-primary-foreground">K</span>
+							<span aria-hidden="true" class="grid size-5 place-items-center rounded bg-primary text-2xs font-semibold tracking-tight text-primary-foreground">K</span>
 							<span class="text-sm font-semibold tracking-tight">KilasFlow</span>
 						</a>
 					</div>
