@@ -714,6 +714,18 @@
 	const INSPECTOR_ENTER = 'animate-in fade-in-0 slide-in-from-right-4 duration-(--kf-dur-panel) ease-(--kf-ease-out)';
 	const INSPECTOR_EXIT = 'animate-out fade-out-0 slide-out-to-right-4 duration-(--kf-dur-exit) ease-(--kf-ease-in) fill-mode-forwards';
 	let inspectorShown = $state.raw<{ node: WorkflowNode; definition: Definition } | null>(null);
+	let inspectorBodyReady = $state(true);
+	let inspectorWasShown = false;
+	$effect.pre(() => {
+		const now = inspectorShown !== null;
+		untrack(() => {
+			if (now && !inspectorWasShown && globalThis.localStorage?.getItem('kf-diag-defer') === '1') {
+				inspectorBodyReady = false;
+				requestAnimationFrame(() => requestAnimationFrame(() => (inspectorBodyReady = true)));
+			}
+			inspectorWasShown = now;
+		});
+	});
 	let inspectorLeaving = $state(false);
 	$effect.pre(() => {
 		const node = showInspector ? selectedNode : null;
@@ -2755,7 +2767,9 @@
 				<RailGrip />
 				<div class="flex h-full min-h-0 flex-col">
 					<div class="min-h-0 flex-1">
+						{#if inspectorBodyReady}
 						<PropertiesPanel node={shown.node} definition={shown.definition} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} {workflowNodeNames} upstreamFieldPaths={selectedFieldPaths} expressionPreview={selectedExpressionPreview} pinned={selectedPinned} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} onReplace={locked ? undefined : () => selectedNode && openPickerForReplace(selectedNode.id)} suggestedReplacement={selectedSuggestion?.displayName ?? null} />
+						{/if}
 					</div>
 					{@render lastRunSection(false)}
 					{#if shown.definition.version !== shown.node.typeVersion}

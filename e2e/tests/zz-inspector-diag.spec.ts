@@ -106,9 +106,8 @@ const SPAN = 680;
 const variants: Array<[string, Record<string, string>]> = [
 	['baseline', {}],
 	['instant', { 'kf-diag-reveal': 'instant' }],
-	['after', { 'kf-diag-reveal': 'after' }],
-	['allvisible', { 'kf-diag-allvisible': '1' }],
-	['allvisible+instant', { 'kf-diag-allvisible': '1', 'kf-diag-reveal': 'instant' }]
+	['defer', { 'kf-diag-defer': '1' }],
+	['instant+defer', { 'kf-diag-reveal': 'instant', 'kf-diag-defer': '1' }]
 ];
 
 for (const [name, flags] of variants) {
