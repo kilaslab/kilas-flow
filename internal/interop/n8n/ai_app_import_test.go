@@ -350,10 +350,9 @@ func TestTheChainsRefuseTheShapesTheyCannotRun(t *testing.T) {
 			parameters: `{"operationMode":"nodeInputMarkdown"}`, wantNeedle: `"nodeInputMarkdown"`,
 		},
 		{
-			name: "a custom sentiment scale", n8nType: "@n8n/n8n-nodes-langchain.sentimentAnalysis",
-			parameters: `{"inputText":"x","options":{"categories":{"categories":[
-				{"category":"delighted"},{"category":"furious"}]}}}`,
-			wantNeedle: "delighted, furious",
+			name: "sentiment categories set by an expression", n8nType: "@n8n/n8n-nodes-langchain.sentimentAnalysis",
+			parameters: `{"inputText":"x","options":{"categories":"={{ $json.moods }}"}}`,
+			wantNeedle: "categories are an expression",
 		},
 	}
 	for _, test := range tests {

@@ -2079,6 +2079,49 @@ it was saved at, and writes one summary per item as n8n's does:
 Version 1 of `kilasflow.chainSummarization`, which summarizes every item's text
 in one call, stays as it was for workflows built with it.
 
+**Sentiment Analysis.** `@n8n/n8n-nodes-langchain.sentimentAnalysis` imports
+onto version 2 of `kilasflow.sentimentAnalysis`, from n8n's 1 and 1.1 alike, and
+routes each item as n8n's does:
+
+- **Outputs.** Options > Sentiment Categories is a comma-separated list
+  ("Positive, Neutral, Negative" when the option is absent), and each category
+  is one output, in order, so a template that wires a node to each output
+  imports with every wire on its own category. The list must be fixed text of
+  distinct, non-blank names (case does not tell two apart), at most 16: an
+  expression, a blank entry in the middle of the list, a repeat or a longer
+  list imports as **blocking**, since no output could be built for it.
+- **A trailing comma.** n8n gives "Positive, Neutral, Negative," a fourth
+  output named by nothing. When no wire leaves the blank outputs at the end of
+  the list, they are dropped and the import says so as **lossy**: the model is
+  then held to the named categories, where in n8n an empty answer went out on
+  that unwired output and stopped. Under On Error > Continue (using error
+  output), n8n's error output sits past the blank ones and lands on this
+  server's error output. A wire on a blank output keeps the list blocking.
+- **The answer.** The model is held to one of the categories, and the item goes
+  out on that category's output with its own fields and a `sentimentAnalysis`
+  object, so `{{ $json.sentimentAnalysis.category }}` reads as in n8n. Include
+  Detailed Results adds `strength` and `confidence`, each from 0 to 1.
+- **Failures.** Under On Error > Continue, an item the model call failed for
+  goes out on the first output as an error item, as in n8n; under Continue
+  (using error output) it goes to the error output with its own fields.
+- **Options.** The System Prompt Template carries, with `{categories}` filled
+  with the list; left blank, this server sends its default one, where n8n
+  sends an empty system turn. Enable Auto-Fixing carries. n8n reads it as off
+  when the option is absent, and this server's field defaults to on, so each
+  side writes it explicitly: an n8n node without it imports with Enable
+  Auto-Fixing off, and an exported node without it goes out with it on. Off, an
+  answer outside the categories fails the item, as in n8n. Batching is
+  reported as dropped when it is set: items are analysed one after another,
+  each still on its own output.
+- **Export.** The analyser goes out at n8n's version 1, which reads all four
+  options and runs the items in order, as this server does; 1.1 would batch
+  them five at a time in parallel.
+
+Version 1 of `kilasflow.sentimentAnalysis`, with one output and its answer under
+`output.sentiment`, stays as it was for workflows built with it. Exporting one
+writes n8n's analyser with that one wire on its first category, and says so as
+a **lossy** diagnostic.
+
 Embeddings Ollama imports onto the Embeddings node, pointed at
 `http://localhost:11434/v1`, Ollama's OpenAI-compatible API on its default port.
 The address in n8n lives in the credential, which does not import, so change the
