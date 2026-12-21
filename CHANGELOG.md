@@ -272,6 +272,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Changed
 
+- A webhook trigger's `allowedOrigins` option (the CORS allow-list) now also
+  separates entries with newlines and tabs, where it took only commas and
+  spaces, and ignores a trailing slash on an entry, so an origin pasted from
+  the address bar (`https://shop.example/`) matches the browser's `Origin`.
 - **One type scale.** Tailwind's `text-*` utilities now map to the six sizes
   of the UI, 11/12/13/14/16/20 px (`text-2xs` is new, `text-sm` is the 13 px
   body size, `text-base` 14 px), and every arbitrary `text-[…]` size is gone,

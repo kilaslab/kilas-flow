@@ -205,6 +205,12 @@ newline-delimited JSON, one chunk per line:
   inside the run. A workflow with no agent streams nothing until its reply.
   Each agent's text is opened by a `begin`, carried by `item` chunks, and
   closed by an `end` once the run is over.
+- Every model turn of an agent streams, not just its final answer: text the
+  model writes before it calls a tool reaches the visitor too.
+- Streamed text reaches the visitor as the agent writes it, before any later
+  node runs. A moderation or guardrails step after the agent cannot take back
+  what already streamed; it can only add to it. When a later step must have
+  the final word, use **When the workflow finishes** (`lastNode`) instead.
 - `nodeId` is a positional label that groups one node's chunks: `"0"` for the
   first node the answer names, `"1"` for the next, and so on. It is stable
   within one answer and never the node's real ID.
