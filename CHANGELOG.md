@@ -25,13 +25,24 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   [`CONTRIBUTING.md`](CONTRIBUTING.md).
 - The SDK and the three wrappers keep their own histories in
   [`sdk/CHANGELOG.md`](sdk/CHANGELOG.md), `sdk-react/CHANGELOG.md`,
-  `sdk-vue/CHANGELOG.md` and `sdk-svelte/CHANGELOG.md`; this file is the
-  product.
+  `sdk-vue/CHANGELOG.md` and `sdk-svelte/CHANGELOG.md`, and the chat widget
+  in `sdk-chat/CHANGELOG.md`; this file is the product.
 
 ## [Unreleased]
 
 ### Added
 
+- The epic acceptance capstone now runs all four proofs. Its real Telegram and
+  WAHA sides (`e2e/fixtures/epic-real.ts`) register the trigger's own webhook
+  at the real Bot API and in the real WAHA session over a cloudflared quick
+  tunnel, read the registration back from the service, have the two paired
+  WAHA sessions message each other, and clean up after a crash. The same code
+  runs with no credentials against emulated Telegram, model and WAHA APIs
+  (`KILASFLOW_CAPSTONE_SIDES=emulated`, `make test-e2e-capstone-rehearsal`),
+  which `.github/workflows/capstone.yml` now runs weekly as a `rehearsal` job
+  next to the published-artefact job; both upload their report as an artifact.
+  The WAHA chatting template is fetched at the pinned commit and checked
+  against `MANIFEST.json` when no corpus is materialised.
 - The Summarization Chain summarizes the file each item carries ("Use Node
   Input (Binary)", n8n's `nodeInputBinary`): a PDF's text layer, or a plain
   text, CSV, Markdown, HTML, XML, YAML or JSON file, from the binary property
@@ -81,6 +92,20 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   `visual-baselines/<branch>`; `scripts/pull-visual-baselines.sh` copies them
   into a checkout to commit. Contributors no longer need to download a CI
   artefact to update a baseline.
+- A **chat widget** for the Chat Trigger, served by every instance at
+  `/chat-widget/v1/`: `element.js` registers `<kilasflow-chat>`, `index.js`
+  exports `createChat` and the protocol helpers, and `hosted.js` is the script
+  of the trigger's hosted chat page. It renders in a shadow root as a floating
+  window or full screen, with streaming replies (one bubble per streaming
+  node), safe markdown, file uploads, previous-session history, a welcome
+  screen, retry, copy, Up-arrow recall, light and dark themes and
+  `--kf-chat-*` / `::part()` theming. The files are public, cached for an hour,
+  sent with CORS open to any site and gzip-compressed on request; anything
+  else under `/chat-widget/` is a 404. The source is the new
+  `@kilaslab/flow-chat` package in `sdk-chat/` (not published to npm), whose
+  build the binary embeds; `make chat-widget-check` fails when the embedded
+  copy is stale. See [the chat widget guide](docs/src/content/docs/guides/chat-widget.md).
+
 - An import report entry that says an n8n node arrived without its
   credential has an **Attach credential** action in the editor's import
   report and paste report. It lists this workspace's credentials of the type
@@ -193,12 +218,23 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   as `workflowIds` on import (at most 200). The convert response gains
   `workflowReferences`, those IDs with the KilasFlow workflow the request's
   map sends each to.
+- The Text Classifier can send text that fits none of its categories to an
+  extra Other output after them (Options > When No Clear Match), as n8n's
+  "Output on Extra 'Other' Branch" does: the model may answer other, and the
+  item goes down that branch. An n8n classifier with that option imports with
+  the branch and the connection on it, where before the branch was dropped
+  and the node it led to was left with no input.
 - A Microsoft Excel 365 node and a `microsoftExcelOAuth2Api` credential
   connected with your own Entra app: list workbooks and sheets, add a sheet,
   read a sheet's or a table's rows, read a table's columns, look rows up and
   append rows to a sheet or a table, in the signed-in account's OneDrive.
   n8n's Microsoft Excel node (versions 1 to 2.3) imports onto it; the
   operations it lacks import as the placeholder.
+- **Hacker News node.** `kilasflow.hackerNews` searches Hacker News by keyword
+  and item kind, or reads one item (with its comments when asked) or one user,
+  through the public search API with no credential. n8n's Hacker News node
+  (version 1) imports onto it with its own parameters and exports back as it
+  came, so templates that read Hacker News no longer need replacing.
 - A Notion node, signed with the existing `notionApi` credential (an internal
   integration's secret): create, read, query and update database pages (with
   a manual or JSON filter, sorts, and paging to the limit or every result),
@@ -432,6 +468,22 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   size.
 
 ### Fixed
+
+- An HTTP Request imported from n8n asks only for the credential its
+  authentication actually uses. n8n keeps a credential chosen under an earlier
+  setting in the node's credentials map (a `googlePalmApi` beside the
+  `anthropicApi` the node names, a generic `httpHeaderAuth` beside a
+  predefined `facebookGraphApi`) and never reads it, yet the import asked for
+  every listed type and blocked when one of them had no KilasFlow
+  counterpart. The leftover types are now named in a dropped note, a node set
+  to None asks for nothing, and every listed type is still asked for when the
+  mode or type is chosen by an expression. A node that lists only leftovers
+  still blocks on the type its setting names. The modes follow n8n's
+  versions: Basic, Header, Query, Digest, OAuth1 and OAuth2 Auth are read only
+  by version 1 (a later node keeping one sent its request unsigned, and now
+  imports with None and a note), and client certificates only from version 3.
+  The same holds for both HTTP Request Tools, and the template scoreboard
+  counts the credentials a node uses, the way the import asks for them.
 
 - A batch of any Loop Over Items no longer starts afresh the 100-pass count of
   a poll through a Wait that the Loop Over Items is not wrapped around, so a
