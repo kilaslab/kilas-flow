@@ -1,4 +1,5 @@
 import type { PropertyDefinition } from '#lib/api/generated/models/index.js';
+import { isExpression } from './parameter';
 import { propertyVisible } from './visibility';
 
 /**
@@ -19,6 +20,9 @@ import { propertyVisible } from './visibility';
 
 /** The stored collection, always an object to render. */
 export function collectionValue(value: unknown): Record<string, unknown> {
+	// An expression marker is an object too, but its mode and value are no
+	// members: read as the collection, they would show as two stranded options.
+	if (isExpression(value)) return {};
 	if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
 		return value as Record<string, unknown>;
 	}
@@ -45,8 +49,11 @@ export function collectionValue(value: unknown): Record<string, unknown> {
  * Surfaced rather than silently replaced: a collection that arrived as text is
  * a node somebody configured, and quietly showing it as empty would look like
  * the settings had been lost — which, on the next save, they would have been.
+ * A collection that is one expression, as an n8n import can carry, cannot be
+ * edited member by member either, so its template is surfaced the same way.
  */
 export function unreadable(value: unknown): string | null {
+	if (isExpression(value)) return value.value;
 	if (typeof value !== 'string' || value.trim() === '') return null;
 	try {
 		const parsed: unknown = JSON.parse(value);

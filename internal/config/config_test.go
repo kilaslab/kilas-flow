@@ -200,6 +200,12 @@ func TestValidateRejectsBadConfig(t *testing.T) {
 		"port out of range": func(c *Config) { c.Server.Port = 0 },
 		"unknown driver":    func(c *Config) { c.Database.Driver = "mongodb" },
 		"empty dsn":         func(c *Config) { c.Database.DSN = "" },
+		// A public URL that names no http(s) origin would make every
+		// own-origin check refuse the instance's own pages, silently.
+		"public url without a scheme":    func(c *Config) { c.Server.PublicURL = "flows.example.com" },
+		"public url with another scheme": func(c *Config) { c.Server.PublicURL = "ftp://flows.example.com" },
+		"public url without a host":      func(c *Config) { c.Server.PublicURL = "https://" },
+		"public url with credentials":    func(c *Config) { c.Server.PublicURL = "https://user:pw@flows.example.com" },
 		// A private-endpoint entry that names no port, or names a whole
 		// network, or is a pasted URL, would be ignored by the guard. Ignored
 		// is safe but silent, and silence here reads as the guard being broken.
@@ -234,6 +240,16 @@ func TestValidateRejectsBadConfig(t *testing.T) {
 				t.Error("Validate() = nil, want error")
 			}
 		})
+	}
+}
+
+func TestValidateAcceptsAPublicURLWithAPathOrPort(t *testing.T) {
+	for _, raw := range []string{"", "https://flows.example.com", "http://localhost:5173", "https://flows.example.com:8443/kf/", "  https://flows.example.com  "} {
+		cfg := Default()
+		cfg.Server.PublicURL = raw
+		if err := cfg.Validate(); err != nil {
+			t.Errorf("Validate() with public_url %q = %v, want nil", raw, err)
+		}
 	}
 }
 

@@ -699,11 +699,13 @@ var mappings = []mapping{
 		exportTypeVersion: 1.9, toKilas: chainToKilas, toN8N: chainToN8N,
 	},
 	{
-		// Editor-only in this slice: hosted chat, embed widgets, CORS and
-		// public auth are dropped rather than run. All published 1.x versions
-		// land here so a 1.1 corpus node and a 1.4 export are not placeholders.
-		n8nType: "@n8n/n8n-nodes-langchain.chatTrigger", kilasType: ChatTriggerNodeType, kilasVersion: workflow.V(1),
-		exportTypeVersion: 1.1, publishedVersions: []float64{1, 1.1, 1.2, 1.3, 1.4},
+		// The chat's settings cross under n8n's own keys, the hosted page,
+		// the embedded widget and their auth included; see chat_trigger.go.
+		// Every published version lands here, and a chat that streams or
+		// answers through Respond to Chat goes back at a version that has it.
+		n8nType: n8nChatTriggerType, kilasType: ChatTriggerNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1.1, publishedVersions: []float64{1, 1.1, 1.2, 1.3, 1.4, 1.5},
+		minimumExportVersion: chatTriggerMinimumVersion, credentialsInUse: chatCredentialsInUse,
 		toKilas: chatTriggerToKilas, toN8N: chatTriggerToN8N,
 	},
 	{
@@ -912,9 +914,13 @@ var mappings = []mapping{
 	{
 		n8nType: "n8n-nodes-base.gmail", kilasType: GmailNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 2.1, toKilas: gmailToKilas, toN8N: gmailToN8N,
+		minimumExportVersion: gmailMinimumExportVersion,
 		// The version-2 implementation's versions: export writes that shape
-		// (sendTo, emailType), which version 1 does not read.
-		publishedVersions: []float64{2, 2.1, 2.2},
+		// (sendTo, emailType), which version 1 does not read. 2.3 is the
+		// same implementation with the same parameters; only its custom
+		// form changes, keying an answer by a field's custom name and no
+		// longer offering a multiple-choice dropdown (gmailToN8N names that).
+		publishedVersions: []float64{2, 2.1, 2.2, 2.3},
 	},
 	{
 		n8nType: "n8n-nodes-base.gmailTrigger", kilasType: GmailTriggerNodeType, kilasVersion: workflow.V(1),
@@ -1136,9 +1142,8 @@ var mappings = []mapping{
 	// Supabase rows, under n8n's own parameter names; n8n publishes version 1
 	// alone. OAuth2 imports with a blocking issue to attach a secret key; a
 	// resource, an operation, a filter mode or a condition the node does not
-	// send is refused by name. supabaseTool is not mapped and imports as a
-	// placeholder, as every tool variant without an entry in toolVariants
-	// does. See supabase.go.
+	// send is refused by name. Its agent-tool form, supabaseTool, arrives
+	// through toolVariants. See supabase.go.
 	{
 		n8nType: "n8n-nodes-base.supabase", kilasType: SupabaseNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1, publishedVersions: []float64{1},
@@ -1352,8 +1357,9 @@ const FormTriggerType = "kilasflow.formTrigger"
 // trigger, mirrored from nodes.FormNodeType.
 const FormNodeType = "kilasflow.form"
 
-// ChatTriggerNodeType is the editor chat start, mirrored from
-// nodes.ChatTriggerNodeType. Hosted chat is not mapped; the node itself is.
+// ChatTriggerNodeType is the chat start, mirrored from
+// nodes.ChatTriggerNodeType: the canvas chat, a hosted page or an embedded
+// widget, all imported with their n8n settings.
 const ChatTriggerNodeType = "kilasflow.chatTrigger"
 
 const (
@@ -1598,6 +1604,17 @@ var toolVariants = map[string]toolVariant{
 	GoogleTasksNodeType: {kilasType: GoogleTasksToolNodeType, toKilas: googleTasksToolToKilas},
 	// The Airtable tool has its base node's versions (2 to 2.2, and 1).
 	AirtableNodeType: {kilasType: AirtableToolNodeType, toKilas: airtableToolToKilas},
+	// The Date & Time tool is version 2 only: n8n's version-1 node is not
+	// usable as a tool.
+	DateTimeNodeType: {kilasType: DateTimeToolNodeType, toKilas: dateTimeToolToKilas, publishedVersions: []float64{2}},
+	// The Slack tool is the version-2 implementation's: version 1 is not
+	// usable as a tool.
+	SlackNodeType: {
+		kilasType: SlackToolNodeType, toKilas: slackToolToKilas,
+		publishedVersions: []float64{2, 2.1, 2.2, 2.3, 2.4, 2.5},
+	},
+	// The Supabase tool has its base node's one version.
+	SupabaseNodeType: {kilasType: SupabaseToolNodeType, toKilas: supabaseToolToKilas},
 }
 
 // toolVariantMapping derives the import mapping of an n8n <type>Tool from
@@ -2726,6 +2743,19 @@ func importConnections(source Connections, listed []string, idByName, typeByID m
 							}
 						}
 					}
+					if sourceOK && !targetOK && kind == workflow.ConnectionMemory && typeByID[targetID] == ChatTriggerNodeType {
+						// The trigger has a Memory input only while it shows a
+						// public chat's earlier messages from memory, in n8n
+						// as here, so this edge did nothing there either.
+						issues = append(issues, Unsupported{
+							Severity: SeverityDropped,
+							NodeName: target.Node, NodeID: targetID, Field: "connections",
+							Reason: fmt.Sprintf("the memory %q connected to this chat trigger was not carried: the trigger reads a memory "+
+								"only when the chat is public and shows earlier messages from memory, which this chat does not, "+
+								"so n8n did not read it either", sourceName),
+						})
+						continue
+					}
 					if !sourceOK || !targetOK {
 						// Held back rather than dropped silently: recording an
 						// edge onto a port that does not exist would fail
@@ -3432,6 +3462,14 @@ func Export(document workflow.Document, catalog workflow.Catalog) (ExportResult,
 		}
 	}
 
+	// A private chat's Memory input is this server's own; n8n's private chat
+	// has none, so the edge into it is named and not written.
+	privateChats := map[string]bool{}
+	for _, node := range document.Nodes {
+		if node.Type == ChatTriggerNodeType && !chatMayBePublic(node.Parameters) {
+			privateChats[node.ID] = true
+		}
+	}
 	for _, connection := range document.Connections {
 		if store, served := storeByLoader[connection.Target.NodeID]; served && connection.Kind == workflow.ConnectionMain {
 			connection.Target = workflow.Endpoint{NodeID: store, Port: "main"}
@@ -3450,6 +3488,11 @@ func Export(document workflow.Document, catalog workflow.Catalog) (ExportResult,
 				Reason: fmt.Sprintf("the connection from %q to %q on channel %q has no n8n equivalent and was dropped",
 					sourceName, targetName, connection.Kind),
 			})
+			continue
+		}
+
+		if connection.Kind == workflow.ConnectionMemory && privateChats[connection.Target.NodeID] {
+			result.Lossy = append(result.Lossy, chatPrivateMemoryEdge(targetName, sourceName))
 			continue
 		}
 
@@ -3899,7 +3942,18 @@ func nodeIssues(name, id string, node Node) []ImportIssue {
 		})
 	}
 
-	if strings.TrimSpace(node.WebhookID) != "" {
+	switch {
+	case strings.TrimSpace(node.WebhookID) == "":
+	case chatAddressMoves(node):
+		// A public chat's address is what its visitors hold: losing it is a
+		// change they see, not an internal identity left behind.
+		issues = append(issues, ImportIssue{
+			Severity: SeverityLossy,
+			NodeName: name, NodeID: id, Field: "webhookId",
+			Type: node.Type, TypeVersion: sourceTypeVersion(node.TypeVersion),
+			Reason: chatAddressReason,
+		})
+	default:
 		add("webhookId", "n8n's per-node webhook identity is meaningless in this installation; KilasFlow assigns its own webhook binding on activation")
 	}
 

@@ -55,6 +55,7 @@ curl -s -H "Authorization: Bearer $KILASFLOW_API_KEY" \
 | `n8n-nodes-base.whatsAppTrigger` | `kilasflow.whatsAppTrigger` |
 | `n8n-nodes-base.googleCalendarTrigger` | `kilasflow.googleCalendarTrigger` |
 | `@n8n/n8n-nodes-langchain.mcpTrigger` | `kilasflow.mcpTrigger` |
+| `@n8n/n8n-nodes-langchain.chatTrigger` | `kilasflow.chatTrigger` |
 | `@devlikeapro/n8n-nodes-waha.wahaTrigger` | `pack.wahaTrigger` |
 | `n8n-nodes-waha.wahaTrigger` | `pack.wahaTrigger` |
 | `n8n-nodes-base.formTrigger` | `kilasflow.formTrigger` |
@@ -68,6 +69,74 @@ trigger's own URL, and an import from those versions says so. A tool that
 fails tells the MCP client `The tool failed.` and the execution's id, where
 n8n's sends the failure's own text; the text is on the execution. See
 [MCP Server Trigger](/concepts/webhooks/#mcp-server-trigger).
+
+A Chat Trigger carries its chat, whichever of n8n's versions (1 to 1.5) it was
+written at: public or not, hosted page or embedded widget, authentication,
+opening messages and every option, under n8n's own keys. Where the export left
+a setting out because it held n8n's default, the import writes the value the
+chat ran with, including the response mode: streaming for a chat offered in
+n8n's Chat Hub, at every version, answering when the last node finishes
+otherwise. A hosted page left at n8n's opening greeting opens with KilasFlow's
+default one, since the page shows none without it. What changes on the way is
+named in the report:
+
+- `n8nUserAuth` becomes `kilasflowUserAuth`, which admits people signed in to
+  the workflow's workspace and embed sessions allowed to run it. n8n's
+  execute-permission check (`requireExecuteAccess`) and identity source
+  (`trustedSource`) have no counterpart, so any signed-in member of the
+  workspace can chat. A signed-in member is on the trigger item as
+  `user: {id, email}` here, whatever `includeUserInOutput` said (n8n's default
+  was off before version 1.5), and without the `firstName` and `lastName` n8n
+  adds; an embed session's message carries no `user`.
+- Basic auth keeps its mode; the `httpBasicAuth` credential is re-bound like
+  any other. So is the credential of a chat whose `authentication` is an
+  expression, since the expression may pick basic auth.
+- A private chat's authentication is not carried, because n8n never asks a
+  private chat's visitors to sign in. An `httpBasicAuth` credential is left
+  behind with nothing to attach wherever n8n did not use it: on a private chat,
+  and on a public chat whose authentication is `none` or `n8nUserAuth`.
+- A memory wired into the trigger stays wired when the chat is public and shows
+  earlier messages from memory, and when the `options` are one expression,
+  since whether the chat reads it is then unknown. Anywhere else n8n gave the
+  trigger no Memory input, so the edge did nothing there and is not carried,
+  and a private chat's `loadPreviousSession: memory` is not carried either.
+- `responseNodes` is kept as written and reported as blocking: KilasFlow does
+  not have Respond to Chat (`@n8n/n8n-nodes-langchain.chat`) yet, which imports
+  as the placeholder, and the chat is refused at activation until its response
+  mode is changed.
+- Respond to Chat as an agent's tool (`@n8n/n8n-nodes-langchain.chatTool`)
+  has no counterpart: it imports as the placeholder, with a sentence on having
+  the agent put the message in its answer instead.
+- An expression in a chat setting, or in place of the whole `options`, is
+  carried and reported as blocking, because the chat reads its settings before
+  any run exists to evaluate one. A value the chat does not accept, such as a
+  `public` of `"true"` or a response mode n8n's chat does not have, is carried
+  and reported as blocking the same way. A `public` that is an expression keeps
+  the settings n8n reads only for a public chat, its memory edge included, and
+  a hosted page gets the default greeting a public one would. `options` that
+  are one expression show in the editor as unreadable: clear the trigger's
+  Options field and add each option again as a fixed value.
+- n8n Chat Hub's settings (`availableInChat`, `agentName`, `agentDescription`,
+  `agentIcon`, `suggestedPrompts`, in one note) and
+  `options.autoSaveHighlightedData` are not carried. A message's files are
+  named `data0`, `data1`, … here, whatever `options.binaryPropertyName` named
+  them in n8n, an expression included.
+- A hosted page whose title, subtitle, placeholder, welcome button or opening
+  messages were left at n8n's default shows KilasFlow's own default wording.
+
+The chat's address is a route KilasFlow mints on activation, so a public chat's
+address does not carry: every page that embeds the chat and every link shared
+to it must be updated to the new one. Export writes the settings back under
+n8n's keys, at the version the chat came from, or for a chat written here at the
+oldest version with its response mode (1.2 for a public stream, 1.3 for a
+private one or for `responseNodes`). A private chat is written without its
+authentication, the hosted page's options, `allowedOrigins`,
+`loadPreviousSession`, a Respond to Webhook answer and a memory wired into the
+trigger, which no version of n8n's private chat has; each is named in the
+export report. Its `lastNode` response mode is n8n's private default and is
+not written. A chat whose `public` is an expression is written with everything,
+as one that may be public. See
+[Chat Trigger](/concepts/chat-trigger/#moving-from-n8n).
 
 The legacy Cron and Interval triggers map onto Schedule Trigger, which is what
 n8n replaced them with. A Cron node's trigger times translate one mode to one
@@ -694,20 +763,42 @@ included. KilasFlow appends no attribution line, so a send or reply exports with
 `format`, for one) is reported as **dropped**.
 
 Send and Wait (`sendAndWait`) imports with n8n's names: `sendTo`, `subject`,
-`message`, `responseType` (`approval` or `freeText`), `approvalOptions.values`
+`message`, `responseType` (`approval`, `freeText` or `customForm`), `approvalOptions.values`
 (`approvalType`, `approveLabel`, `disapproveLabel` and the button styles) and
 the options `limitWaitTime`, `appendAttribution`, `messageButtonLabel`,
 `responseFormTitle`, `responseFormDescription` and `responseFormButtonLabel`.
-It answers with n8n's `{data: {approved}}` or `{data: {text}}` (each with
-`respondedAt`), and passes the input items on when its limit passes. Three
+It answers with n8n's `{data: {approved}}`, `{data: {text}}` or, for a custom
+form, `{data: {<field>: value, …}}` (each with `respondedAt`), and passes the input items on when its limit passes. Three
 differences: an approval link opens a page whose button records the decision,
 rather than recording it on the click itself, so a mail scanner cannot answer
 for the recipient; `responseFormCustomCss` is dropped, because the page is
 KilasFlow's own; and with no `limitWaitTime`, n8n waits for ever, while
 KilasFlow waits at most seven days and then fails the run with
 `wait.expired` (set a limit to pass the items on instead). The node also needs
-the server's public URL set, so the mailed links name a server. A custom form (`responseType: customForm`) and a Send and Wait
-on the Gmail tool import as **blocking**. See
+the server's public URL set, so the mailed links name a server.
+
+A custom form (`responseType: customForm`) keeps its definition: `defineForm`
+`fields` carries the `formFields.values` rows as a Form page's are (label,
+type, required, placeholder, options, multiple choice, hidden value, HTML shown
+as text), and `defineForm` `json` carries `jsonOutput` as written. The mail
+links to the form page, and the answer holds every field of the form under its
+label (from Gmail 2.3, under its custom field name when it has one), `null`
+for a field left empty, a number field as a number, checkboxes and a
+multiple-choice dropdown as a list. Two differences from n8n's answer: a file
+field arrives in the JSON as `{fileName, mimeType, fileSize, data}` with the
+bytes base64-encoded in `data`, where n8n puts the file in the item's binary
+data; and an empty number field is `null`, where n8n gives `0`. A number field
+posted as `NaN` or an infinity keeps the posted text. Before Gmail 2.3 n8n keys
+a JSON-defined form's answer by label, so a literal `jsonOutput` row's
+`fieldName` is dropped on import (reported as **lossy**; a hidden field keeps
+its name), and a form whose fields carry custom names, defined either way,
+exports at 2.3. Gmail 2.3's custom form has no multiple-choice switch on a
+dropdown, so exporting one at 2.3 is reported as **lossy**; use Checkboxes. A
+field type the hosted form cannot show, or a form with no fields (an empty
+JSON array included), imports as **blocking**, naming the field; a JSON row's
+settings the hosted form does not read (`acceptFileTypes`, `multipleFiles`,
+`formatDate`, …) are reported as **dropped**, as on a fields row. A Send and
+Wait on the Gmail tool imports as **blocking**. See
 [Send and wait](/concepts/webhooks/#send-and-wait).
 
 The Gmail Trigger starts each run with the whole message, fetched as the Get
@@ -1586,7 +1677,7 @@ to the project's host.
 
 | Runs | Imports as a placeholder |
 | --- | --- |
-| Row: Create, Get, Get Many, Update, Delete. Filters built from conditions (Equals, Not Equals, Greater/Less Than (or Equal), LIKE, ILIKE, Is, Full-Text with any of the four search functions), matching any or all of them, or written as a string with `$1`, `$2` parameters; Get Many with no filter too. Rows sent by auto-mapping the item (less the inputs to ignore) or column by column. A custom schema. | A resource, an operation, a filter mode, a match type, a condition, a search function or a way to send a row not in that list, or a key in a condition or column row the node does not read. A sign-in other than a secret key or OAuth2. The agent-tool form, `n8n-nodes-base.supabaseTool`, which has no native counterpart yet. |
+| Row: Create, Get, Get Many, Update, Delete. Filters built from conditions (Equals, Not Equals, Greater/Less Than (or Equal), LIKE, ILIKE, Is, Full-Text with any of the four search functions), matching any or all of them, or written as a string with `$1`, `$2` parameters; Get Many with no filter too. Rows sent by auto-mapping the item (less the inputs to ignore) or column by column. A custom schema. | A resource, an operation, a filter mode, a match type, a condition, a search function or a way to send a row not in that list, or a key in a condition or column row the node does not read. A sign-in other than a secret key or OAuth2. |
 
 - **OAuth2 imports set to Secret Key, blocking.** The REST API answers a key
   as it answers OAuth2, so the node imports runnable once a `supabaseApi`
@@ -1669,6 +1760,9 @@ to the project's host.
 | `n8n-nodes-base.googleDocsTool` | `kilasflow.googleDocsTool` |
 | `n8n-nodes-base.googleTasksTool` | `kilasflow.googleTasksTool` |
 | `n8n-nodes-base.airtableTool` | `kilasflow.airtableTool` |
+| `n8n-nodes-base.dateTimeTool` | `kilasflow.dateTimeTool` |
+| `n8n-nodes-base.slackTool` | `kilasflow.slackTool` |
+| `n8n-nodes-base.supabaseTool` | `kilasflow.supabaseTool` |
 | `n8n-nodes-base.telegramTool` | `pack.telegramTool` |
 | `@n8n/n8n-nodes-langchain.mcpClientTool` | `kilasflow.mcpClientTool` |
 | `n8n-nodes-mcp.mcpClientTool` (community package) | `kilasflow.mcpClientTool` (import only; see below) |
@@ -2120,6 +2214,34 @@ The model may fill the record ID, a search's formula, sort, view, fields,
 Return All and limit. A `$fromAI` or an expression where the author's choice
 belongs is a **blocking** diagnostic on that field, as for the other tool
 forms, and the node checks the same again each time the agent calls it.
+The Date & Time tool (version 2, n8n's only tool version) keeps its operation
+the author's; the model may fill the dates, the amount and unit, the format and
+the zone. As a step the node writes its answer onto the item it was given; as a
+tool it answers with the result alone, under its output field, as n8n's tool
+does. An operation the node does not run, or one an expression or `$fromAI`
+chooses, is a **blocking** diagnostic rather than the step node's fallback to
+the current date. The Slack tool (versions 2 to 2.5) keeps the resource, the
+operation, the sign-in, whether a message goes to a channel or a user (Send
+Message To) and the message type the author's, and so are a custom bot name and
+bot photo, so the model cannot post under another name; Options are an object
+the author writes. The model may fill the channel or member, the text, blocks
+or attachments, the thread to reply in, a search's query and how many to read.
+A channel the model names may not be a member (an ID starting `U` or `W`, or
+an `@name`), nor a member a channel (an ID starting `C`, `G` or `D`, or a
+`#name`), and a search the author confined to channels refuses a query with
+`in:` or `-in:`.
+The Supabase tool keeps the table, the schema, the sign-in, the filter mode and
+match type, each condition's column, comparison and search function, a string
+filter's text, a read's order and each column a write sends the author's; the
+model fills a condition's value, a column's value, a string filter's `$1`, `$2`
+parameters and the limit. A parameter goes in as a value, so it cannot add a
+filter: inside a logic tree or a list it must be the whole value, or sit in a
+value written in double quotes (`or=(name.ilike."*$1*")`), where it is escaped.
+An Update or a Delete run as a tool refuses a like or ilike pattern made only
+of wildcards. A create or update that maps its columns automatically is a
+**blocking** diagnostic, as for the PostgreSQL tool. Slack and Supabase refuse at import
+whatever their nodes refuse, with the same reason, and check the call again each
+time the agent makes it.
 A tool whose base node is mapped but that has no tool form here yet (Google
 Drive's, for one) imports as a placeholder that says so.
 

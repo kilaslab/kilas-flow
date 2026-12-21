@@ -283,6 +283,14 @@ func NewSlackExecutor(policy safehttp.Policy) *SlackExecutor {
 }
 
 func (executor *SlackExecutor) Execute(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
+	if request.FromAIArguments != nil {
+		// Run as an agent's tool form: refused before anything is sent. The
+		// agent validated the form already; the executor does not take its
+		// word.
+		if err := refuseWorkspaceToolRun(SlackToolNodeType, ir); err != nil {
+			return nil, err
+		}
+	}
 	return chatItems(ctx, ir, input, request, func(resolved workflow.IRNode, item workflow.Item) ([]workflow.Item, error) {
 		resource, operation := chatOperation(resolved, "message", "post")
 		switch {
@@ -439,7 +447,7 @@ func (executor *SlackExecutor) send(ctx context.Context, ir workflow.IRNode, req
 }
 
 func (executor *SlackExecutor) post(ctx context.Context, ir workflow.IRNode, item workflow.Item, request engine.Request) ([]workflow.Item, error) {
-	target, err := slackTarget(ir)
+	target, err := slackTarget(ir, request.FromAIArguments != nil)
 	if err != nil {
 		return nil, err
 	}
@@ -657,6 +665,11 @@ func (executor *SlackExecutor) search(ctx context.Context, ir workflow.IRNode, i
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
+	if len(channels) > 0 && request.FromAIArguments != nil && slackSearchModifier.MatchString(query) {
+		// Run as an agent's tool confined to the author's channels: a
+		// model's in: would widen the search past them.
+		return nil, fmt.Errorf("node %q: the search query names a channel or person with in: or -in:, and this tool searches only the channels its author chose; leave them out of the query", ir.Name)
+	}
 	for _, channel := range channels {
 		query += " in:" + channel
 	}
@@ -789,12 +802,18 @@ func slackContent(ir workflow.IRNode, body map[string]any) error {
 }
 
 // slackTarget is where a message goes: a channel, or a member for a direct
-// message, which the Web API accepts in the same field.
-func slackTarget(ir workflow.IRNode) (string, error) {
+// message, which the Web API accepts in the same field. Run as an agent's
+// tool (toolRun), the target must be of the kind the author chose: the
+// field takes either, so a model's value could otherwise send a channel
+// message to a member or a direct message to a channel.
+func slackTarget(ir workflow.IRNode, toolRun bool) (string, error) {
 	if strings.TrimSpace(textValue(ir.Parameters["select"], "channel")) == "user" {
 		user := locatorValue(ir.Parameters["user"])
 		if user == "" {
 			return "", fmt.Errorf("node %q: the user to message is required", ir.Name)
+		}
+		if toolRun && (strings.HasPrefix(user, "#") || slackChannelInURL.MatchString(user)) {
+			return "", fmt.Errorf("node %q: the user to message, %q, is a channel, and this tool sends direct messages to members only", ir.Name, user)
 		}
 		if mode, _ := mapValue(ir.Parameters["user"])["mode"].(string); mode == "username" && !strings.HasPrefix(user, "@") {
 			user = "@" + user
@@ -805,8 +824,18 @@ func slackTarget(ir workflow.IRNode) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("node %q: %w", ir.Name, err)
 	}
+	if toolRun && (strings.HasPrefix(channel, "@") || slackMemberID.MatchString(channel)) {
+		return "", fmt.Errorf("node %q: the channel, %q, is a member, and this tool sends to channels only", ir.Name, channel)
+	}
 	return channel, nil
 }
+
+// slackMemberID is a member's ID: a user (U) or an Enterprise Grid user (W).
+var slackMemberID = regexp.MustCompile(`^[UW][A-Z0-9]{8,}$`)
+
+// slackSearchModifier is Slack search's in: or -in: modifier, as a word of
+// its own, in any case.
+var slackSearchModifier = regexp.MustCompile(`(?i)(^|[^\pL\pN_])-?in:`)
 
 // slackChannelInURL finds a conversation ID in a Slack link: the last path
 // segment that looks like one.
