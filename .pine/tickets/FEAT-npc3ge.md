@@ -1,7 +1,7 @@
 ---
 id: FEAT-npc3ge
 title: "Density and layout rhythm: 24/28/32 controls, 40 px rows, one content width, one page header, editor chrome sizes"
-status: done
+status: doing
 priority: high
 labels:
     - frontend
@@ -21,7 +21,7 @@ KilasFlow is already denser than n8n, but it is irregular. Five lists use five r
 - [x] measure.js reports ≤3 distinct interactive control heights per page, all in {24, 28, 32}, with 32 only under pointer: coarse (baseline: up to 17 on the editor).
 - [x] All five dashboard lists (workflows, executions, credentials, datastores, API keys) use 40 px single-line or 52 px two-line rows, and dense tables (executions, datastore grid) use 36 px. Verified by a row-height assertion in test:design-budget.
 - [x] Every dashboard list page uses one max content width (70rem) and one page-header pattern, with the H1 in the content and the top bar showing only the breadcrumb (no duplicated title text).
-- [x] The inspector opens at 360 px, can be resized between 320 and 560 px, and remembers its width; the version panel and node picker use the same right rail width. Chrome collisions stay with BUG-bcahaj.
+- [ ] The inspector opens at 360 px, can be resized between 320 and 560 px, and remembers its width; the version panel and node picker use the same right rail width. Chrome collisions stay with BUG-bcahaj.
 - [x] The spacing lint (part of lint:tokens) reports 0 arbitrary px spacing classes; all gaps and paddings are on the 4 px grid.
 
 # Implementation Plan
@@ -36,7 +36,7 @@ Create ListRow and PageHeader primitives (extending the FEAT-ptyh9w list shell).
 - AC1: design-budget.test.ts holds 24/28 (32 only under a coarse pointer) in source; the visual suite asserts ≤3 control heights on 24/28/32 per surface at runtime (#389).
 - AC2: design-budget.test.ts 'the five dashboard lists ride the row tokens' (40/52/36 px in app.css).
 - AC3: 'one content width' plus the new 'one page header' test (workflows, executions, credentials, datastores and settings render PageHeader, draw no H1 of their own; the top bar has none).
-- AC4: rail-width.test.ts (360 default, clamp 320–560, persisted, blocked storage). It found a bug, fixed here: a first visit opened at 320 because nothing stored read as 0.
+- AC4 open: rail-width.test.ts covers clamp 320–560, persistence and blocked storage. It found a bug: a first visit opens at 320, because nothing stored reads as 0. The one-line fix made node-states.spec.ts's context-menu test (Delete on node 'off') time out in CI twice, cause not found by the Dec 22 deadline, so the fix was pulled from PR #394; the 360 test is an it.todo.
 - AC5: spacing-lint.test.ts.
 
 Source: the 2026-09-23 frontend visual audit. The owner chose direction A, "Kunyit", after rejecting "Nila" for resembling qonflo.ai. The full audit and draft tokens are attached to the parent epic.
