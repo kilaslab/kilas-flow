@@ -714,14 +714,52 @@ func TestAChatIsHeldToTheWebhookLimits(t *testing.T) {
 			t.Errorf("queued %d runs, want 1", site.queuedCount())
 		}
 	})
+	t.Run("per caller", func(t *testing.T) {
+		site := newChatSite(t, nil, webhook.Limits{ChatCallerPerMinute: 2})
+		address := site.url(t, site.activate(t, chatDocument("Shared", publicChat(nil, nil), replyNode("reply", "hi"))))
+		from := func(request *http.Request, peer string) *http.Request {
+			request.RemoteAddr = peer
+			return request
+		}
+		// Opening the page sends no message, so it spends none of the
+		// caller's allowance however often it is reloaded.
+		for range 5 {
+			if page := site.serve(from(httptest.NewRequest(http.MethodGet, address, nil), "198.51.100.7:4000")); page.Code != http.StatusOK {
+				t.Fatalf("page = %d", page.Code)
+			}
+		}
+		for index := range 2 {
+			if answer := site.serve(from(chatPost(address, helloMessage), "198.51.100.7:4000")); answer.Code != http.StatusOK {
+				t.Fatalf("message %d within the allowance = %d %s", index+1, answer.Code, answer.Body)
+			}
+		}
+		before := site.queuedCount()
+		third := site.serve(from(chatPost(address, `{"action":"loadPreviousSession","sessionId":"session-1"}`), "198.51.100.7:4001"))
+		if third.Code != http.StatusTooManyRequests || third.Header().Get("Retry-After") == "" {
+			t.Fatalf("a third message from the same network = %d %s, want 429 with Retry-After", third.Code, third.Body)
+		}
+		if site.queuedCount() != before {
+			t.Error("a message past the caller's allowance queued a run")
+		}
+		// IPv6 callers count by their /64, and another network has its own
+		// allowance.
+		if other := site.serve(from(chatPost(address, helloMessage), "[2001:db8:1::5]:4000")); other.Code != http.StatusOK {
+			t.Errorf("another network = %d %s, want 200", other.Code, other.Body)
+		}
+		if page := site.serve(from(httptest.NewRequest(http.MethodGet, address, nil), "198.51.100.7:4000")); page.Code != http.StatusOK {
+			t.Errorf("the page of a caller out of messages = %d, want 200", page.Code)
+		}
+	})
 	t.Run("rate limit", func(t *testing.T) {
 		site := newChatSite(t, nil, webhook.Limits{}, func(handler *webhook.Handler) { handler.WithRateLimiter(&tinyLimiter{}) })
 		address := site.url(t, site.activate(t, chatDocument("Throttled", publicChat(nil, nil), replyNode("reply", "hi"))))
 		if page := site.serve(httptest.NewRequest(http.MethodGet, address, nil)); page.Code != http.StatusOK {
 			t.Fatalf("page = %d", page.Code)
 		}
+		// The workspace's webhook allowance is spent by the page as by any
+		// request to the webhook surface (unlike the per-caller one above).
 		if answer := site.serve(chatPost(address, helloMessage)); answer.Code != http.StatusTooManyRequests {
-			t.Fatalf("a message past the allowance (the page spent it) = %d, want 429", answer.Code)
+			t.Fatalf("a message past the workspace allowance (the page spent it) = %d, want 429", answer.Code)
 		}
 		if site.queuedCount() != 0 {
 			t.Error("a throttled message queued a run")

@@ -50,7 +50,18 @@ type Limits struct {
 	// into a chat waits longer too, so zero means ResponseTimeout or five
 	// minutes, whichever is longer.
 	ChatTimeout time.Duration
+	// ChatCallerPerMinute is how many messages (sendMessage and
+	// loadPreviousSession alike) one caller network may send one public chat
+	// a minute, with a burst of as many. Zero means DefaultChatCallerPerMinute;
+	// a negative value turns the per-caller limit off.
+	ChatCallerPerMinute int
 }
+
+// DefaultChatCallerPerMinute is the per-caller allowance of a public chat
+// when none is configured: a person typing does not send a message every two
+// seconds for a minute, and a widget that reloads its history now and then
+// stays well inside it.
+const DefaultChatCallerPerMinute = 30
 
 // DefaultLimits are used when nothing is configured.
 func DefaultLimits() Limits {
@@ -225,6 +236,9 @@ func NewHandler(bindings repository.WebhookRepository, runner Runner, creds repo
 	}
 	if limits.StreamTimeout <= 0 {
 		limits.StreamTimeout = DefaultLimits().StreamTimeout
+	}
+	if limits.ChatCallerPerMinute == 0 {
+		limits.ChatCallerPerMinute = DefaultChatCallerPerMinute
 	}
 	if limits.ChatTimeout <= 0 {
 		limits.ChatTimeout = max(limits.ResponseTimeout, defaultChatTimeout)

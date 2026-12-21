@@ -126,6 +126,9 @@ func (handler *Handler) authenticateEndpointKey(r *http.Request, binding reposit
 // known; the tenant-wide allowance has already been spent before either.
 func (handler *Handler) allowCaller(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding) bool {
 	if binding.Endpoint == nil {
+		if r.Method == http.MethodPost && handler.triggers.Lookup(binding.NodeType).Chat {
+			return handler.allowChatCaller(w, r, binding)
+		}
 		return true
 	}
 	now := time.Now()
@@ -155,6 +158,25 @@ func (handler *Handler) allowCaller(w http.ResponseWriter, r *http.Request, bind
 		float64(limit), float64(limit)/time.Minute.Seconds(), now)
 	return handler.answerLimit(w, binding, allowed, retryAfter, err,
 		"This endpoint allows "+strconv.Itoa(limit)+" requests a minute from each caller; retry after the named delay.")
+}
+
+// allowChatCaller holds one network to its share of a public chat: a message
+// or a history load spends from a bucket per (chat, caller network), so one
+// anonymous client cannot spend the whole workspace's webhook allowance and
+// lock every other visitor out. The page itself is not counted: opening it
+// sends no message, and it is still held to the workspace's limit. A caller
+// is its network (see callerNetwork), signed in or not: a chat's callers are
+// mostly people with no account here.
+func (handler *Handler) allowChatCaller(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding) bool {
+	limit := handler.limits.ChatCallerPerMinute
+	if limit <= 0 {
+		return true
+	}
+	sum := sha256.Sum256([]byte(binding.WorkflowID + "\x00" + binding.NodeID + "\x00ip:" + callerNetwork(peerAddress(r))))
+	allowed, retryAfter, err := handler.callerLimitStore(binding.TenantID).Spend(r.Context(), binding.TenantID, "chat:"+hex.EncodeToString(sum[:12]),
+		float64(limit), float64(limit)/time.Minute.Seconds(), time.Now())
+	return handler.answerLimit(w, binding, allowed, retryAfter, err,
+		"This chat allows "+strconv.Itoa(limit)+" messages a minute from each network; retry after the named delay.")
 }
 
 // callerNetwork is the address a per-caller limit counts by. An IPv4 address
