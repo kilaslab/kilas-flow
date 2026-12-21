@@ -745,6 +745,15 @@ written:
   so: switch it to a generic credential that carries the same secret.
 - **None** sends no credential, whatever is attached.
 
+Only the credential the selected mode reads is asked for. n8n keeps a
+credential chosen under an earlier setting in the node's credentials map, for
+example a `googlePalmApi` beside the `anthropicApi` the node names, and never
+uses it; the report lists such a type as dropped, not used by the node, and
+asks for nothing for it. A node set to **None** asks for no credential, and one
+whose mode or type is an expression keeps every listed type, since which one
+it reads is not known until it runs. The client certificate credential
+`httpSslAuth` counts as used only when the node provides certificates.
+
 The report names the KilasFlow type to create for each, for example
 `create a KilasFlow "OpenAI" credential (type openAiApi) and attach it`. An
 `oAuth2Api` credential uses n8n's fields; for authorization code and PKCE you

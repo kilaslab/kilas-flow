@@ -447,6 +447,22 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Fixed
 
+- An HTTP Request imported from n8n asks only for the credential its
+  authentication actually uses. n8n keeps a credential chosen under an earlier
+  setting in the node's credentials map (a `googlePalmApi` beside the
+  `anthropicApi` the node names, a generic `httpHeaderAuth` beside a
+  predefined `facebookGraphApi`) and never reads it, yet the import asked for
+  every listed type and blocked when one of them had no KilasFlow
+  counterpart. The leftover types are now named in a dropped note, a node set
+  to None asks for nothing, and every listed type is still asked for when the
+  mode or type is chosen by an expression. A node that lists only leftovers
+  still blocks on the type its setting names. The modes follow n8n's
+  versions: Basic, Header, Query, Digest, OAuth1 and OAuth2 Auth are read only
+  by version 1 (a later node keeping one sent its request unsigned, and now
+  imports with None and a note), and client certificates only from version 3.
+  The same holds for both HTTP Request Tools, and the template scoreboard
+  counts the credentials a node uses, the way the import asks for them.
+
 - A batch of any Loop Over Items no longer starts afresh the 100-pass count of
   a poll through a Wait that the Loop Over Items is not wrapped around, so a
   poll that feeds batches on every pass still stops at its cap.
