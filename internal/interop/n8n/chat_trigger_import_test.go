@@ -906,33 +906,131 @@ func TestChatTriggerImportKeepsTheMemoryEdgeWhenOptionsAreAnExpression(t *testin
 	}
 }
 
-// An expression in the chat's authentication may pick basic auth, so the
-// httpBasicAuth credential the chat names is kept for it, not left behind; a
-// private chat's never is.
-func TestChatTriggerImportKeepsTheCredentialForAnExpressionAuthentication(t *testing.T) {
+// chatCredentialIssues splits the chat's credentials notes into the blocking
+// one and the importer's note on credentials it left behind, at most one of
+// each: a credential is named once.
+func chatCredentialIssues(t *testing.T, result n8n.ImportResult) (blocking, unused []n8n.ImportIssue) {
+	t.Helper()
+	for _, issue := range result.Unsupported {
+		if issue.NodeName != chatName || issue.Field != "credentials" {
+			continue
+		}
+		switch issue.Severity {
+		case n8n.SeverityBlocking:
+			blocking = append(blocking, issue)
+		case n8n.SeverityDropped:
+			unused = append(unused, issue)
+		default:
+			t.Errorf("credentials issue with severity %s: %s", issue.Severity, issue.Reason)
+		}
+	}
+	if len(blocking) > 1 || len(unused) > 1 {
+		t.Fatalf("want at most one of each, got blocking %+v unused %+v", blocking, unused)
+	}
+	return blocking, unused
+}
+
+// n8n reads the chat's httpBasicAuth credential only for a public chat that
+// authenticates with basic auth, so the import asks for it only there and
+// where it may be read: an authentication that is an expression, or a public
+// that is one. Anywhere else, a private chat or a public one whose
+// authentication is none or n8nUserAuth, the credential is left behind with
+// the importer's note and nothing to attach; a stale credential of another
+// type is left behind the same way while basic auth still blocks on its own.
+func TestChatTriggerImportAsksOnlyForTheCredentialItUses(t *testing.T) {
 	t.Parallel()
 
-	credential := `{"httpBasicAuth":{"id":"7","name":"Chat login"}}`
+	basic := `{"httpBasicAuth":{"id":"7","name":"Chat login"}}`
 	for _, tc := range []struct {
-		name, parameters string
-		leftBehind       bool
+		name, parameters, credentials string
+		// used is the types the blocking issue offers; empty means none.
+		used []string
+		// unused is the type the dropped note names; empty means no note.
+		unused string
+		// authExpression marks a carried authentication that is an expression.
+		authExpression bool
 	}{
-		{"public", `{"public":true,"authentication":"={{ $env.CHAT_AUTH }}"}`, false},
-		{"public an expression", `{"public":"={{ $env.CHAT_PUBLIC }}","authentication":"={{ $env.CHAT_AUTH }}"}`, false},
-		{"private", `{"public":false,"authentication":"={{ $env.CHAT_AUTH }}"}`, true},
+		{name: "public basic auth", parameters: `{"public":true,"authentication":"basicAuth"}`, credentials: basic,
+			used: []string{"httpBasicAuth"}},
+		{name: "public an expression, basic auth", parameters: `{"public":"={{ $env.CHAT_PUBLIC }}","authentication":"basicAuth"}`,
+			credentials: basic, used: []string{"httpBasicAuth"}},
+		{name: "public, authentication an expression", parameters: `{"public":true,"authentication":"={{ $env.CHAT_AUTH }}"}`,
+			credentials: basic, used: []string{"httpBasicAuth"}, authExpression: true},
+		{name: "public and authentication expressions", parameters: `{"public":"={{ $env.CHAT_PUBLIC }}","authentication":"={{ $env.CHAT_AUTH }}"}`,
+			credentials: basic, used: []string{"httpBasicAuth"}, authExpression: true},
+		{name: "public none", parameters: `{"public":true,"authentication":"none"}`, credentials: basic, unused: "httpBasicAuth"},
+		{name: "public, authentication left at none", parameters: `{"public":true}`, credentials: basic, unused: "httpBasicAuth"},
+		{name: "public user auth", parameters: `{"public":true,"authentication":"n8nUserAuth"}`, credentials: basic, unused: "httpBasicAuth"},
+		{name: "private basic auth", parameters: `{"authentication":"basicAuth"}`, credentials: basic, unused: "httpBasicAuth"},
+		{name: "private, authentication an expression", parameters: `{"public":false,"authentication":"={{ $env.CHAT_AUTH }}"}`,
+			credentials: basic, unused: "httpBasicAuth"},
+		// Only a leftover of another type: basic auth still blocks, on the
+		// importer's note alone, and the leftover goes.
+		{name: "public basic auth with only a stale credential", parameters: `{"public":true,"authentication":"basicAuth"}`,
+			credentials: `{"httpHeaderAuth":{"id":"8","name":"Old header"}}`, used: []string{"httpBasicAuth"}, unused: "httpHeaderAuth"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			result := importFixture(t, chatWorkflow("1.4", tc.parameters, credential, "", ""))
-			issues := chatIssues(result)
-			leftBehind := issues["credentials"].Severity == n8n.SeverityDropped
-			if leftBehind != tc.leftBehind {
-				t.Errorf("credential left behind = %t (%#v), want %t", leftBehind, issues["credentials"], tc.leftBehind)
+			result := importFixture(t, chatWorkflow("1.4", tc.parameters, tc.credentials, "", ""))
+			blocking, unused := chatCredentialIssues(t, result)
+			switch {
+			case len(tc.used) == 0 && len(blocking) != 0:
+				t.Errorf("blocking credentials issue = %+v, want none", blocking[0])
+			case len(tc.used) != 0 && len(blocking) == 0:
+				t.Errorf("no blocking credentials issue, want one offering %v", tc.used)
+			case len(tc.used) != 0 && !reflect.DeepEqual(blocking[0].CredentialTypes, tc.used):
+				t.Errorf("blocking issue offers %v, want %v: %s", blocking[0].CredentialTypes, tc.used, blocking[0].Reason)
 			}
-			if !tc.leftBehind {
-				if issue := issues["authentication"]; issue.Severity != n8n.SeverityBlocking || !strings.Contains(issue.Reason, "expression") {
+			if len(blocking) != 0 && strings.Contains(blocking[0].Reason, "names no httpBasicAuth credential") {
+				t.Errorf("the chat's own note stands in for the importer's on a chat that lists a credential: %s", blocking[0].Reason)
+			}
+			switch {
+			case tc.unused == "" && len(unused) != 0:
+				t.Errorf("dropped credentials note = %+v, want none", unused[0])
+			case tc.unused != "" && len(unused) == 0:
+				t.Errorf("no note on the %s left behind", tc.unused)
+			case tc.unused != "" && (!strings.Contains(unused[0].Reason, tc.unused) || !strings.Contains(unused[0].Reason, "needs nothing attached")):
+				t.Errorf("dropped note %q, want it to name %s as needing nothing attached", unused[0].Reason, tc.unused)
+			}
+			if chat := nodeByName(result.Document, chatName); len(chat.Credentials) != 0 {
+				t.Errorf("n8n's credential reference was carried: %v", chat.Credentials)
+			}
+			// The expression that keeps the credential is itself refused
+			// until it is replaced, as the report says.
+			if tc.authExpression {
+				if issue := chatIssues(result)["authentication"]; issue.Severity != n8n.SeverityBlocking || !strings.Contains(issue.Reason, "expression") {
 					t.Errorf("authentication issue = %#v, want the expression blocking", issue)
 				}
+			}
+		})
+	}
+}
+
+// The template scoreboard reads which of a chat's credentials are in use the
+// way the import does (n8n.CredentialsInUse), so a chat that never read its
+// leftover httpBasicAuth does not count it.
+func TestChatTriggerCredentialsInUse(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name       string
+		parameters map[string]any
+		listed     []string
+		want       string
+	}{
+		{"public basic auth", map[string]any{"public": true, "authentication": "basicAuth"}, []string{"httpBasicAuth"}, "httpBasicAuth"},
+		{"public basic auth, only a stale credential", map[string]any{"public": true, "authentication": "basicAuth"}, []string{"httpHeaderAuth"}, "httpBasicAuth"},
+		{"public an expression, basic auth", map[string]any{"public": "={{ $env.P }}", "authentication": "basicAuth"}, []string{"httpBasicAuth"}, "httpBasicAuth"},
+		{"authentication an expression keeps all", map[string]any{"public": true, "authentication": "={{ $env.A }}"}, []string{"httpHeaderAuth", "httpBasicAuth"}, "httpBasicAuth,httpHeaderAuth"},
+		{"public none", map[string]any{"public": true, "authentication": "none"}, []string{"httpBasicAuth"}, ""},
+		{"public user auth", map[string]any{"public": true, "authentication": "n8nUserAuth"}, []string{"httpBasicAuth"}, ""},
+		{"private basic auth", map[string]any{"authentication": "basicAuth"}, []string{"httpBasicAuth"}, ""},
+		{"private, authentication an expression", map[string]any{"public": false, "authentication": "={{ $env.A }}"}, []string{"httpBasicAuth"}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := strings.Join(n8n.CredentialsInUse("@n8n/n8n-nodes-langchain.chatTrigger", 1.4, tc.parameters, tc.listed), ","); got != tc.want {
+				t.Errorf("CredentialsInUse() = %q, want %q", got, tc.want)
 			}
 		})
 	}

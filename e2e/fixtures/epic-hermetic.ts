@@ -110,6 +110,8 @@ export function stubTelegramSide(ollamaBaseUrl: string): TelegramSide {
 		},
 		botCredential: () => ({ accessToken: EPIC_BOT_TOKEN, baseUrl: current().origin }),
 		model: () => ({ token: 'local', baseUrl: current().modelBaseURL, model: OLLAMA_MODEL }),
+		// epicUpdate()'s default chat: the stub echoes it back on sendMessage.
+		chatId: () => '774411',
 		async afterActivate(route: string): Promise<void> {
 			// The registration the service made, asserted at the stub: the
 			// existence probe ran first, then exactly one setWebhook carried the

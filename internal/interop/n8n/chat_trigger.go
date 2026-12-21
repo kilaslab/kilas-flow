@@ -177,22 +177,15 @@ func chatTriggerToKilas(node Node) (map[string]any, []Unsupported) {
 			parameters["authentication"] = "none"
 		}
 	}
-	if public && parameters["authentication"] == "basicAuth" {
-		if _, named := node.Credentials["httpBasicAuth"]; !named {
-			// With a credential named, the importer's credential issue says
-			// what to attach; without one, nothing else would.
-			issues = append(issues, Unsupported{
-				Severity: SeverityBlocking, Field: "credentials",
-				Reason: "this chat uses basic auth but names no httpBasicAuth credential. Attach one before activating, " +
-					"or the chat is refused at activation",
-			})
-		}
-	}
-	if unused := chatUnusedCredentials(node); len(unused) > 0 {
+	if public && parameters["authentication"] == "basicAuth" && len(node.Credentials) == 0 {
+		// With any credential listed, the importer's credential issue names
+		// httpBasicAuth as the one to attach (chatCredentialsInUse reads it
+		// even when only a leftover of another type is listed); with none,
+		// nothing else would.
 		issues = append(issues, Unsupported{
-			Severity: SeverityDropped, Field: "credentials",
-			Reason: "this chat names an httpBasicAuth credential, which n8n uses only for a public chat that authenticates " +
-				"with basic auth, so it was left behind with nothing to attach",
+			Severity: SeverityBlocking, Field: "credentials",
+			Reason: "this chat uses basic auth but names no httpBasicAuth credential. Attach one before activating, " +
+				"or the chat is refused at activation",
 		})
 	}
 	if parameters["authentication"] == n8nChatUserAuth {
@@ -499,30 +492,31 @@ func chatDefaultWordingIssue(parameters, options map[string]any, optionsKnown bo
 	}, true
 }
 
-// chatUnusedCredentials is the chat's httpBasicAuth credential when the chat
-// does not authenticate with basic auth: n8n asks for it only then, so a
-// reference left over from an earlier setting unbinds nothing.
-func chatUnusedCredentials(node Node) []string {
-	if _, named := node.Credentials["httpBasicAuth"]; !named || chatUsesBasicAuth(node) {
+// chatBasicAuthCredential is the one credential n8n's Chat Trigger reads: the
+// user name and password basic auth asks a public chat's visitors for.
+const chatBasicAuthCredential = "httpBasicAuth"
+
+// chatCredentialsInUse says which of the chat's listed n8n credentials it
+// reads, for the importer's credentialsInUse: httpBasicAuth for a chat that is
+// public, or may be because public is unreadable, and authenticates with basic
+// auth; nothing for a private chat, or a public one whose authentication is
+// none or n8nUserAuth, so a credential left over from an earlier setting is
+// left behind with nothing to attach. An authentication chosen by an
+// expression may pick basic auth, so where it is one on a chat that is or may
+// be public, which credential is read is unknown and every listed type stays.
+func chatCredentialsInUse(node Node) []string {
+	public, known := chatPublicity(node.Parameters)
+	if known && !public {
 		return nil
 	}
-	return []string{"httpBasicAuth"}
-}
-
-// chatUsesBasicAuth says whether n8n asked this chat's visitors for basic
-// auth's user name and password, or may have, where public or the
-// authentication is an expression: the credential is kept for the second, so
-// settings that pick basic auth find it attached.
-func chatUsesBasicAuth(node Node) bool {
-	public, known := chatPublicity(node.Parameters)
-	if !public && known {
-		return false
+	authentication, _ := node.Parameters["authentication"].(string)
+	switch {
+	case strings.HasPrefix(authentication, "="):
+		return sortedKeys(node.Credentials)
+	case authentication == "basicAuth":
+		return []string{chatBasicAuthCredential}
 	}
-	switch authentication := node.Parameters["authentication"].(type) {
-	case string:
-		return authentication == "basicAuth" || strings.HasPrefix(authentication, "=")
-	}
-	return false
+	return nil
 }
 
 // chatAddressReason is the note on a public chat's webhookId: the address the
