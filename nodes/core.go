@@ -114,6 +114,8 @@ func RegisterAll(registry *node.Registry) error {
 		googleCalendarNode(),
 		googleCalendarTrigger(),
 		googleDocsNode(),
+		// Google Tasks, under n8n's parameter keys so an import runs unchanged.
+		googleTasksNode(),
 		// YouTube Data API v3, under n8n's resource, operation and parameter
 		// names so an import runs unchanged.
 		youTubeNode(),

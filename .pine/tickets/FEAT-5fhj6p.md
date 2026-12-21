@@ -37,9 +37,9 @@ There is also a reporting job here that no individual suite can do. The corpus b
 - [ ] The Telegram proof uses a real bot token: the trigger registers its own webhook on activation, a real message is delivered, an agent answers, and a reply arrives — with the webhook removed on deactivation.
 - [ ] The WAHA proof runs against a real WAHA server, including HMAC verification over the raw body, and covers the two-tenant case with both workflows active at once.
 - [x] The datastore proof runs against PostgreSQL, including the cross-tenant refusal and the n8n Data Table import.
-- [ ] The external-consumer proof installs the published npm package into a scratch project outside this repository and drives a workflow and a datastore through it.
+- [x] The external-consumer proof installs the published npm package into a scratch project outside this repository and drives a workflow and a datastore through it.
 - [x] The suite asserts that no Node.js process runs in or beside the server for any of the four proofs, since that is an explicit epic constraint and not an implementation detail.
-- [ ] The run publishes a report: which proofs passed, the corpus fidelity counts measured against the shipped artefact, and the versions of the image and package under test.
+- [x] The run publishes a report: which proofs passed, the corpus fidelity counts measured against the shipped artefact, and the versions of the image and package under test.
 - [ ] The suite runs on demand and on a schedule rather than on every pull request, and its credential requirements are documented so a second operator can run it.
 
 ## Implementation Plan
@@ -470,3 +470,27 @@ Criteria now:
 - AC8: on demand (`make` targets, dispatch inputs) and weekly; credentials
   documented with owners. Schedule fires only from main.
 - AC1/AC5: still need the v0.2.0 tag (image) and npm publish — owner actions.
+
+## First run against the published artefacts (2026-12-22)
+
+The "blocked on publication" note above is out of date: `v0.1.0` and
+`sdk-v0.1.0` are tagged, `ghcr.io/kilaslab/kilasflow:latest` exists and npm
+serves `@kilaslab/flow-sdk@0.1.0` (dist-tag latest, published 2026-12-07).
+
+`capstone.yml` dispatched on main@4c80a39 (run 50887285928, jobs=both):
+- published job: `capstone skipped: 7 proofs (5 passed, 2 skipped)`. Artefacts
+  (pulled `ghcr.io/kilaslab/kilasflow:latest`), proof 3 on PostgreSQL, the
+  cross-tenant refusal, proof 4 (`sdk 0.1.0 from registry`: installed from npm
+  into a scratch project outside the repo, drove a workflow and a datastore) and
+  corpus fidelity all passed against the shipped image. Proofs 1 and 2 skipped:
+  no Telegram or WAHA secrets on the repository.
+- rehearsal job: `capstone passed: 7 proofs (7 passed)` on the image built from
+  main.
+
+Ticked: AC5 (published package, outside the repo) and AC7 (report with the
+shipped image and package under test, uploaded as the run's artifact).
+Still open: AC1 (all four in order against the published image needs proofs 1
+and 2 with real credentials; the published image is 0.1.0, v0.2.0 is merged but
+untagged), AC2/AC3 (real bot token, real WAHA server), AC8 (on demand is
+observed; the weekly schedule is on main and first fires Monday 2026-12-28
+05:23 UTC).

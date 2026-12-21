@@ -965,6 +965,13 @@ var mappings = []mapping{
 		exportTypeVersion: 2, publishedVersions: []float64{1, 2},
 		toKilas: googleDocsToKilas, toN8N: googleDocsToN8N, refuseKilas: refuseUnsupportedGoogleDocs,
 	},
+	// Google Tasks, on the native node that reads n8n's own parameter keys;
+	// see googletasks.go. n8n has published one version.
+	{
+		n8nType: "n8n-nodes-base.googleTasks", kilasType: "kilasflow.googleTasks", kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, publishedVersions: []float64{1},
+		toKilas: googleTasksToKilas, toN8N: packToN8N, refuseKilas: refuseUnsupportedGoogleTasks,
+	},
 	// The email pair. Send Email's parameter keys are n8n's own on both sides
 	// of the version split — v1's top-level ccEmail, bccEmail and attachments
 	// and v2's options members are all read by the target node — so the
@@ -1579,6 +1586,8 @@ var toolVariants = map[string]toolVariant{
 	// The Google Docs tool is version 2 only: n8n's version-1 Docs node is
 	// not usable as a tool.
 	GoogleDocsNodeType: {kilasType: GoogleDocsToolNodeType, toKilas: googleDocsToolToKilas, publishedVersions: []float64{2}},
+	// The Google Tasks tool has its base node's one version.
+	GoogleTasksNodeType: {kilasType: GoogleTasksToolNodeType, toKilas: googleTasksToolToKilas},
 	// The Airtable tool has its base node's versions (2 to 2.2, and 1).
 	AirtableNodeType: {kilasType: AirtableToolNodeType, toKilas: airtableToolToKilas},
 }
@@ -2064,12 +2073,14 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 	// repairs and a model to repair with, and this server's parser carries
 	// that repair loop in its own retries. A wrapper with an inner parser is
 	// therefore merged into it — the inner node reaches the chain, the
-	// wrapper's own model is not connected, and the wrapper itself has
-	// nothing left to be — while a wrapper standing alone stays, and its own
-	// validator names the schema it never had.
+	// wrapper's own model is not connected (and is left out when it fed
+	// nothing else), and the wrapper itself has nothing left to be — while a
+	// wrapper standing alone stays, and its own validator names the schema it
+	// never had.
 	parserWrappers := parserWrapperInner(source, listedSources(payload), nameByN8NType(source, n8nOutputParserAutofixing))
 	nodes, spliceAdjustments := mergeParserWrappers(nodes, idByName, parserWrappers)
 	unsupported = append(unsupported, spliceAdjustments...)
+	nodes, unsupported, droppedModels := dropRepairOnlyModels(source, nodes, unsupported, idByName, parserWrappers)
 
 	typeByID := make(map[string]string, len(nodes))
 	versionByID := make(map[string]workflow.TypeVersion, len(nodes))
@@ -2081,7 +2092,7 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 		parametersByID[converted.ID] = converted.Parameters
 		settingsByID[converted.ID] = converted.Settings
 	}
-	connections, connectionIssues := importConnections(source.Connections, listedSources(payload), idByName, typeByID, versionByID, parametersByID, settingsByID, catalog, parserWrappers)
+	connections, connectionIssues := importConnections(source.Connections, listedSources(payload), idByName, typeByID, versionByID, parametersByID, settingsByID, catalog, parserWrappers, droppedModels)
 	unsupported = append(unsupported, connectionIssues...)
 	// A hasOutputParser flag whose parser survived as its own node with an
 	// ai_outputParser edge is answered by that edge: the converter reports
@@ -2098,7 +2109,7 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 	for _, converted := range nodes {
 		names[converted.Name] = true
 	}
-	pinData, pinIssues := importPinData(source.PinData, names)
+	pinData, pinIssues := importPinData(source.PinData, names, droppedModels)
 	unsupported = append(unsupported, pinIssues...)
 	unsupported = append(unsupported, documentIssues(source)...)
 	if catalog != nil && switchOff {
@@ -2481,13 +2492,19 @@ func documentIssues(source Document) []ImportIssue {
 // silent-drop problem the dropped-element report exists to prevent. Only each
 // item's `json` payload is carried; n8n also pins binary attachments, which
 // have no shape in a document (a BinaryRef is a runtime store key, not data).
-func importPinData(source map[string]any, known map[string]bool) (map[string][]workflow.Item, []ImportIssue) {
+//
+// A node in leftOut was left out on purpose and its own note already says its
+// pin went with it, so its pin is dropped without a second entry.
+func importPinData(source map[string]any, known, leftOut map[string]bool) (map[string][]workflow.Item, []ImportIssue) {
 	if len(source) == 0 {
 		return nil, nil
 	}
 	var issues []ImportIssue
 	pinned := make(map[string][]workflow.Item, len(source))
 	for name, value := range source {
+		if !known[name] && leftOut[name] {
+			continue
+		}
 		if !known[name] {
 			issues = append(issues, ImportIssue{
 				Severity: SeverityDropped, Field: "pinData", NodeName: name,
@@ -2548,7 +2565,7 @@ func pinnedItems(value any) ([]workflow.Item, error) {
 // sources (listed, read from the JSON because the map forgets it). n8n walks
 // the connections into one input in that order to find which output of a node
 // `$('X')` reads, and the engine walks the document's order the same way.
-func importConnections(source Connections, listed []string, idByName, typeByID map[string]string, versionByID map[string]workflow.TypeVersion, parametersByID, settingsByID map[string]map[string]any, catalog workflow.Catalog, parserWrappers map[string]string) ([]workflow.Connection, []Unsupported) {
+func importConnections(source Connections, listed []string, idByName, typeByID map[string]string, versionByID map[string]workflow.TypeVersion, parametersByID, settingsByID map[string]map[string]any, catalog workflow.Catalog, parserWrappers map[string]string, droppedModels map[string]bool) ([]workflow.Connection, []Unsupported) {
 	connections := make([]workflow.Connection, 0)
 	issues := make([]Unsupported, 0)
 	spliced := map[string]bool{}
@@ -2624,6 +2641,12 @@ func importConnections(source Connections, listed []string, idByName, typeByID m
 						continue
 					}
 					if kind == workflow.ConnectionLanguageModel && parserWrappers[target.Node] != "" {
+						// A model left out by dropRepairOnlyModels already
+						// has its one note; a second on the wrapper would
+						// tell the same story twice.
+						if droppedModels[sourceName] {
+							continue
+						}
 						issues = append(issues, Unsupported{
 							Severity: SeverityLossy,
 							NodeName: target.Node, NodeID: idByName[target.Node],
@@ -2935,6 +2958,109 @@ func mergeParserWrappers(nodes []workflow.Node, idByName map[string]string, pars
 		kept = append(kept, converted)
 	}
 	return kept, nil
+}
+
+// dropRepairOnlyModels leaves out a model whose every connection went to an
+// auto-fixing wrapper that mergeParserWrappers folded into its parser. The
+// wrapper's repair loop now runs through the chain's own model, so such a
+// model has nothing left to power: kept, it would stand on the canvas wired
+// to nothing, and run and activate refuse a node cut off from the trigger.
+// Its own diagnostics (a credential to attach, say) go with it, and one note
+// says it was left out (and that its pinned data went too, when it had any).
+// A model that also feeds anything else stays.
+//
+// A model is matched by node, not by connection key: a key that names no
+// node is importConnections' to report, and an all-whitespace name was
+// renamed on conversion, so only idByName says which node a key means. The
+// returned set holds the n8n names (connection keys) of the models left out,
+// for the connection and pin passes to stay quiet about them.
+func dropRepairOnlyModels(source Document, nodes []workflow.Node, issues []ImportIssue, idByName map[string]string, parserWrappers map[string]string) ([]workflow.Node, []ImportIssue, map[string]bool) {
+	if len(parserWrappers) == 0 {
+		return nodes, issues, nil
+	}
+	droppedByID := map[string]string{}
+	for sourceName, kinds := range source.Connections {
+		if parserWrappers[sourceName] != "" {
+			continue
+		}
+		id, known := idByName[sourceName]
+		if !known {
+			continue
+		}
+		feedsWrapper, feedsOther := false, false
+		for kind, slots := range kinds {
+			for _, targets := range slots {
+				for _, target := range targets {
+					if kind == string(workflow.ConnectionLanguageModel) && parserWrappers[target.Node] != "" {
+						feedsWrapper = true
+					} else {
+						feedsOther = true
+					}
+				}
+			}
+		}
+		if feedsWrapper && !feedsOther && !receivesAnything(source.Connections, sourceName) {
+			droppedByID[id] = sourceName
+		}
+	}
+	if len(droppedByID) == 0 {
+		return nodes, issues, nil
+	}
+	kept := make([]workflow.Node, 0, len(nodes))
+	for _, converted := range nodes {
+		if _, dropped := droppedByID[converted.ID]; !dropped {
+			kept = append(kept, converted)
+		}
+	}
+	droppedNames := make(map[string]bool, len(droppedByID))
+	for _, name := range droppedByID {
+		droppedNames[name] = true
+	}
+	keptIssues := make([]ImportIssue, 0, len(issues))
+	for _, issue := range issues {
+		if _, dropped := droppedByID[issue.NodeID]; dropped {
+			continue
+		}
+		if issue.NodeID == "" && droppedNames[issue.NodeName] {
+			continue
+		}
+		keptIssues = append(keptIssues, issue)
+	}
+	ids := make([]string, 0, len(droppedByID))
+	for id := range droppedByID {
+		ids = append(ids, id)
+	}
+	sort.Slice(ids, func(i, j int) bool { return droppedByID[ids[i]] < droppedByID[ids[j]] })
+	for _, id := range ids {
+		name := droppedByID[id]
+		reason := "this model only powered an Auto-fixing Output Parser's repair loop, which the parser it wrapped now runs " +
+			"through the chain's own model, so it was left out: it would have stood wired to nothing"
+		if _, pinned := source.PinData[name]; pinned {
+			reason += "; the data pinned to it was not carried either"
+		}
+		keptIssues = append(keptIssues, ImportIssue{
+			Severity: SeverityDropped,
+			NodeName: name, NodeID: id,
+			Reason: reason,
+		})
+	}
+	return kept, keptIssues, droppedNames
+}
+
+// receivesAnything reports whether any connection in the source ends at name.
+func receivesAnything(connections Connections, name string) bool {
+	for _, kinds := range connections {
+		for _, slots := range kinds {
+			for _, targets := range slots {
+				for _, target := range targets {
+					if target.Node == name {
+						return true
+					}
+				}
+			}
+		}
+	}
+	return false
 }
 
 // portDirection selects which side of a definition resolvePort reads.

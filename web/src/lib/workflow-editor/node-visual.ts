@@ -62,6 +62,7 @@ import Layers from '@lucide/svelte/icons/layers';
 import LayoutTemplate from '@lucide/svelte/icons/layout-template';
 import Lightbulb from '@lucide/svelte/icons/lightbulb';
 import Link from '@lucide/svelte/icons/link';
+import ListChecks from '@lucide/svelte/icons/list-checks';
 import ListEnd from '@lucide/svelte/icons/list-end';
 import Mail from '@lucide/svelte/icons/mail';
 import MemoryStick from '@lucide/svelte/icons/memory-stick';
@@ -328,6 +329,7 @@ const GLYPHS: Record<string, Component> = {
 	lightbulb: Lightbulb,
 	link: Link,
 	'list-end': ListEnd,
+	'list-checks': ListChecks,
 	mail: Mail,
 	'message-circle': MessageCircle,
 	'message-circle-more': MessageCircleMore,
