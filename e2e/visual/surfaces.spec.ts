@@ -174,8 +174,11 @@ export async function measureDesign(page: Page): Promise<DesignMetrics> {
 				const border = parseFloat(style.borderTopWidth) > 0 ? rgba(style.borderTopColor) : null;
 				return (bgc !== null && bgc[3] > 0) || (border !== null && border[3] > 0);
 			};
+			// An input with neither fill nor border is an inline title edit
+			// (the inspector's node name), which reads as text, not a field.
 			const isControl =
-				element.matches('input:not([type=checkbox]):not([type=radio]), select, [role="combobox"], [role="tab"]') ||
+				element.matches('[role="combobox"], [role="tab"]') ||
+				(element.matches('input:not([type=checkbox]):not([type=radio]), select') && filled(style)) ||
 				(element.matches('button, [role="button"]') && !element.matches('[role="switch"], [role="checkbox"], [role="option"]') && filled(style));
 			const height = element.getBoundingClientRect().height;
 			if (isControl && height < 40 && !element.closest('.svelte-flow__viewport, .svelte-flow__edgelabel-renderer')) {
@@ -233,6 +236,10 @@ async function report(page: Page, surface: string, testInfo: { project: { name: 
 	expect.soft(metrics.fontSizes.length, `${where}: font sizes ${metrics.fontSizes.join(', ')}`).toBeLessThanOrEqual(6);
 	expect.soft(Math.min(...metrics.fontSizes.map(parseFloat)), `${where}: text under 11px: ${metrics.smallText.join('; ')}`).toBeGreaterThanOrEqual(11);
 	expect.soft(metrics.fontWeights.length, `${where}: font weights ${metrics.fontWeights.join(', ')}`).toBeLessThanOrEqual(3);
+	// FEAT-egm8bf AC3 / FEAT-kpn0m3 AC5: at most three control heights, all on the 24/28/32 steps.
+	const owners = Object.entries(metrics.heightOwners).map(([h, owner]) => `${h}px ${owner}`).join('; ');
+	expect.soft(metrics.controlHeights.length, `${where}: control heights ${owners}`).toBeLessThanOrEqual(3);
+	expect.soft(metrics.controlHeights.filter((h) => ![24, 28, 32].includes(h)), `${where}: control heights off the 24/28/32 steps: ${owners}`).toEqual([]);
 }
 
 // --- The seeded workspace ---
