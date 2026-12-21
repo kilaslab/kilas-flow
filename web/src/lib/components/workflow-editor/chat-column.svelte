@@ -182,7 +182,7 @@
 		{#each tools as tool (tool.key)}
 			<li class="rounded-(--kf-radius-sm) border border-border/70 bg-background/40">
 				<details class="group" open={liveList && tool.status === 'running'}>
-					<summary class="flex cursor-pointer list-none items-center gap-2 px-2 py-1 text-[0.6875rem] text-muted-foreground select-none [&::-webkit-details-marker]:hidden">
+					<summary class="flex cursor-pointer list-none items-center gap-2 px-2 py-1 text-2xs text-muted-foreground select-none [&::-webkit-details-marker]:hidden">
 						<ChevronRight aria-hidden="true" class="size-3.5 shrink-0 transition-transform duration-(--kf-dur-base) group-open:rotate-90 motion-reduce:transition-none" />
 						{#if tool.status === 'running'}
 							<LoaderCircle aria-hidden="true" class="size-3.5 shrink-0 animate-spin text-info motion-reduce:animate-none" />
@@ -196,14 +196,14 @@
 					</summary>
 					<div class="space-y-1 border-t border-border/70 px-2 py-1">
 						{#if tool.input !== undefined}
-							<p class="text-[0.625rem] font-medium tracking-wide text-muted-foreground uppercase">{m.editor_chat_tool_input()}</p>
-							<pre class="max-h-32 overflow-auto rounded bg-background/70 px-1 py-1 font-mono text-[0.625rem] leading-4 whitespace-pre-wrap">{preview(tool.input)}</pre>
+							<p class="text-2xs font-medium tracking-wide text-muted-foreground uppercase">{m.editor_chat_tool_input()}</p>
+							<pre class="max-h-32 overflow-auto rounded bg-background/70 px-1 py-1 font-mono text-2xs leading-4 whitespace-pre-wrap">{preview(tool.input)}</pre>
 						{/if}
 						{#if tool.status === 'failed'}
-							<pre class="max-h-32 overflow-auto rounded bg-(--kf-danger-subtle) px-1 py-1 font-mono text-[0.625rem] leading-4 whitespace-pre-wrap text-destructive">{tool.error}</pre>
+							<pre class="max-h-32 overflow-auto rounded bg-(--kf-danger-subtle) px-1 py-1 font-mono text-2xs leading-4 whitespace-pre-wrap text-destructive">{tool.error}</pre>
 						{:else if tool.output !== undefined}
-							<p class="text-[0.625rem] font-medium tracking-wide text-muted-foreground uppercase">{m.editor_chat_tool_output()}</p>
-							<pre class="max-h-32 overflow-auto rounded bg-background/70 px-1 py-1 font-mono text-[0.625rem] leading-4 whitespace-pre-wrap">{preview(tool.output)}</pre>
+							<p class="text-2xs font-medium tracking-wide text-muted-foreground uppercase">{m.editor_chat_tool_output()}</p>
+							<pre class="max-h-32 overflow-auto rounded bg-background/70 px-1 py-1 font-mono text-2xs leading-4 whitespace-pre-wrap">{preview(tool.output)}</pre>
 						{/if}
 					</div>
 				</details>
@@ -250,7 +250,7 @@
 				<MessageCircle aria-hidden="true" class="size-5 text-muted-foreground" />
 				<p class="text-xs text-muted-foreground">{m.editor_chat_empty()}</p>
 				{#if hasMemory}
-					<p class="text-[0.6875rem] leading-4 text-muted-foreground" data-testid="workflow-chat-memory-notice">{m.editor_chat_memory_notice()}</p>
+					<p class="text-2xs leading-4 text-muted-foreground" data-testid="workflow-chat-memory-notice">{m.editor_chat_memory_notice()}</p>
 				{/if}
 			</div>
 		{/if}
@@ -278,7 +278,7 @@
 						<div class="text-xs leading-5 text-foreground">
 							<ChatMarkdown text={message.text} />
 						</div>
-						<div class="flex min-h-6 flex-wrap items-center gap-x-2 text-[0.625rem] text-muted-foreground">
+						<div class="flex min-h-6 flex-wrap items-center gap-x-2 text-2xs text-muted-foreground">
 							{@render runMeta(message.id, message.execution.id, message.seconds)}
 							<!-- A copy that worked shows as the tick; the app's toast says
 							     whether it worked, failure included. -->
@@ -301,7 +301,7 @@
 							<p class="text-foreground">{message.text}</p>
 						{/if}
 						{#if message.detail}
-							<p class="font-mono text-[0.625rem] leading-4 text-destructive">{message.detail}</p>
+							<p class="font-mono text-2xs leading-4 text-destructive">{message.detail}</p>
 						{/if}
 						{#if message.issues && message.issues.length > 0}
 							<ul class="space-y-1 pt-0">
@@ -322,7 +322,7 @@
 								{/each}
 							</ul>
 						{/if}
-						<div class="flex flex-wrap items-center gap-x-2 pt-1 text-[0.625rem] text-destructive">
+						<div class="flex flex-wrap items-center gap-x-2 pt-1 text-2xs text-destructive">
 							<button
 								type="button"
 								class="inline-flex h-6 items-center gap-1 rounded-(--kf-radius-sm) border border-destructive/40 px-2 font-medium transition-colors hover:bg-destructive/10 disabled:pointer-events-none disabled:opacity-40"
@@ -350,7 +350,7 @@
 							<ChatMarkdown text={live.text} />
 						</div>
 					{:else}
-						<div class="inline-flex items-center gap-2 py-1 text-[0.6875rem] text-muted-foreground">
+						<div class="inline-flex items-center gap-2 py-1 text-2xs text-muted-foreground">
 							<span class="flex gap-1" aria-hidden="true">
 								<span class="size-1.5 animate-bounce rounded-full bg-muted-foreground/70 motion-reduce:animate-none"></span>
 								<span class="size-1.5 animate-bounce rounded-full bg-muted-foreground/70 [animation-delay:var(--kf-dur-fast)] motion-reduce:animate-none"></span>
@@ -368,11 +368,11 @@
 	</div>
 
 	{#if dirty && !session.sending}
-		<p class="shrink-0 border-t border-border bg-warning/10 px-3 py-1 text-[0.6875rem] leading-4 text-foreground" data-testid="workflow-chat-unsaved">
+		<p class="shrink-0 border-t border-border bg-warning/10 px-3 py-1 text-2xs leading-4 text-foreground" data-testid="workflow-chat-unsaved">
 			{m.editor_chat_unsaved()}
 		</p>
 	{:else if busy && !session.sending}
-		<p class="shrink-0 border-t border-border px-3 py-1 text-[0.6875rem] leading-4 text-muted-foreground">{m.editor_chat_busy()}</p>
+		<p class="shrink-0 border-t border-border px-3 py-1 text-2xs leading-4 text-muted-foreground">{m.editor_chat_busy()}</p>
 	{/if}
 
 	<form

@@ -33,21 +33,11 @@ const PALETTE: Record<number, { fill: string; border: string }> = {
 };
 
 /**
- * The swatch colours the inspector's palette control shows, in palette order.
- * They are the light-theme pastels — read against the control's own surface
- * rather than against a sticky — because a swatch identifies the choice by
- * looking like what a light-theme note will become, which is the n8n mental
- * model the palette carries.
+ * The swatches the inspector's palette control shows, in palette order: the
+ * notes themselves, in the theme being edited, so a swatch looks exactly like
+ * the note it makes (FEAT-xj5tv6 AC4).
  */
-export const STICKY_SWATCHES: { fill: string; border: string }[] = [
-	{ fill: '#fef3c7', border: '#eab308' },
-	{ fill: '#ffedd5', border: '#f97316' },
-	{ fill: '#fee2e2', border: '#ef4444' },
-	{ fill: '#dcfce7', border: '#22c55e' },
-	{ fill: '#dbeafe', border: '#3b82f6' },
-	{ fill: '#f3e8ff', border: '#a855f7' },
-	{ fill: '#f1f5f9', border: '#64748b' }
-];
+export const STICKY_SWATCHES: { fill: string; border: string }[] = [1, 2, 3, 4, 5, 6, 7].map((index) => PALETTE[index]);
 
 export function stickyPalette(color: unknown): { fill: string; border: string } {
 	const index = typeof color === 'number' ? Math.round(color) : Number(color);

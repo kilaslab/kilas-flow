@@ -138,7 +138,7 @@
 	import { replaceNode } from '#lib/workflow-editor/replace-node.js';
 	import { fitPaddingBeside, shownSaveError } from '#lib/workflow-editor/save-feedback.js';
 	import { mediaQuery } from '#lib/workflow-editor/media.svelte.js';
-	import { afterExit, canvasDuration, wheelZoomViewport } from '#lib/workflow-editor/motion.js';
+	import { afterExit, canvasDuration, revealDuration, wheelZoomViewport } from '#lib/workflow-editor/motion.js';
 	import { railWidth } from '#lib/workflow-editor/rail-width.svelte.js';
 	import { isAnnotation } from '#lib/workflow-editor/node-visual.js';
 	import { chatHasMemory, chatTriggerIn, type ChatSendPayload } from '#lib/workflow-editor/chat.js';
@@ -794,7 +794,9 @@
 		const measured = flow.getInternalNode(id)?.measured;
 		const box = { x: node.position.x, y: node.position.y, width: measured?.width ?? TILE_CENTRE * 2, height: measured?.height ?? TILE_CENTRE * 2 };
 		const next = viewportRevealing(box, flow.getViewport(), { width: canvasRegion.clientWidth, height: canvasRegion.clientHeight });
-		if (next) await flow.setViewport(next, { duration: canvasDuration() });
+		// A large canvas jumps: an animated pan there mounts tiles and lays the
+		// canvas out on every frame, beside the inspector's own entrance.
+		if (next) await flow.setViewport(next, { duration: revealDuration(displayed.nodes?.length ?? 0) });
 	}
 
 	// Ctrl/Cmd + wheel zoom at ×1.25 per 100 px of wheel travel (FEAT-zhdxc4
@@ -2487,7 +2489,7 @@
 				<Trash2 aria-hidden="true" class="size-3.5" />{m.workflows_delete()}
 			</button>
 		{/if}
-		<span class="ml-auto flex shrink-0 items-center gap-1 pr-1 text-[0.6875rem] text-muted-foreground" aria-live="polite">
+		<span class="ml-auto flex shrink-0 items-center gap-1 pr-1 text-2xs text-muted-foreground" aria-live="polite">
 			<!-- Whether the workflow is live is the state an activation notice is
 			     about, so it is stated here rather than left to be inferred from
 			     the button's label. -->
@@ -2792,7 +2794,7 @@
 					</div>
 					{@render lastRunSection(false)}
 					{#if shown.definition.version !== shown.node.typeVersion}
-						<p class="shrink-0 border-t border-border px-3 py-1 text-[0.6875rem] leading-4 text-muted-foreground">{m.editor_resolved_version({ stored: shown.node.typeVersion, resolved: shown.definition.version })}</p>
+						<p class="shrink-0 border-t border-border px-3 py-1 text-2xs leading-4 text-muted-foreground">{m.editor_resolved_version({ stored: shown.node.typeVersion, resolved: shown.definition.version })}</p>
 					{/if}
 				</div>
 			</aside>
@@ -2805,9 +2807,9 @@
 						<TriangleAlert aria-hidden="true" class="size-3.5 shrink-0 text-destructive" />
 						{capsuleOrigin ? m.editor_unsupported_node() : m.editor_unknown_node_type()}
 					</p>
-					<p class="mt-1 truncate text-[0.8125rem] font-medium">{selectedNode.name}</p>
+					<p class="mt-1 truncate text-sm font-medium">{selectedNode.name}</p>
 					{#if capsuleOrigin}
-						<dl class="mt-2 grid gap-1 rounded-lg border border-border bg-muted/40 px-2 py-2 font-mono text-[0.6875rem] leading-5">
+						<dl class="mt-2 grid gap-1 rounded-lg border border-border bg-muted/40 px-2 py-2 font-mono text-2xs leading-5">
 							<div class="flex min-w-0 gap-2"><dt class="shrink-0 text-muted-foreground">type</dt><dd class="min-w-0 flex-1 truncate">{capsuleOrigin.type}</dd></div>
 							{#if capsuleOrigin.version !== undefined && capsuleOrigin.version !== null}
 								<div class="flex min-w-0 gap-2"><dt class="shrink-0 text-muted-foreground">version</dt><dd class="min-w-0 flex-1 truncate">{String(capsuleOrigin.version)}</dd></div>
@@ -2851,7 +2853,7 @@
 				</div>
 				{@render lastRunSection(true)}
 				{#if selectedResolvedVersion !== null && selectedResolvedVersion !== selectedNode.typeVersion}
-					<p class="shrink-0 border-t border-border px-3 py-1 text-[0.6875rem] leading-4 text-muted-foreground">{m.editor_resolved_version({ stored: selectedNode.typeVersion, resolved: selectedResolvedVersion })}</p>
+					<p class="shrink-0 border-t border-border px-3 py-1 text-2xs leading-4 text-muted-foreground">{m.editor_resolved_version({ stored: selectedNode.typeVersion, resolved: selectedResolvedVersion })}</p>
 				{/if}
 			</div>
 		{/if}
@@ -2863,9 +2865,9 @@
 						<TriangleAlert aria-hidden="true" class="size-3.5 shrink-0 text-destructive" />
 						{capsuleOrigin ? m.editor_unsupported_node() : m.editor_unknown_node_type()}
 					</p>
-					<p class="mt-1 truncate text-[0.8125rem] font-medium">{selectedNode.name}</p>
+					<p class="mt-1 truncate text-sm font-medium">{selectedNode.name}</p>
 					{#if capsuleOrigin}
-						<dl class="mt-2 grid gap-1 rounded-lg border border-border bg-muted/40 px-2 py-2 font-mono text-[0.6875rem] leading-5">
+						<dl class="mt-2 grid gap-1 rounded-lg border border-border bg-muted/40 px-2 py-2 font-mono text-2xs leading-5">
 							<div class="flex min-w-0 gap-2"><dt class="shrink-0 text-muted-foreground">type</dt><dd class="min-w-0 flex-1 truncate">{capsuleOrigin.type}</dd></div>
 							{#if capsuleOrigin.version !== undefined && capsuleOrigin.version !== null}
 								<div class="flex min-w-0 gap-2"><dt class="shrink-0 text-muted-foreground">version</dt><dd class="min-w-0 flex-1 truncate">{String(capsuleOrigin.version)}</dd></div>

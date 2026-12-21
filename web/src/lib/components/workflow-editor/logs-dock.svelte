@@ -294,7 +294,7 @@
 {#snippet sessionControls()}
 	<button
 		type="button"
-		class="ml-auto inline-flex h-6 min-w-0 items-center gap-1 rounded-(--kf-radius-xs) border border-border px-2 font-mono text-[0.6875rem] text-muted-foreground transition-colors hover:bg-(--kf-hover) hover:text-foreground"
+		class="ml-auto inline-flex h-6 min-w-0 items-center gap-1 rounded-(--kf-radius-xs) border border-border px-2 font-mono text-2xs text-muted-foreground transition-colors hover:bg-(--kf-hover) hover:text-foreground"
 		title={session.sessionId}
 		aria-label={m.editor_chat_session_copy({ id: sessionShort })}
 		data-testid="workflow-chat-session"
@@ -311,10 +311,10 @@
 
 <!-- Said while the logs show an earlier message's run rather than the latest. -->
 {#snippet pickedControls()}
-	<span class="hidden min-w-0 truncate text-[0.6875rem] text-muted-foreground sm:inline">{m.editor_logs_earlier_run()}</span>
+	<span class="hidden min-w-0 truncate text-2xs text-muted-foreground sm:inline">{m.editor_logs_earlier_run()}</span>
 	<button
 		type="button"
-		class="inline-flex h-6 shrink-0 items-center rounded-(--kf-radius-sm) border border-border px-2 text-[0.6875rem] font-medium transition-colors hover:bg-(--kf-hover)"
+		class="inline-flex h-6 shrink-0 items-center rounded-(--kf-radius-sm) border border-border px-2 text-2xs font-medium transition-colors hover:bg-(--kf-hover)"
 		onclick={() => session.selectRun(null)}
 	>
 		{m.editor_logs_show_latest()}
