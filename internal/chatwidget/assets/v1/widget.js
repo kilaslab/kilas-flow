@@ -73,7 +73,9 @@ export class ChatWidget {
         this.doc = this.host.ownerDocument;
         this.shadow = this.host.shadowRoot ?? this.host.attachShadow({ mode: 'open' });
         this.shadow.replaceChildren();
-        this.session = new SessionStore(this.options.webhookUrl, this.options.storage);
+        // Only a chat that shows a returning visitor their history keeps the
+        // session id beyond this mount; see SessionStore.
+        this.session = new SessionStore(this.options.webhookUrl, this.options.storage, this.options.loadPreviousSession);
         this.ui = this.build();
         for (const text of this.options.initialMessages)
             this.addMessage({ role: 'bot', text, initial: true });

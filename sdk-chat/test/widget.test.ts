@@ -23,6 +23,7 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 	vi.restoreAllMocks();
 	localStorage.clear();
+	sessionStorage.clear();
 	document.body.replaceChildren();
 });
 
@@ -227,7 +228,7 @@ describe('sending', () => {
 		await until(() => expect(fetchMock).toHaveBeenCalledOnce());
 		const body = sentBody();
 		expect(body).toMatchObject({ action: 'sendMessage', chatInput: 'What is the **price**?', metadata: { page: 'pricing' } });
-		expect(body.sessionId).toBe(localStorage.getItem(sessionKey(WEBHOOK)));
+		expect(body.sessionId).toMatch(/^[0-9a-f-]{36}$/);
 
 		answer(jsonResponse({ output: 'It is **$10**.' }));
 		await until(() => expect(conversation(root)).toHaveLength(2));
@@ -559,13 +560,49 @@ describe('sessions', () => {
 		fetchMock.mockResolvedValue(jsonResponse({ output: 'Answer' }));
 		const { chat, root } = mount({ mode: 'fullscreen', initialMessages: ['Welcome!'] });
 		await chat.send('Question');
-		const before = localStorage.getItem(sessionKey(WEBHOOK));
 
 		$<HTMLButtonElement>(root, '.kf-new')!.click();
 		expect(conversation(root)).toEqual([['bot', 'Welcome!']]);
-		const after = localStorage.getItem(sessionKey(WEBHOOK));
-		expect(after).not.toBe(before);
-		expect(after).toBeTruthy();
+		await chat.send('Another');
+		expect(sentBody(1).sessionId).toMatch(/^[0-9a-f-]{36}$/);
+		expect(sentBody(1).sessionId).not.toBe(sentBody(0).sessionId);
+	});
+
+	it('keeps the session for one mount only without loadPreviousSession', async () => {
+		fetchMock.mockImplementation(async () => jsonResponse({ output: 'Answer' }));
+		const first = mount({ mode: 'fullscreen' });
+		await first.chat.send('One');
+		await first.chat.send('Two');
+		expect(sentBody(1).sessionId).toBe(sentBody(0).sessionId);
+		first.chat.destroy();
+
+		const second = mount({ mode: 'fullscreen' });
+		await second.chat.send('Three');
+		expect(sentBody(2).sessionId).toMatch(/^[0-9a-f-]{36}$/);
+		expect(sentBody(2).sessionId).not.toBe(sentBody(0).sessionId);
+		// Nothing is left on the device for the next visitor to continue.
+		expect(localStorage.length + sessionStorage.length).toBe(0);
+	});
+
+	it('continues the stored session across mounts with loadPreviousSession', async () => {
+		fetchMock.mockImplementation(async (_url, init) => {
+			const body = JSON.parse(init!.body as string) as { action: string };
+			return jsonResponse(body.action === 'loadPreviousSession' ? { data: [] } : { output: 'Answer' });
+		});
+		// A URL no other test uses: a persisting chat also keeps its id in a
+		// page-wide map, which outlives localStorage.clear().
+		const webhookUrl = `${WEBHOOK}/persisted`;
+		const first = mount({ mode: 'fullscreen', loadPreviousSession: true, webhookUrl });
+		await first.chat.send('One');
+		const id = sentBody(0).sessionId;
+		expect(localStorage.getItem(sessionKey(webhookUrl))).toBe(id);
+		first.chat.destroy();
+
+		const second = mount({ mode: 'fullscreen', loadPreviousSession: true, webhookUrl });
+		await until(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+		expect(sentBody(1)).toEqual({ action: 'loadPreviousSession', sessionId: id });
+		await second.chat.send('Two');
+		expect(sentBody(2)).toMatchObject({ action: 'sendMessage', sessionId: id });
 	});
 
 	it('aborts the reply in progress and drops its late chunks', async () => {

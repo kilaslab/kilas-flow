@@ -98,7 +98,7 @@ its `options` property.
 | `metadata` | | none | Sent with every message as `metadata`. |
 | `headers`, `authToken`, `credentials` | | none, none, `omit` | See [Authentication](#authentication). |
 | `chatSessionKey`, `chatInputKey` | | `sessionId`, `chatInput` | The body keys, if the trigger expects others. |
-| `storage` | | `local` | Where the session id persists: `local`, `session` or `memory`. |
+| `storage` | | `local` | Where the session id persists with `loadPreviousSession`: `local`, `session` or `memory`. |
 | `customCss` | | none | CSS added inside the widget. |
 | `showPoweredBy` | | off | A small "Powered by KilasFlow" link under the composer. |
 | `showErrorDetails` | | off | Show the server's explanation under an error message; see [Conversations and replies](#conversations-and-replies). |
@@ -176,10 +176,14 @@ instance's origin in `script-src` (to load the widget) and in `connect-src`
 
 ## Conversations and replies
 
-The widget keeps a session id per webhook URL in `localStorage` (or where
-`storage` says), so a visitor who comes back is in the same conversation; with
-`loadPreviousSession` its earlier messages are shown again. The header's new
-conversation button starts a fresh session.
+Every conversation has a session id, which the workflow's memory is keyed
+by. By default the widget keeps it only for as long as it is mounted: a
+reload, a remount or the next person at a shared computer starts a fresh
+conversation that the agent cannot continue. With `loadPreviousSession` the
+id is kept per webhook URL in `localStorage` (or where `storage` says), so a
+visitor who comes back is in the same conversation and sees its earlier
+messages again; turn it on only where one browser means one person. The
+header's new conversation button starts a fresh session either way.
 
 With `streaming`, each node that streams text gets its own reply bubble, in
 the order the nodes started, and a typing indicator shows until the first

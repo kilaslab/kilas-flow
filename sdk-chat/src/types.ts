@@ -13,7 +13,8 @@ export type ChatMode = 'window' | 'fullscreen';
 export type ChatTheme = 'light' | 'dark' | 'auto';
 
 /**
- * Where the conversation's session id is kept between page loads. The key is
+ * Where the conversation's session id is kept between page loads, when
+ * `loadPreviousSession` is on (otherwise it is kept nowhere). The key is
  * derived from the webhook URL, so two chats on one page keep separate
  * sessions. When the browser refuses the storage (a sandboxed frame, blocked
  * site data), the widget falls back to `memory` without failing.
@@ -145,8 +146,11 @@ export interface ChatOptions extends ChatConnectionOptions {
 	/** Messages shown as replies at the start. They are never sent to the server. */
 	initialMessages?: string[];
 	/**
-	 * When a session id is stored, fetch its history from the trigger on start
-	 * and show it. Default false.
+	 * Keep the session id in `storage`, and when one is stored, fetch its
+	 * history from the trigger on start and show it, so a returning visitor
+	 * continues their conversation. Default false: the session id lives only
+	 * as long as this mount, so a reload, a remount or the next person on a
+	 * shared device starts a fresh conversation the agent cannot continue.
 	 */
 	loadPreviousSession?: boolean;
 	/** Strings to override; see {@link ChatI18n}. */
@@ -173,7 +177,10 @@ export interface ChatOptions extends ChatConnectionOptions {
 	 * from the host page where they suffice.
 	 */
 	customCss?: string;
-	/** Where the session id persists. Default `local`. */
+	/**
+	 * Where the session id persists when `loadPreviousSession` is on. Default
+	 * `local`. Ignored otherwise: the id is then never written anywhere.
+	 */
 	storage?: ChatStorage;
 	/** Show a small "Powered by KilasFlow" footer link. Default false. */
 	showPoweredBy?: boolean;

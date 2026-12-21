@@ -3,8 +3,8 @@ import type { ChatStorage } from './types.js';
 /**
  * Session ids kept for this page's lifetime when no browser storage is
  * available. Module-wide rather than per widget, so two mounts of the same
- * chat on one page (a remount after a framework re-render, say) still share
- * one conversation.
+ * persisting chat on one page (a remount after a framework re-render, say)
+ * still share one conversation.
  */
 const memory = new Map<string, string>();
 
@@ -48,22 +48,36 @@ export function createSessionId(): string {
 }
 
 /**
- * Where one chat's session id lives. Every storage access can throw — a
- * sandboxed frame, blocked site data, a full quota — and each one that does
- * moves this store to memory for good, so the visitor keeps one session for
- * the life of the page instead of a new one per message.
+ * Where one chat's session id lives.
+ *
+ * A persisting store (`loadPreviousSession` on) keeps the id where `kind`
+ * says, so a visitor who comes back continues the conversation. Every storage
+ * access can throw — a sandboxed frame, blocked site data, a full quota — and
+ * each one that does moves this store to memory for good, so the visitor
+ * keeps one session for the life of the page instead of a new one per
+ * message.
+ *
+ * A store that does not persist keeps the id on itself alone, for one mount:
+ * nothing is written to the browser and nothing written there is read. With
+ * no history shown, a stored id would only let the next person on a shared
+ * device talk to an agent that remembers the last one's conversation.
  */
 export class SessionStore {
 	private readonly key: string;
+	private readonly persist: boolean;
 	private storage: Storage | null;
+	/** The id of a store that does not persist. */
+	private own: string | null = null;
 
-	constructor(webhookUrl: string, kind: ChatStorage) {
+	constructor(webhookUrl: string, kind: ChatStorage, persist = true) {
 		this.key = sessionKey(webhookUrl);
-		this.storage = kind === 'memory' ? null : openStorage(kind);
+		this.persist = persist;
+		this.storage = !persist || kind === 'memory' ? null : openStorage(kind);
 	}
 
 	/** The stored id, or null when this chat has none yet. */
 	stored(): string | null {
+		if (!this.persist) return this.own;
 		if (this.storage) {
 			try {
 				const value = this.storage.getItem(this.key);
@@ -83,6 +97,10 @@ export class SessionStore {
 	/** Replaces the id with a new one and returns it. */
 	rotate(): string {
 		const id = createSessionId();
+		if (!this.persist) {
+			this.own = id;
+			return id;
+		}
 		memory.set(this.key, id);
 		if (this.storage) {
 			try {

@@ -52,7 +52,7 @@ it (CORS), including the `Authorization` header if you send one.
 | `mode` | `'window'` | `window`: a round button bottom-right opening a 380×600 panel (full screen under 480 px). `fullscreen`: fills `target`. |
 | `showWelcomeScreen` | `false` | A start screen with the title, subtitle and `i18n.getStarted`. |
 | `initialMessages` | `[]` | Replies shown at the start. Never sent to the server. |
-| `loadPreviousSession` | `false` | On start, fetch and show the stored session's history. |
+| `loadPreviousSession` | `false` | Keep the session id in `storage` and, on start, fetch and show the stored session's history. Off, the id lives only as long as the mount, so a reload or the next person on a shared device starts a fresh conversation. |
 | `streaming` | `false` | Read replies as newline-delimited JSON chunks. |
 | `allowFileUploads` | `false` | Show the attach button; files go as `multipart/form-data`. |
 | `allowedFilesMimeTypes` | `''` (any) | `accept` syntax: `image/*, application/pdf, .csv`. |
@@ -64,7 +64,7 @@ it (CORS), including the `Authorization` header if you send one.
 | `credentials` | `'omit'` | `fetch` credentials mode. The hosted page uses `'same-origin'`. |
 | `theme` | `'auto'` | `light`, `dark`, or `auto` (follows `prefers-color-scheme`). |
 | `customCss` | `''` | CSS appended inside the shadow root. |
-| `storage` | `'local'` | Where the session id persists: `local`, `session` or `memory`. Falls back to memory if the browser refuses storage. |
+| `storage` | `'local'` | Where the session id persists with `loadPreviousSession`: `local`, `session` or `memory`. Falls back to memory if the browser refuses storage. Unused otherwise. |
 | `showPoweredBy` | `false` | A small "Powered by KilasFlow" footer link. |
 | `showErrorDetails` | `false` | Show the server's explanation of a 4xx answer and a streamed error's text under the error message. Off, the visitor sees only the plain message; a 5xx explanation is never shown. `onEvent` gets the text either way. |
 | `i18n` | English | Every visible or announced string; see `ChatI18n`. |
