@@ -383,32 +383,76 @@ func NormalizeOrigin(raw string) string {
 	return scheme + "://" + strings.ToLower(target.Host)
 }
 
+// CanonicalOrigin is NormalizeOrigin without a default port (443 for https,
+// 80 for http): a browser never puts one in an Origin header, and a configured
+// address may still spell it out. Two origins are the same origin exactly
+// when their canonical forms are equal.
+func CanonicalOrigin(raw string) string {
+	origin := NormalizeOrigin(raw)
+	switch {
+	case strings.HasPrefix(origin, "https://"):
+		return strings.TrimSuffix(origin, ":443")
+	case strings.HasPrefix(origin, "http://"):
+		return strings.TrimSuffix(origin, ":80")
+	}
+	return origin
+}
+
+// RequestScheme is the scheme a browser used to reach this instance, as far
+// as one request tells: https on a TLS connection, whatever a header says,
+// since the connection itself is no claim; otherwise the first entry of
+// X-Forwarded-Proto (the one the proxy nearest the browser wrote; proxies
+// behind it append theirs), in any case, when it is http or https; and http
+// when nothing says otherwise.
+func RequestScheme(forwardedProto string, tls bool) string {
+	if tls {
+		return "https"
+	}
+	first, _, _ := strings.Cut(forwardedProto, ",")
+	if scheme := strings.ToLower(strings.TrimSpace(first)); scheme == "https" || scheme == "http" {
+		return scheme
+	}
+	return "http"
+}
+
 // SelfURL is the base URL a browser reaches this instance at, without a
 // trailing slash.
 //
 // server.public_url answers it when set, path and all. Otherwise it is built
-// from the request: https when the connection is TLS or a proxy says so in
-// X-Forwarded-Proto, and the Host the request arrived with. A proxy that
-// rewrites Host makes that guess wrong, which is why public_url wins.
+// from the request: RequestScheme's scheme and the Host the request arrived
+// with. A proxy that rewrites Host makes that guess wrong, and a Host is
+// whatever the browser was told the name resolves to, which is why public_url
+// wins.
 func SelfURL(publicURL, forwardedProto, host string, tls bool) string {
 	if public := strings.TrimRight(strings.TrimSpace(publicURL), "/"); public != "" {
 		return public
-	}
-	scheme := "http"
-	if strings.EqualFold(strings.TrimSpace(forwardedProto), "https") || tls {
-		scheme = "https"
 	}
 	host = strings.TrimSpace(host)
 	if host == "" {
 		host = "localhost"
 	}
-	return scheme + "://" + host
+	return RequestScheme(forwardedProto, tls) + "://" + host
 }
 
-// SelfOrigin is SelfURL for this request, reduced to a normalized origin: the
-// origin the editor iframe this instance serves sends on its own requests.
+// SelfOrigin is SelfURL for this request, reduced to a canonical origin
+// (CanonicalOrigin): the origin a page this instance serves — the editor
+// iframe, a hosted chat — sends on its own requests. It is the one definition
+// of "this instance's origin": server.public_url's when the deployment names
+// one, and only then the request's own scheme and Host.
 func SelfOrigin(r *http.Request, publicURL string) string {
-	return NormalizeOrigin(SelfURL(publicURL, r.Header.Get("X-Forwarded-Proto"), r.Host, r.TLS != nil))
+	return CanonicalOrigin(SelfURL(publicURL, r.Header.Get("X-Forwarded-Proto"), r.Host, r.TLS != nil))
+}
+
+// IsSelfOrigin reports whether origin, as a browser sent it in an Origin
+// header, is this instance's own (SelfOrigin), default ports aside.
+//
+// With server.public_url set, the request's Host plays no part: a page on a
+// name an attacker controls, rebound by DNS to this instance's address, sends
+// its own name as Host and as Origin alike, and must not pass for this
+// instance's page.
+func IsSelfOrigin(r *http.Request, publicURL, origin string) bool {
+	caller := CanonicalOrigin(origin)
+	return caller != "" && caller == SelfOrigin(r, publicURL)
 }
 
 // Issuer mints and verifies embed tokens.

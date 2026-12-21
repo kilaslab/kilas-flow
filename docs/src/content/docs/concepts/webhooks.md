@@ -354,6 +354,17 @@ execution, and spent by the first answer.
   default "Respond") to a page with one required text box, titled
   `responseFormTitle` (default: the subject). The run resumes with
   `{data: {text, respondedAt}}`.
+- **Custom form** (`responseType: customForm`) mails the same one link to a
+  page of your own fields: `formFields.values` rows, as a Form page declares
+  them (`defineForm: fields`), or a JSON array of them in `jsonOutput`
+  (`defineForm: json`). Opening it records nothing; a submission missing a
+  required field is refused and the run keeps waiting; a hidden field keeps
+  the value the run gave it. The run resumes with
+  `{data: {<field>: value, …, respondedAt}}`: every field under its label (or
+  its `fieldName` when it has one), `null` when left empty, a number field as
+  a number, checkboxes and a multiple-choice dropdown as a list. A form with no
+  fields, or with a field type the hosted form does not draw, is refused
+  before the mail is sent.
 - **Once.** A second answer, on either link, is refused with "already answered"
   (`409`) and the run keeps the first. After the wait's deadline the page
   answers `410`. The person answering is never sent on to the run's later
@@ -377,8 +388,7 @@ execution, and spent by the first answer.
 The mail is HTML, with the message escaped and its line breaks kept, sent once
 for the node and read against its first item. `options.appendAttribution`
 (default on) adds a "sent automatically with KilasFlow" line to the mail and the
-page. A Send and Wait cannot run as an agent's tool, and a custom form
-(`responseType: customForm`) is not supported.
+page. A Send and Wait cannot run as an agent's tool.
 
 ## Authentication on the way in
 

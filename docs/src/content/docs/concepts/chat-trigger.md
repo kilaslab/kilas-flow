@@ -17,16 +17,24 @@ values, so a chat moved from n8n and a widget written for n8n's chat keep
 working. The page, the limits, the security model and every word on the page
 are KilasFlow's own.
 
+This page describes the trigger: its address, settings, protocol and limits.
+Putting the chat in front of people (the hosted page's options, the widget
+on your own site, its authentication and CORS from the browser's side) is the
+[Chat widget and hosted chat](/guides/chat-widget/) guide.
+
 ## The address
 
-A public chat is a webhook binding. Its address is the trigger's route with
-`/chat` after it:
+A public chat is a webhook binding. Its address is the trigger's route:
 
 ```
-https://<your instance>/webhook/<route>/chat
+https://<your instance>/webhook/<route>
 ```
 
-The editor's address panel and `GET /api/v1/workflows/{id}/webhooks` show it.
+The webhook address box at the top of the trigger's properties shows it once
+the chat is public and the workflow saved, with a Copy button.
+`GET /api/v1/workflows/{id}/webhooks` returns it, while the chat is public, as
+`/webhook/<route>` without a host; the editor adds its own origin. n8n's
+shape, the same address with `/chat` after it, reaches the same chat.
 Everything [Triggers and webhooks](/concepts/webhooks/) says about routes holds:
 the route is opaque and per trigger node, it exists only while the workflow is
 active, and every miss is the same `404`. A chat that is not public has no
@@ -49,7 +57,8 @@ canvas Chat panel works either way.
   the address and list your site under **Allowed origins (CORS)**.
 
 Both take messages by `POST` at the same address, and both are answered the
-same way.
+same way. The [chat widget guide](/guides/chat-widget/) shows how to embed the
+widget and which of its options each setting below becomes.
 
 The hosted page's own settings shape what visitors see: **Opening messages**
 (one per line, shown before the visitor types), **Title**, **Subtitle**,
@@ -67,7 +76,10 @@ embedded mode, where your widget decides its own look.
 
 Basic auth is checked like any webhook's, in constant time against the stored
 credential. Its challenge names the chat's own route as the realm, so a browser
-that remembers the password of one chat does not offer it to another.
+that remembers the password of one chat does not offer it to another. A public
+chat set to basic auth is refused at activation until its credential is
+attached; a private chat asks no one to sign in, so basic auth left over from
+when it was public needs none.
 
 **KilasFlow user auth** admits exactly the callers the API would:
 
@@ -79,9 +91,9 @@ that remembers the password of one chat does not offer it to another.
   The person reaches the workflow as `user: {id, email}` on the trigger item.
 - **An embed session.** A request carrying an embed token (`X-KilasFlow-Embed`,
   or `Authorization: Bearer kfe1.…`) is that token's alone: it must be valid,
-  used from the origin it was minted for, of this workspace, carry the `run`
-  scope (a chat message is a run), and be minted for this workflow or for a
-  workspace folder that holds it. A token that does not admit the request is a
+  used from the origin it was minted for, of this workspace, carry the
+  `workflow:run` scope (a chat message is a run), and be minted for this
+  workflow or for a workspace folder that holds it. A token that does not admit the request is a
   refusal, never a fall back to a cookie the same browser holds. The holder is
   your customer rather than an account here, so no `user` is put on the item.
 
@@ -476,14 +488,47 @@ rest of the minute.
 
 ## Browsers: CORS and framing
 
-**Allowed origins (CORS)** lists the sites whose pages may call the chat, as
-for any webhook: `*` (the default) answers any origin, and a list answers only
-its own. A browser's preflight `OPTIONS` is answered without running anything,
-and advertises `GET`, `POST` and `OPTIONS`.
+**Allowed origins (CORS)** lists the sites whose pages may send messages to
+the chat at all: `*` (the default) allows any origin, and a list allows only
+its own. For a chat this is more than the CORS answer other webhooks give. A
+message (`sendMessage` or `loadPreviousSession`, JSON or multipart) whose
+`Origin` the list does not name is refused with `403` and a problem body
+before it is counted against any rate limit, reads any history or runs
+anything. Withholding the CORS header alone would not do: a message with
+files is a form post, which a browser sends without asking first, so any site
+could otherwise run the workflow from its visitors' browsers. `Origin: null`
+(a sandboxed frame, a local file) is refused unless the list is `*`.
+
+Two callers are never held to the list:
+
+- **This instance's own pages.** The hosted page posts from the instance's own
+  origin, so it may always send messages, whatever the list names. That origin
+  is `server.public_url`'s when it is set, and otherwise the request's: https
+  on a TLS connection, else the first entry of a proxy's `X-Forwarded-Proto`,
+  with the request's `Host`. It is the same origin KilasFlow user auth and
+  the embedded editor hold a request to.
+- **Callers that send no `Origin`.** A server-to-server call, `curl` or a
+  backend sends none and can claim any it likes, so the list is no gate for
+  it. Use [Authentication](#authentication) to decide who may call the chat
+  from a server.
+
+Set `server.public_url` on an instance the internet can reach. Without it,
+the instance takes any name a request arrives under as its own, including a
+name someone else controls that they point at your instance's address (DNS
+rebinding); with it, only that address's origin is. A proxy that rewrites
+`Host` — nginx without `proxy_set_header Host $host`, or Vite's dev proxy
+with `changeOrigin` — also needs it, or the hosted page of a chat with a list
+is refused.
+
+A browser's preflight `OPTIONS` is answered without running anything, and
+advertises `GET`, `POST` and `OPTIONS`.
 
 Entries are separated by commas, spaces or line breaks; case and a trailing
 slash do not matter (`https://Shop.example/` matches a page at
-`https://shop.example`).
+`https://shop.example`). Write each entry as a browser sends it: without a
+default port (`https://shop.example`, not `https://shop.example:443`), and an
+internationalized domain name in punycode (`https://xn--bcher-kva.example`,
+not `https://bücher.example`).
 
 The same list decides who may frame the hosted page: `*` lets any site put it in
 an `<iframe>`, and a list of origins lets only those sites (and this instance)
@@ -507,7 +552,7 @@ Content-Security-Policy: default-src 'none'; script-src 'nonce-<fresh>'; style-s
   base-uri 'none'; form-action 'none'; require-trusted-types-for 'script';
   frame-ancestors <allowed origins>
 X-Content-Type-Options: nosniff
-Referrer-Policy: no-referrer
+Referrer-Policy: same-origin
 Cache-Control: no-store
 ```
 
@@ -530,6 +575,13 @@ Cache-Control: no-store
 - `require-trusted-types-for 'script'` keeps the DOM's markup and script sinks
   closed to plain strings, so text the widget renders cannot become markup.
 - The page is never cached, because its nonce is per response.
+- A link in a reply tells the site it opens nothing about the page
+  (`same-origin`). The page's own messages name their origin whatever the
+  policy, since the widget sends them as CORS-mode requests, and that is how
+  the chat tells them from another site's (see
+  [Browsers: CORS and framing](#browsers-cors-and-framing)); `same-origin`
+  rather than `no-referrer` also keeps a no-cors request or a form post from
+  the page naming its origin instead of `null`.
 
 The policy is set by the server for this page alone, after the workflow could
 have set anything, so no workflow can loosen it or give it to another answer.
@@ -551,5 +603,44 @@ a form; a wait always lasts 24 hours (`options.limitWaitTime` is not read);
 and its messages reach the chat from the run's record, read about once a
 second while the run works, rather than as each node runs.
 
-Importing an n8n workflow does not yet carry the public chat's settings: the
-trigger arrives private, and the import report lists what was dropped.
+Importing an n8n workflow carries the chat as it was: public or private,
+hosted or embedded, its authentication, opening messages and options, from
+every version n8n publishes (1 to 1.5). A setting the export left out because it
+held n8n's default arrives as the value the chat ran with. The import report
+names what changes:
+
+- `n8nUserAuth` arrives as `kilasflowUserAuth`. n8n's
+  `requireExecuteAccess` and `trustedSource` are not carried, so any signed-in
+  member of the workspace can chat. The item carries `user` as `{id, email}`
+  for signed-in members, whatever `includeUserInOutput` said, and without
+  n8n's `firstName` and `lastName`; an embed session's message carries no
+  `user`.
+- A private chat's authentication is not carried: n8n never asks a private
+  chat's visitors to sign in. An `httpBasicAuth` credential is left behind
+  wherever n8n did not use it: on a private chat, and on a public chat whose
+  authentication is `none` or `n8nUserAuth`. It stays for an `authentication`
+  that is an expression, which may pick basic auth.
+- The memory wired into a public chat that shows earlier messages from memory
+  stays wired, and so does one wired into a chat whose `options` are one
+  expression. A private chat has no Memory input in n8n, so a memory wired to
+  one, and its `loadPreviousSession: memory`, are not carried.
+- `responseNodes` is kept and flagged until n8n's Respond to Chat node
+  imports; the chat itself now accepts it.
+- An expression in a chat setting, or in place of the whole `options`, is kept
+  and flagged, since the chat refuses one; so is a value the chat does not
+  accept, such as a `public` that is not true or false. The editor shows
+  `options` that are one expression as unreadable, with a Clear button: clear
+  them and add each option again.
+- n8n Chat Hub's settings and `options.autoSaveHighlightedData` are not
+  carried, and files are named `data0`, `data1`, … whatever
+  `options.binaryPropertyName` said.
+- Texts left at n8n's defaults show KilasFlow's own wording, and a hosted page
+  left at n8n's greeting opens with KilasFlow's default one.
+
+The chat's address is minted here on activation, so every page that embeds the
+chat and every link shared to it needs the new address. Exporting writes the
+chat back under n8n's keys, `kilasflowUserAuth` as `n8nUserAuth` with
+`includeUserInOutput` on; a private chat is written without the authentication,
+hosted-page options, allowed origins, earlier messages, Respond to Webhook
+answer and wired memory n8n's private chat does not have. The full list is in
+[Migrating from n8n](/guides/n8n-migration/#triggers).

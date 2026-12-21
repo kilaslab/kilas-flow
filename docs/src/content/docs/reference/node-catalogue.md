@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **148 distinct node types** across **156 type-and-version pairs**: 144 types (150 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **150 distinct node types** across **158 type-and-version pairs**: 146 types (152 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`.
 
@@ -40,6 +40,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.datastore`](#kilasflowdatastore) | Data table | 1 | Datastore | builtin | — |
 | [`kilasflow.datastoreTool`](#kilasflowdatastoretool) | Data table Tool | 1 | AI | builtin | — |
 | [`kilasflow.dateTime`](#kilasflowdatetime) | Date & Time | 1 | Transform | builtin | — |
+| [`kilasflow.dateTimeTool`](#kilasflowdatetimetool) | Date & Time Tool | 1 | AI | builtin | — |
 | [`kilasflow.discord`](#kilasflowdiscord) | Discord | 2 | Communication | builtin | — |
 | [`kilasflow.documentLoader`](#kilasflowdocumentloader) | Default Data Loader | 1 | AI | builtin | — |
 | [`kilasflow.editImage`](#kilasfloweditimage) | Edit Image | 1 | Transform | builtin | — |
@@ -120,7 +121,6 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.removeDuplicates`](#kilasflowremoveduplicates) | Remove Duplicates | 1 | Transform | builtin | — |
 | [`kilasflow.renameKeys`](#kilasflowrenamekeys) | Rename Keys | 1 | Transform | builtin | — |
 | [`kilasflow.rerankerCohere`](#kilasflowrerankercohere) | Reranker Cohere | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.rerankerCohere` |
-| [`kilasflow.respondToChat`](#kilasflowrespondtochat) | Respond to Chat | 1 | Core | builtin | — |
 | [`kilasflow.respondToWebhook`](#kilasflowrespondtowebhook) | Respond to Webhook | 1 | Core | builtin | `n8n-nodes-base.respondToWebhook` |
 | [`kilasflow.retrieverVectorStore`](#kilasflowretrievervectorstore) | Vector Store Retriever | 1 | AI | builtin | — |
 | [`kilasflow.rssFeedRead`](#kilasflowrssfeedread) | RSS Read | 1 | Core | builtin | — |
@@ -131,6 +131,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.serpApiTool`](#kilasflowserpapitool) | SerpAPI Tool | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.toolSerpApi` |
 | [`kilasflow.set`](#kilasflowset) | Set | 1 | Core | builtin | `n8n-nodes-base.set` |
 | [`kilasflow.slack`](#kilasflowslack) | Slack | 2 | Communication | builtin | — |
+| [`kilasflow.slackTool`](#kilasflowslacktool) | Slack Tool | 2 | AI | builtin | — |
 | [`kilasflow.slackTrigger`](#kilasflowslacktrigger) | Slack Trigger | 1 | Triggers | builtin | — |
 | [`kilasflow.sort`](#kilasflowsort) | Sort | 1 | Transform | builtin | — |
 | [`kilasflow.splitOut`](#kilasflowsplitout) | Split Out | 1 | Transform | builtin | — |
@@ -139,6 +140,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.stopAndError`](#kilasflowstopanderror) | Stop and Error | 1 | Core | builtin | — |
 | [`kilasflow.summarize`](#kilasflowsummarize) | Summarize | 1 | Transform | builtin | — |
 | [`kilasflow.supabase`](#kilasflowsupabase) | Supabase | 1 | Database | builtin | — |
+| [`kilasflow.supabaseTool`](#kilasflowsupabasetool) | Supabase Tool | 1 | AI | builtin | — |
 | [`kilasflow.switch`](#kilasflowswitch) | Switch | 1 | Flow | builtin | — |
 | [`kilasflow.telegramTrigger`](#kilasflowtelegramtrigger) | Telegram Trigger | 1 | Triggers | builtin | — |
 | [`kilasflow.textClassifier`](#kilasflowtextclassifier) | Text Classifier | 1 | AI | builtin | — |
@@ -599,7 +601,7 @@ Parameters:
 | `authentication` | options | no | `none` | Who may chat. Basic auth asks for the user name and password of an attached credential. KilasFlow user auth admits people signed in to this workspace, and embed sessions that may run this workflow. Options: `none`, `basicAuth`, `kilasflowUserAuth`. |
 | `initialMessages` | string | no | `Hello! How can I help?` | Messages the chat shows before anyone writes, one per line. |
 | `options` | collection | no | — |  |
-| `options.responseMode` | options | no | `lastNode` | When the workflow finishes, the chat answers with the first item of the last node that ran, so a step after the agent has the final word. Streaming shows an AI Agent's text as it is written. A Respond to Webhook node answers with what it is set to send. Respond to Chat nodes each send a message, and one that waits holds the workflow until the person's reply. Options: `lastNode`, `streaming`, `responseNode`, `responseNodes`. |
+| `options.responseMode` | options | no | `lastNode` | When the workflow finishes, the chat answers with the first item of the last node that ran, so a step after the agent has the final word. Streaming shows an AI Agent's text as it is written. A Respond to Webhook node answers with what it is set to send. Options: `lastNode`, `streaming`, `responseNode`. |
 | `options.loadPreviousSession` | options | no | `notSupported` | Whether a returning visitor sees their conversation so far. From memory reads it from the memory connected to this trigger, which should be the one the agent keeps the conversation in. From a workflow run runs this workflow with the action loadPreviousSession and shows what it answers. Options: `notSupported`, `memory`, `manually`. |
 | `options.allowedOrigins` | string | no | `*` | Comma-separated origins whose pages may call this chat from a browser, and frame its hosted page. `*` allows any. |
 | `options.allowFileUploads` | boolean | no | `false` | Let a message carry files. They reach the workflow as binary data, data0 for the first. |
@@ -868,6 +870,38 @@ Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
+| `operation` | options | yes | `getCurrentDate` |  Options: `getCurrentDate`, `addToDate`, `subtractFromDate`, `formatDate`, `roundDate`, `extractDate`, `getTimeBetweenDates`. |
+| `date` | string | no | `={{ $json.date }}` | The date to work on. Accepts ISO 8601, a Unix timestamp in seconds or milliseconds, and the common human forms. Supports expressions. |
+| `endDate` | string | no | — | The date the first is compared against. Supports expressions. |
+| `duration` | number | no | `1` |  |
+| `unit` | options | no | `days` |  Options: `years`, `months`, `weeks`, `days`, `hours`, `minutes`, `seconds`, `milliseconds`. |
+| `roundTo` | options | no | `days` |  Options: `years`, `months`, `weeks`, `days`, `hours`, `minutes`, `seconds`, `milliseconds`. |
+| `roundMode` | options | no | `roundDown` |  Options: `roundDown`, `roundUp`. |
+| `part` | options | no | `year` |  Options: `year`, `quarter`, `month`, `week`, `dayOfYear`, `day`, `weekday`, `hour`, `minute`, `second`. |
+| `format` | string | no | `yyyy-MM-dd'T'HH:mm:ssZZ` | Luxon format tokens, which is what n8n writes: yyyy-MM-dd, cccc for the weekday, HH:mm for the time. Text inside single quotes is kept as written. |
+| `timezone` | string | no | `UTC` | IANA zone name, such as UTC or Asia/Jakarta. A date that already carries an offset keeps the instant it names; only a date without one is read in this zone. |
+| `outputField` | string | no | `date` | Which field on the outgoing item the result is written to. |
+
+## kilasflow.dateTimeTool
+
+Lets an AI Agent read the current date, shift, round, format and compare dates, and take a part of one, through the Date & Time node. You choose the operation; the model fills in the dates and amounts.
+
+| | |
+| --- | --- |
+| Display name | Date & Time Tool |
+| Category | AI (transform) |
+| Versions | `1` |
+| Inputs | — |
+| Outputs | `tool` (ai_tool) |
+| Credentials | — |
+| n8n equivalent | — |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `toolName` | string | no | — | Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
+| `toolDescription` | string | yes | — | What the tool does, written for the model. |
 | `operation` | options | yes | `getCurrentDate` |  Options: `getCurrentDate`, `addToDate`, `subtractFromDate`, `formatDate`, `roundDate`, `extractDate`, `getTimeBetweenDates`. |
 | `date` | string | no | `={{ $json.date }}` | The date to work on. Accepts ISO 8601, a Unix timestamp in seconds or milliseconds, and the common human forms. Supports expressions. |
 | `endDate` | string | no | — | The date the first is compared against. Supports expressions. |
@@ -1503,7 +1537,10 @@ Parameters:
 | `subject` | string | no | — |  |
 | `message` | string | no | — |  |
 | `emailType` | options | no | `text` |  Options: `text`, `html`. |
-| `responseType` | options | no | `approval` | How the recipient answers: an approval link (approve, or approve and disapprove), or a page with a text box. The run waits until they answer, then continues with {data: {approved}} or {data: {text}}. Options: `approval`, `freeText`. |
+| `responseType` | options | no | `approval` | How the recipient answers: an approval link (approve, or approve and disapprove), a page with a text box, or a page with the fields you define. The run waits until they answer, then continues with {data: {approved}}, {data: {text}} or {data: {<field>: value}}. Options: `approval`, `freeText`, `customForm`. |
+| `defineForm` | options | no | `fields` |  Options: `fields`, `json`. |
+| `jsonOutput` | json | no | — | An array of fields in the same shape as the rows below, such as [{"fieldLabel": "Name", "requiredField": true}]. Supports expressions. |
+| `formFields` | fixedCollection | no | — | One row per field. Each field's label is the key the submitted value arrives under. |
 | `approvalOptions` | collection | no | — | values.approvalType (single: approve only; double: approve and disapprove), values.approveLabel, values.disapproveLabel, values.buttonApprovalStyle, values.buttonDisapprovalStyle (primary or secondary). |
 | `q` | string | no | — |  |
 | `returnAll` | boolean | no | `false` | Follow every page, up to 500 results. |
@@ -1543,7 +1580,10 @@ Parameters:
 | `subject` | string | no | — |  |
 | `message` | string | no | — |  |
 | `emailType` | options | no | `text` |  Options: `text`, `html`. |
-| `responseType` | options | no | `approval` | How the recipient answers: an approval link (approve, or approve and disapprove), or a page with a text box. The run waits until they answer, then continues with {data: {approved}} or {data: {text}}. Options: `approval`, `freeText`. |
+| `responseType` | options | no | `approval` | How the recipient answers: an approval link (approve, or approve and disapprove), a page with a text box, or a page with the fields you define. The run waits until they answer, then continues with {data: {approved}}, {data: {text}} or {data: {<field>: value}}. Options: `approval`, `freeText`, `customForm`. |
+| `defineForm` | options | no | `fields` |  Options: `fields`, `json`. |
+| `jsonOutput` | json | no | — | An array of fields in the same shape as the rows below, such as [{"fieldLabel": "Name", "requiredField": true}]. Supports expressions. |
+| `formFields` | fixedCollection | no | — | One row per field. Each field's label is the key the submitted value arrives under. |
 | `approvalOptions` | collection | no | — | values.approvalType (single: approve only; double: approve and disapprove), values.approveLabel, values.disapproveLabel, values.buttonApprovalStyle, values.buttonDisapprovalStyle (primary or secondary). |
 | `q` | string | no | — |  |
 | `returnAll` | boolean | no | `false` | Follow every page, up to 500 results. |
@@ -3534,30 +3574,6 @@ Parameters:
 | `modelName` | options | no | `rerank-v3.5` | The Cohere rerank model. Options: `rerank-v3.5`, `rerank-english-v3.0`, `rerank-multilingual-v3.0`. |
 | `topN` | number | no | `3` | How many of the store's matches to keep after reranking, from 1 to 100. The store's own limit is how many candidates are reranked. |
 
-## kilasflow.respondToChat
-
-Sends a message into the chat that started the workflow, and can wait for the reply.
-
-| | |
-| --- | --- |
-| Display name | Respond to Chat |
-| Category | Core (transform, output) |
-| Versions | `1` |
-| Inputs | `main` (main) |
-| Outputs | `main` (main) |
-| Credentials | — |
-| n8n equivalent | — |
-
-Parameters:
-
-| Parameter | Kind | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `generalNotice` | notice | no | — | Works in a workflow started by When chat message received, with its response mode set to Using Respond to Chat nodes. |
-| `operation` | options | no | `send` | Sending passes this node's items on at once. Waiting pauses the workflow until the person answers in the same chat; their reply becomes this node's output, with the text in chatInput. Options: `send`, `sendAndWait`. |
-| `message` | string | yes | — | What the chat shows. Read from the first item. |
-| `options` | collection | no | — |  |
-| `options.memoryConnection` | boolean | no | `false` | Adds a memory input. The message is stored there as the AI's turn, so an agent using the same memory knows it was said. |
-
 ## kilasflow.respondToWebhook
 
 Sends the response back to whoever called the Webhook trigger.
@@ -3827,6 +3843,60 @@ Parameters:
 | `options.searchChannel` | json | no | — | Message search only: a list of channels, by name (#general) or ID, to search in. Each is added to the query as in:. |
 | `options.include_labels` | boolean | no | `false` | Get Profile only: include the labels of the workspace's custom profile fields. |
 
+## kilasflow.slackTool
+
+Lets an AI Agent send, update and search Slack messages, read a channel's history and a thread's replies, and look members up through the Slack node. You choose the operation and who a message comes from; the model fills in the channel, the member and the text.
+
+| | |
+| --- | --- |
+| Display name | Slack Tool |
+| Category | AI (output) |
+| Versions | `2` |
+| Inputs | — |
+| Outputs | `tool` (ai_tool) |
+| Credentials | `slackApi` (required), `slackOAuth2Api` (required) |
+| n8n equivalent | — |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `toolName` | string | no | — | Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
+| `toolDescription` | string | yes | — | What the tool does, written for the model. |
+| `authentication` | options | no | `accessToken` | An access token pasted from the Slack app's settings, or the app connected to the workspace with Connect. OAuth2 acts as the app's bot, and searches with the user token Connect was granted. Options: `accessToken`, `oAuth2`. |
+| `resource` | options | no | `message` |  Options: `message`, `channel`, `user`. |
+| `operation` | options | no | `post` | Send, Update and Search belong to the Message resource; History and Replies to Channel; Get, Get Many, Get Status and Get Profile to User. Options: `post`, `update`, `search`, `history`, `replies`, `info`, `getAll`, `getPresence`, `getProfile`. |
+| `select` | options | no | `channel` |  Options: `channel`, `user`. |
+| `channelId` | resourceLocator | no | — | The channel to act on. The bot must be a member of it. Modes: `id`, `name`, `url`. |
+| `user` | resourceLocator | no | — | The member to read, or to message directly when Send Message To is User. Modes: `id`, `username`. |
+| `ts` | string | no | — | The timestamp of the message to update, or of the thread's parent message, as Slack returned it, for example 1663233118.856619. |
+| `query` | string | no | — | What to search for, in Slack's search syntax. Slack searches with a user token only: an OAuth2 credential's user token, or an access token that is a user token (xoxp-) with the search:read scope. |
+| `sort` | options | no | `desc` |  Options: `desc`, `asc`, `relevance`. |
+| `messageType` | options | no | `text` |  Options: `text`, `block`, `attachment`. |
+| `text` | string | no | — | The message, in Slack's mrkdwn. With blocks or attachments it is the fallback shown in notifications. |
+| `blocksUi` | json | no | — | Block Kit JSON: either a list of blocks or an object with a `blocks` list, as Slack's Block Kit Builder writes it. |
+| `attachments` | json | no | — | A list of Slack attachment objects. An attachment's fields may be a list, or n8n's `{"item": [...]}` collection of them. |
+| `otherOptions` | collection | no | — |  |
+| `otherOptions.thread_ts` | json | no | — | `{"replyValues": {"thread_ts": "…", "reply_broadcast": false}}`: the timestamp of the message to reply to, and whether the reply is also shown in the channel. |
+| `otherOptions.mrkdwn` | boolean | no | `true` |  |
+| `otherOptions.link_names` | boolean | no | `false` |  |
+| `otherOptions.unfurl_links` | boolean | no | `false` |  |
+| `otherOptions.unfurl_media` | boolean | no | `true` |  |
+| `otherOptions.sendAsUser` | string | no | — | Post under this name. It needs the chat:write.customize scope. |
+| `otherOptions.botProfile` | json | no | — | `{"imageValues": {"profilePhotoType": "emoji", "icon_emoji": ":robot_face:"}}` or the same with `"image"` and an `icon_url`. |
+| `updateFields` | collection | no | — |  |
+| `updateFields.link_names` | boolean | no | `false` |  |
+| `updateFields.parse` | options | no | `none` |  Options: `none`, `full`. |
+| `returnAll` | boolean | no | `false` |  |
+| `limit` | number | no | `100` | How many to return: messages (a channel's newest first), members or search matches. |
+| `filters` | collection | no | — |  |
+| `filters.inclusive` | boolean | no | `false` | Include messages whose timestamp equals Latest or Oldest. |
+| `filters.latest` | string | no | — | Only messages up to this moment: a date and time, or a Slack timestamp. |
+| `filters.oldest` | string | no | — | Only messages from this moment on: a date and time, or a Slack timestamp. |
+| `options` | collection | no | — |  |
+| `options.searchChannel` | json | no | — | Message search only: a list of channels, by name (#general) or ID, to search in. Each is added to the query as in:. |
+| `options.include_labels` | boolean | no | `false` | Get Profile only: include the labels of the workspace's custom profile fields. |
+
 ## kilasflow.slackTrigger
 
 Starts a workflow when Slack's Events API delivers an event. Every request is checked against the app's signing secret.
@@ -4013,6 +4083,44 @@ Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
+| `authentication` | options | no | `secretKey` | The project URL and a service role or secret key in a Supabase credential. OAuth2 sign-in is not supported. Options: `secretKey`. |
+| `resource` | options | no | `row` |  Options: `row`. |
+| `operation` | options | no | `create` |  Options: `create`, `delete`, `get`, `getAll`, `update`. |
+| `useCustomSchema` | boolean | no | `false` | Work in a schema other than public. The schema must be exposed in the project's API settings. |
+| `schema` | string | no | `public` | The schema the table is in, sent as Accept-Profile on a read and Content-Profile on a write. |
+| `tableId` | string | yes | — | The table (or view) to work on, by its name as PostgreSQL has it, capitals included. An expression is read for each item. |
+| `filterType` | options | no | `manual` | Which rows to work on. Update and Delete need a filter: an empty one would change every row, so it is refused. Options: `none`, `manual`, `string`. |
+| `matchType` | options | no | `anyFilter` |  Options: `anyFilter`, `allFilters`. |
+| `filters` | fixedCollection | no | — | For Get, the columns that identify the row, each matched with Equals. For the others, the conditions a row must meet. |
+| `filterString` | string | no | — | PostgREST filters as query parameters, such as name=eq.Ada&age=gte.18 or or=(a.eq.1,b.eq.2). Write values as text; they are encoded for you. $1, $2 and so on stand for the parameters below. |
+| `filterStringParameters` | fixedCollection | no | — | Values for $1, $2 and so on in the filter string, encoded as values so that they cannot add a filter. A parameter goes where a value goes: after an operator (name=eq.$1), after a condition's operator inside or=(...) or and=(...), or in an in list; one put anywhere else is refused. One used inside parentheses is also quoted. |
+| `dataToSend` | options | no | `defineBelow` | Auto-map sends each of the item's fields as the column of the same name. Options: `autoMapInputData`, `defineBelow`. |
+| `inputsToIgnore` | string | no | — | The item's fields not to send, separated by commas. Empty sends them all. |
+| `fieldsUi` | fixedCollection | no | — |  |
+| `returnAll` | boolean | no | `false` | Read every row, a thousand to a request, instead of stopping at the limit. A read stops with an error past 100000 rows. |
+| `limit` | number | no | `50` | The most rows to return. |
+| `orderBy` | string | no | — | PostgREST's order, such as id or created_at.desc,id. Set one when reading more than a page, or rows may repeat or go missing between pages. |
+
+## kilasflow.supabaseTool
+
+Lets an AI Agent create, read, update and delete the rows of a Supabase table through the Supabase node. You choose the table, the filter's columns and the columns a write sends; the model fills in values.
+
+| | |
+| --- | --- |
+| Display name | Supabase Tool |
+| Category | AI (input) |
+| Versions | `1` |
+| Inputs | — |
+| Outputs | `tool` (ai_tool) |
+| Credentials | `supabaseApi` (required) |
+| n8n equivalent | — |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `toolName` | string | no | — | Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
+| `toolDescription` | string | yes | — | What the tool does, written for the model. |
 | `authentication` | options | no | `secretKey` | The project URL and a service role or secret key in a Supabase credential. OAuth2 sign-in is not supported. Options: `secretKey`. |
 | `resource` | options | no | `row` |  Options: `row`. |
 | `operation` | options | no | `create` |  Options: `create`, `delete`, `get`, `getAll`, `update`. |

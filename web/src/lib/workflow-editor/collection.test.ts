@@ -56,6 +56,23 @@ describe('unreadable', () => {
 		expect(unreadable({ a: 1 })).toBeNull();
 		expect(unreadable('   ')).toBeNull();
 	});
+
+	// An n8n import can carry a node's options as one expression. Read as a
+	// collection, its mode and value would show as two stranded options with
+	// no way out; named as unreadable, the field offers its Clear button.
+	it('names options that are one expression, and reads them as no members', () => {
+		const expression = { mode: 'expression', value: '{{ $json.options }}' };
+		expect(unreadable(expression)).toBe('{{ $json.options }}');
+		expect(collectionValue(expression)).toEqual({});
+		expect(strandedOptions(options, expression, { operation: 'select' })).toEqual([]);
+		expect(setOptions(options, expression, { operation: 'select' })).toEqual([]);
+		expect(setOption(expression, 'connectionTimeout', 5)).toEqual({ connectionTimeout: 5 });
+	});
+
+	it('still reads an object that only looks like an expression as members', () => {
+		expect(unreadable({ mode: 'expression' })).toBeNull();
+		expect(collectionValue({ mode: 'fixed', value: 'x' })).toEqual({ mode: 'fixed', value: 'x' });
+	});
 });
 
 describe('which options are offered', () => {

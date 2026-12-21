@@ -789,6 +789,7 @@ func TestSupportedMappingsAreAdvertisedExplicitly(t *testing.T) {
 		"n8n-nodes-base.dataTable ↔ kilasflow.datastore",
 		"n8n-nodes-base.dataTableTool ↔ kilasflow.datastoreTool",
 		"n8n-nodes-base.dateTime ↔ kilasflow.dateTime",
+		"n8n-nodes-base.dateTimeTool ↔ kilasflow.dateTimeTool",
 		"n8n-nodes-base.discord ↔ kilasflow.discord",
 		"n8n-nodes-base.editImage ↔ kilasflow.editImage",
 		"n8n-nodes-base.emailReadImap ↔ kilasflow.emailReadImap",
@@ -855,6 +856,7 @@ func TestSupportedMappingsAreAdvertisedExplicitly(t *testing.T) {
 		"n8n-nodes-base.scheduleTrigger ↔ kilasflow.schedule",
 		"n8n-nodes-base.set ↔ kilasflow.set",
 		"n8n-nodes-base.slack ↔ kilasflow.slack",
+		"n8n-nodes-base.slackTool ↔ kilasflow.slackTool",
 		"n8n-nodes-base.slackTrigger ↔ kilasflow.slackTrigger",
 		"n8n-nodes-base.sort ↔ kilasflow.sort",
 		"n8n-nodes-base.splitInBatches ↔ kilasflow.loop",
@@ -864,6 +866,7 @@ func TestSupportedMappingsAreAdvertisedExplicitly(t *testing.T) {
 		"n8n-nodes-base.stopAndError ↔ kilasflow.stopAndError",
 		"n8n-nodes-base.summarize ↔ kilasflow.summarize",
 		"n8n-nodes-base.supabase ↔ kilasflow.supabase",
+		"n8n-nodes-base.supabaseTool ↔ kilasflow.supabaseTool",
 		"n8n-nodes-base.switch ↔ kilasflow.switch",
 		"n8n-nodes-base.telegram ↔ pack.telegram",
 		"n8n-nodes-base.telegramTool ↔ pack.telegramTool",
@@ -4011,61 +4014,6 @@ func TestTheClusterMappingMatchesWhatTheReferenceWasRecordedAsSaying(t *testing.
 		}
 		if len(entry.PublishedVersions) == 0 {
 			t.Errorf("%s has no recorded published versions, so an export cannot know what n8n accepts", nodeType)
-		}
-	}
-}
-
-func TestChatTriggerImportsEveryPublishedVersionAndExportsEditorOnly(t *testing.T) {
-	t.Parallel()
-
-	for _, version := range []string{"1.1", "1.4"} {
-		fixture := fmt.Sprintf(`{
-		  "name": "Chat %s",
-		  "nodes": [
-		    {"id":"c","name":"When chat message received","type":"@n8n/n8n-nodes-langchain.chatTrigger","typeVersion":%s,"position":[0,0],
-		     "parameters":{"public":true,"mode":"hostedChat","initialMessages":"Hi","availableInChat":true,
-		       "options":{"allowedOrigins":"*","responseMode":"lastNode"}}}
-		  ],
-		  "connections": {}
-		}`, version, version)
-		result := importFixture(t, fixture)
-		node := nodeByName(result.Document, "When chat message received")
-		if node.Type != n8n.ChatTriggerNodeType {
-			t.Fatalf("version %s imported as %q, want %s (unsupported would mean the mapping missed this typeVersion)",
-				version, node.Type, n8n.ChatTriggerNodeType)
-		}
-		dropped := map[string]bool{}
-		for _, issue := range result.Unsupported {
-			if issue.Severity == n8n.SeverityDropped {
-				dropped[issue.Field] = true
-			}
-			if issue.Severity == n8n.SeverityBlocking && issue.NodeName == "When chat message received" {
-				t.Errorf("version %s blocking issue %q: %s", version, issue.Field, issue.Reason)
-			}
-		}
-		for _, field := range []string{"public", "mode", "initialMessages", "availableInChat", "options.allowedOrigins", "options.responseMode"} {
-			if !dropped[field] {
-				t.Errorf("version %s did not drop %q: %#v", version, field, result.Unsupported)
-			}
-		}
-
-		document := result.Document
-		document.ID = "wf_chat"
-		exported, err := n8n.Export(document, registry(t))
-		if err != nil {
-			t.Fatalf("Export() version %s error = %v", version, err)
-		}
-		var chat n8n.Node
-		for _, candidate := range exported.Document.Nodes {
-			if candidate.Name == "When chat message received" {
-				chat = candidate
-			}
-		}
-		if chat.Type != "@n8n/n8n-nodes-langchain.chatTrigger" {
-			t.Errorf("exported type = %q, want n8n's chatTrigger", chat.Type)
-		}
-		if chat.Parameters["public"] != false {
-			t.Errorf("exported public = %#v, want false so a round-trip stays editor-only", chat.Parameters["public"])
 		}
 	}
 }

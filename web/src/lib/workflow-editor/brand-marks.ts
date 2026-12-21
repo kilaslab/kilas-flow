@@ -36,6 +36,7 @@ export type BrandMark =
  */
 const MARK_BY_TYPE: Record<string, BrandMarkName> = {
 	'kilasflow.supabase': 'supabase',
+	'kilasflow.supabaseTool': 'supabase',
 	'kilasflow.vectorStoreSupabase': 'supabase',
 	'kilasflow.googleSheets': 'googlesheets',
 	'kilasflow.googleSheetsTool': 'googlesheets',
