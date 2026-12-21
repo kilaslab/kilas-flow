@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { CHAT_DOCK_BOTTOM, chatDockBottom, MINIMAP_BOTTOM, MINIMAP_HEIGHT, MINIMAP_WIDTH, PANEL_MARGIN, showsMinimap, viewportRevealing } from './canvas-chrome';
+import { MINIMAP_BOTTOM, MINIMAP_HEIGHT, MINIMAP_WIDTH, PANEL_MARGIN, RUN_BUTTONS_BOTTOM, runButtonsPlacement, showsMinimap, viewportRevealing } from './canvas-chrome';
 
 type Rect = { left: number; top: number; right: number; bottom: number };
 
@@ -9,9 +9,10 @@ function overlaps(a: Rect, b: Rect): boolean {
 }
 
 /**
- * The three floating pieces of canvas chrome, laid out the way the editor
- * places them: controls bottom-left, minimap bottom-right, the Chat button in
- * the bottom-right corner above whatever the minimap occupies.
+ * The floating pieces of canvas chrome in the corners, laid out the way the
+ * editor places them: controls bottom-left, minimap bottom-right, and Svelte
+ * Flow's attribution under the minimap. The chat is in the dock under the
+ * canvas, so no corner has to make room for it.
  */
 function chrome(width: number, height: number, nodeCount: number) {
 	const controls: Rect = { left: PANEL_MARGIN, top: height - PANEL_MARGIN - 4 * 26, right: PANEL_MARGIN + 26, bottom: height - PANEL_MARGIN };
@@ -20,10 +21,58 @@ function chrome(width: number, height: number, nodeCount: number) {
 		: null;
 	// Svelte Flow's attribution link, bottom-right, measured at about 59x19.
 	const attribution: Rect = { left: width - 60, top: height - 20, right: width, bottom: height };
-	const chatBottom = height - chatDockBottom(minimap !== null);
-	const chat: Rect = { left: width - 16 - 90, top: chatBottom - 40, right: width - 16, bottom: chatBottom };
-	return { controls, minimap, chat, attribution };
+	return { controls, minimap, attribution };
 }
+
+describe('the run buttons', () => {
+	// Execute and Open chat, centred at the bottom; 28 px tall (h-7), 32 on a coarse pointer.
+	function buttons(width: number, height: number, buttonsWidth: number, minimap: boolean, buttonsHeight = 28) {
+		const placement = runButtonsPlacement({ width, height }, { width: buttonsWidth, height: buttonsHeight }, minimap);
+		const bottom = height - placement.bottom;
+		const rect: Rect = { left: (width - buttonsWidth) / 2, top: bottom - buttonsHeight, right: (width + buttonsWidth) / 2, bottom };
+		return { rect, minimap: placement.minimap };
+	}
+
+	it('never overlap the minimap, lifting above it on a canvas too narrow for both side by side', () => {
+		for (const width of [520, 648, 720, 900, 1100, 1384]) {
+			for (const buttonsWidth of [170, 300, 340]) {
+				const { minimap } = chrome(width, 640, 63);
+				const placed = buttons(width, 640, buttonsWidth, true);
+				expect(placed.minimap, `${buttonsWidth}px buttons in ${width}px`).toBe(true);
+				expect(overlaps(placed.rect, minimap!), `${buttonsWidth}px buttons in ${width}px`).toBe(false);
+			}
+		}
+	});
+
+	it('stay inside the canvas, and on one too short to lift them the minimap gives way instead', () => {
+		for (const height of [160, 200, 231, 232, 236, 260, 400, 640]) {
+			for (const width of [520, 648, 900, 1384]) {
+				for (const buttonsHeight of [28, 32]) {
+					const placed = buttons(width, height, 300, true, buttonsHeight);
+					const where = `${width}x${height}, ${buttonsHeight}px buttons`;
+					expect(placed.rect.top, where).toBeGreaterThanOrEqual(RUN_BUTTONS_BOTTOM);
+					if (placed.minimap) expect(overlaps(placed.rect, chrome(width, height, 63).minimap!), where).toBe(false);
+				}
+			}
+		}
+		// Lifted, 28 px buttons need 188 + 28 + 16 px.
+		expect(runButtonsPlacement({ width: 648, height: 231 }, { width: 300, height: 28 }, true)).toEqual({ bottom: RUN_BUTTONS_BOTTOM, minimap: false });
+		expect(runButtonsPlacement({ width: 648, height: 232 }, { width: 300, height: 28 }, true)).toEqual({ bottom: MINIMAP_BOTTOM + MINIMAP_HEIGHT + 12, minimap: true });
+		// A short canvas wide enough for both keeps its minimap: nothing has to move.
+		expect(runButtonsPlacement({ width: 1384, height: 200 }, { width: 300, height: 28 }, true)).toEqual({ bottom: RUN_BUTTONS_BOTTOM, minimap: true });
+	});
+
+	it('stay down where they clear the minimap, or where there is none, or before they are measured', () => {
+		const tall = { width: 0, height: 640 };
+		expect(runButtonsPlacement({ ...tall, width: 1384 }, { width: 300, height: 28 }, true)).toEqual({ bottom: RUN_BUTTONS_BOTTOM, minimap: true });
+		expect(runButtonsPlacement({ ...tall, width: 648 }, { width: 300, height: 28 }, true).bottom).toBeGreaterThan(MINIMAP_BOTTOM + MINIMAP_HEIGHT);
+		expect(runButtonsPlacement({ ...tall, width: 648 }, { width: 300, height: 28 }, false)).toEqual({ bottom: RUN_BUTTONS_BOTTOM, minimap: false });
+		expect(runButtonsPlacement(tall, { width: 300, height: 28 }, true)).toEqual({ bottom: RUN_BUTTONS_BOTTOM, minimap: true });
+		expect(runButtonsPlacement({ ...tall, width: 648 }, { width: 0, height: 0 }, true)).toEqual({ bottom: RUN_BUTTONS_BOTTOM, minimap: true });
+		// A canvas whose height is not measured yet lifts them as a tall one would.
+		expect(runButtonsPlacement({ width: 648, height: 0 }, { width: 300, height: 28 }, true)).toEqual({ bottom: MINIMAP_BOTTOM + MINIMAP_HEIGHT + 12, minimap: true });
+	});
+});
 
 describe('canvas chrome', () => {
 	it('shows the minimap only past twelve nodes and never on a narrow canvas', () => {
@@ -32,22 +81,12 @@ describe('canvas chrome', () => {
 		expect(showsMinimap(300, true)).toBe(false);
 	});
 
-	it('keeps the Chat button in its corner when there is no minimap to clear', () => {
-		expect(chatDockBottom(false)).toBe(CHAT_DOCK_BOTTOM);
-	});
-
-	it('lifts the Chat button clear of the minimap', () => {
-		expect(chatDockBottom(true)).toBeGreaterThan(MINIMAP_BOTTOM + MINIMAP_HEIGHT);
-	});
-
-	it('never lets the minimap, the controls and the Chat button overlap', () => {
+	it('never lets the minimap overlap the controls or the attribution', () => {
 		for (const width of [480, 648, 900, 1100, 1384]) {
 			for (const nodeCount of [0, 5, 12, 13, 63, 300]) {
-				const { controls, minimap, chat, attribution } = chrome(width, 640, nodeCount);
-				expect(overlaps(controls, chat), `controls/chat at ${width}px, ${nodeCount} nodes`).toBe(false);
+				const { controls, minimap, attribution } = chrome(width, 640, nodeCount);
 				if (minimap) {
 					expect(overlaps(controls, minimap), `controls/minimap at ${width}px`).toBe(false);
-					expect(overlaps(minimap, chat), `minimap/chat at ${width}px`).toBe(false);
 					expect(overlaps(minimap, attribution), `minimap/attribution at ${width}px`).toBe(false);
 				}
 			}

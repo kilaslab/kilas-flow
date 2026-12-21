@@ -40,9 +40,7 @@ var portsGoldenMirroredByHand = map[string]string{
 	"kilasflow.merge":       "mergeInputs in ports.ts",
 	nodes.DatastoreNodeType: "datastoreOutputs in ports.ts",
 	// The classifier's categories, mirrored the way the Switch's rules are:
-	// free-form rows the golden cannot enumerate. NOTE: ports.ts needs its
-	// classifierOutputs case added beside this entry — the Go side landed
-	// first (web/ is owned by another change in flight).
+	// free-form rows the golden cannot enumerate, and the Other branch.
 	nodes.TextClassifierNodeType: "classifierOutputs in ports.ts",
 	// Only version 2 resolves its ports, and the golden resolves version 1, so
 	// ports.ts mirrors it by version with tests of its own.

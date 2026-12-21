@@ -537,3 +537,56 @@ func TestTheItemListParserRunsThroughTheChainLoop(t *testing.T) {
 		t.Fatalf("output = %#v, want the parsed list of items under output", output[0][0].JSON)
 	}
 }
+
+// With the Other branch on, the model may answer other, which routes the item
+// to an extra output after the categories, as n8n's "Output on Extra 'Other'
+// Branch" does; the prompt and the schema both offer it.
+func TestTextClassifierRoutesToTheOtherBranch(t *testing.T) {
+	t.Parallel()
+
+	parameters := classifierParameters(map[string]any{"options": map[string]any{"fallback": "other"}})
+	run := startChainRun(t, `{"classification":"other"}`)
+	output, err := runChainKind(t, nodes.TextClassifierNodeType, parameters, run.provider.URL,
+		workflow.Item{JSON: map[string]any{"ticket": "Nice weather today"}})
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	if len(output) != 4 || len(output[3]) != 1 || len(output[0])+len(output[1])+len(output[2]) != 0 {
+		t.Fatalf("output = %#v, want the item on the fourth output, Other, alone", output)
+	}
+	prompt := promptContents(t, (*run.bodies)[0])[1]["content"].(string)
+	if !strings.Contains(prompt, "- other: ") {
+		t.Errorf("prompt = %q, want other offered to the model", prompt)
+	}
+
+	definition, _ := aiRegistry(t).Lookup(nodes.TextClassifierNodeType, workflow.V(1))
+	_, outputs := definition.PortsFor(parameters, workflow.V(1))
+	if len(outputs) != 4 || outputs[3].Name != "3" || outputs[3].DisplayName != "Other" {
+		t.Fatalf("ports = %#v, want the categories and then Other", outputs)
+	}
+	_, plain := definition.PortsFor(classifierParameters(map[string]any{"options": map[string]any{"fallback": "discard"}}), workflow.V(1))
+	if len(plain) != 3 {
+		t.Fatalf("ports with discard = %#v, want one per category and no Other", plain)
+	}
+	for name, test := range map[string]struct {
+		parameters map[string]any
+		needle     string
+	}{
+		"a category named other": {map[string]any{
+			"categories": map[string]any{"values": []any{map[string]any{"category": "other"}}},
+			"options":    map[string]any{"fallback": "other"},
+		}, "Other branch"},
+		"an unknown fallback": {map[string]any{
+			"categories": map[string]any{"values": []any{map[string]any{"category": "a"}}},
+			"options":    map[string]any{"fallback": "elsewhere"},
+		}, `"elsewhere"`},
+		"a fallback set by expression": {map[string]any{
+			"categories": map[string]any{"values": []any{map[string]any{"category": "a"}}},
+			"options":    map[string]any{"fallback": map[string]any{"mode": "expression", "value": "{{ 'other' }}"}},
+		}, "not an expression"},
+	} {
+		if err := definition.Validate(workflow.Node{Parameters: test.parameters}); err == nil || !strings.Contains(err.Error(), test.needle) {
+			t.Errorf("%s: Validate() = %v, want it refused naming %s", name, err, test.needle)
+		}
+	}
+}

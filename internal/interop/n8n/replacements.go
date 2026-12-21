@@ -125,10 +125,6 @@ var replacements = map[string]Replacement{
 		Type: "kilasflow.httpRequest",
 		Hint: "Call Twilio's REST API with the HTTP Request node (kilasflow.httpRequest), signed by a basic credential holding the account SID and auth token.",
 	},
-	"n8n-nodes-base.hackerNews": {
-		Type: "kilasflow.httpRequest",
-		Hint: "Read Hacker News's public API with the HTTP Request node (kilasflow.httpRequest); it needs no credential.",
-	},
 	// Supabase's database is PostgreSQL, so the database tool reads and writes
 	// its tables directly.
 	"n8n-nodes-base.supabaseTool": {
