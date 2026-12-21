@@ -34,7 +34,7 @@ func TestWaitingLinksOfferAnApprovalPageOnlyToApprovalWaits(t *testing.T) {
 	}
 	service := waitTestServiceWithClock(t, store, catalog, executors, "worker-1", clock, timers)
 
-	for _, mode := range []string{engine.WaitModeInterval, engine.WaitModeUntil, engine.WaitModeApproval, engine.WaitModeWebhook, engine.WaitModeForm} {
+	for _, mode := range []string{engine.WaitModeInterval, engine.WaitModeUntil, engine.WaitModeApproval, engine.WaitModeWebhook, engine.WaitModeForm, engine.WaitModeChat} {
 		t.Run(mode, func(t *testing.T) {
 			hold.mode = mode
 			hold.expiresAt = clock.Now().Add(5 * time.Minute)
@@ -56,6 +56,13 @@ func TestWaitingLinksOfferAnApprovalPageOnlyToApprovalWaits(t *testing.T) {
 			links, ok := service.WaitingLinks(ctx, tenant, queued.ID)
 			if !ok {
 				t.Fatal("WaitingLinks() found no wait for a waiting execution")
+			}
+			if mode == engine.WaitModeChat {
+				// Only the chat's next message answers it: no link at all.
+				if links != (engine.ResumeLinks{}) {
+					t.Errorf("chat wait links = %+v, want none", links)
+				}
+				return
 			}
 			wantLink := "/resume/" + wait.ResumeToken
 			if mode == engine.WaitModeForm {

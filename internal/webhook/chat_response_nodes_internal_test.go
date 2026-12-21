@@ -790,3 +790,57 @@ func TestRespondToChatRenewsTheSessionWithEveryMessage(t *testing.T) {
 		t.Errorf("a message that could not be queued left a claim (pointing at %q)", owner)
 	}
 }
+
+// While the session's run waits, a message with files is refused with 415
+// and the wait is kept: the reply becomes a node's output, and only the
+// trigger stores a message's files.
+func TestRespondToChatRefusesFilesWhileTheRunWaits(t *testing.T) {
+	t.Parallel()
+	handler, runner := newSessionChat(func(runner *sessionRunner, record *execution.Record, resumed bool) {
+		if resumed {
+			record.Status = execution.StatusSucceeded
+			return
+		}
+		runner.pause(record, "ask", "Your receipt?", map[string]any{}, time.Now().Add(time.Hour))
+	})
+	sendChat(t, handler, "s1", "hi")
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodPost, "/webhook/route-chat", nil)
+	serveChatMessage(handler, recorder, request, request, chatMessage{
+		action: ChatActionSend, sessionID: "s1", chatInput: "here",
+		files: []chatFile{{name: "receipt.png", mimeType: "image/png", data: []byte("png")}},
+	})
+	if recorder.Code != http.StatusUnsupportedMediaType || !strings.Contains(recorder.Body.String(), "without files") {
+		t.Errorf("a reply with files answered %d %q, want 415 asking for text", recorder.Code, recorder.Body.String())
+	}
+	if queued, resumed := runner.counts(); queued != 1 || resumed != 0 {
+		t.Errorf("queued %d and resumed %d, want the wait kept and no new run", queued, resumed)
+	}
+	if again := sendChat(t, handler, "s1", "R-1"); again.Code != http.StatusOK {
+		t.Errorf("the text reply answered %d, want the run resumed", again.Code)
+	}
+	if _, resumed := runner.counts(); resumed != 1 {
+		t.Errorf("resumed %d times, want the text reply to resume the run", resumed)
+	}
+}
+
+// A session pointing at a run of another workflow (its route moved to a
+// different workflow since) never resumes that run: the message starts a run
+// of the chat's own workflow.
+func TestRespondToChatNeverResumesAnotherWorkflowsWait(t *testing.T) {
+	t.Parallel()
+	handler, runner, bindings := newSessionChatWithStore(func(_ *sessionRunner, record *execution.Record, _ bool) {
+		record.Status = execution.StatusSucceeded
+	})
+	foreign := &execution.Record{ID: "run-foreign", TenantID: streamTenant, WorkflowID: "wf-other", Status: execution.StatusWaiting}
+	runner.runs[foreign.ID] = foreign
+	runner.pause(foreign, "ask", "Elsewhere?", map[string]any{}, time.Now().Add(time.Hour))
+	bindings.remember(ChatCaller{}, "s1", foreign.ID)
+
+	if answer := sendChat(t, handler, "s1", "hi"); strings.Contains(answer.Body.String(), "Elsewhere") {
+		t.Errorf("the chat answered from another workflow's run: %q", answer.Body.String())
+	}
+	if queued, resumed := runner.counts(); queued != 1 || resumed != 0 {
+		t.Errorf("queued %d and resumed %d, want a run of the chat's own workflow and nothing resumed", queued, resumed)
+	}
+}

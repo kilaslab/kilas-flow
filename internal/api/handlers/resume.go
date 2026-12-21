@@ -115,7 +115,7 @@ func (handler *Resume) info(writer http.ResponseWriter, request *http.Request, t
 		writeResumeRefusal(writer, err)
 		return
 	}
-	if refuseFormPageWait(writer, wait) {
+	if refuseWaitAnsweredElsewhere(writer, wait) {
 		return
 	}
 	// Refused without consuming: the info call never marks anything, so each
@@ -157,7 +157,7 @@ func (handler *Resume) resume(writer http.ResponseWriter, request *http.Request,
 		writeResumeRefusal(writer, err)
 		return
 	}
-	if refuseFormPageWait(writer, wait) {
+	if refuseWaitAnsweredElsewhere(writer, wait) {
 		return
 	}
 	_, viaEmbed := middleware.EmbedSessionFrom(ctx)
@@ -230,24 +230,28 @@ func resumeCallHeaders(request *http.Request) map[string]any {
 	return headers
 }
 
-// refuseFormPageWait answers a wait that serves a hosted form page, which is
-// resumed only by submitting that page at /form-waiting/{token}.
+// refuseWaitAnsweredElsewhere answers a wait the resume URL must not touch,
+// and reports whether it answered: one that serves a hosted form page, and
+// one held for a chat's next message.
 //
-// The page's token is handed to whoever fills the form in — on a public form
+// A form page is resumed only by submitting it at /form-waiting/{token}. The
+// page's token is handed to whoever fills the form in — on a public form
 // trigger, anyone — so the resume URL must not take it. Here a POST would
 // resume the run with any items the caller wrote, skipping the page's required
 // fields and pinned hidden values, and replacing what a form ending passes on
 // downstream with items of the caller's choosing; and the info call would tell
 // a form filler the execution, workflow and node ids the form page keeps from
-// them. n8n's own resume URL does not resume a form wait either. It reports
-// whether it answered.
-func refuseFormPageWait(writer http.ResponseWriter, wait repository.Wait) bool {
+// them. n8n's own resume URL does not resume a form wait either.
+//
+// A chat wait is answered by the chat's next message in the same session,
+// never by whoever holds a link: the reply is the person's own words, and the
+// resume URL would let a caller write them. Its token is the run's own
+// $execution.resumeUrl, which a workflow may have shown anyone, so the answer
+// is exactly the one for a token that names nothing (GET and POST alike), and
+// says nothing about the wait.
+func refuseWaitAnsweredElsewhere(writer http.ResponseWriter, wait repository.Wait) bool {
 	if wait.Mode == engine.WaitModeChat {
-		// A chat wait is answered by the chat's next message in the same
-		// session, never by whoever holds a link: the reply is the person's
-		// own words, and the resume URL would let a caller write them.
-		writeResumeProblem(writer, http.StatusNotFound, "wait.chat",
-			"this wait is answered by the chat it is waiting on, not at the resume URL")
+		writeResumeRefusal(writer, engine.ErrWaitNotFound)
 		return true
 	}
 	if _, servesPage := engine.FormPageOf(wait); !servesPage {
