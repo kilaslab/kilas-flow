@@ -348,8 +348,10 @@
 
 			{#if session.sending}
 				<div class="space-y-2" data-testid="workflow-chat-pending">
+					<!-- Its own role: a message still arriving is not yet one of the
+					     run's replies, which the run's record adds once it is done. -->
 					{#each session.liveSent as sent (sent.key)}
-						<div class="text-xs leading-5 text-foreground" data-role="assistant" data-testid="workflow-chat-live-message">
+						<div class="text-xs leading-5 text-foreground" data-role="assistant-live" data-testid="workflow-chat-live-message">
 							<ChatMarkdown text={sent.text} />
 						</div>
 					{/each}

@@ -29,6 +29,15 @@ function messages(page: Page) {
 	return page.getByTestId('workflow-chat-messages');
 }
 
+/**
+ * Waits for the reply in flight to finish. A run's replies are counted once it
+ * is over: until then a Respond to Chat message may already show (as a live
+ * bubble) while the run goes on, and a message sent meanwhile is not sent.
+ */
+async function settled(page: Page): Promise<void> {
+	await expect(messages(page).getByTestId('workflow-chat-pending')).toHaveCount(0, { timeout: 30_000 });
+}
+
 /** Sends `text` from the input and waits for the `replies`th reply. */
 async function send(page: Page, text: string, replies: number): Promise<void> {
 	const input = page.getByTestId('workflow-chat-input');
@@ -421,6 +430,9 @@ test('a chat answered by Respond to Chat nodes shows each message as its own rep
 	await input.press('Enter');
 
 	const replies = messages(page).locator('[data-role="assistant"]');
+	// The message is in, so the reply is under way before waiting for its end.
+	await expect(messages(page).locator('[data-role="user"]')).toHaveCount(1);
+	await settled(page);
 	await expect(replies).toHaveCount(2, { timeout: 30_000 });
 	await expect(replies.nth(0)).toContainText('Looking up order 42…');
 	await expect(replies.nth(1)).toContainText('Found order 42.');
@@ -446,6 +458,8 @@ test('a Respond to Chat node that waits asks in the dock, and the next message a
 	await input.press('Enter');
 
 	const answers = messages(page).locator('[data-role="assistant"]');
+	await expect(messages(page).locator('[data-role="user"]')).toHaveCount(1);
+	await settled(page);
 	await expect(answers).toHaveCount(1, { timeout: 30_000 });
 	await expect(answers.nth(0)).toContainText('Which size?');
 	await expect(page.getByTestId('workflow-chat-waiting')).toBeVisible();
@@ -453,6 +467,10 @@ test('a Respond to Chat node that waits asks in the dock, and the next message a
 
 	await input.fill('Large');
 	await input.press('Enter');
+	// The answer's run may show "You picked Large." live before it is over;
+	// counting then, and sending the next message, would race its end.
+	await expect(page.getByTestId('workflow-chat-waiting')).toHaveCount(0);
+	await settled(page);
 	await expect(answers).toHaveCount(2, { timeout: 30_000 });
 	await expect(answers.nth(1)).toContainText('You picked Large.');
 	await expect(page.getByTestId('workflow-chat-waiting')).toHaveCount(0);
@@ -467,6 +485,8 @@ test('a Respond to Chat node that waits asks in the dock, and the next message a
 	// The run is over, so the next message starts a new one.
 	await input.fill('a hat');
 	await input.press('Enter');
+	await expect(messages(page).locator('[data-role="user"]')).toHaveCount(3);
+	await settled(page);
 	await expect(answers).toHaveCount(3, { timeout: 30_000 });
 	await expect(answers.nth(2)).toContainText('Which size?');
 	expect(runs).toHaveLength(2);
