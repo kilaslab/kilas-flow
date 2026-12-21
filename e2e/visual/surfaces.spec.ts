@@ -363,7 +363,12 @@ workspaceTest.describe('product surfaces', () => {
 		await stable.goto('/app/workflows');
 		const row = page.getByText('Customer support agent').first();
 		// The run's own log is the only window into a failure here.
-		if (!(await row.isVisible().catch(() => false))) console.log(`WORKFLOWS-LIST ${(await page.locator('body').innerText()).slice(0, 1500)}`);
+		if (!(await row.isVisible().catch(() => false))) {
+			await page.waitForTimeout(3000);
+			console.log(`WORKFLOWS-LIST url=${page.url()} html=${(await page.content()).length} text=${(await page.locator('body').innerText()).slice(0, 600)}`);
+			console.log(`WORKFLOWS-LIST main=${(await page.locator('main').first().innerHTML().catch(() => 'none')).slice(0, 1500)}`);
+			await page.screenshot({ path: workspaceTest.info().outputPath('workflows-list-debug.png') });
+		}
 		await expect(row).toBeVisible();
 		await report(page, 'workflows-list', workspaceTest.info());
 		await expect(page).toHaveScreenshot('workflows-list.png', { mask: volatile(page) });
