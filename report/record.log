@@ -7,12 +7,12 @@ Running 75 tests using 2 workers
 
 [1/75] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: button
 [2/75] [dark-1440] › visual/focus-ring.spec.ts:14:1 › the primary button focus ring is a separate 2px ring on the surface
-[dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: button
-A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/state-matrix.spec.ts/button.png, writing actual.
-
-[3/75] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: icon-button
 [dark-1440] › visual/focus-ring.spec.ts:14:1 › the primary button focus ring is a separate 2px ring on the surface
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/focus-ring.spec.ts/focus-primary-button.png, writing actual.
+
+[3/75] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: icon-button
+[dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: button
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/state-matrix.spec.ts/button.png, writing actual.
 
 [4/75] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: input
 [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: icon-button
@@ -57,78 +57,288 @@ A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/_
 
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/state-matrix.spec.ts/run-state-greyscale.png, writing actual.
 
-[15/75] [dark-1440] › visual/surfaces.spec.ts:357:2 › product surfaces › workflows list
 [dark-1440] › visual/theme-subtree.spec.ts:12:1 › a light subtree in the dark page renders light surfaces, canvas and edges
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/theme-subtree.spec.ts/theme-subtree.png, writing actual.
 
-[16/75] [dark-1440] › visual/surfaces.spec.ts:365:2 › product surfaces › editor with a nine-node agent workflow
-[dark-1440] › visual/surfaces.spec.ts:357:2 › product surfaces › workflows list
-DESIGN-BUDGET {"surface":"workflows-list","project":"dark-1440","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","3.35544e+07px"],"controlHeights":[18,28],"backgrounds":5,"contrastFailures":[]}
+[15/75] [dark-1440] › visual/surfaces.spec.ts:370:2 › product surfaces › workflows list
+[16/75] [dark-1440] › visual/surfaces.spec.ts:378:2 › product surfaces › editor with a nine-node agent workflow
+[dark-1440] › visual/surfaces.spec.ts:370:2 › product surfaces › workflows list
+DESIGN-BUDGET {"surface":"workflows-list","project":"dark-1440","fontSizes":["11px","12px","13px","14px"],"fontWeights":["400","500","600"],"radii":["4px","8px","10px","3.35544e+07px"],"controlHeights":[18,28],"backgrounds":5,"contrastFailures":[]}
 
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/surfaces.spec.ts/workflows-list.png, writing actual.
 
-[17/75] [dark-1440] › visual/surfaces.spec.ts:372:2 › product surfaces › editor with a sticky-heavy template
-[dark-1440] › visual/surfaces.spec.ts:365:2 › product surfaces › editor with a nine-node agent workflow
-DESIGN-BUDGET {"surface":"editor-agent","project":"dark-1440","fontSizes":["10px","11px","12px","13px","14px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28],"backgrounds":10,"contrastFailures":[]}
+[17/75] [dark-1440] › visual/surfaces.spec.ts:385:2 › product surfaces › editor with a sticky-heavy template
+[dark-1440] › visual/surfaces.spec.ts:378:2 › product surfaces › editor with a nine-node agent workflow
+DESIGN-BUDGET {"surface":"editor-agent","project":"dark-1440","fontSizes":["10px","11px","12px","13px"],"fontWeights":["400","500","600"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28],"backgrounds":10,"contrastFailures":[]}
 
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/surfaces.spec.ts/editor-agent.png, writing actual.
 
-[18/75] [dark-1440] › visual/surfaces.spec.ts:378:2 › product surfaces › inspector open
-[dark-1440] › visual/surfaces.spec.ts:372:2 › product surfaces › editor with a sticky-heavy template
-DESIGN-BUDGET {"surface":"editor-stickies","project":"dark-1440","fontSizes":["10px","11px","12px","13px","14px"],"fontWeights":["400","500","600","700"],"radii":["4px","6px","8px","10px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,20,24,28],"backgrounds":17,"contrastFailures":[]}
+[dark-1440] › visual/surfaces.spec.ts:385:2 › product surfaces › editor with a sticky-heavy template
+DESIGN-BUDGET {"surface":"editor-stickies","project":"dark-1440","fontSizes":["10px","11px","12px","13px"],"fontWeights":["400","500","600"],"radii":["4px","6px","8px","10px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,20,24,28],"backgrounds":17,"contrastFailures":[]}
+
+  1) [dark-1440] › visual/surfaces.spec.ts:378:2 › product surfaces › editor with a nine-node agent workflow 
+
+    Error: editor-agent (dark-1440): font sizes 10px, 11px, 12px, 13px
+
+    expect(received).toBeGreaterThanOrEqual(expected)
+
+    Expected: >= 11
+    Received:    10
+
+      205 | 	expect.soft(metrics.contrastFailures, `${where}: text under its contrast minimum`).toEqual([]);
+      206 | 	expect.soft(metrics.fontSizes.length, `${where}: font sizes ${metrics.fontSizes.join(', ')}`).toBeLessThanOrEqual(6);
+    > 207 | 	expect.soft(Math.min(...metrics.fontSizes.map(parseFloat)), `${where}: font sizes ${metrics.fontSizes.join(', ')}`).toBeGreaterThanOrEqual(11);
+          | 	                                                                                                                    ^
+      208 | 	expect.soft(metrics.fontWeights.length, `${where}: font weights ${metrics.fontWeights.join(', ')}`).toBeLessThanOrEqual(3);
+      209 | }
+      210 |
+        at report (/home/runner/work/kilas-flow/kilas-flow/e2e/visual/surfaces.spec.ts:207:118)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/surfaces.spec.ts:381:3
+
+    attachment #1: editor-agent (image/png) ────────────────────────────────────────────────────────
+    Expected: visual/__screenshots__/linux/dark-1440/surfaces.spec.ts/editor-agent.png
+    Received: test-results-visual/surfaces-product-surfaces--f0171--a-nine-node-agent-workflow-dark-1440/editor-agent-actual.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results-visual/surfaces-product-surfaces--f0171--a-nine-node-agent-workflow-dark-1440/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results-visual/surfaces-product-surfaces--f0171--a-nine-node-agent-workflow-dark-1440/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results-visual/surfaces-product-surfaces--f0171--a-nine-node-agent-workflow-dark-1440/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
 
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/surfaces.spec.ts/editor-stickies.png, writing actual.
 
-[19/75] [dark-1440] › visual/surfaces.spec.ts:386:2 › product surfaces › node picker
-[dark-1440] › visual/surfaces.spec.ts:378:2 › product surfaces › inspector open
-DESIGN-BUDGET {"surface":"inspector","project":"dark-1440","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,18,21,24,28],"backgrounds":11,"contrastFailures":[]}
+[18/75] [dark-1440] › visual/surfaces.spec.ts:391:2 › product surfaces › inspector open
+  2) [dark-1440] › visual/surfaces.spec.ts:385:2 › product surfaces › editor with a sticky-heavy template 
+
+    Error: editor-stickies (dark-1440): font sizes 10px, 11px, 12px, 13px
+
+    expect(received).toBeGreaterThanOrEqual(expected)
+
+    Expected: >= 11
+    Received:    10
+
+      205 | 	expect.soft(metrics.contrastFailures, `${where}: text under its contrast minimum`).toEqual([]);
+      206 | 	expect.soft(metrics.fontSizes.length, `${where}: font sizes ${metrics.fontSizes.join(', ')}`).toBeLessThanOrEqual(6);
+    > 207 | 	expect.soft(Math.min(...metrics.fontSizes.map(parseFloat)), `${where}: font sizes ${metrics.fontSizes.join(', ')}`).toBeGreaterThanOrEqual(11);
+          | 	                                                                                                                    ^
+      208 | 	expect.soft(metrics.fontWeights.length, `${where}: font weights ${metrics.fontWeights.join(', ')}`).toBeLessThanOrEqual(3);
+      209 | }
+      210 |
+        at report (/home/runner/work/kilas-flow/kilas-flow/e2e/visual/surfaces.spec.ts:207:118)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/surfaces.spec.ts:387:3
+
+    attachment #1: editor-stickies (image/png) ─────────────────────────────────────────────────────
+    Expected: visual/__screenshots__/linux/dark-1440/surfaces.spec.ts/editor-stickies.png
+    Received: test-results-visual/surfaces-product-surfaces--6faac-ith-a-sticky-heavy-template-dark-1440/editor-stickies-actual.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results-visual/surfaces-product-surfaces--6faac-ith-a-sticky-heavy-template-dark-1440/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results-visual/surfaces-product-surfaces--6faac-ith-a-sticky-heavy-template-dark-1440/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results-visual/surfaces-product-surfaces--6faac-ith-a-sticky-heavy-template-dark-1440/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+[19/75] [dark-1440] › visual/surfaces.spec.ts:399:2 › product surfaces › node picker
+[dark-1440] › visual/surfaces.spec.ts:391:2 › product surfaces › inspector open
+DESIGN-BUDGET {"surface":"inspector","project":"dark-1440","fontSizes":["10px","11px","12px","13px","16px"],"fontWeights":["400","500","600"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,18,21,24,28],"backgrounds":11,"contrastFailures":[]}
 
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/surfaces.spec.ts/inspector.png, writing actual.
 
-[20/75] [dark-1440] › visual/surfaces.spec.ts:395:2 › product surfaces › version panel
-[dark-1440] › visual/surfaces.spec.ts:386:2 › product surfaces › node picker
-DESIGN-BUDGET {"surface":"node-picker","project":"dark-1440","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28,42,900],"backgrounds":11,"contrastFailures":[]}
+[dark-1440] › visual/surfaces.spec.ts:399:2 › product surfaces › node picker
+DESIGN-BUDGET {"surface":"node-picker","project":"dark-1440","fontSizes":["10px","11px","12px","13px","16px"],"fontWeights":["400","500","600"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28,42,900],"backgrounds":11,"contrastFailures":[]}
+
+  3) [dark-1440] › visual/surfaces.spec.ts:391:2 › product surfaces › inspector open ───────────────
+
+    Error: inspector (dark-1440): font sizes 10px, 11px, 12px, 13px, 16px
+
+    expect(received).toBeGreaterThanOrEqual(expected)
+
+    Expected: >= 11
+    Received:    10
+
+      205 | 	expect.soft(metrics.contrastFailures, `${where}: text under its contrast minimum`).toEqual([]);
+      206 | 	expect.soft(metrics.fontSizes.length, `${where}: font sizes ${metrics.fontSizes.join(', ')}`).toBeLessThanOrEqual(6);
+    > 207 | 	expect.soft(Math.min(...metrics.fontSizes.map(parseFloat)), `${where}: font sizes ${metrics.fontSizes.join(', ')}`).toBeGreaterThanOrEqual(11);
+          | 	                                                                                                                    ^
+      208 | 	expect.soft(metrics.fontWeights.length, `${where}: font weights ${metrics.fontWeights.join(', ')}`).toBeLessThanOrEqual(3);
+      209 | }
+      210 |
+        at report (/home/runner/work/kilas-flow/kilas-flow/e2e/visual/surfaces.spec.ts:207:118)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/surfaces.spec.ts:395:3
+
+    attachment #1: inspector (image/png) ───────────────────────────────────────────────────────────
+    Expected: visual/__screenshots__/linux/dark-1440/surfaces.spec.ts/inspector.png
+    Received: test-results-visual/surfaces-product-surfaces-inspector-open-dark-1440/inspector-actual.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results-visual/surfaces-product-surfaces-inspector-open-dark-1440/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results-visual/surfaces-product-surfaces-inspector-open-dark-1440/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results-visual/surfaces-product-surfaces-inspector-open-dark-1440/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
 
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/surfaces.spec.ts/node-picker.png, writing actual.
 
-[21/75] [dark-1440] › visual/surfaces.spec.ts:403:2 › product surfaces › chat panel
-[dark-1440] › visual/surfaces.spec.ts:395:2 › product surfaces › version panel
-DESIGN-BUDGET {"surface":"version-panel","project":"dark-1440","fontSizes":["10px","11px","12px","13px","14px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28,50,51],"backgrounds":11,"contrastFailures":[]}
+[20/75] [dark-1440] › visual/surfaces.spec.ts:408:2 › product surfaces › version panel
+  4) [dark-1440] › visual/surfaces.spec.ts:399:2 › product surfaces › node picker ──────────────────
+
+    Error: node-picker (dark-1440): font sizes 10px, 11px, 12px, 13px, 16px
+
+    expect(received).toBeGreaterThanOrEqual(expected)
+
+    Expected: >= 11
+    Received:    10
+
+      205 | 	expect.soft(metrics.contrastFailures, `${where}: text under its contrast minimum`).toEqual([]);
+      206 | 	expect.soft(metrics.fontSizes.length, `${where}: font sizes ${metrics.fontSizes.join(', ')}`).toBeLessThanOrEqual(6);
+    > 207 | 	expect.soft(Math.min(...metrics.fontSizes.map(parseFloat)), `${where}: font sizes ${metrics.fontSizes.join(', ')}`).toBeGreaterThanOrEqual(11);
+          | 	                                                                                                                    ^
+      208 | 	expect.soft(metrics.fontWeights.length, `${where}: font weights ${metrics.fontWeights.join(', ')}`).toBeLessThanOrEqual(3);
+      209 | }
+      210 |
+        at report (/home/runner/work/kilas-flow/kilas-flow/e2e/visual/surfaces.spec.ts:207:118)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/surfaces.spec.ts:404:3
+
+    attachment #1: node-picker (image/png) ─────────────────────────────────────────────────────────
+    Expected: visual/__screenshots__/linux/dark-1440/surfaces.spec.ts/node-picker.png
+    Received: test-results-visual/surfaces-product-surfaces-node-picker-dark-1440/node-picker-actual.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results-visual/surfaces-product-surfaces-node-picker-dark-1440/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results-visual/surfaces-product-surfaces-node-picker-dark-1440/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results-visual/surfaces-product-surfaces-node-picker-dark-1440/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+[21/75] [dark-1440] › visual/surfaces.spec.ts:416:2 › product surfaces › chat panel
+[dark-1440] › visual/surfaces.spec.ts:408:2 › product surfaces › version panel
+DESIGN-BUDGET {"surface":"version-panel","project":"dark-1440","fontSizes":["10px","11px","12px","13px"],"fontWeights":["400","500","600"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28,50,56],"backgrounds":11,"contrastFailures":[]}
 
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/surfaces.spec.ts/version-panel.png, writing actual.
 
-[22/75] [dark-1440] › visual/surfaces.spec.ts:411:2 › product surfaces › executions list
-[dark-1440] › visual/surfaces.spec.ts:403:2 › product surfaces › chat panel
-DESIGN-BUDGET {"surface":"chat-panel","project":"dark-1440","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28],"backgrounds":10,"contrastFailures":[]}
+  5) [dark-1440] › visual/surfaces.spec.ts:408:2 › product surfaces › version panel ────────────────
 
+    Error: version-panel (dark-1440): font sizes 10px, 11px, 12px, 13px
+
+    expect(received).toBeGreaterThanOrEqual(expected)
+
+    Expected: >= 11
+    Received:    10
+
+      205 | 	expect.soft(metrics.contrastFailures, `${where}: text under its contrast minimum`).toEqual([]);
+      206 | 	expect.soft(metrics.fontSizes.length, `${where}: font sizes ${metrics.fontSizes.join(', ')}`).toBeLessThanOrEqual(6);
+    > 207 | 	expect.soft(Math.min(...metrics.fontSizes.map(parseFloat)), `${where}: font sizes ${metrics.fontSizes.join(', ')}`).toBeGreaterThanOrEqual(11);
+          | 	                                                                                                                    ^
+      208 | 	expect.soft(metrics.fontWeights.length, `${where}: font weights ${metrics.fontWeights.join(', ')}`).toBeLessThanOrEqual(3);
+      209 | }
+      210 |
+        at report (/home/runner/work/kilas-flow/kilas-flow/e2e/visual/surfaces.spec.ts:207:118)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/surfaces.spec.ts:412:3
+
+    attachment #1: version-panel (image/png) ───────────────────────────────────────────────────────
+    Expected: visual/__screenshots__/linux/dark-1440/surfaces.spec.ts/version-panel.png
+    Received: test-results-visual/surfaces-product-surfaces-version-panel-dark-1440/version-panel-actual.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results-visual/surfaces-product-surfaces-version-panel-dark-1440/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results-visual/surfaces-product-surfaces-version-panel-dark-1440/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results-visual/surfaces-product-surfaces-version-panel-dark-1440/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+[dark-1440] › visual/surfaces.spec.ts:416:2 › product surfaces › chat panel
+DESIGN-BUDGET {"surface":"chat-panel","project":"dark-1440","fontSizes":["10px","11px","12px","13px","16px"],"fontWeights":["400","500","600"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28],"backgrounds":10,"contrastFailures":[]}
+
+[22/75] [dark-1440] › visual/surfaces.spec.ts:424:2 › product surfaces › executions list
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/surfaces.spec.ts/chat-panel.png, writing actual.
 
-[23/75] [dark-1440] › visual/surfaces.spec.ts:418:2 › product surfaces › failed execution replay
-[dark-1440] › visual/surfaces.spec.ts:411:2 › product surfaces › executions list
-DESIGN-BUDGET {"surface":"executions-list","project":"dark-1440","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px","3.35544e+07px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[]}
+  6) [dark-1440] › visual/surfaces.spec.ts:416:2 › product surfaces › chat panel ───────────────────
+
+    Error: chat-panel (dark-1440): font sizes 10px, 11px, 12px, 13px, 16px
+
+    expect(received).toBeGreaterThanOrEqual(expected)
+
+    Expected: >= 11
+    Received:    10
+
+      205 | 	expect.soft(metrics.contrastFailures, `${where}: text under its contrast minimum`).toEqual([]);
+      206 | 	expect.soft(metrics.fontSizes.length, `${where}: font sizes ${metrics.fontSizes.join(', ')}`).toBeLessThanOrEqual(6);
+    > 207 | 	expect.soft(Math.min(...metrics.fontSizes.map(parseFloat)), `${where}: font sizes ${metrics.fontSizes.join(', ')}`).toBeGreaterThanOrEqual(11);
+          | 	                                                                                                                    ^
+      208 | 	expect.soft(metrics.fontWeights.length, `${where}: font weights ${metrics.fontWeights.join(', ')}`).toBeLessThanOrEqual(3);
+      209 | }
+      210 |
+        at report (/home/runner/work/kilas-flow/kilas-flow/e2e/visual/surfaces.spec.ts:207:118)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/surfaces.spec.ts:420:3
+
+    attachment #1: chat-panel (image/png) ──────────────────────────────────────────────────────────
+    Expected: visual/__screenshots__/linux/dark-1440/surfaces.spec.ts/chat-panel.png
+    Received: test-results-visual/surfaces-product-surfaces-chat-panel-dark-1440/chat-panel-actual.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results-visual/surfaces-product-surfaces-chat-panel-dark-1440/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results-visual/surfaces-product-surfaces-chat-panel-dark-1440/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results-visual/surfaces-product-surfaces-chat-panel-dark-1440/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+[23/75] [dark-1440] › visual/surfaces.spec.ts:431:2 › product surfaces › failed execution replay
+[dark-1440] › visual/surfaces.spec.ts:424:2 › product surfaces › executions list
+DESIGN-BUDGET {"surface":"executions-list","project":"dark-1440","fontSizes":["11px","12px","13px","14px"],"fontWeights":["400","500","600"],"radii":["4px","8px","10px","14px","3.35544e+07px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[]}
 
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/surfaces.spec.ts/executions-list.png, writing actual.
 
-[24/75] [dark-1440] › visual/surfaces.spec.ts:425:2 › product surfaces › credentials with the new-credential dialog open
-[dark-1440] › visual/surfaces.spec.ts:418:2 › product surfaces › failed execution replay
-DESIGN-BUDGET {"surface":"execution-failed","project":"dark-1440","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["3px","4px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[28],"backgrounds":8,"contrastFailures":["li \"/\" 4.05:1"]}
+[24/75] [dark-1440] › visual/surfaces.spec.ts:438:2 › product surfaces › credentials with the new-credential dialog open
+[dark-1440] › visual/surfaces.spec.ts:431:2 › product surfaces › failed execution replay
+DESIGN-BUDGET {"surface":"execution-failed","project":"dark-1440","fontSizes":["11px","12px","13px","14px"],"fontWeights":["400","500","600"],"radii":["3px","4px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[28],"backgrounds":8,"contrastFailures":[]}
 
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/surfaces.spec.ts/execution-failed.png, writing actual.
 
-[25/75] [dark-1440] › visual/surfaces.spec.ts:434:2 › product surfaces › data table detail
-[dark-1440] › visual/surfaces.spec.ts:425:2 › product surfaces › credentials with the new-credential dialog open
-DESIGN-BUDGET {"surface":"credentials-dialog","project":"dark-1440","fontSizes":["10px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[]}
+[25/75] [dark-1440] › visual/surfaces.spec.ts:447:2 › product surfaces › data table detail
+[dark-1440] › visual/surfaces.spec.ts:438:2 › product surfaces › credentials with the new-credential dialog open
+DESIGN-BUDGET {"surface":"credentials-dialog","project":"dark-1440","fontSizes":["11px","12px","13px","14px"],"fontWeights":["400","500","600"],"radii":["4px","8px","10px","14px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[]}
 
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/surfaces.spec.ts/credentials-dialog.png, writing actual.
 
-[26/75] [dark-1440] › visual/surfaces.spec.ts:442:2 › product surfaces › settings
-[dark-1440] › visual/surfaces.spec.ts:434:2 › product surfaces › data table detail
-DESIGN-BUDGET {"surface":"datastore-detail","project":"dark-1440","fontSizes":["10px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px"],"controlHeights":[16,20,24,28],"backgrounds":5,"contrastFailures":["li \"/\" 4.05:1"]}
+[26/75] [dark-1440] › visual/surfaces.spec.ts:455:2 › product surfaces › settings
+[dark-1440] › visual/surfaces.spec.ts:447:2 › product surfaces › data table detail
+DESIGN-BUDGET {"surface":"datastore-detail","project":"dark-1440","fontSizes":["11px","12px","13px","14px","16px"],"fontWeights":["400","500","600"],"radii":["4px","8px","10px","14px"],"controlHeights":[16,20,24,28],"backgrounds":5,"contrastFailures":[]}
 
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/surfaces.spec.ts/datastore-detail.png, writing actual.
 
-[dark-1440] › visual/surfaces.spec.ts:442:2 › product surfaces › settings
-DESIGN-BUDGET {"surface":"settings","project":"dark-1440","fontSizes":["10px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px"],"controlHeights":[28],"backgrounds":6,"contrastFailures":[]}
+[dark-1440] › visual/surfaces.spec.ts:455:2 › product surfaces › settings
+DESIGN-BUDGET {"surface":"settings","project":"dark-1440","fontSizes":["11px","12px","13px","14px"],"fontWeights":["400","500","600"],"radii":["4px","8px","10px","14px"],"controlHeights":[28],"backgrounds":6,"contrastFailures":[]}
 
 [27/75] [light-1440] › visual/focus-ring.spec.ts:14:1 › the primary button focus ring is a separate 2px ring on the surface
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/surfaces.spec.ts/settings.png, writing actual.
@@ -178,225 +388,883 @@ A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/_
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/state-matrix.spec.ts/canvas-node.png, writing actual.
 
 [39/75] [light-1440] › visual/state-matrix.spec.ts:98:1 › run states: motion runs on the motion tokens, and stands still under reduced motion
-[40/75] [light-1440] › visual/surfaces.spec.ts:357:2 › product surfaces › workflows list
 [light-1440] › visual/state-matrix.spec.ts:56:1 › run states: one node per state, and each still reads through a greyscale filter
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/state-matrix.spec.ts/run-state.png, writing actual.
 
+[40/75] [light-1440] › visual/surfaces.spec.ts:370:2 › product surfaces › workflows list
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/state-matrix.spec.ts/run-state-greyscale.png, writing actual.
 
-[41/75] [light-1440] › visual/surfaces.spec.ts:365:2 › product surfaces › editor with a nine-node agent workflow
-[light-1440] › visual/surfaces.spec.ts:357:2 › product surfaces › workflows list
-DESIGN-BUDGET {"surface":"workflows-list","project":"light-1440","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","3.35544e+07px"],"controlHeights":[18,28],"backgrounds":5,"contrastFailures":[]}
+[41/75] [light-1440] › visual/surfaces.spec.ts:378:2 › product surfaces › editor with a nine-node agent workflow
+[light-1440] › visual/surfaces.spec.ts:370:2 › product surfaces › workflows list
+DESIGN-BUDGET {"surface":"workflows-list","project":"light-1440","fontSizes":["11px","12px","13px","14px"],"fontWeights":["400","500","600"],"radii":["4px","8px","10px","3.35544e+07px"],"controlHeights":[18,28],"backgrounds":5,"contrastFailures":[]}
 
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/surfaces.spec.ts/workflows-list.png, writing actual.
 
-[42/75] [light-1440] › visual/surfaces.spec.ts:372:2 › product surfaces › editor with a sticky-heavy template
-[light-1440] › visual/surfaces.spec.ts:365:2 › product surfaces › editor with a nine-node agent workflow
-DESIGN-BUDGET {"surface":"editor-agent","project":"light-1440","fontSizes":["10px","11px","12px","13px","14px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28],"backgrounds":10,"contrastFailures":["a \"Svelte Flow\" 2.63:1"]}
+[42/75] [light-1440] › visual/surfaces.spec.ts:385:2 › product surfaces › editor with a sticky-heavy template
+[light-1440] › visual/surfaces.spec.ts:378:2 › product surfaces › editor with a nine-node agent workflow
+DESIGN-BUDGET {"surface":"editor-agent","project":"light-1440","fontSizes":["10px","11px","12px","13px"],"fontWeights":["400","500","600"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28],"backgrounds":10,"contrastFailures":[]}
 
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/surfaces.spec.ts/editor-agent.png, writing actual.
 
-[43/75] [light-1440] › visual/surfaces.spec.ts:378:2 › product surfaces › inspector open
-[light-1440] › visual/surfaces.spec.ts:372:2 › product surfaces › editor with a sticky-heavy template
-DESIGN-BUDGET {"surface":"editor-stickies","project":"light-1440","fontSizes":["10px","11px","12px","13px","14px"],"fontWeights":["400","500","600","700"],"radii":["4px","6px","8px","10px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,20,24,28],"backgrounds":17,"contrastFailures":["a \"Svelte Flow\" 2.63:1"]}
+[light-1440] › visual/surfaces.spec.ts:385:2 › product surfaces › editor with a sticky-heavy template
+DESIGN-BUDGET {"surface":"editor-stickies","project":"light-1440","fontSizes":["10px","11px","12px","13px"],"fontWeights":["400","500","600"],"radii":["4px","6px","8px","10px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,20,24,28],"backgrounds":17,"contrastFailures":[]}
+
+  7) [light-1440] › visual/surfaces.spec.ts:378:2 › product surfaces › editor with a nine-node agent workflow 
+
+    Error: editor-agent (light-1440): font sizes 10px, 11px, 12px, 13px
+
+    expect(received).toBeGreaterThanOrEqual(expected)
+
+    Expected: >= 11
+    Received:    10
+
+      205 | 	expect.soft(metrics.contrastFailures, `${where}: text under its contrast minimum`).toEqual([]);
+      206 | 	expect.soft(metrics.fontSizes.length, `${where}: font sizes ${metrics.fontSizes.join(', ')}`).toBeLessThanOrEqual(6);
+    > 207 | 	expect.soft(Math.min(...metrics.fontSizes.map(parseFloat)), `${where}: font sizes ${metrics.fontSizes.join(', ')}`).toBeGreaterThanOrEqual(11);
+          | 	                                                                                                                    ^
+      208 | 	expect.soft(metrics.fontWeights.length, `${where}: font weights ${metrics.fontWeights.join(', ')}`).toBeLessThanOrEqual(3);
+      209 | }
+      210 |
+        at report (/home/runner/work/kilas-flow/kilas-flow/e2e/visual/surfaces.spec.ts:207:118)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/surfaces.spec.ts:381:3
+
+    attachment #1: editor-agent (image/png) ────────────────────────────────────────────────────────
+    Expected: visual/__screenshots__/linux/light-1440/surfaces.spec.ts/editor-agent.png
+    Received: test-results-visual/surfaces-product-surfaces--f0171--a-nine-node-agent-workflow-light-1440/editor-agent-actual.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results-visual/surfaces-product-surfaces--f0171--a-nine-node-agent-workflow-light-1440/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results-visual/surfaces-product-surfaces--f0171--a-nine-node-agent-workflow-light-1440/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results-visual/surfaces-product-surfaces--f0171--a-nine-node-agent-workflow-light-1440/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
 
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/surfaces.spec.ts/editor-stickies.png, writing actual.
 
-[44/75] [light-1440] › visual/surfaces.spec.ts:386:2 › product surfaces › node picker
-[light-1440] › visual/surfaces.spec.ts:378:2 › product surfaces › inspector open
-DESIGN-BUDGET {"surface":"inspector","project":"light-1440","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,18,21,24,28],"backgrounds":10,"contrastFailures":["a \"Svelte Flow\" 2.63:1"]}
+[43/75] [light-1440] › visual/surfaces.spec.ts:391:2 › product surfaces › inspector open
+  8) [light-1440] › visual/surfaces.spec.ts:385:2 › product surfaces › editor with a sticky-heavy template 
+
+    Error: editor-stickies (light-1440): font sizes 10px, 11px, 12px, 13px
+
+    expect(received).toBeGreaterThanOrEqual(expected)
+
+    Expected: >= 11
+    Received:    10
+
+      205 | 	expect.soft(metrics.contrastFailures, `${where}: text under its contrast minimum`).toEqual([]);
+      206 | 	expect.soft(metrics.fontSizes.length, `${where}: font sizes ${metrics.fontSizes.join(', ')}`).toBeLessThanOrEqual(6);
+    > 207 | 	expect.soft(Math.min(...metrics.fontSizes.map(parseFloat)), `${where}: font sizes ${metrics.fontSizes.join(', ')}`).toBeGreaterThanOrEqual(11);
+          | 	                                                                                                                    ^
+      208 | 	expect.soft(metrics.fontWeights.length, `${where}: font weights ${metrics.fontWeights.join(', ')}`).toBeLessThanOrEqual(3);
+      209 | }
+      210 |
+        at report (/home/runner/work/kilas-flow/kilas-flow/e2e/visual/surfaces.spec.ts:207:118)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/surfaces.spec.ts:387:3
+
+    attachment #1: editor-stickies (image/png) ─────────────────────────────────────────────────────
+    Expected: visual/__screenshots__/linux/light-1440/surfaces.spec.ts/editor-stickies.png
+    Received: test-results-visual/surfaces-product-surfaces--6faac-ith-a-sticky-heavy-template-light-1440/editor-stickies-actual.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results-visual/surfaces-product-surfaces--6faac-ith-a-sticky-heavy-template-light-1440/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results-visual/surfaces-product-surfaces--6faac-ith-a-sticky-heavy-template-light-1440/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results-visual/surfaces-product-surfaces--6faac-ith-a-sticky-heavy-template-light-1440/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+[44/75] [light-1440] › visual/surfaces.spec.ts:399:2 › product surfaces › node picker
+[light-1440] › visual/surfaces.spec.ts:391:2 › product surfaces › inspector open
+DESIGN-BUDGET {"surface":"inspector","project":"light-1440","fontSizes":["10px","11px","12px","13px","16px"],"fontWeights":["400","500","600"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,18,21,24,28],"backgrounds":10,"contrastFailures":[]}
 
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/surfaces.spec.ts/inspector.png, writing actual.
 
-[45/75] [light-1440] › visual/surfaces.spec.ts:395:2 › product surfaces › version panel
-[light-1440] › visual/surfaces.spec.ts:386:2 › product surfaces › node picker
-DESIGN-BUDGET {"surface":"node-picker","project":"light-1440","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28,42,900],"backgrounds":10,"contrastFailures":["a \"Svelte Flow\" 2.63:1"]}
+[light-1440] › visual/surfaces.spec.ts:399:2 › product surfaces › node picker
+DESIGN-BUDGET {"surface":"node-picker","project":"light-1440","fontSizes":["10px","11px","12px","13px","16px"],"fontWeights":["400","500","600"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28,42,900],"backgrounds":10,"contrastFailures":[]}
+
+  9) [light-1440] › visual/surfaces.spec.ts:391:2 › product surfaces › inspector open ──────────────
+
+    Error: inspector (light-1440): font sizes 10px, 11px, 12px, 13px, 16px
+
+    expect(received).toBeGreaterThanOrEqual(expected)
+
+    Expected: >= 11
+    Received:    10
+
+      205 | 	expect.soft(metrics.contrastFailures, `${where}: text under its contrast minimum`).toEqual([]);
+      206 | 	expect.soft(metrics.fontSizes.length, `${where}: font sizes ${metrics.fontSizes.join(', ')}`).toBeLessThanOrEqual(6);
+    > 207 | 	expect.soft(Math.min(...metrics.fontSizes.map(parseFloat)), `${where}: font sizes ${metrics.fontSizes.join(', ')}`).toBeGreaterThanOrEqual(11);
+          | 	                                                                                                                    ^
+      208 | 	expect.soft(metrics.fontWeights.length, `${where}: font weights ${metrics.fontWeights.join(', ')}`).toBeLessThanOrEqual(3);
+      209 | }
+      210 |
+        at report (/home/runner/work/kilas-flow/kilas-flow/e2e/visual/surfaces.spec.ts:207:118)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/surfaces.spec.ts:395:3
+
+    attachment #1: inspector (image/png) ───────────────────────────────────────────────────────────
+    Expected: visual/__screenshots__/linux/light-1440/surfaces.spec.ts/inspector.png
+    Received: test-results-visual/surfaces-product-surfaces-inspector-open-light-1440/inspector-actual.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results-visual/surfaces-product-surfaces-inspector-open-light-1440/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results-visual/surfaces-product-surfaces-inspector-open-light-1440/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results-visual/surfaces-product-surfaces-inspector-open-light-1440/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
 
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/surfaces.spec.ts/node-picker.png, writing actual.
 
-[46/75] [light-1440] › visual/surfaces.spec.ts:403:2 › product surfaces › chat panel
-[light-1440] › visual/surfaces.spec.ts:395:2 › product surfaces › version panel
-DESIGN-BUDGET {"surface":"version-panel","project":"light-1440","fontSizes":["10px","11px","12px","13px","14px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28,50,51],"backgrounds":10,"contrastFailures":["a \"Svelte Flow\" 2.63:1"]}
+[45/75] [light-1440] › visual/surfaces.spec.ts:408:2 › product surfaces › version panel
+  10) [light-1440] › visual/surfaces.spec.ts:399:2 › product surfaces › node picker ────────────────
+
+    Error: node-picker (light-1440): font sizes 10px, 11px, 12px, 13px, 16px
+
+    expect(received).toBeGreaterThanOrEqual(expected)
+
+    Expected: >= 11
+    Received:    10
+
+      205 | 	expect.soft(metrics.contrastFailures, `${where}: text under its contrast minimum`).toEqual([]);
+      206 | 	expect.soft(metrics.fontSizes.length, `${where}: font sizes ${metrics.fontSizes.join(', ')}`).toBeLessThanOrEqual(6);
+    > 207 | 	expect.soft(Math.min(...metrics.fontSizes.map(parseFloat)), `${where}: font sizes ${metrics.fontSizes.join(', ')}`).toBeGreaterThanOrEqual(11);
+          | 	                                                                                                                    ^
+      208 | 	expect.soft(metrics.fontWeights.length, `${where}: font weights ${metrics.fontWeights.join(', ')}`).toBeLessThanOrEqual(3);
+      209 | }
+      210 |
+        at report (/home/runner/work/kilas-flow/kilas-flow/e2e/visual/surfaces.spec.ts:207:118)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/surfaces.spec.ts:404:3
+
+    attachment #1: node-picker (image/png) ─────────────────────────────────────────────────────────
+    Expected: visual/__screenshots__/linux/light-1440/surfaces.spec.ts/node-picker.png
+    Received: test-results-visual/surfaces-product-surfaces-node-picker-light-1440/node-picker-actual.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results-visual/surfaces-product-surfaces-node-picker-light-1440/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results-visual/surfaces-product-surfaces-node-picker-light-1440/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results-visual/surfaces-product-surfaces-node-picker-light-1440/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+[46/75] [light-1440] › visual/surfaces.spec.ts:416:2 › product surfaces › chat panel
+[light-1440] › visual/surfaces.spec.ts:408:2 › product surfaces › version panel
+DESIGN-BUDGET {"surface":"version-panel","project":"light-1440","fontSizes":["10px","11px","12px","13px"],"fontWeights":["400","500","600"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28,50,56],"backgrounds":10,"contrastFailures":[]}
 
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/surfaces.spec.ts/version-panel.png, writing actual.
 
-[47/75] [light-1440] › visual/surfaces.spec.ts:411:2 › product surfaces › executions list
-[light-1440] › visual/surfaces.spec.ts:403:2 › product surfaces › chat panel
-DESIGN-BUDGET {"surface":"chat-panel","project":"light-1440","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28],"backgrounds":10,"contrastFailures":["a \"Svelte Flow\" 2.63:1"]}
+  11) [light-1440] › visual/surfaces.spec.ts:408:2 › product surfaces › version panel ──────────────
+
+    Error: version-panel (light-1440): font sizes 10px, 11px, 12px, 13px
+
+    expect(received).toBeGreaterThanOrEqual(expected)
+
+    Expected: >= 11
+    Received:    10
+
+      205 | 	expect.soft(metrics.contrastFailures, `${where}: text under its contrast minimum`).toEqual([]);
+      206 | 	expect.soft(metrics.fontSizes.length, `${where}: font sizes ${metrics.fontSizes.join(', ')}`).toBeLessThanOrEqual(6);
+    > 207 | 	expect.soft(Math.min(...metrics.fontSizes.map(parseFloat)), `${where}: font sizes ${metrics.fontSizes.join(', ')}`).toBeGreaterThanOrEqual(11);
+          | 	                                                                                                                    ^
+      208 | 	expect.soft(metrics.fontWeights.length, `${where}: font weights ${metrics.fontWeights.join(', ')}`).toBeLessThanOrEqual(3);
+      209 | }
+      210 |
+        at report (/home/runner/work/kilas-flow/kilas-flow/e2e/visual/surfaces.spec.ts:207:118)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/surfaces.spec.ts:412:3
+
+    attachment #1: version-panel (image/png) ───────────────────────────────────────────────────────
+    Expected: visual/__screenshots__/linux/light-1440/surfaces.spec.ts/version-panel.png
+    Received: test-results-visual/surfaces-product-surfaces-version-panel-light-1440/version-panel-actual.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results-visual/surfaces-product-surfaces-version-panel-light-1440/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results-visual/surfaces-product-surfaces-version-panel-light-1440/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results-visual/surfaces-product-surfaces-version-panel-light-1440/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+[light-1440] › visual/surfaces.spec.ts:416:2 › product surfaces › chat panel
+DESIGN-BUDGET {"surface":"chat-panel","project":"light-1440","fontSizes":["10px","11px","12px","13px","16px"],"fontWeights":["400","500","600"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28],"backgrounds":10,"contrastFailures":[]}
 
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/surfaces.spec.ts/chat-panel.png, writing actual.
 
-[48/75] [light-1440] › visual/surfaces.spec.ts:418:2 › product surfaces › failed execution replay
-[light-1440] › visual/surfaces.spec.ts:411:2 › product surfaces › executions list
-DESIGN-BUDGET {"surface":"executions-list","project":"light-1440","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px","3.35544e+07px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[]}
+[47/75] [light-1440] › visual/surfaces.spec.ts:424:2 › product surfaces › executions list
+  12) [light-1440] › visual/surfaces.spec.ts:416:2 › product surfaces › chat panel ─────────────────
+
+    Error: chat-panel (light-1440): font sizes 10px, 11px, 12px, 13px, 16px
+
+    expect(received).toBeGreaterThanOrEqual(expected)
+
+    Expected: >= 11
+    Received:    10
+
+      205 | 	expect.soft(metrics.contrastFailures, `${where}: text under its contrast minimum`).toEqual([]);
+      206 | 	expect.soft(metrics.fontSizes.length, `${where}: font sizes ${metrics.fontSizes.join(', ')}`).toBeLessThanOrEqual(6);
+    > 207 | 	expect.soft(Math.min(...metrics.fontSizes.map(parseFloat)), `${where}: font sizes ${metrics.fontSizes.join(', ')}`).toBeGreaterThanOrEqual(11);
+          | 	                                                                                                                    ^
+      208 | 	expect.soft(metrics.fontWeights.length, `${where}: font weights ${metrics.fontWeights.join(', ')}`).toBeLessThanOrEqual(3);
+      209 | }
+      210 |
+        at report (/home/runner/work/kilas-flow/kilas-flow/e2e/visual/surfaces.spec.ts:207:118)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/surfaces.spec.ts:420:3
+
+    attachment #1: chat-panel (image/png) ──────────────────────────────────────────────────────────
+    Expected: visual/__screenshots__/linux/light-1440/surfaces.spec.ts/chat-panel.png
+    Received: test-results-visual/surfaces-product-surfaces-chat-panel-light-1440/chat-panel-actual.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results-visual/surfaces-product-surfaces-chat-panel-light-1440/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results-visual/surfaces-product-surfaces-chat-panel-light-1440/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results-visual/surfaces-product-surfaces-chat-panel-light-1440/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+[48/75] [light-1440] › visual/surfaces.spec.ts:431:2 › product surfaces › failed execution replay
+[light-1440] › visual/surfaces.spec.ts:424:2 › product surfaces › executions list
+DESIGN-BUDGET {"surface":"executions-list","project":"light-1440","fontSizes":["11px","12px","13px","14px"],"fontWeights":["400","500","600"],"radii":["4px","8px","10px","14px","3.35544e+07px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[]}
 
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/surfaces.spec.ts/executions-list.png, writing actual.
 
-[49/75] [light-1440] › visual/surfaces.spec.ts:425:2 › product surfaces › credentials with the new-credential dialog open
-[light-1440] › visual/surfaces.spec.ts:418:2 › product surfaces › failed execution replay
-DESIGN-BUDGET {"surface":"execution-failed","project":"light-1440","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["3px","4px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[28],"backgrounds":8,"contrastFailures":["li \"/\" 2.86:1","span \"Failed\" 4.44:1"]}
+[49/75] [light-1440] › visual/surfaces.spec.ts:438:2 › product surfaces › credentials with the new-credential dialog open
+[light-1440] › visual/surfaces.spec.ts:431:2 › product surfaces › failed execution replay
+DESIGN-BUDGET {"surface":"execution-failed","project":"light-1440","fontSizes":["11px","12px","13px","14px"],"fontWeights":["400","500","600"],"radii":["3px","4px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[28],"backgrounds":8,"contrastFailures":[]}
 
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/surfaces.spec.ts/execution-failed.png, writing actual.
 
-[50/75] [light-1440] › visual/surfaces.spec.ts:434:2 › product surfaces › data table detail
-[light-1440] › visual/surfaces.spec.ts:425:2 › product surfaces › credentials with the new-credential dialog open
-DESIGN-BUDGET {"surface":"credentials-dialog","project":"light-1440","fontSizes":["10px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[]}
+[50/75] [light-1440] › visual/surfaces.spec.ts:447:2 › product surfaces › data table detail
+[light-1440] › visual/surfaces.spec.ts:438:2 › product surfaces › credentials with the new-credential dialog open
+DESIGN-BUDGET {"surface":"credentials-dialog","project":"light-1440","fontSizes":["11px","12px","13px","14px"],"fontWeights":["400","500","600"],"radii":["4px","8px","10px","14px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[]}
 
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/surfaces.spec.ts/credentials-dialog.png, writing actual.
 
-[51/75] [light-1440] › visual/surfaces.spec.ts:442:2 › product surfaces › settings
-[light-1440] › visual/surfaces.spec.ts:434:2 › product surfaces › data table detail
-DESIGN-BUDGET {"surface":"datastore-detail","project":"light-1440","fontSizes":["10px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px"],"controlHeights":[16,20,24,28],"backgrounds":5,"contrastFailures":["li \"/\" 2.86:1"]}
+[51/75] [light-1440] › visual/surfaces.spec.ts:455:2 › product surfaces › settings
+[light-1440] › visual/surfaces.spec.ts:447:2 › product surfaces › data table detail
+DESIGN-BUDGET {"surface":"datastore-detail","project":"light-1440","fontSizes":["11px","12px","13px","14px","16px"],"fontWeights":["400","500","600"],"radii":["4px","8px","10px","14px"],"controlHeights":[16,20,24,28],"backgrounds":5,"contrastFailures":[]}
 
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/surfaces.spec.ts/datastore-detail.png, writing actual.
 
-[light-1440] › visual/surfaces.spec.ts:442:2 › product surfaces › settings
-DESIGN-BUDGET {"surface":"settings","project":"light-1440","fontSizes":["10px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px"],"controlHeights":[28],"backgrounds":6,"contrastFailures":[]}
+[light-1440] › visual/surfaces.spec.ts:455:2 › product surfaces › settings
+DESIGN-BUDGET {"surface":"settings","project":"light-1440","fontSizes":["11px","12px","13px","14px"],"fontWeights":["400","500","600"],"radii":["4px","8px","10px","14px"],"controlHeights":[28],"backgrounds":6,"contrastFailures":[]}
 
-[52/75] [dark-1280] › visual/surfaces.spec.ts:357:2 › product surfaces › workflows list
+[52/75] [dark-1280] › visual/surfaces.spec.ts:370:2 › product surfaces › workflows list
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/surfaces.spec.ts/settings.png, writing actual.
 
-[53/75] [dark-1280] › visual/surfaces.spec.ts:365:2 › product surfaces › editor with a nine-node agent workflow
-[dark-1280] › visual/surfaces.spec.ts:357:2 › product surfaces › workflows list
-DESIGN-BUDGET {"surface":"workflows-list","project":"dark-1280","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","3.35544e+07px"],"controlHeights":[18,28],"backgrounds":5,"contrastFailures":[]}
+[53/75] [dark-1280] › visual/surfaces.spec.ts:378:2 › product surfaces › editor with a nine-node agent workflow
+[dark-1280] › visual/surfaces.spec.ts:370:2 › product surfaces › workflows list
+DESIGN-BUDGET {"surface":"workflows-list","project":"dark-1280","fontSizes":["11px","12px","13px","14px"],"fontWeights":["400","500","600"],"radii":["4px","8px","10px","3.35544e+07px"],"controlHeights":[18,28],"backgrounds":5,"contrastFailures":[]}
 
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1280/surfaces.spec.ts/workflows-list.png, writing actual.
 
-[54/75] [dark-1280] › visual/surfaces.spec.ts:372:2 › product surfaces › editor with a sticky-heavy template
-[dark-1280] › visual/surfaces.spec.ts:365:2 › product surfaces › editor with a nine-node agent workflow
-DESIGN-BUDGET {"surface":"editor-agent","project":"dark-1280","fontSizes":["10px","11px","12px","14px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28],"backgrounds":10,"contrastFailures":[]}
+[54/75] [dark-1280] › visual/surfaces.spec.ts:385:2 › product surfaces › editor with a sticky-heavy template
+[dark-1280] › visual/surfaces.spec.ts:378:2 › product surfaces › editor with a nine-node agent workflow
+DESIGN-BUDGET {"surface":"editor-agent","project":"dark-1280","fontSizes":["10px","11px","12px","13px"],"fontWeights":["400","500","600"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28],"backgrounds":10,"contrastFailures":[]}
 
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1280/surfaces.spec.ts/editor-agent.png, writing actual.
 
-[55/75] [dark-1280] › visual/surfaces.spec.ts:378:2 › product surfaces › inspector open
-[dark-1280] › visual/surfaces.spec.ts:372:2 › product surfaces › editor with a sticky-heavy template
-DESIGN-BUDGET {"surface":"editor-stickies","project":"dark-1280","fontSizes":["10px","11px","12px","14px"],"fontWeights":["400","500","600","700"],"radii":["4px","6px","8px","10px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,20,24,28],"backgrounds":17,"contrastFailures":[]}
+[dark-1280] › visual/surfaces.spec.ts:385:2 › product surfaces › editor with a sticky-heavy template
+DESIGN-BUDGET {"surface":"editor-stickies","project":"dark-1280","fontSizes":["10px","11px","12px","13px"],"fontWeights":["400","500","600"],"radii":["4px","6px","8px","10px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,20,24,28],"backgrounds":17,"contrastFailures":[]}
+
+  13) [dark-1280] › visual/surfaces.spec.ts:378:2 › product surfaces › editor with a nine-node agent workflow 
+
+    Error: editor-agent (dark-1280): font sizes 10px, 11px, 12px, 13px
+
+    expect(received).toBeGreaterThanOrEqual(expected)
+
+    Expected: >= 11
+    Received:    10
+
+      205 | 	expect.soft(metrics.contrastFailures, `${where}: text under its contrast minimum`).toEqual([]);
+      206 | 	expect.soft(metrics.fontSizes.length, `${where}: font sizes ${metrics.fontSizes.join(', ')}`).toBeLessThanOrEqual(6);
+    > 207 | 	expect.soft(Math.min(...metrics.fontSizes.map(parseFloat)), `${where}: font sizes ${metrics.fontSizes.join(', ')}`).toBeGreaterThanOrEqual(11);
+          | 	                                                                                                                    ^
+      208 | 	expect.soft(metrics.fontWeights.length, `${where}: font weights ${metrics.fontWeights.join(', ')}`).toBeLessThanOrEqual(3);
+      209 | }
+      210 |
+        at report (/home/runner/work/kilas-flow/kilas-flow/e2e/visual/surfaces.spec.ts:207:118)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/surfaces.spec.ts:381:3
+
+    attachment #1: editor-agent (image/png) ────────────────────────────────────────────────────────
+    Expected: visual/__screenshots__/linux/dark-1280/surfaces.spec.ts/editor-agent.png
+    Received: test-results-visual/surfaces-product-surfaces--f0171--a-nine-node-agent-workflow-dark-1280/editor-agent-actual.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results-visual/surfaces-product-surfaces--f0171--a-nine-node-agent-workflow-dark-1280/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results-visual/surfaces-product-surfaces--f0171--a-nine-node-agent-workflow-dark-1280/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results-visual/surfaces-product-surfaces--f0171--a-nine-node-agent-workflow-dark-1280/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
 
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1280/surfaces.spec.ts/editor-stickies.png, writing actual.
 
-[56/75] [dark-1280] › visual/surfaces.spec.ts:386:2 › product surfaces › node picker
-[dark-1280] › visual/surfaces.spec.ts:378:2 › product surfaces › inspector open
-DESIGN-BUDGET {"surface":"inspector","project":"dark-1280","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,18,21,24,28],"backgrounds":11,"contrastFailures":[]}
+  14) [dark-1280] › visual/surfaces.spec.ts:385:2 › product surfaces › editor with a sticky-heavy template 
+
+    Error: editor-stickies (dark-1280): font sizes 10px, 11px, 12px, 13px
+
+    expect(received).toBeGreaterThanOrEqual(expected)
+
+    Expected: >= 11
+    Received:    10
+
+      205 | 	expect.soft(metrics.contrastFailures, `${where}: text under its contrast minimum`).toEqual([]);
+      206 | 	expect.soft(metrics.fontSizes.length, `${where}: font sizes ${metrics.fontSizes.join(', ')}`).toBeLessThanOrEqual(6);
+    > 207 | 	expect.soft(Math.min(...metrics.fontSizes.map(parseFloat)), `${where}: font sizes ${metrics.fontSizes.join(', ')}`).toBeGreaterThanOrEqual(11);
+          | 	                                                                                                                    ^
+      208 | 	expect.soft(metrics.fontWeights.length, `${where}: font weights ${metrics.fontWeights.join(', ')}`).toBeLessThanOrEqual(3);
+      209 | }
+      210 |
+        at report (/home/runner/work/kilas-flow/kilas-flow/e2e/visual/surfaces.spec.ts:207:118)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/surfaces.spec.ts:387:3
+
+    attachment #1: editor-stickies (image/png) ─────────────────────────────────────────────────────
+    Expected: visual/__screenshots__/linux/dark-1280/surfaces.spec.ts/editor-stickies.png
+    Received: test-results-visual/surfaces-product-surfaces--6faac-ith-a-sticky-heavy-template-dark-1280/editor-stickies-actual.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results-visual/surfaces-product-surfaces--6faac-ith-a-sticky-heavy-template-dark-1280/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results-visual/surfaces-product-surfaces--6faac-ith-a-sticky-heavy-template-dark-1280/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results-visual/surfaces-product-surfaces--6faac-ith-a-sticky-heavy-template-dark-1280/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+[55/75] [dark-1280] › visual/surfaces.spec.ts:391:2 › product surfaces › inspector open
+[56/75] [dark-1280] › visual/surfaces.spec.ts:399:2 › product surfaces › node picker
+[dark-1280] › visual/surfaces.spec.ts:391:2 › product surfaces › inspector open
+DESIGN-BUDGET {"surface":"inspector","project":"dark-1280","fontSizes":["10px","11px","12px","13px","16px"],"fontWeights":["400","500","600"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,18,21,24,28],"backgrounds":11,"contrastFailures":[]}
 
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1280/surfaces.spec.ts/inspector.png, writing actual.
 
-[57/75] [dark-1280] › visual/surfaces.spec.ts:395:2 › product surfaces › version panel
-[dark-1280] › visual/surfaces.spec.ts:386:2 › product surfaces › node picker
-DESIGN-BUDGET {"surface":"node-picker","project":"dark-1280","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28,42,800],"backgrounds":11,"contrastFailures":[]}
+[dark-1280] › visual/surfaces.spec.ts:399:2 › product surfaces › node picker
+DESIGN-BUDGET {"surface":"node-picker","project":"dark-1280","fontSizes":["10px","11px","12px","13px","16px"],"fontWeights":["400","500","600"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28,42,800],"backgrounds":11,"contrastFailures":[]}
+
+  15) [dark-1280] › visual/surfaces.spec.ts:391:2 › product surfaces › inspector open ──────────────
+
+    Error: inspector (dark-1280): font sizes 10px, 11px, 12px, 13px, 16px
+
+    expect(received).toBeGreaterThanOrEqual(expected)
+
+    Expected: >= 11
+    Received:    10
+
+      205 | 	expect.soft(metrics.contrastFailures, `${where}: text under its contrast minimum`).toEqual([]);
+      206 | 	expect.soft(metrics.fontSizes.length, `${where}: font sizes ${metrics.fontSizes.join(', ')}`).toBeLessThanOrEqual(6);
+    > 207 | 	expect.soft(Math.min(...metrics.fontSizes.map(parseFloat)), `${where}: font sizes ${metrics.fontSizes.join(', ')}`).toBeGreaterThanOrEqual(11);
+          | 	                                                                                                                    ^
+      208 | 	expect.soft(metrics.fontWeights.length, `${where}: font weights ${metrics.fontWeights.join(', ')}`).toBeLessThanOrEqual(3);
+      209 | }
+      210 |
+        at report (/home/runner/work/kilas-flow/kilas-flow/e2e/visual/surfaces.spec.ts:207:118)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/surfaces.spec.ts:395:3
+
+    attachment #1: inspector (image/png) ───────────────────────────────────────────────────────────
+    Expected: visual/__screenshots__/linux/dark-1280/surfaces.spec.ts/inspector.png
+    Received: test-results-visual/surfaces-product-surfaces-inspector-open-dark-1280/inspector-actual.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results-visual/surfaces-product-surfaces-inspector-open-dark-1280/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results-visual/surfaces-product-surfaces-inspector-open-dark-1280/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results-visual/surfaces-product-surfaces-inspector-open-dark-1280/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
 
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1280/surfaces.spec.ts/node-picker.png, writing actual.
 
-[58/75] [dark-1280] › visual/surfaces.spec.ts:403:2 › product surfaces › chat panel
-[dark-1280] › visual/surfaces.spec.ts:395:2 › product surfaces › version panel
-DESIGN-BUDGET {"surface":"version-panel","project":"dark-1280","fontSizes":["10px","11px","12px","13px","14px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28,50,51],"backgrounds":11,"contrastFailures":[]}
+[57/75] [dark-1280] › visual/surfaces.spec.ts:408:2 › product surfaces › version panel
+  16) [dark-1280] › visual/surfaces.spec.ts:399:2 › product surfaces › node picker ─────────────────
+
+    Error: node-picker (dark-1280): font sizes 10px, 11px, 12px, 13px, 16px
+
+    expect(received).toBeGreaterThanOrEqual(expected)
+
+    Expected: >= 11
+    Received:    10
+
+      205 | 	expect.soft(metrics.contrastFailures, `${where}: text under its contrast minimum`).toEqual([]);
+      206 | 	expect.soft(metrics.fontSizes.length, `${where}: font sizes ${metrics.fontSizes.join(', ')}`).toBeLessThanOrEqual(6);
+    > 207 | 	expect.soft(Math.min(...metrics.fontSizes.map(parseFloat)), `${where}: font sizes ${metrics.fontSizes.join(', ')}`).toBeGreaterThanOrEqual(11);
+          | 	                                                                                                                    ^
+      208 | 	expect.soft(metrics.fontWeights.length, `${where}: font weights ${metrics.fontWeights.join(', ')}`).toBeLessThanOrEqual(3);
+      209 | }
+      210 |
+        at report (/home/runner/work/kilas-flow/kilas-flow/e2e/visual/surfaces.spec.ts:207:118)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/surfaces.spec.ts:404:3
+
+    attachment #1: node-picker (image/png) ─────────────────────────────────────────────────────────
+    Expected: visual/__screenshots__/linux/dark-1280/surfaces.spec.ts/node-picker.png
+    Received: test-results-visual/surfaces-product-surfaces-node-picker-dark-1280/node-picker-actual.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results-visual/surfaces-product-surfaces-node-picker-dark-1280/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results-visual/surfaces-product-surfaces-node-picker-dark-1280/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results-visual/surfaces-product-surfaces-node-picker-dark-1280/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+[58/75] [dark-1280] › visual/surfaces.spec.ts:416:2 › product surfaces › chat panel
+[dark-1280] › visual/surfaces.spec.ts:408:2 › product surfaces › version panel
+DESIGN-BUDGET {"surface":"version-panel","project":"dark-1280","fontSizes":["10px","11px","12px","13px"],"fontWeights":["400","500","600"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28,50,56],"backgrounds":11,"contrastFailures":[]}
 
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1280/surfaces.spec.ts/version-panel.png, writing actual.
 
-[59/75] [dark-1280] › visual/surfaces.spec.ts:411:2 › product surfaces › executions list
-[dark-1280] › visual/surfaces.spec.ts:403:2 › product surfaces › chat panel
-DESIGN-BUDGET {"surface":"chat-panel","project":"dark-1280","fontSizes":["10px","11px","12px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28],"backgrounds":10,"contrastFailures":[]}
+[dark-1280] › visual/surfaces.spec.ts:416:2 › product surfaces › chat panel
+DESIGN-BUDGET {"surface":"chat-panel","project":"dark-1280","fontSizes":["10px","11px","12px","13px","16px"],"fontWeights":["400","500","600"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28],"backgrounds":10,"contrastFailures":[]}
+
+  17) [dark-1280] › visual/surfaces.spec.ts:408:2 › product surfaces › version panel ───────────────
+
+    Error: version-panel (dark-1280): font sizes 10px, 11px, 12px, 13px
+
+    expect(received).toBeGreaterThanOrEqual(expected)
+
+    Expected: >= 11
+    Received:    10
+
+      205 | 	expect.soft(metrics.contrastFailures, `${where}: text under its contrast minimum`).toEqual([]);
+      206 | 	expect.soft(metrics.fontSizes.length, `${where}: font sizes ${metrics.fontSizes.join(', ')}`).toBeLessThanOrEqual(6);
+    > 207 | 	expect.soft(Math.min(...metrics.fontSizes.map(parseFloat)), `${where}: font sizes ${metrics.fontSizes.join(', ')}`).toBeGreaterThanOrEqual(11);
+          | 	                                                                                                                    ^
+      208 | 	expect.soft(metrics.fontWeights.length, `${where}: font weights ${metrics.fontWeights.join(', ')}`).toBeLessThanOrEqual(3);
+      209 | }
+      210 |
+        at report (/home/runner/work/kilas-flow/kilas-flow/e2e/visual/surfaces.spec.ts:207:118)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/surfaces.spec.ts:412:3
+
+    attachment #1: version-panel (image/png) ───────────────────────────────────────────────────────
+    Expected: visual/__screenshots__/linux/dark-1280/surfaces.spec.ts/version-panel.png
+    Received: test-results-visual/surfaces-product-surfaces-version-panel-dark-1280/version-panel-actual.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results-visual/surfaces-product-surfaces-version-panel-dark-1280/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results-visual/surfaces-product-surfaces-version-panel-dark-1280/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results-visual/surfaces-product-surfaces-version-panel-dark-1280/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
 
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1280/surfaces.spec.ts/chat-panel.png, writing actual.
 
-[60/75] [dark-1280] › visual/surfaces.spec.ts:418:2 › product surfaces › failed execution replay
-[dark-1280] › visual/surfaces.spec.ts:411:2 › product surfaces › executions list
-DESIGN-BUDGET {"surface":"executions-list","project":"dark-1280","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px","3.35544e+07px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[]}
+  18) [dark-1280] › visual/surfaces.spec.ts:416:2 › product surfaces › chat panel ──────────────────
+
+    Error: chat-panel (dark-1280): font sizes 10px, 11px, 12px, 13px, 16px
+
+    expect(received).toBeGreaterThanOrEqual(expected)
+
+    Expected: >= 11
+    Received:    10
+
+      205 | 	expect.soft(metrics.contrastFailures, `${where}: text under its contrast minimum`).toEqual([]);
+      206 | 	expect.soft(metrics.fontSizes.length, `${where}: font sizes ${metrics.fontSizes.join(', ')}`).toBeLessThanOrEqual(6);
+    > 207 | 	expect.soft(Math.min(...metrics.fontSizes.map(parseFloat)), `${where}: font sizes ${metrics.fontSizes.join(', ')}`).toBeGreaterThanOrEqual(11);
+          | 	                                                                                                                    ^
+      208 | 	expect.soft(metrics.fontWeights.length, `${where}: font weights ${metrics.fontWeights.join(', ')}`).toBeLessThanOrEqual(3);
+      209 | }
+      210 |
+        at report (/home/runner/work/kilas-flow/kilas-flow/e2e/visual/surfaces.spec.ts:207:118)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/surfaces.spec.ts:420:3
+
+    attachment #1: chat-panel (image/png) ──────────────────────────────────────────────────────────
+    Expected: visual/__screenshots__/linux/dark-1280/surfaces.spec.ts/chat-panel.png
+    Received: test-results-visual/surfaces-product-surfaces-chat-panel-dark-1280/chat-panel-actual.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results-visual/surfaces-product-surfaces-chat-panel-dark-1280/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results-visual/surfaces-product-surfaces-chat-panel-dark-1280/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results-visual/surfaces-product-surfaces-chat-panel-dark-1280/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+[59/75] [dark-1280] › visual/surfaces.spec.ts:424:2 › product surfaces › executions list
+[60/75] [dark-1280] › visual/surfaces.spec.ts:431:2 › product surfaces › failed execution replay
+[dark-1280] › visual/surfaces.spec.ts:424:2 › product surfaces › executions list
+DESIGN-BUDGET {"surface":"executions-list","project":"dark-1280","fontSizes":["11px","12px","13px","14px"],"fontWeights":["400","500","600"],"radii":["4px","8px","10px","14px","3.35544e+07px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[]}
 
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1280/surfaces.spec.ts/executions-list.png, writing actual.
 
-[61/75] [dark-1280] › visual/surfaces.spec.ts:425:2 › product surfaces › credentials with the new-credential dialog open
-[dark-1280] › visual/surfaces.spec.ts:418:2 › product surfaces › failed execution replay
-DESIGN-BUDGET {"surface":"execution-failed","project":"dark-1280","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["3px","4px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[28],"backgrounds":8,"contrastFailures":["li \"/\" 4.05:1"]}
+[61/75] [dark-1280] › visual/surfaces.spec.ts:438:2 › product surfaces › credentials with the new-credential dialog open
+[dark-1280] › visual/surfaces.spec.ts:431:2 › product surfaces › failed execution replay
+DESIGN-BUDGET {"surface":"execution-failed","project":"dark-1280","fontSizes":["11px","12px","13px","14px"],"fontWeights":["400","500","600"],"radii":["3px","4px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[28],"backgrounds":8,"contrastFailures":[]}
 
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1280/surfaces.spec.ts/execution-failed.png, writing actual.
 
-[62/75] [dark-1280] › visual/surfaces.spec.ts:434:2 › product surfaces › data table detail
-[dark-1280] › visual/surfaces.spec.ts:425:2 › product surfaces › credentials with the new-credential dialog open
-DESIGN-BUDGET {"surface":"credentials-dialog","project":"dark-1280","fontSizes":["10px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[]}
+[62/75] [dark-1280] › visual/surfaces.spec.ts:447:2 › product surfaces › data table detail
+[dark-1280] › visual/surfaces.spec.ts:438:2 › product surfaces › credentials with the new-credential dialog open
+DESIGN-BUDGET {"surface":"credentials-dialog","project":"dark-1280","fontSizes":["11px","12px","13px","14px"],"fontWeights":["400","500","600"],"radii":["4px","8px","10px","14px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[]}
 
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1280/surfaces.spec.ts/credentials-dialog.png, writing actual.
 
-[63/75] [dark-1280] › visual/surfaces.spec.ts:442:2 › product surfaces › settings
-[dark-1280] › visual/surfaces.spec.ts:434:2 › product surfaces › data table detail
-DESIGN-BUDGET {"surface":"datastore-detail","project":"dark-1280","fontSizes":["10px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px"],"controlHeights":[16,20,24,28],"backgrounds":5,"contrastFailures":["li \"/\" 4.05:1"]}
+[63/75] [dark-1280] › visual/surfaces.spec.ts:455:2 › product surfaces › settings
+[dark-1280] › visual/surfaces.spec.ts:447:2 › product surfaces › data table detail
+DESIGN-BUDGET {"surface":"datastore-detail","project":"dark-1280","fontSizes":["11px","12px","13px","14px","16px"],"fontWeights":["400","500","600"],"radii":["4px","8px","10px","14px"],"controlHeights":[16,20,24,28],"backgrounds":5,"contrastFailures":[]}
 
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1280/surfaces.spec.ts/datastore-detail.png, writing actual.
 
-[64/75] [light-1280] › visual/surfaces.spec.ts:357:2 › product surfaces › workflows list
-[dark-1280] › visual/surfaces.spec.ts:442:2 › product surfaces › settings
-DESIGN-BUDGET {"surface":"settings","project":"dark-1280","fontSizes":["10px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px"],"controlHeights":[28],"backgrounds":6,"contrastFailures":[]}
+[64/75] [light-1280] › visual/surfaces.spec.ts:370:2 › product surfaces › workflows list
+[dark-1280] › visual/surfaces.spec.ts:455:2 › product surfaces › settings
+DESIGN-BUDGET {"surface":"settings","project":"dark-1280","fontSizes":["11px","12px","13px","14px"],"fontWeights":["400","500","600"],"radii":["4px","8px","10px","14px"],"controlHeights":[28],"backgrounds":6,"contrastFailures":[]}
 
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1280/surfaces.spec.ts/settings.png, writing actual.
 
-[65/75] [light-1280] › visual/surfaces.spec.ts:365:2 › product surfaces › editor with a nine-node agent workflow
-[light-1280] › visual/surfaces.spec.ts:357:2 › product surfaces › workflows list
-DESIGN-BUDGET {"surface":"workflows-list","project":"light-1280","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","3.35544e+07px"],"controlHeights":[18,28],"backgrounds":5,"contrastFailures":[]}
+[65/75] [light-1280] › visual/surfaces.spec.ts:378:2 › product surfaces › editor with a nine-node agent workflow
+[light-1280] › visual/surfaces.spec.ts:370:2 › product surfaces › workflows list
+DESIGN-BUDGET {"surface":"workflows-list","project":"light-1280","fontSizes":["11px","12px","13px","14px"],"fontWeights":["400","500","600"],"radii":["4px","8px","10px","3.35544e+07px"],"controlHeights":[18,28],"backgrounds":5,"contrastFailures":[]}
 
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1280/surfaces.spec.ts/workflows-list.png, writing actual.
 
-[66/75] [light-1280] › visual/surfaces.spec.ts:372:2 › product surfaces › editor with a sticky-heavy template
-[light-1280] › visual/surfaces.spec.ts:365:2 › product surfaces › editor with a nine-node agent workflow
-DESIGN-BUDGET {"surface":"editor-agent","project":"light-1280","fontSizes":["10px","11px","12px","14px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28],"backgrounds":10,"contrastFailures":["a \"Svelte Flow\" 2.63:1"]}
+[66/75] [light-1280] › visual/surfaces.spec.ts:385:2 › product surfaces › editor with a sticky-heavy template
+[light-1280] › visual/surfaces.spec.ts:378:2 › product surfaces › editor with a nine-node agent workflow
+DESIGN-BUDGET {"surface":"editor-agent","project":"light-1280","fontSizes":["10px","11px","12px","13px"],"fontWeights":["400","500","600"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28],"backgrounds":10,"contrastFailures":[]}
 
+[light-1280] › visual/surfaces.spec.ts:385:2 › product surfaces › editor with a sticky-heavy template
+DESIGN-BUDGET {"surface":"editor-stickies","project":"light-1280","fontSizes":["10px","11px","12px","13px"],"fontWeights":["400","500","600"],"radii":["4px","6px","8px","10px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,20,24,28],"backgrounds":17,"contrastFailures":[]}
+
+[light-1280] › visual/surfaces.spec.ts:378:2 › product surfaces › editor with a nine-node agent workflow
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1280/surfaces.spec.ts/editor-agent.png, writing actual.
 
-[67/75] [light-1280] › visual/surfaces.spec.ts:378:2 › product surfaces › inspector open
-[light-1280] › visual/surfaces.spec.ts:372:2 › product surfaces › editor with a sticky-heavy template
-DESIGN-BUDGET {"surface":"editor-stickies","project":"light-1280","fontSizes":["10px","11px","12px","14px"],"fontWeights":["400","500","600","700"],"radii":["4px","6px","8px","10px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,20,24,28],"backgrounds":17,"contrastFailures":["a \"Svelte Flow\" 2.63:1"]}
-
+[light-1280] › visual/surfaces.spec.ts:385:2 › product surfaces › editor with a sticky-heavy template
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1280/surfaces.spec.ts/editor-stickies.png, writing actual.
 
-[68/75] [light-1280] › visual/surfaces.spec.ts:386:2 › product surfaces › node picker
-[light-1280] › visual/surfaces.spec.ts:378:2 › product surfaces › inspector open
-DESIGN-BUDGET {"surface":"inspector","project":"light-1280","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,18,21,24,28],"backgrounds":10,"contrastFailures":["a \"Svelte Flow\" 2.63:1"]}
+  19) [light-1280] › visual/surfaces.spec.ts:378:2 › product surfaces › editor with a nine-node agent workflow 
+
+    Error: editor-agent (light-1280): font sizes 10px, 11px, 12px, 13px
+
+    expect(received).toBeGreaterThanOrEqual(expected)
+
+    Expected: >= 11
+    Received:    10
+
+      205 | 	expect.soft(metrics.contrastFailures, `${where}: text under its contrast minimum`).toEqual([]);
+      206 | 	expect.soft(metrics.fontSizes.length, `${where}: font sizes ${metrics.fontSizes.join(', ')}`).toBeLessThanOrEqual(6);
+    > 207 | 	expect.soft(Math.min(...metrics.fontSizes.map(parseFloat)), `${where}: font sizes ${metrics.fontSizes.join(', ')}`).toBeGreaterThanOrEqual(11);
+          | 	                                                                                                                    ^
+      208 | 	expect.soft(metrics.fontWeights.length, `${where}: font weights ${metrics.fontWeights.join(', ')}`).toBeLessThanOrEqual(3);
+      209 | }
+      210 |
+        at report (/home/runner/work/kilas-flow/kilas-flow/e2e/visual/surfaces.spec.ts:207:118)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/surfaces.spec.ts:381:3
+
+    attachment #1: editor-agent (image/png) ────────────────────────────────────────────────────────
+    Expected: visual/__screenshots__/linux/light-1280/surfaces.spec.ts/editor-agent.png
+    Received: test-results-visual/surfaces-product-surfaces--f0171--a-nine-node-agent-workflow-light-1280/editor-agent-actual.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results-visual/surfaces-product-surfaces--f0171--a-nine-node-agent-workflow-light-1280/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results-visual/surfaces-product-surfaces--f0171--a-nine-node-agent-workflow-light-1280/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results-visual/surfaces-product-surfaces--f0171--a-nine-node-agent-workflow-light-1280/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+  20) [light-1280] › visual/surfaces.spec.ts:385:2 › product surfaces › editor with a sticky-heavy template 
+
+    Error: editor-stickies (light-1280): font sizes 10px, 11px, 12px, 13px
+
+    expect(received).toBeGreaterThanOrEqual(expected)
+
+    Expected: >= 11
+    Received:    10
+
+      205 | 	expect.soft(metrics.contrastFailures, `${where}: text under its contrast minimum`).toEqual([]);
+      206 | 	expect.soft(metrics.fontSizes.length, `${where}: font sizes ${metrics.fontSizes.join(', ')}`).toBeLessThanOrEqual(6);
+    > 207 | 	expect.soft(Math.min(...metrics.fontSizes.map(parseFloat)), `${where}: font sizes ${metrics.fontSizes.join(', ')}`).toBeGreaterThanOrEqual(11);
+          | 	                                                                                                                    ^
+      208 | 	expect.soft(metrics.fontWeights.length, `${where}: font weights ${metrics.fontWeights.join(', ')}`).toBeLessThanOrEqual(3);
+      209 | }
+      210 |
+        at report (/home/runner/work/kilas-flow/kilas-flow/e2e/visual/surfaces.spec.ts:207:118)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/surfaces.spec.ts:387:3
+
+    attachment #1: editor-stickies (image/png) ─────────────────────────────────────────────────────
+    Expected: visual/__screenshots__/linux/light-1280/surfaces.spec.ts/editor-stickies.png
+    Received: test-results-visual/surfaces-product-surfaces--6faac-ith-a-sticky-heavy-template-light-1280/editor-stickies-actual.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results-visual/surfaces-product-surfaces--6faac-ith-a-sticky-heavy-template-light-1280/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results-visual/surfaces-product-surfaces--6faac-ith-a-sticky-heavy-template-light-1280/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results-visual/surfaces-product-surfaces--6faac-ith-a-sticky-heavy-template-light-1280/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+[67/75] [light-1280] › visual/surfaces.spec.ts:391:2 › product surfaces › inspector open
+[68/75] [light-1280] › visual/surfaces.spec.ts:399:2 › product surfaces › node picker
+[light-1280] › visual/surfaces.spec.ts:391:2 › product surfaces › inspector open
+DESIGN-BUDGET {"surface":"inspector","project":"light-1280","fontSizes":["10px","11px","12px","13px","16px"],"fontWeights":["400","500","600"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,18,21,24,28],"backgrounds":10,"contrastFailures":[]}
 
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1280/surfaces.spec.ts/inspector.png, writing actual.
 
-[69/75] [light-1280] › visual/surfaces.spec.ts:395:2 › product surfaces › version panel
-[light-1280] › visual/surfaces.spec.ts:386:2 › product surfaces › node picker
-DESIGN-BUDGET {"surface":"node-picker","project":"light-1280","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28,42,800],"backgrounds":10,"contrastFailures":["a \"Svelte Flow\" 2.63:1"]}
+[light-1280] › visual/surfaces.spec.ts:399:2 › product surfaces › node picker
+DESIGN-BUDGET {"surface":"node-picker","project":"light-1280","fontSizes":["10px","11px","12px","13px","16px"],"fontWeights":["400","500","600"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28,42,800],"backgrounds":10,"contrastFailures":[]}
 
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1280/surfaces.spec.ts/node-picker.png, writing actual.
 
-[70/75] [light-1280] › visual/surfaces.spec.ts:403:2 › product surfaces › chat panel
-[light-1280] › visual/surfaces.spec.ts:395:2 › product surfaces › version panel
-DESIGN-BUDGET {"surface":"version-panel","project":"light-1280","fontSizes":["10px","11px","12px","13px","14px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28,50,51],"backgrounds":10,"contrastFailures":["a \"Svelte Flow\" 2.63:1"]}
+  21) [light-1280] › visual/surfaces.spec.ts:391:2 › product surfaces › inspector open ─────────────
+
+    Error: inspector (light-1280): font sizes 10px, 11px, 12px, 13px, 16px
+
+    expect(received).toBeGreaterThanOrEqual(expected)
+
+    Expected: >= 11
+    Received:    10
+
+      205 | 	expect.soft(metrics.contrastFailures, `${where}: text under its contrast minimum`).toEqual([]);
+      206 | 	expect.soft(metrics.fontSizes.length, `${where}: font sizes ${metrics.fontSizes.join(', ')}`).toBeLessThanOrEqual(6);
+    > 207 | 	expect.soft(Math.min(...metrics.fontSizes.map(parseFloat)), `${where}: font sizes ${metrics.fontSizes.join(', ')}`).toBeGreaterThanOrEqual(11);
+          | 	                                                                                                                    ^
+      208 | 	expect.soft(metrics.fontWeights.length, `${where}: font weights ${metrics.fontWeights.join(', ')}`).toBeLessThanOrEqual(3);
+      209 | }
+      210 |
+        at report (/home/runner/work/kilas-flow/kilas-flow/e2e/visual/surfaces.spec.ts:207:118)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/surfaces.spec.ts:395:3
+
+    attachment #1: inspector (image/png) ───────────────────────────────────────────────────────────
+    Expected: visual/__screenshots__/linux/light-1280/surfaces.spec.ts/inspector.png
+    Received: test-results-visual/surfaces-product-surfaces-inspector-open-light-1280/inspector-actual.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results-visual/surfaces-product-surfaces-inspector-open-light-1280/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results-visual/surfaces-product-surfaces-inspector-open-light-1280/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results-visual/surfaces-product-surfaces-inspector-open-light-1280/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+  22) [light-1280] › visual/surfaces.spec.ts:399:2 › product surfaces › node picker ────────────────
+
+    Error: node-picker (light-1280): font sizes 10px, 11px, 12px, 13px, 16px
+
+    expect(received).toBeGreaterThanOrEqual(expected)
+
+    Expected: >= 11
+    Received:    10
+
+      205 | 	expect.soft(metrics.contrastFailures, `${where}: text under its contrast minimum`).toEqual([]);
+      206 | 	expect.soft(metrics.fontSizes.length, `${where}: font sizes ${metrics.fontSizes.join(', ')}`).toBeLessThanOrEqual(6);
+    > 207 | 	expect.soft(Math.min(...metrics.fontSizes.map(parseFloat)), `${where}: font sizes ${metrics.fontSizes.join(', ')}`).toBeGreaterThanOrEqual(11);
+          | 	                                                                                                                    ^
+      208 | 	expect.soft(metrics.fontWeights.length, `${where}: font weights ${metrics.fontWeights.join(', ')}`).toBeLessThanOrEqual(3);
+      209 | }
+      210 |
+        at report (/home/runner/work/kilas-flow/kilas-flow/e2e/visual/surfaces.spec.ts:207:118)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/surfaces.spec.ts:404:3
+
+    attachment #1: node-picker (image/png) ─────────────────────────────────────────────────────────
+    Expected: visual/__screenshots__/linux/light-1280/surfaces.spec.ts/node-picker.png
+    Received: test-results-visual/surfaces-product-surfaces-node-picker-light-1280/node-picker-actual.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results-visual/surfaces-product-surfaces-node-picker-light-1280/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results-visual/surfaces-product-surfaces-node-picker-light-1280/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results-visual/surfaces-product-surfaces-node-picker-light-1280/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+[69/75] [light-1280] › visual/surfaces.spec.ts:408:2 › product surfaces › version panel
+[70/75] [light-1280] › visual/surfaces.spec.ts:416:2 › product surfaces › chat panel
+[light-1280] › visual/surfaces.spec.ts:408:2 › product surfaces › version panel
+DESIGN-BUDGET {"surface":"version-panel","project":"light-1280","fontSizes":["10px","11px","12px","13px"],"fontWeights":["400","500","600"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28,50,56],"backgrounds":10,"contrastFailures":[]}
 
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1280/surfaces.spec.ts/version-panel.png, writing actual.
 
-[71/75] [light-1280] › visual/surfaces.spec.ts:411:2 › product surfaces › executions list
-[light-1280] › visual/surfaces.spec.ts:403:2 › product surfaces › chat panel
-DESIGN-BUDGET {"surface":"chat-panel","project":"light-1280","fontSizes":["10px","11px","12px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28],"backgrounds":10,"contrastFailures":["a \"Svelte Flow\" 2.63:1"]}
+[light-1280] › visual/surfaces.spec.ts:416:2 › product surfaces › chat panel
+DESIGN-BUDGET {"surface":"chat-panel","project":"light-1280","fontSizes":["10px","11px","12px","13px","16px"],"fontWeights":["400","500","600"],"radii":["1px","4px","6px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[14,16,21,24,28],"backgrounds":10,"contrastFailures":[]}
 
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1280/surfaces.spec.ts/chat-panel.png, writing actual.
 
-[72/75] [light-1280] › visual/surfaces.spec.ts:418:2 › product surfaces › failed execution replay
-[light-1280] › visual/surfaces.spec.ts:411:2 › product surfaces › executions list
-DESIGN-BUDGET {"surface":"executions-list","project":"light-1280","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px","3.35544e+07px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[]}
+  23) [light-1280] › visual/surfaces.spec.ts:408:2 › product surfaces › version panel ──────────────
+
+    Error: version-panel (light-1280): font sizes 10px, 11px, 12px, 13px
+
+    expect(received).toBeGreaterThanOrEqual(expected)
+
+    Expected: >= 11
+    Received:    10
+
+      205 | 	expect.soft(metrics.contrastFailures, `${where}: text under its contrast minimum`).toEqual([]);
+      206 | 	expect.soft(metrics.fontSizes.length, `${where}: font sizes ${metrics.fontSizes.join(', ')}`).toBeLessThanOrEqual(6);
+    > 207 | 	expect.soft(Math.min(...metrics.fontSizes.map(parseFloat)), `${where}: font sizes ${metrics.fontSizes.join(', ')}`).toBeGreaterThanOrEqual(11);
+          | 	                                                                                                                    ^
+      208 | 	expect.soft(metrics.fontWeights.length, `${where}: font weights ${metrics.fontWeights.join(', ')}`).toBeLessThanOrEqual(3);
+      209 | }
+      210 |
+        at report (/home/runner/work/kilas-flow/kilas-flow/e2e/visual/surfaces.spec.ts:207:118)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/surfaces.spec.ts:412:3
+
+    attachment #1: version-panel (image/png) ───────────────────────────────────────────────────────
+    Expected: visual/__screenshots__/linux/light-1280/surfaces.spec.ts/version-panel.png
+    Received: test-results-visual/surfaces-product-surfaces-version-panel-light-1280/version-panel-actual.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results-visual/surfaces-product-surfaces-version-panel-light-1280/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results-visual/surfaces-product-surfaces-version-panel-light-1280/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results-visual/surfaces-product-surfaces-version-panel-light-1280/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+  24) [light-1280] › visual/surfaces.spec.ts:416:2 › product surfaces › chat panel ─────────────────
+
+    Error: chat-panel (light-1280): font sizes 10px, 11px, 12px, 13px, 16px
+
+    expect(received).toBeGreaterThanOrEqual(expected)
+
+    Expected: >= 11
+    Received:    10
+
+      205 | 	expect.soft(metrics.contrastFailures, `${where}: text under its contrast minimum`).toEqual([]);
+      206 | 	expect.soft(metrics.fontSizes.length, `${where}: font sizes ${metrics.fontSizes.join(', ')}`).toBeLessThanOrEqual(6);
+    > 207 | 	expect.soft(Math.min(...metrics.fontSizes.map(parseFloat)), `${where}: font sizes ${metrics.fontSizes.join(', ')}`).toBeGreaterThanOrEqual(11);
+          | 	                                                                                                                    ^
+      208 | 	expect.soft(metrics.fontWeights.length, `${where}: font weights ${metrics.fontWeights.join(', ')}`).toBeLessThanOrEqual(3);
+      209 | }
+      210 |
+        at report (/home/runner/work/kilas-flow/kilas-flow/e2e/visual/surfaces.spec.ts:207:118)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/surfaces.spec.ts:420:3
+
+    attachment #1: chat-panel (image/png) ──────────────────────────────────────────────────────────
+    Expected: visual/__screenshots__/linux/light-1280/surfaces.spec.ts/chat-panel.png
+    Received: test-results-visual/surfaces-product-surfaces-chat-panel-light-1280/chat-panel-actual.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results-visual/surfaces-product-surfaces-chat-panel-light-1280/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results-visual/surfaces-product-surfaces-chat-panel-light-1280/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results-visual/surfaces-product-surfaces-chat-panel-light-1280/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+[71/75] [light-1280] › visual/surfaces.spec.ts:424:2 › product surfaces › executions list
+[72/75] [light-1280] › visual/surfaces.spec.ts:431:2 › product surfaces › failed execution replay
+[light-1280] › visual/surfaces.spec.ts:424:2 › product surfaces › executions list
+DESIGN-BUDGET {"surface":"executions-list","project":"light-1280","fontSizes":["11px","12px","13px","14px"],"fontWeights":["400","500","600"],"radii":["4px","8px","10px","14px","3.35544e+07px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[]}
 
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1280/surfaces.spec.ts/executions-list.png, writing actual.
 
-[73/75] [light-1280] › visual/surfaces.spec.ts:425:2 › product surfaces › credentials with the new-credential dialog open
-[light-1280] › visual/surfaces.spec.ts:418:2 › product surfaces › failed execution replay
-DESIGN-BUDGET {"surface":"execution-failed","project":"light-1280","fontSizes":["10px","11px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["3px","4px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[28],"backgrounds":8,"contrastFailures":["li \"/\" 2.86:1","span \"Failed\" 4.44:1"]}
+[73/75] [light-1280] › visual/surfaces.spec.ts:438:2 › product surfaces › credentials with the new-credential dialog open
+[light-1280] › visual/surfaces.spec.ts:431:2 › product surfaces › failed execution replay
+DESIGN-BUDGET {"surface":"execution-failed","project":"light-1280","fontSizes":["11px","12px","13px","14px"],"fontWeights":["400","500","600"],"radii":["3px","4px","8px","10px","14px","34px","9999px","3.35544e+07px"],"controlHeights":[28],"backgrounds":8,"contrastFailures":[]}
 
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1280/surfaces.spec.ts/execution-failed.png, writing actual.
 
-[74/75] [light-1280] › visual/surfaces.spec.ts:434:2 › product surfaces › data table detail
-[light-1280] › visual/surfaces.spec.ts:425:2 › product surfaces › credentials with the new-credential dialog open
-DESIGN-BUDGET {"surface":"credentials-dialog","project":"light-1280","fontSizes":["10px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[]}
+[74/75] [light-1280] › visual/surfaces.spec.ts:447:2 › product surfaces › data table detail
+[light-1280] › visual/surfaces.spec.ts:438:2 › product surfaces › credentials with the new-credential dialog open
+DESIGN-BUDGET {"surface":"credentials-dialog","project":"light-1280","fontSizes":["11px","12px","13px","14px"],"fontWeights":["400","500","600"],"radii":["4px","8px","10px","14px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[]}
 
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1280/surfaces.spec.ts/credentials-dialog.png, writing actual.
 
-[75/75] [light-1280] › visual/surfaces.spec.ts:442:2 › product surfaces › settings
-[light-1280] › visual/surfaces.spec.ts:434:2 › product surfaces › data table detail
-DESIGN-BUDGET {"surface":"datastore-detail","project":"light-1280","fontSizes":["10px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px"],"controlHeights":[16,20,24,28],"backgrounds":5,"contrastFailures":["li \"/\" 2.86:1"]}
+[75/75] [light-1280] › visual/surfaces.spec.ts:455:2 › product surfaces › settings
+[light-1280] › visual/surfaces.spec.ts:447:2 › product surfaces › data table detail
+DESIGN-BUDGET {"surface":"datastore-detail","project":"light-1280","fontSizes":["11px","12px","13px","14px","16px"],"fontWeights":["400","500","600"],"radii":["4px","8px","10px","14px"],"controlHeights":[16,20,24,28],"backgrounds":5,"contrastFailures":[]}
 
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1280/surfaces.spec.ts/datastore-detail.png, writing actual.
 
-[light-1280] › visual/surfaces.spec.ts:442:2 › product surfaces › settings
-DESIGN-BUDGET {"surface":"settings","project":"light-1280","fontSizes":["10px","12px","13px","14px","16px"],"fontWeights":["400","500","600","700"],"radii":["4px","8px","10px","14px"],"controlHeights":[28],"backgrounds":6,"contrastFailures":[]}
+[light-1280] › visual/surfaces.spec.ts:455:2 › product surfaces › settings
+DESIGN-BUDGET {"surface":"settings","project":"light-1280","fontSizes":["11px","12px","13px","14px"],"fontWeights":["400","500","600"],"radii":["4px","8px","10px","14px"],"controlHeights":[28],"backgrounds":6,"contrastFailures":[]}
 
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1280/surfaces.spec.ts/settings.png, writing actual.
 
-  75 passed (1.3m)
+  24 failed
+    [dark-1440] › visual/surfaces.spec.ts:378:2 › product surfaces › editor with a nine-node agent workflow 
+    [dark-1440] › visual/surfaces.spec.ts:385:2 › product surfaces › editor with a sticky-heavy template 
+    [dark-1440] › visual/surfaces.spec.ts:391:2 › product surfaces › inspector open ────────────────
+    [dark-1440] › visual/surfaces.spec.ts:399:2 › product surfaces › node picker ───────────────────
+    [dark-1440] › visual/surfaces.spec.ts:408:2 › product surfaces › version panel ─────────────────
+    [dark-1440] › visual/surfaces.spec.ts:416:2 › product surfaces › chat panel ────────────────────
+    [light-1440] › visual/surfaces.spec.ts:378:2 › product surfaces › editor with a nine-node agent workflow 
+    [light-1440] › visual/surfaces.spec.ts:385:2 › product surfaces › editor with a sticky-heavy template 
+    [light-1440] › visual/surfaces.spec.ts:391:2 › product surfaces › inspector open ───────────────
+    [light-1440] › visual/surfaces.spec.ts:399:2 › product surfaces › node picker ──────────────────
+    [light-1440] › visual/surfaces.spec.ts:408:2 › product surfaces › version panel ────────────────
+    [light-1440] › visual/surfaces.spec.ts:416:2 › product surfaces › chat panel ───────────────────
+    [dark-1280] › visual/surfaces.spec.ts:378:2 › product surfaces › editor with a nine-node agent workflow 
+    [dark-1280] › visual/surfaces.spec.ts:385:2 › product surfaces › editor with a sticky-heavy template 
+    [dark-1280] › visual/surfaces.spec.ts:391:2 › product surfaces › inspector open ────────────────
+    [dark-1280] › visual/surfaces.spec.ts:399:2 › product surfaces › node picker ───────────────────
+    [dark-1280] › visual/surfaces.spec.ts:408:2 › product surfaces › version panel ─────────────────
+    [dark-1280] › visual/surfaces.spec.ts:416:2 › product surfaces › chat panel ────────────────────
+    [light-1280] › visual/surfaces.spec.ts:378:2 › product surfaces › editor with a nine-node agent workflow 
+    [light-1280] › visual/surfaces.spec.ts:385:2 › product surfaces › editor with a sticky-heavy template 
+    [light-1280] › visual/surfaces.spec.ts:391:2 › product surfaces › inspector open ───────────────
+    [light-1280] › visual/surfaces.spec.ts:399:2 › product surfaces › node picker ──────────────────
+    [light-1280] › visual/surfaces.spec.ts:408:2 › product surfaces › version panel ────────────────
+    [light-1280] › visual/surfaces.spec.ts:416:2 › product surfaces › chat panel ───────────────────
+  51 passed (1.9m)
+ ELIFECYCLE  Command failed with exit code 1.
