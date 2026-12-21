@@ -78,11 +78,13 @@ What each real proof shows that a stub cannot:
   `internal/interop/n8n/corpus/MANIFEST.json` pins; either way its sha256 must
   equal the manifest's.
 
-Two things still have to exist before the real run can pass end to end: the
-published artefacts (the image in `ghcr.io/kilaslab/kilasflow` and the package
-on npm, both cut by a release tag) and the credentials below. Until they do,
-the report distinguishes what it could not run from what it ran and disagreed
-with.
+The published artefacts exist for `v0.1.0` (the image at
+`ghcr.io/kilaslab/kilasflow:latest` and `@kilaslab/flow-sdk@0.1.0` on npm), and
+the published job proves the artefacts check, proof 3, proof 4 and corpus
+fidelity against them. Proofs 1 and 2 need the credentials below; until they
+are set, the report says which variables are missing rather than passing
+quietly. A release tag moves the published job onto the newer image and
+package with no change here.
 
 ## Running it
 
