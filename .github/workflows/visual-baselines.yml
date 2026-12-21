@@ -52,6 +52,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.ref }}
+          # The branch's own code (installs, the build, the specs) runs below
+          # and must not find the write token in .git/config; the commit step
+          # builds its own authenticated remote.
+          persist-credentials: false
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -131,7 +135,9 @@ jobs:
               cp "$f" "$out/report/$rel"
             done
           fi
-          if [ "$VERIFY" != "success" ]; then
+          if [ "$VERIFY" = "skipped" ]; then
+            echo "Recording failed on ${sha}, so the flake check never ran: do not commit these baselines. See report/record.log." > "$out/FLAKY"
+          elif [ "$VERIFY" != "success" ]; then
             echo "The flake check failed on ${sha}: do not commit these baselines. See report/." > "$out/FLAKY"
           fi
           {
@@ -149,7 +155,10 @@ jobs:
             git -C "$out" commit --quiet -m "visual baselines: ${SOURCE_REF} at ${sha} (flake check: ${VERIFY})"
             git -C "$out" push --quiet origin "$branch"
           fi
-          if [ "$VERIFY" != "success" ]; then
+          if [ "$VERIFY" = "skipped" ]; then
+            echo "::error title=Visual recording failed::See report/record.log on ${branch}."
+            exit 1
+          elif [ "$VERIFY" != "success" ]; then
             echo "::error title=Visual flake check failed::Reruns against fresh baselines gave diffs; see report/ on ${branch}."
             exit 1
           fi
