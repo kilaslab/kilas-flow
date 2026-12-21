@@ -203,6 +203,7 @@ const EXCLUDED: Record<string, string> = {
 	'kilasflow.openWeatherMap@1': 'calls api.openweathermap.org only; unit-covered in nodes/openweathermap_test.go',
 	'kilasflow.googleTasks@1': 'calls the Google Tasks API only; unit-covered against a stub in nodes/google_tasks_test.go',
 	'kilasflow.googleTasksTool@1': 'calls the Google Tasks API for an agent; unit-covered against a stub in nodes/google_tasks_test.go',
+	'kilasflow.hackerNews@1': 'calls hn.algolia.com only; unit-covered against a stub in nodes/hacker_news_test.go',
 	// The chat-ops nodes call one fixed vendor address each (slack.com,
 	// discord.com, graph.facebook.com), which the harness's loopback stub
 	// cannot stand in for; their triggers start from a request the vendor

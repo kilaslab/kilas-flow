@@ -171,7 +171,7 @@ func TestAnUnboundCredentialIssueListsTheTypesToAttach(t *testing.T) {
      "parameters": {"operation": "executeQuery", "query": "SELECT 1"},
      "credentials": {"mySql": {"id": "3", "name": "prod"}}},
     {"id": "h", "name": "Call", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.2, "position": [600, 0],
-     "parameters": {"url": "https://example.com"},
+     "parameters": {"url": "https://example.com", "authentication": "predefinedCredentialType", "nodeCredentialType": "someoneElsesApi"},
      "credentials": {"someoneElsesApi": {"id": "9", "name": "theirs"}}}
   ],
   "connections": {"Manual": {"main": [[{"node": "Send", "type": "main", "index": 0}]]},
