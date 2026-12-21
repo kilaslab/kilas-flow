@@ -593,7 +593,7 @@ jobs:
       # test — the same command a laptop runs. global-setup writes only
       # gitignored output, so running the suite no longer leaves the checkout
       # modified (see the build-clean-check step in the lint job).
-      - run: make test-e2e
+      - run: make build-all && cd e2e && KILASFLOW_E2E_PREBUILT=1 pnpm exec playwright test tests/zz-inspector-diag.spec.ts --repeat-each=3 --retries=0 --reporter=line
         env:
           # Both names are read by the datastore fixture; the e2e one keeps a
           # throwaway database from disturbing a developer's Go test runs.

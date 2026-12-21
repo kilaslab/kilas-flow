@@ -766,8 +766,13 @@
 		if (!flow || !canvasRegion || !node || selectedNodeID !== id) return;
 		const measured = flow.getInternalNode(id)?.measured;
 		const box = { x: node.position.x, y: node.position.y, width: measured?.width ?? TILE_CENTRE * 2, height: measured?.height ?? TILE_CENTRE * 2 };
+		const mode = globalThis.localStorage?.getItem('kf-diag-reveal');
+		if (mode === 'after') {
+			await new Promise((resolve) => setTimeout(resolve, 300));
+			if (!flow || !canvasRegion || selectedNodeID !== id) return;
+		}
 		const next = viewportRevealing(box, flow.getViewport(), { width: canvasRegion.clientWidth, height: canvasRegion.clientHeight });
-		if (next) await flow.setViewport(next, { duration: canvasDuration() });
+		if (next) await flow.setViewport(next, { duration: mode === 'instant' ? 0 : canvasDuration() });
 	}
 
 	// Ctrl/Cmd + wheel zoom at ×1.25 per 100 px of wheel travel (FEAT-zhdxc4
@@ -2573,7 +2578,7 @@
 				panOnScroll
 				zoomActivationKey={ZOOM_KEYS}
 				elevateNodesOnSelect={false}
-				onlyRenderVisibleElements
+				onlyRenderVisibleElements={globalThis.localStorage?.getItem('kf-diag-allvisible') !== '1'}
 				nodesDraggable={!locked}
 				nodesConnectable={!locked}
 				deleteKey={locked ? null : CANVAS_DELETE_KEYS}
