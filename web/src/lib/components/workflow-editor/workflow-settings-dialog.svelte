@@ -2,6 +2,7 @@
 	import { untrack } from 'svelte';
 
 	import { listWorkflows } from '#lib/api/generated/workflows/workflows.js';
+	import OptionSelect, { type OptionSelectOption } from '#lib/components/dashboard/option-select.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -11,6 +12,8 @@
 		EMPTY_SETTINGS_FORM,
 		errorWorkflowOptions,
 		timezoneOptions,
+		type SaveDataChoice,
+		type SaveFlagChoice,
 		type SettingsProblem,
 		type WorkflowSettingsForm
 	} from '#lib/workflow-editor/workflow-settings.js';
@@ -53,6 +56,22 @@
 	})();
 	const zones = $derived(timezoneOptions(supportedZones, form.timezone));
 	const errorOptions = $derived(errorWorkflowOptions(workflows, workflowId, form.errorWorkflow));
+	const errorChoices = $derived<OptionSelectOption[]>([
+		{ value: '', label: loadingWorkflows ? m.editor_settings_error_workflow_loading() : m.editor_settings_error_workflow_none() },
+		...errorOptions.map((option) => ({ value: option.id, label: option.missing ? m.editor_settings_error_workflow_missing({ id: option.id }) : option.name }))
+	]);
+	const zoneChoices = $derived<OptionSelectOption[]>([{ value: '', label: m.editor_settings_timezone_default() }, ...zones.map((zone) => ({ value: zone, label: zone }))]);
+	// Each list is shared by the two rows of its kind.
+	const saveDataChoices = $derived<OptionSelectOption<SaveDataChoice>[]>([
+		{ value: '', label: m.editor_settings_save_default() },
+		{ value: 'all', label: m.editor_settings_save_yes() },
+		{ value: 'none', label: m.editor_settings_save_no() }
+	]);
+	const saveFlagChoices = $derived<OptionSelectOption<SaveFlagChoice>[]>([
+		{ value: '', label: m.editor_settings_save_default() },
+		{ value: 'true', label: m.editor_settings_save_yes() },
+		{ value: 'false', label: m.editor_settings_save_no() }
+	]);
 
 	async function fetchPage(cursor: string): Promise<CursorPage<{ id: string; name: string }>> {
 		const response = await listWorkflows({ limit: DRAIN_PAGE_LIMIT, cursor: cursor || undefined });
@@ -89,8 +108,9 @@
 		if (problem === null) open = false;
 	}
 
-	const selectClass =
-		'h-7 w-full min-w-0 rounded-lg border border-input bg-transparent px-2 text-sm transition-colors hover:border-(--kf-border-hover) focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50';
+	// The styled select's trigger (FEAT-f3hx3a) at the dialog's text size and
+	// full width; its height, border, hover and focus ring are its own.
+	const selectClass = 'w-full text-sm';
 </script>
 
 <Dialog.Root bind:open>
@@ -122,24 +142,14 @@
 
 			<div class="grid gap-2">
 				<label for="workflow-setting-error-workflow" class="text-sm font-medium">{m.editor_settings_error_workflow_label()}</label>
-				<select id="workflow-setting-error-workflow" bind:value={form.errorWorkflow} aria-describedby="workflow-setting-error-workflow-hint" class={selectClass}>
-					<option value="">{loadingWorkflows ? m.editor_settings_error_workflow_loading() : m.editor_settings_error_workflow_none()}</option>
-					{#each errorOptions as option (option.id)}
-						<option value={option.id}>{option.missing ? m.editor_settings_error_workflow_missing({ id: option.id }) : option.name}</option>
-					{/each}
-				</select>
+				<OptionSelect id="workflow-setting-error-workflow" bind:value={form.errorWorkflow} options={errorChoices} aria-describedby="workflow-setting-error-workflow-hint" class={selectClass} />
 				<p id="workflow-setting-error-workflow-hint" class="text-xs text-muted-foreground">{m.editor_settings_error_workflow_hint()}</p>
 				{#if listFailed}<p role="alert" class="text-sm text-destructive">{m.editor_settings_error_workflow_failed()}</p>{/if}
 			</div>
 
 			<div class="grid gap-2">
 				<label for="workflow-setting-timezone" class="text-sm font-medium">{m.editor_settings_timezone_label()}</label>
-				<select id="workflow-setting-timezone" bind:value={form.timezone} aria-describedby="workflow-setting-timezone-hint" class={selectClass}>
-					<option value="">{m.editor_settings_timezone_default()}</option>
-					{#each zones as zone (zone)}
-						<option value={zone}>{zone}</option>
-					{/each}
-				</select>
+				<OptionSelect id="workflow-setting-timezone" bind:value={form.timezone} options={zoneChoices} aria-describedby="workflow-setting-timezone-hint" class={selectClass} />
 				<p id="workflow-setting-timezone-hint" class="text-xs text-muted-foreground">{m.editor_settings_timezone_hint()}</p>
 			</div>
 
@@ -148,21 +158,13 @@
 				{#each [{ field: 'saveError', label: m.editor_settings_save_error_label() }, { field: 'saveSuccess', label: m.editor_settings_save_success_label() }] as const as row (row.field)}
 					<div class="grid grid-cols-[1fr_minmax(0,12rem)] items-center gap-2">
 						<label for="workflow-setting-{row.field}" class="text-sm">{row.label}</label>
-						<select id="workflow-setting-{row.field}" bind:value={form[row.field]} class={selectClass}>
-							<option value="">{m.editor_settings_save_default()}</option>
-							<option value="all">{m.editor_settings_save_yes()}</option>
-							<option value="none">{m.editor_settings_save_no()}</option>
-						</select>
+						<OptionSelect id="workflow-setting-{row.field}" bind:value={form[row.field]} options={saveDataChoices} class={selectClass} />
 					</div>
 				{/each}
 				{#each [{ field: 'saveManual', label: m.editor_settings_save_manual_label() }, { field: 'saveProgress', label: m.editor_settings_save_progress_label() }] as const as row (row.field)}
 					<div class="grid grid-cols-[1fr_minmax(0,12rem)] items-center gap-2">
 						<label for="workflow-setting-{row.field}" class="text-sm">{row.label}</label>
-						<select id="workflow-setting-{row.field}" bind:value={form[row.field]} class={selectClass}>
-							<option value="">{m.editor_settings_save_default()}</option>
-							<option value="true">{m.editor_settings_save_yes()}</option>
-							<option value="false">{m.editor_settings_save_no()}</option>
-						</select>
+						<OptionSelect id="workflow-setting-{row.field}" bind:value={form[row.field]} options={saveFlagChoices} class={selectClass} />
 					</div>
 				{/each}
 				<p id="workflow-setting-saving-hint" class="text-xs text-muted-foreground">{m.editor_settings_saving_hint()}</p>

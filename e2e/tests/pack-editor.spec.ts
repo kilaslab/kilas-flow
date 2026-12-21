@@ -2,6 +2,7 @@ import type { Locator, Page } from '@playwright/test';
 
 import { test, expect } from '../fixtures';
 import { createCredential, createWorkflow, runWorkflow, waitForExecution } from '../helpers/seed';
+import { expectSelectValue, listedOptions, pickOption } from '../helpers/styled-select';
 import {
 	CONVERTED_PACK_DIR_NAME,
 	CONVERTED_PACK_TYPE,
@@ -111,8 +112,9 @@ test('a pack node is configured through the cascade and credential picker, saved
 		// created over the API selectable.
 		await expect(panel).toContainText('This node needs a credential before it can run.');
 		const credentialSelect = panel.locator('#credential-wahaApi');
-		await expect(credentialSelect.locator('option')).toContainText(['E2E Pack WAHA']);
-		await credentialSelect.selectOption(credential.id);
+		await expect(async () => expect(await listedOptions(page, credentialSelect)).toContain('E2E Pack WAHA')).toPass();
+		await pickOption(page, credentialSelect, 'E2E Pack WAHA');
+		await expectSelectValue(credentialSelect, credential.id);
 		await expect(panel).not.toContainText('This node needs a credential before it can run.');
 
 		// The generated cascade, driven through the panel: resource first,
@@ -121,9 +123,11 @@ test('a pack node is configured through the cascade and credential picker, saved
 		// (`property-${id}`), so a fixed `#property-resource` no longer exists.
 		const resource = panel.getByRole('combobox', { name: 'Resource', exact: true });
 		const operation = panel.getByRole('combobox', { name: 'Operation', exact: true });
-		await resource.selectOption('message');
-		await expect(operation.locator('option[value="sendMessage"]')).toBeAttached();
-		await operation.selectOption('sendMessage');
+		await pickOption(page, resource, 'message');
+		await expectSelectValue(resource, 'message');
+		await expect(async () => expect(await listedOptions(page, operation)).toContain('sendMessage')).toPass();
+		await pickOption(page, operation, 'sendMessage');
+		await expectSelectValue(operation, 'sendMessage');
 		await panel.getByRole('textbox', { name: 'Chat ID', exact: true }).fill('e2e-chat');
 		await panel.getByRole('textbox', { name: 'Text', exact: true }).fill('hello packs');
 
@@ -178,8 +182,8 @@ test('the cascade narrows operations to the selected resource in the editor', as
 		await expect(panel).toBeVisible();
 
 		const operation = panel.getByRole('combobox', { name: 'Operation', exact: true });
-		await expect(operation.locator('option[value="send"]')).toBeAttached();
-		await panel.getByRole('combobox', { name: 'Resource', exact: true }).selectOption('mailbox');
+		await expectSelectValue(operation, 'send');
+		await pickOption(page, panel.getByRole('combobox', { name: 'Resource', exact: true }), 'mailbox');
 		// The settled state, not the loader's pre-response window: the resource
 		// change makes the loader fetch the mailbox operations, and the saved
 		// operation ("send") — not one of them — stays selectable as its own
@@ -187,8 +191,9 @@ test('the cascade narrows operations to the selected resource in the editor', as
 		// (property-field.svelte renders an out-of-list value that way). A
 		// count asserted before the loader answers passes on the stale list and
 		// then fails once it arrives.
-		await expect(operation.locator('option')).toHaveText(['send', 'list']);
-		await operation.selectOption('list');
+		await expect(async () => expect(await listedOptions(page, operation)).toEqual(['send', 'list'])).toPass();
+		await pickOption(page, operation, 'list');
+		await expectSelectValue(operation, 'list');
 
 		const save = page.getByRole('button', { name: 'Save', exact: true });
 		await expect(save).toBeEnabled();

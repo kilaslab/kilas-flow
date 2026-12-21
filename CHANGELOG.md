@@ -368,6 +368,22 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   state and its hints; a credential's Type stays locked while editing or when
   a node chose it, and an empty "Choose…" entry is offered exactly where it
   was before. The workflow editor's own pickers are unchanged.
+- The workflow editor's and the embed's pickers are the styled select too:
+  every list in a node's inspector (an options property, a resource
+  locator's mode and list, a mapper's mode and columns, a condition's
+  combinator, type and operator, a Set row's type and true/false value, a
+  collection's "Add option"), the credential and sign-in way pickers, the
+  workflow settings dialog's error workflow, timezone and saving rows, the
+  run data's page size, the import report's credential picker (its types
+  grouped as before) and the embedded run list's status and trigger filters.
+  Values, labels and what is saved are unchanged, and "New … credential" and
+  "Add option" still act without becoming the shown value. A focused select
+  keeps its keys from the canvas as a native one did, so Backspace or Delete
+  there no longer deletes the selected node and a typed letter no longer
+  runs a canvas shortcut; on any styled select, a named key such as Tab or
+  Delete no longer picks an option whose label starts with its name (an
+  option called "Table" or "Delete"). A closed select's list is not built
+  until it is first opened.
 - The Notion node's Block: Get Many has Simplify Output, off by default: each
   block gets `root_id`, loses its created and edited times and creator, and
   has its text as `content`, as n8n's node gives it from version 2.1. A
