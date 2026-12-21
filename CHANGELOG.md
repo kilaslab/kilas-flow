@@ -283,6 +283,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   read as an error draws in the app colour instead.
 - Saving a workflow, importing one, deleting a workflow, credential or data table, saving a credential or data table, and a working credential test now confirm in the root toast; a failed test keeps its reason in the dialog. Clean reimplementation inspired by n8n's notification UX.
 
+- The canvas's library credit link renders at the type scale's 11px floor instead of the library's 10px.
+
 - **Toasts, menus and dialogs.** One toast system is mounted at the root for
   every page and the embedded editor, styled with the theme tokens and
   announced through a polite live region. Every copy button confirms (or says
@@ -422,8 +424,6 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   size.
 
 ### Fixed
-
-- The canvas's library credit link renders at the type scale's 11px floor instead of the library's 10px.
 
 - A batch of any Loop Over Items no longer starts afresh the 100-pass count of
   a poll through a Wait that the Loop Over Items is not wrapped around, so a
