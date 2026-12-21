@@ -957,7 +957,7 @@ var mappings = []mapping{
 	// Google Tasks, on the native node that reads n8n's own parameter keys;
 	// see googletasks.go. n8n has published one version.
 	{
-		n8nType: "n8n-nodes-base.googleTasks", kilasType: GoogleTasksNodeType, kilasVersion: workflow.V(1),
+		n8nType: "n8n-nodes-base.googleTasks", kilasType: "kilasflow.googleTasks", kilasVersion: workflow.V(1),
 		exportTypeVersion: 1, publishedVersions: []float64{1},
 		toKilas: googleTasksToKilas, toN8N: packToN8N, refuseKilas: refuseUnsupportedGoogleTasks,
 	},

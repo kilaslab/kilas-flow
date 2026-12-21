@@ -75,7 +75,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.googleSheets`](#kilasflowgooglesheets) | Google Sheets | 1 | Files | builtin | — |
 | [`kilasflow.googleSheetsTool`](#kilasflowgooglesheetstool) | Google Sheets Tool | 1 | AI | builtin | — |
 | [`kilasflow.googleSheetsTrigger`](#kilasflowgooglesheetstrigger) | Google Sheets Trigger | 1 | Triggers | builtin | — |
-| [`kilasflow.googleTasks`](#kilasflowgoogletasks) | Google Tasks | 1 | Productivity | builtin | — |
+| [`kilasflow.googleTasks`](#kilasflowgoogletasks) | Google Tasks | 1 | Productivity | builtin | `n8n-nodes-base.googleTasks` |
 | [`kilasflow.googleTasksTool`](#kilasflowgoogletaskstool) | Google Tasks Tool | 1 | AI | builtin | — |
 | [`kilasflow.hostEvent`](#kilasflowhostevent) | Host Event | 1 | Triggers | builtin | — |
 | [`kilasflow.html`](#kilasflowhtml) | HTML | 1 | Transform | builtin | — |
@@ -2058,7 +2058,7 @@ Adds, reads, lists, changes and removes the tasks of a Google Tasks list.
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `googleTasksOAuth2Api` (required) |
-| n8n equivalent | — |
+| n8n equivalent | `n8n-nodes-base.googleTasks` |
 
 Parameters:
 
