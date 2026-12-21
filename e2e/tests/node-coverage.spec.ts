@@ -208,7 +208,7 @@ const EXCLUDED: Record<string, string> = {
 	'kilasflow.googleAnalytics@1': 'calls the Google Analytics Data API only; unit-covered against a stub in nodes/google_analytics_test.go',
 	'kilasflow.googleTasks@1': 'calls the Google Tasks API only; unit-covered against a stub in nodes/google_tasks_test.go',
 	'kilasflow.googleTasksTool@1': 'calls the Google Tasks API for an agent; unit-covered against a stub in nodes/google_tasks_test.go',
-	'kilasflow.respondToChat@1': 'answers a visitor through a public chat session, which only the chat boundary opens; covered by Go tests through the real webhook handler in internal/webhook/chat_response_nodes_internal_test.go and in nodes/respond_to_chat_test.go',
+	'kilasflow.respondToChat@1': 'answers a chat session, which a chat opens (the public chat or the editor’s Chat panel), not a bare API run; covered in the editor by tests/canvas-chat-dock.spec.ts (a message, and a question answered from the panel), and by Go tests through the real webhook handler in internal/webhook/chat_response_nodes_internal_test.go, the chat-reply endpoint in internal/api/handlers/execution_chat_reply_test.go and nodes/respond_to_chat_test.go',
 	'kilasflow.hackerNews@1': 'calls hn.algolia.com only; unit-covered against a stub in nodes/hacker_news_test.go',
 	// The chat-ops nodes call one fixed vendor address each (slack.com,
 	// discord.com, graph.facebook.com), which the harness's loopback stub
