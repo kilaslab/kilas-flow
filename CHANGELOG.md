@@ -373,9 +373,42 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   from one of another type). The hosted page runs only the chat widget's
   script under a per-response nonce and Trusted Types, with the author's text
   passed as data; a chat behind KilasFlow sign-in is framed only by this
-  instance and origins listed by name. Respond to Chat nodes (`responseNodes`) are
-  not available yet and a chat set to answer through them is refused at
-  activation. See [Chat Trigger](docs/src/content/docs/concepts/chat-trigger.md).
+  instance and origins listed by name. See
+  [Chat Trigger](docs/src/content/docs/concepts/chat-trigger.md).
+- **Respond to Chat.** A new node, Respond to Chat
+  (`kilasflow.respondToChat`), sends a message into the chat that started the
+  run, and the Chat Trigger's response mode **Using Respond to Chat nodes**
+  (`responseNodes`) answers through it, with n8n's keys (`message`,
+  `operation` `send` or `sendAndWait`, `options.memoryConnection`, and the
+  first version's `waitUserReply`). Each message reaches the chat as one
+  `begin`/`item`/`end` in the streaming format, read from the run's record
+  (again about once a second while the run works, reading only the node runs
+  that sent something, so a "one moment" message arrives before a slow step
+  ends, and what was said is still sent when the chat times out); a workflow
+  with the node saves its progress as it goes even with
+  `saveExecutionProgress` off. A node that waits pauses the run until the visitor's next
+  message in the same session, which becomes its output (`$json.chatInput`,
+  `user` being whoever replied); nothing else resumes it (the resume URL
+  answers `404`), and in a chat behind a sign-in the session belongs to the
+  signed-in account (for an embed session, to the host's user it was minted
+  for), so another account's or customer's message with the same `sessionId`
+  starts its own run. A message while the session's run is still answering
+  (queued, running, or waiting on a Wait node or a form, within the chat
+  timeout of the previous message), or racing another for one wait, is
+  refused with `409` rather than starting a second run; a reply is admitted like a new message (`503` while the
+  server stops, `429` with the workspace's queue full), and an unreadable
+  session is `503`, never a second run. A message with files is `415` while
+  the run waits, and a wait unanswered after 24 hours (`limitWaitTime` is not
+  read) fails the run, so the session's next message starts a new one. The
+  `sessionId` is the only key to a conversation: choose one nobody can guess.
+  With the memory option the message is stored in the wired memory as the
+  AI's turn, in the chat's session even after an AI Agent. A node outside
+  such a chat, a wait inside a called sub-workflow, on the canvas, in a retry
+  or in a run a session loaded by hand, and a reply type other than free text
+  are refused, by name. The canvas Chat panel does not
+  show these messages yet; it answers with the newest item that has an
+  `output` or a `text`. See
+  [Chat Trigger](docs/src/content/docs/concepts/chat-trigger.md#respond-to-chat).
 
 ### Changed
 

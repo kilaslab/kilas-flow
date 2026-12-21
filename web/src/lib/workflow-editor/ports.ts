@@ -25,6 +25,7 @@ const VECTOR_STORE_SUPABASE_NODE_TYPE = 'kilasflow.vectorStoreSupabase';
 const EMBEDDINGS_NODE_TYPE = 'kilasflow.embeddings';
 const CHAIN_SUMMARIZATION_NODE_TYPE = 'kilasflow.chainSummarization';
 const CHAT_TRIGGER_NODE_TYPE = 'kilasflow.chatTrigger';
+const RESPOND_TO_CHAT_NODE_TYPE = 'kilasflow.respondToChat';
 const TEXT_CLASSIFIER_NODE_TYPE = 'kilasflow.textClassifier';
 
 // Both numbers come from a document rather than from the user, so both are
@@ -333,6 +334,8 @@ export function resolvedPorts(node: Node, definition: Definition): { inputs: Por
 		}
 		case CHAT_TRIGGER_NODE_TYPE:
 			return { inputs: chatTriggerInputs(node.parameters), outputs: withErrorPort(outputs, node.settings) };
+		case RESPOND_TO_CHAT_NODE_TYPE:
+			return { inputs: respondToChatInputs(node.parameters), outputs: withErrorPort(outputs, node.settings) };
 		case CHAIN_SUMMARIZATION_NODE_TYPE:
 			// Version 1 declares fixed ports; only version 2 resolves them.
 			if ((node.typeVersion ?? 1) < 2) return { inputs, outputs: withErrorPort(outputs, node.settings) };
@@ -597,6 +600,27 @@ function chatTriggerInputs(parameters: Node['parameters']): Port[] {
 	if (isExpression(options)) return [CHAT_UNKNOWN_MEMORY_PORT];
 	if (options === null || typeof options !== 'object' || Array.isArray(options)) return [];
 	return (options as Record<string, unknown>)['loadPreviousSession'] === 'memory' ? [CHAT_MEMORY_PORT] : [];
+}
+
+const RESPOND_TO_CHAT_MEMORY_PORT: Port = {
+	name: 'memory',
+	displayName: 'Memory',
+	kind: 'ai_memory',
+	maxConnections: 1
+};
+
+/**
+ * Respond to Chat's inputs: nodes/respond_to_chat.go `respondToChatPorts`.
+ * Main always; the memory input only when options.memoryConnection is exactly
+ * true, as Go reads the stored boolean.
+ */
+function respondToChatInputs(parameters: Node['parameters']): Port[] {
+	const main: Port = { name: 'main', kind: 'main' };
+	const options = parameters?.['options'];
+	if (options === null || typeof options !== 'object' || Array.isArray(options)) return [main];
+	return (options as Record<string, unknown>)['memoryConnection'] === true
+		? [main, RESPOND_TO_CHAT_MEMORY_PORT]
+		: [main];
 }
 
 const SUMMARY_MODEL_PORT: Port = {

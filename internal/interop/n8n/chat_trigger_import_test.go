@@ -635,27 +635,6 @@ func TestChatTriggerImportKeepsResponseNodesAndReportsIt(t *testing.T) {
 		t.Errorf("Respond to Chat suggests %q, want kilasflow.respondToWebhook", placeholder.ReplacementType)
 	}
 
-	// The chat's own validator says the same thing at activation.
-	document := result.Document
-	document.ID = "wf_chat"
-	kept := document.Nodes[:0]
-	for _, candidate := range document.Nodes {
-		if candidate.Name != "Respond to Chat" {
-			kept = append(kept, candidate)
-		}
-	}
-	document.Nodes = kept
-	edges := document.Connections[:0]
-	for _, connection := range document.Connections {
-		if connection.Source.NodeID != "r" && connection.Target.NodeID != "r" {
-			edges = append(edges, connection)
-		}
-	}
-	document.Connections = edges
-	_, err := workflow.Compile(withAttachedCredentials(t, document), registry(t))
-	if err == nil || !strings.Contains(err.Error(), "responseNodes") {
-		t.Errorf("Compile() error = %v, want the chat's refusal of responseNodes", err)
-	}
 }
 
 // Respond to Chat as an agent's tool has nothing here to stand in for it, so

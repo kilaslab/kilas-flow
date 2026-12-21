@@ -591,17 +591,29 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 // r is the request on its unstopped context and released the request as the
 // server handed it over; see serveBinding for why both are needed.
 func (handler *Handler) queueDelivery(w http.ResponseWriter, r, released *http.Request, binding repository.WebhookBinding, payload json.RawMessage) (execution.Record, bool) {
-	// The accept decision. Nothing has been written anywhere yet, so a server
-	// that started to stop while the request was read turns it away with a
-	// retry hint, and a client that left is answered nothing.
-	if handler.refuseEnded(w, released, binding.TenantID) {
+	if !handler.admitDelivery(w, r, released, binding) {
 		return execution.Record{}, false
+	}
+	return handler.queueAdmitted(w, r, binding, payload)
+}
+
+// admitDelivery is the accept decision: it reports false when it answered
+// the caller itself, a stopping server or a full queue. Nothing has been
+// written anywhere yet, so a refused request leaves nothing behind.
+func (handler *Handler) admitDelivery(w http.ResponseWriter, r, released *http.Request, binding repository.WebhookBinding) bool {
+	// A server that started to stop while the request was read turns it away
+	// with a retry hint, and a client that left is answered nothing.
+	if handler.refuseEnded(w, released, binding.TenantID) {
+		return false
 	}
 	// A tenant at its queue bound is refused before anything is claimed, so
 	// the sender's retry is a first attempt once the backlog drains.
-	if !handler.admitQueue(w, r, binding) {
-		return execution.Record{}, false
-	}
+	return handler.admitQueue(w, r, binding)
+}
+
+// queueAdmitted is queueDelivery after admitDelivery let the request in: the
+// claim and the queue.
+func (handler *Handler) queueAdmitted(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, payload json.RawMessage) (execution.Record, bool) {
 	// The claim and the queue are one step: a claim with no execution behind
 	// it swallows every retry of the delivery as a duplicate for the whole
 	// delivery window, so the delivery is lost. They used to run on the

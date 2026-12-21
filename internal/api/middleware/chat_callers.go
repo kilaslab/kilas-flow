@@ -53,7 +53,11 @@ func (callers *ChatCallers) Identify(r *http.Request, tenantID, workflowID strin
 		return webhook.ChatCaller{}, false
 	}
 	if token := embedToken(r); token != "" {
-		return webhook.ChatCaller{}, callers.embedAdmits(r, token, tenantID, workflowID)
+		session, admitted := callers.embedAdmits(r, token, tenantID, workflowID)
+		if !admitted {
+			return webhook.ChatCaller{}, false
+		}
+		return webhook.ChatCaller{Subject: embedSubject(session)}, true
 	}
 	principal, signedIn := callers.sessions.Principal(r)
 	if !signedIn || principal.TenantID != tenantID {
@@ -78,27 +82,40 @@ func (callers *ChatCallers) Identify(r *http.Request, tenantID, workflowID strin
 // Run is the scope asked for because a chat message is a run: a session that
 // may only read or edit the workflow cannot start it through the editor, and
 // must not through its chat either.
-func (callers *ChatCallers) embedAdmits(r *http.Request, token, tenantID, workflowID string) bool {
+func (callers *ChatCallers) embedAdmits(r *http.Request, token, tenantID, workflowID string) (embed.Session, bool) {
 	if callers.embeds == nil {
-		return false
+		return embed.Session{}, false
 	}
 	session, err := callers.embeds.Verify(token)
 	if err != nil || session.TenantID != tenantID {
-		return false
+		return embed.Session{}, false
 	}
 	if !originPermitted(r, session, callers.publicURL) || !session.Allows(embed.ScopeRun) {
-		return false
+		return embed.Session{}, false
 	}
 	switch {
 	case session.WorkflowID != "":
-		return session.WorkflowID == workflowID
+		return session, session.WorkflowID == workflowID
 	case session.Workspace != nil:
 		if callers.workflows == nil {
-			return false
+			return embed.Session{}, false
 		}
 		stored, err := callers.workflows.Get(r.Context(), repository.TenantScope{ID: tenantID}, workflowID)
-		return err == nil && session.Workspace.Contains(stored.Metadata)
+		return session, err == nil && session.Workspace.Contains(stored.Metadata)
 	default:
-		return false
+		return embed.Session{}, false
 	}
+}
+
+// embedSubject names the end user an embed session chats for, so two of a
+// host's users who pick the same chat session id hold two conversations: the
+// host's actor when it named one (stable across the tokens it mints for that
+// user), and otherwise the embed session itself (a conversation then lasts as
+// long as the token it began under). The kind prefix keeps an actor id from
+// ever reading as a session id.
+func embedSubject(session embed.Session) string {
+	if session.Actor != nil && session.Actor.ID != "" {
+		return "actor:" + session.Actor.ID
+	}
+	return "session:" + session.ID
 }

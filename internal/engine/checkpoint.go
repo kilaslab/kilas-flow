@@ -77,6 +77,9 @@ type Checkpoint struct {
 	// would lose every waiting branch and look as though the branch that
 	// continues were the whole graph.
 	Pending []PendingNode `json:"pending"`
+	// ChatMessage is the message a Respond to Chat node sent before it
+	// suspended to wait for the reply (SuspendError.ChatMessage).
+	ChatMessage string `json:"chatMessage,omitempty"`
 	// Partial is the run a node resolved one item at a time was in the middle
 	// of when one of its items suspended: the whole invocation's input, the
 	// position that waited, and what the items before it produced. The resume

@@ -10,7 +10,6 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/embed"
 	"github.com/kilaslab/kilas-flow/internal/repository"
-	"github.com/kilaslab/kilas-flow/internal/webhook"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -160,10 +159,56 @@ func TestChatCallersHoldAnEmbedTokenToItsWorkflow(t *testing.T) {
 			if admitted != c.want {
 				t.Fatalf("admitted = %v, want %v", admitted, c.want)
 			}
-			if caller != (webhook.ChatCaller{}) {
+			if caller.UserID != "" || caller.Email != "" {
 				t.Errorf("caller = %+v, want no user: an embed session's holder is not an account here", caller)
 			}
+			if admitted && caller.Subject == "" {
+				t.Errorf("caller = %+v, want the embed session's end user as its subject", caller)
+			}
 		})
+	}
+}
+
+// Each embed end user chats as a subject of its own: the host's actor when
+// it named one, whatever token it holds, and the embed session otherwise; an
+// actor id never reads as a session id.
+func TestChatCallersNameEachEmbedEndUser(t *testing.T) {
+	base := embed.Session{
+		ID: "embed-session-1", TenantID: "tenant-a", WorkflowID: "wf-1", Origin: "https://host.example",
+		Scopes: []embed.Scope{embed.ScopeRun},
+	}
+	subject := func(session embed.Session) string {
+		t.Helper()
+		request := chatRequest(http.MethodPost)
+		request.Header.Set("Authorization", "Bearer kfe1.token")
+		request.Header.Set("Origin", "https://host.example")
+		caller, admitted := NewChatCallers(nil, fixedVerifier{session: session}, "", nil).Identify(request, "tenant-a", "wf-1")
+		if !admitted {
+			t.Fatalf("session %+v was refused", session)
+		}
+		return caller.Subject
+	}
+	alice, aliceAgain, bob := base, base, base
+	alice.Actor = &embed.Actor{ID: "alice"}
+	aliceAgain.ID, aliceAgain.Actor = "embed-session-2", &embed.Actor{ID: "alice"}
+	bob.Actor = &embed.Actor{ID: "bob"}
+	anonymous := base
+	other := base
+	other.ID = "embed-session-3"
+	tricky := base
+	tricky.Actor = &embed.Actor{ID: "session:embed-session-1"}
+
+	if subject(alice) != subject(aliceAgain) {
+		t.Error("one host user holding two tokens chats as two subjects")
+	}
+	if subject(alice) == subject(bob) {
+		t.Error("two host users chat as one subject")
+	}
+	if subject(anonymous) == subject(other) || subject(anonymous) == subject(alice) {
+		t.Error("an embed session without an actor shares a subject with another end user")
+	}
+	if subject(tricky) == subject(anonymous) {
+		t.Error("an actor id spelled like a session id reads as that session")
 	}
 }
 

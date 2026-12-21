@@ -190,6 +190,20 @@ var portsGoldenChatParameters = []portsGoldenParameterCase{
 	{"top-level load is not the option", map[string]any{"loadPreviousSession": "memory"}},
 }
 
+// portsGoldenRespondToChatParameters are the configurations Respond to Chat
+// is resolved for: only options.memoryConnection set to true adds the memory
+// input beside its main one.
+var portsGoldenRespondToChatParameters = []portsGoldenParameterCase{
+	{"no parameters", nil},
+	{"empty options", map[string]any{"options": map[string]any{}}},
+	{"options as text", map[string]any{"options": "memoryConnection"}},
+	{"memory on", map[string]any{"options": map[string]any{"memoryConnection": true}}},
+	{"memory on while waiting", map[string]any{"operation": "sendAndWait", "options": map[string]any{"memoryConnection": true}}},
+	{"memory off", map[string]any{"options": map[string]any{"memoryConnection": false}}},
+	{"memory as text", map[string]any{"options": map[string]any{"memoryConnection": "true"}}},
+	{"top-level switch is not the option", map[string]any{"memoryConnection": true}},
+}
+
 func portsGoldenRegistry(t *testing.T) *node.Registry {
 	t.Helper()
 	registry := aiRegistry(t)
@@ -226,6 +240,7 @@ func buildPortsGolden(t *testing.T, registry *node.Registry) portsGolden {
 		{nodes.VectorStoreSupabaseNodeType, portsGoldenStoreParameters},
 		{nodes.EmbeddingsNodeType, portsGoldenEmbeddingsParameters},
 		{nodes.ChatTriggerNodeType, portsGoldenChatParameters},
+		{nodes.RespondToChatNodeType, portsGoldenRespondToChatParameters},
 	}
 	for _, entry := range covered {
 		definition := resolve(entry.nodeType)
