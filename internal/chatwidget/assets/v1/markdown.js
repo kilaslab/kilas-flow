@@ -122,6 +122,10 @@ function inlineLines(lines) {
 /**
  * Inline spans, left to right. An opening marker without a closing one is kept
  * as the literal text it is — `2 * 3`, or a half-streamed `**bold`.
+ *
+ * Every scan is bounded so that a reply stays linear in its length, however it
+ * is built: a streamed reply is parsed again on every chunk, and a model (or a
+ * tool's output it repeats) can produce thousands of unclosed `[` in a row.
  */
 export function parseInline(text) {
     const out = [];
@@ -131,10 +135,11 @@ export function parseInline(text) {
             out.push({ kind: 'text', text: buffer });
         buffer = '';
     };
+    const hrefEnd = hrefEndFinder(text);
     let index = 0;
     while (index < text.length) {
-        const rest = text.slice(index);
-        if (rest[0] === '`') {
+        const char = text.charAt(index);
+        if (char === '`') {
             const end = text.indexOf('`', index + 1);
             if (end > index + 1) {
                 pushText();
@@ -143,7 +148,7 @@ export function parseInline(text) {
                 continue;
             }
         }
-        const strongMarker = rest.startsWith('**') ? '**' : rest.startsWith('__') ? '__' : null;
+        const strongMarker = text.startsWith('**', index) ? '**' : text.startsWith('__', index) ? '__' : null;
         if (strongMarker) {
             const end = text.indexOf(strongMarker, index + 2);
             if (end > index + 2) {
@@ -153,36 +158,76 @@ export function parseInline(text) {
                 continue;
             }
         }
-        if ((rest[0] === '*' || rest[0] === '_') && rest[1] && rest[1] !== ' ' && rest[1] !== rest[0]) {
-            const marker = rest[0];
-            const end = text.indexOf(marker, index + 1);
-            const previous = index > 0 ? text[index - 1] : ' ';
+        const next = text.charAt(index + 1);
+        if ((char === '*' || char === '_') && next !== '' && next !== ' ' && next !== char) {
+            const end = text.indexOf(char, index + 1);
+            const previous = index > 0 ? text.charAt(index - 1) : ' ';
             // `_` inside a word (snake_case) is not emphasis.
-            const wordBoundary = marker === '*' || /[\s(]/.test(previous);
-            if (end > index + 1 && text[end - 1] !== ' ' && wordBoundary) {
+            const wordBoundary = char === '*' || /[\s(]/.test(previous);
+            if (end > index + 1 && text.charAt(end - 1) !== ' ' && wordBoundary) {
                 pushText();
                 out.push({ kind: 'em', children: parseInline(text.slice(index + 1, end)) });
                 index = end + 1;
                 continue;
             }
         }
-        if (rest[0] === '[') {
-            const link = /^\[([^\]]+)\]\(([^)\s]+)\)/.exec(rest);
-            if (link && SAFE_HREF.test(link[2])) {
+        if (char === '[') {
+            const link = matchLink(text, index, hrefEnd);
+            if (link && SAFE_HREF.test(link.href)) {
                 pushText();
-                out.push({ kind: 'link', href: link[2], children: parseInline(link[1]) });
-                index += link[0].length;
+                out.push({ kind: 'link', href: link.href, children: parseInline(link.label) });
+                index = link.end;
                 continue;
             }
             if (link) {
-                buffer += link[0];
-                index += link[0].length;
+                buffer += text.slice(index, link.end);
+                index = link.end;
                 continue;
             }
         }
-        buffer += rest[0];
+        buffer += char;
         index += 1;
     }
     pushText();
     return out;
+}
+/**
+ * `[label](href)` at `start`, or null. The label holds no `[` or `]` and the
+ * href no `)` or whitespace. Read by hand rather than with a regex, because a
+ * regex tried at every `[` rescans the rest of the text each time: 50 000 `[`
+ * with no `]` took seconds. Here a label scan stops at the next bracket, so no
+ * two label scans cover the same text, and the href's end comes from
+ * `hrefEnd`, which never scans the same text twice either.
+ */
+function matchLink(text, start, hrefEnd) {
+    let close = start + 1;
+    while (close < text.length && text.charAt(close) !== ']' && text.charAt(close) !== '[')
+        close += 1;
+    if (close === start + 1 || text.charAt(close) !== ']' || text.charAt(close + 1) !== '(')
+        return null;
+    const hrefStart = close + 2;
+    const end = hrefEnd(hrefStart);
+    if (end === hrefStart || text.charAt(end) !== ')')
+        return null;
+    return { end: end + 1, label: text.slice(start + 1, close), href: text.slice(hrefStart, end) };
+}
+/**
+ * The index of the first `)` or whitespace at or after a position (or the
+ * text's length). The last answer is remembered with the span it covers, and
+ * links are tried left to right, so `[a](b[a](b[a](b…` — every href running to
+ * the end of the text — is scanned once in all rather than once per `[`.
+ */
+function hrefEndFinder(text) {
+    let scannedFrom = 0;
+    let found = -1;
+    return (from) => {
+        if (from >= scannedFrom && from <= found)
+            return found;
+        let at = from;
+        while (at < text.length && text.charAt(at) !== ')' && !/\s/.test(text.charAt(at)))
+            at += 1;
+        scannedFrom = from;
+        found = at;
+        return at;
+    };
 }
