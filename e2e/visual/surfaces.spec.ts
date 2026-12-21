@@ -166,7 +166,9 @@ export async function measureDesign(page: Page): Promise<DesignMetrics> {
 			if (!visible(element) || element.closest('svg')) continue;
 			const style = getComputedStyle(element);
 			const bg = rgba(style.backgroundColor);
-			if (bg && bg[3] >= 1) backgrounds.add(bg.slice(0, 3).join(','));
+			// A sticky note's fill is the author's colour choice, content rather
+			// than chrome, so it does not count against the page's backgrounds.
+			if (bg && bg[3] >= 1 && !element.closest('[data-testid="sticky-note"]')) backgrounds.add(bg.slice(0, 3).join(','));
 			// A radius counts when it shapes a box: not a fully rounded end
 			// (pills, circles, the trigger tile's half-pill), and not a mark
 			// under 12px (ports, dots, badges' run counters).
@@ -240,8 +242,8 @@ export async function measureDesign(page: Page): Promise<DesignMetrics> {
  * meets (FEAT-egm8bf AC3, FEAT-pqnxx4 AC1, FEAT-6m295t AC1): no text under
  * 4.5:1 (3:1 large), at most six font sizes and none under 11px, at most
  * three weights, at most four box radii, at most three control heights on
- * the 24/28/32 steps. Editor backgrounds (<=12) are logged and not yet held:
- * a sticky-heavy canvas draws its seven sticky fills on top of the chrome.
+ * the 24/28/32 steps, and at most twelve backgrounds on editor pages (a
+ * sticky note's fill is content, not chrome, and is not counted).
  */
 async function report(page: Page, surface: string, testInfo: { project: { name: string } }): Promise<void> {
 	const metrics = await measureDesign(page);
@@ -251,6 +253,10 @@ async function report(page: Page, surface: string, testInfo: { project: { name: 
 	expect.soft(metrics.fontSizes.length, `${where}: font sizes ${metrics.fontSizes.join(', ')}`).toBeLessThanOrEqual(6);
 	expect.soft(Math.min(...metrics.fontSizes.map(parseFloat)), `${where}: text under 11px: ${metrics.smallText.join('; ')}`).toBeGreaterThanOrEqual(11);
 	expect.soft(metrics.fontWeights.length, `${where}: font weights ${metrics.fontWeights.join(', ')}`).toBeLessThanOrEqual(3);
+	// FEAT-egm8bf AC3: at most twelve distinct backgrounds on an editor page.
+	if (surface.startsWith('editor') || ['inspector', 'node-picker', 'version-panel', 'chat-panel'].includes(surface)) {
+		expect.soft(metrics.backgrounds, `${where}: distinct background colours`).toBeLessThanOrEqual(12);
+	}
 	// FEAT-egm8bf AC3: at most four radii that shape a box.
 	const radiusList = Object.entries(metrics.radiusOwners).map(([radius, owner]) => `${radius} ${owner}`).join('; ');
 	expect.soft(metrics.radii.length, `${where}: radii ${radiusList}`).toBeLessThanOrEqual(4);
