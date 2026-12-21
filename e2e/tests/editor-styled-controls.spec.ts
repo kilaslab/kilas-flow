@@ -2,7 +2,7 @@ import type { Locator, Page } from '@playwright/test';
 
 import { test, expect } from '../fixtures';
 import { createEmbedSession, createWorkflow, httpWorkflowDocument, manualWorkflowDocument, runWorkflow, waitForExecution } from '../helpers/seed';
-import { expectSelectValue, selectList } from '../helpers/styled-select';
+import { expectSelectValue, selectList, isDrawnOnTop } from '../helpers/styled-select';
 
 // FEAT-f3hx3a in the editor: the inspector's selects, the workflow settings
 // dialog's and the embed's run filters are the styled select the dashboard
@@ -43,11 +43,7 @@ async function pickWithPointer(list: Locator, trigger: Locator, option: string):
 	const row = list.getByRole('option', { name: option, exact: true });
 	await row.scrollIntoViewIfNeeded();
 	await expect(row).toBeVisible();
-	const onTop = await row.evaluate((element) => {
-		const box = element.getBoundingClientRect();
-		return element.ownerDocument.elementFromPoint(box.x + 4, box.y + box.height / 2)?.closest('[role="option"]') === element;
-	});
-	expect(onTop, `"${option}" is drawn above everything else`).toBe(true);
+	expect(await isDrawnOnTop(row), `"${option}" is drawn above everything else`).toBe(true);
 	await row.click();
 	await expect(list).toBeHidden();
 	await expect(trigger).toHaveText(option);

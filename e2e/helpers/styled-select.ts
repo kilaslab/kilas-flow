@@ -47,3 +47,21 @@ export async function listedOptions(page: Page, trigger: Locator): Promise<strin
 export async function expectSelectValue(trigger: Locator, value: string): Promise<void> {
 	await expect(trigger).toHaveAttribute('data-value', value);
 }
+
+/**
+ * Whether the open list's `option` row is the element drawn where it sits:
+ * the list is above every panel and dialog it opened over. The list's
+ * entrance animation is waited out first (mid-zoom, a row's own corner can
+ * lie outside the list's still-scaling box), and the row is scrolled to the
+ * middle of the list so the scroll buttons at its edges do not cover it.
+ */
+export async function isDrawnOnTop(option: Locator): Promise<boolean> {
+	return option.evaluate(async (element) => {
+		const list = element.closest('[data-slot="select-content"]') ?? element;
+		await Promise.all(list.getAnimations({ subtree: true }).map((animation) => animation.finished.catch(() => undefined)));
+		element.scrollIntoView({ block: 'center' });
+		await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+		const box = element.getBoundingClientRect();
+		return element.ownerDocument.elementFromPoint(box.x + 8, box.y + box.height / 2)?.closest('[role="option"]') === element;
+	});
+}

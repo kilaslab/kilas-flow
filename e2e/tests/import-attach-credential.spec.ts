@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 
 import { test, expect } from '../fixtures';
 import { createCredential } from '../helpers/seed';
-import { expectSelectValue, listedOptions, pickOption } from '../helpers/styled-select';
+import { expectSelectValue, listedOptions, pickOption, isDrawnOnTop } from '../helpers/styled-select';
 
 // An import report entry that says a node arrived without its credential
 // attaches one right there: a credential of the type the importer named, or
@@ -75,7 +75,7 @@ test('an existing credential is attached from the import report and saved on the
 	await picker.click();
 	const option = page.locator('[data-slot="select-content"]').getByRole('option', { name: 'E2E support bot', exact: true });
 	await expect(option).toBeVisible();
-	expect(await option.evaluate((element) => document.elementFromPoint(element.getBoundingClientRect().x + 4, element.getBoundingClientRect().y + 4)?.closest('[role="option"]') === element)).toBe(true);
+	expect(await isDrawnOnTop(option), 'the option is drawn above the report drawer').toBe(true);
 	await page.keyboard.press('Escape');
 	await pickOption(page, picker, 'E2E support bot');
 
