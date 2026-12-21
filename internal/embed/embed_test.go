@@ -319,6 +319,75 @@ func TestSelfOriginIsThePublicURLOrTheRequestsOwnSchemeAndHost(t *testing.T) {
 	}
 }
 
+// One rule names the scheme a browser used, for every reader of it: a TLS
+// connection is https whatever a header says, since only a header can lie;
+// otherwise the first entry of X-Forwarded-Proto (the proxy nearest the
+// browser wrote it), in any case; otherwise http.
+func TestRequestSchemeTrustsTLSThenTheFirstForwardedEntry(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		proto string
+		tls   bool
+		want  string
+	}{
+		{"", false, "http"},
+		{"", true, "https"},
+		{"https", false, "https"},
+		{"HTTPS", false, "https"},
+		{" https , http", false, "https"},
+		{"http, https", false, "http"},
+		{"http", true, "https"},
+		{"ws", false, "http"},
+		{"gopher, https", false, "http"},
+	} {
+		if got := embed.RequestScheme(test.proto, test.tls); got != test.want {
+			t.Errorf("RequestScheme(%q, %v) = %q, want %q", test.proto, test.tls, got, test.want)
+		}
+	}
+}
+
+// IsSelfOrigin is the one test of "this instance's own origin": the embedded
+// editor's, KilasFlow user auth's and a public chat's. With server.public_url
+// set, only its origin is; the request's Host is not, whatever it says, so a
+// DNS-rebound name cannot pass for this instance. Default ports are no
+// difference.
+func TestIsSelfOriginIsThePublicURLWhenSetAndTheRequestOtherwise(t *testing.T) {
+	t.Parallel()
+
+	rebound := httptest.NewRequest(http.MethodPost, "/webhook/x", nil)
+	rebound.Host = "rebound.example"
+	plain := httptest.NewRequest(http.MethodPost, "/webhook/x", nil)
+	for _, test := range []struct {
+		name      string
+		request   *http.Request
+		publicURL string
+		origin    string
+		want      bool
+	}{
+		{"public_url's origin", plain, "https://flows.example:443/kf/", "https://flows.example", true},
+		{"public_url's origin, port spelled out", plain, "https://flows.example", "https://flows.example:443", true},
+		{"the request's Host when public_url is set", plain, "https://flows.example", "http://example.com", false},
+		{"a DNS-rebound name when public_url is set", rebound, "https://flows.example", "http://rebound.example", false},
+		{"the request's Host without public_url", plain, "", "http://example.com", true},
+		{"the request's Host, default port spelled out", plain, "", "http://example.com:80", true},
+		{"a DNS-rebound name without public_url", rebound, "", "http://rebound.example", true},
+		{"another scheme", plain, "", "https://example.com", false},
+		{"null", plain, "", "null", false},
+		{"nothing", plain, "", "", false},
+	} {
+		if got := embed.IsSelfOrigin(test.request, test.publicURL, test.origin); got != test.want {
+			t.Errorf("%s: IsSelfOrigin(%q) = %v, want %v", test.name, test.origin, got, test.want)
+		}
+	}
+	if got := embed.CanonicalOrigin("HTTPS://Flows.Example:443/path"); got != "https://flows.example" {
+		t.Errorf("CanonicalOrigin() = %q, want the default port dropped", got)
+	}
+	if got := embed.CanonicalOrigin("http://flows.example:443"); got != "http://flows.example:443" {
+		t.Errorf("CanonicalOrigin() = %q, want a port that is not the scheme's default kept", got)
+	}
+}
+
 // SelfURL is what SelfOrigin is reduced from, and what an OAuth redirect is
 // built on. It keeps a public URL's path, because a redirect registered under a
 // path prefix must come back to that prefix.

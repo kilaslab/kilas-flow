@@ -14,8 +14,14 @@ on:
     branches: [main]
     paths:
       - 'web/**'
+      - 'sdk-chat/**'
+      - 'internal/chatwidget/**'
+      # The hosted chat page (scenes 37-40) is rendered here.
+      - 'internal/webhook/chat.go'
       - 'e2e/showcase/**'
       - 'e2e/examples/**'
+      - 'e2e/helpers/**'
+      - 'e2e/fixtures/**'
       - 'examples/**'
       - '.github/workflows/showcase.yml'
 
