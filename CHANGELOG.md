@@ -32,6 +32,18 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- A loop that goes back through a branch now runs, with no Wait or Loop Over
+  Items in it: retry a model until its answer passes an If, fetch the next
+  page while there is one. n8n runs these, and 19 of its 500 most-viewed
+  templates were refused for one. The compiler accepts such a loop when one of
+  its nodes has an item output that leaves it (an If's other branch going on
+  elsewhere or left unconnected, a Switch rule that ends it), and refuses one
+  where every output leads back in, whose only way out is an error output, or
+  with a Merge on it. Each node of the loop may run at most 100 times in one
+  execution, counted across a suspension and afresh for each batch of a Loop
+  Over Items, or pass of a poll, around it, and the n8n import no longer
+  blocks these loops.
+
 - `examples/`: two example host apps, a Next.js one on `@kilaslab/flow-react`
   and a SvelteKit one on `@kilaslab/flow-svelte`. Each is a pretend two-tenant
   SaaS that mints embed sessions on the server, embeds the editor, the run
@@ -403,6 +415,13 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Fixed
 
+- A batch of any Loop Over Items no longer starts afresh the 100-pass count of
+  a poll through a Wait that the Loop Over Items is not wrapped around, so a
+  poll that feeds batches on every pass still stops at its cap.
+- A node that ran on an earlier pass of a loop keeps that run as its output
+  when a later pass leaves it behind, so a Merge after the loop is handed the
+  last real result instead of nothing (the skipped pass is still a row in the
+  trace).
 - Text that read below 4.5:1 on a live page in the light theme: the canvas
   credit link (2.6:1), the breadcrumb separator (2.9:1), and the Failed and
   Succeeded badges over the page background (4.4:1). The light danger and
