@@ -62,8 +62,8 @@ func cycleIssues(issues []n8n.ImportIssue) []n8n.ImportIssue {
 }
 
 // withoutTheWait is the same loop with its Wait swapped for a node that does
-// not pause: a loop that returns to the If at once, which KilasFlow refuses
-// because nothing would slow it down or end it but the condition.
+// not pause: a loop that returns to the If at once. The If's true branch still
+// leaves it, so KilasFlow runs it as n8n does, capped.
 func withoutTheWait(fixture string) string {
 	return strings.Replace(fixture,
 		`"type": "n8n-nodes-base.wait", "typeVersion": 1.1,
@@ -71,12 +71,21 @@ func withoutTheWait(fixture string) string {
 		`"type": "n8n-nodes-base.noOp", "typeVersion": 1}`, 1)
 }
 
+// withNoWayOut also sends the If's true branch back into the loop, so nothing
+// pauses it and no branch leaves it: only a node returning nothing could end
+// it, and KilasFlow refuses it.
+func withNoWayOut(fixture string) string {
+	return strings.Replace(withoutTheWait(fixture),
+		`[{"node": "Continue Workflow", "type": "main", "index": 0}],`,
+		`[{"node": "Webhook Callback Wait", "type": "main", "index": 0}],`, 1)
+}
+
 func TestImportReportsACycleThatRunAndActivateRefuse(t *testing.T) {
 	t.Parallel()
 
-	fixture := withoutTheWait(callbackLoopFixture)
-	if fixture == callbackLoopFixture {
-		t.Fatal("the fixture has no Wait to remove; the test would prove nothing")
+	fixture := withNoWayOut(callbackLoopFixture)
+	if fixture == withoutTheWait(callbackLoopFixture) || fixture == callbackLoopFixture {
+		t.Fatal("the fixture has no Wait to remove or no way out to close; the test would prove nothing")
 	}
 	result := importFixture(t, fixture)
 	cycles := cycleIssues(result.Unsupported)
@@ -89,7 +98,7 @@ func TestImportReportsACycleThatRunAndActivateRefuse(t *testing.T) {
 	if !strings.Contains(issue.Reason, path) {
 		t.Errorf("reason = %q, want it to name the cycle %s", issue.Reason, path)
 	}
-	if !strings.Contains(issue.Reason, "Loop Over Items") || !strings.Contains(issue.Reason, "Wait") {
+	if !strings.Contains(issue.Reason, "Loop Over Items") || !strings.Contains(issue.Reason, "Wait") || !strings.Contains(issue.Reason, "branch") {
 		t.Errorf("reason = %q, want it to say which loops do run", issue.Reason)
 	}
 	if issue.NodeName != "If All Finished" || issue.NodeID != "if" || issue.Type != "n8n-nodes-base.if" {
@@ -186,24 +195,33 @@ func TestImportReportsACycleBesideOtherBlockingIssues(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		backOff  string
+		noWayOut bool
 		reported bool
 	}{
 		// A poll that waits a minute between tries runs, so only the
 		// credential blocks it.
 		{name: "a poll through a Wait", backOff: `"type": "n8n-nodes-base.wait", "typeVersion": 1.1, "parameters": {"amount": 1, "unit": "minutes"}`},
-		// The same loop with nothing that pauses is refused, and named beside
-		// the credential.
-		{name: "a loop with no Wait", backOff: `"type": "n8n-nodes-base.noOp", "typeVersion": 1`, reported: true},
+		// The same loop with nothing that pauses goes round at once until
+		// the If sends the result out, as it does in n8n.
+		{name: "a loop with no Wait", backOff: `"type": "n8n-nodes-base.noOp", "typeVersion": 1`},
+		// With both branches of the If back in the loop nothing ends it, so
+		// it is refused, and named beside the credential.
+		{name: "a loop with no Wait and no way out", backOff: `"type": "n8n-nodes-base.noOp", "typeVersion": 1`,
+			noWayOut: true, reported: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			pollingWithBackOff(t, tc.backOff, tc.reported)
+			pollingWithBackOff(t, tc.backOff, tc.noWayOut, tc.reported)
 		})
 	}
 }
 
-func pollingWithBackOff(t *testing.T, backOff string, reported bool) {
+func pollingWithBackOff(t *testing.T, backOff string, noWayOut, reported bool) {
 	t.Helper()
+	readyTo := "Use Result"
+	if noWayOut {
+		readyTo = "Wait a Minute"
+	}
 	result := importFixture(t, `{
 	  "name": "Polling",
 	  "nodes": [
@@ -223,7 +241,7 @@ func pollingWithBackOff(t *testing.T, backOff string, reported bool) {
 	    "Manual": {"main": [[{"node": "Get Task", "type": "main", "index": 0}]]},
 	    "Get Task": {"main": [[{"node": "Is Ready", "type": "main", "index": 0}]]},
 	    "Is Ready": {"main": [
-	      [{"node": "Use Result", "type": "main", "index": 0}],
+	      [{"node": "`+readyTo+`", "type": "main", "index": 0}],
 	      [{"node": "Wait a Minute", "type": "main", "index": 0}]
 	    ]},
 	    "Wait a Minute": {"main": [[{"node": "Get Task", "type": "main", "index": 0}]]}
@@ -235,7 +253,7 @@ func pollingWithBackOff(t *testing.T, backOff string, reported bool) {
 	cycles := cycleIssues(result.Unsupported)
 	if !reported {
 		if len(cycles) != 0 {
-			t.Fatalf("cycle issues = %#v, want none for a poll that waits", cycles)
+			t.Fatalf("cycle issues = %#v, want none for a loop that runs", cycles)
 		}
 		return
 	}

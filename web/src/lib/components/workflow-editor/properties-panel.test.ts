@@ -8,6 +8,15 @@ import { getListWorkflowWebhooksQueryKey } from '#lib/api/generated/workflows/wo
 
 import Harness from './panel-query-harness.svelte';
 
+// The styled select mounts its list only when opened, so these server
+// renders read the options each select is given through a stand-in that
+// lists them (option-select-double.svelte). The real trigger is tested,
+// unmocked, in editor-styled-selects.test.ts.
+vi.mock('#lib/components/dashboard/option-select.svelte', async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	default: (await import('#lib/components/dashboard/option-select-double.svelte')).default
+}));
+
 /**
  * The panel's webhook address, rendered the way the editor mounts it.
  *
@@ -274,7 +283,7 @@ describe('credentials that share a name', () => {
 	it('names the chosen one in full on the picker, for a label the select cuts short', () => {
 		const markup = html({ client: probed({ cred_stage: 'present' }), definition: HTTP_DEFINITION, node: httpNode('cred_stage'), credentials: [first, second] });
 
-		expect(markup).toMatch(/<select[^>]*title="Header auth · staging\.partner\.test"[^>]*data-testid="credential-select"/);
+		expect(markup).toMatch(/<option-select[^>]*title="Header auth · staging\.partner\.test"[^>]*data-testid="credential-select"/);
 	});
 
 	it('leaves a name that appears once as it is', () => {
@@ -287,7 +296,9 @@ describe('credentials that share a name', () => {
 		const markup = html({ client: probed({ cred_live: 'present' }), definition: HTTP_DEFINITION, node: httpNode('cred_live'), credentials: [first] });
 
 		expect(markup).toMatch(/class="grid grid-cols-\[minmax\(0,1fr\)\][^"]*"[^>]*data-credential-block/);
-		expect(markup).toMatch(/<select[^>]*class="[^"]*\bw-full\b[^"]*\btruncate\b[^"]*"[^>]*data-testid="credential-select"/);
+		// The trigger fills the block and cuts its label short (the styled
+		// select's own span truncates; editor-styled-selects.test.ts).
+		expect(markup).toMatch(/<option-select[^>]*data-testid="credential-select"[^>]*data-class="[^"]*\bw-full\b[^"]*"/);
 	});
 
 	it('truncates a name at the server cap and keeps it whole in the title and the option', () => {
@@ -297,8 +308,8 @@ describe('credentials that share a name', () => {
 		const long = { ...first, name: longName } as CredentialResource;
 		const markup = html({ client: probed({ cred_live: 'present' }), definition: HTTP_DEFINITION, node: httpNode('cred_live'), credentials: [long] });
 
-		const select = markup.match(/<select[^>]*data-testid="credential-select"[^>]*>/)?.[0] ?? '';
-		expect(select).toMatch(/class="[^"]*\btruncate\b[^"]*"/);
+		const select = markup.match(/<option-select[^>]*data-testid="credential-select"[^>]*>/)?.[0] ?? '';
+		expect(select).toContain(`data-value="cred_live"`);
 		expect(select).toContain(`title="${longName}"`);
 		expect(markup).toContain(`>${longName}</option>`);
 	});
@@ -352,7 +363,7 @@ describe('a node that can sign in more than one way', () => {
 
 	it('asks for the way first and shows no credential picker until one is chosen', () => {
 		const markup = html({ client: probed({}), definition: MULTI, node: bare, credentials: [LISTED] });
-		expect(markup).toMatch(/<select[^>]*data-testid="credential-auth-type"/);
+		expect(markup).toMatch(/<option-select[^>]*data-testid="credential-auth-type"/);
 		expect(markup).not.toMatch(/id="credential-httpBasicAuth"/);
 		expect(markup).not.toMatch(/id="credential-httpHeaderAuth"/);
 	});
@@ -374,6 +385,19 @@ describe('making a credential from the picker', () => {
 	it('offers a new credential of the type when the host can make one', () => {
 		const markup = html({ client: probed({ cred_live: 'present' }), definition: HTTP_DEFINITION, node: httpNode('cred_live'), credentials: [LISTED], onCreateCredential() {} });
 		expect(markup).toMatch(/data-testid="credential-new-option"/);
+	});
+
+	it('lists "None", the credentials, then "New …" last, and stays on the attached one when "New …" is picked', () => {
+		const markup = html({ client: probed({ cred_live: 'present' }), definition: HTTP_DEFINITION, node: httpNode('cred_live'), credentials: [LISTED], onCreateCredential() {} });
+		const picker = markup.match(/<option-select[^>]*data-testid="credential-select"[^>]*>([\s\S]*?)<\/option-select>/);
+		expect(picker?.[0]).toContain('data-controlled=""');
+		const rows = [...(picker?.[1] ?? '').matchAll(/<option value="([^"]*)"[^>]*>([^<]*)<\/option>/g)].map((match) => [match[1], match[2]]);
+		expect(rows).toEqual([
+			['', 'None'],
+			['cred_live', 'Live header'],
+			[':new-credential', 'New httpHeaderAuth credential…']
+		]);
+		expect(picker?.[1]).toMatch(/<option value="cred_live" selected="">/);
 	});
 
 	it('turns the empty hint into a button that makes one here', () => {

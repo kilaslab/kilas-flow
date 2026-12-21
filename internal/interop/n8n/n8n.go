@@ -2154,8 +2154,10 @@ func withSourceIdentity(issues []ImportIssue, sourceByID map[string]Node, idByNa
 //
 // n8n runs a workflow whose nodes loop back on one another — a poll that
 // waits and asks again, a branch that returns to the If that decided it — and
-// KilasFlow refuses any loop that neither closes onto a Loop Over Items node
-// nor passes through a Wait. A poll that waits runs as it did in n8n.
+// KilasFlow refuses a loop that neither closes onto a Loop Over Items node,
+// passes through a Wait, nor goes back through a branch that can leave it. A
+// poll that waits, and a retry that ends when an If sends its answer on, run
+// as they did in n8n.
 // Without this the import said nothing blocking and the first run failed with
 // workflow.invalid_topology, while the migration guide promises that no
 // blocking entries means the workflow activates (BUG-gk7mf5).
@@ -2188,9 +2190,10 @@ func cycleIssues(document workflow.Document, catalog workflow.Catalog, sourceByI
 			NodeName: nameByID[cycle[0]], NodeID: cycle[0], Field: "connections",
 			Type: start.Type, TypeVersion: sourceTypeVersion(start.TypeVersion),
 			Reason: fmt.Sprintf("these nodes connect in a loop: %s. KilasFlow runs a loop only when it closes back "+
-				"onto a Loop Over Items (Split In Batches) node or passes through a Wait with no Merge on it, so run "+
-				"and activate refuse this workflow until the loop is removed, rebuilt around Loop Over Items, or "+
-				"given a Wait.", strings.Join(named, " → ")),
+				"onto a Loop Over Items (Split In Batches) node, passes through a Wait, or goes through a branch "+
+				"such as an If whose other output leaves the loop, with no Merge on it, so run and activate refuse "+
+				"this workflow until the loop is removed, rebuilt around Loop Over Items, or given a Wait or a way "+
+				"out.", strings.Join(named, " → ")),
 		})
 	}
 	return issues

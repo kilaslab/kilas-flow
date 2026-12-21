@@ -1,7 +1,7 @@
 ---
 id: FEAT-q4vx8m
 title: 'Embed example apps: a Next.js and a SvelteKit SaaS host, an embed guide, and the wrapper gaps they hit'
-status: doing
+status: done
 priority: high
 labels:
     - embed
@@ -10,7 +10,7 @@ labels:
     - adoption
 parent: EPIC-bkj6yf
 created: "2026-12-21T16:25:00Z"
-updated: "2026-12-21T17:05:00Z"
+updated: "2026-12-21T18:10:00Z"
 ---
 
 # Description
@@ -34,7 +34,7 @@ from the examples and checked against them.
 - [x] `examples/sveltekit`: the same app with `@kilaslab/flow-svelte`
 - [x] Both run from the workspace packages today; switching to the published packages is one command
 - [x] One command brings up a local KilasFlow (Docker Compose) and provisions both tenants
-- [ ] CI builds both examples and runs a Playwright smoke test per example against the built binary:
+- [x] CI builds both examples and runs a Playwright smoke test per example against the built binary:
       sessions minted, editor loads, a run appears in history, tenant A cannot reach tenant B
 - [x] Guide page with snippets compared against the example sources, linked from README
 
@@ -46,6 +46,9 @@ The guide is `docs/src/content/docs/guides/embed-in-your-saas.md`, a verified pa
 `docs/scripts/check-snippets.mjs`: every block is an excerpt compared with the example's file.
 The orders page needs `<KilasFlowDatastore>`, which is newer than the 0.2.0 wrappers, so the apps
 stay on `file:` paths until the next wrapper release; the switch command is in examples/README.md.
+
+Done: #344 (SDK and wrapper gaps) and #351 (examples, CI job "Embed example apps", guide) merged on
+2026-12-21. The CI job passed 8 of 8 browser tests on both apps before the merge.
 
 # Related Files
 - sdk-react/src, sdk-vue/src, sdk-svelte/src, sdk/src/server.ts, sdk/scripts/check-wrapper-package.mjs
