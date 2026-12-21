@@ -42,6 +42,11 @@ var credentialEquivalents = []credentialEquivalent{
 	{n8nType: "linkedInCommunityManagementOAuth2Api", kilasType: "kilasflow.linkedIn", local: []string{"linkedInOAuth2Api"},
 		note: "n8n's linkedInCommunityManagementOAuth2Api signed in through LinkedIn's OAuth2 flow, which does not carry over: " +
 			"attach a local linkedInOAuth2Api credential in its place, holding a member access token issued to that Community Management app"},
+	// n8n's Google Analytics credential type is named googleAnalyticsOAuth2,
+	// without the Api suffix; the local type of the same kind has it.
+	{n8nType: "googleAnalyticsOAuth2", kilasType: GoogleAnalyticsNodeType, local: []string{"googleAnalyticsOAuth2Api"},
+		note: "n8n's googleAnalyticsOAuth2 credential is the read-only Google Analytics sign-in; " +
+			"attach a local googleAnalyticsOAuth2Api credential, connected to the same Google account, in its place"},
 	// n8n's MySQL credential is spelled mySql; the fields are the same.
 	{n8nType: "mySql", kilasType: "kilasflow.mysql", local: []string{"mysql"}},
 }
