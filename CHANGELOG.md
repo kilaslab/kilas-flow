@@ -546,6 +546,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Changed
 
+- **n8n template coverage: 364 of the 500 most-viewed templates import ready**
+  (only credentials left to attach), up from 326. The scoreboard in
+  `internal/interop/n8n/templates/COVERAGE.md` is regenerated; 39 templates
+  became ready and one (2395) now stops at a Chat Trigger whose opening
+  messages are an expression.
+
 - `server.public_url` must now be an absolute `http` or `https` URL when it is set: the
   server refuses to start on a value such as `flows.example.com` or `https://`. Such a
   value already named no origin, so the embedded editor, a hosted chat's own page and
