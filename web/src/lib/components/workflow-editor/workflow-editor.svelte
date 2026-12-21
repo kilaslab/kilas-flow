@@ -2821,7 +2821,7 @@
 		{/if}
 
 		{#if narrow.current && propertyPanelOpen && selectedNode && selectedDefinition}
-			<div bind:this={propertyDialog} class="focus-region absolute inset-x-2 bottom-2 z-30 flex max-h-[min(28rem,calc(100%-1rem))] flex-col overflow-hidden rounded-xl border border-border bg-card shadow-xl" role="dialog" aria-modal="true" aria-label={m.editor_node_properties_aria({ name: selectedNode.name })} tabindex="-1" onkeydown={handlePropertyDialogKeydown}>
+			<div bind:this={propertyDialog} class="focus-region absolute inset-x-2 bottom-2 z-30 flex max-h-[min(28rem,calc(100%-1rem))] flex-col overflow-hidden rounded-xl border border-border bg-popover shadow-(--kf-shadow-3)" role="dialog" aria-modal="true" aria-label={m.editor_node_properties_aria({ name: selectedNode.name })} tabindex="-1" onkeydown={handlePropertyDialogKeydown}>
 				<div class="flex shrink-0 justify-end border-b border-border px-1 py-1"><button bind:this={propertyCloseButton} type="button" class="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-muted" aria-label={m.editor_close_properties_aria()} onclick={closePropertyPanel}><X aria-hidden="true" class="size-3.5" /></button></div>
 				<div class="flex min-h-0 flex-1 flex-col">
 					<PropertiesPanel node={selectedNode} definition={selectedDefinition} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} {workflowNodeNames} upstreamFieldPaths={selectedFieldPaths} expressionPreview={selectedExpressionPreview} pinned={selectedPinned} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} onReplace={locked ? undefined : () => selectedNode && openPickerForReplace(selectedNode.id)} suggestedReplacement={selectedSuggestion?.displayName ?? null} />
@@ -2833,7 +2833,7 @@
 			</div>
 		{/if}
 		{#if narrow.current && propertyPanelOpen && selectedUncatalogued && selectedNode}
-			<div class="focus-region absolute inset-x-2 bottom-2 z-30 max-h-[min(28rem,calc(100%-1rem))] overflow-hidden rounded-xl border border-border bg-card shadow-xl" role="dialog" aria-modal="true" aria-label={m.editor_node_details_aria({ name: selectedNode.name })} tabindex="-1" onkeydown={handlePropertyDialogKeydown}>
+			<div class="focus-region absolute inset-x-2 bottom-2 z-30 max-h-[min(28rem,calc(100%-1rem))] overflow-hidden rounded-xl border border-border bg-popover shadow-(--kf-shadow-3)" role="dialog" aria-modal="true" aria-label={m.editor_node_details_aria({ name: selectedNode.name })} tabindex="-1" onkeydown={handlePropertyDialogKeydown}>
 				<div class="flex justify-end border-b border-border px-1 py-1"><button type="button" class="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-muted" aria-label={m.editor_close_details_aria()} onclick={closePropertyPanel}><X aria-hidden="true" class="size-3.5" /></button></div>
 				<section aria-label={m.editor_node_details_aria({ name: selectedNode.name })} class="max-h-[min(24rem,calc(100%-3rem))] overflow-y-auto p-3">
 					<p class="flex items-center gap-2 text-xs font-semibold">
@@ -2902,7 +2902,7 @@
 	{#if shortcutsOpen}
 		<div class="absolute inset-0 z-50 grid place-items-center bg-background/60 p-4 backdrop-blur-sm" role="presentation">
 			<button type="button" tabindex="-1" aria-hidden="true" class="absolute inset-0 cursor-default" onclick={() => (shortcutsOpen = false)}></button>
-			<div class="relative max-h-[min(32rem,calc(100dvh-2rem))] w-full max-w-sm overflow-y-auto rounded-xl border border-border bg-popover p-4 shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="shortcut-title">
+			<div class="relative max-h-[min(32rem,calc(100dvh-2rem))] w-full max-w-sm overflow-y-auto rounded-xl border border-border bg-popover p-4 shadow-(--kf-shadow-3)" role="dialog" aria-modal="true" aria-labelledby="shortcut-title">
 				<h2 id="shortcut-title" class="text-sm font-semibold">{m.editor_keyboard_shortcuts()}</h2>
 				<!-- Rendered from the keymap itself, so a shortcut cannot exist in the
 				     handler and be missing from the list a user reads. -->
