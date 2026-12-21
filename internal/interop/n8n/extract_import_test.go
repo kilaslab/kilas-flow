@@ -183,9 +183,9 @@ func TestImportExtractFromFileTakesTheOptionsItReadsTheSameWay(t *testing.T) {
 		}
 	}
 	for parameters, option := range map[string]string{
-		`{"operation":"csv","options":{"encoding":"latin1"}}`: "encoding",
-		`{"operation":"xlsx","options":{"rawData":true}}`:     "rawData",
-		`{"operation":"xlsx","options":{"sheetName":"Q1"}}`:   "sheetName",
+		`{"operation":"csv","options":{"encoding":"latin1"}}`:      "encoding",
+		`{"operation":"xlsx","options":{"rawData":"={{ true }}"}}`: "rawData",
+		`{"operation":"xlsx","options":{"sheetName":"Q1"}}`:        "sheetName",
 	} {
 		if result := importFixture(t, extractNodeJSON(parameters)); !hasBlocking(result, "options", option) {
 			t.Errorf("%s: issues = %#v, want %s blocking", parameters, result.Unsupported, option)

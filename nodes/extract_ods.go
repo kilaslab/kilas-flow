@@ -8,6 +8,7 @@ import (
 	"io"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // ExtractOperationODS reads the first table of an OpenDocument spreadsheet
@@ -27,8 +28,11 @@ const odsMaxCells = 5_000_000
 // an amount of money, the ISO date or duration for a date or a time, true or
 // false for a boolean), not the text the sheet shows, so a formatted
 // "1.234,50 €" comes out as 1234.5, as XLSX's raw cell values do. A text cell
-// comes out as its paragraphs, joined by line breaks.
-func extractODSRows(payload []byte) (any, error) {
+// comes out as its paragraphs, joined by line breaks. With raw on, a typed
+// cell comes out as its value rather than as text: a number as a number, a
+// boolean as true or false, a date as its spreadsheet serial number and a
+// time as a fraction of a day, which is what n8n's RAW Data option gives.
+func extractODSRows(payload []byte, raw bool) (any, error) {
 	archive, err := zip.NewReader(bytes.NewReader(payload), int64(len(payload)))
 	if err != nil {
 		return nil, fmt.Errorf("the file is not a valid ODS spreadsheet: %w", err)
@@ -51,12 +55,12 @@ func extractODSRows(payload []byte) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return spreadsheetRecords(rows), nil
+	return spreadsheetRecords(rows, raw), nil
 }
 
 // odsFirstTable reads the rows of the document's first table:table, with
 // each row's trailing empty cells dropped and empty rows left out.
-func odsFirstTable(data []byte) ([][]string, error) {
+func odsFirstTable(data []byte) ([][]sheetCell, error) {
 	decoder := xml.NewDecoder(bytes.NewReader(data))
 	reader := odsReader{}
 	for {
@@ -89,20 +93,21 @@ func odsFirstTable(data []byte) ([][]string, error) {
 // written out only when a value follows it in the same row, and an empty row
 // is never copied at all.
 type odsReader struct {
-	rows       [][]string
+	rows       [][]sheetCell
 	seenTable  bool
 	tableDepth int // nesting of table:table, so a table inside a cell does not end the read
 	cells      int // cells expanded so far, against odsMaxCells
 
 	inRow      bool
 	rowRepeat  int
-	row        []string
+	row        []sheetCell
 	rowPending int // empty cells seen since the last value in this row
 
 	inCell      bool
 	cellRepeat  int
 	cellValue   string
-	typedValue  bool // the cell's value came from its office:*-value attribute
+	cellType    string // the cell's office:value-type
+	typedValue  bool   // the cell's value came from its office:*-value attribute
 	paragraphs  []string
 	paragraph   strings.Builder
 	inParagraph int // depth of text:p / text:h
@@ -202,6 +207,7 @@ func (reader *odsReader) startCell(element xml.StartElement) {
 	reader.inCell = true
 	reader.cellRepeat = odsRepeat(element, "number-columns-repeated")
 	reader.cellValue = ""
+	reader.cellType = ""
 	reader.typedValue = false
 	reader.paragraphs = nil
 	reader.inParagraph = 0
@@ -226,6 +232,7 @@ func (reader *odsReader) startCell(element xml.StartElement) {
 	if attribute != "" {
 		if value := odsAttribute(element, odsOfficeNS, attribute); value != "" {
 			reader.cellValue = value
+			reader.cellType = valueType
 			reader.typedValue = true
 		}
 	}
@@ -248,14 +255,18 @@ func (reader *odsReader) endCell() error {
 			return err
 		}
 		for ; reader.rowPending > 0; reader.rowPending-- {
-			reader.row = append(reader.row, "")
+			reader.row = append(reader.row, sheetCell{})
 		}
 	}
 	if err := reader.count(repeat); err != nil {
 		return err
 	}
+	cell := sheetCell{text: value}
+	if reader.typedValue {
+		cell.value, cell.typed = odsTypedValue(reader.cellType, value), true
+	}
 	for index := 0; index < repeat; index++ {
-		reader.row = append(reader.row, value)
+		reader.row = append(reader.row, cell)
 	}
 	return nil
 }
@@ -271,7 +282,7 @@ func (reader *odsReader) endRow() error {
 		if err := reader.count(len(reader.row)); err != nil {
 			return err
 		}
-		reader.rows = append(reader.rows, append([]string(nil), reader.row...))
+		reader.rows = append(reader.rows, append([]sheetCell(nil), reader.row...))
 	}
 	reader.rows = append(reader.rows, reader.row)
 	return nil
@@ -316,9 +327,152 @@ func odsRepeat(element xml.StartElement, local string) int {
 	return count
 }
 
+// sheetCell is one cell a spreadsheet reader read: text is the value as the
+// reader writes it by default, and value, when not nil, is the typed value
+// the RAW Data option asks for (a number, a boolean, or nil for a cell that
+// holds no value).
+type sheetCell struct {
+	text  string
+	value any
+	typed bool // value holds the typed value, even when it is nil
+}
+
+// rawValue is the cell as RAW Data reads it.
+func (cell sheetCell) rawValue() any {
+	if cell.typed {
+		return cell.value
+	}
+	return cell.text
+}
+
+// textCells wraps rows of text, which CSV reads, as cells with no typed
+// value: a CSV file has no types, so RAW Data reads its text as it is.
+func textCells(rows [][]string) [][]sheetCell {
+	cells := make([][]sheetCell, len(rows))
+	for index, row := range rows {
+		cells[index] = make([]sheetCell, len(row))
+		for column, text := range row {
+			cells[index][column] = sheetCell{text: text}
+		}
+	}
+	return cells
+}
+
+// odsTypedValue is an ODS cell's stored value as RAW Data reads it: a number
+// for a number, a percentage or an amount of money, true or false for a
+// boolean, the spreadsheet serial number (days since 30 December 1899) for a
+// date, and the fraction of a day for a time. A value that does not parse
+// stays text.
+func odsTypedValue(valueType, value string) any {
+	switch valueType {
+	case "float", "percentage", "currency":
+		if number, err := strconv.ParseFloat(strings.TrimSpace(value), 64); err == nil {
+			return number
+		}
+	case "boolean":
+		switch strings.ToLower(strings.TrimSpace(value)) {
+		case "true":
+			return true
+		case "false":
+			return false
+		}
+	case "date":
+		if serial, ok := spreadsheetDateSerial(value); ok {
+			return serial
+		}
+	case "time":
+		if seconds, ok := isoDurationSeconds(value); ok {
+			return seconds / 86400
+		}
+	}
+	return value
+}
+
+// spreadsheetEpoch is day 0 of a spreadsheet's date serial numbers, in the
+// 1900 date system both Excel and LibreOffice write by default. Counting from
+// 30 December 1899 gives the serial numbers Excel shows for every date after
+// February 1900.
+var spreadsheetEpoch = time.Date(1899, time.December, 30, 0, 0, 0, 0, time.UTC)
+
+// spreadsheetDateSerial turns an ISO date or date-time, read as UTC, into its
+// serial number: whole days since the epoch plus the time as a fraction of a
+// day.
+func spreadsheetDateSerial(value string) (float64, bool) {
+	text := strings.TrimSpace(value)
+	for _, layout := range []string{time.RFC3339Nano, "2006-01-02T15:04:05.999999999", "2006-01-02T15:04", "2006-01-02"} {
+		parsed, err := time.Parse(layout, text)
+		if err != nil {
+			continue
+		}
+		return parsed.Sub(spreadsheetEpoch).Seconds() / 86400, true
+	}
+	return 0, false
+}
+
+// isoDurationSeconds reads the ISO 8601 durations ODS stores times as, such
+// as PT12H30M00S or P1DT2H, into seconds.
+func isoDurationSeconds(value string) (float64, bool) {
+	text := strings.ToUpper(strings.TrimSpace(value))
+	negative := strings.HasPrefix(text, "-")
+	text = strings.TrimPrefix(text, "-")
+	if !strings.HasPrefix(text, "P") || len(text) < 2 {
+		return 0, false
+	}
+	text = text[1:]
+	total := 0.0
+	inTime := false
+	number := strings.Builder{}
+	for _, character := range text {
+		switch {
+		case character == 'T':
+			if inTime || number.Len() > 0 {
+				return 0, false
+			}
+			inTime = true
+		case (character >= '0' && character <= '9') || character == '.' || character == ',':
+			if character == ',' {
+				character = '.'
+			}
+			number.WriteRune(character)
+		default:
+			amount, err := strconv.ParseFloat(number.String(), 64)
+			if err != nil {
+				return 0, false
+			}
+			number.Reset()
+			var unit float64
+			switch {
+			case character == 'D' && !inTime:
+				unit = 86400
+			case character == 'W' && !inTime:
+				unit = 7 * 86400
+			case character == 'H' && inTime:
+				unit = 3600
+			case character == 'M' && inTime:
+				unit = 60
+			case character == 'S' && inTime:
+				unit = 1
+			default:
+				// Years and months have no fixed length, and a time cell
+				// never stores them.
+				return 0, false
+			}
+			total += amount * unit
+		}
+	}
+	if number.Len() > 0 {
+		return 0, false
+	}
+	if negative {
+		total = -total
+	}
+	return total, true
+}
+
 // spreadsheetRecords turns rows into records keyed by the first row, the
-// shape every native spreadsheet reader emits.
-func spreadsheetRecords(rows [][]string) []any {
+// shape every native spreadsheet reader emits. A column is named by its
+// header cell's text; with raw on, a cell's value is its typed value.
+func spreadsheetRecords(rows [][]sheetCell, raw bool) []any {
 	if len(rows) == 0 {
 		return []any{}
 	}
@@ -327,11 +481,14 @@ func spreadsheetRecords(rows [][]string) []any {
 	for _, row := range rows[1:] {
 		record := make(map[string]any, len(headers))
 		for index, header := range headers {
-			value := ""
+			var value any = ""
 			if index < len(row) {
-				value = row[index]
+				value = row[index].text
+				if raw {
+					value = row[index].rawValue()
+				}
 			}
-			record[strings.TrimSpace(header)] = value
+			record[strings.TrimSpace(header.text)] = value
 		}
 		items = append(items, record)
 	}

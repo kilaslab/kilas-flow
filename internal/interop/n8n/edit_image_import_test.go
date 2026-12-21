@@ -151,10 +151,9 @@ func TestEditImageRefusesWhatTheNativeNodeDoesNot(t *testing.T) {
 		parameters string
 		needle     string
 	}{
-		"draw":           {`{"operation":"draw","primitive":"circle"}`, "the draw operation"},
 		"shear":          {`{"operation":"shear","degreesX":10}`, "the shear operation"},
 		"transparent":    {`{"operation":"transparent","color":"#ff0000"}`, "the transparent operation"},
-		"a step":         {`{"operation":"multiStep","operations":{"operations":[{"operation":"resize"},{"operation":"draw"}]}}`, "the draw operation"},
+		"a step":         {`{"operation":"multiStep","operations":{"operations":[{"operation":"draw"},{"operation":"shear"}]}}`, "the shear operation"},
 		"an operator":    {`{"operation":"composite","dataPropertyNameComposite":"logo","operator":"Multiply"}`, "the Multiply operator"},
 		"a step's":       {`{"operation":"multiStep","operations":{"operations":[{"operation":"composite","operator":"Xor"}]}}`, "the Xor operator"},
 		"writing WebP":   {`{"operation":"resize","options":{"format":"webp"}}`, "writes WebP"},
