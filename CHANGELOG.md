@@ -251,9 +251,6 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Changed
 
-- The inspector no longer draws a frame around a whole list of conditions,
-  rules, fields or assignments: each row keeps its own card, so the IF,
-  Switch and Set panels stack at most two bordered boxes.
 - Every empty list uses one empty-state composition (a glyph chip, a title, a
   line of what to do and at most one action), including the Executions tab
   of a workflow, which had its own.
@@ -278,6 +275,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   sit on the overlay surface with the level-2 shadow; dialogs and sheets use
   level 3. Dialogs take one of three widths (400, 560 or 720 px) and never
   scroll sideways. Tooltips are no longer inverted.
+
+- The inspector no longer draws a frame around a whole list of conditions,
+  rules, fields or assignments: each row keeps its own card, so the IF,
+  Switch and Set panels stack at most two bordered boxes.
 
 - n8n's Split In Batches version 1 and 2 import without a blocking entry when
   no node reads the loop's context; one whose `noItemsLeft`,
