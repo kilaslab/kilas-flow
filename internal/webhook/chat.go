@@ -98,6 +98,11 @@ const (
 	ChatDefaultGetStarted       = "Start chatting"
 )
 
+// ChatDefaultInitialMessages is the node's default opening message. Unlike
+// the words above, the page shows no opening message when the parameter is
+// absent, so an import that wants the default writes it.
+const ChatDefaultInitialMessages = "Hello! How can I help?"
+
 // ChatWidgetScriptPath is where the chat widget's hosted-page script is
 // served. The widget's files are built and served by their own package; this
 // boundary only names the address the page loads.

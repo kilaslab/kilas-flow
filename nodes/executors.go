@@ -85,6 +85,7 @@ func RegisterExecutors(registry *engine.Registry, httpPolicy safehttp.Policy, da
 		ChainSummarizationV2ExecutorID:   engine.ExecutorFunc(rootChains.executeChainSummarizationV2),
 		ChainRetrievalQaExecutorID:       engine.ExecutorFunc(rootChains.executeChainRetrievalQa),
 		SentimentAnalysisExecutorID:      engine.ExecutorFunc(rootChains.executeSentimentAnalysis),
+		SentimentAnalysisV2ExecutorID:    engine.ExecutorFunc(rootChains.executeSentimentAnalysisV2),
 		WorkflowToolExecutorID:           engine.ExecutorFunc(executeWorkflowTool),
 		CalculatorExecutorID:             engine.ExecutorFunc(executeCalculator),
 		CalculatorToolExecutorID:         engine.ExecutorFunc(executeCalculatorTool),

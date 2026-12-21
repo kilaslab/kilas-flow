@@ -76,7 +76,10 @@ embedded mode, where your widget decides its own look.
 
 Basic auth is checked like any webhook's, in constant time against the stored
 credential. Its challenge names the chat's own route as the realm, so a browser
-that remembers the password of one chat does not offer it to another.
+that remembers the password of one chat does not offer it to another. A public
+chat set to basic auth is refused at activation until its credential is
+attached; a private chat asks no one to sign in, so basic auth left over from
+when it was public needs none.
 
 **KilasFlow user auth** admits exactly the callers the API would:
 
@@ -469,5 +472,44 @@ the LangChain history. One difference is deliberate:
 - n8n's `n8nUserAuth` is `kilasflowUserAuth` here, and it also admits embed
   sessions, which is how a SaaS lets its own customers into a chat.
 
-Importing an n8n workflow does not yet carry the public chat's settings: the
-trigger arrives private, and the import report lists what was dropped.
+Importing an n8n workflow carries the chat as it was: public or private,
+hosted or embedded, its authentication, opening messages and options, from
+every version n8n publishes (1 to 1.5). A setting the export left out because it
+held n8n's default arrives as the value the chat ran with. The import report
+names what changes:
+
+- `n8nUserAuth` arrives as `kilasflowUserAuth`. n8n's
+  `requireExecuteAccess` and `trustedSource` are not carried, so any signed-in
+  member of the workspace can chat. The item carries `user` as `{id, email}`
+  for signed-in members, whatever `includeUserInOutput` said, and without
+  n8n's `firstName` and `lastName`; an embed session's message carries no
+  `user`.
+- A private chat's authentication is not carried: n8n never asks a private
+  chat's visitors to sign in. An `httpBasicAuth` credential is left behind
+  wherever n8n did not use it: on a private chat, and on a public chat whose
+  authentication is `none` or `n8nUserAuth`. It stays for an `authentication`
+  that is an expression, which may pick basic auth.
+- The memory wired into a public chat that shows earlier messages from memory
+  stays wired, and so does one wired into a chat whose `options` are one
+  expression. A private chat has no Memory input in n8n, so a memory wired to
+  one, and its `loadPreviousSession: memory`, are not carried.
+- `responseNodes` is kept and flagged; the chat is refused at activation until
+  Respond to Chat arrives or the response mode is changed.
+- An expression in a chat setting, or in place of the whole `options`, is kept
+  and flagged, since the chat refuses one; so is a value the chat does not
+  accept, such as a `public` that is not true or false. The editor shows
+  `options` that are one expression as unreadable, with a Clear button: clear
+  them and add each option again.
+- n8n Chat Hub's settings and `options.autoSaveHighlightedData` are not
+  carried, and files are named `data0`, `data1`, … whatever
+  `options.binaryPropertyName` said.
+- Texts left at n8n's defaults show KilasFlow's own wording, and a hosted page
+  left at n8n's greeting opens with KilasFlow's default one.
+
+The chat's address is minted here on activation, so every page that embeds the
+chat and every link shared to it needs the new address. Exporting writes the
+chat back under n8n's keys, `kilasflowUserAuth` as `n8nUserAuth` with
+`includeUserInOutput` on; a private chat is written without the authentication,
+hosted-page options, allowed origins, earlier messages, Respond to Webhook
+answer and wired memory n8n's private chat does not have. The full list is in
+[Migrating from n8n](/guides/n8n-migration/#triggers).

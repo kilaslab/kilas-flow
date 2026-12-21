@@ -4,7 +4,9 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
+import { appTokenSheet } from './app-css';
 import { scanSvelte, sourceFiles, utilityOf, type ClassSet } from './class-scan';
+import { tokenEnv } from './css-tokens';
 
 // FEAT-3ykb4v criterion 1: an overlay surface (bg-popover: menus, popovers,
 // toolbars, toasts, dialogs) takes its shadow from the elevation tokens,
@@ -53,5 +55,14 @@ describe('overlay elevation (FEAT-3ykb4v criterion 1)', () => {
 
 	it('gives every overlay surface an elevation token, never a stock shadow', () => {
 		expect(offenders(sets)).toEqual([]);
+	});
+});
+
+// The overlay surface reads as raised: in dark, --kf-overlay sits at least
+// ΔL 0.08 above the page background (audit §5, FEAT-3ykb4v criterion 1).
+describe('overlay lift (FEAT-3ykb4v criterion 1)', () => {
+	it('keeps --kf-overlay ≥ ΔL 0.08 above --kf-bg in dark', () => {
+		const env = tokenEnv(appTokenSheet(), 'dark');
+		expect(env.color('--kf-overlay').l - env.color('--kf-bg').l).toBeGreaterThanOrEqual(0.08);
 	});
 });
