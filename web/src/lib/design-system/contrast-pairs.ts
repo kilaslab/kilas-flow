@@ -67,6 +67,16 @@ export const RUN_STATE_PAIRS: ContrastPair[] = [
 	text('--muted-foreground', '--kf-canvas')
 ];
 
+/**
+ * Pairs the design budget (FEAT-egm8bf AC3) found failing on a live page:
+ * a status badge's text on its subtle fill over the page background (not only
+ * over --kf-raised), and the canvas credit link on the canvas.
+ */
+export const PAGE_PAIRS: ContrastPair[] = [
+	...STATUSES.map((s) => text(`--kf-${s}`, `--kf-${s}-subtle`, '--kf-bg')),
+	text('--kf-fg-muted', '--kf-canvas')
+];
+
 /** Guards the shadcn/Tailwind aliases that existing markup still uses. */
 export const ALIAS_PAIRS: ContrastPair[] = [
 	text('--foreground', '--background'),
