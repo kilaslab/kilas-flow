@@ -81,7 +81,7 @@
 			</button>
 		{/snippet}
 	</Dialog.Trigger>
-	<Dialog.Content aria-describedby="export-n8n-description" class="max-h-[85vh] overflow-y-auto sm:max-w-3xl">
+	<Dialog.Content aria-describedby="export-n8n-description" size="lg" class="max-h-[85vh] overflow-y-auto">
 		<Dialog.Header>
 			<Dialog.Title>{m.workflows_export_title({ name: workflowName })}</Dialog.Title>
 			<Dialog.Description id="export-n8n-description">

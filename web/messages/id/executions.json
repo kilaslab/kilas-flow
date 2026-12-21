@@ -51,7 +51,6 @@
   "executions_run_failed": "Prosesnya gagal.",
   "executions_full_error_json": "JSON galat lengkap",
   "executions_copy_error": "Salin galat",
-  "executions_copied": "Tersalin.",
   "executions_loading_graph": "Memuat graf yang dijalankan eksekusi ini…",
   "executions_node_data": "Data node",
   "executions_select_node_hint": "Pilih node di kanvas untuk memeriksa data yang diterima dan dihasilkannya.",

@@ -228,6 +228,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Changed
 
+- **Toasts, menus and dialogs.** One toast system is mounted at the root for
+  every page and the embedded editor, styled with the theme tokens and
+  announced through a polite live region. Every copy button confirms (or says
+  it could not copy) in a toast instead of an inline line of its own, and a
+  data table export confirms there too. Menus, popovers, selects and tooltips
+  sit on the overlay surface with the level-2 shadow; dialogs and sheets use
+  level 3. Dialogs take one of three widths (400, 560 or 720 px) and never
+  scroll sideways. Tooltips are no longer inverted.
+
 - n8n's Split In Batches version 1 and 2 import without a blocking entry when
   no node reads the loop's context; one whose `noItemsLeft`,
   `currentRunIndex` or `maxRunIndex` another node reads is still blocking, and

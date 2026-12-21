@@ -173,7 +173,6 @@
 		}
 	],
 	"editor_copy_for_node": "for {name}",
-	"editor_clipboard_unavailable": "The clipboard is unavailable here. Select the URL above and copy it by hand.",
 	"editor_dismiss_notice_aria": "Dismiss the activation notice for {name}",
 	"editor_activation_trigger_failed": "A trigger could not register with its service, so the workflow was left inactive — {error}",
 	"editor_chat_thinking": "Thinking…",
