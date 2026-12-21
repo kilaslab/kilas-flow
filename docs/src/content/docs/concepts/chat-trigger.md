@@ -656,12 +656,15 @@ names what changes:
   under `data`) and 1.3 (passes on the chat's message), which here is 1.2's.
 - An expression in a chat setting, or in place of the whole `options`, is kept
   and flagged, since the chat refuses one; so is a value the chat does not
-  accept, such as a `public` that is not true or false. A text setting that n8n
-  marked as an expression but that holds no `{{ }}`, such as an opening message
-  written `=Hi there!`, is not one: n8n's editor adds the `=` to any field
-  switched to Expression, so it arrives as the text after the `=`. The editor shows
+  accept, such as a `public` that is not true or false. The editor shows
   `options` that are one expression as unreadable, with a Clear button: clear
   them and add each option again.
+- A text setting that n8n marked as an expression but that has no `{{` in it,
+  such as an opening message written `=Hi there!`, is not an expression: n8n's
+  editor adds the `=` to any field switched to Expression and shows the text
+  after it, so that text is what arrives. Allowed origins are the exception,
+  since n8n reads them without evaluating them, and so is a text that starts
+  `==`; both stay expressions.
 - n8n Chat Hub's settings and `options.autoSaveHighlightedData` are not
   carried, and files are named `data0`, `data1`, … whatever
   `options.binaryPropertyName` said.

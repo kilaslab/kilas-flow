@@ -752,42 +752,43 @@ func TestChatTriggerImportReportsExpressionSettings(t *testing.T) {
 // n8n's editor marks any field switched to Expression with `=`, and evaluates
 // one that holds no {{ }} to the text after the `=`. A chat text written that
 // way, such as a template's opening message, arrives as that fixed text with
-// nothing to report, and the chat activates; a text holding {{ }} is still an
-// expression, and a setting that is a choice rather than text is unchanged.
+// nothing to report, the chat activates, and the export writes the text back.
+// A text holding {{ }}, a setting that is a choice, allowed origins (which
+// n8n reads unevaluated) and a text that starts `==` stay expressions.
 func TestChatTriggerImportReadsExpressionTextsWithoutTemplatesAsText(t *testing.T) {
 	t.Parallel()
 
 	result := importFixture(t, chatWorkflow("1.4", `{"public":true,"initialMessages":"=Hi there! 👋\nHow can I help?",`+
-		`"options":{"title":"=Support","subtitle":"=","allowedOrigins":"=https://a.example","customCss":"=.chat { color: red; }",`+
-		`"inputPlaceholder":"={{ $env.HINT }}","responseMode":"=lastNode"}}`, "", "", ""))
+		`"options":{"title":"=Support","subtitle":"=","customCss":"=.chat { color: red; }","allowedFilesMimeTypes":"=image/*",`+
+		`"inputPlaceholder":"={{ $env.HINT }}","getStarted":"==Start","allowedOrigins":"=https://a.example","responseMode":"=lastNode"}}`, "", "", ""))
 	parameters := chatParameters(t, result)
 	if got := parameters["initialMessages"]; got != "Hi there! 👋\nHow can I help?" {
 		t.Errorf("initialMessages = %#v, want the text after the expression marker", got)
 	}
 	options := parameters["options"].(map[string]any)
-	for key, want := range map[string]string{"title": "Support", "subtitle": "", "allowedOrigins": "https://a.example", "customCss": ".chat { color: red; }"} {
+	for key, want := range map[string]string{"title": "Support", "subtitle": "", "customCss": ".chat { color: red; }", "allowedFilesMimeTypes": "image/*"} {
 		if got := options[key]; got != want {
 			t.Errorf("options.%s = %#v, want %q", key, got, want)
 		}
 	}
 	issues := chatIssues(result)
-	for _, field := range []string{"initialMessages", "options.title", "options.subtitle", "options.allowedOrigins", "options.customCss"} {
+	for _, field := range []string{"initialMessages", "options.title", "options.subtitle", "options.customCss", "options.allowedFilesMimeTypes"} {
 		if issue, reported := issues[field]; reported {
 			t.Errorf("%s reported %#v, want nothing: it is fixed text", field, issue)
 		}
 	}
-	if placeholder, isMap := options["inputPlaceholder"].(map[string]any); !isMap || placeholder["mode"] != "expression" {
-		t.Errorf("options.inputPlaceholder = %#v, want the expression carried", options["inputPlaceholder"])
-	}
-	if issues["options.inputPlaceholder"].Severity != n8n.SeverityBlocking {
-		t.Errorf("options.inputPlaceholder issue = %#v, want blocking", issues["options.inputPlaceholder"])
-	}
-	// A choice is not text: the response mode stays an expression, as before.
-	if issues["options.responseMode"].Severity != n8n.SeverityBlocking {
-		t.Errorf("options.responseMode issue = %#v, want blocking", issues["options.responseMode"])
+	for key, want := range map[string]string{"inputPlaceholder": "{{ $env.HINT }}", "getStarted": "=Start", "allowedOrigins": "https://a.example", "responseMode": "lastNode"} {
+		field := "options." + key
+		if expression, isMap := options[key].(map[string]any); !isMap || expression["mode"] != "expression" || expression["value"] != want {
+			t.Errorf("%s = %#v, want the expression %q carried", field, options[key], want)
+		}
+		if issues[field].Severity != n8n.SeverityBlocking {
+			t.Errorf("%s issue = %#v, want blocking", field, issues[field])
+		}
 	}
 
-	// With nothing left but plain-text expressions, the chat activates.
+	// With nothing left but plain-text expressions, the chat activates, and
+	// the export writes the fixed texts n8n showed.
 	plain := importFixture(t, chatWorkflow("1.4", `{"public":true,"initialMessages":"=Hi there!","options":{"title":"=Support"}}`, "", "", ""))
 	for _, issue := range plain.Unsupported {
 		if issue.NodeName == chatName && issue.Severity == n8n.SeverityBlocking {
@@ -796,6 +797,19 @@ func TestChatTriggerImportReadsExpressionTextsWithoutTemplatesAsText(t *testing.
 	}
 	if err := compileImportedChat(t, plain.Document, false); err != nil {
 		t.Errorf("Compile() error = %v, want the chat to activate", err)
+	}
+	document := plain.Document
+	document.ID = "wf_chat"
+	exported := exportFixture(t, document)
+	var chat n8n.Node
+	for _, candidate := range exported.Nodes {
+		if candidate.Name == chatName {
+			chat = candidate
+		}
+	}
+	exportedOptions, _ := chat.Parameters["options"].(map[string]any)
+	if chat.Parameters["initialMessages"] != "Hi there!" || exportedOptions["title"] != "Support" {
+		t.Errorf("exported initialMessages %#v, title %#v, want the fixed texts", chat.Parameters["initialMessages"], exportedOptions["title"])
 	}
 }
 
@@ -820,9 +834,6 @@ func TestChatTriggerRoundTrips(t *testing.T) {
 		// A chat that may be public keeps what n8n reads only for a public
 		// one, on the way out as on the way in.
 		{"public an expression", "1.4", `{"public":"={{ $env.X }}","authentication":"basicAuth","options":{"title":"T","responseMode":"responseNode"}}`, "", 1.4},
-		// Texts n8n marked as expressions but that hold no {{ }} cross as
-		// the fixed texts they evaluated to.
-		{"expression texts without templates", "1.4", `{"public":true,"initialMessages":"=Hi","options":{"title":"=Support"}}`, "", 1.4},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
