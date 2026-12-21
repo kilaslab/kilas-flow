@@ -256,7 +256,7 @@
 		{/if}
 
 		<div class="space-y-4">
-			{#each session.messages as message (message.id)}
+			{#each session.messages as message, index (message.id)}
 				{#if message.role === 'user'}
 					<div class="group/message flex items-end justify-end gap-1" data-role="user">
 						<div class={ACTIONS} role="group" aria-label={m.editor_chat_message_actions()}>
@@ -271,6 +271,10 @@
 					</div>
 				{:else if message.role === 'assistant'}
 					{@const copied = copy.copied(message.id)}
+					<!-- A run that sent several messages (Respond to Chat) gets one
+					     meta line, under the last thing it said. -->
+					{@const next = session.messages[index + 1]}
+					{@const runContinues = next !== undefined && next.role !== 'user' && next.execution?.id === message.execution.id}
 					<div class="group/message space-y-2" data-role="assistant">
 						{#if message.tools.length > 0}
 							{@render toolSteps(message.tools, false)}
@@ -279,7 +283,9 @@
 							<ChatMarkdown text={message.text} />
 						</div>
 						<div class="flex min-h-6 flex-wrap items-center gap-x-2 text-2xs text-muted-foreground">
-							{@render runMeta(message.id, message.execution.id, message.seconds)}
+							{#if !runContinues}
+								{@render runMeta(message.id, message.execution.id, message.seconds)}
+							{/if}
 							<!-- A copy that worked shows as the tick; the app's toast says
 							     whether it worked, failure included. -->
 							<div class="ml-auto flex items-center gap-2">
@@ -342,6 +348,13 @@
 
 			{#if session.sending}
 				<div class="space-y-2" data-testid="workflow-chat-pending">
+					<!-- Its own role: a message still arriving is not yet one of the
+					     run's replies, which the run's record adds once it is done. -->
+					{#each session.liveSent as sent (sent.key)}
+						<div class="text-xs leading-5 text-foreground" data-role="assistant-live" data-testid="workflow-chat-live-message">
+							<ChatMarkdown text={sent.text} />
+						</div>
+					{/each}
 					{#if live.tools.length > 0}
 						{@render toolSteps(live.tools, true)}
 					{/if}
@@ -367,7 +380,11 @@
 		</div>
 	</div>
 
-	{#if dirty && !session.sending}
+	{#if session.waiting && !session.sending}
+		<p class="shrink-0 border-t border-border bg-(--kf-info-subtle) px-3 py-1 text-2xs leading-4 text-foreground" data-testid="workflow-chat-waiting">
+			{m.editor_chat_waiting_hint()}
+		</p>
+	{:else if dirty && !session.sending}
 		<p class="shrink-0 border-t border-border bg-warning/10 px-3 py-1 text-2xs leading-4 text-foreground" data-testid="workflow-chat-unsaved">
 			{m.editor_chat_unsaved()}
 		</p>
@@ -383,7 +400,7 @@
 		}}
 	>
 		<div class="focus-within-ring flex items-end gap-2 rounded-(--kf-radius-md) border border-border bg-background px-2 py-1 transition-colors">
-			<label class="sr-only" for="workflow-chat-input">{m.editor_chat_placeholder()}</label>
+			<label class="sr-only" for="workflow-chat-input">{session.waiting ? m.editor_chat_answer_placeholder() : m.editor_chat_placeholder()}</label>
 			<textarea
 				id="workflow-chat-input"
 				data-testid="workflow-chat-input"
@@ -391,7 +408,7 @@
 				bind:value={session.draft}
 				rows="1"
 				class="field-sizing-content max-h-32 min-h-6 min-w-0 flex-1 resize-none bg-transparent text-xs leading-6 focus-delegate placeholder:text-muted-foreground"
-				placeholder={m.editor_chat_placeholder()}
+				placeholder={session.waiting ? m.editor_chat_answer_placeholder() : m.editor_chat_placeholder()}
 				aria-describedby="workflow-chat-hint"
 				onkeydown={onKeydown}
 			></textarea>

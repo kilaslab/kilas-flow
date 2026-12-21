@@ -555,6 +555,23 @@ export interface CSVImportReport {
   updated: number;
 }
 
+export interface ChatReplyInputBody {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /**
+     * The reply, which becomes the waiting node's output as chatInput
+     * @minLength 1
+     * @maxLength 65536
+     */
+  chatInput: string;
+  /**
+     * The editor chat's session: the sessionId of the message that started the run
+     * @minLength 1
+     * @maxLength 200
+     */
+  sessionId: string;
+}
+
 export interface ClearedDatastoreOutputBody {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
@@ -1878,6 +1895,8 @@ export interface ExecutionResource {
   trigger: string;
   /** The trigger node this run started from, when one workflow declares several */
   triggerNodeId?: string;
+  /** The question a Respond to Chat node asked, for a run waiting on the chat's reply only */
+  waitingChatMessage?: string;
   workflowId: string;
   workflowVersionId: string;
 }
@@ -7197,6 +7216,56 @@ export const cancelExecution = async (id: string, options?: RequestInit): Promis
 
   const data: cancelExecutionResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as cancelExecutionResponse
+}
+
+
+
+export type replyToExecutionChatResponse202 = {
+  data: ExecutionRequestResource
+  status: 202
+}
+
+export type replyToExecutionChatResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 202>
+}
+
+export type replyToExecutionChatResponseSuccess = (replyToExecutionChatResponse202) & {
+  headers: Headers;
+};
+export type replyToExecutionChatResponseError = (replyToExecutionChatResponseDefault) & {
+  headers: Headers;
+};
+
+export type replyToExecutionChatResponse = (replyToExecutionChatResponseSuccess | replyToExecutionChatResponseError)
+
+export const getReplyToExecutionChatUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/executions/${id}/chat-reply`
+}
+
+/**
+ * Answers the question a Respond to Chat node set to wait asked in a run the editor's test chat started, as the public chat's next message in the session would: the reply becomes the waiting node's output, with the text in chatInput, and the run is queued again. Only a signed-in member may answer, only a manual run a signed-in member queued from the chat (not a retry), and only in the session that started it. A run that is not waiting on the chat, whose wait expired, or whose question another reply answered first is refused with 409; the wait is consumed in one step, so of two racing replies one resumes the run. Text only: a reply carries no files.
+ * @summary Answer a run's chat question from the editor
+ */
+export const replyToExecutionChat = async (id: string,
+    chatReplyInputBody: NonReadonly<ChatReplyInputBody>, options?: RequestInit): Promise<replyToExecutionChatResponse> => {
+
+  const res = await fetch(getReplyToExecutionChatUrl(id),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', chatReplyInputBody, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: replyToExecutionChatResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as replyToExecutionChatResponse
 }
 
 

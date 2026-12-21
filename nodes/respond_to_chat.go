@@ -10,6 +10,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
+	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/sqlnode"
 	"github.com/kilaslab/kilas-flow/internal/webhook"
@@ -205,9 +206,9 @@ func (executor *RespondToChatExecutor) Execute(ctx context.Context, ir workflow.
 		if request.Execution.CalledWorkflow() {
 			return nil, engine.SuspendInCalledWorkflowError(request.Workflow.Name, ir.Name)
 		}
-		if request.Execution.Mode != string(execution.TriggerWebhook) {
-			return nil, fmt.Errorf("node %q waits for the chat's reply, which only the public chat can send: "+
-				"make the chat public and send the message there, or set the node to send without waiting while you test from the canvas", ir.Name)
+		if request.Execution.Mode != string(execution.TriggerWebhook) && !editorChatRun(request) {
+			return nil, fmt.Errorf("node %q waits for the chat's reply, which only a chat can send: "+
+				"send the message from the editor's chat or the public chat, or set the node to send without waiting", ir.Name)
 		}
 		if err := respondToChatAnswerable(request); err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
@@ -244,6 +245,24 @@ func respondToChatTrigger(request engine.Request) error {
 		return fmt.Errorf("set the chat trigger's response mode to Using Respond to Chat nodes (%s) for this node to answer", webhook.ChatRespondNodes)
 	}
 	return nil
+}
+
+// editorChatRun reports whether a manual run is one the editor's test chat
+// started: queued by a signed-in member, or with no actor on an install with
+// sign-in turned off (never by an API key or an embed session), with a chat
+// message and its session as its trigger item. The editor's chat answers
+// such a run's wait through the execution's chat-reply endpoint, which takes
+// a reply only from the same kind of caller and in the same session. A retry
+// is refused by respondToChatAnswerable, as for the public chat.
+func editorChatRun(request engine.Request) bool {
+	if request.Execution.Mode != string(execution.TriggerManual) {
+		return false
+	}
+	if kind := request.Execution.ActorKind; kind != repository.ActorKindUser && kind != "" {
+		return false
+	}
+	sessionID, _ := request.Input.JSON["sessionId"].(string)
+	return sessionID != ""
 }
 
 // respondToChatAnswerable refuses to wait in a run nobody's next message can

@@ -419,6 +419,9 @@
 			// Chat sends the message payload on the same endpoint.
 			// A dirty canvas arrives as `selection.document` and runs as a draft:
 			// what is on screen, without a revision being created for it.
+			// A run an embed session queued never waits on the editor's chat
+			// (the server refuses), so there is no question here to answer.
+			if (selection?.chatReply) throw new Error(m.editor_chat_reply_unavailable());
 			const request = runRequest(selection);
 			const queued = request.draft ? await runWorkflowDraft(currentWorkflow.id, request.body) : await runWorkflow(currentWorkflow.id, request.body);
 			if (queued.status !== 202) throw new Error(m.workflows_unexpected_workflow_run());

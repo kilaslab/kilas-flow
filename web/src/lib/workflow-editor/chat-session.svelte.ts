@@ -1,7 +1,7 @@
 import type { ExecutionResource } from '#lib/api/generated/models/index.js';
 import * as m from '#lib/paraglide/messages.js';
 
-import { chatReplyFromExecution, newChatSessionId, type ChatSendPayload } from './chat';
+import { chatReplyFromExecution, chatResponderReplies, liveChatMessage, newChatSessionId, sentChatMessages, waitingChatQuestion, type ChatReply, type ChatSendPayload } from './chat';
 import { IDLE_RECALL, recall, sentHistory, settleRecall, type RecallDirection, type RecallState } from './chat-history';
 import { reduceChatStream, type ChatToolStep } from './chat-stream';
 import type { ExecutionEvent } from './event-stream.svelte';
@@ -40,7 +40,33 @@ export type ChatHost = {
 	nodes: () => NamedNode[];
 	/** Another run of the workflow is in flight, so nothing can be sent. */
 	busy: () => boolean;
+	/**
+	 * The Chat Trigger answers through Respond to Chat nodes (response mode
+	 * responseNodes): the reply is the messages they sent, not the last node's
+	 * output. Absent means it does not.
+	 */
+	respondsWithNodes?: () => boolean;
+	/**
+	 * Answers the question a run waiting on a Respond to Chat node asked, and
+	 * follows the run on until it finishes or asks again. Its stream opens
+	 * after event `after`, the pause, as Last-Event-ID would. Absent: a
+	 * waiting run is never answered here, and the next message starts a new
+	 * run.
+	 */
+	reply?: (executionId: string, payload: ChatSendPayload, onEvent: (event: ExecutionEvent) => void, after: number) => Promise<ExecutionResource>;
+	/**
+	 * Gives up on a run waiting for the chat's reply: Reset session cancels
+	 * it, and so does leaving the editor (`leaving`), where the request must
+	 * outlive the page.
+	 */
+	abandon?: (executionId: string, leaving?: boolean) => Promise<void>;
 };
+
+/** A run of this session waiting on a Respond to Chat node's question. */
+export type ChatWait = { executionId: string; question: string };
+
+/** A message a Respond to Chat node sent while its run is still going. */
+export type LiveChatMessage = { key: string; text: string };
 
 /**
  * One test conversation with a Chat Trigger: its session id, its messages,
@@ -60,6 +86,11 @@ export class ChatSession {
 	sending = $state(false);
 	/** The `ai.*` events of the reply in flight; node events are the logs' business. */
 	liveEvents = $state.raw<ExecutionEvent[]>([]);
+	/**
+	 * The messages the run in flight's Respond to Chat nodes sent so far, as
+	 * they arrive; the finished run's own record replaces them.
+	 */
+	liveSent = $state.raw<LiveChatMessage[]>([]);
 	/** The message whose run the logs show in place of the latest run. */
 	selectedRun = $state<string | null>(null);
 	/**
@@ -68,6 +99,11 @@ export class ChatSession {
 	 * it again mid-reply goes on counting from the send, not from zero.
 	 */
 	startedAt = $state<number | null>(null);
+	/**
+	 * The run waiting for this session's answer, which the next message
+	 * answers instead of starting a new run; null while none waits.
+	 */
+	waiting = $state<ChatWait | null>(null);
 
 	readonly live = $derived(reduceChatStream(this.liveEvents));
 	readonly history = $derived(sentHistory(this.messages.flatMap((message) => (message.role === 'user' ? [message.text] : []))));
@@ -78,6 +114,16 @@ export class ChatSession {
 
 	#host: ChatHost;
 	#recall: RecallState = IDLE_RECALL;
+	/** The messages of the waiting run already in the conversation, by key, so its next part adds only what follows. */
+	#shown = new Set<string>();
+	/**
+	 * The waiting run's pause in its event stream: its `execution.waiting`
+	 * event, or the last event seen when the run's record said it waits before
+	 * that event arrived. The resumed run's stream opens after it.
+	 */
+	#pausedAfter = 0;
+	/** The editor went away: a run that asks now has nobody to answer it. */
+	#left = false;
 
 	constructor(host: ChatHost) {
 		this.#host = host;
@@ -114,22 +160,74 @@ export class ChatSession {
 		this.sending = true;
 		this.startedAt = Date.now();
 		this.liveEvents = [];
+		this.liveSent = [];
+		// A waiting run is answered once: whatever comes of this message, the
+		// next one starts a new run unless the run asks again.
+		const answering = this.#host.reply ? this.waiting : null;
+		this.waiting = null;
+		if (!answering) {
+			this.#shown = new Set();
+			this.#pausedAfter = 0;
+		}
+		const after = this.#pausedAfter;
+		// Where this run's stream stands: its last event, and its pause once
+		// it pauses. Event ids count within one server process, so neither is
+		// compared with the resumed stream's ids, which start over at 1 after
+		// a restart; the server opens that stream after the pause instead.
+		let lastEvent = 0;
+		let pausedAt = 0;
+		// The resumed part of a run begins with its own execution.started.
+		// Anything before it is the paused part, which the server replays when
+		// the pause above was only the last event seen: the run's record said
+		// it waits before its stream had delivered all it sent.
+		let resumed = !answering;
 		const started = performance.now();
 		try {
-			const execution = await this.#host.send({ action: 'sendMessage', sessionId: this.sessionId, chatInput }, (event) => {
+			const payload: ChatSendPayload = { action: 'sendMessage', sessionId: this.sessionId, chatInput };
+			const onEvent = (event: ExecutionEvent) => {
+				if (!resumed) {
+					if (event.type !== 'execution.started') return;
+					resumed = true;
+				}
+				lastEvent = event.id;
+				if (event.type === 'execution.waiting') pausedAt = event.id;
 				if (event.type.startsWith('ai.')) this.liveEvents = [...this.liveEvents, event];
-			});
+				const sent = liveChatMessage(event);
+				if (sent !== null) this.liveSent = [...this.liveSent, { key: String(event.id), text: sent }];
+			};
+			const execution = answering && this.#host.reply ? await this.#host.reply(answering.executionId, payload, onEvent, after) : await this.#host.send(payload, onEvent);
 			const seconds = Math.max(0.1, Math.round((performance.now() - started) / 100) / 10);
 			const nodes = this.#host.nodes();
-			const reply = chatReplyFromExecution(execution, this.#host.triggerNodeId(), nodes);
-			if (reply.kind === 'reply') {
-				const tools = reduceChatStream(this.liveEvents).tools;
-				this.#append({ id: crypto.randomUUID(), role: 'assistant', text: reply.text, tools, execution, seconds });
-			} else if (reply.kind === 'error') {
-				this.#append({ id: crypto.randomUUID(), role: 'error', text: reply.text, prompt: chatInput, node: reply.node, detail: reply.detail, execution });
-			} else {
-				const node = nodes.find((candidate) => candidate.id === reply.nodeId)?.name || m.editor_chat_last_node();
-				this.#append({ id: crypto.randomUUID(), role: 'error', text: m.editor_chat_reply_missing({ node }), prompt: chatInput, execution });
+			// A run whose Respond to Chat nodes sent messages is answered by them,
+			// even if the trigger was switched away from responseNodes since.
+			const sent = sentChatMessages(execution);
+			const question = waitingChatQuestion(execution);
+			const replies: ChatReply[] =
+				this.#host.respondsWithNodes?.() || sent.length > 0 || question !== null
+					? chatResponderReplies(execution, nodes, this.#shown)
+					: [chatReplyFromExecution(execution, this.#host.triggerNodeId(), nodes)];
+			if (question !== null && this.#left) {
+				// Asked after the editor went away: nobody is left to answer it.
+				void this.#host.abandon?.(execution.id, true).catch(() => {});
+			} else if (question !== null) {
+				this.#shown = new Set(sent.map((message) => message.key));
+				this.#pausedAfter = pausedAt || lastEvent;
+				this.waiting = { executionId: execution.id, question };
+			}
+			// The tools the run streamed belong to the first thing it said.
+			let tools = reduceChatStream(this.liveEvents).tools;
+			for (const reply of replies) {
+				if (reply.kind === 'reply') {
+					this.#append({ id: crypto.randomUUID(), role: 'assistant', text: reply.text, tools, execution, seconds });
+					tools = [];
+				} else if (reply.kind === 'error') {
+					this.#append({ id: crypto.randomUUID(), role: 'error', text: reply.text, prompt: chatInput, node: reply.node, detail: reply.detail, execution });
+				} else if (reply.kind === 'silent') {
+					this.#append({ id: crypto.randomUUID(), role: 'error', text: m.editor_chat_no_message_sent(), prompt: chatInput, execution });
+				} else {
+					const node = nodes.find((candidate) => candidate.id === reply.nodeId)?.name || m.editor_chat_last_node();
+					this.#append({ id: crypto.randomUUID(), role: 'error', text: m.editor_chat_reply_missing({ node }), prompt: chatInput, execution });
+				}
 			}
 		} catch (error) {
 			const issues = withNodeNames(validationIssuesFromApiError(error), this.#host.nodes());
@@ -143,6 +241,7 @@ export class ChatSession {
 			this.sending = false;
 			this.startedAt = null;
 			this.liveEvents = [];
+			this.liveSent = [];
 			// Still on the same recalled message, untouched: give the draft back.
 			if (browsing && this.#recall === browsing && this.recalling) {
 				this.draft = browsing.draft;
@@ -198,14 +297,45 @@ export class ChatSession {
 		this.selectedRun = messageId === this.selectedRun ? null : messageId;
 	}
 
-	/** A new session id and an empty conversation; not while a reply is running. */
+	/**
+	 * A new session id and an empty conversation; not while a reply is
+	 * running. A run waiting for this session's answer would wait for nobody,
+	 * so it is cancelled rather than left to expire.
+	 */
 	reset(): void {
 		if (this.sending) return;
+		this.#abandonWaiting(false);
 		this.sessionId = newChatSessionId();
 		this.messages = [];
 		this.draft = '';
 		this.selectedRun = null;
 		this.#recall = IDLE_RECALL;
+	}
+
+	/**
+	 * The editor is going away (the dock unmounts, or the page is left or
+	 * closed). The conversation goes with it, so a run waiting for its answer
+	 * is cancelled, best effort and without holding anything up, and a reply
+	 * still running is cancelled if it asks again. The session id is not kept
+	 * anywhere, so a dock opened later starts a new conversation rather than
+	 * picking this one up.
+	 *
+	 * `persisted` is pagehide's flag for a page kept in the back-forward
+	 * cache: Back brings this same session back, so only the waiting run is
+	 * cancelled and the session is not marked as left, or every later
+	 * question in it would be cancelled the moment it was asked.
+	 */
+	leave(persisted = false): void {
+		if (!persisted) this.#left = true;
+		this.#abandonWaiting(true);
+	}
+
+	#abandonWaiting(leaving: boolean) {
+		const waiting = this.waiting;
+		this.waiting = null;
+		this.#shown = new Set();
+		this.#pausedAfter = 0;
+		if (waiting) void this.#host.abandon?.(waiting.executionId, leaving).catch(() => {});
 	}
 
 	#append(message: ChatMessage) {

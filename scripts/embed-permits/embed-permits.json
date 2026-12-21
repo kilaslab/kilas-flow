@@ -4697,6 +4697,59 @@
         }
       }
     },
+    "reply-to-execution-chat": {
+      "method": "POST",
+      "path": "/api/v1/executions/{id}/chat-reply",
+      "verdicts": {
+        "datastore:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot answer the editor's chat."
+        },
+        "datastore:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot answer the editor's chat."
+        },
+        "workflow:activate": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot answer the editor's chat."
+        },
+        "workflow:publish": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot answer the editor's chat."
+        },
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot answer the editor's chat."
+        },
+        "workflow:run": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot answer the editor's chat."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session cannot answer the editor's chat."
+        }
+      },
+      "workspace": {
+        "workflow:read": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        },
+        "workflow:write": {
+          "allow": false,
+          "status": 403,
+          "detail": "This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else."
+        }
+      }
+    },
     "restore-workflow-version": {
       "method": "POST",
       "path": "/api/v1/workflows/{id}/versions/{versionId}/restore",

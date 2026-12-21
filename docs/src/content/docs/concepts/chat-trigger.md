@@ -373,12 +373,31 @@ messages then stream back as the answer to that message.
 
 ### On the canvas
 
-The canvas **Chat** panel runs the workflow from the editor, where nobody can
-answer a wait. A Respond to Chat node set to `send` runs there, but the panel
-does not show its messages: it answers as it always does, with the newest item
-that has an `output` or a `text`. A node set to `sendAndWait` fails the run on
-the canvas, saying so. Test the conversation itself on the public chat, with
-the workflow active, or set the node to `send` while you build.
+The canvas **Chat** panel answers the way the public chat does. With the
+response mode set to **Using Respond to Chat nodes**, each message a Respond to
+Chat node sends is its own reply in the panel, in the order the nodes ran,
+shown as each one is sent; the last node's output is not shown. A run that
+fails after a message keeps what it said, then the error. A run that sends
+nothing says so in the panel, where the public chat would answer with an empty
+reply.
+
+A node set to `sendAndWait` asks its question in the panel, and the run waits.
+The input then says that the next message answers it: sending it resumes the
+same run, with the reply as the node's output (`chatInput` holds the text, as
+on the public chat), and the panel goes on showing what the run says next. The
+reply goes to `POST /api/v1/executions/{id}/chat-reply`, which answers only a
+run the editor's chat started (a manual run a signed-in member queued, with the
+message's `sessionId` as its trigger item; on an install with sign-in turned
+off, the dashboard's own run), in the same session, while it waits on the
+chat; a second reply to the same question is refused with `409`. **Reset
+session** cancels a run still waiting for an answer, and so does leaving the
+editor: the panel's conversation is not kept, so nothing could answer it later.
+A run started with **Execute** whose sample input is a chat message stops at
+the question with nobody to answer it, so the editor cancels it and says to
+send the message from the Chat panel instead. Waiting is still refused,
+before anything is said, in a manual run an API key or an embed session queued
+(the embedded editor's Chat panel cannot answer it), in a retry and in a
+called sub-workflow. A reply from the panel carries text only.
 
 ## Earlier messages
 

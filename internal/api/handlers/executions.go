@@ -331,6 +331,18 @@ func (handler *Executions) Register(api huma.API) {
 		Tags: []string{"Executions"},
 	}, handler.Retry)
 	huma.Register(api, huma.Operation{
+		OperationID: "reply-to-execution-chat", Method: http.MethodPost, Path: "/executions/{id}/chat-reply", DefaultStatus: http.StatusAccepted,
+		Summary: "Answer a run's chat question from the editor",
+		Description: "Answers the question a Respond to Chat node set to wait asked in a run the editor's test chat started, " +
+			"as the public chat's next message in the session would: the reply becomes the waiting node's output, with the " +
+			"text in chatInput, and the run is queued again. Only a signed-in member may answer, only a manual run a " +
+			"signed-in member queued from the chat (not a retry), and only in the session that started it. A run that is " +
+			"not waiting on the chat, whose wait expired, or whose question another reply answered first is refused with " +
+			"409; the wait is consumed in one step, so of two racing replies one resumes the run. Text only: a reply " +
+			"carries no files.",
+		Tags: []string{"Executions"},
+	}, handler.ChatReply)
+	huma.Register(api, huma.Operation{
 		OperationID: "eval-expression", Method: http.MethodPost, Path: "/executions/{id}/eval",
 		Summary: "Evaluate an expression against an execution",
 		Description: "Evaluates one expression against the node outputs an execution's trace already stores, under the " +
@@ -938,11 +950,17 @@ func (handler *Executions) Get(ctx context.Context, input *executionPathInput) (
 	// waits on a timer. The lookup is optional so existing controller fakes
 	// keep compiling: without it the record simply carries no links.
 	if record.Status == execution.StatusWaiting {
+		// One lookup of the open wait per poll: its links, or the question a
+		// Respond to Chat node asked.
 		if linker, ok := handler.controller.(waitingLinker); ok {
 			if links, found := linker.WaitingLinks(ctx, handler.tenants.Resolve(ctx), record.ID); found {
 				resource.ResumeURL = links.ResumeURL
 				resource.ApprovalURL = links.ApprovalURL
 				resource.ResumeAt = links.ResumeAt
+				if links.ChatWait {
+					question := links.ChatMessage
+					resource.WaitingChatMessage = &question
+				}
 			}
 		}
 	}

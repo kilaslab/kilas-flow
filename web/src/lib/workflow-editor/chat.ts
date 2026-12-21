@@ -20,7 +20,9 @@ export function chatTriggerIn<T extends { type: string }>(nodes: T[] | undefined
 export type ChatReply =
 	| { kind: 'reply'; text: string }
 	| { kind: 'error'; text: string; node?: string; detail?: string }
-	| { kind: 'missing'; nodeId: string };
+	| { kind: 'missing'; nodeId: string }
+	/** A chat answered by Respond to Chat nodes whose run sent no message. */
+	| { kind: 'silent' };
 
 type NamedNode = { id?: string | null; name?: string | null };
 
@@ -182,4 +184,83 @@ export function chatReplyFromExecution(
 	}
 
 	return { kind: 'missing', nodeId: lastSucceeded?.nodeId ?? '' };
+}
+
+/** The Chat Trigger's response mode that answers through Respond to Chat nodes. */
+export const CHAT_RESPONSE_NODES = 'responseNodes';
+
+/** The live event a Respond to Chat node sends its message under. */
+export const CHAT_MESSAGE_EVENT = 'chat.message';
+
+/** Whether a Chat Trigger answers through Respond to Chat nodes rather than with the run's last node. */
+export function chatRespondsWithNodes(trigger: { parameters?: Record<string, unknown> | null } | null | undefined): boolean {
+	const options = asRecord(trigger?.parameters?.options);
+	return options?.responseMode === CHAT_RESPONSE_NODES;
+}
+
+/**
+ * The message a node run sent, if it is a Respond to Chat node's: the server
+ * keeps it as the run's response, `{chatMessage: "…"}`, the same field the
+ * public chat streams (chatMessageOf in internal/webhook).
+ */
+export function chatMessageOfRun(run: Pick<ExecutionNodeRunResource, 'response'>): string | null {
+	const response = asRecord(run.response);
+	if (!response || !('chatMessage' in response)) return null;
+	return typeof response.chatMessage === 'string' ? response.chatMessage : null;
+}
+
+/** One message a run's Respond to Chat nodes sent; `key` is its node and run, so a node in a loop sends several. */
+export type SentChatMessage = { key: string; nodeId: string; text: string };
+
+/**
+ * Every message the run's Respond to Chat nodes sent, in the order they ran:
+ * the succeeded node runs that carry one, by sequence. The public chat reads
+ * the run the same way (sentChatMessages in internal/webhook), so the dock and
+ * the widget show the same conversation.
+ */
+export function sentChatMessages(execution: Pick<ExecutionResource, 'nodeRuns'>): SentChatMessage[] {
+	return [...(execution.nodeRuns ?? [])]
+		.filter((run) => run.status === 'succeeded')
+		.sort((a, b) => (a.sequence ?? 0) - (b.sequence ?? 0))
+		.flatMap((run) => {
+			const text = chatMessageOfRun(run);
+			return text === null ? [] : [{ key: `${run.nodeId}#${run.sequence}`, nodeId: run.nodeId, text }];
+		});
+}
+
+/** The message a live `chat.message` event carries, while the run that sent it is still going. */
+export function liveChatMessage(event: { type: string; data?: unknown }): string | null {
+	if (event.type !== CHAT_MESSAGE_EVENT) return null;
+	const data = asRecord(event.data);
+	return data && typeof data.chatMessage === 'string' ? data.chatMessage : null;
+}
+
+/**
+ * The replies of a chat answered by Respond to Chat nodes: each message the
+ * run sent (less those already `shown`, for a run the chat resumed), then the
+ * question it waits on, or the failure when it failed. A run that finished without
+ * sending anything answers nothing, which the dock says rather than falling
+ * back to the last node's output, which the public chat would never show.
+ */
+export function chatResponderReplies(execution: ExecutionResource, nodes: NamedNode[] = [], shown: ReadonlySet<string> = new Set()): ChatReply[] {
+	const replies: ChatReply[] = sentChatMessages(execution)
+		.filter((message) => !shown.has(message.key))
+		.map((message) => ({ kind: 'reply', text: message.text }));
+	const question = waitingChatQuestion(execution);
+	if (question !== null) {
+		replies.push({ kind: 'reply', text: question });
+	} else if (execution.status === 'failed' || execution.status === 'cancelled') {
+		replies.push(chatFailure(execution, nodes));
+	} else if (replies.length === 0) {
+		replies.push({ kind: 'silent' });
+	}
+	return replies;
+}
+
+/**
+ * The question a run waiting on a Respond to Chat node asked, which the
+ * chat's next message answers; null when the run is not waiting on the chat.
+ */
+export function waitingChatQuestion(execution: Pick<ExecutionResource, 'status' | 'waitingChatMessage'>): string | null {
+	return execution.status === 'waiting' && typeof execution.waitingChatMessage === 'string' ? execution.waitingChatMessage : null;
 }

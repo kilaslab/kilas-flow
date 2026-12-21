@@ -33,6 +33,12 @@ describe('watchExecutionEvents', () => {
 		expect(seen).toEqual(['node.started', 'ai.model.delta', 'something.new']);
 	});
 
+	it('resumes past an event already seen, as Last-Event-ID does', () => {
+		let source!: FakeSource;
+		watchExecutionEvents('ex_1', () => {}, (url) => (source = new FakeSource(url)), 12);
+		expect(source.url).toBe('/api/v1/executions/ex_1/events?from=12');
+	});
+
 	it('resolves on a terminal event and closes the stream', async () => {
 		let source!: FakeSource;
 		const watch = watchExecutionEvents('ex_1', () => {}, (url) => (source = new FakeSource(url)));

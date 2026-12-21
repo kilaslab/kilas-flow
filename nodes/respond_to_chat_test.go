@@ -418,21 +418,37 @@ func TestRespondToChatRefusesToWaitWhereNobodyCanAnswer(t *testing.T) {
 	nested.Stack = []string{"wf-parent", "wf-1"}
 	canvas := respondToChatRun
 	canvas.Mode = string(execution.TriggerManual)
+	byKey := canvas
+	byKey.ActorKind = repository.ActorKindKey
+	byEmbed := canvas
+	byEmbed.ActorKind = "embed"
+	byMember := canvas
+	byMember.ActorKind = repository.ActorKindUser
+	retried := byMember
+	retried.RetryOf = "exec-original"
+	chatItem := workflow.Item{JSON: map[string]any{"action": "sendMessage", "sessionId": "s-1", "chatInput": "hi"}}
+	noSession := workflow.Item{JSON: map[string]any{"action": "sendMessage", "chatInput": "hi"}}
 
 	subWorkflow := engine.SuspendInCalledWorkflowError("Child", "Respond to Chat").Error()
+	onlyAChat := "only a chat can send"
 	for _, c := range []struct {
 		name    string
 		run     engine.ExecutionContext
+		trigger workflow.Item
 		refused string
 	}{
-		{"a called sub-workflow", called, subWorkflow},
-		{"a workflow called from another's stack", nested, subWorkflow},
-		{"the canvas", canvas, "only the public chat can send"},
+		{"a called sub-workflow", called, chatItem, subWorkflow},
+		{"a workflow called from another's stack", nested, chatItem, subWorkflow},
+		{"a manual run with no chat message", canvas, workflow.Item{JSON: map[string]any{}}, onlyAChat},
+		{"a manual run an API key queued", byKey, chatItem, onlyAChat},
+		{"a manual run an embed session queued", byEmbed, chatItem, onlyAChat},
+		{"a member's manual run with no chat session", byMember, noSession, onlyAChat},
+		{"a retry of the editor chat's run", retried, chatItem, "a retried run cannot wait"},
 	} {
 		events := &chatEvents{}
 		_, err := executor.Execute(context.Background(), ir, input, engine.Request{
 			Trigger: chatTriggerAnsweringWith(webhook.ChatRespondNodes), Execution: c.run, Events: events.sink,
-			Workflow: expression.WorkflowContext{ID: "wf-1", Name: "Child"},
+			Workflow: expression.WorkflowContext{ID: "wf-1", Name: "Child"}, Input: c.trigger,
 		})
 		var suspended *engine.SuspendError
 		if errors.As(err, &suspended) {
@@ -461,6 +477,34 @@ func TestRespondToChatRefusesToWaitWhereNobodyCanAnswer(t *testing.T) {
 	}
 	if got := events.messages(t); len(got) != 1 || got[0].ChatMessage != "Which size?" {
 		t.Errorf("sending from the canvas: messages = %#v, want the message", got)
+	}
+}
+
+// The editor's test chat answers the wait itself: a manual run a signed-in
+// member queued from the chat, with the message's session as its trigger
+// item, suspends on the chat like the public chat's run.
+func TestRespondToChatWaitsInTheEditorsChat(t *testing.T) {
+	t.Parallel()
+
+	executor := nodes.NewRespondToChatExecutor(nil, sqlGuard(), localPolicy())
+	ir := respondToChatIR(t, map[string]any{"operation": "sendAndWait", "message": "Which size?"})
+	item := workflow.Item{JSON: map[string]any{"action": "sendMessage", "sessionId": "s-1", "chatInput": "a shirt"}}
+	// A signed-in member's run, and the dashboard's on an install with
+	// sign-in off, which carries no actor.
+	for _, actor := range []string{repository.ActorKindUser, ""} {
+		run := respondToChatRun
+		run.Mode = string(execution.TriggerManual)
+		run.ActorKind = actor
+		_, err := executor.Execute(context.Background(), ir, workflow.NodeInput{"main": {item}}, engine.Request{
+			Trigger: chatTriggerAnsweringWith(webhook.ChatRespondNodes), Execution: run, Events: (&chatEvents{}).sink, Input: item,
+		})
+		var suspended *engine.SuspendError
+		if !errors.As(err, &suspended) {
+			t.Fatalf("actor %q: Execute() error = %v, want the run suspended on the chat", actor, err)
+		}
+		if suspended.Mode != engine.WaitModeChat || suspended.ChatMessage != "Which size?" {
+			t.Errorf("actor %q: suspended in mode %q with %q, want the chat wait with the question", actor, suspended.Mode, suspended.ChatMessage)
+		}
 	}
 }
 

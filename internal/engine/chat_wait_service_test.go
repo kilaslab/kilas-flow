@@ -58,8 +58,9 @@ func TestChatWaitRunsFromATriggeredWebhookRunToItsReply(t *testing.T) {
 	if err != nil || wait.Mode != engine.WaitModeChat {
 		t.Fatalf("ActiveWait() = (%+v, %v), want a chat wait", wait, err)
 	}
-	if links, ok := service.WaitingLinks(ctx, tenant, queued.ID); !ok || links != (engine.ResumeLinks{}) {
-		t.Errorf("WaitingLinks() = (%+v, %v), want a waiting run with no link", links, ok)
+	pause, _ := engine.ChatPauseOf(wait)
+	if links, ok := service.WaitingLinks(ctx, tenant, queued.ID); !ok || links != (engine.ResumeLinks{ChatMessage: pause.Message, ChatWait: true}) {
+		t.Errorf("WaitingLinks() = (%+v, %v), want a waiting run with no link, only its question", links, ok)
 	}
 
 	reply := workflow.NodeOutput{{{JSON: map[string]any{"action": "sendMessage", "sessionId": "s-1", "chatInput": "A-1234"}}}}

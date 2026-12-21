@@ -11,7 +11,7 @@
 	import { message } from '#lib/api/http.js';
 	import { listCredentials } from '#lib/api/generated/credentials/credentials.js';
 	import { createGetExpressionGrammar, createListNodeTypes } from '#lib/api/generated/nodes/nodes.js';
-	import { getExecution } from '#lib/api/generated/executions/executions.js';
+	import { cancelExecution, getExecution, replyToExecutionChat } from '#lib/api/generated/executions/executions.js';
 	import { workflowDiagnostics } from '#lib/api/generated/interop/interop.js';
 	import { activateWorkflow, deactivateWorkflow, runWorkflow, runWorkflowDraft } from '#lib/api/generated/workflow-lifecycle/workflow-lifecycle.js';
 	import { watchExecutionEvents } from '#lib/workflow-editor/execution-watch.js';
@@ -530,7 +530,14 @@
 			// A dirty canvas arrives as `selection.document` and runs as a draft:
 			// what is on screen, without a revision being created for it.
 			const request = runRequest(selection);
-			const queued = request.draft ? await runWorkflowDraft(currentWorkflow.id, request.body) : await runWorkflow(currentWorkflow.id, request.body);
+			// The Chat panel's answer to a run waiting on a Respond to Chat node
+			// resumes that run rather than starting one.
+			const reply = selection?.chatReply;
+			const queued = reply
+				? await replyToExecutionChat(reply.executionId, { sessionId: reply.sessionId, chatInput: reply.chatInput })
+				: request.draft
+					? await runWorkflowDraft(currentWorkflow.id, request.body)
+					: await runWorkflow(currentWorkflow.id, request.body);
 			if (queued.status !== 202) throw new Error(m.workflows_unexpected_workflow_run());
 			lastExecutionId = queued.data.id;
 			runMessage = m.workflows_run_queued();
@@ -543,7 +550,19 @@
 			// The live stream ends the wait the moment the run does, instead of up
 			// to a poll later, and feeds the Chat panel its progress. The poll
 			// stays as the fallback and as the source of truth.
-			const watch = watchExecutionEvents(queued.data.id, (event) => selection?.onEvent?.(event));
+			// A run the chat resumes is followed from its pause on: what it sent
+			// before was shown when it asked.
+			let paused: () => void = () => {};
+			const pauseSeen = new Promise<void>((resolve) => (paused = resolve));
+			const watch = watchExecutionEvents(
+				queued.data.id,
+				(event) => {
+					selection?.onEvent?.(event);
+					if (event.type === 'execution.waiting') paused();
+				},
+				undefined,
+				reply?.after ?? 0
+			);
 			let streamEnded = false;
 			const ended = watch.terminal.then(() => {
 				streamEnded = true;
@@ -560,6 +579,22 @@
 					runMessage = status === 'succeeded' ? m.workflows_run_succeeded() : m.workflows_run_status({ status });
 					if (['succeeded', 'failed', 'cancelled'].includes(status)) {
 						if (status !== 'succeeded') runError = typeof execution.data.error === 'object' && execution.data.error && 'message' in execution.data.error ? String(execution.data.error.message) : m.workflows_execution_status({ status });
+						return execution.data;
+					}
+					// Waiting for the chat's answer: the Chat panel shows the question
+					// and its next message resumes the run.
+					if (status === 'waiting' && execution.data.waitingChatMessage !== undefined) {
+						// Not the Chat panel's run (Execute with a chat message as its
+						// sample input): nothing here can answer it, so it is cancelled
+						// rather than left waiting until it expires.
+						if (!selection?.chat) {
+							await cancelExecution(queued.data.id).catch(() => undefined);
+							runError = m.workflows_run_chat_wait_cancelled();
+							throw new Error(runError);
+						}
+						// The stream gets a moment to deliver the pause itself, so the
+						// panel knows where the run's answered part will start.
+						await Promise.race([pauseSeen, sleep(2000)]);
 						return execution.data;
 					}
 				}

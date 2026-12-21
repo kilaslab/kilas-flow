@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { ExecutionResource } from '#lib/api/generated/models/index.js';
 
-import { chatHasMemory, chatReplyFromExecution, chatTriggerIn, CHAT_TRIGGER_TYPE } from './chat';
+import { CHAT_MESSAGE_EVENT, CHAT_TRIGGER_TYPE, chatHasMemory, chatMessageOfRun, chatReplyFromExecution, chatResponderReplies, chatRespondsWithNodes, chatTriggerIn, liveChatMessage, sentChatMessages, waitingChatQuestion } from './chat';
 
 function execution(partial: Partial<ExecutionResource>): ExecutionResource {
 	return {
@@ -192,5 +192,88 @@ describe('chatHasMemory', () => {
 			const wired = [{ id: 'c1', kind: 'ai_memory', source: { nodeId: 'mem', port: 'memory' }, target: { nodeId: 'agent', port: 'memory' } }];
 			expect(chatHasMemory(nodes, wired)).toBe(true);
 		}
+	});
+});
+
+describe('Respond to Chat messages', () => {
+	const sent = (nodeId: string, sequence: number, chatMessage: unknown, status = 'succeeded') => ({
+		nodeId,
+		status,
+		sequence,
+		attempt: 1,
+		runIndex: 0,
+		startedAt: '',
+		output: [[{ json: { chatInput: 'hi' } }]],
+		response: { chatMessage }
+	});
+
+	it('reads the trigger’s response mode', () => {
+		expect(chatRespondsWithNodes({ parameters: { options: { responseMode: 'responseNodes' } } })).toBe(true);
+		expect(chatRespondsWithNodes({ parameters: { options: { responseMode: 'lastNode' } } })).toBe(false);
+		expect(chatRespondsWithNodes({ parameters: {} })).toBe(false);
+		expect(chatRespondsWithNodes(undefined)).toBe(false);
+	});
+
+	it('reads a node run’s message the way the public chat does: a string chatMessage only', () => {
+		expect(chatMessageOfRun({ response: { chatMessage: 'Hello' } })).toBe('Hello');
+		expect(chatMessageOfRun({ response: { chatMessage: '' } })).toBe('');
+		expect(chatMessageOfRun({ response: { chatMessage: 3 } })).toBeNull();
+		expect(chatMessageOfRun({ response: { statusCode: 200 } })).toBeNull();
+		expect(chatMessageOfRun({ response: undefined })).toBeNull();
+	});
+
+	it('lists the messages in the order the nodes ran, a node in a loop once per run, skipping runs that did not succeed', () => {
+		const messages = sentChatMessages(
+			execution({
+				nodeRuns: [
+					sent('later', 4, 'Third'),
+					sent('ask', 1, 'First'),
+					sent('ask', 2, 'Second'),
+					sent('broken', 3, 'never sent', 'failed'),
+					{ nodeId: 'agent', status: 'succeeded', sequence: 5, attempt: 1, runIndex: 0, startedAt: '', output: [[{ json: { output: 'not a chat message' } }]] }
+				]
+			})
+		);
+		expect(messages).toEqual([
+			{ key: 'ask#1', nodeId: 'ask', text: 'First' },
+			{ key: 'ask#2', nodeId: 'ask', text: 'Second' },
+			{ key: 'later#4', nodeId: 'later', text: 'Third' }
+		]);
+	});
+
+	it('answers with the messages, then the failure; a run that sent nothing is silent, not the last node', () => {
+		expect(chatResponderReplies(execution({ nodeRuns: [sent('a', 1, 'One'), sent('b', 2, 'Two')] }))).toEqual([
+			{ kind: 'reply', text: 'One' },
+			{ kind: 'reply', text: 'Two' }
+		]);
+		const failed = chatResponderReplies(
+			execution({ status: 'failed', error: { message: 'execute node "Lookup": node "Lookup": timed out' }, nodeRuns: [sent('a', 1, 'One moment…')] })
+		);
+		expect(failed).toEqual([
+			{ kind: 'reply', text: 'One moment…' },
+			{ kind: 'error', text: 'timed out', node: 'Lookup' }
+		]);
+		expect(
+			chatResponderReplies(
+				execution({ nodeRuns: [{ nodeId: 'agent', status: 'succeeded', sequence: 1, attempt: 1, runIndex: 0, startedAt: '', output: [[{ json: { output: 'ignored' } }]] }] })
+			)
+		).toEqual([{ kind: 'silent' }]);
+	});
+
+	it('ends with the question a waiting run asked, after what it sent that is not already shown', () => {
+		const waiting = execution({ status: 'waiting', waitingChatMessage: 'Which size?', nodeRuns: [sent('a', 1, 'Earlier'), sent('b', 3, 'Checking stock…')] });
+		expect(waitingChatQuestion(waiting)).toBe('Which size?');
+		expect(chatResponderReplies(waiting, [], new Set(['a#1']))).toEqual([
+			{ kind: 'reply', text: 'Checking stock…' },
+			{ kind: 'reply', text: 'Which size?' }
+		]);
+		expect(waitingChatQuestion(execution({ status: 'waiting' }))).toBeNull();
+		expect(waitingChatQuestion(execution({ status: 'succeeded', waitingChatMessage: 'stale' }))).toBeNull();
+	});
+
+	it('reads a live chat.message event, and nothing else', () => {
+		expect(liveChatMessage({ type: CHAT_MESSAGE_EVENT, data: { chatMessage: 'On it' } })).toBe('On it');
+		expect(liveChatMessage({ type: 'webhook.response', data: { chatMessage: 'On it' } })).toBeNull();
+		expect(liveChatMessage({ type: CHAT_MESSAGE_EVENT, data: 'On it' })).toBeNull();
 	});
 });

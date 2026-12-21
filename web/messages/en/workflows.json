@@ -180,6 +180,7 @@
   "workflows_run_status": "Run {status}…",
   "workflows_execution_status": "Execution {status}.",
   "workflows_run_watch_stopped": "This editor stopped watching a run that is still going. Check the execution history for its final state.",
+  "workflows_run_chat_wait_cancelled": "This run stopped at a Respond to Chat node that waits for a reply, which only the Chat panel can send, so it was cancelled. Send the message from the Chat panel to answer it.",
   "workflows_export_n8n": "Export as n8n JSON",
   "workflows_export_title": "Export {name} as n8n JSON",
   "workflows_export_description": "What this workflow becomes outside KilasFlow. Read what does not carry before downloading.",

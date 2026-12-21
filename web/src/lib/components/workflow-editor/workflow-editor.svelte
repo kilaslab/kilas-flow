@@ -44,6 +44,20 @@
 		 * being called; a host that cannot stream simply never calls it.
 		 */
 		onEvent?: (event: ExecutionEvent) => void;
+		/**
+		 * Answers the question a Respond to Chat node asked in a run the Chat
+		 * panel started, instead of starting a run: the host posts the reply
+		 * to that execution and follows it on, its stream opened after event
+		 * `after` (the pause). Only the Chat panel sets it.
+		 */
+		chatReply?: { executionId: string; sessionId: string; chatInput: string; after: number };
+		/**
+		 * The Chat panel started or answered this run, so a question its
+		 * Respond to Chat node asks is the panel's to answer. Any other run
+		 * that stops on one (Execute with a chat message as its sample input)
+		 * has nobody to answer it, and the host cancels it.
+		 */
+		chat?: boolean;
 	};
 
 	export type WorkflowHistoryHost = {
@@ -141,7 +155,7 @@
 	import { afterExit, canvasDuration, revealDuration, wheelZoomViewport } from '#lib/workflow-editor/motion.js';
 	import { railWidth } from '#lib/workflow-editor/rail-width.svelte.js';
 	import { isAnnotation } from '#lib/workflow-editor/node-visual.js';
-	import { chatHasMemory, chatTriggerIn, type ChatSendPayload } from '#lib/workflow-editor/chat.js';
+	import { chatHasMemory, chatRespondsWithNodes, chatTriggerIn, type ChatSendPayload } from '#lib/workflow-editor/chat.js';
 	import { executableTriggerNodes, executeIntent, isTriggerNode } from '#lib/workflow-editor/run-trigger.js';
 	import { RunLog } from '#lib/workflow-editor/run-log.svelte.js';
 	import { defaultSampleInput, sampleInputTrigger, storedSampleInput, storeSampleInput } from '#lib/workflow-editor/sample-input.js';
@@ -180,6 +194,7 @@
 	import PropertiesPanel from './properties-panel.svelte';
 	import CredentialEditor from '#lib/components/dashboard/credential-editor.svelte';
 	import { createListCredentialTypes } from '#lib/api/generated/credentials/credentials.js';
+	import { cancelExecution } from '#lib/api/generated/executions/executions.js';
 	import RunIssuesToast from './run-issues-toast.svelte';
 	import RunSelector from './run-selector.svelte';
 	import VersionPanel from './version-panel.svelte';
@@ -2375,11 +2390,32 @@
 			await tick();
 			if (dirty) throw new Error(m.editor_chat_save_failed());
 		}
-		const execution = await trackedRun({ triggerNodeId: trigger.id, input: payload, onEvent });
+		const execution = await trackedRun({ triggerNodeId: trigger.id, input: payload, onEvent, chat: true });
 		if (!execution) {
 			throw new Error(m.editor_chat_send_failed({ error: m.workflows_run_watch_stopped() }));
 		}
 		return execution;
+	}
+
+	/**
+	 * The Chat panel's answer to a run waiting on a Respond to Chat node: the
+	 * run it already started goes on, so nothing is saved first (an edit made
+	 * while it waited is the next run's).
+	 */
+	async function replyChat(executionId: string, payload: ChatSendPayload, onEvent: (event: ExecutionEvent) => void, after: number): Promise<ExecutionResource> {
+		const execution = await trackedRun({ chatReply: { executionId, sessionId: payload.sessionId, chatInput: payload.chatInput, after }, onEvent, chat: true });
+		if (!execution) {
+			throw new Error(m.editor_chat_send_failed({ error: m.workflows_run_watch_stopped() }));
+		}
+		return execution;
+	}
+
+	/**
+	 * A run left waiting for a chat that was reset or left: nobody will answer
+	 * it. Leaving, the request is keepalive, so it outlives the page.
+	 */
+	async function abandonChat(executionId: string, leaving = false): Promise<void> {
+		await cancelExecution(executionId, leaving ? { keepalive: true } : undefined);
 	}
 
 	async function toggleActivation() {
@@ -2786,9 +2822,12 @@
 				chatTriggerId={showChat && chatTrigger ? chatTrigger.id : null}
 				{chatNodes}
 				{chatMemory}
+				chatResponseNodes={chatRespondsWithNodes(chatTrigger)}
 				{dirty}
 				{running}
 				onSendChat={sendChat}
+				onReplyChat={replyChat}
+				onAbandonChat={abandonChat}
 				onFocusIssue={focusValidationIssue}
 				{aiLog}
 				{runLog}

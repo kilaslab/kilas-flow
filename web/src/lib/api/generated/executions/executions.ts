@@ -22,6 +22,7 @@ import type {
 } from '@tanstack/svelte-query';
 
 import type {
+  ChatReplyInputBody,
   ErrorModel,
   EvalExpressionInputBody,
   EvalExpressionResource,
@@ -1182,6 +1183,101 @@ export const createCancelExecution = <TError = ErrorType<ErrorModel>,
         TContext
       > => {
       return createMutation(() => ({ ...getCancelExecutionMutationOptions(options?.()) }), queryClient);
+    }
+    export type replyToExecutionChatResponse202 = {
+  data: ExecutionRequestResource
+  status: 202
+}
+
+export type replyToExecutionChatResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 202>
+}
+
+export type replyToExecutionChatResponseSuccess = (replyToExecutionChatResponse202) & {
+  headers: Headers;
+};
+export type replyToExecutionChatResponseError = (replyToExecutionChatResponseDefault) & {
+  headers: Headers;
+};
+
+export type replyToExecutionChatResponse = (replyToExecutionChatResponseSuccess | replyToExecutionChatResponseError)
+
+export const getReplyToExecutionChatUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/executions/${id}/chat-reply`
+}
+
+/**
+ * Answers the question a Respond to Chat node set to wait asked in a run the editor's test chat started, as the public chat's next message in the session would: the reply becomes the waiting node's output, with the text in chatInput, and the run is queued again. Only a signed-in member may answer, only a manual run a signed-in member queued from the chat (not a retry), and only in the session that started it. A run that is not waiting on the chat, whose wait expired, or whose question another reply answered first is refused with 409; the wait is consumed in one step, so of two racing replies one resumes the run. Text only: a reply carries no files.
+ * @summary Answer a run's chat question from the editor
+ */
+export const replyToExecutionChat = async (id: string,
+    chatReplyInputBody: NonReadonly<ChatReplyInputBody>, options?: Parameters<typeof apiFetch>[1]): Promise<replyToExecutionChatResponse> => {
+
+  return apiFetch<replyToExecutionChatResponse>(getReplyToExecutionChatUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(chatReplyInputBody)
+  }
+);}
+
+
+
+
+
+export const getReplyToExecutionChatMutationKey = () => ['replyToExecutionChat'] as const;
+
+export const getReplyToExecutionChatMutationOptions = <TError = ErrorType<ErrorModel>,
+    TContext = unknown>(options?: { mutation?:CreateMutationOptions<Awaited<ReturnType<typeof replyToExecutionChat>>, TError,ReplyToExecutionChatMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): CreateMutationOptions<Awaited<ReturnType<typeof replyToExecutionChat>>, TError,ReplyToExecutionChatMutationVariables, TContext> => {
+
+const mutationKey = getReplyToExecutionChatMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof replyToExecutionChat>>, ReplyToExecutionChatMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  replyToExecutionChat(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReplyToExecutionChatMutationResult = NonNullable<Awaited<ReturnType<typeof replyToExecutionChat>>>
+    export type ReplyToExecutionChatMutationBody = NonReadonly<ChatReplyInputBody>
+    export type ReplyToExecutionChatMutationError = ErrorType<ErrorModel>
+    export type ReplyToExecutionChatMutationVariables = {id: string;data: NonReadonly<ChatReplyInputBody>}
+
+    /**
+ * Answers the question a Respond to Chat node set to wait asked in a run the editor's test chat started, as the public chat's next message in the session would: the reply becomes the waiting node's output, with the text in chatInput, and the run is queued again. Only a signed-in member may answer, only a manual run a signed-in member queued from the chat (not a retry), and only in the session that started it. A run that is not waiting on the chat, whose wait expired, or whose question another reply answered first is refused with 409; the wait is consumed in one step, so of two racing replies one resumes the run. Text only: a reply carries no files.
+ * @summary Answer a run's chat question from the editor
+ */
+export const createReplyToExecutionChat = <TError = ErrorType<ErrorModel>,
+    TContext = unknown>(options?: () => { mutation?:CreateMutationOptions<Awaited<ReturnType<typeof replyToExecutionChat>>, TError,ReplyToExecutionChatMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: () => QueryClient): CreateMutationResult<
+        Awaited<ReturnType<typeof replyToExecutionChat>>,
+        TError,
+        ReplyToExecutionChatMutationVariables,
+        TContext
+      > => {
+      return createMutation(() => ({ ...getReplyToExecutionChatMutationOptions(options?.()) }), queryClient);
     }
     export type getExecutionDocumentResponse200 = {
   data: ExecutionDocumentResource
