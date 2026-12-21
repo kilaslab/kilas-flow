@@ -68,6 +68,128 @@ async function pinResponses(page: Page): Promise<void> {
 	});
 }
 
+// --- The design budget (FEAT-egm8bf AC3) ---
+//
+// What the audit's measure.js read off a page, computed in the page: the
+// distinct font sizes, weights and corner radii of visible elements, the
+// heights of visible controls, the distinct opaque backgrounds, and every
+// text element whose colour fails 4.5:1 (3:1 at 18.66px bold / 24px) against
+// the first opaque background behind it. Logged per surface, project and
+// theme, so a run's output is the budget report.
+
+export interface DesignMetrics {
+	fontSizes: string[];
+	fontWeights: string[];
+	radii: string[];
+	controlHeights: number[];
+	backgrounds: number;
+	contrastFailures: string[];
+}
+
+export async function measureDesign(page: Page): Promise<DesignMetrics> {
+	return page.evaluate(() => {
+		const parse = (value: string): [number, number, number, number] | null => {
+			const match = value.match(/rgba?\(([^)]+)\)/);
+			if (!match) return null;
+			const parts = match[1].split(/[\s,/]+/).filter(Boolean).map(Number);
+			return [parts[0], parts[1], parts[2], parts[3] ?? 1];
+		};
+		const luminance = ([r, g, b]: number[]) => {
+			const lin = (c: number) => {
+				const v = c / 255;
+				return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+			};
+			return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+		};
+		const ratio = (a: number[], b: number[]) => {
+			const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+			return (hi + 0.05) / (lo + 0.05);
+		};
+		// A colour space the browser may hand back as oklch() or color(): draw it
+		// on a canvas pixel to get sRGB.
+		const canvas = document.createElement('canvas');
+		canvas.width = canvas.height = 1;
+		const context = canvas.getContext('2d', { willReadFrequently: true })!;
+		const rgba = (colour: string): [number, number, number, number] | null => {
+			const direct = parse(colour);
+			if (direct) return direct;
+			context.clearRect(0, 0, 1, 1);
+			context.fillStyle = '#000';
+			context.fillStyle = colour;
+			context.fillRect(0, 0, 1, 1);
+			const [r, g, b, a] = context.getImageData(0, 0, 1, 1).data;
+			return [r, g, b, a / 255];
+		};
+		const visible = (element: Element) => {
+			const rect = element.getBoundingClientRect();
+			if (rect.width === 0 || rect.height === 0) return false;
+			if (rect.bottom < 0 || rect.right < 0 || rect.top > innerHeight || rect.left > innerWidth) return false;
+			const style = getComputedStyle(element);
+			return style.visibility !== 'hidden' && style.display !== 'none' && Number(style.opacity) > 0;
+		};
+		const backdrop = (element: Element): [number, number, number] => {
+			let colour: [number, number, number] = [255, 255, 255];
+			const stack: [number, number, number, number][] = [];
+			for (let node: Element | null = element; node; node = node.parentElement) {
+				const bg = rgba(getComputedStyle(node).backgroundColor);
+				if (bg && bg[3] > 0) {
+					stack.push(bg);
+					if (bg[3] >= 1) break;
+				}
+			}
+			for (const [r, g, b, a] of stack.reverse()) {
+				colour = [colour[0] * (1 - a) + r * a, colour[1] * (1 - a) + g * a, colour[2] * (1 - a) + b * a];
+			}
+			return colour;
+		};
+		const sizes = new Set<string>();
+		const weights = new Set<string>();
+		const radii = new Set<string>();
+		const heights = new Set<number>();
+		const backgrounds = new Set<string>();
+		const failures: string[] = [];
+		for (const element of Array.from(document.body.querySelectorAll('*'))) {
+			if (!visible(element) || element.closest('svg')) continue;
+			const style = getComputedStyle(element);
+			const bg = rgba(style.backgroundColor);
+			if (bg && bg[3] >= 1) backgrounds.add(bg.slice(0, 3).join(','));
+			if (style.borderTopLeftRadius !== '0px') radii.add(style.borderTopLeftRadius);
+			if (element.matches('button, input:not([type=checkbox]):not([type=radio]), select, [role="combobox"], [role="tab"]')) {
+				heights.add(Math.round(element.getBoundingClientRect().height));
+			}
+			const ownText = Array.from(element.childNodes).some((child) => child.nodeType === Node.TEXT_NODE && (child.textContent ?? '').trim() !== '');
+			if (!ownText) continue;
+			sizes.add(style.fontSize);
+			weights.add(style.fontWeight);
+			const fg = rgba(style.color);
+			if (!fg || fg[3] === 0) continue;
+			const under = backdrop(element);
+			const text: [number, number, number] = [under[0] * (1 - fg[3]) + fg[0] * fg[3], under[1] * (1 - fg[3]) + fg[1] * fg[3], under[2] * (1 - fg[3]) + fg[2] * fg[3]];
+			const px = parseFloat(style.fontSize);
+			const large = px >= 24 || (px >= 18.66 && Number(style.fontWeight) >= 700);
+			const value = ratio(text, under);
+			if (value < (large ? 3 : 4.5) && !element.closest('[aria-disabled="true"], :disabled, [data-disabled]')) {
+				const label = (element.textContent ?? '').trim().slice(0, 40);
+				failures.push(`${element.tagName.toLowerCase()} "${label}" ${value.toFixed(2)}:1`);
+			}
+		}
+		const sorted = (values: Iterable<string>) => [...values].sort((a, b) => parseFloat(a) - parseFloat(b));
+		return {
+			fontSizes: sorted(sizes),
+			fontWeights: sorted(weights),
+			radii: sorted(radii),
+			controlHeights: [...heights].sort((a, b) => a - b),
+			backgrounds: backgrounds.size,
+			contrastFailures: failures
+		};
+	});
+}
+
+async function report(page: Page, surface: string, testInfo: { project: { name: string } }): Promise<void> {
+	const metrics = await measureDesign(page);
+	console.log(`DESIGN-BUDGET ${JSON.stringify({ surface, project: testInfo.project.name, ...metrics })}`);
+}
+
 // --- The seeded workspace ---
 
 const node = (id: string, name: string, type: string, x: number, y: number, parameters: Record<string, unknown> = {}) => ({
@@ -225,17 +347,20 @@ workspaceTest.describe('product surfaces', () => {
 	workspaceTest('workflows list', async ({ page, stable }) => {
 		await stable.goto('/app/workflows');
 		await expect(page.getByRole('link', { name: /Customer support agent/ })).toBeVisible();
+		await report(page, 'workflows-list', workspaceTest.info());
 		await expect(page).toHaveScreenshot('workflows-list.png');
 	});
 
 	workspaceTest('editor with a nine-node agent workflow', async ({ page, stable, workspace }) => {
 		await openEditor(page, stable.goto, workspace.agentId, 'Support agent');
 		await expect(canvasNodes(page)).toHaveCount(9);
+		await report(page, 'editor-agent', workspaceTest.info());
 		await expect(page).toHaveScreenshot('editor-agent.png');
 	});
 
 	workspaceTest('editor with a sticky-heavy template', async ({ page, stable, workspace }) => {
 		await openEditor(page, stable.goto, workspace.templateId, 'Shape lead');
+		await report(page, 'editor-stickies', workspaceTest.info());
 		await expect(page).toHaveScreenshot('editor-stickies.png');
 	});
 
@@ -243,6 +368,7 @@ workspaceTest.describe('product surfaces', () => {
 		await openEditor(page, stable.goto, workspace.agentId, 'Support agent');
 		await canvasNodes(page).filter({ hasText: 'Is VIP?' }).first().click();
 		await expect(page.getByRole('region', { name: 'Is VIP? properties' })).toBeVisible();
+		await report(page, 'inspector', workspaceTest.info());
 		await expect(page).toHaveScreenshot('inspector.png');
 	});
 
@@ -251,6 +377,7 @@ workspaceTest.describe('product surfaces', () => {
 		await page.getByRole('button', { name: 'Add step' }).click();
 		const picker = page.getByTestId('node-picker');
 		await expect(picker.getByRole('option').first()).toBeVisible();
+		await report(page, 'node-picker', workspaceTest.info());
 		await expect(page).toHaveScreenshot('node-picker.png');
 	});
 
@@ -258,6 +385,7 @@ workspaceTest.describe('product surfaces', () => {
 		await openEditor(page, stable.goto, workspace.agentId, 'Support agent');
 		await page.getByRole('button', { name: 'History' }).click();
 		await expect(page.getByRole('heading', { name: /version/i }).first()).toBeVisible();
+		await report(page, 'version-panel', workspaceTest.info());
 		await expect(page).toHaveScreenshot('version-panel.png');
 	});
 
@@ -265,18 +393,21 @@ workspaceTest.describe('product surfaces', () => {
 		await openEditor(page, stable.goto, workspace.agentId, 'Support agent');
 		await page.getByTestId('workflow-chat-button').click();
 		await expect(page.getByTestId('workflow-chat-panel')).toBeVisible();
+		await report(page, 'chat-panel', workspaceTest.info());
 		await expect(page).toHaveScreenshot('chat-panel.png');
 	});
 
 	workspaceTest('executions list', async ({ page, stable }) => {
 		await stable.goto('/executions');
 		await expect(page.locator('table').getByText('Nightly order sync').first()).toBeVisible();
+		await report(page, 'executions-list', workspaceTest.info());
 		await expect(page).toHaveScreenshot('executions-list.png', { mask: [page.locator('[data-visual-id]')] });
 	});
 
 	workspaceTest('failed execution replay', async ({ page, stable, workspace }) => {
 		await stable.goto(`/executions/${workspace.failedExecutionId}`);
 		await expect(page.getByText(/Ledger rejected order 1042/).first()).toBeVisible();
+		await report(page, 'execution-failed', workspaceTest.info());
 		await expect(page).toHaveScreenshot('execution-failed.png', { mask: [page.locator('[data-visual-id]')] });
 	});
 
@@ -285,6 +416,7 @@ workspaceTest.describe('product surfaces', () => {
 		await expect(page.getByText('CRM API token').first()).toBeVisible();
 		await page.getByRole('button', { name: 'New credential' }).first().click();
 		await expect(page.getByRole('dialog')).toBeVisible();
+		await report(page, 'credentials-dialog', workspaceTest.info());
 		await expect(page).toHaveScreenshot('credentials-dialog.png');
 	});
 
@@ -292,12 +424,14 @@ workspaceTest.describe('product surfaces', () => {
 		await stable.goto(`/datastores/${workspace.datastoreId}`);
 		await expect(page.getByRole('heading', { name: 'Leads' })).toBeVisible();
 		await expect(page.getByText('Batik Lestari')).toBeVisible();
+		await report(page, 'datastore-detail', workspaceTest.info());
 		await expect(page).toHaveScreenshot('datastore-detail.png', { mask: [page.locator('[data-visual-id]')] });
 	});
 
 	workspaceTest('settings', async ({ page, stable }) => {
 		await stable.goto('/settings');
 		await expect(page.getByRole('heading').first()).toBeVisible();
+		await report(page, 'settings', workspaceTest.info());
 		await expect(page).toHaveScreenshot('settings.png');
 	});
 });
