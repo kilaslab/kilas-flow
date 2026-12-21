@@ -17,6 +17,7 @@ import { isExpression } from './parameter';
 const SWITCH_NODE_TYPE = 'kilasflow.switch';
 const MERGE_NODE_TYPE = 'kilasflow.merge';
 const DATASTORE_NODE_TYPE = 'kilasflow.datastore';
+const SENTIMENT_ANALYSIS_NODE_TYPE = 'kilasflow.sentimentAnalysis';
 const VECTOR_STORE_NODE_TYPE = 'kilasflow.vectorStore';
 const VECTOR_STORE_PGVECTOR_NODE_TYPE = 'kilasflow.vectorStorePGVector';
 const VECTOR_STORE_PINECONE_NODE_TYPE = 'kilasflow.vectorStorePinecone';
@@ -332,6 +333,12 @@ export function resolvedPorts(node: Node, definition: Definition): { inputs: Por
 			const embeddings = embeddingsPorts(node.parameters);
 			return { inputs: embeddings.inputs, outputs: withErrorPort(embeddings.outputs, node.settings) };
 		}
+		case SENTIMENT_ANALYSIS_NODE_TYPE:
+			// Version 1 has its one fixed output; version 2 has one per category.
+			// Read off the resolved definition, as the server does: a node that
+			// names no version resolves to the latest.
+			if (definition.version < 2) return { inputs, outputs: withErrorPort(outputs, node.settings) };
+			return { inputs, outputs: withErrorPort(sentimentOutputs(node.parameters), node.settings) };
 		case CHAT_TRIGGER_NODE_TYPE:
 			return { inputs: chatTriggerInputs(node.parameters), outputs: withErrorPort(outputs, node.settings) };
 		case CHAIN_SUMMARIZATION_NODE_TYPE:
@@ -578,12 +585,26 @@ const CHAT_MEMORY_PORT: Port = {
 };
 
 /**
- * The Chat Trigger's inputs: nodes/chat.go `chatTriggerPorts`. Only
+ * The memory input of a chat whose options are one expression: whether it shows
+ * earlier messages from memory is unknown, so a connected memory is kept and
+ * none is required. nodes/chat.go `chatUnknownMemoryPort`.
+ */
+const CHAT_UNKNOWN_MEMORY_PORT: Port = {
+	name: 'memory',
+	displayName: 'Memory',
+	kind: 'ai_memory',
+	maxConnections: 1
+};
+
+/**
+ * The Chat Trigger's inputs: nodes/chat.go `chatTriggerPorts`.
  * options.loadPreviousSession holding exactly the string `memory` gives it one;
  * Go compares the stored string as it is, so no trimming or case folding here.
+ * Options that are one expression give it an optional one.
  */
 function chatTriggerInputs(parameters: Node['parameters']): Port[] {
 	const options = parameters?.['options'];
+	if (isExpression(options)) return [CHAT_UNKNOWN_MEMORY_PORT];
 	if (options === null || typeof options !== 'object' || Array.isArray(options)) return [];
 	return (options as Record<string, unknown>)['loadPreviousSession'] === 'memory' ? [CHAT_MEMORY_PORT] : [];
 }
@@ -635,6 +656,38 @@ function openAiInputs(parameters: Node['parameters']): Port[] {
 function storedText(value: unknown, fallback: string): string | undefined {
 	if (value === null || value === undefined || value === '') return fallback;
 	return typeof value === 'string' ? value : undefined;
+}
+
+/** nodes/ai_sentiment.go DefaultSentimentCategories and MaxSentimentCategories. */
+const DEFAULT_SENTIMENT_CATEGORIES = 'Positive, Neutral, Negative';
+const MAX_SENTIMENT_CATEGORIES = 16;
+
+/**
+ * The Sentiment Analysis outputs from version 2: nodes/ai_sentiment.go
+ * `sentimentPorts`. One output per category in Options > Sentiment Categories,
+ * a comma-separated text, named by position and labelled by category; the
+ * default three when the option is absent. A list the server refuses (not
+ * text, an expression, empty, a blank entry, a repeat in any case, more than
+ * the ceiling) draws the one placeholder output the server declares for it.
+ */
+function sentimentOutputs(parameters: Node['parameters']): Port[] {
+	const placeholder: Port[] = [{ name: '0', displayName: 'Category 1', kind: 'main' }];
+	const options = parameters?.['options'];
+	const optionsObject = options && typeof options === 'object' && !Array.isArray(options) ? options : undefined;
+	let text = (optionsObject as { categories?: unknown } | undefined)?.categories;
+	if (text === undefined || text === null) text = DEFAULT_SENTIMENT_CATEGORIES;
+	if (typeof text !== 'string' || text.trim() === '') return placeholder;
+	const entries = text.split(',');
+	if (entries.length > MAX_SENTIMENT_CATEGORIES) return placeholder;
+	const names: string[] = [];
+	const folded: string[] = [];
+	for (const entry of entries) {
+		const name = entry.trim();
+		if (name === '' || folded.includes(name.toLowerCase())) return placeholder;
+		names.push(name);
+		folded.push(name.toLowerCase());
+	}
+	return names.map((name, index) => ({ name: String(index), displayName: name, kind: 'main' }));
 }
 
 function createID(): string {

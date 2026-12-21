@@ -45,6 +45,10 @@ var portsGoldenMirroredByHand = map[string]string{
 	// Only version 2 resolves its ports, and the golden resolves version 1, so
 	// ports.ts mirrors it by version with tests of its own.
 	nodes.ChainSummarizationNodeType: "summarizationInputs in ports.ts",
+	// Only version 2 resolves its outputs (one per category), and the golden
+	// resolves version 1, so ports.ts mirrors it by version with tests of its
+	// own.
+	nodes.SentimentAnalysisNodeType: "sentimentOutputs in ports.ts",
 }
 
 // portsGoldenNeighbours are node types the golden carries static ports for
@@ -160,14 +164,16 @@ var portsGoldenEmbeddingsParameters = []portsGoldenParameterCase{
 }
 
 // portsGoldenChatParameters are the configurations the Chat Trigger is
-// resolved for: only options.loadPreviousSession set to memory gives it an
-// input, and every other shape a document may hold must leave it with none.
+// resolved for: options.loadPreviousSession set to memory gives it an input,
+// options that are one expression an optional one, and every other shape a
+// document may hold must leave it with none.
 var portsGoldenChatParameters = []portsGoldenParameterCase{
 	{"no parameters", nil},
 	{"empty parameters", map[string]any{}},
 	{"empty options", map[string]any{"options": map[string]any{}}},
 	{"null options", map[string]any{"options": nil}},
 	{"options as text", map[string]any{"options": "memory"}},
+	{"options as an expression", map[string]any{"options": map[string]any{"mode": "expression", "value": "{{ $json.options }}"}}},
 	{"load from memory", map[string]any{"options": map[string]any{"loadPreviousSession": "memory"}}},
 	{"load from memory on a public hosted chat", map[string]any{
 		"public": true, "mode": "hostedChat", "options": map[string]any{"loadPreviousSession": "memory"},

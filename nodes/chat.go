@@ -100,7 +100,7 @@ func chatTrigger() node.Definition {
 			},
 			{
 				Key: "initialMessages", Label: "Opening messages", Kind: node.PropertyString,
-				Default:     "Hello! How can I help?",
+				Default:     webhook.ChatDefaultInitialMessages,
 				TypeOptions: &node.TypeOptions{Rows: 3},
 				Description: "Messages the chat shows before anyone writes, one per line.",
 				VisibleWhen: hosted,
@@ -201,11 +201,23 @@ func chatStreamNodes(document workflow.Document) []string {
 	return ids
 }
 
+// chatUnknownMemoryPort is the memory input of a chat whose options are one
+// expression: whether it shows earlier messages from memory is unknown, so a
+// memory connected to it is kept, and none is required. The chat is refused
+// at activation until its options are set, and then has the input or not.
+var chatUnknownMemoryPort = workflow.Port{
+	Name: "memory", DisplayName: "Memory", Kind: workflow.ConnectionMemory, MaxConnections: 1,
+}
+
 // chatTriggerPorts gives the trigger a memory input when it shows earlier
-// messages from memory, as n8n's does, and none otherwise. A trigger stays a
-// root with it: the input takes an attachment, never items. Mirrored in
+// messages from memory, as n8n's does, an optional one when its options are
+// an expression, and none otherwise. A trigger stays a root with it: the input
+// takes an attachment, never items. Mirrored in
 // web/src/lib/workflow-editor/ports.ts.
 func chatTriggerPorts(parameters map[string]any, _ workflow.TypeVersion) ([]workflow.Port, []workflow.Port) {
+	if expression.IsExpression(parameters["options"]) {
+		return []workflow.Port{chatUnknownMemoryPort}, mainOutput()
+	}
 	options, _ := parameters["options"].(map[string]any)
 	if load, _ := options["loadPreviousSession"].(string); load == webhook.ChatLoadMemory {
 		return []workflow.Port{chatMemoryPort}, mainOutput()
@@ -246,7 +258,11 @@ func validateChatTrigger(n workflow.Node) error {
 	switch authentication := textParameter(n.Parameters, "authentication"); authentication {
 	case "", WebhookAuthNone, webhook.ChatAuthUser:
 	case WebhookAuthBasic:
-		if !hasCredential(n, credentialTypesForAuth[WebhookAuthBasic]) {
+		// Only a public chat asks its visitors to sign in: a private one is
+		// the canvas chat's alone, and the editor hides its authentication,
+		// so a basicAuth left over from when it was public must not refuse
+		// it for want of a credential it never uses.
+		if public, _ := n.Parameters["public"].(bool); public && !hasCredential(n, credentialTypesForAuth[WebhookAuthBasic]) {
 			return fmt.Errorf("this chat authenticates with basicAuth, so it needs an httpBasicAuth credential attached before it can be activated")
 		}
 	default:
@@ -263,6 +279,11 @@ func validateChatTrigger(n workflow.Node) error {
 func validateChatOptions(value any) error {
 	if value == nil {
 		return nil
+	}
+	if expression.IsExpression(value) {
+		// An expression is a map too; read as one, its keys are no options
+		// and the chat would serve its defaults, every origin allowed.
+		return fmt.Errorf("options cannot be an expression: the chat reads them before any run exists to evaluate one")
 	}
 	options, isMap := value.(map[string]any)
 	if !isMap {

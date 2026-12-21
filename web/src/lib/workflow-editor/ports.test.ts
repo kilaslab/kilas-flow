@@ -394,6 +394,92 @@ describe('the Summarization Chain', () => {
 	});
 });
 
+// nodes/ai_sentiment.go `sentimentPorts`: version 2 of Sentiment Analysis has
+// one output per category; version 1 keeps its one output.
+describe('Sentiment Analysis', () => {
+	const model = { name: 'model', displayName: 'Chat Model', kind: 'ai_languageModel', required: true, maxConnections: 1 };
+	const definition: Definition = {
+		type: 'kilasflow.sentimentAnalysis',
+		version: 2,
+		displayName: 'Sentiment Analysis',
+		category: 'AI',
+		group: ['transform'],
+		source: 'builtin',
+		inputs: [{ name: 'main', kind: 'main' }, model],
+		outputs: [
+			{ name: '0', displayName: 'Positive', kind: 'main' },
+			{ name: '1', displayName: 'Neutral', kind: 'main' },
+			{ name: '2', displayName: 'Negative', kind: 'main' }
+		],
+		parameters: [],
+		sharedSettings: []
+	};
+	const base = { id: 'sentiment-1', name: 'Sentiment', type: definition.type, typeVersion: 2, position: { x: 0, y: 0 } };
+	const labels = (parameters: Node['parameters'], typeVersion = 2) =>
+		resolvedPorts({ ...base, typeVersion, parameters }, definition).outputs.map((port) => `${port.name}=${port.displayName}`);
+	const placeholder = ['0=Category 1'];
+
+	it('has the default categories when the option is absent', () => {
+		const defaults = ['0=Positive', '1=Neutral', '2=Negative'];
+		expect(labels(undefined)).toEqual(defaults);
+		expect(labels({})).toEqual(defaults);
+		expect(labels({ options: {} })).toEqual(defaults);
+		expect(labels({ options: { categories: null } })).toEqual(defaults);
+		expect(labels({ options: 'x' })).toEqual(defaults);
+		expect(labels({ options: ['Happy'] })).toEqual(defaults);
+	});
+
+	it('has one output per category, trimmed, in order', () => {
+		expect(labels({ options: { categories: '  Happy ,Sad,   Angry  ' } })).toEqual(['0=Happy', '1=Sad', '2=Angry']);
+		expect(labels({ options: { categories: 'Urgent' } })).toEqual(['0=Urgent']);
+		const sixteen = Array.from({ length: 16 }, (_, index) => `mood ${index}`).join(',');
+		expect(labels({ options: { categories: sixteen } })).toHaveLength(16);
+	});
+
+	it('draws the placeholder for a list the server refuses', () => {
+		const seventeen = Array.from({ length: 17 }, (_, index) => `mood ${index}`).join(',');
+		for (const categories of [
+			'',
+			'   ',
+			'Happy,,Sad',
+			'Happy, Sad,',
+			'Happy, Sad, Happy',
+			'Happy, sad, SAD',
+			seventeen,
+			3,
+			['Happy'],
+			{ mode: 'expression', value: '{{ $json.moods }}' }
+		]) {
+			expect(labels({ options: { categories } })).toEqual(placeholder);
+		}
+	});
+
+	it('keeps the model input and adds the error output after the categories', () => {
+		const { inputs, outputs } = resolvedPorts(
+			{ ...base, parameters: { options: { categories: 'Happy, Sad' } }, settings: { onError: 'continueErrorOutput' } },
+			definition
+		);
+		expect(inputs).toEqual(definition.inputs);
+		expect(outputs.map((port) => port.name)).toEqual(['0', '1', 'error']);
+	});
+
+	it('leaves version 1 with its one output', () => {
+		const v1: Definition = { ...definition, version: 1, outputs: [{ name: 'main', kind: 'main' }] };
+		const node = { ...base, typeVersion: 1, parameters: { options: { categories: 'Happy, Sad' } } };
+		expect(resolvedPorts(node, v1).outputs).toEqual([{ name: 'main', kind: 'main' }]);
+	});
+
+	it('reads the version off the resolved definition, not the node', () => {
+		// The server picks the ports by the definition the node resolved to,
+		// so where the node's own number and the definition disagree, the
+		// definition decides.
+		const parameters = { options: { categories: 'Happy, Sad' } };
+		const v1: Definition = { ...definition, version: 1, outputs: [{ name: 'main', kind: 'main' }] };
+		expect(resolvedPorts({ ...base, typeVersion: 2, parameters }, v1).outputs).toEqual([{ name: 'main', kind: 'main' }]);
+		expect(resolvedPorts({ ...base, typeVersion: 1, parameters }, definition).outputs.map((port) => port.name)).toEqual(['0', '1']);
+	});
+});
+
 describe('canConnect through resolved ports', () => {
 	it('accepts a wire to a Switch branch the rules declare and refuses one past them', () => {
 		const canvas: Node[] = [

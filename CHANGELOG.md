@@ -32,6 +32,30 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- **Importing an n8n chat keeps it public.** The n8n importer carries the Chat
+  Trigger's settings from every version n8n publishes (1 to 1.5): public,
+  hosted page or embedded widget, authentication, opening messages and every
+  option, with n8n's defaults written where the export left them out (a Chat
+  Hub chat streams, at every version; a hosted page left at n8n's greeting
+  opens with KilasFlow's default one). `n8nUserAuth` becomes
+  `kilasflowUserAuth`; a private chat's leftover authentication, which n8n
+  never applied, is not carried; a memory wired into a public chat that shows
+  earlier messages from memory stays wired. The report names what does not
+  carry: n8n Chat Hub's settings, `requireExecuteAccess`, `trustedSource`, the
+  signed-in user's `firstName` and `lastName`, `autoSaveHighlightedData`,
+  `options.binaryPropertyName`, default wording, the chat's public address
+  (every embedding page and shared link needs the new one), and, as blocking,
+  `responseNodes` (kept as written; Respond to Chat imports as the placeholder,
+  with a suggestion, and its agent-tool form with a sentence on doing without
+  it), expressions in chat settings or in the whole options, and values the
+  chat does not accept. Export writes the chat back under n8n's keys at a
+  version that has its response mode, leaving a private chat's
+  authentication, hosted-page options and Respond to Webhook answer out, as
+  n8n's private chat has none. Until now every chat setting was dropped and an
+  imported chat arrived private. The Chat Trigger now also refuses its options
+  given as one expression, which it used to read as no options at all. See
+  [Migrating from n8n](docs/src/content/docs/guides/n8n-migration.md#triggers).
+
 - The epic acceptance capstone now runs all four proofs. Its real Telegram and
   WAHA sides (`e2e/fixtures/epic-real.ts`) register the trigger's own webhook
   at the real Bot API and in the real WAHA session over a cloudflared quick
@@ -343,6 +367,23 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   blocking only until you set its Server URL, which the n8n credential held.
   A List Tools node alone, fixed tool arguments and the prompt and resource
   operations import as blocking.
+- **Sentiment Analysis routes by category.** Version 2 of
+  `kilasflow.sentimentAnalysis` has one output per category in Options >
+  Sentiment Categories (a comma-separated list, "Positive, Neutral, Negative"
+  by default, at most 16), sends each item to its category's output with a
+  `sentimentAnalysis.category` field, and takes Include Detailed Results
+  (`strength` and `confidence`), Enable Auto-Fixing and a system prompt with
+  `{categories}`. n8n's Sentiment Analysis imports onto it, so a template that
+  wires a node to each sentiment output imports and runs instead of failing on
+  the outputs after the first, and exports back at n8n's version 1 (which runs
+  items in order, as this server does) with its wires and options. A custom
+  category list now imports instead of being refused, and a trailing comma
+  whose blank output has no wire is dropped and reported as lossy. Enable
+  Auto-Fixing absent means off in n8n and on here, so it imports as off and
+  exports as on when unset. Continue (using error output) routes an item whose
+  model call failed to the error output and the rest to their categories. A
+  blank system prompt sends the default one. New nodes get version 2; version
+  1, with its one output, is unchanged for the workflows saved with it.
 - The **Google Sheets** node creates and deletes spreadsheets (Document:
   Create with a title, starting tabs, `locale` and `autoRecalc`; Delete
   Document through Google Drive) and adds and deletes tabs (Sheet: Create with

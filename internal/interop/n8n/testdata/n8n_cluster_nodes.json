@@ -81,8 +81,8 @@
     {
       "n8nName": "chatTrigger",
       "displayName": "Chat Trigger",
-      "publishedVersions": [1, 1.1, 1.2, 1.3, 1.4],
-      "_note": "Transcribed from ChatTrigger.node.ts at n8n 2.34.0. version: [1, 1.1, 1.2, 1.3, 1.4], defaultVersion 1.4, public default false. KilasFlow maps type and name only; hosted/embed parameters are dropped.",
+      "publishedVersions": [1, 1.1, 1.2, 1.3, 1.4, 1.5],
+      "_note": "Transcribed from ChatTrigger.node.ts. version: [1, 1.1, 1.2, 1.3, 1.4, 1.5], defaultVersion 1.5, public default false. Options per version: 1 and 1.1 answer lastNode or responseNode; 1.2 adds streaming (public chats only); 1.3 adds responseNodes and gives a private chat a response mode. responseMode defaults to streaming when availableInChat is on, lastNode otherwise, at every version (the webhook reads options.responseMode ?? (availableInChat ? streaming : lastNode)). includeUserInOutput defaults to true from 1.5, false below. KilasFlow carries every chat setting under these keys; see chat_trigger.go.",
       "publicDefault": false
     },
     {

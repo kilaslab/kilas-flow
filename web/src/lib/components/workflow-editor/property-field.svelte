@@ -412,7 +412,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 		else next.delete(option);
 		onChange([...next]);
 	}
-	const expressionMode = $derived(isExpression(value));
+	const expressionMode = $derived(property.kind !== 'collection' && isExpression(value));
 	const template = $derived(expressionTemplate(value));
 	/**
 	 * The engine's own placeholder syntax, shown as the fallback hint.
@@ -1165,7 +1165,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 				     like the settings had been lost — which, on the next save,
 				     they would have been. -->
 				<div class="grid gap-1 rounded-md border border-destructive/40 bg-destructive/5 p-1">
-					<p class="text-2xs leading-4 text-destructive">{m.properties_collection_unreadable()}</p>
+					<p class="text-2xs leading-4 text-destructive">{isExpression(value) ? m.properties_collection_expression() : m.properties_collection_unreadable()}</p>
 					<code class="overflow-x-auto rounded border border-input bg-background px-1 py-1 font-mono text-2xs text-muted-foreground">{unreadableCollection}</code>
 					<button type="button" class="inline-flex h-6 items-center gap-1 justify-self-start rounded border border-border px-1 text-2xs transition-colors hover:bg-muted" onclick={() => onChange({})}>
 						<X aria-hidden="true" class="size-3.5" />{m.workflows_clear()}

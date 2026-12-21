@@ -1,7 +1,7 @@
 ---
 id: FEAT-ys734v
 title: "Node picker visual pass: right-rail panel, category glyph rows, no backdrop blur, animated entrance"
-status: todo
+status: doing
 priority: medium
 labels:
     - frontend
@@ -10,7 +10,7 @@ labels:
     - visual-revamp
 parent: EPIC-3en6xr
 created: "2026-09-23T03:05:16Z"
-updated: "2026-12-15T11:50:00Z"
+updated: "2026-12-21T19:40:10Z"
 ---
 
 # Description
@@ -28,6 +28,10 @@ The node picker is a centred modal that pops in with no transition and a backdro
 Reuse the Sheet primitive with side=right and the v2 timing. Keep the command-palette keyboard model.
 
 # Notes
+
+## UI round 2 (2026-12-21)
+
+- AC2 open: the 220/140 ms entrance and exit with --kf-ease-out are checked in motion.spec, but no 300-node frame budget exists for the picker yet (one exists for the inspector).
 
 - 2026-12-15: AC4 is pinned by e2e/tests/picker-keeps-viewport.spec.ts (Tab, N and the + after a node each leave the node where it was on screen, read through the picker entrance).
 

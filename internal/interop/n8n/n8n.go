@@ -699,11 +699,13 @@ var mappings = []mapping{
 		exportTypeVersion: 1.9, toKilas: chainToKilas, toN8N: chainToN8N,
 	},
 	{
-		// Editor-only in this slice: hosted chat, embed widgets, CORS and
-		// public auth are dropped rather than run. All published 1.x versions
-		// land here so a 1.1 corpus node and a 1.4 export are not placeholders.
-		n8nType: "@n8n/n8n-nodes-langchain.chatTrigger", kilasType: ChatTriggerNodeType, kilasVersion: workflow.V(1),
-		exportTypeVersion: 1.1, publishedVersions: []float64{1, 1.1, 1.2, 1.3, 1.4},
+		// The chat's settings cross under n8n's own keys, the hosted page,
+		// the embedded widget and their auth included; see chat_trigger.go.
+		// Every published version lands here, and a chat that streams or
+		// answers through Respond to Chat goes back at a version that has it.
+		n8nType: n8nChatTriggerType, kilasType: ChatTriggerNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1.1, publishedVersions: []float64{1, 1.1, 1.2, 1.3, 1.4, 1.5},
+		minimumExportVersion: chatTriggerMinimumVersion, credentialsInUse: chatCredentialsInUse,
 		toKilas: chatTriggerToKilas, toN8N: chatTriggerToN8N,
 	},
 	{
@@ -1291,10 +1293,15 @@ var mappings = []mapping{
 		toKilas: chainRetrievalQaToKilas, toN8N: chainRetrievalQaToN8N,
 	},
 	{
-		n8nType: "@n8n/n8n-nodes-langchain.sentimentAnalysis", kilasType: SentimentAnalysisType, kilasVersion: workflow.V(1),
-		exportTypeVersion: 1.1, publishedVersions: []float64{1, 1.1},
+		// Both n8n versions route each item to one output per category,
+		// which only this server's version 2 does, so both land on it; the
+		// version written back is 1, which reads every option it carries and
+		// runs the items in order, as this server does (1.1 batches them).
+		n8nType: "@n8n/n8n-nodes-langchain.sentimentAnalysis", kilasType: SentimentAnalysisType, kilasVersion: sentimentTargetVersion,
+		exportTypeVersion: 1, publishedVersions: []float64{1, 1.1},
 		toKilas: sentimentAnalysisToKilas, toN8N: sentimentAnalysisToN8N,
-		refuseKilas: refuseCustomSentimentCategories,
+		refuseKilas: refuseUnbuildableSentimentCategories, importVersionFor: sentimentImportVersion,
+		versionFor: sentimentExportVersion,
 	},
 	// The Data Table family. Twelve operations across two resources — seven
 	// row operations and five table ones, with the table update surfaced as
@@ -1355,8 +1362,9 @@ const FormTriggerType = "kilasflow.formTrigger"
 // trigger, mirrored from nodes.FormNodeType.
 const FormNodeType = "kilasflow.form"
 
-// ChatTriggerNodeType is the editor chat start, mirrored from
-// nodes.ChatTriggerNodeType. Hosted chat is not mapped; the node itself is.
+// ChatTriggerNodeType is the chat start, mirrored from
+// nodes.ChatTriggerNodeType: the canvas chat, a hosted page or an embedded
+// widget, all imported with their n8n settings.
 const ChatTriggerNodeType = "kilasflow.chatTrigger"
 
 const (
@@ -1913,6 +1921,9 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 	// Before anything reads the connections: an appending Merge's unwired
 	// inputs are closed up, which renumbers edges into it.
 	mergeCompacted := compactMergeInputs(&source)
+	// A Sentiment Analysis list's trailing blank categories, with no wire on
+	// their outputs, are dropped, which moves its error output down too.
+	sentimentTrimmed := trimSentimentTrailingBlanks(&source)
 	// And a reranker wire n8n ignores is dropped, as n8n treats it.
 	rerankerIssues := rerankerWireIssues(&source)
 	// A Split In Batches v1/v2 whose context another node reads cannot be
@@ -1978,6 +1989,12 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 		if note, compacted := mergeCompacted[node.Name]; compacted {
 			unsupported = append(unsupported, ImportIssue{
 				Severity: SeverityLossy, NodeName: name, NodeID: id, Field: "numberInputs",
+				Type: node.Type, TypeVersion: sourceTypeVersion(node.TypeVersion), Reason: note,
+			})
+		}
+		if note, trimmed := sentimentTrimmed[node.Name]; trimmed {
+			unsupported = append(unsupported, ImportIssue{
+				Severity: SeverityLossy, NodeName: name, NodeID: id, Field: "options.categories",
 				Type: node.Type, TypeVersion: sourceTypeVersion(node.TypeVersion), Reason: note,
 			})
 		}
@@ -2746,6 +2763,19 @@ func importConnections(source Connections, listed []string, idByName, typeByID m
 							}
 						}
 					}
+					if sourceOK && !targetOK && kind == workflow.ConnectionMemory && typeByID[targetID] == ChatTriggerNodeType {
+						// The trigger has a Memory input only while it shows a
+						// public chat's earlier messages from memory, in n8n
+						// as here, so this edge did nothing there either.
+						issues = append(issues, Unsupported{
+							Severity: SeverityDropped,
+							NodeName: target.Node, NodeID: targetID, Field: "connections",
+							Reason: fmt.Sprintf("the memory %q connected to this chat trigger was not carried: the trigger reads a memory "+
+								"only when the chat is public and shows earlier messages from memory, which this chat does not, "+
+								"so n8n did not read it either", sourceName),
+						})
+						continue
+					}
 					if !sourceOK || !targetOK {
 						// Held back rather than dropped silently: recording an
 						// edge onto a port that does not exist would fail
@@ -3452,6 +3482,14 @@ func Export(document workflow.Document, catalog workflow.Catalog) (ExportResult,
 		}
 	}
 
+	// A private chat's Memory input is this server's own; n8n's private chat
+	// has none, so the edge into it is named and not written.
+	privateChats := map[string]bool{}
+	for _, node := range document.Nodes {
+		if node.Type == ChatTriggerNodeType && !chatMayBePublic(node.Parameters) {
+			privateChats[node.ID] = true
+		}
+	}
 	for _, connection := range document.Connections {
 		if store, served := storeByLoader[connection.Target.NodeID]; served && connection.Kind == workflow.ConnectionMain {
 			connection.Target = workflow.Endpoint{NodeID: store, Port: "main"}
@@ -3470,6 +3508,11 @@ func Export(document workflow.Document, catalog workflow.Catalog) (ExportResult,
 				Reason: fmt.Sprintf("the connection from %q to %q on channel %q has no n8n equivalent and was dropped",
 					sourceName, targetName, connection.Kind),
 			})
+			continue
+		}
+
+		if connection.Kind == workflow.ConnectionMemory && privateChats[connection.Target.NodeID] {
+			result.Lossy = append(result.Lossy, chatPrivateMemoryEdge(targetName, sourceName))
 			continue
 		}
 
@@ -3919,7 +3962,18 @@ func nodeIssues(name, id string, node Node) []ImportIssue {
 		})
 	}
 
-	if strings.TrimSpace(node.WebhookID) != "" {
+	switch {
+	case strings.TrimSpace(node.WebhookID) == "":
+	case chatAddressMoves(node):
+		// A public chat's address is what its visitors hold: losing it is a
+		// change they see, not an internal identity left behind.
+		issues = append(issues, ImportIssue{
+			Severity: SeverityLossy,
+			NodeName: name, NodeID: id, Field: "webhookId",
+			Type: node.Type, TypeVersion: sourceTypeVersion(node.TypeVersion),
+			Reason: chatAddressReason,
+		})
+	default:
 		add("webhookId", "n8n's per-node webhook identity is meaningless in this installation; KilasFlow assigns its own webhook binding on activation")
 	}
 
