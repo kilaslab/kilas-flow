@@ -14,7 +14,7 @@ built and tested against.
 
 ```tsx
 import { useRef } from 'react';
-import { KilasFlowEditor, KilasFlowExecutions, type KilasFlowEditorHandle } from '@kilaslab/flow-react';
+import { KilasFlowDatastore, KilasFlowEditor, KilasFlowExecutions, type KilasFlowEditorHandle } from '@kilaslab/flow-react';
 
 function Editor({ session, baseUrl }) {
   const editor = useRef<KilasFlowEditorHandle>(null);
@@ -42,7 +42,10 @@ function Table({ tableSession, baseUrl }) {
 ```
 
 The package entry is a client module (`'use client'`), so a Next.js App Router
-page or another React Server Component can import the components directly.
+page or another React Server Component can import and render the components.
+Props that are functions (the callbacks, `refreshSession`) and a `ref` still
+need a client component of your own around them, unless the function is a
+Server Action.
 
 ## Props
 

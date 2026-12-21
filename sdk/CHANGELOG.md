@@ -7,6 +7,11 @@ until the server surface it targets is considered stable; see `README.md`.
 
 ## Unreleased
 
+- **Fix**: a frame that runs its handshake again (it reloaded, say from an
+  error page's retry) is sent the newest session handed to it with
+  `setSession`, not the token it was mounted with, which may have expired
+  since. This holds for the editor, the run list and the data table grid.
+
 - **Fix**: `EmbedAllowSet` (the `allow` of `createEmbedSession`) types
   `nodeTypes`, the list of node types an embedded editor may place, which the
   server has taken since 0.2.0 and the embedding guide shows. A TypeScript

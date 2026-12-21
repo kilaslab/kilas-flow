@@ -14,8 +14,9 @@ was built and tested against.
   own `error` event is `onGridError`), `refreshSession` as on the editor, and
   `refresh()` on its `ref`.
 - **Additive**: the package entry is a client module (`'use client'`), so a
-  Next.js App Router page, a React Server Component, can import the
-  components directly instead of through a wrapper of its own.
+  Next.js App Router page, a React Server Component, can import and render
+  the components. Callbacks, a `refreshSession` that is not a Server Action
+  and a `ref` still need a client component around them.
 
 ## 0.2.0
 
