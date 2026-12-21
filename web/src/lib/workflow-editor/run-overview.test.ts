@@ -4,7 +4,7 @@ import type { ExecutionNodeRunResource, ExecutionResource } from '#lib/api/gener
 
 import type { ExecutionEvent } from './event-stream.svelte';
 import { RunLog } from './run-log.svelte';
-import { isRunLifecycleEvent, LiveRunFold, liveRunRows, runOverview } from './run-overview';
+import { isRunLifecycleEvent, LiveRunFold, runOverview, type RunRow } from './run-overview';
 
 // The Logs column's list of a run's steps. The closest test, event-stream's
 // runOverlayViews, folds the same record and feed into one view per node for
@@ -13,6 +13,13 @@ import { isRunLifecycleEvent, LiveRunFold, liveRunRows, runOverview } from './ru
 
 function run(nodeId: string, sequence: number, fields: Partial<ExecutionNodeRunResource> = {}): ExecutionNodeRunResource {
 	return { nodeId, sequence, attempt: 1, runIndex: 0, status: 'succeeded', startedAt: '2026-12-21T10:00:00.000Z', ...fields };
+}
+
+/** The rows a whole feed adds up to, folded the way RunLog folds it as it arrives. */
+function liveRunRows(events: ExecutionEvent[]): RunRow[] {
+	const fold = new LiveRunFold();
+	for (const event of events) fold.apply(event);
+	return [...fold.rows.values()];
 }
 
 let id = 0;

@@ -102,13 +102,6 @@ export class LiveRunFold {
 	}
 }
 
-/** The rows a run's feed adds up to, for a feed held whole. */
-export function liveRunRows(events: readonly ExecutionEvent[]): RunRow[] {
-	const fold = new LiveRunFold();
-	for (const event of events) fold.apply(event);
-	return [...fold.rows.values()];
-}
-
 /**
  * The rows of a run: the record's first, in the order their nodes first ran,
  * then what the live feed says about nodes the record does not hold yet.
