@@ -306,6 +306,14 @@ immediately instead of appearing as an empty editor. The editor itself is at
 `/app/workflows`. If port 5173 is taken, `make dev KILASFLOW_WEB_PORT=5180`
 moves it.
 
+Vite's proxy rewrites `Host` to the Go server's, so the server cannot tell the
+page's own origin from the request. To try a hosted chat whose allowed origins
+name other sites, or a chat with KilasFlow user auth, name it:
+
+```sh
+KILASFLOW_SERVER_PUBLIC_URL=http://localhost:5173 make dev
+```
+
 For a single binary containing the API and the editor:
 
 ```sh

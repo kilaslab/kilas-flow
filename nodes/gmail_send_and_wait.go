@@ -23,9 +23,11 @@ import (
 // The links are the run's own hosted page, $execution.resumeFormUrl: the
 // address of the wait this node suspends on, unguessable, scoped to this one
 // execution and spent by the first answer. The page (internal/webhook's
-// send-and-wait page) records an approval or a free-text reply and resumes the
-// run with n8n's output, {data: {approved, respondedAt}} or {data: {text,
-// respondedAt}}. A limit on the wait, when the author sets one, is held as a
+// send-and-wait page) records an approval, a free-text reply or a custom form
+// and resumes the run with n8n's output, {data: {approved, respondedAt}},
+// {data: {text, respondedAt}} or {data: {<field>: value, …, respondedAt}}. A
+// custom form's fields are the Form node's own rows (defineForm fields, or
+// jsonOutput when defined using JSON), drawn by the same hosted-form renderer. A limit on the wait, when the author sets one, is held as a
 // timer like a Wait's: at the limit the run goes on with this node's input
 // items, which is what n8n hands on when nobody answers in time.
 
@@ -79,8 +81,18 @@ func (executor *GmailExecutor) sendAndWait(ctx context.Context, ir workflow.IRNo
 		return nil, fmt.Errorf("node %q: send and wait needs a message", ir.Name)
 	}
 	responseType := textValue(parameters["responseType"], webhook.SendAndWaitApproval)
-	if responseType != webhook.SendAndWaitApproval && responseType != webhook.SendAndWaitFreeText {
-		return nil, fmt.Errorf("node %q: response type %q is not supported; use approval or freeText", ir.Name, responseType)
+	if responseType != webhook.SendAndWaitApproval && responseType != webhook.SendAndWaitFreeText &&
+		responseType != webhook.SendAndWaitCustomForm {
+		return nil, fmt.Errorf("node %q: response type %q is not supported; use approval, freeText or customForm", ir.Name, responseType)
+	}
+	var customFields []webhook.FormField
+	if responseType == webhook.SendAndWaitCustomForm {
+		// Read before the mail goes, as n8n does: a form that cannot be
+		// built must not be linked from a mail.
+		customFields, err = gmailCustomFormFields(parameters)
+		if err != nil {
+			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+		}
 	}
 	pageURL := strings.TrimSpace(request.Execution.ResumeFormURL)
 	if pageURL == "" {
@@ -123,13 +135,17 @@ func (executor *GmailExecutor) sendAndWait(ctx context.Context, ir workflow.IRNo
 	}}
 	var buttons []gmailSendAndWaitButton
 	switch responseType {
-	case webhook.SendAndWaitFreeText:
+	case webhook.SendAndWaitFreeText, webhook.SendAndWaitCustomForm:
+		fields := customFields
+		if responseType == webhook.SendAndWaitFreeText {
+			fields = []webhook.FormField{{Label: webhook.SendAndWaitResponseField, Kind: "textarea", Required: true}}
+		}
 		page.Form = webhook.Form{
 			Title:       textValue(options["responseFormTitle"], subject),
 			Description: textValue(options["responseFormDescription"], message),
 			ButtonLabel: textValue(options["responseFormButtonLabel"], "Submit"),
 			Attribution: attribution,
-			Fields:      []webhook.FormField{{Label: webhook.SendAndWaitResponseField, Kind: "textarea", Required: true}},
+			Fields:      fields,
 		}
 		if strings.TrimSpace(page.Form.Title) == "" {
 			page.Form.Title = "Response"
@@ -183,6 +199,33 @@ func (executor *GmailExecutor) sendAndWait(ctx context.Context, ir workflow.IRNo
 	// limit, an answer ends the wait early, and the limit itself passes the
 	// input items on.
 	return nil, &engine.SuspendError{Mode: limitMode, ExpiresAt: limit, Page: encodedPage}
+}
+
+// gmailCustomFormFields reads a custom form's fields from the resolved
+// parameters, as the Form node reads its page's: the formFields rows, or the
+// array jsonOutput holds when the form is defined using JSON. A form with no
+// field, or with a field this server's hosted form does not draw, is refused.
+func gmailCustomFormFields(parameters map[string]any) ([]webhook.FormField, error) {
+	var fields []webhook.FormField
+	switch define := textValue(parameters["defineForm"], formDefineFields); define {
+	case formDefineFields:
+		fields = webhook.FormFromParameters(parameters).Fields
+	case formDefineJSON:
+		rows, err := formRowsFromJSON(parameters["jsonOutput"])
+		if err != nil {
+			return nil, fmt.Errorf("the custom form: %w", err)
+		}
+		fields = webhook.FormFieldsFromRows(rows)
+	default:
+		return nil, fmt.Errorf("the custom form's defineForm %q is not supported; use fields or json", define)
+	}
+	if len(fields) == 0 {
+		return nil, fmt.Errorf("the custom form has no fields, so its answer would carry nothing")
+	}
+	if unrendered := webhook.UnrenderedFormFields(fields); len(unrendered) > 0 {
+		return nil, fmt.Errorf("the custom form has fields this server's hosted form cannot show: %s", strings.Join(unrendered, ", "))
+	}
+	return fields, nil
 }
 
 // gmailApprovalOptions reads n8n's approvalOptions fixed collection, whose

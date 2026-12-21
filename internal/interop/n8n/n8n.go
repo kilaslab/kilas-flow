@@ -912,9 +912,13 @@ var mappings = []mapping{
 	{
 		n8nType: "n8n-nodes-base.gmail", kilasType: GmailNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 2.1, toKilas: gmailToKilas, toN8N: gmailToN8N,
+		minimumExportVersion: gmailMinimumExportVersion,
 		// The version-2 implementation's versions: export writes that shape
-		// (sendTo, emailType), which version 1 does not read.
-		publishedVersions: []float64{2, 2.1, 2.2},
+		// (sendTo, emailType), which version 1 does not read. 2.3 is the
+		// same implementation with the same parameters; only its custom
+		// form changes, keying an answer by a field's custom name and no
+		// longer offering a multiple-choice dropdown (gmailToN8N names that).
+		publishedVersions: []float64{2, 2.1, 2.2, 2.3},
 	},
 	{
 		n8nType: "n8n-nodes-base.gmailTrigger", kilasType: GmailTriggerNodeType, kilasVersion: workflow.V(1),
@@ -1136,9 +1140,8 @@ var mappings = []mapping{
 	// Supabase rows, under n8n's own parameter names; n8n publishes version 1
 	// alone. OAuth2 imports with a blocking issue to attach a secret key; a
 	// resource, an operation, a filter mode or a condition the node does not
-	// send is refused by name. supabaseTool is not mapped and imports as a
-	// placeholder, as every tool variant without an entry in toolVariants
-	// does. See supabase.go.
+	// send is refused by name. Its agent-tool form, supabaseTool, arrives
+	// through toolVariants. See supabase.go.
 	{
 		n8nType: "n8n-nodes-base.supabase", kilasType: SupabaseNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1, publishedVersions: []float64{1},
@@ -1598,6 +1601,17 @@ var toolVariants = map[string]toolVariant{
 	GoogleTasksNodeType: {kilasType: GoogleTasksToolNodeType, toKilas: googleTasksToolToKilas},
 	// The Airtable tool has its base node's versions (2 to 2.2, and 1).
 	AirtableNodeType: {kilasType: AirtableToolNodeType, toKilas: airtableToolToKilas},
+	// The Date & Time tool is version 2 only: n8n's version-1 node is not
+	// usable as a tool.
+	DateTimeNodeType: {kilasType: DateTimeToolNodeType, toKilas: dateTimeToolToKilas, publishedVersions: []float64{2}},
+	// The Slack tool is the version-2 implementation's: version 1 is not
+	// usable as a tool.
+	SlackNodeType: {
+		kilasType: SlackToolNodeType, toKilas: slackToolToKilas,
+		publishedVersions: []float64{2, 2.1, 2.2, 2.3, 2.4, 2.5},
+	},
+	// The Supabase tool has its base node's one version.
+	SupabaseNodeType: {kilasType: SupabaseToolNodeType, toKilas: supabaseToolToKilas},
 }
 
 // toolVariantMapping derives the import mapping of an n8n <type>Tool from

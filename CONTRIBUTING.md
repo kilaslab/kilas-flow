@@ -37,6 +37,14 @@ make dev     # Go on :8080, Vite on :5173
 
 Open **<http://localhost:5173>** — the Vite port, not the Go one.
 
+Vite's proxy rewrites `Host` to the Go server's, so the server cannot tell
+the page's own origin from the request. To try a hosted chat whose allowed
+origins name other sites, or KilasFlow user auth, tell it:
+
+```bash
+KILASFLOW_SERVER_PUBLIC_URL=http://localhost:5173 make dev
+```
+
 `make setup` deliberately installs only `web/`, because that is what running the
 product needs. The SDK and the documentation site are separate pnpm projects and
 only matter if you touch them:

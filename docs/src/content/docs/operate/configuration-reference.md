@@ -86,10 +86,13 @@ a proxy or a tunnel binds one address and is reached at another.
 Empty disables self-registration rather than guessing, because a bot
 registered against a wrong address receives nothing and reports success.
 
-It is also the origin the embedded editor is served from, which its own
-saves and runs carry. Empty takes that from the request's scheme and
-Host, so behind a proxy that rewrites Host an embedded editor cannot
-save or run until this is set.
+It is also this instance's own origin, which the embedded editor's saves
+and runs and a hosted chat page's messages carry. Empty takes that from
+the request's scheme and Host, so behind a proxy that rewrites Host an
+embedded editor cannot save or run, and a hosted chat with allowed
+origins refuses its own page, until this is set. Set it on an
+internet-facing instance: without it, any name that resolves to this
+instance counts as its own origin.
 
 ## database
 

@@ -31,7 +31,7 @@ describe('brand marks', () => {
 			['kilasflow.gmail', 'kilasflow.gmailTool', 'kilasflow.gmailTrigger'],
 			['kilasflow.googleSheets', 'kilasflow.googleSheetsTool', 'kilasflow.googleSheetsTrigger'],
 			['kilasflow.airtable', 'kilasflow.airtableTool'],
-			['kilasflow.supabase', 'kilasflow.vectorStoreSupabase'],
+			['kilasflow.supabase', 'kilasflow.supabaseTool', 'kilasflow.vectorStoreSupabase'],
 			['kilasflow.postgres', 'kilasflow.postgresTool', 'kilasflow.memoryPostgresChat', 'kilasflow.vectorStorePGVector']
 		]) {
 			const name = brandMark({ type: app })?.name;
@@ -41,7 +41,7 @@ describe('brand marks', () => {
 	});
 
 	it('leaves generic nodes and services without a shippable logo on their glyph', () => {
-		for (const type of ['kilasflow.httpRequest', 'kilasflow.set', 'kilasflow.emailSend', 'kilasflow.slack', 'kilasflow.linkedIn', 'kilasflow.microsoftOutlook', 'pack.anything']) {
+		for (const type of ['kilasflow.httpRequest', 'kilasflow.set', 'kilasflow.emailSend', 'kilasflow.slack', 'kilasflow.slackTool', 'kilasflow.linkedIn', 'kilasflow.microsoftOutlook', 'pack.anything']) {
 			expect(brandMark({ type }), type).toBeNull();
 		}
 	});
