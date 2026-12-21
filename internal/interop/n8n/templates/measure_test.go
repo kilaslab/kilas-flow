@@ -316,3 +316,77 @@ func TestAnEquivalentCredentialIsReady(t *testing.T) {
 		t.Errorf("ready = %d, want 4", measured.Ready)
 	}
 }
+
+// httpCredentialed builds a fixture whose one step is an HTTP Request with the
+// given parameters that listed the given n8n credential types.
+func httpCredentialed(t *testing.T, template int, parameters map[string]any, credentialTypes ...string) fixture {
+	t.Helper()
+	references := map[string]any{}
+	for _, credentialType := range credentialTypes {
+		references[credentialType] = map[string]any{"id": "1", "name": "author's account"}
+	}
+	nodes := []map[string]any{
+		{"id": "trigger", "name": "Start", "type": "n8n-nodes-base.manualTrigger", "typeVersion": 1, "position": []float64{0, 0}, "parameters": map[string]any{}},
+		{"id": "call", "name": "Call", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.2, "position": []float64{200, 0},
+			"parameters": parameters, "credentials": references},
+	}
+	connections := map[string]any{"Start": map[string]any{"main": [][]map[string]any{{{"node": "Call", "type": "main", "index": 0}}}}}
+	payload, err := json.Marshal(map[string]any{"template": template, "nodes": nodes, "connections": connections})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var current fixture
+	if err := json.Unmarshal(payload, &current); err != nil {
+		t.Fatal(err)
+	}
+	current.Template = template
+	current.payload = payload
+	return current
+}
+
+// n8n keeps a credential from an earlier authentication setting on an HTTP
+// Request and never reads it, so the score does not hold a template back on
+// it; a credential the node does use and cannot take still blocks.
+func TestUnusedCredentialIsNotAGap(t *testing.T) {
+	predefined := func(named string) map[string]any {
+		return map[string]any{"url": "https://api.openai.com/v1/models", "authentication": "predefinedCredentialType", "nodeCredentialType": named}
+	}
+	measured := measure([]fixture{
+		// Uses openAiApi; the stale type KilasFlow has no definition for.
+		httpCredentialed(t, 1, predefined("openAiApi"), "openAiApi", "exampleNoSuchApi"),
+		// Uses the type KilasFlow has no definition for; the stale one is
+		// attachable and is not what holds it back.
+		httpCredentialed(t, 2, predefined("exampleNoSuchApi"), "exampleNoSuchApi", "httpHeaderAuth"),
+		// Sends no credential: every listed one is stale.
+		httpCredentialed(t, 3, map[string]any{"url": "https://example.com", "authentication": "none"}, "exampleNoSuchApi"),
+		// The mode is an expression, so every listed type may be read.
+		httpCredentialed(t, 4, map[string]any{"url": "https://example.com", "authentication": "={{ $json.mode }}"}, "openAiApi", "exampleNoSuchApi"),
+	}, shippedCatalog(t))
+
+	ready := map[int]templateScore{}
+	for _, score := range measured.Templates {
+		ready[score.Template] = score
+	}
+	if score := ready[1]; !score.Ready || len(score.Attach) != 1 || score.Attach[0] != "openAiApi" {
+		t.Errorf("template 1 = %+v, want ready, attach [openAiApi]", score)
+	}
+	if score := ready[2]; score.Ready {
+		t.Errorf("template 2 = %+v, want blocked on the credential it uses", score)
+	}
+	if score := ready[3]; !score.Ready || !score.Clean || len(score.Attach) != 0 {
+		t.Errorf("template 3 = %+v, want ready and clean, nothing to attach", score)
+	}
+	if score := ready[4]; score.Ready {
+		t.Errorf("template 4 = %+v, want blocked: an expression-chosen mode keeps every type", score)
+	}
+	if len(measured.Blockers) != 1 || measured.Blockers[0].Type != "n8n-nodes-base.httpRequest" {
+		t.Fatalf("blockers = %+v", measured.Blockers)
+	}
+	// Template 2 names the type it uses; template 4 names every listed type
+	// the node cannot take. (Each also has the HTTP Request's own blocker for
+	// its mode or type.)
+	reasons := measured.Blockers[0].Reasons
+	if reasons["credential exampleNoSuchApi"] != 1 || reasons["credential exampleNoSuchApi, openAiApi"] != 1 {
+		t.Fatalf("reasons = %v", reasons)
+	}
+}

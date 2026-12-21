@@ -2,6 +2,7 @@ package n8n
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/credentials"
@@ -215,4 +216,79 @@ func httpFormPartsToN8N(value any) map[string]any {
 		entries = append(entries, entry)
 	}
 	return map[string]any{"parameters": entries}
+}
+
+// httpCredentialsInUse is which of an HTTP Request node's listed credentials
+// its authentication reads, as n8n's node does when it runs: none for None,
+// the genericAuthType for Generic Credential Type, the nodeCredentialType for
+// Predefined Credential Type, the matching type for a mode from before
+// typeVersion 3, and the SSL certificate credential when the node provides
+// certificates. Every listed type is in use when a deciding value is an
+// expression, missing where it is needed, or a mode this server does not
+// know, because the node cannot be read to say which.
+func httpCredentialsInUse(node Node) []string {
+	listed := sortedKeys(node.Credentials)
+	wanted := make([]string, 0, 2)
+	authentication, known := httpSelectorValue(node.Parameters, "authentication", nodes.HTTPAuthNone)
+	if !known {
+		return listed
+	}
+	switch authentication {
+	case nodes.HTTPAuthNone:
+	case nodes.HTTPAuthGeneric:
+		generic, known := httpSelectorValue(node.Parameters, "genericAuthType", "")
+		if !known || generic == "" {
+			return listed
+		}
+		wanted = append(wanted, generic)
+	case nodes.HTTPAuthPredefined:
+		named, known := httpSelectorValue(node.Parameters, "nodeCredentialType", "")
+		if !known || named == "" {
+			return listed
+		}
+		wanted = append(wanted, named)
+	default:
+		legacy, isLegacy := legacyHTTPAuthentication[authentication]
+		if !isLegacy {
+			return listed
+		}
+		wanted = append(wanted, legacy)
+	}
+	switch provide := node.Parameters["provideSslCertificates"].(type) {
+	case bool:
+		if provide {
+			wanted = append(wanted, httpSSLCredentialType)
+		}
+	case nil:
+	default:
+		// An expression, or a value n8n would read some other way: the
+		// certificate credential may be read, so it stays.
+		wanted = append(wanted, httpSSLCredentialType)
+	}
+	inUse := make([]string, 0, len(wanted))
+	for _, credentialType := range listed {
+		if slices.Contains(wanted, credentialType) {
+			inUse = append(inUse, credentialType)
+		}
+	}
+	return inUse
+}
+
+// httpSSLCredentialType is n8n's credential for the client certificates an
+// HTTP Request provides when provideSslCertificates is on.
+const httpSSLCredentialType = "httpSslAuth"
+
+// httpSelectorValue reads a parameter that selects among fixed values. known
+// is false when it cannot be read as one: an expression or not text. An
+// absent or empty value is the fallback.
+func httpSelectorValue(parameters map[string]any, key, fallback string) (string, bool) {
+	raw, present := parameters[key]
+	if !present || raw == nil {
+		return fallback, true
+	}
+	text, isText := raw.(string)
+	if !isText || strings.HasPrefix(strings.TrimSpace(text), "=") {
+		return "", false
+	}
+	return defaultString(strings.TrimSpace(text), fallback), true
 }

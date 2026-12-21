@@ -387,6 +387,18 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Fixed
 
+- An HTTP Request imported from n8n asks only for the credential its
+  authentication actually uses. n8n keeps a credential chosen under an earlier
+  setting in the node's credentials map (a `googlePalmApi` beside the
+  `anthropicApi` the node names, a generic `httpHeaderAuth` beside a
+  predefined `facebookGraphApi`) and never reads it, yet the import asked for
+  every listed type and blocked when one of them had no KilasFlow
+  counterpart. The leftover types are now named in a dropped note, a node set
+  to None asks for nothing, and every listed type is still asked for when the
+  mode or type is chosen by an expression. The same holds for both HTTP
+  Request Tools, and the template scoreboard counts only the credentials a
+  node uses.
+
 - Text that read below 4.5:1 on a live page in the light theme: the canvas
   credit link (2.6:1), the breadcrumb separator (2.9:1), and the Failed and
   Succeeded badges over the page background (4.4:1). The light danger and
