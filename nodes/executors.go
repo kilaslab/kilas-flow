@@ -124,6 +124,7 @@ func RegisterExecutors(registry *engine.Registry, httpPolicy safehttp.Policy, da
 		RedisExecutorID:                  NewRedisExecutor(httpPolicy),
 		RssFeedReadExecutorID:            NewRSSFeedReadExecutor(httpPolicy),
 		OpenWeatherMapExecutorID:         NewOpenWeatherMapExecutor(httpPolicy),
+		HackerNewsExecutorID:             NewHackerNewsExecutor(httpPolicy),
 		SlackExecutorID:                  NewSlackExecutor(httpPolicy),
 		SlackTriggerExecutorID:           SlackTriggerExecutor{},
 		DiscordExecutorID:                NewDiscordExecutor(httpPolicy),

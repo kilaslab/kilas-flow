@@ -75,6 +75,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.googleSheets`](#kilasflowgooglesheets) | Google Sheets | 1 | Files | builtin | — |
 | [`kilasflow.googleSheetsTool`](#kilasflowgooglesheetstool) | Google Sheets Tool | 1 | AI | builtin | — |
 | [`kilasflow.googleSheetsTrigger`](#kilasflowgooglesheetstrigger) | Google Sheets Trigger | 1 | Triggers | builtin | — |
+| [`kilasflow.hackerNews`](#kilasflowhackernews) | Hacker News | 1 | Core | builtin | `n8n-nodes-base.hackerNews` |
 | [`kilasflow.hostEvent`](#kilasflowhostevent) | Host Event | 1 | Triggers | builtin | — |
 | [`kilasflow.html`](#kilasflowhtml) | HTML | 1 | Transform | builtin | — |
 | [`kilasflow.httpRequest`](#kilasflowhttprequest) | HTTP Request | 1 | Core | builtin | `n8n-nodes-base.httpRequest`, `@aldinokemal2104/n8n-nodes-gowa.gowa`, `n8n-nodes-gowa.gowa` |
@@ -2063,6 +2064,35 @@ Parameters:
 | `options.dateTimeRenderOption` | options | no | `FORMATTED_STRING` |  Options: `FORMATTED_STRING`, `SERIAL_NUMBER`. |
 | `pollTimes` | collection | no | — |  |
 
+## kilasflow.hackerNews
+
+Searches Hacker News, or reads one item with its comments or one user's profile, through the public search API. No credential is needed.
+
+| | |
+| --- | --- |
+| Display name | Hacker News |
+| Category | Core (input) |
+| Versions | `1` |
+| Inputs | `main` (main) |
+| Outputs | `main` (main) |
+| Credentials | — |
+| n8n equivalent | `n8n-nodes-base.hackerNews` |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `resource` | options | no | `article` | Search across every item, read one item by its ID, or read one user's profile. Options: `all`, `article`, `user`. |
+| `operation` | options | no | `get` | All runs Get Many; Article and User run Get. Left empty, the resource's own operation runs. Options: `get`, `getAll`. |
+| `articleId` | string | yes | — | The item's numeric ID: the number after id= in its address on news.ycombinator.com. Comments are items too. |
+| `username` | string | yes | — | The user's Hacker News name, as on their profile page. |
+| `returnAll` | boolean | no | `false` | Read every result, 100 to a request, instead of stopping at the limit. The search API stops paging on its own after its first thousand results; a search also stops after 50 pages. |
+| `limit` | number | no | `100` | The most results to return, from 1; the API returns at most 1000 to one search. |
+| `additionalFields` | collection | no | — |  |
+| `additionalFields.keyword` | string | no | — | Words to search for. Empty matches every item. |
+| `additionalFields.tags` | multiOptions | no | — | Only items that carry every one of these tags, such as a story that is also on the front page. Empty matches every kind. Options: `ask_hn`, `comment`, `front_page`, `poll`, `show_hn`, `story`. |
+| `additionalFields.includeComments` | boolean | no | `false` | Keep the item's comment tree in children. Off, children is left out. |
+
 ## kilasflow.hostEvent
 
 Starts a workflow when the app KilasFlow is built into sends an event you choose.
@@ -3931,6 +3961,7 @@ Parameters:
 | `categories` | fixedCollection | yes | — | The categories to classify into. Each is one output of this node. |
 | `options` | collection | no | — |  |
 | `options.systemPromptTemplate` | string | no | `You are an expert text classifier. You read text and name the one category it belongs to, with no commentary.` | The system turn sent before the text. Supports expressions. |
+| `options.fallback` | options | no | `discard` | Hold the model to the categories, or let it answer other, which routes the item to an extra Other output after the categories, as n8n's option does. Options: `discard`, `other`. |
 | `options.fallbackCategory` | string | no | — | One of the categories, by name. An item the model cannot classify goes there instead of failing the run. |
 
 ## kilasflow.textSplitter
