@@ -1,0 +1,440 @@
+package engine
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"maps"
+	"runtime/debug"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/kilaslab/kilas-flow/internal/binary"
+	"github.com/kilaslab/kilas-flow/internal/execution"
+	"github.com/kilaslab/kilas-flow/internal/freshcache"
+	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/workflow"
+)
+
+// A fast run is an API endpoint's run that this process executes at once,
+// while the caller waits, instead of queueing it.
+//
+// A queued run is written before it starts and after every step, so another
+// worker can take it over. That is what makes it survive a crash, and it is
+// some fifty statements around a workflow that may send one. A fast run gives
+// that up: it starts from a compiled workflow in memory, answers, and is
+// written once, after it ended, together with the runs that ended beside it.
+// If the process dies, the requests in flight are lost and so is what had not
+// been written yet (fastFlushEvery). The author chooses it for each endpoint.
+//
+// Everything that protects the server or another tenant is what it is for a
+// queued run: the request went through the same gates, the nodes run under the
+// same limits, sandbox, egress policy and tenant-scoped credentials, and the
+// run counts toward the tenant's concurrency and usage.
+
+// ErrStopping is returned for a run this process no longer starts, because it
+// is shutting down. Nothing ran.
+var ErrStopping = errors.New("this server is shutting down")
+
+// errFastWait is what a fast run that reaches a pause fails with. Activation
+// refuses the nodes that always pause; this is for one that does so only for
+// some input.
+var errFastWait = errors.New("this node waits, which a fast endpoint cannot do: its run is never parked. Set the API Endpoint's Execution to Durable")
+
+const (
+	// DefaultFastConcurrency is how many fast runs one process executes at once.
+	DefaultFastConcurrency = 32
+	// DefaultFastWait is how long a request may wait for a place.
+	DefaultFastWait = time.Second
+	// fastCacheTime is how old a compiled workflow, the variables and the
+	// credentials of a fast run may be before they are read again; a change is
+	// in use within twice that. A new version of the workflow is used at once
+	// whatever this says: its ID is part of what is asked for.
+	fastCacheTime = time.Second
+	// fastCacheEntries bounds each cache; a full one starts over.
+	fastCacheEntries = 1000
+)
+
+// FastOptions configures the fast runs of one process.
+type FastOptions struct {
+	// Concurrency is how many run at once; zero is DefaultFastConcurrency.
+	Concurrency int
+	// Wait is how long a request waits for a place; zero is DefaultFastWait.
+	Wait time.Duration
+	// TenantConcurrency is the tenant's own cap on runs at once; zero is none.
+	TenantConcurrency func(ctx context.Context, tenantID string) int
+}
+
+// fastRuns is a process's side of fast endpoints.
+type fastRuns struct {
+	options     FastOptions
+	slots       *fastSlots
+	recorder    *fastRecorder
+	compiled    *freshcache.Cache[fastVersion]
+	variables   *freshcache.Cache[map[string]any]
+	credentials *freshcache.Cache[Credential]
+	running     atomic.Int64
+}
+
+type fastVersion struct {
+	document  workflow.Document
+	ir        workflow.IR
+	nodeTypes map[string]string
+	saving    workflow.ExecutionSaving
+	// refused is why the version does not compile any more: a node that was
+	// removed, or that the tenant may no longer use. Its runs fail with it.
+	refused error
+}
+
+// FastRun is a fast run a request waits for.
+type FastRun struct {
+	ID       string
+	answered chan struct{}
+	answer   json.RawMessage
+	once     sync.Once
+	done     chan struct{}
+	record   execution.Record
+}
+
+// Answered is closed when a Respond to Webhook node answered the caller, with
+// Answer, which may be long before the run ends.
+func (run *FastRun) Answered() <-chan struct{} { return run.answered }
+
+// Answer is what the node answered. Read it once Answered is closed.
+func (run *FastRun) Answer() json.RawMessage { return run.answer }
+
+// Done is closed when the run has ended.
+func (run *FastRun) Done() <-chan struct{} { return run.done }
+
+// Record is the ended run with its node runs. Read it once Done is closed.
+func (run *FastRun) Record() execution.Record { return run.record }
+
+// EnableFast lets this process execute fast runs. Call it once, before the
+// first request, in a process that also runs workers; without it StartFast
+// reports that the run has to be queued.
+func (service *Service) EnableFast(options FastOptions) error {
+	store, ok := service.executions.(finishedRunStore)
+	if !ok {
+		return fmt.Errorf("this execution store cannot record finished runs")
+	}
+	if options.Concurrency <= 0 {
+		options.Concurrency = DefaultFastConcurrency
+	}
+	if options.Wait <= 0 {
+		options.Wait = DefaultFastWait
+	}
+	service.fast = &fastRuns{
+		options: options, slots: newFastSlots(options.Concurrency),
+		recorder:    newFastRecorder(store, service.storeAnswers, service.log),
+		compiled:    freshcache.New[fastVersion](fastCacheTime, fastCacheEntries),
+		variables:   freshcache.New[map[string]any](fastCacheTime, fastCacheEntries),
+		credentials: freshcache.New[Credential](fastCacheTime, fastCacheEntries),
+	}
+	return nil
+}
+
+// FastEnabled reports whether this process executes fast runs.
+func (service *Service) FastEnabled() bool { return service != nil && service.fast != nil }
+
+// storeAnswers asks the database something small.
+func (service *Service) storeAnswers(ctx context.Context) bool {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	_, _, err := service.executions.ExecutionState(ctx, repository.TenantScope{ID: "-"}, "-")
+	return err == nil || errors.Is(err, repository.ErrNotFound)
+}
+
+// StartFast starts binding's workflow on payload in this process. ctx bounds
+// only the wait for a place and the reads before the run; the run itself goes
+// on whatever becomes of the caller, as a queued one does.
+func (service *Service) StartFast(ctx context.Context, binding repository.WebhookBinding, payload json.RawMessage) (*FastRun, error) {
+	fast := service.fast
+	if fast == nil {
+		return nil, fmt.Errorf("fast runs are not enabled in this process")
+	}
+	runCtx, finish, ok := service.lifecycle.enter(&service.workers)
+	if !ok {
+		return nil, ErrStopping
+	}
+	limit := 0
+	if fast.options.TenantConcurrency != nil {
+		limit = fast.options.TenantConcurrency(ctx, binding.TenantID)
+	}
+	if err := fast.slots.acquire(ctx, binding.TenantID, limit, fast.options.Wait); err != nil {
+		finish()
+		return nil, err
+	}
+	release := func() {
+		fast.slots.release(binding.TenantID)
+		finish()
+	}
+	record := execution.Record{
+		TenantID: binding.TenantID, WorkflowID: binding.WorkflowID, WorkflowVersionID: binding.WorkflowVersionID,
+		Status: execution.StatusRunning, Trigger: execution.TriggerWebhook, TriggerNodeID: binding.NodeID,
+		Input: payload, StartedAt: service.clock().UTC(),
+	}
+	version, err := service.fastVersion(ctx, record)
+	if err == nil {
+		record.ID, err = workflow.NewID("exec")
+	}
+	if err != nil {
+		release()
+		return nil, err
+	}
+	run := &FastRun{ID: record.ID, answered: make(chan struct{}), done: make(chan struct{})}
+	if service.metrics != nil {
+		service.metrics.ExecutionStarted(record.TenantID, string(record.Trigger))
+	}
+	go service.runFast(runCtx, run, record, version, release)
+	return run, nil
+}
+
+// fastVersion is the version record runs, compiled, from memory when it was
+// read a moment ago.
+func (service *Service) fastVersion(ctx context.Context, record execution.Record) (fastVersion, error) {
+	return service.fast.compiled.Get(ctx, record.TenantID+"\x00"+record.WorkflowVersionID, func(ctx context.Context) (fastVersion, error) {
+		document, err := service.executions.RanDocument(ctx, repository.TenantScope{ID: record.TenantID}, record)
+		if err != nil {
+			return fastVersion{}, fmt.Errorf("read the workflow: %w", err)
+		}
+		ir, refused := service.compile(record, document)
+		types := make(map[string]string, len(document.Nodes))
+		for _, node := range document.Nodes {
+			types[node.ID] = node.Type
+		}
+		return fastVersion{document: document, ir: ir, nodeTypes: types, refused: refused, saving: workflow.ReadExecutionSaving(document.Settings)}, nil
+	})
+}
+
+// runFast executes a run to its end and hands its record over to be written.
+func (service *Service) runFast(ctx context.Context, run *FastRun, record execution.Record, version fastVersion, release func()) {
+	defer release()
+	service.fast.running.Add(1)
+	defer service.fast.running.Add(-1)
+
+	left := &leftBehind{}
+	result, runErr := service.executeFast(ctx, run, record, version, left)
+	finishedAt := service.clock().UTC()
+	record.FinishedAt = &finishedAt
+	// Everything below settles the run and must happen even when a shutdown
+	// has ended ctx, as in runOnce.
+	settle := context.WithoutCancel(ctx)
+
+	encoder := &execution.ItemEncoder{}
+	code := ""
+	reports := false
+	// A node produced something JSON cannot carry, such as a NaN. The run
+	// fails as failPersist fails a queued one, with no error workflow.
+	unstorable := func(cause error) {
+		record.Status, record.Output, reports = execution.StatusFailed, json.RawMessage("null"), false
+		record.Error = structuredError("execution.persist_failed", cause)
+	}
+	if runErr != nil {
+		record.Status, code = failureOf(result, runErr)
+		record.Error = structuredError(code, runErr)
+		reports = record.Status == execution.StatusFailed && errorWorkflowID(version.document) != ""
+	} else if output, err := encoder.Outputs(result.Output); err != nil {
+		unstorable(fmt.Errorf("marshal execution output: %w", err))
+	} else {
+		record.Status = execution.StatusSucceeded
+		record.SetRedactedOutput(output)
+		record.Error = json.RawMessage("null")
+	}
+	finished := repository.FinishedRun{Keep: keepsRun(record, version.saving), Nodes: len(result.NodeRuns), CustomData: left.customData}
+	if !finished.Keep && (reports || left.stored.Load()) {
+		// What the run stored is deleted with its row, and its error workflow
+		// links to it, so it gets one, for as long as any other run that is
+		// not kept.
+		discard := finishedAt.Add(service.unsavedGrace)
+		finished.Keep, finished.DiscardAfter = true, &discard
+	}
+	// The rows of a run that nobody keeps are still what a caller without a
+	// Respond node is answered from.
+	if finished.Keep || !run.hasAnswered() {
+		record.NodeRuns = make([]execution.NodeRun, 0, len(result.NodeRuns))
+		for index := range result.NodeRuns {
+			rows, err := service.traceRows(record, version.nodeTypes, index, result.NodeRuns[index:index+1], encoder)
+			if err != nil {
+				// The other nodes are stored without it, as a run saved step by
+				// step has them by then.
+				unstorable(err)
+				finished.Nodes--
+				finished.Keep, finished.DiscardAfter = true, nil
+				continue
+			}
+			record.NodeRuns = append(record.NodeRuns, rows[0].run)
+		}
+	} else {
+		for _, node := range result.NodeRuns {
+			if len(node.AILog) > 0 {
+				finished.AILogs = append(finished.AILogs, node.AILog)
+			}
+		}
+	}
+	// Before a caller without a Respond node is answered, so that its next
+	// request finds what this one remembered.
+	service.saveStaticData(settle, record, result.StaticData)
+	run.record = record
+	close(run.done)
+
+	finished.Record = record
+	finished.NodeRuns = record.NodeRuns
+	// A full backlog holds this run, and with it its place, until the database
+	// has caught up. An error workflow reads the run it reports, so that one
+	// is written first.
+	service.fast.recorder.add(ctx, finished, reports)
+	service.logTerminal(settle, record, version.document.Name)
+	if reports {
+		service.runErrorWorkflow(ctx, repository.TenantScope{ID: record.TenantID}, record, version.document, result, code, runErr)
+	}
+}
+
+// executeFast runs the graph. A panic fails the run it happened in: there is
+// no lease here for another worker to find it by.
+func (service *Service) executeFast(ctx context.Context, run *FastRun, record execution.Record, version fastVersion, left *leftBehind) (result Result, err error) {
+	defer func() {
+		if panicked := recover(); panicked != nil {
+			service.log.Error("a fast run panicked", "execution", record.ID, "workflow", record.WorkflowID,
+				"panic", panicked, "stack", string(debug.Stack()))
+			err = errors.New("the run stopped on an internal error")
+		}
+	}()
+	if version.refused != nil {
+		return Result{}, version.refused
+	}
+	runCtx, cancel := service.runBudget(ctx, version.document)
+	defer cancel()
+	item, err := inputItem(record.Input)
+	if err != nil {
+		return Result{}, err
+	}
+	request := service.newRequest(record, version.document, []string{record.WorkflowID}, resumeURLs{}, nil)
+	if request.Vars, err = service.fast.variables.Get(runCtx, record.TenantID, func(ctx context.Context) (map[string]any, error) {
+		return service.variablesFor(ctx, record.TenantID)
+	}); err != nil {
+		return Result{}, err
+	}
+	request.Input, request.TriggerNodeID = item, record.TriggerNodeID
+	request.Credentials = &fastCredentials{next: request.Credentials, cache: service.fast.credentials, tenant: record.TenantID}
+	// Nobody can follow a run that has no record yet, so its events go
+	// nowhere, but for the answer the caller waits for.
+	request.Events = func(event NodeEvent) {
+		if event.Name == ResponseEventName {
+			run.respond(event.Detail)
+		}
+	}
+	if service.metrics != nil {
+		request.NodeRunSink = func(_ int, node NodeRun) {
+			if !node.FinishedAt.IsZero() {
+				service.metrics.NodeRun(record.TenantID, version.nodeTypes[node.NodeID], node.FinishedAt.Sub(node.StartedAt))
+			}
+		}
+	}
+	if service.binaries != nil {
+		request.Binaries = &watchedBinaries{BinaryStore: binary.For(service.binaries, record.TenantID, record.ID), left: left}
+	}
+	if request.CustomData != nil {
+		request.CustomData = left
+	}
+	request.Workflows = &watchedWorkflows{Service: service, left: left}
+	result, err = service.runner.Run(runCtx, version.ir, request)
+	var suspended *SuspendError
+	if err != nil && errors.As(err, &suspended) {
+		err = errFastWait
+	}
+	return result, err
+}
+
+// failureOf is the status and code a run that ended with err settles with.
+func failureOf(result Result, err error) (execution.Status, string) {
+	if errors.Is(err, context.Canceled) {
+		return execution.StatusCancelled, "execution.cancelled"
+	}
+	for _, run := range result.NodeRuns {
+		if run.ErrorCode == "execution.timeout" {
+			return execution.StatusFailed, "execution.timeout"
+		}
+	}
+	return execution.StatusFailed, "execution.failed"
+}
+
+func (run *FastRun) respond(detail json.RawMessage) {
+	run.once.Do(func() {
+		run.answer = append(json.RawMessage(nil), detail...)
+		close(run.answered)
+	})
+}
+
+func (run *FastRun) hasAnswered() bool {
+	select {
+	case <-run.answered:
+		return true
+	default:
+		return false
+	}
+}
+
+// leftBehind is what a run stored under its ID beside its record.
+type leftBehind struct {
+	// stored is set once something is in storage already, which only deleting
+	// the run's row takes away again.
+	stored atomic.Bool
+	mu     sync.Mutex
+	// customData waits for the row, which does not exist while the run goes on.
+	customData map[string]string
+}
+
+// MergeCustomData makes the run's own memory the store its Execution Data
+// nodes write to.
+func (left *leftBehind) MergeCustomData(_ context.Context, _ repository.TenantScope, _ string, values map[string]string) (map[string]string, error) {
+	left.mu.Lock()
+	defer left.mu.Unlock()
+	if left.customData == nil {
+		left.customData = map[string]string{}
+	}
+	if err := repository.MergeCustomDataInto(left.customData, values); err != nil {
+		return nil, err
+	}
+	return maps.Clone(left.customData), nil
+}
+
+type watchedBinaries struct {
+	BinaryStore
+	left *leftBehind
+}
+
+func (watched *watchedBinaries) Put(name, mediaType string, body io.Reader) (workflow.BinaryRef, error) {
+	watched.left.stored.Store(true)
+	return watched.BinaryStore.Put(name, mediaType, body)
+}
+
+// watchedWorkflows is the service, with everything else a node may ask it for.
+type watchedWorkflows struct {
+	*Service
+	left *leftBehind
+}
+
+func (watched *watchedWorkflows) InvokeWorkflow(ctx context.Context, parent ExecutionContext, call WorkflowCall) (WorkflowCallResult, error) {
+	// The child's record names this run as its caller.
+	watched.left.stored.Store(true)
+	return watched.Service.InvokeWorkflow(ctx, parent, call)
+}
+
+// fastCredentials remembers a resolved credential for fastCacheTime.
+type fastCredentials struct {
+	next   CredentialResolver
+	cache  *freshcache.Cache[Credential]
+	tenant string
+}
+
+func (resolver *fastCredentials) ResolveCredential(ctx context.Context, credentialID string) (Credential, error) {
+	credential, err := resolver.cache.Get(ctx, resolver.tenant+"\x00"+credentialID, func(ctx context.Context) (Credential, error) {
+		return resolver.next.ResolveCredential(ctx, credentialID)
+	})
+	// Two runs share what was read; a node may write into what it is handed.
+	credential.Fields = maps.Clone(credential.Fields)
+	return credential, err
+}

@@ -365,7 +365,12 @@ func (connection *Connection) Close() error {
 		returned.pool.give(&returned)
 		return nil
 	}
-	return connection.db.Close()
+	err := connection.db.Close()
+	if pool := connection.pool; pool != nil {
+		connection.pool = nil
+		pool.leave(connection.key)
+	}
+	return err
 }
 
 // Open builds a connection from credential fields.
@@ -387,16 +392,27 @@ func Open(ctx context.Context, driver Driver, fields map[string]string, guard Gu
 		return openConnection(ctx, driver, fields, guard)
 	}
 	key := guard.Pool.key(driver, fields, guard)
-	if waiting := guard.Pool.take(ctx, key); waiting != nil {
+	guard.Pool.enter(ctx, key)
+	connection, err := guard.Pool.open(ctx, key, fields, guard)
+	if err != nil {
+		guard.Pool.leave(key)
+	}
+	return connection, err
+}
+
+// open answers with an idle connection, or a new one that the pool keeps when
+// its run is done.
+func (pool *Pool) open(ctx context.Context, key poolKey, fields map[string]string, guard Guard) (*Connection, error) {
+	if waiting := pool.take(ctx, key); waiting != nil {
 		return waiting, nil
 	}
 	server := net.JoinHostPort(strings.ToLower(fields["host"]), fields["port"])
-	connection, err := openConnection(ctx, driver, fields, guard)
+	connection, err := openConnection(ctx, DriverPostgres, fields, guard)
 	for try := 0; try < poolRoomTries && serverFull(err); try++ {
-		if returned := guard.Pool.makeRoom(ctx, key, server); returned != nil {
+		if returned := pool.makeRoom(ctx, key, server); returned != nil {
 			return returned, nil
 		}
-		connection, err = openConnection(ctx, driver, fields, guard)
+		connection, err = openConnection(ctx, DriverPostgres, fields, guard)
 	}
 	if err != nil {
 		return nil, err
@@ -406,9 +422,9 @@ func Open(ctx context.Context, driver Driver, fields map[string]string, guard Gu
 		return nil
 	}); err != nil {
 		_ = connection.db.Close()
-		return nil, fmt.Errorf("connect to %s database: %w", driver, err)
+		return nil, fmt.Errorf("connect to %s database: %w", DriverPostgres, err)
 	}
-	connection.pool, connection.key, connection.server, connection.opened = guard.Pool, key, server, guard.Pool.now()
+	connection.pool, connection.key, connection.server, connection.opened = pool, key, server, pool.now()
 	return connection, nil
 }
 

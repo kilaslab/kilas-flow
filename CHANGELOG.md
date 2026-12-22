@@ -35,6 +35,16 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- **An API Endpoint can run its workflow in memory.** Set the node's *Execution*
+  to **Fast** and the server runs the workflow as soon as the request arrives and
+  saves the run after answering, instead of queueing it and saving every step.
+  Answers, stored runs, usage, notifications, error workflows, authentication and
+  limits are the same. What it gives up is said on the node: a server that
+  crashes loses the requests in flight and the records of the last moment, and a
+  run cannot be watched live or contain a node that waits. Durable stays the
+  default. `execution.fast_concurrency` (32) bounds them; past it a request gets
+  a `503` with `Retry-After`. See
+  [Durable or fast](docs/src/content/docs/concepts/api-endpoints.md#durable-or-fast).
 - **Your product's AI agent can run a workflow as a tool.** A workflow that
   starts with the new **Tool Trigger** has a name, a sentence that says when to
   use it, and typed inputs. `GET /api/v1/tools` lists every tool a tenant's
@@ -692,7 +702,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   one was most of what a short query cost: an endpoint that reads one row
   answers in half the time, and a server handles more than twice as many.
   Connections belong to one workspace and credential, and a PostgreSQL session
-  is wiped between two runs. `sql.pool_connections` (10 for each credential, 0
+  is wiped between two runs. Many runs at once take turns with the connections
+  that are kept instead of each opening its own. `sql.pool_connections` (10 for each credential, 0
   turns it off) and `sql.pool_idle_time` (1 minute) set it.
 - **Runs over many items, and large bodies, cost far less.** Checking what a
   step stored for credentials decoded and encoded every payload, which was over

@@ -96,6 +96,44 @@ func recordUsage(tx *gorm.DB, tenantID, executionID string) error {
 	default:
 		return nil
 	}
+
+	var nodeRuns int64
+	if err := tx.Model(&executionNodeRunModel{}).
+		Where("tenant_id = ? AND execution_id = ?", tenantID, executionID).Count(&nodeRuns).Error; err != nil {
+		return fmt.Errorf("count node runs for usage: %w", err)
+	}
+
+	var logs []json.RawMessage
+	if err := tx.Model(&executionNodeRunModel{}).
+		Where("tenant_id = ? AND execution_id = ? AND ai_log IS NOT NULL", tenantID, executionID).
+		Pluck("ai_log", &logs).Error; err != nil {
+		return fmt.Errorf("read call logs for usage: %w", err)
+	}
+	// Written after everything has been read. Every run of a tenant adds to the
+	// same row of the day, whose lock is held until this transaction commits,
+	// so each read in between made all the tenant's other runs wait for it.
+	day, byModel := usageOf(model, nodeRuns, logs)
+	if err := upsertUsageDay(tx, day); err != nil {
+		return err
+	}
+	names := make([]string, 0, len(byModel))
+	for name := range byModel {
+		names = append(names, name)
+	}
+	// A stable order, so two settling executions of one tenant take the row
+	// locks in the same order and cannot deadlock on PostgreSQL.
+	sort.Strings(names)
+	for _, name := range names {
+		if err := upsertUsageModelDay(tx, *byModel[name]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// usageOf is what one ended execution adds to the ledger: its row of the day,
+// and one row for each model its node runs called.
+func usageOf(model executionModel, nodeRuns int64, logs []json.RawMessage) (usageDayModel, map[string]*usageModelDayModel) {
 	finished := time.Now().UTC()
 	if model.FinishedAt != nil {
 		finished = model.FinishedAt.UTC()
@@ -104,19 +142,6 @@ func recordUsage(tx *gorm.DB, tenantID, executionID string) error {
 	duration := finished.Sub(model.StartedAt.UTC()).Milliseconds()
 	if duration < 0 {
 		duration = 0
-	}
-
-	var nodeRuns int64
-	if err := tx.Model(&executionNodeRunModel{}).
-		Where("tenant_id = ? AND execution_id = ?", tenantID, executionID).Count(&nodeRuns).Error; err != nil {
-		return fmt.Errorf("count node runs for usage: %w", err)
-	}
-
-	var logs [][]byte
-	if err := tx.Model(&executionNodeRunModel{}).
-		Where("tenant_id = ? AND execution_id = ? AND ai_log IS NOT NULL", tenantID, executionID).
-		Pluck("ai_log", &logs).Error; err != nil {
-		return fmt.Errorf("read call logs for usage: %w", err)
 	}
 	byModel := map[string]*usageModelDayModel{}
 	for _, raw := range logs {
@@ -136,7 +161,7 @@ func recordUsage(tx *gorm.DB, tenantID, executionID string) error {
 			name := clampModelName(entry.Name)
 			row := byModel[name]
 			if row == nil {
-				row = &usageModelDayModel{TenantID: tenantID, Day: day, Model: name}
+				row = &usageModelDayModel{TenantID: model.TenantID, Day: day, Model: name}
 				byModel[name] = row
 			}
 			row.Calls++
@@ -151,27 +176,24 @@ func recordUsage(tx *gorm.DB, tenantID, executionID string) error {
 			}
 		}
 	}
-	// Written after everything has been read. Every run of a tenant adds to the
-	// same row of the day, whose lock is held until this transaction commits,
-	// so each read in between made all the tenant's other runs wait for it.
-	if err := upsertUsage(tx, "usage_days", usageDayModel{
-		TenantID: tenantID, Day: day, Trigger: model.Trigger, Status: model.Status,
+	return usageDayModel{
+		TenantID: model.TenantID, Day: day, Trigger: model.Trigger, Status: model.Status,
 		Executions: 1, DurationMs: duration, NodeRuns: nodeRuns,
-	}, []string{"tenant_id", "day", "trigger", "status"}, []string{"executions", "duration_ms", "node_runs"}); err != nil {
+	}, byModel
+}
+
+func upsertUsageDay(tx *gorm.DB, row usageDayModel) error {
+	if err := upsertUsage(tx, "usage_days", row, []string{"tenant_id", "day", "trigger", "status"},
+		[]string{"executions", "duration_ms", "node_runs"}); err != nil {
 		return fmt.Errorf("record execution usage: %w", err)
 	}
-	names := make([]string, 0, len(byModel))
-	for name := range byModel {
-		names = append(names, name)
-	}
-	// A stable order, so two settling executions of one tenant take the row
-	// locks in the same order and cannot deadlock on PostgreSQL.
-	sort.Strings(names)
-	for _, name := range names {
-		if err := upsertUsage(tx, "usage_model_days", *byModel[name], []string{"tenant_id", "day", "model"},
-			[]string{"calls", "prompt_tokens", "completion_tokens", "total_tokens"}); err != nil {
-			return fmt.Errorf("record model usage: %w", err)
-		}
+	return nil
+}
+
+func upsertUsageModelDay(tx *gorm.DB, row usageModelDayModel) error {
+	if err := upsertUsage(tx, "usage_model_days", row, []string{"tenant_id", "day", "model"},
+		[]string{"calls", "prompt_tokens", "completion_tokens", "total_tokens"}); err != nil {
+		return fmt.Errorf("record model usage: %w", err)
 	}
 	return nil
 }

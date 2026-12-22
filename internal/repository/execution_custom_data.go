@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 
 	"gorm.io/gorm"
@@ -93,27 +94,13 @@ func (store *GORMExecutionStore) MergeCustomData(ctx context.Context, tenant Ten
 		if merged == nil {
 			merged = map[string]string{}
 		}
-		added := make([]string, 0, len(prepared))
-		for _, key := range execution.SortedCustomDataKeys(prepared) {
-			if _, held := merged[key]; !held {
-				added = append(added, key)
-			}
-		}
-		if len(merged)+len(added) > execution.MaxCustomDataEntries {
-			return fmt.Errorf("%w: the execution already carries %d of %d keys, and %s would add %d more",
-				execution.ErrCustomDataLimit, len(merged), execution.MaxCustomDataEntries,
-				quotedKeys(added), len(added))
+		if err := mergePreparedCustomData(merged, prepared); err != nil {
+			return err
 		}
 		if len(prepared) == 0 {
 			return nil
 		}
-		rows := make([]executionCustomDataModel, 0, len(prepared))
-		for _, key := range execution.SortedCustomDataKeys(prepared) {
-			rows = append(rows, executionCustomDataModel{
-				ExecutionID: executionID, DataKey: key, TenantID: tenant.ID, DataValue: prepared[key],
-			})
-			merged[key] = prepared[key]
-		}
+		rows := customDataRows(tenant.ID, executionID, prepared)
 		if err := tx.Clauses(clause.OnConflict{
 			Columns:   []clause.Column{{Name: "execution_id"}, {Name: "data_key"}},
 			DoUpdates: clause.AssignmentColumns([]string{"data_value"}),
@@ -126,6 +113,43 @@ func (store *GORMExecutionStore) MergeCustomData(ctx context.Context, tenant Ten
 		return nil, err
 	}
 	return merged, nil
+}
+
+// MergeCustomDataInto is MergeCustomData for a run that is not stored yet:
+// held is what the run carries so far, and takes the values under the same
+// rules. A write that is refused changes nothing of it.
+func MergeCustomDataInto(held, values map[string]string) error {
+	prepared, err := preparedCustomData(values)
+	if err != nil {
+		return err
+	}
+	return mergePreparedCustomData(held, prepared)
+}
+
+func mergePreparedCustomData(held, prepared map[string]string) error {
+	added := make([]string, 0, len(prepared))
+	for _, key := range execution.SortedCustomDataKeys(prepared) {
+		if _, found := held[key]; !found {
+			added = append(added, key)
+		}
+	}
+	if len(held)+len(added) > execution.MaxCustomDataEntries {
+		return fmt.Errorf("%w: the execution already carries %d of %d keys, and %s would add %d more",
+			execution.ErrCustomDataLimit, len(held), execution.MaxCustomDataEntries,
+			quotedKeys(added), len(added))
+	}
+	maps.Copy(held, prepared)
+	return nil
+}
+
+func customDataRows(tenantID, executionID string, values map[string]string) []executionCustomDataModel {
+	rows := make([]executionCustomDataModel, 0, len(values))
+	for _, key := range execution.SortedCustomDataKeys(values) {
+		rows = append(rows, executionCustomDataModel{
+			ExecutionID: executionID, DataKey: key, TenantID: tenantID, DataValue: values[key],
+		})
+	}
+	return rows
 }
 
 // preparedCustomData checks every key, cuts every value to its limit and
