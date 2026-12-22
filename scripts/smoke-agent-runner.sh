@@ -87,7 +87,7 @@ fi
 # Where the owner signs in, with the agents' own programs.
 compose exec -T agent-runner sh -c '
 	touch /data/login/claude/.x /data/login/opencode/.x && rm /data/login/claude/.x /data/login/opencode/.x &&
-	CLAUDE_CONFIG_DIR=/data/login/claude claude auth login --help >/dev/null && XDG_DATA_HOME=/data/login opencode auth list >/dev/null 2>&1
+	CLAUDE_CONFIG_DIR=/data/login/claude claude auth login --help >/dev/null && HOME=/tmp XDG_DATA_HOME=/data/login opencode auth list >/dev/null 2>&1
 ' || fail "nobody can sign in on the runner"
 compose exec -T agent-runner node -e '
 	fetch("http://127.0.0.1:8090/v1/info").then((answer) => process.exit(answer.status === 401 ? 0 : 1))

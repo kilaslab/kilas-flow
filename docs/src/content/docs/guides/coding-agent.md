@@ -286,7 +286,7 @@ docker compose -f compose.yaml -f compose.agent-runner.yaml up -d
 docker compose -f compose.yaml -f compose.agent-runner.yaml exec -it agent-runner \
   env CLAUDE_CONFIG_DIR=/data/login/claude claude auth login
 docker compose -f compose.yaml -f compose.agent-runner.yaml exec -it agent-runner \
-  env XDG_DATA_HOME=/data/login opencode auth login
+  env HOME=/tmp XDG_DATA_HOME=/data/login opencode auth login
 ```
 
 or put `CLAUDE_CODE_OAUTH_TOKEN` in `.env`, which reaches the runner alone.
