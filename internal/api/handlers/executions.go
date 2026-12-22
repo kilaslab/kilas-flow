@@ -601,8 +601,12 @@ func (handler *Executions) StreamEvents(ctx context.Context, input *executionEve
 				// The broker dropped this stream — its history was released,
 				// or the process is shutting down. A client watching a
 				// finished run still needs its outcome, so it gets the same
-				// frame a run with no events left would have produced.
+				// frame a run with no events left would have produced, read
+				// again because the run may have ended since the stream opened.
 				if gated {
+					if latest, err := handler.history.Get(ctx, tenant, input.ID); err == nil {
+						record = latest
+					}
 					if terminal, ok := syntheticTerminal(record); ok {
 						sendSyntheticTerminal(send, lastSent, terminal)
 					}

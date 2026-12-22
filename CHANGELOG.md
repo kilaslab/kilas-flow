@@ -797,8 +797,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 - **The server's memory no longer grows with every run.** The live event feed
   kept the output of every step of every execution until the process ended. A
-  finished run's events are now kept for a minute, and 64 MiB of them at most;
-  the stored run is the lasting record, as before.
+  finished run's events are now kept for a minute, and 64 MiB of them at most,
+  and those of a run gone quiet without ending for an hour; the stored run is the lasting record, as before.
 
 - A Chat Trigger imported from n8n no longer blocks on a text that n8n marked as an expression but that has no `{{` in it, such as an opening message written `=Hi there!`. n8n's editor adds the `=` to any field switched to Expression and shows such a value as the text after it, so the opening messages, title, subtitle, input placeholder, Get Started label, allowed file types and custom CSS are carried as that fixed text and the chat activates. A text with `{{` in it, allowed origins (which n8n reads without evaluating them) and a text starting `==` are still expressions and still block. See [Chat Trigger](docs/src/content/docs/concepts/chat-trigger.md).
 

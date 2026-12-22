@@ -38,6 +38,17 @@ func TestFinishedHistoriesAreReleased(t *testing.T) {
 		if streams, finished, bytes := broker.held(); streams != 1 || finished != 0 || bytes != 0 {
 			t.Errorf("after a quiet spell held %d streams, %d finished, %d bytes, want only the run still going", streams, finished, bytes)
 		}
+		// Paused here and ended in another process, which this one never hears.
+		reader := broker.Subscribe("t", "running", 0)
+		time.Sleep(3 * time.Hour)
+		if streams, _, _ := broker.held(); streams != 1 {
+			t.Errorf("held %d streams, want a run somebody watches kept", streams)
+		}
+		reader.Close()
+		time.Sleep(2 * time.Minute)
+		if streams, _, _ := broker.held(); streams != 0 {
+			t.Errorf("held %d streams, want a run gone quiet for hours released", streams)
+		}
 	})
 }
 

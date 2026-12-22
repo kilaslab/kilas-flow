@@ -79,6 +79,9 @@ type BrokerOptions struct {
 	// FinishedBytes bounds the event data finished executions hold together,
 	// whatever their age. The one that finished last is always kept.
 	FinishedBytes int
+	// IdleRetention is how long the history of an execution that has not
+	// ended here is kept without a new event or a reader.
+	IdleRetention time.Duration
 }
 
 const (
@@ -86,6 +89,7 @@ const (
 	defaultBufferPerExecution = 256
 	defaultFinishedRetention  = time.Minute
 	defaultFinishedBytes      = 64 << 20
+	defaultIdleRetention      = time.Hour
 )
 
 // Broker fans standardized events out to live subscribers and retains a
@@ -104,7 +108,7 @@ type Broker struct {
 	// and finishedBytes the event data they hold.
 	finished      []finishedStream
 	finishedBytes int
-	// sweeping is set while a timer waits to release the oldest of them.
+	// sweeping is set while a timer waits to release what has expired.
 	sweeping bool
 }
 
@@ -126,6 +130,8 @@ type stream struct {
 	// counts it in finishedBytes.
 	bytes    int
 	finished bool
+	// touched is when the stream last gained an event.
+	touched time.Time
 	// subscribers is keyed by subscription so Close is O(1) and idempotent.
 	subscribers map[*Subscription]struct{}
 }
@@ -159,6 +165,9 @@ func NewBroker(options BrokerOptions) *Broker {
 	if options.FinishedBytes <= 0 {
 		options.FinishedBytes = defaultFinishedBytes
 	}
+	if options.IdleRetention <= 0 {
+		options.IdleRetention = defaultIdleRetention
+	}
 	return &Broker{options: options, streams: make(map[streamKey]*stream)}
 }
 
@@ -179,6 +188,7 @@ func (broker *Broker) Publish(event Event) {
 	event.Data = execution.Redact(event.Data)
 
 	key := streamKey{tenantID: event.TenantID, executionID: event.ExecutionID}
+	now := time.Now()
 
 	broker.mu.Lock()
 	current, found := broker.streams[key]
@@ -196,6 +206,7 @@ func (broker *Broker) Publish(event Event) {
 		}
 		current.history = append(current.history[:0], current.history[overflow:]...)
 	}
+	current.touched = now
 	current.bytes += grown
 	if current.finished {
 		broker.finishedBytes += grown
@@ -207,11 +218,11 @@ func (broker *Broker) Publish(event Event) {
 	var released []*Subscription
 	if event.Type.Terminal() && !current.finished {
 		current.finished = true
-		now := time.Now()
 		broker.finished = append(broker.finished, finishedStream{key: key, stream: current, at: now})
 		broker.finishedBytes += current.bytes
 		released = broker.release(now)
 	}
+	broker.arm(now)
 	broker.mu.Unlock()
 
 	for _, subscriber := range subscribers {
@@ -223,8 +234,7 @@ func (broker *Broker) Publish(event Event) {
 }
 
 // release drops the histories of finished executions that are past their
-// retention, or the oldest ones while together they hold too much, and arms
-// the timer for the next. The caller holds the lock, and closes the returned
+// retention, or the oldest ones while together they hold too much. The caller holds the lock, and closes the returned
 // subscriptions once it has let go of it: whoever still reads one was sent the
 // terminal event, or missed it and finds the outcome in the durable record.
 func (broker *Broker) release(now time.Time) []*Subscription {
@@ -252,19 +262,43 @@ func (broker *Broker) release(now time.Time) []*Subscription {
 	// from the front of the slice.
 	clear(broker.finished[:drop])
 	broker.finished = broker.finished[drop:]
-	if len(broker.finished) > 0 && !broker.sweeping {
-		broker.sweeping = true
-		time.AfterFunc(broker.options.FinishedRetention-now.Sub(broker.finished[0].at), broker.sweep)
-	}
 	return orphans
+}
+
+// arm starts the timer for the next sweep unless one is waiting: when the
+// oldest finished history expires, or a retention from now while only
+// unfinished ones are held. The caller holds the lock.
+func (broker *Broker) arm(now time.Time) {
+	if broker.sweeping || len(broker.streams) == 0 && len(broker.finished) == 0 {
+		return
+	}
+	wait := broker.options.FinishedRetention
+	if len(broker.finished) > 0 {
+		wait -= now.Sub(broker.finished[0].at)
+	}
+	broker.sweeping = true
+	time.AfterFunc(wait, broker.sweep)
 }
 
 // sweep releases what has expired since, so a server that goes quiet gives the
 // memory back without waiting for the next event.
+//
+// It also releases an execution that went quiet without ending here. A run
+// that paused in this process may resume and end in another, and a process
+// that only works the queue is never told; nor does a run whose worker crashed
+// publish an end. Were it to go on here after all, its events start a new
+// history, as they do after a restart.
 func (broker *Broker) sweep() {
+	now := time.Now()
 	broker.mu.Lock()
 	broker.sweeping = false
-	orphans := broker.release(time.Now())
+	orphans := broker.release(now)
+	for key, current := range broker.streams {
+		if !current.finished && len(current.subscribers) == 0 && now.Sub(current.touched) >= broker.options.IdleRetention {
+			delete(broker.streams, key)
+		}
+	}
+	broker.arm(now)
 	broker.mu.Unlock()
 	for _, subscriber := range orphans {
 		subscriber.Close()
