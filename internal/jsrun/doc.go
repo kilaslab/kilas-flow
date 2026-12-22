@@ -1,5 +1,5 @@
 // Package jsrun runs the JavaScript of an n8n Code node on goja, a pure-Go
-// ECMAScript engine. No Node.js process is involved at any point. The server
+// ECMAScript engine, or on the operator's Node.js (below). The server
 // runs it in worker processes (internal/jsworker): it prepares a job here and
 // decodes its result here, and a worker executes it; tests and tools run all
 // three steps in one process with Runner.Run.
@@ -96,4 +96,14 @@
 // Parsing and compiling, which cannot be interrupted, run at most GOMAXPROCS
 // at a time. Analyze, which the server runs to validate and import a body,
 // parses and inspects it without compiling it.
+//
+// # The Node.js engine
+//
+// internal/jsworker can run a job on V8 instead (code.javascript_engine). This
+// package still analyses and prepares the job and decodes the result, and
+// SourcesForNode hands over the same js/runtime.js and modules, so what a
+// script sees comes from one place. nodesurface.json lists goja's built-ins,
+// and V8's are cut down to them. This package's tests run on both engines;
+// gojaOnly marks what differs, and why. What runtime.js does has to hold on
+// both.
 package jsrun

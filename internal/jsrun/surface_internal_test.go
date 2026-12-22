@@ -302,6 +302,15 @@ func reflectedGoValue(object *goja.Object) (reflect.Type, bool) {
 	return exported, true
 }
 
+// walksGoja skips a walk of goja's own VM when the tests run on the Node.js
+// engine, whose surface internal/jsworker holds to this one.
+func walksGoja(t *testing.T) {
+	t.Helper()
+	if engineForTest != nil {
+		t.Skip("goja only: it walks the VM itself")
+	}
+}
+
 // goja_nodejs keeps a Go value behind each URL, URLSearchParams and their
 // iterator, and one behind Buffer under a symbol of its own; its functions
 // find them again by exporting the object. Such a value may reach a script
@@ -310,6 +319,7 @@ func reflectedGoValue(object *goja.Object) (reflect.Type, bool) {
 // which copies an array-like of any length in one uninterruptible call, past
 // every time limit (BUG-h6tj4e).
 func TestNoGoFieldOrMethodIsReachable(t *testing.T) {
+	walksGoja(t)
 	for _, mode := range []Mode{ModeAllItems, ModeEachItem} {
 		surface, _ := scriptSurface(t, mode, "")
 		reported := map[string]bool{}
@@ -341,6 +351,7 @@ func TestNoGoFieldOrMethodIsReachable(t *testing.T) {
 // too: nothing the runtime hands a built-in may be a host callback, or hold
 // one.
 func TestNoScriptReachesTheHostCallbacks(t *testing.T) {
+	walksGoja(t)
 	for _, prefix := range []string{"", hookEveryBuiltIn} {
 		for _, mode := range []Mode{ModeAllItems, ModeEachItem} {
 			surface, callbacks := scriptSurface(t, mode, prefix)
@@ -437,6 +448,7 @@ const hooked = []
 // Array indexes are one "[i]". A function's length, name and untouched
 // prototype are left out. A vendored library is listed by its root.
 func TestTheWalkListsASymbolGlobalAndADoubleUnderscoreName(t *testing.T) {
+	walksGoja(t)
 	runner := NewRunner(Options{})
 	var lines []string
 	runner.afterRun = func(v *vm) {
@@ -500,6 +512,7 @@ func comparatorSurface(t *testing.T) walked {
 // A comparator adds the unloaded Luxon and Intl getters and nothing else.
 // a and b are items, the same shape the Code-node samples already list.
 func TestTheComparatorSurfaceAddsTheUnloadedGetters(t *testing.T) {
+	walksGoja(t)
 	code, _ := scriptSurface(t, ModeAllItems, "")
 	known := map[string]bool{}
 	for _, line := range code.lines {
@@ -522,6 +535,7 @@ func TestTheComparatorSurfaceAddsTheUnloadedGetters(t *testing.T) {
 }
 
 func TestTheScriptSurfaceIsTheReviewedOne(t *testing.T) {
+	walksGoja(t)
 	bareRT := goja.New()
 	bare := walk(t, bareRT, BareGlobalsForTest(), goja.Undefined(), bareRT.ToValue([]any{}))
 	builtIn := map[string]bool{}

@@ -5,10 +5,12 @@ description: What runs when a Code node's JavaScript runs in KilasFlow, how it d
 
 **Code (JavaScript)** (`kilasflow.jsCode`) runs n8n-style JavaScript: the body
 of an n8n Code node you imported, or one you added from the palette. It is not
-translated and no Node.js is involved. The body runs as written on
+translated. The body runs as written on
 [goja](https://github.com/dop251/goja), an ECMAScript engine written in Go and
 linked into the KilasFlow binary, in a worker process the server starts from its
-own executable. Nothing is installed beside the server, and there is no npm.
+own executable. Nothing is installed beside the server, and there is no npm. An
+operator whose workflows compute a lot can have the same code run on
+[a Node.js of their own](#the-nodejs-engine) instead.
 
 This page is the reference for that node. What happens to a Code node when a
 workflow is imported is in the [migration guide](/guides/n8n-migration/#the-code-node);
@@ -360,6 +362,7 @@ full description.
 | Bound | Default | Key |
 | --- | --- | --- |
 | Whether the node runs at all | on | `code.javascript_enabled` |
+| What runs the code | goja | `code.javascript_engine`, `code.javascript_node_path` |
 | The program's own running time | 10 s | `code.javascript_timeout` (at most 5 m) |
 | Input, as JSON | 32 MiB | `code.javascript_max_input_bytes` |
 | Returned items, as JSON | 16 MiB | `code.javascript_max_output_bytes` |
@@ -397,6 +400,63 @@ something its own clock cannot stop, and the server kills it; the run fails
 with the time-limit error. A backtracking regular expression is the one piece
 of work the clock cannot interrupt, so it can overrun its limit by up to the
 ceiling, which is why the ceiling is capped at five minutes.
+
+## The Node.js engine
+
+goja interprets JavaScript, so a body that computes a lot is several times
+slower on it than on V8, the compiler inside Node.js. A deployment that needs
+the speed can run the same bodies on a Node.js it installs itself:
+
+```yaml
+code:
+  javascript_engine: node          # goja by default
+  javascript_node_path: ""         # empty: the node on the server's PATH
+```
+
+It needs Linux, Node.js 22.8 or later, and a kernel that lets the server create
+user, PID, network and IPC namespaces and has landlock. The server checks all
+three when it boots, by starting one worker, and refuses to boot when one is
+missing. It never falls back to goja, or to a worker with less around it. The
+published container image has no Node.js, and Docker's default seccomp profile
+refuses user namespaces, so in a container this engine takes an image of your
+own and a seccomp profile that allows `clone` with `CLONE_NEWUSER`. Why it is
+this strict, and what is still weaker than goja, is in
+[safety boundaries](/concepts/safety-boundaries/#workers-of-the-nodejs-engine).
+
+**What to expect.** Time for one run through the worker pool, one at a time, on
+a 2.1 GHz Xeon under Linux with Node.js 22.24, workers warm:
+
+| Body | goja | Node.js |
+| --- | --- | --- |
+| `return items`, one item | 2.4 ms | 2.3 ms |
+| Map, sort and reduce over 200 items | 13 ms | 4.1 ms |
+| An arithmetic loop | 1,000 ms | 109 ms |
+
+A worker costs more in exchange. It starts in about 80 ms instead of 23, and
+grows to 150 to 200 MiB of memory instead of 25. Keep goja unless code is what
+your workflows wait for.
+
+**The answers are the same.** What a script sees is the same list of globals,
+modules and helpers on both engines, cut down to what goja has; the same bodies
+are refused, in the same words; every limit above holds, with the same errors.
+The runtime's own tests run on both. These differences are known:
+
+- The words of some `TypeError`s are V8's, such as `Cannot read properties of
+  null` where goja says `of undefined`, or `input is not iterable` where it
+  says `object is not iterable`. The error's name and its line are the same,
+  except that the two can disagree on whether an error raised while building a
+  class that extends a built-in is on the class's line or on the `new`.
+- The text of `error.stack`, and the columns in it, are each engine's own.
+- Code can catch V8's stack overflow, and may nest calls deeper than 10,000
+  before it. Uncaught, it is the same error.
+- `en-GB` dates in the few shapes goja refuses are formatted.
+- `URL` follows the standard where goja's departs from it: `origin` keeps its
+  port, and `URLSearchParams.forEach` passes the value first.
+- `Error.isError` and the base64 and hex methods of `Uint8Array` are missing
+  from Node.js 22.
+- Code that goes over its memory limit loses what it printed before that, and a
+  limit on files or helper calls stops the code at its next `await`, not in the
+  middle of a statement.
 
 ## Security
 

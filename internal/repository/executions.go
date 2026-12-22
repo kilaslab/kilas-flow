@@ -614,7 +614,7 @@ func (store *GORMExecutionStore) Create(ctx context.Context, tenant TenantScope,
 
 // Get loads one execution and its node runs under the requested tenant scope.
 func (store *GORMExecutionStore) Get(ctx context.Context, tenant TenantScope, executionID string) (execution.Record, error) {
-	return store.read(ctx, tenant, executionID, "*")
+	return store.read(ctx, tenant, executionID, nil, "*")
 }
 
 // settledNodeRunColumns are what a reader of a run that has just ended needs
@@ -623,13 +623,14 @@ func (store *GORMExecutionStore) Get(ctx context.Context, tenant TenantScope, ex
 // moment ago holds them in memory already.
 var settledNodeRunColumns = []string{"id", "tenant_id", "execution_id", "node_id", "attempt", "run_index", "sequence", "status", "started_at", "finished_at"}
 
-// read loads one execution with the given columns of its node runs.
-func (store *GORMExecutionStore) read(ctx context.Context, tenant TenantScope, executionID string, nodeRunColumns ...string) (execution.Record, error) {
+// read loads one execution, without the columns named in omit, and the given
+// columns of its node runs.
+func (store *GORMExecutionStore) read(ctx context.Context, tenant TenantScope, executionID string, omit []string, nodeRunColumns ...string) (execution.Record, error) {
 	if err := tenant.validate(); err != nil {
 		return execution.Record{}, err
 	}
 	var model executionModel
-	if err := store.db.WithContext(ctx).Where("tenant_id = ? AND id = ?", tenant.ID, executionID).First(&model).Error; err != nil {
+	if err := store.db.WithContext(ctx).Omit(omit...).Where("tenant_id = ? AND id = ?", tenant.ID, executionID).First(&model).Error; err != nil {
 		return execution.Record{}, mapNotFound(err, "execution")
 	}
 	var nodeModels []executionNodeRunModel
@@ -1123,7 +1124,7 @@ func (store *GORMExecutionStore) UpdateRuntime(ctx context.Context, tenant Tenan
 	if record.ID == "" || record.Status == "" || record.LeaseOwner == "" {
 		return execution.Record{}, fmt.Errorf("execution ID, status, and lease owner are required")
 	}
-	output, err := payload(record.Output)
+	output, err := payloadOnce(record.Output, record.RedactedOutput())
 	if err != nil {
 		return execution.Record{}, fmt.Errorf("execution output: %w", err)
 	}
@@ -1145,32 +1146,12 @@ func (store *GORMExecutionStore) UpdateRuntime(ctx context.Context, tenant Tenan
 	//
 	// Written as two statements because each placeholder then lands directly
 	// in the column it belongs to and the driver types it from that column.
-	// Exactly one of them matches — an execution's status is either cancelling
-	// or running, never both — and they run inside one transaction so the row
-	// cannot change status between them.
+	// At most one of them matches: an execution's status is either running or
+	// cancelling, never both. Running is tried first because it nearly always
+	// is, and because a cancel request only ever turns running into
+	// cancelling, so one that lands between the two is caught by the second.
 	var affected int64
 	err = store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		cancelled := tx.Model(&executionModel{}).
-			Where("tenant_id = ? AND id = ? AND lease_owner = ? AND status = ?",
-				tenant.ID, record.ID, record.LeaseOwner, string(execution.StatusCancelling)).
-			Updates(map[string]any{
-				"status":           string(execution.StatusCancelled),
-				"output":           []byte("null"),
-				"error":            cancellationError,
-				"finished_at":      record.FinishedAt,
-				"lease_owner":      "",
-				"lease_expires_at": nil,
-			})
-		if cancelled.Error != nil {
-			return cancelled.Error
-		}
-		affected = cancelled.RowsAffected
-		if affected > 0 {
-			// The cancellation won the race; the reported outcome is discarded
-			// deliberately, which is what the CASE was expressing. The run is
-			// still metered: it ran, and its node runs are already stored.
-			return recordUsage(tx, tenant.ID, record.ID)
-		}
 		finished := tx.Model(&executionModel{}).
 			Where("tenant_id = ? AND id = ? AND lease_owner = ? AND status = ?",
 				tenant.ID, record.ID, record.LeaseOwner, string(execution.StatusRunning)).
@@ -1187,7 +1168,30 @@ func (store *GORMExecutionStore) UpdateRuntime(ctx context.Context, tenant Tenan
 		}
 		affected = finished.RowsAffected
 		if affected == 0 {
-			return nil
+			cancelled := tx.Model(&executionModel{}).
+				Where("tenant_id = ? AND id = ? AND lease_owner = ? AND status = ?",
+					tenant.ID, record.ID, record.LeaseOwner, string(execution.StatusCancelling)).
+				Updates(map[string]any{
+					"status":           string(execution.StatusCancelled),
+					"output":           []byte("null"),
+					"error":            cancellationError,
+					"finished_at":      record.FinishedAt,
+					"lease_owner":      "",
+					"lease_expires_at": nil,
+				})
+			if cancelled.Error != nil {
+				return cancelled.Error
+			}
+			affected = cancelled.RowsAffected
+			if affected == 0 {
+				return nil
+			}
+			// The cancellation won the race; the reported outcome is discarded
+			// deliberately, which is what the CASE was expressing. The run is
+			// still metered: it ran, and its node runs are already stored.
+			record.SetRedactedOutput(execution.Redacted{})
+			output, errorPayload = []byte("null"), cancellationError
+			return recordUsage(tx, tenant.ID, record.ID)
 		}
 		// In this transaction, so the outcome and its event commit together:
 		// a worker that dies after the commit leaves the event for any
@@ -1203,7 +1207,18 @@ func (store *GORMExecutionStore) UpdateRuntime(ctx context.Context, tenant Tenan
 	if affected == 0 {
 		return execution.Record{}, ErrNotFound
 	}
-	return store.read(ctx, tenant, record.ID, settledNodeRunColumns...)
+	settled, err := store.read(ctx, tenant, record.ID, []string{"Input", "Output", "Error"}, settledNodeRunColumns...)
+	if err != nil {
+		return execution.Record{}, err
+	}
+	// The payloads as just stored; the input never changes after creation.
+	settled.Input, settled.Error = record.Input, errorPayload
+	if already := record.RedactedOutput(); already.Is(output) {
+		settled.SetRedactedOutput(already)
+	} else {
+		settled.Output = output
+	}
+	return settled, nil
 }
 
 // Cancel persists a cancellation request. Queued work becomes terminal before
@@ -1598,11 +1613,12 @@ func nodeRunModel(tenant TenantScope, nodeRun execution.NodeRun) (executionNodeR
 	if nodeRun.StartedAt.IsZero() {
 		nodeRun.StartedAt = time.Now().UTC()
 	}
-	input, err := payload(nodeRun.Input)
+	redactedInput, redactedOutput := nodeRun.Redacted()
+	input, err := payloadOnce(nodeRun.Input, redactedInput)
 	if err != nil {
 		return executionNodeRunModel{}, fmt.Errorf("node run input: %w", err)
 	}
-	output, err := payload(nodeRun.Output)
+	output, err := payloadOnce(nodeRun.Output, redactedOutput)
 	if err != nil {
 		return executionNodeRunModel{}, fmt.Errorf("node run output: %w", err)
 	}
@@ -1696,6 +1712,15 @@ func payload(value json.RawMessage) ([]byte, error) {
 		return nil, err
 	}
 	return append([]byte(nil), execution.Redact(encoded)...), nil
+}
+
+// payloadOnce is payload for a text the engine may have redacted, and so
+// checked, as it wrote it.
+func payloadOnce(value json.RawMessage, already execution.Redacted) ([]byte, error) {
+	if already.Is(value) {
+		return value, nil
+	}
+	return payload(value)
 }
 
 // triggerPayload validates a trigger input on its way into durable storage.

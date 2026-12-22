@@ -50,6 +50,8 @@ import (
 //     tenant's whole authority for a caller with less: an embed session and
 //     a key bound to one workflow may not place the node at all, and a
 //     tenant-wide scoped key may place it only to read.
+//   - Both are refused a document with a Coding Agent node
+//     (nodes.CodingAgentIssues): it starts a program on the server's machine.
 //   - Both may not use a document that attaches an unscoped credential, one that
 //     would follow a request to any host. Either caller may edit where a request
 //     goes — an HTTP node's URL, a model node's base URL — so a credential with
@@ -101,6 +103,7 @@ func confinedDocumentProblem(ctx context.Context, store repository.CredentialRep
 		visible = session.Confinement.AllowsCredential
 	} else {
 		issues = nodes.ConfinedWorkspaceIssues(document, keyWorkspaceConfinement(ctx), "an agent token")
+		issues = append(issues, nodes.CodingAgentIssues(document, "an agent token")...)
 	}
 	unscoped, err := nodes.UnscopedCredentialIssues(document, func(credentialID string) (credentials.Record, bool, error) {
 		if !visible(credentialID) {

@@ -737,6 +737,10 @@ smoke-docker-published: ## Prove the published image by pulling it (VERSION must
 	KILASFLOW_SMOKE_IMAGE="$$KILASFLOW_IMAGE:$$KILASFLOW_VERSION" \
 		KILASFLOW_SMOKE_PULL=1 sh scripts/smoke-docker.sh
 
+.PHONY: smoke-agent-runner
+smoke-agent-runner: ## Prove the coding agents' container, with their real programs and no model (needs `make docker`)
+	sh scripts/smoke-agent-runner.sh
+
 .PHONY: smoke-postgres
 smoke-postgres: ## Prove the Docker image against the temporary Compose PostgreSQL service
 	sh scripts/smoke-postgres.sh

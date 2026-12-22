@@ -289,6 +289,7 @@
   // it.
   var sourceName = 'Code';
   var stackFrame = /^\s+at (?:(.+) \((.*)\)|(.*))$/;
+  var awaitingFrame = /^\s+at async /;
   var framePlace = /^(.*):(\d+):(\d+)(?:\(\d+\))?$/;
 
   // errorText is an error as Node's console shows it: its stack, with the
@@ -318,6 +319,9 @@
         continue;
       }
       framed = true;
+      // V8 also names the functions that await the one that threw; goja does
+      // not.
+      if (awaitingFrame.exec(lines[index]) !== null) continue;
       var name = frame[1];
       var place = name !== undefined ? frame[2] : frame[3];
       if (place === 'native') {
@@ -333,6 +337,9 @@
       for (var pending = 0; pending < natives.length; pending++) frames.push(natives[pending]);
       natives = [];
       var at = sourceName + ':' + (line - 1) + ':' + where[3];
+      // V8 names the function around the code after its receiver, which is not
+      // the author's either.
+      if (name === 'Object.<anonymous>') name = undefined;
       frames.push('    at ' + (name !== undefined ? name + ' (' + at + ')' : at));
     }
     var headline = head.join('\n');

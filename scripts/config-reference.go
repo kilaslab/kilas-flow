@@ -25,6 +25,7 @@ import (
 	"reflect"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -219,6 +220,8 @@ func describeValue(v reflect.Value) (typeName, defValue string, err error) {
 			unit = "integer (bytes)"
 		}
 		return unit, fmt.Sprintf("%d", v.Int()), nil
+	case reflect.Float64:
+		return "number", strconv.FormatFloat(v.Float(), 'f', -1, 64), nil
 	case reflect.Slice:
 		if v.Type().Elem().Kind() != reflect.String {
 			return "", "", fmt.Errorf("unsupported slice element %s", v.Type().Elem())

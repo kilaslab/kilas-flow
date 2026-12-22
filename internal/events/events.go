@@ -63,6 +63,9 @@ type Event struct {
 	// Data carries type-specific detail. It is redacted on publish, so a
 	// subscriber can never see credential material even if a node returned it.
 	Data json.RawMessage `json:"data,omitempty"`
+	// Redacted is Data when an execution.ItemEncoder wrote it, which spares
+	// Publish redacting it a second time. Anything else in Data is redacted.
+	Redacted execution.Redacted `json:"-"`
 }
 
 // BrokerOptions tunes fan-out and retention.
@@ -192,7 +195,7 @@ func (broker *Broker) Publish(event Event) {
 	if event.At.IsZero() {
 		event.At = time.Now().UTC()
 	}
-	event.Data = execution.Redact(event.Data)
+	event.Data = execution.RedactOnce(event.Data, event.Redacted)
 
 	key := streamKey{tenantID: event.TenantID, executionID: event.ExecutionID}
 	now := time.Now()

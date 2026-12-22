@@ -113,7 +113,7 @@ func (service *Service) publishTerminal(record execution.Record, data json.RawMe
 	}
 	service.publish(events.Event{
 		TenantID: record.TenantID, ExecutionID: record.ID, WorkflowID: record.WorkflowID,
-		Type: eventType, Status: record.Status, Data: data,
+		Type: eventType, Status: record.Status, Data: data, Redacted: record.RedactedOutput(),
 	})
 }
 

@@ -321,8 +321,9 @@ user; setting `cache_dir` to an empty value keeps every cache in memory instead.
 ## The JavaScript Code node
 
 Code (JavaScript) runs n8n-style JavaScript on [goja](https://github.com/dop251/goja),
-an ECMAScript engine written in Go and linked into the binary. No Node.js is
-involved and nothing is installed beside the server.
+an ECMAScript engine written in Go and linked into the binary. Nothing is
+installed beside the server. This section is about that engine; an operator can
+choose [Node.js](#workers-of-the-nodejs-engine) in its place.
 
 **What the code can reach is what the Go behind its globals can reach, and that
 is nothing outside its own run.** The engine has no host API of its own: every
@@ -475,6 +476,71 @@ What the layers do not cover, so that nobody reads more into them:
   namespaces (a seccomp profile that allows `clone` with `CLONE_NEWUSER`).
 - There is deliberately no seccomp filter. A system-call profile is left to a
   change written and reviewed by a person.
+
+### Workers of the Node.js engine
+
+With `code.javascript_engine: node` a worker is the operator's Node.js. The
+server prepares each job, answers its questions and distrusts its results
+exactly as above, a worker still serves one tenant, and every job still gets a
+fresh VM. What changes is where the boundary is.
+
+goja has no way to a file, a socket or a process, so code would first have to
+break the engine. V8 inside Node.js is different: `node:vm`, which keeps one job
+from another, is documented as no security mechanism, and code that gets out of
+it is in a process with all of Node.js in it. KilasFlow removes the known ways
+out and tests them, and does not rely on that. **The process is the boundary**,
+so a worker of this engine starts only with every layer that can hold it:
+
+| Layer | goja worker | Node.js worker |
+| --- | --- | --- |
+| User, PID, network and IPC namespaces, or a configured worker user with the last three | asked for, given up where the kernel refuses | required; the server does not boot without them |
+| Landlock: no file, TCP or outside signal | used where the kernel has it | required; also allows reading and running the node executable, and reading its libraries, the loader's cache and `/etc/localtime` |
+| `no_new_privs`, own session, dies with the server, `oom_score_adj` 1000 | yes | yes |
+| Undumpable | yes | no: running node resets it. Landlock and the PID namespace keep other processes from tracing it, and it leaves no core dump |
+| Memory past the heap ceiling | address-space limit of four times the ceiling plus 3 GiB | V8's heap limit at the ceiling; the server kills a worker whose own memory passes the ceiling plus 192 MiB; a data limit of twice the ceiling plus 1 GiB |
+| Environment | the worker's marker and Go's settings, `TZ`, `ZONEINFO` | `LC_ALL` and `TZ` |
+| Inside the engine | no host API at all | Node's permission model with nothing granted, no native addons, no WebAssembly, no code from strings outside the VM |
+
+A test runs code outside the VM, where an escape would put it, and has it try to
+read, list, create and remove files, read another process's environment, signal
+the server, start a shell, load an addon and open TCP, UDP and Unix sockets.
+Each is refused with Node's permission model on, and by the kernel alone with it
+off. Changing the mode or the times of a file is the exception: the kernel layer
+has no rule for those, so only the permission model, which is always on, refuses
+them.
+
+What is weaker than with goja, so that the choice is an informed one:
+
+- An escape from the VM is likelier than one from goja, and lands in a process
+  that can make any system call. There is no seccomp filter here either, so what
+  stands between it and the host is the kernel's own correctness.
+- Code that escaped can read the node executable and the libraries it loads, and
+  start node again, inside the same confinement.
+- Code that escaped can see and change later jobs of the same tenant on that
+  worker, up to a thousand. With goja that is true too, after a harder escape.
+- The memory limit is checked every ten milliseconds outside V8's heap, so a
+  worker can pass it briefly, up to the data limit.
+- Node.js and V8 are yours to keep patched. KilasFlow ships neither.
+
+## The Coding Agent node
+
+[Coding Agent](/guides/coding-agent/) (`kilasflow.codingAgent`) starts Claude
+Code or OpenCode, programs of somebody else's that act on whatever they read. It
+is off by default (`codingagent.mode`), and once on it is the widest thing a
+workflow can do here. Every process of a run is treated as hostile.
+
+| Layer | What it takes away |
+| --- | --- |
+| Landlock | Every file but the run's folder, home and scratch and the system's own programs; tracing and, from Linux 6.12, signalling a process outside the run. Refused below Linux 6.2 |
+| Network namespace | Everything but a loopback interface that holds the run's proxies. Needs user namespaces or root; Docker's default seccomp profile allows neither |
+| Landlock, by port | Where there is no namespace: every TCP port but the proxies' (from Linux 6.7), on any address |
+| System call filter | Any socket but TCP, io_uring, tracing and the kernel's keyrings. It lists what is refused and is not an allow list |
+| Model proxy | The API key: the agent holds a token for this run that opens model calls alone |
+| Supervisor | Outliving the run: every descendant is killed when it ends, is cancelled, or the server dies |
+| The node | Permission and commands from an expression; embed sessions and scoped API keys |
+
+Agents of one machine share its user, its disk and its memory. The
+[guide](/guides/coding-agent/#what-does-not) says what is left open and when.
 
 ## Expressions
 

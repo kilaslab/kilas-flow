@@ -144,7 +144,20 @@ type Record struct {
 	// LeaseOwner is an internal fencing token copied from durable storage when
 	// a worker claims a record. It is intentionally never part of the API.
 	LeaseOwner string `json:"-"`
+	// redactedOutput is Output where an ItemEncoder wrote it (see
+	// SetRedactedOutput).
+	redactedOutput Redacted
 }
+
+// SetRedactedOutput sets the output from a text that holds no credential, so
+// neither the store nor the live event need look for one in it again.
+func (record *Record) SetRedactedOutput(output Redacted) {
+	record.Output, record.redactedOutput = output.JSON(), output
+}
+
+// RedactedOutput returns what SetRedactedOutput was given. Output may have
+// been replaced since; RedactOnce tells.
+func (record *Record) RedactedOutput() Redacted { return record.redactedOutput }
 
 // NodeRun is one attempt to execute a node inside an execution. The sequence
 // keeps logs deterministic even when later scheduling becomes concurrent.
@@ -192,4 +205,20 @@ type NodeRun struct {
 	AILog json.RawMessage `json:"aiLog,omitempty"`
 	// LeaseOwner fences trace writes to the worker claim that produced them.
 	LeaseOwner string `json:"-"`
+	// redactedInput and redactedOutput are Input and Output where an
+	// ItemEncoder wrote them (see SetRedacted).
+	redactedInput, redactedOutput Redacted
+}
+
+// SetRedacted sets the input and output from texts that hold no credential, so
+// the store need not look for one in them again.
+func (nodeRun *NodeRun) SetRedacted(input, output Redacted) {
+	nodeRun.Input, nodeRun.redactedInput = input.JSON(), input
+	nodeRun.Output, nodeRun.redactedOutput = output.JSON(), output
+}
+
+// Redacted returns what SetRedacted was given. Input and Output may have been
+// replaced since; RedactOnce tells.
+func (nodeRun *NodeRun) Redacted() (input, output Redacted) {
+	return nodeRun.redactedInput, nodeRun.redactedOutput
 }

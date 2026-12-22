@@ -1,0 +1,67 @@
+# Claude Code and OpenCode for the Coding Agent node, in a container of their
+# own. An overlay on compose.yaml:
+#
+#   echo "KILASFLOW_CODINGAGENT_RUNNER_TOKEN=$(openssl rand -hex 32)" >> .env
+#   docker compose -f compose.yaml -f compose.agent-runner.yaml up -d --build
+#
+# It builds the runner's image here, from KILASFLOW_IMAGE and the agents' own
+# packages (see Dockerfile.agent-runner). Without a released image, build the
+# server's first: docker compose -f compose.yaml -f compose.build.yaml build
+#
+# Every limit is one of the server's settings, and both ends hold a run to
+# theirs. The ones below are read from .env by both; for the rest see the
+# `codingagent` section of config.example.yaml.
+
+services:
+  kilasflow:
+    environment: &shared
+      KILASFLOW_CODINGAGENT_MAX_PERMISSION: ${KILASFLOW_CODINGAGENT_MAX_PERMISSION:-edit}
+      KILASFLOW_CODINGAGENT_TENANTS: ${KILASFLOW_CODINGAGENT_TENANTS:-default}
+      KILASFLOW_CODINGAGENT_RUNNER_TOKEN: ${KILASFLOW_CODINGAGENT_RUNNER_TOKEN:?add it to .env, from openssl rand -hex 32}
+      KILASFLOW_CODINGAGENT_MODE: runner
+      KILASFLOW_CODINGAGENT_RUNNER_URL: http://agent-runner:8090
+    networks:
+      - default
+      - agents
+
+  agent-runner:
+    image: kilasflow-agent-runner:local
+    build:
+      context: .
+      dockerfile: Dockerfile.agent-runner
+      args:
+        KILASFLOW_IMAGE: ${KILASFLOW_IMAGE:-kilasflow:local}
+    # Named one by one and never `env_file: .env`: that file holds the server's
+    # encryption key, which this container must not have.
+    environment:
+      <<: *shared
+      KILASFLOW_CODINGAGENT_NETWORK: ${KILASFLOW_CODINGAGENT_NETWORK:-false}
+    volumes:
+      - agent-data:/data
+    # No port is published: only the server reaches it. The network is not
+    # `internal`, because the model's API is on the internet.
+    networks:
+      - agents
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # What a runaway build or fork bomb may take. Raise them for large projects.
+    pids_limit: 1024
+    mem_limit: ${KILASFLOW_AGENT_RUNNER_MEMORY:-4g}
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('net').connect(8090, '127.0.0.1').on('connect', () => process.exit(0)).on('error', () => process.exit(1))"]
+      interval: 30s
+      start_period: 10s
+    restart: unless-stopped
+    # Stopping it ends its runs, and it waits for each agent to be gone.
+    stop_grace_period: 20s
+
+networks:
+  agents:
+
+volumes:
+  agent-data:

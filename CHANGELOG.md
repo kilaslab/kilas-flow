@@ -35,6 +35,30 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- **Code nodes can run on your own Node.js, for speed.** `code.javascript_engine:
+  node` runs the JavaScript Code node on the Node.js at
+  `code.javascript_node_path` (22.8 or later, the one on `PATH` when empty)
+  instead of goja, which stays the default and needs nothing installed. Measured
+  through the worker pool, a map, sort and reduce over 200 items takes a third
+  of the time and an arithmetic loop a ninth; a body that only passes items on
+  costs the same. Scripts see the same globals, helpers, refusals and limits.
+  Node.js is no sandbox, so this engine runs only on Linux and only where the
+  kernel grants a worker its own namespaces and landlock, and the server refuses
+  to boot where it does not, a container under Docker's default seccomp profile
+  included. What differs, and what is weaker than goja, is in the Code
+  (JavaScript) and safety boundaries pages.
+- **A Coding Agent node runs Claude Code or OpenCode on a folder.** It gives the
+  agent a prompt, a model, one of four permissions and limits on turns, cost and
+  time, and returns the answer, structured output, the files it changed, tokens,
+  estimated cost and a session to continue. It is off until the operator sets
+  `codingagent.mode`: `host` starts agents on the server's own machine, `runner`
+  hands them to `kilasflow agent-runner` in a container
+  (`compose.agent-runner.yaml`) or on another machine. The kernel keeps a run to
+  its folder, the agent never holds the API key, and embed sessions and scoped
+  keys cannot use the node. KilasFlow ships neither agent, and takes an API key,
+  not a subscription. See the
+  [guide](docs/src/content/docs/guides/coding-agent.md).
+
 - **The CLI and MCP reach the rest of the product with their own verbs.** What
   only `kilasflow api` reached before now has a verb and so an MCP tool:
   `workflow run-draft` runs a document without saving it, beside `workflow
@@ -648,10 +672,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 - **Runs over many items, and large bodies, cost far less.** Checking what a
   step stored for credentials decoded and encoded every payload, which was over
-  half the processor time of a run over 1,000 items; it is now one scan of the
-  text. Such a run takes about a quarter of the processor time it did. A payload
-  with nothing to withhold is stored as the node made it, so keys keep their
-  order and long numbers their digits.
+  half the processor time of a run over 1,000 items. Credentials are now withheld
+  while a step's data is written, and data that passes from node to node is
+  written once. Such a run takes about an eighth of the processor time it did.
 - **Long loops no longer slow down as they go, and data is copied less.** Each
   pass of Loop Over Items copied everything the loop held, so its cost grew with
   the square of its length. Nodes, expressions and the recorded steps now read

@@ -514,6 +514,10 @@ type Request struct {
 	// ItemOutcomes, rather than stopping at the first failure. The runner
 	// sets it per invocation.
 	TolerateItemFailures bool
+	// ItemOffset is where the first item of this call stands in the node's
+	// whole input: zero, unless the runner hands over one item at a time. A
+	// node that names its work by item adds it to the item's own index.
+	ItemOffset int
 	// StaticData is the workflow's static data for this execution, shared by
 	// every node that reads it. The runner gives a request without one an
 	// empty handle that lives as long as the run.
@@ -1801,6 +1805,7 @@ func (runner *Runner) invoke(ctx context.Context, graph preparedGraph, node work
 		// the sink exactly as it was.
 		if capture != nil {
 			execution.Events = capture.sink(execution.Events)
+			execution.ItemOffset = capture.item
 		}
 		// The credentials this attempt resolves are noted so its error can be
 		// scrubbed of their secrets before anything records it; see

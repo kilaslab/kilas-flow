@@ -34,15 +34,7 @@ func (c Config) validateFilesRoot() error {
 
 	// Folders another part of the server owns outright: files.root may not
 	// be one, contain one, or sit inside one.
-	owned := []struct{ key, value string }{
-		{"binary.root", c.Binary.Root},
-		{"sql.sqlite_root", c.SQL.SQLiteRoot},
-		{"code.cache_dir", c.Code.CacheDir},
-		{"sidecar.runtime_dir", c.Sidecar.RuntimeDir},
-		{"sidecar.packages_dir", c.Sidecar.PackagesDir},
-		{"packs.dir", c.Packs.Dir},
-	}
-	for _, folder := range owned {
+	for _, folder := range c.dataFolders() {
 		if strings.TrimSpace(folder.value) == "" {
 			continue
 		}
@@ -96,6 +88,26 @@ func (c Config) validateFilesRoot() error {
 		}
 	}
 	return nil
+}
+
+// configuredPath is a path and the key it came from.
+type configuredPath struct{ key, value string }
+
+// dataFolders are the folders a part of the server owns outright.
+func (c Config) dataFolders() []configuredPath {
+	folders := []configuredPath{
+		{"binary.root", c.Binary.Root},
+		{"sql.sqlite_root", c.SQL.SQLiteRoot},
+		{"code.cache_dir", c.Code.CacheDir},
+		{"sidecar.runtime_dir", c.Sidecar.RuntimeDir},
+		{"sidecar.packages_dir", c.Sidecar.PackagesDir},
+		{"packs.dir", c.Packs.Dir},
+	}
+	// Their defaults name folders nothing uses while the node is off.
+	if c.CodingAgent.Mode != CodingAgentOff {
+		folders = append(folders, c.CodingAgent.folders()...)
+	}
+	return folders
 }
 
 // sqliteFile is the file a SQLite DSN names, made absolute, or empty for an

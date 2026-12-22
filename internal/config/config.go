@@ -69,6 +69,7 @@ type Config struct {
 	Sidecar       Sidecar       `koanf:"sidecar"`
 	Code          Code          `koanf:"code"`
 	AI            AI            `koanf:"ai"`
+	CodingAgent   CodingAgent   `koanf:"codingagent"`
 }
 
 // Server holds HTTP listener settings.
@@ -1153,11 +1154,30 @@ type Code struct {
 	CacheMaxBytes int64 `koanf:"cache_max_bytes"`
 
 	// JavaScriptEnabled runs JavaScript Code nodes, including the ones
-	// imported from n8n, on the engine linked into the binary. Turned off,
+	// imported from n8n, on the engine javascript_engine names. Turned off,
 	// the node is greyed out in the editor and every run is refused, naming
-	// this key. No Node.js process is involved either way.
+	// this key.
 	// Env: KILASFLOW_CODE_JAVASCRIPT_ENABLED. Default: true.
 	JavaScriptEnabled bool `koanf:"javascript_enabled"`
+
+	// JavaScriptEngine is what runs JavaScript Code nodes: "goja", the engine
+	// linked into the binary, which needs nothing else, or "node", the
+	// Node.js at javascript_node_path, whose V8 is several times faster on
+	// code that computes a lot. Both give the same answers under the same
+	// limits. Node.js is no sandbox, so "node" runs only on Linux and only
+	// where the kernel grants a worker every layer of confinement: PID,
+	// network and IPC namespaces, a user apart from the server's, and
+	// landlock. The server starts one worker at boot and refuses to boot
+	// where the kernel does not, which is the case in a container under
+	// Docker's default seccomp profile.
+	// Env: KILASFLOW_CODE_JAVASCRIPT_ENGINE. Default: "goja".
+	JavaScriptEngine string `koanf:"javascript_engine"`
+
+	// JavaScriptNodePath is the Node.js executable the "node" engine runs,
+	// version 22.8 or later. KilasFlow ships none. Empty is the node on the
+	// server's PATH. It is checked at boot, and not read by the goja engine.
+	// Env: KILASFLOW_CODE_JAVASCRIPT_NODE_PATH. Default: "".
+	JavaScriptNodePath string `koanf:"javascript_node_path"`
 
 	// JavaScriptTimeout bounds the user's own program in one JavaScript Code
 	// node run. Setting up the engine, loading a library and handling the
@@ -1227,10 +1247,126 @@ type Code struct {
 	JavaScriptWorkerGID int `koanf:"javascript_worker_gid"`
 }
 
+// The engines code.javascript_engine names.
+const (
+	JavaScriptEngineGoja = "goja"
+	JavaScriptEngineNode = "node"
+)
+
 // MaxJavaScriptTimeout is the highest code.javascript_timeout accepted. A
 // backtracking regular expression can overrun a script's limit by about this
 // long, so the ceiling is kept to minutes.
 const MaxJavaScriptTimeout = 5 * time.Minute
+
+// CodingAgent configures the Coding Agent node, which gives Claude Code or
+// OpenCode a task to do in a folder. It is the one node that starts a program
+// a workflow directs, so it is off until an operator says where that may
+// happen; the guide, guides/coding-agent, walks through both ways.
+//
+// `kilasflow agent-runner` reads the same section, on the machine or in the
+// container it runs in: there `mode` means nothing, and everything else but
+// `runner_url` is the runner's own.
+//
+// The section name is one word because envKeyToPath treats the first
+// underscore as the section separator.
+type CodingAgent struct {
+	// Mode says where agents run: `off`, `host` or `runner`.
+	//
+	// `host` starts them on this machine, as this server's user. The kernel
+	// confines each run to its folder (see confine), and still a workflow's
+	// author then has a program running beside KilasFlow: choose it on a
+	// machine set aside for this, whose workflow authors you trust.
+	//
+	// `runner` hands runs to a `kilasflow agent-runner` at runner_url, in
+	// another container or on another machine, which holds neither the
+	// database nor the encryption key. It is the way to go when more than one
+	// customer uses the server, and the only one for the published image, which
+	// holds no agent.
+	// Env: KILASFLOW_CODINGAGENT_MODE. Default: "off".
+	Mode string `koanf:"mode"`
+	// Tenants lists the tenants whose workflows may run agents. Empty, the
+	// default, is the one tenant of a server without customers, `default`.
+	// `"*"` is every tenant, whose agents then share a machine with only the
+	// kernel's confinement between them. An embed session and a scoped API key
+	// may never use the node, whatever this says.
+	// Env: KILASFLOW_CODINGAGENT_TENANTS (comma separated). Default: [].
+	Tenants []string `koanf:"tenants"`
+	// MaxPermission is the most a node may let its agent do: `readOnly`,
+	// `edit`, `commands` (edit, and run the commands the node lists) or `full`
+	// (edit, and run any command).
+	// Env: KILASFLOW_CODINGAGENT_MAX_PERMISSION. Default: "edit".
+	MaxPermission string `koanf:"max_permission"`
+	// WorkspaceRoot is where the folders agents work in are, each tenant's in a
+	// directory of its own. It must hold nothing else of KilasFlow's.
+	// Env: KILASFLOW_CODINGAGENT_WORKSPACE_ROOT. Default: "./data/agents/workspaces".
+	WorkspaceRoot string `koanf:"workspace_root"`
+	// SharedWorkspace drops the tenant's own directory, so a node's folder is
+	// one directly inside workspace_root, such as a checkout already there. It
+	// needs exactly one tenant.
+	// Env: KILASFLOW_CODINGAGENT_SHARED_WORKSPACE. Default: false.
+	SharedWorkspace bool `koanf:"shared_workspace"`
+	// StateRoot holds the agents' conversations and their scratch.
+	// Env: KILASFLOW_CODINGAGENT_STATE_ROOT. Default: "./data/agents/state".
+	StateRoot string `koanf:"state_root"`
+	// ClaudePath is Claude Code's program, a path or a name on PATH. KilasFlow
+	// ships no agent: install the ones you want. Empty switches it off.
+	// Env: KILASFLOW_CODINGAGENT_CLAUDE_PATH. Default: "claude".
+	ClaudePath string `koanf:"claude_path"`
+	// OpenCodePath is OpenCode's program, like claude_path.
+	// Env: KILASFLOW_CODINGAGENT_OPENCODE_PATH. Default: "opencode".
+	OpenCodePath string `koanf:"opencode_path"`
+	// Confine keeps each agent, and everything it starts, to its folder, its
+	// own scratch and the system's programs, through the kernel's landlock. It
+	// needs Linux 6.2, and the server refuses to start without it. Turned off,
+	// an agent that may run commands can do whatever the user it runs as can,
+	// which includes reading other tenants' folders.
+	// Env: KILASFLOW_CODINGAGENT_CONFINE. Default: true.
+	Confine bool `koanf:"confine"`
+	// ReadPaths are directories a confined agent may also read and run programs
+	// from, such as a toolchain in a home directory.
+	// Env: KILASFLOW_CODINGAGENT_READ_PATHS (comma separated). Default: [].
+	ReadPaths []string `koanf:"read_paths"`
+	// Network lets the commands an agent runs reach the internet, through a web
+	// proxy that applies the outbound section's rules: its allowed hosts, and no
+	// private address. Off, only the model can be reached. On a kernel before
+	// Linux 6.7 a program that ignores the proxy is not stopped.
+	// Env: KILASFLOW_CODINGAGENT_NETWORK. Default: false.
+	Network bool `koanf:"network"`
+	// Timeout is the longest one run may take. The workflow's own time limit
+	// (execution.default_timeout, or its settings) ends a run too.
+	// Env: KILASFLOW_CODINGAGENT_TIMEOUT. Default: 15m.
+	Timeout time.Duration `koanf:"timeout"`
+	// MaxTurns is the most times one run may call the model.
+	// Env: KILASFLOW_CODINGAGENT_MAX_TURNS. Default: 50.
+	MaxTurns int `koanf:"max_turns"`
+	// MaxBudgetUSD is the most one run may cost, by the agent's own estimate at
+	// list prices in US dollars.
+	// Env: KILASFLOW_CODINGAGENT_MAX_BUDGET_USD. Default: 5.
+	MaxBudgetUSD float64 `koanf:"max_budget_usd"`
+	// MaxOutputBytes is the most one agent may print in a run.
+	// Env: KILASFLOW_CODINGAGENT_MAX_OUTPUT_BYTES. Default: 33554432 (32 MiB).
+	MaxOutputBytes int64 `koanf:"max_output_bytes"`
+	// MaxConcurrent is how many agents run at once; the others wait, on their
+	// workflow's time.
+	// Env: KILASFLOW_CODINGAGENT_MAX_CONCURRENT. Default: 2.
+	MaxConcurrent int `koanf:"max_concurrent"`
+	// SessionRetention is how long a conversation nobody continues is kept.
+	// Env: KILASFLOW_CODINGAGENT_SESSION_RETENTION. Default: 168h.
+	SessionRetention time.Duration `koanf:"session_retention"`
+	// RunnerURL is where the runner listens, for mode `runner`. Runs carry API
+	// keys, so it must be https unless the host is on this machine or a private
+	// network.
+	// Env: KILASFLOW_CODINGAGENT_RUNNER_URL. Default: "".
+	RunnerURL string `koanf:"runner_url"`
+	// RunnerTokenEnv names the environment variable holding the secret the
+	// server and its runner share, at least 32 characters
+	// (`openssl rand -hex 32`). It never comes from the config file.
+	// Env: KILASFLOW_CODINGAGENT_RUNNER_TOKEN_ENV. Default: "KILASFLOW_CODINGAGENT_RUNNER_TOKEN".
+	RunnerTokenEnv string `koanf:"runner_token_env"`
+	// RunnerListen is the address `kilasflow agent-runner` listens on.
+	// Env: KILASFLOW_CODINGAGENT_RUNNER_LISTEN. Default: "127.0.0.1:8090".
+	RunnerListen string `koanf:"runner_listen"`
+}
 
 // Log configures structured logging.
 type Log struct {
@@ -1441,6 +1577,24 @@ func Default() Config {
 			MaxProcesses:   16,
 			MaxOutputBytes: 4 << 20,
 		},
+		CodingAgent: CodingAgent{
+			// Off, and the narrowest useful ceilings for when it is not.
+			Mode:             "off",
+			MaxPermission:    "edit",
+			WorkspaceRoot:    "./data/agents/workspaces",
+			StateRoot:        "./data/agents/state",
+			ClaudePath:       "claude",
+			OpenCodePath:     "opencode",
+			Confine:          true,
+			Timeout:          15 * time.Minute,
+			MaxTurns:         50,
+			MaxBudgetUSD:     5,
+			MaxOutputBytes:   32 << 20,
+			MaxConcurrent:    2,
+			SessionRetention: 7 * 24 * time.Hour,
+			RunnerTokenEnv:   "KILASFLOW_CODINGAGENT_RUNNER_TOKEN",
+			RunnerListen:     "127.0.0.1:8090",
+		},
 		Code: Code{
 			// The go command on PATH, which is what a self-hosted install and
 			// a development machine have; the distroless image has neither,
@@ -1455,6 +1609,8 @@ func Default() Config {
 			// The engine is linked into the binary, so there is nothing to
 			// install; the limits match jsrun.DefaultLimits.
 			JavaScriptEnabled:         true,
+			JavaScriptEngine:          JavaScriptEngineGoja,
+			JavaScriptNodePath:        "",
 			JavaScriptTimeout:         10 * time.Second,
 			JavaScriptMaxInputBytes:   32 << 20,
 			JavaScriptMaxOutputBytes:  16 << 20,
@@ -1931,6 +2087,12 @@ func (c Config) Validate() error {
 		return fmt.Errorf("code.cache_max_bytes %d must not be negative", c.Code.CacheMaxBytes)
 	}
 
+	switch c.Code.JavaScriptEngine {
+	case JavaScriptEngineGoja, JavaScriptEngineNode:
+	default:
+		return fmt.Errorf("code.javascript_engine %q is unknown; it must be %q or %q", c.Code.JavaScriptEngine, JavaScriptEngineGoja, JavaScriptEngineNode)
+	}
+
 	// A JavaScript limit of zero or less would read as "no limit" to anyone
 	// but the runtime, which treats it as the default; saying so here is
 	// clearer than either.
@@ -2039,6 +2201,9 @@ func (c Config) Validate() error {
 		return err
 	}
 	if err := c.validateFilesRoot(); err != nil {
+		return err
+	}
+	if err := c.validateCodingAgent(); err != nil {
 		return err
 	}
 	if err := validateMetrics(c.Metrics); err != nil {

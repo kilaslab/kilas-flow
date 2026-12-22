@@ -61,6 +61,12 @@ type FilesPurger interface {
 	DeleteTenantFolder(tenantID string) error
 }
 
+// AgentPurger removes the folders and conversations of a tenant's coding agents,
+// here or on their runner. A codingagent.Runner implements it.
+type AgentPurger interface {
+	PurgeTenant(ctx context.Context, tenantID string) error
+}
+
 // SessionForgetter drops one tenant's in-process conversation sessions.
 // *ai.BufferMemory implements it. It is a different interface from the
 // handler-side SessionForgetter, which forgets one workflow.
@@ -91,6 +97,8 @@ type Deps struct {
 	Binaries BinaryPurger
 	// Files is nil when this server gives workflows no folder on its disk.
 	Files FilesPurger
+	// Agents is nil when this server runs no coding agents.
+	Agents AgentPurger
 	// Sessions is nil in a process that holds no sessions (a worker).
 	Sessions SessionForgetter
 	// Triggers is nil in a process that serves no inbound triggers.
@@ -144,6 +152,7 @@ type Service struct {
 	datastores DatastorePurger
 	binaries   BinaryPurger
 	files      FilesPurger
+	agents     AgentPurger
 	sessions   SessionForgetter
 	triggers   TriggerStopper
 	lifecycles func() map[string]string
@@ -180,6 +189,7 @@ func New(deps Deps) (*Service, error) {
 		datastores: deps.Datastores,
 		binaries:   deps.Binaries,
 		files:      deps.Files,
+		agents:     deps.Agents,
 		sessions:   deps.Sessions,
 		triggers:   deps.Triggers,
 		lifecycles: deps.TriggerLifecycles,
@@ -386,11 +396,20 @@ func (s *Service) purgeBinaries(_ context.Context, tenant repository.TenantScope
 // created with the same id does not find the deleted one's files. Like the
 // payloads it has no transaction to join, and it goes before the definitions
 // whose workflows wrote it, so a failure leaves them to say what it was for.
-func (s *Service) purgeFiles(_ context.Context, tenant repository.TenantScope, _ *Result) (map[string]int64, error) {
-	if s.files == nil {
-		return nil, nil
+//
+// The folders its coding agents worked in go with it.
+func (s *Service) purgeFiles(ctx context.Context, tenant repository.TenantScope, _ *Result) (map[string]int64, error) {
+	if s.files != nil {
+		if err := s.files.DeleteTenantFolder(tenant.ID); err != nil {
+			return nil, err
+		}
 	}
-	return nil, s.files.DeleteTenantFolder(tenant.ID)
+	if s.agents != nil {
+		if err := s.agents.PurgeTenant(ctx, tenant.ID); err != nil {
+			return nil, err
+		}
+	}
+	return nil, nil
 }
 
 // purgeRuns deletes the tenant's execution trace: node runs, then waits, then

@@ -42,6 +42,7 @@
   "file-text": "FileText",
   "filter": "Filter",
   "folder": "Folder",
+  "folder-code": "FolderCode",
   "folder-cog": "FolderCog",
   "folder-open": "FolderOpen",
   "form": "ClipboardList",

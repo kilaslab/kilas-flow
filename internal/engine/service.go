@@ -633,7 +633,8 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) 
 		service.applySaving(persistCtx, updated, &document)
 		return true, nil
 	}
-	output, err := json.Marshal(result.Output)
+	// The writer has ended, and its encoder has the last nodes' items already.
+	output, err := trace.encoder.Outputs(result.Output)
 	if err != nil {
 		// A node produced something JSON cannot carry — a NaN, an infinity, a
 		// channel — and the result cannot be persisted. Terminal, like a failed
@@ -642,7 +643,7 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) 
 		return service.failPersist(persistCtx, tenant, record, &document, fmt.Errorf("marshal execution output: %w", err))
 	}
 	record.Status = execution.StatusSucceeded
-	record.Output = output
+	record.SetRedactedOutput(output)
 	record.Error = json.RawMessage("null")
 	record.FinishedAt = &finishedAt
 	updated, err := service.executions.UpdateRuntime(persistCtx, tenant, record)
@@ -776,21 +777,14 @@ type traceRow struct {
 // here would depend on this loop seeing every row of the execution, which is
 // not true of a resumed run or of a trace written in segments; the store owns
 // the key instead, where the whole trace is in scope (CreateNodeRuns).
-func (service *Service) traceRows(record execution.Record, nodeTypes map[string]string, seqBase int, runs []NodeRun) ([]traceRow, error) {
+func (service *Service) traceRows(record execution.Record, nodeTypes map[string]string, seqBase int, runs []NodeRun, encoder *execution.ItemEncoder) ([]traceRow, error) {
 	rows := make([]traceRow, 0, len(runs))
 	for sequence, run := range runs {
-		input, err := json.Marshal(run.Input)
-		if err != nil {
-			return nil, fmt.Errorf("marshal node %q input: %w", run.NodeID, err)
+		var stored execution.NodeRun
+		if err := encodeTrace(&stored, encoder, nodeTypes[run.NodeID], run); err != nil {
+			return nil, err
 		}
-		output, err := json.Marshal(run.Output)
-		if err != nil {
-			return nil, fmt.Errorf("marshal node %q output: %w", run.NodeID, err)
-		}
-		// The durable trace and the live event carry the projected output,
-		// while the next node already received the full one in memory. See
-		// projectTrace for what is projected and what is deliberately left.
-		output = projectTrace(nodeTypes[run.NodeID], output)
+		_, redactedOutput := stored.Redacted()
 		status := execution.StatusSucceeded
 		if run.Skipped {
 			// A pruned branch is neither a success nor a failure. Recording it
@@ -828,18 +822,17 @@ func (service *Service) traceRows(record execution.Record, nodeTypes map[string]
 		if status != execution.StatusSucceeded && status != execution.StatusSkipped && status != execution.StatusPinned && status != execution.StatusReused {
 			eventType = events.NodeFailed
 		}
+		stored.TenantID, stored.ExecutionID, stored.NodeID = record.TenantID, record.ID, run.NodeID
+		stored.Attempt, stored.RunIndex, stored.Sequence = attemptOf(run), run.RunIndex, sequenceNumber
+		stored.Status, stored.Error = status, errorPayload
+		stored.Response, stored.Console, stored.AILog = run.Response, run.Console, run.AILog
+		stored.StartedAt, stored.FinishedAt, stored.LeaseOwner = startedAt, finishedAt, record.LeaseOwner
 		rows = append(rows, traceRow{
-			run: execution.NodeRun{
-				TenantID: record.TenantID, ExecutionID: record.ID, NodeID: run.NodeID,
-				Attempt: attemptOf(run), RunIndex: run.RunIndex, Sequence: sequenceNumber,
-				Status: status, Input: input, Output: output, Error: errorPayload,
-				Response: run.Response, Console: run.Console, AILog: run.AILog,
-				StartedAt: startedAt, FinishedAt: finishedAt, LeaseOwner: record.LeaseOwner,
-			},
+			run: stored,
 			event: events.Event{
 				TenantID: record.TenantID, ExecutionID: record.ID, WorkflowID: record.WorkflowID,
 				NodeID: run.NodeID, Type: eventType, Status: status, Sequence: sequenceNumber,
-				Data: output,
+				Data: stored.Output, Redacted: redactedOutput,
 			},
 		})
 	}
@@ -853,11 +846,15 @@ func (service *Service) traceRows(record execution.Record, nodeTypes map[string]
 // for a run over many items was as much work as running it.
 func (service *Service) unwrittenRows(record execution.Record, nodeTypes map[string]string, seqBase int, runs []NodeRun, trace *traceWriter) ([]traceRow, error) {
 	var rows []traceRow
+	encoder := &execution.ItemEncoder{}
+	if trace != nil {
+		encoder = &trace.encoder // its goroutine has ended: see drain
+	}
 	for index := range runs {
 		if trace.wrote(seqBase + index + 1) {
 			continue
 		}
-		rendered, err := service.traceRows(record, nodeTypes, seqBase+index, runs[index:index+1])
+		rendered, err := service.traceRows(record, nodeTypes, seqBase+index, runs[index:index+1], encoder)
 		if err != nil {
 			return nil, err
 		}
@@ -937,7 +934,9 @@ type traceWriter struct {
 	queue []traceStep
 	// room is signalled when the queue has been taken, for a run waiting to
 	// hand over more than fits.
-	room      sync.Cond
+	room sync.Cond
+	// encoder belongs to that goroutine; two never run at once.
+	encoder   execution.ItemEncoder
 	idle      chan struct{}
 	written   map[int]bool
 	published map[int]bool
@@ -1109,7 +1108,7 @@ func (writer *traceWriter) store(steps []traceStep) int {
 			announce = append(announce, announcement{event: *step.event})
 			continue
 		}
-		rows, err := writer.service.traceRows(writer.record, writer.nodeTypes, writer.seqBase+step.index, []NodeRun{step.run})
+		rows, err := writer.service.traceRows(writer.record, writer.nodeTypes, writer.seqBase+step.index, []NodeRun{step.run}, &writer.encoder)
 		if err != nil {
 			writer.service.log.Debug("live progress row could not be rendered", "execution", writer.record.ID, "node", step.run.NodeID, "error", err)
 			continue
@@ -2132,14 +2131,11 @@ func (service *Service) persistChild(ctx context.Context, tenant repository.Tena
 	// One transaction, like the top-level trace: a sub-workflow is a whole
 	// execution and its child lease has to survive its trace write too.
 	rows := make([]execution.NodeRun, 0, len(result.NodeRuns))
+	encoder := &execution.ItemEncoder{}
 	for sequence, run := range result.NodeRuns {
-		input, err := json.Marshal(run.Input)
-		if err != nil {
-			return fmt.Errorf("marshal node %q input: %w", run.NodeID, err)
-		}
-		output, err := json.Marshal(run.Output)
-		if err != nil {
-			return fmt.Errorf("marshal node %q output: %w", run.NodeID, err)
+		var stored execution.NodeRun
+		if err := encodeTrace(&stored, encoder, "", run); err != nil {
+			return err
 		}
 		status := execution.StatusSucceeded
 		if run.Skipped {
@@ -2158,13 +2154,12 @@ func (service *Service) persistChild(ctx context.Context, tenant repository.Tena
 			errorPayload = structuredError(run.ErrorCode, run.Error)
 		}
 		startedAt, finishedAt := service.runTimes(run)
-		rows = append(rows, execution.NodeRun{
-			TenantID: record.TenantID, ExecutionID: record.ID, NodeID: run.NodeID,
-			Attempt: attemptOf(run), RunIndex: run.RunIndex, Sequence: sequence + 1,
-			Status: status, Input: input, Output: output, Error: errorPayload,
-			Response: run.Response, Console: run.Console, AILog: run.AILog,
-			StartedAt: startedAt, FinishedAt: finishedAt, LeaseOwner: record.LeaseOwner,
-		})
+		stored.TenantID, stored.ExecutionID, stored.NodeID = record.TenantID, record.ID, run.NodeID
+		stored.Attempt, stored.RunIndex, stored.Sequence = attemptOf(run), run.RunIndex, sequence+1
+		stored.Status, stored.Error = status, errorPayload
+		stored.Response, stored.Console, stored.AILog = run.Response, run.Console, run.AILog
+		stored.StartedAt, stored.FinishedAt, stored.LeaseOwner = startedAt, finishedAt, record.LeaseOwner
+		rows = append(rows, stored)
 	}
 	if _, err := service.executions.CreateNodeRuns(ctx, tenant, rows); err != nil {
 		// The child is a durable execution with a lease of its own, so a trace it
@@ -2187,12 +2182,12 @@ func (service *Service) persistChild(ctx context.Context, tenant repository.Tena
 			record.Error = structuredError("execution.cancelled", runErr)
 		}
 	} else {
-		output, err := json.Marshal(result.Output)
+		output, err := encoder.Outputs(result.Output)
 		if err != nil {
 			return fmt.Errorf("marshal sub-workflow output: %w", err)
 		}
 		record.Status = execution.StatusSucceeded
-		record.Output = output
+		record.SetRedactedOutput(output)
 		record.Error = json.RawMessage("null")
 	}
 	updated, err := service.executions.UpdateRuntime(ctx, tenant, record)

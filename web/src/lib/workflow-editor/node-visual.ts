@@ -45,6 +45,7 @@ import FileSpreadsheet from '@lucide/svelte/icons/file-spreadsheet';
 import FileText from '@lucide/svelte/icons/file-text';
 import Filter from '@lucide/svelte/icons/filter';
 import Folder from '@lucide/svelte/icons/folder';
+import FolderCode from '@lucide/svelte/icons/folder-code';
 import FolderCog from '@lucide/svelte/icons/folder-cog';
 import FolderOpen from '@lucide/svelte/icons/folder-open';
 import GitCompare from '@lucide/svelte/icons/git-compare';
@@ -312,6 +313,7 @@ const GLYPHS: Record<string, Component> = {
 	'file-output': FileOutput,
 	filter: Filter,
 	folder: Folder,
+	'folder-code': FolderCode,
 	'folder-cog': FolderCog,
 	'folder-open': FolderOpen,
 	form: ClipboardList,
