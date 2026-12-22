@@ -405,6 +405,33 @@ test.describe('with motion', () => {
 		expect((await canvasWidths(page)).slice(1)).toEqual([narrowWidth, fullWidth]);
 	});
 
+	test('the inspector opens its column first and builds the fields after that frame is drawn', async ({ page, server }) => {
+		await openEditor(page, server.baseURL);
+		await settleViewport(page);
+		// What the panel holds the moment it is added, and the frame its fields came in.
+		await page.evaluate((selector) => {
+			const state = { empty: null as boolean | null, frames: 0, filledAfter: null as number | null };
+			(window as unknown as { __kfFill: typeof state }).__kfFill = state;
+			const filled = () => Boolean(document.querySelector(`${selector} section`));
+			new MutationObserver(() => {
+				if (state.empty !== null || !document.querySelector(selector)) return;
+				state.empty = !filled();
+				const loop = () => {
+					state.frames += 1;
+					if (filled()) state.filledAfter = state.frames;
+					else requestAnimationFrame(loop);
+				};
+				requestAnimationFrame(loop);
+			}).observe(document.body, { childList: true, subtree: true });
+		}, INSPECTOR);
+		await page.locator(`${CANVAS} .svelte-flow__node[data-id="wait"]`).click();
+		await expect(page.getByRole('region', { name: 'Wait properties' })).toBeVisible();
+		const fill = await page.evaluate(() => (window as unknown as { __kfFill: { empty: boolean | null; filledAfter: number | null } }).__kfFill);
+		expect(fill.empty, 'the panel opens without its fields').toBe(true);
+		expect(fill.filledAfter, 'and has them within a few frames').toBeLessThanOrEqual(4);
+		expect(fill.filledAfter).toBeGreaterThan(1);
+	});
+
 	test('the arrow keys reach a row the picker has not drawn yet', async ({ page, server }) => {
 		await openEditor(page, server.baseURL);
 		// End, in the same task as the open: only the first rows are there.

@@ -708,6 +708,16 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   there stalled frames for 130 to 250 ms while the inspector opened. While
   the inspector leaves it lies over the canvas and lets clicks through.
   With *reduce motion* set it fades over 120 ms at most.
+- The node inspector and the node picker open more smoothly beside a large
+  canvas. The inspector's fields are built in the frame after its column
+  opens, the picker draws the rows that fill its panel first and the rest a
+  few a frame, and the canvas has a layer of its own, so a panel sliding over
+  it no longer has every step under it painted again. On a 300-node canvas in
+  CI the picker's entrance went from 3 or 4 frames of over 33 ms to none, and
+  the inspector's from a longest frame of 83 to 133 ms to one of 33 to 67 ms.
+- The placeholder for a webhook's address in the node inspector is as tall as
+  the address, which wraps in the narrow panel, so the fields under it stay
+  put when it arrives. At the default width they used to move down 30 px.
 - The workflow editor, an execution's page (and the run beside a workflow's
   Executions tab), an execution's graph and a webhook's address in the node
   inspector load behind skeletons instead of a line of "Loading…" text: blocks
