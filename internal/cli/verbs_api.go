@@ -60,9 +60,10 @@ func guardedByOperation() map[string]Verb {
 // better-typed way to ask for the same thing.
 func apiGuardVerb(id string, wrapped Verb) Verb {
 	return Verb{
-		Path:    id,
-		Guarded: true,
-		Refusal: "is `" + wrapped.Path + "`",
+		Path:        id,
+		Guarded:     true,
+		ConsentOnly: wrapped.ConsentOnly,
+		Refusal:     "is `" + wrapped.Path + "`",
 	}
 }
 

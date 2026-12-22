@@ -98,6 +98,17 @@ var idempotentPosts = map[string]bool{
 	"clear-datastore":     true,
 }
 
+// overwritingWrites are writes that need no --yes and still replace something
+// the server does not keep a copy of: the old values of a row or a schedule are
+// gone once new ones are stored. They are called destructive, so a client warns
+// about them, without asking for the consent a guarded verb needs. An edit of a
+// workflow is absent, because it appends a revision and the old one stays.
+var overwritingWrites = map[string]bool{
+	"update-datastore-rows": true,
+	"upsert-datastore-row":  true,
+	"import-datastore-rows": true,
+}
+
 // localVerbEffects describes the verbs that drive no API operation. They read
 // or write this machine's files, not the server's state.
 var localVerbEffects = map[string]verbEffect{
@@ -173,7 +184,7 @@ func effectOf(verb Verb) verbEffect {
 	default:
 		effect.serverWrite = true
 		effect.idempotent = method == http.MethodPut || method == http.MethodDelete || idempotentPosts[verb.Operation]
-		effect.destructive = method == http.MethodDelete || verb.Guarded
+		effect.destructive = method == http.MethodDelete || verb.Guarded || overwritingWrites[verb.Operation]
 	}
 
 	if effect.readOnly && writesLocalFiles(verb) {

@@ -230,10 +230,7 @@ func (t *mcpTool) descriptorOverHTTP(descriptor mcp.Tool, paths mcpPaths) mcp.To
 	if _, kept := rewritten["file"]; t.document && !kept {
 		for _, flag := range t.flags {
 			if flag.name == "file" {
-				rewritten[mcpDocumentProperty] = map[string]any{
-					"type":        "object",
-					"description": mcpDocumentDescription(flag.usage, false),
-				}
+				rewritten[mcpDocumentProperty] = mcpDocumentSchema(t.verb, flag.usage, false)
 			}
 		}
 	}

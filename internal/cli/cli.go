@@ -299,7 +299,7 @@ func buildClient(ctx *Context) (*Client, error) {
 // confirmed "auth is off" lets the operation through, so the original 401
 // stands.
 func requireAuthority(ctx *Context, verb Verb) error {
-	if !verb.Guarded || ctx.Client == nil || ctx.Client.BaseURL == "" {
+	if !verb.Guarded || verb.ConsentOnly || ctx.Client == nil || ctx.Client.BaseURL == "" {
 		return nil
 	}
 

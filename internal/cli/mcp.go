@@ -547,10 +547,7 @@ func mcpToolFor(verb Verb, globals map[string]bool, skillNames []string) (*mcpTo
 				"description": "path to the document on the machine this MCP server runs on; " +
 					"pass " + mcpDocumentProperty + " instead to send it inline",
 			}
-			properties[mcpDocumentProperty] = map[string]any{
-				"type":        "object",
-				"description": mcpDocumentDescription(flag.usage, true),
-			}
+			properties[mcpDocumentProperty] = mcpDocumentSchema(verb, flag.usage, true)
 		}
 	}
 
@@ -933,6 +930,20 @@ func mcpArgDescription(name string) string {
 	return "The " + name + "."
 }
 
+// mcpDocumentSchema is the inline document's property: an object, or for a verb
+// that says so an object or an array.
+func mcpDocumentSchema(verb Verb, usage string, withFile bool) map[string]any {
+	description := mcpDocumentDescription(usage, withFile)
+	if verb.DocumentArray {
+		return map[string]any{
+			"type":        []string{"array", "object"},
+			"description": strings.Replace(description, "as a JSON object", "as a JSON array", 1),
+		}
+	}
+
+	return map[string]any{"type": "object", "description": description}
+}
+
 // mcpDocumentDescription describes the inline document from the file flag's
 // own usage sentence, which names the kind of document the verb takes.
 //
@@ -1043,7 +1054,13 @@ func (t *mcpTool) argv(arguments map[string]any, forward []string) (mcpCall, err
 			if _, both := arguments["file"]; both {
 				return mcpCall{}, mcp.BadParamsf("%s takes file or %s, not both", t.verb.Path, mcpDocumentProperty)
 			}
-			if _, isObject := value.(map[string]any); !isObject {
+			_, isObject := value.(map[string]any)
+			_, isArray := value.([]any)
+			if !isObject && (!isArray || !t.verb.DocumentArray) {
+				if t.verb.DocumentArray {
+					return mcpCall{}, mcp.BadParamsf("%s must be a JSON array or object", mcpDocumentProperty)
+				}
+
 				return mcpCall{}, mcp.BadParamsf("%s must be a JSON object", mcpDocumentProperty)
 			}
 

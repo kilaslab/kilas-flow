@@ -24,6 +24,15 @@ type Verb struct {
 	Operation string
 	Guarded   bool
 	Refusal   string
+	// ConsentOnly marks a guarded verb whose operation the server lets a
+	// scoped agent token do: deleting rows with datastore:write, say. The verb
+	// still refuses without --yes, but a scoped token is not turned away here,
+	// because the server would not turn it away either. Every other guarded
+	// verb needs a tenant-wide key (requireAuthority).
+	ConsentOnly bool
+	// DocumentArray marks a verb whose --file document may be a JSON array as
+	// well as an object, so the MCP adapter accepts either inline.
+	DocumentArray bool
 	// Args names the verb's positional arguments, in the order it takes them,
 	// using the verb's own name for each ("workflow id", the way its usage
 	// error says it). It is the command tree's declaration of its own shape:
