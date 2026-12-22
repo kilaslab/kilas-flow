@@ -76,6 +76,16 @@ export async function still(page: Page, name: string): Promise<void> {
 	await page.screenshot({ path: join(OUT, `${name}.png`), timeout: 60_000 });
 }
 
+// The width in a JPEG's start-of-frame segment.
+function jpegWidth(data: Buffer): number {
+	for (let i = 2; i < data.length; ) {
+		const marker = data[i + 1]!;
+		if (marker >= 0xc0 && marker <= 0xc3) return data.readUInt16BE(i + 7);
+		i += 2 + data.readUInt16BE(i + 2);
+	}
+	return 0;
+}
+
 // Records at 1/rate speed: the page's clock, its animations and the pointer
 // all run `rate` times slower, and each frame is stamped with film time.
 export class Recorder {
@@ -105,12 +115,25 @@ export class Recorder {
 		await cdp.send('Animation.enable');
 		await cdp.send('Animation.setPlaybackRate', { playbackRate: 1 / this.rate });
 		await this.setRate(this.rate);
+		// Device pixels, whatever this Chromium takes a clip's scale to mean.
+		const view = this.page.viewportSize()!;
+		const density = await this.page.evaluate(() => window.devicePixelRatio);
+		let scale = 1;
+		const shoot = () =>
+			cdp.send('Page.captureScreenshot', { format: 'jpeg', quality: 96, optimizeForSpeed: true, clip: { x: 0, y: 0, width: view.width, height: view.height, scale } });
+		let width = jpegWidth(Buffer.from((await shoot()).data, 'base64'));
+		if (width < view.width * density) {
+			scale = density;
+			width = jpegWidth(Buffer.from((await shoot()).data, 'base64'));
+		}
+		console.log(`FILM ${this.name}: ${width} px wide (density ${density}, clip scale ${scale})`);
+		if (width !== view.width * density) throw new Error(`recording is ${width} px wide, want ${view.width * density}`);
 		this.start = Date.now();
 		this.running = true;
 		this.loop = (async () => {
 			while (this.running) {
 				const at = Date.now();
-				const shot = await cdp.send('Page.captureScreenshot', { format: 'jpeg', quality: 96, optimizeForSpeed: true });
+				const shot = await shoot();
 				const index = String(this.stamps.length).padStart(5, '0');
 				this.stamps.push((at - this.start) / this.rate / 1000);
 				await writeFile(join(dir, `${index}.jpg`), Buffer.from(shot.data, 'base64'));

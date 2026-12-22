@@ -115,7 +115,7 @@ test.describe('macro', () => {
 		await openAssistant(page, kf);
 		const input = page.getByTestId('workflow-chat-input');
 		await input.focus();
-		const rec = new Recorder(page, 'chat-type', 4);
+		const rec = new Recorder(page, 'chat-type', 7);
 		await rec.begin({ x: 1100, y: 300 });
 		await rec.hold(0.35);
 		await rec.type(QUESTION, 0.075);
@@ -136,11 +136,11 @@ test.describe('macro', () => {
 		await still(page, 'picker-open');
 		const list = picker.getByRole('listbox');
 		const box = (await list.boundingBox())!;
-		const rec = new Recorder(page, 'picker', 4);
+		const rec = new Recorder(page, 'picker', 7);
 		await rec.begin({ x: box.x + box.width * 0.62, y: box.y + 120 });
 		rec.mark('scroll');
 		const t0 = Date.now();
-		const span = 2.6 * 1000;
+		const span = 2.6 * 1000; // page time, which the recorder slows
 		await list.evaluate(async (element, duration) => {
 			const w = window as any;
 			const start = performance.now();
@@ -179,7 +179,7 @@ test.describe('macro', () => {
 		await settle(page, 1500);
 		const first = await centre(page, rows('in').nth(0));
 		const last = await centre(page, rows('in').nth(4));
-		const rec = new Recorder(page, 'node-view', 4);
+		const rec = new Recorder(page, 'node-view', 7);
 		await rec.begin({ x: first.x, y: first.y - 40 });
 		await rec.hold(0.3);
 		await rec.glide(first.x + 12, last.y, 3.4);
@@ -302,8 +302,8 @@ test.describe('macro', () => {
 			await page.getByRole('button', { name: 'Open chat' }).click();
 			await page.locator('textarea.kf-input').focus();
 			await settle(page, 1200);
-			const rec = new Recorder(page, 'widget', 4);
-			model.chunkDelayMs = 0.05 * 1000 * 4;
+			const rec = new Recorder(page, 'widget', 7);
+			model.chunkDelayMs = 0.05 * 1000 * 7;
 			await rec.begin({ x: 640, y: 640 });
 			await rec.hold(0.25);
 			await rec.type('Can I skip next month?', 0.06);
@@ -348,7 +348,7 @@ test('chat run, wide', async ({ page, kf }) => {
 	await openAssistant(page, kf);
 	await page.getByTestId('workflow-chat-input').fill(QUESTION);
 	await settle(page);
-	const rate = 4;
+	const rate = 5;
 	delay = { api: 0.55 * 1000 * rate, model: 0.6 * 1000 * rate, chunk: 0.045 * 1000 * rate };
 	const send = await centre(page, page.getByTestId('workflow-chat-send'));
 	const rec = new Recorder(page, 'chat-run', rate);
@@ -372,7 +372,7 @@ test('orders run, wide', async ({ page, kf }) => {
 	await expect(graphNode(page, 'log')).toBeVisible();
 	await settle(page, 1200);
 	await still(page, 'orders-idle');
-	const rate = 4;
+	const rate = 5;
 	delay = { api: 0.21 * 1000 * rate, model: 0, chunk: 0 };
 	const run = await centre(page, page.getByTestId('toolbar-run'));
 	const rec = new Recorder(page, 'orders-run', rate);
