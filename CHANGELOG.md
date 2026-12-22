@@ -1020,6 +1020,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Fixed
 
+- **A double click near the right edge of the canvas opens the node.** Its first
+  click brought the side panel in over the node, so the second one landed on the
+  panel: it selected the panel's text and the node stayed shut.
 - **The server no longer warns about settings that are Docker Compose's.**
   Setting `KILASFLOW_HOST_PORT` or `KILASFLOW_IMAGE` in `.env`, as the Compose
   files ask, made it log that the key "matches nothing and was ignored".

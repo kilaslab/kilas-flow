@@ -27,6 +27,29 @@ const DOCUMENT = {
 const canvas = (page: Page) => page.locator('[data-testid="workflow-canvas"]');
 const node = (page: Page, id: string) => canvas(page).locator(`.svelte-flow__node[data-id="${id}"]`);
 
+test('a double click opens the node view where the side panel comes in over the node', async ({ page, server }) => {
+	const workflow = await createWorkflow(server.baseURL, DOCUMENT);
+	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+	const target = node(page, 'shape');
+	await expect(target).toBeVisible();
+
+	// Pan until the node sits where the panel will be.
+	const at = async () => (await target.boundingBox())!;
+	const area = (await canvas(page).boundingBox())!;
+	const start = await at();
+	const from = { x: area.x + area.width / 2, y: area.y + area.height - 160 };
+	await page.mouse.move(from.x, from.y);
+	await page.mouse.down();
+	await page.mouse.move(from.x + (area.x + area.width - 90 - start.x), from.y, { steps: 8 });
+	await page.mouse.up();
+	const moved = await at();
+	expect(moved.x).toBeGreaterThan(area.x + area.width - 200);
+
+	await page.mouse.dblclick(moved.x + moved.width / 2, moved.y + 20, { delay: 60 });
+	await expect(page.getByTestId('node-view')).toBeVisible();
+	await expect(page.getByTestId('node-view').getByRole('heading', { name: 'Shape' })).toBeVisible();
+});
+
 test('a double click opens the node view with Input, Parameters and Output from the last run', async ({ page, server }) => {
 	const workflow = await createWorkflow(server.baseURL, DOCUMENT);
 	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
