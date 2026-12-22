@@ -330,6 +330,10 @@ func load(pack *Pack, lookup credentialLookup) (node.Definition, *routing.Node, 
 		return loadTrigger(pack, definition)
 	}
 
+	if header := pack.RequestDefaults.IdempotencyHeader; header != "" && !headerName.MatchString(header) {
+		return node.Definition{}, nil, fmt.Errorf("node pack %q: requestDefaults.idempotencyHeader %q is not a header name", pack.Type, header)
+	}
+
 	description := &routing.Node{
 		Type: pack.Type, Version: pack.Version,
 		Defaults: pack.RequestDefaults,
@@ -428,6 +432,9 @@ func load(pack *Pack, lookup credentialLookup) (node.Definition, *routing.Node, 
 		if err != nil {
 			return node.Definition{}, nil, fmt.Errorf("node pack %q parameter %q: %w", pack.Type, parameter.Key, err)
 		}
+		if err := checkLoaderAddress(pack, parameter); err != nil {
+			return node.Definition{}, nil, fmt.Errorf("node pack %q parameter %q: %w", pack.Type, parameter.Key, err)
+		}
 		// The registry refuses duplicate keys, and would say so about a
 		// definition rather than about the pack file that produced it.
 		if seenParameter[parameter.Key] {
@@ -438,6 +445,31 @@ func load(pack *Pack, lookup credentialLookup) (node.Definition, *routing.Node, 
 	}
 
 	return definition, description, nil
+}
+
+var headerName = regexp.MustCompile(`^[A-Za-z0-9-]{1,64}$`)
+
+// checkLoaderAddress refuses a picker whose address comes from a field the
+// pack's own credential type does not have, or keeps secret: it would load, and
+// then list nothing.
+func checkLoaderAddress(pack *Pack, parameter Parameter) error {
+	loaders := []*property.OptionsLoader{parameter.LoadOptions}
+	for _, mode := range parameter.Modes {
+		loaders = append(loaders, mode.LoadOptions)
+	}
+	for _, loader := range loaders {
+		if loader == nil || loader.BaseURLCredentialField == "" {
+			continue
+		}
+		for _, declared := range pack.CredentialTypes {
+			if declared.ID == loader.CredentialType && !slices.ContainsFunc(declared.Fields, func(field CredentialField) bool {
+				return field.Key == loader.BaseURLCredentialField && !field.Secret
+			}) {
+				return fmt.Errorf("baseUrlCredentialField %q is not a readable field of %s", loader.BaseURLCredentialField, declared.ID)
+			}
+		}
+	}
+	return nil
 }
 
 // labelOr is what a picker shows for a named choice.

@@ -917,13 +917,14 @@ func TestWritesCarryAKeyThatNamesTheStep(t *testing.T) {
 		_, _ = w.Write([]byte(`{}`))
 	}))
 	defer server.Close()
+	var headers map[string]any
 	run := func(method string, request engine.Request, items ...workflow.Item) []string {
 		t.Helper()
 		keys = nil
 		description := &routing.Node{
 			Type: packType, Version: workflow.V(1),
 			Defaults: routing.Request{BaseURL: server.URL, IdempotencyHeader: "Idempotency-Key"},
-			Options:  map[string]map[string]routing.Routing{"operation": {"send": {Request: &routing.Request{Method: method, URL: "/x"}}}},
+			Options:  map[string]map[string]routing.Routing{"operation": {"send": {Request: &routing.Request{Method: method, URL: "/x", Headers: headers}}}},
 		}
 		test := newHarness(t, localPolicy(), description)
 		if _, err := test.executor.Execute(context.Background(), packNode(t, test.registry, map[string]any{"resource": "message", "operation": "send"}, nil),
@@ -943,6 +944,15 @@ func TestWritesCarryAKeyThatNamesTheStep(t *testing.T) {
 	if again := run("POST", stored, item, item); !slices.Equal(again, first) {
 		t.Errorf("a second attempt sent %v, want %v again", again, first)
 	}
+	// An operation's own header of that name, however it is spelled, gives way
+	// every time rather than now and then.
+	headers = map[string]any{"idempotency-key": "mine", "IDEMPOTENCY-KEY": "also mine"}
+	for range 20 {
+		if got := run("POST", stored, item); got[0] != first[0] {
+			t.Fatalf("with a header of the operation's own the key is %q, want %q", got[0], first[0])
+		}
+	}
+	headers = nil
 	// Run once per item, the second item arrives alone and is still the second.
 	alone := stored
 	alone.ItemOffset = 1

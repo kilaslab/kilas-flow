@@ -433,12 +433,12 @@ func renderTemplate(template string, fields map[string]any) string {
 	return result
 }
 
-// cacheKey names one cached answer. The loader's credential type is part of
-// it: the Sheets action and trigger pickers share loader names but not the
-// type they accept, and a cached answer is returned before a credential's
-// type is checked.
+// cacheKey names one cached answer. The whole loader is part of it: two
+// pickers may read one endpoint and take different fields of the answer, and
+// the Sheets action and trigger pickers share loader names but not the
+// credential type they accept, which is checked only when nothing is cached.
 func cacheKey(loader property.OptionsLoader, scope Scope, credentialID string) string {
-	parts := []string{scope.TenantID, scope.WorkflowID, string(loader.Source), loader.Name, loader.Endpoint, loader.CredentialType, credentialID}
+	parts := []string{scope.TenantID, scope.WorkflowID, credentialID, fmt.Sprintf("%+v", loader)}
 	for _, key := range loader.DependsOn {
 		parts = append(parts, key+"="+scope.Dependencies[key])
 	}

@@ -92,6 +92,11 @@ func ValidateLoader(loader *OptionsLoader) error {
 		if strings.TrimSpace(loader.ValueField) == "" {
 			return fmt.Errorf("an http options loader needs a value field")
 		}
+		// Joined to a base, an endpoint that is not a path would be read as
+		// more of the host: "https://api.example.com" + "@other.example/x".
+		if (loader.BaseURLCredentialField != "" || loader.BaseURLParameter != "") && !strings.HasPrefix(loader.Endpoint, "/") {
+			return fmt.Errorf("an options endpoint after a base URL is a path starting with a slash, such as /v1/agents, not %q", loader.Endpoint)
+		}
 		if loader.BaseURLCredentialField != "" {
 			if loader.BaseURLParameter != "" {
 				return fmt.Errorf("an http options loader has one base URL: name baseUrlParameter or baseUrlCredentialField, not both")

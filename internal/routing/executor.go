@@ -313,6 +313,13 @@ func (request *Request) identify(key string) {
 	if request.Headers == nil {
 		request.Headers = map[string]any{}
 	}
+	// Header names ignore case and map keys do not: a value the operation set
+	// under another spelling would win or lose at random.
+	for name := range request.Headers {
+		if strings.EqualFold(name, request.IdempotencyHeader) {
+			delete(request.Headers, name)
+		}
+	}
 	request.Headers[request.IdempotencyHeader] = key
 }
 

@@ -616,6 +616,40 @@ func TestALoaderReadsItsBaseURLFromTheCredential(t *testing.T) {
 	}
 }
 
+// Two pickers may read one endpoint and take different fields of its answer:
+// the second is never handed the first one's list.
+func TestTwoPickersOnOneEndpointKeepTheirOwnLists(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`[{"id":"c_1","phone":"+62811"}]`))
+	}))
+	defer server.Close()
+	resolver := loadoptions.NewResolver(openPolicy(server.URL), time.Minute)
+	for _, field := range []string{"id", "phone", "id"} {
+		result, err := resolver.Load(context.Background(), property.OptionsLoader{
+			Source: property.LoaderHTTP, Endpoint: server.URL + "/contacts", ValueField: field,
+		}, loadoptions.Scope{TenantID: "t1"}, "", nil)
+		want := map[string]string{"id": "c_1", "phone": "+62811"}[field]
+		if err != nil || len(result.Options) != 1 || result.Options[0].Value != want {
+			t.Errorf("the %s picker = (%+v, %v), want %s", field, result, err, want)
+		}
+	}
+}
+
+// Joined to a base, anything but a path would name another host.
+func TestAnEndpointAfterABaseURLIsAPath(t *testing.T) {
+	for _, endpoint := range []string{"@evil.example/steal", ".evil.example/steal", ":8443/x", "v1/agents"} {
+		for name, loader := range map[string]property.OptionsLoader{
+			"the credential's": {BaseURLCredentialField: "baseUrl", CredentialType: "wahaApi"},
+			"a parameter's":    {BaseURLParameter: "url"},
+		} {
+			loader.Source, loader.Endpoint, loader.ValueField = property.LoaderHTTP, endpoint, "id"
+			if err := property.ValidateLoader(&loader); err == nil {
+				t.Errorf("%q after %s base was accepted", endpoint, name)
+			}
+		}
+	}
+}
+
 func TestALoaderHasOneBaseURL(t *testing.T) {
 	for name, loader := range map[string]property.OptionsLoader{
 		"two of them":            {BaseURLParameter: "url", BaseURLCredentialField: "baseUrl", CredentialType: "wahaApi"},
