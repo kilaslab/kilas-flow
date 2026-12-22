@@ -32,6 +32,7 @@ type Record struct {
 	Workload string `json:"workload,omitempty"`
 	Progress bool   `json:"progress"`
 	Workers  int    `json:"kilasWorkers,omitempty"`
+	Memory   int    `json:"memoryLimitMiB"`
 	*LoadResult
 	// Sent counts the correct answers of the workload in this engine's life,
 	// and Saved the runs its own database holds as succeeded. They agree
@@ -60,9 +61,12 @@ type session struct {
 	warm     time.Duration
 	progress bool
 	database string
+	failed   bool // a measurement failed on the engine that runs now
 }
 
 func (s *session) write(record Record) {
+	record.Memory = s.options.MemoryMiB
+	s.failed = s.failed || record.Failure != ""
 	if err := s.out.Encode(record); err != nil {
 		log.Fatal(err)
 	}
@@ -113,7 +117,7 @@ func (s *session) measure(suite string, engine *Engine, round int, workload Work
 		return
 	}
 	url := engine.urls[workload.Key]
-	warm := Drive(s.ctx, url, payload, check, 8, s.warm)
+	warm := Drive(s.ctx, url, payload, check, min(8, slices.Max(callers)), s.warm)
 	sent, failed := warm.Completed, warm.failures()
 	if warm.Completed == 0 {
 		s.fail(suite, engine.Kind, round, workload.Key, fmt.Errorf("no correct answer while warming up: %v", warm.Errors))
@@ -343,14 +347,24 @@ func run(ctx context.Context, options Options, plan runPlan) error {
 }
 
 func (s *session) round(plan runPlan, kind string, round int, workloads []Workload) {
+	s.failed = false
 	engine, err := StartEngine(s.ctx, kind, s.database, s.options)
-	defer engine.Stop()
+	defer func() { engine.Stop() }()
 	if err != nil {
 		s.fail(plan.suite, kind, round, "", err)
 		return
 	}
 	if plan.suite != "startup" {
 		for _, workload := range workloads {
+			// One that ran out of memory takes nothing down but itself.
+			if s.failed && s.ctx.Err() == nil {
+				s.failed = false
+				engine.Stop()
+				if engine, err = StartEngine(s.ctx, kind, s.database, s.options); err != nil {
+					s.fail(plan.suite, kind, round, workload.Key, err)
+					continue
+				}
+			}
 			s.measure(plan.suite, engine, round, workload, plan.callers)
 		}
 		return

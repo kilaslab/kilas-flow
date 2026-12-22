@@ -30,7 +30,7 @@ def main(paths):
                 if row.get("failure"):
                     failures.append(row)
                     continue
-                key = (row.get("workload", ""), row.get("callers", 0), row["engine"], row["database"], row["progress"], row.get("kilasWorkers", 0))
+                key = (row.get("workload", ""), row.get("callers", 0), row["engine"], row["database"], row["progress"], row.get("kilasWorkers", 0), row.get("memoryLimitMiB", 4096))
                 groups[key].append(row)
         print(f"\n## {path}\n")
         if any(row["suite"] == "startup" for rows in groups.values() for row in rows):
@@ -41,9 +41,9 @@ def main(paths):
         else:
             print("| Workload | Callers | Engine | Runs/s | p50, ms | p95, ms | p99, ms | CPU per run, ms | Database CPU per run, ms | Peak memory, MiB | Errors | Rounds |")
             print("| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
-            for (workload, callers, engine, database, progress, _), rows in sorted(groups.items()):
+            for (workload, callers, engine, database, progress, _, memory), rows in sorted(groups.items()):
                 errors = sum(sum(row.get("errors", {}).values()) for row in rows)
-                name = f"{engine}, {database}" + (", progress saved" if progress else "")
+                name = f"{engine}, {database}" + (", progress saved" if progress else "") + (f", {memory:,} MiB" if memory != 4096 else "")
                 cells = [spread(rows, field) for field in ("perSecond", "p50Ms", "p95Ms", "p99Ms", "cpuMsPerRun", "backendCpuMsPerRun")]
                 print(f"| {workload} | {callers} | {name} | " + " | ".join(cells) + f" | {spread(rows, 'peakMiB', 0)} | {errors} | {len(rows)} |")
                 for row in rows:

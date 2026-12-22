@@ -51,6 +51,7 @@ python3 e2e/compare/summarise.py load.jsonl        # Markdown tables
 - **Every answer is checked** against the expected body, and after each
   measurement the engine's own database must hold as many succeeded runs as
   requests were answered (`saved` and `sent` in the result; PostgreSQL only).
+  The runs of a called workflow are not counted, only its answer.
 - **Fresh state.** Every round starts each engine on an empty database, and the
   order swaps between rounds. Each workload is warmed up first.
 - **Fresh statistics.** After each warm-up both databases are analyzed, as
@@ -101,7 +102,7 @@ data are where people report trouble: 10,000 items through five nodes, thirty
 expressions for each of 1,000 items, a loop of 1,000 passes, a sub-workflow for
 each of 100 items, 5,000 rows to CSV and back, and ten Code nodes in a row. Try
 them with less memory too (`-memory 1024`): an engine that runs out of it is
-reported as failed, not left out.
+reported as failed, not left out, and started afresh for the next workload.
 
 ## Results
 
