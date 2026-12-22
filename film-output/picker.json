@@ -1,10 +1,9 @@
 {
  "rate": 4,
- "seconds": 5.41925,
- "frames": 636,
+ "seconds": 4.866,
+ "frames": 580,
  "marks": {
   "scroll": 0,
-  "search": 2.75475,
-  "add": 3.81025
+  "search": 2.7555
  }
 }

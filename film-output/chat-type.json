@@ -1,8 +1,8 @@
 {
- "rate": 10,
- "seconds": 3.791,
- "frames": 1154,
+ "rate": 4,
+ "seconds": 3.808,
+ "frames": 456,
  "marks": {
-  "typed": 2.891
+  "typed": 2.908
  }
 }
