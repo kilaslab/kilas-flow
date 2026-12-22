@@ -1,0 +1,94 @@
+{
+	"schemaVersion": 1,
+	"name": "GET /me",
+	"nodes": [
+		{
+			"id": "n1",
+			"name": "Request",
+			"type": "kilasflow.apiEndpoint",
+			"typeVersion": 1,
+			"position": {
+				"x": 0,
+				"y": 0
+			},
+			"parameters": {
+				"method": "GET",
+				"version": "v1",
+				"path": "/me",
+				"summary": "Who am I",
+				"responseMode": "responseNode",
+				"authentication": "jwtAuth",
+				"options": {}
+			},
+			"credentials": {
+				"jwtAuth": "jwtAuth"
+			}
+		},
+		{
+			"id": "n2",
+			"name": "Read user",
+			"type": "kilasflow.postgres",
+			"typeVersion": 2,
+			"position": {
+				"x": 300,
+				"y": 0
+			},
+			"parameters": {
+				"operation": "executeQuery",
+				"query": "SELECT id::int AS id, email, name FROM users WHERE id = $1::bigint",
+				"queryParameters": {
+					"mode": "expression",
+					"value": "{{ JSON.stringify([$json.jwtPayload.sub]) }}"
+				}
+			},
+			"credentials": {
+				"postgres": "postgres"
+			}
+		},
+		{
+			"id": "n3",
+			"name": "Respond",
+			"type": "kilasflow.respondToWebhook",
+			"typeVersion": 1,
+			"position": {
+				"x": 600,
+				"y": 0
+			},
+			"parameters": {
+				"respondWith": "json",
+				"responseCode": 200,
+				"responseBodyJSON": {
+					"mode": "expression",
+					"value": "{{ JSON.stringify($json) }}"
+				}
+			}
+		}
+	],
+	"connections": [
+		{
+			"id": "c1",
+			"kind": "main",
+			"source": {
+				"nodeId": "n1",
+				"port": "main"
+			},
+			"target": {
+				"nodeId": "n2",
+				"port": "main"
+			}
+		},
+		{
+			"id": "c2",
+			"kind": "main",
+			"source": {
+				"nodeId": "n2",
+				"port": "main"
+			},
+			"target": {
+				"nodeId": "n3",
+				"port": "main"
+			}
+		}
+	],
+	"settings": {}
+}

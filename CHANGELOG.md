@@ -40,6 +40,19 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   workflow is queued as a run of its own, so an endpoint can answer before the
   mail is sent. The run says which run started it. An n8n call with *Wait For
   Sub-Workflow Completion* off is imported this way; until now the caller waited.
+- **A workflow can log users in without a Code node.** The Crypto node hashes a
+  password (Argon2id) and checks one, against its own hashes or the bcrypt ones
+  other frameworks and Supabase store. The new **JWT** node signs a token with
+  the same JWT Auth credential an API Endpoint verifies its callers with, and
+  verifies or decodes one. See
+  [Sign up and log in](docs/src/content/docs/guides/sign-up-and-log-in.md).
+- **A failed SQL statement says which rule it broke.** On the error output,
+  `{{ $json.error.code }}` is the PostgreSQL SQLSTATE or MySQL error number, with
+  `constraint`, `table` and `column` where PostgreSQL names them, so a workflow
+  can answer "that address is taken" without searching the message.
+- **Redis Set can store only if the key does not exist,** or only if it does,
+  and tells the item which happened. That is a lock, or a guard against doing a
+  thing twice, decided by Redis in one command.
 - **An API Endpoint can run its workflow in memory.** Set the node's *Execution*
   to **Fast** and the server runs the workflow as soon as the request arrives and
   saves the run after answering, instead of queueing it and saving every step.

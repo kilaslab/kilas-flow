@@ -58,6 +58,7 @@ import Headset from '@lucide/svelte/icons/headset';
 import Hexagon from '@lucide/svelte/icons/hexagon';
 import Hammer from '@lucide/svelte/icons/hammer';
 import History from '@lucide/svelte/icons/history';
+import IdCard from '@lucide/svelte/icons/id-card';
 import ImageIcon from '@lucide/svelte/icons/image';
 import Inbox from '@lucide/svelte/icons/inbox';
 import KeyRound from '@lucide/svelte/icons/key-round';
@@ -368,6 +369,7 @@ const GLYPHS: Record<string, Component> = {
 	'square-play': SquarePlay,
 	'square-terminal': SquareTerminal,
 	stamp: Stamp,
+	'id-card': IdCard,
 	'sticky-note': StickyNote,
 	table: Table,
 	'table-properties': TableProperties,

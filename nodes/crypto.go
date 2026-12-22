@@ -35,12 +35,15 @@ const (
 	CryptoNodeType   = "kilasflow.crypto"
 )
 
-// The Crypto node's actions, as n8n names them.
+// The Crypto node's actions, as n8n names them, and KilasFlow's own two for
+// passwords.
 const (
-	CryptoActionHash     = "hash"
-	CryptoActionHmac     = "hmac"
-	CryptoActionSign     = "sign"
-	CryptoActionGenerate = "generate"
+	CryptoActionHash           = "hash"
+	CryptoActionHmac           = "hmac"
+	CryptoActionSign           = "sign"
+	CryptoActionGenerate       = "generate"
+	CryptoActionHashPassword   = "hashPassword"
+	CryptoActionVerifyPassword = "verifyPassword"
 )
 
 // cryptoMaxRandomLength bounds a generated string so a mistyped length cannot
@@ -109,7 +112,7 @@ func cryptoNode() node.Definition {
 		Type:        CryptoNodeType,
 		Version:     workflow.V(1),
 		DisplayName: "Crypto",
-		Description: "Hashes or signs a value, or generates a random string or UUID, and writes the result to a field.",
+		Description: "Hashes or signs a value, hashes and checks passwords, or generates a random string or UUID, and writes the result to a field.",
 		Category:    "Transform",
 		Group:       []node.NodeGroup{node.GroupTransform},
 		Icon:        &node.NodeIcon{Light: "builtin:shield-check"},
@@ -122,11 +125,24 @@ func cryptoNode() node.Definition {
 				Key: "action", Label: "Action", Kind: node.PropertyOptions, Required: true, Default: CryptoActionHash,
 				Options: []node.PropertyOption{
 					{Label: "Hash", Value: CryptoActionHash},
+					{Label: "Hash Password", Value: CryptoActionHashPassword},
+					{Label: "Verify Password", Value: CryptoActionVerifyPassword},
 					{Label: "Hmac", Value: CryptoActionHmac},
 					{Label: "Sign", Value: CryptoActionSign},
 					{Label: "Generate", Value: CryptoActionGenerate},
 				},
-				Description: "Hash a string, authenticate it with a secret (Hmac), sign it with an RSA or EC private key, or generate random text.",
+				Description: "Hash a string, authenticate it with a secret (Hmac), sign it with an RSA or EC private key, or generate random text. " +
+					"For a password use Hash Password and Verify Password: they are slow on purpose, so a stolen table is hard to guess through.",
+			},
+			{
+				Key: "password", Label: "Password", Kind: node.PropertyString,
+				Description: "The password as the user typed it.",
+				VisibleWhen: whenAction(CryptoActionHashPassword, CryptoActionVerifyPassword),
+			},
+			{
+				Key: "passwordHash", Label: "Password Hash", Kind: node.PropertyString,
+				Description: "The stored hash, Argon2id or bcrypt. The result is true or false. An empty one, for a user that does not exist, is false after the time a hash made here takes, so an answer does not tell who has an account.",
+				VisibleWhen: whenAction(CryptoActionVerifyPassword),
 			},
 			{
 				Key: "type", Label: "Type", Kind: node.PropertyOptions, Default: "MD5",
@@ -216,9 +232,9 @@ func validateCryptoConfiguration(n workflow.Node) error {
 				return fmt.Errorf("algorithm %q is not supported: sign with RSA-SHA1, RSA-SHA256, RSA-SHA384 or RSA-SHA512", name)
 			}
 		}
-	case CryptoActionGenerate:
+	case CryptoActionGenerate, CryptoActionHashPassword, CryptoActionVerifyPassword:
 	default:
-		return fmt.Errorf("action must be hash, hmac, sign or generate")
+		return fmt.Errorf("action must be hash, hashPassword, verifyPassword, hmac, sign or generate")
 	}
 	if encoding := cryptoText(n.Parameters["encoding"], "hex"); !expression.IsExpression(n.Parameters["encoding"]) && encoding != "hex" && encoding != "base64" {
 		return fmt.Errorf("encoding must be hex or base64")
@@ -245,7 +261,7 @@ func executeCrypto(ctx context.Context, ir workflow.IRNode, input workflow.NodeI
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
-		result, err := computeCrypto(parameters)
+		result, err := computeCrypto(ctx, parameters)
 		if err != nil {
 			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
 		}
@@ -260,14 +276,14 @@ func executeCrypto(ctx context.Context, ir workflow.IRNode, input workflow.NodeI
 }
 
 // computeCrypto is the whole of the node's behaviour over resolved parameters.
-func computeCrypto(parameters map[string]any) (string, error) {
+func computeCrypto(ctx context.Context, parameters map[string]any) (any, error) {
 	action := cryptoText(parameters["action"], CryptoActionHash)
 	encoding := cryptoText(parameters["encoding"], "hex")
 	switch action {
 	case CryptoActionHash:
 		constructor, err := cryptoDigest(parameters)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		digest := constructor()
 		digest.Write([]byte(textValue(parameters["value"], "")))
@@ -275,7 +291,7 @@ func computeCrypto(parameters map[string]any) (string, error) {
 	case CryptoActionHmac:
 		constructor, err := cryptoDigest(parameters)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		mac := hmac.New(constructor, []byte(textValue(parameters["secret"], "")))
 		mac.Write([]byte(textValue(parameters["value"], "")))
@@ -283,13 +299,17 @@ func computeCrypto(parameters map[string]any) (string, error) {
 	case CryptoActionSign:
 		signature, err := cryptoSign(parameters)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		return cryptoEncode(signature, encoding)
+	case CryptoActionHashPassword:
+		return hashPassword(ctx, textValue(parameters["password"], ""))
+	case CryptoActionVerifyPassword:
+		return passwordMatches(ctx, textValue(parameters["password"], ""), textValue(parameters["passwordHash"], ""))
 	case CryptoActionGenerate:
 		return cryptoGenerate(parameters)
 	default:
-		return "", fmt.Errorf("action %q is not supported", action)
+		return nil, fmt.Errorf("action %q is not supported", action)
 	}
 }
 
