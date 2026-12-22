@@ -135,8 +135,10 @@ test.describe('macro', () => {
 		await settle(page);
 		await still(page, 'picker-open');
 		const list = picker.getByRole('listbox');
+		await list.evaluate((element) => (element.scrollTop = 520));
+		await settle(page);
 		const box = (await list.boundingBox())!;
-		const rec = new Recorder(page, 'picker', 13);
+		const rec = new Recorder(page, 'picker', 30);
 		await rec.begin({ x: box.x + box.width * 0.62, y: box.y + 120 });
 		rec.mark('scroll');
 		const t0 = Date.now();
@@ -147,7 +149,7 @@ test.describe('macro', () => {
 			await new Promise<void>((done) => {
 				const step = () => {
 					const u = Math.min(1, (performance.now() - start) / duration);
-					element.scrollTop = 900 * (u < 0.15 ? (u * u) / 0.3 : u - 0.075);
+					element.scrollTop = 520 + 400 * (u < 0.15 ? (u * u) / 0.3 : u - 0.075);
 					if (u < 1) requestAnimationFrame(step);
 					else done();
 				};

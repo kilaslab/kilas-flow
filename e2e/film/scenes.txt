@@ -1,1 +1,1 @@
--g node.picker|node.view
+-g node.picker
