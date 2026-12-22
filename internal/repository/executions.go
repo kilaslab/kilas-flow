@@ -226,7 +226,9 @@ func (store *GORMExecutionStore) QueueManualRun(ctx context.Context, tenant Tena
 // under. A retry of a webhook run is a webhook run again, not a test from
 // the editor, which is what decides whether it keeps the workflow's static
 // data; a retry of a manual run is still a manual one, and so is a retry of
-// a sub-workflow run, which has no parent to have called it. It shares
+// a sub-workflow run whose caller waited for it, which nothing calls now. One
+// started in the background never had a caller to wait for it, so its retry does
+// what it did: a pinned node runs instead of replaying its pin. It shares
 // queueManual's transaction and checks, as QueueManualVersion does.
 //
 // With RetryOptions.CurrentRevision the same input runs on the workflow's
@@ -244,10 +246,10 @@ func (store *GORMExecutionStore) QueueRetry(ctx context.Context, tenant TenantSc
 		return execution.Record{}, fmt.Errorf("workflow version ID is required")
 	}
 	trigger := original.Trigger
-	// A sub-workflow run, an error workflow's included, has a parent by
-	// definition, and a retry is started by nobody's node: it runs as a
-	// manual run rather than as an orphan sub-workflow run.
-	if trigger == "" || trigger == execution.TriggerSubworkflow {
+	// A sub-workflow run with a parent, an error workflow's included, is
+	// retried by nobody's node: it runs as a manual run rather than as an
+	// orphan sub-workflow run.
+	if trigger == "" || trigger == execution.TriggerSubworkflow && original.ParentExecutionID != "" {
 		trigger = execution.TriggerManual
 	}
 	// A partial run, or a run of an unsaved draft, is retried as the run it
@@ -1860,7 +1862,8 @@ type ChildExecution struct {
 	Queued           bool
 	ParentWorkflowID string
 	// ExecutionID is the new run's ID, for a caller that has to know it before
-	// it is stored. Empty mints one.
+	// it is stored. Empty mints one. A queued run whose ID is stored already is
+	// that run, and nothing new is started.
 	ExecutionID string
 }
 
@@ -1938,6 +1941,9 @@ func (store *GORMExecutionStore) StartChild(ctx context.Context, tenant TenantSc
 		}
 		return tx.Create(&executionPlanModel{ExecutionID: model.ID, TenantID: tenant.ID, Test: true}).Error
 	})
+	if call.Queued && errors.Is(err, gorm.ErrDuplicatedKey) {
+		return executionFromModel(model), document, nil
+	}
 	if err != nil {
 		return execution.Record{}, workflow.Document{}, err
 	}

@@ -272,7 +272,7 @@ func executeExecuteWorkflow(ctx context.Context, ir workflow.IRNode, input workf
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
-		produced, err := callSubworkflow(ctx, ir, request, parameters, sent, mode)
+		produced, err := callSubworkflow(ctx, ir, request, parameters, sent, mode, 0)
 		if err != nil {
 			return nil, err
 		}
@@ -313,7 +313,7 @@ func callSubworkflowItem(ctx context.Context, ir workflow.IRNode, input workflow
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
-	produced, err := callSubworkflow(ctx, ir, request, perItem, projectSubworkflowInput(perItem, []workflow.Item{item}), mode)
+	produced, err := callSubworkflow(ctx, ir, request, perItem, projectSubworkflowInput(perItem, []workflow.Item{item}), mode, index)
 	if err != nil {
 		return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
 	}
@@ -459,7 +459,7 @@ func SubworkflowCalls(document workflow.Document) []repository.SubworkflowCall {
 	return calls
 }
 
-func callSubworkflow(ctx context.Context, ir workflow.IRNode, request engine.Request, parameters map[string]any, items []workflow.Item, mode string) ([]workflow.Item, error) {
+func callSubworkflow(ctx context.Context, ir workflow.IRNode, request engine.Request, parameters map[string]any, items []workflow.Item, mode string, index int) ([]workflow.Item, error) {
 	// The locator's own value, never the object: the executor wants the
 	// workflow ID, and a mode is how the user found it rather than part of it.
 	locator, _ := property.ReadLocator(parameters["workflowId"])
@@ -470,6 +470,7 @@ func callSubworkflow(ctx context.Context, ir workflow.IRNode, request engine.Req
 	result, err := request.Workflows.InvokeWorkflow(ctx, request.Execution, engine.WorkflowCall{
 		WorkflowID: target, Items: items, Detach: mode == subworkflowDetached,
 		Wait: mode != subworkflowFireAndForget && mode != subworkflowDetached,
+		Key:  fmt.Sprintf("%s/%d/%d", ir.ID, request.RunIndex, index),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)

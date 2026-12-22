@@ -855,7 +855,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `action` | options | yes | `hash` | Hash a string, authenticate it with a secret (Hmac), sign it with an RSA or EC private key, or generate random text. For a password use Hash Password and Verify Password: they are slow on purpose, so a stolen table is hard to guess through. Options: `hash`, `hashPassword`, `verifyPassword`, `hmac`, `sign`, `generate`. |
 | `password` | string | no | — | The password as the user typed it. |
-| `passwordHash` | string | no | — | The stored hash, Argon2id or bcrypt. The result is true or false. An empty one, for a user that does not exist, is false after the same time, so an answer does not tell who has an account. |
+| `passwordHash` | string | no | — | The stored hash, Argon2id or bcrypt. The result is true or false. An empty one, for a user that does not exist, is false after the time a hash made here takes, so an answer does not tell who has an account. |
 | `type` | options | no | `MD5` | The digest. MD5 and SHA1 are checksums, not protection against a determined attacker. Options: `MD5`, `SHA1`, `SHA256`, `SHA384`, `SHA512`, `SHA3-224`, `SHA3-256`, `SHA3-384`, `SHA3-512`. |
 | `value` | string | no | — | The text to hash or sign. |
 | `dataPropertyName` | string | no | `data` | The field the result is written to. Dot notation reaches a nested field. |
@@ -2653,11 +2653,11 @@ Parameters:
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `operation` | options | yes | `sign` | Verify fails the item when the signature is wrong or the token has expired. Decode only reads what a token says and proves nothing about who wrote it. Options: `sign`, `verify`, `decode`. |
-| `claims` | json | no | `{}` | What the token says, as a JSON object such as {"sub": "{{ $json.id }}", "role": "admin"}. Anyone who holds the token can read it. The time of signing is added as iat. |
-| `expiresIn` | number | no | `3600` | How long the token is accepted, written as exp. 0 makes one that never expires. A token cannot be taken back, so keep it short and give a longer one only to refresh it. |
+| `claims` | json | no | `{}` | What the token says, as a JSON object. Write anything a user typed as {{ { sub: String($json.id), name: $json.name } }}, not between quotes inside the JSON, where it could add claims of its own. Anyone who holds the token can read it. The time of signing is added as iat. |
+| `expiresIn` | number | no | `3600` | How long the token is accepted, written as exp. 0 makes one that never expires. A token cannot be taken back, so keep it short. Every endpoint that uses this credential accepts it: sign a token that is for something else, such as a password reset, with another credential. |
 | `token` | string | no | — | The token to read. A leading "Bearer " is ignored. |
-| `issuer` | string | no | — | Accept only a token whose iss claim is this. Empty accepts any. |
-| `audience` | string | no | — | Accept only a token whose aud claim names this. Empty accepts any. |
+| `issuer` | string | no | — | Accept only a token whose iss claim is this. Left out, any is accepted. |
+| `audience` | string | no | — | Accept only a token whose aud claim names this. Left out, any is accepted. |
 | `dataPropertyName` | string | no | — | The field the result is written to: token when signing and claims when reading, unless you name another. Dot notation reaches a nested field. |
 
 ## kilasflow.kilasflow

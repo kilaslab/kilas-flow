@@ -739,9 +739,13 @@ The node's *Mode* says what the caller does meanwhile:
 - **Start it in the background and continue at once** queues it as a run of its
   own. The caller goes on with its own items and never learns how the run ended:
   a failure shows on that run, and starts that workflow's error workflow. The
-  run says which run started it, takes a worker and one of the tenant's slots
-  when one is free, may wait, and survives a crash or a restart like any other.
-  A caller that is run again after a crash queues it again.
+  run says which run started it (the link leads nowhere when that run was not
+  kept), takes a worker and one of the tenant's slots when one is free, may
+  wait, and survives a crash or a restart like any other. Once the tenant has
+  [`execution.max_queued_per_tenant`](/operate/configuration-reference/#executionmax_queued_per_tenant)
+  runs waiting, the node fails instead of queueing more. A node that runs again
+  in the same execution, because the server died or because *Retry on Fail* is
+  on, does not queue what it already queued; a retry of the whole execution does.
 
 A child that is waited for runs **inline in the caller's goroutine**, holding the
 parent's worker slot.

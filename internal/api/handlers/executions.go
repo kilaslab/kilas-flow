@@ -792,7 +792,7 @@ func (handler *Executions) List(ctx context.Context, input *listExecutionsInput)
 
 	resource := ExecutionListResource{Items: make([]ExecutionSummary, 0, len(page.Records)), NextCursor: page.NextCursor}
 	for _, record := range page.Records {
-		resource.Items = append(resource.Items, executionSummaryResource(record))
+		resource.Items = append(resource.Items, executionSummaryResource(withoutForeignCaller(ctx, record)))
 	}
 	return &executionListOutput{Body: resource}, nil
 }
@@ -902,6 +902,16 @@ func (handler *Executions) ownsExecution(ctx context.Context, record execution.R
 	return huma.Error404NotFound("execution not found")
 }
 
+// withoutForeignCaller leaves out which workflow started a background run where
+// the caller is held to one workflow: that the tenant has another, and what it
+// is called, is not theirs to learn. The run itself says it was a workflow.
+func withoutForeignCaller(ctx context.Context, record execution.Record) execution.Record {
+	if _, confined := boundWorkflow(ctx); confined && record.ActorKind == repository.ActorKindWorkflow {
+		record.ActorLabel, record.ActorID = "", ""
+	}
+	return record
+}
+
 // ownsExecutionToAct is ownsExecution for the calls that change or start
 // something: retry, cancel and delete. A caller held to one workflow may act
 // only on that workflow's own runs.
@@ -958,7 +968,7 @@ func (handler *Executions) Get(ctx context.Context, input *executionPathInput) (
 	if err := handler.ownsExecution(ctx, record); err != nil {
 		return nil, err
 	}
-	resource := executionResource(record)
+	resource := executionResource(withoutForeignCaller(ctx, record))
 	// A waiting execution answers with how it continues: the resume link, the
 	// approval page when it waits on a decision, and the resume time when it
 	// waits on a timer. The lookup is optional so existing controller fakes

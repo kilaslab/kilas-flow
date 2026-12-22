@@ -146,3 +146,31 @@ func TestAnEmbedSessionReadsButCannotRetryOrCancelASiblingsChildRun(t *testing.T
 		t.Errorf("embed retry of its own run = %d, want 201 (body: %s)", got.Code, got.Body)
 	}
 }
+
+// A run started in the background names the workflow and run that started it.
+// A caller held to the started workflow is told that a workflow did, not which.
+func TestABoundKeyDoesNotLearnWhichWorkflowStartedItsRun(t *testing.T) {
+	server, keys := newAuthenticatedAPI(t, "acme")
+	tenantKey := keys["acme"]
+	mine := server.createWorkflowAs(t, tenantKey, "Job")
+	caller := server.createWorkflowAs(t, tenantKey, "Payroll")
+	run, _, err := server.executions.StartChild(context.Background(), repository.TenantScope{ID: "acme"}, repository.ChildExecution{
+		WorkflowID: mine, LatestRevision: true, ParentExecutionID: "exec_caller", ParentWorkflowID: caller, Queued: true, Input: []byte(`{}`),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bound := mintScopedKey(t, server, tenantKey, "bound reader", map[string]any{"scopes": []string{"workflow:read"}, "workflowId": mine})
+	for key, want := range map[string][]any{tenantKey: {"workflow", "exec_caller", "Payroll"}, bound: {"workflow", nil, nil}} {
+		listed := server.callJSON(t, http.MethodGet, "/api/v1/executions?workflowId="+mine, key, nil, http.StatusOK)["items"].([]any)
+		if len(listed) != 1 {
+			t.Fatalf("listed %d runs, want 1", len(listed))
+		}
+		single := server.callJSON(t, http.MethodGet, "/api/v1/executions/"+run.ID, key, nil, http.StatusOK)
+		for where, got := range map[string]map[string]any{"list": listed[0].(map[string]any), "detail": single} {
+			if got["actorKind"] != want[0] || got["actorId"] != want[1] || got["actorLabel"] != want[2] {
+				t.Errorf("%s: %v by %v (%v), want %v", where, got["actorKind"], got["actorId"], got["actorLabel"], want)
+			}
+		}
+	}
+}

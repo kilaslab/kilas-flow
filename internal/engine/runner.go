@@ -34,6 +34,9 @@ type WorkflowCall struct {
 	// with the run's ID and no items. Whether it succeeds is not the caller's
 	// to know: it is retried, recorded and reported as any other run is.
 	Detach bool
+	// Key tells this call from the node's others in the same run. A detached
+	// call made again with the same key and input starts nothing new.
+	Key string
 }
 
 // WorkflowCallResult is what a sub-workflow handed back.

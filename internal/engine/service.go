@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -2262,9 +2263,10 @@ func (service *Service) invokeWorkflow(ctx context.Context, parent ExecutionCont
 // queueWorkflow queues another workflow of the same tenant as a run of its own.
 //
 // Its call chain starts afresh, so only a workflow that queues itself, or one
-// still waiting for it, is refused here. Two that keep queueing each other are
-// held by the tenant's limits as two schedules would be, and stop when either
-// is deactivated.
+// still waiting for it, is refused by the chain. What bounds the rest, two that
+// keep queueing each other or one that queues a run for each of a million
+// items, is the tenant's queue: once it is full the call fails, which this
+// caller, unlike a schedule, can see and retry.
 func (service *Service) queueWorkflow(ctx context.Context, parent ExecutionContext, call WorkflowCall) (WorkflowCallResult, error) {
 	if service == nil || service.executions == nil {
 		return WorkflowCallResult{}, fmt.Errorf("this runtime cannot run sub-workflows")
@@ -2276,11 +2278,14 @@ func (service *Service) queueWorkflow(ctx context.Context, parent ExecutionConte
 	if err := checkCallStack(parent.Stack, target); err != nil {
 		return WorkflowCallResult{}, err
 	}
+	if err := service.AdmitWebhook(ctx, parent.TenantID); err != nil {
+		return WorkflowCallResult{}, fmt.Errorf("start the sub-workflow in the background: %w", err)
+	}
 	input, err := json.Marshal(map[string]any{"items": itemsJSON(call.Items)})
 	if err != nil {
 		return WorkflowCallResult{}, fmt.Errorf("encode sub-workflow input: %w", err)
 	}
-	executionID, err := workflow.NewID("exec")
+	executionID, err := detachedExecutionID(parent.ID, target, call.Key, input)
 	if err != nil {
 		return WorkflowCallResult{}, err
 	}
@@ -2295,6 +2300,24 @@ func (service *Service) queueWorkflow(ctx context.Context, parent ExecutionConte
 		return WorkflowCallResult{}, err
 	}
 	return WorkflowCallResult{ExecutionID: record.ID}, nil
+}
+
+// detachedExecutionID names a background run after the call that asks for it, so
+// a node that runs again, because the server died under it or because it is
+// retried, finds the runs it already queued instead of queueing them twice. The
+// input is part of the name: a second pass that has different items for the same
+// places loses none of them. A call without a key gets an ID of its own.
+func detachedExecutionID(callerID, target, key string, input []byte) (string, error) {
+	if key == "" || callerID == "" {
+		return workflow.NewID("exec")
+	}
+	hash := sha256.New()
+	for _, part := range []string{callerID, target, key} {
+		fmt.Fprintf(hash, "%d:%s", len(part), part)
+	}
+	hash.Write(input)
+	sum := hash.Sum(nil)
+	return fmt.Sprintf("exec_%x-%x-%x-%x-%x", sum[:4], sum[4:6], sum[6:8], sum[8:10], sum[10:16]), nil
 }
 
 // checkCallStack refuses a cycle, and then a chain that is merely too long.

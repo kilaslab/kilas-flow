@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -319,6 +320,124 @@ func TestABackgroundCallKeepsTheRulesOfACall(t *testing.T) {
 	}
 	if got := count(job); len(got) != 1 {
 		t.Errorf("refused calls left %d runs", len(got)-1)
+	}
+}
+
+// A node that runs again in the same execution, after a crash or by Retry on
+// Fail, finds what it already queued. Two items that are alike are still two
+// jobs, and a second pass with something else in a place queues that.
+func TestABackgroundCallMadeAgainStartsNothingNew(t *testing.T) {
+	ctx := context.Background()
+	setup := newComposition(t)
+	job := setup.activate(t, setup.tenant, subworkflow("Job", "done"))
+	call := func(callerID, key string, n int) string {
+		t.Helper()
+		result, err := setup.service.InvokeWorkflow(ctx, engine.ExecutionContext{ID: callerID, TenantID: setup.tenant.ID, WorkflowID: "wf_caller"},
+			engine.WorkflowCall{WorkflowID: job, Detach: true, Key: key, Items: []workflow.Item{{JSON: map[string]any{"n": n}}}})
+		if err != nil {
+			t.Fatalf("InvokeWorkflow(%s, %s) error = %v", callerID, key, err)
+		}
+		return result.ExecutionID
+	}
+	first := call("exec_1", "call/0/0", 1)
+	if again := call("exec_1", "call/0/0", 1); again != first {
+		t.Errorf("the same call again = %s, want %s", again, first)
+	}
+	// The first was picked up meanwhile; it is still that run.
+	if worked, err := setup.service.RunOnce(ctx); err != nil || !worked {
+		t.Fatalf("RunOnce() = %v, %v", worked, err)
+	}
+	if again := call("exec_1", "call/0/0", 1); again != first {
+		t.Errorf("the same call after the job ran = %s, want %s", again, first)
+	}
+	ids := map[string]bool{
+		first: true, call("exec_1", "call/0/1", 1): true, call("exec_1", "call/0/0", 2): true,
+		call("exec_1", "call/1/0", 1): true, call("exec_2", "call/0/0", 1): true, call("exec_1", "", 1): true, call("exec_1", "", 1): true,
+	}
+	if len(ids) != 7 {
+		t.Errorf("seven different calls gave %d runs", len(ids))
+	}
+	page, err := setup.executions.List(ctx, setup.tenant, repository.ExecutionFilter{WorkflowID: job})
+	if err != nil || len(page.Records) != 7 {
+		t.Errorf("stored runs = %d, %v, want 7", len(page.Records), err)
+	}
+}
+
+// Nothing else bounds a workflow that queues a run for each of very many items,
+// or two that keep queueing each other.
+func TestABackgroundCallStopsAtTheTenantsQueueBound(t *testing.T) {
+	ctx := context.Background()
+	setup := newComposition(t)
+	service, err := engine.NewService(engine.ServiceDeps{
+		Executions: setup.executions, Catalog: setup.catalog, Runner: engine.NewRunner(withExecutors(t, nil)), WorkerID: "bounded",
+		DefaultTimeout: 30 * time.Second, SubworkflowTriggerType: nodes.ExecuteWorkflowTriggerType, MaxQueuedPerTenant: 2,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	job := setup.activate(t, setup.tenant, subworkflow("Job", "done"))
+	call := func(item int) error {
+		_, err := service.InvokeWorkflow(ctx, engine.ExecutionContext{ID: "exec_1", TenantID: setup.tenant.ID, WorkflowID: "wf_caller"},
+			engine.WorkflowCall{WorkflowID: job, Detach: true, Key: fmt.Sprint(item), Items: []workflow.Item{{JSON: map[string]any{}}}})
+		return err
+	}
+	for item := range 2 {
+		if err := call(item); err != nil {
+			t.Fatalf("call %d: %v", item, err)
+		}
+	}
+	if err := call(2); !errors.Is(err, execution.ErrTenantQueueFull) {
+		t.Fatalf("a call past the bound = %v, want ErrTenantQueueFull", err)
+	}
+	if worked, err := service.RunOnce(ctx); err != nil || !worked {
+		t.Fatalf("RunOnce() = %v, %v", worked, err)
+	}
+	if err := call(2); err != nil {
+		t.Errorf("a call once there is room = %v", err)
+	}
+}
+
+// The retry of a background run does what the run did: a node with pinned test
+// data runs. As a manual run it replayed the pin and reported a success for work
+// nobody did.
+func TestARetryOfABackgroundRunRunsItsPinnedNodes(t *testing.T) {
+	ctx := context.Background()
+	var ran atomic.Int32
+	setup := newCompositionWith(t, map[string]engine.ExecutorFunc{
+		"test.job": func(_ context.Context, _ workflow.IRNode, input workflow.NodeInput, _ engine.Request) (workflow.NodeOutput, error) {
+			if ran.Add(1) == 1 {
+				return nil, errors.New("the mail server is down")
+			}
+			return workflow.NodeOutput{input["main"]}, nil
+		},
+	})
+	document := subworkflow("Job", "x")
+	document.Nodes[1] = workflow.Node{ID: "set", Name: "Work", Type: "test.job", TypeVersion: workflow.V(1)}
+	document.PinData = map[string][]workflow.Item{"Work": {{JSON: map[string]any{"pinned": true}}}}
+	job := setup.activate(t, setup.tenant, document)
+	queued, err := setup.service.InvokeWorkflow(ctx, engine.ExecutionContext{ID: "exec_1", TenantID: setup.tenant.ID, WorkflowID: "wf_caller"},
+		engine.WorkflowCall{WorkflowID: job, Detach: true, Items: []workflow.Item{{JSON: map[string]any{"customer": "Ada"}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := queued.ExecutionID
+	for pass, want := range []execution.Status{execution.StatusFailed, execution.StatusSucceeded, execution.StatusSucceeded} {
+		if worked, err := setup.service.RunOnce(ctx); err != nil || !worked {
+			t.Fatalf("pass %d: RunOnce() = %v, %v", pass, worked, err)
+		}
+		record, err := setup.executions.Get(ctx, setup.tenant, last)
+		if err != nil || record.Status != want || record.Trigger != execution.TriggerSubworkflow {
+			t.Fatalf("pass %d: %s run %s (%s), %v, want a %s sub-workflow run", pass, record.Trigger, record.Status, record.Error, err, want)
+		}
+		if got := int(ran.Load()); got != pass+1 {
+			t.Fatalf("pass %d: the pinned node ran %d times in all, want %d", pass, got, pass+1)
+		}
+		// A retry of the retry is one as well.
+		retry, err := setup.executions.QueueRetry(ctx, setup.tenant, record, repository.RetryOptions{}, setup.catalog)
+		if err != nil {
+			t.Fatalf("pass %d: QueueRetry() error = %v", pass, err)
+		}
+		last = retry.ID
 	}
 }
 
