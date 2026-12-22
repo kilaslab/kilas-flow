@@ -101,7 +101,7 @@ if (!existsSync(kilasflowEnvPath)) {
 		[
 			'# KilasFlow for the examples. Written once by setup.mjs; keep it out of git.',
 			'# To run a released image instead of building this checkout, add a release',
-			'# newer than v0.2.0 (the examples use features that came after it):',
+			'# newer than v0.1.0 (the examples use features that came after it):',
 			'#   KILASFLOW_IMAGE=ghcr.io/kilaslab/kilasflow:<version>',
 			...Object.entries(kilasflowEnv).map(([key, value]) => `${key}=${value}`),
 			''

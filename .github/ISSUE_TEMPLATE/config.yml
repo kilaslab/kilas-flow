@@ -7,5 +7,5 @@ contact_links:
     url: https://github.com/kilaslab/kilas-flow/security/advisories/new
     about: Private disclosure, visible only to you and the maintainers. Never a public issue.
   - name: Read the documentation
-    url: https://github.com/kilaslab/kilas-flow/tree/main/docs/src/content/docs
-    about: Install, first workflow, concepts, guides, operations and the API reference. The site is not published yet, so it is read from the tree.
+    url: https://kilaslab.github.io/kilas-flow/
+    about: Install, first workflow, concepts, guides, operations and the API reference.

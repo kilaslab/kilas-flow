@@ -151,9 +151,12 @@ anything worth keeping must be exported first.
 ## Upgrading from 0.1.0 to 0.2.0
 
 0.2.0 is the image `ghcr.io/kilaslab/kilasflow:v0.2.0` with
-`@kilaslab/flow-sdk` 0.2.0, and the first published versions of
-`@kilaslab/flow-react`, `@kilaslab/flow-vue` and `@kilaslab/flow-svelte`. Until the `v0.2.0` tag
-exists, this section describes what `main` holds. Every change is in the
+`@kilaslab/flow-sdk` 0.2.0, and the first versions of
+`@kilaslab/flow-react`, `@kilaslab/flow-vue` and `@kilaslab/flow-svelte`. You can
+pull them once the `v0.2.0` tag is on the
+[tags page](https://github.com/kilaslab/kilas-flow/tags). The section applies
+the same way to a build of `main`, which holds all of these changes. Every
+change is in the
 [changelog](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md);
 this section is the part of it that asks something of you.
 
@@ -167,19 +170,20 @@ this section is the part of it that asks something of you.
 3. Stop every 0.1.0 replica before starting a 0.2.0 one. There is no
    promise that the two versions can serve one database side by side, and a
    0.1.0 process started against a database 0.2.0 has migrated exits with
-   `database is at schema version 52 but this build of kilasflow knows
+   `database is at schema version 54 but this build of kilasflow knows
    migrations only up to 38`.
-4. If you set `outbound.allowed_hosts`, or run KilasFlow under an
-   orchestrator other than the repository's `compose.yaml`, make the changes
-   in the first two lines of the checklist below before you start 0.2.0.
+4. If you set `server.public_url` or `outbound.allowed_hosts`, or run KilasFlow
+   under an orchestrator other than the repository's `compose.yaml`, make the
+   changes in the first three lines of the checklist below before you start
+   0.2.0.
 
 Then pull the new image and start it, and check `/api/v1/ready`, as in
 [Upgrading](#upgrading).
 
 ### Migrations
 
-0.1.0 ended at migration `000038`. 0.2.0 adds fourteen, `000039` to
-`000052`, with the same numbers on SQLite and PostgreSQL:
+0.1.0 ended at migration `000038`. 0.2.0 adds sixteen, `000039` to
+`000054`, with the same numbers on SQLite and PostgreSQL:
 
 | Migration | What it does |
 | --- | --- |
@@ -197,6 +201,8 @@ Then pull the new image and start it, and check `/api/v1/ready`, as in
 | `000050_datastore_file_columns` | Adds `accept_types` to `datastore_columns`, for file columns. |
 | `000051_queued_tenant_index` | Adds a partial index over queued runs in `executions`, used by fair claiming. |
 | `000052_endpoint_requests` | Adds `endpoint_requests`, the API endpoint request log. |
+| `000053_dedupe_history` | Adds `dedupe_keys` and `dedupe_marks`, what Remove Duplicates has already let through in earlier runs (values as SHA-256 digests). |
+| `000054_execution_custom_data` | Adds `execution_custom_data`, the key/value pairs an Execution Data node saves about its run, with an index for filtering runs by them. |
 
 What the repository does with them:
 
@@ -213,8 +219,9 @@ What the repository does with them:
 - **Downtime.** Plan the stop in step 3 above. Most statements are
   instant; the two that scale with your data are `000043` and `000051`,
   which build indexes on `executions` (on PostgreSQL with a plain
-  `CREATE INDEX`, which blocks writes to that table while it builds). A
-  large execution history makes that first boot slower.
+  `CREATE INDEX`, which blocks writes to that table while it builds). The
+  indexes of `000053` and `000054` are on new, empty tables. A large execution
+  history makes that first boot slower.
 - **Rolling back.** Each migration has a `.down.sql`, but no `kilasflow`
   command runs them. To go back to 0.1.0, stop 0.2.0, restore the backup
   taken before the upgrade and start the 0.1.0 image.
@@ -226,6 +233,10 @@ changelog section that has the full entry.
 
 **Running the server**
 
+- [ ] **`server.public_url` must be an absolute `http` or `https` URL** when it
+  is set. The server refuses to start on a value such as `flows.example.com`:
+  write `https://flows.example.com`.
+  ([Changed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#changed))
 - [ ] **Shutdown drains runs.** On `SIGTERM` a run in flight keeps going for
   up to `server.shutdown_timeout` (15 s by default, less a short settle
   margin) instead of being cancelled at once, and
@@ -290,8 +301,28 @@ changelog section that has the full entry.
   endpoint's host to the credential's Allowed domains before using it.
   ([Added](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#added))
 
+- [ ] **Deleting a spreadsheet needs a wider Google Sheets sign-in.** The Google
+  Sheets OAuth2 credential's default scope adds `drive.file`, which the new
+  Delete Document operation needs. A credential connected before the upgrade
+  keeps working for everything else; connect it again only to use that
+  operation.
+  ([Changed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#changed))
+
 **Workflows**
 
+- [ ] **AI chains evaluate expressions in their System Prompt Template.** In the
+  Question and Answer Chain, Information Extractor, Text Classifier and
+  Summarization Chain, an expression there used to reach the model unevaluated;
+  it now gives its value for each item. In the Question and Answer Chain, a
+  template that contains `{context}` gets the reference text in that place, and
+  the question is then sent alone as the user turn. Reread the templates that
+  use either. ([Fixed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#fixed))
+- [ ] **Extract From File keeps XLSX cells in their own columns.** An empty cell
+  that the workbook leaves out used to shift the cells after it one column to
+  the left. A workflow that corrected for the shift must stop doing so. A
+  missing header cell before a later one now names its column `__EMPTY`,
+  `__EMPTY_1` and on.
+  ([Added](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#added))
 - [ ] **A Wait resumed "On webhook call" passes the call as one item**,
   `{headers, params, query, body}`. A caller that posted the
   `[[{"json":…}]]` shape, or an empty body, now finds its payload under
@@ -331,6 +362,13 @@ changelog section that has the full entry.
 
 **CLI and MCP**
 
+- [ ] **`kilasflow api` and the MCP `api` tool ask for consent on more
+  operations.** Publishing a revision, writing schedules, tenants, tenant users,
+  API and endpoint keys, variables and embed sessions, deleting data table rows,
+  changing a column's uniqueness and clearing a file cell are refused without
+  `--yes` (`confirm: true` over MCP). Add it to the scripts that call them; the
+  changelog names every operation.
+  ([Changed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#changed))
 - [ ] **`--skills-used` is accepted only by verbs that write.** A read given
   it fails with an unknown flag (exit 2): drop it from read commands in
   scripts and agent prompts.
@@ -376,7 +414,7 @@ changelog section that has the full entry.
   page. The server-side changes a host sees are in the checklist above:
   credential updates, embed confinement and data table writes.
 - **`@kilaslab/flow-react`, `@kilaslab/flow-vue` and `@kilaslab/flow-svelte`**
-  are published for the first time; see [`sdk-react/CHANGELOG.md`](https://github.com/kilaslab/kilas-flow/blob/main/sdk-react/CHANGELOG.md),
+  have their first release at 0.2.0; see [`sdk-react/CHANGELOG.md`](https://github.com/kilaslab/kilas-flow/blob/main/sdk-react/CHANGELOG.md),
   [`sdk-vue/CHANGELOG.md`](https://github.com/kilaslab/kilas-flow/blob/main/sdk-vue/CHANGELOG.md),
   [`sdk-svelte/CHANGELOG.md`](https://github.com/kilaslab/kilas-flow/blob/main/sdk-svelte/CHANGELOG.md)
   and [the React, Vue and Svelte components](/guides/embedding/#4-mount-the-editor-watch-the-run).
