@@ -36,6 +36,8 @@ const (
 	ConnectionTextSplitter  ConnectionKind = "ai_textSplitter"
 	ConnectionTool          ConnectionKind = "ai_tool"
 	ConnectionVectorStore   ConnectionKind = "ai_vectorStore"
+	// ConnectionSkill is KilasFlow's own: n8n has no node that takes a skill.
+	ConnectionSkill ConnectionKind = "ai_skill"
 )
 
 // ConnectionKinds is every channel, in a stable order.
@@ -45,7 +47,7 @@ func ConnectionKinds() []ConnectionKind {
 		ConnectionAgent, ConnectionChain, ConnectionDocument, ConnectionEmbedding,
 		ConnectionLanguageModel, ConnectionMemory, ConnectionOutputParser,
 		ConnectionRetriever, ConnectionReranker, ConnectionTextSplitter,
-		ConnectionTool, ConnectionVectorStore,
+		ConnectionTool, ConnectionVectorStore, ConnectionSkill,
 	}
 }
 

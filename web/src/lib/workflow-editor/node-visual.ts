@@ -63,6 +63,7 @@ import Inbox from '@lucide/svelte/icons/inbox';
 import KeyRound from '@lucide/svelte/icons/key-round';
 import Layers from '@lucide/svelte/icons/layers';
 import LayoutTemplate from '@lucide/svelte/icons/layout-template';
+import GraduationCap from '@lucide/svelte/icons/graduation-cap';
 import Lightbulb from '@lucide/svelte/icons/lightbulb';
 import Link from '@lucide/svelte/icons/link';
 import ListChecks from '@lucide/svelte/icons/list-checks';
@@ -323,6 +324,7 @@ const GLYPHS: Record<string, Component> = {
 	'git-merge': Merge,
 	'git-pull-request': GitPullRequest,
 	globe: Globe,
+	'graduation-cap': GraduationCap,
 	group: Group,
 	'hard-drive': HardDrive,
 	hash: Hash,

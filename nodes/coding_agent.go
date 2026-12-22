@@ -7,10 +7,12 @@ import (
 	"fmt"
 	"math"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/ai"
 	"github.com/kilaslab/kilas-flow/internal/codingagent"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/node"
@@ -42,6 +44,14 @@ const (
 	codingAgentOpenRouter = "openRouter"
 )
 
+// The authentication and subscription parameters' values.
+const (
+	codingAgentAPIKey       = "apiKey"
+	codingAgentSubscription = "subscription"
+	codingAgentChatGPT      = "chatGpt"
+	codingAgentCopilot      = "githubCopilot"
+)
+
 // codingAgentProviders are the credentials OpenCode can run on.
 var codingAgentProviders = map[string]struct {
 	credential string
@@ -56,8 +66,9 @@ var codingAgentProviders = map[string]struct {
 func codingAgentNode() node.Definition {
 	claude := node.VisibilityCondition{Key: "agent", Equals: string(codingagent.ClaudeCode)}
 	openCode := node.VisibilityCondition{Key: "agent", Equals: string(codingagent.OpenCode)}
+	withKey := node.VisibilityCondition{Key: "authentication", Equals: codingAgentAPIKey}
 	provider := func(value string) []node.VisibilityCondition {
-		return []node.VisibilityCondition{openCode, {Key: "provider", Equals: value}}
+		return []node.VisibilityCondition{openCode, withKey, {Key: "provider", Equals: value}}
 	}
 	return node.Definition{
 		Type:        CodingAgentNodeType,
@@ -68,10 +79,16 @@ func codingAgentNode() node.Definition {
 		Group:       []node.NodeGroup{node.GroupTransform},
 		Icon:        &node.NodeIcon{Light: "builtin:folder-code"},
 		IconColor:   "#0f766e",
-		Inputs:      mainInput(),
-		Outputs:     mainOutput(),
+		Inputs: []workflow.Port{
+			{Name: "main", Kind: workflow.ConnectionMain},
+			{Name: "memory", DisplayName: "Memory", Kind: workflow.ConnectionMemory, MaxConnections: 1},
+			{Name: "tools", DisplayName: "Tools", Kind: workflow.ConnectionTool},
+			{Name: "skills", DisplayName: "Skills", Kind: workflow.ConnectionSkill},
+			{Name: "outputParser", DisplayName: "Output Parser", Kind: workflow.ConnectionOutputParser, MaxConnections: 1},
+		},
+		Outputs: mainOutput(),
 		Credentials: []node.CredentialRequirement{
-			{Type: AnthropicCredentialType, VisibleWhen: []node.VisibilityCondition{claude}},
+			{Type: AnthropicCredentialType, VisibleWhen: []node.VisibilityCondition{claude, withKey}},
 			{Type: AnthropicCredentialType, VisibleWhen: provider(codingAgentAnthropic)},
 			{Type: OpenAICredentialType, VisibleWhen: provider(codingAgentOpenAI)},
 			{Type: OpenRouterCredentialType, VisibleWhen: provider(codingAgentOpenRouter)},
@@ -88,12 +105,28 @@ func codingAgentNode() node.Definition {
 					{Label: "Claude Code", Value: string(codingagent.ClaudeCode)},
 					{Label: "OpenCode", Value: string(codingagent.OpenCode)},
 				},
-				Description: "The program that does the work. The server's operator installs it; it runs on an API key, not on a personal subscription.",
+				Description: "The program that does the work. The server's operator installs it.",
 			},
 			{
 				Key: "prompt", Label: "Prompt", Kind: node.PropertyString, Required: true,
 				TypeOptions: &node.TypeOptions{Rows: 6},
 				Description: "The task, such as: fix the failing test in src/cart.test.ts and say what was wrong. Runs once for each incoming item.",
+			},
+			{
+				Key: "authentication", Label: "Sign In With", Kind: node.PropertyOptions, Default: codingAgentAPIKey,
+				Options: []node.PropertyOption{
+					{Label: "API key", Value: codingAgentAPIKey},
+					{Label: "Subscription on the server", Value: codingAgentSubscription},
+				},
+				Description: "A subscription is the server owner's own, signed in to with the agent's program on the machine that runs it, and only their workspace may use it. A shared server uses API keys.",
+			},
+			{
+				Key: "subscription", Label: "Subscription", Kind: node.PropertyOptions, Default: codingAgentChatGPT,
+				Options: []node.PropertyOption{
+					{Label: "ChatGPT", Value: codingAgentChatGPT},
+					{Label: "GitHub Copilot", Value: codingAgentCopilot},
+				},
+				VisibleWhen: []node.VisibilityCondition{openCode, {Key: "authentication", Equals: codingAgentSubscription}},
 			},
 			{
 				Key: "provider", Label: "Model Provider", Kind: node.PropertyOptions, Default: codingAgentAnthropic,
@@ -102,7 +135,7 @@ func codingAgentNode() node.Definition {
 					{Label: "OpenAI or compatible", Value: codingAgentOpenAI},
 					{Label: "OpenRouter", Value: codingAgentOpenRouter},
 				},
-				VisibleWhen: []node.VisibilityCondition{openCode},
+				VisibleWhen: []node.VisibilityCondition{openCode, withKey},
 			},
 			{
 				Key: "model", Label: "Model", Kind: node.PropertyString, Default: "",
@@ -130,7 +163,7 @@ func codingAgentNode() node.Definition {
 			},
 			{
 				Key: "sessionId", Label: "Continue Session", Kind: node.PropertyString, Default: "",
-				Description: "The sessionId an earlier run returned, to go on with that conversation in the same folder. Empty starts a new one.",
+				Description: "The sessionId an earlier run returned, to go on with that conversation in the same folder. Empty starts a new one, or goes on with what a connected memory holds.",
 			},
 			{
 				Key: "options", Label: "Options", Kind: node.PropertyCollection, Default: map[string]any{},
@@ -147,7 +180,7 @@ func codingAgentNode() node.Definition {
 					{Key: "branch", Label: "Branch", Kind: node.PropertyString, Default: "", Description: "The branch to clone. Empty is the repository's default."},
 					{
 						Key: "outputSchema", Label: "Output Schema", Kind: node.PropertyJSON, Default: "",
-						Description: "A JSON Schema the answer has to fit, returned as `structured`. Claude Code only.",
+						Description: "A JSON Schema the answer has to fit, returned as `structured`. An Output Parser connected to the node says the same and is used in its place.",
 					},
 					{Key: "maxTurns", Label: "Maximum Turns", Kind: node.PropertyNumber, Default: codingAgentTurns, Description: "How many times the agent may call the model. It can lower the server's limit, never raise it."},
 					{Key: "maxBudgetUsd", Label: "Maximum Cost (USD)", Kind: node.PropertyNumber, Default: codingAgentBudget, Description: "Stops the agent once its own estimate of the cost passes this. OpenCode cannot estimate a model whose price it does not know."},
@@ -191,6 +224,9 @@ func validateCodingAgent(n workflow.Node) error {
 	}
 	// An item's data may word the task. What the agent is allowed is the
 	// author's to say, and is not read out of one.
+	if _, known := literal("authentication"); !known {
+		return errors.New("choose how the agent signs in from the list; it cannot be an expression")
+	}
 	permission, permissionKnown := literal("permission")
 	if !permissionKnown {
 		return errors.New("choose the permission from the list; it cannot be an expression")
@@ -242,12 +278,19 @@ func CodingAgentIssues(document workflow.Document, caller string) []string {
 type CodingAgentExecutor struct {
 	runner codingagent.Runner
 	policy safehttp.Policy
+	// agent is the AI Agent node's executor: what is connected to this node is
+	// resolved and run by the code that does it for that one, under the same
+	// rules.
+	agent *AgentExecutor
 }
 
 // NewCodingAgentExecutor binds the node to a runner, or to none, which refuses
 // every run saying so.
-func NewCodingAgentExecutor(runner codingagent.Runner, policy safehttp.Policy) *CodingAgentExecutor {
-	return &CodingAgentExecutor{runner: runner, policy: policy}
+func NewCodingAgentExecutor(runner codingagent.Runner, policy safehttp.Policy, agent *AgentExecutor) *CodingAgentExecutor {
+	if agent == nil {
+		agent = NewAgentExecutor(nil, policy, nil)
+	}
+	return &CodingAgentExecutor{runner: runner, policy: policy, agent: agent}
 }
 
 // WithCodingAgents hands the Coding Agent node the runner the operator switched
@@ -261,19 +304,51 @@ func (executor *CodingAgentExecutor) Execute(ctx context.Context, ir workflow.IR
 	if executor.runner == nil {
 		return nil, fmt.Errorf("node %q: %s", ir.Name, CodingAgentOff)
 	}
-	position := request.ItemOffset - 1
+	attached, err := executor.attached(ctx, ir, input, request)
+	if err != nil {
+		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+	}
+	index := -1
 	return chatItems(ctx, ir, input, request, func(resolved workflow.IRNode, item workflow.Item) ([]workflow.Item, error) {
-		position++
+		index++
+		fail := func(err error) ([]workflow.Item, error) {
+			return nil, fmt.Errorf("node %q: %s", ir.Name, request.Scrub(err.Error()))
+		}
 		asked, err := executor.request(ctx, resolved, request)
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
-		asked.RunKey = fmt.Sprintf("%s/%s/%d/%d", request.Execution.ID, ir.ID, request.RunIndex, position)
+		if err := attached.shape(&asked); err != nil {
+			return fail(err)
+		}
+		ctx, err := enterFolder(ctx, &asked)
+		if err != nil {
+			return fail(err)
+		}
+		memory, err := executor.remember(ctx, ir, input, request, item, index, attached.memory, &asked)
+		if err != nil {
+			return fail(err)
+		}
+		asked.Skills = attached.skills
+		attached.offer(&asked, ir, request, item, index)
+		// What the node adds is checked where the parameters were.
+		if err := asked.Check(); err != nil {
+			return fail(err)
+		}
+		asked.RunKey = fmt.Sprintf("%s/%s/%d/%d", request.Execution.ID, ir.ID, request.RunIndex, request.ItemOffset+index)
 		console := newAgentConsole(ir, request)
 		result, err := executor.runner.Run(ctx, asked, console.line)
 		console.flush()
 		if err != nil {
-			return nil, fmt.Errorf("node %q: %s", ir.Name, request.Scrub(err.Error()))
+			return fail(err)
+		}
+		// A run that is a kept one of an earlier try may have been remembered by
+		// that try.
+		if memory != nil && !(result.Replayed && asked.Conversation.Holds(asked.Prompt, result.Text)) {
+			if err := ai.AppendMemory(ctx, memory.memory, memory.session, memory.policy,
+				ai.Message{Role: ai.RoleUser, Content: asked.Prompt}, ai.Message{Role: ai.RoleAssistant, Content: result.Text}); err != nil {
+				return fail(err)
+			}
 		}
 		answer, err := codingAgentItem(asked.Agent, result)
 		if err != nil {
@@ -281,6 +356,147 @@ func (executor *CodingAgentExecutor) Execute(ctx context.Context, ir workflow.IR
 		}
 		return []workflow.Item{{JSON: answer, Paired: item.Paired}}, nil
 	})
+}
+
+// codingAgentAttached is what the node's other ports hold, read once for all of
+// its items.
+type codingAgentAttached struct {
+	memory  map[string]any
+	tools   []ai.Tool
+	calls   *ai.CallRecorder
+	skills  []codingagent.Skill
+	parser  map[string]any
+	retries int
+	parses  bool
+}
+
+func (executor *CodingAgentExecutor) attached(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (*codingAgentAttached, error) {
+	found := &codingAgentAttached{calls: ai.NewCallRecorder(request.Scrub)}
+	var err error
+	if found.memory, _, err = soleDescriptor(input["memory"], "memory"); err != nil {
+		return nil, err
+	}
+	if found.skills, err = agentSkills(input["skills"]); err != nil {
+		return nil, err
+	}
+	if found.parser, found.retries, found.parses, err = parserSlot(input["outputParser"], ir.Name); err != nil {
+		return nil, err
+	}
+	descriptors := descriptorsFrom(input["tools"])
+	if err := CheckDuplicateToolNames(descriptors); err != nil {
+		return nil, err
+	}
+	for _, descriptor := range descriptors {
+		tool, err := executor.agent.toolFrom(ctx, ir, descriptor, request)
+		if err != nil {
+			return nil, err
+		}
+		found.tools = append(found.tools, tool)
+		found.calls.SetToolSource(tool.Definition().Name, textValue(descriptor["nodeName"], ""))
+	}
+	return found, nil
+}
+
+// shape asks for the answer the connected parser describes, or without one the
+// node's own option.
+func (found *codingAgentAttached) shape(asked *codingagent.Request) error {
+	if !found.parses {
+		if len(asked.OutputSchema) > 0 {
+			asked.OutputRetries = ai.DefaultOutputMaxRetries
+		}
+		return nil
+	}
+	encoded, err := json.Marshal(found.parser)
+	if err != nil {
+		return err
+	}
+	asked.OutputSchema, asked.OutputRetries = encoded, min(max(found.retries, 0), 10)
+	return nil
+}
+
+// offer gives the run the connected tools. The agent's process is told what they
+// are called and take; each call comes back here, to the tool the AI Agent node
+// would run, so a credential, an outbound address or another workflow is held to
+// the same rules and never leaves the server.
+func (found *codingAgentAttached) offer(asked *codingagent.Request, ir workflow.IRNode, request engine.Request, item workflow.Item, index int) {
+	bound := map[string]ai.Tool{}
+	for _, tool := range bindToolsToItem(found.tools, item) {
+		definition := tool.Definition()
+		schema, _ := json.Marshal(definition.Parameters)
+		if definition.Parameters == nil {
+			schema = nil
+		}
+		bound[definition.Name] = tool
+		asked.Tools = append(asked.Tools, codingagent.Tool{Name: definition.Name, Description: definition.Description, Schema: schema})
+	}
+	found.calls.BeginItem(index)
+	// One at a time, as the AI Agent makes them.
+	var turn sync.Mutex
+	made := 0
+	asked.CallTool = func(ctx context.Context, name string, arguments json.RawMessage) (string, error) {
+		tool, known := bound[name]
+		if !known {
+			return "", fmt.Errorf("there is no tool %q", name)
+		}
+		turn.Lock()
+		defer turn.Unlock()
+		made++
+		output, err := ai.InvokeTool(ctx, found.calls, made, tool, arguments, func(event ai.Event) {
+			request.Events.Emit(engine.NodeEvent{NodeID: ir.ID, Name: string(event.Kind), Detail: eventDetail(event)})
+		})
+		if err != nil {
+			return "", errors.New(request.Scrub(err.Error()))
+		}
+		return output, nil
+	}
+}
+
+// remember loads the conversation the connected memory holds for this item. It
+// answers nil when there is none to keep, as the AI Agent does on a server with
+// no store for Simple Memory.
+func (executor *CodingAgentExecutor) remember(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request, item workflow.Item, index int, descriptor map[string]any, asked *codingagent.Request) (*memoryBinding, error) {
+	if descriptor == nil {
+		return nil, nil
+	}
+	sources := memorySources{builtin: executor.agent.memory, sqlGuard: executor.agent.sqlGuard, policy: executor.policy}
+	binding, bound, err := sources.bind(ir.Name, descriptor, item, input, request, index)
+	if err != nil || !bound {
+		return nil, err
+	}
+	history, err := ai.LoadMemory(ctx, binding.memory, binding.session, binding.policy)
+	if err != nil {
+		return nil, fmt.Errorf("load memory: %w", err)
+	}
+	talk := &codingagent.Conversation{Key: codingagent.ConversationKey(binding.session.WorkflowID, binding.session.SessionID)}
+	for _, message := range history {
+		turn := codingagent.Turn{Role: codingagent.TurnUser, Text: message.Content}
+		switch {
+		case message.Role == ai.RoleAssistant && len(message.ToolCalls) == 0:
+			turn.Role = codingagent.TurnAgent
+		case message.Role != ai.RoleUser:
+			continue
+		}
+		talk.Turns = append(talk.Turns, turn)
+	}
+	talk.Turns = codingagent.NewestTurns(talk.Turns)
+	asked.Conversation = talk
+	return &binding, nil
+}
+
+// codingAgentFolders are the folders the runs a context is inside of hold.
+type codingAgentFolders struct{}
+
+// enterFolder notes the folder a run is about to hold, and refuses one that a
+// run waiting for this one holds: a tool that starts a workflow with a Coding
+// Agent in the same folder would wait for its caller, which waits for it.
+func enterFolder(ctx context.Context, asked *codingagent.Request) (context.Context, error) {
+	held, _ := ctx.Value(codingAgentFolders{}).([]string)
+	top, _, _ := strings.Cut(asked.Folder, "/")
+	if slices.Contains(held, top) {
+		return nil, fmt.Errorf("the folder %q is held by the Coding Agent that called this workflow as a tool; give this one a folder of its own", top)
+	}
+	asked.Nested = len(held) > 0
+	return context.WithValue(ctx, codingAgentFolders{}, append(slices.Clone(held), top)), nil
 }
 
 // request reads one item's resolved parameters.
@@ -319,6 +535,27 @@ func (executor *CodingAgentExecutor) request(ctx context.Context, ir workflow.IR
 	}
 	if len(asked.OutputSchema) == 0 {
 		asked.OutputSchema = nil
+	}
+
+	switch how := textValue(ir.Parameters["authentication"], codingAgentAPIKey); how {
+	case codingAgentAPIKey:
+	case codingAgentSubscription:
+		// The server's own sign-in: no credential is read, or sent anywhere.
+		kind := codingagent.ProviderClaude
+		if asked.Agent == codingagent.OpenCode {
+			switch choice := textValue(ir.Parameters["subscription"], codingAgentChatGPT); choice {
+			case codingAgentChatGPT:
+				kind = codingagent.ProviderChatGPT
+			case codingAgentCopilot:
+				kind = codingagent.ProviderCopilot
+			default:
+				return asked, fmt.Errorf("the subscription %q is not one this node knows", choice)
+			}
+		}
+		asked.Provider = codingagent.Provider{Kind: kind}
+		return asked, asked.Check()
+	default:
+		return asked, fmt.Errorf("%q is not a way to sign in that this node knows", how)
 	}
 
 	choice := codingAgentAnthropic
@@ -417,6 +654,7 @@ func codingAgentItem(agent codingagent.Agent, result codingagent.Result) (map[st
 	if err := json.Unmarshal(encoded, &answer); err != nil {
 		return nil, err
 	}
+	delete(answer, "replayed")
 	answer["agent"] = string(agent)
 	return answer, nil
 }

@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
 
 import { test, expect } from '../fixtures';
-import { codingAgentDocument, scriptedCodingAgent } from '../helpers/coding-agent';
+import { codingAgentDocument, connectedCodingAgentDocument, scriptedCodingAgent } from '../helpers/coding-agent';
 import { createWorkflow, runWorkflow, waitForExecution } from '../helpers/seed';
 import { startServer } from '../helpers/server';
 import { forceTheme, type KfTheme } from '../visual/fixtures';
@@ -49,6 +49,21 @@ for (const [first, theme] of [
 			await inspector.getByRole('tab', { name: 'Console' }).click();
 			await expect(inspector.getByRole('tabpanel', { name: 'Console' })).toContainText('npm test');
 			await shoot(page, `${first + 2}-coding-agent-console-${theme}`);
+
+			// With a memory, a tool and a skill, and signing in with a subscription.
+			const connected = await createWorkflow(server.baseURL, await connectedCodingAgentDocument(server.baseURL, 'Coding agent with tools'));
+			await page.goto(`${server.baseURL}/app/workflows/${connected.id}`);
+			await expect(page.locator('[data-testid="workflow-canvas"] .svelte-flow__node')).toHaveCount(5);
+			await shoot(page, `${first + 6}-coding-agent-connected-${theme}`);
+			await page.locator('[data-testid="workflow-canvas"] .svelte-flow__node[data-id="style"]').click();
+			await expect(page.getByRole('region', { name: 'House style properties' })).toBeVisible();
+			await shoot(page, `${first + 7}-agent-skill-${theme}`);
+			await waitForExecution(server.baseURL, await runWorkflow(server.baseURL, connected.id));
+			const again = await runWorkflow(server.baseURL, connected.id);
+			await waitForExecution(server.baseURL, again);
+			await page.goto(`${server.baseURL}/executions/${again}`);
+			await expect(page.getByTestId('ai-logs-panel')).toContainText('Calculator');
+			await shoot(page, `${first + 8}-coding-agent-tool-calls-${theme}`);
 		} finally {
 			await server.close();
 		}

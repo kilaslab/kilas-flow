@@ -13,16 +13,20 @@ type Limited struct {
 	tenants       []string
 	maxPermission Permission
 	limits        Limits
+	signIn        SignIn
 }
 
 // NewLimited puts a server's own ceilings in front of a runner.
-func NewLimited(runner Runner, tenants []string, maxPermission Permission, limits Limits) *Limited {
-	return &Limited{Runner: runner, tenants: tenants, maxPermission: maxPermission, limits: limits}
+func NewLimited(runner Runner, tenants []string, maxPermission Permission, limits Limits, signIn SignIn) *Limited {
+	return &Limited{Runner: runner, tenants: tenants, maxPermission: maxPermission, limits: limits, signIn: signIn}
 }
 
 // Run implements Runner.
 func (limited *Limited) Run(ctx context.Context, request Request, progress Progress) (Result, error) {
 	if err := allow(request, limited.tenants, limited.maxPermission); err != nil {
+		return Result{}, err
+	}
+	if err := limited.signIn.allow(request); err != nil {
 		return Result{}, err
 	}
 	request.Limits = clamp(request.Limits, limited.limits)

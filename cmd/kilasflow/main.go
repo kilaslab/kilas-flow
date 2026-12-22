@@ -345,7 +345,7 @@ func run(args []string) error {
 	defer closeJavaScript()
 	// Off by default. Where it is on, its runs end with the executions they
 	// belong to, which have drained when run() returns.
-	agents, err := setupCodingAgents(cfg, *configPath, role, log)
+	agents, err := setupCodingAgents(cfg, *configPath, role, peopleOf(repository.NewAuthStore(db.DB).ListUsers), log)
 	if err != nil {
 		return err
 	}
