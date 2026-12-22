@@ -597,9 +597,14 @@ func (service *Service) workflowContext(document workflow.Document) expression.W
 }
 
 // validateSuspend refuses a suspension the service cannot honour. A missing
-// mode, a deadline in the past, or a wait past the maximum never parks an
-// execution: the run fails loudly instead, so a misconfigured wait is an
-// error an author can see rather than a suspension nobody can resume.
+// mode or a wait past the maximum never parks an execution: the run fails
+// loudly instead, so a misconfigured wait is an error an author can see rather
+// than a suspension nobody can resume.
+//
+// A deadline that has passed is honoured: the node set it in the future, and
+// what came in between is a database that was slow or away for longer than the
+// wait. The wait is stored and is due at once, so a pause goes on and a wait
+// for somebody ends the way it does when nobody comes.
 func validateSuspend(suspended *SuspendError, now time.Time) (time.Time, error) {
 	if suspended == nil {
 		return time.Time{}, fmt.Errorf("no suspension to honour")
@@ -616,9 +621,6 @@ func validateSuspend(suspended *SuspendError, now time.Time) (time.Time, error) 
 	expiresAt := suspended.ExpiresAt
 	if expiresAt.IsZero() {
 		expiresAt = now.Add(DefaultApprovalTTL)
-	}
-	if !expiresAt.After(now) {
-		return time.Time{}, fmt.Errorf("%w: the deadline is in the past", ErrWaitExpired)
 	}
 	if expiresAt.Sub(now) > MaxWaitTTL {
 		return time.Time{}, fmt.Errorf("wait of %s exceeds the maximum of %s",

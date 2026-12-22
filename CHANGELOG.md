@@ -1076,6 +1076,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   `Retry-After`. Nothing was accepted and lost before, and nothing is now.
 - Skeleton rows in the light theme are dark enough to read as placeholders (1.3:1 on the page, was 1.18:1).
 
+- **A short Wait no longer fails its run when the database is slow.** When
+  storing the wait took longer than the wait itself, because the database was
+  away for a few seconds, the run ended with "the deadline is in the past". The
+  pause is simply over then, and the run goes on.
 - Start and last-called timestamps in the executions and API tables use tabular figures, and a sticky note's image chip reads in the sans family. Clean reimplementation inspired by n8n's table and canvas UX.
 
 - A Date & Time node exported to n8n put a format's, a rounding's or an
