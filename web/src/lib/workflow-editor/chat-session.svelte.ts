@@ -175,8 +175,8 @@ export class ChatSession {
 		this.startedAt = Date.now();
 		this.liveEvents = [];
 		this.liveSent = [];
-		// A waiting run is answered once: whatever comes of this message, the
-		// next one starts a new run unless the run asks again.
+		// A waiting run is answered once: the next message starts a new run,
+		// unless the run asks again or the answer never reached it (below).
 		const answering = this.#host.reply ? (this.waiting ?? this.#lapsed) : null;
 		this.#setWaiting(null);
 		if (!answering) {
@@ -258,6 +258,11 @@ export class ChatSession {
 				}
 			}
 		} catch (error) {
+			// Refused for who sent it, before the run was touched (an embed
+			// session whose token ran out, until its host sends the next one):
+			// the question is still open, so Try again answers it and Reset
+			// session still cancels its run.
+			if (answering && !resumed && (hasStatus(error, 401) || hasStatus(error, 403))) this.#setWaiting(answering);
 			const issues = withNodeNames(validationIssuesFromApiError(error), this.#host.nodes());
 			if (issues.length > 0) {
 				this.#append({ id: crypto.randomUUID(), role: 'error', text: m.editor_chat_blocked(), prompt: chatInput, issues });

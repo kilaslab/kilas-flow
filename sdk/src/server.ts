@@ -196,6 +196,10 @@ export interface EmbedSessionRequest {
 	 * It is host-asserted: KilasFlow signs it but never verifies it, so mint a
 	 * fresh session for each user rather than sharing one token. Omit it for
 	 * an unnamed session, which still records that an embedded editor acted.
+	 *
+	 * The editor's chat needs it to answer a question a Respond to Chat node
+	 * asks: only a session with the `id` that started the run may. Keep the
+	 * `id` the same in every token minted for one user.
 	 */
 	actor?: {
 		id: string;

@@ -661,11 +661,11 @@ func TestAChatFileIsCheckedByItsTypeAndItsContents(t *testing.T) {
 			if refusal != nil {
 				t.Fatalf("refused: %s", refusal.detail)
 			}
-			if file.mimeType != test.wantType {
-				t.Errorf("type = %q, want %q", file.mimeType, test.wantType)
+			if file.MimeType != test.wantType {
+				t.Errorf("type = %q, want %q", file.MimeType, test.wantType)
 			}
-			if strings.ContainsAny(file.name, `/\`) {
-				t.Errorf("file name = %q, want no path", file.name)
+			if strings.ContainsAny(file.Name, `/\`) {
+				t.Errorf("file name = %q, want no path", file.Name)
 			}
 		})
 	}

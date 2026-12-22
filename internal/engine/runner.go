@@ -111,6 +111,9 @@ type ExecutionContext struct {
 	// ActorKind): user for a signed-in person, key for an API key, embed for
 	// an embed session. Empty for trigger-started runs.
 	ActorKind string
+	// ActorID is the host's identifier for the user an embed session acted
+	// for, empty when the host named none and for every other kind.
+	ActorID string
 	// Stack is the workflow IDs already on the call chain, outermost first,
 	// including this one.
 	//

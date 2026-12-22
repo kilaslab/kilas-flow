@@ -439,7 +439,7 @@ func TestRespondToChatRefusesToWaitWhereNobodyCanAnswer(t *testing.T) {
 	byKey := canvas
 	byKey.ActorKind = repository.ActorKindKey
 	byEmbed := canvas
-	byEmbed.ActorKind = "embed"
+	byEmbed.ActorKind = repository.ActorKindEmbed
 	byMember := canvas
 	byMember.ActorKind = repository.ActorKindUser
 	retried := byMember
@@ -459,7 +459,7 @@ func TestRespondToChatRefusesToWaitWhereNobodyCanAnswer(t *testing.T) {
 		{"a workflow called from another's stack", nested, chatItem, subWorkflow},
 		{"a manual run with no chat message", canvas, workflow.Item{JSON: map[string]any{}}, onlyAChat},
 		{"a manual run an API key queued", byKey, chatItem, onlyAChat},
-		{"a manual run an embed session queued", byEmbed, chatItem, onlyAChat},
+		{"a manual run an embed session for nobody in particular queued", byEmbed, chatItem, "names no actor"},
 		{"a member's manual run with no chat session", byMember, noSession, onlyAChat},
 		{"a retry of the editor chat's run", retried, chatItem, "a retried run cannot wait"},
 	} {
@@ -507,12 +507,16 @@ func TestRespondToChatWaitsInTheEditorsChat(t *testing.T) {
 	executor := nodes.NewRespondToChatExecutor(nil, sqlGuard(), localPolicy())
 	ir := respondToChatIR(t, map[string]any{"operation": "sendAndWait", "message": "Which size?"})
 	item := workflow.Item{JSON: map[string]any{"action": "sendMessage", "sessionId": "s-1", "chatInput": "a shirt"}}
-	// A signed-in member's run, and the dashboard's on an install with
-	// sign-in off, which carries no actor.
-	for _, actor := range []string{repository.ActorKindUser, ""} {
+	// A signed-in member's run, one an embed session queued for a user its
+	// host named, and the dashboard's on an install with sign-in off, which
+	// carries no actor.
+	for _, actor := range []string{repository.ActorKindUser, repository.ActorKindEmbed, ""} {
 		run := respondToChatRun
 		run.Mode = string(execution.TriggerManual)
 		run.ActorKind = actor
+		if actor == repository.ActorKindEmbed {
+			run.ActorID = "auth0|ada"
+		}
 		_, err := executor.Execute(context.Background(), ir, workflow.NodeInput{"main": {item}}, engine.Request{
 			Trigger: chatTriggerAnsweringWith(webhook.ChatRespondNodes), Execution: run, Events: (&chatEvents{}).sink, Input: item,
 		})

@@ -67,6 +67,9 @@ func TestAFixedHostCredentialIsConfinedToItsServiceByDefault(t *testing.T) {
 		{"cohere", credentials.Record{Type: "cohereApi", Fields: map[string]string{"apiKey": "co-1"}}, "api.cohere.com"},
 		{"mistral cloud", credentials.Record{Type: "mistralCloudApi", Fields: map[string]string{"apiKey": "m-1"}}, "api.mistral.ai"},
 		{"hugging face", credentials.Record{Type: "huggingFaceApi", Fields: map[string]string{"apiKey": "hf_1"}}, "router.huggingface.co"},
+		// An AWS key signs for its own region's Bedrock and STS (FEAT-gt1dor).
+		{"aws", credentials.Record{Type: "aws", Fields: map[string]string{"region": " EU-central-1 "}}, "bedrock-runtime.eu-central-1.amazonaws.com"},
+		{"aws without a stored region", credentials.Record{Type: "aws"}, "sts.us-east-1.amazonaws.com"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()

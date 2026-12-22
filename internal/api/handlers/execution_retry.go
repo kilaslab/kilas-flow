@@ -5,14 +5,18 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/kilaslab/kilas-flow/internal/binary"
+	"github.com/kilaslab/kilas-flow/internal/chatfiles"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/ratelimit"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
+	"github.com/kilaslab/kilas-flow/nodes"
 )
 
 // This file holds the two operations that act on one execution's trace: the
@@ -107,12 +111,51 @@ func (handler *Executions) Retry(ctx context.Context, input *retryExecutionInput
 	// trigger: a retried webhook run is a production run, and keeps the
 	// workflow's static data as one. It records who asked for the retry, not
 	// who queued the original.
-	created, err := handler.history.QueueRetry(audited(ctx, ""), tenant, record, options, workflow.CatalogFor(handler.catalog, tenant.ID))
+	created, err := handler.queueRetry(audited(ctx, ""), tenant, record, options)
 	if err != nil {
 		return nil, handler.retryProblem(ctx, err)
 	}
 	handler.controller.Wake()
 	return &retryExecutionOutput{Status: http.StatusCreated, Body: executionResource(created)}, nil
+}
+
+// queueRetry queues the retry, with copies of the files a chat message brought.
+//
+// A stored file belongs to one execution, so the retry gets files of its own:
+// deleting the original, by hand or by retention, then takes nothing from the
+// retry, and deleting the retry leaves the original whole. Only a webhook run
+// of the Chat Trigger names files this way: other triggers (Telegram, an MCP
+// tool) take the sender's own fields as their item, and one of those under the
+// same key is that sender's data, retried as it arrived.
+func (handler *Executions) queueRetry(ctx context.Context, tenant repository.TenantScope, original execution.Record, options repository.RetryOptions) (execution.Record, error) {
+	if original.Trigger != execution.TriggerWebhook || !chatfiles.Carried(original.Input) {
+		return handler.history.QueueRetry(ctx, tenant, original, options, workflow.CatalogFor(handler.catalog, tenant.ID))
+	}
+	document, err := handler.history.RanDocument(ctx, tenant, original)
+	if err != nil {
+		return execution.Record{}, err
+	}
+	if !slices.ContainsFunc(document.Nodes, func(node workflow.Node) bool {
+		return node.ID == original.TriggerNodeID && node.Type == nodes.ChatTriggerNodeType
+	}) {
+		return handler.history.QueueRetry(ctx, tenant, original, options, workflow.CatalogFor(handler.catalog, tenant.ID))
+	}
+	if handler.binaries == nil {
+		return execution.Record{}, binary.ErrNotConfigured
+	}
+	var created execution.Record
+	err = chatfiles.Queue(ctx, handler.binaries, tenant.ID,
+		func(scope binary.Scope) (json.RawMessage, error) {
+			from := binary.Scope{TenantID: original.TenantID, ExecutionID: original.ID}
+			return chatfiles.Carry(handler.binaries, from, scope, original.Input)
+		},
+		func(executionID string, input json.RawMessage) (err error) {
+			retried := original
+			retried.Input, options.ExecutionID = input, executionID
+			created, err = handler.history.QueueRetry(ctx, tenant, retried, options, workflow.CatalogFor(handler.catalog, tenant.ID))
+			return err
+		})
+	return created, err
 }
 
 // finishedExecution reports whether a status is one no worker will act on again.
@@ -142,6 +185,16 @@ func (handler *Executions) retryProblem(ctx context.Context, err error) error {
 	var validation *workflow.ValidationErrors
 	if errors.As(err, &validation) {
 		return compileProblem(validation)
+	}
+	switch {
+	case errors.Is(err, chatfiles.ErrGone):
+		return huma.Error409Conflict("this execution started from a chat message with files, and they are no longer " +
+			"in this server's binary storage, so it cannot be retried: send the message again")
+	case errors.Is(err, binary.ErrTooLarge):
+		return huma.Error409Conflict("this execution started from a chat message with a file larger than this server " +
+			"now keeps (binary.max_bytes), so it cannot be retried")
+	case errors.Is(err, binary.ErrNotConfigured):
+		return huma.Error503ServiceUnavailable("this execution started from a chat message with files, and binary storage is not configured on this server")
 	}
 	return serverProblem(ctx, "workflow execution retry failed", err)
 }
@@ -263,6 +316,9 @@ func (handler *Executions) WithCredentials(store repository.CredentialRepository
 // the document cannot be read, so a confined caller is refused rather than let
 // through unchecked.
 //
+// A chat reply asks it too, with no options: the rest of the run it resumes
+// executes the revision the run began on.
+//
 // The check follows the revision the retry would execute, as a run's does: a
 // retry on the current revision is checked against the workflow's latest
 // document, the one `run` checks.
@@ -270,7 +326,7 @@ func (handler *Executions) confinedRetryProblem(ctx context.Context, record exec
 	if _, _, caller, confined := confinedCaller(ctx); !confined {
 		return nil
 	} else if handler.workflows == nil {
-		return huma.Error503ServiceUnavailable("workflow revisions unavailable: " + caller + " cannot retry here")
+		return huma.Error503ServiceUnavailable("workflow revisions unavailable: " + caller + " cannot run a stored revision here")
 	}
 	tenant := handler.tenants.Resolve(ctx)
 	if options.CurrentRevision {

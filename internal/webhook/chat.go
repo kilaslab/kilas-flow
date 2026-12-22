@@ -22,6 +22,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/kilaslab/kilas-flow/internal/chatfiles"
 	"github.com/kilaslab/kilas-flow/internal/embed"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/metrics"
@@ -53,16 +54,14 @@ import (
 
 // Reserved keys. chatMemoryParameter is a binding parameter, carried like
 // $credentials and $streamNodes. ChatFilesKey is a trigger-item key: the
-// files a message brought, read from the request here and stored by the
-// trigger's own run, which is the first place their execution exists to own
-// them.
+// files a message brought, read from the request here and stored under the
+// run's ID just before the run is queued.
 const (
 	chatMemoryParameter = "$chatMemory"
-	// ChatFilesKey carries a message's files from the boundary to the run, as
-	// [{fileName, mimeType, data}] with data in base64. The Chat Trigger's
-	// executor stores each one and replaces the list with the binaries and
-	// the `files` summary the workflow reads.
-	ChatFilesKey = "$chatFiles"
+	// ChatFilesKey names a message's files to the run, never their contents
+	// (see package chatfiles). The Chat Trigger's executor replaces the list
+	// with the binaries and the `files` summary the workflow reads.
+	ChatFilesKey = chatfiles.Key
 )
 
 // The chat's own settings and protocol values, in n8n's spelling.
@@ -322,9 +321,9 @@ func (handler *Handler) serveChat(w http.ResponseWriter, r, released *http.Reque
 		return
 	}
 	if len(message.files) > 0 && handler.binaries == nil {
-		// The run stores the files, and a server with no binary storage has
-		// nowhere to put them. Refused here, before a run that could only
-		// fail, and named for the operator in the log.
+		// The files are stored before the run is queued, and a server with no
+		// binary storage has nowhere to put them. Refused here, before
+		// anything is claimed, and named for the operator in the log.
 		handler.logger.Warn("a chat message with files was refused: this server has no binary storage (binary.root)",
 			"route", binding.Route, "workflow", binding.WorkflowID)
 		handler.count(binding.TenantID, metrics.WebhookRefused)
@@ -345,7 +344,7 @@ func (handler *Handler) serveChat(w http.ResponseWriter, r, released *http.Reque
 		handler.serveChatResponseNodes(w, r, released, binding, message, payload)
 		return
 	}
-	record, queued := handler.queueDelivery(w, r, released, binding, payload)
+	record, queued := handler.queueDelivery(w, r, released, binding, payload, message.files)
 	if !queued {
 		return
 	}
@@ -486,14 +485,8 @@ type chatMessage struct {
 	sessionID string
 	chatInput string
 	metadata  map[string]any
-	files     []chatFile
-}
-
-// chatFile is one uploaded file, its type already checked.
-type chatFile struct {
-	name     string
-	mimeType string
-	data     []byte
+	// files are the uploaded files, their types already checked.
+	files []chatfiles.File
 }
 
 // chatRefusal is a request refused before it became anything: the status and
@@ -510,6 +503,8 @@ func refuseChat(status int, detail string) *chatRefusal {
 // item is the trigger item a message starts its run with. It is built from
 // the checked fields alone, so a key the caller added never reaches the
 // workflow, and `user` is always the server's: a caller cannot name itself.
+// The message's files are not on it: they are queued beside it (see queueRun),
+// so that their contents are never part of what the execution store keeps.
 func (message chatMessage) item(caller ChatCaller) map[string]any {
 	item := map[string]any{"action": message.action, "sessionId": message.sessionID}
 	if message.action == ChatActionSend {
@@ -517,16 +512,6 @@ func (message chatMessage) item(caller ChatCaller) map[string]any {
 	}
 	if message.metadata != nil {
 		item["metadata"] = message.metadata
-	}
-	if len(message.files) > 0 {
-		files := make([]any, 0, len(message.files))
-		for _, file := range message.files {
-			files = append(files, map[string]any{
-				"fileName": file.name, "mimeType": file.mimeType,
-				"data": base64.StdEncoding.EncodeToString(file.data),
-			})
-		}
-		item[ChatFilesKey] = files
 	}
 	if caller.UserID != "" {
 		item["user"] = map[string]any{"id": caller.UserID, "email": caller.Email}
@@ -638,7 +623,7 @@ func readChatMultipart(raw []byte, contentType, allowed string) (chatMessage, *c
 	reader := multipart.NewReader(bytes.NewReader(raw), parameters["boundary"])
 	var (
 		fields chatFields
-		files  []chatFile
+		files  []chatfiles.File
 		seen   = map[string]bool{}
 	)
 	for parts := 0; ; parts++ {
@@ -709,7 +694,7 @@ func readChatMultipart(raw []byte, contentType, allowed string) (chatMessage, *c
 
 // checkChatFields holds a message to the protocol, whichever encoding it
 // arrived in.
-func checkChatFields(fields chatFields, files []chatFile) (chatMessage, *chatRefusal) {
+func checkChatFields(fields chatFields, files []chatfiles.File) (chatMessage, *chatRefusal) {
 	switch fields.action {
 	case ChatActionSend, ChatActionLoad:
 	case "":
@@ -750,7 +735,7 @@ func checkChatFields(fields chatFields, files []chatFile) (chatMessage, *chatRef
 // to decide; one it can (a PNG, a PDF, an HTML page) must be allowed too, so a
 // page renamed photo.png is not let in by its name. An allow-all list checks
 // neither, because it admits whatever either says.
-func checkChatFile(fileName, declared string, contents []byte, allowed string) (chatFile, *chatRefusal) {
+func checkChatFile(fileName, declared string, contents []byte, allowed string) (chatfiles.File, *chatRefusal) {
 	name := filepath.Base(strings.ReplaceAll(fileName, "\\", "/"))
 	if name == "." || name == "/" || !utf8.ValidString(name) {
 		name = "file"
@@ -768,13 +753,13 @@ func checkChatFile(fileName, declared string, contents []byte, allowed string) (
 	list := mimeList(allowed)
 	if !list.all {
 		if !list.allows(declaredType) {
-			return chatFile{}, refuseChat(http.StatusBadRequest, "This chat does not take "+declaredType+" files.")
+			return chatfiles.File{}, refuseChat(http.StatusBadRequest, "This chat does not take "+declaredType+" files.")
 		}
 		if !genericSniff(sniffed) && !list.allows(sniffed) {
-			return chatFile{}, refuseChat(http.StatusBadRequest, "This chat does not take "+sniffed+" files, which is what "+name+" contains.")
+			return chatfiles.File{}, refuseChat(http.StatusBadRequest, "This chat does not take "+sniffed+" files, which is what "+name+" contains.")
 		}
 	}
-	return chatFile{name: name, mimeType: declaredType, data: contents}, nil
+	return chatfiles.File{Name: name, MimeType: declaredType, Data: contents}, nil
 }
 
 // genericSniff reports a sniffed type that says what a file is not rather

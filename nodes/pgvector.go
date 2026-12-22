@@ -30,6 +30,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
@@ -857,6 +858,14 @@ type EmbeddingsExecutor struct {
 	client *http.Client
 	policy safehttp.Policy
 	store  VectorAvailability
+	// googleTokens mints the tokens Vertex AI embeddings are called with and
+	// keeps them until they expire; see ServiceAccountTokens for why one
+	// tenant's never reaches another.
+	googleTokens *credentials.ServiceAccountTokens
+	// now and sleep are the clock, replaced in a test: a Bedrock request is
+	// signed for its time, and a throttled one waits before it goes again.
+	now   func() time.Time
+	sleep func(ctx context.Context, wait time.Duration) error
 }
 
 // NewEmbeddingsExecutor binds the executor to the deployment's outbound
@@ -864,7 +873,11 @@ type EmbeddingsExecutor struct {
 func NewEmbeddingsExecutor(policy safehttp.Policy, store VectorAvailability) *EmbeddingsExecutor {
 	modelPolicy := policy
 	modelPolicy.Timeout = 0
-	return &EmbeddingsExecutor{client: safehttp.NewClient(modelPolicy), policy: policy, store: store}
+	return &EmbeddingsExecutor{
+		client: safehttp.NewClient(modelPolicy), policy: policy, store: store,
+		googleTokens: credentials.NewServiceAccountTokens(safehttp.NewClient(policy), googleServiceAccountTokenURL),
+		now:          time.Now, sleep: sleepWithContext,
+	}
 }
 
 // Execute implements engine.Executor.

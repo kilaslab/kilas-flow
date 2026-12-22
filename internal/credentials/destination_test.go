@@ -299,6 +299,37 @@ func TestAnUpdateThatMovesWhereSecretsGoMustSendThemAgain(t *testing.T) {
 	}
 }
 
+// The region Vertex AI added to googleApi is no address of the key's: setting it
+// on a credential stored without one keeps the key. An AWS region is part of the
+// hosts the key signs for, so moving it takes the secrets again.
+func TestARegionAsksForTheSecretAgainOnlyWhereItMovesTheHost(t *testing.T) {
+	t.Parallel()
+	google := map[string]string{"email": "sa@p.iam.gserviceaccount.com", "privateKey": "stored", "delegatedEmail": ""}
+	aws := map[string]string{"accessKeyId": "AKID", "secretAccessKey": "stored", "sessionToken": "stored"}
+	for _, test := range []struct {
+		typeID, region string
+		stored         map[string]string
+		refused        bool
+	}{
+		{"googleApi", "europe-west4", google, false},
+		{"googleApi", "", google, false},
+		{"aws", "us-east-1", aws, false}, // the default, written out
+		{"aws", "eu-central-1", aws, true},
+	} {
+		after := map[string]string{}
+		for key, value := range test.stored {
+			after[key] = value
+		}
+		after["region"] = test.region
+		err := credentials.RequireSecretsOnNewTarget(
+			credentials.Record{Type: test.typeID, Fields: test.stored},
+			credentials.Record{Type: test.typeID, Fields: after}, map[string]string{"region": test.region})
+		if (err != nil) != test.refused {
+			t.Errorf("%s to region %q: %v, want refused = %v", test.typeID, test.region, err, test.refused)
+		}
+	}
+}
+
 // A Google or generic OAuth2 credential's tokens are written by Connect, so
 // nobody can type them again: a move drops them, and the credential must be
 // connected again, while the client secret a person typed must be retyped.

@@ -3,7 +3,9 @@ package nodes
 import (
 	"context"
 	"net/http"
+	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -21,4 +23,17 @@ func NewEmbeddingsExecutorWithClientForTest(policy safehttp.Policy, store Vector
 
 func ExecuteProviderEmbeddingsForTest(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
 	return executeProviderEmbeddings(ctx, ir, input, request)
+}
+
+// WithClockForTest replaces the time a Bedrock request is signed for and the
+// wait before a retry.
+func (executor *EmbeddingsExecutor) WithClockForTest(now func() time.Time, sleep func(context.Context, time.Duration) error) *EmbeddingsExecutor {
+	executor.now, executor.sleep = now, sleep
+	return executor
+}
+
+// WithGoogleTokensForTest mints service-account tokens at tokenURL.
+func (executor *EmbeddingsExecutor) WithGoogleTokensForTest(client *http.Client, tokenURL string) *EmbeddingsExecutor {
+	executor.googleTokens = credentials.NewServiceAccountTokens(client, tokenURL)
+	return executor
 }

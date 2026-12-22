@@ -977,6 +977,11 @@ export interface Field {
 
 export interface CredentialTypeResource {
   /**
+     * Hosts of the default scope when the defaultDomainsFrom field holds one label of them rather than a URL, with {field} where its value goes, such as sts.{region}.amazonaws.com
+     * @nullable
+     */
+  defaultDomainPatterns?: string[] | null;
+  /**
      * Hosts a credential of this type is confined to when it is saved with no allowed domains
      * @nullable
      */
@@ -7248,7 +7253,7 @@ export const getReplyToExecutionChatUrl = (id: string,) => {
 }
 
 /**
- * Answers the question a Respond to Chat node set to wait asked in a run the editor's test chat started, as the public chat's next message in the session would: the reply becomes the waiting node's output, with the text in chatInput, and the run is queued again. Only a signed-in member may answer, only a manual run a signed-in member queued from the chat (not a retry), and only in the session that started it. A run that is not waiting on the chat, whose wait expired, or whose question another reply answered first is refused with 409; the wait is consumed in one step, so of two racing replies one resumes the run. Text only: a reply carries no files.
+ * Answers the question a Respond to Chat node set to wait asked in a run the editor's test chat started, as the public chat's next message in the session would: the reply becomes the waiting node's output, with the text in chatInput, and the run is queued again. Only a manual run queued from the chat (not a retry) is answered, and only in the session that started it: a signed-in member answers a member's run, and an embed session with workflow:run answers a run of its own workflow that a session with the same actor id started (403 otherwise, and for a session that names no actor). An API key answers none. A run that is not waiting on the chat, whose wait expired, or whose question another reply answered first is refused with 409; the wait is consumed in one step, so of two racing replies one resumes the run. Text only: a reply carries no files.
  * @summary Answer a run's chat question from the editor
  */
 export const replyToExecutionChat = async (id: string,

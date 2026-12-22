@@ -154,19 +154,41 @@ itself. Each file is stored under the run and attached as binary `data0`,
 `data1`, … in the order sent, and `files` describes them. File uploads need
 binary storage ([`binary.root`](/operate/configuration-reference/#binaryroot));
 on a server without it, a message with files is refused with `415` before
-anything runs.
+anything runs, and one with a file larger than
+[`binary.max_bytes`](/operate/configuration-reference/#binarymax_bytes) with
+`413`.
 
 Files reach the run only from the chat's own address: a run started any other
 way (the run API, a sub-workflow call) whose input imitates them has them
 dropped, not stored.
 
 :::caution[Retention]
-The files travel from the chat to its run inside the queued message, so the
-execution's stored input keeps a base64 copy of them for as long as the
-execution itself is kept, even after the stored files are deleted, and anyone
-who can read the execution can read that copy. Keep execution retention short
-for chats that take files, or leave uploads off where that matters.
+A message's files are written to binary storage before its run is queued, and
+are kept nowhere else: the execution holds their names, types, sizes and ids,
+never their contents. They are deleted with the execution, by hand or by
+execution retention, so keep that retention short for chats that take files.
+Anyone who can read the execution can download them until then. If the server
+stops, or loses the database, just as a message is queued, the files of a run
+that was never stored are deleted by a sweep about an hour later.
+
+What a workflow does with a file's contents is its own: a node that decodes a
+file into its items puts that text in the execution.
 :::
+
+A retry gets copies of the files, so deleting the original run takes nothing
+from it. When the original's files are gone the retry is refused with `409`,
+and the message has to be sent again.
+
+In a split [API and worker deployment](/operate/deployment/#roles) the process
+that takes the message stores its files and a worker reads them, so
+`binary.root` must be storage they share. Without it the run fails and says
+that the file is not in the worker's binary storage.
+
+Executions recorded by a build from before this change keep the base64 copy
+their input was stored with until they are deleted or pruned. The executions
+API no longer serves that copy, and a retry of such a run holds none. When you
+upgrade a split deployment to this version, upgrade the workers first: an
+older worker reads the files of a message taken by a newer server as empty.
 
 **Allowed file types** is a comma-separated list of exact types and
 `type/*` families (`image/*, application/pdf`); `*` takes anything. A file is
@@ -431,9 +453,34 @@ editor: the panel's conversation is not kept, so nothing could answer it later.
 A run started with **Execute** whose sample input is a chat message stops at
 the question with nobody to answer it, so the editor cancels it and says to
 send the message from the Chat panel instead. Waiting is still refused,
-before anything is said, in a manual run an API key or an embed session queued
-(the embedded editor's Chat panel cannot answer it), in a retry and in a
+before anything is said, in a manual run an API key queued, in a retry and in a
 called sub-workflow. A reply from the panel carries text only.
+
+#### In the embedded editor
+
+The embedded editor's Chat panel asks and answers the same way, once the host
+names its user: [create the embed session](/reference/api/embed/) with an
+`actor`, and give every later token for that user the same `actor.id`. All the
+users of one embedded workflow can read its runs, so the actor is what tells
+whose question it is:
+
+- An embed session answers only a run of its own workflow that a session with
+  the same `actor.id` started from the Chat panel, in the same chat session,
+  while it waits on the chat. It needs `workflow:run`. Another user's run is
+  refused with `403`, and so is every run for a session with no actor.
+- The token may change while the run waits. A host that replaces an expiring
+  one with [`setSession`](/guides/embed-sessions/#lifetime-and-refresh) keeps
+  the question open; an expired token answers nothing (`401`).
+- The reply is held to what the token it comes with may reference, as a run
+  is. A new token that no longer grants a credential the run uses is refused.
+- In a run started by a session with no actor, a node set to `sendAndWait`
+  fails before it asks and says that the session names no actor.
+- An approval, a form and a webhook wait are never answered from an embed
+  session, nor is a question in a run a member, an API key or the public chat
+  started.
+
+`actor.id` is what your backend says it is. Give each user their own: users who
+share one can answer each other's questions.
 
 ## Earlier messages
 
