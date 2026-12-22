@@ -144,6 +144,21 @@ export type FrameEnvironment = {
 };
 
 /**
+ * Calls `done` in the second animation frame from now: after the update that
+ * asked for it has been drawn once. A panel that opens over a large canvas
+ * puts its content in here (FEAT-zhdxc4 AC2, FEAT-ys734v AC2), so the frame
+ * that opens it does not also build everything inside it. Returns a cancel.
+ */
+export function afterNextPaint(done: () => void, env: FrameEnvironment = globalThis): () => void {
+	const nextFrame = env.requestAnimationFrame ?? ((callback: FrameRequestCallback) => setTimeout(() => callback(0), 16) as unknown as number);
+	const cancelFrame = env.cancelAnimationFrame ?? ((handle: number) => clearTimeout(handle));
+	let frame = nextFrame(() => {
+		frame = nextFrame(() => done());
+	});
+	return () => cancelFrame(frame);
+}
+
+/**
  * Calls `done` once the exit an element has just been switched to has played:
  * the node picker and the inspector stay mounted while they leave
  * (FEAT-ys734v AC2, FEAT-zhdxc4 AC2) and unmount here.

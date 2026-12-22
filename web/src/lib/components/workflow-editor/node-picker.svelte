@@ -7,8 +7,8 @@
 	import * as m from '#lib/paraglide/messages.js';
 
 	import { catalogEntries, entryLabel, fallbackEntry, matchedAlias, searchCatalog, type CatalogEntry } from '#lib/workflow-editor/catalog.js';
-	import { buildPickerRows } from '#lib/workflow-editor/picker-rows.js';
-	import { afterExit } from '#lib/workflow-editor/motion.js';
+	import { buildPickerRows, firstPickerRows, PICKER_ROWS_PER_FRAME, rowsToFill } from '#lib/workflow-editor/picker-rows.js';
+	import { afterExit, afterNextPaint } from '#lib/workflow-editor/motion.js';
 	import { railWidth } from '#lib/workflow-editor/rail-width.svelte.js';
 
 	import NodeIcon from './node-icon.svelte';
@@ -80,17 +80,32 @@
 	// not jump back to every node while it fades out.
 	let present = $state(false);
 	let leaving = $state(false);
+	let drawnRows = $state(0);
 	$effect.pre(() => {
 		const isOpen = open;
 		untrack(() => {
 			if (isOpen) {
 				if (!present || leaving) query = '';
+				// Here and not after the update that opens the panel: the row last
+				// pointed at would have it draw the list down to that row at once.
+				activeIndex = 0;
+				if (!present) drawnRows = rowsToFill(globalThis.innerHeight);
 				present = true;
 				leaving = false;
 			} else if (present) {
 				leaving = true;
 			}
 		});
+	});
+
+	// The list is drawn in steps as the picker opens (FEAT-ys734v AC2): what
+	// fills the panel in its first frame, the rest a few rows a frame below the
+	// fold. The arrow keys may run ahead of it, so the rows up to the active
+	// one are always there: aria-activedescendant must name a row that exists.
+	const shownGroups = $derived(firstPickerRows(rows.groups, Math.max(drawnRows, activeIndex + 1)));
+	$effect(() => {
+		if (!present || leaving || drawnRows >= rows.flat.length) return;
+		return afterNextPaint(() => (drawnRows += PICKER_ROWS_PER_FRAME));
 	});
 
 	// The exit's own animations say when it is over: the token durations in
@@ -108,7 +123,6 @@
 	$effect(() => {
 		if (open && !wasOpen) {
 			returnFocus = globalThis.document.activeElement instanceof HTMLElement ? globalThis.document.activeElement : null;
-			activeIndex = 0;
 			void tick().then(() => searchInput?.focus());
 		}
 		wasOpen = open;
@@ -261,7 +275,7 @@
 						</button>
 					</div>
 				{:else}
-					{#each rows.groups as group (group.suggested ? '\u0000suggested' : group.category)}
+					{#each shownGroups as group (group.suggested ? '\u0000suggested' : group.category)}
 						{@const headingID = group.suggested ? 'node-picker-suggested' : `node-category-${group.category}`}
 						<div role="group" aria-labelledby={headingID}>
 							<!-- Sticky, so a long group still says which category the rows under

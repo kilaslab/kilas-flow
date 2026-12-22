@@ -134,6 +134,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   Approvals, forms and webhook waits
   stay closed to every embed session. See
   [Chat Trigger](docs/src/content/docs/concepts/chat-trigger.md#in-the-embedded-editor).
+  actor is told so when the node would ask. Approvals, forms and webhook waits
+  stay closed to every embed session. See
+  [Chat Trigger](docs/src/content/docs/concepts/chat-trigger.md#in-the-embedded-editor).
+
+- **n8n's Respond to Chat imports and exports.** `@n8n/n8n-nodes-langchain.chat` (1 to 1.3) maps onto `kilasflow.respondToChat` with its message, operation (version 1's `waitUserReply`, true when left out, becomes the matching operation), memory option and Memory edge, so a chat set to `responseNodes` imports without a blocking note; the report names a wait with no limit (a wait here then ends after 24 hours), approval and form replies, a missing message and options given as one expression (blocking; a memory wired to such a node is kept), the reply n8n also added to memory, and, where a step reads the node's output, 1.1's and 1.3's output shapes; export writes the version it came from, or 1.2 for a node written here or imported from 1. See [Migrating from n8n](docs/src/content/docs/guides/n8n-migration.md#triggers).
 
 - **Importing an n8n chat keeps it public.** The n8n importer carries the Chat
   Trigger's settings from every version n8n publishes (1 to 1.5): public,
@@ -778,6 +783,16 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   there stalled frames for 130 to 250 ms while the inspector opened. While
   the inspector leaves it lies over the canvas and lets clicks through.
   With *reduce motion* set it fades over 120 ms at most.
+- The node inspector and the node picker open more smoothly beside a large
+  canvas. The inspector's fields are built in the frame after its column
+  opens, the picker draws the rows that fill its panel first and the rest a
+  few a frame, and the canvas has a layer of its own, so a panel sliding over
+  it no longer has every step under it painted again. On a 300-node canvas in
+  CI the picker's entrance went from 3 or 4 frames of over 33 ms to none, and
+  the inspector's from a longest frame of 83 to 133 ms to one of 33 to 67 ms.
+- The placeholder for a webhook's address in the node inspector is as tall as
+  the address, which wraps in the narrow panel, so the fields under it stay
+  put when it arrives. At the default width they used to move down 30 px.
 - The workflow editor, an execution's page (and the run beside a workflow's
   Executions tab), an execution's graph and a webhook's address in the node
   inspector load behind skeletons instead of a line of "Loading…" text: blocks

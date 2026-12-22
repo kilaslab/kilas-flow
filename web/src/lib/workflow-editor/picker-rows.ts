@@ -54,6 +54,37 @@ export function buildPickerRows(entries: CatalogEntry[], suggestedType: string |
 	return { flat, groups };
 }
 
+/** A picker row's least height in CSS pixels (its `min-h-10`). */
+export const PICKER_ROW_PX = 40;
+/** Rows the picker adds to its list per frame once it is open. */
+export const PICKER_ROWS_PER_FRAME = 12;
+
+/**
+ * How many rows the picker draws in the frame that opens it: enough to fill a
+ * panel `height` px tall, and no more. The catalogue is some 160 rows, of
+ * which a panel shows about 20; building them all at once held the first
+ * frame of the entrance past 33 ms (FEAT-ys734v AC2).
+ */
+export function rowsToFill(height: number): number {
+	return Math.max(1, Math.ceil(height / PICKER_ROW_PX));
+}
+
+/**
+ * The groups holding the first `limit` rows in the order the list draws them.
+ * A group cut short keeps the rows it has room for, one with none is left
+ * out, and a group that fits is the same object, so nothing in it redraws.
+ */
+export function firstPickerRows(groups: PickerGroup[], limit: number): PickerGroup[] {
+	const shown: PickerGroup[] = [];
+	let room = limit;
+	for (const group of groups) {
+		if (room <= 0) break;
+		shown.push(group.rows.length <= room ? group : { ...group, rows: group.rows.slice(0, room) });
+		room -= group.rows.length;
+	}
+	return shown;
+}
+
 /**
  * A row's element id, which the keyed list and aria-activedescendant both
  * rely on being unique. A plain entry keeps the id it has always had; a mode
