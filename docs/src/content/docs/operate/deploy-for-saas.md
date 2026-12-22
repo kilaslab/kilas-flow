@@ -247,7 +247,8 @@ whatever worker is free. There is no tenant-to-worker pinning.
 - **Backups**: `pg_dump` the database on a schedule and before every change
   below. A dump is the form that survives a move between machines and
   PostgreSQL majors. When the schema recipe is in play, the dump is of the
-  one database; the kilasflow schema goes with it (see
+  one database; the kilasflow schema goes with it. Back up the data directory
+  (`binary.root`, `sql.sqlite_root`) and keep the keys as well (see
   [Backup and restore: PostgreSQL](/operate/upgrades/#backup-and-restore-postgresql)).
 - **Pin the image tag and the SDK version together.** Releases publish the
   image to `ghcr.io/kilaslab/kilasflow:vX.Y.Z` and the SDK to
