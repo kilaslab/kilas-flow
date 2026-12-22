@@ -4686,7 +4686,7 @@ Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `path` | string | yes | — | A label for this endpoint. The public URL uses an opaque route minted on activation, so two workflows may share a label as long as they are in different tenants. |
+| `path` | string | yes | — | A label for this endpoint, for you to recognise it by. The public URL uses an opaque route minted on activation, so several workflows may share a label. |
 | `deliveryIdHeader` | string | no | — | Header carrying the sender's own identifier for a delivery, such as X-Webhook-Request-Id. When set, a repeated delivery with the same identifier is answered without running the workflow again. Leave empty to run every request. |
 | `httpMethod` | options | yes | `GET` |  Options: `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`. |
 | `multipleMethods` | boolean | no | `false` | Answer several methods on one endpoint, which is how n8n's v2.1 webhook works. |

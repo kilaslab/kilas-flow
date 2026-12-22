@@ -39,13 +39,10 @@ someone's answer, it is saved and gives its worker back.
 
 ## What is in it
 
-<!-- generated:catalogue-size -->
-A default install serves 155 distinct node types across 164 type-and-version pairs: 151 types (158 pairs) compiled into the binary, counting the `kilasflow.unsupported` import placeholder for nodes KilasFlow does not implement, and 4 types (6 pairs) from the declarative packs it ships with.
-<!-- /generated:catalogue-size -->
-
-[All nodes](/reference/node-catalogue/) describes each of them. If one you need
-is missing, you can call any HTTP API, write JavaScript, or
-[add your own nodes](/guides/build-nodes-for-your-api/).
+More than 150 nodes: HTTP, SQL databases, files, Slack, Telegram, WhatsApp, Google
+Sheets, AI models and more. [All nodes](/reference/node-catalogue/) describes
+each of them. If one you need is missing, you can call any HTTP API, write
+JavaScript, or [add your own nodes](/guides/build-nodes-for-your-api/).
 
 KilasFlow also reads and writes n8n's workflow files. It is not a copy of n8n:
 none of n8n's code is in it, only its file format, written again from scratch.
@@ -71,9 +68,9 @@ tenants](/concepts/tenancy-and-embedding/) goes into detail.
 
 **A run cut off by a crash starts again from its first step.** If the server
 dies in the middle of a run, another worker picks the run up and repeats it. A
-step that had already charged a card can charge it again, so send such calls with
-an idempotency key where the service accepts one. A run that was waiting is safe: it
-continues from where it stopped.
+step that had already charged a card can charge it again, so where the service
+accepts an idempotency key (a name for the call, so that it counts once), send
+one. A run that was waiting is safe: it continues from where it stopped.
 
 **One wait lasts seven days at most.** A step that waits for a call, and names
 no deadline, gives up after 24 hours. A workflow called by another workflow
@@ -102,4 +99,5 @@ every change that you could notice.
 - To run it for real, read [Deployment](/operate/deployment/) and
   [Security](/operate/security/).
 - A coding agent can read these pages as [`llms.txt`](/llms.txt), and use
-  KilasFlow through its command line or as an MCP server.
+  KilasFlow through its command line, or over MCP, the protocol agents use to find
+  tools.

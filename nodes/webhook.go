@@ -160,7 +160,7 @@ func webhookTrigger() node.Definition {
 		Parameters: []node.PropertyDefinition{
 			{
 				Key: "path", Label: "Path", Kind: node.PropertyString, Required: true,
-				Description: "A label for this endpoint. The public URL uses an opaque route minted on activation, so two workflows may share a label as long as they are in different tenants.",
+				Description: "A label for this endpoint, for you to recognise it by. The public URL uses an opaque route minted on activation, so several workflows may share a label.",
 			},
 			{
 				Key: "deliveryIdHeader", Label: "Delivery ID Header", Kind: node.PropertyString,

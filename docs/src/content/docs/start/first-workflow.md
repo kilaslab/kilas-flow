@@ -17,13 +17,14 @@ with the command line.
 running and asks for no sign-in. Go straight to [step
 2](#2-build-the-workflow-in-the-editor). You need `curl`, and `jq` for step 5.
 
-**You have a binary you built?** ([Building from
+**You built the binary yourself?** ([Building from
 source](/start/install/#building-from-source) makes `bin/kilasflow`.) Do step 1,
-which also turns sign-in on. You need two terminals in the root of the checkout,
+which also turns sign-in on. If the Docker one is still running, stop it first with
+`docker compose down`, because both use port 8080. You need two terminals in the root of the checkout,
 and `curl`, `jq` and `openssl`.
 
-CI runs every command on this page against a fresh build, so what is printed
-here is what you will see.
+CI runs every command on this page against a fresh build and compares the
+answers. The clicks in steps 2 to 4 it replaces with the file from step 5.
 
 ## 1. Start the server from a build
 

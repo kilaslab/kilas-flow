@@ -501,8 +501,8 @@ generate-skills-command-reference-check: ## Fail if the router skill's command r
 	$(GO) run ./scripts/skills-command-reference --check
 
 # The docs state facts about the product that a person cannot keep right by hand:
-# how many node types a default install serves (concepts/node-registry.md and
-# start/what-kilasflow-is.md), what each exit code means (reference/cli.md),
+# how many node types a default install serves (concepts/node-registry.md),
+# what each exit code means (reference/cli.md),
 # how many credential types ship (concepts/credentials.md) and how many
 # operations the HTTP API serves (reference/api-contract.md, counted from the
 # handler registrations the OpenAPI document is generated from). Each is written

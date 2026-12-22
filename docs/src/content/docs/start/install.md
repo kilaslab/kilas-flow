@@ -38,8 +38,7 @@ Ask the server whether it is ready:
 curl http://localhost:8080/api/v1/ready
 ```
 
-The answer starts with `{"status":"ok","database":"ok"`. If there is no answer,
-read the log with `docker compose logs -f`. If something else uses port 8080,
+The answer holds `"status":"ok","database":"ok"`. If there is no answer, read the log with `docker compose logs -f`. If something else uses port 8080,
 set `KILASFLOW_HOST_PORT` in `.env` and run the last command again.
 
 Use both `-f` flags every time you start this stack. `compose.yaml` alone never
@@ -47,8 +46,9 @@ builds.
 
 ## Turning authentication on
 
-A fresh install trusts everyone who can reach it. That is fine on your own
-machine and nowhere else. Before others can reach the server, add an account and
+A fresh install trusts everyone who can reach it, and Docker opens port 8080 to
+your whole network. That is fine for a first look on a network you trust. Before
+anyone else can reach the server, add an account and
 a signing key to `.env`, with your own email and password:
 
 ```sh
@@ -57,20 +57,21 @@ KILASFLOW_AUTH_ENABLED=true
 KILASFLOW_AUTH_SIGNING_KEY=$(openssl rand -base64 32)
 KILASFLOW_AUTH_BOOTSTRAP_EMAIL=you@example.com
 KILASFLOW_BOOTSTRAP_PASSWORD=a-real-password
+# Only on your own machine, over plain http://localhost:
+KILASFLOW_AUTH_COOKIE_INSECURE=true
 EOF
 ```
 
+The last line lets the browser stay signed in without HTTPS. Leave it out on a
+server others can reach.
+
 Then run the `docker compose` command from the top of this page again. The log
-says `created the first account email=you@example.com`, and the editor asks you
-to sign in.
+says `created the first account`, and the editor asks you to sign in.
 
 - **The account is made once**, on an install that has none. Take the password
   out of `.env` after your first sign-in.
 - **Without a signing key the server refuses to start**, so you cannot lock
   yourself out by forgetting it.
-- **On plain `http://localhost`**, add `KILASFLOW_AUTH_COOKIE_INSECURE=true`, or
-  the browser drops the session cookie. Never set it on a server others can
-  reach.
 
 [Security](/operate/security/) covers the rest.
 
@@ -79,7 +80,13 @@ to sign in.
 A release is a tag such as `v0.1.0`, with an image of the same name. The
 [tags page](https://github.com/kilaslab/kilas-flow/tags) lists the ones that
 exist. Check the tag out, so the Compose files match the image, and name the
-same version in `.env`:
+same version in `.env`.
+
+:::caution[Not on data from `main`]
+An older release cannot open a database that a newer build has used. If you have
+already run `main`, start the release with empty data: `docker compose down -v`
+deletes what is there.
+:::
 
 ```sh
 git checkout v0.1.0     # or a newer tag from the tags page
@@ -92,19 +99,20 @@ could upgrade you when you didn't mean to.
 
 These pages describe `main`. A release has what the
 [changelog](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md) lists
-up to its version. An older release cannot open a database that a newer build
-has used, so do not go back from `main` to a release on the same data.
+up to its version.
 
 ## PostgreSQL instead of SQLite
 
-SQLite is enough for one server. To use PostgreSQL, add its overlay:
+SQLite is enough for one server. To use PostgreSQL, add one more Compose file:
 
 ```sh
 docker compose -f compose.yaml -f compose.build.yaml -f compose.postgres.yaml up -d --build
 ```
 
 It starts a PostgreSQL container, waits for it, and connects KilasFlow to it.
-Set your own `KILASFLOW_POSTGRES_PASSWORD` in `.env` first.
+Set your own `KILASFLOW_POSTGRES_PASSWORD` in `.env` first. From then on, name all
+three files in every `docker compose` command on this page. Without
+`compose.postgres.yaml` you would start an empty SQLite install instead.
 
 Choose before you build anything you want to keep. Data does not move between
 the two: the PostgreSQL install starts empty, and what was in SQLite stays there.
@@ -113,7 +121,7 @@ the two: the PostgreSQL install starts empty, and what was in SQLite stays there
 
 A PostgreSQL server of your own needs one thing for vector search, the
 `vector` extension from [pgvector](https://github.com/pgvector/pgvector). The
-Compose overlay already has it. On a managed database, have its owner run this
+container above already has it. On a managed database, have its owner run this
 once:
 
 ```sql
@@ -125,6 +133,9 @@ the vector nodes. A later start sets them up once the extension is there. See
 [Vector search](/guides/vector-search/).
 
 ## Upgrading
+
+These commands are for SQLite. For PostgreSQL, see [Backups and
+upgrades](/operate/upgrades/).
 
 Copy your data first. An upgrade changes the database and there is no way back
 but that copy:
@@ -145,8 +156,6 @@ docker compose -f compose.yaml -f compose.build.yaml up -d --build
 If you run a release, check out the new tag, change the version in
 `KILASFLOW_IMAGE`, and run `docker compose pull` and `docker compose up -d`.
 `http://localhost:8080/api/v1/health` says which version is running.
-
-[Backups and upgrades](/operate/upgrades/) has the details, PostgreSQL included.
 
 ## Stopping and removing
 
