@@ -76,7 +76,7 @@ const WaitExpiredCode = "wait.expired"
 type executionWaitModel struct {
 	ID          uint   `gorm:"primaryKey;autoIncrement"`
 	TenantID    string `gorm:"not null;size:64;index:idx_execution_waits_execution,priority:1"`
-	ExecutionID string `gorm:"not null;size:64;index:idx_execution_waits_execution,priority:2"`
+	ExecutionID string `gorm:"not null;size:64;index:idx_execution_waits_execution,priority:2;index:idx_execution_waits_execution_id"`
 	WorkflowID  string `gorm:"not null;size:64"`
 	NodeID      string `gorm:"not null;size:64"`
 	Mode        string `gorm:"not null;size:32"`

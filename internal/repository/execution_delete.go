@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"gorm.io/gorm"
 
@@ -69,7 +70,7 @@ func (store *GORMExecutionStore) DeleteFinished(
 			return fmt.Errorf("discard the payloads of execution %s: %w", executionID, err)
 		}
 	}
-	removed, err := store.deleteExecutionRows(ctx, []string{executionID}, finished)
+	removed, _, err := store.deleteExecutionRows(ctx, []string{executionID}, finished)
 	if err != nil {
 		return err
 	}
@@ -82,7 +83,8 @@ func (store *GORMExecutionStore) DeleteFinished(
 
 // deleteExecutionRows removes the executions among ids that still satisfy
 // guard, with every row that belongs to them, in one transaction, and reports
-// how many executions went. It is the one place an execution's rows are
+// how many executions went and how long it held the database, which leaves out
+// the time it waited for its turn. It is the one place an execution's rows are
 // deleted outside a whole-tenant purge: the retention sweep and a caller's
 // delete both end here.
 //
@@ -91,12 +93,14 @@ func (store *GORMExecutionStore) DeleteFinished(
 // twice: once to choose the executions whose rows are removed, so a run the
 // guard protects keeps its trace, and once on the delete itself, which is what
 // makes that statement, read on its own, unable to remove a protected row.
-func (store *GORMExecutionStore) deleteExecutionRows(ctx context.Context, ids []string, guard func(*gorm.DB) *gorm.DB) (int, error) {
+func (store *GORMExecutionStore) deleteExecutionRows(ctx context.Context, ids []string, guard func(*gorm.DB) *gorm.DB) (int, time.Duration, error) {
 	if len(ids) == 0 {
-		return 0, nil
+		return 0, 0, nil
 	}
 	var removed int64
+	var began time.Time
 	err := store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		began = time.Now()
 		var doomed []string
 		if err := guard(tx.Model(&executionModel{}).Where("id IN ?", ids)).Pluck("id", &doomed).Error; err != nil {
 			return fmt.Errorf("read the executions to delete: %w", err)
@@ -134,7 +138,7 @@ func (store *GORMExecutionStore) deleteExecutionRows(ctx context.Context, ids []
 		return nil
 	})
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
-	return int(removed), nil
+	return int(removed), time.Since(began), nil
 }

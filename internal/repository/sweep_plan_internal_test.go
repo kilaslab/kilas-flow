@@ -1,0 +1,72 @@
+package repository
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"gorm.io/gorm"
+
+	"github.com/kilaslab/kilas-flow/internal/config"
+	"github.com/kilaslab/kilas-flow/internal/database"
+)
+
+// SQLite plans without statistics here, as on most installations, so what it
+// picks for an empty table is what it picks for a large one. A sweep whose
+// statement reads every finished run gets slower with the history it is there
+// to bound.
+func TestSweepsReadOnlyWhatTheyDeleteOnSQLite(t *testing.T) {
+	log := slog.New(slog.DiscardHandler)
+	db, err := database.Open(context.Background(), config.Database{Driver: "sqlite", DSN: filepath.Join(t.TempDir(), "plan.db")}, log)
+	if err != nil {
+		t.Fatalf("Open() error = %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	if err := database.Migrate(db, log); err != nil {
+		t.Fatalf("Migrate() error = %v", err)
+	}
+	ids := make([]string, DefaultExecutionPruneBatch)
+	for index := range ids {
+		ids[index] = fmt.Sprintf("exec_%d", index)
+	}
+	due := dueUnsaved(time.Now().UTC())
+	for _, statement := range []struct {
+		name  string
+		index string
+		build func(tx *gorm.DB) *gorm.DB
+	}{
+		{"the runs that are due", "idx_executions_discard_due", func(tx *gorm.DB) *gorm.DB {
+			return unsavedQuery(tx, due, 200).Find(&[]expiredExecution{})
+		}},
+		{"what is left of a small batch", "", func(tx *gorm.DB) *gorm.DB {
+			return due(tx.Model(&executionModel{}).Where("id IN ?", ids[:5])).Pluck("id", &[]string{})
+		}},
+		{"what is left of a full batch", "", func(tx *gorm.DB) *gorm.DB {
+			return due(tx.Model(&executionModel{}).Where("id IN ?", ids)).Pluck("id", &[]string{})
+		}},
+		{"the waits that point at a run", "idx_execution_waits_execution_id", func(tx *gorm.DB) *gorm.DB {
+			return tx.Model(&executionWaitModel{}).Where("execution_id = ?", ids[0]).Pluck("execution_id", &[]string{})
+		}},
+	} {
+		t.Run(statement.name, func(t *testing.T) {
+			sql := db.DB.ToSQL(statement.build)
+			var steps []struct{ Detail string }
+			if err := db.DB.Raw("EXPLAIN QUERY PLAN " + sql).Scan(&steps).Error; err != nil {
+				t.Fatalf("EXPLAIN %.200s: %v", sql, err)
+			}
+			for _, step := range steps {
+				t.Log(step.Detail)
+				if strings.Contains(step.Detail, "SCAN executions") || strings.Contains(step.Detail, "SCAN execution_waits") || strings.Contains(step.Detail, "idx_executions_status_started") {
+					t.Errorf("the plan reads the whole history: %s", step.Detail)
+				}
+			}
+			if statement.index != "" && !strings.Contains(fmt.Sprint(steps), statement.index) {
+				t.Errorf("the plan does not use %s: %v", statement.index, steps)
+			}
+		})
+	}
+}
