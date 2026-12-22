@@ -46,8 +46,8 @@ Stated plainly, because a host planning white-label work needs the list:
   itself, so the frame never asks a font CDN for anything; `system` is the
   viewer's own interface font, and `serif` a serif one. Code, JSON and ids stay
   in Atkinson Hyperlegible Mono whichever you pick. Both fonts cover Latin and
-  Latin Extended; text in other scripts (Cyrillic, Thai, Chinese) is drawn in
-  the viewer's system font.
+  Latin Extended, but not Vietnamese's accented letters; those, and text in
+  other scripts (Cyrillic, Thai, Chinese), are drawn in the viewer's system font.
 - **Spacing, type sizes, any stylesheet token.** `theme`, `accent`,
   `fontFamily` and `radius` are the whole of it; the editor's density and
   geometry are its own.
