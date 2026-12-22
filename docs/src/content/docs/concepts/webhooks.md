@@ -1,23 +1,25 @@
 ---
 title: Triggers and webhooks
-description: The opaque per-node route, why every kind of miss returns the same 404, and the four ways a webhook can answer its caller.
+description: The ways a workflow can start, how a webhook gets its address, and the four ways it can answer.
 sidebar:
   order: 8
 ---
 
-A workflow starts from a trigger. Five kinds exist — a manual run, an inbound
-HTTP request, a cron schedule, a published host event, and a call from another
-workflow — and all five write the same kind of queued execution row through the
-same durable queue. A trigger cannot bypass lifecycle, validation or
-execution-record rules by having its own path into the engine.
+Every workflow starts from a **trigger**. You or your backend start it by hand,
+an HTTP request comes in, a schedule comes due, your app publishes an event, or
+another workflow calls it. Whatever the trigger, the run goes into the same
+queue and is checked and recorded the same way.
 
-This page is about the inbound HTTP surface, because it is the one exposed to the
-public internet and therefore the one with a security posture.
+A **webhook** is the trigger other systems call over HTTP. KilasFlow gives each
+one an address with a long random part, which stays the same and answers only
+while the workflow is active. The address is open to the internet, and a Webhook
+node with no authentication set runs for anyone who has the address. [Set
+one](#authentication-on-the-way-in) whenever the sender can sign in.
 
 ## The route is opaque, per node, and permanent
 
 `/webhook/{route}` is served outside `/api/v1`, and is deliberately outside the
-authentication middleware — the senders that will call it are third-party
+authentication middleware, because the senders that will call it are third-party
 services that cannot present a KilasFlow credential.
 
 A route is 16 bytes from `crypto/rand`, hex-encoded to 32 lowercase characters.
@@ -25,15 +27,15 @@ Sixteen bytes is far beyond guessable, and an unguessable route is a meaningful
 defence for an endpoint that is very often unauthenticated.
 
 It is minted **per trigger node**, keyed by tenant, workflow and node, on the
-first read of the workflow's addresses — `GET /workflows/{id}/webhooks` — or on
+first read of the workflow's addresses (`GET /workflows/{id}/webhooks`) or on
 its first activation, whichever comes first, and then reused forever. Minting on
-a read is what lets a sender be configured before the workflow is ever activated:
-the address is idempotent, and a read writes only the route row, never a binding,
-so reading an address cannot make an inactive workflow answer. Reuse is the whole
-point: a route minted per activation would change the public URL every time a
-workflow was deactivated and reactivated, breaking every sender already
-configured against it. The route row therefore outlives the *binding*, which
-exists only while the workflow is active.
+a read is what lets a sender be configured before the workflow is ever
+activated: the address is idempotent, and a read writes only the route row,
+never a binding, so reading an address cannot make an inactive workflow answer.
+Reuse is the whole point: a route minted per activation would change the public
+URL every time a workflow was deactivated and reactivated, breaking every sender
+already configured against it. The route row therefore outlives the *binding*,
+which exists only while the workflow is active.
 
 Because the route already carries the tenant implicitly, no tenant identifier
 appears in the URL and the sender learns nothing about the installation from it.
@@ -43,17 +45,17 @@ appears in the URL and the sender learns nothing about the installation from it.
 A request is matched by method and route, and by nothing else. The `path` an
 author gives a webhook node is display metadata: what the editor shows, and the
 pattern a request's trailing `:param` segments are matched against. It is not
-unique — two tenants that import one template hold the same path — so it cannot
-say which workflow a request is for, and a request that names only a path
+unique, since two tenants that import one template hold the same path. So it
+cannot say which workflow a request is for, and a request that names only a path
 matches nothing and gets the same 404 as any other miss.
 
 A binding that has no minted route, which only a database that predates routes
 holds, is given one when the server boots, by the `webhook_route_backfill`
 migration. Its address therefore changes from `/webhook/<label>` to
-`/webhook/<route>`; read the new one with `GET /workflows/{id}/webhooks`. A
-trigger that registers its own address with the sender when the workflow is
-activated — Telegram's `setWebhook`, whose secret is derived from the route, and
-WAHA — has to be activated again so the sender is given the new address.
+`/webhook/<route>`; read the new one with `GET /workflows/{id}/webhooks`. Some
+triggers register their own address with the sender when the workflow is
+activated: Telegram's `setWebhook`, whose secret is derived from the route, and
+WAHA. Those have to be activated again so the sender is given the new address.
 
 ## Every miss looks identical
 
@@ -76,9 +78,9 @@ enumerating a customer's workflows.
 What makes this structurally honest rather than a cosmetic flattening is that the
 different cases genuinely *are* the same case at the storage layer. Bindings
 exist only for active workflows, so routing never has to ask whether a workflow
-is active — an unroutable workflow simply has no row. And the HTTP method is part
-of the lookup's `WHERE` clause, so a wrong method literally produces "no row
-found" rather than being detected and then deliberately disguised.
+is active: an unroutable workflow has no row. And the HTTP method is part of the
+lookup's `WHERE` clause, so a wrong method literally produces "no row found"
+rather than being detected and then deliberately disguised.
 
 ## Bounds
 
@@ -89,10 +91,10 @@ found" rather than being detected and then deliberately disguised.
 | Duplicate-delivery window | 5 minutes | not configurable |
 | Runs waiting per tenant | 10,000 | `execution.max_queued_per_tenant` |
 
-An oversized body is `413`, not a truncated read — though so is any other failure
-to read the delivery, since the handler maps every error from that step to the
-same status. A workflow that does not finish inside the response timeout gets
-`504`; the execution keeps running, only the synchronous answer is abandoned.
+An oversized body is `413`, not a truncated read. So is any other failure to
+read the delivery, since the handler maps every error from that step to the same
+status. A workflow that does not finish inside the response timeout gets `504`;
+the execution keeps running, only the synchronous answer is abandoned.
 
 When the tenant already has as many runs waiting for a worker as
 `execution.max_queued_per_tenant` allows, a delivery is `429` with
@@ -144,28 +146,29 @@ legacy top-level `responseCode` is read too, so a workflow saved either way keep
 answering with the code it was configured for. `options.responseHeaders` adds
 headers, in n8n's `{entries: [{name, value}]}` shape or as a plain map.
 `options.responseData` sends that text instead of the JSON body, as
-`text/html; charset=utf-8` — which is what n8n's own HTTP layer does with a
-string — and, like every webhook answer, it renders
-[sandboxed](#responses-render-sandboxed). `options.noResponseBody` sends the status with no body at all. This is
-the right mode for anything that will take longer than the sender's own timeout.
+`text/html; charset=utf-8`, which is what n8n's own HTTP layer does with a
+string. Like every webhook answer, it renders
+[sandboxed](#responses-render-sandboxed). `options.noResponseBody` sends the
+status with no body at all. This is the right mode for anything that will take
+longer than the sender's own timeout.
 
-**Last node** waits for the run and returns the last node's data as the body —
-where "last" means the highest-sequence node run that succeeded and produced
-items, with a skipped node and an empty node both passed over. The trigger's
-`responseData` parameter picks the shape: the default is the first item as a JSON
-object, `allEntries` is always a JSON array (including for one item), and
-`noData` sends the configured status with an empty body — n8n's own "No Data",
-and deliberately not a `204`, because the option is about the body rather than
-about the status. Two answers come from the platform rather than the workflow: a
-successful run whose last node produced nothing gets n8n's own
+**Last node** waits for the run and returns the last node's data as the body.
+"Last" means the highest-sequence node run that succeeded and produced items,
+with a skipped node and an empty node both passed over. The trigger's
+`responseData` parameter picks the shape: the default is the first item as a
+JSON object, `allEntries` is always a JSON array (including for one item), and
+`noData` sends the configured status with an empty body. That is n8n's own "No
+Data", and deliberately not a `204`, because the option is about the body rather
+than about the status. Two answers come from the platform rather than the
+workflow: a successful run whose last node produced nothing gets n8n's own
 `500 {"message":"No item to return was found"}` instead of an echo of the
 trigger's request data, and a run that did not succeed gets
-`500 {"message":"Error in workflow"}` — deliberately generic, because the caller
-is whoever found the URL, and the specific failure used to name nodes and quote
-the upstream's own error text. This mode used to write KilasFlow's own
-`{executionId, status, data}` envelope instead, which meant an imported workflow
-configured for `lastNode` returned `200` and handed its caller the wrong body
-with nothing reporting it.
+`500 {"message":"Error in workflow"}`. That message is deliberately generic,
+because the caller is whoever found the URL, and the specific failure used to
+name nodes and quote the upstream's own error text. This mode used to write
+KilasFlow's own `{executionId, status, data}` envelope instead, which meant an
+imported workflow configured for `lastNode` returned `200` and handed its caller
+the wrong body with nothing reporting it.
 
 **Respond node** answers when the Respond to Webhook node runs. Its `statusCode`,
 `headers` and `body` are the answer, and if it set no `Content-Type` the handler
@@ -183,19 +186,19 @@ with the execution id, goes to the server log. Two headers are not the node's to
 `Content-Security-Policy` and `X-Content-Type-Options` are replaced by the
 [sandbox](#responses-render-sandboxed) whatever the node wrote. The answer travels as an event the node
 publishes, so the caller is answered at that moment and **the rest of the
-workflow keeps going** — a Slack or WhatsApp webhook has about three seconds to
-acknowledge, and a workflow that acknowledged before doing slow work used to time
-out, be retried, and duplicate its side effects. Events already retained for the
-execution are replayed to the waiter, so a response published before anything
-subscribed is not missed. A run that finished successfully without reaching a
-Respond node is answered `200` with an empty body, which is n8n's own answer; a
-run that failed is answered `500 {"message":"Error in workflow"}`. A Respond
-node counts as not reached when the branch before it delivered no items. A
-lookup that matches nothing is the usual case. Always Output Data on the
+workflow keeps going**: a Slack or WhatsApp webhook has about three seconds to
+acknowledge, and a workflow that acknowledged before doing slow work used to
+time out, be retried, and duplicate its side effects. Events already retained
+for the execution are replayed to the waiter, so a response published before
+anything subscribed is not missed. A run that finished successfully without
+reaching a Respond node is answered `200` with an empty body, which is n8n's own
+answer; a run that failed is answered `500 {"message":"Error in workflow"}`. A
+Respond node counts as not reached when the branch before it delivered no items.
+A lookup that matches nothing is the usual case. Always Output Data on the
 Respond node does not change this, because a node that receives no items does
-not run, as in n8n. For an endpoint that must answer JSON either way, set
-Always Output Data on the node whose empty result would stop the branch. That
-node then hands on one empty item, and the Respond node answers with `{}`.
+not run, as in n8n. For an endpoint that must answer JSON either way, set Always
+Output Data on the node whose empty result would stop the branch. That node then
+hands on one empty item, and the Respond node answers with `{}`.
 
 **Filtered** is not a mode but is worth knowing about. A trigger restricted to
 certain event types answers `200 {"filtered": true, …}` for an update it was
@@ -236,12 +239,12 @@ parameter empty to run for every event.
 
 ## Responses render sandboxed
 
-A webhook answer is served from the instance's own origin — the same one as the
-dashboard, the API and every embedded editor — and a workflow writes it: a
-Respond to Webhook node chooses the body, the headers and the `Content-Type`,
-and a trigger's `responseData` goes out as `text/html`. Left alone, a script in
-that page would run *as the instance*, with its cookies and a same-origin view
-of its API.
+A webhook answer is served from the instance's own origin, the same one as the
+dashboard, the API and every embedded editor. A workflow writes it: a Respond to
+Webhook node chooses the body, the headers and the `Content-Type`, and a
+trigger's `responseData` goes out as `text/html`. Left alone, a script in that
+page would run *as the instance*, with its cookies and a same-origin view of its
+API.
 
 So every response under `/webhook/` carries
 
@@ -252,7 +255,7 @@ X-Content-Type-Options: nosniff
 
 The sandbox deliberately omits `allow-same-origin`, so the browser gives the
 page an opaque origin (`null`): to the instance it is a page from some other
-site. A returned page keeps working — its script runs, it can load scripts,
+site. A returned page keeps working: its script runs, it can load scripts,
 styles and images from anywhere, its forms submit and its links open, and a
 popup leaves the sandbox so a "continue to payment" link opens the real site.
 What it loses is everything tied to an origin: it cannot read the instance's
@@ -264,7 +267,7 @@ cross-origin request from `null`, answered under that trigger's
 
 The headers are forced at the moment the response is written, after the
 workflow's own headers, so a workflow cannot weaken them: a
-`Content-Security-Policy` it sets — `allow-same-origin` or otherwise — is
+`Content-Security-Policy` it sets, `allow-same-origin` or otherwise, is
 replaced, not combined. Every other header it sets is still its own.
 
 They go on every answer, JSON and the platform's own refusals included, not
@@ -276,14 +279,14 @@ one visible cost is that a browser will not render a PDF inline under a sandbox,
 which is why a Respond to Webhook binary response is sent as an attachment
 unless the node sets its own `Content-Disposition`.
 
-A form trigger's hosted page — and the refusal and thank-you pages that answer
-its submission — is KilasFlow's own markup around labels the workflow wrote.
-Those labels are escaped, and the page carries a stricter policy on top:
-`default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; sandbox
-allow-forms`. It needs no script, so it gets none; it loads nothing but its
-inline stylesheet; and the one thing the sandbox grants is the form submission
-the page exists for, which arrives with `Origin: null` like any other post from
-a sandboxed page.
+A form trigger's hosted page is KilasFlow's own markup around labels the
+workflow wrote, and so are the refusal and thank-you pages that answer its
+submission. Those labels are escaped, and the page carries a stricter policy on
+top:
+`default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; sandbox allow-forms`.
+It needs no script, so it gets none; it loads nothing but its inline stylesheet;
+and the one thing the sandbox grants is the form submission the page exists for,
+which arrives with `Origin: null` like any other post from a sandboxed page.
 
 ## Multi-page forms
 
@@ -296,21 +299,22 @@ the run resolved and evaluates nothing itself.
   the token is that wait's own single-use resume token: 128 random bits, stored
   only as its SHA-256, scoped to the one execution and spent by the submission.
   The run can read it as `$execution.resumeFormUrl`. A token that names any
-  other kind of wait — an approval, a webhook, a timer — answers 404, so the
-  address is not a way to probe for them. The reverse holds too: `/resume/{token}`
-  refuses a form page's token (404, `wait.form_page`), so a form filler cannot
-  skip the page's checks, replace what an ending passes on, or read the run's
-  ids from it. A waiting run's `resumeUrl` in the API is its form page.
-- **One browser, one run.** When the workflow has Form pages — or a Wait set
-  to resume on a form with fields of its own, which n8n's form trigger also
-  counts as its next page — submitting the trigger's page waits for the run to reach its first page (up to
-  `webhook.response_timeout`) and answers with a `303` to it; each page's
-  submission does the same for the next. A run still working when the bound
-  passes answers with a page that reloads from the spent token, which follows
-  to wherever the run stopped — until the spent page's own deadline, after
-  which it leads nowhere. The trigger's own first submission has no token to
-  reload from: if the run has not reached its first page within the bound, the
-  person sees the acknowledgement, and the page is reachable only at
+  other kind of wait (an approval, a webhook, a timer) answers 404, so the
+  address is not a way to probe for them. The reverse holds too:
+  `/resume/{token}` refuses a form page's token (404, `wait.form_page`), so a
+  form filler cannot skip the page's checks, replace what an ending passes on,
+  or read the run's ids from it. A waiting run's `resumeUrl` in the API is its
+  form page.
+- **One browser, one run.** When the workflow has Form pages (or a Wait set to
+  resume on a form with fields of its own, which n8n's form trigger also counts
+  as its next page), submitting the trigger's page waits for the run to reach
+  its first page (up to `webhook.response_timeout`) and answers with a `303` to
+  it; each page's submission does the same for the next. A run still working
+  when the bound passes answers with a page that reloads from the spent token,
+  which follows to wherever the run stopped, until the spent page's own
+  deadline. After that it leads nowhere. The trigger's own first submission has
+  no token to reload from: if the run has not reached its first page within the
+  bound, the person sees the acknowledgement, and the page is reachable only at
   `$execution.resumeFormUrl`. A run that ends without an ending answers with a
   confirmation, or with "Problem submitting response" if it failed.
 - **Spent pages stay spent.** A second submission of a page (a double click,
@@ -393,14 +397,14 @@ page. A Send and Wait cannot run as an agent's tool.
 The Telegram node's **Send and Wait for Response** (`pack.telegram`, message
 `sendAndWait`) works the same way, with the chat in place of the mail: one
 `sendMessage` to `chatId`, in Telegram's Markdown with link previews off, whose
-inline keyboard is one row of URL buttons to the same page — Decline then
-Approve (default labels `❌ Decline` and `✅ Approve` when
-`approvalOptions.values` is set, a bare `Approve` when it is not), or one
-button to the free-text page. The attribution is an italic line under the
-message. The buttons open the page, so Telegram's link preview or a scanner
-fetching them records nothing either. n8n's **Approve Within Chat**
-(`chatApproval`, callback buttons answered through the bot's own webhook) is
-not supported, and is refused when the workflow is validated.
+inline keyboard is one row of URL buttons to the same page: Decline then Approve
+(default labels `❌ Decline` and `✅ Approve` when `approvalOptions.values` is
+set, a bare `Approve` when it is not), or one button to the free-text page. The
+attribution is an italic line under the message. The buttons open the page, so
+Telegram's link preview or a scanner fetching them records nothing either. n8n's
+**Approve Within Chat** (`chatApproval`, callback buttons answered through the
+bot's own webhook) is not supported, and is refused when the workflow is
+validated.
 
 ## Authentication on the way in
 
@@ -414,18 +418,18 @@ it, with a missing or empty signature counting as a refusal.
 The JWT mode (`jwtAuth`) reads a `Bearer` token from `Authorization` and verifies
 it with the key material its credential holds: a shared passphrase for the HS
 algorithms, a PEM public key for RS, PS and ES. The algorithm comes from the
-credential, never from the token's own header — the header is compared against it
-and an algorithm the credential did not name is refused before the token is even
-read, which is what closes algorithm confusion. `exp` and `nbf` are honoured when
-the token carries them, and a token with no `exp` never expires, matching n8n's
-own `jwt.verify`. A verified payload reaches the workflow as `jwtPayload` on the
-item, so an imported workflow reading `$json.jwtPayload.sub` sees who the caller
-is.
+credential, never from the token's own header. The header is compared against
+it, and an algorithm the credential did not name is refused before the token is
+even read, which is what closes algorithm confusion. `exp` and `nbf` are
+honoured when the token carries them, and a token with no `exp` never expires,
+matching n8n's own `jwt.verify`. A verified payload reaches the workflow as
+`jwtPayload` on the item, so an imported workflow reading `$json.jwtPayload.sub`
+sees who the caller is.
 
 The status split is the caller's fault against the endpoint's: a missing, forged
-or expired token is `401`, while a credential that cannot verify anything —
-missing key material, an algorithm this server does not verify, a key type that
-disagrees with the algorithm — is `500`, because the fault is the endpoint's
+or expired token is `401`, while a credential that cannot verify anything
+(missing key material, an algorithm this server does not verify, a key type that
+disagrees with the algorithm) is `500`, because the fault is the endpoint's
 configuration rather than the request. The `WWW-Authenticate` challenge is sent
 only for basic auth, since a browser prompt is not how a header or JWT caller
 answers a refusal.
@@ -434,8 +438,8 @@ Verification happens in the handler, before an execution exists. A signature
 check belongs there rather than inside the workflow: a request that fails it
 should never become an execution.
 
-The failure mode is closed. A webhook configured to authenticate but unable to —
-because its credential is missing or unreadable — refuses the request. Failing
+The failure mode is closed. A webhook configured to authenticate but unable to,
+because its credential is missing or unreadable, refuses the request. Failing
 open would silently publish an unprotected endpoint.
 
 ## Requiring authentication on every trigger
@@ -459,14 +463,14 @@ names the fix but not the workflow.
 A trigger that checks its own senders counts as authenticated without an
 `authentication` mode: Telegram's secret-token header, the Slack and WhatsApp
 triggers' signatures (which have no unverified mode at all), and a pack
-trigger's HMAC over the raw body — but only while that pack trigger actually holds a secret to
-check against, since one with no secret verifies nothing. An IP allow-list does
-**not** count: it restricts by network address rather than by credential, and
-the peer address is a proxy's wherever one sits in front. A caller outside the
-allow-list is refused by the address check first, so the workflow id is never
-handed to a caller that check already rejected.
+trigger's HMAC over the raw body. The pack trigger counts only while it actually
+holds a secret to check against, since one with no secret verifies nothing. An
+IP allow-list does **not** count: it restricts by network address rather than by
+credential, and the peer address is a proxy's wherever one sits in front. A
+caller outside the allow-list is refused by the address check first, so the
+workflow id is never handed to a caller that check already rejected.
 
-The hosted page of a form trigger faces the same gate as its submission — with
+The hosted page of a form trigger faces the same gate as its submission: with
 the flag on, an unauthenticated form is neither served nor accepted. A CORS
 preflight is not gated: it cannot carry a credential, and refusing it would
 break the browser flow the route exists for. The check happens at delivery time,
@@ -484,16 +488,16 @@ msg="inbound webhooks accept unauthenticated deliveries unless the trigger sets 
 
 A trigger decides the shape of the item it produces, and three exist. The default
 `envelope` carries `method`, `path`, `headers`, `query`, `body` and
-`contentType`. `n8nCore` matches what n8n's own webhook node emits — `body`,
-`headers`, `params` and `query`, plus `webhookUrl`, `executionMode` and, when the
-trigger verified a JWT, `jwtPayload` — so an imported workflow's expressions
-resolve against the field names they were written for. `params` there is always
-an empty object: n8n's path parameters come from a route pattern, and a KilasFlow
-route is one opaque segment with no pattern behind it. The key is present rather
-than absent so an expression reading it gets an empty object instead of failing.
-`bodyAsItem` makes the parsed body the item itself.
+`contentType`. `n8nCore` matches what n8n's own webhook node emits: `body`,
+`headers`, `params` and `query`, plus `webhookUrl`, `executionMode` and, when
+the trigger verified a JWT, `jwtPayload`. An imported workflow's expressions
+then resolve against the field names they were written for. `params` there is
+always an empty object: n8n's path parameters come from a route pattern, and a
+KilasFlow route is one opaque segment with no pattern behind it. The key is
+present rather than absent so an expression reading it gets an empty object
+instead of failing. `bodyAsItem` makes the parsed body the item itself.
 
-The delivery is recorded exactly as it arrived — headers included — because the
+The delivery is recorded exactly as it arrived, headers included, because the
 stored record *is* the input the run executes on: a workflow reading its own
 `headers['x-api-key']`, or a cookie, sees what the caller sent rather than a
 placeholder. Redaction belongs to the surfaces that hand a record back instead.
@@ -505,7 +509,7 @@ backups and dumps.
 
 One header is the exception. A trigger using **Header auth** has just compared
 the header its credential names against the shared secret, and that name is
-whatever the credential says — `X-Hook-Pass` as readily as `X-Api-Key` — so the
+whatever the credential says, `X-Hook-Pass` as readily as `X-Api-Key`. So the
 read-side rule, which knows common header names, cannot be relied on to
 recognise it. That header is replaced with `[redacted]` by the credential's own
 name before the delivery is stored. The key stays, so a workflow can still see
@@ -515,21 +519,21 @@ view alike.
 ## Which node types can bind a route
 
 A node type binds an inbound path only if its definition carries a `Webhook`
-declaration. Before that declaration existed, exactly one node type could receive
-requests and it was named at composition — so a Telegram or WAHA trigger could be
-registered, placed on a canvas, saved, activated, and would simply never receive
-a request. No error; just an active workflow that was unreachable.
+declaration. Before that declaration existed, exactly one node type could
+receive requests and it was named at composition. A Telegram or WAHA trigger
+could be registered, placed on a canvas, saved and activated, and would never
+receive a request. No error; just an active workflow that was unreachable.
 
 The declaration names the *parameter keys* holding the path and the method rather
 than literal keys the extractor knows, so a trigger whose path lives under
 `chatPath` still binds. A trigger with no path parameter at all declares a static
 path, which is what a node whose route is entirely minted needs.
 
-A trigger may also declare a `LifecycleID`, which is how it registers itself with
-the service that will deliver to it — telling Telegram where to send updates, for
-instance. Every declared lifecycle is verified to have an implementation bound at
-startup, so a trigger declaring a hook nobody registered fails at boot rather
-than silently never registering at its first activation.
+A trigger may also declare a `LifecycleID`, which is how it registers itself
+with the service that will deliver to it. It tells Telegram where to send
+updates, for instance. Every declared lifecycle is verified to have an
+implementation bound at startup, so a trigger declaring a hook nobody registered
+fails at boot rather than silently never registering at its first activation.
 
 Self-registration needs `server.public_url`. With it unset, self-registration is
 disabled rather than guessing an address, because a bot registered against a
@@ -551,9 +555,9 @@ The Telegram trigger has a **Delivery** parameter with two values, and which one
 you want depends on whether the machine has a public HTTPS address.
 
 **Webhook** is the default and the only one for production. Activating the
-workflow calls `setWebhook` with the workflow's own URL — built from
-`server.public_url`, so that has to be the address Telegram can reach — plus the
-updates you selected and a secret derived from the bot token and the route.
+workflow calls `setWebhook` with the workflow's own URL, the updates you
+selected and a secret derived from the bot token and the route. The URL is built
+from `server.public_url`, so that has to be the address Telegram can reach.
 Telegram returns that secret in `X-Telegram-Bot-Api-Secret-Token` on every
 delivery and the endpoint refuses anything that does not match, so a leaked URL
 is not enough to inject updates. Telegram accepts only HTTPS; activation says so
@@ -568,10 +572,10 @@ KILASFLOW_SERVER_PUBLIC_URL=https://<the-tunnel-host> make run
 
 **Polling** needs no public address at all. The server calls `getUpdates` in a
 long poll for as long as the workflow is active, and everything downstream of
-the update is identical — same item shape, same restriction filters, same
+the update is identical: same item shape, same restriction filters, same
 downloads. Two things to know: it runs in **one process**, so it is wrong for a
 deployment running several workers, and Telegram refuses `getUpdates` while a
-webhook is registered — so activating a polling trigger deletes the webhook
+webhook is registered. So activating a polling trigger deletes the webhook
 first, and re-activating a webhook trigger puts it back.
 
 Either way the bot token is a `telegramApi` credential. Its Base URL field is
@@ -657,20 +661,20 @@ scheduling is not designed. Schedules are managed through
 A host event arrives from the embedding host itself rather than the public
 internet: the host's backend calls `POST /api/v1/events` with its tenant key,
 and every active workflow whose event trigger lists the event's type queues an
-execution of its active revision. That is the recommended host → workflow path
-— see [the embedding guide](/guides/embedding/) for the whole story — because
-one publish reaches every listening workflow, where a webhook route is per
-workflow and a manual run call ignores activation entirely.
+execution of its active revision. That is the recommended host → workflow path,
+because one publish reaches every listening workflow, where a webhook route is
+per workflow and a manual run call ignores activation entirely. See [the
+embedding guide](/guides/embedding/) for the whole story.
 
 Two trigger shapes subscribe. The built-in **Host Event** trigger picks event
 types through its parameter, offered from the catalogues node packs declare;
 a trigger pack opts its own events in with the `hostEvents` block, and a
 published event routes to the same port a webhook delivery with that event
-name would reach. In both cases the trigger item is the event document —
-`{type, payload, occurredAt, eventId}` — so a workflow branches on
+name would reach. In both cases the trigger item is the event document,
+`{type, payload, occurredAt, eventId}`, so a workflow branches on
 `{{ $json.type }}` and reads `{{ $json.payload }}`. Deduplication is per
-`(eventId, workflow)`: within the delivery window a retried publish reaches
-each workflow once, whatever idempotency key it carried.
+`(eventId, workflow)`: within the delivery window a retried publish reaches each
+workflow once, whatever idempotency key it carried.
 
 A host-event trigger's [filter](#trigger-filters) is checked against the event
 document before the workflow is queued. A workflow whose listening triggers all
@@ -684,9 +688,9 @@ it, then publish (or re-activate) the workflow for the new filter to apply.
 
 ## API operations
 
-The inbound surface is `/webhook/{route}` and is **not** in the OpenAPI document
-— it is registered as a plain handler for all methods, because its behaviour is
-defined by the trigger node rather than by a route definition.
+The inbound surface is `/webhook/{route}` and is **not** in the OpenAPI
+document: it is registered as a plain handler for all methods, because its
+behaviour is defined by the trigger node rather than by a route definition.
 `POST /api/v1/workflows/{id}/activate` is what mints and binds routes;
 `POST /api/v1/workflows/import` returns the routes it reserved for an imported
 workflow's triggers. See the [HTTP API reference](/reference/api/).

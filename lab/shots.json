@@ -1,5 +1,9 @@
-[{"name":"w1440","url":"/kilas-flow/","motion":true,"do":[{"wait":2500}]},
-{"name":"w1280","url":"/kilas-flow/","w":1280,"h":720,"motion":true,"do":[{"wait":500}]},
-{"name":"w1920","url":"/kilas-flow/","w":1920,"h":1080,"motion":true,"do":[{"wait":2800}]},
-{"name":"w1000","url":"/kilas-flow/","w":1000,"h":800,"motion":true,"do":[{"wait":500}]},
-{"name":"w390","url":"/kilas-flow/","w":390,"h":844,"mobile":true,"dpr":2,"motion":true,"do":[{"scroll":380},{"wait":2300}]}]
+[{"name":"intro","url":"/kilas-flow/start/what-kilasflow-is/","full":true},
+{"name":"install","url":"/kilas-flow/start/install/","full":true},
+{"name":"first","url":"/kilas-flow/start/first-workflow/","full":true,"theme":"dark"},
+{"name":"quick","url":"/kilas-flow/guides/embed-quickstart/","full":true},
+{"name":"webhooks","url":"/kilas-flow/concepts/webhooks/"},
+{"name":"install-phone","url":"/kilas-flow/start/install/","w":390,"h":844,"mobile":true,"dpr":2},
+{"name":"notfound","url":"/kilas-flow/404.html"},
+{"name":"apiref","url":"/kilas-flow/reference/api/workflows/","theme":"dark"},
+{"name":"quick-phone","url":"/kilas-flow/guides/embed-quickstart/","w":390,"h":844,"mobile":true,"dpr":2,"theme":"dark","do":[{"scroll":1500},{"wait":300}]}]

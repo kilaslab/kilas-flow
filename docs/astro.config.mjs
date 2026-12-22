@@ -67,6 +67,7 @@ const sidebar = [
 			{ label: 'Credentials', slug: 'concepts/credentials' },
 			{ label: 'Data tables', slug: 'guides/data-tables' },
 			{ label: 'JavaScript code', slug: 'guides/code-javascript' },
+			{ label: 'Vector search', slug: 'guides/vector-search' },
 			{ label: 'API endpoints', slug: 'concepts/api-endpoints' },
 			{ label: 'Chat Trigger', slug: 'concepts/chat-trigger' },
 			{ label: 'Coding Agent', slug: 'guides/coding-agent' },
@@ -92,6 +93,7 @@ const sidebar = [
 		collapsed: true,
 		items: [
 			{ label: 'Start a workflow', slug: 'guides/trigger-workflows' },
+			{ label: 'Tools for your AI agent', slug: 'guides/agent-tools' },
 			{ label: 'Get the results', slug: 'guides/get-notified' },
 			{ label: 'Notifications', slug: 'operate/notifications' },
 			{ label: 'JavaScript SDK', slug: 'guides/sdk' },

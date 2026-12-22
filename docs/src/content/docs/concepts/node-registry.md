@@ -1,26 +1,22 @@
 ---
 title: The node registry
-description: What a node definition is, how a requested type version is resolved downward, and the three sources a definition can come from.
+description: How KilasFlow knows which nodes exist, which version of a node a workflow gets, and where nodes come from.
 sidebar:
   order: 5
 ---
 
-The registry is the catalogue of every node this binary can run. It is assembled
-during composition at startup and is read-only for the rest of the process's
-life, which is what makes compiled graphs and the metadata served to the editor
-deterministic.
+The **node registry** is the list of every node your KilasFlow server can run.
+The server builds the list when it starts and doesn't change it while it runs.
+You need the details below when you write a node or a node pack, or want to know
+which version of a node a workflow gets.
 
 <!-- generated:catalogue-size -->
-A default install serves 154 distinct node types across 163 type-and-version pairs: 150 types (157 pairs) compiled into the binary, counting the `kilasflow.unsupported` import placeholder for nodes KilasFlow does not implement, and 4 types (6 pairs) from the declarative packs it ships with.
+A default install serves 155 distinct node types across 164 type-and-version pairs: 151 types (158 pairs) compiled into the binary, counting the `kilasflow.unsupported` import placeholder for nodes KilasFlow does not implement, and 4 types (6 pairs) from the declarative packs it ships with.
 <!-- /generated:catalogue-size -->
 
-A pack loaded from `packs.dir` adds to that. The list of record is
-[`GET /api/v1/node-types`](/reference/api/), which serves one entry per
-type-and-version pair and is what the editor reads. The sentence above is not
-typed: `make generate-docs-facts` writes it from the registrations a default
-install makes (`internal/shippedcatalogue`), and a test
-(`cmd/kilasflow/catalogue_docs_test.go`) fails when a node is added or removed
-and the sentence is not regenerated.
+A pack loaded from `packs.dir` adds to that. To see what your own server has,
+ask [`GET /api/v1/node-types`](/reference/api/): it answers with one entry for
+each type and version, and it is what the editor reads.
 
 ## What a definition holds
 
@@ -28,37 +24,37 @@ and the sentence is not regenerated.
 version. It splits into three concerns that are worth separating in your head,
 because they are served to different audiences.
 
-**Identity and contract** — the type string, the version, the input and output
-ports, the parameters, the shared settings, and the credential types the node can
-use. This is what the editor renders and what the compiler validates a document
-against.
+**Identity and contract**: the type string, the version, the input and output
+ports, the parameters, the shared settings, and the credential types the node
+can use. This is what the editor renders and what the compiler validates a
+document against.
 
-**Behaviour bindings** — `ExecutorID`, `Validate`, `PortsFor`, `LifecycleID`.
+**Behaviour bindings**: `ExecutorID`, `Validate`, `PortsFor`, `LifecycleID`.
 `ExecutorID` is deliberately an opaque, server-only identifier and is omitted
 from every API response: it is a binding into the executor registry, and a
 client that could see it would be reading an implementation detail it has no use
 for.
 
-**Presentation** — icon, colour, subtitle template, category, group,
-documentation URL. This moved onto the definition from the SPA, and the reason is
-worth knowing: everything visual used to be hardcoded in the frontend against
-KilasFlow's own node types, so a node the server added arrived on the canvas as a
-grey box with no subtitle. That is tolerable for a closed list written in this
-repository and stops being tolerable the moment a generated pack brings a hundred
-operations nobody will hand-write frontend entries for.
+**Presentation**: icon, colour, subtitle template, category, group,
+documentation URL. This moved onto the definition from the SPA, and the reason
+is worth knowing: everything visual used to be hardcoded in the frontend against
+KilasFlow's own node types, so a node the server added arrived on the canvas as
+a grey box with no subtitle. That is tolerable for a closed list written in this
+repository and stops being tolerable the moment a generated pack brings a
+hundred operations nobody will hand-write frontend entries for.
 
 `Group` and `Category` look redundant and are not. `Category` is a panel-grouping
-label; `Group` is behavioural and multi-valued — what a node *does*. The picker
+label; `Group` says what a node *does*, and can hold several values. The picker
 used to decide whether a node could start a workflow by comparing its category
 display string, which is behaviour inferred from a caption.
 
 `Unavailable` is stamped on the way out by the API rather than set by any
 definition, because it is a property of the running deployment rather than of the
-node. It carries the reason this install cannot run this node — a distroless
-image has no Go toolchain, so it cannot build a Code node — so the editor can say
-so before a workflow is saved. It is presentation, not policy: the node still
-refuses at run time. A user must never discover after activating a workflow that
-the deployment was never able to run one of its nodes.
+node. It carries the reason this install cannot run this node, so the editor can
+say so before a workflow is saved. For example, a distroless image has no Go
+toolchain, so it cannot build a Code node. It is presentation, not policy: the
+node still refuses at run time. A user must never discover after activating a
+workflow that the deployment was never able to run one of its nodes.
 
 ### Ports are sometimes computed
 
@@ -69,30 +65,30 @@ the type at all. Declaring a fixed maximum instead would show dead ports on the
 canvas and refuse to import a workflow with one rule more than the maximum.
 
 The static lists stay, and are what the picker advertises and what the editor
-shows for an unconfigured node — a picker cannot ask a node that does not exist
-yet how many ports it will have. When `PortsFor` is set, its result replaces both
-for *that* node, before any connection is resolved against them.
+shows for an unconfigured node: a picker cannot ask a node that does not exist
+yet how many ports it will have. When `PortsFor` is set, its result replaces
+both for *that* node, before any connection is resolved against them.
 
-A port can declare more than a name and a channel. `Required` refuses a save when
-nothing is connected — an agent with no language model cannot do anything, and
-saying so at compile time beats failing on the first item. `MaxConnections`
-bounds how many edges it accepts, which is what stops three language models being
-attached to one agent. `AllowedNodeTypes` restricts which node types may connect,
-and it is enforced at compile time rather than only in the editor, so an imported
-document cannot bypass it.
+A port can declare more than a name and a channel. `Required` refuses a save
+when nothing is connected: an agent with no language model cannot do anything,
+and saying so at compile time beats failing on the first item. `MaxConnections`
+bounds how many edges it accepts, which is what stops three language models
+being attached to one agent. `AllowedNodeTypes` restricts which node types may
+connect, and it is enforced at compile time rather than only in the editor, so
+an imported document cannot bypass it.
 
 ## Versions are fixed-point decimals
 
-`TypeVersion` is not an integer, because n8n does not use integers — core nodes
-are on 4.2, 3.4 and 1.1, and WAHA uses `YYYYMM` values like `202502`. It is not a
-float either, because a float is an unsafe map key: `4.2` and
+`TypeVersion` is not an integer, because n8n does not use integers: core nodes
+are on 4.2, 3.4 and 1.1, and WAHA uses `YYYYMM` values like `202502`. It is not
+a float either, because a float is an unsafe map key: `4.2` and
 `4.2000000000000002` are different keys for the same version, and a registry
 lookup that fails one time in a million is miserable to find.
 
-So it is a fixed-point decimal held as a scaled integer — comparable, ordered,
-and a valid map key. The fractional part is a decimal *fraction*, not a second
-integer, which means `4.2` and `4.20` are the same version and 4.2 is greater
-than 4.15. Reading it as two integers would order those two backwards.
+So it is a fixed-point decimal held as a scaled integer, which can be compared,
+ordered and used as a map key. The fractional part is a decimal *fraction*, not
+a second integer, which means `4.2` and `4.20` are the same version and 4.2 is
+greater than 4.15. Reading it as two integers would order those two backwards.
 
 On the wire it stays a JSON number, because that is what n8n writes and what
 every already-persisted KilasFlow document says. Emitting a string would have
@@ -120,9 +116,9 @@ so the editor sees the same downward resolution the compiler will apply.
 The direction is the whole point. Resolving *upward* would silently run a
 workflow written for version 2 against version 3's parameter shape, which is a
 behaviour change disguised as a lookup. Resolving downward can only ever give a
-workflow the shape it was written for or an older one — and failing outright when
-even the oldest registered version is newer says plainly that this installation
-cannot run this workflow rather than guessing.
+workflow the shape it was written for or an older one. When even the oldest
+registered version is newer, resolution fails outright: this installation cannot
+run this workflow, and says so.
 
 ### A worked example
 
@@ -133,7 +129,7 @@ registers `kilasflow.set` at version 1 only.
    rewrite the version down to 1.
 2. The compiler asks the registry for `("kilasflow.set", 3.4)`.
 3. No exact pair exists. `Resolve` scans every registered version of that type,
-   discards any greater than 3.4 — there are none — and returns the highest of
+   discards any greater than 3.4 (there are none) and returns the highest of
    what remains, which is version 1.
 4. The node compiles and runs against version 1's parameter shape.
 
@@ -144,7 +140,7 @@ meant; the registry decides what this installation can offer.
 
 The failure case is deliberately loud. Ask for version 1 of a node registered
 only at version 2, and compilation fails with `node.unknown_version` rather than
-`node.unknown_type` — the compiler asks `HasType` separately so it can tell "no
+`node.unknown_type`. The compiler asks `HasType` separately so it can tell "no
 such node" from "not that version of it".
 
 ## Properties
@@ -155,7 +151,7 @@ need it and neither may depend on the other: a node describes its parameters wit
 it, and a [credential type](/concepts/credentials/) describes its fields with it.
 
 `Kind` is a **closed set of fifteen**, and it is the single authority both
-catalogues validate against — an unknown kind is refused at registration:
+catalogues validate against. An unknown kind is refused at registration:
 
 `string`, `number`, `boolean`, `options`, `multiOptions`, `collection`,
 `fixedCollection`, `notice`, `json`, `dateTime`, `keyValue`, `conditions`,
@@ -182,9 +178,9 @@ repeatable group of *declared* properties; an assignment's control is decided ro
 by row by a sibling field, which a generic group cannot express without the panel
 special-casing it anyway.
 
-Nested content is carried in typed fields — `Fields` for a collection, `Groups`
-for a fixed collection, `Modes` for a locator, `Assignments` for an assignment
-collection — rather than overloaded onto `Options`. n8n overloads one field for
+Nested content is carried in typed fields rather than overloaded onto `Options`:
+`Fields` for a collection, `Groups` for a fixed collection, `Modes` for a
+locator, `Assignments` for an assignment collection. n8n overloads one field for
 all of them, which makes its meaning depend on the sibling kind and produces a
 JSON schema the generated TypeScript cannot express as anything better than
 `unknown`.
@@ -193,12 +189,12 @@ One `TypeOptions` flag has to be carried across exactly, because getting it wron
 silently corrupts every imported node: under `multipleValues`, a property's
 `Default` describes **one element**, not the collection. A property with
 `multipleValues` and `default: {}` defaults to an empty list whose elements look
-like `{}` — it does not default to `{}`.
+like `{}`. It does not default to `{}`.
 
 ### Conditional visibility
 
 A property can be hidden until another field has a particular value.
-`displayOptions` is the full rule — show *and* hide groups, several accepted
+`displayOptions` is the full rule: show *and* hide groups, several accepted
 values per key, and gating on the node's type version. `visibleWhen` is a
 shorthand for the common case where every condition must match by equality.
 
@@ -210,8 +206,8 @@ not hide, and could not gate on version.
 
 Visibility is always evaluated against parameters *with defaults filled in*. A
 rule reading `mode` on a node whose `mode` was never written would otherwise see
-nothing and hide a field the user is looking at — which is how a Set node saved
-before it had a mode ends up with no visible fields at all.
+nothing and hide a field the user is looking at. That is how a Set node saved
+before it had a mode would end up with no visible fields at all.
 
 This is also why required-ness is computed per node rather than read from a
 static list. Required stopped being a property of the type the moment visibility
@@ -235,9 +231,9 @@ what it claims.
 `Register` adds a built-in. `RegisterFrom` adds a pack or a sidecar and
 **refuses** `builtin` outright. There is exactly one namespacing rule and it is
 absolute: the prefix `kilasflow.` may only be claimed by built-in registration. A
-pack registering into it is rejected at startup, because a pack shadowing — or
-being mistaken for — a node this project ships is a supply-chain problem rather
-than a naming one.
+pack registering into it is rejected at startup, because a pack that shadows a
+node this project ships, or is mistaken for one, is a supply-chain problem
+rather than a naming one.
 
 A collision on a `(type, version)` pair is **refused, not silently replaced**,
 and the error names both sources. "Last wins" would make the catalogue depend on
@@ -251,17 +247,17 @@ A pack is a JSON manifest. It describes resources, operations and properties, an
 carries enough routing metadata for `internal/routing` to build an HTTP request at
 run time. There is no Go in a pack, which is what makes it possible for one to be
 generated. The manifest is the unit either way; what differs is where it is
-found — embedded in the binary with the packs this repository ships, or loaded
-from a directory `packs.dir` names, with a checksum sidecar beside it.
+found. It is either embedded in the binary with the packs this repository ships,
+or loaded from a directory `packs.dir` names, with a checksum sidecar beside it.
 
 The three rejected alternatives are recorded in the package and each is
 instructive. Not generated Go: 124 operations of it would drown every future diff
 in this repository. Not an OpenAPI document parsed at server start: that puts a
 third-party file on the boot path, where a spec change becomes a startup failure
 rather than a build failure. And not a dump of the internal types: the file is
-shaped the way the thing it describes is shaped — a list of resources, each a
-list of operations, each with its request and its parameters — so one operation's
-whole story sits in one place and a review diff is local.
+shaped the way the thing it describes is shaped, as a list of resources, each a
+list of operations, each with its request and its parameters. One operation's
+whole story sits in one place, and a review diff is local.
 
 A pack **cannot name its own executor.** Loading sets `ExecutorID` to the routing
 interpreter's, because a pack that could choose its binding could claim any
@@ -279,16 +275,16 @@ is refused at load, and the pack linter reports it.
 
 Routing metadata is held in a separate registry keyed by `{node type, version}`
 and deliberately *not* on the definition, because the definition is served by the
-node-types API and is a published contract. Putting a `routing` field on it would
-hand a node's outbound request internals — URLs, header names, credential
-template references — to every browser that opens the editor, to describe
-something the editor has no use for.
+node-types API and is a published contract. Putting a `routing` field on it
+would hand a node's outbound request internals (URLs, header names, credential
+template references) to every browser that opens the editor, which has no use
+for them.
 
 The two travel together through one registration call, which is what keeps them
 paired. Be precise about the strength of that guarantee, though: loading a pack
 produces the definition and its routing description in the same function and
 binds the executor itself, so a routing-bound definition with no description
-cannot be *constructed*. It is not separately *verified* — registration checks
+cannot be *constructed*. It is not separately *verified*: registration checks
 that the named executor is installed, but a nil description would simply skip
 routing registration and surface only at run time, as "no routing description is
 registered for this type and version". The invariant is structural rather than
@@ -303,11 +299,12 @@ rebuild: point `packs.dir` at a directory and every pack directory under it is
 loaded at startup through the same `Decode` → `Load` → `Register` path the
 embedded packs take. Each pack directory holds `pack.json` and a `pack.sha256`
 sidecar carrying the manifest's digest, and the loader refuses a missing or
-mismatching checksum rather than loading it — these files become node definitions
+mismatching checksum rather than loading it. These files become node definitions
 with outbound requests and credential bindings, and a mutable directory on a
 server is a place where a file can change without anyone deciding it should. Any
 failure refuses the boot, naming the pack and the reason; an absent or empty
-directory is a normal silent condition, which is what the default deployment has.
+directory is a normal silent condition, which is what the default deployment
+has.
 :::
 
 ## Visibility per tenant
@@ -319,7 +316,7 @@ registered version of a type shares one scope, so a workflow written against
 version 1 of a scoped type cannot resolve downward to a version its tenant was
 never given. Registering a second version with a different scope is refused.
 
-`ForTenant(tenantID)` returns a `TenantView` — a read-only narrowing that
+`ForTenant(tenantID)` returns a `TenantView`, a read-only narrowing. It
 implements `Lookup` and `HasType` and deliberately not the `TenantScoper`
 interface, so a narrowed view can never be widened back. `ListFor` and
 `ResolveFor` are the catalogue's tenant-aware reads. A registry that scopes
@@ -356,8 +353,8 @@ One invariant is proven at startup rather than discovered later. Every
 `LifecycleID` a registered node declares is verified to have an implementation
 bound, once both the packs and the built-ins have registered. Discovering a
 missing binding at the first activation would mean a workflow that saves,
-activates, and silently never registers itself with the remote service — no
-error, just an active workflow that is unreachable.
+activates, and silently never registers itself with the remote service. There
+would be no error, only an active workflow that is unreachable.
 
 Two more are enforced at registration rather than by a later sweep: a pack whose
 executor binding is not installed is refused, and a `(type, version)` collision
@@ -371,12 +368,12 @@ its tenant list so an operator can eyeball it.
 
 ## API operations
 
-`GET /api/v1/node-types` serves the catalogue — and the docs hold a
-generated [node catalogue](/reference/node-catalogue/) rendered from exactly
-that response, one section per type with parameters, ports and credentials.
+`GET /api/v1/node-types` serves the catalogue. The docs hold a generated [node
+catalogue](/reference/node-catalogue/) rendered from exactly that response, one
+section per type with parameters, ports and credentials.
 `GET /api/v1/node-types/{type}/icon` serves a node's artwork.
 `POST /api/v1/node-types/{type}/load-options` resolves the selectable values for
-a property whose valid values live on the customer's own service — the loader is
+a property whose valid values live on the customer's own service. The loader is
 taken from the registered definition, never from the request.
 `POST /api/v1/node-types/{type}/load-schema` resolves a resource mapper's
 columns. See the [HTTP API reference](/reference/api/).

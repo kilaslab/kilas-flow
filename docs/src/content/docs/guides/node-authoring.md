@@ -1,35 +1,30 @@
 ---
-title: Authoring a community node pack
-description: Write a declarative node pack as JSON, check it with nodepackgen validate, and install it with a checksum the operator approves.
+title: Nodes as a JSON pack
+description: Describe your API’s operations in a JSON file and KilasFlow turns them into nodes. Nothing to compile.
 ---
 
-A node pack is JSON, not code. You describe resources, operations, parameters
-and routing metadata; the server interprets them at run time. There is no Go
-to write, no SDK to import, and nothing to compile. The whole flow is three
-steps — **scaffold**, **validate**, **pack** — and every sample on this page is
-a real file that `nodepackgen validate` accepts.
+A node pack is a JSON file that turns your API into workflow nodes. You list
+what your API can do and what each request looks like, and the server does the
+rest when a workflow runs. There is no Go to write, no SDK to import and nothing
+to compile.
 
-Two binaries share this work, and each has its own job. `nodepackgen` is the
-authoring tool — scaffold, validate, pack, and generate from an OpenAPI
-document; build it from the repository with `go build ./cmd/nodepackgen`, or
-run it out of the container image, which ships it at `/app/nodepackgen`. The
-server binary's `kilasflow pack validate` verb validates a pack exactly the
-way the loader will read it — directory (sidecar first) or manifest file —
-which is the check to run on the server's own host before a restart; see the
-[CLI reference](/reference/cli/#kilasflow-pack-validate).
+You work in three steps: **scaffold** a pack, **validate** it, **pack** it. Two
+tools do that:
 
-The reference to read is `packs/telegram/pack.json`: a hand-written
-declarative pack with resources, operations, a credential type and the
-resource/operation cascade. Do not copy the file whole. Its `sendAndWait`
-operation is marked `native`: the server runs it with its own Go, installed by
-the server itself, and only a pack built into the server may declare one. A
-pack you write declares requests, and `kilasflow pack validate` refuses a
-native operation — run on the Telegram file as shipped, it reports exactly
-that one issue. Leave that operation and its parameters (`message`,
-`responseType`, `approvalOptions`, `options`, `chatApproval`) out of anything
-you base on it. The `packs/waha/` packs are generated from a vendored OpenAPI
-document and carry a `generator` provenance block — do not copy that block
-into a hand-written pack.
+- **`nodepackgen`** writes, checks and seals packs, and can generate one from an
+  OpenAPI document. Build it from the repository with
+  `go build ./cmd/nodepackgen`, or run it out of the container image, at
+  `/app/nodepackgen`.
+- **`kilasflow pack validate`** checks a pack directory or manifest file exactly
+  the way the server will read it. Run it on the server's own host before a
+  restart ([CLI reference](/reference/cli/#kilasflow-pack-validate)).
+
+A good example to read is `packs/telegram/pack.json`, but don't copy it whole.
+Its `sendAndWait` operation is marked `native`, which only a pack built into the
+server may declare, and `kilasflow pack validate` refuses it. Leave out that
+operation and its parameters (`message`, `responseType`, `approvalOptions`,
+`options`, `chatApproval`). The `packs/waha/` packs are generated, so don't copy
+their `generator` block into a pack you write by hand.
 
 ## What packs cannot do
 
@@ -37,7 +32,7 @@ Read this before designing anything. A pack covers an API that is regular:
 resources, operations, request shapes derivable from parameters. It does not
 cover an integration needing computation between calls, conditional pagination,
 or a bespoke signing scheme. If that is your API, a declarative pack is the
-wrong tool — that is a judgement about fit, not a bug in the format.
+wrong tool.
 
 Concretely, the routing interpreter refuses two things **at registration**,
 deliberately, rather than ignoring them:
@@ -53,7 +48,7 @@ with what the interpreter implements instead: `requestDefaults`,
 `routing.request` (method, URL, headers, query, body), `routing.send` with
 `body`/`query`/`path`/`binary` placements, and post-receive `rootProperty`,
 `setKeyValue`, `limit` and `binaryData`. The supported post-receive actions
-are exactly `rootProperty`, `setKeyValue`, `limit` and `binaryData` — anything
+are exactly `rootProperty`, `setKeyValue`, `limit` and `binaryData`. Anything
 else is refused with a diagnostic naming the operation.
 
 ## Step 1: scaffold
@@ -61,7 +56,7 @@ else is refused with a diagnostic naming the operation.
 `nodepackgen scaffold` writes a minimal working pack directory: one resource,
 one operation, one credential reference, shaped after the Telegram pack. Left
 at its defaults it names a credential type called `exampleApi`, which is not
-in the catalogue and which the scaffold does not declare — so
+in the catalogue and which the scaffold does not declare. So
 pass the two flags that make it real: the credential type your API
 authenticates with and its base URL. [Build nodes for your
 API](/guides/build-nodes-for-your-api/) covers choosing the type; the
@@ -142,7 +137,7 @@ full:
 Three things to notice. The `resource`/`operation` picker cascade is generated
 automatically: an internal options loader narrows the operations to the
 selected resource, so you never declare the cascade itself. Each parameter
-says which resources and operations show it — one parameter per key, because
+says which resources and operations show it, with one parameter per key, because
 the registry refuses duplicate keys. And the pack names a credential *type* by
 string (`exampleApi`); it never carries a credential.
 
@@ -246,10 +241,10 @@ priority picker. The manifest, in full:
 }
 ```
 
-Note the option entries use `value`/`label` — `name` is not a field here and
+Note the option entries use `value`/`label`. `name` is not a field here and
 `validate` will tell you so. Note also that `sends` placements differ per
 operation: `body` for the POST, `query` for the GET. `path` fills `{name}`
-placeholders in the URL with one escaped segment each — deliberately not a
+placeholders in the URL with one escaped segment each. It is deliberately not a
 template, so a value containing a slash can never silently change which
 endpoint is called.
 
@@ -352,26 +347,26 @@ whose name is a field) is the one to reach for first:
 ```
 
 Two credential rules matter here. First, `$credentials` in a routing template
-resolves to **non-secret fields only**, and the generic HTTP types carry none
-— so the base URL is a literal in `requestDefaults`, exactly as above. A type
+resolves to **non-secret fields only**, and the generic HTTP types carry none,
+so the base URL is a literal in `requestDefaults`, exactly as above. A type
 whose address is part of the credential changes that: `wahaApi`'s `baseUrl`
 is deliberately not secret, which is why the WAHA pack templates
 `{{ $credentials.baseUrl }}` and works. Second, the secret itself never
 passes through a template: `httpHeaderAuth`'s declarative authentication
 attaches the header to every outbound request, which is the whole reason the
 pack does not mention it. The operator binds a real credential of the type
-after installation — the pack never sees credential values.
+after installation. The pack never sees credential values.
 
-The full decision — which generic type, where a base URL may live, what a new
-named type costs (a Go change, not a pack) — is
-[Credentials for your API](/guides/build-nodes-for-your-api/#credentials-for-your-api).
+[Credentials for your API](/guides/build-nodes-for-your-api/#credentials-for-your-api)
+has the full decision: which generic type, where a base URL may live, and how a
+pack declares a type of its own.
 
 ## Loading options from the customer's service
 
 A static `options` list cannot offer the customer's own channels, agents, tags
 or team members: those live behind their API, and no binary can know them. A
 parameter can declare a `loadOptions` block instead, and the editor fills the
-picker at edit time — the request the server makes is the same governed one
+picker at edit time. The request the server makes is the same governed one
 every other outbound call is:
 
 ```json
@@ -406,7 +401,7 @@ every other outbound call is:
   `labelTemplate` renders its label from the item's fields.
 - `loadOptions` is allowed on `options` and `multiOptions` parameters. A
   `resourceLocator` declares modes instead, and carries the loader on its list
-  mode — a typed "by ID" mode has no list to load:
+  mode (a typed "by ID" mode has no list to load):
 
 ```json
 {
@@ -422,15 +417,15 @@ every other outbound call is:
 }
 ```
 
-A load failure shows inline in the picker, as the reason the server reports —
-a missing credential, a host the policy refuses, a service answering 4xx —
+A load failure shows inline in the picker, as the reason the server reports
+(a missing credential, a host the policy refuses, a service answering 4xx)
 rather than as an empty list. Internal loaders (`source: "internal"`) are the
 server's own and cannot be named by a pack.
 
 ## Step 5: triggers
 
 A trigger pack declares events instead of resources: one output per event, in
-the order listed — the order is the contract, because workflow connections
+the order listed. The order is the contract, because workflow connections
 address outputs by index. It carries no routing description; a trigger makes
 no outbound request itself. HMAC verification, media download and lifecycle
 registration ride along in the `trigger` block:
@@ -540,9 +535,9 @@ pass it with no issues, as does the shipped WAHA trigger pack. What it cannot
 check is the run-time side: that the credential named by `credentialType` is
 bound on the node, or that the remote service accepts the request. And one
 run-time behaviour it cannot see: a `deliveryIdHeader` parameter only dedupes
-when the workflow document sets it on the node — a pack's parameter default
-fills the editor form, not the stored binding. The sender's half of the
-contract — what to sign, what to send, what a replay is answered with — is
+when the workflow document sets it on the node, because a pack's parameter
+default fills the editor form, not the stored binding. The sender's half of the
+contract (what to sign, what to send, what a replay is answered with) is
 [App events as triggers](/guides/app-events/).
 
 ### Keeping what the service answers
@@ -724,7 +719,7 @@ says so in its answer instead. Capture it and name that key as
 A `secretParameter` is stored in the workflow document, which is the one place
 a secret does not belong: documents are exported, imported, diffed and read.
 When the service's signing secret is something your customer already keeps in
-a credential — or should — read it from there instead:
+a credential, or should, read it from there instead:
 
 ```json
 "hmac": {
@@ -741,7 +736,7 @@ a credential — or should — read it from there instead:
   is the secret the sender now signs with, without reactivating anything.
 - A node that carries no credential of that type is treated like an empty
   `secretParameter`: deliveries are not verified. A credential that *is*
-  carried but cannot be read, or has no such field, refuses every delivery —
+  carried but cannot be read, or has no such field, refuses every delivery:
   the node said it verifies, and this delivery is not one it can.
 
 #### The scheme: algorithm, encoding, prefix, signing string, timestamp
@@ -781,15 +776,15 @@ is one word instead of six:
 "hmac": {"preset": "standardWebhooks", "secretCredential": {"type": "httpHeaderAuth", "field": "value"}}
 ```
 
-The preset is the whole scheme — `webhook-signature`, sha256, base64, the
+The preset is the whole scheme (`webhook-signature`, sha256, base64, the
 `v1,` prefix, `{{ .timestamp }}.{{ .body }}`, `webhook-timestamp`, a
-300-second tolerance — so naming any scheme field beside it is refused, and
+300-second tolerance), so naming any scheme field beside it is refused, and
 only the secret is yours to choose.
 
 ### Declaring the host's event catalogue
 
-A pack written for the host's own product — the usual author of a host-event
-pack — can opt its trigger's events into host-event delivery. The host then
+A pack written for the host's own product, the usual author of a host-event
+pack, can opt its trigger's events into host-event delivery. The host then
 publishes an event through `POST /api/v1/events` instead of delivering a
 webhook, and every active workflow carrying the trigger runs from the port
 matching the event, exactly the port a delivery routes to:
@@ -820,7 +815,7 @@ matching the event, exactly the port a delivery routes to:
 ```
 
 The block is the opt-in and the catalogue in one place. Presence alone opts
-in: the trigger's `events` — its ports — become the host event types, and a
+in: the trigger's `events` (its ports) become the host event types, and a
 published event's item is `{type, payload, occurredAt, eventId}`, with the
 type also placed at the trigger's `eventPath` so the same ports a webhook
 delivery reaches work without a second routing rule. `eventPath: "type"` is
@@ -831,28 +826,28 @@ copies the type there.
 The `catalogue` is the editor-facing half: each entry describes one of the
 trigger's own events (an entry naming an event the trigger does not list is
 refused at load), with the JSON schema of its payload and a full sample event.
-The editor offers the event types from the catalogue — the built-in Host Event
-trigger's picker loads the aggregated list from every pack that declares one —
+The editor offers the event types from the catalogue (the built-in Host Event
+trigger's picker loads the aggregated list from every pack that declares one),
 and a sample is what a workflow author tests against. An opt-in with no
-catalogue runs; it just has nothing to offer a picker.
+catalogue runs; it only has nothing to offer a picker.
 
 ## Icons
 
-`builtin:<name>` names a glyph the editor already imports and costs no bytes —
+`builtin:<name>` names a glyph the editor already imports and costs no bytes, so
 prefer it. Anything else ships artwork that is validated at registration, and
 the rules are refusals, not advice. A pack is refused for an icon that
 contains a script element, contains a `foreignObject`, contains an event
-handler attribute, or references an external or `javascript:` URL — because
-the editor renders inside a customer's page and a hostile icon is cross-tenant
-stored XSS.
+handler attribute, or references an external or `javascript:` URL. The reason is
+that the editor renders inside a customer's page, and a hostile icon is
+cross-tenant stored XSS.
 
 ## Install: where the pack directory is
 
 An operator installs a pack by placing files in a configured directory, by hand
 or with [`kilasflow pack
 install`](/reference/cli/#kilasflow-pack-install-uninstall-and-list), and
-restarting — no rebuild, no fork, no Go toolchain. Each immediate subdirectory
-of the packs directory is one pack:
+restarting. There is no rebuild, no fork and no Go toolchain. Each immediate
+subdirectory of the packs directory is one pack:
 
 ```sh
 $ nodepackgen pack -dir ./packs/acme
@@ -866,25 +861,25 @@ c8478053baa406f3918d3ea9d0478212f8e8762dac153374d21e4e98a73a648a  pack.json
 The sidecar is a lockfile-style record of something a human approved: the
 loader hashes `pack.json` and refuses a pack whose bytes no longer match, or
 that has no sidecar at all. A pack that fails to load refuses the whole boot,
-naming the pack and the reason — a pack that silently failed to register would
+naming the pack and the reason. A pack that silently failed to register would
 leave workflows referencing a node type that can never activate.
 
 The server reads the directory named by `packs.dir`
 (`KILASFLOW_PACKS_DIR`), at composition before the registry is shared. An
 absent or empty directory is a normal, silent condition. Two things are
-deliberately out of scope: hot reload — the registry is read-only once the
-server is serving — and remote installation, which would turn a startup path
+deliberately out of scope: hot reload, because the registry is read-only once the
+server is serving, and remote installation, which would turn a startup path
 into a network dependency and a supply-chain surface.
 
 Every externally loaded definition is tagged `pack`, and a pack claiming the
-`kilasflow.` prefix is refused with an error naming the pack and the reason —
+`kilasflow.` prefix is refused with an error naming the pack and the reason:
 that namespace is reserved for built-in nodes. The registry also resolves
 versions downward: registering `202409` and `202502` and requesting `202410`
 gets `202409`, which is what lets an imported workflow keep its original
 version.
 
-Upgrading follows the same steps — new `pack.json`, new `pack.sha256`,
-restart — and the version rule is what makes it safe: a workflow written
+Upgrading follows the same steps: new `pack.json`, new `pack.sha256`,
+restart. The version rule is what makes it safe: a workflow written
 against version 1 stays on version 1 after you register version 2, so ship a
 new version alongside rather than instead. The full sequence, including what
 each step asks of the operator, is
@@ -892,7 +887,7 @@ each step asks of the operator, is
 
 To ship a pack to one customer rather than every tenant, scope its node type by
 declaring `visibleTo` in the manifest or by giving the operator a
-`packs.visible_to` override — see [Tenant-scoped
+`packs.visible_to` override. See [Tenant-scoped
 nodes](/guides/tenant-scoped-nodes/) for both, and for what a tenant that is not
 on the list sees.
 
@@ -900,14 +895,14 @@ on the list sees.
 
 A pack you write is your JSON to distribute. What runs on a server is what
 that server's operator placed in the packs directory and approved with a
-checksum — operator-installed, never silently fetched. That is the same line
+checksum: operator-installed, never silently fetched. That is the same line
 the project draws for executable sidecars: KilasFlow ships no third-party
 code, and the operator installs what they chose to trust.
 
 One boundary to keep while writing: reimplement the format, do not copy code.
 Resource and operation strings, parameter shapes and routing metadata are
-interoperability facts — the "could you have derived it from observing the
-wire format?" test. The TypeScript implementing them is not. Do not paste node
+interoperability facts: they pass the "could you have derived it from observing
+the wire format?" test. The TypeScript implementing them is not. Do not paste node
 source into or alongside your pack.
 
 ## When packs are not enough

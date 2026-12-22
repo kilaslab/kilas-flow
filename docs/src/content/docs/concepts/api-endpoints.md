@@ -1,15 +1,18 @@
 ---
 title: API endpoints
-description: Build an HTTP API from workflows. Each API Endpoint node answers one method on one path pattern, under an address of the workspace's own.
+description: Give a workflow an address such as GET /v1/orders/:id and it answers like any other HTTP API.
 sidebar:
   order: 9
 ---
 
-A webhook is an address another system posts to. An **API endpoint** is an
-address you design: a method and a path such as `GET /v1/users/:id`, served
-next to the workspace's other endpoints, answered by the workflow behind it.
-Put an **API Endpoint** node at the start of a workflow, end the branch with a
-**Respond to Webhook** node, activate it, and the route answers.
+An **API endpoint** gives a workflow an address you design: a method and a path,
+such as `GET /v1/users/:id`. Use one when you want to offer an HTTP API of your
+own. If another system only needs an address to post its events to, a
+[webhook](/concepts/webhooks/) is enough.
+
+To make one, put an **API Endpoint** node at the start of a workflow, end the
+branch with a **Respond to Webhook** node, and activate the workflow. The route
+answers from then on, next to the workspace's other endpoints.
 
 ## The address
 
