@@ -370,9 +370,15 @@ func permits(subject subject, r *http.Request) (int, string) {
 		case "cancel":
 			return refused(subject, subject.Allows(embed.ScopeRun), "cannot cancel executions")
 		case "chat-reply":
-			// The editor's test chat is a signed-in member's: a run an embed
-			// session or a key queued never waits on it.
-			return http.StatusForbidden, subject.Denial("cannot answer the editor's chat")
+			// The next message of a chat the session itself began, so it needs
+			// the scope that began it. Whose run it is, and that it waits on
+			// the chat and not on an approval, only the record says: the
+			// handler checks both. A key has no chat to answer from, and a run
+			// it queued never waits on one.
+			if subject.Kind() != kindEmbed {
+				return http.StatusForbidden, subject.Denial("cannot answer the editor's chat")
+			}
+			return refused(subject, subject.Allows(embed.ScopeRun), "cannot answer the editor's chat")
 		}
 		// Deleting an execution destroys the record of what a run did, and
 		// no scope grants that: it is refused the way deleting a workflow is,

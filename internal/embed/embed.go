@@ -314,8 +314,10 @@ type Session struct {
 	Confinement Confinement `json:"cfn,omitempty"`
 	// Actor is the host user this session acts for, when the host named one.
 	// It is host-asserted and signed, never verified: it attributes writes and
-	// runs in the audit trail and grants nothing. A token minted before this
-	// field existed, or without an actor, carries nil.
+	// runs in the audit trail and adds no scope. Within workflow:run it decides
+	// one thing: only the actor whose session started a chat run answers the
+	// question that run asks. A token minted before this field existed, or
+	// without an actor, carries nil.
 	Actor *Actor `json:"act,omitempty"`
 }
 

@@ -1,0 +1,93 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { ExecutionEvent } from './event-stream.svelte';
+
+const api = vi.hoisted(() => ({ getExecution: vi.fn(), cancelExecution: vi.fn() }));
+const stream = vi.hoisted(() => ({ watchExecutionEvents: vi.fn() }));
+vi.mock('#lib/api/generated/executions/executions.js', () => api);
+vi.mock('./execution-watch', () => stream);
+
+import { followRun } from './follow-run';
+
+let emit: (event: Partial<ExecutionEvent>) => void;
+let end: () => void;
+let closed: boolean;
+
+/** The run's record, one answer per poll; the last one stays. */
+function records(...answers: Record<string, unknown>[]) {
+	let index = 0;
+	api.getExecution.mockImplementation(async () => ({ status: 200, data: { id: 'ex_1', ...answers[Math.min(index++, answers.length - 1)] } }));
+}
+
+beforeEach(() => {
+	vi.useFakeTimers();
+	closed = false;
+	stream.watchExecutionEvents.mockImplementation((_id: string, onEvent: (event: ExecutionEvent) => void) => {
+		emit = (event) => onEvent(event as ExecutionEvent);
+		return { terminal: new Promise<void>((resolve) => (end = resolve)), close: () => (closed = true) };
+	});
+});
+
+afterEach(() => {
+	vi.useRealTimers();
+	vi.resetAllMocks();
+});
+
+const asking = { status: 'waiting', waitingChatMessage: 'Which size?' };
+
+describe('followRun', () => {
+	it('answers with the finished run, and stops listening', async () => {
+		records({ status: 'running' }, { status: 'succeeded' });
+		const statuses: string[] = [];
+		const following = followRun('ex_1', { current: () => true, onStatus: (status) => statuses.push(status) });
+		await vi.advanceTimersByTimeAsync(2000);
+		expect(await following).toMatchObject({ kind: 'finished', execution: { status: 'succeeded' } });
+		expect(statuses).toEqual(['running', 'succeeded']);
+		expect(closed).toBe(true);
+	});
+
+	it('hands the Chat panel its run back at a question, once the stream has delivered the pause', async () => {
+		records(asking);
+		const seen: string[] = [];
+		const following = followRun('ex_1', { current: () => true, chat: true, after: 7, onEvent: (event) => seen.push(event.type) });
+		let settled = false;
+		void following.then(() => (settled = true));
+		await vi.advanceTimersByTimeAsync(1100);
+		expect(settled).toBe(false);
+		emit({ id: 9, type: 'execution.waiting' });
+		await vi.advanceTimersByTimeAsync(0);
+		expect(await following).toMatchObject({ kind: 'asked', execution: { waitingChatMessage: 'Which size?' } });
+		expect(seen).toEqual(['execution.waiting']);
+		expect(stream.watchExecutionEvents.mock.calls[0][3]).toBe(7);
+		expect(api.cancelExecution).not.toHaveBeenCalled();
+	});
+
+	it('cancels a question the Chat panel cannot answer', async () => {
+		records(asking);
+		api.cancelExecution.mockResolvedValue({ status: 202, data: { id: 'ex_1', status: 'cancelled' } });
+		const following = followRun('ex_1', { current: () => true });
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(await following).toMatchObject({ kind: 'unanswerable', execution: { status: 'cancelled' } });
+		expect(api.cancelExecution).toHaveBeenCalledWith('ex_1');
+	});
+
+	it('goes on following a run that waits on anything else', async () => {
+		records({ status: 'waiting' }, { status: 'waiting' }, { status: 'succeeded' });
+		const following = followRun('ex_1', { current: () => true });
+		await vi.advanceTimersByTimeAsync(3000);
+		expect((await following).kind).toBe('finished');
+		expect(api.cancelExecution).not.toHaveBeenCalled();
+	});
+
+	it('stops when the editor follows another run', async () => {
+		records({ status: 'running' });
+		let current = true;
+		const following = followRun('ex_1', { current: () => current });
+		await vi.advanceTimersByTimeAsync(1000);
+		current = false;
+		end();
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(await following).toEqual({ kind: 'stopped' });
+		expect(closed).toBe(true);
+	});
+});

@@ -11,6 +11,7 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/api/middleware"
 	"github.com/kilaslab/kilas-flow/internal/auth"
+	"github.com/kilaslab/kilas-flow/internal/embed"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/repository"
@@ -48,16 +49,21 @@ const chatNotWaitingDetail = "This run is not waiting for a chat reply."
 //
 // Only what the editor's chat can start is answered here: a manual run a
 // signed-in member queued, answered by a signed-in member (on an install
-// with sign-in off, a run with no actor, answered from the dashboard); never
-// an API key's or an embed session's run, which the node refuses to wait in
-// anyway; not a retry; waiting on the chat in the session the reply names. The wait is consumed in one step, so two replies
-// racing for it resume the run once and the other is refused with 409. A
-// reply carries text only: the run's own trigger is what stores a message's
-// files.
+// with sign-in off, a run with no actor, answered from the dashboard); a run
+// an embed session queued for a host user, answered by a session for the same
+// user (embeddedChatProblem); never an API key's run, which the node refuses
+// to wait in anyway; not a retry; waiting on the chat in the session the reply
+// names. The wait is consumed in one step, so two replies racing for it resume
+// the run once and the other is refused with 409. A reply carries text only:
+// the run's own trigger is what stores a message's files.
+//
+// The wait's mode is what keeps this from becoming a second approval route:
+// an approval, a webhook or a form wait of the caller's own run is refused
+// here as it is on the resume URL.
 func (handler *Executions) ChatReply(ctx context.Context, input *chatReplyInput) (*executionRequestOutput, error) {
-	callerKind, member := editorChatCaller(ctx)
-	if !member {
-		return nil, huma.Error403Forbidden("only a signed-in member can answer the editor's chat")
+	callerKind, err := editorChatCaller(ctx)
+	if err != nil {
+		return nil, err
 	}
 	if handler.controller == nil {
 		return nil, huma.Error503ServiceUnavailable("execution runtime unavailable")
@@ -80,6 +86,9 @@ func (handler *Executions) ChatReply(ctx context.Context, input *chatReplyInput)
 	if record.Trigger != execution.TriggerManual || record.ActorKind != callerKind || record.RetryOf != "" {
 		return nil, huma.Error409Conflict("This run was not started from the editor's chat.")
 	}
+	if err := embeddedChatProblem(ctx, record); err != nil {
+		return nil, err
+	}
 	if chatSessionOf(record.Input) != input.Body.SessionID {
 		return nil, huma.Error409Conflict("This run belongs to another chat session.")
 	}
@@ -98,7 +107,16 @@ func (handler *Executions) ChatReply(ctx context.Context, input *chatReplyInput)
 	if !readable {
 		return nil, serverProblem(ctx, "execution wait unreadable", errors.New("the chat wait's checkpoint could not be read"))
 	}
+	// The rest of the run spends the tenant's credentials on this caller's
+	// word, so a confined one is held to what its token grants now, as for a
+	// retry: a host that minted the next token with less has taken it back.
+	if err := handler.confinedRetryProblem(ctx, record, repository.RetryOptions{}); err != nil {
+		return nil, err
+	}
 	output := webhook.ChatReplyOutput(pause.Items, input.Body.SessionID, input.Body.ChatInput)
+	// Not passed on as an embed's resume, which the engine refuses whatever the
+	// wait: everything that makes this caller the one the question was put to
+	// was checked above, and wait is a chat wait of this very run.
 	_, resumed, err := replier.ResumeItems(ctx, tenant.ID, wait.ResumeToken, output, false)
 	switch {
 	case err == nil:
@@ -113,23 +131,47 @@ func (handler *Executions) ChatReply(ctx context.Context, input *chatReplyInput)
 	}
 }
 
-// editorChatCaller reports whether the caller is one the editor's chat
-// answers for, and the actor kind its runs are queued under: a signed-in
-// member (user), or, on an install with sign-in turned off, the dashboard
-// itself, whose runs carry no actor. An embed session and an API key are
-// not: a run they queue never waits on the editor's chat.
-func editorChatCaller(ctx context.Context) (string, bool) {
-	if _, embedded := middleware.EmbedSessionFrom(ctx); embedded {
-		return "", false
+// editorChatCaller is the actor kind the caller's own editor-chat runs are
+// queued under, or the 403 for a caller that has none: user for a signed-in
+// member; embed for a session that may run the workflow and names the host's
+// user; and no kind on an install with sign-in turned off, whose dashboard
+// runs carry no actor. An API key is refused: no chat stands behind it.
+func editorChatCaller(ctx context.Context) (string, error) {
+	if session, embedded := middleware.EmbedSessionFrom(ctx); embedded {
+		// The routing gate asks for the scope first; asked again so this
+		// holds whatever that table becomes.
+		if !session.Allows(embed.ScopeRun) {
+			return "", huma.Error403Forbidden("This embed session cannot answer the editor's chat.")
+		}
+		if session.Actor == nil || session.Actor.ID == "" {
+			return "", huma.Error403Forbidden("This embed session names no actor, so nothing shows that it started this run: create the embed session with an actor to answer the editor's chat.")
+		}
+		return repository.ActorKindEmbed, nil
 	}
 	principal, found := auth.PrincipalFrom(ctx)
 	if !found {
-		return "", true
+		return "", nil
 	}
 	if principal.Kind != auth.KindSession {
-		return "", false
+		return "", huma.Error403Forbidden("only a signed-in member, or the embedded editor that started the run, can answer the editor's chat")
 	}
-	return repository.ActorKindUser, true
+	return repository.ActorKindUser, nil
+}
+
+// embeddedChatProblem refuses an embed session the runs of the host's other
+// users. Every user of one embedded workflow reads its executions, session ids
+// included, so neither the run nor its chat session tells them apart. The
+// actor the host signed into the token does, and it is what stays the same
+// when the host replaces an expiring token; the token's own id does not.
+func embeddedChatProblem(ctx context.Context, record execution.Record) error {
+	session, embedded := middleware.EmbedSessionFrom(ctx)
+	if !embedded {
+		return nil
+	}
+	if session.Actor == nil || record.ActorID == "" || record.ActorID != session.Actor.ID {
+		return huma.Error403Forbidden("Another user of this embedded editor started this run, so only they can answer it.")
+	}
+	return nil
 }
 
 // chatSessionOf is the sessionId of a run's trigger item: the chat message

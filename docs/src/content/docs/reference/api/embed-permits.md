@@ -39,6 +39,7 @@ What this table cannot show is what a handler adds after the gate lets a request
 | [`GET /api/v1/executions/{id}/binary/{binaryId}`](/reference/api/executions/) | Allow | Allow | Allow | Allow | Allow | — | — |
 | [`POST /api/v1/executions/{id}/cancel`](/reference/api/executions/) | — | — | Allow | — | — | — | — |
 | [`POST /api/v1/executions/{id}/retry`](/reference/api/executions/) | — | — | Allow | — | — | — | — |
+| [`POST /api/v1/executions/{id}/chat-reply`](/reference/api/executions/) | — | — | Allow | — | — | — | — |
 | [`POST /api/v1/executions/{id}/eval`](/reference/api/executions/) | Allow | Allow | Allow | Allow | Allow | — | — |
 | [`GET /api/v1/executions/{id}/events`](/reference/api/executions/) | Allow | Allow | Allow | Allow | Allow | — | — |
 | [`GET /api/v1/credential-types`](/reference/api/credentials/) | Allow | Allow | Allow | Allow | Allow | — | — |
@@ -78,7 +79,6 @@ Every other operation is refused to every embed scope, with the sentence below. 
 | [`DELETE /api/v1/workflows/{id}`](/reference/api/workflows/) | 403 “This embed session cannot delete a workflow.” |
 | [`POST /api/v1/workflows/{id}/run-draft`](/reference/api/workflows/) | 403 “This embed session cannot run workflows.”; 403 “This embed session is read-only.” |
 | [`POST /api/v1/workflows/{id}/duplicate`](/reference/api/workflows/) | 403 “This embed session cannot duplicate workflows.” |
-| [`POST /api/v1/executions/{id}/chat-reply`](/reference/api/executions/) | 403 “This embed session cannot answer the editor's chat.” |
 | [`DELETE /api/v1/executions/{id}`](/reference/api/executions/) | 403 “This embed session cannot delete an execution.” |
 | [`POST /api/v1/credential-types/{type}/test`](/reference/api/credentials/) | 403 “This embed session cannot use this endpoint.” |
 | [`POST /api/v1/credentials`](/reference/api/credentials/) | 403 “This embed session cannot manage credentials.” |

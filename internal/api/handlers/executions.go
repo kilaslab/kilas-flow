@@ -335,8 +335,10 @@ func (handler *Executions) Register(api huma.API) {
 		Summary: "Answer a run's chat question from the editor",
 		Description: "Answers the question a Respond to Chat node set to wait asked in a run the editor's test chat started, " +
 			"as the public chat's next message in the session would: the reply becomes the waiting node's output, with the " +
-			"text in chatInput, and the run is queued again. Only a signed-in member may answer, only a manual run a " +
-			"signed-in member queued from the chat (not a retry), and only in the session that started it. A run that is " +
+			"text in chatInput, and the run is queued again. Only a manual run queued from the chat (not a retry) is " +
+			"answered, and only in the session that started it: a signed-in member answers a member's run, and an " +
+			"embed session with workflow:run answers a run of its own workflow that a session with the same actor id " +
+			"started (403 otherwise, and for a session that names no actor). An API key answers none. A run that is " +
 			"not waiting on the chat, whose wait expired, or whose question another reply answered first is refused with " +
 			"409; the wait is consumed in one step, so of two racing replies one resumes the run. Text only: a reply " +
 			"carries no files.",
@@ -963,8 +965,13 @@ func (handler *Executions) Get(ctx context.Context, input *executionPathInput) (
 		// Respond to Chat node asked.
 		if linker, ok := handler.controller.(waitingLinker); ok {
 			if links, found := linker.WaitingLinks(ctx, handler.tenants.Resolve(ctx), record.ID); found {
-				resource.ResumeURL = links.ResumeURL
-				resource.ApprovalURL = links.ApprovalURL
+				// Either link answers the wait for whoever holds it, with no
+				// session behind the call, and an embed session may answer
+				// none (see the /resume arm of the authority gate).
+				if _, embedded := middleware.EmbedSessionFrom(ctx); !embedded {
+					resource.ResumeURL = links.ResumeURL
+					resource.ApprovalURL = links.ApprovalURL
+				}
 				resource.ResumeAt = links.ResumeAt
 				if links.ChatWait {
 					question := links.ChatMessage
