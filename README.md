@@ -1,6 +1,6 @@
 # KilasFlow showcase
 
-Captured by the Showcase workflow from main at c0e33dc93bb2e1926c2c5d497e3d81c2018759f7.
+Captured by the Showcase workflow from main at f34c44ae8cb2ff7631c059f9a4a4c6fc83bdd693.
 Regenerate locally with `make screenshots`.
 
 The capture's own output is in [capture.log](./capture.log).
@@ -184,6 +184,30 @@ The capture's own output is in [capture.log](./capture.log).
 ## 46-coding-agent-console-dark
 
 ![46-coding-agent-console-dark](./46-coding-agent-console-dark.png)
+
+## 47-coding-agent-connected-light
+
+![47-coding-agent-connected-light](./47-coding-agent-connected-light.png)
+
+## 48-agent-skill-light
+
+![48-agent-skill-light](./48-agent-skill-light.png)
+
+## 49-coding-agent-tool-calls-light
+
+![49-coding-agent-tool-calls-light](./49-coding-agent-tool-calls-light.png)
+
+## 50-coding-agent-connected-dark
+
+![50-coding-agent-connected-dark](./50-coding-agent-connected-dark.png)
+
+## 51-agent-skill-dark
+
+![51-agent-skill-dark](./51-agent-skill-dark.png)
+
+## 52-coding-agent-tool-calls-dark
+
+![52-coding-agent-tool-calls-dark](./52-coding-agent-tool-calls-dark.png)
 
 ## example-nextjs-01-automations
 
