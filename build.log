@@ -2,129 +2,42 @@
 > kilasflow-docs@0.1.0 build /home/runner/work/kilas-flow/kilas-flow/docs
 > astro build
 
-[2m14:24:46[22m [34m[content][39m Syncing content
-[33m[1m14:24:47[22m [WARN] [astro-expressive-code][39m Error while highlighting code block using language "svelte" in document "/home/runner/work/kilas-flow/kilas-flow/docs/src/content/docs/guides/embed-in-your-saas.md". The embedded language "elixir-heex" could not be found, so highlighting may be incomplete. Ensure that all required languages are either part of the bundle or custom languages provided in the "langs" config option.
-[33m[1m14:24:49[22m [WARN] [astro-expressive-code][39m Error while highlighting code block using language "promql" in document "/home/runner/work/kilas-flow/kilas-flow/docs/src/content/docs/operate/metrics.md". The language could not be found. Using "txt" instead. Ensure that all required languages are either part of the bundle or custom languages provided in the "langs" config option.
-[33m[1m14:24:49[22m [WARN] [astro-expressive-code][39m Error while highlighting code block using language "promql" in document "/home/runner/work/kilas-flow/kilas-flow/docs/src/content/docs/operate/metrics.md". The language could not be found. Using "txt" instead. Ensure that all required languages are either part of the bundle or custom languages provided in the "langs" config option.
-[33m[1m14:24:49[22m [WARN] [astro-expressive-code][39m Error while highlighting code block using language "promql" in document "/home/runner/work/kilas-flow/kilas-flow/docs/src/content/docs/operate/metrics.md". The language could not be found. Using "txt" instead. Ensure that all required languages are either part of the bundle or custom languages provided in the "langs" config option.
-[33m[1m14:24:49[22m [WARN] [astro-expressive-code][39m Error while highlighting code block using language "promql" in document "/home/runner/work/kilas-flow/kilas-flow/docs/src/content/docs/operate/metrics.md". The language could not be found. Using "txt" instead. Ensure that all required languages are either part of the bundle or custom languages provided in the "langs" config option.
-[33m[1m14:24:49[22m [WARN] [astro-expressive-code][39m Error while highlighting code block using language "promql" in document "/home/runner/work/kilas-flow/kilas-flow/docs/src/content/docs/operate/metrics.md". The language could not be found. Using "txt" instead. Ensure that all required languages are either part of the bundle or custom languages provided in the "langs" config option.
-[2m14:24:49[22m [34m[content][39m Synced content
-[2m14:24:49[22m [34m[types][39m Generated [2m3.57s[22m
-[2m14:24:49[22m [34m[build][39m output: [34m"static"[39m
-[2m14:24:49[22m [34m[build][39m mode: [34m"static"[39m
-[2m14:24:49[22m [34m[build][39m directory: [34m/home/runner/work/kilas-flow/kilas-flow/docs/dist/[39m
-[2m14:24:49[22m [34m[build][39m Collecting build info...
-[2m14:24:49[22m [34m[build][39m [32m✓ Completed in 3.69s.[39m
-[2m14:24:49[22m [34m[build][39m Building static entrypoints...
-[2m14:24:50[22m [34m[vite][39m [32m✓ built in 769ms[39m
-[2m14:24:50[22m [34m[vite][39m [32m✓ built in 36ms[39m
-[2m14:24:50[22m [34m[build][39m Rearranging server assets...
+[2m14:26:41[22m [34m[content][39m Syncing content
+[33m[1m14:26:42[22m [WARN] [astro-expressive-code][39m Error while highlighting code block using language "svelte" in document "/home/runner/work/kilas-flow/kilas-flow/docs/src/content/docs/guides/embed-in-your-saas.md". The embedded language "elixir-heex" could not be found, so highlighting may be incomplete. Ensure that all required languages are either part of the bundle or custom languages provided in the "langs" config option.
+[33m[1m14:26:43[22m [WARN] [astro-expressive-code][39m Error while highlighting code block using language "promql" in document "/home/runner/work/kilas-flow/kilas-flow/docs/src/content/docs/operate/metrics.md". The language could not be found. Using "txt" instead. Ensure that all required languages are either part of the bundle or custom languages provided in the "langs" config option.
+[33m[1m14:26:43[22m [WARN] [astro-expressive-code][39m Error while highlighting code block using language "promql" in document "/home/runner/work/kilas-flow/kilas-flow/docs/src/content/docs/operate/metrics.md". The language could not be found. Using "txt" instead. Ensure that all required languages are either part of the bundle or custom languages provided in the "langs" config option.
+[33m[1m14:26:43[22m [WARN] [astro-expressive-code][39m Error while highlighting code block using language "promql" in document "/home/runner/work/kilas-flow/kilas-flow/docs/src/content/docs/operate/metrics.md". The language could not be found. Using "txt" instead. Ensure that all required languages are either part of the bundle or custom languages provided in the "langs" config option.
+[33m[1m14:26:43[22m [WARN] [astro-expressive-code][39m Error while highlighting code block using language "promql" in document "/home/runner/work/kilas-flow/kilas-flow/docs/src/content/docs/operate/metrics.md". The language could not be found. Using "txt" instead. Ensure that all required languages are either part of the bundle or custom languages provided in the "langs" config option.
+[33m[1m14:26:43[22m [WARN] [astro-expressive-code][39m Error while highlighting code block using language "promql" in document "/home/runner/work/kilas-flow/kilas-flow/docs/src/content/docs/operate/metrics.md". The language could not be found. Using "txt" instead. Ensure that all required languages are either part of the bundle or custom languages provided in the "langs" config option.
+[2m14:26:44[22m [34m[content][39m Synced content
+[2m14:26:44[22m [34m[types][39m Generated [2m3.25s[22m
+[2m14:26:44[22m [34m[build][39m output: [34m"static"[39m
+[2m14:26:44[22m [34m[build][39m mode: [34m"static"[39m
+[2m14:26:44[22m [34m[build][39m directory: [34m/home/runner/work/kilas-flow/kilas-flow/docs/dist/[39m
+[2m14:26:44[22m [34m[build][39m Collecting build info...
+[2m14:26:44[22m [34m[build][39m [32m✓ Completed in 3.35s.[39m
+[2m14:26:44[22m [34m[build][39m Building static entrypoints...
+[31m[1m14:26:44[22m [ERROR] [vite][39m [31m✗[39m Build failed in 403ms
+[UNRESOLVED_IMPORT] Could not resolve '../data/release.mjs' in src/components/Landing.astro
+   ╭─[ src/components/Landing.astro:7:33 ]
+   │
+ 7 │ import { componentsOnNpm } from "../data/release.mjs";
+   │                                 ──────────┬──────────  
+   │                                           ╰──────────── Module not found.
+   │ 
+   │ Help: 'src/components/Landing.astro' is imported by the following path:
+   │         - src/components/Landing.astro
+   │         - src/components/Hero.astro
+   │         - \0virtual:starlight/components/Hero
+   │         - node_modules/.pnpm/@astrojs+starlight@0.43.3_astro@7.5.2_@types+node@26.6.12_esbuild@0.28.2_yaml@2.9.1_/node_modules/@astrojs/starlight/dist/components/Page.astro
+   │         - node_modules/.pnpm/@astrojs+starlight@0.43.3_astro@7.5.2_@types+node@26.6.12_esbuild@0.28.2_yaml@2.9.1_/node_modules/@astrojs/starlight/dist/routes/common.astro
+   │         - node_modules/.pnpm/@astrojs+starlight@0.43.3_astro@7.5.2_@types+node@26.6.12_esbuild@0.28.2_yaml@2.9.1_/node_modules/@astrojs/starlight/dist/routes/static/404.astro
+   │         - \0virtual:astro:page:node_modules/.pnpm/@astrojs+starlight@0.43.3_astro@7.5.2_@types+node@26.6.12_esbuild@0.28.2_yaml@2.9.1_/node_modules/@astrojs/starlight/dist/routes/static/404@_@astro
+   │         - \0virtual:astro:pages
+   │         - \0virtual:astro:manifest
+   │         - node_modules/.pnpm/astro@7.5.2_@types+node@26.6.12_esbuild@0.28.2_yaml@2.9.1/node_modules/astro/dist/entrypoints/prerender.js
+───╯
 
-[42m[30m generating static routes [39m[49m
-[2m14:24:50[22m   [34m├─[39m [2m/404.html[22m [2m(+40ms)[22m 
-[2m14:24:51[22m   [34m├─[39m [2m/llms-full.txt[22m [31m(+3.64s)[39m 
-[2m14:24:54[22m   [34m├─[39m [2m/llms-small.txt[22m [31m(+3.76s)[39m 
-[2m14:24:58[22m   [34m├─[39m [2m/llms.txt[22m [2m(+2ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/concepts/api-endpoints/index.html[22m [2m(+8ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/concepts/architecture/index.html[22m [2m(+4ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/concepts/chat-trigger/index.html[22m [2m(+4ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/concepts/credentials/index.html[22m [2m(+5ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/concepts/datastore-concurrency/index.html[22m [2m(+3ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/concepts/execution-model/index.html[22m [2m(+4ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/concepts/expressions/index.html[22m [2m(+6ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/concepts/items-and-lineage/index.html[22m [2m(+3ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/concepts/node-registry/index.html[22m [2m(+3ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/concepts/safety-boundaries/index.html[22m [2m(+3ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/concepts/tenancy-and-embedding/index.html[22m [2m(+3ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/concepts/webhooks/index.html[22m [2m(+3ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/contributing/index.html[22m [2m(+3ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/guides/app-events/index.html[22m [2m(+3ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/guides/build-nodes-for-your-api/index.html[22m [2m(+2ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/guides/chat-widget/index.html[22m [2m(+2ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/guides/code-javascript/index.html[22m [2m(+3ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/guides/coding-agent/index.html[22m [2m(+3ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/guides/community-nodes/index.html[22m [2m(+2ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/guides/data-tables/index.html[22m [2m(+2ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/guides/embed-in-your-saas/index.html[22m [2m(+3ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/guides/embed-quickstart/index.html[22m [2m(+2ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/guides/embed-sessions/index.html[22m [2m(+2ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/guides/embedding/index.html[22m [2m(+4ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/guides/get-notified/index.html[22m [2m(+3ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/guides/idempotency/index.html[22m [2m(+3ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/guides/n8n-migration/index.html[22m [2m(+5ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/guides/node-authoring/index.html[22m [2m(+4ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/guides/openapi-pack/index.html[22m [2m(+3ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/guides/saas-playbook/index.html[22m [2m(+3ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/guides/sdk/index.html[22m [2m(+2ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/guides/tenant-scoped-nodes/index.html[22m [2m(+3ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/guides/test-runs/index.html[22m [2m(+2ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/guides/trigger-workflows/index.html[22m [2m(+2ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/guides/wasm-module-pack/index.html[22m [2m(+3ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/guides/white-label/index.html[22m [2m(+11ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/index.html[22m [2m(+10ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/operate/acceptance-capstone/index.html[22m [2m(+11ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/operate/benchmark/index.html[22m [2m(+7ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/operate/capacity/index.html[22m [2m(+7ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/operate/configuration/index.html[22m [2m(+18ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/operate/configuration-reference/index.html[22m [2m(+9ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/operate/deploy-for-saas/index.html[22m [2m(+3ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/operate/deployment/index.html[22m [2m(+2ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/operate/javascript-sidecar/index.html[22m [2m(+2ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/operate/key-rotation/index.html[22m [2m(+2ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/operate/limits/index.html[22m [2m(+2ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/operate/metrics/index.html[22m [2m(+2ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/operate/notifications/index.html[22m [2m(+2ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/operate/security/index.html[22m [2m(+2ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/operate/tenant-deletion/index.html[22m [2m(+2ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/operate/tenants/index.html[22m [2m(+2ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/operate/upgrades/index.html[22m [2m(+2ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/reference/api/index.html[22m [2m(+2ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/reference/api-contract/index.html[22m [2m(+2ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/reference/api/auth/index.html[22m [2m(+2ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/reference/api/credentials/index.html[22m [2m(+2ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/reference/api/datastores/index.html[22m [2m(+3ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/reference/api/embed/index.html[22m [2m(+2ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/reference/api/embed-permits/index.html[22m [2m(+2ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/reference/api/endpoints/index.html[22m [2m(+2ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/reference/api/errors/index.html[22m [2m(+2ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/reference/api/events/index.html[22m [2m(+2ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/reference/api/executions/index.html[22m [2m(+3ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/reference/api/host-events/index.html[22m [2m(+2ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/reference/api/interop/index.html[22m [2m(+3ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/reference/api/nodes/index.html[22m [2m(+2ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/reference/api/notifications/index.html[22m [2m(+1ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/reference/api/overview/index.html[22m [2m(+2ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/reference/api/pagination/index.html[22m [2m(+2ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/reference/api/schedules/index.html[22m [2m(+2ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/reference/api/system/index.html[22m [2m(+1ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/reference/api/tenants/index.html[22m [2m(+2ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/reference/api/usage/index.html[22m [2m(+2ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/reference/api/variables/index.html[22m [2m(+2ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/reference/api/webhooks/index.html[22m [2m(+1ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/reference/api/workflows/index.html[22m [2m(+3ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/reference/cli/index.html[22m [2m(+3ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/reference/credential-types/index.html[22m [2m(+2ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/reference/expression-grammar/index.html[22m [2m(+2ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/reference/node-catalogue/index.html[22m [2m(+5ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/reference/node-packs/index.html[22m [2m(+2ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/reference/sdk/index.html[22m [2m(+3ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/start/first-workflow/index.html[22m [2m(+2ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/start/install/index.html[22m [2m(+2ms)[22m 
-[2m14:24:58[22m   [34m├─[39m [2m/start/what-kilasflow-is/index.html[22m [2m(+2ms)[22m 
-[2m14:24:58[22m [32m✓ Completed in 7.98s.
-[39m
-[2m14:24:58[22m [34m[build][39m [32m✓ Completed in 8.85s.[39m
-[2m14:24:58[22m [34m[starlight:pagefind][39m Building search index with Pagefind...
-[2m14:24:58[22m [34m[starlight:pagefind][39m Found 87 HTML files.
-[2m14:24:59[22m [34m[starlight:pagefind][39m Finished building search index in 627ms.
-
- validating links 
-
-╭─                             ─╮
-· All internal links are valid. ·
-╰─                             ─╯
-
-[2m14:24:59[22m [34m[@astrojs/sitemap][39m `sitemap-index.xml` created at `dist`
-[2m14:24:59[22m [34m[build][39m 87 page(s) built in [1m13.19s[22m
-[2m14:24:59[22m [34m[build][39m [1mComplete![22m
+  [1mLocation:[22m
+    [4m/home/runner/work/kilas-flow/kilas-flow/docs/src/components/Landing.astro:7:32[24m
+ ELIFECYCLE  Command failed with exit code 1.

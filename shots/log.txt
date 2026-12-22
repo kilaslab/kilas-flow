@@ -1,1 +1,16 @@
-
+home-desk-light: 404 http://127.0.0.1:4600/kilas-flow/
+home-desk-dark: 404 http://127.0.0.1:4600/kilas-flow/
+home-desk-dark: error Failed to load resource: the server responded with a status of 404 (Not Found)
+home-desk-light: error Failed to load resource: the server responded with a status of 404 (Not Found)
+home-phone-light: 404 http://127.0.0.1:4600/kilas-flow/
+home-phone-dark: 404 http://127.0.0.1:4600/kilas-flow/
+home-phone-dark: error Failed to load resource: the server responded with a status of 404 (Not Found)
+home-phone-light: error Failed to load resource: the server responded with a status of 404 (Not Found)
+home-run: 404 http://127.0.0.1:4600/kilas-flow/
+home-run: error Failed to load resource: the server responded with a status of 404 (Not Found)
+install-light: 404 http://127.0.0.1:4600/kilas-flow/start/install/
+install-light: error Failed to load resource: the server responded with a status of 404 (Not Found)
+install-dark: 404 http://127.0.0.1:4600/kilas-flow/start/install/
+install-dark: error Failed to load resource: the server responded with a status of 404 (Not Found)
+install-phone: 404 http://127.0.0.1:4600/kilas-flow/start/install/
+install-phone: error Failed to load resource: the server responded with a status of 404 (Not Found)
