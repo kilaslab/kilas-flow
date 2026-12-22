@@ -922,6 +922,11 @@ var mcpArgDescriptions = map[string]string{
 	"tenant id":                   "The tenant's identifier, as tenant_list returns it.",
 	"pack directory or pack.json": "A pack directory or its pack.json, as a path on the machine this MCP server runs on.",
 	"skill name":                  "A skill's name, as skills_list returns it.",
+	"binary id":                   "The identifier of a file on one of the execution's items, as exec_get returns it in the item's binary data.",
+	"event type":                  "The event's type, exactly as the workflows' event triggers subscribe to it.",
+	"credential type":             "A credential type name, such as httpHeaderAuth, as credential_types returns it.",
+	"variable id":                 "The variable's identifier, as variable_list returns it.",
+	"variable key":                "The name a workflow reads the variable by, as in $vars.KEY: letters, digits and underscores, not starting with a digit.",
 }
 
 // mcpArgDescription describes one positional argument.

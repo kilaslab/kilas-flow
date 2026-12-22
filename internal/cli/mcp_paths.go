@@ -118,6 +118,22 @@ var mcpPathArguments = map[string]map[string]mcpPathArgument{
 	},
 	"workflow update":   {"file": {mcpPathValue, "pass the workflow document inline as document"}},
 	"workflow validate": {"file": {mcpPathValue, "pass the workflow document inline as document"}},
+	"workflow convert":  {"file": {mcpPathValue, "pass the n8n JSON inline as document"}},
+	"workflow run-draft": {
+		"file":       {mcpPathValue, "pass the workflow document inline as document"},
+		"input":      {mcpPathAtFile, "pass the input inline as input (JSON)"},
+		"input_file": {mcpPathValue, "pass the input inline as input (JSON)"},
+	},
+	"workflow set-metadata":   {"metadata": {mcpPathAtFile, "pass the metadata inline as a JSON object"}},
+	"exec binary":             {"out": {mcpPathValue, "leave out out and the file comes back in the result"}},
+	"event publish":           {"payload": {mcpPathAtFile, "pass the payload inline as JSON"}},
+	"node schema":             {"parameters": {mcpPathAtFile, "pass the parameters inline as a JSON object"}},
+	"node icon":               {"out": {mcpPathValue, "leave out out and the icon comes back in the result"}},
+	"credential test-payload": {"file": {mcpPathValue, "pass the credential payload inline as document"}},
+	"datastore files upload":  {"from": {mcpPathValue, "pass the file's content inline as text or base64"}},
+	"datastore files download": {
+		"out": {mcpPathValue, "leave out out and the file comes back in the result"},
+	},
 }
 
 // mcpFilesystemVerbs are the verbs with no use over HTTP unless the operator

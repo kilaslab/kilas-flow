@@ -18,11 +18,20 @@
       "typeVersion": 1,
       "position": { "x": 480, "y": 0 },
       "parameters": { "assignments": { "assignments": [{ "name": "n", "value": 1, "type": "number" }] } }
+    },
+    {
+      "id": "file",
+      "name": "File",
+      "type": "kilasflow.convertToFile",
+      "typeVersion": 1,
+      "position": { "x": 720, "y": 0 },
+      "parameters": { "operation": "toJson" }
     }
   ],
   "connections": [
     { "id": "c1", "kind": "main", "source": { "nodeId": "manual", "port": "main" }, "target": { "nodeId": "http_request", "port": "main" } },
-    { "id": "c2", "kind": "main", "source": { "nodeId": "http_request", "port": "main" }, "target": { "nodeId": "set", "port": "main" } }
+    { "id": "c2", "kind": "main", "source": { "nodeId": "http_request", "port": "main" }, "target": { "nodeId": "set", "port": "main" } },
+    { "id": "c3", "kind": "main", "source": { "nodeId": "set", "port": "main" }, "target": { "nodeId": "file", "port": "main" } }
   ],
   "settings": {}
 }

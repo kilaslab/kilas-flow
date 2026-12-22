@@ -18,6 +18,9 @@ kilasflow_commands:
   - kilasflow workflow get-version
   - kilasflow workflow export
   - kilasflow workflow diagnostics
+  - kilasflow workflow run-draft
+  - kilasflow workflow contract
+  - kilasflow workflow set-metadata
   - kilasflow workflow publish-events
   - kilasflow run
   - kilasflow exec list
@@ -40,6 +43,9 @@ kilasflow_operations:
   - activate-workflow
   - deactivate-workflow
   - run-workflow
+  - run-workflow-draft
+  - get-workflow-contract
+  - set-workflow-metadata
 kilasflow_nodes: []
 kilasflow_expression_roots: []
 kilasflow_not_shipped: []
@@ -62,6 +68,8 @@ kilasflow_not_shipped: []
 - Check a draft with `kilasflow workflow validate --file <path>|-` (`validate-workflow-document`): it answers `valid` and a list of `diagnostics`, each with a `severity`, the `field` path, the `nodeId` where one applies and a `reason`, and writes nothing. Create with `kilasflow workflow create --file <path>|-` (`create-workflow`). The body must not choose the workflow id: the server assigns it on create, and update takes it from the path.
 - Save an edit with `kilasflow workflow update <workflowId> --file wf.json` (`update-workflow`). The file is what `kilasflow workflow get <workflowId> --json` printed, with your change made under `latestVersion.document`: the CLI unwraps it and holds the save to the revision you read, so a workflow somebody saved in the meantime answers `409` instead of losing their edit. It appends a revision and leaves what an active workflow runs alone.
 - Go back with `kilasflow workflow restore <workflowId> <versionId>` (`restore-workflow-version`), which appends a new revision carrying the old document. To change what production runs instead, `kilasflow workflow publish <workflowId> <versionId> --yes` (`publish-workflow-version`) pins that revision; it is guarded, and `--reason` is kept in the audit trail.
+- Try an edit before you save it: `kilasflow workflow run-draft <workflowId> --file <path> --wait` (`run-workflow-draft`) runs the document as this workflow and creates no revision. `--destination-node <nodeId>` stops at one node.
+- Read what a workflow promises its callers with `kilasflow workflow contract <workflowId>` (`get-workflow-contract`), before you wire it into another one. `kilasflow workflow set-metadata <workflowId> --metadata '<json object>'` (`set-workflow-metadata`) replaces the host's own labels whole and touches no revision.
 - Copy a workflow with `kilasflow workflow duplicate <workflowId> --name <name>` (`duplicate-workflow`), and run a pinned revision rather than the active one with `kilasflow run <workflowId> --revision <versionId>`.
 - Anything without a verb is one call away. `kilasflow api <operation-id>` (`api`) reaches every operation the running server serves, with `--path name=value` for placeholders, `--body @file.json` for a body, `--list` to enumerate the surface and `--schema` to print an operation's request schema without calling it.
 - Read the history with `kilasflow workflow versions <workflowId>` (`list-workflow-versions`) and one revision with `kilasflow workflow get-version <workflowId> <versionId>` (`get-workflow-version`). A revision is immutable and carries the document that ran.

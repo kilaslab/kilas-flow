@@ -61,6 +61,7 @@ type needs struct {
 	row       bool
 	importJob bool
 	schedule  bool
+	variable  bool
 	tenant    bool
 }
 
@@ -75,6 +76,9 @@ var provided = map[string]bool{
 // id the server issues, so it is a word in the command and not a variable.
 var tenantPattern = regexp.MustCompile(`\bacme\b`)
 
+// binaryIDPattern finds the id of a file in an execution record.
+var binaryIDPattern = regexp.MustCompile(`\bbin_[0-9a-f-]+`)
+
 // needsOf reads what a block's commands use. unknown lists the variables nothing
 // seeds, so a new example cannot quietly depend on one.
 func needsOf(texts []string) (needed needs, unknown []string) {
@@ -85,7 +89,7 @@ func needsOf(texts []string) (needed needs, unknown []string) {
 				needed.workflow = true
 			case "VERSION_ID":
 				needed.workflow, needed.version = true, true
-			case "EXECUTION_ID":
+			case "EXECUTION_ID", "BINARY_ID":
 				needed.workflow, needed.execution = true, true
 			case "CREDENTIAL_ID":
 				needed.credential = true
@@ -99,6 +103,8 @@ func needsOf(texts []string) (needed needs, unknown []string) {
 				needed.datastore, needed.importJob = true, true
 			case "SCHEDULE_ID":
 				needed.workflow, needed.schedule = true, true
+			case "VARIABLE_ID":
+				needed.variable = true
 			default:
 				if !provided[name] {
 					unknown = append(unknown, name)
@@ -162,6 +168,16 @@ func (r *runner) seed(needed needs) (map[string]string, error) {
 			return nil, err
 		}
 		vars["EXECUTION_ID"] = id
+		// The workflow's last node writes its item to a file.
+		record, err := r.cli("exec", "get", id, "--json")
+		if err != nil {
+			return nil, err
+		}
+		file := binaryIDPattern.FindString(record)
+		if file == "" {
+			return nil, fmt.Errorf("the seeded execution carries no file: %s", record)
+		}
+		vars["BINARY_ID"] = file
 	}
 	if needed.credential {
 		file := filepath.Join(r.scratch, fmt.Sprintf("seed-credential-%d.json", r.counter))
@@ -235,6 +251,13 @@ func (r *runner) seed(needed needs) (map[string]string, error) {
 			return nil, err
 		}
 		vars["SCHEDULE_ID"] = id
+	}
+	if needed.variable {
+		id, err := r.cli("variable", "create", fmt.Sprintf("SEEDED_%d", r.counter), "--value", "seeded", "--yes", "--quiet")
+		if err != nil {
+			return nil, err
+		}
+		vars["VARIABLE_ID"] = id
 	}
 	if needed.tenant {
 		// A block that deleted the tenant leaves nothing behind, and one that did

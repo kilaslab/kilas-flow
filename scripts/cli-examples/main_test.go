@@ -220,11 +220,17 @@ func TestEveryVariableAndFileCliMdUsesIsProvidedByTheRunner(t *testing.T) {
 			t.Errorf("cli.md:%d %q uses %v, which the runner cannot seed", example.Line, example.Text, unknown)
 		}
 		// Input files named on the command line must exist in the scratch directory.
-		// One an example wrote with a redirection is there for the next ones.
+		// One an example wrote with a redirection or --out is there for the next
+		// ones.
 		if _, written, redirected := strings.Cut(example.Text, "> "); redirected {
 			provided[strings.TrimSpace(written)] = true
 		}
-		for _, word := range example.Words {
+		for index, word := range example.Words {
+			if index > 0 && example.Words[index-1] == "--out" {
+				provided[word] = true
+				continue
+			}
+			word = strings.TrimPrefix(word, "@")
 			if strings.HasSuffix(word, ".json") && !strings.ContainsAny(word, "$ ") && !provided[word] &&
 				!strings.HasPrefix(word, "./packs/") {
 				t.Errorf("cli.md:%d %q reads %s, which scripts/cli-examples/testdata does not provide", example.Line, example.Text, word)

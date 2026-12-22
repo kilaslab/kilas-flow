@@ -26,9 +26,8 @@ import (
 // credential type declares are the server's business — a CLI that knew them
 // would have to be released with every type.
 //
-// Deliberately absent: `credential types` (the design's tree does not have it;
-// `kilasflow api list-credential-types` reaches the catalogue, and `api
-// test-credential-payload` tests an unsaved one).
+// `credential types` and `credential test-payload` are in
+// verbs_credential_type.go.
 func credentialVerbs() []Verb {
 	return []Verb{
 		{

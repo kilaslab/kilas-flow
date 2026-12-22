@@ -130,5 +130,5 @@ It sees the node's *input*: `$json.seenOn` is there, `$json.message` is what the
 node is about to write and is not.
 
 The roots and functions a body may use are served, not listed here:
-`kilasflow api get-expression-grammar` prints them for the instance in front of
+`kilasflow node grammar` prints them for the instance in front of
 you.
