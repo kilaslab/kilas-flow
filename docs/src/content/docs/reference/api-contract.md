@@ -10,10 +10,9 @@ parts of `/api/v1` a consumer may depend on, which parts may move without
 warning, what counts as a breaking change, and how versions, licences, and
 embed boundaries are enforced rather than merely documented.
 
-Until the first tagged release, everything below is a promise about the future,
-not a description of the present: with no release to pin, anything built
-against the API today should expect it to move. From the first release tag on,
-this page binds.
+This page binds from the first release, `v0.1.0`, on. It describes `main`; the
+[changelog](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md) lists
+what changed in each release.
 
 ## Where the contract lives
 

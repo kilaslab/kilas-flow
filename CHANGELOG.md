@@ -11,7 +11,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   0.1.0 on npm), cut on 2026-12-07; `[0.1.0]` holds everything before it.
   `[0.2.0]` is `v0.2.0` with `sdk-v0.2.0` and the first `flow-react-v0.2.0`,
   `flow-vue-v0.2.0` and `flow-svelte-v0.2.0` (`@kilaslab/flow-react`,
-  `@kilaslab/flow-vue` and `@kilaslab/flow-svelte` 0.2.0), cut on 2026-12-16.
+  `@kilaslab/flow-vue` and `@kilaslab/flow-svelte` 0.2.0).
+- A heading's date is the day its entries were written up. The version can be
+  installed once its tag is on the
+  [tags page](https://github.com/kilaslab/kilas-flow/tags).
 - A change a user can observe gets its entry under `[Unreleased]` in the pull
   request that makes it, under one of `Added`, `Changed`, `Deprecated`,
   `Removed`, `Fixed` or `Security`.
@@ -529,8 +532,18 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   from one of another type). The hosted page runs only the chat widget's
   script under a per-response nonce and Trusted Types, with the author's text
   passed as data; a chat behind KilasFlow sign-in is framed only by this
-  instance and origins listed by name. See
-  [Chat Trigger](docs/src/content/docs/concepts/chat-trigger.md).
+  instance and origins listed by name. A chat's allowed origins decide which
+  sites may send it messages at all, not only which may read the answers: a
+  message (JSON or multipart) whose `Origin` the list does not name, `null`
+  included, is refused with `403` before it is counted, reads history or
+  runs. The instance's own page always may send, and a caller with no
+  `Origin` (a server, `curl`) is held to the chat's Authentication instead.
+  The instance's own origin is `server.public_url`'s when set, otherwise the
+  request's scheme and `Host`: behind a proxy that rewrites `Host` (nginx
+  without `proxy_set_header Host`, Vite's `changeOrigin` under `make dev`)
+  set `server.public_url`, or the hosted page of a chat with a list is
+  refused.
+  See [Chat Trigger](docs/src/content/docs/concepts/chat-trigger.md).
 - **Respond to Chat.** A new node, Respond to Chat
   (`kilasflow.respondToChat`), sends a message into the chat that started the
   run, and the Chat Trigger's response mode **Using Respond to Chat nodes**
@@ -559,26 +572,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   `sessionId` is the only key to a conversation: choose one nobody can guess.
   With the memory option the message is stored in the wired memory as the
   AI's turn, in the chat's session even after an AI Agent. A node outside
-  such a chat, a wait inside a called sub-workflow, on the canvas, in a retry
+  such a chat, a wait inside a called sub-workflow, in a retry
   or in a run a session loaded by hand, and a reply type other than free text
-  are refused, by name. The canvas Chat panel does not
-  show these messages yet; it answers with the newest item that has an
-  `output` or a `text`. See
+  are refused, by name. See
   [Chat Trigger](docs/src/content/docs/concepts/chat-trigger.md#respond-to-chat).
-  instance and origins listed by name. A chat's allowed origins decide which
-  sites may send it messages at all, not only which may read the answers: a
-  message (JSON or multipart) whose `Origin` the list does not name, `null`
-  included, is refused with `403` before it is counted, reads history or
-  runs. The instance's own page always may send, and a caller with no
-  `Origin` (a server, `curl`) is held to the chat's Authentication instead.
-  The instance's own origin is `server.public_url`'s when set, otherwise the
-  request's scheme and `Host`: behind a proxy that rewrites `Host` (nginx
-  without `proxy_set_header Host`, Vite's `changeOrigin` under `make dev`)
-  set `server.public_url`, or the hosted page of a chat with a list is
-  refused.
-  Respond to Chat nodes (`responseNodes`) are
-  not available yet and a chat set to answer through them is refused at
-  activation. See [Chat Trigger](docs/src/content/docs/concepts/chat-trigger.md).
 
 ### Changed
 
@@ -598,7 +595,6 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   script that calls one of them (`confirm: true` for the MCP `api` tool). The
   first four also need a tenant-wide key, as the server already required.
 
-- **n8n template coverage: 364 of the 500 most-viewed templates import ready**
 - **n8n template coverage: 365 of the 500 most-viewed templates import ready**
   (only credentials left to attach), up from 326. The scoreboard in
   `internal/interop/n8n/templates/COVERAGE.md` is regenerated; 39 templates
@@ -797,6 +793,16 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 - A Chat Trigger imported from n8n no longer blocks on a text that n8n marked as an expression but that has no `{{` in it, such as an opening message written `=Hi there!`. n8n's editor adds the `=` to any field switched to Expression and shows such a value as the text after it, so the opening messages, title, subtitle, input placeholder, Get Started label, allowed file types and custom CSS are carried as that fixed text and the chat activates. A text with `{{` in it, allowed origins (which n8n reads without evaluating them) and a text starting `==` are still expressions and still block. See [Chat Trigger](docs/src/content/docs/concepts/chat-trigger.md).
 
+- The docs say what a new user can install. The install quickstart, the embed
+  quickstart's released path and the SDK guide named `v0.2.0` before it was
+  released, so their commands failed; they now start from what works on any day
+  and say how to pick a release. `.env.example` no longer says that nothing was
+  ever released. [Upgrading from 0.1.0](docs/src/content/docs/operate/upgrades.md)
+  gains migrations `000053` and `000054` and the later changes that need an
+  action, and a test fails when a migration is missing from it. Pages that
+  described embed themes, tenant notifications and the n8n import score as they
+  were months ago are corrected.
+
 - A collection's options in the properties panel now follow the parameters as the panel shows them, defaults included. An option that depends on a parameter left at its default, such as a public Chat Trigger's page title under the default hosted mode, was shown as "set but does not apply to this operation".
 
 - An HTTP Request imported from n8n asks only for the credential its
@@ -915,7 +921,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Upgrading from 0.1.0
 
-Back up first: boot applies migrations 000039 to 000052, and a 0.1.0 binary
+Back up first: boot applies the migrations from 000039 on, and a 0.1.0 binary
 refuses the migrated database. Each migration and an action for each line is
 in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upgrading-from-010-to-020).
 - Set the orchestrator's stop grace above `server.shutdown_timeout`.
@@ -2006,8 +2012,8 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   without reloading the frame. A new session for the same workflow is swapped
   in place, including one that arrives before the handshake; anything that
   names a different frame remounts it. Both share one framework-neutral core,
-  run in CI as the "React and Vue wrappers" job, and are not published until a
-  release.
+  run in CI as the "React and Vue wrappers" job, and are published from their own
+  release tags.
 - Keyed CSV import. `POST /api/v1/datastores/{id}/rows/import?upsertOn=<column>`
   makes each row an upsert on a unique column the file carries, so a re-run
   of the same file or a migration that keeps the old system's id updates rows
