@@ -832,11 +832,14 @@
 	// the panel in over that node, so the second one lands on the panel: it
 	// selected the panel's text and the node view stayed shut.
 	const DOUBLE_CLICK_MS = 500;
-	function finishDoubleClickOnNode(event: MouseEvent) {
-		if (event.detail !== 2 || !inspectorShown) return;
-		if (performance.now() - inspectorSince > DOUBLE_CLICK_MS) return;
-		event.preventDefault();
-		openNode(inspectorShown.node.id);
+	let clickBelongsToNode = false;
+	function pressOnInspector(event: MouseEvent) {
+		clickBelongsToNode = event.detail === 2 && performance.now() - inspectorSince < DOUBLE_CLICK_MS;
+		// It would select the word it landed on.
+		if (clickBelongsToNode) event.preventDefault();
+	}
+	function finishDoubleClickOnNode() {
+		if (clickBelongsToNode && inspectorShown) openNode(inspectorShown.node.id);
 	}
 
 	// A revision was drawn at whatever viewport the draft was left at, so a
@@ -2908,7 +2911,8 @@
 				aria-hidden={inspectorLeaving ? 'true' : undefined}
 				data-motion={inspectorLeaving ? 'exit' : 'enter'}
 				data-testid="node-inspector"
-				onmousedown={finishDoubleClickOnNode}
+				onmousedown={pressOnInspector}
+				ondblclick={finishDoubleClickOnNode}
 			>
 				<RailGrip />
 				<div class="flex h-full min-h-0 flex-col bg-card">
