@@ -93,6 +93,10 @@ can pull.
 - **Create REST API** turns a data table into CRUD routes in one click.
 - AI answers can stream to the caller as server-sent events, and an **API** page
   shows requests, errors and p50/p95 latency per route.
+- An endpoint can run its workflow in memory and save it after it has answered,
+  for routes where speed matters more than surviving a crash.
+- Sign-up and log-in without code: password hashing, a JWT node, and answers
+  that set cookies.
 
 **Embedding**
 - React, Vue and Svelte components for the editor, the run history and the data
@@ -101,14 +105,19 @@ can pull.
   metadata, with an allow-list of node types.
 - Per-tenant limits and usage metering (runs, node runs, LLM calls and tokens).
 - Two complete example apps, in Next.js and SvelteKit.
+- Node packs for your own product: triggers for the events your host publishes,
+  and workflows your product's AI agent can call as tools.
 
-**Nodes and n8n import**: 153 node types in a default install
+**Nodes and n8n import**: 157 node types in a default install
 - New apps include Notion, Microsoft Excel 365, Google Calendar, Docs, Tasks and
   Analytics, GitHub, Airtable, Supabase, Reddit, Hacker News, WordPress, YouTube
   and LinkedIn; Slack also signs in with OAuth2.
 - New AI nodes include Anthropic, Azure OpenAI and Hugging Face models; Pinecone,
   Qdrant and Supabase vector stores with Cohere reranking; Postgres and Redis chat
   memory; and the MCP Server Trigger.
+- A Coding Agent node runs Claude Code or OpenCode on a folder, with memory,
+  tools and skills. It is off until you turn it on.
+- Code nodes can run on your own Node.js instead of the built-in engine.
 - Gmail and Telegram can send a message and wait for the person's answer, and a
   loop can go back through an If, with no Loop Over Items node (at most 100 passes).
 - The import dialog maps the sub-workflows a file calls, and the import report
@@ -129,6 +138,11 @@ can pull.
 - The MCP server also speaks HTTP, behind a bearer token.
 
 **Operations**
+- Runs over many items take far less time and memory, runs of one tenant no
+  longer wait for each other in PostgreSQL, and an idle server asks its database
+  a sixth of what it did.
+- Tested by upgrading a filled 0.1.0, by killing servers, workers and databases
+  while they work, and by hours of load; what that found is fixed.
 - Graceful shutdown: running work drains within `server.shutdown_timeout`.
 - Security hardening across expressions, outbound requests, webhooks, embed
   sessions and credentials; see the Security sections of the changelog.

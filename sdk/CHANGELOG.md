@@ -7,6 +7,8 @@ until the server surface it targets is considered stable; see `README.md`.
 
 ## Unreleased
 
+## 0.2.0
+
 - **Additive**: `listEventSubscriptions` lists the host event types at least one
   active workflow listens for, so a host can publish only those.
 - **Additive**: `createEmbedSession` takes `testRuns`, which makes every run the
@@ -52,8 +54,6 @@ until the server surface it targets is considered stable; see `README.md`.
   key must match. A key holding `=` is refused before anything is sent. The
   generated `ExecutionSummary` and `ExecutionResource` carry the saved pairs as
   `customData`. Calls without the filter are unchanged.
-
-## 0.2.0
 
 - **Additive**: data table file cells. `DatastoreColumnType` gains `file`
   and `DatastoreColumn` gains `accept`. The new `uploadDatastoreFile(datastoreId,

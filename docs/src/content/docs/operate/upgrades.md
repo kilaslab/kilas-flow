@@ -326,6 +326,10 @@ changelog section that has the full entry.
   is set. The server refuses to start on a value such as `flows.example.com`:
   write `https://flows.example.com`.
   ([Changed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#changed))
+- [ ] **A SQLite path with a `#` in it is refused at start.** SQLite ends the
+  file name there, so 0.1.0 filled another file than the one you named. The
+  message says which file to move and what to call it.
+  ([Fixed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#fixed))
 - [ ] **Shutdown drains runs.** On `SIGTERM` a run in flight keeps going for
   up to `server.shutdown_timeout` (15 s by default, less a short settle
   margin) instead of being cancelled at once, and
@@ -422,6 +426,15 @@ changelog section that has the full entry.
   Gmail's own message resource, not n8n's parsed mail (`text`, `html`,
   `from.value`): rewrite expressions written for the latter.
   ([Changed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#changed))
+- [ ] **A whole number read from a database is a number.** An integer column of
+  PostgreSQL, MySQL or SQLite and a data table's `id` used to act as text or as
+  nothing in an expression: `{{ $json.id > 0 }}` was false and
+  `{{ $json.qty + 1 }}` was text. Reread the conditions and sums that
+  worked around it. ([Fixed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#fixed))
+- [ ] **An object built in an expression leaves out members that are not there.**
+  They used to be sent as `null`. Write `null` yourself where the receiver needs
+  it: `{{ { reason: $json.reason ?? null } }}`.
+  ([Fixed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#fixed))
 - [ ] **`$('X').item` refuses an item that came round X** (down an IF's
   other arm or a Merge's other input), where it used to answer with the item
   of X at the same position. A workflow that relied on that now fails the
@@ -484,6 +497,9 @@ changelog section that has the full entry.
   the session's confinement, with the error workflow the published revision
   names granted at mint. Use the tenant key for anything wider.
   ([Security](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#security))
+- [ ] **Scoped keys and embed sessions no longer read a wait's resume links.**
+  `GET /executions/{id}` leaves out `resumeUrl` and `approvalUrl` for them. Read
+  them with the tenant's own key. ([Security](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#security))
 - [ ] **Data table writes are stricter.** A number column refuses `NaN` and
   infinities, a CSV import writes all its rows or none (`422` naming the
   line), and repeated filter triples on `GET /datastores/{id}/rows` all
