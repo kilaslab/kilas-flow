@@ -416,5 +416,6 @@ func launch() int {
 			return fail(fmt.Errorf("the agent could not be confined: %w", err))
 		}
 	}
+	keepStandardStreams()
 	return fail(fmt.Errorf("%s could not be started: %w", run.Path, syscall.Exec(run.Path, append([]string{run.Path}, run.Args...), run.Env)))
 }

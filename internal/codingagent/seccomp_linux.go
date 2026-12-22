@@ -114,6 +114,14 @@ func socketFilter(unixSockets bool) []unix.SockFilter {
 		program = append(program, filterIf(unix.BPF_JEQ, call.number, 0, len(call.answer)))
 		program = append(program, call.answer...)
 	}
+	// Looking into other processes and the keys this user keeps in the kernel.
+	// The domain refuses the first already; no agent's work needs either.
+	for _, number := range []uint32{
+		unix.SYS_PTRACE, unix.SYS_PROCESS_VM_READV, unix.SYS_PROCESS_VM_WRITEV, unix.SYS_PIDFD_GETFD, unix.SYS_SETNS,
+		unix.SYS_ADD_KEY, unix.SYS_REQUEST_KEY, unix.SYS_KEYCTL, unix.SYS_BPF, unix.SYS_PERF_EVENT_OPEN,
+	} {
+		program = append(program, filterIf(unix.BPF_JEQ, number, 0, 1), filterReturn(filterDeny))
+	}
 	return append(program, filterReturn(filterAllow))
 }
 

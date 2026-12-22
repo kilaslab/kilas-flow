@@ -92,6 +92,9 @@ func fakeAgent(name string, args []string) int {
 			if err == nil {
 				_ = connection.Close()
 			}
+		case "peek":
+			pid, _ := strconv.Atoi(words[1])
+			result(peek(pid))
 		case "raw-connect":
 			result(rawConnect(words[1], words[2]))
 		case "regroup":

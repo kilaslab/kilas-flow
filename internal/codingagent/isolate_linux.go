@@ -145,4 +145,12 @@ func receivePorts(socket *os.File, count int) ([]net.Listener, error) {
 
 // dropAmbient gives back what isolateProcess kept, so the agent does not start
 // with it.
-func dropAmbient() { _ = unix.Prctl(unix.PR_CAP_AMBIENT, unix.PR_CAP_AMBIENT_CLEAR_ALL, 0, 0, 0) }
+func dropAmbient() {
+	_ = unix.Prctl(unix.PR_CAP_AMBIENT, unix.PR_CAP_AMBIENT_CLEAR_ALL, 0, 0, 0)
+	header := unix.CapUserHeader{Version: unix.LINUX_CAPABILITY_VERSION_3}
+	var held [2]unix.CapUserData
+	if unix.Capget(&header, &held[0]) == nil {
+		held[0].Inheritable, held[1].Inheritable = 0, 0
+		_ = unix.Capset(&header, &held[0])
+	}
+}

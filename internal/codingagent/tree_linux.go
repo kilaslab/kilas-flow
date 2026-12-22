@@ -20,6 +20,10 @@ func selfExecutable() string { return "/proc/self/exe" }
 // ends, so a process cannot leave by detaching itself.
 func adoptOrphans() { _ = unix.Prctl(unix.PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) }
 
+// keepStandardStreams closes every descriptor but the first three when the
+// program starts, whatever this process was handed.
+func keepStandardStreams() { _ = unix.CloseRange(3, ^uint(0)>>33, unix.CLOSE_RANGE_CLOEXEC) }
+
 // endDescendants kills every descendant of this process and returns when there
 // is none. It looks again after each round, since a process may start another
 // between being listed and being killed.

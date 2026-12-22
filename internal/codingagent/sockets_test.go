@@ -5,7 +5,9 @@ package codingagent
 import (
 	"errors"
 	"net"
+	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -130,4 +132,48 @@ func TestTheFilterKnowsEveryRefusal(t *testing.T) {
 	if err := rawConnect("unix", "/nowhere/at/all"); !errors.Is(err, unix.ENOENT) {
 		t.Errorf("this process was filtered: %v", err)
 	}
+}
+
+// peek looks into another process: its memory, its descriptors, and by tracing
+// it. It succeeds if any way does.
+func peek(pid int) error {
+	word := make([]byte, 8)
+	local := []unix.Iovec{{Base: &word[0]}}
+	local[0].SetLen(len(word))
+	// Address 0 is never mapped: EFAULT means the door was open.
+	_, memory := unix.ProcessVMReadv(pid, local, []unix.RemoteIovec{{Base: 0, Len: len(word)}}, 0)
+	if errors.Is(memory, unix.EFAULT) {
+		return nil
+	}
+	if process, err := unix.PidfdOpen(pid, 0); err == nil {
+		defer unix.Close(process)
+		if fd, err := unix.PidfdGetfd(process, 0, 0); err == nil {
+			unix.Close(fd)
+			return nil
+		}
+	}
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	if unix.PtraceSeize(pid) == nil {
+		_ = unix.PtraceDetach(pid)
+		return nil
+	}
+	return memory
+}
+
+func TestAnAgentCannotLookIntoTheServer(t *testing.T) {
+	t.Parallel()
+	if err := peek(os.Getpid()); err != nil {
+		t.Fatalf("this process cannot look into itself, so the test proves nothing: %v", err)
+	}
+	order := "peek " + itoa(os.Getpid())
+	local, request := fakeRun(t, nil, order)
+	wantLines(t, mustRun(t, local, request).Text, order+": refused")
+}
+
+func TestAnAgentKeepsNoCapabilityForLater(t *testing.T) {
+	t.Parallel()
+	local, request := fakeRun(t, nil, "run grep CapInh /proc/$PPID/status")
+	local.options.ReadPaths = []string{"/proc"}
+	wantLines(t, mustRun(t, local, request).Text, "CapInh:\t0000000000000000")
 }

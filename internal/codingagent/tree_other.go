@@ -17,6 +17,8 @@ func selfExecutable() string {
 
 func adoptOrphans() {}
 
+func keepStandardStreams() {}
+
 // endDescendants kills the agent's process group. Outside Linux a process that
 // left the group is out of reach; the documentation says so.
 func endDescendants(group int) { _ = syscall.Kill(-group, syscall.SIGKILL) }
