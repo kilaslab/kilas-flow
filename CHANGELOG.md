@@ -1140,6 +1140,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   answered `401`, as if the sign-in were no good, and the page of a waiting
   form said that the form was gone. All of them are now `503` with
   `Retry-After`. Nothing was accepted and lost before, and nothing is now.
+- A Code node's run no longer stands still until its time limit, which
+  happened rarely and under load. A fault in Go 1.26 and later
+  ([go.dev/issue/81759](https://go.dev/issue/81759)) could stop the worker
+  process that ran the code; the worker no longer reads in the way that meets it.
 - **A retry with an `Idempotency-Key` no longer repeats the work of a server
   that was killed.** The answer a key replays was recorded after the run or the
   row it is about, so a server killed between the two left work that the
