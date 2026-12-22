@@ -39,6 +39,9 @@ type Env struct {
 	// operating system. Only the MCP adapter sets it, for a tool call over
 	// HTTP (files.go).
 	files localFiles
+	// overMCP marks a tool call, whose output is JSON text rather than a
+	// terminal's or a pipe's bytes.
+	overMCP bool
 }
 
 // Context is one CLI invocation: the environment, the verb being run, the
@@ -181,6 +184,10 @@ func run(verbs []Verb, env Env) (code int, handled bool) {
 	// depend on which server the caller pointed at, and it must not send
 	// anything.
 	if err := requireConfirmation(verb, flags.Yes, env); err != nil {
+		return renderResult(env, ctx, err), true
+	}
+
+	if err := refuseBlankFlags(fs, verb, flags); err != nil {
 		return renderResult(env, ctx, err), true
 	}
 

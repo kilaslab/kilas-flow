@@ -15,6 +15,7 @@ func eventVerbs() []Verb {
 	return []Verb{
 		{
 			Path:      "event publish",
+			NotBlank:  []string{"event-id", "idempotency-key"},
 			Example:   `kilasflow event publish order.paid --payload '{"orderId":"A-1"}'`,
 			Operation: "publish-event",
 			Summary:   "publish an event, starting every active workflow that listens for its type (`--payload`)",

@@ -90,8 +90,7 @@ func TestWorkflowUpdateTakesWhatGetPrinted(t *testing.T) {
 
 func TestWorkflowUpdateRefusesAnEditItWouldLose(t *testing.T) {
 	for name, test := range map[string]struct{ id, file, want string }{
-		"only the outer name changed": {"wf_1", strings.Replace(editedResource, `"name":"Orders"`, `"name":"Renamed"`, 1), "latestVersion.document.name"},
-		"another workflow's answer":   {"wf_2", editedResource, "wf_1"},
+		"another workflow's answer": {"wf_2", editedResource, "wf_1"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			api := newRecordingAPI(map[string]http.HandlerFunc{})

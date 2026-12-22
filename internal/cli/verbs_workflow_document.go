@@ -19,6 +19,7 @@ func workflowDocumentVerbs() []Verb {
 	return []Verb{
 		{
 			Path:      "workflow run-draft",
+			NotBlank:  []string{"trigger", "destination-node", "destination-mode"},
 			Example:   `kilasflow workflow run-draft "$WORKFLOW_ID" --file patch.json --wait`,
 			Operation: "run-workflow-draft",
 			Summary:   "run a document as this workflow without saving it (`--file <path>|-`, `--wait` to watch it finish)",
@@ -107,7 +108,7 @@ func runWorkflowDraft(ctx *Context, args []string) error {
 		return usageError("--destination-mode says how to treat --destination-node: pass that too")
 	}
 
-	document, err := readWorkflowDocument(ctx.Env.localFS(), flags.file, ctx.Env.Stdin)
+	document, err := ctx.readWorkflowDocument(flags.file)
 	if err != nil {
 		return err
 	}

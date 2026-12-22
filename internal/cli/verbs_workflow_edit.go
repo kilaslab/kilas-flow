@@ -3,7 +3,7 @@ package cli
 import (
 	"encoding/json"
 	"flag"
-	"io"
+	"fmt"
 	"net/http"
 	"strings"
 )
@@ -20,6 +20,7 @@ func workflowEditVerbs() []Verb {
 	return []Verb{
 		{
 			Path:      "workflow update",
+			NotBlank:  []string{"base-version"},
 			Example:   `kilasflow workflow update "$WORKFLOW_ID" --file workflow.json --quiet`,
 			Operation: "update-workflow",
 			Summary: "save an edited document as the workflow's new revision (`--file <path>|-`); " +
@@ -119,6 +120,7 @@ func runWorkflowUpdate(ctx *Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	ctx.warnAbout(source)
 	if source.workflowID != "" && source.workflowID != id {
 		return usageError("the file is what `workflow get` printed for %s, not for %s: to save its document over another "+
 			"workflow, pass the document on its own", source.workflowID, id)
@@ -230,6 +232,8 @@ type workflowDocument struct {
 	// was read from. Both are empty for a document given on its own.
 	workflowID string
 	versionID  string
+	// warning is what the caller should hear about the file, or empty.
+	warning string
 }
 
 // workflowDocumentOf finds the workflow document in what a caller read back.
@@ -263,11 +267,12 @@ func workflowDocumentOf(raw []byte) (workflowDocument, error) {
 		raw, members = members["document"], document
 	}
 
-	// The workflow's name is the document's, printed twice. An edit of the
-	// outer one alone would be dropped without a word.
-	if named && jsonText(name) != jsonText(members["name"]) {
-		return workflowDocument{}, usageError("the workflow is renamed to %q but its document is still named %q: "+
-			"the document's name is the one that is saved, so change latestVersion.document.name", jsonText(name), jsonText(members["name"]))
+	// The workflow's name is the document's, printed twice, and only the
+	// document's is saved. The file cannot say which of the two was edited, so
+	// the caller is told which one counted.
+	if saved := jsonText(members["name"]); named && jsonText(name) != saved {
+		source.warning = fmt.Sprintf("the file names the workflow %q outside its document and %q inside it: "+
+			"the document's name is the one used", jsonText(name), saved)
 	}
 
 	source.document = raw
@@ -305,8 +310,8 @@ func jsonText(raw json.RawMessage) string {
 
 // readWorkflowDocument reads a workflow document for a verb that sends one, in
 // any shape workflowDocumentOf unwraps.
-func readWorkflowDocument(files localFiles, path string, stdin io.Reader) ([]byte, error) {
-	raw, err := readDocument(files, path, stdin)
+func (ctx *Context) readWorkflowDocument(path string) ([]byte, error) {
+	raw, err := readDocument(ctx.Env.localFS(), path, ctx.Env.Stdin)
 	if err != nil {
 		return nil, err
 	}
@@ -315,5 +320,14 @@ func readWorkflowDocument(files localFiles, path string, stdin io.Reader) ([]byt
 		return nil, err
 	}
 
+	ctx.warnAbout(source)
+
 	return source.document, nil
+}
+
+// warnAbout tells the caller what a document's file left open.
+func (ctx *Context) warnAbout(source workflowDocument) {
+	if source.warning != "" {
+		ctx.warn("%s", source.warning)
+	}
 }

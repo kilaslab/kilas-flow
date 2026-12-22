@@ -33,7 +33,13 @@ const fileOutUsage = "write the file to this path; - streams its bytes to stdout
 // files are of any type, and an MCP result or a terminal cannot carry raw
 // bytes.
 func writeFile(ctx *Context, out string, resp *Response) error {
-	switch strings.TrimSpace(out) {
+	out = strings.TrimSpace(out)
+	if out == "-" && ctx.Env.overMCP {
+		// A tool result is JSON text: raw bytes in it would come back changed.
+		out = ""
+	}
+
+	switch out {
 	case "":
 		content := fileContent{Name: attachmentName(resp), ContentType: resp.ContentType, Bytes: len(resp.Body)}
 		if isText(resp.ContentType, resp.Body) {
@@ -42,6 +48,9 @@ func writeFile(ctx *Context, out string, resp *Response) error {
 			content.Base64 = resp.Body
 		}
 		ctx.Data = content
+		if ctx.Flags != nil && ctx.Flags.Quiet && !ctx.Flags.JSON {
+			ctx.warn("--quiet prints nothing of the file: pass --out <path>, or --out - for its bytes")
+		}
 
 		return nil
 	case "-":

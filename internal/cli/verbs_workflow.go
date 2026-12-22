@@ -503,7 +503,7 @@ func runWorkflowCreate(ctx *Context, args []string) error {
 		return usageError("no document: pass --file <path>, or --file - to read it from stdin")
 	}
 
-	document, err := readWorkflowDocument(ctx.Env.localFS(), flags.file, ctx.Env.Stdin)
+	document, err := ctx.readWorkflowDocument(flags.file)
 	if err != nil {
 		return err
 	}
@@ -750,7 +750,7 @@ func runWorkflowValidate(ctx *Context, args []string) error {
 		return usageError("no document: pass --file <path>, or --file - to read it from stdin")
 	}
 
-	document, err := readWorkflowDocument(ctx.Env.localFS(), flags.file, ctx.Env.Stdin)
+	document, err := ctx.readWorkflowDocument(flags.file)
 	if err != nil {
 		return err
 	}

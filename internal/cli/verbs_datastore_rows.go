@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -32,6 +33,7 @@ func datastoreRowVerbs() []Verb {
 		},
 		{
 			Path:      "datastore rows count",
+			NotBlank:  []string{"where", "filter"},
 			Example:   `kilasflow datastore rows count "$DATASTORE_ID" --where status=active`,
 			Operation: "count-datastore-rows",
 			Summary:   "count the rows that match, or every row without a condition (`--where`, `--filter`)",
@@ -43,6 +45,7 @@ func datastoreRowVerbs() []Verb {
 		},
 		{
 			Path:      "datastore rows insert",
+			NotBlank:  []string{"idempotency-key"},
 			Example:   `kilasflow datastore rows insert "$DATASTORE_ID" --values '{"sku":"A-1","qty":3,"status":"active"}'`,
 			Operation: "insert-datastore-row",
 			Summary:   "write one row (`--values`, `--idempotency-key`)",
@@ -53,6 +56,7 @@ func datastoreRowVerbs() []Verb {
 		},
 		{
 			Path:      "datastore rows update",
+			NotBlank:  []string{"where", "filter", "if-updated-at"},
 			Example:   `kilasflow datastore rows update "$DATASTORE_ID" --where sku=A-1 --values '{"qty":5}'`,
 			Operation: "update-datastore-rows",
 			Summary:   "set columns on every row that matches (`--where` or `--filter`, and `--values`)",
@@ -64,6 +68,7 @@ func datastoreRowVerbs() []Verb {
 		},
 		{
 			Path:      "datastore rows upsert",
+			NotBlank:  []string{"where", "filter", "idempotency-key"},
 			Example:   `kilasflow datastore rows upsert "$DATASTORE_ID" --where sku=B-2 --values '{"qty":1}'`,
 			Operation: "upsert-datastore-row",
 			Summary:   "update the rows that match, or insert one when none does (`--where` or `--filter`, and `--values`)",
@@ -75,6 +80,7 @@ func datastoreRowVerbs() []Verb {
 		},
 		{
 			Path:      "datastore rows increment",
+			NotBlank:  []string{"where", "filter"},
 			Example:   `kilasflow datastore rows increment "$DATASTORE_ID" qty --where sku=A-1 --amount 2`,
 			Operation: "increment-datastore-rows",
 			Summary:   "add to a number column on every row that matches, without losing a concurrent write (`--where` or `--filter`, `--amount`)",
@@ -86,6 +92,7 @@ func datastoreRowVerbs() []Verb {
 		},
 		{
 			Path:        "datastore rows delete",
+			NotBlank:    []string{"where", "filter", "if-updated-at"},
 			Example:     `kilasflow datastore rows delete "$DATASTORE_ID" --where sku=A-1 --yes`,
 			Operation:   "delete-datastore-rows",
 			Summary:     "delete every row that matches (`--where` or `--filter`, guarded)",
@@ -100,6 +107,7 @@ func datastoreRowVerbs() []Verb {
 		},
 		{
 			Path:      "datastore rows import",
+			NotBlank:  []string{"upsert-on"},
 			Example:   `kilasflow datastore rows import "$DATASTORE_ID" --file orders.csv`,
 			Operation: "import-datastore-rows",
 			Summary: "write a file of rows, all of them or none (`--file <path>|-`: CSV, a JSON array of rows, or one JSON row per line); " +
@@ -151,6 +159,18 @@ type rowFilter struct {
 	Filters []rowCondition `json:"filters"`
 }
 
+// filterShape is as much of a whole filter as says whether it narrows anything.
+type filterShape struct {
+	Filters []json.RawMessage `json:"filters"`
+	Groups  []filterShape     `json:"groups"`
+}
+
+// holdsCondition reports whether a filter names a condition at any depth. One
+// that names none would be read as "every row".
+func (s filterShape) holdsCondition() bool {
+	return len(s.Filters) > 0 || slices.ContainsFunc(s.Groups, filterShape.holdsCondition)
+}
+
 // render is the filter to send, or nil when the caller gave none.
 func (f *rowFilterFlags) render() (json.RawMessage, error) {
 	whole := strings.TrimSpace(f.filter)
@@ -158,14 +178,11 @@ func (f *rowFilterFlags) render() (json.RawMessage, error) {
 		return nil, usageError("--where and --filter both say which rows: pass one or the other")
 	}
 	if whole != "" {
-		var shape struct {
-			Filters []json.RawMessage `json:"filters"`
-			Groups  []json.RawMessage `json:"groups"`
-		}
+		var shape filterShape
 		if err := json.Unmarshal([]byte(whole), &shape); err != nil {
 			return nil, usageError(`--filter is not a filter object, {"type":"and","filters":[…]}: %v`, err)
 		}
-		if len(shape.Filters) == 0 && len(shape.Groups) == 0 {
+		if !shape.holdsCondition() {
 			return nil, usageError("--filter holds no condition: name at least one in filters or groups")
 		}
 

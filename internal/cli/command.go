@@ -49,6 +49,11 @@ type Verb struct {
 	// instead of an agent guessing a spelling. It describes the verb; it does
 	// not validate anything the verb does not already refuse.
 	Choices map[string]Choice
+	// NotBlank names the flags whose empty value would quietly drop a limit the
+	// caller meant to set: a filter, a key's expiry, a precondition. An unset
+	// shell variable is the usual cause, so a flag that was given but holds
+	// nothing is refused, and so is an empty list from an MCP client.
+	NotBlank []string
 	// Usage validates the invocation's own shape — positional arguments and
 	// flag combinations — without touching the network. It runs before the
 	// client is built and before requireAuthority's identity read, so a

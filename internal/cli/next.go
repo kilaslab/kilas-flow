@@ -1,6 +1,9 @@
 package cli
 
-import "strings"
+import (
+	"net/http"
+	"strings"
+)
 
 // nextActions is the next step each error code names when the failure itself
 // carries none (ExitError.Next).
@@ -49,6 +52,15 @@ var nextActions = map[string]string{
 // that verb: a missing revision answers "workflow not found", and an unknown
 // --node answers without the ids the trace does hold.
 var verbNextActions = map[string]map[string]string{
+	"tenant users disable": {
+		"not_found": "check both ids; `kilasflow tenant list` lists the tenants and `kilasflow tenant users <tenant id>` the accounts of one",
+	},
+	"tenant users enable": {
+		"not_found": "check both ids; `kilasflow tenant list` lists the tenants and `kilasflow tenant users <tenant id>` the accounts of one",
+	},
+	"tenant users set-password": {
+		"not_found": "check both ids; `kilasflow tenant list` lists the tenants and `kilasflow tenant users <tenant id>` the accounts of one",
+	},
 	"workflow get-version": {
 		"not_found": "check both ids; `kilasflow workflow versions <workflow id>` lists the revisions that workflow has",
 	},
@@ -66,6 +78,10 @@ var verbNextActions = map[string]map[string]string{
 func nextAction(failure *ExitError, verb Verb) string {
 	if failure.Next != "" {
 		return failure.Next
+	}
+
+	if failure.Status == http.StatusRequestEntityTooLarge {
+		return "send something smaller, or have the operator raise the limit the message names"
 	}
 
 	next, found := verbNextActions[verb.Path][failure.ErrCode]
@@ -94,16 +110,17 @@ func nextAction(failure *ExitError, verb Verb) string {
 // when the noun has one: `workflow get` at `workflow list`. It answers "" for
 // a noun without a listing.
 func listNextAction(verb Verb) string {
-	noun, _, _ := strings.Cut(verb.Path, " ")
-	if noun == "" {
-		return ""
-	}
-	listing := noun + " list"
-	if _, found := lookupVerb(registry(), listing); !found {
-		return ""
+	// The nearest noun wins: `endpoint keys delete` is answered with
+	// `endpoint keys list`, not with `endpoint list`.
+	words := strings.Fields(verb.Path)
+	for size := len(words) - 1; size > 0; size-- {
+		listing := strings.Join(words[:size], " ") + " list"
+		if _, found := lookupVerb(registry(), listing); found {
+			return "check the id; `kilasflow " + listing + "` lists the ones that exist"
+		}
 	}
 
-	return "check the id; `kilasflow " + listing + "` lists the ones that exist"
+	return ""
 }
 
 // lookupVerb finds a verb by its exact path.

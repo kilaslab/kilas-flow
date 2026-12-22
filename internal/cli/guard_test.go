@@ -792,6 +792,7 @@ func sortedGuardedPaths(want map[string]guardedInvocation) []string {
 func TestConsentOnlyVerbsAreTheOnesAScopedTokenMayDo(t *testing.T) {
 	want := map[string]bool{
 		"datastore rows delete": true, "datastore files clear": true,
+		"schedule create": true, "schedule update": true, "schedule delete": true,
 		"variable create": true, "variable update": true, "variable delete": true,
 	}
 	for _, verb := range registry() {

@@ -54,6 +54,7 @@ import (
 	"io"
 	"math"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -312,6 +313,7 @@ func (h *mcpHandler) Call(name string, arguments map[string]any) (mcp.Result, er
 		TTY:     false,
 		Version: h.version,
 		files:   h.files,
+		overMCP: true,
 	}
 
 	code, _ := run(registry(), env)
@@ -370,10 +372,10 @@ type mcpStdin struct {
 // Read implements io.Reader by refusing.
 func (stdin mcpStdin) Read([]byte) (int, error) {
 	if stdin.pathsRefused {
-		return 0, errors.New("standard input is not available to a tool call: pass the document inline as document instead of -")
+		return 0, errors.New("standard input is not available to a tool call: pass the content inline instead of -")
 	}
 
-	return 0, errors.New("standard input is the MCP transport here: pass the document inline as document, or a file path, instead of -")
+	return 0, errors.New("standard input is the MCP transport here: pass the content inline, or a file path, instead of -")
 }
 
 // mcpCatalogue is the command tree as tools: the descriptors tools/list
@@ -1060,6 +1062,22 @@ func (t *mcpTool) argv(arguments map[string]any, forward []string) (mcpCall, err
 			continue
 		}
 
+		if list, isList := value.([]any); isList && len(list) == 0 && slices.Contains(t.verb.NotBlank, flag.name) {
+			return mcpCall{}, mcp.BadParamsf("%s is an empty list: name at least one, or leave it out", flag.property)
+		}
+		if t.takesJSON(flag) {
+			// The value is JSON carried as text. A client that sends the
+			// object itself means the same thing.
+			switch value.(type) {
+			case map[string]any, []any:
+				encoded, err := json.Marshal(value)
+				if err != nil {
+					return mcpCall{}, mcp.BadParamsf("%s cannot be encoded: %v", flag.property, err)
+				}
+				value = string(encoded)
+			}
+		}
+
 		rendered, err := flag.argv(value)
 		if err != nil {
 			return mcpCall{}, err
@@ -1126,6 +1144,12 @@ func (t *mcpTool) argv(arguments map[string]any, forward []string) (mcpCall, err
 	return call, nil
 }
 
+// takesJSON reports whether a flag of the tool holds JSON written as text.
+func (t *mcpTool) takesJSON(flag mcpFlag) bool {
+	return flag.kind == mcpFlagString &&
+		(flag.name == "filter" || mcpPathArguments[t.verb.Path][flag.property].use == mcpPathAtFile)
+}
+
 // argv is one flag and the value the caller gave it, spelled the way the
 // command line spells them.
 //
@@ -1152,12 +1176,14 @@ func (f mcpFlag) argv(value any) ([]string, error) {
 
 		return []string{"--" + f.name, strconv.FormatInt(held, 10)}, nil
 	case mcpFlagNumber:
-		held, ok := value.(float64)
-		if !ok {
+		switch held := value.(type) {
+		case json.Number:
+			return []string{"--" + f.name, held.String()}, nil
+		case float64:
+			return []string{"--" + f.name, strconv.FormatFloat(held, 'g', -1, 64)}, nil
+		default:
 			return nil, mcp.BadParamsf("--%s takes a number", f.name)
 		}
-
-		return []string{"--" + f.name, strconv.FormatFloat(held, 'g', -1, 64)}, nil
 	case mcpFlagList:
 		held, ok := value.([]any)
 		if !ok {
@@ -1186,10 +1212,20 @@ func (f mcpFlag) argv(value any) ([]string, error) {
 }
 
 // mcpWholeNumber accepts a JSON number that is whole, which is what an integer
-// property is: encoding/json decodes every number as a float64, so an integer
+// property is: a number arrives as the text the client wrote, or as a float64, so an integer
 // property has to be read back out of one.
 func mcpWholeNumber(value any) (int64, bool) {
 	switch held := value.(type) {
+	case json.Number:
+		if whole, err := held.Int64(); err == nil {
+			return whole, true
+		}
+		number, err := held.Float64()
+		if err != nil {
+			return 0, false
+		}
+
+		return mcpWholeNumber(number)
 	case float64:
 		whole := int64(held)
 		if float64(whole) != held {

@@ -157,9 +157,9 @@ token outright — see [Guardrails](#guardrails).
 | `kilasflow schedule list` | `list-schedules` | available |
 | `kilasflow schedule preview` | `preview-schedule` | available |
 | `kilasflow schedule timezones` | `list-schedule-timezones` | available |
-| `kilasflow schedule create` | `create-schedule` | available, *guarded* |
-| `kilasflow schedule update` | `update-schedule` | available, *guarded* |
-| `kilasflow schedule delete` | `delete-schedule` | available, *guarded* |
+| `kilasflow schedule create` | `create-schedule` | available, *guarded* (`--yes` only) |
+| `kilasflow schedule update` | `update-schedule` | available, *guarded* (`--yes` only) |
+| `kilasflow schedule delete` | `delete-schedule` | available, *guarded* (`--yes` only) |
 | `kilasflow tenant list` | `list-tenants` | available |
 | `kilasflow tenant get` | `get-tenant` | available |
 | `kilasflow tenant users` | `list-tenant-users` | available |
@@ -421,9 +421,8 @@ kilasflow workflow get "$WORKFLOW_ID"                 # exit 4: it is gone
   the workflow `workflow get` prints (the document is under
   `latestVersion.document`), or as the whole `--json` envelope around either.
   The wrapping and the server-owned `id` are dropped, and everything else is
-  sent as it was read. A workflow whose outer `name` was changed while its
-  document's was not is refused with exit 2: the document's name is the one that
-  is saved.
+  sent as it was read. The name that is saved is the document's; when the
+  outer `name` around it differs, the command says so in a warning.
 - `workflow update <id> --file <path>|-` appends the document as the workflow's
   new revision. It is not guarded: the older revisions stay, and an active
   workflow keeps running the revision it was activated at until `activate` or
@@ -910,7 +909,7 @@ kilasflow datastore delete "$DATASTORE_ID"                     # exit 3: a guard
   default is the streaming form: `--out -` is what you get without the flag, so
   `> rows.csv` works, and `--out <path>` writes the file `0600` and reports
   `{path, bytes}`. The path is `GET /datastores/{id}/rows/export`.
-- **`create`, `rename`, `delete`, `clear` and the three column verbs are
+- **`create`, `rename`, `delete`, `clear` and the four column verbs are
   guarded.** They are the schema half of the surface, and a data table is what
   every workflow in the tenant reads and writes: each needs `--yes` and a
   tenant-wide key — see [Guardrails](#guardrails).
@@ -948,7 +947,9 @@ kilasflow datastore files clear "$DATASTORE_ID" 1 invoice --yes
 
 - `files upload` takes the file one way: `--from <path>|-`, `--text <content>`, or
   `--base64 <content>` for a caller with no file to name, such as an MCP client
-  on another machine. It replaces the file the cell held and answers the row.
+  on another machine. It replaces the file the cell held and answers the row. The
+  server's file limit applies (`binary.max_file_bytes`, 10 MiB unless the operator
+  changed it).
 - `files download` answers the way [`exec binary`](#what-a-run-left-behind) does.
 - `files clear` deletes the file. It needs `--yes`, and a scoped token that may
   write rows may do it.
@@ -987,8 +988,9 @@ kilasflow schedule create "$WORKFLOW_ID" --cron "0 9 * * *"       # exit 3: a gu
 ```
 
 - **`create`, `update` and `delete` are guarded**: a schedule runs a workflow with
-  nobody there, so when one runs is the user's decision, and the server refuses a
-  scoped agent token on all three. `preview` needs neither: it reads the
+  nobody there, so when one runs is the user's decision and each needs `--yes`. A
+  scoped token that holds `workflow:write` may make them, as it may through the
+  API. `preview` is not guarded: it reads the
   expression the way the scheduler will and answers with the zone, the expression
   in plain words (`--locale en|id`) and its next run times, storing nothing. Run
   it first, and show the user its answer.
@@ -1315,8 +1317,9 @@ kilasflow mcp serve   # the server comes from KILASFLOW_URL, the credential from
 - **Annotations say what a tool does.** Each tool's `annotations` are derived
   from the verb's operation — its HTTP method — and whether it is guarded, from
   one table in the binary that a test checks against the served OpenAPI
-  document. A read (a `GET`, or one of the three `POST`s that only compute an
-  answer: `workflow validate`, `debug eval`, `node options`) carries
+  document. A read (a `GET`, or one of the five `POST`s that only compute an
+  answer: `workflow validate`, `workflow convert`, `debug eval`, `node options`,
+  `node schema`) carries
   `readOnlyHint: true` and nothing else. Every write states all three hints:
   `destructiveHint` is true for a guarded verb, a `DELETE`, and every local
   write; `idempotentHint` is true for a `PUT`, a `DELETE`, the one merge
@@ -1395,7 +1398,7 @@ kilasflow mcp serve --http 8765   # serves http://127.0.0.1:8765/mcp until stopp
   calls are answered one at a time, as they are over stdio.
 - **Paths are not lent by default.** The arguments that name a path — `file`,
   `dir`, `out`, `out_dir`, `body_file`, `input_file`, an `@<file>` value of
-  `api`'s `body`, `run`'s `input` or `node options`' `parameters` or `tenant update`'s
+  `api`'s `body`, `run`'s `input`, `node options`' `parameters`, `tenant update`'s
   `settings`, a pack directory, `skills install`'s and `skills check`'s target — name paths on the
   machine the server runs on. Over stdio that is the client's own machine; over
   `--http` the caller is whoever holds the token. So over HTTP such an argument
@@ -1683,8 +1686,8 @@ the verb's operation, so a scoped token never reaches a mutation the server
 would then have to refuse.
 
 **Consent without authority.** A few verbs ask for `--yes` and take a scoped
-token: `datastore rows delete`, `datastore files clear` and
-`variable create|update|delete`. The server lets a token with the right scope do
+token: `datastore rows delete`, `datastore files clear`,
+`variable create|update|delete` and `schedule create|update|delete`. The server lets a token with the right scope do
 them, so the CLI does not turn it away; the deletion or the change still needs
 saying out loud. The command tree marks them *guarded* (`--yes` only).
 

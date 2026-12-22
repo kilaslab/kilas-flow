@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"sort"
+	"strings"
 )
 
 // systemVerbs are the verbs that need no workflow, no tenant and no state: the
@@ -175,14 +176,17 @@ func jsonOrText(body []byte) any {
 
 // fieldValue reads one string field out of a JSON response body.
 func fieldValue(body []byte, field string) string {
-	var fields map[string]any
+	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(body, &fields); err != nil {
 		return ""
 	}
 
-	value, _ := fields[field].(string)
+	// A data table's row id is a whole number; every other id is text.
+	if raw := string(fields[field]); field == "id" && raw != "" && strings.Trim(raw, "0123456789") == "" {
+		return raw
+	}
 
-	return value
+	return jsonText(fields[field])
 }
 
 // systemFieldOrder is the order the probe fields are printed in, with the

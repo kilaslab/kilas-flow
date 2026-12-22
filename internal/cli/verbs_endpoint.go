@@ -60,6 +60,7 @@ func endpointVerbs() []Verb {
 		},
 		{
 			Path:      "endpoint keys create",
+			NotBlank:  []string{"endpoint"},
 			Example:   `kilasflow endpoint keys create --name partner --endpoint "GET /v1/orders" --rate-limit 60 --yes`,
 			Operation: "create-endpoint-key",
 			Summary:   "mint a key for callers of the endpoints and print it once (`--name`, `--endpoint`, `--rate-limit`) (guarded)",

@@ -52,6 +52,7 @@ func datastoreVerbs() []Verb {
 		},
 		{
 			Path:      "datastore rows",
+			NotBlank:  []string{"where", "filter"},
 			Example:   `kilasflow datastore rows "$DATASTORE_ID" --limit 50`,
 			Operation: "list-datastore-rows",
 			Summary:   "read one page of a datastore's rows (`--limit`, `--cursor`, `--where`, `--filter`, `--sort`, `--select`)",

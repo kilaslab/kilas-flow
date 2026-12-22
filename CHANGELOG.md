@@ -46,6 +46,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   create-session`. A minted key or token is shown once, and `--quiet` prints it
   rather than an id. Passwords are read from `--file`, never from a flag. A test
   fails when the API gains an operation with neither a verb nor a stated reason.
+  A flag that narrows something (a filter, a key's scope, binding or expiry, a
+  precondition) is refused when it is given but empty, so an unset shell variable
+  never widens what a command does.
 
 - **`datastore columns add` takes every column type,** with `--unique`,
   `--required`, `--default`, `--option`, `--references` and `--accept`.

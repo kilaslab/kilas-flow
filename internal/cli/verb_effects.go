@@ -141,7 +141,7 @@ var verbOperationMethods = map[string]string{
 
 // readingPosts are operations served as POST that change nothing: they take a
 // body too large or too structured for a query string, and answer from it. The
-// method alone would call them writes, which would hide three reads from a
+// method alone would call them writes, which would hide these reads from a
 // client's auto-approval and put `--skills-used` on verbs with nothing to
 // record it on.
 var readingPosts = map[string]bool{

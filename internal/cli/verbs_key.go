@@ -22,6 +22,7 @@ func apiKeyVerbs() []Verb {
 		},
 		{
 			Path:      "api-key create",
+			NotBlank:  []string{"scope", "workflow", "expires-at"},
 			Example:   `kilasflow api-key create --label agent --scope workflow:read --scope workflow:run --yes`,
 			Operation: "create-api-key",
 			Summary:   "mint an API key for this tenant and print it once (`--label`, `--scope`, `--workflow`, `--expires-at`) (guarded)",
