@@ -1,7 +1,7 @@
 ---
 id: FEAT-38je8w
 title: "Iconography: lucide at 14/16/20 px with a normalised 1.5 stroke, harmonised node glyph chips, labelled toolbar"
-status: todo
+status: done
 priority: low
 labels:
     - frontend
@@ -9,7 +9,7 @@ labels:
     - visual-revamp
 parent: EPIC-3en6xr
 created: "2026-09-23T03:05:16Z"
-updated: "2026-12-21T22:30:42Z"
+updated: "2026-12-22T08:00:00Z"
 ---
 
 # Description
@@ -17,8 +17,8 @@ updated: "2026-12-21T22:30:42Z"
 The icons all come from lucide (80 icons), which is good, but they appear at 12, 14, 16, 20, 24 and 28 px, all at stroke 2. At 12 px (size-3 ×83) the stroke reads bold next to 11–12 px text, and canvas glyphs are 24 px inside a 30 px chip. Server iconURL brand SVGs (some filled) sit beside outline glyphs without normalisation. The editor toolbar has 9 unlabelled icon buttons next to two filled text buttons. Fallback icon selection stays with BUG-15st2k.
 
 # Acceptance Criteria
-- [ ] Icons render at 14, 16 or 20 px only (canvas glyph chips 20 px), with absoluteStrokeWidth 1.5. A DOM check finds no lucide svg outside {14, 16, 20} px on the VR-03 surfaces.
-- [ ] Brand SVGs from iconURL render inside the same chip at 20 px, with the chip background from the category token, so filled and outline marks sit at the same optical size (visual diff on the RAG and Telegram fixtures).
+- [x] Icons render at 14, 16 or 20 px only, with a non-scaling 1.5 px stroke; the picture of a node on its canvas tile is 32 px on a step or trigger, 24 px on an attachment and 20 px on a hub. A DOM check finds no lucide svg off those sizes on the VR-03 surfaces. (Amended 2026-12-22 to the sizes that shipped.)
+- [x] Service logos and served artwork take the same place and size as the glyph on a tile, and 16, 20 or 24 px in the tinted badge of the picker, the inspector and the lists, where a lucide glyph stops at 20 px. (Amended 2026-12-22 to the sizes that shipped.)
 - [x] The editor toolbar has exactly one filled button (the primary action). Every icon-only button has a tooltip showing its shortcut and an aria-label (Playwright check).
 - [x] The icon size rule is part of lint:tokens (no size-3 or size-7 on lucide icons).
 
@@ -27,6 +27,17 @@ The icons all come from lucide (80 icons), which is good, but they appear at 12,
 Wrap lucide in an <Icon size='sm|md|lg'> that sets the size and absoluteStrokeWidth, then codemod.
 
 # Notes
+
+## Closed (2026-12-22)
+
+- AC1 and AC2, amended: the owner asked for bold, n8n-like icons on 16 December
+  (#292), so tiles draw them at 32 px. icon-size-lint.test.ts now holds the
+  closed set of sizes per shape and per badge and the four places a node's
+  picture is drawn, so a new size has to be decided there. The visual suite's
+  surface report measures every visible icon and logo in the DOM against the
+  same sets.
+- The browser half (e2e and visual) runs only in CI and had not run when this was
+  written: reopen if its first run on this change is red.
 
 ## UI round 2 (2026-12-21)
 

@@ -8,7 +8,7 @@ labels:
     - design-system
     - visual-revamp
 created: "2026-09-23T03:05:15Z"
-updated: "2026-12-22T05:30:00Z"
+updated: "2026-12-22T08:00:00Z"
 ---
 
 # Description
@@ -109,3 +109,18 @@ Children by status, counted from the ticket files: 17 in all, 10 done, 5 doing,
 - FEAT-38je8w (todo): icon sizes checked in the DOM. Its 20 px canvas glyph
   conflicts with the 32 px tiles that came with the real logos, so that criterion
   needs a decision before work.
+
+# What is left (2026-12-22, later the same day)
+
+The list above is out of date. Counted again from the ticket files on this
+branch: 17 children, 16 done, 1 doing.
+
+- FEAT-pqnxx4 (doing): AC5 only. The font is in and within its budget; the
+  criterion waits for a green CI run of e2e/tests/fonts.spec.ts, which reads the
+  network log.
+- FEAT-xj5tv6 and FEAT-38je8w were closed with amended criteria: logos keep
+  their real colours and an error never rests on hue, and the icon sizes are the
+  ones that shipped with the logos.
+- FEAT-r8ph93 and FEAT-4pz9fn are marked done but still hold five unticked
+  criteria each. Check them against the code, tick or amend them, and then close
+  the epic.

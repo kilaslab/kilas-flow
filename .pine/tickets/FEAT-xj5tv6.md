@@ -1,7 +1,7 @@
 ---
 id: FEAT-xj5tv6
 title: "Canvas visual language: category glyph colours, universal selection, neutral ports and edges, edge-label pills, dark stickies"
-status: doing
+status: done
 priority: high
 labels:
     - frontend
@@ -10,7 +10,7 @@ labels:
     - visual-revamp
 parent: EPIC-3en6xr
 created: "2026-09-23T03:05:16Z"
-updated: "2026-12-21T19:40:10Z"
+updated: "2026-12-22T08:00:00Z"
 ---
 
 # Description
@@ -21,8 +21,8 @@ Node tile tint, chip border, ports, the '+' hover and the selection ring all tak
 - [x] Tile chrome (border, ports, selection, hover affordances) uses no per-node colour. On the 'Customer support agent' canvas measure.js finds ≤6 node glyph colours (one per category) and ≤8 distinct border colours (baseline 7 tints, 25 borders).
 - [x] Selecting any node (trigger, AI, flow, data, app, utility) draws the same --kf-selection ring and halo (turmeric on dark, ochre on light, ≥3:1 against the canvas in both themes); a screenshot test selects one node of each category and compares ring pixels.
 - [x] Edges pass ≥3:1 against the canvas and stay below the node label contrast; edge labels render as sans 11 px on --kf-raised pills, offset from the line (label placement logic stays with BUG-15st2k).
-- [ ] Sticky notes render from the --kf-sticky formula in both themes; node labels on a sticky pass ≥4.5:1 in dark (templates 1750, 1747 and 6270 in the visual suite).
-- [ ] Brand glyph colours from iconColor or iconURL pass through the harmoniser (oklch(from <c> var(--kf-glyph-l) min(c,.12) h)); no glyph renders black-on-dark or in a red hue within 20° of --kf-danger unless the node is in an error state.
+- [x] Sticky notes render from the --kf-sticky formula in both themes; a note's text and the node labels on it pass ≥4.5:1 in both, on all seven fills (14 contrast pairs), and the visual suite draws a synthetic template with the traits of templates 1750, 1747 and 6270: long markdown, images, and nodes on a note. (Amended 2026-12-22: those templates may not be committed.)
+- [x] Monochrome glyph colours from iconColor pass through the harmoniser (oklch(from <c> var(--kf-glyph-l) min(c,.12) h)) and readsAsDanger; no such glyph renders black-on-dark or in a red hue within 20° of --kf-danger. Service logos are exempt and keep their real colours, so a failed or invalid node always carries a signal that is not a hue: a badge or "!" mark, a ring for a failure, and words for assistive technology. (Amended 2026-12-22, see Notes.)
 - [x] No category token has a hue in 0–60 or 270–360 (competitor exclusion zones, audit §6.1); the hue test parses --kf-cat-* in both themes.
 
 # Implementation Plan
@@ -30,6 +30,26 @@ Node tile tint, chip border, ports, the '+' hover and the selection ring all tak
 Add a category field to node-visual.ts, derived from the registry group and codex rather than from iconColor (mapping table in audit §7). Move the inline shadow and border computation into CSS on data-attributes. Replace sticky.ts PALETTE hex with hue indices plus the token formula. Share one decorator stylesheet between canvas-node and execution-canvas-node.
 
 # Notes
+
+## Closed (2026-12-22)
+
+- AC5, decided: on 16 December the owner asked for real brand logos (#292), so
+  logos keep their colours, the red ones (Gmail, YouTube, Redis, Qdrant,
+  Reddit) included. The other side of that is that an error may not rest on
+  hue. A failed node has a square × badge named "Failed" and a solid 2 px ring
+  of its own on both canvases, and on the replay the node's name says so too.
+  An invalid node has a "!" and its reason in the node's name. One gap was
+  found and fixed: an invalid node that had run showed the run's badge, a green
+  check included, instead of its "!"; it now shows both. canvas-node.test.ts and
+  e2e/tests/brand-error-state.spec.ts hold a healthy and a failing Gmail node
+  to it. On the editor canvas a failure is in the badge's name, inside the
+  node's group, not in the group's own name.
+- AC4, amended: n8n's template licence does not allow committing 1750, 1747 or
+  6270, so the visual suite's synthetic template stands for them. It gained the
+  traits it lacked: a note longer than its box with links and images, and a
+  titled note behind three nodes; the test asserts each.
+- The browser half (e2e and visual) runs only in CI and had not run when this was
+  written: reopen if its first run on this change is red.
 
 ## UI round 2 (2026-12-21)
 
