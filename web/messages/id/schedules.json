@@ -38,5 +38,7 @@
 	"schedules_error_list": "Respons daftar jadwal tidak terduga",
 	"schedules_error_workflows": "Respons daftar alur kerja tidak terduga",
 	"schedules_error_save": "Respons penyimpanan jadwal tidak terduga",
-	"schedules_confirm_delete": "Hapus jadwal {cron} untuk {name}? Jadwal ini akan berhenti berjalan."
+	"schedules_delete_title": "Hapus {name}?",
+	"schedules_delete_description": "Jadwal ini akan berhenti berjalan. Alur kerja dan eksekusi sebelumnya tetap ada. Tindakan ini tidak dapat dibatalkan.",
+	"schedules_deleting": "Menghapus…"
 }

@@ -10,7 +10,7 @@ labels:
     - visual-revamp
 parent: EPIC-3en6xr
 created: "2026-09-23T03:05:16Z"
-updated: "2026-12-22T06:00:00Z"
+updated: "2026-12-22T08:00:00Z"
 ---
 
 # Description
@@ -37,6 +37,14 @@ Build on FEAT-ptyh9w's list shell. Replace native selects with the existing bits
 - AC1 open (M): credentials keep an always-red trash icon, data tables a 28px trash button, settings a red Revoke text button; they should move into the overflow menu pattern.
 - AC3 open: the Switch is in the row (activation-switch.spec.ts) but '≤1 filled or outline button per row' is not measured.
 - AC5 open: the code uses tabular-nums on duration, rows, columns and revisions; right alignment is not tested for duration and revisions.
+
+## Native confirms (2026-12-22)
+
+- Deleting a schedule and the bulk delete of workflows were the last two to use
+  the browser's confirm(); both ask in the app's dialog now and place focus with
+  RowFocus. The bulk delete goes on past a failure (deleteEach, shared with the
+  executions list). bulk-delete.test.ts keeps confirm(), alert() and prompt() out
+  of the sources; row-actions.spec.ts covers both dialogs by keyboard.
 
 ## Leftovers (2026-12-22)
 

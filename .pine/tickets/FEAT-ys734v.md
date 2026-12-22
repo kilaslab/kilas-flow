@@ -10,7 +10,7 @@ labels:
     - visual-revamp
 parent: EPIC-3en6xr
 created: "2026-09-23T03:05:16Z"
-updated: "2026-12-21T19:40:10Z"
+updated: "2026-12-22T08:00:00Z"
 ---
 
 # Description
@@ -28,6 +28,20 @@ The node picker is a centred modal that pops in with no transition and a backdro
 Reuse the Sheet primitive with side=right and the v2 timing. Keep the command-palette keyboard model.
 
 # Notes
+
+## Keyboard (2026-12-22)
+
+- The highlighted row stays in sight: ArrowDown, ArrowUp, Home and End used to
+  move it past the fold, because the search box keeps the focus and
+  aria-activedescendant scrolls nothing. The list scrolls no further than it
+  must, at once, and keeps the row clear of the pinned heading
+  (scrollTopToReveal, picker-rows.ts). A new search shows its first result from
+  the top. Pointing at a row never scrolls.
+- End, then Home or ArrowUp, while the list is still being drawn no longer takes
+  the rows down and draws them again (movePickerCursor). The rows drawn per
+  step were named "per frame", but a step waits two frames:
+  PICKER_ROWS_PER_STEP.
+- Unit tests in picker-rows.test.ts; e2e/tests/picker-keyboard.spec.ts.
 
 ## Frame budget (2026-12-22)
 

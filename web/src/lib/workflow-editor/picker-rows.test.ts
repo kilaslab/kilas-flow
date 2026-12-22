@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { Definition } from '#lib/api/generated/models/index.js';
 
 import { catalogEntries, searchCatalog } from './catalog';
-import { buildPickerRows, firstPickerRows, PICKER_ROW_PX, rowsToFill } from './picker-rows';
+import { buildPickerRows, firstPickerRows, movePickerCursor, PICKER_ROW_PX, rowsToFill, scrollTopToReveal } from './picker-rows';
 
 const base: Definition = {
 	type: 'kilasflow.set',
@@ -167,5 +167,59 @@ describe('drawing the list in steps (FEAT-ys734v AC2)', () => {
 		expect(rowsToFill(0)).toBe(1);
 		// Not the whole catalogue: that is what held the first frame.
 		expect(rowsToFill(1080)).toBeLessThan(40);
+	});
+});
+
+describe('moving the highlight with the keyboard (FEAT-ys734v)', () => {
+	const COUNT = 160;
+	/** The cursor after each key in turn, from a list that has only drawn what fills the panel. */
+	const press = (...keys: string[]) => keys.reduce((cursor, key) => movePickerCursor(cursor, key, COUNT)!, { active: 0, drawn: 20 });
+
+	it('draws the list down to the row a key lands on', () => {
+		expect(press('End')).toEqual({ active: 159, drawn: 160 });
+		expect(press(...Array(25).fill('ArrowDown'))).toEqual({ active: 25, drawn: 26 });
+		// Within what is drawn, nothing more is.
+		expect(press('ArrowDown', 'ArrowDown', 'ArrowUp')).toEqual({ active: 1, drawn: 20 });
+	});
+
+	it('keeps those rows drawn when the highlight goes back up', () => {
+		expect(press('End', 'Home')).toEqual({ active: 0, drawn: 160 });
+		expect(press('End', 'ArrowUp')).toEqual({ active: 158, drawn: 160 });
+	});
+
+	it('stops at both ends, and at the first row of an empty list', () => {
+		expect(press('ArrowUp').active).toBe(0);
+		expect(press('End', 'ArrowDown').active).toBe(159);
+		for (const key of ['ArrowDown', 'ArrowUp', 'Home', 'End']) expect(movePickerCursor({ active: 0, drawn: 20 }, key, 0), key).toEqual({ active: 0, drawn: 20 });
+	});
+
+	it('leaves every other key alone', () => {
+		for (const key of ['Enter', 'Escape', 'Tab', 'a', 'PageDown', 'ArrowLeft']) expect(movePickerCursor({ active: 3, drawn: 20 }, key, COUNT), key).toBeNull();
+	});
+});
+
+describe('scrolling the list to the highlight (FEAT-ys734v)', () => {
+	const HEIGHT = 400;
+	const PINNED = 28;
+	const reveal = (scrollTop: number, top: number) => scrollTopToReveal({ scrollTop, height: HEIGHT }, { top, bottom: top + 40 }, PINNED);
+
+	it('does not move for a row in full view, up to both edges', () => {
+		for (const top of [PINNED, 200, HEIGHT - 40]) expect(reveal(500, top), `row at ${top}`).toBe(500);
+	});
+
+	it('brings a row past the fold just inside the bottom edge', () => {
+		expect(reveal(500, HEIGHT - 39)).toBe(501);
+		expect(reveal(0, 5000)).toBe(5000 + 40 - HEIGHT);
+	});
+
+	it('brings a row above out from under the pinned heading, not merely to the top edge', () => {
+		expect(reveal(500, PINNED - 1)).toBe(499);
+		expect(reveal(500, 0)).toBe(500 - PINNED);
+		expect(reveal(5000, -4000)).toBe(5000 - 4000 - PINNED);
+	});
+
+	it('never asks for a negative scroll, and shows the top of a row the list is too short for', () => {
+		expect(reveal(10, -10)).toBe(0);
+		expect(scrollTopToReveal({ scrollTop: 100, height: 50 }, { top: 40, bottom: 80 }, PINNED)).toBe(112);
 	});
 });

@@ -6,7 +6,7 @@
  */
 import { deleteExecution, retryExecution } from '#lib/api/generated/executions/executions.js';
 import type { ExecutionResource } from '#lib/api/generated/models/index.js';
-import { message } from '#lib/api/http.js';
+import { deleteEach, type BulkDeleteResult } from '#lib/dashboard/bulk-delete.js';
 import * as m from '#lib/paraglide/messages.js';
 import { hasStatus } from '#lib/workflow-editor/save-feedback.js';
 
@@ -39,33 +39,7 @@ export async function deleteRun(id: string): Promise<void> {
 	}
 }
 
-export interface BulkDeleteResult {
-	/** The ids that are gone. */
-	deleted: string[];
-	/** How many could not be deleted. */
-	failed: number;
-	/** Why the first of those failed, in the words the API used. */
-	firstFailure: string | null;
-}
-
-/**
- * Deletes several executions one request at a time and reports what went.
- *
- * One at a time on purpose: the API deletes one execution per request, each in
- * its own transaction, and a page of deletes fired at once would be a burst the
- * single SQLite writer queues anyway. A failure does not stop the rest — the
- * runs that can go still go, and the caller says how many did not.
- */
-export async function deleteRuns(ids: readonly string[]): Promise<BulkDeleteResult> {
-	const result: BulkDeleteResult = { deleted: [], failed: 0, firstFailure: null };
-	for (const id of ids) {
-		try {
-			await deleteRun(id);
-			result.deleted.push(id);
-		} catch (error) {
-			result.failed += 1;
-			result.firstFailure ??= message(error);
-		}
-	}
-	return result;
+/** Deletes several executions and reports what went; see `deleteEach`. */
+export function deleteRuns(ids: readonly string[]): Promise<BulkDeleteResult> {
+	return deleteEach(ids, deleteRun);
 }

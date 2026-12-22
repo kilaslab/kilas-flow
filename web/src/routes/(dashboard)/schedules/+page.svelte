@@ -98,7 +98,9 @@
 	// server locates a refusal.
 	const errors = new FormErrors(['workflowId', 'cron'] as const);
 	let form = $state<HTMLFormElement | null>(null);
-	// A delete is refused on the page, not in the dialog: the dialog is closed.
+	let deleteOpen = $state(false);
+	let pendingDelete = $state<ScheduleResource | null>(null);
+	let deleting = $state(false);
 	let deleteError = $state<string | null>(null);
 
 	const workflowNames = $derived(new Map(workflows.map((workflow) => [workflow.id, workflow.name])));
@@ -254,18 +256,28 @@
 		if (errors.blocked) void focusFirstInvalid(form);
 	}
 
-	async function remove(schedule: ScheduleResource) {
+	function askDelete(schedule: ScheduleResource) {
 		if (triggerOwned(schedule)) return;
-		const name = workflowName(schedule);
-		if (!confirm(m.schedules_confirm_delete({ cron: schedule.cron, name }))) return;
+		pendingDelete = schedule;
+		deleteError = null;
+		deleteOpen = true;
+	}
+
+	async function confirmDelete() {
+		if (!pendingDelete || deleting) return;
+		const id = pendingDelete.id;
+		deleting = true;
 		deleteError = null;
 		try {
-			await deleteSchedule(schedule.id);
-			const focusNext = rowFocus.leaving(rows.findIndex((row) => row.id === schedule.id));
+			await deleteSchedule(id);
+			const focusNext = rowFocus.leaving(rows.findIndex((row) => row.id === id));
 			await loadSchedules();
-			focusNext(false);
+			focusNext(deleteOpen);
+			deleteOpen = false;
 		} catch (error) {
 			deleteError = message(error);
+		} finally {
+			deleting = false;
 		}
 	}
 </script>
@@ -289,7 +301,7 @@
 		{/snippet}
 	</PageHeader>
 
-	{#if deleteError}
+	{#if deleteError && !deleteOpen}
 		<p role="alert" class="mt-4 rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-1 text-xs text-destructive">{deleteError}</p>
 	{/if}
 
@@ -333,7 +345,7 @@
 								<RowActions
 									label={m.common_actions_for({ name: rowName(schedule) })}
 									primary={{ icon: Pencil, label: m.schedules_edit_aria({ name: rowName(schedule) }), onclick: () => openEdit(schedule) }}
-									actions={[{ label: m.schedules_delete(), destructive: true, onSelect: () => void remove(schedule) }]}
+									actions={[{ label: m.schedules_delete(), destructive: true, onSelect: () => askDelete(schedule) }]}
 								/>
 							{/if}
 						</span>
@@ -342,6 +354,21 @@
 			</ul>
 		</ListStates>
 	</div>
+
+	<Dialog.Root bind:open={deleteOpen}>
+		<Dialog.Content aria-describedby="delete-schedule-description" onCloseAutoFocus={rowFocus.onCloseAutoFocus}>
+			<Dialog.Header>
+				<Dialog.Title>{m.schedules_delete_title({ name: pendingDelete ? rowName(pendingDelete) : '' })}</Dialog.Title>
+				<Dialog.Description id="delete-schedule-description">{m.schedules_delete_description()}</Dialog.Description>
+			</Dialog.Header>
+			{#if deleteError}<p role="alert" class="text-sm text-destructive">{deleteError}</p>{/if}
+			<Dialog.Footer>
+				<Button type="button" variant="outline" onclick={() => (deleteOpen = false)} disabled={deleting}>{m.schedules_cancel()}</Button>
+				<Button type="button" variant="destructive" onclick={() => void confirmDelete()} disabled={deleting}>{deleting ? m.schedules_deleting() : m.schedules_delete()}</Button>
+			</Dialog.Footer>
+		</Dialog.Content>
+	</Dialog.Root>
+
 	<Dialog.Root bind:open={editorOpen}>
 		<Dialog.Content aria-describedby="schedule-form-description">
 			<Dialog.Header>

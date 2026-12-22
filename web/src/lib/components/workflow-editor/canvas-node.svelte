@@ -350,12 +350,16 @@
 			</button>
 		{/if}
 
-		{#if invalid && !runStateIcon(runVisual)}
+		{#if invalid}
 			<!-- The message itself reaches assistive technology through the node's
-			     accessible name, which Svelte Flow owns; this is the visible cue. -->
+			     accessible name, which Svelte Flow owns; this is the visible cue.
+			     It is never left to the red ring: a red logo sits in the same tile,
+			     and beside the badge of an earlier run, which holds the right
+			     corner, it takes the left one (FEAT-xj5tv6). -->
 			<span
 				aria-hidden="true"
-				class="absolute -bottom-1 -right-1 grid size-6 place-items-center rounded-full border-2 border-background bg-(--kf-danger-fill) text-(length:--kf-text-2xs) font-semibold text-(--kf-danger-fill-fg)"
+				data-invalid-mark={node.id}
+				class="absolute -bottom-1 {runStateIcon(runVisual) ? '-left-1' : '-right-1'} grid size-6 place-items-center rounded-full border-2 border-background bg-(--kf-danger-fill) text-(length:--kf-text-2xs) font-semibold text-(--kf-danger-fill-fg)"
 				title={data.validationMessage}
 			>
 				!

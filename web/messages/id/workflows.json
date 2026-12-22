@@ -33,7 +33,7 @@
   "workflows_delete": "Hapus",
   "workflows_clear": "Bersihkan",
   "workflows_and_more": "dan {count} lagi",
-  "workflows_bulk_delete_confirm": [
+  "workflows_bulk_delete_title": [
     {
       "declarations": [
         "input count",
@@ -43,11 +43,28 @@
         "countPlural"
       ],
       "match": {
-        "countPlural=one": "Hapus {count} alur kerja ({preview})? Tindakan ini tidak dapat dibatalkan.",
-        "countPlural=other": "Hapus {count} alur kerja ({preview})? Tindakan ini tidak dapat dibatalkan."
+        "countPlural=one": "Hapus {count} alur kerja?",
+        "countPlural=other": "Hapus {count} alur kerja?"
       }
     }
   ],
+  "workflows_bulk_delete_active_note": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} di antaranya aktif: menghapusnya menghentikan pemicunya.",
+        "countPlural=other": "{count} di antaranya aktif: menghapusnya menghentikan pemicunya."
+      }
+    }
+  ],
+  "workflows_bulk_delete_description": "{preview}. Eksekusi tetap di riwayat. Tindakan ini tidak dapat dibatalkan.",
+  "workflows_bulk_delete_partial": "{deleted} dihapus. {failed} tidak dapat dihapus: {message}",
   "workflows_empty_title": "Bangun alur pertama Anda",
   "workflows_empty_body": "Alur kerja dimulai sebagai draf pribadi, lalu berkembang menjadi otomasi yang dibutuhkan produk Anda.",
   "workflows_samples_heading": "Atau mulai dari contoh",

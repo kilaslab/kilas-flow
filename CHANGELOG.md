@@ -786,7 +786,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 - The node inspector and the node picker open more smoothly beside a large
   canvas. The inspector's fields are built in the frame after its column
   opens, the picker draws the rows that fill its panel first and the rest a
-  few a frame, and the canvas has a layer of its own, so a panel sliding over
+  few at a time, and the canvas has a layer of its own, so a panel sliding over
   it no longer has every step under it painted again. On a 300-node canvas in
   CI the picker's entrance went from 3 or 4 frames of over 33 ms to none, and
   the inspector's from a longest frame of 83 to 133 ms to one of 33 to 67 ms.
@@ -991,6 +991,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   takes the first item's value.
 
 - The canvas's library credit link renders at the type scale's 11px floor instead of the library's 10px.
+
+- Deleting a schedule, or several ticked workflows, asks in the app's own dialog instead of the browser's confirm box: in the app's language and theme, with a failure shown where it was asked, and with focus on the next row afterwards. When some of the ticked workflows cannot be deleted the rest still go, and the ones that stay remain ticked with the reason; one failure used to stop the rest and leave deleted rows on screen.
+
+- A node whose settings are invalid keeps its "!" mark on the canvas after a run. The badge of the last run used to take its place, which left a red ring as the only sign, hard to tell from a red logo such as Gmail's; the mark now moves to the other corner.
 
 - An imported n8n Extract From File text or JSON read with no destination
   field now writes to `data`, n8n's default, instead of the native node's

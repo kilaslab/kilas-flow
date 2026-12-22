@@ -95,6 +95,8 @@ export interface DesignMetrics {
 	controlHeights: number[];
 	backgrounds: number;
 	contrastFailures: string[];
+	/** Icons drawn at a size that is not on the scale for where they are. */
+	oddIcons: string[];
 }
 
 export async function measureDesign(page: Page): Promise<DesignMetrics> {
@@ -222,6 +224,15 @@ export async function measureDesign(page: Page): Promise<DesignMetrics> {
 				failures.push(`${element.tagName.toLowerCase()} "${label}" ${value.toFixed(2)}:1`);
 			}
 		}
+		// Layout sizes, not painted ones: the canvas scales its tiles with the zoom.
+		const oddIcons: string[] = [];
+		for (const icon of Array.from(document.body.querySelectorAll('svg.lucide, [data-brand-mark]'))) {
+			if (!visible(icon)) continue;
+			const scale = icon.closest('.kf-node-tile') ? [20, 24, 32] : icon.matches('[data-brand-mark]') ? [16, 20, 24] : [14, 16, 20];
+			const style = getComputedStyle(icon);
+			const [width, height] = [Math.round(parseFloat(style.width)), Math.round(parseFloat(style.height))];
+			if (width !== height || !scale.includes(width)) oddIcons.push(`${icon.getAttribute('data-brand-mark') ?? icon.getAttribute('class')} ${width}×${height} px, not ${scale.join('/')}`);
+		}
 		const sorted = (values: Iterable<string>) => [...values].sort((a, b) => parseFloat(a) - parseFloat(b));
 		return {
 			fontSizes: sorted(sizes),
@@ -232,7 +243,8 @@ export async function measureDesign(page: Page): Promise<DesignMetrics> {
 			radii: sorted(radii),
 			controlHeights: [...heights].sort((a, b) => a - b),
 			backgrounds: backgrounds.size,
-			contrastFailures: failures
+			contrastFailures: failures,
+			oddIcons
 		};
 	});
 }
@@ -243,13 +255,16 @@ export async function measureDesign(page: Page): Promise<DesignMetrics> {
  * 4.5:1 (3:1 large), at most six font sizes and none under 11px, at most
  * three weights, at most four box radii, at most three control heights on
  * the 24/28/32 steps, and at most twelve backgrounds on editor pages (a
- * sticky note's fill is content, not chrome, and is not counted).
+ * sticky note's fill is content, not chrome, and is not counted). An icon is
+ * 14, 16 or 20 px, a logo 16, 20 or 24, and a node's picture on its tile 20,
+ * 24 or 32 (FEAT-38je8w AC1 and AC2, icon-size-lint.test.ts).
  */
 async function report(page: Page, surface: string, testInfo: { project: { name: string } }): Promise<void> {
 	const metrics = await measureDesign(page);
 	console.log(`DESIGN-BUDGET ${JSON.stringify({ surface, project: testInfo.project.name, ...metrics })}`);
 	const where = `${surface} (${testInfo.project.name})`;
 	expect.soft(metrics.contrastFailures, `${where}: text under its contrast minimum`).toEqual([]);
+	expect.soft(metrics.oddIcons, `${where}: icons off the scale`).toEqual([]);
 	expect.soft(metrics.fontSizes.length, `${where}: font sizes ${metrics.fontSizes.join(', ')}`).toBeLessThanOrEqual(6);
 	expect.soft(Math.min(...metrics.fontSizes.map(parseFloat)), `${where}: text under 11px: ${metrics.smallText.join('; ')}`).toBeGreaterThanOrEqual(11);
 	expect.soft(metrics.fontWeights.length, `${where}: font weights ${metrics.fontWeights.join(', ')}`).toBeLessThanOrEqual(3);
@@ -316,19 +331,37 @@ const AGENT = {
 	settings: {}
 };
 
-// The shape of an imported template: setup notes in stickies of every
-// colour, around and behind a short flow.
+// The shape of an imported template, written here because n8n's own templates
+// may not be committed (FEAT-xj5tv6 AC4): setup notes in stickies of every
+// colour, around and behind a short flow. One note is longer than its box and
+// mixes headings, lists, bold, code, links, an image and a linked image; one
+// lies behind three nodes, whose labels are read on its fill.
+const SETUP_NOTE = [
+	'## Setup',
+	'![Overview of the flow](https://example.com/overview.png)',
+	'1. Add your **CRM credential** in Settings',
+	'2. Point the webhook at your form, and send `email` and `company`',
+	'3. Read the [field guide](https://example.com/fields)',
+	'',
+	'[![Watch the walkthrough](https://example.com/play.png)](https://example.com/video)',
+	'',
+	'### Before you go live',
+	'- Use a test list first: every lead is written to the CRM.',
+	'- Keep the score threshold in one place, the **Score over 70?** step.',
+	'- Turn on retries for the CRM step; it rate-limits after 100 calls a minute.',
+	'- Leads without a company domain are skipped, not failed.'
+].join('\n');
 const sticky = (id: string, x: number, y: number, color: number, content: string, width = 300, height = 200) =>
 	node(id, `Sticky ${id}`, 'kilasflow.stickyNote', x, y, { content, color, width, height });
 const TEMPLATE = {
 	schemaVersion: 1,
 	name: 'Lead enrichment template',
 	nodes: [
-		sticky('s1', -40, -260, 1, '## Setup\n1. Add your CRM credential\n2. Point the webhook at your form'),
+		sticky('s1', -40, -260, 1, SETUP_NOTE),
 		sticky('s2', 300, -260, 2, '## How it works\nEach lead is enriched, scored and filed.'),
 		sticky('s3', 640, -260, 3, '## Scoring\nScores above 70 go to sales.'),
 		sticky('s4', 980, -260, 4, '### Need help?\nRead the docs.', 240, 160),
-		sticky('s5', 260, -40, 5, '', 620, 260),
+		sticky('s5', 260, -40, 5, '## Qualify the lead\nShapes the form fields, then scores them.', 780, 260),
 		node('hook', 'New lead', 'kilasflow.manual', 0, 60),
 		node('shape', 'Shape lead', 'kilasflow.set', 320, 60),
 		node('score', 'Score over 70?', 'kilasflow.if', 600, 60),
@@ -444,6 +477,16 @@ workspaceTest.describe('product surfaces', () => {
 
 	workspaceTest('editor with a sticky-heavy template', async ({ page, stable, workspace }) => {
 		await openEditor(page, stable.goto, workspace.templateId, 'Shape lead');
+		// The traits the fixture stands for, so an edit cannot lose one unseen.
+		const setup = page.locator('.svelte-flow__node[data-id="s1"]').getByTestId('sticky-note');
+		expect(await setup.evaluate((note) => note.scrollHeight - note.clientHeight), 'a note longer than its box').toBeGreaterThan(0);
+		await expect(setup.getByTitle('Overview of the flow')).toHaveCount(1);
+		await expect(setup.getByRole('link')).toHaveText(['field guide', 'Watch the walkthrough']);
+		const behind = (await page.locator('.svelte-flow__node[data-id="s5"]').boundingBox())!;
+		for (const id of ['shape', 'score', 'note']) {
+			const tile = (await page.locator(`.svelte-flow__node[data-id="${id}"]`).boundingBox())!;
+			expect(tile.x >= behind.x && tile.y >= behind.y && tile.x + tile.width <= behind.x + behind.width && tile.y + tile.height <= behind.y + behind.height, `${id} lies on the note behind it`).toBe(true);
+		}
 		await report(page, 'editor-stickies', workspaceTest.info());
 		await expect(page).toHaveScreenshot('editor-stickies.png', { mask: volatile(page) });
 	});
