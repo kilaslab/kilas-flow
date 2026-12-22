@@ -93,6 +93,14 @@ func deliver(ctx context.Context, client *http.Client, url string, payload []byt
 	return check.ok(body)
 }
 
+func (r LoadResult) failures() int {
+	total := 0
+	for _, count := range r.Errors {
+		total += count
+	}
+	return total
+}
+
 // Drive runs callers against url for the duration. Requests in flight at the
 // end are finished and counted, and the clock stops when the last one lands,
 // so a slow engine is not credited with work it had not done.

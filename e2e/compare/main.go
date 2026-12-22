@@ -33,8 +33,9 @@ type Record struct {
 	Progress bool   `json:"progress"`
 	Workers  int    `json:"kilasWorkers,omitempty"`
 	*LoadResult
-	// Sent counts every request to the workload in this engine's life, and
-	// Saved the runs its own database holds as succeeded: they must agree.
+	// Sent counts the correct answers of the workload in this engine's life,
+	// and Saved the runs its own database holds as succeeded. They agree
+	// unless a request failed for its caller while the run went on.
 	Sent           int     `json:"sent,omitempty"`
 	Saved          int     `json:"saved,omitempty"`
 	SavedOther     int     `json:"savedOther,omitempty"`
@@ -113,12 +114,12 @@ func (s *session) measure(suite string, engine *Engine, round int, workload Work
 	}
 	url := engine.urls[workload.Key]
 	warm := Drive(s.ctx, url, payload, check, 8, s.warm)
-	sent := warm.Completed
+	sent, failed := warm.Completed, warm.failures()
 	if warm.Completed == 0 {
 		s.fail(suite, engine.Kind, round, workload.Key, fmt.Errorf("no correct answer while warming up: %v", warm.Errors))
 		return
 	}
-	if _, _, err := engine.Settle(s.ctx, workload.Key, sent); err != nil {
+	if _, _, err := engine.Settle(s.ctx, workload.Key, sent, failed); err != nil {
 		s.fail(suite, engine.Kind, round, workload.Key, err)
 		return
 	}
@@ -146,8 +147,8 @@ func (s *session) measure(suite string, engine *Engine, round int, workload Work
 		stolenBefore := stolen()
 		stopPeak := engine.usage.peakMemory()
 		result := Drive(s.ctx, url, payload, check, count, s.duration)
-		sent += result.Completed
-		saved, other, settleErr := engine.Settle(s.ctx, workload.Key, sent)
+		sent, failed = sent+result.Completed, failed+result.failures()
+		saved, other, settleErr := engine.Settle(s.ctx, workload.Key, sent, failed)
 		after, err := engine.usage.CPUSeconds()
 		backendAfter, backendErr := backends.CPUSeconds()
 		record := Record{
@@ -169,6 +170,10 @@ func (s *session) measure(suite string, engine *Engine, round int, workload Work
 			record.Failure = err.Error()
 		}
 		s.write(record)
+		if settleErr != nil {
+			// The next caller count answers for its own runs only.
+			sent, failed = saved, other
+		}
 	}
 }
 
@@ -288,6 +293,8 @@ func run(ctx context.Context, options Options, plan runPlan) error {
 	if err := os.MkdirAll(filepath.Dir(plan.output), 0o755); err != nil {
 		return err
 	}
+	// Read before the result file, which may lie in the repository, exists.
+	uncommitted := commandOutput("git", "status", "--porcelain") != ""
 	file, err := os.OpenFile(plan.output, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 	if err != nil {
 		return err
@@ -301,7 +308,7 @@ func run(ctx context.Context, options Options, plan runPlan) error {
 		"load":  commandOutput("cut", "-d ", "-f1-3", "/proc/loadavg"),
 		"kilas": imageFacts(options.KilasImage), "n8n": imageFacts(options.N8nImage), "postgres": imageFacts(options.PostgresImage), "redis": imageFacts(options.RedisImage),
 		"appCpus": options.AppCPUs, "backendCpus": options.BackendCPUs, "memoryMiB": options.MemoryMiB, "pool": options.Pool, "kilasWorkers": options.KilasWorkers,
-		"uncommitted": commandOutput("git", "status", "--porcelain") != "",
+		"uncommitted": uncommitted,
 	}); err != nil {
 		return err
 	}

@@ -54,7 +54,8 @@ python3 e2e/compare/summarise.py load.jsonl        # Markdown tables
 - **The tail is charged.** Processor time is read after the engine has stored
   every run, so work it puts off until after the answer still counts.
 - **No partial figures.** A measurement without a correct answer, with a run
-  missing from the database after a minute, or cut short is marked failed and
+  missing from the database after a minute or one it cannot account for, or cut
+  short is marked failed and
   left out of the tables.
 - **Everything saved.** Both keep the full data of every run.
 

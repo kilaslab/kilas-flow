@@ -385,20 +385,25 @@ func (e *Engine) Saved(ctx context.Context, key string) (succeeded, other int, e
 	return succeeded, other, err
 }
 
+func settled(succeeded, other, want, failed int) bool {
+	return succeeded >= want && succeeded+other <= want+failed
+}
+
 // Settle waits until the engine has recorded want successful runs, so a tail
-// of saving after the answer is charged to the workload that caused it.
-func (e *Engine) Settle(ctx context.Context, key string, want int) (succeeded, other int, err error) {
+// of saving after the answer is charged to the workload that caused it. Each
+// of the failed requests may have left one run more, however that ended.
+func (e *Engine) Settle(ctx context.Context, key string, want, failed int) (succeeded, other int, err error) {
 	if e.Database != "postgres" {
 		time.Sleep(2 * time.Second)
 		return 0, 0, nil
 	}
 	for deadline := time.Now().Add(time.Minute); ; time.Sleep(250 * time.Millisecond) {
 		succeeded, other, err = e.Saved(ctx, key)
-		if err != nil || succeeded == want && other == 0 {
+		if err != nil || settled(succeeded, other, want, failed) {
 			return succeeded, other, err
 		}
 		if time.Now().After(deadline) {
-			return succeeded, other, fmt.Errorf("%d runs stored as succeeded and %d as something else, want %d and none", succeeded, other, want)
+			return succeeded, other, fmt.Errorf("%d runs stored as succeeded and %d as something else, for %d answers and %d failed requests", succeeded, other, want, failed)
 		}
 	}
 }

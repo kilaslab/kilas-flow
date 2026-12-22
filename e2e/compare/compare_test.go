@@ -117,3 +117,23 @@ func TestOrderAlternates(t *testing.T) {
 		t.Errorf("order = %v then %v", first, second)
 	}
 }
+
+func TestSettledAccountsForEveryRun(t *testing.T) {
+	t.Parallel()
+	for _, check := range []struct {
+		succeeded, other, want, failed int
+		settled                        bool
+	}{
+		{10, 0, 10, 0, true},
+		{9, 0, 10, 0, false},  // one is still being stored, or lost
+		{11, 0, 10, 0, false}, // a run nobody asked for
+		{10, 1, 10, 0, false}, // answered, and stored as failed
+		{11, 0, 10, 1, true},  // timed out for its caller, and ended well
+		{10, 1, 10, 1, true},
+		{10, 0, 10, 1, true}, // refused before it became a run
+	} {
+		if got := settled(check.succeeded, check.other, check.want, check.failed); got != check.settled {
+			t.Errorf("settled(%d, %d, %d, %d) = %v, want %v", check.succeeded, check.other, check.want, check.failed, got, check.settled)
+		}
+	}
+}
