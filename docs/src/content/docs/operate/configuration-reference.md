@@ -1092,6 +1092,36 @@ can, so never turn it on where tenants do not trust each other; the
 server warns at boot while it is on. KilasFlow's own database, and
 anything that is not a regular file, stay refused either way.
 
+### sql.pool_connections
+
+- Type: `integer`
+- Default: `10`
+- Environment: `KILASFLOW_SQL_POOL_CONNECTIONS`
+- Required: no
+
+PoolConnections is how many connections the PostgreSQL and Redis nodes
+keep open between runs, for each credential. The next node run with the
+same credential takes one instead of connecting again, which for a short
+query is most of its time.
+
+It does not limit how many are open at once: every node run has a
+connection to itself, as many as there are runs, and this is how many of
+them stay. Those count toward the database's own connection limit; when it
+has none left, idle ones are closed to make room. A PostgreSQL session is wiped between two runs (settings,
+roles, locks, temporary tables), so nothing one run set reaches the
+next. Workspaces never share a connection. Zero closes every connection
+after its run. MySQL connections are always closed.
+
+### sql.pool_idle_time
+
+- Type: `duration`
+- Default: `1m0s`
+- Environment: `KILASFLOW_SQL_POOL_IDLE_TIME`
+- Required: no
+
+PoolIdleTime is how long an unused connection is kept. Every connection
+is closed after five minutes, used or not.
+
 ## credential
 
 Credential bounds the credential test endpoint.

@@ -1773,6 +1773,17 @@ func (service *Service) QueueHostEvent(ctx context.Context, tenant repository.Te
 	return record, nil
 }
 
+// QueueTool persists a queued execution for one call of a published tool.
+func (service *Service) QueueTool(ctx context.Context, tenant repository.TenantScope, workflowID, versionID, triggerNodeID string, payload json.RawMessage) (execution.Record, error) {
+	record, err := service.executions.QueueTriggered(ctx, tenant, workflowID, versionID,
+		execution.TriggerTool, triggerNodeID, payload)
+	if err != nil {
+		return execution.Record{}, err
+	}
+	service.Wake()
+	return record, nil
+}
+
 // Cancel requests durable cancellation, interrupts the matching in-process
 // worker immediately when it is currently running on this instance, and
 // relays the interrupt to the process holding the lease when it runs

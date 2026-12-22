@@ -93,6 +93,7 @@ const sidebar = [
 		collapsed: true,
 		items: [
 			{ label: 'Start a workflow', slug: 'guides/trigger-workflows' },
+			{ label: 'Tools for your AI agent', slug: 'guides/agent-tools' },
 			{ label: 'Get the results', slug: 'guides/get-notified' },
 			{ label: 'Notifications', slug: 'operate/notifications' },
 			{ label: 'JavaScript SDK', slug: 'guides/sdk' },

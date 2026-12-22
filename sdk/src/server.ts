@@ -76,6 +76,9 @@ import type {
 	PreviewScheduleParams,
 	PrincipalResource,
 	PublishEventResult,
+	ToolCallResource,
+	ToolListResource,
+	ToolResource,
 	ReadyOutputBody,
 	RowCountOutputBody,
 	RowListOutputBody,
@@ -621,6 +624,18 @@ export interface RunWorkflowDraftOptions {
 	signal?: AbortSignal;
 }
 
+/** One call of a tool a workflow publishes. */
+export interface ToolCall {
+	/** What the model filled in, checked against the tool's `inputSchema`. */
+	input?: Record<string, unknown>;
+	/**
+	 * What your backend knows about the call and the model did not choose, such
+	 * as the customer it is talking to. The workflow reads it apart from the
+	 * input.
+	 */
+	context?: Record<string, unknown>;
+}
+
 /**
  * One host event to publish: the recommended host → workflow path. Every
  * active workflow whose event trigger lists the event's type runs, from its
@@ -990,6 +1005,40 @@ export class KilasFlowClient {
 		if (event.payload !== undefined) body.payload = event.payload;
 		if (event.occurredAt !== undefined) body.occurredAt = event.occurredAt;
 		return this.#transport.request('POST', '/events', { body, signal, headers });
+	}
+
+	// --- Tools ---------------------------------------------------------------
+
+	/**
+	 * Lists the tools the tenant's active workflows publish with a Tool
+	 * Trigger. `name`, `description` and `inputSchema` are what a model API
+	 * takes as a tool definition.
+	 */
+	async listTools(signal?: AbortSignal): Promise<ToolResource[]> {
+		const listed: ToolListResource = await this.#transport.request('GET', '/tools', { signal });
+		return listed.tools ?? [];
+	}
+
+	/**
+	 * Calls a tool and waits for its answer: `succeeded` with the `result`,
+	 * `failed`, or `running` when the workflow has not answered within 25
+	 * seconds. Input that does not match the tool's schema is
+	 * refused with 422, one error per field, and runs nothing.
+	 *
+	 * The call is retryable: pass the model's own tool-call id as the
+	 * idempotency key, and a retry after a timeout never runs the workflow
+	 * twice. Repeating a `running` call with its key waits for its answer.
+	 */
+	async callTool(
+		name: string,
+		call: ToolCall = {},
+		options?: AbortSignal | IdempotentWriteOptions
+	): Promise<ToolCallResource> {
+		const { signal, headers } = idempotentWrite(options, 'callTool');
+		const body: Record<string, unknown> = {};
+		if (call.input !== undefined) body.input = call.input;
+		if (call.context !== undefined) body.context = call.context;
+		return this.#transport.request('POST', `/tools/${encodeURIComponent(name)}/call`, { body, signal, headers });
 	}
 
 	// --- Executions ----------------------------------------------------------

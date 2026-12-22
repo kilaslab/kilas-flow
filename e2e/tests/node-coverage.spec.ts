@@ -287,6 +287,10 @@ const EXCLUDED: Record<string, string> = {
 	// internal/api/events_test.go.
 	'kilasflow.hostEvent@1':
 		'needs a host to publish the event; covered in internal/hostevents and internal/api/events_test.go',
+	// The tool trigger starts from the host's agent calling it by name through
+	// the tools API, with an input its own schema checks.
+	'kilasflow.toolTrigger@1':
+		'starts from a call to the tools API; covered in e2e/tests/live-backend-api.spec.ts, internal/webhook/answer_test.go and internal/api/tools_test.go',
 	// The MCP Server Trigger starts only from an MCP client's request to its
 	// webhook route, which no run the suite starts can stand in for.
 	'kilasflow.mcpTrigger@1':

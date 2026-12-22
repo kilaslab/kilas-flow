@@ -2,7 +2,7 @@
 title: Datastores
 description: "Tenant-owned row stores: tables, columns, rows, files in file columns, CSV export, and CSV, JSON or NDJSON import, in the request or as a job. Generated from the live OpenAPI document."
 sidebar:
-  order: 13
+  order: 14
 ---
 
 <!-- Generated from the live OpenAPI document by scripts/generate-api-reference.mjs — do not edit by hand. -->
