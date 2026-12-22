@@ -1751,7 +1751,7 @@ export interface ExecutionFailedEvent {
 }
 
 /**
- * Who queued this run, for a manual run or a retry: user for a signed-in person, key for an API key, embed for an embed session. Absent for trigger-started runs and runs queued before attribution.
+ * Who queued this run: for a manual run or a retry, user for a signed-in person, key for an API key, embed for an embed session; workflow for a run another workflow started in the background. Absent for other trigger-started runs and runs queued before attribution.
  */
 export type ExecutionSummaryActorKind = typeof ExecutionSummaryActorKind[keyof typeof ExecutionSummaryActorKind];
 
@@ -1760,6 +1760,7 @@ export const ExecutionSummaryActorKind = {
   user: 'user',
   key: 'key',
   embed: 'embed',
+  workflow: 'workflow',
 } as const;
 
 /**
@@ -1768,13 +1769,13 @@ export const ExecutionSummaryActorKind = {
 export type ExecutionSummaryCustomData = {[key: string]: string};
 
 export interface ExecutionSummary {
-  /** Who queued this run, for a manual run or a retry: the host's identifier for an embed session's user, host-asserted and not verified. Absent for trigger-started runs and runs queued before attribution. */
+  /** Who queued this run, for a manual run or a retry: the host's identifier for an embed session's user, host-asserted and not verified; for a run started in the background, the execution that started it. Absent for other trigger-started runs and runs queued before attribution. */
   actorId?: string;
   /** Who queued this run, for a manual run or a retry: the identifier of the API key. Absent for trigger-started runs and runs queued before attribution. */
   actorKeyId?: string;
-  /** Who queued this run, for a manual run or a retry: user for a signed-in person, key for an API key, embed for an embed session. Absent for trigger-started runs and runs queued before attribution. */
+  /** Who queued this run: for a manual run or a retry, user for a signed-in person, key for an API key, embed for an embed session; workflow for a run another workflow started in the background. Absent for other trigger-started runs and runs queued before attribution. */
   actorKind?: ExecutionSummaryActorKind;
-  /** Who queued this run, for a manual run or a retry: the email address, API key name, or embed display name, where one is known. Absent for trigger-started runs and runs queued before attribution. */
+  /** Who queued this run, for a manual run or a retry: the email address, API key name, or embed display name, where one is known; for a run started in the background, the name of the workflow that started it. Absent for other trigger-started runs and runs queued before attribution. */
   actorLabel?: string;
   /** Key/value pairs an Execution Data node saved on this run, such as a customer or order ID. Absent when none was saved. */
   customData?: ExecutionSummaryCustomData;
@@ -1858,7 +1859,7 @@ export interface ExecutionRequestResource {
 }
 
 /**
- * Who queued this run, for a manual run or a retry: user for a signed-in person, key for an API key, embed for an embed session. Absent for trigger-started runs and runs queued before attribution.
+ * Who queued this run: for a manual run or a retry, user for a signed-in person, key for an API key, embed for an embed session; workflow for a run another workflow started in the background. Absent for other trigger-started runs and runs queued before attribution.
  */
 export type ExecutionResourceActorKind = typeof ExecutionResourceActorKind[keyof typeof ExecutionResourceActorKind];
 
@@ -1867,6 +1868,7 @@ export const ExecutionResourceActorKind = {
   user: 'user',
   key: 'key',
   embed: 'embed',
+  workflow: 'workflow',
 } as const;
 
 /**
@@ -1888,13 +1890,13 @@ export const ExecutionResourceDestinationMode = {
 export interface ExecutionResource {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
-  /** Who queued this run, for a manual run or a retry: the host's identifier for an embed session's user, host-asserted and not verified. Absent for trigger-started runs and runs queued before attribution. */
+  /** Who queued this run, for a manual run or a retry: the host's identifier for an embed session's user, host-asserted and not verified; for a run started in the background, the execution that started it. Absent for other trigger-started runs and runs queued before attribution. */
   actorId?: string;
   /** Who queued this run, for a manual run or a retry: the identifier of the API key. Absent for trigger-started runs and runs queued before attribution. */
   actorKeyId?: string;
-  /** Who queued this run, for a manual run or a retry: user for a signed-in person, key for an API key, embed for an embed session. Absent for trigger-started runs and runs queued before attribution. */
+  /** Who queued this run: for a manual run or a retry, user for a signed-in person, key for an API key, embed for an embed session; workflow for a run another workflow started in the background. Absent for other trigger-started runs and runs queued before attribution. */
   actorKind?: ExecutionResourceActorKind;
-  /** Who queued this run, for a manual run or a retry: the email address, API key name, or embed display name, where one is known. Absent for trigger-started runs and runs queued before attribution. */
+  /** Who queued this run, for a manual run or a retry: the email address, API key name, or embed display name, where one is known; for a run started in the background, the name of the workflow that started it. Absent for other trigger-started runs and runs queued before attribution. */
   actorLabel?: string;
   /** The approval page, for a run waiting on an approval only. Absent for an embed session and a scoped API key */
   approvalUrl?: string;

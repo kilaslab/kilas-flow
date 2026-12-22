@@ -7,7 +7,7 @@
  */
 
 /**
- * Who queued this run, for a manual run or a retry: user for a signed-in person, key for an API key, embed for an embed session. Absent for trigger-started runs and runs queued before attribution.
+ * Who queued this run: for a manual run or a retry, user for a signed-in person, key for an API key, embed for an embed session; workflow for a run another workflow started in the background. Absent for other trigger-started runs and runs queued before attribution.
  */
 export type ExecutionSummaryActorKind = typeof ExecutionSummaryActorKind[keyof typeof ExecutionSummaryActorKind];
 
@@ -16,4 +16,5 @@ export const ExecutionSummaryActorKind = {
   user: 'user',
   key: 'key',
   embed: 'embed',
+  workflow: 'workflow',
 } as const;

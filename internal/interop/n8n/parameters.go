@@ -2918,7 +2918,7 @@ func executeWorkflowToKilas(node Node) (map[string]any, []Unsupported) {
 	options, _ := node.Parameters["options"].(map[string]any)
 	// n8n spells "do not wait" as waitForSubWorkflow: false.
 	if wait, present := options["waitForSubWorkflow"]; present && wait == false {
-		parameters["mode"] = "fireAndForget"
+		parameters["mode"] = "background"
 	} else {
 		parameters["mode"] = "each"
 	}
@@ -2938,7 +2938,7 @@ func executeWorkflowToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	if stringParameter(node.Parameters, "itemsPerCall") == "eachItem" {
 		parameters["mode"] = "each"
 	}
-	if stringParameter(node.Parameters, "mode") == "fireAndForget" {
+	if mode := stringParameter(node.Parameters, "mode"); mode == "background" || mode == "fireAndForget" {
 		parameters["options"] = map[string]any{"waitForSubWorkflow": false}
 	}
 	if fields, ok := node.Parameters["inputFields"].(map[string]any); ok && len(fields) > 0 {

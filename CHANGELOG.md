@@ -35,6 +35,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- **A workflow can start another in the background.** *Execute Sub-workflow* has a
+  third mode, *Start it in the background and continue at once*: the called
+  workflow is queued as a run of its own, so an endpoint can answer before the
+  mail is sent. The run says which run started it. An n8n call with *Wait For
+  Sub-Workflow Completion* off is imported this way; until now the caller waited.
 - **A workflow can log users in without a Code node.** The Crypto node hashes a
   password (Argon2id) and checks one, against its own hashes or the bcrypt ones
   other frameworks and Supabase store. The new **JWT** node signs a token with

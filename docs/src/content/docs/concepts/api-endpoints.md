@@ -163,6 +163,15 @@ Every request is an ordinary execution: it goes through the durable queue, is
 listed under Executions with trigger `webhook`, and counts toward usage like
 any other run.
 
+### Work after the answer
+
+Mail, reports and calls to slow services need not keep a caller waiting. Put them
+in a workflow of their own and call it with an Execute Workflow node whose *Mode*
+is **Start it in the background and continue at once**: the endpoint answers, and
+the work is a durable run with its own record, also when the endpoint itself is
+[fast](#durable-or-fast). Nodes after a Respond to Webhook node run after the
+answer too, as part of the request's own run.
+
 ### Durable or fast
 
 *Execution* decides what happens between the request and the answer.

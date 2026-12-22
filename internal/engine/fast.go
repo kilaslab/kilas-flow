@@ -421,8 +421,11 @@ type watchedWorkflows struct {
 }
 
 func (watched *watchedWorkflows) InvokeWorkflow(ctx context.Context, parent ExecutionContext, call WorkflowCall) (WorkflowCallResult, error) {
-	// The child's record names this run as its caller.
-	watched.left.stored.Store(true)
+	// The child's record names this run as its caller. A detached one stands on
+	// its own.
+	if !call.Detach {
+		watched.left.stored.Store(true)
+	}
 	return watched.Service.InvokeWorkflow(ctx, parent, call)
 }
 

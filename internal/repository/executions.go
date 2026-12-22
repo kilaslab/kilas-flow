@@ -227,7 +227,9 @@ func (store *GORMExecutionStore) QueueManualRun(ctx context.Context, tenant Tena
 // under. A retry of a webhook run is a webhook run again, not a test from
 // the editor, which is what decides whether it keeps the workflow's static
 // data; a retry of a manual run is still a manual one, and so is a retry of
-// a sub-workflow run, which has no parent to have called it. It shares
+// a sub-workflow run whose caller waited for it, which nothing calls now. One
+// started in the background never had a caller to wait for it, so its retry does
+// what it did: a pinned node runs instead of replaying its pin. It shares
 // queueManual's transaction and checks, as QueueManualVersion does.
 //
 // With RetryOptions.CurrentRevision the same input runs on the workflow's
@@ -245,10 +247,10 @@ func (store *GORMExecutionStore) QueueRetry(ctx context.Context, tenant TenantSc
 		return execution.Record{}, fmt.Errorf("workflow version ID is required")
 	}
 	trigger := original.Trigger
-	// A sub-workflow run, an error workflow's included, has a parent by
-	// definition, and a retry is started by nobody's node: it runs as a
-	// manual run rather than as an orphan sub-workflow run.
-	if trigger == "" || trigger == execution.TriggerSubworkflow {
+	// A sub-workflow run with a parent, an error workflow's included, is
+	// retried by nobody's node: it runs as a manual run rather than as an
+	// orphan sub-workflow run.
+	if trigger == "" || trigger == execution.TriggerSubworkflow && original.ParentExecutionID != "" {
 		trigger = execution.TriggerManual
 	}
 	// A partial run, or a run of an unsaved draft, is retried as the run it
@@ -1857,6 +1859,16 @@ type ChildExecution struct {
 	// Test carries the parent's test mark onto the child, recorded on the
 	// child's plan so its own page and API read it too.
 	Test bool
+	// Queued leaves the run to whichever worker claims it instead of the
+	// caller. It is then a run of its own, with no parent: it takes one of the
+	// tenant's slots, may wait, and outlives its caller. Who asked for it is
+	// kept as its actor. ParentWorkflowID names the caller's workflow there.
+	Queued           bool
+	ParentWorkflowID string
+	// ExecutionID is the new run's ID, for a caller that has to know it before
+	// it is stored. Empty mints one. A queued run whose ID is stored already is
+	// that run, and nothing new is started.
+	ExecutionID string
 }
 
 // StartChild creates an execution that is already running and already claimed.
@@ -1872,7 +1884,7 @@ func (store *GORMExecutionStore) StartChild(ctx context.Context, tenant TenantSc
 	if err := tenant.validate(); err != nil {
 		return execution.Record{}, workflow.Document{}, err
 	}
-	if call.WorkflowID == "" || call.ParentExecutionID == "" || call.LeaseOwner == "" {
+	if call.WorkflowID == "" || call.ParentExecutionID == "" || call.LeaseOwner == "" && !call.Queued {
 		return execution.Record{}, workflow.Document{}, fmt.Errorf("a sub-workflow call needs a workflow, a parent execution and a lease owner")
 	}
 	inputPayload, err := triggerPayload(call.Input)
@@ -1891,6 +1903,13 @@ func (store *GORMExecutionStore) StartChild(ctx context.Context, tenant TenantSc
 		TriggerNodeID: call.TriggerNodeID, ParentExecutionID: call.ParentExecutionID,
 		Input: inputPayload, Output: []byte("null"), Error: []byte("null"),
 		StartedAt: time.Now().UTC(), LeaseOwner: call.LeaseOwner, LeaseExpiresAt: &leaseUntil,
+	}
+	if call.ExecutionID != "" {
+		model.ID = call.ExecutionID
+	}
+	if call.Queued {
+		model.Status, model.ParentExecutionID, model.LeaseOwner, model.LeaseExpiresAt = string(execution.StatusQueued), "", "", nil
+		model.ActorKind, model.ActorID = ActorKindWorkflow, call.ParentExecutionID
 	}
 	var document workflow.Document
 	err = store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -1911,16 +1930,29 @@ func (store *GORMExecutionStore) StartChild(ctx context.Context, tenant TenantSc
 		if call.SelectTrigger != nil {
 			model.TriggerNodeID = call.SelectTrigger(document)
 		}
+		if call.Queued {
+			// The name the caller has now; a workflow deleted since has none.
+			if err := tx.Model(&workflowModel{}).Where("tenant_id = ? AND id = ?", tenant.ID, call.ParentWorkflowID).
+				Limit(1).Pluck("name", &model.ActorLabel).Error; err != nil {
+				return fmt.Errorf("read the calling workflow: %w", err)
+			}
+		}
 		if err := tx.Create(&model).Error; err != nil {
 			return err
 		}
 		if !call.Test {
 			return nil
 		}
-		return tx.Create(&executionPlanModel{ExecutionID: executionID, TenantID: tenant.ID, Test: true}).Error
+		return tx.Create(&executionPlanModel{ExecutionID: model.ID, TenantID: tenant.ID, Test: true}).Error
 	})
+	if call.Queued && errors.Is(err, gorm.ErrDuplicatedKey) {
+		return executionFromModel(model), document, nil
+	}
 	if err != nil {
 		return execution.Record{}, workflow.Document{}, err
+	}
+	if call.Queued {
+		store.wakes.executionQueued(store.db, tenant.ID, model.ID)
 	}
 	record := executionFromModel(model)
 	record.Test = call.Test

@@ -94,3 +94,31 @@ func mustClaim(t *testing.T, executions *repository.GORMExecutionStore, id strin
 	}
 	return record
 }
+
+// A run started in the background under an ID that is stored already is that
+// run, also after it finished, and its test mark is not written twice.
+func TestQueueingABackgroundRunTwiceStoresItOnce(t *testing.T) {
+	eachDriver(t, func(t *testing.T, db *database.DB) {
+		ctx := context.Background()
+		tenant := limitedTenant(t, db, "drv-background", "")
+		flow := limitsWorkflow(t, db, tenant, "drv_background_wf")
+		executions := repository.NewExecutionStore(db.DB)
+		call := repository.ChildExecution{
+			ExecutionID: "exec_named", WorkflowID: flow.ID, ParentExecutionID: "exec_caller", ParentWorkflowID: flow.ID,
+			LatestRevision: true, Queued: true, Test: true,
+		}
+		for pass := range 3 {
+			run, _, err := executions.StartChild(ctx, tenant, call)
+			if err != nil || run.ID != "exec_named" {
+				t.Fatalf("pass %d: StartChild() = %q, %v", pass, run.ID, err)
+			}
+			if pass == 1 {
+				finish(t, executions, tenant, mustClaim(t, executions, "exec_named"))
+			}
+		}
+		page, err := executions.List(ctx, tenant, repository.ExecutionFilter{WorkflowID: flow.ID})
+		if err != nil || len(page.Records) != 1 || page.Records[0].Status != execution.StatusSucceeded {
+			t.Fatalf("stored runs = %+v, %v, want the finished one", page.Records, err)
+		}
+	})
+}

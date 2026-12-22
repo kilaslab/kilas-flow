@@ -879,11 +879,12 @@ waiting for a worker before a webhook delivery to it is refused with
 webhooks then stops at this depth instead of growing the shared queue
 without bound; the sender retries, and nothing already queued is lost.
 Only requests to the webhook URL (including forms, API endpoints and an
-MCP Server Trigger's tool list and tool calls) are refused: schedules,
-polls (Telegram's included), host events and runs started from the
-editor or the API still queue, since nothing would retry them. The count and the insert are separate
-statements, so concurrent deliveries can pass it by a few. Zero turns
-the bound off.
+MCP Server Trigger's tool list and tool calls) and workflows started in
+the background by another are refused, the latter by failing the node
+that starts them: schedules, polls (Telegram's included), host events and
+runs started from the editor or the API still queue, since nothing would
+retry them. The count and the insert are separate statements, so
+concurrent deliveries can pass it by a few. Zero turns the bound off.
 
 ### execution.fast_concurrency
 

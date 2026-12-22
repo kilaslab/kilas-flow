@@ -2983,7 +2983,7 @@ func TestTheCompositionFamilyImportsAndExports(t *testing.T) {
 	if call.Type != n8n.ExecuteWorkflowNodeType {
 		t.Fatalf("call node = %q, want it mapped rather than a placeholder", call.Type)
 	}
-	if call.Parameters["itemsPerCall"] != "eachItem" || call.Parameters["mode"] != "fireAndForget" {
+	if call.Parameters["itemsPerCall"] != "eachItem" || call.Parameters["mode"] != "background" {
 		t.Errorf("call parameters = %#v, want the per-item and fire-and-forget choices carried", call.Parameters)
 	}
 	// The imported ID is n8n's and will not resolve here, so the import says so

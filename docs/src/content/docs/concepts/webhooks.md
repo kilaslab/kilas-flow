@@ -106,7 +106,9 @@ When the tenant already has as many runs waiting for a worker as
 identifier is claimed, so the sender's retry of the same delivery runs once
 the backlog drains instead of being answered as a duplicate. An MCP Server
 Trigger refuses a tool list or tool call the same way and still answers the
-handshake. Polling triggers, Telegram's included, are never refused.
+handshake. Polling triggers, Telegram's included, are never refused. Workflows
+started [in the background](/concepts/execution-model/) wait in the same queue
+and count toward the same bound.
 
 A caller held for the workflow's answer is not cut off when the server shuts
 down. Event streams and other requests are released at the signal, but a held
