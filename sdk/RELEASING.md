@@ -38,16 +38,15 @@ Do these in order. Steps (c) and (d) exist because of an ordering problem that
 the npm CLI states plainly and nothing can work around.
 
 **(a) The npm scope.** `@kilaslab` requires an npm org or user named
-`kilaslab` that you own (npmjs.com/org/create). `npm view @kilaslab/flow-sdk`
-answers `E404` today, but whether the scope itself is taken cannot be checked
-without a login — confirm ownership before the first tag.
+`kilaslab` that you own (npmjs.com/org/create). The scope is in use:
+`@kilaslab/flow-sdk` 0.1.0 was published under it.
 
 **(b) Two-factor authentication on the account.**
 
 **(c) The chicken and egg: the first publish needs a token.** A trusted
 publisher can only be configured for a package that **already exists** —
 `npm help trust` lists "Package must exist" as a prerequisite (npm 11.10 or
-later). So the first `sdk-v0.1.0` tag cannot authenticate by OIDC alone. To
+later). So a package's first tag cannot authenticate by OIDC alone. To
 bootstrap:
 
 1. Create a **granular** npm token with read-write on the `@kilaslab` scope. It
@@ -163,34 +162,15 @@ npm audit signatures
 
 Finally run `sdk/examples/host-page` against a published image per its README.
 
-## 5. After the FIRST publish only
+## 5. After a package's first publish
 
-Done for 0.1.0 on 2026-12-07, in the change after the first release. Kept as a
-record. One item was done differently: `sdk/examples/reference-host/package.json`
-keeps `file:../..`, because CI runs the embed quickstart against the SDK of the
-checkout, and a registry version would stop it testing SDK changes.
+No page has to change: the docs and the READMEs are worded to be true before and
+after a publish. What is worth updating after a release is in
+[`CONTRIBUTING.md`](../CONTRIBUTING.md#releasing).
 
-These statements became false the moment `0.1.0` was on the registry (line
-numbers as of the first release):
-
-- `CHANGELOG.md:10` (root) — the `[Unreleased]` / release note saying
-  `@kilaslab/flow-sdk` is not on npm.
-- `SECURITY.md:6` — the same claim.
-- `docs/src/content/docs/guides/embedding.md:146-149` — "The SDK is not on npm
-  yet".
-- `sdk/examples/reference-host/README.md:16` and `:74` — the install-from-checkout
-  instructions; its `package.json` `file:../..` dependency switches to a version
-  range (the README already says to do this).
-- `docs/src/content/docs/guides/embed-quickstart.md` — "No release has been cut
-  yet" under "Two install paths", and the "post-release path" section, which
-  becomes the path to test.
-- `sdk/examples/host-page/README.md` — the "Before the first release is
-  published" block.
-- `docs/src/content/docs/guides/community-nodes.md:14` — "not published yet".
-  This page is owned by BUG-vzzkg3; list it in the release PR rather than editing
-  it from here.
-- `pkg/sdk/doc.go:16` — already says "on npm", ahead of reality; it becomes true
-  and needs no change.
+`sdk/examples/reference-host/package.json` keeps `file:../..` on purpose: CI runs
+the embed quickstart against the SDK of the checkout, and a registry version
+would stop it testing SDK changes.
 
 ## 6. Optional hardening (owner decisions)
 
@@ -295,9 +275,5 @@ that exists:
 5. Verify: `npm view @kilaslab/flow-react@X.Y.Z version dist-tags` and
    `npm view @kilaslab/flow-react@X.Y.Z dist.attestations`.
 
-**After the wrappers' first publish only.** These say the wrappers are not on
-npm and become false then: `docs/src/content/docs/guides/embedding.md` (the
-"React, Vue and Svelte components" section) and the `CHANGELOG.md` (root) entry that introduced
-the wrappers. The wrappers' own `README.md` already gives the npm install line,
-because it ships in the immutable tarball (`release.test.mjs` refuses a
-publication claim there).
+The wrappers' own `README.md` and `CHANGELOG.md` ship in the immutable tarball,
+so they never say whether the package is on npm (`release.test.mjs` refuses it).

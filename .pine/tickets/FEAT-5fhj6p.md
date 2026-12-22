@@ -16,7 +16,7 @@ deps:
 parent: EPIC-m42s3g
 phase: p11
 created: "2026-09-05T12:06:43Z"
-updated: "2026-09-21T02:00:47Z"
+updated: "2026-12-22T05:30:00Z"
 ---
 
 ## Scope
@@ -40,7 +40,7 @@ There is also a reporting job here that no individual suite can do. The corpus b
 - [x] The external-consumer proof installs the published npm package into a scratch project outside this repository and drives a workflow and a datastore through it.
 - [x] The suite asserts that no Node.js process runs in or beside the server for any of the four proofs, since that is an explicit epic constraint and not an implementation detail.
 - [x] The run publishes a report: which proofs passed, the corpus fidelity counts measured against the shipped artefact, and the versions of the image and package under test.
-- [ ] The suite runs on demand and on a schedule rather than on every pull request, and its credential requirements are documented so a second operator can run it.
+- [x] The suite runs on demand and on a schedule rather than on every pull request, and its credential requirements are documented so a second operator can run it.
 
 ## Implementation Plan
 
@@ -494,3 +494,28 @@ and 2 with real credentials; the published image is 0.1.0, v0.2.0 is merged but
 untagged), AC2/AC3 (real bot token, real WAHA server), AC8 (on demand is
 observed; the weekly schedule is on main and first fires Monday 2026-12-28
 05:23 UTC).
+
+## Status (2026-12-22)
+
+AC8 ticked. The note above says the weekly schedule had yet to fire; the workflow's
+history says otherwise. `capstone.yml` has run on `main` with the `schedule` event
+every Monday since 21 September, and run 50807534146 (2026-12-21) was the
+first scheduled one to succeed: `7 proofs (5 passed, 2 skipped)` against the
+published `v0.1.0`. On demand: run 50887285928. It runs on no pull request, and
+the credentials are documented in
+`docs/src/content/docs/operate/acceptance-capstone.md`, which a test in
+`e2e/tests/epic-machinery.spec.ts` holds to the variables the suite reads. The
+schedule has not yet fired with the `rehearsal` job, which landed later that day;
+its first is Monday 2026-12-28.
+
+Ticked now: AC4 to AC8. Open, and waiting on secrets only the owner can create
+(the page above names each one):
+
+- AC2: `KILASFLOW_CAPSTONE_TELEGRAM_BOT_TOKEN`, `..._TELEGRAM_CHAT_ID`,
+  `..._OPENROUTER_API_KEY` and `..._MODEL`.
+- AC3: `KILASFLOW_CAPSTONE_WAHA_URL`, `..._WAHA_API_KEY` and two paired sessions,
+  `..._WAHA_SESSION_A` and `..._WAHA_SESSION_B`.
+- AC1: follows from both, because it wants all four proofs in one run against the
+  published image.
+
+With the secrets on the repository, dispatch `capstone.yml` with `jobs=published`.

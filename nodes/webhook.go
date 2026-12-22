@@ -881,7 +881,10 @@ func executeRespond(ctx context.Context, ir workflow.IRNode, input workflow.Node
 				fileHeaders(headers, reference)
 				file = &reference
 			}
-		} else {
+		} else if index == 0 {
+			// Built for the item that answers and no other: "all incoming
+			// items" is the whole stream, and encoding it once per item made
+			// the node's cost the square of its input.
 			if body, err = respondBody(with, parameters, items, item); err != nil {
 				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 			}

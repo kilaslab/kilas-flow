@@ -22,11 +22,11 @@ make docker
 docker run -d -p 127.0.0.1::8080 -v ./data:/app/data kilasflow:latest
 ```
 
-`kilasflow:latest` is the tag `make docker` writes next to the versioned one. No
-image has been published to a registry yet, so that build above is not optional:
-a `docker run` without it pulls nothing. The published coordinates are
-`ghcr.io/kilaslab/kilasflow` (see the `IMAGE` variable in the Makefile), and they
-will be filled once a release tag exists.
+`kilasflow:latest` is the tag `make docker` writes next to the versioned one, so
+this runs the code in your checkout. To run a release, skip `make docker` and use
+`ghcr.io/kilaslab/kilasflow:vX.Y.Z` with a version from the
+[tags page](https://github.com/kilaslab/kilas-flow/tags) in place of
+`kilasflow:latest`; see [Running a release](/start/install/#running-a-release).
 
 The `chmod` is load-bearing rather than ceremonial: the process runs as
 `nonroot`, so a bind mount owned by root with default permissions is a

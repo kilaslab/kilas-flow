@@ -491,3 +491,28 @@ test('a Respond to Chat node that waits asks in the dock, and the next message a
 	await expect(answers.nth(2)).toContainText('Which size?');
 	expect(runs).toHaveLength(2);
 });
+
+test('a question nobody answers within its limit stops asking, and the next message starts a new run', async ({ page, server }) => {
+	const workflow = await createWorkflow(server.baseURL, askingChatWorkflowDocument('E2E Dock Ask Limit', 5));
+	const runs = recordRuns(page, workflow.id);
+	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+	await page.getByTestId('workflow-chat-button').click();
+
+	const input = page.getByTestId('workflow-chat-input');
+	await input.fill('a shirt');
+	await input.press('Enter');
+	const answers = messages(page).locator('[data-role="assistant"]');
+	await expect(answers).toHaveCount(1, { timeout: 30_000 });
+	await expect(page.getByTestId('workflow-chat-waiting')).toBeVisible();
+
+	// The limit passes: nothing is asked any more, and nothing failed.
+	await expect(page.getByTestId('workflow-chat-waiting')).toHaveCount(0, { timeout: 15_000 });
+	await expect(messages(page).locator('[data-role="error"]')).toHaveCount(0);
+
+	await input.fill('Large');
+	await input.press('Enter');
+	await expect(answers).toHaveCount(2, { timeout: 30_000 });
+	await expect(answers.nth(1)).toContainText('Which size?');
+	await expect(messages(page).locator('[data-role="error"]')).toHaveCount(0);
+	expect(runs).toHaveLength(2);
+});

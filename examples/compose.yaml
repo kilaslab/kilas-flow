@@ -6,11 +6,11 @@
 #
 #   docker compose up -d --build
 #
-# Until v0.2.0 is published as an image, this builds KilasFlow from this
-# checkout (several minutes the first time, seconds after). With a release
-# out, set KILASFLOW_IMAGE in .env to it, e.g. ghcr.io/kilaslab/kilasflow:v0.2.0,
-# and `docker compose up -d` pulls it instead: setup.mjs does that for you
-# when the variable is set.
+# This builds KilasFlow from this checkout (several minutes the first time,
+# seconds after). To run a release instead, set KILASFLOW_IMAGE in .env to
+# ghcr.io/kilaslab/kilasflow:<version>, a version newer than v0.1.0 (the
+# examples use features that came after it), and `docker compose up -d` pulls
+# it: setup.mjs does that for you when the variable is set.
 #
 # Authentication is on, so every call needs a key: the operator key from
 # .env creates the tenants, and each tenant's own key does the rest. Both

@@ -81,6 +81,32 @@ func TestRequireAuthRefusesADeliveryToATriggerWithNoAuthentication(t *testing.T)
 	}
 }
 
+// An API endpoint's address is public, so its caller is told what to change and
+// not which workflow is behind it.
+func TestRequireAuthDoesNotNameAnEndpointsWorkflow(t *testing.T) {
+	h := newHarness(t)
+	h.handler = strictHandler(t, h)
+	active := h.activate(t, endpointDocument("Open", map[string]any{
+		"method": http.MethodGet, "version": "v1", "path": "/open", "responseMode": nodes.ResponseModeImmediate,
+	}))
+	router, base := h.endpointServer(t)
+
+	recorder := httptest.NewRecorder()
+	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, base+"/v1/open", nil))
+	if recorder.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403 (body: %s)", recorder.Code, recorder.Body)
+	}
+	body := recorder.Body.String()
+	if strings.Contains(body, active.ID) {
+		t.Errorf("the refusal names the workflow:\n%s", body)
+	}
+	for _, expected := range []string{"this endpoint", "webhook.require_auth", "Authentication"} {
+		if !strings.Contains(body, expected) {
+			t.Errorf("the refusal is missing %q:\n%s", expected, body)
+		}
+	}
+}
+
 // The default posture is unchanged: the same open trigger is admitted through
 // the harness handler and through a handler that was explicitly relaxed.
 func TestRequireAuthLeavesTheDefaultPostureUnchanged(t *testing.T) {

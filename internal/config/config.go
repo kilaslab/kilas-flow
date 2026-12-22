@@ -505,7 +505,8 @@ type Webhook struct {
 	// posture change. A trigger that verifies its own senders counts as
 	// authenticated — Telegram's secret header, a pack trigger holding an HMAC
 	// secret — while an IP allow-list alone does not. The refusal is a 403 that
-	// names the workflow and the fix, and hosted form pages face the same gate
+	// names the workflow (not for an API endpoint, whose address is public) and
+	// the fix, and hosted form pages face the same gate
 	// (a CORS preflight does not, because it cannot carry a credential).
 	// Env: KILASFLOW_WEBHOOK_REQUIRE_AUTH. Default: false.
 	RequireAuth bool `koanf:"require_auth"`

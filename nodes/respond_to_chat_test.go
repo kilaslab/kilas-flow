@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/ai"
 	"github.com/kilaslab/kilas-flow/internal/engine"
@@ -153,6 +154,23 @@ func TestRespondToChatValidation(t *testing.T) {
 		{name: "a free-text reply", parameters: map[string]any{"message": "hi", "operation": "sendAndWait", "responseType": "freeText"}},
 		{name: "memory on", parameters: map[string]any{"message": "hi", "options": map[string]any{"memoryConnection": true}}},
 
+		{name: "a wait limit after an interval", parameters: waitingWithLimit(map[string]any{"limitType": "afterTimeInterval", "resumeAmount": 45.0, "resumeUnit": "minutes"})},
+		{name: "a wait limit of n8n's defaults", parameters: waitingWithLimit(map[string]any{})},
+		{name: "a wait limit of 7 days", parameters: waitingWithLimit(map[string]any{"resumeAmount": 7.0, "resumeUnit": "days"})},
+		{name: "a wait limit at a time already past", parameters: waitingWithLimit(map[string]any{"limitType": "atSpecifiedTime", "maxDateAndTime": "2020-01-01T00:00:00Z"})},
+		{name: "a wait limit from expressions", parameters: waitingWithLimit(map[string]any{"resumeAmount": expr("{{ $json.minutes }}"), "resumeUnit": "minutes"})},
+		{name: "a leftover limit on a node that only sends", parameters: map[string]any{"message": "hi", "options": map[string]any{"limitWaitTime": map[string]any{"values": map[string]any{"resumeAmount": -1.0}}}}},
+
+		{name: "a wait limit past 7 days", parameters: waitingWithLimit(map[string]any{"resumeAmount": 169.0, "resumeUnit": "hours"}), refused: "a wait of 169h0m0s is longer than this server's limit of 168h0m0s"},
+		{name: "a wait limit past what a duration holds", parameters: waitingWithLimit(map[string]any{"resumeAmount": 1e9, "resumeUnit": "days"}), refused: "longer than this server's limit"},
+		{name: "a negative wait limit", parameters: waitingWithLimit(map[string]any{"resumeAmount": -1.0}), refused: "a wait limit cannot be negative"},
+		{name: "a wait limit of nothing", parameters: waitingWithLimit(map[string]any{"resumeAmount": 0.0}), refused: "a wait limit must be more than 0"},
+		{name: "a wait limit at no time", parameters: waitingWithLimit(map[string]any{"limitType": "atSpecifiedTime"}), refused: "a wait limit at a specified time needs that time"},
+		{name: "a wait limit at no date", parameters: waitingWithLimit(map[string]any{"limitType": "atSpecifiedTime", "maxDateAndTime": "soon"}), refused: "the wait limit: "},
+		{name: "a wait limit in an unknown unit", parameters: waitingWithLimit(map[string]any{"resumeUnit": "weeks"}), refused: `wait unit "weeks" is not supported`},
+		{name: "a wait limit of an unknown type", parameters: waitingWithLimit(map[string]any{"limitType": "never"}), refused: "limitType never is not supported"},
+		{name: "a wait limit as a switch", parameters: map[string]any{"message": "hi", "operation": "sendAndWait", "options": map[string]any{"limitWaitTime": true}}, refused: "options.limitWaitTime must be a collection"},
+		{name: "wait limit values as text", parameters: map[string]any{"message": "hi", "waitUserReply": true, "options": map[string]any{"limitWaitTime": map[string]any{"values": "1h"}}}, refused: "options.limitWaitTime.values must be a collection"},
 		{name: "an unknown operation", parameters: map[string]any{"message": "hi", "operation": "sendAndForget"}, refused: `operation "sendAndForget" is not supported`},
 		{name: "an approval reply", parameters: map[string]any{"message": "hi", "operation": "sendAndWait", "responseType": "approval"}, refused: "responseType approval is not supported"},
 		{name: "a form reply", parameters: map[string]any{"message": "hi", "responseType": "customForm"}, refused: "responseType customForm is not supported"},
@@ -723,5 +741,69 @@ func TestRespondToChatRemembersInTheChatSessionAfterAnAgent(t *testing.T) {
 	}
 	if stored, _ := memory.Load(context.Background(), ai.SessionKey{TenantID: "tenant-a", WorkflowID: "wf-1", SessionID: "other__Memory"}); len(stored) != 1 {
 		t.Errorf("memory for the item's own session = %#v, want the message there", stored)
+	}
+}
+
+// waitingWithLimit is a node that waits, with n8n's wait limit.
+func waitingWithLimit(values map[string]any) map[string]any {
+	return map[string]any{
+		"message": "Which size?", "operation": "sendAndWait",
+		"options": map[string]any{"limitWaitTime": map[string]any{"values": values}},
+	}
+}
+
+// The limit is the wait's deadline, counted from the run's clock and marked
+// as one the run goes on at; a wait with none leaves the deadline to the
+// engine, which fails the run at it.
+func TestRespondToChatLimitsItsWait(t *testing.T) {
+	t.Parallel()
+	executor := flowExecutor(t, nodes.RespondToChatExecutorID)
+	now := time.Date(2026, 12, 22, 9, 0, 0, 0, time.UTC)
+	item := workflow.Item{JSON: map[string]any{
+		"minutes": 5.0, "asText": "90", "until": "2026-12-22T17:30:00+07:00",
+		"limit": map[string]any{"values": map[string]any{"resumeAmount": 2.0, "resumeUnit": "days"}},
+	}}
+	for _, c := range []struct {
+		name       string
+		parameters map[string]any
+		want       time.Time // zero for a wait with no limit of its own
+		refused    string
+	}{
+		{name: "no limit", parameters: map[string]any{"message": "Which size?", "operation": "sendAndWait"}},
+		{name: "a limit with no values", parameters: map[string]any{"message": "Which size?", "operation": "sendAndWait", "options": map[string]any{"limitWaitTime": map[string]any{}}}},
+		{name: "n8n's defaults", parameters: waitingWithLimit(map[string]any{}), want: now.Add(time.Hour)},
+		{name: "an interval", parameters: waitingWithLimit(map[string]any{"resumeAmount": 45.0, "resumeUnit": "minutes"}), want: now.Add(45 * time.Minute)},
+		{name: "7 days", parameters: waitingWithLimit(map[string]any{"resumeAmount": 7.0, "resumeUnit": "days"}), want: now.Add(engine.MaxWaitTTL)},
+		{name: "an amount from an expression", parameters: waitingWithLimit(map[string]any{"resumeAmount": expr("{{ $json.minutes }}"), "resumeUnit": "minutes"}), want: now.Add(5 * time.Minute)},
+		{name: "an amount as text", parameters: waitingWithLimit(map[string]any{"resumeAmount": expr("{{ $json.asText }}"), "resumeUnit": "seconds"}), want: now.Add(90 * time.Second)},
+		{name: "a date from an expression", parameters: waitingWithLimit(map[string]any{"limitType": "atSpecifiedTime", "maxDateAndTime": expr("{{ $json.until }}")}), want: now.Add(90 * time.Minute)},
+		{name: "a date beside a leftover amount", parameters: waitingWithLimit(map[string]any{"limitType": "atSpecifiedTime", "resumeAmount": "", "maxDateAndTime": "2026-12-22T10:00:00Z"}), want: now.Add(time.Hour)},
+		{name: "the whole limit from an expression", parameters: map[string]any{"message": "Which size?", "operation": "sendAndWait", "options": map[string]any{"limitWaitTime": expr("{{ $json.limit }}")}}, want: now.Add(48 * time.Hour)},
+
+		{name: "a second past 7 days", parameters: waitingWithLimit(map[string]any{"resumeAmount": expr("{{ 7 * 24 * 3600 + 1 }}"), "resumeUnit": "seconds"}), refused: `node "Respond to Chat": a wait of 168h0m1s is longer than this server's limit of 168h0m0s`},
+		{name: "a date already past", parameters: waitingWithLimit(map[string]any{"limitType": "atSpecifiedTime", "maxDateAndTime": "2026-12-22T09:00:00Z"}), refused: "the wait limit has already passed, so the question could never be answered"},
+		{name: "an amount that is no number", parameters: waitingWithLimit(map[string]any{"resumeAmount": expr("{{ $json.missing }}s")}), refused: "is not a number"},
+	} {
+		_, err := executor.Execute(context.Background(), respondToChatIR(t, c.parameters), workflow.NodeInput{"main": {item}}, engine.Request{
+			Input: chatMessageInput, Trigger: chatTriggerAnsweringWith(webhook.ChatRespondNodes), Execution: respondToChatRun,
+			Now: func() time.Time { return now },
+		})
+		var suspended *engine.SuspendError
+		if c.refused != "" {
+			if errors.As(err, &suspended) || err == nil || !strings.Contains(err.Error(), c.refused) {
+				t.Errorf("%s: error = %v, want one saying %q", c.name, err, c.refused)
+			}
+			continue
+		}
+		if !errors.As(err, &suspended) {
+			t.Errorf("%s: error = %v, want the run suspended", c.name, err)
+			continue
+		}
+		if suspended.Mode != engine.WaitModeChat {
+			t.Errorf("%s: wait mode = %q, want the chat's: only its next message may answer", c.name, suspended.Mode)
+		}
+		if !suspended.ExpiresAt.Equal(c.want) || suspended.ContinueAtLimit == c.want.IsZero() {
+			t.Errorf("%s: deadline = %v, goes on at it = %v; want %v", c.name, suspended.ExpiresAt, suspended.ContinueAtLimit, c.want)
+		}
 	}
 }

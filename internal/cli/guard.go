@@ -7,6 +7,8 @@
 // means it says so.
 package cli
 
+import "flag"
+
 // confirmationCode is the error.code a guarded verb refuses with.
 //
 // It sits beside the two the HTTP layer produces, `scope_denied` (403) and
@@ -17,6 +19,18 @@ package cli
 // step, `unauthenticated` means get a credential, and this one means ask the
 // user.
 const confirmationCode = "confirmation_required"
+
+// previewing reports whether this invocation set the flag that makes a guarded
+// verb change nothing. Only the verb's own declaration counts, so a verb that
+// has a --dry-run and did not name it as its preview keeps its guard.
+func previewing(fs *flag.FlagSet, v Verb) bool {
+	if v.Preview == "" {
+		return false
+	}
+	registered := fs.Lookup(v.Preview)
+
+	return registered != nil && registered.Value.String() == "true"
+}
 
 // requireConfirmation refuses a guarded verb that was not explicitly
 // confirmed.

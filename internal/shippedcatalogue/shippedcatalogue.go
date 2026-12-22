@@ -15,14 +15,17 @@
 package shippedcatalogue
 
 import (
+	"context"
 	"fmt"
 
+	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/loadoptions"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/nodepack"
 	"github.com/kilaslab/kilas-flow/internal/routing"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
+	"github.com/kilaslab/kilas-flow/internal/wasmpack"
 	"github.com/kilaslab/kilas-flow/internal/webhook"
 	"github.com/kilaslab/kilas-flow/nodes"
 	"github.com/kilaslab/kilas-flow/packs/telegram"
@@ -46,6 +49,19 @@ import (
 // extension registers the same definitions with a reason attached, so the
 // catalogue's size does not depend on the database.
 func Register(reg *node.Registry) error {
+	return RegisterWithPacks(context.Background(), reg, nil, nil)
+}
+
+// RegisterWithPacks is Register plus an operator's directory packs, loaded where
+// run() loads packs.dir: after the embedded packs, by the same loader, against
+// the same registries. An error is what a boot with those packs would refuse to
+// start with, which is what `kilasflow pack install` asks before it changes the
+// directory a server reads.
+//
+// types receives the credential types the packs declare; it has to hold the
+// deployment's own already, as credentials.Default() does in a server. With no
+// packs it may be nil.
+func RegisterWithPacks(ctx context.Context, reg *node.Registry, types *credentials.Registry, packs []nodepack.PackDir) error {
 	if err := nodes.RegisterAll(reg); err != nil {
 		return fmt.Errorf("register the compiled nodes: %w", err)
 	}
@@ -60,7 +76,7 @@ func Register(reg *node.Registry) error {
 	if err := nodes.RegisterRoutingExecutor(executors, policy, routes, reg); err != nil {
 		return fmt.Errorf("register the declarative routing executor: %w", err)
 	}
-	deliveries := webhook.NewRegistry()
+	deliveries, lifecycles := webhook.NewRegistry(), webhook.NewLifecycleRegistry()
 	if err := nodes.RegisterTriggerKinds(deliveries); err != nil {
 		return fmt.Errorf("register the webhook trigger kinds: %w", err)
 	}
@@ -73,10 +89,26 @@ func Register(reg *node.Registry) error {
 	}
 	if err := waha.Register(waha.Deps{
 		Definitions: reg, Routes: routes, Triggers: triggers,
-		Deliveries: deliveries, Lifecycles: webhook.NewLifecycleRegistry(),
+		Deliveries: deliveries, Lifecycles: lifecycles,
 		Executors: executors, Options: options,
 	}); err != nil {
 		return fmt.Errorf("register the WAHA node pack: %w", err)
+	}
+	modules := wasmpack.NewRegistry(nil)
+	if types != nil {
+		modules.WithCredentialTypes(types)
+	}
+	if err := executors.Register(wasmpack.ExecutorID,
+		wasmpack.NewExecutor(modules, reg, wasmpack.HostDeps{Policy: policy})); err != nil {
+		return fmt.Errorf("register the module pack executor: %w", err)
+	}
+	if err := nodepack.LoadPacks(nodepack.DirDeps{
+		Definitions: reg, Routes: routes, Triggers: triggers,
+		Deliveries: deliveries, Lifecycles: lifecycles,
+		Executors: executors, Options: options,
+		Modules: modules, Context: ctx, Credentials: types,
+	}, packs); err != nil {
+		return err
 	}
 	// As run() does once every pack has registered: a native operation with
 	// no handler installed is refused.
@@ -87,6 +119,15 @@ func Register(reg *node.Registry) error {
 	// run() registers them.
 	if err := nodes.RegisterPackToolForms(reg); err != nil {
 		return fmt.Errorf("register the pack nodes' tool forms: %w", err)
+	}
+	// The built-in triggers' own webhook lifecycles, which run() registers after
+	// the packs: a pack that took one of their ids refuses the boot there, and
+	// so it does here.
+	if err := nodes.RegisterLifecycles(lifecycles, nil); err != nil {
+		return fmt.Errorf("register webhook lifecycles: %w", err)
+	}
+	if err := webhook.VerifyLifecycleBindings(reg.LifecycleIDs(), lifecycles); err != nil {
+		return err
 	}
 
 	return nil
