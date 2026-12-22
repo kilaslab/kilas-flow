@@ -71,6 +71,21 @@ func TestAnInUseCredentialIsSeededApartFromAPlainOne(t *testing.T) {
 	}
 }
 
+func TestARowAnImportAndAScheduleBringWhatTheyBelongTo(t *testing.T) {
+	needed, unknown := needsOf([]string{`kilasflow datastore rows get "$DATASTORE_ID" "$ROW_ID"`})
+	if len(unknown) != 0 || !needed.datastore || !needed.row || needed.importJob {
+		t.Errorf("a row: needs = %+v, unknown = %q", needed, unknown)
+	}
+	needed, unknown = needsOf([]string{`kilasflow datastore rows import-status "$DATASTORE_ID" "$IMPORT_ID"`})
+	if len(unknown) != 0 || !needed.datastore || !needed.importJob {
+		t.Errorf("an import: needs = %+v, unknown = %q", needed, unknown)
+	}
+	needed, unknown = needsOf([]string{`kilasflow schedule delete "$SCHEDULE_ID" --yes`})
+	if len(unknown) != 0 || !needed.workflow || !needed.schedule {
+		t.Errorf("a schedule: needs = %+v, unknown = %q", needed, unknown)
+	}
+}
+
 func TestNeedsOfRefusesAVariableNothingSeeds(t *testing.T) {
 	_, unknown := needsOf([]string{`kilasflow workflow get "$MYSTERY_ID"`, `kilasflow workflow get "$WORKFLOW_ID"`})
 	if want := []string{"MYSTERY_ID"}; !reflect.DeepEqual(unknown, want) {
@@ -160,6 +175,9 @@ func TestEveryFixtureIsJSONOnceTheServerAddressIsFilledIn(t *testing.T) {
 		t.Fatalf("found %d fixtures, want at least the workflow, the draft, the payload and the credential", len(entries))
 	}
 	for _, entry := range entries {
+		if !strings.HasSuffix(entry.Name(), ".json") {
+			continue
+		}
 		raw, err := fixtures.ReadFile("testdata/" + entry.Name())
 		if err != nil {
 			t.Fatal(err)
@@ -202,7 +220,17 @@ func TestEveryVariableAndFileCliMdUsesIsProvidedByTheRunner(t *testing.T) {
 			t.Errorf("cli.md:%d %q uses %v, which the runner cannot seed", example.Line, example.Text, unknown)
 		}
 		// Input files named on the command line must exist in the scratch directory.
-		for _, word := range example.Words {
+		// One an example wrote with a redirection or --out is there for the next
+		// ones.
+		if _, written, redirected := strings.Cut(example.Text, "> "); redirected {
+			provided[strings.TrimSpace(written)] = true
+		}
+		for index, word := range example.Words {
+			if index > 0 && example.Words[index-1] == "--out" {
+				provided[word] = true
+				continue
+			}
+			word = strings.TrimPrefix(word, "@")
 			if strings.HasSuffix(word, ".json") && !strings.ContainsAny(word, "$ ") && !provided[word] &&
 				!strings.HasPrefix(word, "./packs/") {
 				t.Errorf("cli.md:%d %q reads %s, which scripts/cli-examples/testdata does not provide", example.Line, example.Text, word)

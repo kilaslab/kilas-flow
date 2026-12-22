@@ -1,0 +1,6 @@
+{
+  "workspace": { "key": "customer", "value": "acme" },
+  "scopes": ["workflow:read"],
+  "origin": "https://app.example.com",
+  "ttlSeconds": 300
+}

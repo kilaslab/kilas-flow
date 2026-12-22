@@ -10,6 +10,8 @@ kilasflow_commands:
   - kilasflow exec trace
   - kilasflow exec tail
   - kilasflow exec cancel
+  - kilasflow exec document
+  - kilasflow exec binary
   - kilasflow workflow get
   - kilasflow workflow get-version
   - kilasflow workflow diagnostics
@@ -19,6 +21,8 @@ kilasflow_operations:
   - get-execution
   - stream-execution-events
   - cancel-execution
+  - get-execution-document
+  - get-execution-binary
   - run-workflow
   - get-workflow
   - get-workflow-version
@@ -49,7 +53,7 @@ kilasflow_not_shipped:
 - A tolerant node does not fail the run: `continueOnFail` emits error items, and its row carries `node.partial` — or `node.failed` when every input item failed — so the node that received those error items is the next thing to read.
 - The execution's own error code says which class of failure it was: `execution.failed`, `execution.timeout` when a node reported hitting its deadline, `execution.cancelled`, `execution.crashed` when an expired lease had to be handed on twice, and `wait.expired` when a call-resumed wait was never resumed.
 - Follow a run that is still going with `kilasflow exec trace <executionId>` (`stream-execution-events`), which collects the feed into one envelope and stops at the outcome. `terminal: false` with a `lastEventId` is a fact about the run rather than a failed call: resume with `--from <lastEventId>`, which is sent as `Last-Event-ID`. `kilasflow exec tail <executionId>` streams one object per line and keeps its deadlines in the exit code — 6 means the run had not finished.
-- Debug the revision that ran, not the workflow as it is now. `kilasflow exec get` names `workflowVersionId`, and `kilasflow workflow get-version <workflowId> <versionId>` (`get-workflow-version`) returns that immutable document.
+- Debug the revision that ran, not the workflow as it is now. `kilasflow exec get` names `workflowVersionId`, and `kilasflow workflow get-version <workflowId> <versionId>` (`get-workflow-version`) returns that immutable document. `kilasflow exec document <executionId>` (`get-execution-document`) answers it in one call, and is the only way to read what an unsaved draft run ran. A file a node produced is read with `kilasflow exec binary <executionId> <binaryId>` (`get-execution-binary`), where the id is in the item's `binary` data.
 - Check which revision is live with `kilasflow workflow get <workflowId>` (`get-workflow`): a webhook or schedule delivery runs the `activeVersion`, while a manual `kilasflow run <workflowId>` (`run-workflow`) queues the latest saved revision. Re-running something you just changed is not re-running what the caller hit.
 - Prove an expression with a run rather than by reasoning about it: the item stream a node received is its `input` in the record and `$json` is one item of it, and an unresolvable reference fails the node with a message naming the field by its label and what it could not find — `parameter "Fields to Set → x": $('Name'): no node named "Name" in this workflow` for a typo or a deleted node, `node "Name" did not run before this one in this execution` for a node on an untaken branch or downstream. `kilasflow workflow validate` reports the first kind, and any template that does not parse, before anything runs.
 - `kilasflow workflow diagnostics <workflowId>` (`workflow-diagnostics`, `--version-id` for an older revision) reads the import report stored with a revision. An empty `source` means the revision was never imported, which is a different fact from an import that had nothing to report. Issues are `blocking`, `lossy` or `dropped`; see the kilasflow-import-export skill.

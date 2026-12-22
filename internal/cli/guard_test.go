@@ -319,6 +319,94 @@ func guardedInvocations(t *testing.T) map[string]guardedInvocation {
 			operation: "delete-datastore-column", args: []string{"ds_1", "note"},
 			method: http.MethodDelete, path: apiPrefix + "/datastores/ds_1/columns/note",
 		},
+		"workflow publish": {
+			operation: "publish-workflow-version", args: []string{"wf_1", "wfv_1"},
+			method: http.MethodPost, path: apiPrefix + "/workflows/wf_1/versions/wfv_1/publish",
+		},
+		"datastore rows delete": {
+			operation: "delete-datastore-rows", args: []string{"ds_1", "--where", "id=1"},
+			method: http.MethodDelete, path: apiPrefix + "/datastores/ds_1/rows",
+		},
+		"schedule create": {
+			operation: "create-schedule", args: []string{"wf_1", "--cron", "0 9 * * *"},
+			method: http.MethodPost, path: apiPrefix + "/schedules",
+		},
+		"schedule update": {
+			operation: "update-schedule", args: []string{"sch_1", "--cron", "0 9 * * *", "--active", "true"},
+			method: http.MethodPut, path: apiPrefix + "/schedules/sch_1",
+		},
+		"schedule delete": {
+			operation: "delete-schedule", args: []string{"sch_1"},
+			method: http.MethodDelete, path: apiPrefix + "/schedules/sch_1",
+		},
+		"datastore columns unique": {
+			operation: "set-datastore-column-unique", args: []string{"ds_1", "note", "--unique", "true"},
+			method: http.MethodPut, path: apiPrefix + "/datastores/ds_1/columns/note/unique",
+		},
+		"datastore files clear": {
+			operation: "clear-datastore-file", args: []string{"ds_1", "7", "invoice"},
+			method: http.MethodDelete, path: apiPrefix + "/datastores/ds_1/rows/7/files/invoice",
+		},
+		"variable create": {
+			operation: "create-variable", args: []string{"REGION", "--value", "jakarta"},
+			method: http.MethodPost, path: apiPrefix + "/variables",
+		},
+		"variable update": {
+			operation: "update-variable", args: []string{"var_1", "--key", "REGION", "--value", "bandung"},
+			method: http.MethodPut, path: apiPrefix + "/variables/var_1",
+		},
+		"variable delete": {
+			operation: "delete-variable", args: []string{"var_1"},
+			method: http.MethodDelete, path: apiPrefix + "/variables/var_1",
+		},
+		"tenant create": {
+			operation: "create-tenant", args: []string{"globex"},
+			method: http.MethodPost, path: apiPrefix + "/tenants",
+		},
+		"tenant update": {
+			operation: "update-tenant", args: []string{"acme", "--settings", `{"limits":null}`},
+			method: http.MethodPatch, path: apiPrefix + "/tenants/acme",
+		},
+		"tenant create-key": {
+			operation: "create-tenant-api-key", args: []string{"acme", "--label", "backend"},
+			method: http.MethodPost, path: apiPrefix + "/tenants/acme/api-keys",
+		},
+		"tenant users create": {
+			operation: "create-tenant-user", args: []string{"acme", "--file", document},
+			method: http.MethodPost, path: apiPrefix + "/tenants/acme/users",
+		},
+		"tenant users disable": {
+			operation: "disable-tenant-user", args: []string{"acme", "usr_1"},
+			method: http.MethodPost, path: apiPrefix + "/tenants/acme/users/usr_1/disable",
+		},
+		"tenant users enable": {
+			operation: "enable-tenant-user", args: []string{"acme", "usr_1"},
+			method: http.MethodPost, path: apiPrefix + "/tenants/acme/users/usr_1/enable",
+		},
+		"tenant users set-password": {
+			operation: "set-tenant-user-password", args: []string{"acme", "usr_1", "--file", document},
+			method: http.MethodPost, path: apiPrefix + "/tenants/acme/users/usr_1/password",
+		},
+		"api-key create": {
+			operation: "create-api-key", args: []string{"--label", "agent"},
+			method: http.MethodPost, path: apiPrefix + "/api-keys",
+		},
+		"api-key revoke": {
+			operation: "revoke-api-key", args: []string{"key_9"},
+			method: http.MethodDelete, path: apiPrefix + "/api-keys/key_9",
+		},
+		"endpoint keys create": {
+			operation: "create-endpoint-key", args: []string{"--name", "partner"},
+			method: http.MethodPost, path: apiPrefix + "/endpoint-keys",
+		},
+		"endpoint keys delete": {
+			operation: "delete-endpoint-key", args: []string{"ek_1"},
+			method: http.MethodDelete, path: apiPrefix + "/endpoint-keys/ek_1",
+		},
+		"embed create-session": {
+			operation: "create-embed-session", args: []string{"--file", document},
+			method: http.MethodPost, path: apiPrefix + "/embed-sessions",
+		},
 		"tenant delete": {
 			operation: "delete-tenant", args: []string{"acme"},
 			method: http.MethodDelete, path: apiPrefix + "/tenants/acme",
@@ -463,6 +551,11 @@ func TestGuardedVerbRefusesAScopedTokenEvenWithYes(t *testing.T) {
 	guarded := guardedRegistryVerbs(t, want)
 
 	for _, path := range sortedGuardedPaths(want) {
+		if guarded[path].ConsentOnly {
+			// The server lets a scoped token do it, so only consent is asked;
+			// TestConsentOnlyVerbsAreTheOnesAScopedTokenMayDo names them.
+			continue
+		}
 		invocation := want[path]
 
 		t.Run(path, func(t *testing.T) {
@@ -691,4 +784,23 @@ func sortedGuardedPaths(want map[string]guardedInvocation) []string {
 	sort.Strings(paths)
 
 	return paths
+}
+
+// TestConsentOnlyVerbsAreTheOnesAScopedTokenMayDo pins the exception to the
+// authority gate. Adding a verb here is a decision about what an agent token may
+// do, so the list is spelled out rather than read from the registry.
+func TestConsentOnlyVerbsAreTheOnesAScopedTokenMayDo(t *testing.T) {
+	want := map[string]bool{
+		"datastore rows delete": true, "datastore files clear": true,
+		"schedule create": true, "schedule update": true, "schedule delete": true,
+		"variable create": true, "variable update": true, "variable delete": true,
+	}
+	for _, verb := range registry() {
+		if verb.ConsentOnly != want[verb.Path] {
+			t.Errorf("verb %q ConsentOnly = %v, want %v", verb.Path, verb.ConsentOnly, want[verb.Path])
+		}
+		if verb.ConsentOnly && !verb.Guarded {
+			t.Errorf("verb %q asks for consent only, but is not guarded, so it asks for nothing", verb.Path)
+		}
+	}
 }

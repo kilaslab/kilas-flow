@@ -444,7 +444,11 @@ func (s *Server) call(request request) response {
 		Arguments map[string]any `json:"arguments"`
 	}
 	if len(request.Params) > 0 {
-		if err := json.Unmarshal(request.Params, &params); err != nil {
+		// A number keeps the digits the client wrote: a tool may pass it on, and
+		// a float64 would round a long one without a word.
+		decoder := json.NewDecoder(bytes.NewReader(request.Params))
+		decoder.UseNumber()
+		if err := decoder.Decode(&params); err != nil {
 			return failure(request.ID, CodeInvalidParams, "invalid params: "+err.Error())
 		}
 	}

@@ -171,26 +171,49 @@ func pathCases() []pathCase {
 		}
 	}
 	validate := map[string]any{"operation_id": "validate-workflow-document"}
+	fileCellArguments := map[string]any{"datastore_id": "ds_1", "row_id": "1", "column_name": "invoice"}
+	draftRun := map[string]any{"workflow_id": "wf_1", "document": map[string]any{"name": "Draft"}}
 
 	return []pathCase{
 		{"api", "body", readsFile, with(validate, "body"), "@"},
 		{"api", "body_file", readsFile, with(validate, "body_file"), ""},
 		{"api", "out", writesFile, with(map[string]any{"operation_id": "validate-workflow-document", "body": "{}"}, "out"), ""},
 		{"credential_create", "file", readsFile, with(map[string]any{"confirm": true}, "file"), ""},
+		{"credential_test_payload", "file", readsFile, with(map[string]any{"credential_type": "httpHeaderAuth"}, "file"), ""},
 		{"credential_update", "file", readsFile, with(map[string]any{"credential_id": "cr_1", "confirm": true}, "file"), ""},
 		{"datastore_export", "out", writesFile, with(map[string]any{"datastore_id": "ds_1"}, "out"), ""},
+		{"datastore_rows_import", "file", readsFile, with(map[string]any{"datastore_id": "ds_1"}, "file"), ""},
+		{"datastore_rows_insert", "values", readsFile, with(map[string]any{"datastore_id": "ds_1"}, "values"), "@"},
+		{"datastore_rows_update", "values", readsFile, with(map[string]any{"datastore_id": "ds_1", "where": []any{"id=1"}}, "values"), "@"},
+		{"datastore_rows_upsert", "values", readsFile, with(map[string]any{"datastore_id": "ds_1", "where": []any{"id=1"}}, "values"), "@"},
+		{"datastore_files_download", "out", writesFile, with(fileCellArguments, "out"), ""},
+		{"datastore_files_upload", "from", readsFile, with(fileCellArguments, "from"), ""},
+		{"event_publish", "payload", readsFile, with(map[string]any{"event_type": "order.paid"}, "payload"), "@"},
+		{"exec_binary", "out", writesFile, with(map[string]any{"execution_id": "exec_1", "binary_id": "bin_1"}, "out"), ""},
+		{"node_icon", "out", writesFile, with(map[string]any{"node_type": "kilasflow.httpRequest"}, "out"), ""},
+		{"embed_create_session", "file", readsFile, with(map[string]any{"confirm": true}, "file"), ""},
+		{"tenant_update", "settings", readsFile, with(map[string]any{"tenant_id": "acme", "confirm": true}, "settings"), "@"},
+		{"tenant_users_create", "file", readsFile, with(map[string]any{"tenant_id": "acme", "confirm": true}, "file"), ""},
+		{"tenant_users_set_password", "file", readsFile, with(map[string]any{"tenant_id": "acme", "user_id": "usr_1", "confirm": true}, "file"), ""},
 		{"node_options", "parameters", readsFile, with(map[string]any{"node_type": "kilasflow.httpRequest", "property": "model"}, "parameters"), "@"},
+		{"node_schema", "parameters", readsFile, with(map[string]any{"node_type": "kilasflow.httpRequest", "property": "url"}, "parameters"), "@"},
 		{"pack_validate", "pack_directory_or_pack_json", readsPack, with(nil, "pack_directory_or_pack_json"), ""},
 		{"run", "input", readsFile, with(map[string]any{"workflow_id": "wf_1"}, "input"), "@"},
 		{"run", "input_file", readsFile, with(map[string]any{"workflow_id": "wf_1"}, "input_file"), ""},
 		{"skills_check", "target", checksDir, with(nil, "target"), "dir:"},
 		{"skills_export", "out", writesFile, with(nil, "out"), ""},
 		{"skills_install", "target", writesDir, with(map[string]any{"confirm": true}, "target"), "dir:"},
+		{"workflow_convert", "file", readsFile, with(nil, "file"), ""},
 		{"workflow_create", "file", readsFile, with(nil, "file"), ""},
 		{"workflow_export", "out", writesFile, with(map[string]any{"workflow_id": "wf_1"}, "out"), ""},
 		{"workflow_export", "out_dir", writesDir, with(map[string]any{"all": true}, "out_dir"), ""},
 		{"workflow_import", "dir", readsDir, with(map[string]any{"confirm": true}, "dir"), ""},
 		{"workflow_import", "file", readsFile, with(map[string]any{"confirm": true}, "file"), ""},
+		{"workflow_update", "file", readsFile, with(map[string]any{"workflow_id": "wf_1"}, "file"), ""},
+		{"workflow_run_draft", "file", readsFile, with(map[string]any{"workflow_id": "wf_1"}, "file"), ""},
+		{"workflow_run_draft", "input", readsFile, with(draftRun, "input"), "@"},
+		{"workflow_run_draft", "input_file", readsFile, with(draftRun, "input_file"), ""},
+		{"workflow_set_metadata", "metadata", readsFile, with(map[string]any{"workflow_id": "wf_1"}, "metadata"), "@"},
 		{"workflow_validate", "file", readsFile, with(nil, "file"), ""},
 	}
 }
@@ -869,6 +892,12 @@ func (s *spyFiles) take() []string {
 var driftBase = map[string]map[string]any{
 	"api":          {"operation_id": "validate-workflow-document"},
 	"node_options": {"property": "model"},
+	"node_schema":  {"property": "columns"},
+
+	"datastore_files_clear":    {"row_id": "1"},
+	"datastore_files_download": {"row_id": "1"},
+	"datastore_files_upload":   {"row_id": "1"},
+	"workflow_run_draft":       {"document": map[string]any{"name": "Draft"}},
 }
 
 // TestMCPHTTPTouchesNoPathWithoutTheOptIn is the drift guard: every tool an

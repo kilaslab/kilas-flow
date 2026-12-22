@@ -97,7 +97,11 @@ func (c *Client) Do(ctx context.Context, method, path string, query url.Values, 
 
 	c.trace(c.redactText(fmt.Sprintf("> %s %s", method, target)))
 	if body != nil {
-		c.trace(c.redactText("> body " + string(truncateBytes(redactJSON(body), maxErrorBodyBytes))))
+		if carriesPassword(path) {
+			c.trace("> body not shown: it carries a password")
+		} else {
+			c.trace(c.redactText("> body " + string(truncateBytes(redactJSON(body), maxErrorBodyBytes))))
+		}
 	}
 
 	resp, err := c.httpClient().Do(req)
@@ -446,6 +450,16 @@ var credentialKeys = map[string]bool{
 	"authorization": true,
 	"privatekey":    true,
 	"credential":    true,
+}
+
+// carriesPassword reports whether an operation's body is a person's password.
+// Redaction goes by key name, and a misspelt key would let the value through,
+// so such a body is never traced at all.
+func carriesPassword(path string) bool {
+	path, _, _ = strings.Cut(path, "?")
+
+	return path == apiPrefix+"/auth/login" || strings.HasPrefix(path, apiPrefix+"/tenants/") &&
+		(strings.HasSuffix(path, "/users") || strings.HasSuffix(path, "/password"))
 }
 
 // redactJSON replaces credential values in a request body before --verbose

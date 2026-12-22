@@ -56,7 +56,17 @@ type needs struct {
 	// delete of it is refused unless forced.
 	inUseCredential bool
 	datastore       bool
-	tenant          bool
+	// row and importJob belong to a seeded datastore, and schedule to a
+	// seeded workflow.
+	row       bool
+	importJob bool
+	schedule  bool
+	variable  bool
+	tenant    bool
+	// user is an account of the tenant the page names.
+	user        bool
+	apiKey      bool
+	endpointKey bool
 }
 
 // provided are the variables every example already has: the environment the
@@ -70,6 +80,9 @@ var provided = map[string]bool{
 // id the server issues, so it is a word in the command and not a variable.
 var tenantPattern = regexp.MustCompile(`\bacme\b`)
 
+// binaryIDPattern finds the id of a file in an execution record.
+var binaryIDPattern = regexp.MustCompile(`\bbin_[0-9a-f-]+`)
+
 // needsOf reads what a block's commands use. unknown lists the variables nothing
 // seeds, so a new example cannot quietly depend on one.
 func needsOf(texts []string) (needed needs, unknown []string) {
@@ -80,7 +93,7 @@ func needsOf(texts []string) (needed needs, unknown []string) {
 				needed.workflow = true
 			case "VERSION_ID":
 				needed.workflow, needed.version = true, true
-			case "EXECUTION_ID":
+			case "EXECUTION_ID", "BINARY_ID":
 				needed.workflow, needed.execution = true, true
 			case "CREDENTIAL_ID":
 				needed.credential = true
@@ -88,6 +101,20 @@ func needsOf(texts []string) (needed needs, unknown []string) {
 				needed.inUseCredential = true
 			case "DATASTORE_ID":
 				needed.datastore = true
+			case "ROW_ID":
+				needed.datastore, needed.row = true, true
+			case "IMPORT_ID":
+				needed.datastore, needed.importJob = true, true
+			case "SCHEDULE_ID":
+				needed.workflow, needed.schedule = true, true
+			case "VARIABLE_ID":
+				needed.variable = true
+			case "USER_ID":
+				needed.tenant, needed.user = true, true
+			case "KEY_ID":
+				needed.apiKey = true
+			case "ENDPOINT_KEY_ID":
+				needed.endpointKey = true
 			default:
 				if !provided[name] {
 					unknown = append(unknown, name)
@@ -130,7 +157,7 @@ func (r *runner) seed(needed needs) (map[string]string, error) {
 		}
 		vars["WORKFLOW_ID"] = id
 		// Two revisions, so a listing of versions has a second page at --limit 1.
-		if _, err := r.cli("api", "update-workflow", "--path", "id="+id, "--body", "@workflow.json"); err != nil {
+		if _, err := r.cli("workflow", "update", id, "--file", "workflow.json"); err != nil {
 			return nil, err
 		}
 	}
@@ -151,6 +178,16 @@ func (r *runner) seed(needed needs) (map[string]string, error) {
 			return nil, err
 		}
 		vars["EXECUTION_ID"] = id
+		// The workflow's last node writes its item to a file.
+		record, err := r.cli("exec", "get", id, "--json")
+		if err != nil {
+			return nil, err
+		}
+		file := binaryIDPattern.FindString(record)
+		if file == "" {
+			return nil, fmt.Errorf("the seeded execution carries no file: %s", record)
+		}
+		vars["BINARY_ID"] = file
 	}
 	if needed.credential {
 		file := filepath.Join(r.scratch, fmt.Sprintf("seed-credential-%d.json", r.counter))
@@ -197,18 +234,100 @@ func (r *runner) seed(needed needs) (map[string]string, error) {
 			return nil, err
 		}
 		vars["DATASTORE_ID"] = id
+		// The columns the page's row examples write.
+		for _, column := range []struct{ name, kind string }{{"sku", "string"}, {"qty", "number"}, {"status", "string"}} {
+			if _, err := r.cli("datastore", "columns", "add", id, column.name, "--type", column.kind, "--yes"); err != nil {
+				return nil, err
+			}
+		}
+	}
+	if needed.row {
+		id, err := r.cli("datastore", "rows", "insert", vars["DATASTORE_ID"], "--values", `{"sku":"SEED","qty":1}`, "--quiet")
+		if err != nil {
+			return nil, err
+		}
+		vars["ROW_ID"] = id
+	}
+	if needed.importJob {
+		id, err := r.cli("datastore", "rows", "import", vars["DATASTORE_ID"], "--file", "orders.csv", "--async", "--quiet")
+		if err != nil {
+			return nil, err
+		}
+		vars["IMPORT_ID"] = id
+	}
+	if needed.schedule {
+		id, err := r.cli("schedule", "create", vars["WORKFLOW_ID"], "--cron", "0 9 * * *", "--active", "false", "--yes", "--quiet")
+		if err != nil {
+			return nil, err
+		}
+		vars["SCHEDULE_ID"] = id
+	}
+	if needed.variable {
+		id, err := r.cli("variable", "create", fmt.Sprintf("SEEDED_%d", r.counter), "--value", "seeded", "--yes", "--quiet")
+		if err != nil {
+			return nil, err
+		}
+		vars["VARIABLE_ID"] = id
 	}
 	if needed.tenant {
 		// A block that deleted the tenant leaves nothing behind, and one that did
 		// not leaves it in place, so only create it when it is missing.
 		if _, err := r.cli("tenant", "get", "acme"); err != nil {
-			if _, err := r.cli("api", "create-tenant", "--body", `{"id":"acme","name":"Acme"}`, "--yes"); err != nil {
+			if _, err := r.cli("tenant", "create", "acme", "--name", "Acme", "--yes"); err != nil {
 				return nil, err
 			}
 		}
 	}
+	if needed.user {
+		file := filepath.Join(r.scratch, fmt.Sprintf("seed-account-%d.json", r.counter))
+		document := fmt.Sprintf(`{"email":"seed-%d@acme.test","name":"Seed","password":"correct horse battery"}`, r.counter)
+		if err := os.WriteFile(file, []byte(document), 0o600); err != nil {
+			return nil, err
+		}
+		id, err := r.cli("tenant", "users", "create", "acme", "--file", file, "--yes", "--quiet")
+		if err != nil {
+			return nil, err
+		}
+		vars["USER_ID"] = id
+	}
+	if needed.apiKey {
+		id, err := r.mintedID("api-key", "create", "--label", "seeded", "--scope", "workflow:read")
+		if err != nil {
+			return nil, err
+		}
+		vars["KEY_ID"] = id
+	}
+	if needed.endpointKey {
+		id, err := r.mintedID("endpoint", "keys", "create", "--name", "seeded")
+		if err != nil {
+			return nil, err
+		}
+		vars["ENDPOINT_KEY_ID"] = id
+	}
 
 	return vars, nil
+}
+
+// mintedID runs a verb that mints a key and answers with the key's id, read from
+// the envelope because --quiet prints the secret.
+func (r *runner) mintedID(args ...string) (string, error) {
+	out, err := r.cli(append(args, "--yes", "--json")...)
+	if err != nil {
+		return "", err
+	}
+	var decoded struct {
+		Data struct {
+			ID string `json:"id"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(out), &decoded); err != nil {
+		return "", fmt.Errorf("read the minted key's id: %w", err)
+	}
+	if decoded.Data.ID == "" {
+		return "", fmt.Errorf("`kilasflow %s` answered without an id", strings.Join(args, " "))
+	}
+
+	return decoded.Data.ID, nil
 }
 
 // inUseWorkflowDocument is the examples' workflow with its HTTP Request node

@@ -24,6 +24,15 @@ type Verb struct {
 	Operation string
 	Guarded   bool
 	Refusal   string
+	// ConsentOnly marks a guarded verb whose operation the server lets a
+	// scoped agent token do: deleting rows with datastore:write, say. The verb
+	// still refuses without --yes, but a scoped token is not turned away here,
+	// because the server would not turn it away either. Every other guarded
+	// verb needs a tenant-wide key (requireAuthority).
+	ConsentOnly bool
+	// DocumentArray marks a verb whose --file document is a JSON array of
+	// objects rather than one object, so the MCP adapter takes an array inline.
+	DocumentArray bool
 	// Args names the verb's positional arguments, in the order it takes them,
 	// using the verb's own name for each ("workflow id", the way its usage
 	// error says it). It is the command tree's declaration of its own shape:
@@ -40,6 +49,11 @@ type Verb struct {
 	// instead of an agent guessing a spelling. It describes the verb; it does
 	// not validate anything the verb does not already refuse.
 	Choices map[string]Choice
+	// NotBlank names the flags whose empty value would quietly drop a limit the
+	// caller meant to set: a filter, a key's expiry, a precondition. An unset
+	// shell variable is the usual cause, so a flag that was given but holds
+	// nothing is refused, and so is an empty list from an MCP client.
+	NotBlank []string
 	// Usage validates the invocation's own shape — positional arguments and
 	// flag combinations — without touching the network. It runs before the
 	// client is built and before requireAuthority's identity read, so a
@@ -123,14 +137,27 @@ func registry() []Verb {
 	verbs = append(verbs, apiVerbs()...)
 	verbs = append(verbs, authVerbs()...)
 	verbs = append(verbs, workflowVerbs()...)
+	verbs = append(verbs, workflowEditVerbs()...)
+	verbs = append(verbs, workflowDocumentVerbs()...)
 	verbs = append(verbs, runVerbs()...)
 	verbs = append(verbs, execVerbs()...)
+	verbs = append(verbs, execArtifactVerbs()...)
+	verbs = append(verbs, eventVerbs()...)
 	verbs = append(verbs, debugVerbs()...)
 	verbs = append(verbs, nodeVerbs()...)
+	verbs = append(verbs, nodeDetailVerbs()...)
 	verbs = append(verbs, credentialVerbs()...)
+	verbs = append(verbs, credentialTypeVerbs()...)
 	verbs = append(verbs, datastoreVerbs()...)
+	verbs = append(verbs, datastoreRowVerbs()...)
+	verbs = append(verbs, datastoreFileVerbs()...)
+	verbs = append(verbs, variableVerbs()...)
 	verbs = append(verbs, scheduleVerbs()...)
 	verbs = append(verbs, tenantVerbs()...)
+	verbs = append(verbs, tenantAdminVerbs()...)
+	verbs = append(verbs, apiKeyVerbs()...)
+	verbs = append(verbs, endpointVerbs()...)
+	verbs = append(verbs, workspaceVerbs()...)
 	verbs = append(verbs, packVerbs()...)
 	verbs = append(verbs, skillsVerbs()...)
 	verbs = append(verbs, mcpVerbs()...)

@@ -103,8 +103,23 @@ func TestMCPAnnotationsFollowWhatAVerbDoes(t *testing.T) {
 		"credential_update": {destructive: true, idempotent: true},
 		// A POST whose repetition changes nothing.
 		"workflow_activate": {destructive: true, idempotent: true},
+		// A merge patch is a PATCH whose repetition changes nothing.
+		"tenant_update": {destructive: true, idempotent: true},
+		// Minting twice makes two keys; resetting a password twice ends the
+		// sessions twice.
+		"api_key_create":            {destructive: true},
+		"tenant_users_set_password": {destructive: true},
+		"tenant_users_disable":      {destructive: true, idempotent: true},
+		"endpoint_list":             {readOnly: true},
 		// A GET that can write a local file over another.
 		"workflow_export": {destructive: true, idempotent: true},
+		// An edit appends a revision, and the old one stays.
+		"workflow_update": {idempotent: true},
+		// Writes that replace a value nothing keeps, though they need no consent.
+		"datastore_rows_update": {destructive: true, idempotent: true},
+		"datastore_rows_upsert": {destructive: true},
+		"datastore_rows_insert": {},
+		"schedule_update":       {destructive: true, idempotent: true},
 		// Local mutators.
 		"auth_logout":    {destructive: true, idempotent: true},
 		"skills_install": {destructive: true, idempotent: true},
@@ -247,7 +262,7 @@ func TestMCPClosedSetsAreEnums(t *testing.T) {
 		return found
 	}
 
-	if got := property("datastore_columns_add", "type")["enum"]; !slices.Equal(got.([]string), []string{"string", "number", "boolean", "date"}) {
+	if got := property("datastore_columns_add", "type")["enum"]; !slices.Equal(got.([]string), datastoreColumnTypes) {
 		t.Errorf("datastore_columns_add type enum = %v", got)
 	}
 	items, _ := property("exec_list", "status")["items"].(map[string]any)
@@ -278,6 +293,8 @@ func TestMCPClosedSetsAreEnums(t *testing.T) {
 	columns := []string{
 		string(datastore.ColumnString), string(datastore.ColumnNumber),
 		string(datastore.ColumnBoolean), string(datastore.ColumnDate),
+		string(datastore.ColumnInteger), string(datastore.ColumnDecimal), string(datastore.ColumnDateOnly),
+		string(datastore.ColumnOptions), string(datastore.ColumnJSON), string(datastore.ColumnReference), string(datastore.ColumnFile),
 	}
 	declared := registryVerb(t, "datastore columns add").Choices["type"].Values
 	if !sameSet(declared, columns) {
@@ -532,7 +549,16 @@ func TestMCPInlineDocumentsAreOfferedWhereverFileIs(t *testing.T) {
 			documents[tool.name], _ = property["description"].(string)
 		}
 	}
-	want := []string{"credential_create", "credential_update", "workflow_create", "workflow_import", "workflow_validate"}
+	want := []string{
+		"embed_create_session", "tenant_users_create", "tenant_users_set_password",
+		"credential_create", "credential_test_payload", "credential_update", "datastore_rows_import", "workflow_convert",
+		"workflow_create", "workflow_import", "workflow_run_draft", "workflow_update", "workflow_validate",
+	}
+	// The documents that carry a secret: these descriptions say so.
+	secret := map[string]bool{
+		"credential_create": true, "credential_update": true, "credential_test_payload": true,
+		"tenant_users_create": true, "tenant_users_set_password": true,
+	}
 	got := make([]string, 0, len(documents))
 	for name := range documents {
 		got = append(got, name)
@@ -542,8 +568,8 @@ func TestMCPInlineDocumentsAreOfferedWhereverFileIs(t *testing.T) {
 	}
 	for name, description := range documents {
 		warns := strings.Contains(description, "transcript")
-		if strings.HasPrefix(name, "credential_") != warns {
-			t.Errorf("%s document description = %q; only a credential's should warn about the transcript", name, description)
+		if secret[name] != warns {
+			t.Errorf("%s document description = %q; warns about the transcript = %v, want %v", name, description, warns, secret[name])
 		}
 	}
 }

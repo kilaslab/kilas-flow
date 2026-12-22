@@ -307,7 +307,7 @@ prints one JSON envelope per command when its output is piped:
 ```sh
 CLI_WORKFLOW_ID=$(./bin/kilasflow workflow create --file order-triage.json --quiet)
 ./bin/kilasflow workflow activate "$CLI_WORKFLOW_ID" --yes --quiet
-./bin/kilasflow api list-workflow-webhooks --path id="$CLI_WORKFLOW_ID" | jq -r '.data[0].url'
+./bin/kilasflow workflow webhooks "$CLI_WORKFLOW_ID" --quiet
 ./bin/kilasflow run "$CLI_WORKFLOW_ID" --trigger webhook \
   --input '{"body":{"customer":"Ada","quantity":3,"unitPrice":45}}' --wait \
   | jq -c '.data | {status, answer: .output.respond[0][0].json}'

@@ -70,32 +70,117 @@ var verbOperationMethods = map[string]string{
 	"rename-datastore-column":      http.MethodPut,
 	"delete-datastore-column":      http.MethodDelete,
 	"list-schedules":               http.MethodGet,
+	"preview-schedule":             http.MethodGet,
+	"list-schedule-timezones":      http.MethodGet,
+	"create-schedule":              http.MethodPost,
+	"update-schedule":              http.MethodPut,
+	"delete-schedule":              http.MethodDelete,
+	"update-workflow":              http.MethodPut,
+	"restore-workflow-version":     http.MethodPost,
+	"publish-workflow-version":     http.MethodPost,
+	"list-workflow-webhooks":       http.MethodGet,
+	"get-datastore-row":            http.MethodGet,
+	"count-datastore-rows":         http.MethodGet,
+	"insert-datastore-row":         http.MethodPost,
+	"update-datastore-rows":        http.MethodPut,
+	"upsert-datastore-row":         http.MethodPost,
+	"increment-datastore-rows":     http.MethodPost,
+	"delete-datastore-rows":        http.MethodDelete,
+	"import-datastore-rows":        http.MethodPost,
+	"get-datastore-import":         http.MethodGet,
 	"list-tenants":                 http.MethodGet,
 	"get-tenant":                   http.MethodGet,
 	"list-tenant-users":            http.MethodGet,
 	"delete-tenant":                http.MethodDelete,
+
+	"set-workflow-metadata":           http.MethodPut,
+	"get-workflow-contract":           http.MethodGet,
+	"convert-workflow-fragment":       http.MethodPost,
+	"run-workflow-draft":              http.MethodPost,
+	"get-execution-document":          http.MethodGet,
+	"get-execution-binary":            http.MethodGet,
+	"reply-to-execution-chat":         http.MethodPost,
+	"publish-event":                   http.MethodPost,
+	"load-node-property-schema":       http.MethodPost,
+	"get-node-icon":                   http.MethodGet,
+	"get-expression-grammar":          http.MethodGet,
+	"list-credential-types":           http.MethodGet,
+	"test-credential-payload":         http.MethodPost,
+	"set-datastore-column-unique":     http.MethodPut,
+	"get-datastore-endpoint-workflow": http.MethodGet,
+	"upload-datastore-file":           http.MethodPut,
+	"download-datastore-file":         http.MethodGet,
+	"clear-datastore-file":            http.MethodDelete,
+	"list-variables":                  http.MethodGet,
+	"create-variable":                 http.MethodPost,
+	"update-variable":                 http.MethodPut,
+	"delete-variable":                 http.MethodDelete,
+	"create-tenant":                   http.MethodPost,
+	"update-tenant":                   http.MethodPatch,
+	"get-tenant-usage":                http.MethodGet,
+	"create-tenant-api-key":           http.MethodPost,
+	"create-tenant-user":              http.MethodPost,
+	"disable-tenant-user":             http.MethodPost,
+	"enable-tenant-user":              http.MethodPost,
+	"set-tenant-user-password":        http.MethodPost,
+	"list-api-keys":                   http.MethodGet,
+	"create-api-key":                  http.MethodPost,
+	"revoke-api-key":                  http.MethodDelete,
+	"list-endpoints":                  http.MethodGet,
+	"get-endpoints-openapi":           http.MethodGet,
+	"list-endpoint-requests":          http.MethodGet,
+	"get-endpoint-stats":              http.MethodGet,
+	"list-endpoint-keys":              http.MethodGet,
+	"create-endpoint-key":             http.MethodPost,
+	"delete-endpoint-key":             http.MethodDelete,
+	"get-overview":                    http.MethodGet,
+	"get-usage":                       http.MethodGet,
+	"list-notification-deliveries":    http.MethodGet,
+	"create-embed-session":            http.MethodPost,
 }
 
 // readingPosts are operations served as POST that change nothing: they take a
 // body too large or too structured for a query string, and answer from it. The
-// method alone would call them writes, which would hide three reads from a
+// method alone would call them writes, which would hide these reads from a
 // client's auto-approval and put `--skills-used` on verbs with nothing to
 // record it on.
 var readingPosts = map[string]bool{
 	"validate-workflow-document": true,
 	"eval-expression":            true,
 	"load-node-property-options": true,
+	"load-node-property-schema":  true,
+	"convert-workflow-fragment":  true,
 }
 
 // idempotentPosts are writes served as POST whose second call, with the same
 // arguments, changes nothing the first did not: activating an active workflow,
-// deactivating an inactive one, cancelling a cancelled execution and clearing
-// an empty table all answer the same state.
+// deactivating an inactive one, publishing the published revision, disabling a
+// disabled account, cancelling a cancelled execution and clearing an empty table
+// all answer the same state.
 var idempotentPosts = map[string]bool{
-	"activate-workflow":   true,
-	"deactivate-workflow": true,
-	"cancel-execution":    true,
-	"clear-datastore":     true,
+	"activate-workflow":        true,
+	"deactivate-workflow":      true,
+	"cancel-execution":         true,
+	"clear-datastore":          true,
+	"publish-workflow-version": true,
+	"disable-tenant-user":      true,
+	"enable-tenant-user":       true,
+	// A PATCH rather than a POST, and an idempotent one: the body is a JSON
+	// merge patch, which says what each field becomes, never how it changes.
+	"update-tenant": true,
+}
+
+// overwritingWrites are writes that need no --yes and still replace something
+// the server does not keep a copy of: the old values of a row or a schedule are
+// gone once new ones are stored. They are called destructive, so a client warns
+// about them, without asking for the consent a guarded verb needs. An edit of a
+// workflow is absent, because it appends a revision and the old one stays.
+var overwritingWrites = map[string]bool{
+	"update-datastore-rows": true,
+	"upsert-datastore-row":  true,
+	"import-datastore-rows": true,
+	"set-workflow-metadata": true,
+	"upload-datastore-file": true,
 }
 
 // localVerbEffects describes the verbs that drive no API operation. They read
@@ -173,7 +258,7 @@ func effectOf(verb Verb) verbEffect {
 	default:
 		effect.serverWrite = true
 		effect.idempotent = method == http.MethodPut || method == http.MethodDelete || idempotentPosts[verb.Operation]
-		effect.destructive = method == http.MethodDelete || verb.Guarded
+		effect.destructive = method == http.MethodDelete || verb.Guarded || overwritingWrites[verb.Operation]
 	}
 
 	if effect.readOnly && writesLocalFiles(verb) {

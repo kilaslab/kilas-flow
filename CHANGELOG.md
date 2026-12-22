@@ -32,6 +32,40 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- **The CLI and MCP reach the rest of the product with their own verbs.** What
+  only `kilasflow api` reached before now has a verb and so an MCP tool:
+  `workflow run-draft` runs a document without saving it, beside `workflow
+  convert`, `contract` and `set-metadata`; `exec document`, `binary` and
+  `chat-reply`; `event publish`; `node schema`, `icon` and `grammar`;
+  `credential types` and `test-payload`; `datastore columns unique`,
+  `endpoint-workflow` and `files upload|download|clear`; `variable
+  list|create|update|delete`; `tenant create|update|usage|create-key` and
+  `tenant users create|disable|enable|set-password`; `api-key
+  list|create|revoke`; `endpoint list|openapi|requests|stats` and `endpoint keys
+  list|create|delete`; `overview`, `usage`, `notification deliveries` and `embed
+  create-session`. A minted key or token is shown once, and `--quiet` prints it
+  rather than an id. Passwords are read from `--file`, never from a flag. A test
+  fails when the API gains an operation with neither a verb nor a stated reason.
+  A row filter, a key's scope, binding or expiry, a precondition, and a run's
+  trigger or revision are refused when given but empty, so an unset shell
+  variable does not widen what those commands do.
+
+- **`datastore columns add` takes every column type,** with `--unique`,
+  `--required`, `--default`, `--option`, `--references` and `--accept`.
+
+- **Editing a workflow, writing rows and setting schedules have their own CLI verbs, and so their own MCP tools.**
+  An agent reached these only through the generic `api` verb.
+  `workflow update` saves an edited document, takes back exactly what `workflow
+  get` printed, and refuses an edit of a revision that is no longer the latest;
+  `workflow restore`, `publish` and `webhooks` cover older revisions and the
+  public addresses. `datastore rows get|count|insert|update|upsert|increment|
+  delete|import|import-status` write and read a data table's rows, and
+  `datastore rows` takes `--where`, `--filter`, `--sort` and `--select`.
+  `schedule create|update|delete` set when a workflow runs, and `schedule
+  preview|timezones` show it first. `run`, `rows insert` and `rows upsert` take
+  `--idempotency-key`. `workflow create` and `validate` also accept what
+  `workflow get` prints. See the [Agent CLI](docs/src/content/docs/reference/cli.md).
+
 - **The canvas Chat panel shows Respond to Chat messages and answers their questions.** With the Chat Trigger answering through Respond to Chat nodes, each message is its own reply in the panel, in order and live, instead of the last node's output. A node set to wait asks in the panel, and the next message answers it and the run goes on, as on the public chat, through the new `POST /api/v1/executions/{id}/chat-reply` (a signed-in member's reply, in the session that started the run; `409` once answered); a waiting run carries its question as `waitingChatMessage`. Reset session cancels a run still waiting. A manual run an API key or an embed session queued still cannot wait. See [Chat Trigger](docs/src/content/docs/concepts/chat-trigger.md#on-the-canvas).
 
 - **n8n's Respond to Chat imports and exports.** `@n8n/n8n-nodes-langchain.chat` (1 to 1.3) maps onto `kilasflow.respondToChat` with its message, operation (version 1's `waitUserReply`, true when left out, becomes the matching operation), memory option and Memory edge, so a chat set to `responseNodes` imports without a blocking note; the report names the wait limit or a wait with none (a wait here ends after 24 hours), approval and form replies, a missing message and options given as one expression (blocking; a memory wired to such a node is kept), the reply n8n also added to memory, and, where a step reads the node's output, 1.1's and 1.3's output shapes; export writes the version it came from, or 1.2 for a node written here or imported from 1. See [Migrating from n8n](docs/src/content/docs/guides/n8n-migration.md#triggers).
@@ -548,6 +582,23 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Changed
 
+- **`kilasflow api` and the MCP `api` tool ask for confirmation on more
+  operations,** as the verbs that wrap them do: `create-tenant`, `update-tenant`,
+  `create-tenant-api-key`, `create-tenant-user`, `disable-tenant-user`,
+  `enable-tenant-user`, `set-tenant-user-password`, `create-api-key`,
+  `revoke-api-key`, `create-endpoint-key`, `delete-endpoint-key`,
+  `create-embed-session`, `set-datastore-column-unique`, `clear-datastore-file`,
+  `create-variable`, `update-variable` and `delete-variable`. A script that calls
+  one through `api` adds `--yes` (`confirm: true` over MCP).
+
+- **`kilasflow api` asks for `--yes` on five more operations.** `publish-workflow-version`,
+  `create-schedule`, `update-schedule`, `delete-schedule` and
+  `delete-datastore-rows` now have guarded verbs, and an operation id a guarded
+  verb wraps needs the same consent whichever name reaches it: add `--yes` to a
+  script that calls one of them (`confirm: true` for the MCP `api` tool). The
+  first four also need a tenant-wide key, as the server already required.
+
+- **n8n template coverage: 364 of the 500 most-viewed templates import ready**
 - **n8n template coverage: 365 of the 500 most-viewed templates import ready**
   (only credentials left to attach), up from 326. The scoreboard in
   `internal/interop/n8n/templates/COVERAGE.md` is regenerated; 39 templates

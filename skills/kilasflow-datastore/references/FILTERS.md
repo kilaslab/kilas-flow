@@ -132,24 +132,29 @@ thing, so a write carrying either is refused 422 with "an empty filter matches
 nothing by refusal, never everything". A read is allowed to carry no filter; it
 reads the page.
 
-## Through the escape hatch
+## On the command line
 
-`list-datastore-rows` takes the filter as repeated query parameters, zipped by
-position, and they must line up — a ragged list is a 422 rather than a silent
-truncation:
+Every `kilasflow datastore rows` verb that takes a filter takes it the same two
+ways. `--where column=value` is equality and repeats; all of them must match,
+or any with `--match any`:
 
 ```
-kilasflow api list-datastore-rows --path id=ds_01J8ZP \
-  --query match=all \
-  --query columnName=status --query condition=eq --query value=active \
-  --query columnName=score  --query condition=gte --query value=10
+kilasflow datastore rows ds_01J8ZP --where status=active --where owner=ada
 ```
 
-The same envelope is the `filter` object of a write's JSON body, reached with
-`kilasflow api` and `--body @file.json`: `update.json` is
-`{"filter": …, "values": {…}}`, `delete.json` is
-`{"filter": …, "ifUpdatedAt": "…"}` and `increment.json` is
-`{"filter": …, "column": "count", "amount": 1}`.
+A value is read as JSON when it is JSON and as text otherwise, so a number held
+in a string column is quoted: `--where 'code="123"'`. Any other operator is the
+envelope itself, in `--filter`:
+
+```
+kilasflow datastore rows count ds_01J8ZP --filter '{"type":"and","filters":[
+  {"columnName":"status","condition":"eq","value":"active"},
+  {"columnName":"score","condition":"gte","value":10}]}'
+```
+
+`rows update`, `rows upsert`, `rows increment` and `rows delete` refuse to run
+without one or the other. Over the API the same envelope is the `filter` object
+of a write's JSON body.
 
 ## Paging
 

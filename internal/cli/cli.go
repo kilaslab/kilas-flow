@@ -39,6 +39,9 @@ type Env struct {
 	// operating system. Only the MCP adapter sets it, for a tool call over
 	// HTTP (files.go).
 	files localFiles
+	// overMCP marks a tool call, whose output is JSON text rather than a
+	// terminal's or a pipe's bytes.
+	overMCP bool
 }
 
 // Context is one CLI invocation: the environment, the verb being run, the
@@ -184,6 +187,10 @@ func run(verbs []Verb, env Env) (code int, handled bool) {
 		return renderResult(env, ctx, err), true
 	}
 
+	if err := refuseBlankFlags(fs, verb, flags); err != nil {
+		return renderResult(env, ctx, err), true
+	}
+
 	// Local usage validation precedes every network step: a malformed
 	// invocation reports its own usage error even when no server answers.
 	if verb.Usage != nil {
@@ -299,7 +306,7 @@ func buildClient(ctx *Context) (*Client, error) {
 // confirmed "auth is off" lets the operation through, so the original 401
 // stands.
 func requireAuthority(ctx *Context, verb Verb) error {
-	if !verb.Guarded || ctx.Client == nil || ctx.Client.BaseURL == "" {
+	if !verb.Guarded || verb.ConsentOnly || ctx.Client == nil || ctx.Client.BaseURL == "" {
 		return nil
 	}
 

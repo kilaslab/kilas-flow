@@ -4,7 +4,13 @@ description: Use when a workflow has to be started by something other than you �
 kilasflow_skills_version: 1
 kilasflow_commands:
   - kilasflow run
+  - kilasflow event publish
   - kilasflow schedule list
+  - kilasflow schedule preview
+  - kilasflow schedule create
+  - kilasflow schedule update
+  - kilasflow schedule delete
+  - kilasflow workflow webhooks
   - kilasflow workflow activate
   - kilasflow workflow deactivate
   - kilasflow workflow get
@@ -14,7 +20,12 @@ kilasflow_commands:
   - kilasflow api
 kilasflow_operations:
   - run-workflow
+  - publish-event
   - list-schedules
+  - preview-schedule
+  - create-schedule
+  - update-schedule
+  - delete-schedule
   - get-workflow
   - list-workflow-publish-events
   - list-executions
@@ -33,10 +44,7 @@ kilasflow_nodes:
   - kilasflow.respondToWebhook
   - kilasflow.errorTrigger
 kilasflow_expression_roots: []
-kilasflow_not_shipped:
-  - 'No webhook discovery verb: the list-workflow-webhooks operation is served, but no verb lists the webhook URLs of a workflow yet'
-  - 'No idempotency flag: the server honours Idempotency-Key on a run and on a row write, but no verb carries the key yet'
-  - 'No schedule-write, pack-install or tenant-create verbs: schedule create, update and delete, pack install and tenant create have no verbs yet'
+kilasflow_not_shipped: []
 ---
 
 ## Non-negotiables
@@ -62,6 +70,11 @@ kilasflow_not_shipped:
 - Start one yourself with `kilasflow run <workflowId>` (`run-workflow`): `--input` or `--input-file` for the item, `--trigger <nodeId>` to start from one trigger only, `--wait` to follow it and exit non-zero on a failed run (`--poll` sets the read-back interval; the global `--timeout` is the wait deadline, five minutes when you name none). A workflow that declares several triggers otherwise fires all of them with the same item.
 - A trigger node it cannot start from is refused, not ignored: the answer is 422 with the node named, and `/triggerNodeId` as the path — a disabled node, a node this workflow does not have, or a node something feeds into.
 - Schedules are rows that activation keeps in step with the document. Read them with `kilasflow schedule list` (`list-schedules`, `--limit` and `--cursor`) and look at `cron`, `active` and `nextRunAt`. A schedule finer than the 15-second tick fires once per tick, not more often.
+- Say when a cron fires before you store one: `kilasflow schedule preview --cron "TZ=Asia/Jakarta 0 9 * * 1-5"` (`preview-schedule`) answers with the zone, the expression in plain words and the next run times, and saves nothing. An expression without a `TZ=` prefix is read in UTC.
+- A schedule beside the workflow's own trigger is a guarded write: `kilasflow schedule create <workflowId> --cron "…" --yes` (`create-schedule`, `--node <nodeId>` to start from one trigger, `--active false` to store it paused), `kilasflow schedule update <scheduleId> --cron "…"` or `--active false --yes` (`update-schedule`; what you leave out stays as it is) and `kilasflow schedule delete <scheduleId> --yes` (`delete-schedule`). They need the user's explicit instruction. The rows a Schedule Trigger node owns are created and removed by activation, so change those in the document.
+- Read an address before anything is active: `kilasflow workflow webhooks <workflowId>` (`list-workflow-webhooks`) mints the route on first read and answers the same one ever after, so it can be handed to a sender first.
+- Make a manual run you may repeat safe with `--idempotency-key <key>` on `kilasflow run`: the same key with the same request answers with the first run. A webhook delivery is deduplicated separately, by the sender's delivery id.
+- Start every workflow that listens for something that happened in your own system with one call: `kilasflow event publish <type> --payload '<json>'` (`publish-event`) runs the active revision of each workflow whose event trigger lists the type, and answers which ran. Add `--idempotency-key <key>` or `--event-id <id>` so a retry starts nothing twice.
 - The publish trail is a read: `kilasflow workflow publish-events <workflowId>` (`list-workflow-publish-events`) records `published`, `unpublished` and `restored` with the actor and the reason. Activation writes one; deactivation writes the version that stopped serving.
 - Confirm a delivery became a run with `kilasflow exec list --workflow <workflowId> --trigger webhook` (`list-executions`, `--status` is repeatable) and read the record with `kilasflow exec get <executionId>` (`get-execution`).
 - Turning a workflow on is a guarded verb: `kilasflow workflow activate <workflowId> --yes` (`activate-workflow`) publishes the endpoint and exits 3 with `confirmation_required` without `--yes`, which is passed only on the user's explicit instruction. `kilasflow workflow deactivate <workflowId> --yes` (`deactivate-workflow`, idempotent, retains the pinned revision) turns it off. Activation's answer carries `notices[]`, one per trigger that still needs you to paste a URL somewhere.
@@ -81,7 +94,7 @@ a workflow did not start
 |        which an import declaring a single method beside a method list can produce
 |
 +-- active, and the caller got 404
-|     -> read the minted address: kilasflow api list-workflow-webhooks --path id=<workflowId>
+|     -> read the minted address: kilasflow workflow webhooks <workflowId>
 |        an unknown route, an inactive workflow and a wrong method are all the same 404
 |        on purpose
 |
@@ -110,11 +123,6 @@ a workflow did not start
       -> a compile refusal, not a trigger problem: nothing was queued
 ```
 
-## Not shipped yet
-
-- No webhook discovery verb: the list-workflow-webhooks operation is served, but no verb lists the webhook URLs of a workflow yet. Ask the server through `kilasflow api list-workflow-webhooks --path id=<workflowId>`, which mints the route on first read, so an address can be handed to a sender before the workflow is ever activated.
-- No idempotency flag: the server honours Idempotency-Key on a run and on a row write, but no verb carries the key yet. A retried `kilasflow run` is a second execution. Send the header with `kilasflow api run-workflow --header Idempotency-Key=<key>` if the retry must be safe, and remember a webhook delivery is deduplicated separately, by the sender's delivery id.
-- No schedule-write, pack-install or tenant-create verbs: schedule create, update and delete, pack install and tenant create have no verbs yet. Reach each operation through `kilasflow api`, and expect the schedule rows a workflow's own trigger owns to be created and removed by activation rather than by hand. Credential, datastore and tenant deletes do have guarded verbs that take `--yes`.
 
 ## Anti-patterns
 
@@ -123,7 +131,7 @@ a workflow did not start
 - "The caller gets one 404, so the route is wrong" → every miss answers the same 404, including a wrong method and an inactive workflow → check `active` first, then the method, then the address.
 - "The sender cannot send a header, so I'll leave authentication off" → a trigger whose mode is `none` is publicly callable, and a deployment with `webhook.require_auth` refuses it outright → set Basic, Header or JWT auth and attach the credential the mode names; a mode with no matching credential is refused at activation rather than at the caller's first delivery.
 - "The request arrived, so the workflow ran" → a filtered delivery, an ignored bot and a repeated delivery are all acknowledged with 200 and queue nothing → confirm the run with `kilasflow exec list --workflow <workflowId> --trigger webhook`, and read the delivery table in references/WEBHOOK_DELIVERY.md.
-- "I need an idempotency key on the manual run" → no verb carries one, and a manual retry is a second execution → make the workflow's own steps repeatable, or send `Idempotency-Key` through the escape hatch.
+- "I will just run it again" → a manual retry without a key is a second execution → pass `--idempotency-key` on `kilasflow run`, or make the workflow's own steps repeatable.
 - "The schedule exists in the API, so it will fire" → a schedule row a trigger owns is created by activation and removed by deactivation, and a row created through the schedules API is never touched by either → activate for the trigger's own intervals, and keep hand-made rows to workflows with no schedule trigger.
 - "The webhook ran my latest edit" → deliveries run the active revision, so an unsaved or unactivated edit is invisible to the caller → activate again, or test the latest revision with `kilasflow run`.
 - "The triggered run fired every trigger" → a bare run starts every root in the document → name the one you meant with `--trigger <nodeId>`.

@@ -3,6 +3,7 @@ package cli
 import (
 	"flag"
 	"io"
+	"strings"
 	"time"
 )
 
@@ -106,6 +107,18 @@ func verbFlagNames(verb Verb) map[string]bool {
 	set.VisitAll(func(registered *flag.Flag) { names[registered.Name] = true })
 
 	return names
+}
+
+// refuseBlankFlags refuses a flag of verb.NotBlank that was given an empty value.
+func refuseBlankFlags(fs *flag.FlagSet, verb Verb, flags *GlobalFlags) error {
+	for _, name := range verb.NotBlank {
+		if registered := fs.Lookup(name); registered != nil && flags.wasProvided(name) &&
+			strings.TrimSpace(registered.Value.String()) == "" {
+			return usageError("--%s was given but is empty: give it a value, or leave it out", name)
+		}
+	}
+
+	return nil
 }
 
 // parseFlags parses the arguments after the verb words and returns the

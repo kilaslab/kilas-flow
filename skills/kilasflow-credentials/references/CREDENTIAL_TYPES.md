@@ -58,7 +58,7 @@ A credential type is one `credentials.Type` value:
 | `apiTemplateIoApi` | APITemplate.io | `apiKey` (secret) | the `X-API-KEY` header, `https` only |
 
 The table lists the types that were current when it was written; the types an
-installation serves are what `kilasflow api list-credential-types` prints, and
+installation serves are what `kilasflow credential types` prints, and
 that list grows, so read it rather than counting rows here. Every id and field
 key is fixed once shipped: a stored row is keyed by the type id and its sealed
 payload by the field keys, so renaming either makes an existing credential stop

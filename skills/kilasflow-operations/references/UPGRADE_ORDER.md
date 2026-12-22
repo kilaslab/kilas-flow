@@ -149,8 +149,8 @@ name), so the address changes from `/webhook/<label>` to `/webhook/<route>`.
 Bindings that already have a route are not touched.
 
 Read the new address with the `list-workflow-webhooks` operation
-(`GET /workflows/{id}/webhooks`, reached as `kilasflow api
-list-workflow-webhooks --path id=<workflowId>`), and activate again any workflow
+(`GET /workflows/{id}/webhooks`,
+`kilasflow workflow webhooks <workflowId>`), and activate again any workflow
 whose trigger registers its own address with the sender (Telegram, WAHA) so the
 sender learns it.
 
@@ -161,8 +161,8 @@ up empty, and anything worth keeping has to be exported through the API first.
 
 ## Offboarding a tenant: the order the deletion runs in
 
-`delete-tenant` (`DELETE /api/v1/tenants/{id}`, `kilasflow api delete-tenant
---path id=<tenantId>`) removes the customer and everything KilasFlow holds for
+`delete-tenant` (`DELETE /api/v1/tenants/{id}`, `kilasflow tenant delete
+<tenantId> --yes`) removes the customer and everything KilasFlow holds for
 it. It is irreversible, has no export-before-delete and no soft delete, and it
 runs on the operator credential alone — any other principal, including the
 customer's own valid key, gets `403` and cannot learn from the answer whether the

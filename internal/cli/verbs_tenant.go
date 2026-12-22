@@ -21,14 +21,10 @@ import (
 // without --yes, and the authority gate refuses a scoped agent token before the
 // deletion is attempted.
 //
-// Deliberately absent: `tenant create` (a write with no guarded reason to have
-// a verb yet) and `tenant api-keys`. The design's tree lists an api-keys verb,
-// but the only key operation under a tenant is `create-tenant-api-key`, which
-// mints a credential for someone else — a write, and not something an agent
-// should reach through an ergonomic verb. Listing the caller's own keys is a
-// different operation (`list-api-keys`, GET /api-keys), and `kilasflow api
-// list-api-keys` reaches it today, as does `api create-tenant-api-key` for the
-// mint.
+// The operator's other writes, on the tenant and on its accounts, are
+// tenantAdminVerbs. The caller's own keys are a different noun, `api-key`: a
+// tenant's keys can be minted on its behalf (`tenant create-key`) but not
+// listed.
 func tenantVerbs() []Verb {
 	return []Verb{
 		{

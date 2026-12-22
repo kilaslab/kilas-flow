@@ -1,0 +1,223 @@
+package cli
+
+import (
+	"flag"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+)
+
+// endpointVerbs are the API a workspace publishes from its API Endpoint nodes:
+// what it serves, who called it, and the keys its callers hold. An endpoint key
+// calls those endpoints and nothing else; the management API's own keys are
+// `api-key`.
+func endpointVerbs() []Verb {
+	return []Verb{
+		{
+			Path:      "endpoint list",
+			Example:   `kilasflow endpoint list`,
+			Operation: "list-endpoints",
+			Summary:   "list the API endpoints active workflows answer, and the address they are served at",
+			Run:       endpointRead("endpoint list", "endpoints"),
+			Human:     printResponse,
+		},
+		{
+			Path:      "endpoint openapi",
+			Example:   `kilasflow endpoint openapi`,
+			Operation: "get-endpoints-openapi",
+			Summary:   "read the OpenAPI document of the endpoints this workspace serves",
+			Run:       endpointRead("endpoint openapi", "endpoints", "openapi.json"),
+			Human:     printResponse,
+		},
+		{
+			Path:      "endpoint requests",
+			Example:   `kilasflow endpoint requests --outcome serverError --limit 20`,
+			Operation: "list-endpoint-requests",
+			Summary:   "list recent requests to the endpoints, newest first (`--method`, `--pattern`, `--outcome`, `--before`, `--limit`)",
+			Flags:     registerEndpointRequestFlags,
+			Choices:   map[string]Choice{"outcome": choice("success", "clientError", "serverError")},
+			Run:       runEndpointRequests,
+			Human:     printResponse,
+		},
+		{
+			Path:      "endpoint stats",
+			Example:   `kilasflow endpoint stats --window 24h`,
+			Operation: "get-endpoint-stats",
+			Summary:   "count each endpoint's requests, errors and response times over a window (`--window`)",
+			Flags:     registerEndpointStatsFlags,
+			Choices:   map[string]Choice{"window": choice("1h", "24h", "7d")},
+			Run:       runEndpointStats,
+			Human:     printResponse,
+		},
+		{
+			Path:      "endpoint keys list",
+			Example:   `kilasflow endpoint keys list`,
+			Operation: "list-endpoint-keys",
+			Summary:   "list the keys callers of the endpoints hold, without any secret",
+			Run:       runEndpointKeyList,
+			Human:     humanResourceList("id", "name", "prefix", "endpoints", "createdAt"),
+		},
+		{
+			Path:      "endpoint keys create",
+			NotBlank:  []string{"endpoint"},
+			Example:   `kilasflow endpoint keys create --name partner --endpoint "GET /v1/orders" --rate-limit 60 --yes`,
+			Operation: "create-endpoint-key",
+			Summary:   "mint a key for callers of the endpoints and print it once (`--name`, `--endpoint`, `--rate-limit`) (guarded)",
+			Guarded:   true,
+			Refusal:   "mints a key that can call this workspace's API endpoints, and prints it once",
+			Flags:     registerEndpointKeyFlags,
+			Run:       runEndpointKeyCreate,
+			Human:     printResponse,
+		},
+		{
+			Path:      "endpoint keys delete",
+			Example:   `kilasflow endpoint keys delete "$ENDPOINT_KEY_ID" --yes`,
+			Operation: "delete-endpoint-key",
+			Summary:   "revoke an endpoint key; its callers are refused from the next request (guarded)",
+			Args:      []Arg{arg("endpoint key id")},
+			Guarded:   true,
+			Refusal:   "cuts off every caller that uses an endpoint key",
+			Run:       runEndpointKeyDelete,
+			Human:     humanDeletion,
+		},
+	}
+}
+
+// endpointRead is a read that takes no arguments and no parameters.
+func endpointRead(verb string, segments ...string) func(*Context, []string) error {
+	return func(ctx *Context, args []string) error {
+		if err := refusePositional(args, verb); err != nil {
+			return err
+		}
+
+		return ctx.send(apiRequest{method: http.MethodGet, path: apiPathOf(segments...)}, "")
+	}
+}
+
+// endpointRequestFlags filter the request log.
+type endpointRequestFlags struct {
+	method  string
+	pattern string
+	outcome string
+	before  uint64
+	limit   int
+}
+
+func registerEndpointRequestFlags(fs *flag.FlagSet) any {
+	flags := &endpointRequestFlags{}
+	fs.StringVar(&flags.method, "method", "", "only this request method")
+	fs.StringVar(&flags.pattern, "pattern", "", "only this route, as its pattern: /v1/users/:id")
+	fs.StringVar(&flags.outcome, "outcome", "", "only requests answered below 400 (success), with a 4xx (clientError) or with a 5xx (serverError)")
+	fs.Uint64Var(&flags.before, "before", 0, "only requests older than this id: the next value of the page before")
+	fs.IntVar(&flags.limit, "limit", 0, "maximum requests to return (server default when 0)")
+
+	return flags
+}
+
+func runEndpointRequests(ctx *Context, args []string) error {
+	if err := refusePositional(args, "endpoint requests"); err != nil {
+		return err
+	}
+	flags, err := verbFlags[endpointRequestFlags](ctx)
+	if err != nil {
+		return err
+	}
+
+	query := url.Values{}
+	setQuery(query, "method", flags.method)
+	setQuery(query, "pattern", flags.pattern)
+	setQuery(query, "outcome", flags.outcome)
+	if flags.before > 0 {
+		query.Set("before", strconv.FormatUint(flags.before, 10))
+	}
+	if flags.limit > 0 {
+		query.Set("limit", strconv.Itoa(flags.limit))
+	}
+
+	return ctx.send(apiRequest{method: http.MethodGet, path: apiPathOf("endpoints", "requests"), query: query}, "")
+}
+
+// endpointStatsFlags carry the window.
+type endpointStatsFlags struct{ window string }
+
+func registerEndpointStatsFlags(fs *flag.FlagSet) any {
+	flags := &endpointStatsFlags{}
+	fs.StringVar(&flags.window, "window", "", "how far back to count: 1h, 24h or 7d (24h when left out)")
+
+	return flags
+}
+
+func runEndpointStats(ctx *Context, args []string) error {
+	if err := refusePositional(args, "endpoint stats"); err != nil {
+		return err
+	}
+	flags, err := verbFlags[endpointStatsFlags](ctx)
+	if err != nil {
+		return err
+	}
+
+	query := url.Values{}
+	setQuery(query, "window", flags.window)
+
+	return ctx.send(apiRequest{method: http.MethodGet, path: apiPathOf("endpoints", "stats"), query: query}, "")
+}
+
+func runEndpointKeyList(ctx *Context, args []string) error {
+	if err := refusePositional(args, "endpoint keys list"); err != nil {
+		return err
+	}
+	list, err := ctx.listPage("/endpoint-keys", nil)
+	if err != nil {
+		return err
+	}
+
+	return listPageResult(ctx, list)
+}
+
+// endpointKeyFlags describe the key to mint.
+type endpointKeyFlags struct {
+	name      string
+	endpoints stringListFlag
+	rateLimit int
+}
+
+func registerEndpointKeyFlags(fs *flag.FlagSet) any {
+	flags := &endpointKeyFlags{}
+	fs.StringVar(&flags.name, "name", "", "a name telling keys apart, at most 64 characters (required)")
+	fs.Var(&flags.endpoints, "endpoint", `an endpoint the key may call, as "METHOD /v1/path" (repeatable); every endpoint when left out`)
+	fs.IntVar(&flags.rateLimit, "rate-limit", 0, "requests a minute across every endpoint the key calls; 0 is no limit of its own")
+
+	return flags
+}
+
+func runEndpointKeyCreate(ctx *Context, args []string) error {
+	if err := refusePositional(args, "endpoint keys create"); err != nil {
+		return err
+	}
+	flags, err := verbFlags[endpointKeyFlags](ctx)
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(flags.name) == "" {
+		return usageError("no name: pass --name, so the key can be told apart later")
+	}
+	if flags.rateLimit < 0 {
+		return usageError("--rate-limit takes a whole number of requests a minute, 0 or more")
+	}
+
+	return ctx.sendMint(apiPathOf("endpoint-keys"), struct {
+		Name               string   `json:"name"`
+		Endpoints          []string `json:"endpoints,omitempty"`
+		RateLimitPerMinute int      `json:"rateLimitPerMinute,omitempty"`
+	}{Name: flags.name, Endpoints: flags.endpoints, RateLimitPerMinute: flags.rateLimit})
+}
+
+func runEndpointKeyDelete(ctx *Context, args []string) error {
+	id, err := requireOneID(args, "endpoint key id")
+	if err != nil {
+		return err
+	}
+
+	return ctx.deleteResource(apiPathOf("endpoint-keys", id), id)
+}

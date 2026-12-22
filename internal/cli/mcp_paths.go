@@ -90,19 +90,27 @@ var mcpPathArguments = map[string]map[string]mcpPathArgument{
 		"body_file": {mcpPathValue, "pass the request body inline as body (JSON)"},
 		"out":       {mcpPathValue, "leave out out, or pass \"-\", and the response body comes back in the result"},
 	},
-	"credential create": {"file": {mcpPathValue, "pass the credential document inline as document"}},
-	"credential update": {"file": {mcpPathValue, "pass the credential document inline as document"}},
-	"datastore export":  {"out": {mcpPathValue, "leave out out, or pass \"-\", and the CSV comes back in the result"}},
-	"node options":      {"parameters": {mcpPathAtFile, "pass the parameters inline as a JSON object"}},
-	"pack validate":     {"pack_directory_or_pack_json": {mcpPathValue, ""}},
+	"credential create":     {"file": {mcpPathValue, "pass the credential document inline as document"}},
+	"credential update":     {"file": {mcpPathValue, "pass the credential document inline as document"}},
+	"datastore export":      {"out": {mcpPathValue, "leave out out, or pass \"-\", and the CSV comes back in the result"}},
+	"datastore rows import": {"file": {mcpPathValue, "pass the rows inline as document"}},
+	"datastore rows insert": {"values": {mcpPathAtFile, "pass the values inline as a JSON object"}},
+	"datastore rows update": {"values": {mcpPathAtFile, "pass the values inline as a JSON object"}},
+	"datastore rows upsert": {"values": {mcpPathAtFile, "pass the values inline as a JSON object"}},
+	"node options":          {"parameters": {mcpPathAtFile, "pass the parameters inline as a JSON object"}},
+	"pack validate":         {"pack_directory_or_pack_json": {mcpPathValue, ""}},
 	"run": {
 		"input":      {mcpPathAtFile, "pass the input inline as input (JSON)"},
 		"input_file": {mcpPathValue, "pass the input inline as input (JSON)"},
 	},
-	"skills check":    {"target": {mcpPathResolved, ""}, "scope": {mcpPathResolved, ""}},
-	"skills export":   {"out": {mcpPathValue, "leave out out, or pass \"-\", and the bundle comes back in the result"}},
-	"skills install":  {"target": {mcpPathResolved, ""}, "scope": {mcpPathResolved, ""}},
-	"workflow create": {"file": {mcpPathValue, "pass the workflow document inline as document"}},
+	"skills check":              {"target": {mcpPathResolved, ""}, "scope": {mcpPathResolved, ""}},
+	"skills export":             {"out": {mcpPathValue, "leave out out, or pass \"-\", and the bundle comes back in the result"}},
+	"skills install":            {"target": {mcpPathResolved, ""}, "scope": {mcpPathResolved, ""}},
+	"embed create-session":      {"file": {mcpPathValue, "pass the embed session document inline as document"}},
+	"tenant update":             {"settings": {mcpPathAtFile, "pass the settings inline as settings (a JSON object)"}},
+	"tenant users create":       {"file": {mcpPathValue, "pass the account document inline as document"}},
+	"tenant users set-password": {"file": {mcpPathValue, "pass the password document inline as document"}},
+	"workflow create":           {"file": {mcpPathValue, "pass the workflow document inline as document"}},
 	"workflow export": {
 		"out":     {mcpPathValue, "leave out out and the export comes back in the result"},
 		"out_dir": {mcpPathValue, "export one workflow per call, without out, and each export comes back in its result"},
@@ -112,7 +120,24 @@ var mcpPathArguments = map[string]map[string]mcpPathArgument{
 		"file": {mcpPathValue, "pass the n8n workflow inline as document"},
 		"dir":  {mcpPathValue, "import one workflow per call, inline as document"},
 	},
+	"workflow update":   {"file": {mcpPathValue, "pass the workflow document inline as document"}},
 	"workflow validate": {"file": {mcpPathValue, "pass the workflow document inline as document"}},
+	"workflow convert":  {"file": {mcpPathValue, "pass the n8n JSON inline as document"}},
+	"workflow run-draft": {
+		"file":       {mcpPathValue, "pass the workflow document inline as document"},
+		"input":      {mcpPathAtFile, "pass the input inline as input (JSON)"},
+		"input_file": {mcpPathValue, "pass the input inline as input (JSON)"},
+	},
+	"workflow set-metadata":   {"metadata": {mcpPathAtFile, "pass the metadata inline as a JSON object"}},
+	"exec binary":             {"out": {mcpPathValue, "leave out out and the file comes back in the result"}},
+	"event publish":           {"payload": {mcpPathAtFile, "pass the payload inline as JSON"}},
+	"node schema":             {"parameters": {mcpPathAtFile, "pass the parameters inline as a JSON object"}},
+	"node icon":               {"out": {mcpPathValue, "leave out out and the icon comes back in the result"}},
+	"credential test-payload": {"file": {mcpPathValue, "pass the credential payload inline as document"}},
+	"datastore files upload":  {"from": {mcpPathValue, "pass the file's content inline as text or base64"}},
+	"datastore files download": {
+		"out": {mcpPathValue, "leave out out and the file comes back in the result"},
+	},
 }
 
 // mcpFilesystemVerbs are the verbs with no use over HTTP unless the operator
@@ -230,10 +255,7 @@ func (t *mcpTool) descriptorOverHTTP(descriptor mcp.Tool, paths mcpPaths) mcp.To
 	if _, kept := rewritten["file"]; t.document && !kept {
 		for _, flag := range t.flags {
 			if flag.name == "file" {
-				rewritten[mcpDocumentProperty] = map[string]any{
-					"type":        "object",
-					"description": mcpDocumentDescription(flag.usage, false),
-				}
+				rewritten[mcpDocumentProperty] = mcpDocumentSchema(t.verb, flag.usage, false)
 			}
 		}
 	}

@@ -54,6 +54,7 @@ import (
 	"io"
 	"math"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -312,6 +313,7 @@ func (h *mcpHandler) Call(name string, arguments map[string]any) (mcp.Result, er
 		TTY:     false,
 		Version: h.version,
 		files:   h.files,
+		overMCP: true,
 	}
 
 	code, _ := run(registry(), env)
@@ -370,10 +372,10 @@ type mcpStdin struct {
 // Read implements io.Reader by refusing.
 func (stdin mcpStdin) Read([]byte) (int, error) {
 	if stdin.pathsRefused {
-		return 0, errors.New("standard input is not available to a tool call: pass the document inline as document instead of -")
+		return 0, errors.New("standard input is not available to a tool call: pass the content inline instead of -")
 	}
 
-	return 0, errors.New("standard input is the MCP transport here: pass the document inline as document, or a file path, instead of -")
+	return 0, errors.New("standard input is the MCP transport here: pass the content inline, or a file path, instead of -")
 }
 
 // mcpCatalogue is the command tree as tools: the descriptors tools/list
@@ -547,10 +549,7 @@ func mcpToolFor(verb Verb, globals map[string]bool, skillNames []string) (*mcpTo
 				"description": "path to the document on the machine this MCP server runs on; " +
 					"pass " + mcpDocumentProperty + " instead to send it inline",
 			}
-			properties[mcpDocumentProperty] = map[string]any{
-				"type":        "object",
-				"description": mcpDocumentDescription(flag.usage, true),
-			}
+			properties[mcpDocumentProperty] = mcpDocumentSchema(verb, flag.usage, true)
 		}
 	}
 
@@ -915,13 +914,25 @@ var mcpArgDescriptions = map[string]string{
 	"node type":                   "A node type name, such as kilasflow.httpRequest, as node_list returns it.",
 	"credential id":               "The credential's identifier, as credential_list returns it.",
 	"datastore id":                "The data table's identifier, as datastore_list returns it.",
+	"row id":                      "The row's id, a whole number written as text, as datastore_rows returns it.",
+	"import job id":               "The import job's identifier, as datastore_rows_import returns it when async is true.",
+	"schedule id":                 "The schedule's identifier, as schedule_list returns it.",
 	"datastore name":              "The name of the data table to create.",
 	"new name":                    "The data table's new name.",
 	"column name":                 "The column's name, as datastore_get lists it.",
 	"new column name":             "The column's new name.",
 	"tenant id":                   "The tenant's identifier, as tenant_list returns it.",
+	"new tenant id":               "The identifier the new tenant gets. It appears in URLs and on every row of that tenant, and it cannot be changed.",
+	"user id":                     "The account's identifier, as tenant_users returns it.",
+	"api key id":                  "The key's identifier, as api_key_list returns it, never the key itself.",
+	"endpoint key id":             "The endpoint key's identifier, as endpoint_keys_list returns it, never the key itself.",
 	"pack directory or pack.json": "A pack directory or its pack.json, as a path on the machine this MCP server runs on.",
 	"skill name":                  "A skill's name, as skills_list returns it.",
+	"binary id":                   "The identifier of a file on one of the execution's items, as exec_get returns it in the item's binary data.",
+	"event type":                  "The event's type, exactly as the workflows' event triggers subscribe to it.",
+	"credential type":             "A credential type name, such as httpHeaderAuth, as credential_types returns it.",
+	"variable id":                 "The variable's identifier, as variable_list returns it.",
+	"variable key":                "The name a workflow reads the variable by, as in $vars.KEY: letters, digits and underscores, not starting with a digit.",
 }
 
 // mcpArgDescription describes one positional argument.
@@ -931,6 +942,21 @@ func mcpArgDescription(name string) string {
 	}
 
 	return "The " + name + "."
+}
+
+// mcpDocumentSchema is the inline document's property: an object, or an array
+// of objects for a verb whose document is one.
+func mcpDocumentSchema(verb Verb, usage string, withFile bool) map[string]any {
+	description := mcpDocumentDescription(usage, withFile)
+	if verb.DocumentArray {
+		return map[string]any{
+			"type":        "array",
+			"items":       map[string]any{"type": "object"},
+			"description": strings.Replace(description, "as a JSON object", "as a JSON array of objects", 1),
+		}
+	}
+
+	return map[string]any{"type": "object", "description": description}
 }
 
 // mcpDocumentDescription describes the inline document from the file flag's
@@ -951,17 +977,28 @@ func mcpDocumentDescription(usage string, withFile bool) string {
 	if !withFile {
 		description = "The " + kind + " itself, as a JSON object; nothing is written to disk."
 	}
-	if strings.HasPrefix(kind, "credential") && !withFile {
-		description += " Its secret fields become part of the client's transcript."
-	} else if strings.HasPrefix(kind, "credential") {
-		// A credential document carries its secret, and an argument is part
-		// of the client's transcript. Inline is still offered — a client
-		// that cannot reach this disk has no other way — but the choice is
-		// the client's to make knowingly.
-		description += " Its secret fields become part of the client's transcript; file keeps them out of it."
+	if secret, carries := mcpSecretDocuments[strings.TrimSuffix(kind, " document")]; carries {
+		// A document that carries a secret puts it in an argument, and an
+		// argument is part of the client's transcript. Inline is still
+		// offered — a client that cannot reach this disk has no other way —
+		// but the choice is the client's to make knowingly.
+		description += " " + secret + " become part of the client's transcript"
+		if withFile {
+			description += "; file keeps them out of it"
+		}
+		description += "."
 	}
 
 	return description
+}
+
+// mcpSecretDocuments are the kinds of document that carry a secret, with what
+// in them is one. A test holds the list to the verbs that send one.
+var mcpSecretDocuments = map[string]string{
+	"credential":         "Its secret fields",
+	"credential payload": "Its secret fields",
+	"account":            "Its contents, the person's password included,",
+	"password":           "Its contents, the person's new password,",
 }
 
 // sentence ends a summary or a refusal the way a description reads: the tree's
@@ -1025,6 +1062,22 @@ func (t *mcpTool) argv(arguments map[string]any, forward []string) (mcpCall, err
 			continue
 		}
 
+		if list, isList := value.([]any); isList && len(list) == 0 && slices.Contains(t.verb.NotBlank, flag.name) {
+			return mcpCall{}, mcp.BadParamsf("%s is an empty list: name at least one, or leave it out", flag.property)
+		}
+		if t.takesJSON(flag) {
+			// The value is JSON carried as text. A client that sends the
+			// object itself means the same thing.
+			switch value.(type) {
+			case map[string]any, []any:
+				encoded, err := json.Marshal(value)
+				if err != nil {
+					return mcpCall{}, mcp.BadParamsf("%s cannot be encoded: %v", flag.property, err)
+				}
+				value = string(encoded)
+			}
+		}
+
 		rendered, err := flag.argv(value)
 		if err != nil {
 			return mcpCall{}, err
@@ -1043,7 +1096,12 @@ func (t *mcpTool) argv(arguments map[string]any, forward []string) (mcpCall, err
 			if _, both := arguments["file"]; both {
 				return mcpCall{}, mcp.BadParamsf("%s takes file or %s, not both", t.verb.Path, mcpDocumentProperty)
 			}
-			if _, isObject := value.(map[string]any); !isObject {
+			_, isObject := value.(map[string]any)
+			_, isArray := value.([]any)
+			switch {
+			case t.verb.DocumentArray && !isArray:
+				return mcpCall{}, mcp.BadParamsf("%s must be a JSON array of objects", mcpDocumentProperty)
+			case !t.verb.DocumentArray && !isObject:
 				return mcpCall{}, mcp.BadParamsf("%s must be a JSON object", mcpDocumentProperty)
 			}
 
@@ -1086,6 +1144,12 @@ func (t *mcpTool) argv(arguments map[string]any, forward []string) (mcpCall, err
 	return call, nil
 }
 
+// takesJSON reports whether a flag of the tool holds JSON written as text.
+func (t *mcpTool) takesJSON(flag mcpFlag) bool {
+	return flag.kind == mcpFlagString &&
+		(flag.name == "filter" || mcpPathArguments[t.verb.Path][flag.property].use == mcpPathAtFile)
+}
+
 // argv is one flag and the value the caller gave it, spelled the way the
 // command line spells them.
 //
@@ -1112,12 +1176,14 @@ func (f mcpFlag) argv(value any) ([]string, error) {
 
 		return []string{"--" + f.name, strconv.FormatInt(held, 10)}, nil
 	case mcpFlagNumber:
-		held, ok := value.(float64)
-		if !ok {
+		switch held := value.(type) {
+		case json.Number:
+			return []string{"--" + f.name, held.String()}, nil
+		case float64:
+			return []string{"--" + f.name, strconv.FormatFloat(held, 'g', -1, 64)}, nil
+		default:
 			return nil, mcp.BadParamsf("--%s takes a number", f.name)
 		}
-
-		return []string{"--" + f.name, strconv.FormatFloat(held, 'g', -1, 64)}, nil
 	case mcpFlagList:
 		held, ok := value.([]any)
 		if !ok {
@@ -1146,10 +1212,20 @@ func (f mcpFlag) argv(value any) ([]string, error) {
 }
 
 // mcpWholeNumber accepts a JSON number that is whole, which is what an integer
-// property is: encoding/json decodes every number as a float64, so an integer
+// property is: a number arrives as the text the client wrote, or as a float64, so an integer
 // property has to be read back out of one.
 func mcpWholeNumber(value any) (int64, bool) {
 	switch held := value.(type) {
+	case json.Number:
+		if whole, err := held.Int64(); err == nil {
+			return whole, true
+		}
+		number, err := held.Float64()
+		if err != nil {
+			return 0, false
+		}
+
+		return mcpWholeNumber(number)
 	case float64:
 		whole := int64(held)
 		if float64(whole) != held {

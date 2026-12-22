@@ -6,6 +6,8 @@ kilasflow_commands:
   - kilasflow node list
   - kilasflow node describe
   - kilasflow node options
+  - kilasflow node schema
+  - kilasflow node icon
   - kilasflow api
   - kilasflow workflow get
   - kilasflow run
@@ -42,8 +44,8 @@ kilasflow_not_shipped: []
 - Some ports are computed from the configuration: `kilasflow.switch` declares one output per rule, and `kilasflow.merge` takes its input count from `numberInputs`, so a connection must name a port the configuration actually produced.
 - The `kind` decides the stored value shape, and the set of kinds is closed — the server refuses an unknown one at registration. See references/PROPERTY_KINDS.md for every kind and what it stores.
 - A value on the customer's service is loaded, not guessed: `kilasflow node options <type> --property <key>` takes `--version`, `--mode` (a resource locator's mode), `--credential <credentialId>` and the parameters the list depends on, `--param name=value` (repeatable, a string) or `--parameters '<json object>'` (`@file.json` or `-` for stdin). The same body as a file goes through the escape hatch: `kilasflow api load-node-property-options --path type=<type> --body @node.json`. See references/LOAD_OPTIONS.md.
-- A resource mapper's columns are the sibling operation: `kilasflow api load-node-property-schema --path type=<type> --body @mapper.json` (`load-node-property-schema`).
-- Presentation is served, not remembered: `kilasflow api get-node-icon --path type=<type>` (`get-node-icon`, with `--query theme=light` or `dark`) answers only for a node that ships artwork; a `builtin:` glyph resolves to a component the editor already has and returns no bytes.
+- A resource mapper's columns are the sibling operation: `kilasflow node schema <type> --property <key>` (`load-node-property-schema`), with the flags `node options` takes.
+- Presentation is served, not remembered: `kilasflow node icon <type>` (`get-node-icon`, with `--theme light` or `dark`, and `--out <path>` to save it) answers only for a node that ships artwork; a `builtin:` glyph resolves to a component the editor already has and returns no bytes.
 - A document may carry a version this installation does not register: resolution is downward, so a node imported as n8n's Set 3.4 runs against version 1's shape without the document being rewritten, and `typeVersion` left unset means the registry's current version (docs: concepts/node-registry).
 - Shared settings every built-in declares are `continueOnFail`, `retryOnFail`, `timeoutSeconds`, `maxTries`, `waitBetweenTries` and `alwaysOutputData`. The compiler bounds the numeric ones and accepts `onError` as `stopWorkflow`, `continueRegularOutput` or `continueErrorOutput`, adding an `error` output port for the branch form.
 - A node's own timeout parameter is not the shared `timeoutSeconds` setting — the two collided, which is why some nodes read a renamed key as well.
@@ -68,7 +70,7 @@ what are you configuring?
 |        the same body as a file: kilasflow api load-node-property-options --path type=<type> --body @node.json
 |
 +-- a resource mapper's columns
-|     -> kilasflow api load-node-property-schema --path type=<type> --body @mapper.json
+|     -> kilasflow node schema <type> --property <key>
 |
 +-- a field you cannot see
 |     -> the visibility rule, evaluated against parameters with defaults filled in

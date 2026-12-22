@@ -60,9 +60,10 @@ func guardedByOperation() map[string]Verb {
 // better-typed way to ask for the same thing.
 func apiGuardVerb(id string, wrapped Verb) Verb {
 	return Verb{
-		Path:    id,
-		Guarded: true,
-		Refusal: "is `" + wrapped.Path + "`",
+		Path:        id,
+		Guarded:     true,
+		ConsentOnly: wrapped.ConsentOnly,
+		Refusal:     "is `" + wrapped.Path + "`",
 	}
 }
 
@@ -215,6 +216,11 @@ func runAPI(ctx *Context, args []string) error {
 		return err
 	}
 
+	if flags.out == "-" && ctx.Env.overMCP {
+		// A tool result is JSON text: raw bytes in it would come back changed,
+		// so the answer goes into the envelope as it does without --out.
+		flags.out = ""
+	}
 	if flags.out != "" {
 		return writeAPIResponse(ctx, flags.out, resp)
 	}
