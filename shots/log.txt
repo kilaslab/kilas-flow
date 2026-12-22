@@ -1,2 +1,1 @@
-home-phone-light: sideways overflow 234px
-home-phone-dark: sideways overflow 234px
+search-phone: FAILED keyboard.type: text: expected string, got object
