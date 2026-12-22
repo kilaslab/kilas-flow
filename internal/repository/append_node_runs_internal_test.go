@@ -38,14 +38,27 @@ func TestAppendNodeRunsInOneStatement(t *testing.T) {
 func appendsInOneStatement(t *testing.T, db *gorm.DB) {
 	t.Helper()
 	const tenant, id = "append-tenant", "append-execution"
-	clear := func() { db.Exec("DELETE FROM execution_node_runs WHERE tenant_id = ?", tenant) }
-	clear()
-	seedClaimRows(t, db, "append-", []claimRow{{id: id, tenant: tenant, status: string(execution.StatusRunning)}})
-	t.Cleanup(clear)
-	if err := db.Model(&executionModel{}).Where("id = ?", id).Update("lease_owner", "worker").Error; err != nil {
-		t.Fatal(err)
+	clear := func() {
+		for _, table := range []string{"execution_node_runs", "executions", "workflow_versions", "workflows"} {
+			db.Exec("DELETE FROM "+table+" WHERE tenant_id = ?", tenant)
+		}
 	}
-	now := time.Now().UTC()
+	clear()
+	t.Cleanup(clear)
+	now, empty := time.Now().UTC(), []byte("{}")
+	seed := func(statement string, arguments ...any) {
+		if err := db.Exec(statement, arguments...).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	seed(`INSERT INTO workflows (id, tenant_id, name, active, latest_revision, active_version_id, created_at, updated_at)
+		VALUES (?, ?, 'Append', false, 1, '', ?, ?)`, "append-wf", tenant, now, now)
+	seed(`INSERT INTO workflow_versions (id, tenant_id, workflow_id, revision, schema_version, definition, created_at)
+		VALUES (?, ?, ?, 1, 1, ?, ?)`, "append-ver", tenant, "append-wf", empty, now)
+	seed(`INSERT INTO executions (id, tenant_id, workflow_id, workflow_version_id, status, trigger, trigger_node_id,
+		parent_execution_id, input, output, error, started_at, lease_owner)
+		VALUES (?, ?, ?, ?, ?, 'manual', '', '', ?, ?, ?, ?, 'worker')`,
+		id, tenant, "append-wf", "append-ver", string(execution.StatusRunning), empty, empty, empty, now)
 	rows := make([]executionNodeRunModel, nodeRunInsertRows)
 	for index := range rows {
 		rows[index] = executionNodeRunModel{
