@@ -68,14 +68,16 @@ func (store *GORMExecutionStore) DiscardUnsaved(
 	due := func(query *gorm.DB) *gorm.DB {
 		return query.Where("discard_after IS NOT NULL AND discard_after <= ? AND status IN ?", cutoff, finishedExecutionStatuses)
 	}
+	pace := newSweepPace(batch)
 	total := 0
 	for {
 		if err := ctx.Err(); err != nil {
 			return total, err
 		}
+		wanted := pace.batch
 		var candidates []expiredExecution
 		if err := due(store.db.WithContext(ctx).Model(&executionModel{}).Select("id", "tenant_id")).
-			Order("discard_after ASC, id ASC").Limit(batch).Find(&candidates).Error; err != nil {
+			Order("discard_after ASC, id ASC").Limit(wanted).Find(&candidates).Error; err != nil {
 			return total, fmt.Errorf("read the unsaved executions to discard: %w", err)
 		}
 		if len(candidates) == 0 {
@@ -92,13 +94,16 @@ func (store *GORMExecutionStore) DiscardUnsaved(
 		for _, candidate := range candidates {
 			ids = append(ids, candidate.ID)
 		}
-		removed, err := store.deleteExecutionRows(ctx, ids, due)
+		removed, held, err := store.deleteExecutionRows(ctx, ids, due)
 		if err != nil {
 			return total, err
 		}
 		total += removed
-		if removed == 0 || len(candidates) < batch {
+		if removed == 0 || len(candidates) < wanted {
 			return total, nil
+		}
+		if err := rest(ctx, pace.took(held)); err != nil {
+			return total, err
 		}
 	}
 }

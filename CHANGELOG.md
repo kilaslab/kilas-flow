@@ -1046,6 +1046,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   The same holds for both HTTP Request Tools, and the template scoreboard
   counts the credentials a node uses, the way the import asks for them.
 
+- **Clearing old runs no longer holds up a busy SQLite server.** With
+  `execution.retention` set, the sweep that runs every fifteen minutes deleted
+  its batches back to back, and SQLite has one connection to share: in a load
+  test, clearing 8,500 runs kept webhook callers waiting for up to 23 seconds.
+  A sweep now takes a quarter of the database's time at most, in batches of
+  about 50 ms.
 - A batch of any Loop Over Items no longer starts afresh the 100-pass count of
   a poll through a Wait that the Loop Over Items is not wrapped around, so a
   poll that feeds batches on every pass still stops at its cap.

@@ -454,9 +454,13 @@ cursor is opaque; treat it as a token to hand back, not a value to construct.
 Execution retention exists and is **off by default.** `execution.retention`
 deletes a finished execution — with its node runs and its stored binary payloads
 — once it has been finished for longer than the configured age. A pruner sweeps
-every fifteen minutes in bounded batches, selects by `finished_at` rather than
-`started_at`, and never touches a queued, running, cancelling or still-waiting
-row. A workflow can also ask for its own runs not to be kept at all, which is
+every fifteen minutes, selects by `finished_at` rather than `started_at`, and
+never touches a queued, running, cancelling or still-waiting row. It deletes in
+batches sized to hold the database for about 50 ms and rests three times as long
+after each, so clearing a backlog takes a while and leaves the server
+answering. On SQLite the database file does not shrink: the space is used again
+for new runs, and `VACUUM`, with the server stopped, is what hands it back to the
+disk. A workflow can also ask for its own runs not to be kept at all, which is
 [the next section](#which-runs-are-kept) and does not depend on retention. Zero, the default, means keep everything, so an installation nobody
 configured keeps growing; that default is deliberate, because an operator who has
 never configured retention must not discover that a new build deleted the history

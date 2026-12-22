@@ -1,0 +1,58 @@
+package repository
+
+import (
+	"context"
+	"time"
+)
+
+// A sweep deletes in small transactions, and still it can shut everyone else
+// out. SQLite has one writer and this server one connection to it, so with the
+// batches back to back every query of a request waits for a batch of its own:
+// clearing a quarter of an hour's runs kept webhook callers waiting for up to
+// 23 seconds in a load test. PostgreSQL has room beside a sweep, and loses
+// nothing by the sweep taking a little longer.
+const (
+	// sweepBatchTime is how long one batch should hold the database.
+	sweepBatchTime = 50 * time.Millisecond
+	// sweepRest is how long a sweep then leaves it alone, in batches: a sweep
+	// takes a quarter of the database's time and no more.
+	sweepRest = 3
+	// sweepFirstBatch is what a sweep starts with, before it knows how long a
+	// row takes here. That depends on the payloads and the disk, a hundredfold
+	// between a run of a few bytes and one of a megabyte.
+	sweepFirstBatch = 20
+)
+
+// sweepPace sizes a sweep's batches by how long they take, and rests between
+// them.
+type sweepPace struct {
+	// batch is how many rows the next transaction takes, limit its most.
+	batch, limit int
+}
+
+func newSweepPace(limit int) *sweepPace {
+	return &sweepPace{batch: min(sweepFirstBatch, limit), limit: limit}
+}
+
+// took learns from a batch that held the database for this long, and answers
+// how long to leave it alone.
+func (pace *sweepPace) took(elapsed time.Duration) time.Duration {
+	next := 2 * pace.batch
+	if elapsed > 0 {
+		next = min(next, int(time.Duration(pace.batch)*sweepBatchTime/elapsed))
+	}
+	pace.batch = min(max(next, 1), pace.limit)
+	return sweepRest * elapsed
+}
+
+// rest leaves the database alone for a while, or until ctx ends.
+func rest(ctx context.Context, pause time.Duration) error {
+	timer := time.NewTimer(pause)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
+}
