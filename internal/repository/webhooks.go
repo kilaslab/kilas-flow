@@ -127,6 +127,9 @@ func (store *GORMWorkflowStore) Resolve(ctx context.Context, method, route strin
 	if err := store.db.WithContext(ctx).
 		Where("method = ? AND route = ?", method, route).
 		First(&model).Error; err != nil {
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			return WebhookBinding{}, fmt.Errorf("resolve webhook: %w: %w", ErrUnavailable, err)
+		}
 		return WebhookBinding{}, mapNotFound(err, "webhook binding")
 	}
 	binding, err := bindingFromModel(model)
@@ -173,7 +176,7 @@ func (store *GORMWorkflowStore) ResolveRoute(ctx context.Context, route string) 
 	if err := store.db.WithContext(ctx).
 		Where("route = ?", route).
 		Order("method ASC").Find(&models).Error; err != nil {
-		return nil, fmt.Errorf("resolve webhook route: %w", err)
+		return nil, fmt.Errorf("resolve webhook route: %w: %w", ErrUnavailable, err)
 	}
 	if len(models) == 0 {
 		return nil, mapNotFound(gorm.ErrRecordNotFound, "webhook binding")

@@ -481,7 +481,7 @@ func (store *GORMAuthStore) FindUserForLogin(ctx context.Context, email string) 
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return User{}, ErrNotFound
 		}
-		return User{}, fmt.Errorf("read user: %w", err)
+		return User{}, fmt.Errorf("read user: %w: %w", ErrUnavailable, err)
 	}
 	return userFromModel(model, true), nil
 }
@@ -575,7 +575,7 @@ func (store *GORMAuthStore) EnsureAPIKey(ctx context.Context, tenant TenantScope
 	// should see.
 	var stored apiKeyModel
 	if err := store.db.WithContext(ctx).Where("prefix = ?", prefix).First(&stored).Error; err != nil {
-		return APIKey{}, fmt.Errorf("read API key: %w", err)
+		return APIKey{}, fmt.Errorf("read API key: %w: %w", ErrUnavailable, err)
 	}
 	if stored.TenantID != tenant.ID {
 		// The prefix was already taken by another tenant's key, so nothing was

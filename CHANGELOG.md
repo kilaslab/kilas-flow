@@ -936,6 +936,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Fixed
 
+- **While its database is away, the server asks callers to try again.** A
+  webhook delivery that arrived while PostgreSQL restarted was answered `404`,
+  the answer for an address that does not exist, which some senders take as a
+  reason to stop; and an API key or a signed-in session was answered `401`, as
+  if it had been revoked. Both are now `503` with `Retry-After`. Nothing was
+  accepted and lost before, and nothing is now.
 - **The server's memory no longer grows with every run.** The live event feed
   kept the output of every step of every execution until the process ended. A
   finished run's events are now kept for a minute, and 64 MiB of them at most,

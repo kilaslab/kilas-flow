@@ -348,6 +348,14 @@ func (handler *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			route, _, _ := strings.Cut(path, "/")
 			handler.logger.Error("a webhook delivery could not be routed", "route", route, "error", err)
 		}
+		// A database that does not answer says nothing about the route, and is
+		// the same for every route there is. 404 would tell a sender the
+		// address is gone, and many stop sending to one that is.
+		if errors.Is(err, repository.ErrUnavailable) {
+			handler.count("", metrics.WebhookRefused)
+			routingUnavailable(w)
+			return
+		}
 		handler.count("", metrics.WebhookRefused)
 		problem(w, http.StatusNotFound, "No active workflow is bound to this webhook.")
 		return
@@ -901,6 +909,13 @@ func (handler *Handler) resolveBinding(ctx context.Context, method, path string)
 	return binding, params, nil
 }
 
+// routingUnavailable answers a request whose route could not be looked up. It
+// asks for the request again, because nothing was accepted.
+func routingUnavailable(w http.ResponseWriter) {
+	w.Header().Set("Retry-After", strconv.Itoa(int(shutdown.RetryAfter/time.Second)))
+	problem(w, http.StatusServiceUnavailable, "The request could not be routed. Try again.")
+}
+
 // errNoBinding is a path nothing answers on. It is a not-found like the
 // repository's, which is what tells it apart from a route that failed.
 var errNoBinding = fmt.Errorf("%w: no binding for this path", repository.ErrNotFound)
@@ -947,6 +962,10 @@ func matchPathParams(pattern string, rest []string) (map[string]any, bool) {
 func (handler *Handler) servePreflight(w http.ResponseWriter, r *http.Request, path string) {
 	route, _, _ := strings.Cut(path, "/")
 	bindings, err := handler.bindings.ResolveRoute(r.Context(), route)
+	if errors.Is(err, repository.ErrUnavailable) {
+		routingUnavailable(w)
+		return
+	}
 	if err != nil || len(bindings) == 0 || bindings[0].Endpoint != nil {
 		problem(w, http.StatusNotFound, "No active workflow is bound to this webhook.")
 		return

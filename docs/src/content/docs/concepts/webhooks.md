@@ -73,6 +73,10 @@ endpoint from confirming which workflows exist. An endpoint that distinguished
 "no such route" from "that route exists but is inactive" would be an oracle for
 enumerating a customer's workflows.
 
+One answer is not a miss: while the server cannot reach its database it cannot
+look a route up, so every address, bound or not, gets `503` with `Retry-After`.
+Nothing was accepted, and the sender should send the request again.
+
 What makes this structurally honest rather than a cosmetic flattening is that the
 different cases genuinely *are* the same case at the storage layer. Bindings
 exist only for active workflows, so routing never has to ask whether a workflow

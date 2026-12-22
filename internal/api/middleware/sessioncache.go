@@ -86,14 +86,13 @@ func lookupMissing(lookup UserLookup) bool {
 
 // current returns the account state behind a session.
 //
-// The second result is false when the state could not be established, which
-// every caller treats as a refusal. A failure is never cached: a lookup that
-// failed because the database was briefly unreachable would otherwise keep
-// refusing every session for the whole TTL after the database came back, and a
-// refusal is already the safe side of a guess.
-func (cache *sessionCache) current(ctx context.Context, session auth.Session) (sessionCacheEntry, bool) {
+// An error means the state could not be established, and no caller admits the
+// session then. A failure is never cached: a lookup that failed because the
+// database was briefly unreachable (repository.ErrUnavailable) would otherwise
+// keep refusing every session for the whole TTL after the database came back.
+func (cache *sessionCache) current(ctx context.Context, session auth.Session) (sessionCacheEntry, error) {
 	if cache == nil {
-		return sessionCacheEntry{}, false
+		return sessionCacheEntry{}, auth.ErrUnauthenticated
 	}
 	if lookupMissing(cache.lookup) {
 		// A deployment that has not wired the lookup refuses sessions rather
@@ -105,7 +104,7 @@ func (cache *sessionCache) current(ctx context.Context, session auth.Session) (s
 			slog.WarnContext(ctx, "browser sessions are refused: no user lookup is wired into the authentication gate",
 				slog.String("field", "middleware.AuthOptions.Users"))
 		})
-		return sessionCacheEntry{}, false
+		return sessionCacheEntry{}, auth.ErrUnauthenticated
 	}
 
 	now := cache.now()
@@ -113,7 +112,7 @@ func (cache *sessionCache) current(ctx context.Context, session auth.Session) (s
 	entry, found := cache.entries[session.Email]
 	cache.mu.Unlock()
 	if found && now.Before(entry.expiresAt) {
-		return entry, true
+		return entry, nil
 	}
 
 	// The read runs outside the lock: it is a database round trip, and holding
@@ -122,7 +121,7 @@ func (cache *sessionCache) current(ctx context.Context, session auth.Session) (s
 	// work, which is cheaper than that serialisation and settles to one entry.
 	user, err := cache.lookup.FindUserForLogin(ctx, session.Email)
 	if err != nil {
-		return sessionCacheEntry{}, false
+		return sessionCacheEntry{}, err
 	}
 	entry = sessionCacheEntry{
 		userID:   user.ID,
@@ -137,7 +136,7 @@ func (cache *sessionCache) current(ctx context.Context, session auth.Session) (s
 	cache.mu.Lock()
 	cache.store(session.Email, entry, now)
 	cache.mu.Unlock()
-	return entry, true
+	return entry, nil
 }
 
 // store writes one entry and drops the expired ones on the way past.
