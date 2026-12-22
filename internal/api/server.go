@@ -183,6 +183,9 @@ type Deps struct {
 	// the endpoint answering 503 rather than accepting events nobody can run,
 	// which is the composition root's way of saying the surface is off.
 	HostEvents handlers.HostEventPublisher
+	// Tools is what lets a host's own agent run workflows as tools, behind
+	// /api/v1/tools. Nil leaves both operations answering 503.
+	Tools handlers.ToolCaller
 	// RateLimiter bounds the run and events APIs per tenant. Nil leaves both
 	// unlimited, which is what a deployment without the per-tenant limiter
 	// wired has always had.

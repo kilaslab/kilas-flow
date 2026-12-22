@@ -60,6 +60,9 @@ const (
 	// history that labelled it "webhook" would send a reader looking for a
 	// delivery that never happened.
 	TriggerHostEvent Trigger = "hostEvent"
+	// TriggerTool is a run the host's own agent started by calling the
+	// workflow as a tool, through POST /api/v1/tools/{name}/call.
+	TriggerTool Trigger = "tool"
 	// TriggerSubworkflow is a run another workflow started.
 	//
 	// Its own value rather than reusing manual: a sub-workflow run has a parent

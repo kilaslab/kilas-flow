@@ -849,7 +849,7 @@ func parseExecutionStatus(value string) (execution.Status, bool) {
 func parseExecutionTrigger(value string) (execution.Trigger, bool) {
 	switch trigger := execution.Trigger(value); trigger {
 	case execution.TriggerManual, execution.TriggerWebhook, execution.TriggerSchedule, execution.TriggerPoll,
-		execution.TriggerHostEvent, execution.TriggerSubworkflow:
+		execution.TriggerHostEvent, execution.TriggerTool, execution.TriggerSubworkflow:
 		return trigger, true
 	default:
 		return "", false

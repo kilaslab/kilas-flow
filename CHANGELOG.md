@@ -35,6 +35,17 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- **Your product's AI agent can run a workflow as a tool.** A workflow that
+  starts with the new **Tool Trigger** has a name, a sentence that says when to
+  use it, and typed inputs. `GET /api/v1/tools` lists every tool a tenant's
+  active workflows publish, with the JSON Schema a model API takes, and
+  `POST /api/v1/tools/{name}/call` checks the input, runs the active revision and
+  answers with what its Respond to Webhook node said. What your backend knows
+  about the call goes in `context`, apart from what the model filled in. With an
+  `Idempotency-Key` a retry never runs the workflow twice, and repeating a call
+  that was still running waits for its answer. The SDK has
+  `listTools` and `callTool`, the CLI and MCP `tool list` and `tool call`. See the
+  [guide](docs/src/content/docs/guides/agent-tools.md).
 - **Code nodes can run on your own Node.js, for speed.** `code.javascript_engine:
   node` runs the JavaScript Code node on the Node.js at
   `code.javascript_node_path` (22.8 or later, the one on `PATH` when empty)
