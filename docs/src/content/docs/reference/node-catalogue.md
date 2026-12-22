@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **151 distinct node types** across **160 type-and-version pairs**: 147 types (154 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **153 distinct node types** across **162 type-and-version pairs**: 149 types (156 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`.
 
@@ -47,8 +47,10 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.emailReadImap`](#kilasflowemailreadimap) | Email Trigger (IMAP) | 1 | Triggers | builtin | — |
 | [`kilasflow.emailSend`](#kilasflowemailsend) | Send Email | 1 | Communication | builtin | — |
 | [`kilasflow.embeddings`](#kilasflowembeddings) | Embeddings | 1 | AI | builtin | — |
+| [`kilasflow.embeddingsAwsBedrock`](#kilasflowembeddingsawsbedrock) | Embeddings AWS Bedrock | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.embeddingsAwsBedrock` |
 | [`kilasflow.embeddingsAzureOpenAi`](#kilasflowembeddingsazureopenai) | Embeddings Azure OpenAI | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.embeddingsAzureOpenAi` |
 | [`kilasflow.embeddingsCohere`](#kilasflowembeddingscohere) | Embeddings Cohere | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.embeddingsCohere` |
+| [`kilasflow.embeddingsGoogleVertex`](#kilasflowembeddingsgooglevertex) | Embeddings Google Vertex | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.embeddingsGoogleVertex` |
 | [`kilasflow.embeddingsHuggingFaceInference`](#kilasflowembeddingshuggingfaceinference) | Embeddings Hugging Face Inference | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.embeddingsHuggingFaceInference` |
 | [`kilasflow.embeddingsMistralCloud`](#kilasflowembeddingsmistralcloud) | Embeddings Mistral Cloud | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.embeddingsMistralCloud` |
 | [`kilasflow.errorTrigger`](#kilasflowerrortrigger) | Error Trigger | 1 | Triggers | builtin | — |
@@ -1098,6 +1100,31 @@ Parameters:
 | `baseUrl` | string | no | `https://api.openai.com/v1` | Any OpenAI-compatible /embeddings endpoint: http://localhost:11434/v1 for a local Ollama (no credential needed), https://generativelanguage.googleapis.com/v1beta/openai for Gemini. |
 | `timeout` | number | no | `60000` | How long one embeddings call may take before it fails. |
 
+## kilasflow.embeddingsAwsBedrock
+
+Turns text into vectors with an Amazon Titan or Cohere embedding model on Amazon Bedrock. Attach it to a Vector Store.
+
+| | |
+| --- | --- |
+| Display name | Embeddings AWS Bedrock |
+| Category | AI (transform) |
+| Versions | `1` |
+| Inputs | — |
+| Outputs | `embedding` (ai_embedding) |
+| Credentials | `aws` (required) |
+| n8n equivalent | `@n8n/n8n-nodes-langchain.embeddingsAwsBedrock` |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `notice` | notice | no | — | An embeddings model is configuration for a vector store rather than a step of its own. Wire its Embedding output into a Vector Store's Embedding input. |
+| `model` | string | yes | — | The ID of a Titan or Cohere embedding model, such as amazon.titan-embed-text-v2:0, or of an inference profile, such as us.cohere.embed-v4:0. The model has to be available in the credential's region. |
+| `options` | collection | no | — | An option you do not add keeps n8n's default. |
+| `options.additionalModelRequestFields` | json | no | `{}` | A JSON object added to each request, such as {"dimensions": 512} for Titan v2 or {"output_dimension": 512} for Cohere v4. |
+| `options.maxRetries` | number | no | `2` | How many more times a throttled or failed request is sent. |
+| `options.timeout` | number | no | `60000` | How long one request may take, in milliseconds. 0 allows this deployment's model ceiling; more than that is refused. |
+
 ## kilasflow.embeddingsAzureOpenAi
 
 Turns text into vectors with an embeddings model deployed in Azure OpenAI. Attach it to a Vector Store.
@@ -1144,6 +1171,29 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `notice` | notice | no | — | An embeddings model is configuration for a vector store rather than a step of its own. Wire its Embedding output into a Vector Store's Embedding input. |
 | `modelName` | options | no | `embed-english-v3.0` | The Cohere embed model. Vectors from one model do not match another's, so keep the model a collection was filled with. Options: `embed-english-light-v3.0`, `embed-english-v3.0`, `embed-multilingual-light-v3.0`, `embed-multilingual-v3.0`. |
+
+## kilasflow.embeddingsGoogleVertex
+
+Turns text into vectors with a Google embedding model on Vertex AI. Attach it to a Vector Store.
+
+| | |
+| --- | --- |
+| Display name | Embeddings Google Vertex |
+| Category | AI (transform) |
+| Versions | `1` |
+| Inputs | — |
+| Outputs | `embedding` (ai_embedding) |
+| Credentials | `googleApi` (required) |
+| n8n equivalent | `@n8n/n8n-nodes-langchain.embeddingsGoogleVertex` |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `notice` | notice | no | — | An embeddings model is configuration for a vector store rather than a step of its own. Wire its Embedding output into a Vector Store's Embedding input. |
+| `projectId` | string | yes | — | The Google Cloud project that has the Vertex AI API enabled and is billed for the calls. |
+| `modelName` | string | no | `text-embedding-005` | The embedding model, such as text-embedding-005 (768 dimensions) or gemini-embedding-001 (3072). Vectors from one model do not match another's. |
+| `location` | string | no | — | Where the model runs, such as us-central1, europe-west4, global, eu or us. Left empty, it is the credential's region, or us-central1 when that is empty too. |
 
 ## kilasflow.embeddingsHuggingFaceInference
 

@@ -1856,6 +1856,8 @@ to the project's host.
 | `@n8n/n8n-nodes-langchain.embeddingsCohere` | `kilasflow.embeddingsCohere` |
 | `@n8n/n8n-nodes-langchain.embeddingsMistralCloud` | `kilasflow.embeddingsMistralCloud` |
 | `@n8n/n8n-nodes-langchain.embeddingsHuggingFaceInference` | `kilasflow.embeddingsHuggingFaceInference` (Hugging Face's own inference only) |
+| `@n8n/n8n-nodes-langchain.embeddingsAwsBedrock` | `kilasflow.embeddingsAwsBedrock` (Titan and Cohere models, with an access key) |
+| `@n8n/n8n-nodes-langchain.embeddingsGoogleVertex` | `kilasflow.embeddingsGoogleVertex` (with a service account) |
 | `@n8n/n8n-nodes-langchain.rerankerCohere` | `kilasflow.rerankerCohere` (on a store's reranker port) |
 | `@n8n/n8n-nodes-langchain.toolVectorStore` | `kilasflow.vectorStoreTool` |
 | `@n8n/n8n-nodes-langchain.retrieverVectorStore` | `kilasflow.retrieverVectorStore` (version 1, into a Question and Answer Chain) |
@@ -2232,9 +2234,31 @@ is implemented), and a Hugging Face node whose `provider` is a third-party
 inference provider (only Hugging Face's own `hf-inference`, or `auto`, which
 means it, serves feature extraction here). A Hugging Face model that answers one
 vector per token rather than one per text fails when it runs, naming a
-sentence-embedding model to choose instead. Embeddings
-AWS Bedrock and Google Vertex are not implemented: both sign with cloud
-credentials (SigV4, a service account) rather than an API key.
+sentence-embedding model to choose instead.
+
+Embeddings AWS Bedrock and Embeddings Google Vertex import the same way, onto
+nodes that sign with a cloud account instead of an API key.
+
+- **AWS Bedrock** keeps `model` and the options `additionalModelRequestFields`,
+  `maxRetries` and `timeout` (milliseconds), with an `aws` credential. Titan
+  takes one text a request, so up to five requests run at once; Cohere's models
+  take 96 texts a request. A `model` of any other family is refused, and the ARN
+  of a provisioned model or an application inference profile is read as Titan,
+  as n8n reads it. The import blocks a node with no model, and one that signed in
+  with AWS (Assume Role): only an access key is implemented.
+- **Google Vertex** keeps `projectId`, `modelName` and `location`, with a
+  `googleApi` credential. n8n reads an empty region from the credential, which an
+  export does not hold, so the import adds a note to set it, on the credential or
+  on the node; left empty it is `us-central1`, where n8n's credential now starts
+  on `global`. Stored text is embedded as `RETRIEVAL_DOCUMENT` and a search as
+  `RETRIEVAL_QUERY`. A text over a model's own limit (2,048 tokens for
+  `text-embedding-005`) is cut there by Google without an error, so split long
+  documents first. `gemini-embedding-2` models are refused: Vertex AI serves them
+  through another method. The import blocks a node with no project, and one that
+  signed in with n8n's `googleVertexAiApi` credential.
+
+Both send a throttled request (429) or a server error again, twice unless the
+Bedrock node's `maxRetries` says otherwise, waiting as the provider asks.
 
 The Anthropic Chat Model imports onto a native node that speaks Anthropic's
 Messages API, tool use and thinking included, with an `anthropicApi` credential.

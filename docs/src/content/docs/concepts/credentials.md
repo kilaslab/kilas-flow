@@ -178,6 +178,7 @@ the type:
 | `cohereApi` | the host of the credential's own **Base URL** — `api.cohere.com` by default, or the gateway you set |
 | `mistralCloudApi` | `api.mistral.ai` only |
 | `huggingFaceApi` | `huggingface.co` and `router.huggingface.co`; a dedicated Inference Endpoint needs its host listed, since anyone can run one |
+| `aws` | `bedrock-runtime.<region>.amazonaws.com` and `sts.<region>.amazonaws.com` for the credential's own **Region**; a model whose ARN names another region needs that region's `bedrock-runtime` host listed |
 | `googleDriveOAuth2Api`, `gmailOAuth2`, `googleSheetsOAuth2Api`, `googleSheetsTriggerOAuth2Api`, `googleCalendarOAuth2Api`, `googleDocsOAuth2Api`, `googleTasksOAuth2Api`, `googleAnalyticsOAuth2Api`, `youTubeOAuth2Api`, `googleOAuth2Api`, `googleAdsOAuth2Api`, `googleApi` | the Google API and sign-in hosts |
 | `telegramApi` | the host of the credential's own **Base URL** — `api.telegram.org` by default, or your local Bot API server |
 | `wahaApi` | the host of the credential's own **Base URL** |
@@ -513,7 +514,7 @@ every tenant can open every file the server can.
 ## The built-in catalogue
 
 <!-- generated:credential-types -->
-63 credential types ship.
+64 credential types ship.
 <!-- /generated:credential-types -->
 
 They are all declared in one place. The count covers the built-in types only:
@@ -557,6 +558,7 @@ those are not in this table.
 | `cohereApi` | Cohere, for Embeddings Cohere: the API key, sent as a bearer token, and an optional base URL for a gateway |
 | `mistralCloudApi` | Mistral AI, for Embeddings Mistral Cloud: the API key, sent as a bearer token |
 | `huggingFaceApi` | Hugging Face, for Embeddings Hugging Face Inference and the Hugging Face Inference Model: an access token allowed to call Inference Providers, sent as a bearer token |
+| `aws` | an AWS IAM access key, for Embeddings AWS Bedrock: the region, the access key ID, the secret access key and, for a temporary key, its session token. See [AWS access keys](#aws-access-keys) |
 | `serpApi` | SerpAPI, for the SerpAPI tool of an AI Agent: the account's API key, sent as the `api_key` query parameter |
 | `qdrantApi` | Qdrant, for the Qdrant vector store: the server's URL and an optional API key, sent as the `api-key` header; its test lists the collections |
 | `pineconeApi` | Pinecone, for the Pinecone vector store: the project's API key, sent as the `Api-Key` header only to `api.pinecone.io` and to `https` index hosts under `pinecone.io`; its test lists the project's indexes |
@@ -567,7 +569,7 @@ those are not in this table.
 | `gmailOAuth2` | Gmail, signed in with OAuth2; the client ID and secret are your own Google Cloud project's or the platform app's |
 | `googleSheetsOAuth2Api` | the Google Sheets node, signed in with OAuth2; the client ID and secret are your own Google Cloud project's or the platform app's |
 | `googleSheetsTriggerOAuth2Api` | the Google Sheets Trigger, signed in with OAuth2 under its own credential type, as n8n keeps it; same client ID and secret rules |
-| `googleApi` | a Google service account, for the Google Sheets node and trigger (Authentication: Service Account): the account's email, its private key and, for domain-wide delegation, the Workspace user to act as. See [Google service accounts](#google-service-accounts) |
+| `googleApi` | a Google service account, for the Google Sheets node and trigger (Authentication: Service Account): the account's email, its private key and, for domain-wide delegation, the Workspace user to act as. Embeddings Google Vertex uses it too, in the region it names. See [Google service accounts](#google-service-accounts) |
 | `airtableTokenApi` | the Airtable node: a personal access token, sent as a bearer token; its test reads `GET https://api.airtable.com/v0/meta/whoami` |
 | `googleCalendarOAuth2Api` | the Google Calendar node and Google Calendar Trigger, signed in with OAuth2 (scope `calendar`); same client ID and secret rules |
 | `googleDocsOAuth2Api` | the Google Docs node, signed in with OAuth2 (scopes `documents` and `drive.file`); same client ID and secret rules |
@@ -1040,7 +1042,7 @@ fails. Without rotation nothing is refreshed.
 A `googleApi` credential signs in as a Google Cloud service account instead of
 as a person. Its field keys are n8n's: **Service account email** (`email`), **Private
 key** (`privateKey`, secret) and the optional **Impersonate a user**
-(`delegatedEmail`). The private key may be pasted as the PEM block, with its line
+(`delegatedEmail`) and **Region** (`region`, for Vertex AI only). The private key may be pasted as the PEM block, with its line
 breaks written as `\n` the way the JSON key file holds them, or as the whole
 JSON key file, in which case the email is read from it when the field is empty.
 PKCS#8 (`BEGIN PRIVATE KEY`, what Google issues) and PKCS#1
@@ -1072,11 +1074,50 @@ by the node, never by the credential. With domain-wide delegation the Workspace
 admin must authorize the client ID for each scope used. A service account sees
 only the spreadsheets shared with its address unless it impersonates a user.
 
+[Embeddings Google Vertex](/reference/node-catalogue/#kilasflowembeddingsgooglevertex)
+asks for `cloud-platform`, whose reach is what IAM grants the account: give it
+the Vertex AI User role (`roles/aiplatform.user`) in the project, and enable the
+Vertex AI API there. It always calls as the service account itself; **Impersonate
+a user** is for Workspace data and is not sent to Vertex AI. **Region** is where
+its models run when the node names no region of its own, and `us-central1` when
+it is empty. Set it when the text has to stay in one place.
+
 A service account is not a generic credential: the HTTP Request node and the
 other Google nodes refuse it, because its token is minted per node and scope.
 Its test mints a token and asks the Sheets API for a spreadsheet that does not
 exist. A `404` means Google accepted the token; a `403` usually means the Sheets
-API is not enabled in the account's Cloud project.
+API is not enabled in the account's Cloud project, which a credential used only
+for Vertex AI does not need. The test does not call Vertex AI.
+
+## AWS access keys
+
+An `aws` credential holds an IAM access key under n8n's field keys: **Region**
+(`region`, `us-east-1` when empty), **Access key ID** (`accessKeyId`), **Secret
+access key** (`secretAccessKey`, secret) and, for a temporary key AWS STS issued,
+**Session token** (`sessionToken`, secret). A temporary key stops working when
+its token expires; nothing renews it.
+
+The secret access key is never sent. Each request carries a signature made with
+it (AWS Signature Version 4), which covers the host, the path and the body and is
+good for a few minutes, so the server's clock has to be right. A session token
+does go with the request, in `X-Amz-Security-Token`, so a signed request follows
+no redirect at all.
+
+Like a service account, the key is not a generic credential: the signature names
+one AWS service, so only a node that calls that service can use it, and the HTTP
+Request node refuses it. Today that is Embeddings AWS Bedrock, which needs
+`bedrock:InvokeModel` on the model.
+
+A region is a part of the host a request goes to, so only a region code is
+accepted. China's regions and AWS's isolated ones do not answer under
+`amazonaws.com` and are refused. Changing the region moves the hosts the key is
+for, so the secret has to be entered again.
+
+Its test signs a `GetCallerIdentity` request to AWS STS in the credential's
+region, which needs no permission: it proves the key, not what the key may do.
+AWS's error code is shown when it is refused, never its message, which can repeat
+the session token. Roles (`awsAssumeRole` in n8n) and the server's own AWS
+identity are not supported.
 
 ## Source
 
@@ -1094,6 +1135,8 @@ API is not enabled in the account's Cloud project.
 
 `internal/credentials/serviceaccount.go` (the `googleApi` type, its key parsing,
 the JWT bearer exchange and the token cache),
+`internal/credentials/aws.go` (the `aws` type and its test) and
+`internal/awssigv4/awssigv4.go` (the request signature),
 `internal/nodepack/credentialtypes.go` (a pack's `credentialTypes`: the
 declaration, its checks and its registration) and `internal/nodepack/loaddir.go`
 (the two-pass load that registers them before any pack installs),

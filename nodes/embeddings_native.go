@@ -5,7 +5,9 @@ package nodes
 // deployment and signs with an api-key header; Cohere, whose /v2/embed takes
 // texts and an input type; Mistral, which speaks the protocol at its own
 // address and with its own key; and Hugging Face's feature-extraction
-// pipeline, which answers a bare array of vectors.
+// pipeline, which answers a bare array of vectors. Amazon Bedrock and Google
+// Vertex AI, which sign with a cloud account rather than a key, are in
+// embeddings_cloud.go.
 //
 // Each is a node of its own named after n8n's type, so an imported
 // `embeddingsCohere` maps by the identity on the last segment, its parameters
@@ -24,11 +26,16 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"math/rand/v2"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/ai"
@@ -60,6 +67,8 @@ const (
 	embeddingsProviderCohere       = "cohere"
 	embeddingsProviderMistralCloud = "mistralCloud"
 	embeddingsProviderHuggingFace  = "huggingFaceInference"
+	embeddingsProviderAWSBedrock   = "awsBedrock"
+	embeddingsProviderGoogleVertex = "googleVertex"
 )
 
 // n8n's defaults, written by a new node and read for an imported one that
@@ -116,6 +125,24 @@ type providerEmbeddings struct {
 	request func(secret engine.Credential, descriptor map[string]any, texts []string, purpose embeddingsPurpose) (providerCall, error)
 	// decode reads one batch's vectors out of a 200 response.
 	decode func(payload []byte) ([][]float64, error)
+
+	// The rest is for a provider that signs with a cloud account. Left out,
+	// the credential's apiKey is placed as providerCall says, batches go one
+	// after another, and a refused request is not sent again.
+
+	// authorize signs one attempt, whose body is final. It runs again for a
+	// retry, since a signature carries its time.
+	authorize func(ctx context.Context, executor *EmbeddingsExecutor, secret engine.Credential, call providerCall, request *http.Request, body []byte) error
+	// secretFields are the credential's fields withheld from an error.
+	secretFields []string
+	// limits answers a batch's texts and characters where they depend on the
+	// model or the region, in place of maxBatch and maxBatchChars.
+	limits func(secret engine.Credential, descriptor map[string]any) (texts, chars int, err error)
+	// parallel is how many batches may be in flight at once.
+	parallel int
+	// retries is how many more times a throttled or failed request is sent,
+	// unless the descriptor's maxRetries says otherwise.
+	retries int
 }
 
 // providerCall is one batch's request before it is signed.
@@ -125,6 +152,8 @@ type providerCall struct {
 	// bearer header.
 	keyHeader string
 	body      any
+	// region is the AWS region the call is signed for.
+	region string
 }
 
 var providerEmbeddingsTable = []providerEmbeddings{
@@ -167,6 +196,8 @@ var providerEmbeddingsTable = []providerEmbeddings{
 		maxBatch: 64, defaultBatch: 64, stripNewLines: true,
 		request: huggingFaceEmbeddingsRequest, decode: decodeHuggingFaceEmbeddings,
 	},
+	bedrockEmbeddingsProvider,
+	vertexEmbeddingsProvider,
 }
 
 func providerEmbeddingsByID(id string) (providerEmbeddings, bool) {
@@ -187,7 +218,7 @@ func providerEmbeddingsByNodeType(nodeType string) (providerEmbeddings, bool) {
 	return providerEmbeddings{}, false
 }
 
-// ProviderEmbeddingsNodes builds the four node definitions.
+// ProviderEmbeddingsNodes builds one node definition per provider.
 func ProviderEmbeddingsNodes() []node.Definition {
 	definitions := make([]node.Definition, 0, len(providerEmbeddingsTable))
 	for _, provider := range providerEmbeddingsTable {
@@ -317,12 +348,22 @@ func providerEmbeddingsParameters(provider providerEmbeddings) []node.PropertyDe
 				},
 			},
 		}
+	case embeddingsProviderAWSBedrock:
+		return bedrockEmbeddingsParameters()
+	case embeddingsProviderGoogleVertex:
+		return vertexEmbeddingsParameters()
 	}
 	return nil
 }
 
 func validateProviderEmbeddings(provider providerEmbeddings) workflow.ConfigValidator {
 	return func(n workflow.Node) error {
+		switch provider.id {
+		case embeddingsProviderAWSBedrock:
+			return validateBedrockEmbeddings(n)
+		case embeddingsProviderGoogleVertex:
+			return validateVertexEmbeddings(n)
+		}
 		if provider.defaultModel == "" && statementText(n.Parameters, provider.modelKey) == "" {
 			return fmt.Errorf("model (the deployment name) is required")
 		}
@@ -352,7 +393,7 @@ func executeProviderEmbeddings(ctx context.Context, ir workflow.IRNode, _ workfl
 		return nil, fmt.Errorf("node %q: a %s credential is required", ir.Name, provider.credentialType)
 	}
 	model := strings.TrimSpace(textValue(ir.Parameters[provider.modelKey], provider.defaultModel))
-	if model == "" {
+	if model == "" && provider.id == embeddingsProviderAzureOpenAI {
 		return nil, fmt.Errorf("node %q: model (the deployment name) is required", ir.Name)
 	}
 	options := mapValue(ir.Parameters["options"])
@@ -392,6 +433,14 @@ func executeProviderEmbeddings(ctx context.Context, ir workflow.IRNode, _ workfl
 		if hfProvider := strings.TrimSpace(textValue(options["provider"], "auto")); hfProvider != "auto" && hfProvider != "hf-inference" {
 			return nil, fmt.Errorf("node %q: provider %q is not supported: only hf-inference (or auto) serves feature extraction here",
 				ir.Name, hfProvider)
+		}
+	case embeddingsProviderAWSBedrock:
+		if err := describeBedrockEmbeddings(descriptor, options); err != nil {
+			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+		}
+	case embeddingsProviderGoogleVertex:
+		if err := describeVertexEmbeddings(descriptor, ir.Parameters); err != nil {
+			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
 	}
 	return workflow.NodeOutput{{{JSON: map[string]any{descriptorKey: descriptor}}}}, nil
@@ -436,13 +485,17 @@ func (executor *EmbeddingsExecutor) embedWithProvider(ctx context.Context, nodeN
 	if secret.Type != provider.credentialType {
 		return nil, fmt.Errorf("node %q: credential %q is a %s credential, not %s", nodeName, secret.Name, secret.Type, provider.credentialType)
 	}
-	apiKey := secret.Fields["apiKey"]
-	if strings.TrimSpace(apiKey) == "" {
+	if provider.authorize == nil && strings.TrimSpace(secret.Fields["apiKey"]) == "" {
 		return nil, fmt.Errorf("node %q: credential %q holds no API key", nodeName, secret.Name)
 	}
-	batchSize := positiveInt(numberValue(descriptor["batchSize"]))
+	batchSize, batchChars := positiveInt(numberValue(descriptor["batchSize"])), provider.maxBatchChars
 	if batchSize == 0 || batchSize > provider.maxBatch {
 		batchSize = provider.defaultBatch
+	}
+	if provider.limits != nil {
+		if batchSize, batchChars, err = provider.limits(secret, descriptor); err != nil {
+			return nil, fmt.Errorf("node %q: %w", nodeName, err)
+		}
 	}
 	timeout := 60 * time.Second
 	if milliseconds := numberValue(descriptor["timeout"]); milliseconds > 0 {
@@ -456,31 +509,48 @@ func (executor *EmbeddingsExecutor) embedWithProvider(ctx context.Context, nodeN
 		}
 	}
 	scope := secret.RedirectScope()
+	if provider.authorize != nil {
+		// Signed for one host and path, or carrying an account-wide token:
+		// neither API redirects, so nothing is followed.
+		scope = safehttp.NoRedirects()
+	}
 	ctx = safehttp.WithCredentialScope(ctx, scope)
-	vectors := make([][]float64, 0, len(prepared))
-	for _, batch := range embeddingBatches(prepared, batchSize, provider.maxBatchChars) {
+	retries := provider.retries
+	if value, present := descriptor["maxRetries"]; present && provider.retries > 0 {
+		retries = positiveInt(numberValue(value))
+	}
+	batches := embeddingBatches(prepared, batchSize, batchChars)
+	answers, err := inParallel(ctx, len(batches), provider.parallel, func(ctx context.Context, index int) ([][]float64, error) {
+		batch := batches[index]
 		call, err := provider.request(secret, descriptor, batch, purpose)
 		if err != nil {
-			return nil, fmt.Errorf("node %q: %w", nodeName, err)
+			return nil, err
 		}
 		target, err := url.Parse(call.url)
 		if err != nil || target.Host == "" {
-			return nil, fmt.Errorf("node %q: the %s address is not a valid URL", nodeName, provider.displayName)
+			return nil, fmt.Errorf("the %s address is not a valid URL", provider.displayName)
 		}
 		if err := executor.policy.CheckURL(target); err != nil {
-			return nil, fmt.Errorf("node %q: %w", nodeName, err)
+			return nil, err
 		}
 		if !secret.AllowsHost(target.Host) {
-			return nil, fmt.Errorf("node %q: credential %q is not allowed for host %q", nodeName, secret.Name, target.Hostname())
+			return nil, fmt.Errorf("credential %q is not allowed for host %q", secret.Name, target.Hostname())
 		}
-		got, err := executor.sendProviderBatch(ctx, provider, call, apiKey, timeout)
+		got, err := executor.sendProviderBatch(ctx, provider, call, secret, timeout, retries)
 		if err != nil {
-			return nil, fmt.Errorf("node %q: %w", nodeName, err)
+			return nil, err
 		}
 		if len(got) != len(batch) {
-			return nil, fmt.Errorf("node %q: %s answered %d vectors for %d texts", nodeName, provider.displayName, len(got), len(batch))
+			return nil, fmt.Errorf("%s answered %d vectors for %d texts", provider.displayName, len(got), len(batch))
 		}
-		vectors = append(vectors, got...)
+		return got, nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("node %q: %w", nodeName, err)
+	}
+	vectors := make([][]float64, 0, len(prepared))
+	for _, answer := range answers {
+		vectors = append(vectors, answer...)
 	}
 	for index, vector := range vectors {
 		if len(vector) == 0 {
@@ -496,37 +566,24 @@ func (executor *EmbeddingsExecutor) embedWithProvider(ctx context.Context, nodeN
 
 // sendProviderBatch sends one batch and decodes its vectors. A refusal is
 // reported with its status and the provider's own message, with the key
-// removed should the provider echo it.
-func (executor *EmbeddingsExecutor) sendProviderBatch(ctx context.Context, provider providerEmbeddings, call providerCall, apiKey string, timeout time.Duration) ([][]float64, error) {
+// removed should the provider echo it. Each attempt has the whole timeout, as
+// a chat model's does.
+func (executor *EmbeddingsExecutor) sendProviderBatch(ctx context.Context, provider providerEmbeddings, call providerCall, secret engine.Credential, timeout time.Duration, retries int) ([][]float64, error) {
 	body, err := json.Marshal(call.body)
 	if err != nil {
 		return nil, fmt.Errorf("the %s request does not encode as JSON: %w", provider.displayName, err)
 	}
-	ctx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-	outbound, err := http.NewRequestWithContext(ctx, http.MethodPost, call.url, bytes.NewReader(body))
-	if err != nil {
-		return nil, fmt.Errorf("the %s request could not be built: %w", provider.displayName, err)
-	}
-	outbound.Header.Set("Content-Type", "application/json")
-	outbound.Header.Set("Accept", "application/json")
-	if call.keyHeader != "" {
-		outbound.Header.Set(call.keyHeader, apiKey)
-	} else {
-		outbound.Header.Set("Authorization", "Bearer "+apiKey)
-	}
-	response, err := executor.client.Do(outbound)
-	if err != nil {
-		return nil, safehttp.RedactError(err)
-	}
-	defer response.Body.Close()
-	payload, err := io.ReadAll(io.LimitReader(response.Body, 32<<20))
-	if err != nil {
-		return nil, fmt.Errorf("the %s response could not be read: %w", provider.displayName, err)
-	}
-	if response.StatusCode != http.StatusOK {
-		message := providerErrorMessage(payload, apiKey)
-		return nil, fmt.Errorf("%s refused the request with status %d: %s", provider.displayName, response.StatusCode, message)
+	var payload []byte
+	for attempt := 0; ; attempt++ {
+		var again bool
+		var wait time.Duration
+		payload, again, wait, err = executor.sendProviderAttempt(ctx, provider, call, secret, body, timeout, attempt)
+		if err == nil {
+			break
+		}
+		if !again || attempt >= retries || executor.sleep(ctx, wait) != nil {
+			return nil, err
+		}
 	}
 	vectors, err := provider.decode(payload)
 	if err != nil {
@@ -535,10 +592,112 @@ func (executor *EmbeddingsExecutor) sendProviderBatch(ctx context.Context, provi
 	return vectors, nil
 }
 
+// sendProviderAttempt sends one request and answers its body. On an error,
+// again says whether the same request may yet succeed and wait how long to
+// leave the provider first.
+func (executor *EmbeddingsExecutor) sendProviderAttempt(ctx context.Context, provider providerEmbeddings, call providerCall, secret engine.Credential, body []byte, timeout time.Duration, attempt int) (payload []byte, again bool, wait time.Duration, err error) {
+	attemptCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	outbound, err := http.NewRequestWithContext(attemptCtx, http.MethodPost, call.url, bytes.NewReader(body))
+	if err != nil {
+		return nil, false, 0, fmt.Errorf("the %s request could not be built: %w", provider.displayName, err)
+	}
+	outbound.Header.Set("Content-Type", "application/json")
+	apiKey := secret.Fields["apiKey"]
+	switch {
+	case provider.authorize != nil:
+		if err := provider.authorize(attemptCtx, executor, secret, call, outbound, body); err != nil {
+			return nil, false, 0, err
+		}
+	case call.keyHeader != "":
+		outbound.Header.Set(call.keyHeader, apiKey)
+	default:
+		outbound.Header.Set("Authorization", "Bearer "+apiKey)
+	}
+	outbound.Header.Set("Accept", "application/json")
+	response, err := executor.client.Do(outbound)
+	if err != nil {
+		return nil, ctx.Err() == nil && !errors.Is(err, safehttp.ErrBlocked), embeddingsRetryDelay(attempt, ""), safehttp.RedactError(err)
+	}
+	defer response.Body.Close()
+	payload, err = io.ReadAll(io.LimitReader(response.Body, 32<<20))
+	if err != nil {
+		return nil, ctx.Err() == nil, embeddingsRetryDelay(attempt, ""), fmt.Errorf("the %s response could not be read: %w", provider.displayName, err)
+	}
+	if response.StatusCode == http.StatusOK {
+		return payload, false, 0, nil
+	}
+	withheld := []string{apiKey, strings.TrimPrefix(outbound.Header.Get("Authorization"), "Bearer ")}
+	for _, field := range provider.secretFields {
+		withheld = append(withheld, strings.TrimSpace(secret.Fields[field]))
+	}
+	return nil, response.StatusCode == http.StatusTooManyRequests || response.StatusCode >= 500,
+		embeddingsRetryDelay(attempt, response.Header.Get("Retry-After")),
+		fmt.Errorf("%s refused the request with status %d: %s", provider.displayName, response.StatusCode, providerErrorMessage(payload, withheld...))
+}
+
+// embeddingsRetryDelay paces a retry as the chat models do: the wait the
+// provider names, up to ten seconds, or a quarter of a second that doubles,
+// with jitter so batches throttled together do not come back together.
+func embeddingsRetryDelay(attempt int, retryAfter string) time.Duration {
+	const longest = 10 * time.Second
+	if seconds, err := strconv.Atoi(strings.TrimSpace(retryAfter)); err == nil && seconds > 0 {
+		return min(time.Duration(min(seconds, 10))*time.Second, longest)
+	}
+	delay := min(250*time.Millisecond<<min(attempt, 6), longest)
+	return delay + time.Duration(rand.Int64N(int64(delay/2)))
+}
+
+// inParallel runs count jobs, at most width at once, and returns their
+// answers in the jobs' own order. The first failure stops the rest, and is
+// the one reported: what follows it is only its cancellation.
+func inParallel[T any](ctx context.Context, count, width int, job func(ctx context.Context, index int) (T, error)) ([]T, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	answers := make([]T, count)
+	var (
+		workers sync.WaitGroup
+		next    atomic.Int64
+		once    sync.Once
+		failure error
+	)
+	fail := func(err error) {
+		once.Do(func() {
+			failure = err
+			cancel()
+		})
+	}
+	for range min(max(width, 1), count) {
+		workers.Go(func() {
+			for {
+				index := int(next.Add(1)) - 1
+				if index >= count {
+					return
+				}
+				if err := ctx.Err(); err != nil {
+					fail(err)
+					return
+				}
+				answer, err := job(ctx, index)
+				if err != nil {
+					fail(err)
+					return
+				}
+				answers[index] = answer
+			}
+		})
+	}
+	workers.Wait()
+	if failure != nil {
+		return nil, failure
+	}
+	return answers, nil
+}
+
 // providerErrorMessage reads the message out of a provider's error body:
 // OpenAI's and Azure's {"error":{"message"}}, Cohere's and Mistral's
 // {"message"}, Hugging Face's {"error":"…"} or {"error":["…"]}, FastAPI's
-// {"detail"}. Anything else is the body itself, cut short.
+// {"detail"}, AWS's {"message"} or {"Message"}. Anything else is the body itself, cut short.
 //
 // Each secret is redacted before the message is cut to length, so a key the
 // cut would split is never left half-shown.
@@ -553,7 +712,7 @@ func providerErrorMessage(payload []byte, secrets ...string) string {
 	}
 	var decoded map[string]any
 	if json.Unmarshal(payload, &decoded) == nil {
-		candidates := []any{decoded["message"], decoded["detail"], decoded["error"]}
+		candidates := []any{decoded["message"], decoded["Message"], decoded["detail"], decoded["error"]}
 		if nested, ok := decoded["error"].(map[string]any); ok {
 			candidates = append([]any{nested["message"]}, candidates...)
 		}

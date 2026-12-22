@@ -68,6 +68,22 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 - **The canvas Chat panel shows Respond to Chat messages and answers their questions.** With the Chat Trigger answering through Respond to Chat nodes, each message is its own reply in the panel, in order and live, instead of the last node's output. A node set to wait asks in the panel, and the next message answers it and the run goes on, as on the public chat, through the new `POST /api/v1/executions/{id}/chat-reply` (a signed-in member's reply, in the session that started the run; `409` once answered); a waiting run carries its question as `waitingChatMessage`. Reset session cancels a run still waiting. A manual run an API key or an embed session queued still cannot wait. See [Chat Trigger](docs/src/content/docs/concepts/chat-trigger.md#on-the-canvas).
 
+- **Embeddings on Amazon Bedrock and Google Vertex AI.** Embeddings AWS Bedrock
+  (`kilasflow.embeddingsAwsBedrock`) calls Titan and Cohere embedding models,
+  signed with a new `aws` credential (region, access key and, for a temporary
+  key, its session token); Embeddings Google Vertex
+  (`kilasflow.embeddingsGoogleVertex`) calls Google's models, `text-embedding-005`
+  by default, with the `googleApi` service account the Google Sheets node uses,
+  which gains an optional Region. Both batch to the model's limits with up to five
+  requests at once, embed stored text and a search for their own purpose where
+  the model tells them apart, and send a throttled request again. An AWS key is
+  held to its own region's Bedrock and STS hosts, and a region, model, project or
+  location that is not one is refused before anything is sent. n8n's
+  `embeddingsAwsBedrock` and `embeddingsGoogleVertex` import onto them and export
+  back. Built from the providers' documentation and tested against local
+  stand-ins that check the signature and the token; not yet run against a real
+  AWS or Google account.
+
 - **n8n's Respond to Chat imports and exports.** `@n8n/n8n-nodes-langchain.chat` (1 to 1.3) maps onto `kilasflow.respondToChat` with its message, operation (version 1's `waitUserReply`, true when left out, becomes the matching operation), memory option and Memory edge, so a chat set to `responseNodes` imports without a blocking note; the report names the wait limit or a wait with none (a wait here ends after 24 hours), approval and form replies, a missing message and options given as one expression (blocking; a memory wired to such a node is kept), the reply n8n also added to memory, and, where a step reads the node's output, 1.1's and 1.3's output shapes; export writes the version it came from, or 1.2 for a node written here or imported from 1. See [Migrating from n8n](docs/src/content/docs/guides/n8n-migration.md#triggers).
 
 - **Importing an n8n chat keeps it public.** The n8n importer carries the Chat

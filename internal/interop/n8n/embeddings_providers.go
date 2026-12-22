@@ -5,13 +5,16 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/kilaslab/kilas-flow/internal/credentials"
+	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 	"github.com/kilaslab/kilas-flow/nodes"
 )
 
 // n8n's embeddings nodes whose providers have APIs of their own (FEAT-gcq50s):
-// Azure OpenAI, Cohere, Mistral Cloud and Hugging Face Inference. Each lands on
-// a native node of the same name whose parameters are n8n's, so the
+// Azure OpenAI, Cohere, Mistral Cloud and Hugging Face Inference, and the two
+// that sign with a cloud account (FEAT-gt1dor): AWS Bedrock and Google Vertex.
+// Each lands on a native node of the same name whose parameters are n8n's, so the
 // translation carries the model and the options it knows, names what it does
 // not, and writes back the same shape.
 
@@ -22,7 +25,10 @@ type embeddingsProviderShape struct {
 	label        string
 	modelKey     string
 	defaultModel string
-	optionKeys   []string
+	// missing is the blocking issue for a node that names no model, where
+	// there is no default to write.
+	missing    string
+	optionKeys []string
 	// retired lists models the provider no longer serves: a node on one
 	// imports with a blocking issue, since it can only fail when it runs.
 	retired []string
@@ -38,6 +44,7 @@ var (
 	azureEmbeddingsShape = embeddingsProviderShape{
 		label: "Embeddings Azure OpenAI", modelKey: "model",
 		optionKeys: []string{"batchSize", "stripNewLines", "timeout", "dimensions"},
+		missing:    "the node names no deployment; enter the name of the embeddings deployment in your Azure OpenAI resource before running",
 	}
 	cohereEmbeddingsShape = embeddingsProviderShape{
 		label: "Embeddings Cohere", modelKey: "modelName", defaultModel: n8nCohereDefaultModel,
@@ -50,6 +57,14 @@ var (
 	huggingFaceEmbeddingsShape = embeddingsProviderShape{
 		label: "Embeddings Hugging Face Inference", modelKey: "modelName", defaultModel: nodes.DefaultHuggingFaceEmbeddingsModel,
 		optionKeys: []string{"endpointUrl", "provider"},
+	}
+	bedrockEmbeddingsShape = embeddingsProviderShape{
+		label: "Embeddings AWS Bedrock", modelKey: "model",
+		optionKeys: []string{"additionalModelRequestFields", "maxRetries", "timeout"},
+		missing:    "the node names no model; enter the ID of a Titan or Cohere embedding model your AWS account can use before running",
+	}
+	vertexEmbeddingsShape = embeddingsProviderShape{
+		label: "Embeddings Google Vertex", modelKey: "modelName", defaultModel: nodes.DefaultGoogleVertexEmbeddingsModel,
 	}
 )
 
@@ -72,7 +87,7 @@ func (shape embeddingsProviderShape) toKilas(node Node) (map[string]any, []Unsup
 	default:
 		issues = append(issues, Unsupported{
 			Severity: SeverityBlocking, Field: shape.modelKey,
-			Reason: "the node names no deployment; enter the name of the embeddings deployment in your Azure OpenAI resource before running",
+			Reason: shape.missing,
 		})
 	}
 	if model, _ := parameters[shape.modelKey].(string); slices.Contains(shape.retired, strings.TrimSpace(model)) {
@@ -177,4 +192,65 @@ func embeddingsHuggingFaceInferenceToKilas(node Node) (map[string]any, []Unsuppo
 
 func embeddingsHuggingFaceInferenceToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	return huggingFaceEmbeddingsShape.toN8N(node)
+}
+
+// otherSignIn is the blocking issue for a node that signed in some way this
+// server's node does not. n8n's own default is left out of its file, so an
+// absent value is that default.
+func otherSignIn(node Node, label, own, credentialType string) []Unsupported {
+	auth := stringParameter(node.Parameters, "authentication")
+	if auth == "" || auth == own {
+		return nil
+	}
+	return []Unsupported{{
+		Severity: SeverityBlocking, Field: "authentication",
+		Reason: fmt.Sprintf("this node signed in with %s. This server's %s signs in with an %s credential only: attach one before running",
+			auth, label, credentialType),
+	}}
+}
+
+func embeddingsAwsBedrockToKilas(node Node) (map[string]any, []Unsupported) {
+	parameters, issues := bedrockEmbeddingsShape.toKilas(node)
+	return parameters, append(issues, otherSignIn(node, bedrockEmbeddingsShape.label, "iam", credentials.AWSCredentialType)...)
+}
+
+func embeddingsAwsBedrockToN8N(node workflow.Node) (map[string]any, []Lossy) {
+	return bedrockEmbeddingsShape.toN8N(node)
+}
+
+// embeddingsGoogleVertexToKilas carries the project, a locator in n8n and a
+// plain ID here, and the region. n8n reads an empty region from the credential,
+// which an export does not hold, so what the author chose there is asked for
+// again: it decides where the text is processed.
+func embeddingsGoogleVertexToKilas(node Node) (map[string]any, []Unsupported) {
+	parameters, issues := vertexEmbeddingsShape.toKilas(node)
+	if project := strings.TrimSpace(locatorName(node.Parameters["projectId"])); project != "" {
+		parameters["projectId"] = fromN8NValue(project)
+	} else {
+		issues = append(issues, Unsupported{
+			Severity: SeverityBlocking, Field: "projectId",
+			Reason: "the node names no project; enter the ID of the Google Cloud project to call Vertex AI in before running",
+		})
+	}
+	if location := strings.TrimSpace(stringParameter(node.Parameters, "location")); location != "" {
+		parameters["location"] = fromN8NValue(location)
+	} else {
+		issues = append(issues, Unsupported{
+			Severity: SeverityLossy, Field: "location",
+			Reason: "the node runs in the region of its n8n credential, which is not in the file. Set that region on the " +
+				credentials.GoogleServiceAccountType + " credential or on the node; left empty, it is " + nodes.DefaultGoogleVertexLocation,
+		})
+	}
+	return parameters, append(issues, otherSignIn(node, vertexEmbeddingsShape.label, credentials.GoogleServiceAccountType, credentials.GoogleServiceAccountType)...)
+}
+
+func embeddingsGoogleVertexToN8N(node workflow.Node) (map[string]any, []Lossy) {
+	parameters, lossy := vertexEmbeddingsShape.toN8N(node)
+	if project, present := node.Parameters["projectId"]; present && project != nil && project != "" {
+		parameters["projectId"] = map[string]any{property.LocatorSentinel: true, "mode": "id", "value": toN8NValue(project)}
+	}
+	if location, present := node.Parameters["location"]; present && location != nil && location != "" {
+		parameters["location"] = toN8NValue(location)
+	}
+	return parameters, lossy
 }

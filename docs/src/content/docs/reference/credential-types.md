@@ -9,13 +9,14 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the credential-type catalogue a real binary serves at `GET /api/v1/credential-types`, not hand-written.
 
-**63 credential types ship**; a directory node pack can declare more of its own ([credential types in a pack](/reference/node-packs/#credential-types)), and the server that loads it lists those too. The concepts page covers [how a credential is stored, scoped and tested](/concepts/credentials/); this page is the per-type field reference an integrator or editor renders a form from.
+**64 credential types ship**; a directory node pack can declare more of its own ([credential types in a pack](/reference/node-packs/#credential-types)), and the server that loads it lists those too. The concepts page covers [how a credential is stored, scoped and tested](/concepts/credentials/); this page is the per-type field reference an integrator or editor renders a form from.
 
 | ID | Name | Fields | Testable |
 | --- | --- | --- | --- |
 | [`airtableTokenApi`](#airtabletokenapi) | Airtable Personal Access Token | `accessToken` | yes |
 | [`anthropicApi`](#anthropicapi) | Anthropic | `apiKey`, `url` | yes |
 | [`apiTemplateIoApi`](#apitemplateioapi) | APITemplate.io | `apiKey` | yes |
+| [`aws`](#aws) | AWS | `region`, `accessKeyId`, `secretAccessKey`, `sessionToken` | yes |
 | [`azureOpenAiApi`](#azureopenaiapi) | Azure OpenAI | `apiKey`, `resourceName`, `apiVersion`, `endpoint` | yes |
 | [`cloudflareApi`](#cloudflareapi) | Cloudflare | `apiToken` | yes |
 | [`cohereApi`](#cohereapi) | Cohere | `apiKey`, `url` | yes |
@@ -26,7 +27,7 @@ sidebar:
 | [`gmailOAuth2`](#gmailoauth2) | Gmail OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope`, `account` | yes |
 | [`googleAdsOAuth2Api`](#googleadsoauth2api) | Google Ads OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope`, `account`, `developerToken` | no |
 | [`googleAnalyticsOAuth2Api`](#googleanalyticsoauth2api) | Google Analytics OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope`, `account` | yes |
-| [`googleApi`](#googleapi) | Google Service Account | `email`, `privateKey`, `delegatedEmail` | yes |
+| [`googleApi`](#googleapi) | Google Service Account | `email`, `privateKey`, `delegatedEmail`, `region` | yes |
 | [`googleCalendarOAuth2Api`](#googlecalendaroauth2api) | Google Calendar OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope`, `account` | yes |
 | [`googleDocsOAuth2Api`](#googledocsoauth2api) | Google Docs OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope`, `account` | yes |
 | [`googleDriveOAuth2Api`](#googledriveoauth2api) | Google Drive OAuth2 | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope`, `account` | yes |
@@ -111,6 +112,21 @@ An APITemplate.io API key, for the APITemplate.io node's image and PDF generatio
 | `apiKey` | yes | yes | — | The key shown under API Integration in your APITemplate.io account. |
 
 An empty allowed-domains list means **`rest.apitemplate.io`** for this type.
+
+The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
+
+## aws
+
+An AWS IAM access key and the region it is used in, for the Embeddings AWS Bedrock node.
+
+| Field | Required | Secret | Default | Description |
+| --- | --- | --- | --- | --- |
+| `region` | no | no | `us-east-1` | The region's code, such as us-east-1 or eu-central-1. Each region serves its own set of Bedrock models. China's regions are not supported. |
+| `accessKeyId` | yes | no | — | The key's public half, in the form AKIA… or, for a temporary key, ASIA…. |
+| `secretAccessKey` | yes | yes | — | Signs each request on this server and is never sent. |
+| `sessionToken` | no | yes | — | Only for a temporary key issued by AWS STS, which stops working when the token expires. Leave it empty otherwise. |
+
+An empty allowed-domains list means **the host of `region`** for this type — the address its owner set.
 
 The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
 
@@ -261,13 +277,14 @@ The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/te
 
 ## googleApi
 
-Signs in to Google as a service account, with its email address and private key. Share each spreadsheet with the account's address, or let it act as a Workspace user through domain-wide delegation.
+Signs in to Google as a service account, with its email address and private key. For Google Sheets, share each spreadsheet with the account's address, or let it act as a Workspace user through domain-wide delegation. For Vertex AI, give the account the Vertex AI User role in the project.
 
 | Field | Required | Secret | Default | Description |
 | --- | --- | --- | --- | --- |
 | `email` | yes | no | — | The account's address, in the form name@project.iam.gserviceaccount.com: client_email in its JSON key file. |
 | `privateKey` | yes | yes | — | The PEM key that starts -----BEGIN PRIVATE KEY-----: private_key in the JSON key file. It may be pasted with its line breaks written as \n, as the file holds it, or as the whole JSON key file. |
-| `delegatedEmail` | no | no | — | Optional. A Workspace user's address for the account to act as, through domain-wide delegation. Leave it empty to act as the service account itself. |
+| `delegatedEmail` | no | no | — | Optional. A Workspace user's address for the account to act as, through domain-wide delegation. Leave it empty to act as the service account itself. Vertex AI always sees the service account. |
+| `region` | no | no | — | Only for Vertex AI: where a node that names no region of its own runs its model, such as us-central1, europe-west4, global, eu or us. Left empty, it is us-central1. |
 
 An empty allowed-domains list means **`googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.google.com`, `googleusercontent.com`, `*.googleusercontent.com`** for this type.
 

@@ -18,6 +18,7 @@ func TestAPackCanDeclareOnlyACredentialThatSignsItsRequests(t *testing.T) {
 		{"httpBearerAuth", false},
 		{"postgres", true},
 		{"googleApi", true},
+		{"aws", true},
 	} {
 		err := Capabilities{Credentials: []string{test.credential}}.validate()
 		if test.refused && (err == nil || !strings.Contains(err.Error(), "cannot authenticate an HTTP request")) {

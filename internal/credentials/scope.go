@@ -72,7 +72,14 @@ func DefaultDomains(record Record) []string {
 			// scope names a reserved host nothing resolves instead.
 			return []string{unreachableScope}
 		}
-		return []string{label + suffix}
+		if len(credentialType.DefaultDomainsPrefixes) == 0 {
+			return []string{label + suffix}
+		}
+		hosts := make([]string, len(credentialType.DefaultDomainsPrefixes))
+		for index, prefix := range credentialType.DefaultDomainsPrefixes {
+			hosts[index] = prefix + label + suffix
+		}
+		return hosts
 	}
 	parsed, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || parsed.Hostname() == "" {

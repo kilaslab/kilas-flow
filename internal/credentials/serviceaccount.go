@@ -42,6 +42,7 @@ const (
 	ServiceAccountEmailField   = "email"
 	ServiceAccountKeyField     = "privateKey"
 	ServiceAccountSubjectField = "delegatedEmail"
+	ServiceAccountRegionField  = "region"
 
 	// GoogleServiceAccountTokenURL is where every assertion is sent and the
 	// audience every assertion names. It is fixed: a credential never says
@@ -81,6 +82,11 @@ const (
 	GoogleDriveFileScope      = "https://www.googleapis.com/auth/drive.file"
 )
 
+// GoogleCloudPlatformScope is what the Embeddings Google Vertex node asks a
+// token for. It is broad by name only: what the token may do is what IAM grants
+// the service account.
+const GoogleCloudPlatformScope = "https://www.googleapis.com/auth/cloud-platform"
+
 // googleServiceAccountProbeURL is the call the Test button makes with a fresh
 // token: the Sheets API asked for a spreadsheet that does not exist. Google
 // answers 404 to a token it accepts on a project with the Sheets API enabled,
@@ -96,7 +102,8 @@ func googleServiceAccountType() Type {
 	return Type{
 		ID: GoogleServiceAccountType, DisplayName: "Google Service Account",
 		Description: "Signs in to Google as a service account, with its email address and private key. " +
-			"Share each spreadsheet with the account's address, or let it act as a Workspace user through domain-wide delegation.",
+			"For Google Sheets, share each spreadsheet with the account's address, or let it act as a Workspace user through domain-wide delegation. " +
+			"For Vertex AI, give the account the Vertex AI User role in the project.",
 		Properties: []property.PropertyDefinition{
 			{
 				Key: ServiceAccountEmailField, Label: "Service account email", Kind: property.KindString, Required: true,
@@ -111,7 +118,12 @@ func googleServiceAccountType() Type {
 			{
 				Key: ServiceAccountSubjectField, Label: "Impersonate a user", Kind: property.KindString,
 				Description: "Optional. A Workspace user's address for the account to act as, through domain-wide delegation. " +
-					"Leave it empty to act as the service account itself.",
+					"Leave it empty to act as the service account itself. Vertex AI always sees the service account.",
+			},
+			{
+				Key: ServiceAccountRegionField, Label: "Region", Kind: property.KindString,
+				Description: "Only for Vertex AI: where a node that names no region of its own runs its model, " +
+					"such as us-central1, europe-west4, global, eu or us. Left empty, it is us-central1.",
 			},
 		},
 		Secrets: []string{ServiceAccountKeyField},
@@ -671,7 +683,7 @@ func runServiceAccountTest(ctx context.Context, credentialType Type, record Reco
 		return "", fmt.Errorf("Google issued a token, but the Sheets API refused it (401)")
 	case response.StatusCode == http.StatusForbidden:
 		return "", fmt.Errorf("Google issued a token, but the Sheets API refused it (403): " +
-			"enable the Google Sheets API in the service account's Cloud project")
+			"enable the Google Sheets API in the service account's Cloud project, unless the credential is only for Vertex AI")
 	default:
 		return "", fmt.Errorf("Google issued a token, and the Sheets API answered %d", response.StatusCode)
 	}
