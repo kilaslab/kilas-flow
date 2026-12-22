@@ -589,16 +589,19 @@ func (handler *Datastores) InsertRow(ctx context.Context, input *insertRowInput)
 		values = map[string]any{}
 	}
 	tenantID := handler.tenants.Resolve(ctx).ID
+	respond := func(row datastore.Row) idempotency.Response {
+		return idempotency.Response{
+			Status:  http.StatusCreated,
+			Body:    row,
+			Compact: datastore.Row{"id": row["id"]},
+		}
+	}
 	insert := func(ctx context.Context) (idempotency.Response, error) {
 		row, err := handler.store.Insert(ctx, tenantID, input.ID, values)
 		if err != nil {
 			return idempotency.Response{}, err
 		}
-		return idempotency.Response{
-			Status:  http.StatusCreated,
-			Body:    row,
-			Compact: datastore.Row{"id": row["id"]},
-		}, nil
+		return respond(row), nil
 	}
 
 	if input.IdempotencyKey == "" {
@@ -618,6 +621,10 @@ func (handler *Datastores) InsertRow(ctx context.Context, input *insertRowInput)
 		Body: struct {
 			Values map[string]any `json:"values"`
 		}{Values: values},
+		Outcome: func(made any) (idempotency.Response, bool) {
+			row, ok := made.(datastore.Row)
+			return respond(row), ok
+		},
 	}, insert)
 	if err != nil {
 		if problem, ok := idempotencyProblem(ctx, err); ok {

@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"gorm.io/gorm"
+
 	"github.com/kilaslab/kilas-flow/internal/idempotency"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 )
@@ -19,6 +21,10 @@ func (untouchedStore) Claim(context.Context, repository.IdempotencyClaim) (repos
 }
 
 func (untouchedStore) Complete(context.Context, repository.TenantScope, string, string, int, []byte, time.Time) (bool, error) {
+	panic("the request hash must not touch the store")
+}
+
+func (untouchedStore) CompleteIn(*gorm.DB, repository.TenantScope, string, string, int, []byte, time.Time) (bool, error) {
 	panic("the request hash must not touch the store")
 }
 

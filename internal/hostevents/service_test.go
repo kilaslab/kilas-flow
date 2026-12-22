@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -403,5 +404,31 @@ func TestARetryRunsAnEventWhoseFirstPublishDiedHalfway(t *testing.T) {
 	}
 	if len(runner.queued) != 1 {
 		t.Errorf("the event ran %d times", len(runner.queued))
+	}
+}
+
+// A publish with an Idempotency-Key and no event ID is told apart by the key
+// alone: its retry reaches the workflows the first one did not, and the event
+// carries no ID the host never gave it.
+func TestARetryWithoutAnEventIDReachesOnlyTheRest(t *testing.T) {
+	subscriptions := fakeSubscriptions{byType: map[string][]repository.HostEventTarget{
+		"order.paid": {{WorkflowID: "wf_a", WorkflowVersionID: "v1", NodeID: "n1"}, {WorkflowID: "wf_b", WorkflowVersionID: "v1", NodeID: "n1"}},
+	}}
+	claims := &fakeClaims{}
+	runner := &fakeRunner{failWith: map[string]error{"wf_b": errors.New("the connection is gone")}, claims: claims}
+	service := NewService(subscriptions, claims, runner, time.Minute)
+	event := Event{Type: "order.paid", RetryID: "key:1"}
+	if _, err := service.Publish(context.Background(), repository.TenantScope{ID: "tenant"}, event); err == nil {
+		t.Fatal("Publish() = nil error, want the queue's")
+	}
+	runner.failWith = nil
+	if _, err := service.Publish(context.Background(), repository.TenantScope{ID: "tenant"}, event); err != nil {
+		t.Fatalf("Publish(retry) error = %v", err)
+	}
+	if !reflect.DeepEqual(runner.queued, []string{"wf_a", "wf_b"}) {
+		t.Errorf("queued %v, want each workflow once", runner.queued)
+	}
+	if strings.Contains(string(runner.inputs["wf_b"]), "key:1") {
+		t.Errorf("the workflow reads %s", runner.inputs["wf_b"])
 	}
 }

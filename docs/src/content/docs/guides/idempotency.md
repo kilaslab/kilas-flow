@@ -178,16 +178,18 @@ behaviour of the current implementation, not a caveat in passing.
 - **A failed request releases the key.** Only a successful (`2xx`) outcome is
   recorded; a `4xx` or `5xx` frees the key so the same key can be retried after
   the caller fixes whatever failed.
-- **A crash between the side effect and the recorded outcome** leaves the key in
-  flight for up to its two-minute lease. A retry after that lease runs the work
-  again. A run is therefore not crash-atomic.
-- **A first request that outlives the lease** — slower than two minutes — can be
-  duplicated by a retry. The lease assumes a request that has not answered in
-  two minutes is dead; a request that is merely slow is indistinguishable from
-  one that is dead.
-- **A datastore insert that commits but fails on read-back** answers `500`,
-  releases the key, and a retry inserts a second row. The row exists; the key
-  does not remember it.
+- **A crash halfway through an upsert or a publish** leaves the key in flight
+  for up to its two-minute lease, and a retry after that does the work again.
+  Repeating an upsert finds the row the first one wrote and updates it, so it
+  reports `inserted: false`; repeating a publish reaches only the workflows the
+  first one did not, and reports the others as duplicates. A run, a tool call and
+  a datastore insert have no such gap: their outcome is recorded in the
+  transaction that stores the run or the row, so a server that dies has done
+  both or neither.
+- **An upsert or a publish that outlives the lease** — slower than two minutes —
+  can be repeated by a retry in the same way. The lease assumes a request that
+  has not answered in two minutes is dead. A run, a tool call or an insert that
+  slow is undone if a retry took its key, and answers `409`.
 - **A worker lease reclaim can still re-run nodes of one execution.** Idempotency
   protects the request, not the run; see
   [Execution model](/concepts/execution-model/).

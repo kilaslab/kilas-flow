@@ -344,7 +344,7 @@ header is additive under the rules above; withdrawing the header, renaming a
 code, or changing what a replay returns is breaking.
 
 The guarantees and, just as importantly, the gaps — a failed request frees its
-key, a run is not crash-atomic, the in-flight lease is two minutes — are written
+key, an upsert is not crash-atomic, the in-flight lease is two minutes — are written
 out in [Idempotent requests](/guides/idempotency/). A consumer should read that
 page before relying on the header, because it is the only place the boundaries
 are stated.

@@ -14,6 +14,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
+	"github.com/kilaslab/kilas-flow/internal/atcommit"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -341,8 +342,7 @@ func (store *GORMExecutionStore) queueManual(ctx context.Context, tenant TenantS
 	startedAt := time.Now().UTC()
 	actor := ActorFrom(ctx)
 
-	var model executionModel
-	var plan *executionPlanModel
+	var record execution.Record
 	err = store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var parent workflowModel
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
@@ -400,11 +400,12 @@ func (store *GORMExecutionStore) queueManual(ctx context.Context, tenant TenantS
 				return err
 			}
 		}
-		if plan, err = newExecutionPlan(tx, tenant, executionID, parent.ID, ir, document, run); err != nil {
+		plan, err := newExecutionPlan(tx, tenant, executionID, parent.ID, ir, document, run)
+		if err != nil {
 			return err
 		}
 
-		model = executionModel{
+		model := executionModel{
 			ID:                executionID,
 			TenantID:          tenant.ID,
 			WorkflowID:        parent.ID,
@@ -432,6 +433,11 @@ func (store *GORMExecutionStore) queueManual(ctx context.Context, tenant TenantS
 				return fmt.Errorf("create execution plan: %w", err)
 			}
 		}
+		record = executionFromModel(model)
+		plan.describe(&record)
+		if err := atcommit.Run(ctx, tx, record); err != nil {
+			return err
+		}
 		// pg_notify fires on commit, so a rolled-back queue never wakes a
 		// worker for a row that is not there.
 		return notifyExecutionQueued(tx, tenant.ID, executionID)
@@ -439,8 +445,6 @@ func (store *GORMExecutionStore) queueManual(ctx context.Context, tenant TenantS
 	if err != nil {
 		return execution.Record{}, err
 	}
-	record := executionFromModel(model)
-	plan.describe(&record)
 	return record, nil
 }
 
@@ -543,6 +547,9 @@ func (store *GORMExecutionStore) QueueClaimed(ctx context.Context, tenant Tenant
 			return err
 		}
 		if err := claim.settle(tx, tenant.ID, workflowID, executionID); err != nil {
+			return err
+		}
+		if err := atcommit.Run(ctx, tx, executionFromModel(model)); err != nil {
 			return err
 		}
 		return notifyExecutionQueued(tx, tenant.ID, executionID)

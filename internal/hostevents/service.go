@@ -63,6 +63,10 @@ type Event struct {
 	// OccurredAt is when the event happened on the host's clock. Zero means
 	// the server stamps it at publish time.
 	OccurredAt time.Time
+	// RetryID stands in for a missing ID when a retry of this publish has to
+	// reach only the workflows the first one did not: the event's own document
+	// carries no trace of it. At most 128 characters, like ID.
+	RetryID string
 }
 
 // Matched is one workflow the event reached, and the execution it queued.
@@ -215,13 +219,17 @@ const claimAttempts = 3
 // finds a claim that is still pending and queues the run under the same ID,
 // which only one can.
 func (service *Service) queue(ctx context.Context, tenant repository.TenantScope, event Event, target repository.HostEventTarget, item json.RawMessage) (record execution.Record, duplicate bool, err error) {
+	claimID := event.ID
+	if claimID == "" {
+		claimID = event.RetryID
+	}
 	for attempt := 1; ; attempt++ {
 		executionID, err := workflow.NewID("exec")
 		if err != nil {
 			return execution.Record{}, false, err
 		}
-		if event.ID != "" {
-			owner, claimed, err := service.claims.ClaimEventDelivery(ctx, tenant.ID, event.ID, target.WorkflowID, repository.PendingDelivery(executionID), service.window)
+		if claimID != "" {
+			owner, claimed, err := service.claims.ClaimEventDelivery(ctx, tenant.ID, claimID, target.WorkflowID, repository.PendingDelivery(executionID), service.window)
 			if err != nil {
 				return execution.Record{}, false, err
 			}
@@ -233,7 +241,7 @@ func (service *Service) queue(ctx context.Context, tenant repository.TenantScope
 				executionID = ownerID
 			}
 		}
-		claim := repository.QueuedClaim{EventID: event.ID, Window: service.window}
+		claim := repository.QueuedClaim{EventID: claimID, Window: service.window}
 		record, err := service.runner.QueueHostEvent(ctx, tenant, claim, executionID, target.WorkflowID, target.WorkflowVersionID, target.NodeID, item)
 		if errors.Is(err, repository.ErrClaimLost) && attempt < claimAttempts {
 			continue

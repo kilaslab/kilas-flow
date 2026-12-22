@@ -2,6 +2,8 @@ package handlers
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -159,6 +161,14 @@ func (handler *Events) Publish(ctx context.Context, input *publishEventInput) (*
 	key := input.IdempotencyKey
 	if key == "" {
 		key = body.EventID
+	}
+
+	if event.ID == "" && key != "" {
+		// A publish starts one run per workflow, each in a transaction of its
+		// own. If it ends halfway, the retry must reach the rest alone.
+		sum := sha256.New()
+		_ = json.NewEncoder(sum).Encode([]any{key, body.Type, string(body.Payload), body.OccurredAt})
+		event.RetryID = "key:" + hex.EncodeToString(sum.Sum(nil))
 	}
 
 	publish := func(ctx context.Context) (idempotency.Response, error) {
