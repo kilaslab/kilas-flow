@@ -688,6 +688,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Changed
 
+- **The website is new.** The home page shows the editor running a workflow, the
+  install commands, the embedding code beside what a customer sees, the measured
+  comparison with n8n and what is not built yet. The site uses the editor's
+  colours, typefaces and mark, follows the reader's light or dark setting, and
+  its sidebar opens only the group being read. Every page keeps its address.
 - **PostgreSQL and Redis nodes keep their connections between runs.** Opening
   one was most of what a short query cost: an endpoint that reads one row
   answers in half the time, and a server handles more than twice as many.
