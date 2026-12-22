@@ -215,6 +215,7 @@ type collaborators struct {
 	datastores tenantpurge.DatastorePurger
 	binaries   tenantpurge.BinaryPurger
 	files      tenantpurge.FilesPurger
+	agents     tenantpurge.AgentPurger
 	sessions   tenantpurge.SessionForgetter
 	stopper    tenantpurge.TriggerStopper
 	protected  []string
@@ -229,6 +230,7 @@ func (c collaborators) service(t *testing.T) *tenantpurge.Service {
 		Datastores: c.datastores,
 		Binaries:   c.binaries,
 		Files:      c.files,
+		Agents:     c.agents,
 		Sessions:   c.sessions,
 		Triggers:   c.stopper,
 		Protected:  c.protected,

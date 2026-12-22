@@ -201,3 +201,75 @@ func TestCheckRunnerURL(t *testing.T) {
 		}
 	}
 }
+
+func TestARunOutlastsTheTimeItsRequestHadToArrive(t *testing.T) {
+	t.Parallel()
+	service, err := NewService(stubRunner{run: func(ctx context.Context, _ Request, _ Progress) (Result, error) {
+		select {
+		case <-ctx.Done():
+			return Result{}, failf(CodeCancelled, "cancelled: %v", context.Cause(ctx))
+		case <-time.After(700 * time.Millisecond):
+			return Result{Text: "done"}, nil
+		}
+	}}, testToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewUnstartedServer(service)
+	server.Config.ReadTimeout = 200 * time.Millisecond
+	server.Start()
+	t.Cleanup(server.Close)
+	client, err := NewClient(server.URL, testToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result, err := client.Run(t.Context(), validRequest(), nil); err != nil || result.Text != "done" {
+		t.Errorf("result = %+v, %v", result, err)
+	}
+}
+
+func TestAServersOwnCeilingsStandInFrontOfItsRunner(t *testing.T) {
+	t.Parallel()
+	var got Request
+	runner := NewLimited(stubRunner{run: func(_ context.Context, request Request, _ Progress) (Result, error) {
+		got = request
+		return Result{}, nil
+	}}, []string{"default"}, PermissionEdit, Limits{MaxTurns: 5, MaxBudgetUSD: 1, Timeout: time.Minute})
+	request := validRequest()
+	request.Limits = Limits{MaxTurns: 50, MaxBudgetUSD: 0.5}
+	if _, err := runner.Run(t.Context(), request, nil); err != nil {
+		t.Fatal(err)
+	}
+	if want := (Limits{MaxTurns: 5, MaxBudgetUSD: 0.5, Timeout: time.Minute}); got.Limits != want {
+		t.Errorf("limits = %+v, want %+v", got.Limits, want)
+	}
+	request.Permission = PermissionCommands
+	_, err := runner.Run(t.Context(), request, nil)
+	wantError(t, err, CodeRefused, "codingagent.max_permission")
+	for _, tenant := range []string{"other", "", "..", "a/b", "*"} {
+		request := validRequest()
+		request.Tenant = tenant
+		_, err = runner.Run(t.Context(), request, nil)
+		wantError(t, err, CodeRefused, "codingagent.tenants")
+	}
+}
+
+func TestAFolderIsOneProcessesAtATime(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "locks", "a")
+	unlock, err := lockFile(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 250*time.Millisecond)
+	defer cancel()
+	if _, err := lockFile(ctx, path); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("a held lock answered %v", err)
+	}
+	unlock()
+	again, err := lockFile(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again()
+}

@@ -65,9 +65,8 @@ func codingAgentNode() node.Definition {
 		Description: "Gives Claude Code or OpenCode a task to do in a folder, and returns its answer and the files it changed.",
 		Category:    "AI",
 		Group:       []node.NodeGroup{node.GroupTransform},
-		Icon:        &node.NodeIcon{Light: "builtin:square-terminal"},
+		Icon:        &node.NodeIcon{Light: "builtin:folder-code"},
 		IconColor:   "#0f766e",
-		Codex:       &node.NodeCodex{Categories: []string{"AI"}, Aliases: []string{"claude code", "opencode", "coding", "repository", "code review", "execute command"}},
 		Inputs:      mainInput(),
 		Outputs:     mainOutput(),
 		Credentials: []node.CredentialRequirement{
@@ -165,13 +164,16 @@ func codingAgentNode() node.Definition {
 // by an expression is checked when it is known, by the run.
 func validateCodingAgent(n workflow.Node) error {
 	literal := func(key string) (string, bool) {
+		if n.Parameters[key] == nil {
+			return "", true
+		}
 		text, isText := n.Parameters[key].(string)
 		return strings.TrimSpace(text), isText && !strings.Contains(text, "{{") && !strings.HasPrefix(text, "=")
 	}
 	if strings.TrimSpace(textParameter(n.Parameters, "prompt")) == "" {
 		return errors.New("prompt is required")
 	}
-	if folder, known := literal("folder"); known {
+	if folder, known := literal("folder"); known && n.Parameters["folder"] != nil {
 		if err := codingagent.CheckFolder(folder); err != nil {
 			return err
 		}
@@ -189,13 +191,13 @@ func validateCodingAgent(n workflow.Node) error {
 	// An item's data may word the task. What the agent is allowed is the
 	// author's to say, and is not read out of one.
 	permission, permissionKnown := literal("permission")
-	if !permissionKnown && n.Parameters["permission"] != nil {
+	if !permissionKnown {
 		return errors.New("choose the permission from the list; it cannot be an expression")
 	}
 	if permission != string(codingagent.PermissionCommands) {
 		return nil
 	}
-	if _, known := literal("commands"); !known && n.Parameters["commands"] != nil {
+	if _, known := literal("commands"); !known {
 		return errors.New("write the allowed commands out; they cannot be an expression")
 	}
 	commands := codingAgentCommands(textParameter(n.Parameters, "commands"))
