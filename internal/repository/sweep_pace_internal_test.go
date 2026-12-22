@@ -18,9 +18,16 @@ func TestASweepSizesItsBatchesByTheTimeTheyTake(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			pace := newSweepPace(DefaultExecutionPruneBatch)
 			var busy, idle time.Duration
-			for range 50 {
+			for round := range 50 {
 				elapsed := time.Duration(pace.batch) * perRow
-				busy, idle = busy+elapsed, idle+pace.took(elapsed)
+				pause := pace.took(elapsed)
+				if pause > sweepLongestRest {
+					t.Fatalf("the sweep rests for %s", pause)
+				}
+				// The first batches find the size.
+				if round >= 5 {
+					busy, idle = busy+elapsed, idle+pause
+				}
 			}
 			if pace.batch < 1 || pace.batch > DefaultExecutionPruneBatch {
 				t.Fatalf("the batch became %d", pace.batch)
