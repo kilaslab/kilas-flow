@@ -66,8 +66,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   hands them to `kilasflow agent-runner` in a container
   (`compose.agent-runner.yaml`) or on another machine. The kernel keeps a run to
   its folder, the agent never holds the API key, and embed sessions and scoped
-  keys cannot use the node. KilasFlow ships neither agent, and takes an API key,
-  not a subscription. See the
+  keys cannot use the node. KilasFlow ships neither agent. It takes a memory
+  node, whose conversation goes on in the agent's own session; the tools the AI
+  Agent takes, which the agent finds on an MCP server that lives as long as the
+  run while each call runs in the server; an output parser, for both agents; and
+  the new **Agent Skill** node, one skill each, written out or from a public git
+  repository at a commit. Besides an API key it can run on the server owner's own
+  Claude, ChatGPT or GitHub Copilot subscription, signed in to with the agent's
+  program on the machine that runs it, for one workspace of one person
+  (`codingagent.subscription_tenant`). See the
   [guide](docs/src/content/docs/guides/coding-agent.md).
 
 - **The CLI and MCP reach the rest of the product with their own verbs.** What
@@ -681,6 +688,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Changed
 
+- **PostgreSQL and Redis nodes keep their connections between runs.** Opening
+  one was most of what a short query cost: an endpoint that reads one row
+  answers in half the time, and a server handles more than twice as many.
+  Connections belong to one workspace and credential, and a PostgreSQL session
+  is wiped between two runs. `sql.pool_connections` (10 for each credential, 0
+  turns it off) and `sql.pool_idle_time` (1 minute) set it.
 - **Runs over many items, and large bodies, cost far less.** Checking what a
   step stored for credentials decoded and encoded every payload, which was over
   half the processor time of a run over 1,000 items. Credentials are now withheld
@@ -947,6 +960,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Fixed
 
+- **PostgreSQL nodes work through a connection pooler in transaction mode,**
+  such as PgBouncer or Supabase's pooler on port 6543. Queries failed there with
+  "prepared statement already exists" or "does not exist".
 - **A whole number read from a database is a number to the next node.** An
   integer column of PostgreSQL, MySQL or SQLite, and a data table's `id`, made
   `{{ $json.price * 2 }}` empty, `{{ $json.id > 0 }}` false and

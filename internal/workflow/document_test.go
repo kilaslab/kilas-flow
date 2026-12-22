@@ -1222,7 +1222,7 @@ func TestCompileAcceptsABackEdgeOntoALoopButNothingElse(t *testing.T) {
 }
 
 // TestConnectionKindsMatchN8NByteForByte pins the exact spelling of all
-// thirteen.
+// thirteen, and of the one channel that is KilasFlow's own, last.
 //
 // These strings appear verbatim in imported workflow JSON, so the casing is
 // load-bearing: it is lowerCamel after the ai_ prefix, and a normalising or
@@ -1236,6 +1236,7 @@ func TestConnectionKindsMatchN8NByteForByte(t *testing.T) {
 		"ai_languageModel", "ai_memory", "ai_outputParser",
 		"ai_retriever", "ai_reranker", "ai_textSplitter",
 		"ai_tool", "ai_vectorStore",
+		"ai_skill",
 	}
 
 	got := make([]string, 0, len(workflow.ConnectionKinds()))
@@ -1243,7 +1244,7 @@ func TestConnectionKindsMatchN8NByteForByte(t *testing.T) {
 		got = append(got, string(kind))
 	}
 	if len(got) != len(want) {
-		t.Fatalf("ConnectionKinds() has %d values, want n8n's %d: %v", len(got), len(want), got)
+		t.Fatalf("ConnectionKinds() has %d values, want %d: %v", len(got), len(want), got)
 	}
 	for index, expected := range want {
 		if got[index] != expected {

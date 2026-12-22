@@ -176,9 +176,9 @@ export function subNodeCalls(connections: Connection[] | null | undefined, nodeI
 	return kind ? { parents, kind } : null;
 }
 
-/** Whether a graph has a node that calls a model, and so can have a log. */
+/** Whether a graph has a node that calls a model or a tool, and so can have a log. */
 export function hasAiNodes(connections: Connection[] | null | undefined): boolean {
-	return (connections ?? []).some((connection) => connection.kind === 'ai_languageModel');
+	return (connections ?? []).some((connection) => connection.kind === 'ai_languageModel' || connection.kind === 'ai_tool');
 }
 
 /**

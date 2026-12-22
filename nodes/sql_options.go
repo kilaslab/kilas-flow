@@ -98,10 +98,9 @@ func sqlOptionsCollection(dialect sqlbuild.Dialect) node.PropertyDefinition {
 		node.PropertyDefinition{
 			Key: SQLOptionDelayClosingIdleConnection, Label: "Delay Closing Idle Connection",
 			Kind: node.PropertyNumber, Default: 0,
-			Description: "Not applied. This server opens a connection per node run and closes it when the run " +
-				"ends, so there is no idle connection to delay closing — a pool outliving a run would keep " +
-				"using a credential that may since have been revoked. The field exists so an imported " +
-				"workflow keeps what it held.",
+			Description: "Not applied. How long an idle connection stays open is a server setting, " +
+				"sql.pool_idle_time, and not a node's. The field exists so an imported workflow keeps what " +
+				"it held.",
 		},
 		node.PropertyDefinition{
 			Key: SQLOptionQueryBatching, Label: "Query Batching", Kind: node.PropertyOptions,
@@ -190,8 +189,8 @@ type sqlOptions struct {
 // added to the form without an implementation cannot ship quietly.
 func unappliedSQLOptions() map[string]string {
 	return map[string]string{
-		SQLOptionDelayClosingIdleConnection: "this server opens a connection per node run and closes it " +
-			"when the run ends, so there is no idle connection to delay closing",
+		SQLOptionDelayClosingIdleConnection: "how long an idle connection stays open is a server setting, " +
+			"sql.pool_idle_time",
 		SQLOptionQueryReplacement: "n8n stores bound values in this option as a comma-separated string; " +
 			"this node binds a JSON array in its own Query Parameters field, and the importer translates " +
 			"one into the other rather than keeping both",
