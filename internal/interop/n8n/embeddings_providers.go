@@ -32,6 +32,10 @@ type embeddingsProviderShape struct {
 	// retired lists models the provider no longer serves: a node on one
 	// imports with a blocking issue, since it can only fail when it runs.
 	retired []string
+	// check says why this server's node cannot run a model, for a provider
+	// that serves models it does not. Such a node imports with a blocking
+	// issue.
+	check func(model string) error
 }
 
 // n8nCohereDefaultModel is what n8n's Cohere embeddings node reads an absent
@@ -62,9 +66,11 @@ var (
 		label: "Embeddings AWS Bedrock", modelKey: "model",
 		optionKeys: []string{"additionalModelRequestFields", "maxRetries", "timeout"},
 		missing:    "the node names no model; enter the ID of a Titan or Cohere embedding model your AWS account can use before running",
+		check:      nodes.CheckBedrockEmbeddingsModel,
 	}
 	vertexEmbeddingsShape = embeddingsProviderShape{
 		label: "Embeddings Google Vertex", modelKey: "modelName", defaultModel: nodes.DefaultGoogleVertexEmbeddingsModel,
+		check: nodes.CheckVertexEmbeddingsModel,
 	}
 )
 
@@ -96,6 +102,15 @@ func (shape embeddingsProviderShape) toKilas(node Node) (map[string]any, []Unsup
 			Reason: fmt.Sprintf("%s is a model the provider has retired, so every call to it fails; "+
 				"pick a current model (for Cohere, a v3 embed model) and embed the stored documents again, since its vectors will not match the old ones", model),
 		})
+	}
+	// An expression has no model to check until it runs.
+	if model, written := parameters[shape.modelKey].(string); written && shape.check != nil {
+		if err := shape.check(strings.TrimSpace(model)); err != nil {
+			issues = append(issues, Unsupported{
+				Severity: SeverityBlocking, Field: shape.modelKey,
+				Reason: err.Error() + "; vectors from another model will not match the stored ones, so embed the documents again after changing it",
+			})
+		}
 	}
 	options, _ := node.Parameters["options"].(map[string]any)
 	carried := map[string]any{}
@@ -204,7 +219,7 @@ func otherSignIn(node Node, label, own, credentialType string) []Unsupported {
 	}
 	return []Unsupported{{
 		Severity: SeverityBlocking, Field: "authentication",
-		Reason: fmt.Sprintf("this node signed in with %s. This server's %s signs in with an %s credential only: attach one before running",
+		Reason: fmt.Sprintf("this node signed in with %s. This server's %s signs in only with a credential of type %s: attach one before running",
 			auth, label, credentialType),
 	}}
 }

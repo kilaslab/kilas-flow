@@ -102,6 +102,13 @@ func bedrockCohereModel(model string) (bool, error) {
 		truncateMessage(model))
 }
 
+// CheckBedrockEmbeddingsModel says why Embeddings AWS Bedrock cannot run a
+// model, or nil.
+func CheckBedrockEmbeddingsModel(model string) error {
+	_, err := bedrockCohereModel(model)
+	return err
+}
+
 func bedrockEmbeddingsParameters() []node.PropertyDefinition {
 	return []node.PropertyDefinition{
 		{
@@ -365,7 +372,9 @@ func vertexHost(location string) (string, error) {
 	return "", fmt.Errorf("%q is not a Vertex AI region, such as us-central1, global, eu or us", truncateMessage(location))
 }
 
-func checkVertexModel(model string) error {
+// CheckVertexEmbeddingsModel says why Embeddings Google Vertex cannot run a
+// model, or nil.
+func CheckVertexEmbeddingsModel(model string) error {
 	if !vertexModel.MatchString(model) {
 		return fmt.Errorf("model %q is not a Vertex AI model name, such as %s", truncateMessage(model), DefaultGoogleVertexEmbeddingsModel)
 	}
@@ -416,7 +425,7 @@ func validateVertexEmbeddings(n workflow.Node) error {
 		}
 	}
 	if model, ok := written("modelName"); ok && model != "" {
-		if err := checkVertexModel(model); err != nil {
+		if err := CheckVertexEmbeddingsModel(model); err != nil {
 			return err
 		}
 	}
@@ -429,7 +438,7 @@ func validateVertexEmbeddings(n workflow.Node) error {
 }
 
 func describeVertexEmbeddings(descriptor, parameters map[string]any) error {
-	if err := checkVertexModel(textValue(descriptor["model"], "")); err != nil {
+	if err := CheckVertexEmbeddingsModel(textValue(descriptor["model"], "")); err != nil {
 		return err
 	}
 	project := strings.TrimSpace(textValue(parameters["projectId"], ""))
@@ -480,7 +489,7 @@ func vertexEmbeddingsRequest(secret engine.Credential, descriptor map[string]any
 	if err := checkVertexProject(project); err != nil {
 		return providerCall{}, err
 	}
-	if err := checkVertexModel(model); err != nil {
+	if err := CheckVertexEmbeddingsModel(model); err != nil {
 		return providerCall{}, err
 	}
 	task := "RETRIEVAL_DOCUMENT"
