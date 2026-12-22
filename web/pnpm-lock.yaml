@@ -3425,7 +3425,7 @@ snapshots:
 
   '@lezer/lr@1.4.10':
     dependencies:
-      '@lezer/common': 1.5.7
+      '@lezer/common': 1.5.2
 
   '@lezer/lr@1.4.14':
     dependencies:

@@ -112,10 +112,12 @@ const storageShim = `(function () {
 // Scalar ("Ask AI") uploads the document to Scalar's servers and fetches a
 // registry from api.scalar.com, and "Generate MCP" links out to Scalar. None
 // of it can work under docsCSP, and a self-hosted reference must not offer it.
+// hideOpenInAiLinks drops the links that would hand the document's address to
+// ChatGPT, Claude and others when the instance has a public one.
 // showDeveloperTools:never removes the toolbar Scalar shows on localhost, whose
 // Share and Deploy menus publish the document to Scalar's registry.
 // darkMode opens the page dark like the app; its toggle still switches.
-const configuration = `{"withDefaultFonts":false,"hideModels":false,"agent":{"disabled":true},"mcp":{"disabled":true},"showDeveloperTools":"never","darkMode":true}`
+const configuration = `{"withDefaultFonts":false,"hideModels":false,"agent":{"disabled":true},"mcp":{"disabled":true},"hideOpenInAiLinks":true,"showDeveloperTools":"never","darkMode":true}`
 
 // CSP confines the documentation page to same-origin resources.
 //
