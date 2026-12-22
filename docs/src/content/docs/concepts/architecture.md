@@ -166,6 +166,15 @@ runtime. The cost is the size of the bundle `vendor-docs.mjs` reports, about
 3.6 MB of the binary. A binary built without a frontend build serves a fallback
 page pointing at the raw specification rather than a blank screen.
 
+The editor's fonts are self-hosted for the same reason. Atkinson Hyperlegible
+Next and Atkinson Hyperlegible Mono come from their `@fontsource-variable`
+packages into the frontend build, and so into the binary: 52 KB of woff2 for a
+page in a Latin script, and another 30 KB when it holds Latin Extended letters.
+They are under the SIL Open Font License 1.1, and the same script copies their
+licence texts into the build, served at
+`/vendor/fonts/atkinson-hyperlegible-next-LICENSE.txt` and
+`/vendor/fonts/atkinson-hyperlegible-mono-LICENSE.txt`.
+
 ## Package map
 
 The concept pages name the packages they draw on; this is the same tree read

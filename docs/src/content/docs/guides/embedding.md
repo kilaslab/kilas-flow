@@ -819,7 +819,7 @@ themeable, exactly:
 | `accent` | Hex, `oklch()`, `rgb()`, or a plain colour name | Anything that is not a colour literal |
 | `hideRun`, `hideSave` | Booleans | They are presentation only: the server still enforces scopes, so hiding a control can never be the thing that stops an action |
 | `theme` | `light`, `dark`, or `system` | Anything else. `system` follows the viewer's `prefers-color-scheme` and keeps following it while the editor is open. Omitted, the editor is dark, unless the viewer chose a theme in the KilasFlow dashboard in the same browser, in which case it follows that choice. A theme you name always wins over the viewer's |
-| `fontFamily` | `default`, `system`, or `serif` | A font name or URL: a free-form family is how a remote font, and a request to a third party from inside the frame, would arrive |
+| `fontFamily` | `default` (Atkinson Hyperlegible Next, served by KilasFlow), `system`, or `serif` | A font name or URL: a free-form family is how a remote font, and a request to a third party from inside the frame, would arrive |
 | `radius` | Whole pixels from 0 to 16 | Anything else. It sets the corners of cards, nodes, menus and dialogs; controls get 60% of it and chips 40% |
 
 `theme` switches the whole editor, the canvas included: its background, grid,

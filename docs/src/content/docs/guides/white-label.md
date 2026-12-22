@@ -17,8 +17,9 @@ Branding travels with the minted session and the editor renders it into
 elements it controls. There is deliberately no way to pass CSS, HTML, or a
 script. The fields, with their validation, are tabulated in
 [Branding: values, never markup](/guides/embedding/#branding-values-never-markup):
-`name`, `logoUrl`, `accent`, `hideRun` and `hideSave` — five fields, and the
-server validates every one at mint before the editor ever sees it.
+`name`, `logoUrl`, `accent`, `theme`, `fontFamily`, `radius`, `hideRun` and
+`hideSave` — eight fields, and the server validates every one at mint before
+the editor ever sees it.
 
 An operator can set deployment-wide defaults with `branding.name` and
 `branding.logo` (`KILASFLOW_BRANDING_NAME` / `KILASFLOW_BRANDING_LOGO`); a
@@ -40,19 +41,21 @@ warning, error, running) never take the accent.
 
 Stated plainly, because a host planning white-label work needs the list:
 
-- **The theme.** The embedded editor is dark, full stop. The product's
-  stylesheet carries a light palette, but nothing in the embed surface can
-  select it — `MountOptions` in the SDK has no theme field, and the embed
-  shell applies no `data-theme` — so a light-first host page frames a dark
-  editor. Theme control (`branding.theme`) is planned, not shipped.
-- **Fonts, corner radius, spacing, any stylesheet token.** There is no
-  `fontFamily`, `radius` or token override; the editor's typography and
+- **A font of your own.** `fontFamily` picks from three choices and takes no
+  name or URL. `default` is Atkinson Hyperlegible Next, which KilasFlow serves
+  itself, so the frame never asks a font CDN for anything; `system` is the
+  viewer's own interface font, and `serif` a serif one. Code, JSON and ids stay
+  in Atkinson Hyperlegible Mono whichever you pick. Both fonts cover Latin and
+  Latin Extended; text in other scripts (Cyrillic, Thai, Chinese) is drawn in
+  the viewer's system font.
+- **Spacing, type sizes, any stylesheet token.** `theme`, `accent`,
+  `fontFamily` and `radius` are the whole of it; the editor's density and
   geometry are its own.
 - **The chrome itself.** The embed shell has no sidebar, no workspace header
   and no navigation to any other page — a host page cannot expose the
   dashboard's surfaces, and cannot add to the editor's own.
 - **Markup of any kind.** Branding is a validated value set, never markup:
-  the fields are the five above and no others.
+  the fields are the eight above and no others.
 
 ### `hideRun` and `hideSave`, exactly
 
@@ -159,10 +162,6 @@ state beside the editor rather than polling.
 
 Listed here rather than omitted, per this site's rule:
 
-- **Theme selection for the embed** (`branding.theme`, light/dark/system),
-  **`branding.fontFamily` and `branding.radius`** — the branding surface is
-  the five fields above. A light palette exists in the product's stylesheet;
-  nothing in the embed can select it.
 - **Per-tenant branding stored server-side** — deployment defaults are
   global; per-customer branding is passed per session by the host.
 - **Runtime locale install** — adding a locale is a rebuild (above), and

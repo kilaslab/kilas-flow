@@ -57,6 +57,12 @@
 
 	onMount(() => {
 		appliedKey = configurationKey;
+		// CodeMirror measures its text again when document.fonts.ready settles,
+		// but at this point the code face may not have been asked for yet.
+		// Asking first keeps that promise pending until the face is in, so the
+		// drawn cursor and selection do not stay where the fallback put them.
+		const codeFont = getComputedStyle(host).getPropertyValue('--font-mono');
+		document.fonts?.load(`12px ${codeFont}`).catch(() => {});
 		view = new EditorView({ doc: value, parent: host, extensions: configuration.of(extensions()) });
 		return () => view?.destroy();
 	});
