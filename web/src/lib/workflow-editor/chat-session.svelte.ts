@@ -215,8 +215,9 @@ export class ChatSession {
 					? await this.#host.reply(answering.executionId, payload, onEvent, after).catch((error: unknown) => {
 							// Too late for a question with a limit: the run went on
 							// without the answer, so the message starts a new one, as
-							// the public chat's does.
-							if (!answering.until || !hasStatus(error, 409)) throw error;
+							// the public chat's does. A run its workflow does not keep
+							// is gone (404) once it has finished.
+							if (!answering.until || !(hasStatus(error, 409) || hasStatus(error, 404))) throw error;
 							this.#shown = new Set();
 							this.#pausedAfter = 0;
 							resumed = true;

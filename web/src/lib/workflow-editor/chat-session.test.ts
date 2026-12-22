@@ -556,6 +556,16 @@ describe('ChatSession', () => {
 				expect(abandoned).toEqual([]);
 			});
 
+			it('starts a new run when the old one finished and was not kept', async () => {
+				const { session, fake } = await asked(async () => {
+					throw new ApiError(404, 'execution not found');
+				});
+				vi.advanceTimersByTime(60_000);
+				await session.send('Large');
+				expect(fake.sent.map((payload) => payload.chatInput)).toEqual(['a shirt', 'Large']);
+				expect(session.messages.at(-1)).toMatchObject({ role: 'assistant', text: 'From the top.' });
+			});
+
 			it('still answers when only this browser thinks the limit passed', async () => {
 				const { session, fake, replies } = await asked(async () => responders(['Let me check.', 'Large it is.'], { id: 'exec_wait' }));
 				vi.advanceTimersByTime(60_000);
