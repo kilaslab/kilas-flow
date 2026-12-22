@@ -6,8 +6,8 @@ cd e2e && pnpm test:showcase
 
 Running 34 tests using 2 workers
 
-[1/34] showcase/api-endpoints.spec.ts:27:1 › 16 an API endpoint in the editor
-[2/34] showcase/api-endpoints.spec.ts:38:1 › 18 requests against a published API, and its reference
+[1/34] showcase/api-endpoints.spec.ts:38:1 › 18 requests against a published API, and its reference
+[2/34] showcase/api-endpoints.spec.ts:27:1 › 16 an API endpoint in the editor
 [3/34] showcase/api-endpoints.spec.ts:112:1 › 29 how a published API answered, on the API page
 [4/34] showcase/api-endpoints.spec.ts:169:1 › 30 endpoint keys made on the API page
 [5/34] showcase/coding-agent.spec.ts:29:2 › 41 the Coding Agent node, light
