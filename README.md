@@ -435,7 +435,7 @@ so teams can move work between the two.
 | | KilasFlow | n8n |
 | --- | --- | --- |
 | Licence | Apache-2.0 | Sustainable Use License |
-| Embedding in your product | Built in: signed iframe sessions, tenants, branding, React, Vue and Svelte components | Separate commercial Embed licence |
+| Embedding in your product | Built in: signed iframe sessions, tenants, branding, React, Vue and Svelte components | A separate commercial offer ([n8n OEM](https://n8n.io/oem/)); n8n's branding stays visible in the editor |
 | n8n workflows | Imports, runs and exports n8n workflow JSON | Native format |
 
 The [n8n migration guide](https://kilaslab.github.io/kilas-flow/guides/n8n-migration/)

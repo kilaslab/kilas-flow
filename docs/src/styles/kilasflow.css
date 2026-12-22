@@ -1,157 +1,362 @@
-/* KilasFlow documentation palette: jade actions on quiet graphite surfaces.
+/* The site's look: ink on white (or on slate, in the dark), with turmeric for
+ * the one thing that matters on a page.
  *
- * The values below are copied from web/src/app.css — the product's own token
- * sheet — and mapped onto the --sl-color-* variables Starlight styles itself
- * with. They are copied rather than imported on purpose. app.css is a Tailwind 4
- * stylesheet that pulls in @custom-variant, shadcn-svelte's token layer, a
- * variable font and Svelte Flow's canvas CSS; importing it here would make this
- * site's build depend on the SPA's build, so a routine design change in the
- * product could break the documentation for reasons no one would think to look
- * for. The cost of copying is that the two can drift, which is a much cheaper
- * failure: the site looks slightly off, and nothing stops working.
+ * The values are the product's own, copied from web/src/app.css and not
+ * imported: app.css is a Tailwind stylesheet, and importing it would make this
+ * site's build depend on the editor's. Copies can drift; the cost of that is a
+ * slightly different yellow, not a broken build.
  *
- * If you change a colour here, change it there too, and vice versa.
- *
- * Starlight's own arrangement already matches the product's: its dark values sit
- * on bare `:root` and light is opt-in under `[data-theme='light']`, exactly as
- * app.css does it. Only the JavaScript differed — it resolved an unset
- * preference from the operating system — and that is handled in
- * src/components/ThemeProvider.astro rather than here.
+ * Starlight's styles are in cascade layers, so anything here wins without
+ * raising its specificity.
  */
 
-:root,
-::backdrop {
-	color-scheme: dark;
+:root {
+	--sl-font: 'Atkinson Hyperlegible Next Variable';
+	--sl-font-mono: 'Atkinson Hyperlegible Mono Variable';
 
-	/* The neutral ramp. app.css names its greys by role rather than by number,
-	   so these interpolate between --background (0.17) and --foreground (0.95)
-	   along the same 170 hue, keeping the faint jade cast the product has. */
-	--sl-color-white: oklch(0.98 0.008 170);
-	--sl-color-gray-1: oklch(0.95 0.012 170); /* --foreground */
-	--sl-color-gray-2: oklch(0.87 0.014 170);
-	--sl-color-gray-3: oklch(0.74 0.02 170); /* --muted-foreground */
-	--sl-color-gray-4: oklch(0.52 0.022 170);
-	--sl-color-gray-5: oklch(0.31 0.024 170);
-	--sl-color-gray-6: oklch(0.215 0.02 170); /* --card */
-	--sl-color-gray-7: oklch(0.195 0.018 170); /* --sidebar */
-	--sl-color-black: oklch(0.17 0.016 170); /* --background */
+	--sl-nav-height: 4rem;
+	--sl-nav-pad-x: 1.5rem;
+	--sl-sidebar-width: 17.5rem;
+	--sl-sidebar-pad-x: 1rem;
+	--sl-content-width: 46rem;
+	--sl-content-pad-x: 1.5rem;
+	--sl-line-height: 1.7;
+	--sl-text-body: 1.0625rem;
+	--sl-text-code: 0.875rem;
+	--sl-text-h2: 1.625rem;
+	--sl-text-h3: 1.25rem;
+	--sl-text-h4: 1.0625rem;
+	--sl-border-radius: 0.5rem;
 
-	/* Jade. --primary is the product's action colour; -high has to stay legible
-	   as text on the dark ground, and -low has to work as a filled background
-	   behind --sl-color-white. */
-	--sl-color-accent-low: oklch(0.31 0.055 170); /* --accent */
-	--sl-color-accent: oklch(0.74 0.13 170); /* --primary */
-	--sl-color-accent-high: oklch(0.86 0.1 170);
-
-	/* Asides and badges. Mapped from the product's semantic tokens so a caution
-	   in the documentation is the same amber as a warning in the editor. */
-	--sl-color-red: oklch(0.66 0.18 27); /* --destructive */
-	--sl-color-red-low: oklch(0.29 0.07 27);
-	--sl-color-red-high: oklch(0.85 0.09 27);
-	--sl-color-orange: oklch(0.78 0.145 80); /* --warning */
-	--sl-color-orange-low: oklch(0.3 0.06 80);
-	--sl-color-orange-high: oklch(0.88 0.08 80);
-	--sl-color-green: oklch(0.74 0.13 170); /* --success, the same jade */
-	--sl-color-green-low: oklch(0.29 0.06 170);
-	--sl-color-green-high: oklch(0.87 0.09 170);
-	--sl-color-blue: oklch(0.72 0.11 225); /* --chart-2 */
-	--sl-color-blue-low: oklch(0.29 0.06 225);
-	--sl-color-blue-high: oklch(0.87 0.07 225);
-	--sl-color-purple: oklch(0.74 0.15 305);
-	--sl-color-purple-low: oklch(0.3 0.07 305);
-	--sl-color-purple-high: oklch(0.87 0.08 305);
-
-	--sl-color-text: var(--sl-color-gray-2);
-	--sl-color-text-accent: var(--sl-color-accent-high);
-	--sl-color-bg: var(--sl-color-black);
-	--sl-color-bg-nav: var(--sl-color-gray-7);
-	--sl-color-bg-sidebar: var(--sl-color-gray-7);
-	--sl-color-bg-inline-code: oklch(0.285 0.02 170); /* --muted */
-
-	/* --border and --input in app.css are white at low alpha rather than a solid
-	   grey, so a hairline sits on whatever surface it divides instead of
-	   assuming the page background. Kept that way here. */
-	--sl-color-hairline-light: oklch(1 0.005 170 / 17%); /* --input */
-	--sl-color-hairline: oklch(1 0.005 170 / 13%); /* --border */
-	--sl-color-hairline-shade: oklch(1 0.005 170 / 8%);
-
-	--sl-color-backdrop-overlay: oklch(0.14 0.014 170 / 66%);
-
-	/* --radius in app.css, and the same derivation Starlight uses for its own. */
-	--sl-border-radius: 0.625rem;
+	--site-turmeric: oklch(0.83 0.15 95);
+	--site-on-turmeric: oklch(0.24 0.03 95);
+	--site-on-turmeric-quiet: oklch(0.36 0.045 95);
 }
 
-:root[data-theme='light'],
+:root,
+[data-theme='dark'] {
+	color-scheme: dark;
+
+	--site-page: oklch(0.172 0.007 235);
+	--site-soft: oklch(0.225 0.009 235);
+	--site-ink: oklch(0.955 0.003 235);
+	--site-text: oklch(0.86 0.007 235);
+	--site-muted: oklch(0.755 0.01 235);
+	--site-line: oklch(0.29 0.01 235);
+	--site-line-strong: oklch(0.42 0.012 235);
+	--site-accent-text: oklch(0.85 0.12 95);
+	--site-focus: oklch(0.82 0.14 95);
+	--site-code: oklch(0.205 0.008 235);
+	--site-other: oklch(0.6 0.012 235);
+
+	--sl-color-white: var(--site-ink);
+	--sl-color-gray-1: oklch(0.92 0.005 235);
+	--sl-color-gray-2: var(--site-text);
+	--sl-color-gray-3: var(--site-muted);
+	--sl-color-gray-4: oklch(0.5 0.012 235);
+	--sl-color-gray-5: oklch(0.32 0.01 235);
+	--sl-color-gray-6: oklch(0.225 0.009 235);
+	--sl-color-gray-7: oklch(0.195 0.008 235);
+	--sl-color-black: var(--site-page);
+	--sl-color-accent-low: oklch(0.3 0.055 95);
+	--sl-color-accent: oklch(0.82 0.14 95);
+	--sl-color-accent-high: var(--site-accent-text);
+
+	--sl-color-orange-low: oklch(0.27 0.045 70);
+	--sl-color-orange: oklch(0.8 0.13 70);
+	--sl-color-orange-high: oklch(0.88 0.09 75);
+	--sl-color-red-low: oklch(0.27 0.06 25);
+	--sl-color-red: oklch(0.7 0.16 25);
+	--sl-color-red-high: oklch(0.86 0.08 25);
+	--sl-color-green-low: oklch(0.27 0.04 160);
+	--sl-color-green: oklch(0.75 0.12 160);
+	--sl-color-green-high: oklch(0.86 0.09 160);
+	--sl-color-blue-low: oklch(0.26 0.04 235);
+	--sl-color-blue: oklch(0.74 0.1 235);
+	--sl-color-blue-high: oklch(0.87 0.06 235);
+	--sl-color-purple-low: oklch(0.27 0.05 300);
+	--sl-color-purple: oklch(0.75 0.11 300);
+	--sl-color-purple-high: oklch(0.87 0.07 300);
+}
+
+[data-theme='light'],
 [data-theme='light'] ::backdrop {
 	color-scheme: light;
 
-	--sl-color-white: oklch(0.215 0.018 170); /* --foreground; Starlight inverts */
-	--sl-color-gray-1: oklch(0.255 0.025 170);
-	--sl-color-gray-2: oklch(0.38 0.024 170);
-	--sl-color-gray-3: oklch(0.48 0.024 170); /* --muted-foreground */
-	--sl-color-gray-4: oklch(0.68 0.02 170);
-	--sl-color-gray-5: oklch(0.89 0.014 170); /* --border */
-	--sl-color-gray-6: oklch(0.942 0.018 170); /* --secondary */
-	--sl-color-gray-7: oklch(0.968 0.01 170); /* --sidebar */
-	--sl-color-black: oklch(0.985 0.006 170); /* --background */
+	--site-page: #fff;
+	--site-soft: oklch(0.965 0.004 235);
+	--site-ink: oklch(0.205 0.012 235);
+	--site-text: oklch(0.32 0.012 235);
+	--site-muted: oklch(0.45 0.012 235);
+	--site-line: oklch(0.905 0.006 235);
+	--site-line-strong: oklch(0.76 0.01 235);
+	--site-accent-text: oklch(0.48 0.1 80);
+	--site-focus: oklch(0.5 0.11 75);
+	--site-code: oklch(0.982 0.002 235);
+	--site-other: oklch(0.62 0.012 235);
 
-	--sl-color-accent-low: oklch(0.914 0.038 170); /* --accent */
-	--sl-color-accent: oklch(0.44 0.105 170); /* --primary */
-	--sl-color-accent-high: oklch(0.3 0.075 170);
+	--sl-color-white: var(--site-ink);
+	--sl-color-gray-1: oklch(0.255 0.012 235);
+	--sl-color-gray-2: var(--site-text);
+	--sl-color-gray-3: var(--site-muted);
+	--sl-color-gray-4: oklch(0.66 0.012 235);
+	--sl-color-gray-5: oklch(0.87 0.007 235);
+	--sl-color-gray-6: oklch(0.965 0.004 235);
+	--sl-color-gray-7: oklch(0.982 0.002 235);
+	--sl-color-black: var(--site-page);
+	--sl-color-accent-low: oklch(0.95 0.055 95);
+	--sl-color-accent: oklch(0.48 0.1 80);
+	--sl-color-accent-high: oklch(0.36 0.075 80);
 
-	--sl-color-red: oklch(0.53 0.19 27); /* --destructive */
-	--sl-color-red-low: oklch(0.92 0.05 27);
-	--sl-color-red-high: oklch(0.36 0.13 27);
-	--sl-color-orange: oklch(0.52 0.12 80); /* --warning */
-	--sl-color-orange-low: oklch(0.93 0.05 80);
-	--sl-color-orange-high: oklch(0.36 0.09 80);
-	--sl-color-green: oklch(0.44 0.105 170); /* --success */
-	--sl-color-green-low: oklch(0.92 0.045 170);
-	--sl-color-green-high: oklch(0.3 0.075 170);
-	--sl-color-blue: oklch(0.58 0.11 225); /* --chart-2 */
-	--sl-color-blue-low: oklch(0.93 0.04 225);
-	--sl-color-blue-high: oklch(0.36 0.09 225);
-	--sl-color-purple: oklch(0.53 0.16 305);
-	--sl-color-purple-low: oklch(0.93 0.05 305);
-	--sl-color-purple-high: oklch(0.36 0.11 305);
-
-	--sl-color-text: var(--sl-color-gray-2);
-	--sl-color-text-accent: var(--sl-color-accent);
-	--sl-color-bg: var(--sl-color-black);
-	--sl-color-bg-nav: var(--sl-color-gray-7);
-	--sl-color-bg-sidebar: var(--sl-color-gray-7);
-	--sl-color-bg-inline-code: oklch(0.958 0.012 170); /* --muted */
-
-	--sl-color-hairline-light: oklch(0.89 0.014 170);
-	--sl-color-hairline: oklch(0.89 0.014 170);
-	--sl-color-hairline-shade: oklch(0.93 0.012 170);
-
-	--sl-color-backdrop-overlay: oklch(0.215 0.018 170 / 40%);
+	--sl-color-orange-low: oklch(0.965 0.03 75);
+	--sl-color-orange: oklch(0.62 0.14 60);
+	--sl-color-orange-high: oklch(0.42 0.1 60);
+	--sl-color-red-low: oklch(0.965 0.02 25);
+	--sl-color-red: oklch(0.57 0.19 27);
+	--sl-color-red-high: oklch(0.42 0.14 27);
+	--sl-color-green-low: oklch(0.965 0.025 160);
+	--sl-color-green: oklch(0.52 0.11 160);
+	--sl-color-green-high: oklch(0.38 0.08 160);
+	--sl-color-blue-low: oklch(0.965 0.015 235);
+	--sl-color-blue: oklch(0.52 0.1 235);
+	--sl-color-blue-high: oklch(0.38 0.08 235);
+	--sl-color-purple-low: oklch(0.965 0.02 300);
+	--sl-color-purple: oklch(0.52 0.14 300);
+	--sl-color-purple-high: oklch(0.4 0.12 300);
 }
 
-/* The SPA sets Atkinson Hyperlegible Next through @fontsource, which ships the
- * font files as a dependency of web/. This site does not take that dependency: a webfont is
- * the largest single asset a documentation page loads, and it would have to be
- * fetched before the first paragraph could be read. The system stack is what
- * Starlight already defaults to and is a deliberate difference from the product
- * rather than an oversight.
- */
-
-/* The landing page has exactly three tracks. Starlight's card grid is two
- * columns, which leaves an empty cell beside the third card, so on a wide
- * screen the grid there is three columns. Narrower screens keep Starlight's own
- * one- and two-column layouts. */
-@media (min-width: 72rem) {
-	.tracks .card-grid {
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-	}
+:root,
+[data-theme] {
+	--sl-color-text: var(--site-text);
+	--sl-color-text-accent: var(--site-accent-text);
+	--sl-color-text-invert: var(--site-on-turmeric);
+	--sl-color-bg: var(--site-page);
+	--sl-color-bg-nav: var(--site-page);
+	--sl-color-bg-sidebar: var(--site-page);
+	--sl-color-bg-inline-code: var(--site-soft);
+	--sl-color-bg-accent: var(--site-turmeric);
+	--sl-color-hairline-light: var(--site-line);
+	--sl-color-hairline: var(--site-line);
+	--sl-color-hairline-shade: var(--site-line);
 }
 
-/* The hero on the home page carries a tagline and one link and no image, so
- * Starlight's tall default padding pushes the three tracks below the fold on a
- * laptop screen. They are what the page is for, so the hero is tightened. */
+body {
+	-webkit-font-smoothing: antialiased;
+	-moz-osx-font-smoothing: grayscale;
+}
+
+:focus-visible {
+	outline: 2px solid var(--site-focus);
+	outline-offset: 2px;
+}
+
+::selection {
+	background: var(--site-turmeric);
+	color: var(--site-on-turmeric);
+}
+
+/* ---------------------------------------------------------------- reading */
+
+/* The title and the first paragraph belong together: no rule between them. */
+.content-panel + .content-panel {
+	border-top: 0;
+	padding-top: 0;
+}
+
+.sl-markdown-content :is(h2, h3, h4) {
+	color: var(--site-ink);
+	font-weight: 650;
+	letter-spacing: -0.014em;
+	line-height: 1.25;
+	text-wrap: balance;
+}
+.sl-markdown-content :not(a, strong, em, del, span, input, code, br) + :is(h2):not(:where(.not-content *)) {
+	margin-top: 3.25rem;
+}
+.sl-markdown-content :not(h1, h2, h3, h4, a, strong, em, del, span, input, code, br) + :is(h3):not(:where(.not-content *)) {
+	margin-top: 2.25rem;
+}
+
+.sl-markdown-content strong {
+	color: var(--site-ink);
+	font-weight: 650;
+}
+
+.sl-markdown-content a:not(:where(.not-content *)) {
+	color: var(--site-ink);
+	text-decoration: underline;
+	text-decoration-color: var(--site-accent-text);
+	text-decoration-thickness: 1px;
+	text-underline-offset: 0.2em;
+}
+.sl-markdown-content a:hover:not(:where(.not-content *)) {
+	color: var(--site-accent-text);
+}
+
+.sl-markdown-content code:not(:where(.not-content *, pre *)) {
+	padding: 0.1em 0.35em;
+	border-radius: 0.3em;
+	font-size: 0.9em;
+}
+
+/* A heading made of code is already set apart. */
+.sl-markdown-content :is(h2, h3, h4) code:not(:where(.not-content *)) {
+	padding: 0;
+	background: none;
+	font-size: 0.94em;
+}
+
+.sl-markdown-content table:not(:where(.not-content *)) {
+	font-size: 0.9375rem;
+	line-height: 1.55;
+}
+.sl-markdown-content :is(th, td):not(:where(.not-content *)) {
+	padding: 0.6rem 1.25rem 0.6rem 0;
+	border-bottom: 1px solid var(--site-line);
+}
+.sl-markdown-content th:not(:where(.not-content *)) {
+	color: var(--site-ink);
+	font-weight: 600;
+}
+
+.starlight-aside {
+	border-inline-start-width: 3px;
+	border-radius: 0 0.375rem 0.375rem 0;
+	padding: 1rem 1.25rem;
+}
+
+/* On a phone the copy button is always there, over the end of a long line. */
+.expressive-code .copy button {
+	background: var(--site-code);
+}
+
+/* ------------------------------------------------------------- navigation */
+
+.sidebar-content .top-level > li + li {
+	margin-top: 0.125rem;
+}
+.sidebar-content summary {
+	padding-block: 0.375rem;
+	border-radius: 0.375rem;
+	color: var(--site-muted);
+}
+.sidebar-content summary:hover {
+	background: var(--site-soft);
+}
+.sidebar-content summary .large {
+	color: var(--site-ink);
+	font-size: 0.9375rem;
+	font-weight: 600;
+}
+.sidebar-content summary .caret {
+	font-size: 1rem;
+	color: var(--site-other);
+}
+.sidebar-content ul ul {
+	margin-block: 0.125rem 0.75rem;
+}
+.sidebar-content ul ul li {
+	margin-inline-start: 0.5rem;
+	border-inline-start: 1px solid var(--site-line);
+	padding-inline-start: 0;
+}
+.sidebar-content li a {
+	margin-inline-start: -1px;
+	border-inline-start: 2px solid transparent;
+	border-radius: 0;
+	padding: 0.3rem 0.5rem 0.3rem 0.875rem;
+	color: var(--site-muted);
+	font-size: 0.9375rem;
+}
+.sidebar-content li a:hover {
+	color: var(--site-ink);
+}
+.sidebar-content li a:is([aria-current='page'], [aria-current='page']:hover, [aria-current='page']:focus) {
+	border-color: var(--site-turmeric);
+	background: none;
+	color: var(--site-ink);
+	font-weight: 600;
+}
+
+/* The page outline: quiet, with the section being read in ink. */
+.right-sidebar,
+.sidebar-pane {
+	border-color: transparent;
+}
+.right-sidebar-panel h2 {
+	color: var(--site-ink);
+	font-size: 0.875rem;
+	font-weight: 600;
+}
+.right-sidebar-panel a {
+	padding-block: 0.2rem;
+	color: var(--site-muted);
+	font-size: 0.875rem;
+}
+.right-sidebar-panel a[aria-current='true'] {
+	color: var(--site-ink);
+	font-weight: 600;
+}
+
+site-search button[data-open-modal] {
+	border: 1px solid var(--site-line);
+	border-radius: 0.5rem;
+	background: none;
+	color: var(--site-muted);
+	font-size: 0.875rem;
+}
 @media (min-width: 50rem) {
-	main .hero {
-		padding-block: clamp(1.5rem, 0.5rem + 4vmin, 3.5rem);
+	site-search button[data-open-modal] {
+		width: 14rem;
+		max-width: 100%;
 	}
+}
+@media (max-width: 49.99rem) {
+	site-search button[data-open-modal] {
+		border-color: transparent;
+	}
+}
+
+.sidebar .sl-menu-button,
+[data-theme='light'] .sidebar .sl-menu-button {
+	border-radius: 0.5rem;
+	background: none;
+	box-shadow: none;
+	color: var(--site-ink);
+}
+
+.pagination-links a {
+	border-radius: 0.5rem;
+	box-shadow: none;
+}
+
+/* The sidebar scrolls on its own, so it gets a thin bar and not a gutter. */
+@media (min-width: 50rem) {
+	.sidebar-pane {
+		scrollbar-width: thin;
+		scrollbar-color: var(--site-line) transparent;
+	}
+}
+
+/* ---------------------------------------------------------------- the home */
+
+/* The home page lays itself out edge to edge (src/components/Landing.astro).
+   Starlight wraps every page in a padded, centred column: undone here. */
+[data-has-hero] .main-frame {
+	padding-top: var(--sl-nav-height);
+}
+[data-has-hero] main {
+	padding: 0;
+}
+[data-has-hero] .content-panel {
+	padding: 0;
+}
+[data-has-hero] .sl-container {
+	max-width: none;
+	margin: 0;
+}
+[data-has-hero] .page > .header {
+	border-bottom-color: transparent;
+	/* In line with the page's own column (--home-width in Landing.astro). */
+	padding-inline: max(var(--home-pad), calc((100% - var(--home-width)) / 2 + var(--home-pad)));
 }

@@ -670,6 +670,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Changed
 
+- **The website is new.** The home page shows the editor running a workflow, the
+  install commands, the embedding code beside what a customer sees, the measured
+  comparison with n8n and what is not built yet. The site uses the editor's
+  colours, typefaces and mark, follows the reader's light or dark setting, and
+  its sidebar opens only the group being read. Every page keeps its address.
 - **Runs over many items, and large bodies, cost far less.** Checking what a
   step stored for credentials decoded and encoded every payload, which was over
   half the processor time of a run over 1,000 items. Credentials are now withheld
