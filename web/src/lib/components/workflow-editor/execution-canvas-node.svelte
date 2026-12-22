@@ -6,6 +6,7 @@
 	import { runCaption, runState } from '#lib/workflow-editor/execution.js';
 	import {
 		TILE,
+		attachmentLabelRows,
 		attachmentPorts,
 		friendlyOriginalType,
 		glyphClass,
@@ -75,6 +76,7 @@
 	const attachmentInputs = $derived(attachmentPorts(ports.inputs));
 	const attachmentOutputs = $derived(attachmentPorts(ports.outputs));
 	const showOutputLabels = $derived(mainOutputs.length > 1);
+	const attachmentRows = $derived(attachmentLabelRows(attachmentInputs.length));
 
 	const chrome = $derived({ selected: Boolean(selected) });
 	const border = $derived(nodeChromeBorder(chrome));
@@ -139,7 +141,16 @@
 		<Handle type="target" id={port.name} position={Position.Bottom} isConnectable={false} style={`left: ${left}`} aria-label={m.executions_attachment_input_aria({ name: node.name, port: port.name })}>
 			<span class="kf-port kf-port-attachment"></span>
 		</Handle>
-		<span class="pointer-events-none absolute top-full -translate-x-1/2 pt-2 font-sans text-2xs text-muted-foreground" style={`left: ${left}`}>{port.name}</span>
+		<!-- Rows, as in the editor: on one line the labels of three or more ports
+		     printed over each other. -->
+		{#if attachmentRows !== null}
+			<span
+				class="pointer-events-none absolute -translate-x-1/2 max-w-12 truncate font-sans text-2xs leading-tight text-muted-foreground"
+				style={`left: ${left}; top: calc(100% + ${0.125 + (index % attachmentRows) * 1.25}rem)`}
+				title={portLabel(port)}
+				data-attachment-label={port.name}>{portLabel(port)}</span
+			>
+		{/if}
 	{/each}
 
 	{#each attachmentOutputs as port, index (port.name)}

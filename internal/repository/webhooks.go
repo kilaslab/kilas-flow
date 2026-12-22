@@ -7,7 +7,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"gorm.io/gorm"
 
@@ -120,13 +122,16 @@ func (store *GORMWorkflowStore) Resolve(ctx context.Context, method, route strin
 	// An empty route names nothing. It is also what the column holds on a row
 	// that has no route, so without this a lookup for nothing would answer with
 	// one.
-	if route == "" {
+	if route == "" || !storableRoute(route) {
 		return WebhookBinding{}, mapNotFound(gorm.ErrRecordNotFound, "webhook binding")
 	}
 	var model webhookBindingModel
 	if err := store.db.WithContext(ctx).
 		Where("method = ? AND route = ?", method, route).
 		First(&model).Error; err != nil {
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			return WebhookBinding{}, fmt.Errorf("resolve webhook: %w: %w", ErrUnavailable, err)
+		}
 		return WebhookBinding{}, mapNotFound(err, "webhook binding")
 	}
 	binding, err := bindingFromModel(model)
@@ -166,14 +171,14 @@ func (store *GORMWorkflowStore) Resolve(ctx context.Context, method, route strin
 func (store *GORMWorkflowStore) ResolveRoute(ctx context.Context, route string) ([]WebhookBinding, error) {
 	// Defence in depth. Nothing is bound on an empty route, and a lookup for
 	// nothing must never answer with something.
-	if route == "" {
+	if route == "" || !storableRoute(route) {
 		return nil, mapNotFound(gorm.ErrRecordNotFound, "webhook binding")
 	}
 	var models []webhookBindingModel
 	if err := store.db.WithContext(ctx).
 		Where("route = ?", route).
 		Order("method ASC").Find(&models).Error; err != nil {
-		return nil, fmt.Errorf("resolve webhook route: %w", err)
+		return nil, fmt.Errorf("resolve webhook route: %w: %w", ErrUnavailable, err)
 	}
 	if len(models) == 0 {
 		return nil, mapNotFound(gorm.ErrRecordNotFound, "webhook binding")
@@ -749,4 +754,11 @@ type WebhookRouteReader interface {
 // a complete workflow repository.
 type WebhookRouteMinter interface {
 	EnsureWebhookRoutes(ctx context.Context, tenant TenantScope, workflowID string, document workflow.Document) ([]WebhookBinding, error)
+}
+
+// storableRoute reports whether a route could be stored at all. PostgreSQL
+// refuses a query over a NUL or broken UTF-8, and that refusal is about the
+// address a stranger typed, not about the database being away.
+func storableRoute(route string) bool {
+	return utf8.ValidString(route) && !strings.ContainsRune(route, 0)
 }
