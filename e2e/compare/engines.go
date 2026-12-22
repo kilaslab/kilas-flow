@@ -1,0 +1,443 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/cookiejar"
+	"os"
+	"os/exec"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Every container and database this tool makes carries this prefix, and it
+// removes nothing else.
+const prefix = "kf-compare-"
+
+const (
+	postgresPort = 55434
+	redisPort    = 56380
+	kilasPort    = 18090
+	n8nPort      = 18091
+)
+
+// Options is the machine layout and the images, the same for every engine.
+type Options struct {
+	KilasImage, N8nImage, PostgresImage, RedisImage string
+	AppCPUs, BackendCPUs                            string
+	MemoryMiB                                       int
+	KilasWorkers, N8nPool                           int
+	Stub                                            string // host:port
+}
+
+// Engine is one running engine with its own fresh database.
+type Engine struct {
+	Kind       string // kilasflow, n8n or n8n-queue
+	Database   string // postgres or sqlite
+	options    Options
+	containers []string
+	usage      Usage
+	base       string
+	dbName     string
+	token      string       // kilasflow tenant key
+	client     *http.Client // n8n session
+	urls       map[string]string
+	ids        map[string]string
+	firstReady time.Duration
+}
+
+func docker(ctx context.Context, environment []string, arguments ...string) (string, error) {
+	command := exec.CommandContext(ctx, "docker", arguments...)
+	command.Env = append(os.Environ(), environment...)
+	var stdout, stderr bytes.Buffer
+	command.Stdout, command.Stderr = &stdout, &stderr
+	if err := command.Run(); err != nil {
+		return "", fmt.Errorf("docker %s: %w: %s", arguments[0], err, strings.TrimSpace(stderr.String()))
+	}
+	return strings.TrimSpace(stdout.String()), nil
+}
+
+func secret(size int) []byte {
+	buffer := make([]byte, size)
+	_, _ = rand.Read(buffer) // never fails, by its own contract
+	return buffer
+}
+
+// StartBackends runs the PostgreSQL and Redis containers the engines use. They
+// have a core of their own, so neither engine competes with its database.
+func StartBackends(ctx context.Context, options Options) (func(), error) {
+	stop := func() {
+		_, _ = docker(context.Background(), nil, "rm", "-f", "-v", prefix+"postgres", prefix+"redis")
+	}
+	stop()
+	_, err := docker(ctx, nil, "run", "-d", "--name", prefix+"postgres", "--network", "host",
+		"--cpuset-cpus", options.BackendCPUs, "-e", "POSTGRES_USER=bench", "-e", "POSTGRES_HOST_AUTH_METHOD=trust",
+		options.PostgresImage, "-c", "port="+strconv.Itoa(postgresPort), "-c", "listen_addresses=127.0.0.1",
+		"-c", "max_connections=200", "-c", "shared_buffers=512MB")
+	if err != nil {
+		return stop, err
+	}
+	for range 120 {
+		// Over TCP: the image's first initialisation listens on the socket only.
+		if _, err = docker(ctx, nil, "exec", prefix+"postgres", "pg_isready", "-h", "127.0.0.1", "-p", strconv.Itoa(postgresPort), "-U", "bench"); err == nil {
+			return stop, nil
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+	return stop, fmt.Errorf("postgres never became ready: %w", err)
+}
+
+func query(ctx context.Context, database, statement string) (string, error) {
+	return docker(ctx, nil, "exec", prefix+"postgres", "psql", "-h", "127.0.0.1", "-p", strconv.Itoa(postgresPort),
+		"-U", "bench", "-d", database, "-Atc", statement)
+}
+
+// StartEngine creates a fresh database, runs the engine on it and returns once
+// it reports ready.
+func StartEngine(ctx context.Context, kind, database string, options Options) (*Engine, error) {
+	engine := &Engine{Kind: kind, Database: database, options: options, urls: map[string]string{}, ids: map[string]string{}}
+	engine.dbName = "compare_" + hex.EncodeToString(secret(4))
+	if database == "postgres" {
+		if _, err := query(ctx, "bench", "CREATE DATABASE "+engine.dbName); err != nil {
+			return engine, err
+		}
+	}
+	var err error
+	if kind == "kilasflow" {
+		err = engine.startKilas(ctx)
+	} else {
+		err = engine.startN8n(ctx)
+	}
+	return engine, err
+}
+
+func (e *Engine) run(ctx context.Context, name, image string, memoryMiB int, secrets map[string]string, public []string, command ...string) error {
+	full := prefix + name
+	_, _ = docker(ctx, nil, "rm", "-f", "-v", full)
+	arguments := []string{"run", "-d", "--name", full, "--network", "host", "--cpuset-cpus", e.options.AppCPUs,
+		"--memory", strconv.Itoa(memoryMiB) + "m", "--memory-swap", strconv.Itoa(memoryMiB) + "m"}
+	var environment []string
+	for key, value := range secrets {
+		// Name only: the value stays out of the argument list.
+		arguments = append(arguments, "-e", key)
+		environment = append(environment, key+"="+value)
+	}
+	for _, entry := range public {
+		arguments = append(arguments, "-e", entry)
+	}
+	arguments = append(append(arguments, image), command...)
+	id, err := docker(ctx, environment, arguments...)
+	if err != nil {
+		return err
+	}
+	e.containers = append(e.containers, full)
+	e.usage.ids = append(e.usage.ids, id)
+	return nil
+}
+
+func (e *Engine) startKilas(ctx context.Context) error {
+	operator := "kfa1_" + hex.EncodeToString(secret(6)) + "_" + base64.RawURLEncoding.EncodeToString(secret(32))
+	host, _, _ := strings.Cut(e.options.Stub, ":")
+	public := []string{
+		"KILASFLOW_SERVER_HOST=127.0.0.1", "KILASFLOW_SERVER_PORT=" + strconv.Itoa(kilasPort),
+		"KILASFLOW_AUTH_ENABLED=true", "KILASFLOW_LOG_LEVEL=warn",
+		"KILASFLOW_EXECUTION_MAX_CONCURRENT=" + strconv.Itoa(e.options.KilasWorkers),
+		// n8n has no webhook allowance; leaving this one on would measure it.
+		"KILASFLOW_RATELIMIT_WEBHOOK_PER_MINUTE=1000000",
+		"KILASFLOW_OUTBOUND_ALLOWED_HOSTS=" + host, "KILASFLOW_OUTBOUND_ALLOWED_PRIVATE_ENDPOINTS=" + e.options.Stub,
+	}
+	if e.Database == "postgres" {
+		public = append(public, "KILASFLOW_DATABASE_DRIVER=postgres",
+			fmt.Sprintf("KILASFLOW_DATABASE_DSN=postgres://bench@127.0.0.1:%d/%s?sslmode=disable", postgresPort, e.dbName))
+	}
+	begin := time.Now()
+	err := e.run(ctx, "kilasflow", e.options.KilasImage, e.options.MemoryMiB, map[string]string{
+		"KILASFLOW_AUTH_SIGNING_KEY":  base64.StdEncoding.EncodeToString(secret(32)),
+		"KILASFLOW_ENCRYPTION_KEY":    base64.StdEncoding.EncodeToString(secret(32)),
+		"KILASFLOW_AUTH_OPERATOR_KEY": operator,
+	}, public)
+	if err != nil {
+		return err
+	}
+	e.base = "http://127.0.0.1:" + strconv.Itoa(kilasPort)
+	if err := e.waitReady(ctx); err != nil {
+		return err
+	}
+	e.firstReady = time.Since(begin)
+	e.client = &http.Client{Timeout: 30 * time.Second}
+	e.token = operator
+	if err := e.call(ctx, http.MethodPost, "/api/v1/tenants", map[string]any{"id": "bench", "name": "bench"}, nil); err != nil {
+		return err
+	}
+	var key struct {
+		Token string `json:"token"`
+	}
+	if err := e.call(ctx, http.MethodPost, "/api/v1/tenants/bench/api-keys", map[string]any{"label": "compare"}, &key); err != nil {
+		return err
+	}
+	e.token = key.Token
+	return nil
+}
+
+func (e *Engine) startN8n(ctx context.Context) error {
+	public := []string{
+		"N8N_LISTEN_ADDRESS=127.0.0.1", "N8N_PORT=" + strconv.Itoa(n8nPort), "N8N_LOG_LEVEL=warn", "GENERIC_TIMEZONE=UTC",
+		// Nothing leaves the machine: no telemetry, version check or templates.
+		"N8N_DIAGNOSTICS_ENABLED=false", "N8N_VERSION_NOTIFICATIONS_ENABLED=false", "N8N_TEMPLATES_ENABLED=false",
+		"N8N_PERSONALIZATION_ENABLED=false", "N8N_SECURE_COOKIE=false",
+	}
+	if e.Database == "postgres" {
+		public = append(public, "DB_TYPE=postgresdb", "DB_POSTGRESDB_HOST=127.0.0.1", "DB_POSTGRESDB_PORT="+strconv.Itoa(postgresPort),
+			"DB_POSTGRESDB_DATABASE="+e.dbName, "DB_POSTGRESDB_USER=bench", "DB_POSTGRESDB_PASSWORD=unused",
+			"DB_POSTGRESDB_POOL_SIZE="+strconv.Itoa(e.options.N8nPool))
+	}
+	secrets := map[string]string{"N8N_ENCRYPTION_KEY": hex.EncodeToString(secret(24))}
+	e.base = "http://127.0.0.1:" + strconv.Itoa(n8nPort)
+	begin := time.Now()
+	if e.Kind == "n8n-queue" {
+		// One main and two workers share the same two cores and the same total
+		// memory the single container gets.
+		if _, err := docker(ctx, nil, "rm", "-f", "-v", prefix+"redis"); err != nil {
+			return err
+		}
+		if _, err := docker(ctx, nil, "run", "-d", "--name", prefix+"redis", "--network", "host", "--cpuset-cpus", e.options.BackendCPUs,
+			e.options.RedisImage, "redis-server", "--port", strconv.Itoa(redisPort), "--bind", "127.0.0.1", "--save", ""); err != nil {
+			return err
+		}
+		public = append(public, "EXECUTIONS_MODE=queue", "QUEUE_BULL_REDIS_HOST=127.0.0.1", "QUEUE_BULL_REDIS_PORT="+strconv.Itoa(redisPort))
+		share := e.options.MemoryMiB / 3
+		main := append(public[:len(public):len(public)], "N8N_RUNNERS_BROKER_PORT=18095")
+		if err := e.run(ctx, "n8n", e.options.N8nImage, share, secrets, main); err != nil {
+			return err
+		}
+		if err := e.waitReady(ctx); err != nil {
+			return err
+		}
+		for worker := 1; worker <= 2; worker++ {
+			own := append(public[:len(public):len(public)], "N8N_RUNNERS_BROKER_PORT="+strconv.Itoa(18095+worker),
+				"QUEUE_HEALTH_CHECK_PORT="+strconv.Itoa(18097+worker))
+			if err := e.run(ctx, "n8n-worker-"+strconv.Itoa(worker), e.options.N8nImage, share, secrets, own, "worker", "--concurrency=16"); err != nil {
+				return err
+			}
+		}
+	} else if err := e.run(ctx, "n8n", e.options.N8nImage, e.options.MemoryMiB, secrets, public); err != nil {
+		return err
+	}
+	if err := e.waitReady(ctx); err != nil {
+		return err
+	}
+	e.firstReady = time.Since(begin)
+
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		return err
+	}
+	e.client = &http.Client{Timeout: 30 * time.Second, Jar: jar}
+	// The instance's own owner form, on a throwaway local instance. The
+	// password lives in this process only.
+	return e.call(ctx, http.MethodPost, "/rest/owner/setup", map[string]any{
+		"email": "bench@example.invalid", "firstName": "Bench", "lastName": "Owner", "password": "Kf" + hex.EncodeToString(secret(12)) + "Z9",
+	}, nil)
+}
+
+func (e *Engine) readyURL() string {
+	if e.Kind == "kilasflow" {
+		return e.base + "/api/v1/ready"
+	}
+	return e.base + "/healthz/readiness"
+}
+
+func (e *Engine) waitReady(ctx context.Context) error {
+	client := &http.Client{Timeout: 2 * time.Second}
+	deadline := time.Now().Add(2 * time.Minute)
+	for attempt := 0; time.Now().Before(deadline) && ctx.Err() == nil; attempt++ {
+		if attempt%100 == 99 {
+			if state, _ := docker(ctx, nil, "inspect", "-f", "{{.State.Running}}", e.containers[0]); state == "false" {
+				break
+			}
+		}
+		response, err := client.Get(e.readyURL())
+		if err == nil {
+			response.Body.Close()
+			if response.StatusCode == http.StatusOK {
+				return nil
+			}
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	logs, _ := exec.Command("docker", "logs", "--tail", "20", e.containers[0]).CombinedOutput()
+	return fmt.Errorf("%s did not become ready: %s", e.Kind, logs)
+}
+
+func (e *Engine) call(ctx context.Context, method, path string, body, into any) error {
+	var reader io.Reader
+	if body != nil {
+		encoded, err := json.Marshal(body)
+		if err != nil {
+			return err
+		}
+		reader = bytes.NewReader(encoded)
+	}
+	request, err := http.NewRequestWithContext(ctx, method, e.base+path, reader)
+	if err != nil {
+		return err
+	}
+	request.Header.Set("Content-Type", "application/json")
+	if e.token != "" {
+		request.Header.Set("Authorization", "Bearer "+e.token)
+	} else {
+		request.Header.Set("browser-id", "kilasflow-compare")
+	}
+	response, err := e.client.Do(request)
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+	raw, err := io.ReadAll(response.Body)
+	if err != nil {
+		return err
+	}
+	if response.StatusCode/100 != 2 {
+		return fmt.Errorf("%s %s: %d %.500s", method, path, response.StatusCode, raw)
+	}
+	if into == nil {
+		return nil
+	}
+	return json.Unmarshal(raw, into)
+}
+
+// Install loads one workload, with progress saving on or off, and activates it.
+func (e *Engine) Install(ctx context.Context, workload Workload, progress bool) error {
+	doc := workload.Document("http://" + e.options.Stub)
+	doc["settings"].(map[string]any)["saveExecutionProgress"] = progress
+	if e.Kind != "kilasflow" {
+		var created struct {
+			Data struct{ ID, VersionID string } `json:"data"`
+		}
+		if err := e.call(ctx, http.MethodPost, "/rest/workflows", doc, &created); err != nil {
+			return err
+		}
+		if err := e.call(ctx, http.MethodPost, "/rest/workflows/"+created.Data.ID+"/activate", map[string]any{"versionId": created.Data.VersionID}, nil); err != nil {
+			return err
+		}
+		e.ids[workload.Key] = created.Data.ID
+		e.urls[workload.Key] = e.base + "/webhook/" + workload.Key
+		return nil
+	}
+	var imported struct {
+		Workflow    struct{ ID string }
+		Unsupported []struct{ Severity, Field, NodeName, Reason string }
+	}
+	if err := e.call(ctx, http.MethodPost, "/api/v1/workflows/import", map[string]any{"format": "n8n", "name": doc["name"], "workflow": doc}, &imported); err != nil {
+		return err
+	}
+	for _, issue := range imported.Unsupported {
+		if issue.Severity == "blocking" {
+			return fmt.Errorf("%s: the import blocks on %s %s: %s", workload.Key, issue.NodeName, issue.Field, issue.Reason)
+		}
+	}
+	id := imported.Workflow.ID
+	if err := e.call(ctx, http.MethodPost, "/api/v1/workflows/"+id+"/activate", nil, nil); err != nil {
+		return err
+	}
+	var hooks []struct{ URL string }
+	if err := e.call(ctx, http.MethodGet, "/api/v1/workflows/"+id+"/webhooks", nil, &hooks); err != nil {
+		return err
+	}
+	if len(hooks) != 1 {
+		return errors.New(workload.Key + ": the workflow has no single webhook address")
+	}
+	e.ids[workload.Key] = id
+	e.urls[workload.Key] = hooks[0].URL
+	if strings.HasPrefix(hooks[0].URL, "/") {
+		e.urls[workload.Key] = e.base + hooks[0].URL
+	}
+	return nil
+}
+
+// Saved counts the workload's runs the engine itself recorded as succeeded and
+// everything else it recorded for it. Only on PostgreSQL.
+func (e *Engine) Saved(ctx context.Context, key string) (succeeded, other int, err error) {
+	statement := `SELECT count(*) FILTER (WHERE status = 'success'), count(*) FILTER (WHERE status <> 'success') FROM execution_entity WHERE "workflowId" = '` + e.ids[key] + `'`
+	if e.Kind == "kilasflow" {
+		statement = `SELECT count(*) FILTER (WHERE status = 'succeeded'), count(*) FILTER (WHERE status <> 'succeeded') FROM executions WHERE workflow_id = '` + e.ids[key] + `'`
+	}
+	row, err := query(ctx, e.dbName, statement)
+	if err != nil {
+		return 0, 0, err
+	}
+	_, err = fmt.Sscanf(row, "%d|%d", &succeeded, &other)
+	return succeeded, other, err
+}
+
+// Settle waits until the engine has recorded want successful runs, so a tail
+// of saving after the answer is charged to the workload that caused it.
+func (e *Engine) Settle(ctx context.Context, key string, want int) (succeeded, other int, err error) {
+	if e.Database != "postgres" {
+		time.Sleep(2 * time.Second)
+		return want, 0, nil
+	}
+	for deadline := time.Now().Add(time.Minute); ; time.Sleep(250 * time.Millisecond) {
+		succeeded, other, err = e.Saved(ctx, key)
+		if err != nil || succeeded >= want || time.Now().After(deadline) {
+			return succeeded, other, err
+		}
+	}
+}
+
+// Restart stops the engine, starts it again and returns how long it took from
+// the start command until the named workflow answered correctly.
+func (e *Engine) Restart(ctx context.Context, workload Workload) (time.Duration, error) {
+	if _, err := docker(ctx, nil, append([]string{"stop", "-t", "30"}, e.containers...)...); err != nil {
+		return 0, err
+	}
+	payload, check, err := request(workload)
+	if err != nil {
+		return 0, err
+	}
+	client := newClient(1)
+	begin := time.Now()
+	if _, err := docker(ctx, nil, append([]string{"start"}, e.containers...)...); err != nil {
+		return 0, err
+	}
+	for time.Since(begin) < 2*time.Minute {
+		if err = deliver(ctx, client, e.urls[workload.Key], payload, check); err == nil {
+			return time.Since(begin), nil
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	return 0, fmt.Errorf("%s did not serve again: %w", e.Kind, err)
+}
+
+// Stop removes the engine's containers and its database.
+func (e *Engine) Stop() {
+	ctx := context.Background()
+	if len(e.containers) > 0 {
+		_, _ = docker(ctx, nil, append([]string{"rm", "-f", "-v"}, e.containers...)...)
+	}
+	if e.Database == "postgres" {
+		_, _ = query(ctx, "bench", "DROP DATABASE IF EXISTS "+e.dbName+" WITH (FORCE)")
+	}
+}
+
+func request(workload Workload) ([]byte, *checker, error) {
+	payload, err := json.Marshal(workload.Payload)
+	if err != nil {
+		return nil, nil, err
+	}
+	expected, err := json.Marshal(workload.Expect)
+	if err != nil {
+		return nil, nil, err
+	}
+	want, err := canonical(expected)
+	return payload, &checker{want: want}, err
+}

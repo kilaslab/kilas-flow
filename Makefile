@@ -847,6 +847,17 @@ load-test: ## Run the execution-queue load test on PostgreSQL (needs KILASFLOW_L
 load-test-unit: ## Run the load test's unit tests (no server, no database)
 	$(GO) test ./e2e/loadtest
 
+# The capacity comparison (e2e/compare): this checkout and n8n on one machine,
+# under the same limits, with the same workflows. On demand only and never in
+# CI. It needs Docker, four cores and the images named in its README; the tool
+# is pinned to the core the layout leaves it. COMPARE_ARGS are its flags.
+COMPARE_ARGS ?=
+.PHONY: compare
+compare: ## Measure KilasFlow and n8n side by side (needs Docker; see e2e/compare/README.md)
+	docker build -t kilasflow:local .
+	$(GO) build -o $(BIN_DIR)/kilasflow-compare ./e2e/compare
+	taskset -c 3 $(BIN_DIR)/kilasflow-compare $(COMPARE_ARGS)
+
 # The epic acceptance capstone (FEAT-5fhj6p): the four proofs of EPIC-m42s3g
 # against a docker IMAGE, the real Telegram Bot API, a real WAHA server and the
 # npm registry. On demand and on a schedule, never on a pull request — it needs
