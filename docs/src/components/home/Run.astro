@@ -202,9 +202,10 @@ const alt =
 					seen.disconnect();
 					play();
 				},
-				{ threshold: 0.35 },
+				// Most of it: the steps are in the lower half.
+				{ threshold: 0.7 },
 			);
-			seen.observe(this);
+			seen.observe(this.querySelector('.screen')!);
 		}
 	}
 	customElements.define('site-run', SiteRun);

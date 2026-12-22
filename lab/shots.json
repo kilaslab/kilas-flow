@@ -1,3 +1,5 @@
-[{"name":"home-desk-light","url":"/kilas-flow/","full":true},
-{"name":"home-fold","url":"/kilas-flow/","motion":true,"do":[{"wait":4000}]},
-{"name":"home-phone","url":"/kilas-flow/","w":390,"h":844,"mobile":true,"dpr":2,"full":true}]
+[{"name":"w1440","url":"/kilas-flow/","motion":true,"do":[{"wait":2500}]},
+{"name":"w1280","url":"/kilas-flow/","w":1280,"h":720,"motion":true,"do":[{"wait":500}]},
+{"name":"w1920","url":"/kilas-flow/","w":1920,"h":1080,"motion":true,"do":[{"wait":2800}]},
+{"name":"w1000","url":"/kilas-flow/","w":1000,"h":800,"motion":true,"do":[{"wait":500}]},
+{"name":"w390","url":"/kilas-flow/","w":390,"h":844,"mobile":true,"dpr":2,"motion":true,"do":[{"scroll":380},{"wait":2300}]}]
