@@ -115,7 +115,7 @@ test.describe('macro', () => {
 		await openAssistant(page, kf);
 		const input = page.getByTestId('workflow-chat-input');
 		await input.focus();
-		const rec = new Recorder(page, 'chat-type', 7);
+		const rec = new Recorder(page, 'chat-type', 10);
 		await rec.begin({ x: 1100, y: 300 });
 		await rec.hold(0.35);
 		await rec.type(QUESTION, 0.075);
@@ -304,8 +304,8 @@ test.describe('macro', () => {
 			await page.getByRole('button', { name: 'Open chat' }).click();
 			await page.locator('textarea.kf-input').focus();
 			await settle(page, 1200);
-			const rec = new Recorder(page, 'widget', 7);
-			model.chunkDelayMs = 0.05 * 1000 * 7;
+			const rec = new Recorder(page, 'widget', 10);
+			model.chunkDelayMs = 0.05 * 1000 * 10;
 			await rec.begin({ x: 640, y: 640 });
 			await rec.hold(0.25);
 			await rec.type('Can I skip next month?', 0.06);

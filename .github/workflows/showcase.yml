@@ -79,7 +79,21 @@ jobs:
           for dir in /tmp/film-frames/*/; do
             name="$(basename "$dir")"
             [ -f "$dir/list.txt" ] || continue
-            ffmpeg -v error -y -f concat -safe 0 -i "$dir/list.txt" -vf fps=30 -c:v libx264 -preset medium -crf 9 -pix_fmt yuv444p "e2e/film/output/$name.mp4" || true
+            # One picture per 1/30 s, picked by time: the concat demuxer would
+            # round the pictures' durations to 1/25 s and make motion judder.
+            python3 - "$dir" <<'PY'
+          import os, re, sys
+          d = sys.argv[1]
+          rows = re.findall(r"file '(.+?)'\nduration ([0-9.]+)", open(d + '/list.txt').read())
+          t, ends = 0.0, []
+          for name, length in rows:
+              t += float(length); ends.append((t, name))
+          os.makedirs(d + '/cfr'); k = 0
+          for n in range(int(t * 30)):
+              while k < len(ends) - 1 and ends[k][0] <= n / 30: k += 1
+              os.symlink('../' + ends[k][1], f'{d}/cfr/{n:05d}.jpg')
+          PY
+            ffmpeg -v error -y -framerate 30 -i "$dir/cfr/%05d.jpg" -c:v libx264 -preset medium -crf 9 -pix_fmt yuv444p "e2e/film/output/$name.mp4" || true
           done
           ls -la e2e/film/output
 
