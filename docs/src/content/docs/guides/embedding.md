@@ -213,6 +213,17 @@ identifier) on workflow versions, publish events and executions.
 - A server older than this field refuses a mint body that carries `actor`
   with a 422, so upgrade KilasFlow before your host starts sending it.
 
+#### Making every run from the editor a test run
+
+`testRuns: true` in the mint makes every run the session queues a
+[test run](/guides/test-runs/). Your node pack's requests then carry
+`X-KilasFlow-Execution-Test: true`, and your API can refuse or fake what would
+reach a customer. Only your own pack's requests are yours to stop: a built-in
+node, such as HTTP Request or Data table, does its real work in a test run too,
+so leave out of `allow.nodeTypes` what a trial must not touch. The person in the editor sees test mode on and cannot turn it
+off. Workflow sessions only. A server older than this field refuses the mint
+with a 422.
+
 #### Publish and activate authority
 
 What a session may do to the version production traffic runs is three

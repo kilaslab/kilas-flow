@@ -523,6 +523,7 @@
 			readOnly={!canWrite}
 			hideRun={!canRun || branding.hideRun === true}
 			hideSave={branding.hideSave === true}
+			testRunsOnly={session.testRuns === true}
 			{saving}
 			{running}
 			{saveError}
