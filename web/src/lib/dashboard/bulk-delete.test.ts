@@ -28,6 +28,17 @@ describe('deleting several rows', () => {
 		expect(result).toEqual({ deleted: ['a', 'b'], failed: 0, firstFailure: null });
 	});
 
+	it('stops when the session has ended, and counts every row left as not deleted', async () => {
+		const asked: string[] = [];
+		const result = await deleteEach(['a', 'b', 'c', 'd', 'e'], async (id) => {
+			asked.push(id);
+			if (id === 'b') throw new ApiError(403, 'not yours');
+			if (id === 'c') throw new ApiError(401, 'sign in first');
+		});
+		expect(asked).toEqual(['a', 'b', 'c']);
+		expect(result).toEqual({ deleted: ['a'], failed: 4, firstFailure: 'not yours' });
+	});
+
 	it('sends one request at a time', async () => {
 		let running = 0;
 		let most = 0;

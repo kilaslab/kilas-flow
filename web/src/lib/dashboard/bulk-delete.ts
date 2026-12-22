@@ -18,7 +18,8 @@ export interface BulkDeleteResult {
  * single SQLite writer queues anyway. A failure does not stop the rest: what
  * can go still goes, and the caller says how many did not. A row that is
  * already gone (deleted in another tab) is what the user asked for, so a 404
- * counts as deleted.
+ * counts as deleted. A 401 does stop it: the session has ended, so no later
+ * request can succeed, and each would start the move to the sign-in page anew.
  */
 export async function deleteEach(ids: readonly string[], deleteOne: (id: string) => Promise<unknown>): Promise<BulkDeleteResult> {
 	const result: BulkDeleteResult = { deleted: [], failed: 0, firstFailure: null };
@@ -33,6 +34,10 @@ export async function deleteEach(ids: readonly string[], deleteOne: (id: string)
 			}
 			result.failed += 1;
 			result.firstFailure ??= message(error);
+			if (hasStatus(error, 401)) {
+				result.failed = ids.length - result.deleted.length;
+				break;
+			}
 		}
 	}
 	return result;
