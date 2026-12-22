@@ -197,9 +197,14 @@ test('50 a backend made of workflows', async ({ page }) => {
 		log[log.length - 1].shown += '\n\n# 60 of these at the same moment, 25 in stock: 25 placed, 35 refused, stock 0';
 
 		const event = { id: 'evt_1', orderId: placed[0].body.id, amount: placed[0].body.total };
-		const signature = createHmac('sha256', shop.hook).update(JSON.stringify(event)).digest('hex');
-		const signed = { 'x-signature': signature, 'x-signature-timestamp': String(Math.floor(Date.now() / 1000)) };
-		for (let time = 0; time < 2; time++) log.push(await call(shop, 'POST', '/payments/webhook', event, signed));
+		const sentAt = String(Math.floor(Date.now() / 1000));
+		const signature = createHmac('sha256', shop.hook).update(`${sentAt}.${JSON.stringify(event)}`).digest('hex');
+		const signed = { 'x-signature': signature, 'x-signature-timestamp': sentAt };
+		for (let time = 0; time < 2; time++) {
+			const paid = await call(shop, 'POST', '/payments/webhook', event, signed);
+			expect(paid.status, paid.shown).toBe(200);
+			log.push(paid);
+		}
 		expect(await shop.sql("SELECT count(*) FROM orders WHERE status = 'paid'")).toBe('1');
 
 		await page.setContent(
