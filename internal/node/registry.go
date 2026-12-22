@@ -49,6 +49,11 @@ type Definition struct {
 	// its own, which n8n's form trigger counts as its next page as it does a
 	// Form node. Read with the node's stored parameters; nil is never.
 	FormPageWhen func(parameters map[string]any) bool `json:"-"`
+	// Pauses marks a node that may park its run until later: a Wait, a form
+	// page, a chat reply. A fast endpoint's run is never stored while it runs,
+	// so it cannot be parked, and activation refuses the two together. A send
+	// and wait operation is recognised by its name and needs no mark.
+	Pauses bool `json:"-"`
 
 	DisplayName    string                   `json:"displayName"`
 	Description    string                   `json:"description,omitempty"`
@@ -647,6 +652,7 @@ func (registry *Registry) Lookup(nodeType string, version workflow.TypeVersion) 
 		ReentryPoint:       definition.ReentryPoint,
 		WholeBatch:         definition.WholeBatch,
 		ErrorAsMessage:     definition.ErrorAsMessage,
+		Pauses:             definition.Pauses,
 		AttachmentRoot:     attachmentRoot(definition),
 		Inputs:             append([]workflow.Port(nil), definition.Inputs...),
 		Outputs:            append([]workflow.Port(nil), definition.Outputs...),

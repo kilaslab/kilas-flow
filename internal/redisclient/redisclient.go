@@ -194,16 +194,20 @@ func (client *Client) Close() {
 	if client == nil || client.connection == nil {
 		return
 	}
+	if pool := client.pool; pool != nil {
+		defer pool.sharing.Leave(client.key)
+	}
 	// Bytes still waiting are an answer nobody asked for, and the next run
 	// would take them for its own.
 	if client.pool != nil && !client.broken && !client.unfit && client.reader.Buffered() == 0 {
 		returned := *client
-		client.broken, client.connection = true, nil
+		client.broken, client.connection, client.pool = true, nil, nil
 		if !returned.pool.give(&returned) {
 			returned.disconnect()
 		}
 		return
 	}
+	client.pool = nil
 	client.disconnect()
 }
 

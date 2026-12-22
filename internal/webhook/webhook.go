@@ -559,6 +559,10 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 		return
 	}
 
+	if runner, fast := handler.fastRunner(binding); fast {
+		handler.serveFast(w, r, released, binding, payload, runner)
+		return
+	}
 	record, queued := handler.queueDelivery(w, r, released, binding, payload, nil)
 	if !queued {
 		return
@@ -626,6 +630,14 @@ func (handler *Handler) admitDelivery(w http.ResponseWriter, r, released *http.R
 // queueAdmitted is queueDelivery after admitDelivery let the request in: the
 // claim and the queue.
 func (handler *Handler) queueAdmitted(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, payload json.RawMessage, files []chatfiles.File) (execution.Record, bool) {
+	return handler.acceptRun(w, r, binding, false, func(ctx context.Context) (execution.Record, error) {
+		return handler.queueRun(ctx, binding, payload, files)
+	})
+}
+
+// acceptRun claims a delivery and starts its run, by queueing it or, for a
+// fast endpoint, in this process.
+func (handler *Handler) acceptRun(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, fast bool, start func(context.Context) (execution.Record, error)) (execution.Record, bool) {
 	// The claim and the queue are one step: a claim with no execution behind
 	// it swallows every retry of the delivery as a duplicate for the whole
 	// delivery window, so the delivery is lost. They used to run on the
@@ -668,7 +680,7 @@ func (handler *Handler) queueAdmitted(w http.ResponseWriter, r *http.Request, bi
 		}
 	}
 
-	record, err := handler.queueRun(accept, binding, payload, files)
+	record, err := start(accept)
 	if err == nil {
 		noteEndpointExecution(r, record.ID)
 	}
@@ -683,20 +695,27 @@ func (handler *Handler) queueAdmitted(w http.ResponseWriter, r *http.Request, bi
 		// Logged rather than only answered: the caller gets a generic 500 on
 		// purpose, and without this the cause — a workflow that fails to
 		// compile, a version that was archived — is invisible to the operator.
-		handler.logger.Error("a webhook delivery could not be queued",
-			"route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID, "error", err)
-		if deliveryID != "" && r.Context().Err() == nil {
+		if !notStarted(err) || errors.Is(err, repository.ErrUnavailable) {
+			handler.logger.Error("a webhook delivery could not be queued",
+				"route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID, "error", err)
+		}
+		if deliveryID != "" && (r.Context().Err() == nil || fast) {
 			// Nothing ran, so the claim must not stand: the sender's retry of
 			// the same delivery would be answered as a duplicate of nothing.
 			// Kept when the caller went away mid-queue, because then the
 			// execution may have been stored after all, and a retry running a
-			// second time is worse than one answered as a duplicate.
+			// second time is worse than one answered as a duplicate. A fast run
+			// that did not start is stored nowhere, whoever is still there.
 			if releaseErr := handler.bindings.ReleaseDelivery(context.WithoutCancel(r.Context()), binding.TenantID, binding.Route, deliveryID); releaseErr != nil {
 				handler.logger.Warn("a delivery claim could not be released after queueing failed",
 					"route", binding.Route, "error", releaseErr)
 			}
 		}
 		handler.count(binding.TenantID, metrics.WebhookRefused)
+		if notStarted(err) {
+			answerNotStarted(w, err)
+			return execution.Record{}, false
+		}
 		if errors.Is(err, binary.ErrTooLarge) {
 			problem(w, http.StatusRequestEntityTooLarge, "A file in this message is larger than this server keeps.")
 			return execution.Record{}, false

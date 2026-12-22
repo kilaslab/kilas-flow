@@ -23,6 +23,8 @@ type TypeCatalog interface {
 
 // NodeDefinition is the compiler-facing portion of registered node metadata.
 type NodeDefinition struct {
+	// Pauses marks a node that may park its run; see validateFastEndpoints.
+	Pauses  bool
 	Type    string
 	Version TypeVersion
 	Inputs  []Port
@@ -570,6 +572,7 @@ func compile(document Document, catalog Catalog, rule requiredRule) (IR, error) 
 		validateExecutableTopology(ir, stranded, issues)
 		validateChatTriggerUniqueness(ir, issues)
 		validateEndpointStreamNodes(ir, issues)
+		validateFastEndpoints(ir, definitions, issues)
 		validatePortCardinality(ir, stranded, issues)
 		validateAgentToolNames(ir, stranded, issues)
 	}

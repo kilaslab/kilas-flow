@@ -28,6 +28,7 @@ func TestTheLookupsBehindTheGatesTellAMissingRecordFromAMissingDatabase(t *testi
 		"a session's user": {repository.ErrNotFound, func(string) error { _, err := users.FindUserForLogin(ctx, "ada@example.test"); return err }},
 		"a webhook":        {repository.ErrNotFound, func(route string) error { _, err := workflows.Resolve(ctx, "POST", route); return err }},
 		"a webhook's page": {repository.ErrNotFound, func(route string) error { _, err := workflows.ResolveRoute(ctx, route); return err }},
+		"an API's handle":  {repository.ErrNotFound, func(handle string) error { _, err := workflows.TenantForEndpointHandle(ctx, handle); return err }},
 	}
 	const route = "0123456789abcdef"
 	for name, lookup := range lookups {
@@ -50,7 +51,7 @@ func TestTheLookupsBehindTheGatesTellAMissingRecordFromAMissingDatabase(t *testi
 	// PostgreSQL refuses these in a query. They can never have been stored,
 	// so the answer does not wait for a database either.
 	for _, address := range []string{"\x00", "abc\x00def", "\xff\xfe"} {
-		for _, name := range []string{"a webhook", "a webhook's page"} {
+		for _, name := range []string{"a webhook", "a webhook's page", "an API's handle"} {
 			if err := lookups[name].run(address); !errors.Is(err, repository.ErrNotFound) {
 				t.Errorf("%s at %q: %v, want ErrNotFound", name, address, err)
 			}
