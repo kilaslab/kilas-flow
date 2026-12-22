@@ -28,7 +28,7 @@ func plainName(name string) bool {
 //	<workspaces>/<tenant>/<folder>   what the agent works on
 //	<state>/sessions/<tenant>/<id>/  a conversation: meta.json, and home/, the
 //	                                 agent's own home directory
-//	<state>/runs/<tenant>/<key>      a run that has started and not ended
+//	<state>/runs/<tenant>/<key>      a run that has started, or its result
 //	<state>/tmp/<random>/            a run's scratch, removed when it ends
 //	<state>/locks/<hash>             held while a run is in a folder
 //
@@ -122,12 +122,14 @@ func (store *store) folder(tenant, folder string) (string, error) {
 
 // session is a conversation an agent can continue.
 type session struct {
-	ID            string    `json:"id"`
-	Agent         Agent     `json:"agent"`
-	Folder        string    `json:"folder"`
-	NativeSession string    `json:"nativeSession"`
-	TotalCost     float64   `json:"totalCost,omitempty"`
-	UsedAt        time.Time `json:"usedAt"`
+	ID            string  `json:"id"`
+	Agent         Agent   `json:"agent"`
+	Folder        string  `json:"folder"`
+	NativeSession string  `json:"nativeSession"`
+	TotalCost     float64 `json:"totalCost,omitempty"`
+	// CostUnknown says a run ended before the agent told its cost.
+	CostUnknown bool      `json:"costUnknown,omitempty"`
+	UsedAt      time.Time `json:"usedAt"`
 
 	directory string
 }
@@ -240,27 +242,41 @@ func (store *store) marker(tenant, key string) string {
 	return filepath.Join(store.state, "runs", tenant, hex.EncodeToString(sum[:]))
 }
 
-// begin notes that a run has started. A note already there is a run that never
-// ended: the process that held it died. That is refused, once, and the note is
-// taken away, so whoever decides to go on can.
-func (store *store) begin(tenant, key string) (end func(), err error) {
+// begin notes that a run has started. A note already there answers for it: one
+// with a result is a run that ended, whose step is being done again because
+// another item of it was not, and one without is a run that never ended, since
+// the process that held it died. That is refused every time it is asked for: a
+// node set to retry asks again at once. The key names one execution, so running
+// the workflow again is a new run.
+func (store *store) begin(tenant, key string) (earlier *Result, end func(*Result), err error) {
 	if key == "" {
-		return func() {}, nil
+		return nil, func(*Result) {}, nil
 	}
 	marker := store.marker(tenant, key)
 	if err := os.MkdirAll(filepath.Dir(marker), 0o700); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	file, err := os.OpenFile(marker, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if errors.Is(err, fs.ErrExist) {
-		_ = os.Remove(marker)
-		return nil, failf(CodeInterrupted, "this step was already running when the server stopped, so the agent was not started a second time; look at what it left in the folder, then run the workflow again")
+		var result Result
+		if raw, err := os.ReadFile(marker); err == nil && json.Unmarshal(raw, &result) == nil {
+			return &result, nil, nil
+		}
+		return nil, nil, failf(CodeInterrupted, "this step was already running when the server stopped, so the agent was not started a second time; look at what it left in the folder, then run the workflow again")
 	}
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	_ = file.Close()
-	return func() { _ = os.Remove(marker) }, nil
+	return nil, func(result *Result) {
+		if result != nil {
+			pending := marker + ".new"
+			if encoded, err := json.Marshal(result); err == nil && os.WriteFile(pending, encoded, 0o600) == nil && os.Rename(pending, marker) == nil {
+				return
+			}
+		}
+		_ = os.Remove(marker)
+	}, nil
 }
 
 // sweep deletes sessions unused since before, and notes and scratch as old, which
@@ -302,9 +318,23 @@ func (store *store) purge(tenant string) error {
 	}
 	var failed error
 	for _, directory := range directories {
-		failed = errors.Join(failed, os.RemoveAll(directory))
+		failed = errors.Join(failed, removeTree(directory))
 	}
 	return failed
+}
+
+// removeTree deletes a directory an agent may have closed to its own user.
+func removeTree(root string) error {
+	if os.RemoveAll(root) == nil {
+		return nil
+	}
+	_ = filepath.WalkDir(root, func(path string, entry fs.DirEntry, _ error) error {
+		if entry != nil && entry.IsDir() {
+			_ = os.Chmod(path, 0o700)
+		}
+		return nil
+	})
+	return os.RemoveAll(root)
 }
 
 // locks holds one place per name, given to one holder at a time.
@@ -394,18 +424,22 @@ func snapshot(ctx context.Context, root string) (files map[string]fileState, com
 	return files, complete
 }
 
-// changes lists what differs between two snapshots, by path.
-func changes(before, after map[string]fileState) (changed []FileChange, truncated bool) {
+// changes lists what differs between two snapshots, by path. A file missing from
+// a snapshot that was cut short may only not have been reached.
+func changes(before, after map[string]fileState, wholeBefore, wholeAfter bool) (changed []FileChange, truncated bool) {
 	changed = []FileChange{}
 	for path, state := range after {
 		if old, existed := before[path]; !existed {
+			if !wholeBefore {
+				continue
+			}
 			changed = append(changed, FileChange{Path: path, Change: "added"})
 		} else if old != state {
 			changed = append(changed, FileChange{Path: path, Change: "modified"})
 		}
 	}
 	for path := range before {
-		if _, exists := after[path]; !exists {
+		if _, exists := after[path]; !exists && wholeAfter {
 			changed = append(changed, FileChange{Path: path, Change: "deleted"})
 		}
 	}

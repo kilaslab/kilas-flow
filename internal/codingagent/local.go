@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/url"
 	"os"
 	"os/exec"
@@ -68,6 +69,8 @@ type Local struct {
 	mu       sync.Mutex
 	sessions map[string]int
 	verdicts map[Agent]verdict
+	running  map[string]map[*running]struct{}
+	purging  map[string]int
 	stop     context.CancelFunc
 }
 
@@ -86,6 +89,10 @@ const (
 	maxErrorBytes = 64 << 10
 	cloneTimeout  = 5 * time.Minute
 )
+
+// closeMemory is Undumpable, but in tests, whose one process also starts confined
+// runs.
+var closeMemory = Undumpable
 
 // NewLocal prepares this machine to run agents. It refuses to when Confine is
 // asked for and this kernel cannot give it.
@@ -110,6 +117,13 @@ func NewLocal(options Options) (*Local, error) {
 		if err := checkPrivate(options.Private, append(append([]string{}, systemReadPaths...), options.ReadPaths...)); err != nil {
 			return nil, err
 		}
+		for _, open := range options.ReadPaths {
+			for _, own := range []string{options.Workspaces, options.State} {
+				if overlaps(open, own) {
+					return nil, fmt.Errorf("codingagent.read_paths holds %s, which overlaps %s: every tenant's agent could read the others' folders", open, own)
+				}
+			}
+		}
 	}
 	store, err := newStore(options.Workspaces, options.State, options.SharedWorkspace)
 	if err != nil {
@@ -119,29 +133,49 @@ func NewLocal(options Options) (*Local, error) {
 	if err != nil {
 		return nil, err
 	}
-	// This process holds the keys, and an unconfined agent runs as its user.
-	Undumpable()
+	if !options.Confine {
+		// This process holds the keys, and the agent runs as its user. A
+		// confined one is kept out by the kernel, and a user namespace, which
+		// it is given its own network with, cannot be made by a process closed
+		// this way.
+		closeMemory()
+	}
 	ctx, stop := context.WithCancel(context.Background())
 	local := &Local{
 		options: options, store: store, transport: transport, places: make(chan struct{}, max(options.MaxConcurrent, 1)),
-		covers: covers, now: time.Now, sessions: map[string]int{}, verdicts: map[Agent]verdict{}, stop: stop,
+		covers: covers, now: time.Now, sessions: map[string]int{}, verdicts: map[Agent]verdict{},
+		running: map[string]map[*running]struct{}{}, purging: map[string]int{}, stop: stop,
 	}
 	go local.sweep(ctx)
 	return local, nil
 }
 
-// checkPrivate refuses a private path beneath a readable one. Both are compared
-// as they are written and as their links resolve.
-func checkPrivate(private, readable []string) error {
-	resolve := func(path string) string {
-		if path, err := filepath.Abs(path); err == nil {
-			if resolved, err := filepath.EvalSymlinks(path); err == nil {
-				return resolved
-			}
-			return path
-		}
+// resolve is a path with its links followed, as far as it exists.
+func resolve(path string) string {
+	path, err := filepath.Abs(path)
+	if err != nil {
 		return path
 	}
+	for rest := ""; ; {
+		if resolved, err := filepath.EvalSymlinks(path); err == nil {
+			return filepath.Join(resolved, rest)
+		}
+		parent := filepath.Dir(path)
+		if parent == path {
+			return filepath.Join(path, rest)
+		}
+		path, rest = parent, filepath.Join(filepath.Base(path), rest)
+	}
+}
+
+// overlaps reports whether two paths are one, or one holds the other.
+func overlaps(one, other string) bool {
+	one, other = resolve(one), resolve(other)
+	return one == other || within(one, other) || within(other, one)
+}
+
+// checkPrivate refuses a private path beneath a readable one.
+func checkPrivate(private, readable []string) error {
 	for _, path := range private {
 		if strings.TrimSpace(path) == "" {
 			continue
@@ -271,10 +305,9 @@ func (local *Local) lookAt(ctx context.Context, agent Agent) (path, reason strin
 	defer cancel()
 	plan := launchPlan{Program: path, Home: scratch, Temp: scratch, Folder: scratch}
 	look := func(args ...string) (string, error) {
-		text, ended, err := output(ctx, command{
-			Path: path, Args: args, Dir: scratch, Env: append(baseEnvironment(plan, os.Getenv), "DISABLE_AUTOUPDATER=1", "OPENCODE_DISABLE_AUTOUPDATE=1"),
-			Domain: local.domain(plan, nil),
-		}, 256<<10)
+		run := command{Path: path, Args: args, Dir: scratch, Env: append(baseEnvironment(plan, os.Getenv), "DISABLE_AUTOUPDATER=1", "OPENCODE_DISABLE_AUTOUPDATE=1")}
+		local.confine(&run, plan)
+		text, ended, err := output(ctx, run, 256<<10)
 		if err == nil && (ended.Failure != "" || ended.Code != 0 || ended.Signal != "") {
 			err = errors.New(strings.TrimSpace(ended.Failure + " " + describeExit(ended)))
 		}
@@ -315,10 +348,19 @@ func atLeast(text string, minimum [3]int) bool {
 	return true
 }
 
-// domain is what a run may reach, or nil when the operator does not confine.
-func (local *Local) domain(plan launchPlan, ports []int) *domain {
+// port is the number a run's proxy listens on: its own in a network of its own,
+// and otherwise whatever this machine has free.
+func (local *Local) port(own int) int {
+	if local.options.Confine && isolates() {
+		return own
+	}
+	return 0
+}
+
+// confine sets what a command may reach, unless the operator does not confine.
+func (local *Local) confine(run *command, plan launchPlan, proxies ...*loopback) {
 	if !local.options.Confine {
-		return nil
+		return
 	}
 	read := append([]string{programDirectory(plan.Program)}, local.options.ReadPaths...)
 	write := []string{plan.Home, plan.Temp}
@@ -327,7 +369,18 @@ func (local *Local) domain(plan launchPlan, ports []int) *domain {
 	} else {
 		write = append(write, plan.Folder)
 	}
-	return &domain{Read: read, Write: write, Ports: ports}
+	run.Domain = &domain{Read: read, Write: write}
+	for _, proxy := range proxies {
+		run.Domain.Ports = append(run.Domain.Ports, proxy.Port)
+	}
+	if isolates() {
+		run.Isolate, run.Listen = true, run.Domain.Ports
+		run.Serve = func(listeners []net.Listener) {
+			for index, listener := range listeners {
+				proxies[index].serve(listener)
+			}
+		}
+	}
 }
 
 // programDirectory is what a program needs of its own installation: its
@@ -339,12 +392,64 @@ func programDirectory(program string) string {
 	return filepath.Dir(program)
 }
 
-// PurgeTenant implements Runner.
-func (local *Local) PurgeTenant(_ context.Context, tenant string) error {
+// PurgeTenant implements Runner. It ends the tenant's runs first, and lets none
+// start until it is done: one would put its folder back.
+func (local *Local) PurgeTenant(ctx context.Context, tenant string) error {
 	if !plainName(tenant) {
 		return nil
 	}
-	return local.store.purge(tenant)
+	local.mu.Lock()
+	local.purging[tenant]++
+	for id := range local.running[tenant] {
+		id.cancel()
+	}
+	local.mu.Unlock()
+	defer func() {
+		local.mu.Lock()
+		defer local.mu.Unlock()
+		if local.purging[tenant]--; local.purging[tenant] == 0 {
+			delete(local.purging, tenant)
+		}
+	}()
+	for {
+		local.mu.Lock()
+		left := len(local.running[tenant])
+		local.mu.Unlock()
+		if left == 0 {
+			return local.store.purge(tenant)
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("%d coding agent runs of the tenant have not ended: %w", left, ctx.Err())
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+}
+
+// running is a run a purge can end.
+type running struct{ cancel context.CancelFunc }
+
+// enter lists a run under its tenant until leave.
+func (local *Local) enter(ctx context.Context, tenant string) (entered context.Context, leave func(), err error) {
+	local.mu.Lock()
+	defer local.mu.Unlock()
+	if local.purging[tenant] > 0 {
+		return nil, nil, failf(CodeRefused, "this workspace is being deleted")
+	}
+	entered, cancel := context.WithCancel(ctx)
+	run := &running{cancel}
+	if local.running[tenant] == nil {
+		local.running[tenant] = map[*running]struct{}{}
+	}
+	local.running[tenant][run] = struct{}{}
+	return entered, func() {
+		cancel()
+		local.mu.Lock()
+		defer local.mu.Unlock()
+		if delete(local.running[tenant], run); len(local.running[tenant]) == 0 {
+			delete(local.running, tenant)
+		}
+	}, nil
 }
 
 // errDisconnected ends a run whose caller vanished without saying it no longer
@@ -361,12 +466,11 @@ func (local *Local) Run(ctx context.Context, request Request, progress Progress)
 	}
 	request.Limits = clamp(request.Limits, local.options.Limits)
 
-	select {
-	case local.places <- struct{}{}:
-		defer func() { <-local.places }()
-	case <-ctx.Done():
-		return Result{}, ended(ctx, "waiting for another coding agent to finish")
+	ctx, leave, err := local.enter(ctx, request.Tenant)
+	if err != nil {
+		return Result{}, err
 	}
+	defer leave()
 	release, err := local.folders.acquire(ctx, local.store.lockName(request.Tenant, request.Folder))
 	if err != nil {
 		return Result{}, ended(ctx, "waiting for another run in the same folder")
@@ -381,21 +485,37 @@ func (local *Local) Run(ctx context.Context, request Request, progress Progress)
 		return Result{}, internal(err)
 	}
 	defer unlock()
+	// Last, so that a run waiting for its folder keeps nobody else waiting.
+	select {
+	case local.places <- struct{}{}:
+		defer func() { <-local.places }()
+	case <-ctx.Done():
+		return Result{}, ended(ctx, "waiting for another coding agent to finish")
+	}
 
 	program, reason := local.program(ctx, request.Agent)
+	if ctx.Err() != nil {
+		return Result{}, ended(ctx, "the agent's program was being looked at")
+	}
 	if reason != "" {
 		return Result{}, failf(CodeUnavailable, "%s", reason)
 	}
-	finished, err := local.store.begin(request.Tenant, request.RunKey)
+	earlier, finished, err := local.store.begin(request.Tenant, request.RunKey)
 	if err != nil {
 		return Result{}, internal(err)
 	}
-	defer func() {
-		if !errors.Is(context.Cause(ctx), errDisconnected) {
-			finished()
-		}
-	}()
-	return local.run(ctx, request, program, progress)
+	if earlier != nil {
+		progress.emit("This item was finished before the step was started again; its result is kept")
+		return *earlier, nil
+	}
+	result, err := local.run(ctx, request, program, progress)
+	switch {
+	case err == nil:
+		finished(&result)
+	case !errors.Is(context.Cause(ctx), errDisconnected):
+		finished(nil)
+	}
+	return result, err
 }
 
 // clamp lowers what a run asks for to the operator's ceilings.
@@ -488,20 +608,20 @@ func (local *Local) run(parent context.Context, request Request, program string,
 		}
 	}
 
-	proxy, err := startModelProxy(request.Provider, local.transport, request.Limits.MaxTurns*4+20)
+	proxy, err := startModelProxy(request.Provider, local.transport, request.Limits.MaxTurns*4+20, local.port(modelPort))
 	if err != nil {
 		return Result{}, trouble("model proxy", err)
 	}
 	defer proxy.Close()
-	ports := []int{proxy.Port}
+	served := []*loopback{proxy.loopback}
 	plan.ModelURL, plan.Token = "http://127.0.0.1:"+itoa(proxy.Port), proxy.Token
 	if local.options.Network && request.Permission.runsCommands() {
-		egress, err := startEgressProxy(local.options.Policy, local.transport, "")
+		egress, err := startEgressProxy(local.options.Policy, local.transport, "", local.port(egressPort))
 		if err != nil {
 			return Result{}, trouble("egress proxy", err)
 		}
 		defer egress.Close()
-		ports, plan.EgressURL = append(ports, egress.Port), egress.URL()
+		served, plan.EgressURL = append(served, egress.loopback), egress.URL()
 	}
 
 	driver := driverFor(request.Agent)
@@ -510,7 +630,7 @@ func (local *Local) run(parent context.Context, request Request, program string,
 		return Result{}, trouble("command", err)
 	}
 	run.Env = append(baseEnvironment(plan, os.Getenv), run.Env...)
-	run.Domain = local.domain(plan, ports)
+	local.confine(&run, plan, served...)
 
 	before, complete := snapshot(ctx, folder)
 	made, failure := local.follow(ctx, parent, run, driver.reader(plan, progress))
@@ -521,13 +641,19 @@ func (local *Local) run(parent context.Context, request Request, program string,
 	done()
 
 	result := made.Result
-	result.ChangedFiles, result.ChangedFilesTruncated = changes(before, after)
+	result.ChangedFiles, result.ChangedFilesTruncated = changes(before, after, complete, stillComplete)
 	result.ChangedFilesTruncated = result.ChangedFilesTruncated || !complete || !stillComplete
 	result.DurationMS = local.now().Sub(started).Milliseconds()
 	if made.TotalCost != nil {
-		cost := max(*made.TotalCost-conversation.TotalCost, 0)
-		result.CostUSD = &cost
+		if cost := max(*made.TotalCost-conversation.TotalCost, 0); !conversation.CostUnknown {
+			result.CostUSD = &cost
+		}
+		conversation.CostUnknown = false
 		conversation.TotalCost = *made.TotalCost
+	} else if request.Agent == ClaudeCode {
+		// What it spent stays in the conversation's own count, which the next
+		// run is told, so the difference would be laid to that one.
+		conversation.CostUnknown = true
 	}
 	if made.NativeSession != "" {
 		conversation.NativeSession = made.NativeSession
@@ -617,6 +743,10 @@ func (local *Local) follow(ctx, parent context.Context, run command, reader read
 		local.options.Log.Error("a coding agent's supervisor failed", "error", err)
 		return made, failf(CodeAgent, "the process holding the agent ended unexpectedly")
 	case status.Failure != "":
+		// The program may have been replaced since it was looked at.
+		local.mu.Lock()
+		clear(local.verdicts)
+		local.mu.Unlock()
 		return outcome{}, failf(CodeUnavailable, "%s", clip(status.Failure, 400))
 	}
 	return made, failure
@@ -662,7 +792,7 @@ func (local *Local) clone(ctx, parent context.Context, plan launchPlan, progress
 	if git, err = filepath.EvalSymlinks(git); err != nil {
 		return internal(err)
 	}
-	egress, err := startEgressProxy(local.options.Policy, local.transport, target.Hostname())
+	egress, err := startEgressProxy(local.options.Policy, local.transport, target.Hostname(), local.port(egressPort))
 	if err != nil {
 		return internal(err)
 	}
@@ -694,11 +824,12 @@ func (local *Local) clone(ctx, parent context.Context, plan launchPlan, progress
 		}
 	}()
 	progress.emit("Cloning %s", plan.Repository.URL)
-	text, status, err := output(ctx, command{
+	run := command{
 		Path: git, Args: args, Dir: plan.Folder,
-		Env:    append(baseEnvironment(step, os.Getenv), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null"),
-		Domain: local.domain(step, []int{egress.Port}),
-	}, 16<<10)
+		Env: append(baseEnvironment(step, os.Getenv), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null"),
+	}
+	local.confine(&run, step, egress.loopback)
+	text, status, err := output(ctx, run, 16<<10)
 	switch {
 	case parent.Err() != nil:
 		return ended(parent, "the repository was being cloned")

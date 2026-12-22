@@ -3,14 +3,14 @@ set -eu
 
 # Proves the coding agents' container: the image builds, the server finds both
 # agents on it through compose.agent-runner.yaml, it holds none of the server's
-# secrets, and the agents' own programs behave as internal/codingagent expects,
-# inside the container and confined there. No model is ever called: the last part
+# secrets, and internal/codingagent's tests hold inside the container, the ones
+# that run the agents' own programs included. No model is ever called: the last part
 # runs with no network at all, against a scripted one.
 
 repo_dir=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 cd "$repo_dir"
 
-for command in curl docker go; do
+for command in curl docker go node; do
 	command -v "$command" >/dev/null 2>&1 || {
 		echo "smoke-agent-runner: $command is required" >&2
 		exit 1
@@ -44,7 +44,7 @@ fail() {
 if [ -z "${KILASFLOW_SMOKE_SKIP_BUILD:-}" ]; then
 	compose build agent-runner
 fi
-compose up -d --no-build 2>/dev/null || fail "the containers did not start"
+compose up -d --no-build || fail "the containers did not start"
 
 attempt=0
 until compose logs agent-runner | grep -q '"unavailable":\[\]' && curl -fsS "http://127.0.0.1:$KILASFLOW_HOST_PORT/api/v1/node-types" >/dev/null 2>&1; do
@@ -82,8 +82,8 @@ chmod 755 "$work_dir" "$work_dir/codingagent.test"
 docker run --rm --network none --read-only --tmpfs /tmp:exec --cap-drop ALL --security-opt no-new-privileges \
 	-v "$work_dir/codingagent.test:/test/codingagent.test:ro" -w /tmp --entrypoint /test/codingagent.test \
 	-e CI=1 -e KILASFLOW_TEST_CLAUDE=/usr/local/bin/claude -e KILASFLOW_TEST_OPENCODE=/usr/local/bin/opencode \
-	kilasflow-agent-runner:local -test.run TestReal -test.v 2>&1 | grep -v '^time=' >"$work_dir/real.log" || true
-grep -E '^ *--- |^(PASS|FAIL|ok|panic)' "$work_dir/real.log" || true
+	kilasflow-agent-runner:local -test.v 2>&1 | grep -v '^time=' >"$work_dir/real.log" || true
+grep -E '^ *--- (FAIL|SKIP)|--- .*TestReal|^(PASS|FAIL|ok|panic)' "$work_dir/real.log" || true
 grep -q '^PASS$' "$work_dir/real.log" || {
 	cat "$work_dir/real.log" >&2
 	fail "the agents did not behave as expected"

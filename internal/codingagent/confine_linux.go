@@ -36,18 +36,20 @@ func confinementStatus() (covers string, err error) {
 	case abi < minimumLandlock:
 		return "", fmt.Errorf("this kernel's landlock is version %d, and confining an agent needs version %d (Linux 6.2)", abi, minimumLandlock)
 	}
-	layers := []string{"files"}
-	if abi >= 4 {
-		layers = append(layers, "TCP")
+	if filterArch == 0 {
+		return "", errors.New("no system call filter is written for this processor architecture")
 	}
-	if optionalNetAccess(abi)&unix.LANDLOCK_ACCESS_NET_CONNECT_SEND_UDP != 0 {
-		layers = append(layers, "UDP")
+	layers := []string{"files"}
+	switch {
+	case isolates():
+		layers = append(layers, "network")
+	case abi >= 4:
+		layers = append(layers, "network by port")
+	default:
+		layers = append(layers, "network other than TCP")
 	}
 	if abi >= 6 {
 		layers = append(layers, "signals")
-	}
-	if optionalFileAccess(abi) != 0 {
-		layers = append(layers, "Unix sockets")
 	}
 	return strings.Join(layers, ", "), nil
 }
@@ -85,30 +87,28 @@ func optionalFileAccess(abi int) uint64 {
 	return 0
 }
 
-// optionalNetAccess is what the kernel can close of the network. UDP goes with
-// it where that is possible: the proxies resolve names, so an agent needs none.
-func optionalNetAccess(abi int) uint64 {
+// netAccess is what landlock can close of the network. The system call filter
+// closes the rest, UDP included: the proxies resolve names, so an agent needs
+// none.
+func netAccess(abi int) uint64 {
 	if abi < 4 {
 		return 0
 	}
-	access := uint64(unix.LANDLOCK_ACCESS_NET_CONNECT_TCP)
-	if handled(unix.LandlockRulesetAttr{Handled_access_net: unix.LANDLOCK_ACCESS_NET_CONNECT_SEND_UDP}) {
-		access |= unix.LANDLOCK_ACCESS_NET_CONNECT_SEND_UDP
-	}
-	return access
+	return unix.LANDLOCK_ACCESS_NET_CONNECT_TCP
 }
 
 // confineThread puts the calling thread in the domain. The caller has locked
 // itself to the thread and replaces the process from it: a domain belongs to a
 // thread, and the one that calls exec is the one that is kept.
 func confineThread(allowed domain) error {
-	if _, err := confinementStatus(); err != nil {
-		return err
-	}
 	abi := landlockABI()
+	if abi < minimumLandlock {
+		return errors.New("this kernel cannot confine it")
+	}
+	unixSockets := optionalFileAccess(abi)
 	attr := unix.LandlockRulesetAttr{
-		Handled_access_fs:  readAccess | writeAccess | neverAccess | optionalFileAccess(abi),
-		Handled_access_net: optionalNetAccess(abi),
+		Handled_access_fs:  readAccess | writeAccess | neverAccess | unixSockets,
+		Handled_access_net: netAccess(abi),
 	}
 	if abi >= 5 {
 		attr.Handled_access_fs |= unix.LANDLOCK_ACCESS_FS_IOCTL_DEV
@@ -151,6 +151,7 @@ func confineThread(allowed domain) error {
 			}
 		}
 	}
+	dropAmbient()
 	dropCapabilities()
 	if err := unix.Prctl(unix.PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0); err != nil {
 		return fmt.Errorf("no_new_privs could not be set (%w)", err)
@@ -158,7 +159,7 @@ func confineThread(allowed domain) error {
 	if _, _, errno := unix.Syscall(unix.SYS_LANDLOCK_RESTRICT_SELF, uintptr(ruleset), 0, 0); errno != 0 {
 		return fmt.Errorf("the domain was refused (%w)", errno)
 	}
-	return nil
+	return filterThread(unixSockets != 0)
 }
 
 // dropCapabilities leaves an agent run by root only what lets root work on a

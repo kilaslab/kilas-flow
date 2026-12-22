@@ -63,6 +63,7 @@ func TestCodingAgentSettingsThatCannotWorkRefuseTheBoot(t *testing.T) {
 		"one folder for everyone":      {func(a *CodingAgent) { a.SharedWorkspace, a.Tenants = true, []string{"*"} }, "codingagent.shared_workspace"},
 		"one folder for two":           {func(a *CodingAgent) { a.SharedWorkspace, a.Tenants = true, []string{"a", "b"} }, "codingagent.shared_workspace"},
 		"the whole disk to read":       {func(a *CodingAgent) { a.ReadPaths = []string{"/"} }, "codingagent.read_paths"},
+		"the other tenants' folders":   {func(a *CodingAgent) { a.ReadPaths = []string{filepath.Dir(data)} }, "codingagent.read_paths"},
 		"a relative path to read":      {func(a *CodingAgent) { a.ReadPaths = []string{"tools"} }, "codingagent.read_paths"},
 		"no workspace":                 {func(a *CodingAgent) { a.WorkspaceRoot = " " }, "codingagent.workspace_root"},
 		"the state in the workspace":   {func(a *CodingAgent) { a.StateRoot = filepath.Join(a.WorkspaceRoot, "state") }, "overlaps"},

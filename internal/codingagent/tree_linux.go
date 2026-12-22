@@ -23,11 +23,9 @@ func adoptOrphans() { _ = unix.Prctl(unix.PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) }
 // endDescendants kills every descendant of this process and returns when there
 // is none. It looks again after each round, since a process may start another
 // between being listed and being killed.
-func endDescendants(int) {
+func endDescendants(group int) {
 	for {
-		for _, pid := range descendants(os.Getpid()) {
-			_ = syscall.Kill(pid, syscall.SIGKILL)
-		}
+		killDescendants(group)
 		for {
 			pid, err := syscall.Wait4(-1, nil, syscall.WNOHANG, nil)
 			if err == syscall.EINTR {
@@ -41,6 +39,13 @@ func endDescendants(int) {
 			}
 		}
 		time.Sleep(2 * time.Millisecond)
+	}
+}
+
+// killDescendants kills every process below this one, once.
+func killDescendants(int) {
+	for _, pid := range descendants(os.Getpid()) {
+		_ = syscall.Kill(pid, syscall.SIGKILL)
 	}
 }
 

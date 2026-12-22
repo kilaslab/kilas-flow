@@ -1315,9 +1315,9 @@ type CodingAgent struct {
 	// Env: KILASFLOW_CODINGAGENT_MAX_TURNS. Default: 50.
 	MaxTurns int `koanf:"max_turns"`
 	// MaxBudgetUSD is the most one run may cost, by the agent's own estimate at
-	// list prices, in whole US dollars.
+	// list prices in US dollars.
 	// Env: KILASFLOW_CODINGAGENT_MAX_BUDGET_USD. Default: 5.
-	MaxBudgetUSD int `koanf:"max_budget_usd"`
+	MaxBudgetUSD float64 `koanf:"max_budget_usd"`
 	// MaxOutputBytes is the most one agent may print in a run.
 	// Env: KILASFLOW_CODINGAGENT_MAX_OUTPUT_BYTES. Default: 33554432 (32 MiB).
 	MaxOutputBytes int64 `koanf:"max_output_bytes"`

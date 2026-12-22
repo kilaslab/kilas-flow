@@ -1,3 +1,5 @@
+//go:build unix
+
 package codingagent
 
 import (
@@ -17,5 +19,6 @@ func TestMain(m *testing.M) {
 	case "claude", "opencode":
 		os.Exit(fakeAgent(filepath.Base(os.Args[0]), os.Args[1:]))
 	}
+	closeMemory = func() {}
 	os.Exit(m.Run())
 }

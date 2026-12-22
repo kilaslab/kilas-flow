@@ -1901,13 +1901,13 @@ MaxTurns is the most times one run may call the model.
 
 ### codingagent.max_budget_usd
 
-- Type: `integer`
+- Type: `number`
 - Default: `5`
 - Environment: `KILASFLOW_CODINGAGENT_MAX_BUDGET_USD`
 - Required: no
 
 MaxBudgetUSD is the most one run may cost, by the agent's own estimate at
-list prices, in whole US dollars.
+list prices in US dollars.
 
 ### codingagent.max_output_bytes
 

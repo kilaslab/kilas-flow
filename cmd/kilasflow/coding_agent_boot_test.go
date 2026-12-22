@@ -19,9 +19,18 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/codingagent"
 	"github.com/kilaslab/kilas-flow/internal/config"
 	"github.com/kilaslab/kilas-flow/nodes"
 )
+
+// TestMain lets this binary be the supervisor it starts, as main does.
+func TestMain(m *testing.M) {
+	if code, handled := codingagent.ServeRole(); handled {
+		os.Exit(code)
+	}
+	os.Exit(m.Run())
+}
 
 // scriptedAgent answers as Claude Code does. It writes a file, says whether the
 // key or the runner's token is anywhere it can see, and stays when told to.

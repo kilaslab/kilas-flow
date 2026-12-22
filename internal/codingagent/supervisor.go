@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"os/exec"
 	"runtime"
@@ -37,6 +38,8 @@ const (
 const (
 	// stopGrace is what an agent is given to end by itself once asked to.
 	stopGrace = 2 * time.Second
+	// stopLimit is what its supervisor is given to end it and all it started.
+	stopLimit = 10 * time.Second
 	// maxFileSize is the largest single file a run may write.
 	maxFileSize = 2 << 30
 	maxSpec     = 8 << 20
@@ -53,6 +56,19 @@ type command struct {
 	// Domain confines the program. Nil runs it with this user's own reach,
 	// which only an operator can ask for.
 	Domain *domain `json:"domain,omitempty"`
+	// Isolate starts the program in a network of its own, in which its
+	// supervisor listens on the ports of Listen. Serve is given each listener,
+	// in their order, before the program starts.
+	Isolate bool                 `json:"isolate,omitempty"`
+	Listen  []int                `json:"listen,omitempty"`
+	Serve   func([]net.Listener) `json:"-"`
+}
+
+// status is what a supervisor writes: the agent's process group once it has one,
+// and how the agent ended.
+type status struct {
+	Group int   `json:"group,omitempty"`
+	Ended *exit `json:"ended,omitempty"`
 }
 
 // exit is how a supervised program ended.
@@ -83,12 +99,20 @@ type supervised struct {
 
 	cmd      *exec.Cmd
 	lifeline io.WriteCloser
-	status   *os.File
+	// said is closed when the supervisor has nothing more to say: it reported,
+	// or it is gone. ended is nil if it never reported, and group is the
+	// agent's.
+	said  chan struct{}
+	ended *exit
+	group int
 }
 
 // start runs a command under a supervisor. Every descriptor of the caller's is
 // close-on-exec, so the supervisor holds only the ones named here.
 func start(run command) (*supervised, error) {
+	if os.Getenv(roleVariable) != "" {
+		return nil, errors.New("this process was started to hold an agent, and its main function never asked (codingagent.ServeRole)")
+	}
 	spec, err := json.Marshal(run)
 	if err != nil {
 		return nil, err
@@ -104,7 +128,20 @@ func start(run command) (*supervised, error) {
 	cmd.Dir = "/"
 	cmd.ExtraFiles = []*os.File{statusWrite}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	child := &supervised{cmd: cmd, status: statusRead}
+	var ports *os.File
+	if run.Isolate {
+		mine, theirs, err := socketPair()
+		if err != nil {
+			statusRead.Close()
+			return nil, err
+		}
+		defer mine.Close()
+		defer theirs.Close()
+		ports = mine
+		cmd.ExtraFiles = append(cmd.ExtraFiles, theirs)
+		isolateProcess(cmd.SysProcAttr)
+	}
+	child := &supervised{cmd: cmd, said: make(chan struct{})}
 	if child.lifeline, err = cmd.StdinPipe(); err == nil {
 		if child.Stdout, err = cmd.StdoutPipe(); err == nil {
 			child.Stderr, err = cmd.StderrPipe()
@@ -117,35 +154,99 @@ func start(run command) (*supervised, error) {
 		statusRead.Close()
 		return nil, fmt.Errorf("start the agent's supervisor: %w", err)
 	}
+	go child.listen(statusRead)
+	giveUp := func(err error) (*supervised, error) {
+		child.Stop()
+		if ended, _ := child.Wait(); ended.Failure != "" {
+			err = errors.New(ended.Failure)
+		}
+		return nil, err
+	}
 	header := make([]byte, 4)
 	binary.BigEndian.PutUint32(header, uint32(len(spec)))
 	if _, err := child.lifeline.Write(append(header, spec...)); err != nil {
-		child.Stop()
-		_, _ = child.Wait()
-		return nil, fmt.Errorf("hand the agent's supervisor its work: %w", err)
+		return giveUp(fmt.Errorf("hand the agent's supervisor its work: %w", err))
+	}
+	if run.Isolate {
+		// Its copy here would keep the wait below from ending with it.
+		cmd.ExtraFiles[1].Close()
+		listeners, err := receivePorts(ports, len(run.Listen))
+		if err != nil {
+			return giveUp(err)
+		}
+		if run.Serve != nil {
+			run.Serve(listeners)
+		} else {
+			for _, listener := range listeners {
+				listener.Close()
+			}
+		}
 	}
 	return child, nil
 }
 
+// listen reads what the supervisor says until it is gone. A supervisor that dies
+// without reporting, killed by the kernel for memory say, leaves nobody holding
+// the agent, so what can still be named is ended here, and the streams it may
+// have kept open are given up.
+func (child *supervised) listen(from *os.File) {
+	defer from.Close()
+	lines := json.NewDecoder(io.LimitReader(from, 64<<10))
+	for {
+		var said status
+		if lines.Decode(&said) != nil {
+			break
+		}
+		if said.Group > 0 {
+			child.group = said.Group
+		}
+		if said.Ended != nil {
+			child.ended = said.Ended
+			break
+		}
+	}
+	close(child.said)
+	if child.ended != nil {
+		return
+	}
+	_ = syscall.Kill(-child.cmd.Process.Pid, syscall.SIGKILL)
+	if child.group > 0 {
+		_ = syscall.Kill(-child.group, syscall.SIGKILL)
+	}
+	time.AfterFunc(stopGrace, child.letGo)
+}
+
+// letGo closes this end of the agent's streams, which ends whoever reads them.
+func (child *supervised) letGo() {
+	_ = child.Stdout.Close()
+	_ = child.Stderr.Close()
+}
+
 // Stop ends the program and everything it started. It returns at once; Wait
 // returns when nothing is left. It may be called more than once.
-func (child *supervised) Stop() { _ = child.lifeline.Close() }
+func (child *supervised) Stop() {
+	_ = child.lifeline.Close()
+	time.AfterFunc(stopLimit, func() {
+		select {
+		case <-child.said:
+		default:
+			// The supervisor was asked and has not managed; its end is the
+			// kernel's word for the agent to end too.
+			_ = syscall.Kill(-child.cmd.Process.Pid, syscall.SIGKILL)
+		}
+	})
+}
 
 // Wait waits for the program, and for every process it left, to end. The caller
 // has read Stdout and Stderr to their end.
 func (child *supervised) Wait() (exit, error) {
-	defer child.status.Close()
-	raw, _ := io.ReadAll(io.LimitReader(child.status, 64<<10))
+	<-child.said
 	waited := child.cmd.Wait()
 	_ = child.lifeline.Close()
-	var ended exit
-	if len(raw) == 0 || json.Unmarshal(raw, &ended) != nil {
-		// The supervisor died before it could say anything, so nobody ended
-		// what it was holding. Its process group is what is left to name.
-		_ = syscall.Kill(-child.cmd.Process.Pid, syscall.SIGKILL)
+	if child.ended == nil {
 		return exit{}, fmt.Errorf("the agent's supervisor ended without a word (%v)", waited)
 	}
-	return ended, nil
+	return *child.ended, nil
 }
 
 // output runs a command to its end and returns the start of what it printed.
@@ -176,11 +277,12 @@ func readSome(stream io.Reader, limit int64) string {
 
 // supervise is the supervisor's whole life.
 func supervise() int {
-	status := os.NewFile(3, "status")
+	// The agent ends with this thread; see endWithParent.
+	runtime.LockOSThread()
+	say := json.NewEncoder(os.NewFile(3, "status"))
 	syscall.CloseOnExec(3)
 	report := func(ended exit) int {
-		encoded, _ := json.Marshal(ended)
-		_, _ = status.Write(encoded)
+		_ = say.Encode(status{Ended: &ended})
 		return 0
 	}
 	adoptOrphans()
@@ -202,6 +304,15 @@ func supervise() int {
 	if err := json.Unmarshal(spec, &run); err != nil {
 		return report(exit{Failure: "the work could not be read"})
 	}
+	if run.Isolate {
+		if err := openPorts(run.Listen, 4); err != nil {
+			return report(exit{Failure: err.Error()})
+		}
+		_ = syscall.Close(4)
+	}
+	if run.Path == "" {
+		return report(exit{})
+	}
 	stdin := run.Stdin
 	run.Stdin = ""
 
@@ -222,12 +333,14 @@ func supervise() int {
 	// A process group of the agent's own, so asking it to end reaches the
 	// commands it is running and not this process.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	endWithParent(cmd.SysProcAttr)
 	// The copy into a program that ended without reading its stdin must not
 	// hold Wait back.
 	cmd.WaitDelay = time.Second
 	if err := cmd.Start(); err != nil {
 		return report(exit{Failure: err.Error()})
 	}
+	_ = say.Encode(status{Group: cmd.Process.Pid})
 	workRead.Close()
 	failureWrite.Close()
 	go func() {
@@ -235,8 +348,6 @@ func supervise() int {
 		_, _ = workWrite.Write(encoded)
 		workWrite.Close()
 	}()
-	// Closed by the launcher's exec, so this ends as soon as the agent runs.
-	failure, _ := io.ReadAll(io.LimitReader(failureRead, 4<<10))
 
 	ended := make(chan struct{})
 	go func() {
@@ -246,10 +357,22 @@ func supervise() int {
 		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM)
 		select {
 		case <-ended:
+			return
 		case <-time.After(stopGrace):
-			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		}
+		// By descent and not by group, which the agent can leave; and again,
+		// since it may be starting others.
+		for {
+			killDescendants(cmd.Process.Pid)
+			select {
+			case <-ended:
+				return
+			case <-time.After(10 * time.Millisecond):
+			}
 		}
 	}()
+	// Closed by the launcher's exec, so this ends as soon as the agent runs.
+	failure, _ := io.ReadAll(io.LimitReader(failureRead, 4<<10))
 	waited := cmd.Wait()
 	close(ended)
 	endDescendants(cmd.Process.Pid)

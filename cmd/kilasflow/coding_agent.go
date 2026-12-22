@@ -51,7 +51,7 @@ func localAgents(cfg config.Config, configPath string, log *slog.Logger) (*codin
 		Network:         agent.Network,
 		MaxPermission:   codingagent.Permission(agent.MaxPermission),
 		Limits: codingagent.Limits{
-			MaxTurns: agent.MaxTurns, MaxBudgetUSD: float64(agent.MaxBudgetUSD), Timeout: agent.Timeout,
+			MaxTurns: agent.MaxTurns, MaxBudgetUSD: agent.MaxBudgetUSD, Timeout: agent.Timeout,
 		},
 		MaxOutputBytes:   agent.MaxOutputBytes,
 		MaxConcurrent:    agent.MaxConcurrent,
@@ -74,9 +74,17 @@ func setupCodingAgents(cfg config.Config, configPath string, role processRole, l
 	off := func() map[string]string { return map[string]string{nodes.CodingAgentNodeType: nodes.CodingAgentOff} }
 	switch cfg.CodingAgent.Mode {
 	case config.CodingAgentHost:
+		if !role.runsWorkers() {
+			// This process starts no agent. It deletes a tenant's folders where
+			// it shares them with the workers, which needs no confinement.
+			cfg.CodingAgent.Confine = false
+		}
 		local, err := localAgents(cfg, configPath, log)
 		if err != nil {
 			return nil, err
+		}
+		if !role.runsWorkers() {
+			return &codingAgents{Runner: local, close: local.Close}, nil
 		}
 		info, _ := local.Info(context.Background())
 		level, message := slog.LevelInfo, "coding agents run on this machine, confined to their folders"
@@ -84,12 +92,7 @@ func setupCodingAgents(cfg config.Config, configPath string, role processRole, l
 			level, message = slog.LevelWarn, "coding agents run on this machine and are NOT confined: one that may run commands can do whatever this server's user can"
 		}
 		log.Log(context.Background(), level, message, "confinement", info.Confinement, "max_permission", cfg.CodingAgent.MaxPermission, "workspace_root", cfg.CodingAgent.WorkspaceRoot, "unavailable", unavailableAgents(info))
-		agents := &codingAgents{Runner: local, report: agentAvailability(local), close: local.Close}
-		if !role.runsWorkers() {
-			// The agents are looked for where they run, which is not here.
-			agents.report = nil
-		}
-		return agents, nil
+		return &codingAgents{Runner: local, report: agentAvailability(local), close: local.Close}, nil
 	case config.CodingAgentRunner:
 		token, err := cfg.CodingAgent.RunnerToken()
 		if err != nil {
@@ -104,7 +107,7 @@ func setupCodingAgents(cfg config.Config, configPath string, role processRole, l
 			tenants = []string{repository.DefaultTenantID}
 		}
 		limited := codingagent.NewLimited(client, tenants, codingagent.Permission(cfg.CodingAgent.MaxPermission), codingagent.Limits{
-			MaxTurns: cfg.CodingAgent.MaxTurns, MaxBudgetUSD: float64(cfg.CodingAgent.MaxBudgetUSD), Timeout: cfg.CodingAgent.Timeout,
+			MaxTurns: cfg.CodingAgent.MaxTurns, MaxBudgetUSD: cfg.CodingAgent.MaxBudgetUSD, Timeout: cfg.CodingAgent.Timeout,
 		})
 		log.Info("coding agents run on a runner", "runner_url", cfg.CodingAgent.RunnerURL, "max_permission", cfg.CodingAgent.MaxPermission)
 		return &codingAgents{Runner: limited, report: agentAvailability(limited), close: func() {}}, nil

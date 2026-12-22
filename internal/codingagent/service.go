@@ -58,14 +58,21 @@ type Service struct {
 	mu   sync.Mutex
 	runs map[string]context.CancelCauseFunc
 	busy sync.WaitGroup
+	// cancelled are IDs whose cancel came before their run.
+	cancelled map[string]struct{}
 }
+
+const (
+	earlyCancelKept = time.Minute
+	maxEarlyCancels = 10_000
+)
 
 // NewService serves a runner to whoever holds the token.
 func NewService(runner Runner, token string) (*Service, error) {
 	if len(token) < MinTokenLength {
 		return nil, fmt.Errorf("the runner's token must be at least %d characters", MinTokenLength)
 	}
-	return &Service{runner: runner, token: token, runs: map[string]context.CancelCauseFunc{}}, nil
+	return &Service{runner: runner, token: token, runs: map[string]context.CancelCauseFunc{}, cancelled: map[string]struct{}{}}, nil
 }
 
 // Wait returns when no run is left, or after limit.
@@ -98,7 +105,17 @@ func (service *Service) ServeHTTP(writer http.ResponseWriter, request *http.Requ
 		service.run(writer, request)
 	case strings.HasPrefix(path, runsPath+"/") && request.Method == http.MethodDelete:
 		service.mu.Lock()
-		cancel := service.runs[strings.TrimPrefix(path, runsPath+"/")]
+		id := strings.TrimPrefix(path, runsPath+"/")
+		cancel := service.runs[id]
+		if cancel == nil && runIDPattern.MatchString(id) && len(service.cancelled) < maxEarlyCancels {
+			// It overtook the run it is for.
+			service.cancelled[id] = struct{}{}
+			time.AfterFunc(earlyCancelKept, func() {
+				service.mu.Lock()
+				defer service.mu.Unlock()
+				delete(service.cancelled, id)
+			})
+		}
 		service.mu.Unlock()
 		if cancel != nil {
 			cancel(context.Canceled)
@@ -143,6 +160,9 @@ func (service *Service) run(writer http.ResponseWriter, request *http.Request) {
 		return
 	}
 	service.runs[id] = cancel
+	if _, early := service.cancelled[id]; early {
+		cancel(context.Canceled)
+	}
 	service.busy.Add(1)
 	service.mu.Unlock()
 	defer service.busy.Done()

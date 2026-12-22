@@ -29,9 +29,22 @@ func (limited *Limited) Run(ctx context.Context, request Request, progress Progr
 	return limited.Runner.Run(ctx, request, progress)
 }
 
+// PurgeTenant implements Runner. A tenant that may not run agents has nothing on
+// the runner, and its deletion does not wait for one.
+func (limited *Limited) PurgeTenant(ctx context.Context, tenant string) error {
+	if !allowed(tenant, limited.tenants) {
+		return nil
+	}
+	return limited.Runner.PurgeTenant(ctx, tenant)
+}
+
+func allowed(tenant string, tenants []string) bool {
+	return plainName(tenant) && (slices.Contains(tenants, "*") || slices.Contains(tenants, tenant))
+}
+
 // allow checks who asks for a run and how much it asks to be allowed.
 func allow(request Request, tenants []string, ceiling Permission) error {
-	if !plainName(request.Tenant) || (!slices.Contains(tenants, "*") && !slices.Contains(tenants, request.Tenant)) {
+	if !allowed(request.Tenant, tenants) {
 		return failf(CodeRefused, "this workspace may not run coding agents; the operator lists the ones that may in codingagent.tenants")
 	}
 	if !request.Permission.Within(ceiling) {

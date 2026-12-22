@@ -499,18 +499,40 @@ func TestSessions(t *testing.T) {
 	wantError(t, err, CodeRefused, "no such session")
 }
 
-func TestARunTheServerDiedInIsNotStartedAgainUnseen(t *testing.T) {
+func TestAStepDoneAgainStartsNoAgentTwice(t *testing.T) {
 	t.Parallel()
-	local, request := fakeRun(t, nil, "say x")
-	request.RunKey = "execution/node/0"
-	mustRun(t, local, request)
-	mustRun(t, local, request) // A retry of a run that ended is a new run.
-
-	if _, err := local.store.begin(request.Tenant, request.RunKey); err != nil {
+	local, request := fakeRun(t, nil, "write a.txt x", "say x")
+	request.RunKey = "execution/node/0/0"
+	first := mustRun(t, local, request)
+	if err := os.Remove(filepath.Join(local.store.workspaces, "default", "work", "a.txt")); err != nil {
 		t.Fatal(err)
 	}
-	_, err := local.Run(t.Context(), request, nil)
-	wantError(t, err, CodeInterrupted, "was already running when the server stopped")
+	// Its result is what it answered, and no agent ran: the file is not back.
+	if again := mustRun(t, local, request); again.SessionID != first.SessionID || again.Text != first.Text || *again.CostUSD != *first.CostUSD {
+		t.Errorf("again = %+v, first = %+v", again, first)
+	}
+	if _, err := os.Stat(filepath.Join(local.store.workspaces, "default", "work", "a.txt")); err == nil {
+		t.Error("an agent ran a second time")
+	}
+
+	// One that failed is tried again.
+	failing := request
+	failing.RunKey, failing.Prompt = "execution/node/0/1", "exit 1"
+	for range 2 {
+		_, err := local.Run(t.Context(), failing, nil)
+		wantError(t, err, CodeAgent, "without a result")
+	}
+
+	// One the server died in is refused, however often a retry asks.
+	request.RunKey = "execution/node/0/2"
+	if _, _, err := local.store.begin(request.Tenant, request.RunKey); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		_, err := local.Run(t.Context(), request, nil)
+		wantError(t, err, CodeInterrupted, "was already running when the server stopped")
+	}
+	request.RunKey = "another execution/node/0/2"
 	mustRun(t, local, request)
 }
 
@@ -633,7 +655,7 @@ func TestTheEgressProxyTunnels(t *testing.T) {
 		return near, nil
 	}
 	options.Policy.AllowedHosts = []string{"github.com"}
-	proxy, err := startEgressProxy(options.Policy, transport, "")
+	proxy, err := startEgressProxy(options.Policy, transport, "", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -743,4 +765,128 @@ func TestTheServersOwnFilesAreNotAmongWhatAnAgentReads(t *testing.T) {
 			t.Errorf("%s opens where a server is commonly installed", read)
 		}
 	}
+}
+
+// The limits hold for an agent that has left the process group it was given,
+// and for one that killed the process holding it.
+func TestARunEndsWhateverTheAgentDoesToItsProcesses(t *testing.T) {
+	t.Parallel()
+	t.Run("another process group", func(t *testing.T) {
+		t.Parallel()
+		local, request := fakeRun(t, nil, "regroup", "stubborn", "write started x", "sleep 30s", "write late x")
+		request.Limits.Timeout = time.Second
+		began := time.Now()
+		_, err := local.Run(t.Context(), request, nil)
+		wantError(t, err, CodeTimeout, "time limit")
+		if took := time.Since(began); took > 15*time.Second {
+			t.Errorf("it took %s", took)
+		}
+	})
+	t.Run("a dead supervisor", func(t *testing.T) {
+		t.Parallel()
+		local, request := fakeRun(t, func(options *Options) { options.Confine = false }, "stubborn", "kill-supervisor", "sleep 30s", "write late x")
+		began := time.Now()
+		_, err := local.Run(t.Context(), request, nil)
+		wantError(t, err, CodeAgent, "ended unexpectedly")
+		if took := time.Since(began); took > 15*time.Second {
+			t.Errorf("it took %s", took)
+		}
+	})
+}
+
+func TestAPurgeEndsTheTenantsRuns(t *testing.T) {
+	t.Parallel()
+	local, request := fakeRun(t, nil, "write started x", "sleep 30s")
+	folder := filepath.Join(local.store.workspaces, "default")
+	ended := make(chan error, 1)
+	go func() {
+		_, err := local.Run(context.WithoutCancel(t.Context()), request, nil)
+		ended <- err
+	}()
+	waitForFile(t, filepath.Join(folder, "work", "started"))
+	if err := os.Chmod(filepath.Join(folder, "work"), 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := local.PurgeTenant(t.Context(), "default"); err != nil {
+		t.Fatal(err)
+	}
+	wantError(t, <-ended, CodeCancelled, "cancelled")
+	for _, path := range []string{folder, local.store.sessions("default")} {
+		if _, err := os.Stat(path); err == nil {
+			t.Errorf("%s is still there", path)
+		}
+	}
+}
+
+func TestARunWaitingForItsFolderKeepsNobodyElseWaiting(t *testing.T) {
+	t.Parallel()
+	local, request := fakeRun(t, func(options *Options) { options.MaxConcurrent = 2 }, "write started x", "sleep 20s")
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan struct{}, 2)
+	for range 2 {
+		go func() { _, _ = local.Run(ctx, request, nil); done <- struct{}{} }()
+	}
+	waitForFile(t, filepath.Join(local.store.workspaces, "default", "work", "started"))
+	other := request
+	other.Folder, other.Prompt = "other", "say hello"
+	wantLines(t, mustRun(t, local, other).Text, "hello")
+	cancel()
+	<-done
+	<-done
+}
+
+func TestReadPathsMayNotReachTheTenantsFolders(t *testing.T) {
+	t.Parallel()
+	options := testOptions(t)
+	for _, path := range []string{filepath.Dir(options.Workspaces), options.Workspaces, filepath.Join(options.State, "sessions")} {
+		options.ReadPaths = []string{path}
+		if _, err := NewLocal(options); err == nil || !strings.Contains(err.Error(), "codingagent.read_paths") {
+			t.Errorf("%s: %v", path, err)
+		}
+	}
+}
+
+func TestASnapshotCutShortSaysNothingItDoesNotKnow(t *testing.T) {
+	t.Parallel()
+	before := map[string]fileState{"a": {size: 1}, "gone": {}}
+	after := map[string]fileState{"a": {size: 2}, "new": {}}
+	for name, test := range map[string]struct {
+		wholeBefore, wholeAfter bool
+		want                    []FileChange
+	}{
+		"both whole":   {true, true, []FileChange{{"a", "modified"}, {"gone", "deleted"}, {"new", "added"}}},
+		"first short":  {false, true, []FileChange{{"a", "modified"}, {"gone", "deleted"}}},
+		"second short": {true, false, []FileChange{{"a", "modified"}, {"new", "added"}}},
+	} {
+		if got, _ := changes(before, after, test.wholeBefore, test.wholeAfter); !slices.Equal(got, test.want) {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+}
+
+func TestATimedOutSessionCanBeContinuedAndItsCostIsNotGuessed(t *testing.T) {
+	t.Parallel()
+	local, request := fakeRun(t, nil, `raw {"type":"system","subtype":"init","session_id":"3b241101-e2bb-4255-8caf-4136c566a962","model":"m"}`, "sleep 30s")
+	request.Limits.Timeout = time.Second
+	result, err := local.Run(t.Context(), request, nil)
+	wantError(t, err, CodeTimeout, "can be continued")
+	if result.SessionID == "" {
+		t.Fatal("no session")
+	}
+	kept, err := local.store.openSession("default", result.SessionID, ClaudeCode, "work")
+	if err != nil || !kept.CostUnknown {
+		t.Errorf("session = %+v, %v", kept, err)
+	}
+}
+
+func waitForFile(t *testing.T, path string) {
+	t.Helper()
+	for range 2000 {
+		if _, err := os.Stat(path); err == nil {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatalf("%s never came", path)
 }

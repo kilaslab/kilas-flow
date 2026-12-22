@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/url"
 	"strings"
 	"sync"
@@ -148,9 +149,9 @@ func codingAgentNode() node.Definition {
 						Key: "outputSchema", Label: "Output Schema", Kind: node.PropertyJSON, Default: "",
 						Description: "A JSON Schema the answer has to fit, returned as `structured`. Claude Code only.",
 					},
-					{Key: "maxTurns", Label: "Maximum Turns", Kind: node.PropertyNumber, Default: 20, Description: "How many times the agent may call the model. It can lower the server's limit, never raise it."},
-					{Key: "maxBudgetUsd", Label: "Maximum Cost (USD)", Kind: node.PropertyNumber, Default: 1, Description: "Stops the agent once its own estimate of the cost passes this. OpenCode cannot estimate a model whose price it does not know."},
-					{Key: "runTimeoutSeconds", Label: "Time Limit (seconds)", Kind: node.PropertyNumber, Default: 600},
+					{Key: "maxTurns", Label: "Maximum Turns", Kind: node.PropertyNumber, Default: codingAgentTurns, Description: "How many times the agent may call the model. It can lower the server's limit, never raise it."},
+					{Key: "maxBudgetUsd", Label: "Maximum Cost (USD)", Kind: node.PropertyNumber, Default: codingAgentBudget, Description: "Stops the agent once its own estimate of the cost passes this. OpenCode cannot estimate a model whose price it does not know."},
+					{Key: "runTimeoutSeconds", Label: "Time Limit (seconds)", Kind: node.PropertyNumber, Default: codingAgentSeconds},
 				},
 			},
 		},
@@ -260,7 +261,7 @@ func (executor *CodingAgentExecutor) Execute(ctx context.Context, ir workflow.IR
 	if executor.runner == nil {
 		return nil, fmt.Errorf("node %q: %s", ir.Name, CodingAgentOff)
 	}
-	position := -1
+	position := request.ItemOffset - 1
 	return chatItems(ctx, ir, input, request, func(resolved workflow.IRNode, item workflow.Item) ([]workflow.Item, error) {
 		position++
 		asked, err := executor.request(ctx, resolved, request)
@@ -294,11 +295,10 @@ func (executor *CodingAgentExecutor) request(ctx context.Context, ir workflow.IR
 		Folder:       strings.TrimSpace(textValue(ir.Parameters["folder"], "")),
 		Permission:   codingagent.Permission(textValue(ir.Parameters["permission"], string(codingagent.PermissionReadOnly))),
 		SessionID:    strings.TrimSpace(textValue(ir.Parameters["sessionId"], "")),
-		Limits: codingagent.Limits{
-			MaxTurns:     int(numberValue(options["maxTurns"])),
-			MaxBudgetUSD: numberValue(options["maxBudgetUsd"]),
-			Timeout:      time.Duration(numberValue(options["runTimeoutSeconds"]) * float64(time.Second)),
-		},
+	}
+	var err error
+	if asked.Limits, err = codingAgentLimits(options); err != nil {
+		return asked, err
 	}
 	if asked.Permission == codingagent.PermissionCommands {
 		asked.Commands = codingAgentCommands(textValue(ir.Parameters["commands"], ""))
@@ -365,6 +365,47 @@ func (executor *CodingAgentExecutor) request(ctx context.Context, ir workflow.IR
 		return asked, err
 	}
 	return asked, asked.Check()
+}
+
+// The limits of a node that names none, which its fields show.
+const (
+	codingAgentTurns   = 20
+	codingAgentBudget  = 1
+	codingAgentSeconds = 600
+)
+
+// codingAgentLimits reads the limits. One that cannot be read is refused: taken
+// as absent, it would let the run spend up to the server's own ceiling.
+func codingAgentLimits(options map[string]any) (codingagent.Limits, error) {
+	read := func(key, label string, absent, most float64) (float64, error) {
+		value := options[key]
+		if text, isText := value.(string); isText {
+			if text = strings.TrimSpace(text); text == "" {
+				return absent, nil
+			}
+			value = json.Number(text)
+		}
+		if value == nil {
+			return absent, nil
+		}
+		if number := numberValue(value); number > 0 {
+			return min(number, most), nil
+		}
+		return 0, fmt.Errorf("%s must be a number above zero, and is %.40q", label, fmt.Sprint(options[key]))
+	}
+	turns, err := read("maxTurns", "the maximum turns", codingAgentTurns, 1e6)
+	if err != nil {
+		return codingagent.Limits{}, err
+	}
+	budget, err := read("maxBudgetUsd", "the maximum cost", codingAgentBudget, 1e6)
+	if err != nil {
+		return codingagent.Limits{}, err
+	}
+	seconds, err := read("runTimeoutSeconds", "the time limit", codingAgentSeconds, 1e6)
+	if err != nil {
+		return codingagent.Limits{}, err
+	}
+	return codingagent.Limits{MaxTurns: int(math.Ceil(turns)), MaxBudgetUSD: budget, Timeout: time.Duration(seconds * float64(time.Second))}, nil
 }
 
 func codingAgentItem(agent codingagent.Agent, result codingagent.Result) (map[string]any, error) {

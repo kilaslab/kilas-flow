@@ -919,7 +919,7 @@ codingagent:
   # Env: KILASFLOW_CODINGAGENT_MAX_TURNS
   max_turns: 50
   # MaxBudgetUSD is the most one run may cost, by the agent's own estimate at
-  # list prices, in whole US dollars.
+  # list prices in US dollars.
   # Env: KILASFLOW_CODINGAGENT_MAX_BUDGET_USD
   max_budget_usd: 5
   # MaxOutputBytes is the most one agent may print in a run.

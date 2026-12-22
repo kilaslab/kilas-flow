@@ -118,6 +118,7 @@ type claudeLine struct {
 type claudeReader struct {
 	progress Progress
 	model    string
+	session  string
 	denied   []string
 	result   *claudeLine
 }
@@ -129,7 +130,7 @@ func (reader *claudeReader) line(raw []byte) error {
 	}
 	switch {
 	case line.Type == "system" && line.Subtype == "init":
-		reader.model = line.Model
+		reader.model, reader.session = line.Model, line.SessionID
 		reader.progress.emit("Claude Code started with %s", line.Model)
 	case line.Type == "system" && line.Subtype == "permission_denied":
 		reader.denied = addDenied(reader.denied, line.ToolName)
@@ -169,7 +170,8 @@ func (reader *claudeReader) line(raw []byte) error {
 func (reader *claudeReader) finish(ended exit, stderr string) (outcome, error) {
 	last := reader.result
 	if last == nil {
-		return outcome{}, failf(CodeAgent, "Claude Code ended (%s) without a result%s", describeExit(ended), saying(stderr))
+		return outcome{Result: Result{Model: reader.model, Denied: reader.denied}, NativeSession: reader.session},
+			failf(CodeAgent, "Claude Code ended (%s) without a result%s", describeExit(ended), saying(stderr))
 	}
 	for _, denial := range last.Denials {
 		reader.denied = addDenied(reader.denied, denial.ToolName)

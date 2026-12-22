@@ -1,3 +1,5 @@
+//go:build unix
+
 package codingagent
 
 import (
@@ -90,6 +92,19 @@ func fakeAgent(name string, args []string) int {
 			if err == nil {
 				_ = connection.Close()
 			}
+		case "raw-connect":
+			result(rawConnect(words[1], words[2]))
+		case "regroup":
+			// Into the process group of a child, out of the one it was given.
+			child := exec.Command("/bin/sh", "-c", "exec sleep 300")
+			child.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+			err := child.Start()
+			if err == nil {
+				err = syscall.Setpgid(0, child.Process.Pid)
+			}
+			result(err)
+		case "kill-supervisor":
+			result(syscall.Kill(os.Getppid(), syscall.SIGKILL))
 		case "get":
 			response, err := http.Get(words[1])
 			if err != nil {

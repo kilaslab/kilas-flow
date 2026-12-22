@@ -94,6 +94,15 @@ func (c Config) ValidateAgentHost() error {
 		if !filepath.IsAbs(path) || filepath.Clean(path) == "/" {
 			return fmt.Errorf("codingagent.read_paths holds %q; give absolute paths, and not the whole disk", path)
 		}
+		resolved, err := resolveDataPath(path)
+		if err != nil {
+			return fmt.Errorf("codingagent.read_paths %q: %w", path, err)
+		}
+		for _, own := range agent.folders() {
+			if folder, err := resolveDataPath(own.value); err == nil && (resolved == folder || pathWithin(resolved, folder) || pathWithin(folder, resolved)) {
+				return fmt.Errorf("codingagent.read_paths holds %q, which overlaps %s %q: every tenant's agent could read the others' folders", path, own.key, own.value)
+			}
+		}
 	}
 	for _, own := range agent.folders() {
 		if strings.TrimSpace(own.value) == "" {

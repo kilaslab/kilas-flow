@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net"
 )
 
 type command struct {
@@ -15,6 +16,10 @@ type command struct {
 	Dir    string
 	Stdin  string
 	Domain *domain
+
+	Isolate bool
+	Listen  []int
+	Serve   func([]net.Listener)
 }
 
 type exit struct {

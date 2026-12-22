@@ -81,7 +81,8 @@ func TestTheCodingAgentNodeAsksForWhatItsFieldsSay(t *testing.T) {
 		}
 		asked := runner.asked[0]
 		if asked.Tenant != "acme" || asked.Agent != codingagent.ClaudeCode || asked.Permission != codingagent.PermissionReadOnly ||
-			asked.Prompt != "Fix the test" || asked.Folder != "shop" || asked.Commands != nil || asked.Repository != nil {
+			asked.Prompt != "Fix the test" || asked.Folder != "shop" || asked.Commands != nil || asked.Repository != nil ||
+			asked.Limits != (codingagent.Limits{MaxTurns: 20, MaxBudgetUSD: 1, Timeout: 10 * time.Minute}) {
 			t.Errorf("asked = %+v", asked)
 		}
 		if asked.Provider != (codingagent.Provider{Kind: codingagent.ProviderAnthropic, BaseURL: "https://api.anthropic.com", APIKey: agentKey}) {
@@ -306,5 +307,47 @@ func TestAnEmbedSessionCannotUseACodingAgent(t *testing.T) {
 	}
 	if issues := nodes.CodingAgentIssues(workflow.Document{Nodes: []workflow.Node{{ID: "n", Type: nodes.NoOpNodeType}}}, "x"); issues != nil {
 		t.Errorf("issues = %q", issues)
+	}
+}
+
+// A limit an item gave as text is the limit it says, and one that says nothing
+// is refused: neither may turn into the server's own, larger one.
+func TestACodingAgentNodesLimitsAreNeverWidened(t *testing.T) {
+	t.Parallel()
+	credential := agentCredential(nodes.AnthropicCredentialType, "")
+	run := func(options map[string]any) (*agentRunner, error) {
+		runner := &agentRunner{}
+		_, err := runCodingAgent(t, runner, credential, agentParameters(map[string]any{"options": options}), nil, engine.Request{})
+		return runner, err
+	}
+	runner, err := run(map[string]any{"maxBudgetUsd": "0.25", "maxTurns": 0.5, "runTimeoutSeconds": 1e30})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := runner.asked[0].Limits; got.MaxBudgetUSD != 0.25 || got.MaxTurns != 1 || got.Timeout <= 0 {
+		t.Errorf("limits = %+v", got)
+	}
+	for _, options := range []map[string]any{
+		{"maxBudgetUsd": "a lot"}, {"maxBudgetUsd": 0}, {"maxTurns": -1}, {"runTimeoutSeconds": "NaN"}, {"maxTurns": true}, {"maxBudgetUsd": []any{1}},
+	} {
+		if runner, err := run(options); err == nil || !strings.Contains(err.Error(), "must be a number above zero") || len(runner.asked) > 0 {
+			t.Errorf("%v: %v", options, err)
+		}
+	}
+}
+
+// With "continue on fail" the engine runs the node an item at a time; each run
+// still has a name of its own.
+func TestACodingAgentRunsNameIsItsItems(t *testing.T) {
+	t.Parallel()
+	runner := &agentRunner{}
+	credential := agentCredential(nodes.AnthropicCredentialType, "")
+	for offset := range 3 {
+		if _, err := runCodingAgent(t, runner, credential, agentParameters(nil), nil, engine.Request{ItemOffset: offset}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if runner.asked[0].RunKey == runner.asked[1].RunKey || runner.asked[1].RunKey == runner.asked[2].RunKey {
+		t.Errorf("keys = %q, %q, %q", runner.asked[0].RunKey, runner.asked[1].RunKey, runner.asked[2].RunKey)
 	}
 }

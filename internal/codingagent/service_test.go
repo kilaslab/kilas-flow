@@ -3,8 +3,11 @@
 package codingagent
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -175,17 +178,20 @@ func TestARunWhoseServerVanishedKeepsItsNote(t *testing.T) {
 	t.Parallel()
 	local, request := fakeRun(t, nil, "write started x", "sleep 1m")
 	request.RunKey = "execution/node/0"
-	client, _ := served(t, local)
-	client.silent = 700 * time.Millisecond
+	client, server := served(t, local)
+	marked := make(chan struct{})
+	go func() {
+		defer close(marked)
+		waitForFile(t, filepath.Join(local.store.workspaces, "default", "work", "started"))
+		client.http.CloseIdleConnections()
+		server.CloseClientConnections()
+	}()
 	_, err := client.Run(t.Context(), request, nil)
+	<-marked
 	wantError(t, err, CodeInterrupted, "stopped answering")
-	client.silent = time.Minute
 	request.Prompt = "say x"
 	_, err = client.Run(t.Context(), request, nil)
 	wantError(t, err, CodeInterrupted, "was already running")
-	if _, err := client.Run(t.Context(), request, nil); err != nil {
-		t.Error(err)
-	}
 }
 
 func TestCheckRunnerURL(t *testing.T) {
@@ -272,4 +278,40 @@ func TestAFolderIsOneProcessesAtATime(t *testing.T) {
 		t.Fatal(err)
 	}
 	again()
+}
+
+func TestACancelThatOvertakesItsRunStillEndsIt(t *testing.T) {
+	t.Parallel()
+	started := false
+	service, err := NewService(stubRunner{run: func(ctx context.Context, _ Request, _ Progress) (Result, error) {
+		started = ctx.Err() == nil
+		return Result{}, failf(CodeCancelled, "the run was cancelled")
+	}}, testToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(service)
+	t.Cleanup(server.Close)
+	client, err := NewClient(server.URL, testToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := strings.Repeat("a", 32)
+	for _, call := range []struct{ method, path string }{{http.MethodDelete, runsPath + "/" + id}, {http.MethodPost, runsPath}} {
+		encoded, _ := json.Marshal(validRequest())
+		request, err := client.request(t.Context(), call.method, call.path, bytes.NewReader(encoded))
+		if err != nil {
+			t.Fatal(err)
+		}
+		request.Header.Set(runIDHeader, id)
+		response, err := client.do(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = io.Copy(io.Discard, response.Body)
+		_ = response.Body.Close()
+	}
+	if started {
+		t.Error("the run went on")
+	}
 }

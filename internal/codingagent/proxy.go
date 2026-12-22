@@ -37,24 +37,41 @@ func newGuardedTransport(policy safehttp.Policy) (guardedTransport, error) {
 	return guardedTransport{RoundTripper: transport, dial: based.Base().DialContext}, nil
 }
 
+// The ports of a run's proxies in a network of its own.
+const (
+	modelPort  = 4001
+	egressPort = 4002
+)
+
 // loopback is an HTTP server on a loopback port, for one run.
 type loopback struct {
 	Port   int
 	server *http.Server
 }
 
-func listenLoopback(handler http.Handler) (*loopback, error) {
+// listenLoopback serves on a port of this machine's when port is 0. A run with
+// a network of its own names its port, and hands over the listener with serve
+// once that network exists.
+func listenLoopback(handler http.Handler, port int) (*loopback, error) {
+	made := &loopback{Port: port, server: &http.Server{
+		Handler: handler, ReadHeaderTimeout: 10 * time.Second,
+		// A client that hangs up in the middle is the agent's business.
+		ErrorLog: log.New(io.Discard, "", 0),
+	}}
+	if port != 0 {
+		return made, nil
+	}
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		return nil, err
 	}
-	server := &http.Server{
-		Handler: handler, ReadHeaderTimeout: 10 * time.Second,
-		// A client that hangs up in the middle is the agent's business.
-		ErrorLog: log.New(io.Discard, "", 0),
-	}
-	go func() { _ = server.Serve(listener) }()
-	return &loopback{Port: listener.Addr().(*net.TCPAddr).Port, server: server}, nil
+	made.Port = listener.Addr().(*net.TCPAddr).Port
+	made.serve(listener)
+	return made, nil
+}
+
+func (server *loopback) serve(listener net.Listener) {
+	go func() { _ = server.server.Serve(listener) }()
 }
 
 func (server *loopback) Close() {
@@ -92,7 +109,7 @@ type modelProxy struct {
 	failed atomic.Int32
 }
 
-func startModelProxy(provider Provider, transport guardedTransport, maxCalls int) (*modelProxy, error) {
+func startModelProxy(provider Provider, transport guardedTransport, maxCalls, port int) (*modelProxy, error) {
 	base, err := url.Parse(strings.TrimRight(provider.BaseURL, "/"))
 	if err != nil {
 		return nil, failf(CodeRefused, "the provider's base URL is not a valid address")
@@ -151,7 +168,7 @@ func startModelProxy(provider Provider, transport guardedTransport, maxCalls int
 		}
 		request.Body = http.MaxBytesReader(writer, request.Body, maxModelRequestBytes)
 		forward.ServeHTTP(writer, request)
-	}))
+	}), port)
 	if err != nil {
 		return nil, err
 	}
@@ -179,7 +196,7 @@ type egressProxy struct {
 }
 
 // startEgressProxy serves every host the policy allows, or onlyHost alone.
-func startEgressProxy(policy safehttp.Policy, transport guardedTransport, onlyHost string) (*egressProxy, error) {
+func startEgressProxy(policy safehttp.Policy, transport guardedTransport, onlyHost string, port int) (*egressProxy, error) {
 	proxy := &egressProxy{token: randomHex(24), tunnels: map[net.Conn]struct{}{}}
 	forward := &httputil.ReverseProxy{
 		Transport: transport, ErrorLog: log.New(io.Discard, "", 0),
@@ -207,7 +224,7 @@ func startEgressProxy(policy safehttp.Policy, transport guardedTransport, onlyHo
 			return
 		}
 		forward.ServeHTTP(writer, request)
-	}))
+	}), port)
 	if err != nil {
 		return nil, err
 	}
