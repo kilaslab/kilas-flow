@@ -186,6 +186,7 @@ func TestARenewalLeaseWhoseHolderDiedExpires(t *testing.T) {
 	tenant := repository.TenantScope{ID: "default"}
 	created := seedAuthorizationCode(t, inner, tenant, provider.server.URL)
 
+	began := time.Now()
 	held, err := leases.Claim(context.Background(), repository.IdempotencyClaim{
 		Tenant: tenant, Key: repository.RenewalLeaseKey(created.ID, "old-refresh"), Operation: "oauth2-refresh",
 		RequestHash: strings.Repeat("0", 64), Token: "dead-holder",
@@ -194,7 +195,6 @@ func TestARenewalLeaseWhoseHolderDiedExpires(t *testing.T) {
 	if err != nil || !held.Acquired {
 		t.Fatalf("Claim() = %+v, %v", held, err)
 	}
-	began := time.Now()
 	_, fields, err := store.Resolve(context.Background(), tenant, created.ID)
 	if err != nil || fields["access_token"] != "new-access" || provider.requests.Load() != 1 {
 		t.Fatalf("Resolve() = %q, %v after %d requests; want one refresh once the dead lease expired",
@@ -202,6 +202,47 @@ func TestARenewalLeaseWhoseHolderDiedExpires(t *testing.T) {
 	}
 	if waited := time.Since(began); waited < 200*time.Millisecond {
 		t.Fatalf("refreshed after %s, while the dead holder's lease still stood", waited)
+	}
+}
+
+// slowLeases answers its first claim late, as a busy database does.
+type slowLeases struct {
+	repository.RenewalLeases
+	delay time.Duration
+	once  sync.Once
+}
+
+func (leases *slowLeases) Claim(ctx context.Context, claim repository.IdempotencyClaim) (repository.IdempotencyClaimResult, error) {
+	result, err := leases.RenewalLeases.Claim(ctx, claim)
+	leases.once.Do(func() { time.Sleep(leases.delay) })
+	return result, err
+}
+
+// A claim refused before the lease ran out says nothing about the time after
+// it, however late the database answers.
+func TestASlowAnswerDoesNotEndTheWaitForADeadHoldersLease(t *testing.T) {
+	t.Parallel()
+	provider := newRotatingProvider(t, 0)
+	inner, db := leasedStore(t)
+	leases := repository.NewIdempotencyStore(db)
+	store := repository.NewRefreshingCredentialStore(inner, provider.server.Client(), "", "", "",
+		repository.WithRenewalLease(&slowLeases{RenewalLeases: leases, delay: 600 * time.Millisecond}))
+	repository.SetRenewalLeaseTiming(store, 300*time.Millisecond, 20*time.Millisecond)
+	tenant := repository.TenantScope{ID: "default"}
+	created := seedAuthorizationCode(t, inner, tenant, provider.server.URL)
+	held, err := leases.Claim(context.Background(), repository.IdempotencyClaim{
+		Tenant: tenant, Key: repository.RenewalLeaseKey(created.ID, "old-refresh"), Operation: "oauth2-refresh",
+		RequestHash: strings.Repeat("0", 64), Token: "dead-holder",
+		Now: time.Now().UTC(), InFlightUntil: time.Now().UTC().Add(300 * time.Millisecond),
+	})
+	if err != nil || !held.Acquired {
+		t.Fatalf("Claim() = %+v, %v", held, err)
+	}
+
+	_, fields, err := store.Resolve(context.Background(), tenant, created.ID)
+	if err != nil || fields["access_token"] != "new-access" || provider.requests.Load() != 1 {
+		t.Fatalf("Resolve() = %q, %v after %d requests; want one refresh once the dead lease expired",
+			fields["access_token"], err, provider.requests.Load())
 	}
 }
 
