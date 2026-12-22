@@ -152,6 +152,7 @@ func registry() []Verb {
 	verbs = append(verbs, execVerbs()...)
 	verbs = append(verbs, execArtifactVerbs()...)
 	verbs = append(verbs, eventVerbs()...)
+	verbs = append(verbs, toolVerbs()...)
 	verbs = append(verbs, debugVerbs()...)
 	verbs = append(verbs, nodeVerbs()...)
 	verbs = append(verbs, nodeDetailVerbs()...)

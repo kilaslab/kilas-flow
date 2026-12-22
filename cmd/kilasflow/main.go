@@ -62,6 +62,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/tenantlimits"
 	"github.com/kilaslab/kilas-flow/internal/tenantpurge"
 	"github.com/kilaslab/kilas-flow/internal/tenantsettings"
+	"github.com/kilaslab/kilas-flow/internal/tools"
 	"github.com/kilaslab/kilas-flow/internal/wasmpack"
 	"github.com/kilaslab/kilas-flow/internal/webhook"
 	"github.com/kilaslab/kilas-flow/nodes"
@@ -657,6 +658,8 @@ func run(args []string) error {
 		// the other trigger families hold, so an active workflow is reachable
 		// by published event the moment it goes live.
 		WithHostEvents(hostevents.Extract(nodeRegistry)).
+		// The tools a workflow publishes to the host's own agent, likewise.
+		WithTools(nodes.ExtractTools).
 		WithRetention(repository.RetentionPolicy{
 			MaxAge:      cfg.History.Retention,
 			MaxVersions: cfg.History.MaxVersions,
@@ -1003,6 +1006,7 @@ func run(args []string) error {
 	// through, so an event lands in the durable queue exactly the way a
 	// webhook delivery does.
 	hostEventService := hostevents.NewService(workflows, workflows, runtime, 0)
+	toolService := tools.NewService(workflows, runtime, webhook.NewAnswers(runtime, eventBroker), cfg.Webhook.ResponseTimeout)
 	webhookHandler := startWebhookHandler(role, cfg, workflows, runtime, credentialsRepo, eventBroker, webhookTriggers, metricsObserver(metricsRegistry), rateLimiter, log)
 	// The keys a tenant's API endpoints accept. With the database store their
 	// per-key buckets share it, so every process draws one key's allowance
@@ -1264,6 +1268,7 @@ func run(args []string) error {
 		Idempotency:     idempotencyService,
 		TenantPurger:    tenantPurger,
 		HostEvents:      hostEventService,
+		Tools:           toolService,
 		RateLimiter:     rateLimiter,
 		TenantSettings:  tenantSettings,
 		Version:         version,

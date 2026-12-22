@@ -935,6 +935,31 @@
         ],
         "type": "object"
       },
+      "CallToolInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/CallToolInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "context": {
+            "additionalProperties": {},
+            "description": "What the host knows about the call and the agent did not choose, such as the customer it is talking to. Not checked; the workflow reads it as $json.context.",
+            "type": "object"
+          },
+          "input": {
+            "additionalProperties": {},
+            "description": "What the agent filled in, matching the tool's inputSchema. The workflow reads it as $json.input.",
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
       "ChatReplyInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -6500,6 +6525,117 @@
         },
         "required": [
           "fields"
+        ],
+        "type": "object"
+      },
+      "ToolCallResource": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/ToolCallResource.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "error": {
+            "description": "Set when the call failed. It is safe to show the agent and does not say what failed: the execution does.",
+            "type": "string"
+          },
+          "executionId": {
+            "description": "The run behind the call.",
+            "type": "string"
+          },
+          "result": {
+            "description": "The workflow's answer: any JSON value, or text when a Respond to Webhook node answered with text. Absent when it answered nothing."
+          },
+          "status": {
+            "description": "succeeded with the result; failed when the workflow failed or was cancelled before it answered; running when it has not answered yet.",
+            "enum": [
+              "succeeded",
+              "failed",
+              "running"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "executionId"
+        ],
+        "type": "object"
+      },
+      "ToolListResource": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/ToolListResource.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "tools": {
+            "description": "The published tools, by name.",
+            "items": {
+              "$ref": "#/components/schemas/ToolResource"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "tools"
+        ],
+        "type": "object"
+      },
+      "ToolResource": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "description": "What it does and when to use it, as the workflow's author wrote it.",
+            "type": "string"
+          },
+          "inputSchema": {
+            "additionalProperties": {},
+            "description": "The JSON Schema of the call's input, always of type object.",
+            "type": "object"
+          },
+          "metadata": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The workflow's host metadata, as set with the tenant key. Absent when the workflow carries none.",
+            "type": "object"
+          },
+          "name": {
+            "description": "The name to call it by, unique in the workspace. Letters, numbers, underscores and dashes, at most 64.",
+            "type": "string"
+          },
+          "nodeId": {
+            "description": "The Tool Trigger that publishes it.",
+            "type": "string"
+          },
+          "workflowId": {
+            "type": "string"
+          },
+          "workflowName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "inputSchema",
+          "workflowId",
+          "workflowName",
+          "nodeId"
         ],
         "type": "object"
       },
@@ -13621,6 +13757,106 @@
         "summary": "Replace an account's password",
         "tags": [
           "Admin"
+        ]
+      }
+    },
+    "/api/v1/tools": {
+      "get": {
+        "description": "Returns one entry for every Tool Trigger of an active workflow: the name to call, when to use it, and the JSON Schema of its input. The three are what a model API takes as a tool definition, so a host can offer them to its own agent as they are.",
+        "operationId": "list-tools",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolListResource"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List the tools the workspace's workflows publish",
+        "tags": [
+          "Tools"
+        ]
+      }
+    },
+    "/api/v1/tools/{name}/call": {
+      "post": {
+        "description": "Runs the active revision of the workflow that publishes the tool and waits for its answer. Body.input is what the agent filled in, checked against the tool's schema before anything runs; a mismatch is refused with 422 and one error per field, under body.input. Body.context is what the host itself knows about the call, such as who the agent is talking to: the workflow reads it apart from the input, so it can trust one and not the other. The answer is what the first Respond to Webhook node sent, or else the first item of the last node that ran. A call that has no answer within webhook.response_timeout is answered 202 with status running, and its workflow goes on. Send Idempotency-Key to make a retry safe: the same key never runs the workflow twice, and sending it again is also how to ask a running call for its answer. 1-255 printable ASCII characters. A retry carrying the same key and the same request is answered with the first request's outcome and repeats no side effect, marked with Idempotent-Replayed: true. The same key with a different request or resource is refused with 409. Keys are per tenant and are remembered for idempotency.retention. An empty header means no idempotency.",
+        "operationId": "call-tool",
+        "parameters": [
+          {
+            "description": "The tool's name, as listed.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "description": "The tool's name, as listed.",
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "1-255 printable ASCII characters. A retry carrying the same key and the same request never runs the workflow again: it is answered with what the first call has come to by now, marked with Idempotent-Replayed: true. The same key with a different request or resource is refused with 409. Keys are per tenant and are remembered for idempotency.retention. An empty header means no idempotency.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "description": "1-255 printable ASCII characters. A retry carrying the same key and the same request never runs the workflow again: it is answered with what the first call has come to by now, marked with Idempotent-Replayed: true. The same key with a different request or resource is refused with 409. Keys are per tenant and are remembered for idempotency.retention. An empty header means no idempotency.",
+              "maxLength": 255,
+              "minLength": 1,
+              "pattern": "^[!-~]+$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CallToolInputBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolCallResource"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Idempotent-Replayed": {
+                "schema": {
+                  "description": "true when this response answers an earlier call with the same Idempotency-Key; absent on a first response.",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "The workflow was started and has not answered yet."
+          }
+        },
+        "summary": "Call a tool",
+        "tags": [
+          "Tools"
         ]
       }
     },

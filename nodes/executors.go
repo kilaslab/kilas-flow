@@ -57,6 +57,7 @@ func RegisterExecutors(registry *engine.Registry, httpPolicy safehttp.Policy, da
 		KilasFlowExecutorID:              engine.ExecutorFunc(executeKilasFlow),
 		ScheduleExecutorID:               engine.ExecutorFunc(executeSchedule),
 		HostEventExecutorID:              engine.ExecutorFunc(executeHostEvent),
+		ToolTriggerExecutorID:            engine.ExecutorFunc(executeToolTrigger),
 		RespondExecutorID:                engine.ExecutorFunc(executeRespond),
 		PostgresExecutorID:               NewDatabaseExecutor(sqlnode.DriverPostgres, "postgres", databaseGuard, settings.databaseCeiling),
 		PostgresV2ExecutorID:             NewPostgresV2Executor(databaseGuard, settings.databaseCeiling),

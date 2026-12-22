@@ -691,6 +691,25 @@ kilasflow event publish order.paid --payload @payload.json --idempotency-key ord
   now. `--idempotency-key` makes a retry safe: the same key with the same request
   is answered with the first outcome and starts nothing again.
 
+## `kilasflow tool`
+
+```bash
+kilasflow tool list
+kilasflow tool call check_order_status --input '{"receipt":"SRV-0012"}' # exit 4
+```
+
+- `tool list` reads the tools active workflows publish with a **Tool Trigger**:
+  each one's name, description and the JSON Schema of its input.
+- `tool call <name>` runs the workflow behind a tool and prints its answer. The
+  input is checked against the schema first, so a wrong one is exit 2 and runs
+  nothing. A name no active workflow publishes is exit 4, as in the example. It is not guarded, for the
+  reason `run` is not: what it can start has already been activated.
+- `--input` is what an agent would fill in and `--context` what the calling
+  product knows beside it. Each is a JSON object, `@<file>`, or `-` for stdin.
+- An answer with `"status": "running"` is a workflow that has not answered
+  within `webhook.response_timeout`. Repeat the call with the same
+  `--idempotency-key` to read its answer later without running it again.
+
 ## `kilasflow debug`
 
 Answering a question about a run without starting another one.
