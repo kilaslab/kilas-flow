@@ -88,7 +88,14 @@ type BrokerOptions struct {
 }
 
 const (
-	defaultSubscriberQueue    = 64
+	// A step's events are published once its row is saved, and the steps of a
+	// fast loop are saved many to a write: their events reach the broker
+	// together, faster than a subscriber writes them to its client.
+	defaultSubscriberQueue = 1024
+	// subscriberBuffer is as much of the queue as every subscription has from
+	// its start. The rest is made when a reader falls behind: most subscriptions
+	// are a caller waiting for one answer.
+	subscriberBuffer          = 64
 	defaultBufferPerExecution = 256
 	defaultFinishedRetention  = time.Minute
 	defaultFinishedBytes      = 64 << 20
@@ -153,9 +160,19 @@ type Subscription struct {
 	key    streamKey
 	broker *Broker
 
+	// left is closed when the reader closes the subscription.
+	left chan struct{}
+
 	mu     sync.Mutex
 	closed bool
 	lagged bool
+	// gone is set with left, and pumping while a goroutine moves waiting, the
+	// events the channel had no room for, into it.
+	gone    bool
+	pumping bool
+	waiting []Event
+	// spare is how many events may wait there.
+	spare int
 	// truncated is set once, at Subscribe: the retained history no longer
 	// reached back to the requested id, so the replay starts after a gap.
 	truncated bool
@@ -238,7 +255,7 @@ func (broker *Broker) Publish(event Event) {
 		subscriber.deliver(event)
 	}
 	for _, subscriber := range released {
-		subscriber.Close()
+		subscriber.end(false)
 	}
 }
 
@@ -319,7 +336,7 @@ func (broker *Broker) sweep() {
 	broker.arm(now)
 	broker.mu.Unlock()
 	for _, subscriber := range orphans {
-		subscriber.Close()
+		subscriber.end(false)
 	}
 }
 
@@ -337,7 +354,7 @@ func (broker *Broker) sweep() {
 // Publish, so a live event can never overtake the history it follows.
 func (broker *Broker) Subscribe(tenantID, executionID string, afterID uint64) *Subscription {
 	key := streamKey{tenantID: tenantID, executionID: executionID}
-	subscription := &Subscription{key: key, broker: broker}
+	subscription := &Subscription{key: key, broker: broker, left: make(chan struct{})}
 
 	broker.mu.Lock()
 	defer broker.mu.Unlock()
@@ -367,7 +384,9 @@ func (broker *Broker) Subscribe(tenantID, executionID string, afterID uint64) *S
 	}
 	subscription.truncated = len(replay) > 0 && replay[0].ID > from+1
 
-	subscription.events = make(chan Event, len(replay)+broker.options.SubscriberQueue)
+	buffer := min(broker.options.SubscriberQueue, subscriberBuffer)
+	subscription.spare = broker.options.SubscriberQueue - buffer
+	subscription.events = make(chan Event, len(replay)+buffer)
 	for _, event := range replay {
 		subscription.events <- event
 	}
@@ -391,7 +410,7 @@ func (broker *Broker) Forget(tenantID, executionID string) {
 		return
 	}
 	for subscriber := range current.subscribers {
-		subscriber.Close()
+		subscriber.end(false)
 	}
 }
 
@@ -419,14 +438,24 @@ func (subscription *Subscription) Truncated() bool {
 
 // Close detaches the subscription and closes its channel. It is safe to call
 // more than once, which matters because both the reader and Forget may close.
-func (subscription *Subscription) Close() {
+func (subscription *Subscription) Close() { subscription.end(true) }
+
+// end closes the subscription to new events. The channel closes behind those
+// already queued, unless it is the reader who leaves.
+func (subscription *Subscription) end(leaving bool) {
 	subscription.mu.Lock()
+	if leaving && !subscription.gone {
+		subscription.gone = true
+		close(subscription.left)
+	}
 	if subscription.closed {
 		subscription.mu.Unlock()
 		return
 	}
 	subscription.closed = true
-	close(subscription.events)
+	if !subscription.pumping {
+		close(subscription.events)
+	}
 	subscription.mu.Unlock()
 
 	broker := subscription.broker
@@ -451,9 +480,45 @@ func (subscription *Subscription) deliver(event Event) {
 	if subscription.closed {
 		return
 	}
-	select {
-	case subscription.events <- event:
-	default:
+	if !subscription.pumping {
+		select {
+		case subscription.events <- event:
+			return
+		default:
+		}
+	}
+	if len(subscription.waiting) >= subscription.spare {
 		subscription.lagged = true
+		return
+	}
+	subscription.waiting = append(subscription.waiting, event)
+	if !subscription.pumping {
+		subscription.pumping = true
+		go subscription.pump()
+	}
+}
+
+// pump hands the waiting events to the reader in their order, until none is
+// left or the reader is. While it runs it is the only one that sends, and so
+// the one to close the channel.
+func (subscription *Subscription) pump() {
+	for {
+		subscription.mu.Lock()
+		if len(subscription.waiting) == 0 || subscription.gone {
+			subscription.waiting, subscription.pumping = nil, false
+			if subscription.closed {
+				close(subscription.events)
+			}
+			subscription.mu.Unlock()
+			return
+		}
+		event := subscription.waiting[0]
+		subscription.waiting[0] = Event{}
+		subscription.waiting = subscription.waiting[1:]
+		subscription.mu.Unlock()
+		select {
+		case subscription.events <- event:
+		case <-subscription.left:
+		}
 	}
 }

@@ -78,11 +78,9 @@ func splitWorker(t *testing.T, h harness, db *database.DB, id string, lease time
 		Executions: repository.NewExecutionStore(db.DB), Catalog: h.registry, Runner: engine.NewRunner(h.executors),
 		Credentials: h.credentials, WorkerID: id, DefaultTimeout: 30 * time.Second,
 		LeaseDuration: lease, PollInterval: 50 * time.Millisecond,
-		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
-		Events: events.NewBroker(events.BrokerOptions{}),
-		RelaySend: func(channel, payload string) error {
-			return db.Exec("SELECT pg_notify(?, ?)", channel, payload).Error
-		},
+		Logger:    slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Events:    events.NewBroker(events.BrokerOptions{}),
+		RelaySend: repository.Notifier(db.DB),
 	})
 	if err != nil {
 		t.Fatalf("NewService(%s) error = %v", id, err)

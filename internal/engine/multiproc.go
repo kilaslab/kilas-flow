@@ -79,6 +79,10 @@ type eventNotice struct {
 	Status      execution.Status `json:"status,omitempty"`
 	Sequence    int              `json:"sequence,omitempty"`
 	Origin      string           `json:"origin,omitempty"`
+	// At is when the event happened. It also tells the passes of a loop apart,
+	// which are otherwise the same notice: PostgreSQL delivers equal ones of a
+	// transaction once. A process of an earlier version sends none.
+	At time.Time `json:"at,omitzero"`
 	// Delta is a piece of the text an AI model streamed, on an
 	// ai.model.delta notice only, taken from the event after redaction.
 	Delta string `json:"delta,omitempty"`
@@ -92,7 +96,7 @@ type eventNotice struct {
 // well inside PostgreSQL's ~8000-byte payload cap whatever the text holds.
 const noticeDeltaBudget = 4000
 
-// noticePayloadLimit is the largest payload notifyEvent sends. PostgreSQL
+// noticePayloadLimit is the largest payload notifyEvents sends. PostgreSQL
 // refuses a payload of 8000 bytes or more; a notice that would exceed this is
 // dropped with a log line rather than sent and refused.
 const noticePayloadLimit = 7900
@@ -117,7 +121,7 @@ func encodeEventNotices(origin string, event events.Event) ([]string, error) {
 		TenantID: event.TenantID, ExecutionID: event.ExecutionID,
 		WorkflowID: event.WorkflowID, NodeID: event.NodeID,
 		Type: event.Type, Status: event.Status, Sequence: event.Sequence,
-		Origin: origin, Recovered: events.StartIsRecovery(event),
+		Origin: origin, At: event.At, Recovered: events.StartIsRecovery(event),
 	}
 	pieces := []string{""}
 	if event.Type == modelDeltaType {
@@ -219,31 +223,36 @@ func decodeCancelNotice(payload string) (cancelNotice, error) {
 	return notice, nil
 }
 
-// notifyEvent relays one published event to every listening process. It is
-// best effort: the local broker already has the event, so a relay failure
+// notifyEvents relays published events to every listening process, together. It
+// is best effort: the local broker already has the events, so a relay failure
 // costs a remote live update, never correctness.
-func (service *Service) notifyEvent(event events.Event) {
-	if service.relaySend == nil {
+func (service *Service) notifyEvents(published []events.Event) {
+	if service.relaySend == nil || len(published) == 0 {
 		return
 	}
-	payloads, err := encodeEventNotices(service.workerID, event)
-	if err != nil {
-		service.log.Error("encode cross-process execution event", "error", err)
+	// In order: the pieces of a delta, and the deltas before the run's
+	// terminal event, have to arrive as they were published. A sender keeps
+	// the order of what it is given, and this one's calls follow each other.
+	send := make([]string, 0, len(published))
+	for _, event := range published {
+		payloads, err := encodeEventNotices(service.workerID, event)
+		if err != nil {
+			service.log.Error("encode cross-process execution event", "error", err)
+			continue
+		}
+		for _, payload := range payloads {
+			if len(payload) > noticePayloadLimit {
+				service.log.Error("cross-process execution event is too large to relay", "type", string(event.Type), "bytes", len(payload))
+				break
+			}
+			send = append(send, payload)
+		}
+	}
+	if len(send) == 0 {
 		return
 	}
-	// One after another on purpose: each send commits before the next
-	// begins, and PostgreSQL delivers notifications in commit order, so the
-	// pieces of a delta, and the deltas before the run's terminal event,
-	// arrive in the order they were published.
-	for _, payload := range payloads {
-		if len(payload) > noticePayloadLimit {
-			service.log.Error("cross-process execution event is too large to relay", "type", string(event.Type), "bytes", len(payload))
-			return
-		}
-		if err := service.relaySend(ExecutionEventsChannel(service.relayPrefix), payload); err != nil {
-			service.log.Error("relay cross-process execution event", "error", err)
-			return
-		}
+	if err := service.relaySend(ExecutionEventsChannel(service.relayPrefix), send); err != nil {
+		service.log.Error("relay cross-process execution event", "error", err)
 	}
 }
 
@@ -260,7 +269,7 @@ func (service *Service) notifyCancel(tenantID, executionID string) {
 		service.log.Error("encode cross-process execution cancel", "error", err)
 		return
 	}
-	if err := service.relaySend(ExecutionCancelChannel(service.relayPrefix), payload); err != nil {
+	if err := service.relaySend(ExecutionCancelChannel(service.relayPrefix), []string{payload}); err != nil {
 		service.log.Error("relay cross-process execution cancel", "error", err)
 	}
 }
@@ -297,11 +306,15 @@ func (service *Service) WatchRemoteEvents(ctx context.Context, dsn, tablePrefix 
 // remoteEvent rebuilds the event a notice relays. Its Data holds only what
 // the notice carried: a delta's text, or that a start recovered a run.
 func remoteEvent(notice eventNotice) events.Event {
+	at := notice.At
+	if at.IsZero() {
+		at = time.Now().UTC()
+	}
 	event := events.Event{
 		TenantID: notice.TenantID, ExecutionID: notice.ExecutionID,
 		WorkflowID: notice.WorkflowID, NodeID: notice.NodeID,
 		Type: notice.Type, Status: notice.Status, Sequence: notice.Sequence,
-		At: time.Now().UTC(),
+		At: at,
 	}
 	switch {
 	case notice.Type == modelDeltaType && notice.Delta != "":

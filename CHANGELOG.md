@@ -685,9 +685,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   looks for queued work 40 times a second at most instead of 10 times per
   worker.
 - **A run no longer waits for the record of each step.** Where steps are saved
-  as they finish, they are now written beside the run, and those that finish
-  during one write go into the next together, so a loop pays for a few writes
-  rather than one per step. A server that stops in the middle of a run may lose
+  as they finish, they are now written and announced beside the run, and those
+  that finish during one write go into the next together, so a loop pays for a
+  few statements rather than several per step. A server that stops in the middle of a run may lose
   the record of its latest steps (1,000 at most, with a database that cannot keep
   up), as it already lost the step in progress; what is recovered, and from
   where, does not change. A trace too long for one statement, from about 2,000

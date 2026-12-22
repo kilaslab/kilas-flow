@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -1533,40 +1534,86 @@ func appendNodeRuns(db *gorm.DB, tenantID, executionID, leaseOwner string, model
 	if err != nil {
 		return false, err
 	}
-	// PostgreSQL reads a bare parameter in VALUES as text, which it will not
-	// store in a bytea or a timestamp column. SQLite would convert the value.
-	types := nodeRunColumnTypes
-	if db.Name() != "postgres" {
-		types = make([]string, len(nodeRunColumnTypes))
-	}
-	row := make([]string, len(types))
-	for index, name := range types {
-		row[index] = "?"
-		if name != "" {
-			// Not CAST(? AS …): GORM spreads the bytes of a value whose
-			// placeholder follows a parenthesis over one parameter each.
-			row[index] = "?::" + name
+	postgres := db.Name() == "postgres"
+	fresh := "VALUES "
+	arguments := []any{tenantID, executionID, leaseOwner, string(execution.StatusRunning), string(execution.StatusCancelling)}
+	if postgres {
+		columns := nodeRunColumns(models)
+		arrays := make([]string, len(columns))
+		for index, column := range columns {
+			arrays[index] = "$" + strconv.Itoa(len(arguments)+1) + "::" + column.kind + "[]"
+			arguments = append(arguments, column.values)
+		}
+		fresh = "SELECT * FROM unnest(" + strings.Join(arrays, ", ") + ")"
+	} else {
+		const row = "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+		fresh += row + strings.Repeat(", "+row, len(models)-1)
+		for _, model := range models {
+			arguments = append(arguments, model.ID, model.TenantID, model.ExecutionID, model.NodeID, model.RunIndex, model.Attempt,
+				model.Sequence, model.Status, model.Input, model.Output, model.Error, model.Response, model.Console, model.AILog,
+				model.StartedAt, model.FinishedAt)
 		}
 	}
-	values := "(" + strings.Join(row, ", ") + ")"
-	arguments := make([]any, 0, 5+len(models)*len(types))
-	arguments = append(arguments, tenantID, executionID, leaseOwner, string(execution.StatusRunning), string(execution.StatusCancelling))
-	for _, model := range models {
-		arguments = append(arguments, model.ID, model.TenantID, model.ExecutionID, model.NodeID, model.RunIndex, model.Attempt,
-			model.Sequence, model.Status, model.Input, model.Output, model.Error, model.Response, model.Console, model.AILog,
-			model.StartedAt, model.FinishedAt)
+	held := "tenant_id = ? AND id = ? AND lease_owner = ? AND status IN (?, ?)"
+	if postgres {
+		held = "tenant_id = $1 AND id = $2 AND lease_owner = $3 AND status IN ($4, $5)"
 	}
-	result := db.Exec("WITH held AS (SELECT 1 AS yes FROM "+executions+" WHERE tenant_id = ? AND id = ? AND lease_owner = ? AND status IN (?, ?)) "+
-		"INSERT INTO "+runs+" (id, tenant_id, execution_id, node_id, run_index, attempt, sequence, status, input, output, error, response, console, ai_log, started_at, finished_at) "+
-		"SELECT fresh.* FROM (VALUES "+values+strings.Repeat(", "+values, len(models)-1)+") AS fresh WHERE EXISTS (SELECT 1 FROM held)", arguments...)
-	return result.RowsAffected > 0, result.Error
+	statement := "WITH held AS (SELECT 1 AS yes FROM " + executions + " WHERE " + held + ") " +
+		"INSERT INTO " + runs + " (id, tenant_id, execution_id, node_id, run_index, attempt, sequence, status, input, output, error, response, console, ai_log, started_at, finished_at) " +
+		"SELECT fresh.* FROM (" + fresh + ") AS fresh WHERE EXISTS (SELECT 1 FROM held)"
+	if !postgres {
+		result := db.Exec(statement, arguments...)
+		return result.RowsAffected > 0, result.Error
+	}
+	// Past GORM, which would spread an array over one parameter per element.
+	result, err := db.Statement.ConnPool.ExecContext(db.Statement.Context, statement, arguments...)
+	if err != nil {
+		if translator, ok := db.Dialector.(gorm.ErrorTranslator); ok {
+			err = translator.Translate(err)
+		}
+		return false, err
+	}
+	inserted, err := result.RowsAffected()
+	return inserted > 0, err
 }
 
-// nodeRunColumnTypes are the PostgreSQL types of the columns appendNodeRuns
-// writes, in its order.
-var nodeRunColumnTypes = []string{
-	"varchar", "varchar", "varchar", "varchar", "bigint", "bigint", "bigint", "varchar",
-	"bytea", "bytea", "bytea", "bytea", "bytea", "bytea", "timestamptz", "timestamptz",
+// nodeRunColumn is one column of several rows, as a PostgreSQL array.
+type nodeRunColumn struct {
+	kind   string
+	values any
+}
+
+// nodeRunColumns turns rows into their columns, in the order appendNodeRuns
+// names them. As arrays the statement reads the same however many rows it
+// inserts, so the server parses and plans it once, and not anew for the
+// hundreds of parameters of each batch.
+func nodeRunColumns(models []executionNodeRunModel) []nodeRunColumn {
+	return []nodeRunColumn{
+		{"varchar", column(models, func(model *executionNodeRunModel) string { return model.ID })},
+		{"varchar", column(models, func(model *executionNodeRunModel) string { return model.TenantID })},
+		{"varchar", column(models, func(model *executionNodeRunModel) string { return model.ExecutionID })},
+		{"varchar", column(models, func(model *executionNodeRunModel) string { return model.NodeID })},
+		{"bigint", column(models, func(model *executionNodeRunModel) int64 { return int64(model.RunIndex) })},
+		{"bigint", column(models, func(model *executionNodeRunModel) int64 { return int64(model.Attempt) })},
+		{"bigint", column(models, func(model *executionNodeRunModel) int64 { return int64(model.Sequence) })},
+		{"varchar", column(models, func(model *executionNodeRunModel) string { return model.Status })},
+		{"bytea", column(models, func(model *executionNodeRunModel) []byte { return model.Input })},
+		{"bytea", column(models, func(model *executionNodeRunModel) []byte { return model.Output })},
+		{"bytea", column(models, func(model *executionNodeRunModel) []byte { return model.Error })},
+		{"bytea", column(models, func(model *executionNodeRunModel) []byte { return model.Response })},
+		{"bytea", column(models, func(model *executionNodeRunModel) []byte { return model.Console })},
+		{"bytea", column(models, func(model *executionNodeRunModel) []byte { return model.AILog })},
+		{"timestamptz", column(models, func(model *executionNodeRunModel) time.Time { return model.StartedAt })},
+		{"timestamptz", column(models, func(model *executionNodeRunModel) *time.Time { return model.FinishedAt })},
+	}
+}
+
+func column[Value any](models []executionNodeRunModel, read func(*executionNodeRunModel) Value) []Value {
+	values := make([]Value, len(models))
+	for index := range models {
+		values[index] = read(&models[index])
+	}
+	return values
 }
 
 // quotedTable is a model's table name, prefix included, for a raw statement.

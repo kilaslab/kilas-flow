@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -196,4 +197,38 @@ func watchExecutionsOnce(ctx context.Context, dsn, listen, channel string, onWak
 // test asserting skip-locked SQL — rather than re-deriving the name check.
 func isPostgres(db *gorm.DB) bool {
 	return db != nil && db.Dialector != nil && strings.EqualFold(db.Dialector.Name(), "postgres")
+}
+
+// Notifier sends payloads to the processes listening on a channel, in their
+// order and in as few statements as it can: each statement is a transaction
+// with a commit of its own, and a run announces every node twice.
+//
+// PostgreSQL delivers equal payloads of one transaction once, and two equal
+// ones are two events here (a model streams the same word again), so a payload
+// that repeats starts another statement.
+func Notifier(db *gorm.DB) func(channel string, payloads []string) error {
+	send := func(channel string, payloads []string) error {
+		encoded, err := json.Marshal(payloads)
+		if err != nil {
+			return err
+		}
+		return db.Exec("SELECT count(pg_notify(?, notice)) FROM json_array_elements_text(?::json) AS notice", channel, string(encoded)).Error
+	}
+	return func(channel string, payloads []string) error {
+		// One statement that fails costs its own payloads, not those after it.
+		var failed error
+		seen, start := map[string]bool{}, 0
+		for index, payload := range payloads {
+			if seen[payload] {
+				failed = errors.Join(failed, send(channel, payloads[start:index]))
+				clear(seen)
+				start = index
+			}
+			seen[payload] = true
+		}
+		if start < len(payloads) {
+			failed = errors.Join(failed, send(channel, payloads[start:]))
+		}
+		return failed
+	}
 }

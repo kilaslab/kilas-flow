@@ -821,11 +821,9 @@ func run(args []string) error {
 	// the row was already written, so a delivery failure is logged by the
 	// service and never fails the run. SQLite keeps the single-process
 	// path: no LISTEN/NOTIFY, no second process (see validateRoleForDriver).
-	var relaySend func(channel, payload string) error
+	var relaySend func(channel string, payloads []string) error
 	if cfg.Database.Driver == "postgres" {
-		relaySend = func(channel, payload string) error {
-			return db.Exec("SELECT pg_notify(?, ?)", channel, payload).Error
-		}
+		relaySend = repository.Notifier(db.DB)
 	}
 	// The observability registry, built before the runtime so the engine and
 	// the webhook boundary report into it from their first moment. Nil when
