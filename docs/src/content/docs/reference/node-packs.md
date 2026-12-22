@@ -45,7 +45,7 @@ strict decoder. Required unless marked optional.
 | `credentialTypes` | no | Credential types this pack declares for itself, each with `id`, `displayName`, `fields`, and optionally `description`, `authenticate`, `test`, `defaultDomains` or `defaultDomainsFrom`. Directory packs only. See [Credential types](#credential-types). |
 | `visibleTo` | no | Tenant IDs this pack's node type is visible to. Absent means every tenant; an empty list is refused. See [Tenant-scoped nodes](/guides/tenant-scoped-nodes/). |
 | `module` | no | Makes this a module pack: a WebAssembly module beside the manifest. See [Module packs](#module-packs). Mutually exclusive with `resources` and `trigger`. |
-| `requestDefaults` | yes | `baseURL`, plus `headers`/`qs`/`body`/`path` shared by every operation. Templates over non-secret `$credentials` fields. |
+| `requestDefaults` | yes | `baseURL`, plus `headers`/`qs`/`body`/`path` shared by every operation. Templates over non-secret `$credentials` fields. `idempotencyHeader` names a header, such as `Idempotency-Key`, that every request but a GET or HEAD carries a key in. The key stands for the step, so a retried node sends the same one and your API can answer with the first outcome. A call by an AI agent carries none. |
 | `trigger` | no | When set, this is a webhook trigger node: events instead of resources, no routing description. |
 | `parameters` | yes | The node's properties, one per key (duplicates refused). |
 | `resources` | no | Required for action nodes; absent for triggers. |

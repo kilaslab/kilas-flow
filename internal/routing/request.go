@@ -316,7 +316,7 @@ func (request *Request) resolveTemplates(evaluate func(any) (any, error)) error 
 }
 
 func cloneRequest(source Request) Request {
-	cloned := Request{Method: source.Method, BaseURL: source.BaseURL, URL: source.URL}
+	cloned := Request{Method: source.Method, BaseURL: source.BaseURL, URL: source.URL, IdempotencyHeader: source.IdempotencyHeader}
 	cloned.Headers = cloneAnyMap(source.Headers)
 	cloned.Query = cloneAnyMap(source.Query)
 	cloned.Body = cloneAnyMap(source.Body)

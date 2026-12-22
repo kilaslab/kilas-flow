@@ -6,7 +6,9 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
@@ -898,5 +900,70 @@ func TestANativeOperationChosenByAnExpressionAsksForFixedValues(t *testing.T) {
 	}
 	if stub.calls != 1 {
 		t.Errorf("handler calls = %d, want the expression-chosen sends never to reach it", stub.calls)
+	}
+}
+
+// A pack whose service honours idempotency keys names the header once. The key
+// is one step's: the same on every attempt at it, another for another item, run
+// or page, and absent where two requests could not be told apart.
+func TestWritesCarryAKeyThatNamesTheStep(t *testing.T) {
+	t.Parallel()
+	var mu sync.Mutex
+	var keys []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		keys = append(keys, r.Header.Get("Idempotency-Key"))
+		mu.Unlock()
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	defer server.Close()
+	run := func(method string, request engine.Request, items ...workflow.Item) []string {
+		t.Helper()
+		keys = nil
+		description := &routing.Node{
+			Type: packType, Version: workflow.V(1),
+			Defaults: routing.Request{BaseURL: server.URL, IdempotencyHeader: "Idempotency-Key"},
+			Options:  map[string]map[string]routing.Routing{"operation": {"send": {Request: &routing.Request{Method: method, URL: "/x"}}}},
+		}
+		test := newHarness(t, localPolicy(), description)
+		if _, err := test.executor.Execute(context.Background(), packNode(t, test.registry, map[string]any{"resource": "message", "operation": "send"}, nil),
+			workflow.NodeInput{"main": items}, request); err != nil {
+			t.Fatalf("Execute() error = %v", err)
+		}
+		return keys
+	}
+	stored := engine.Request{}
+	stored.Execution.ID = "exec_1"
+	item := workflow.Item{JSON: map[string]any{}}
+
+	first := run("POST", stored, item, item)
+	if len(first) != 2 || len(first[0]) != 32 || first[0] == first[1] {
+		t.Fatalf("keys = %v, want one of its own per item", first)
+	}
+	if again := run("POST", stored, item, item); !slices.Equal(again, first) {
+		t.Errorf("a second attempt sent %v, want %v again", again, first)
+	}
+	// Run once per item, the second item arrives alone and is still the second.
+	alone := stored
+	alone.ItemOffset = 1
+	if got := run("POST", alone, item); got[0] != first[1] {
+		t.Errorf("the second item alone sent %s, want %s", got[0], first[1])
+	}
+	loop, other := stored, stored
+	loop.RunIndex = 1
+	other.Execution.ID = "exec_2"
+	for name, request := range map[string]engine.Request{"the next run of the node": loop, "another execution": other} {
+		if got := run("POST", request, item); got[0] == "" || got[0] == first[0] {
+			t.Errorf("%s sent %q, want a key of its own", name, got[0])
+		}
+	}
+	tool := stored
+	tool.FromAIArguments = map[string]any{}
+	for name, got := range map[string][]string{
+		"a GET": run("GET", stored, item), "a tool call": run("POST", tool, item), "an unstored run": run("POST", engine.Request{}, item),
+	} {
+		if got[0] != "" {
+			t.Errorf("%s sent key %q, want none", name, got[0])
+		}
 	}
 }

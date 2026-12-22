@@ -2,6 +2,8 @@ package routing
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"math"
 	"net/http"
@@ -28,6 +30,7 @@ func (executor *Executor) askAndWait(
 	request engine.Request,
 	parameters map[string]any,
 	count int,
+	step string,
 	evaluate func(any) (any, error),
 ) error {
 	if request.FromAIArguments != nil {
@@ -43,7 +46,7 @@ func (executor *Executor) askAndWait(
 		return fmt.Errorf("node %q waits for one answer and was given %d items; put it in a Loop Over Items "+
 			"with a batch size of 1 to ask for each in turn", ir.Name, count)
 	}
-	resumeURL, token, err := request.Execution.NewResumeURL()
+	resumeURL, token, err := request.Execution.QuestionURL(step)
 	if err != nil {
 		return fmt.Errorf("node %q waits for an answer at a resume URL: %w", ir.Name, err)
 	}
@@ -61,6 +64,13 @@ func (executor *Executor) askAndWait(
 		attempt.Body = map[string]any{}
 	}
 	setPath(attempt.Body, built.wait.ResumeURL, resumeURL, true)
+	// The key goes with the URL rather than the step alone. A run that starts
+	// over after a crash asks with a new URL, and a service that took it for a
+	// repeat would answer at the old one, where nobody waits any more.
+	if step != "" {
+		sum := sha256.Sum256([]byte(token))
+		attempt.identify(hex.EncodeToString(sum[:16]))
+	}
 	response, err := executor.exchange(ctx, ir, executor.waitClient(), attempt, built.files, request)
 	if err != nil {
 		return err

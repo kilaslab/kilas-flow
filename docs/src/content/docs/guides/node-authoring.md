@@ -461,6 +461,10 @@ wait stays open), `404` for an unknown URL, `409` when it was already answered a
 enough to answer before the run has gone to sleep gets a `404` and should try
 again shortly.
 
+A node set to retry on failure sends the same URL again, and the same key when the
+pack names an `idempotencyHeader`, so a service that kept the first request can
+answer the repeat with it instead of asking twice.
+
 `seconds` is the longest wait, one day when absent and seven at most. A run nobody
 answers in time fails, so a service with a limit of its own should answer with
 that outcome a little earlier and let the workflow decide.

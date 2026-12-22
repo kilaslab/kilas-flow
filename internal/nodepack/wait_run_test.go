@@ -31,7 +31,7 @@ import (
 
 const askPackManifest = `{
 	"type": "pack.shop", "version": 1, "displayName": "Shop", "category": "Apps",
-	"requestDefaults": {"baseURL": "%BASE%"},
+	"requestDefaults": {"baseURL": "%BASE%", "idempotencyHeader": "Idempotency-Key"},
 	"resources": [{"name": "conversation", "label": "Percakapan", "operations": [
 		{"name": "ask", "label": "Tanya lalu tunggu", "method": "POST", "url": "/ask",
 		 "sends": [{"from": "question", "type": "body", "property": "question"}],
@@ -102,9 +102,19 @@ func TestAPackOperationAsksAndContinuesWithTheAnswer(t *testing.T) {
 		t.Fatalf("Migrate() error = %v", err)
 	}
 
-	var asked map[string]any
+	// The shop takes the question and fails to say so the first time: the retry
+	// has to be the same request, or the shop would hold two questions of which
+	// the run waits for one.
+	var asked []map[string]any
+	var keys []string
 	shop := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_ = json.NewDecoder(r.Body).Decode(&asked)
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		asked, keys = append(asked, body), append(keys, r.Header.Get("Idempotency-Key"))
+		if len(asked) == 1 {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
 		w.WriteHeader(http.StatusCreated)
 	}))
 	t.Cleanup(shop.Close)
@@ -139,7 +149,8 @@ func TestAPackOperationAsksAndContinuesWithTheAnswer(t *testing.T) {
 		Nodes: []workflow.Node{
 			{ID: "start", Name: "Start", Type: "kilasflow.manual", TypeVersion: workflow.V(1)},
 			{ID: "ask", Name: "Ask", Type: "pack.shop", TypeVersion: workflow.V(1),
-				Parameters: map[string]any{"resource": "conversation", "operation": "ask", "question": "Name?"}},
+				Parameters: map[string]any{"resource": "conversation", "operation": "ask", "question": "Name?"},
+				Settings:   map[string]any{"retryOnFail": true, "maxTries": 2, "waitBetweenTries": 0}},
 			{ID: "done", Name: "Done", Type: "kilasflow.noOp", TypeVersion: workflow.V(1)},
 		},
 		Connections: []workflow.Connection{link("start", "ask"), link("ask", "done")},
@@ -171,8 +182,11 @@ func TestAPackOperationAsksAndContinuesWithTheAnswer(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FindActiveWait() error = %v", err)
 	}
-	if want := map[string]any{"question": "Name?", "resume_url": "https://flow.example/resume/" + wait.ResumeToken}; !reflect.DeepEqual(asked, want) {
-		t.Errorf("asked = %v, want %v", asked, want)
+	if want := map[string]any{"question": "Name?", "resume_url": "https://flow.example/resume/" + wait.ResumeToken}; len(asked) != 2 || !reflect.DeepEqual(asked[1], want) || !reflect.DeepEqual(asked[0], asked[1]) {
+		t.Errorf("asked = %v, want %v on both attempts", asked, want)
+	}
+	if len(keys) != 2 || keys[0] == "" || keys[0] != keys[1] {
+		t.Errorf("idempotency keys = %q, want one key for both attempts", keys)
 	}
 	if left := time.Until(wait.ExpiresAt); left < 4*time.Minute || left > 5*time.Minute {
 		t.Errorf("the wait ends in %s, want five minutes", left)

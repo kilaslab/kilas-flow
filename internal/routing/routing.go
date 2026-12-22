@@ -174,6 +174,11 @@ type Request struct {
 	// slash written as `{{ $parameter.chatId }}` would silently change which
 	// endpoint is called; substituted here it can only ever be one segment.
 	Path map[string]any `json:"path,omitempty"`
+	// IdempotencyHeader names the header a writing request carries a key of its
+	// own in, for a service that answers a repeated key with the first outcome.
+	// The key names the step and not the attempt: a node retried after a lost
+	// answer sends the same one. Only `requestDefaults` may set it.
+	IdempotencyHeader string `json:"idempotencyHeader,omitempty"`
 }
 
 // Send places one property's value into the request.

@@ -3,6 +3,8 @@ package routing
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -217,10 +219,11 @@ func (executor *Executor) runOne(
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
 
+	step := stepKey(ir, request, routingContext.RunIndex, index)
 	if built.wait != nil {
 		waiting := routingContext
 		waiting.Parameters = built.shown
-		return nil, executor.askAndWait(ctx, ir, built, request, parameters, count, templateEvaluator(waiting))
+		return nil, executor.askAndWait(ctx, ir, built, request, parameters, count, step, templateEvaluator(waiting))
 	}
 
 	pageSize, offset := 0, 0
@@ -233,6 +236,11 @@ func (executor *Executor) runOne(
 		attempt := cloneRequest(built.request)
 		if built.pagination != nil {
 			applyOffset(&attempt, built.pagination.Properties, offset, pageSize)
+		}
+		if page == 0 || step == "" {
+			attempt.identify(step)
+		} else {
+			attempt.identify(step + "-" + strconv.Itoa(page))
 		}
 
 		decoded, err := executor.call(ctx, ir, attempt, built.files, request, parameters)
@@ -279,6 +287,33 @@ func (executor *Executor) runOne(
 		collected = collected[:built.maxResults]
 	}
 	return collected, nil
+}
+
+// stepKey identifies one item's turn at one node of one execution, the same on
+// every attempt at it. A hash, because a node's ID is whatever its document
+// says and a header is not.
+//
+// Empty when there is nothing to tell two requests apart by: outside a stored
+// execution, and for an agent's tool, which may be called twice in a turn and
+// mean it.
+func stepKey(ir workflow.IRNode, request engine.Request, run, index int) string {
+	if request.Execution.ID == "" || request.FromAIArguments != nil {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(fmt.Sprintf("%s\x00%s\x00%d\x00%d", request.Execution.ID, ir.ID, run, request.ItemOffset+index)))
+	return hex.EncodeToString(sum[:16])
+}
+
+// identify puts the key in the header the pack named, on a request that
+// writes. A read is repeatable by itself.
+func (request *Request) identify(key string) {
+	if request.IdempotencyHeader == "" || key == "" || request.method() == http.MethodGet || request.method() == http.MethodHead {
+		return
+	}
+	if request.Headers == nil {
+		request.Headers = map[string]any{}
+	}
+	request.Headers[request.IdempotencyHeader] = key
 }
 
 // call makes one request and decodes its answer.
@@ -333,7 +368,7 @@ func refusedCall(ir workflow.IRNode, attempt Request, status int, parameters map
 }
 
 // method is the request's verb, GET when the routing names none.
-func (request Request) method() string {
+func (request *Request) method() string {
 	if method := strings.ToUpper(request.Method); method != "" {
 		return method
 	}
