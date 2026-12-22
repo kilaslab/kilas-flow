@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/binary"
+	"github.com/kilaslab/kilas-flow/internal/chatfiles"
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/events"
 	"github.com/kilaslab/kilas-flow/internal/execution"
@@ -26,6 +27,9 @@ import (
 type ExecutionStore interface {
 	ClaimNext(context.Context, string, time.Time) (execution.Record, workflow.Document, bool, error)
 	QueueTriggered(context.Context, repository.TenantScope, string, string, execution.Trigger, string, json.RawMessage) (execution.Record, error)
+	// QueueTriggeredAs is QueueTriggered under an execution ID the caller
+	// already stored files under.
+	QueueTriggeredAs(context.Context, repository.TenantScope, string, string, string, execution.Trigger, string, json.RawMessage) (execution.Record, error)
 	Get(context.Context, repository.TenantScope, string) (execution.Record, error)
 	// RanDocument reads the document an execution ran, which a partial run
 	// compares its own against before reusing that execution's outputs.
@@ -1513,6 +1517,44 @@ func (service *Service) QueueWebhook(ctx context.Context, binding repository.Web
 	record, err := service.executions.QueueTriggered(ctx,
 		repository.TenantScope{ID: binding.TenantID}, binding.WorkflowID, binding.WorkflowVersionID,
 		execution.TriggerWebhook, binding.NodeID, payload)
+	if err != nil {
+		return execution.Record{}, err
+	}
+	service.Wake()
+	return record, nil
+}
+
+// QueueWebhookFiles is QueueWebhook for a chat message that brought files.
+//
+// The files are stored under the execution before it is queued, and its input
+// names them (chatfiles.Key), so their contents are in binary storage and never
+// in the execution record. payload is the message without them, a JSON object.
+func (service *Service) QueueWebhookFiles(ctx context.Context, binding repository.WebhookBinding, payload json.RawMessage, files []chatfiles.File) (execution.Record, error) {
+	if service.binaries == nil {
+		return execution.Record{}, binary.ErrNotConfigured
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(payload, &fields); err != nil || fields == nil {
+		return execution.Record{}, fmt.Errorf("a message with files must be a JSON object")
+	}
+	var record execution.Record
+	err := chatfiles.Queue(ctx, service.binaries, binding.TenantID,
+		func(scope binary.Scope) (json.RawMessage, error) {
+			entries, err := chatfiles.Store(service.binaries, scope, files)
+			if err != nil {
+				return nil, err
+			}
+			if fields[chatfiles.Key], err = json.Marshal(entries); err != nil {
+				return nil, err
+			}
+			return json.Marshal(fields)
+		},
+		func(executionID string, input json.RawMessage) (err error) {
+			record, err = service.executions.QueueTriggeredAs(ctx,
+				repository.TenantScope{ID: binding.TenantID}, executionID, binding.WorkflowID, binding.WorkflowVersionID,
+				execution.TriggerWebhook, binding.NodeID, input)
+			return err
+		})
 	if err != nil {
 		return execution.Record{}, err
 	}

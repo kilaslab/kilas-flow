@@ -18,6 +18,7 @@ import (
 	"unicode"
 
 	"github.com/kilaslab/kilas-flow/internal/binary"
+	"github.com/kilaslab/kilas-flow/internal/chatfiles"
 	"github.com/kilaslab/kilas-flow/internal/embed"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/events"
@@ -112,7 +113,7 @@ type Handler struct {
 	// binaries is where a Respond to Webhook node's file response is read
 	// from. Nil answers such a response with a generic 503 and logs the
 	// setting that is missing. A chat that takes uploads also checks for it,
-	// because its run stores the files there.
+	// because the runner stores the files there before it queues their run.
 	binaries binary.Store
 	// chatIdentity decides who may use a chat that requires a KilasFlow
 	// sign-in. Nil refuses every such chat's callers.
@@ -565,7 +566,7 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 		return
 	}
 
-	record, queued := handler.queueDelivery(w, r, released, binding, payload)
+	record, queued := handler.queueDelivery(w, r, released, binding, payload, nil)
 	if !queued {
 		return
 	}
@@ -608,11 +609,11 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 //
 // r is the request on its unstopped context and released the request as the
 // server handed it over; see serveBinding for why both are needed.
-func (handler *Handler) queueDelivery(w http.ResponseWriter, r, released *http.Request, binding repository.WebhookBinding, payload json.RawMessage) (execution.Record, bool) {
+func (handler *Handler) queueDelivery(w http.ResponseWriter, r, released *http.Request, binding repository.WebhookBinding, payload json.RawMessage, files []chatfiles.File) (execution.Record, bool) {
 	if !handler.admitDelivery(w, r, released, binding) {
 		return execution.Record{}, false
 	}
-	return handler.queueAdmitted(w, r, binding, payload)
+	return handler.queueAdmitted(w, r, binding, payload, files)
 }
 
 // admitDelivery is the accept decision: it reports false when it answered
@@ -631,7 +632,7 @@ func (handler *Handler) admitDelivery(w http.ResponseWriter, r, released *http.R
 
 // queueAdmitted is queueDelivery after admitDelivery let the request in: the
 // claim and the queue.
-func (handler *Handler) queueAdmitted(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, payload json.RawMessage) (execution.Record, bool) {
+func (handler *Handler) queueAdmitted(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, payload json.RawMessage, files []chatfiles.File) (execution.Record, bool) {
 	// The claim and the queue are one step: a claim with no execution behind
 	// it swallows every retry of the delivery as a duplicate for the whole
 	// delivery window, so the delivery is lost. They used to run on the
@@ -674,7 +675,7 @@ func (handler *Handler) queueAdmitted(w http.ResponseWriter, r *http.Request, bi
 		}
 	}
 
-	record, err := handler.runner.QueueWebhook(accept, binding, payload)
+	record, err := handler.queueRun(accept, binding, payload, files)
 	if err == nil {
 		noteEndpointExecution(r, record.ID)
 	}
@@ -703,11 +704,35 @@ func (handler *Handler) queueAdmitted(w http.ResponseWriter, r *http.Request, bi
 			}
 		}
 		handler.count(binding.TenantID, metrics.WebhookRefused)
+		if errors.Is(err, binary.ErrTooLarge) {
+			problem(w, http.StatusRequestEntityTooLarge, "A file in this message is larger than this server keeps.")
+			return execution.Record{}, false
+		}
 		problem(w, http.StatusInternalServerError, "The workflow could not be queued.")
 		return execution.Record{}, false
 	}
 	handler.count(binding.TenantID, metrics.WebhookAccepted)
 	return record, true
+}
+
+// ChatFileRunner queues the run of a chat message that brought files. The
+// engine's Service implements it.
+type ChatFileRunner interface {
+	QueueWebhookFiles(ctx context.Context, binding repository.WebhookBinding, payload json.RawMessage, files []chatfiles.File) (execution.Record, error)
+}
+
+var _ ChatFileRunner = (*engine.Service)(nil)
+
+// queueRun queues a delivery's run, with the files a chat message brought.
+func (handler *Handler) queueRun(ctx context.Context, binding repository.WebhookBinding, payload json.RawMessage, files []chatfiles.File) (execution.Record, error) {
+	if len(files) == 0 {
+		return handler.runner.QueueWebhook(ctx, binding, payload)
+	}
+	runner, ok := handler.runner.(ChatFileRunner)
+	if !ok {
+		return execution.Record{}, errors.New("this runner cannot queue a message with files")
+	}
+	return runner.QueueWebhookFiles(ctx, binding, payload, files)
 }
 
 // acceptTimeout bounds the claim and the queue once a delivery is accepted.
