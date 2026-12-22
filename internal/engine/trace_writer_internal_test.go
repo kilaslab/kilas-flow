@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"testing"
+	"testing/synctest"
 
 	"github.com/kilaslab/kilas-flow/internal/events"
 	"github.com/kilaslab/kilas-flow/internal/execution"
@@ -98,4 +99,57 @@ func TestTraceWriterStoresWhatGatheredInOneWrite(t *testing.T) {
 	}
 	var none *traceWriter
 	none.drain()
+
+	// What a node reports comes after its start, and an answer to a caller
+	// does not wait for either.
+	writer.start("agent")
+	writer.emit(service, events.Event{TenantID: "t", ExecutionID: record.ID, NodeID: "agent", Type: "ai.model.delta"})
+	writer.drain()
+	for _, want := range []events.Type{events.NodeStarted, "ai.model.delta"} {
+		if event := <-subscription.Events(); event.Type != want {
+			t.Fatalf("event = %s, want %s", event.Type, want)
+		}
+	}
+	writer.mu.Lock()
+	writer.idle = make(chan struct{}) // as if a write were open
+	writer.mu.Unlock()
+	writer.start("respond")
+	writer.emit(service, events.Event{TenantID: "t", ExecutionID: record.ID, NodeID: "respond", Type: events.Type(ResponseEventName)})
+	if event := <-subscription.Events(); event.Type != events.Type(ResponseEventName) {
+		t.Errorf("event = %s, want the answer first", event.Type)
+	}
+}
+
+// A run that is faster than its database waits instead of queueing its whole
+// trace.
+func TestTraceWriterHoldsARunThatGetsTooFarAhead(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		store := &heldStore{entered: make(chan struct{}), release: make(chan struct{})}
+		writer := &traceWriter{
+			service: &Service{executions: store, log: slog.New(slog.NewTextHandler(io.Discard, nil))}, ctx: t.Context(),
+			tenant: repository.TenantScope{ID: "t"}, record: execution.Record{ID: "exec_1", TenantID: "t"},
+			persist: true, written: map[int]bool{}, published: map[int]bool{},
+		}
+		handed := 0
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			for range 3 * traceQueueSteps {
+				writer.sink(handed, NodeRun{NodeID: "n"})
+				handed++
+			}
+		}()
+		<-store.entered
+		synctest.Wait()
+		if handed > 2*traceQueueSteps {
+			t.Errorf("the run handed over %d steps while one write was open", handed)
+		}
+		close(store.release)
+		<-done
+		writer.drain()
+		if len(writer.written) != 3*traceQueueSteps {
+			t.Errorf("%d steps stored, want %d", len(writer.written), 3*traceQueueSteps)
+		}
+	})
 }

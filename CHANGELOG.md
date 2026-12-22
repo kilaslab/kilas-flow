@@ -638,9 +638,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   as they finish, they are now written beside the run, and those that finish
   during one write go into the next together, so a loop pays for a few writes
   rather than one per step. A server that stops in the middle of a run may lose
-  the record of the last few steps, as it already lost the step in progress; what
-  is recovered, and from where, does not change. A trace of more than about 4,000
-  steps no longer fails to be stored.
+  the record of its latest steps (1,000 at most, with a database that cannot keep
+  up), as it already lost the step in progress; what is recovered, and from
+  where, does not change. A trace too long for one statement, from about 2,000
+  steps on SQLite and 4,000 on PostgreSQL, no longer fails to be stored.
 
 - **`kilasflow api` and the MCP `api` tool ask for confirmation on more
   operations,** as the verbs that wrap them do: `create-tenant`, `update-tenant`,

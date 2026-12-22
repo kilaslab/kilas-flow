@@ -892,13 +892,14 @@ func (service *Service) runTimes(run NodeRun) (time.Time, *time.Time) {
 // canvas and the execution page follow a long run.
 //
 // The graph does not wait for that write. A goroutine takes every row handed
-// over so far and stores them in one statement, so a slow node still has its
+// over so far and stores them together, so a slow node still has its
 // predecessor's row stored while it works, and a fast loop pays one round trip
 // for the rows that gathered during the last one instead of one each. Nothing
 // a recovery reads depends on the difference: a run whose worker died starts
 // over from its trigger, or from the checkpoint of its last wait, and suspend
 // drains the writer before it takes that checkpoint. A dead worker's trace can
-// end a few rows, never more than one write, before the node it died in.
+// end before the node it died in, by no more than the steps that may queue
+// (traceQueueSteps): a run that gets further ahead of its database waits.
 //
 // Best effort, deliberately: the terminal flush writes, from the result in
 // memory, every row the writer did not manage to persist (a cancelled run
@@ -929,20 +930,28 @@ type traceWriter struct {
 	// queue is what the runner handed over and nobody has taken yet, in
 	// order, and idle is closed when the goroutine working it off has ended.
 	// It is nil while none runs.
-	queue     []traceStep
+	queue []traceStep
+	// room is signalled when the queue has been taken, for a run waiting to
+	// hand over more than fits.
+	room      sync.Cond
 	idle      chan struct{}
 	written   map[int]bool
 	published map[int]bool
 }
 
-// traceStep is one thing the runner handed over: a node that is about to run,
-// or the row of one that did. Both go through one queue, so a node is never
-// announced as started before the run that led to it is announced as done.
+// traceStep is one thing handed over: an event to announce, such as a node
+// about to run or a model's next words, or the row of a node that ran, which
+// is stored and then announced. All go through one queue, so a subscriber
+// reads them in the order they happened.
 type traceStep struct {
-	started string
-	index   int
-	run     NodeRun
+	event *events.Event
+	index int
+	run   NodeRun
+	at    time.Time
 }
+
+// traceQueueSteps is how far a run may get ahead of its database.
+const traceQueueSteps = 1000
 
 // One write takes at most this many rows and about this much encoded data, so
 // a run that outpaces its database does not build one enormous statement.
@@ -995,7 +1004,7 @@ func (writer *traceWriter) sink(index int, run NodeRun) {
 		writer.service.metrics.NodeRun(writer.record.TenantID,
 			writer.nodeTypes[run.NodeID], run.FinishedAt.Sub(run.StartedAt))
 	}
-	writer.enqueue(traceStep{index: index, run: run})
+	writer.enqueue(traceStep{index: index, run: run, at: time.Now().UTC()})
 }
 
 // start publishes a node the runner is about to execute.
@@ -1009,12 +1018,31 @@ func (writer *traceWriter) start(nodeID string) {
 	if writer == nil || nodeID == "" {
 		return
 	}
-	writer.enqueue(traceStep{started: nodeID})
+	writer.enqueue(traceStep{event: &events.Event{
+		TenantID: writer.record.TenantID, ExecutionID: writer.record.ID, WorkflowID: writer.record.WorkflowID,
+		NodeID: nodeID, Type: events.NodeStarted, Status: execution.StatusRunning, At: time.Now().UTC(),
+	}})
+}
+
+// emit announces what a node reports while it runs, after everything that
+// happened before it. The answer to a webhook's caller is the exception: it
+// goes out at once, because someone is waiting for it, not reading along.
+func (writer *traceWriter) emit(service *Service, event events.Event) {
+	if writer == nil || event.Type == events.Type(ResponseEventName) {
+		service.publish(event)
+		return
+	}
+	event.At = time.Now().UTC()
+	writer.enqueue(traceStep{event: &event})
 }
 
 func (writer *traceWriter) enqueue(step traceStep) {
 	writer.mu.Lock()
 	defer writer.mu.Unlock()
+	writer.room.L = &writer.mu
+	for len(writer.queue) >= traceQueueSteps {
+		writer.room.Wait()
+	}
 	writer.queue = append(writer.queue, step)
 	if writer.idle == nil {
 		writer.idle = make(chan struct{})
@@ -1028,6 +1056,7 @@ func (writer *traceWriter) work() {
 		writer.mu.Lock()
 		steps := writer.queue
 		writer.queue = nil
+		writer.room.Broadcast()
 		if len(steps) == 0 {
 			close(writer.idle)
 			writer.idle = nil
@@ -1056,20 +1085,24 @@ func (writer *traceWriter) drain() {
 	}
 }
 
+// announcement is an event of a batch, with the sequence of the row that has
+// to be stored first, or 0 where there is none.
+type announcement struct {
+	event    events.Event
+	sequence int
+}
+
 // store persists and publishes one batch from the front of steps, and returns
 // how many of them it dealt with.
 func (writer *traceWriter) store(steps []traceStep) int {
 	taken, bytes := 0, 0
-	announce := make([]events.Event, 0, len(steps))
+	announce := make([]announcement, 0, len(steps))
 	runs := make([]execution.NodeRun, 0, min(len(steps), traceBatchRows))
 	for taken < len(steps) && len(runs) < traceBatchRows && bytes < traceBatchBytes {
 		step := steps[taken]
 		taken++
-		if step.started != "" {
-			announce = append(announce, events.Event{
-				TenantID: writer.record.TenantID, ExecutionID: writer.record.ID, WorkflowID: writer.record.WorkflowID,
-				NodeID: step.started, Type: events.NodeStarted, Status: execution.StatusRunning,
-			})
+		if step.event != nil {
+			announce = append(announce, announcement{event: *step.event})
 			continue
 		}
 		rows, err := writer.service.traceRows(writer.record, writer.nodeTypes, writer.seqBase+step.index, []NodeRun{step.run})
@@ -1078,8 +1111,10 @@ func (writer *traceWriter) store(steps []traceStep) int {
 			continue
 		}
 		runs = append(runs, rows[0].run)
-		announce = append(announce, rows[0].event)
-		bytes += len(rows[0].run.Input) + len(rows[0].run.Output)
+		rows[0].event.At = step.at
+		row := rows[0].run
+		announce = append(announce, announcement{event: rows[0].event, sequence: row.Sequence})
+		bytes += len(row.Input) + len(row.Output) + len(row.Error) + len(row.Response) + len(row.Console) + len(row.AILog)
 	}
 	stored := writer.persist
 	if writer.persist && len(runs) > 0 {
@@ -1088,19 +1123,19 @@ func (writer *traceWriter) store(steps []traceStep) int {
 			stored = false
 		}
 	}
-	for _, event := range announce {
-		if event.Type != events.NodeStarted {
+	for _, next := range announce {
+		if next.sequence != 0 {
 			if writer.persist && !stored {
 				continue
 			}
 			writer.mu.Lock()
 			if stored {
-				writer.written[event.Sequence] = true
+				writer.written[next.sequence] = true
 			}
-			writer.published[event.Sequence] = true
+			writer.published[next.sequence] = true
 			writer.mu.Unlock()
 		}
-		writer.service.publish(event)
+		writer.service.publish(next.event)
 	}
 	return taken
 }

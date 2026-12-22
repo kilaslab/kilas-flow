@@ -61,9 +61,9 @@ func seedClaimRows(t *testing.T, db *gorm.DB, prefix string, rows []claimRow) {
 			seen[row.tenant] = true
 			for _, statement := range []string{
 				`INSERT INTO workflows (id, tenant_id, name, active, latest_revision, active_version_id, created_at, updated_at)
-				 VALUES (? || '_wf', ?, 'Claim order', false, 1, '', now(), now())`,
+				 VALUES (? || '_wf', ?, 'Claim order', false, 1, '', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
 				`INSERT INTO workflow_versions (id, tenant_id, workflow_id, revision, schema_version, definition, created_at)
-				 VALUES (? || '_ver', ?, ? || '_wf', 1, 1, '\x7b7d'::bytea, now())`,
+				 VALUES (? || '_ver', ?, ? || '_wf', 1, 1, '\x7b7d'::bytea, CURRENT_TIMESTAMP)`,
 			} {
 				args := []any{row.tenant, row.tenant}
 				if len(args) < countPlaceholders(statement) {

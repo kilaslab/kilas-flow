@@ -498,7 +498,7 @@ func (service *Service) newRequest(record execution.Record, document workflow.Do
 		// Node runs are timed on the service's clock, the one a test moves.
 		Now: service.clock,
 		Events: func(event NodeEvent) {
-			service.publish(events.Event{
+			trace.emit(service, events.Event{
 				TenantID: record.TenantID, ExecutionID: record.ID, WorkflowID: record.WorkflowID,
 				NodeID: event.NodeID, Type: events.Type(event.Name), Data: event.Detail,
 			})
