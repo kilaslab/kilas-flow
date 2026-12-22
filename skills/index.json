@@ -562,6 +562,7 @@
       "commands": [
         "kilasflow api",
         "kilasflow event publish",
+        "kilasflow event subscriptions",
         "kilasflow exec get",
         "kilasflow exec list",
         "kilasflow run",
@@ -585,6 +586,7 @@
         "delete-schedule",
         "get-execution",
         "get-workflow",
+        "list-event-subscriptions",
         "list-executions",
         "list-schedules",
         "list-workflow-publish-events",

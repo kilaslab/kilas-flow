@@ -164,6 +164,9 @@ func hostsOf(pack *nodepack.Pack) []string {
 			if key == "baseUrlParameter" {
 				found["the node's "+typed+" parameter"] = true
 			}
+			if key == "baseUrlCredentialField" {
+				found["the credential's "+typed+" field"] = true
+			}
 			if key == "defaultDomains" {
 				found[typed] = true
 			}

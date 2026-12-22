@@ -679,6 +679,7 @@ kilasflow exec chat-reply "$EXECUTION_ID" --session chat-1 --message "Yes, ship 
 ```bash
 kilasflow event publish order.paid --payload '{"orderId":"A-1"}'
 kilasflow event publish order.paid --payload @payload.json --idempotency-key order-A-1
+kilasflow event subscriptions
 ```
 
 - `event publish <type>` starts every **active** workflow whose event trigger
@@ -690,6 +691,8 @@ kilasflow event publish order.paid --payload @payload.json --idempotency-key ord
   reaches each workflow once. `--occurred-at` is an RFC 3339 time and defaults to
   now. `--idempotency-key` makes a retry safe: the same key with the same request
   is answered with the first outcome and starts nothing again.
+- `event subscriptions` lists the types at least one active workflow listens
+  for. Publishing any other type would start nothing.
 
 ## `kilasflow tool`
 

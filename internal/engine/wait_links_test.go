@@ -34,7 +34,7 @@ func TestWaitingLinksOfferAnApprovalPageOnlyToApprovalWaits(t *testing.T) {
 	}
 	service := waitTestServiceWithClock(t, store, catalog, executors, "worker-1", clock, timers)
 
-	for _, mode := range []string{engine.WaitModeInterval, engine.WaitModeUntil, engine.WaitModeApproval, engine.WaitModeWebhook, engine.WaitModeForm, engine.WaitModeChat} {
+	for _, mode := range []string{engine.WaitModeInterval, engine.WaitModeUntil, engine.WaitModeApproval, engine.WaitModeWebhook, engine.WaitModeCallback, engine.WaitModeForm, engine.WaitModeChat} {
 		t.Run(mode, func(t *testing.T) {
 			hold.mode = mode
 			hold.expiresAt = clock.Now().Add(5 * time.Minute)

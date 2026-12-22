@@ -179,6 +179,7 @@ kilasflow exec document                 get-execution-document                 r
 kilasflow exec binary                   get-execution-binary                   read a file one of the execution's items carries (--out <path> saves it)
 kilasflow exec chat-reply               reply-to-execution-chat                answer the question a Respond to Chat node is waiting on in a run of the editor's chat (--session, --message)
 kilasflow event publish                 publish-event                          publish an event, starting every active workflow that listens for its type (--payload)
+kilasflow event subscriptions           list-event-subscriptions               list the event types at least one active workflow listens for
 kilasflow tool list                     list-tools                             list the tools active workflows publish: their names, descriptions and input schemas
 kilasflow tool call                     call-tool                              run the workflow that publishes a tool and print its answer (--input, --context)
 kilasflow debug eval                    eval-expression                        evaluate an expression against an execution's stored trace, as a node's parameters saw it (--execution <id>, --node <nodeId>, --run <n>, --item <n>)

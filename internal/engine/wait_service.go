@@ -15,7 +15,9 @@ package engine
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -85,6 +87,35 @@ func (service *Service) ResumeURL(token string) string {
 	return service.publicBaseURL + ResumePath(token)
 }
 
+// QuestionURL is a resume URL of its own for one question, beside the one this
+// leg of the run was handed. A node that sends the URL out needs it: the leg's
+// is shared by every node that runs before the next wait, so an answer to a
+// question that went out and then failed would otherwise be taken as the answer
+// to the next one. The token goes into the suspension's Ticket.
+//
+// step names the question. Asking the same one again in the same leg gives the
+// same URL, so a node retried after a lost response repeats its request rather
+// than sending a second one that differs from it.
+func (execution ExecutionContext) QuestionURL(step string) (address, token string, err error) {
+	base, _, found := strings.Cut(execution.ResumeURL, ResumePrefix+"/")
+	if !found {
+		return "", "", fmt.Errorf("this run has no resume URL, which only a stored execution has")
+	}
+	if execution.questionSecret == "" || step == "" {
+		token, err = NewResumeToken()
+		if err != nil {
+			return "", "", err
+		}
+		return base + ResumePath(token), token, nil
+	}
+	// Derived from a secret nobody is ever sent: the leg's own token would do
+	// as a key, but a workflow may have shown that one to anyone.
+	derived := hmac.New(sha256.New, []byte(execution.questionSecret))
+	derived.Write([]byte(step))
+	token = base64.RawURLEncoding.EncodeToString(derived.Sum(nil)[:16])
+	return base + ResumePath(token), token, nil
+}
+
 // ApprovalURL prefixes the approval page path the same way.
 func (service *Service) ApprovalURL(token string) string {
 	return service.publicBaseURL + ApprovalPath(token)
@@ -105,6 +136,9 @@ type resumeURLs struct {
 	resumeURL   string
 	approvalURL string
 	formURL     string
+	// secret is what this leg's question URLs are derived from (QuestionURL).
+	// It is never sent anywhere.
+	secret string
 }
 
 // mintResumeURLs mints the token one claim will suspend with, if it suspends.
@@ -113,8 +147,13 @@ func (service *Service) mintResumeURLs() (resumeURLs, error) {
 	if err != nil {
 		return resumeURLs{}, err
 	}
+	secret, err := NewResumeToken()
+	if err != nil {
+		return resumeURLs{}, err
+	}
 	return resumeURLs{
-		token: token, resumeURL: service.ResumeURL(token), approvalURL: service.ApprovalURL(token),
+		secret: secret,
+		token:  token, resumeURL: service.ResumeURL(token), approvalURL: service.ApprovalURL(token),
 		formURL: service.FormWaitingURL(token),
 	}, nil
 }
@@ -484,7 +523,7 @@ func (service *Service) newRequest(record execution.Record, document workflow.Do
 			ParentID: record.ParentExecutionID, RetryOf: record.RetryOf, Stack: stack,
 			ActorKind: record.ActorKind, ActorID: record.ActorID,
 			ResumeURL: resume.resumeURL, ApprovalURL: resume.approvalURL,
-			ResumeFormURL: resume.formURL,
+			ResumeFormURL: resume.formURL, questionSecret: resume.secret,
 		},
 		Workflow:    service.workflowContext(document),
 		Trigger:     triggerOf(document, record.TriggerNodeID),
@@ -570,7 +609,7 @@ func validateSuspend(suspended *SuspendError, now time.Time) (time.Time, error) 
 		mode = suspended.Ticket.Mode
 	}
 	switch mode {
-	case WaitModeApproval, WaitModeInterval, WaitModeUntil, WaitModeWebhook, WaitModeForm, WaitModeChat:
+	case WaitModeApproval, WaitModeInterval, WaitModeUntil, WaitModeWebhook, WaitModeCallback, WaitModeForm, WaitModeChat:
 	default:
 		return time.Time{}, fmt.Errorf("node %q asked to wait without a wait mode", suspended.NodeID)
 	}
@@ -833,10 +872,20 @@ func (service *Service) ResumeCall(ctx context.Context, callerTenant, token stri
 	return service.ResumeItems(ctx, callerTenant, token, workflow.NodeOutput{{workflow.Item{JSON: call.Item()}}}, viaEmbed)
 }
 
+// ResumeCallback resumes a wait held for a called service's answer
+// (WaitModeCallback): the answer's own object is the node's one item. Like
+// ResumeCall it reads nothing in the body as items.
+func (service *Service) ResumeCallback(ctx context.Context, callerTenant, token string, answer map[string]any, viaEmbed bool) (repository.Wait, execution.Record, error) {
+	if answer == nil {
+		answer = map[string]any{}
+	}
+	return service.ResumeItems(ctx, callerTenant, token, workflow.NodeOutput{{workflow.Item{JSON: answer}}}, viaEmbed)
+}
+
 // ResumeItems resumes a wait with output as the suspending node's output,
 // verbatim. It is the server's own path — a hosted form page passes the
 // fields it checked — and is never fed from a request body: a resume URL
-// goes through ResumeCall. An empty output is one empty item.
+// goes through ResumeCall or ResumeCallback. An empty output is one empty item.
 func (service *Service) ResumeItems(ctx context.Context, callerTenant, token string, output workflow.NodeOutput, viaEmbed bool) (repository.Wait, execution.Record, error) {
 	if viaEmbed {
 		return repository.Wait{}, execution.Record{}, ErrWaitEmbedDenied
