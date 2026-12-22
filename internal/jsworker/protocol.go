@@ -40,18 +40,24 @@ type message struct {
 	Limits       *jsrun.Limits `json:"limits,omitempty"`
 	HeapCeiling  uint64        `json:"heapCeiling,omitempty"`
 	AddressSpace uint64        `json:"addressSpace,omitempty"`
+	// Node, when set, is the Node.js the worker is to become, for the engine
+	// that runs on it.
+	Node *NodeRuntime `json:"node,omitempty"`
 
 	// ready: what the worker took from itself before its first job. It is
 	// only ever logged: a worker's word is not what confines it.
 	Confinement *confinement `json:"confinement,omitempty"`
 
-	// run: the job, whose input is the blob.
-	Job *jsrun.Job `json:"job,omitempty"`
+	// run: the job, whose input is the blob, and for a Node.js worker its
+	// code, analysed and wrapped.
+	Job     *jsrun.Job         `json:"job,omitempty"`
+	Program *jsrun.NodeProgram `json:"program,omitempty"`
 
 	// call: Method is methodNode or methodPair, asking for the node Name, or
 	// which of its items the input item at Index descends from; methodStatic,
-	// asking for the static data of kind Name; or methodHelper, asking a
-	// helper's Request, whose data is the blob. reply: a node's view is the
+	// asking for the static data of kind Name; methodHelper, asking a helper's
+	// Request, whose data is the blob; or, from a Node.js worker, methodWait,
+	// asking to be written to in Index milliseconds. reply: a node's view is the
 	// blob and Found says there was one; a pairing is Index and Reason; the
 	// static data is the blob, or Reason says why there is none; a helper's
 	// Answer has its data in the blob.
@@ -85,6 +91,7 @@ const (
 	methodPair   = "pair"
 	methodStatic = "static"
 	methodHelper = "helper"
+	methodWait   = "wait"
 )
 
 // protocolError is a peer that broke the protocol: a frame too large, one

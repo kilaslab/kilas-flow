@@ -10,9 +10,16 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
+// engineForTest, set only by export_test.go, runs every task elsewhere, so
+// this package's tests can say what the other engine does too.
+var engineForTest func(*Runner) Engine
+
 // Run executes one node's code over its input items, in this process: it is
 // Prepare, Execute and Finish in turn.
 func (runner *Runner) Run(ctx context.Context, task Task) (Result, error) {
+	if engineForTest != nil {
+		return engineForTest(runner).Run(ctx, task)
+	}
 	job, host, err := runner.Prepare(task)
 	if err != nil {
 		return Result{}, err

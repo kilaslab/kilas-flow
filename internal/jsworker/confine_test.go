@@ -70,7 +70,12 @@ func TestHowTheWorkersAreConfinedIsLoggedOnce(t *testing.T) {
 		}
 		return
 	}
-	for _, layer := range []string{layerLandlock, layerUndumpable} {
+	layers := []string{layerLandlock, layerUndumpable}
+	if onNode {
+		// Executing node undoes it; see becomeNode.
+		layers = []string{layerLandlock, layerPID, layerNetwork, layerIPC}
+	}
+	for _, layer := range layers {
 		if !strings.Contains(logAttr(lines[0], "active"), layer) {
 			t.Errorf("log = %s, want %s active", lines[0], layer)
 		}

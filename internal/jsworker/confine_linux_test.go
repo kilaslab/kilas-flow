@@ -335,6 +335,7 @@ func testConfinement(t *testing.T, mode string) {
 // layer and nothing else: the pool asks for the next profile, keeps to it,
 // and says once why.
 func TestAWorkerStillStartsWhereTheKernelRefusesItsNamespaces(t *testing.T) {
+	gojaOnly(t, "a node worker never starts with less than every layer; see node_linux_test.go")
 	var logs lockedBuffer
 	pool := newTestPool(t, Options{MaxRuns: 1, Logger: slog.New(slog.NewTextHandler(&logs, nil))})
 	plain := pool.profiles[len(pool.profiles)-1]
@@ -464,6 +465,7 @@ func TestAStartThatFailsWithEveryProfileKeepsTheStrongest(t *testing.T) {
 // exhausted for a while: the pool asks for the stronger profile again after
 // a while, and says so when it is granted.
 func TestARefusedProfileIsAskedForAgainLater(t *testing.T) {
+	gojaOnly(t, "a node worker never starts with less than every layer; see node_linux_test.go")
 	var logs lockedBuffer
 	pool := newTestPool(t, Options{MaxRuns: 1, Logger: slog.New(slog.NewTextHandler(&logs, nil))})
 	var refuse atomic.Bool

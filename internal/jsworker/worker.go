@@ -52,6 +52,9 @@ func serve(in io.Reader, out io.Writer, stderr io.Writer, confine func(addressSp
 	if err != nil || hello.Type != typeHello || hello.Limits == nil {
 		return broken(stderr, "no hello from the server", err)
 	}
+	if hello.Node != nil {
+		return becomeNode(stderr, hello)
+	}
 	if err := ready(writer, hello, confine); err != nil {
 		return broken(stderr, "saying it was ready", err)
 	}

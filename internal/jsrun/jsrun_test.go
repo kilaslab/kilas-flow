@@ -61,8 +61,14 @@ func stoppedPromptly(t *testing.T, runner *jsrun.Runner, task jsrun.Task) (error
 	t.Helper()
 	var delivered atomic.Int64
 	runner.OnInterruptForTest(func(at time.Time) { delivered.CompareAndSwap(0, at.UnixNano()) })
+	started := time.Now()
 	_, err := runner.Run(context.Background(), task)
 	returned := time.Now()
+	if onNode {
+		// V8's own watchdog stops the code, and says nothing of when. The time
+		// limit is when, give or take a worker's start.
+		return err, max(0, returned.Sub(started)-task.Limits.Timeout-time.Second)
+	}
 	if delivered.Load() == 0 {
 		t.Fatalf("Run() error = %v, but no interrupt was delivered", err)
 	}
@@ -170,6 +176,7 @@ func TestPerItemModeSpendsOneBudgetAcrossItems(t *testing.T) {
 }
 
 func TestTheClockDoesNotRunBetweenItems(t *testing.T) {
+	gojaOnly(t, "there is no Go between two items")
 	runner := newRunner()
 	runner.PauseBetweenItemsForTest(func() { time.Sleep(30 * time.Millisecond) })
 	start := time.Now()
@@ -230,6 +237,7 @@ func TestTheHeapWatchdogStopsARunawayAllocation(t *testing.T) {
 }
 
 func TestOtherExecutionsSurviveTheWatchdog(t *testing.T) {
+	gojaOnly(t, "each job has a process of its own; internal/jsworker tests its limit")
 	var pressure atomic.Bool
 	restore := jsrun.SetHeapReaderForTest(func() uint64 {
 		if pressure.Load() {
@@ -264,6 +272,14 @@ func TestOtherExecutionsSurviveTheWatchdog(t *testing.T) {
 }
 
 func TestRecursionBeyondTheCallDepthIsANamedError(t *testing.T) {
+	if onNode {
+		// V8 throws a RangeError the code may catch. Uncaught it is the limit.
+		_, err := runAll(t, newRunner(), "function dive(depth) { return dive(depth + 1) + 1 }\ndive(0)", nil)
+		if !errors.Is(err, jsrun.ErrCallDepth) {
+			t.Fatalf("Run() error = %v, want ErrCallDepth", err)
+		}
+	}
+	gojaOnly(t, "code can catch V8's stack overflow, and nests deeper than MaxCallDepth before it")
 	_, err := runAll(t, newRunner(), "function dive(depth) { return dive(depth + 1) + 1 }\ntry { dive(0) } catch (error) { return [{ json: { caught: true } }] }", nil)
 	if !errors.Is(err, jsrun.ErrCallDepth) {
 		t.Fatalf("Run() error = %v, want ErrCallDepth", err)
@@ -414,6 +430,7 @@ func TestEveryExecutionGetsAFreshVM(t *testing.T) {
 }
 
 func TestACompiledProgramIsSharedAcrossRuns(t *testing.T) {
+	gojaOnly(t, "the cache is the worker's")
 	source := fmt.Sprintf("return [{ json: { run: %d } }]", time.Now().UnixNano())
 	runner := newRunner()
 	hitsBefore, missesBefore := jsrun.ProgramCacheStatsForTest()
