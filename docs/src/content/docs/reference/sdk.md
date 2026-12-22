@@ -431,7 +431,7 @@ Lists the tools the tenant's active workflows publish with a Tool Trigger. `name
 async callTool( name: string, call: ToolCall = {}, options?: AbortSignal | IdempotentWriteOptions ): Promise<ToolCallResource>
 ```
 
-Calls a tool and waits for its answer: `succeeded` with the `result`, `failed`, or `running` when the workflow has not answered within the server's response timeout.
+Calls a tool and waits for its answer: `succeeded` with the `result`, `failed`, or `running` when the workflow has not answered within 25 seconds.
 
 
 ### Executions

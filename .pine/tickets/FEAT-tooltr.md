@@ -29,6 +29,7 @@ or to get an answer back in the same turn without a webhook URL per workflow.
 # Decisions
 - **Not a mode of the MCP Server Trigger.** That one publishes the tool nodes attached to it at one workflow's URL, in a protocol. A host holds one tenant key and wants every tool at once, and here the workflow is the tool.
 - **Its own table (`tool_bindings`)**, synced in the activation transaction like webhook bindings and host event subscriptions, so listing compiles nothing.
-- **A repeat reads the run** instead of replaying a stored answer: the answer may be a customer's data and would outlive `execution.retention`, and it gives a host a way to follow a call that was `running`.
-- **Once a run exists, no error**: a caller that cannot learn the outcome is told `running` with the execution id. An error would invite a second run.
-- **The trigger's own output is never the answer**: it is what the caller sent.
+- **The key covers the queueing, not the wait** (review). Held through the wait, a crash or a lease shorter than the timeout let a retry run the workflow again. A repeat waits for the first run, so the answer is never stored with the key and does not outlive `execution.retention`; a run that is gone is a 410.
+- **Only a Respond to Webhook node answers** (review). The webhook's fallback, the last node that produced items, is for a workflow that looked something up and then refused it exactly what it refused, and here a model reads it out.
+- **A call waits at most 25 seconds** (review): the SDK, the CLI and many gateways give up at 30, and a caller that gave up has not even learned the run's id.
+- **Responses are read while the run goes on** (review), through the narrow read the chat uses: with separate API and worker processes that is the only way an early answer arrives early.

@@ -1021,13 +1021,13 @@ export class KilasFlowClient {
 
 	/**
 	 * Calls a tool and waits for its answer: `succeeded` with the `result`,
-	 * `failed`, or `running` when the workflow has not answered within the
-	 * server's response timeout. Input that does not match the tool's schema is
+	 * `failed`, or `running` when the workflow has not answered within 25
+	 * seconds. Input that does not match the tool's schema is
 	 * refused with 422, one error per field, and runs nothing.
 	 *
 	 * The call is retryable: pass the model's own tool-call id as the
 	 * idempotency key, and a retry after a timeout never runs the workflow
-	 * twice. Repeating a `running` call with its key reads its answer later.
+	 * twice. Repeating a `running` call with its key waits for its answer.
 	 */
 	async callTool(
 		name: string,

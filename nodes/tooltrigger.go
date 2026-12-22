@@ -2,7 +2,9 @@ package nodes
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"math"
 	"regexp"
 	"strconv"
 	"strings"
@@ -32,11 +34,17 @@ const (
 	maxToolDescription = 2000
 	// maxToolChoices bounds one input's list of allowed values.
 	maxToolChoices = 100
+	// maxToolChoiceLength bounds one allowed value.
+	maxToolChoiceLength = 200
 )
 
-// toolNamePattern is what the model APIs accept as a tool name, and an input
-// name is held to it for the same reason.
-var toolNamePattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+// toolNamePattern is what a tool may be called. Every model API accepts it, and
+// one case means no two tools differ only by a capital a model may not copy.
+// toolInputPattern is an identifier, so `$json.input.<name>` always parses.
+var (
+	toolNamePattern  = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
+	toolInputPattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,63}$`)
+)
 
 // The types an input can have. They are JSON Schema's own names, because they
 // become one.
@@ -69,7 +77,7 @@ func toolTrigger() node.Definition {
 		Parameters: []node.PropertyDefinition{
 			{
 				Key: "name", Label: "Tool Name", Kind: node.PropertyString, Required: true,
-				Description: "The name the agent calls, such as check_order_status. Letters, numbers, underscores and dashes, up to 64, " +
+				Description: "The name the agent calls, such as check_order_status. Small letters, numbers and underscores, starting with a letter, up to 64, " +
 					"and no other active workflow of the workspace may use it.",
 			},
 			{
@@ -88,7 +96,7 @@ func toolTrigger() node.Definition {
 					Fields: []node.PropertyDefinition{
 						{
 							Key: "name", Label: "Name", Kind: node.PropertyString, Required: true,
-							Description: "Letters, numbers, underscores and dashes.",
+							Description: "Letters, numbers and underscores, such as receipt_number.",
 						},
 						{
 							Key: "type", Label: "Type", Kind: node.PropertyOptions, Default: toolInputString,
@@ -171,7 +179,7 @@ func ExtractTools(document workflow.Document) []repository.ToolTrigger {
 func toolOf(n workflow.Node) (repository.ToolTrigger, error) {
 	name := strings.TrimSpace(textParameter(n.Parameters, "name"))
 	if !toolNamePattern.MatchString(name) {
-		return repository.ToolTrigger{}, fmt.Errorf("the tool name must be 1 to 64 letters, numbers, underscores or dashes, such as check_order_status")
+		return repository.ToolTrigger{}, fmt.Errorf("the tool name must be small letters, numbers and underscores, starting with a letter, at most 64, such as check_order_status")
 	}
 	description := strings.TrimSpace(textParameter(n.Parameters, "description"))
 	if description == "" {
@@ -200,8 +208,8 @@ func toolInputSchema(raw any) (map[string]any, error) {
 	for index, entry := range entries {
 		field, _ := entry.(map[string]any)
 		name := strings.TrimSpace(textValue(field["name"], ""))
-		if !toolNamePattern.MatchString(name) {
-			return nil, fmt.Errorf("input %d needs a name of 1 to 64 letters, numbers, underscores or dashes", index+1)
+		if !toolInputPattern.MatchString(name) {
+			return nil, fmt.Errorf("input %d needs a name of letters, numbers and underscores, not starting with a number, at most 64", index+1)
 		}
 		if _, repeated := properties[name]; repeated {
 			return nil, fmt.Errorf("the input %q is listed twice", name)
@@ -220,6 +228,13 @@ func toolInputSchema(raw any) (map[string]any, error) {
 	schema := map[string]any{"type": "object", "properties": properties, "additionalProperties": false}
 	if len(required) > 0 {
 		schema["required"] = required
+	}
+	encoded, err := json.Marshal(schema)
+	if err != nil {
+		return nil, fmt.Errorf("the tool's inputs: %w", err)
+	}
+	if len(encoded) > apischema.MaxSchemaBytes {
+		return nil, fmt.Errorf("the tool's inputs, with their descriptions and choices, are longer than %d bytes", apischema.MaxSchemaBytes)
 	}
 	if _, err := apischema.Compile(schema); err != nil {
 		return nil, fmt.Errorf("the tool's inputs: %w", err)
@@ -265,12 +280,15 @@ func toolInputChoices(name, kind, raw string) ([]any, error) {
 			continue
 		}
 		seen[text] = true
+		if utf8.RuneCountInString(text) > maxToolChoiceLength {
+			return nil, fmt.Errorf("a choice of the input %q is longer than %d characters", name, maxToolChoiceLength)
+		}
 		if kind == toolInputString {
 			choices = append(choices, text)
 			continue
 		}
 		number, err := strconv.ParseFloat(text, 64)
-		if err != nil || (kind == toolInputInteger && number != float64(int64(number))) {
+		if err != nil || math.IsNaN(number) || math.IsInf(number, 0) || (kind == toolInputInteger && number != float64(int64(number))) {
 			return nil, fmt.Errorf("the choice %q of the input %q is not a valid %s", text, name, kind)
 		}
 		choices = append(choices, number)

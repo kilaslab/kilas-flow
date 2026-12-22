@@ -16,8 +16,8 @@ model picked.
 
 Add a **Tool Trigger** (`kilasflow.toolTrigger`) and fill in three things:
 
-- **Tool Name**, such as `check_order_status`. The model calls it by this name,
-  so it is unique in the workspace: activating a second workflow with the same
+- **Tool Name**, such as `check_order_status`: small letters, numbers and
+  underscores, starting with a letter. The model calls it by this name, so it is unique in the workspace: activating a second workflow with the same
   name answers `409`.
 - **When to Use It**. The model decides from this text, so say both what the
   tool does and when it applies.
@@ -44,10 +44,12 @@ Add a **Tool Trigger** (`kilasflow.toolTrigger`) and fill in three things:
 }
 ```
 
-The workflow answers the way a webhook does. The first **Respond to Webhook**
-node that runs is the answer, and the rest of the workflow goes on behind it.
-Without one, the answer is the first item of the last node that ran. Prefer the
-Respond node: it says exactly what the model gets to see.
+The workflow answers with a **Respond to Webhook** node: the first one that runs
+is the answer, and the rest of the workflow goes on behind it. Only its body
+counts; a status code or header it sets is not passed on. A workflow that ends
+without reaching one succeeds with no result. Nothing else it looked up or
+produced is handed to the model, so a branch such as "not this customer's order"
+needs a Respond node of its own to say so.
 
 The tool exists while the workflow is active. Deactivating the workflow removes
 it from the list in the same moment.
@@ -100,10 +102,12 @@ const answer = await client.callTool(
 
 | Answer | Meaning |
 | --- | --- |
-| `200` with `status: "succeeded"` | `result` is the workflow's answer: any JSON value, or text when the Respond node answered with text. It is absent when the workflow answered nothing. |
+| `200` with `status: "succeeded"` | `result` is the workflow's answer: any JSON value, or text when the Respond node answered with text. It is absent when no Respond node ran. |
 | `200` with `status: "failed"` | The workflow failed, or was cancelled, before it answered. `error` is safe to give the model and does not say what went wrong. The run behind `executionId` does. |
-| `202` with `status: "running"` | No answer within `webhook.response_timeout` (30 seconds by default). The workflow goes on. |
+| `202` with `status: "running"` | No answer within 25 seconds, or within `webhook.response_timeout` when that is shorter. The workflow goes on. |
 | `404` | No active workflow publishes that name. |
+| `409` | The `Idempotency-Key` was used for another request, or the same request is being started at this moment (with `Retry-After`). |
+| `410` | A repeat of a call whose run is no longer kept, so its answer is not known. |
 | `422` | The input does not match the schema. Nothing ran. `errors[]` has one entry for each field, located as `body.input.receipt`, which is worth giving back to the model so it can correct itself. |
 | `429` | The workspace is over its run allowance, or has too many runs waiting. |
 
@@ -121,10 +125,12 @@ it is stored with the run like any other input.
 ### Retries and slow workflows
 
 Send an `Idempotency-Key`, and use the model's own id for the tool call. The
-same key never runs the workflow twice. A repeat answers with what the first
-call has come to **by now**, marked `Idempotent-Replayed: true`, so repeating a
-call that was `running` is also how to read its answer later. The key holds the
-run's id and status and never the answer itself, which is read from the run.
+same key never runs the workflow twice, whatever happened to the first request.
+A repeat waits for the first call's run and is marked `Idempotent-Replayed:
+true`, so repeating a call that was `running` is also how to read its answer
+later. The key remembers the run's id and never the answer, which is read from
+the run: once the run is gone, by `execution.retention` or because the workflow
+does not save its runs, a repeat gets `410`.
 
 A workflow that takes minutes, or waits for a person, should answer first and
 carry on: put the Respond node before the slow part.

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 	"time"
 
 	"gorm.io/gorm"
@@ -158,7 +159,12 @@ func syncToolBindings(tx *gorm.DB, tenantID, workflowID, versionID string, trigg
 		return err
 	}
 	now := time.Now().UTC()
-	for _, trigger := range triggers {
+	// One order for every activation: two that claim the same two names in
+	// opposite orders would each hold the index entry the other waits for,
+	// which PostgreSQL ends as a deadlock instead of a conflict.
+	ordered := append([]ToolTrigger(nil), triggers...)
+	sort.SliceStable(ordered, func(left, right int) bool { return ordered[left].Name < ordered[right].Name })
+	for _, trigger := range ordered {
 		if owner, taken, err := toolOwner(tx, tenantID, trigger.Name); err != nil {
 			return err
 		} else if taken {

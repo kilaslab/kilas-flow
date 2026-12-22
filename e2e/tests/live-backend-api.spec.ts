@@ -407,7 +407,7 @@ test('the builder lifecycle: conflict, versions, restore, publish, delete, pagin
 // while it is active, called by name, answered by its Respond node.
 test('a workflow is published, called and withdrawn as a tool', async ({ server }) => {
 	const { baseURL } = server;
-	const tool = uniqueName('check_order').replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 64);
+	const tool = uniqueName('check_order').toLowerCase().replace(/[^a-z0-9_]/g, '_').slice(0, 64);
 	const created = await liveApi<WorkflowResource>(
 		baseURL,
 		'POST',

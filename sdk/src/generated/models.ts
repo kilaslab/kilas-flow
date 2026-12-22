@@ -2823,7 +2823,7 @@ export interface ToolCallResource {
   error?: string;
   /** The run behind the call. */
   executionId: string;
-  /** The workflow's answer: any JSON value, or text when a Respond to Webhook node answered with text. Absent when it answered nothing. */
+  /** The workflow's answer: any JSON value, or text when a Respond to Webhook node answered with text. Absent when no Respond to Webhook node answered. */
   result?: unknown;
   /** succeeded with the result; failed when the workflow failed or was cancelled before it answered; running when it has not answered yet. */
   status: ToolCallResourceStatus;
@@ -2846,7 +2846,7 @@ export interface ToolResource {
   inputSchema: ToolResourceInputSchema;
   /** The workflow's host metadata, as set with the tenant key. Absent when the workflow carries none. */
   metadata?: ToolResourceMetadata;
-  /** The name to call it by, unique in the workspace. Letters, numbers, underscores and dashes, at most 64. */
+  /** The name to call it by, unique in the workspace. Small letters, numbers and underscores, starting with a letter, at most 64. */
   name: string;
   /** The Tool Trigger that publishes it. */
   nodeId: string;
@@ -9124,7 +9124,7 @@ export const getCallToolUrl = (name: string,) => {
 }
 
 /**
- * Runs the active revision of the workflow that publishes the tool and waits for its answer. Body.input is what the agent filled in, checked against the tool's schema before anything runs; a mismatch is refused with 422 and one error per field, under body.input. Body.context is what the host itself knows about the call, such as who the agent is talking to: the workflow reads it apart from the input, so it can trust one and not the other. The answer is what the first Respond to Webhook node sent, or else the first item of the last node that ran. A call that has no answer within webhook.response_timeout is answered 202 with status running, and its workflow goes on. Send Idempotency-Key to make a retry safe: the same key never runs the workflow twice, and sending it again is also how to ask a running call for its answer. 1-255 printable ASCII characters. A retry carrying the same key and the same request is answered with the first request's outcome and repeats no side effect, marked with Idempotent-Replayed: true. The same key with a different request or resource is refused with 409. Keys are per tenant and are remembered for idempotency.retention. An empty header means no idempotency.
+ * Runs the active revision of the workflow that publishes the tool and waits for its answer. Body.input is what the agent filled in, checked against the tool's schema before anything runs; a mismatch is refused with 422 and one error per field, under body.input. Body.context is what the host itself knows about the call, such as who the agent is talking to: the workflow reads it apart from the input, so it can trust one and not the other. The answer is the body of the first Respond to Webhook node that ran; a workflow that ends without one succeeds with no result. A call that has no answer within webhook.response_timeout, or 25 seconds if that is longer, is answered 202 with status running, and its workflow goes on. Send Idempotency-Key to make a retry safe: the same key never runs the workflow twice, and sending it again waits for the first call's answer. A repeat whose run is no longer kept is answered 410. 1-255 printable ASCII characters. A retry carrying the same key and the same request is answered with the first request's outcome and repeats no side effect, marked with Idempotent-Replayed: true. The same key with a different request or resource is refused with 409. Keys are per tenant and are remembered for idempotency.retention. An empty header means no idempotency.
  * @summary Call a tool
  */
 export const callTool = async (name: string,

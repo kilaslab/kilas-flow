@@ -18,8 +18,8 @@ import (
 // internal/tools' service.
 type ToolCaller interface {
 	List(ctx context.Context, tenant repository.TenantScope) ([]repository.ToolBinding, error)
-	Call(ctx context.Context, tenant repository.TenantScope, name string, call tools.Call) (tools.Outcome, error)
-	Outcome(ctx context.Context, tenant repository.TenantScope, executionID string) (tools.Outcome, error)
+	Start(ctx context.Context, tenant repository.TenantScope, name string, call tools.Call) (string, error)
+	Await(ctx context.Context, tenant repository.TenantScope, executionID string) (tools.Outcome, error)
 }
 
 // Tools serves the host's agent: what its tenant's workflows can do, and doing
@@ -69,9 +69,10 @@ func (handler *Tools) Register(api huma.API) {
 		Description: "Runs the active revision of the workflow that publishes the tool and waits for its answer. " +
 			"Body.input is what the agent filled in, checked against the tool's schema before anything runs; a mismatch is refused with 422 and one error per field, under body.input. " +
 			"Body.context is what the host itself knows about the call, such as who the agent is talking to: the workflow reads it apart from the input, so it can trust one and not the other. " +
-			"The answer is what the first Respond to Webhook node sent, or else the first item of the last node that ran. " +
-			"A call that has no answer within webhook.response_timeout is answered 202 with status running, and its workflow goes on. " +
-			"Send Idempotency-Key to make a retry safe: the same key never runs the workflow twice, and sending it again is also how to ask a running call for its answer. " + idempotencyKeyDoc,
+			"The answer is the body of the first Respond to Webhook node that ran; a workflow that ends without one succeeds with no result. " +
+			"A call that has no answer within webhook.response_timeout, or 25 seconds if that is longer, is answered 202 with status running, and its workflow goes on. " +
+			"Send Idempotency-Key to make a retry safe: the same key never runs the workflow twice, and sending it again waits for the first call's answer. " +
+			"A repeat whose run is no longer kept is answered 410. " + idempotencyKeyDoc,
 		// The documented responses beside the default: a call still running.
 		Responses: map[string]*huma.Response{"202": {Description: "The workflow was started and has not answered yet."}},
 	}, handler.Call)
@@ -79,7 +80,7 @@ func (handler *Tools) Register(api huma.API) {
 
 // ToolResource is one published tool.
 type ToolResource struct {
-	Name         string            `json:"name" doc:"The name to call it by, unique in the workspace. Letters, numbers, underscores and dashes, at most 64."`
+	Name         string            `json:"name" doc:"The name to call it by, unique in the workspace. Small letters, numbers and underscores, starting with a letter, at most 64."`
 	Description  string            `json:"description" doc:"What it does and when to use it, as the workflow's author wrote it."`
 	InputSchema  map[string]any    `json:"inputSchema" doc:"The JSON Schema of the call's input, always of type object."`
 	WorkflowID   string            `json:"workflowId"`
@@ -119,7 +120,7 @@ func (handler *Tools) List(ctx context.Context, _ *struct{}) (*toolListOutput, e
 
 type callToolInput struct {
 	Name           string `path:"name" minLength:"1" maxLength:"64" doc:"The tool's name, as listed."`
-	IdempotencyKey string `header:"Idempotency-Key" minLength:"1" maxLength:"255" pattern:"^[!-~]+$" doc:"1-255 printable ASCII characters. A retry carrying the same key and the same request never runs the workflow again: it is answered with what the first call has come to by now, marked with Idempotent-Replayed: true. The same key with a different request or resource is refused with 409. Keys are per tenant and are remembered for idempotency.retention. An empty header means no idempotency."`
+	IdempotencyKey string `header:"Idempotency-Key" minLength:"1" maxLength:"255" pattern:"^[!-~]+$" doc:"1-255 printable ASCII characters. A retry carrying the same key and the same request never runs the workflow again: it waits for the first call's answer, and is marked with Idempotent-Replayed: true. The same key with a different request or resource is refused with 409. Keys are per tenant and are remembered for idempotency.retention. An empty header means no idempotency."`
 	Body           *struct {
 		Input   map[string]any `json:"input,omitempty" doc:"What the agent filled in, matching the tool's inputSchema. The workflow reads it as $json.input."`
 		Context map[string]any `json:"context,omitempty" doc:"What the host knows about the call and the agent did not choose, such as the customer it is talking to. Not checked; the workflow reads it as $json.context."`
@@ -130,7 +131,7 @@ type callToolInput struct {
 type ToolCallResource struct {
 	Status      string `json:"status" enum:"succeeded,failed,running" doc:"succeeded with the result; failed when the workflow failed or was cancelled before it answered; running when it has not answered yet."`
 	ExecutionID string `json:"executionId" doc:"The run behind the call."`
-	Result      any    `json:"result,omitempty" doc:"The workflow's answer: any JSON value, or text when a Respond to Webhook node answered with text. Absent when it answered nothing."`
+	Result      any    `json:"result,omitempty" doc:"The workflow's answer: any JSON value, or text when a Respond to Webhook node answered with text. Absent when no Respond to Webhook node answered."`
 	Error       string `json:"error,omitempty" doc:"Set when the call failed. It is safe to show the agent and does not say what failed: the execution does."`
 }
 
@@ -159,29 +160,48 @@ func (handler *Tools) Call(ctx context.Context, input *callToolInput) (*callTool
 	if input.Body != nil {
 		call = tools.Call{Input: input.Body.Input, Context: input.Body.Context}
 	}
-	run := func(ctx context.Context) (idempotency.Response, error) {
-		outcome, err := handler.caller.Call(ctx, tenant, input.Name, call)
-		if err != nil {
-			return idempotency.Response{}, err
-		}
-		resource := toolCallResource(outcome)
-		// Only the run's identity is kept with the key. The answer may be a
-		// customer's data, and a second copy of it would outlive
-		// execution.retention; a replay reads it from the run.
-		return idempotency.Response{
-			Status: toolCallStatus(resource), Body: resource,
-			Record: ToolCallResource{Status: resource.Status, ExecutionID: resource.ExecutionID, Error: resource.Error},
-		}, nil
+	executionID, replayed, err := handler.start(ctx, tenant, input, call)
+	if err != nil {
+		return nil, err
 	}
+	outcome, err := handler.caller.Await(ctx, tenant, executionID)
+	switch {
+	case err == nil:
+	case errors.Is(err, repository.ErrNotFound):
+		// Past execution.retention, deleted, or a workflow that keeps no runs.
+		// Saying "running" would have the host ask forever, and "succeeded"
+		// would be a guess.
+		return nil, huma.Error410Gone("the call ran as execution " + executionID + ", which is no longer kept, so its answer is not known")
+	default:
+		return nil, serverProblem(ctx, "the call's run could not be read; repeat the call with the same Idempotency-Key", err)
+	}
+	resource := ToolCallResource{Status: outcome.Status, ExecutionID: outcome.ExecutionID, Error: outcome.Error}
+	if len(outcome.Result) > 0 {
+		resource.Result = outcome.Result
+	}
+	return &callToolOutput{Status: toolCallStatus(resource), Replayed: replayedHeader(replayed), Body: resource}, nil
+}
+
+// toolCallRecord is what an idempotency key remembers of a call: the run, and
+// never the answer. The answer may be a customer's data, and a second copy of
+// it would outlive execution.retention.
+type toolCallRecord struct {
+	ExecutionID string `json:"executionId"`
+}
+
+// start queues the call's run, or finds the one an earlier request with the
+// same key queued. Only the queueing is under the key: the wait after it is
+// repeatable, and holding the key through it would lose the run to a crash.
+func (handler *Tools) start(ctx context.Context, tenant repository.TenantScope, input *callToolInput, call tools.Call) (string, bool, error) {
 	if input.IdempotencyKey == "" {
-		response, err := run(ctx)
+		executionID, err := handler.caller.Start(ctx, tenant, input.Name, call)
 		if err != nil {
-			return nil, handler.problem(ctx, input.Name, err)
+			return "", false, handler.problem(ctx, input.Name, err)
 		}
-		return &callToolOutput{Status: response.Status, Body: response.Body.(ToolCallResource)}, nil
+		return executionID, false, nil
 	}
 	if handler.idempotency == nil {
-		return nil, idempotencyUnavailable()
+		return "", false, idempotencyUnavailable()
 	}
 	result, err := handler.idempotency.Do(ctx, tenant.ID, input.IdempotencyKey, idempotency.Request{
 		Operation: "call-tool", Target: input.Name,
@@ -189,34 +209,24 @@ func (handler *Tools) Call(ctx context.Context, input *callToolInput) (*callTool
 			Input   map[string]any `json:"input"`
 			Context map[string]any `json:"context"`
 		}{call.Input, call.Context},
-	}, run)
+	}, func(ctx context.Context) (idempotency.Response, error) {
+		executionID, err := handler.caller.Start(ctx, tenant, input.Name, call)
+		if err != nil {
+			return idempotency.Response{}, err
+		}
+		return idempotency.Response{Status: http.StatusAccepted, Body: toolCallRecord{ExecutionID: executionID}}, nil
+	})
 	if err != nil {
 		if problem, ok := idempotencyProblem(ctx, err); ok {
-			return nil, problem
+			return "", false, problem
 		}
-		return nil, handler.problem(ctx, input.Name, err)
+		return "", false, handler.problem(ctx, input.Name, err)
 	}
-	var resource ToolCallResource
-	if err := result.Outcome.Decode(&resource); err != nil {
-		return nil, serverProblem(ctx, "the recorded call could not be read", err)
+	var record toolCallRecord
+	if err := result.Outcome.Decode(&record); err != nil {
+		return "", false, serverProblem(ctx, "the recorded call could not be read", err)
 	}
-	if result.Replayed {
-		outcome, err := handler.caller.Outcome(ctx, tenant, resource.ExecutionID)
-		switch {
-		case err == nil:
-			resource = toolCallResource(outcome)
-		case errors.Is(err, repository.ErrNotFound):
-			// The run is past execution.retention, or its workflow keeps none:
-			// what is left to say is how the first call ended.
-		default:
-			return nil, serverProblem(ctx, "the call's run could not be read", err)
-		}
-	}
-	return &callToolOutput{Status: toolCallStatus(resource), Replayed: replayedHeader(result.Replayed), Body: resource}, nil
-}
-
-func toolCallResource(outcome tools.Outcome) ToolCallResource {
-	return ToolCallResource{Status: outcome.Status, ExecutionID: outcome.ExecutionID, Result: outcome.Result, Error: outcome.Error}
+	return record.ExecutionID, result.Replayed, nil
 }
 
 func toolCallStatus(resource ToolCallResource) int {

@@ -21,9 +21,10 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/webhook"
 )
 
-// DefaultTimeout is how long a call waits for its answer when nothing is
-// configured. It is the webhook boundary's own default.
-const DefaultTimeout = 30 * time.Second
+// MaxWait is the longest a call waits for its answer, whatever longer time is
+// configured. HTTP clients and gateways commonly give up after 30 seconds, and
+// a caller that gave up has learned nothing, not even the run's id.
+const MaxWait = 25 * time.Second
 
 // The statuses a call is answered with.
 const (
@@ -50,7 +51,6 @@ type Runner interface {
 
 // Answers waits for what a run answers. *webhook.Answers satisfies it.
 type Answers interface {
-	Read(ctx context.Context, tenant repository.TenantScope, executionID string) (webhook.RunAnswer, error)
 	Await(ctx context.Context, tenant repository.TenantScope, executionID string, timeout time.Duration) (webhook.RunAnswer, error)
 }
 
@@ -59,15 +59,16 @@ type Service struct {
 	store   repository.ToolRepository
 	runner  Runner
 	answers Answers
-	timeout time.Duration
+	wait    time.Duration
 }
 
-// NewService builds the service. A non-positive timeout is DefaultTimeout.
-func NewService(store repository.ToolRepository, runner Runner, answers Answers, timeout time.Duration) *Service {
-	if timeout <= 0 {
-		timeout = DefaultTimeout
+// NewService builds the service. A call waits up to wait for its answer, and
+// never past MaxWait; a non-positive wait is MaxWait.
+func NewService(store repository.ToolRepository, runner Runner, answers Answers, wait time.Duration) *Service {
+	if wait <= 0 || wait > MaxWait {
+		wait = MaxWait
 	}
-	return &Service{store: store, runner: runner, answers: answers, timeout: timeout}
+	return &Service{store: store, runner: runner, answers: answers, wait: wait}
 }
 
 // Call is one call of a tool.
@@ -88,8 +89,10 @@ type Outcome struct {
 	// Status is StatusSucceeded, StatusFailed or StatusRunning. A running
 	// call was started and has not answered yet.
 	Status string
-	// Result is the workflow's answer, set when Status is StatusSucceeded.
-	Result any
+	// Result is the workflow's answer as JSON, set when Status is
+	// StatusSucceeded and a Respond to Webhook node answered. It is kept as
+	// the node wrote it: decoding it would round a long number.
+	Result json.RawMessage
 	// Error says a failed call failed, in words safe to show an agent.
 	Error string
 }
@@ -112,17 +115,14 @@ func (service *Service) List(ctx context.Context, tenant repository.TenantScope)
 	return service.store.Tools(ctx, tenant)
 }
 
-// Call runs a tool and waits for its answer.
+// Start checks a call and queues its run, and returns the run's id. Nothing is
+// queued when it returns an error.
 //
-// An error means nothing was queued, with one exception that is not returned
-// as one: once the run exists, a call that cannot learn its outcome answers
-// StatusRunning with the execution's id, because an error there would invite a
-// second run of a workflow that may already have acted.
-func (service *Service) Call(ctx context.Context, tenant repository.TenantScope, name string, call Call) (Outcome, error) {
-	binding, err := service.store.Tool(ctx, tenant, name)
-	if err != nil {
-		return Outcome{}, err
-	}
+// It is apart from Await so a caller that makes calls idempotent can record the
+// run the moment it exists. A record made only once the answer is in leaves the
+// whole wait during which a crash, or a lease that ran out, lets a retry run
+// the workflow again.
+func (service *Service) Start(ctx context.Context, tenant repository.TenantScope, name string, call Call) (string, error) {
 	input, extra := call.Input, call.Context
 	if input == nil {
 		input = map[string]any{}
@@ -130,52 +130,51 @@ func (service *Service) Call(ctx context.Context, tenant repository.TenantScope,
 	if extra == nil {
 		extra = map[string]any{}
 	}
-	schema, err := apischema.Compile(binding.InputSchema)
-	if err != nil {
-		return Outcome{}, fmt.Errorf("read the input schema of tool %q: %w", name, err)
-	}
-	if failures := schema.Validate("body.input", input); len(failures) > 0 {
-		return Outcome{}, &InputError{Fields: failures}
-	}
 	payload, err := json.Marshal(map[string]any{"input": input, "context": extra})
 	if err != nil {
-		return Outcome{}, fmt.Errorf("encode the call of tool %q: %w", name, err)
+		return "", fmt.Errorf("encode the call of tool %q: %w", name, err)
 	}
 	if err := service.runner.AdmitWebhook(ctx, tenant.ID); err != nil {
-		return Outcome{}, err
+		return "", err
 	}
-	record, err := service.runner.QueueTool(ctx, tenant, binding.WorkflowID, binding.WorkflowVersionID, binding.NodeID, payload)
-	if err != nil {
-		return Outcome{}, err
+	// The workflow may be published again between reading the tool and queueing
+	// the revision it named, which refuses that revision. The tool is still
+	// there, at its new one.
+	for attempt := 0; ; attempt++ {
+		binding, err := service.store.Tool(ctx, tenant, name)
+		if err != nil {
+			return "", err
+		}
+		schema, err := apischema.Compile(binding.InputSchema)
+		if err != nil {
+			return "", fmt.Errorf("read the input schema of tool %q: %w", name, err)
+		}
+		if failures := schema.Validate("body.input", input); len(failures) > 0 {
+			return "", &InputError{Fields: failures}
+		}
+		record, err := service.runner.QueueTool(ctx, tenant, binding.WorkflowID, binding.WorkflowVersionID, binding.NodeID, payload)
+		if errors.Is(err, repository.ErrNotFound) && attempt == 0 {
+			continue
+		}
+		return record.ID, err
 	}
-	answer, err := service.answers.Await(ctx, tenant, record.ID, service.timeout)
-	if err != nil {
-		return Outcome{ExecutionID: record.ID, Status: StatusRunning}, nil
-	}
-	return outcomeOf(record.ID, answer), nil
 }
 
-// Outcome reads what an earlier call has come to. A run that is no longer
-// kept is reported with ErrNotFound.
-func (service *Service) Outcome(ctx context.Context, tenant repository.TenantScope, executionID string) (Outcome, error) {
-	answer, err := service.answers.Read(ctx, tenant, executionID)
+// Await waits for the answer of a run Start queued. A run that has not
+// answered when the wait is over, or when the caller goes away, is
+// StatusRunning; one that is no longer kept is ErrNotFound.
+func (service *Service) Await(ctx context.Context, tenant repository.TenantScope, executionID string) (Outcome, error) {
+	answer, err := service.answers.Await(ctx, tenant, executionID, service.wait)
 	if err != nil {
 		return Outcome{}, err
 	}
-	return outcomeOf(executionID, answer), nil
-}
-
-func outcomeOf(executionID string, answer webhook.RunAnswer) Outcome {
 	outcome := Outcome{ExecutionID: executionID}
 	switch {
 	case answer.Responded:
 		// The answer stands whatever the rest of the workflow does after it.
-		outcome.Status, outcome.Result = StatusSucceeded, responseResult(answer)
+		outcome.Status, outcome.Result = StatusSucceeded, resultOf(answer)
 	case answer.Status == execution.StatusSucceeded:
 		outcome.Status = StatusSucceeded
-		if len(answer.Items) > 0 {
-			outcome.Result = answer.Items[0].JSON
-		}
 	case answer.Status == execution.StatusFailed:
 		outcome.Status, outcome.Error = StatusFailed, failedMessage
 	case answer.Status == execution.StatusCancelled:
@@ -183,21 +182,22 @@ func outcomeOf(executionID string, answer webhook.RunAnswer) Outcome {
 	default:
 		outcome.Status = StatusRunning
 	}
-	return outcome
+	return outcome, nil
 }
 
-// responseResult reads what a Respond to Webhook node answered: the value its
-// JSON body holds, or the text itself when the body is not JSON. A file has no
-// form an agent can be given, so it is no result.
-func responseResult(answer webhook.RunAnswer) any {
-	if answer.ResponseFile || strings.TrimSpace(answer.ResponseBody) == "" {
+// resultOf reads what a Respond to Webhook node answered: its JSON body, or the
+// text itself as a JSON string when the body is not JSON. A file has no form an
+// agent can be given, so it is no result.
+func resultOf(answer webhook.RunAnswer) json.RawMessage {
+	body := strings.TrimSpace(answer.Body)
+	if answer.File || body == "" {
 		return nil
 	}
-	var value any
-	if err := json.Unmarshal([]byte(answer.ResponseBody), &value); err == nil {
-		return value
+	if json.Valid([]byte(body)) {
+		return json.RawMessage(body)
 	}
-	return answer.ResponseBody
+	text, _ := json.Marshal(answer.Body)
+	return text
 }
 
 // IsQueueFull reports a call refused because the tenant has too many runs

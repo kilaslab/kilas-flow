@@ -707,8 +707,8 @@ kilasflow tool call check_order_status --input '{"receipt":"SRV-0012"}' # exit 4
 - `--input` is what an agent would fill in and `--context` what the calling
   product knows beside it. Each is a JSON object, `@<file>`, or `-` for stdin.
 - An answer with `"status": "running"` is a workflow that has not answered
-  within `webhook.response_timeout`. Repeat the call with the same
-  `--idempotency-key` to read its answer later without running it again.
+  within 25 seconds. Repeat the call with the same `--idempotency-key` to wait
+  for its answer without running it again.
 
 ## `kilasflow debug`
 

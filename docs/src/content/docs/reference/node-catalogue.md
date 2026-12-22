@@ -4425,7 +4425,7 @@ Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `name` | string | yes | — | The name the agent calls, such as check_order_status. Letters, numbers, underscores and dashes, up to 64, and no other active workflow of the workspace may use it. |
+| `name` | string | yes | — | The name the agent calls, such as check_order_status. Small letters, numbers and underscores, starting with a letter, up to 64, and no other active workflow of the workspace may use it. |
 | `description` | string | yes | — | What the tool does and when to call it, such as: Looks up a repair by its receipt number. Use it when the customer asks if their item is ready. The agent decides from this text alone. |
 | `inputs` | fixedCollection | no | — | What the agent fills in when it calls the tool. The workflow reads each one as {{ $json.input.<name> }}. A call that leaves out a required input, or sends the wrong type, is refused before the workflow runs. |
 

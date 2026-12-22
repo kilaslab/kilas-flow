@@ -23,35 +23,29 @@ import (
 // asked. Each run it starts has an id of its own, so a second run shows.
 type scriptedTools struct {
 	bindings []repository.ToolBinding
+	// outcome is what every run has come to when it is waited for.
 	outcome  tools.Outcome
-	err      error
-	// now is what a started run has come to since; readErr fails the read.
-	now     tools.Outcome
-	readErr error
-	calls   []tools.Call
-	tenants []string
-	names   []string
+	startErr error
+	awaitErr error
+	calls    []tools.Call
+	tenants  []string
+	names    []string
 }
 
 func (script *scriptedTools) List(_ context.Context, tenant repository.TenantScope) ([]repository.ToolBinding, error) {
 	script.tenants = append(script.tenants, tenant.ID)
-	return script.bindings, script.err
+	return script.bindings, script.startErr
 }
 
-func (script *scriptedTools) Call(_ context.Context, tenant repository.TenantScope, name string, call tools.Call) (tools.Outcome, error) {
+func (script *scriptedTools) Start(_ context.Context, tenant repository.TenantScope, name string, call tools.Call) (string, error) {
 	script.tenants, script.names, script.calls = append(script.tenants, tenant.ID), append(script.names, name), append(script.calls, call)
-	if script.err != nil {
-		return tools.Outcome{}, script.err
-	}
-	outcome := script.outcome
-	outcome.ExecutionID = fmt.Sprintf("exec_%d", len(script.calls))
-	return outcome, nil
+	return fmt.Sprintf("exec_%d", len(script.calls)), script.startErr
 }
 
-func (script *scriptedTools) Outcome(_ context.Context, _ repository.TenantScope, executionID string) (tools.Outcome, error) {
-	outcome := script.now
+func (script *scriptedTools) Await(_ context.Context, _ repository.TenantScope, executionID string) (tools.Outcome, error) {
+	outcome := script.outcome
 	outcome.ExecutionID = executionID
-	return outcome, script.readErr
+	return outcome, script.awaitErr
 }
 
 func toolServer(t *testing.T, script *scriptedTools) (*authenticatedAPI, string) {
@@ -110,7 +104,7 @@ func TestAToolCallAnswersWithItsOutcome(t *testing.T) {
 		status  int
 		body    map[string]any
 	}{
-		"succeeded": {tools.Outcome{Status: tools.StatusSucceeded, Result: map[string]any{"ready": true}}, http.StatusOK,
+		"succeeded": {tools.Outcome{Status: tools.StatusSucceeded, Result: json.RawMessage(`{"ready":true}`)}, http.StatusOK,
 			map[string]any{"status": "succeeded", "executionId": "exec_1", "result": map[string]any{"ready": true}}},
 		"failed": {tools.Outcome{Status: tools.StatusFailed, Error: "it failed"}, http.StatusOK,
 			map[string]any{"status": "failed", "executionId": "exec_1", "error": "it failed"}},
@@ -133,51 +127,50 @@ func TestAToolCallAnswersWithItsOutcome(t *testing.T) {
 	}
 }
 
-// The same key never runs the workflow twice, and asks again what became of
-// the first run: that is how a host follows a call that was still running.
-func TestARepeatedToolCallAsksWhatBecameOfTheFirst(t *testing.T) {
-	script := &scriptedTools{outcome: tools.Outcome{Status: tools.StatusRunning}, now: tools.Outcome{Status: tools.StatusRunning}}
+// The same key never runs the workflow twice: a repeat waits for the first
+// call's run, whatever became of the request that started it.
+func TestARepeatedToolCallWaitsForTheFirstRun(t *testing.T) {
+	script := &scriptedTools{outcome: tools.Outcome{Status: tools.StatusRunning}}
 	server, key := toolServer(t, script)
 	const body = `{"input":{"receipt":"SRV-1"}}`
 
-	if first, answer := server.callTool(t, key, "call-1", body); first.Code != http.StatusAccepted || answer["executionId"] != "exec_1" || first.Header().Get("Idempotent-Replayed") != "" {
-		t.Fatalf("first = %d %v", first.Code, answer)
+	// The first request fails after its run was queued, as one does whose
+	// process stops: the key already names the run.
+	script.awaitErr = errors.New("the database went away")
+	if first, _ := server.callTool(t, key, "call-1", body); first.Code != http.StatusInternalServerError {
+		t.Fatalf("first = %d, want 500", first.Code)
 	}
-	if second, answer := server.callTool(t, key, "call-1", body); second.Code != http.StatusAccepted || answer["status"] != "running" || second.Header().Get("Idempotent-Replayed") != "true" {
-		t.Fatalf("second = %d %v, want it still running", second.Code, answer)
+	script.awaitErr = nil
+	if second, answer := server.callTool(t, key, "call-1", body); second.Code != http.StatusAccepted || answer["status"] != "running" || answer["executionId"] != "exec_1" || second.Header().Get("Idempotent-Replayed") != "true" {
+		t.Fatalf("second = %d %v, want the first run still running", second.Code, answer)
 	}
-	script.now = tools.Outcome{Status: tools.StatusSucceeded, Result: "Ready"}
-	third, answer := server.callTool(t, key, "call-1", body)
-	if third.Code != http.StatusOK || answer["status"] != "succeeded" || answer["result"] != "Ready" || answer["executionId"] != "exec_1" {
+	script.outcome = tools.Outcome{Status: tools.StatusSucceeded, Result: json.RawMessage(`"Ready"`)}
+	if third, answer := server.callTool(t, key, "call-1", body); third.Code != http.StatusOK || answer["result"] != "Ready" || answer["executionId"] != "exec_1" {
 		t.Fatalf("third = %d %v, want the first run's answer", third.Code, answer)
 	}
-	// The run is no longer kept: what is known is what was recorded.
-	script.readErr = repository.ErrNotFound
-	if fourth, answer := server.callTool(t, key, "call-1", body); fourth.Code != http.StatusAccepted || answer["executionId"] != "exec_1" {
-		t.Fatalf("fourth = %d %v", fourth.Code, answer)
+	// The run is no longer kept. "Running" would have the host ask for ever,
+	// and the answer was never stored with the key.
+	script.awaitErr = fmt.Errorf("execution: %w", repository.ErrNotFound)
+	if fourth, _ := server.callTool(t, key, "call-1", body); fourth.Code != http.StatusGone || !strings.Contains(fourth.Body.String(), "exec_1") {
+		t.Fatalf("fourth = %d %s, want 410 naming the run", fourth.Code, fourth.Body)
 	}
+	script.awaitErr = nil
 	if len(script.calls) != 1 {
 		t.Fatalf("the tool ran %d times, want once", len(script.calls))
 	}
 	if reused, _ := server.callTool(t, key, "call-1", `{"input":{"receipt":"SRV-2"}}`); reused.Code != http.StatusConflict {
 		t.Errorf("the key with another request = %d, want 409", reused.Code)
 	}
-	if other, answer := server.callTool(t, key, "call-2", body); other.Code != http.StatusAccepted || answer["executionId"] != "exec_2" {
+	if other, answer := server.callTool(t, key, "call-2", body); other.Code != http.StatusOK || answer["executionId"] != "exec_2" {
 		t.Errorf("another key = %d %v, want a second run", other.Code, answer)
 	}
 }
 
-// The recorded outcome never holds the answer, which may be a customer's data
-// and would outlive the run it came from.
-func TestAToolCallsAnswerIsNotKeptWithItsKey(t *testing.T) {
-	script := &scriptedTools{outcome: tools.Outcome{Status: tools.StatusSucceeded, Result: "0812-secret"}, readErr: repository.ErrNotFound}
+func TestALongNumberInAToolsAnswerIsNotRounded(t *testing.T) {
+	script := &scriptedTools{outcome: tools.Outcome{Status: tools.StatusSucceeded, Result: json.RawMessage(`{"id":123456789012345678}`)}}
 	server, key := toolServer(t, script)
-	if _, answer := server.callTool(t, key, "call-1", `{}`); answer["result"] != "0812-secret" {
-		t.Fatalf("first = %v", answer)
-	}
-	replay, _ := server.callTool(t, key, "call-1", `{}`)
-	if replay.Code != http.StatusOK || strings.Contains(replay.Body.String(), "0812-secret") {
-		t.Fatalf("replay past the run = %d %s, want the status without the answer", replay.Code, replay.Body)
+	if answer, _ := server.callTool(t, key, "call-1", `{}`); !strings.Contains(answer.Body.String(), "123456789012345678") {
+		t.Fatalf("answer = %s", answer.Body)
 	}
 }
 
@@ -194,7 +187,7 @@ func TestAToolCallsRefusals(t *testing.T) {
 		"a server fault":           {errors.New("disk on fire"), http.StatusInternalServerError, "could not be called"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			script := &scriptedTools{err: test.err}
+			script := &scriptedTools{startErr: test.err}
 			server, key := toolServer(t, script)
 			for _, idempotencyKey := range []string{"", "call-1"} {
 				refused, _ := server.callTool(t, key, idempotencyKey, `{"input":{}}`)
@@ -203,7 +196,7 @@ func TestAToolCallsRefusals(t *testing.T) {
 				}
 			}
 			// A refusal frees the key: the corrected retry runs.
-			script.err, script.outcome = nil, tools.Outcome{Status: tools.StatusSucceeded}
+			script.startErr, script.outcome = nil, tools.Outcome{Status: tools.StatusSucceeded}
 			if retried, _ := server.callTool(t, key, "call-1", `{"input":{"receipt":"SRV-1"}}`); retried.Code != http.StatusOK {
 				t.Errorf("the corrected retry = %d %s", retried.Code, retried.Body)
 			}

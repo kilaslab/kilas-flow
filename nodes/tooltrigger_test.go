@@ -109,12 +109,19 @@ func TestAToolTriggerRefusesWhatAnAgentCouldNotUse(t *testing.T) {
 	for index := range many {
 		many[index] = map[string]any{"name": "i" + strings.Repeat("x", index)}
 	}
+	wordy := make([]any, 40)
+	for index := range wordy {
+		wordy[index] = map[string]any{"name": "i" + strings.Repeat("x", index), "description": strings.Repeat("w", 2000)}
+	}
 	for name, test := range map[string]struct {
 		parameters map[string]any
 		says       string
 	}{
 		"no name":            {valid(map[string]any{"name": ""}), "tool name"},
 		"a name with spaces": {valid(map[string]any{"name": "cek status"}), "tool name"},
+		"a capital":          {valid(map[string]any{"name": "Check"}), "tool name"},
+		"a leading number":   {valid(map[string]any{"name": "1check"}), "tool name"},
+		"a dash in an input": {valid(map[string]any{"inputs": toolInputs(map[string]any{"name": "a-b"})}), "input 1 needs a name"},
 		"an expression":      {valid(map[string]any{"name": "{{ $vars.name }}"}), "tool name"},
 		"a long name":        {valid(map[string]any{"name": strings.Repeat("a", 65)}), "tool name"},
 		"no description":     {valid(map[string]any{"description": "  "}), "when to use it"},
@@ -126,7 +133,14 @@ func TestAToolTriggerRefusesWhatAnAgentCouldNotUse(t *testing.T) {
 		"a choice of text": {valid(map[string]any{"inputs": toolInputs(map[string]any{"name": "a", "type": "number", "choices": "one"})}), "not a valid number"},
 		"a fraction for a whole number": {valid(map[string]any{"inputs": toolInputs(
 			map[string]any{"name": "a", "type": "integer", "choices": "1.5"})}), "not a valid integer"},
-		"too many inputs": {valid(map[string]any{"inputs": toolInputs(many...)}), "at most 50"},
+		"not a number": {valid(map[string]any{"inputs": toolInputs(
+			map[string]any{"name": "a", "type": "number", "choices": "NaN"})}), "not a valid number"},
+		"an infinite number": {valid(map[string]any{"inputs": toolInputs(
+			map[string]any{"name": "a", "type": "number", "choices": "1,Inf"})}), "not a valid number"},
+		"a long choice": {valid(map[string]any{"inputs": toolInputs(
+			map[string]any{"name": "a", "choices": strings.Repeat("x", 201)})}), "longer than 200"},
+		"a schema too large to publish": {valid(map[string]any{"inputs": toolInputs(wordy...)}), "longer than 65536 bytes"},
+		"too many inputs":               {valid(map[string]any{"inputs": toolInputs(many...)}), "at most 50"},
 	} {
 		if err := definition.Validate(toolNode("t", test.parameters)); err == nil || !strings.Contains(err.Error(), test.says) {
 			t.Errorf("%s: error = %v, want one saying %q", name, err, test.says)

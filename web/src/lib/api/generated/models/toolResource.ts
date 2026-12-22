@@ -15,7 +15,7 @@ export interface ToolResource {
   inputSchema: ToolResourceInputSchema;
   /** The workflow's host metadata, as set with the tenant key. Absent when the workflow carries none. */
   metadata?: ToolResourceMetadata;
-  /** The name to call it by, unique in the workspace. Letters, numbers, underscores and dashes, at most 64. */
+  /** The name to call it by, unique in the workspace. Small letters, numbers and underscores, starting with a letter, at most 64. */
   name: string;
   /** The Tool Trigger that publishes it. */
   nodeId: string;

@@ -14,7 +14,7 @@ export interface ToolCallResource {
   error?: string;
   /** The run behind the call. */
   executionId: string;
-  /** The workflow's answer: any JSON value, or text when a Respond to Webhook node answered with text. Absent when it answered nothing. */
+  /** The workflow's answer: any JSON value, or text when a Respond to Webhook node answered with text. Absent when no Respond to Webhook node answered. */
   result?: unknown;
   /** succeeded with the result; failed when the workflow failed or was cancelled before it answered; running when it has not answered yet. */
   status: ToolCallResourceStatus;

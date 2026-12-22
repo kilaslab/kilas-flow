@@ -192,3 +192,48 @@ func TestAToolNameIsTakenOnce(t *testing.T) {
 		}
 	})
 }
+
+// Two activations that claim the same names in opposite orders end with one
+// owner and one conflict. In document order each would hold the name the other
+// waits for, which PostgreSQL ends as a deadlock.
+func TestActivationsClaimingTheSameNamesConflict(t *testing.T) {
+	eachDriver(t, func(t *testing.T, db *database.DB) {
+		ctx := context.Background()
+		tenant := repository.TenantScope{ID: "drv-tool-race"}
+		store := repository.NewWorkflowStore(db.DB).WithTools(parameterTools)
+		var ids []string
+		for id, names := range map[string][]string{"wf_race_a": {"one", "two"}, "wf_race_b": {"two", "one"}} {
+			saved, err := store.SaveDraft(ctx, tenant, toolDocument(id, names...))
+			if err != nil {
+				t.Fatalf("SaveDraft(%s) error = %v", id, err)
+			}
+			ids = append(ids, saved.ID)
+		}
+		for round := range 10 {
+			results := make(chan error, len(ids))
+			for _, id := range ids {
+				go func() {
+					_, err := store.Activate(ctx, tenant, id, toolCatalog())
+					results <- err
+				}()
+			}
+			refused := 0
+			for range ids {
+				var conflict *repository.ToolConflictError
+				if err := <-results; errors.As(err, &conflict) {
+					refused++
+				} else if err != nil {
+					t.Fatalf("round %d: Activate() error = %v, want a conflict or none", round, err)
+				}
+			}
+			if refused != 1 {
+				t.Fatalf("round %d: %d activations were refused, want one", round, refused)
+			}
+			for _, id := range ids {
+				if _, err := store.Deactivate(ctx, tenant, id); err != nil {
+					t.Fatalf("Deactivate() error = %v", err)
+				}
+			}
+		}
+	})
+}
