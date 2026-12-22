@@ -3,7 +3,12 @@ import { basename, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { parse } from 'svelte/compiler';
+import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
+
+import type { Definition } from '#lib/api/generated/models/index.js';
+import NodeIcon from '#lib/components/workflow-editor/node-icon.svelte';
+import { glyphClass, type NodeShape } from '#lib/workflow-editor/node-visual.js';
 
 import { readAppCss } from './app-css';
 import { scanSvelte, scanTs, sourceFiles, utilityOf, variantsOf, type ScanResult } from './class-scan';
@@ -19,6 +24,10 @@ import { scanSvelte, scanTs, sourceFiles, utilityOf, variantsOf, type ScanResult
 // size/width/height props must be 14, 16 or 20, and it sets no stroke of its
 // own. A parent that sizes the svgs inside it (`[&_svg]:size-4` in Button,
 // Select, the dropdown items) is held to the same three sizes.
+//
+// The picture of a node (node-glyph.svelte: a service's logo, or the type's own
+// glyph) is the exception the owner asked for on 2026-12-16: it is drawn large
+// on the canvas. Its sizes are the closed set in NODE_PICTURES below.
 
 const SRC = fileURLToPath(new URL('../../', import.meta.url));
 
@@ -236,6 +245,55 @@ describe('lucide icons at 14, 16 or 20 px with a 1.5 px stroke (FEAT-38je8w)', (
 				}
 				expect(declaration(rule.body, 'stroke-width'), `${rule.selector} stroke-width`).toBeUndefined();
 			}
+		});
+	});
+
+	describe('the picture of a node', () => {
+		/** Every size a node's picture is drawn at, in px; a new size is a decision, made here. */
+		const NODE_PICTURES = {
+			/** On a canvas tile, by its shape: a logo and a glyph alike. */
+			tile: { trigger: 32, step: 32, attachment: 24, hub: 20 } satisfies Record<NodeShape, number>,
+			/** In the tinted badge of the picker, the inspector and the lists (NodeIcon). */
+			badge: { sm: { logo: 16, glyph: 16 }, md: { logo: 20, glyph: 20 }, lg: { logo: 24, glyph: 20 } },
+			/** In a row of the logs panel. */
+			log: { logo: 16, glyph: 14 }
+		};
+		/** The one size-N class of a class list, in px. */
+		const px = (classes: string): number => {
+			const steps = [...classes.matchAll(/(?<![\w:-])size-([\d.]+)(?![\w.-])/g)].map((match) => Number(match[1]) * 4);
+			expect(steps, classes).toHaveLength(1);
+			return steps[0];
+		};
+
+		it('is 32 px on a step and a trigger, 24 px on an attachment, 20 px on a hub', () => {
+			for (const [shape, size] of Object.entries(NODE_PICTURES.tile)) expect(px(glyphClass(shape as NodeShape)), shape).toBe(size);
+		});
+
+		it('is 16, 20 or 24 px in a badge, where a lucide glyph stops at 20 px', () => {
+			const base: Definition = { type: 'kilasflow.set', version: 1, displayName: 'Set', category: 'Core', group: ['transform'], source: 'builtin', icon: { light: 'builtin:pencil-line' }, inputs: [], outputs: [], parameters: [], sharedSettings: [] };
+			const drawn = (definition: Definition, size: 'sm' | 'md' | 'lg') => {
+				const svg = /<svg[^>]*>/.exec(render(NodeIcon, { props: { definition, size } }).body);
+				return px(/class="([^"]*)"/.exec(svg![0])![1]);
+			};
+			for (const size of ['sm', 'md', 'lg'] as const) {
+				expect(drawn(base, size), `${size} glyph`).toBe(NODE_PICTURES.badge[size].glyph);
+				expect(drawn({ ...base, type: 'kilasflow.gmail' }, size), `${size} logo`).toBe(NODE_PICTURES.badge[size].logo);
+			}
+		});
+
+		it('is drawn nowhere at a size of its own', () => {
+			const uses = files.flatMap(({ file, source }) =>
+				file.endsWith('.svelte') ? [...source.matchAll(/<NodeGlyph\s([^>]*)\/>/g)].map((match) => `${basename(file)}: ${match[1].trim()}`) : []
+			);
+			expect(uses.sort()).toEqual([
+				'canvas-node.svelte: {visual} class={glyphClass(visual.shape)}',
+				'execution-canvas-node.svelte: {visual} class={glyphClass(visual.shape)}',
+				'logs-column.svelte: {visual} class="size-4" iconClass="size-3.5"',
+				'node-icon.svelte: {visual} class={glyph[size]} iconClass={icon[size]}'
+			]);
+			const log = uses.find((use) => use.startsWith('logs-column'))!;
+			expect(px(/\sclass="([^"]*)"/.exec(log)![1])).toBe(NODE_PICTURES.log.logo);
+			expect(px(/iconClass="([^"]*)"/.exec(log)![1])).toBe(NODE_PICTURES.log.glyph);
 		});
 	});
 
