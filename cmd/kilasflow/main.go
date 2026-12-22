@@ -29,6 +29,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/api/middleware"
 	"github.com/kilaslab/kilas-flow/internal/auth"
 	"github.com/kilaslab/kilas-flow/internal/binary"
+	"github.com/kilaslab/kilas-flow/internal/chatfiles"
 	"github.com/kilaslab/kilas-flow/internal/cli"
 	"github.com/kilaslab/kilas-flow/internal/config"
 	"github.com/kilaslab/kilas-flow/internal/credentials"
@@ -1137,6 +1138,7 @@ func run(args []string) error {
 	startHistorySweeper(ctx, cfg.History, workflows, log)
 	startExecutionPruner(ctx, cfg.Execution, executions, runtime.DiscardBinaries, log)
 	startUnsavedExecutionSweeper(ctx, executions, runtime.DiscardBinaries, log)
+	startHeldFilesSweeper(ctx, binaries, executions, log)
 	startOutboxPruner(ctx, cfg.Notifications, outbox, log)
 	go endpointlog.Sweep(ctx, endpointRequests, time.Hour, log, nil)
 	go webhook.SweepDeliveries(ctx, workflows, time.Hour, log, nil)
@@ -1652,6 +1654,43 @@ func startUnsavedExecutionSweeper(
 				if discarded > 0 {
 					log.Info("discarded executions that are not kept", "executions", discarded)
 				}
+			}
+		}
+	}()
+}
+
+// startHeldFilesSweeper deletes the files of chat messages that were stored
+// but whose run never was: the process died in between, or lost the database
+// while it queued the run. It is the only thing that can find them, because
+// every other deletion starts from an execution (see package chatfiles). It
+// looks once at start, since a crash is what leaves them, and then on the
+// retention tick; the look is one directory that is almost always empty.
+func startHeldFilesSweeper(ctx context.Context, store binary.Store, executions *repository.GORMExecutionStore, log *slog.Logger) {
+	if store == nil || executions == nil {
+		return
+	}
+	exists := func(ctx context.Context, tenantID, executionID string) (bool, error) {
+		_, _, err := executions.ExecutionState(ctx, repository.TenantScope{ID: tenantID}, executionID)
+		if errors.Is(err, repository.ErrNotFound) {
+			return false, nil
+		}
+		return err == nil, err
+	}
+	go func() {
+		ticker := time.NewTicker(executionSweepInterval)
+		defer ticker.Stop()
+		for {
+			deleted, err := chatfiles.Sweep(ctx, store, exists, time.Now().Add(-chatfiles.HoldGrace))
+			if err != nil && ctx.Err() == nil {
+				log.Error("deleting the files of chat messages that never became a run", "error", err)
+			}
+			if deleted > 0 {
+				log.Info("deleted the files of chat messages that never became a run", "messages", deleted)
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
 			}
 		}
 	}()

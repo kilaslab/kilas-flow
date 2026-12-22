@@ -17,6 +17,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 
 	"github.com/kilaslab/kilas-flow/internal/ai"
+	"github.com/kilaslab/kilas-flow/internal/chatfiles"
 	"github.com/kilaslab/kilas-flow/internal/config"
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/database"
@@ -77,6 +78,21 @@ func (runner *recordingRunner) QueueWebhook(ctx context.Context, binding reposit
 		return execution.Record{}, err
 	}
 	record, err := runner.Service.QueueWebhook(ctx, binding, payload)
+	if err == nil {
+		runner.mu.Lock()
+		runner.queued = append(runner.queued, record.ID)
+		runner.mu.Unlock()
+	}
+	return record, err
+}
+
+func (runner *recordingRunner) QueueWebhookFiles(ctx context.Context, binding repository.WebhookBinding, payload json.RawMessage, files []chatfiles.File) (execution.Record, error) {
+	if runner.fails != nil {
+		err := runner.fails
+		runner.fails = nil
+		return execution.Record{}, err
+	}
+	record, err := runner.Service.QueueWebhookFiles(ctx, binding, payload, files)
 	if err == nil {
 		runner.mu.Lock()
 		runner.queued = append(runner.queued, record.ID)
