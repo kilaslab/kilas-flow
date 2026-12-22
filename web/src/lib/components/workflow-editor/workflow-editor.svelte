@@ -780,7 +780,9 @@
 	// The panel's column, the canvas's new width and the reveal land in the
 	// frame that opens it; the fields inside are built in the next one, while
 	// the panel is still all but transparent. Together they were one frame of
-	// 50 ms and more beside a 300-node canvas. Moving to another node, the
+	// 50 to 67 ms beside a 300-node canvas on CI. The reveal stays in the first:
+	// a frame later, the narrower canvas had already dropped the tiles at its
+	// right edge and had to mount them again (100 ms). Moving to another node, the
 	// panel already open, swaps its fields at once as before.
 	let inspectorFilled = $state(false);
 	$effect(() => {
@@ -2676,9 +2678,14 @@
 
 	<div class="relative flex min-h-0 flex-1 flex-col overflow-x-clip lg:grid" style={showInspector || selectedUncatalogued ? `grid-template-columns: minmax(0,1fr) ${railWidth.px}px` : 'grid-template-columns: minmax(0,1fr)'}>
 		<!-- tabindex makes this a place focus can land after a node is deleted; -1
-		     keeps it out of the tab sequence. -->
+		     keeps it out of the tab sequence.
+		     will-change keeps the canvas on a compositor layer of its own: without
+		     it, a panel that animates over the canvas (the node picker) had every
+		     tile under it painted again as it opened, which on 300 nodes stalled
+		     its entrance (FEAT-ys734v AC2). opacity rather than transform, which
+		     would also make this the containing block of fixed descendants. -->
 		<div class="flex min-h-0 flex-1 flex-col">
-		<div bind:this={canvasRegion} bind:clientWidth={canvasWidth} bind:clientHeight={canvasHeight} tabindex="-1" class="focus-region relative min-h-0 flex-1 overflow-hidden" data-testid="workflow-canvas">
+		<div bind:this={canvasRegion} bind:clientWidth={canvasWidth} bind:clientHeight={canvasHeight} tabindex="-1" class="focus-region relative min-h-0 flex-1 overflow-hidden will-change-[opacity]" data-testid="workflow-canvas">
 			<!-- Selection must not reorder the canvas: a sticky note selected with
 			     the default elevation jumped above the steps it groups and hid
 			     them, and its own ring is visible without the lift. -->
