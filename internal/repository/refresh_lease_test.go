@@ -186,6 +186,7 @@ func TestARenewalLeaseWhoseHolderDiedExpires(t *testing.T) {
 	tenant := repository.TenantScope{ID: "default"}
 	created := seedAuthorizationCode(t, inner, tenant, provider.server.URL)
 
+	began := time.Now()
 	held, err := leases.Claim(context.Background(), repository.IdempotencyClaim{
 		Tenant: tenant, Key: repository.RenewalLeaseKey(created.ID, "old-refresh"), Operation: "oauth2-refresh",
 		RequestHash: strings.Repeat("0", 64), Token: "dead-holder",
@@ -194,7 +195,6 @@ func TestARenewalLeaseWhoseHolderDiedExpires(t *testing.T) {
 	if err != nil || !held.Acquired {
 		t.Fatalf("Claim() = %+v, %v", held, err)
 	}
-	began := time.Now()
 	_, fields, err := store.Resolve(context.Background(), tenant, created.ID)
 	if err != nil || fields["access_token"] != "new-access" || provider.requests.Load() != 1 {
 		t.Fatalf("Resolve() = %q, %v after %d requests; want one refresh once the dead lease expired",

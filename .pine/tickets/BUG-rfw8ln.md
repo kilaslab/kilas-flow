@@ -14,7 +14,7 @@ updated: "2026-12-22T23:00:00Z"
 reliability,credentials
 
 # Acceptance Criteria
-- [x] A run that waits for another server's OAuth2 token refresh gives up once the lease of a dead server has run out for two polls. The deadline was compared with the time the refused claim was answered, not the time it was asked, so a claim asked while the lease still stood and answered late ended the run with 'another server has been refreshing its token for too long'. Found through one red CI run of TestARenewalLeaseWhoseHolderDiedExpires.
+- [x] A run that waits for another server's OAuth2 token refresh takes the lease over once it has run out, and gives up when it is still refused two polls after a lease's length of waiting. The deadline was compared with the time the refused claim was answered, not the time it was asked, so a claim asked while the lease still stood and answered late ended the run with 'another server has been refreshing its token for too long'. Found through one red CI run of TestARenewalLeaseWhoseHolderDiedExpires.
 
 # Implementation Plan
 

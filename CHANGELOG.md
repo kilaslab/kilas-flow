@@ -2425,11 +2425,11 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Fixed
 
-- **A run no longer fails its sign-in because the database was slow.** With
-  several servers, a run that waits for another one to renew an OAuth2 token
-  gives up two minutes after that one died. A database that answered late at
-  that moment ended the run with "another server has been refreshing its token
-  for too long", although the token could be renewed by then.
+- **A run no longer gives up on a token refresh just before it could do it
+  itself.** With several servers, a run that found another one renewing the same
+  OAuth2 token waits for it, and takes over when that server has died. A database
+  that answered late at the end of the wait, two minutes, ended the run with
+  "another server has been refreshing its token for too long" instead.
 - **The editor says what each parameter is for again.** Every node describes its
   parameters, and since the editor's fields were redrawn none of it was shown. A
   question mark beside a field's name, there when the pointer or the keyboard is
