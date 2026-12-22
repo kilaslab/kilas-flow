@@ -136,7 +136,7 @@ test.describe('macro', () => {
 		await still(page, 'picker-open');
 		const list = picker.getByRole('listbox');
 		const box = (await list.boundingBox())!;
-		const rec = new Recorder(page, 'picker', 7);
+		const rec = new Recorder(page, 'picker', 13);
 		await rec.begin({ x: box.x + box.width * 0.62, y: box.y + 120 });
 		rec.mark('scroll');
 		const t0 = Date.now();
@@ -179,7 +179,7 @@ test.describe('macro', () => {
 		await settle(page, 1500);
 		const first = await centre(page, rows('in').nth(0));
 		const last = await centre(page, rows('in').nth(4));
-		const rec = new Recorder(page, 'node-view', 7);
+		const rec = new Recorder(page, 'node-view', 34);
 		await rec.begin({ x: first.x, y: first.y - 40 });
 		await rec.hold(0.3);
 		await rec.glide(first.x + 12, last.y, 3.4);

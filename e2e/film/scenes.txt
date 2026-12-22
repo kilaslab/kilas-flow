@@ -1,1 +1,1 @@
--g typing|picker|node.view|widget|chat.run|orders.run
+-g node.picker|node.view
