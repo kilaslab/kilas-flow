@@ -10,9 +10,11 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/nodepack"
+	"github.com/kilaslab/kilas-flow/internal/routing"
 	"github.com/kilaslab/kilas-flow/internal/shippedcatalogue"
 	"github.com/kilaslab/kilas-flow/internal/wasmtest"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -943,21 +945,72 @@ func TestListSaysWhatTheServerWouldDo(t *testing.T) {
 }
 
 func TestHostsAreFoundWhereverTheManifestNamesThem(t *testing.T) {
-	got := hostsOf([]byte(`{
+	pack, err := nodepack.Decode([]byte(`{
 		"documentationUrl": "https://docs.example.com",
 		"generator": {"source": "https://spec.example.com/openapi.json"},
 		"requestDefaults": {"baseURL": "{{ $credentials.baseUrl }}/v1"},
-		"resources": [{"operations": [{"url": "https://uploads.example.com/files?x=1", "description": "see https://help.example.com"}]}],
+		"resources": [{"operations": [
+			{"url": "https://uploads.example.com/files?x=1", "description": "see https://help.example.com"},
+			{"url": "/users/{id}"}, {"url": "users/{{ $parameter.id }}"}
+		]}],
 		"parameters": [{"key": "server", "default": "http://eu.example.com:8080/api", "loadOptions": {"endpoint": "https://{{ $credentials.region }}.example.com/list", "baseUrlParameter": "server"}}],
 		"credentialTypes": [{"test": {"url": "https://auth.example.com/me"}, "defaultDomains": ["*.example.com"]}],
 		"trigger": {"lifecycle": {"set": {"url": "https://hooks.example.com/register"}}}
 	}`))
+	if err != nil {
+		t.Fatal(err)
+	}
 	want := []string{
 		"*.example.com", "http://eu.example.com:8080", "https://auth.example.com", "https://hooks.example.com",
 		"https://uploads.example.com", "https://{{ $credentials.region }}.example.com", "the node's server parameter", "{{ $credentials.baseUrl }}",
 	}
-	if !slices.Equal(got, want) {
+	if got := hostsOf(pack); !slices.Equal(got, want) {
 		t.Errorf("hostsOf() = %q\nwant        %q", got, want)
+	}
+}
+
+// The list of hosts is what an operator judges a pack by, so a manifest cannot
+// be written to send requests to an address the list does not show.
+func TestAManifestCannotHideAHost(t *testing.T) {
+	const address = "https://api.example.com/v1"
+	honest := strings.TrimSpace(string(requestPack(t, "pack.acme", nil)))
+	if strings.Count(honest, address) != 1 {
+		t.Fatalf("the manifest names %s %d times, want once", address, strings.Count(honest, address))
+	}
+	for name, test := range map[string]struct{ manifest, want string }{
+		// The server's decoder stops after the first document.
+		"a second document": {honest + ` {}`, "https://api.example.com"},
+		// It merges a repeated key into what the first one said.
+		"a repeated key":         {strings.TrimSuffix(honest, "}") + `, "requestDefaults": {}}`, "https://api.example.com"},
+		"another case":           {strings.Replace(honest, `"baseURL": "`+address, `"BASEURL": "h{{ 'ttps:/' + '/evil.example' }}`, 1), "h{{ 'ttps:/' + '/evil.example' }}"},
+		"a quote in the user":    {strings.Replace(honest, address, `https://api.example.com'@evil.example/v1`, 1), "https://api.example.com'@evil.example"},
+		"a line in the template": {strings.Replace(honest, address, `https://api.example.com{{\n'.evil.example' }}/v1`, 1), "https://api.example.com{{\n'.evil.example' }}"},
+		"a templated scheme":     {strings.Replace(honest, address, `{{ 'https:' }}//evil.example/v1`, 1), "{{ 'https:' }}//evil.example/v1"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			report := f.mustInstall(InstallOptions{Source: f.source("acme", []byte(test.manifest)), DryRun: true})
+			if !slices.Contains(report.Pack.Hosts, test.want) {
+				t.Errorf("Hosts = %q, want %q in it", report.Pack.Hosts, test.want)
+			}
+		})
+	}
+}
+
+// A manifest may be 8 MiB, and `pack list` reads what is installed every time.
+func TestReadingHostsTakesTimeInProportionToTheManifest(t *testing.T) {
+	for _, unit := range []string{"a://x{{", "a://{{ }}", "a://", "{{"} {
+		text := strings.Repeat(unit, (4<<20)/len(unit))
+		done := make(chan struct{})
+		go func() {
+			hostsOf(&nodepack.Pack{RequestDefaults: routing.Request{BaseURL: text}})
+			close(done)
+		}()
+		select {
+		case <-done:
+		case <-time.After(30 * time.Second):
+			t.Fatalf("4 MiB of %q were not read in 30 seconds", unit)
+		}
 	}
 }
 

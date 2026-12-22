@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -62,7 +61,7 @@ func describe(name string, manifest []byte, pack *nodepack.Pack) Pack {
 	described := Pack{
 		Name: name, NodeType: pack.Type, Version: pack.Version.String(), DisplayName: pack.DisplayName,
 		Kind: PackRequests, SHA256: nodepack.Checksum(manifest),
-		Hosts:               hostsOf(manifest),
+		Hosts:               hostsOf(pack),
 		CredentialTypes:     []string{},
 		AddsCredentialTypes: []string{},
 		VisibleTo:           append([]string{}, pack.VisibleTo...),
@@ -118,22 +117,25 @@ var proseKeys = map[string]bool{
 // addressKeys hold an address, so a template that opens one stands for the host.
 var addressKeys = map[string]bool{"baseURL": true, "url": true, "endpoint": true}
 
-var (
-	// absoluteAddress is a scheme and a host, where the host may be templated.
-	absoluteAddress = regexp.MustCompile(`[A-Za-z][A-Za-z0-9+.-]*://(?:\{\{.*?\}\}|[^/?#\s"'{}\\])+`)
-	leadingTemplate = regexp.MustCompile(`^\s*\{\{.*?\}\}`)
-)
-
-// hostsOf is every address a manifest names, wherever it names it.
+// hostsOf is every address a pack names, wherever it names it.
 //
-// It walks the document rather than the few fields that hold an address today:
-// a request can be overridden per operation, a picker loads from its own
+// It walks the whole document rather than the few fields that hold an address
+// today: a request can be overridden per operation, a picker loads from its own
 // endpoint, a trigger registers itself and a credential is tested somewhere. A
 // list that reads too much is a question an operator can answer; one that
 // misses a host is a promise the pack does not keep.
-func hostsOf(manifest []byte) []string {
+//
+// The document is the decoded pack written out again and not the manifest's
+// bytes. The server decodes a repeated key by merging and ignores what follows
+// the first document, so reading the bytes another way would let a manifest
+// show one address here and use another.
+func hostsOf(pack *nodepack.Pack) []string {
+	encoded, err := nodepack.Encode(pack)
+	if err != nil {
+		return []string{}
+	}
 	var document any
-	if err := json.Unmarshal(manifest, &document); err != nil {
+	if err := json.Unmarshal(encoded, &document); err != nil {
 		return []string{}
 	}
 	found := map[string]bool{}
@@ -151,12 +153,12 @@ func hostsOf(manifest []byte) []string {
 				walk(key, nested)
 			}
 		case string:
-			for _, address := range absoluteAddress.FindAllString(typed, -1) {
+			for _, address := range addressesIn(typed) {
 				found[address] = true
 			}
 			if addressKeys[key] {
-				if template := leadingTemplate.FindString(typed); template != "" {
-					found[strings.TrimSpace(template)] = true
+				if host := hostOfAddress(typed); host != "" {
+					found[host] = true
 				}
 			}
 			if key == "baseUrlParameter" {
@@ -177,3 +179,90 @@ func hostsOf(manifest []byte) []string {
 
 	return hosts
 }
+
+// hostOfAddress is the scheme and host of a string that is requested, with the
+// templates in them, or empty for a path below another field's address.
+//
+// Unlike a string that merely mentions an address, this one is an address to
+// its first slash whatever characters it holds: `https://a.example'@b.example`
+// goes to b.example.
+func hostOfAddress(value string) string {
+	value = strings.TrimSpace(value)
+	lastClose := strings.LastIndex(value, "}}")
+	if scheme := strings.Index(value, "://"); scheme > 0 && isScheme(value[:scheme]) {
+		return value[:hostEnd(value, scheme+3, lastClose, "/?#")]
+	}
+	end := hostEnd(value, 0, lastClose, "/?#")
+	// A template, a {path} placeholder or a colon in the first segment can
+	// become a scheme and a host; without one it stays a relative path.
+	if !strings.ContainsAny(value[:end], "{:") {
+		return ""
+	}
+	// The segment may be the scheme alone, and what follows it the host.
+	if rest := value[end:]; strings.HasPrefix(rest, "//") || strings.HasPrefix(rest, "/{") {
+		return value
+	}
+
+	return value[:end]
+}
+
+// addressesIn is every scheme and host in a text. It reads the text once: a
+// manifest may be megabytes of somebody else's making.
+func addressesIn(text string) []string {
+	lastClose := strings.LastIndex(text, "}}")
+	var found []string
+	for from := 0; ; {
+		at := strings.Index(text[from:], "://")
+		if at < 0 {
+			return found
+		}
+		at += from
+		start := at
+		for start > from && isSchemeByte(text[start-1]) {
+			start--
+		}
+		for start < at && !isLetter(text[start]) {
+			start++
+		}
+		host := at + len("://")
+		end := hostEnd(text, host, lastClose, "/?#\"'\\{} \t\r\n\f\v")
+		if start < at && end > host {
+			found = append(found, text[start:end])
+		}
+		from = end
+	}
+}
+
+// hostEnd is where the host that starts at from ends: at the first of stops
+// outside a {{ template }}. lastClose is the last "}}" of the text, found once
+// by the caller, so an unclosed template is not searched for its end each time.
+func hostEnd(text string, from, lastClose int, stops string) int {
+	for from < len(text) {
+		if strings.HasPrefix(text[from:], "{{") && lastClose >= from+2 {
+			from += 2 + strings.Index(text[from+2:], "}}") + 2
+			continue
+		}
+		if strings.IndexByte(stops, text[from]) >= 0 {
+			return from
+		}
+		from++
+	}
+
+	return from
+}
+
+func isScheme(text string) bool {
+	for index := range len(text) {
+		if !isSchemeByte(text[index]) {
+			return false
+		}
+	}
+
+	return text != "" && isLetter(text[0])
+}
+
+func isSchemeByte(char byte) bool {
+	return isLetter(char) || char >= '0' && char <= '9' || char == '+' || char == '.' || char == '-'
+}
+
+func isLetter(char byte) bool { return char >= 'a' && char <= 'z' || char >= 'A' && char <= 'Z' }
