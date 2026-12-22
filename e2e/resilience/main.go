@@ -36,6 +36,7 @@ func run() error {
 		kill      = flags.Bool("kill", false, "upgrade: end the old release with SIGKILL")
 		rows      = flags.Int("rows", 2000, "upgrade: rows in each tenant's data table")
 		sdk       = flags.String("sdk", "", "upgrade: directory with @kilaslab/flow-sdk@0.1.0 installed")
+		pictures  = flags.String("pictures", "", "upgrade: take screenshots before and after into this directory (needs Playwright in e2e)")
 		duration  = flags.Duration("duration", time.Hour, "soak: how long the load lasts")
 		rate      = flags.Float64("rate", 1, "soak: scales the load; 1 is about 11 requests a second")
 		only      = flags.String("only", "", "faults: run the scenarios whose name contains this")
@@ -77,7 +78,7 @@ func run() error {
 		}
 		report, err = runUpgrade(ctx, upgradeOptions{
 			Old: old, New: bin, Driver: *driver, Split: *split, Kill: *kill,
-			WorkDir: *workDir, Rows: *rows, SDK: *sdk, Admin: server,
+			WorkDir: *workDir, Rows: *rows, SDK: *sdk, Admin: server, Pictures: *pictures,
 		})
 	case "faults":
 		return runFaults(ctx, faultOptions{Binary: bin, PGBin: *pgBin, WorkDir: *workDir}, *only, *out)

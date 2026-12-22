@@ -25,6 +25,10 @@ on:
       soak:
         description: How long the soak lasts (0 skips it, 5h is the most a runner allows)
         default: 1h
+      pictures:
+        description: Take screenshots of the dashboard before and after the upgrade
+        type: boolean
+        default: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -68,8 +72,21 @@ jobs:
       - name: Install the SDK of the old release
         run: npm install --prefix "$RUNNER_TEMP/sdk" --ignore-scripts --no-audit --no-fund @kilaslab/flow-sdk@0.1.0
 
+      # Only for the pictures: a browser, and a binary with the dashboard in it.
+      - uses: ./.github/actions/js-toolchain
+        if: inputs.pictures
+      - name: Install a browser and build the dashboard
+        if: inputs.pictures
+        run: |
+          pnpm --dir e2e install --frozen-lockfile
+          pnpm --dir e2e exec playwright install --with-deps chromium
+          pnpm --dir web install --frozen-lockfile
+          make build-web
+
       - name: Upgrade
-        run: make resilience-upgrade RESILIENCE_ARGS="-sdk $RUNNER_TEMP/sdk -work-dir $RUNNER_TEMP/work -pg-bin /usr/lib/postgresql/16/bin ${{ matrix.args }}"
+        run: >-
+          make resilience-upgrade RESILIENCE_ARGS="-sdk $RUNNER_TEMP/sdk -work-dir $RUNNER_TEMP/work
+          -pg-bin /usr/lib/postgresql/16/bin ${{ matrix.args }} ${{ inputs.pictures && '-pictures e2e/resilience/results/pictures' || '' }}"
         env:
           KILASFLOW_RESILIENCE_ADMIN_DSN: postgres://postgres:hunter2@127.0.0.1:5432/postgres?sslmode=disable
 

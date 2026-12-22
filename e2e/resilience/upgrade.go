@@ -20,11 +20,12 @@ type upgradeOptions struct {
 	Driver   string
 	Split    bool
 	// Kill ends the old release with SIGKILL instead of SIGTERM.
-	Kill    bool
-	WorkDir string
-	Rows    int
-	SDK     string // directory with @kilaslab/flow-sdk@0.1.0 installed, "" to skip
-	Admin   *postgresAdmin
+	Kill     bool
+	WorkDir  string
+	Rows     int
+	SDK      string // directory with @kilaslab/flow-sdk@0.1.0 installed, "" to skip
+	Pictures string // directory for screenshots before and after, "" for none
+	Admin    *postgresAdmin
 }
 
 func (options upgradeOptions) name() string {
@@ -83,6 +84,9 @@ func runUpgrade(ctx context.Context, options upgradeOptions) (*Report, error) {
 			return nil, fmt.Errorf("snapshot before: %w", err)
 		}
 	}
+	if err := takePictures(ctx, options, seeded.Tenants[0], "before"); err != nil {
+		return nil, err
+	}
 	pendingSince := time.Now()
 	if err := seedPending(ctx, seeded); err != nil {
 		return nil, fmt.Errorf("leave work outstanding: %w", err)
@@ -124,6 +128,9 @@ func runUpgrade(ctx context.Context, options upgradeOptions) (*Report, error) {
 			err = differences(compareSnapshots(before[tenant.ID], after))
 		}
 		report.check(tenant.ID+": everything the API answered reads the same", err)
+	}
+	if options.Pictures != "" {
+		report.check("the dashboard shows the old installation", takePictures(ctx, options, seeded.Tenants[0], "after"))
 	}
 	tablesAfter, err := deployment.readTables(ctx)
 	if err == nil {
@@ -603,6 +610,35 @@ func checkRefusal(ctx context.Context, options upgradeOptions, deployment *Deplo
 	// Both ways round, so that something added shows as well.
 	all := func(string, map[string]string) bool { return false }
 	return differences(append(compareTables(before, after, all), compareTables(after, before, all)...))
+}
+
+// takePictures photographs the dashboard as a signed-in user sees it.
+func takePictures(ctx context.Context, options upgradeOptions, tenant *Tenant, when string) error {
+	if options.Pictures == "" {
+		return nil
+	}
+	if err := os.MkdirAll(options.Pictures, 0o755); err != nil {
+		return err
+	}
+	cookie, err := login(ctx, tenant.Client.base, tenant.UserEmail, tenant.UserPassword)
+	if err != nil {
+		return err
+	}
+	page, err := tenant.Client.call(ctx, http.MethodGet, "/executions?status=succeeded&workflowId="+tenant.Workflows["orders"], nil)
+	if err != nil {
+		return err
+	}
+	runs := list(page, "items")
+	if len(runs) == 0 {
+		return errors.New("no finished order to show")
+	}
+	cmd := exec.CommandContext(ctx, "node", "e2e/resilience/pictures.mjs")
+	cmd.Env = append(os.Environ(), "BASE_URL="+tenant.Client.base, "COOKIE="+cookie, "WORKFLOW="+tenant.Workflows["orders"],
+		"EXECUTION="+text(runs[0], "id"), "DATASTORE="+tenant.Datastore, "OUT="+filepath.Join(options.Pictures, when))
+	if output, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("pictures: %w: %s", err, output)
+	}
+	return nil
 }
 
 func runOldSDK(ctx context.Context, options upgradeOptions, seeded *installation) error {
