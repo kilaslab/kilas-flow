@@ -122,6 +122,17 @@ func TestHostEventSubscriptionsTableNameSurvivesTheNamerRoundTrip(t *testing.T) 
 	}
 }
 
+func TestToolBindingsTableNameSurvivesTheNamerRoundTrip(t *testing.T) {
+	t.Parallel()
+
+	if got := (toolBindingModel{}).TableName(schema.NamingStrategy{}); got != "tool_bindings" {
+		t.Fatalf("empty prefix: TableName = %q, want tool_bindings", got)
+	}
+	if got := (toolBindingModel{}).TableName(schema.NamingStrategy{TablePrefix: "kflow_"}); got != "kflow_tool_bindings" {
+		t.Fatalf("kflow_ prefix: TableName = %q, want kflow_tool_bindings", got)
+	}
+}
+
 func TestHostEventDeliveriesTableNameSurvivesTheNamerRoundTrip(t *testing.T) {
 	t.Parallel()
 

@@ -203,6 +203,7 @@
   "executions_trigger_schedule": "Jadwal",
   "executions_trigger_poll": "Polling",
   "executions_trigger_host_event": "Peristiwa host",
+  "executions_trigger_tool": "Panggilan alat",
   "executions_trigger_subworkflow": "Sub-alur kerja",
   "executions_all_triggers": "Semua pemicu",
   "executions_finished_at": "Selesai",

@@ -570,6 +570,8 @@
         "kilasflow schedule list",
         "kilasflow schedule preview",
         "kilasflow schedule update",
+        "kilasflow tool call",
+        "kilasflow tool list",
         "kilasflow workflow activate",
         "kilasflow workflow deactivate",
         "kilasflow workflow get",

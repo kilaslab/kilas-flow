@@ -1302,6 +1302,15 @@ func (handler *Workflows) problem(ctx context.Context, err error) error {
 		}
 		return &huma.ErrorModel{Status: http.StatusConflict, Title: "Conflict", Detail: detail}
 	}
+	// And for a published tool: the host calls it by name alone.
+	var toolConflict *repository.ToolConflictError
+	if errors.As(err, &toolConflict) {
+		detail := "another workflow already publishes a tool named " + toolConflict.Name + ": rename one of them"
+		if toolConflict.WorkflowID != "" && !confined {
+			detail = "workflow " + toolConflict.WorkflowID + " already publishes a tool named " + toolConflict.Name + ": rename one of them"
+		}
+		return &huma.ErrorModel{Status: http.StatusConflict, Title: "Conflict", Detail: detail}
+	}
 	var unanchored *repository.EndpointUnanchoredError
 	if errors.As(err, &unanchored) {
 		return huma.Error403Forbidden("this embed session cannot activate " + unanchored.Method + " " + unanchored.Pattern +
