@@ -569,10 +569,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   first four also need a tenant-wide key, as the server already required.
 
 - **n8n template coverage: 364 of the 500 most-viewed templates import ready**
+- **n8n template coverage: 365 of the 500 most-viewed templates import ready**
   (only credentials left to attach), up from 326. The scoreboard in
   `internal/interop/n8n/templates/COVERAGE.md` is regenerated; 39 templates
-  became ready and one (2395) now stops at a Chat Trigger whose opening
-  messages are an expression.
+  became ready this round, and 2395 is ready again now that a Chat Trigger's
+  opening messages marked as an expression without `{{ }}` import as text.
 
 - `server.public_url` must now be an absolute `http` or `https` URL when it is set: the
   server refuses to start on a value such as `flows.example.com` or `https://`. Such a
