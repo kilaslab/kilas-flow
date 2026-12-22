@@ -370,6 +370,18 @@ type cachedServiceAccountToken struct {
 	expiry      time.Time
 }
 
+// TransientTokenError is a token exchange that may succeed if it is sent
+// again: the endpoint could not be reached, broke off its answer, throttled
+// the request or failed itself. It reads as the error it carries.
+type TransientTokenError struct {
+	Err error
+	// RetryAfter is the endpoint's Retry-After header, or empty.
+	RetryAfter string
+}
+
+func (transient *TransientTokenError) Error() string { return transient.Err.Error() }
+func (transient *TransientTokenError) Unwrap() error { return transient.Err }
+
 // serviceAccountMint is one exchange in progress, so callers asking for the
 // same token at once wait for one request instead of sending one each.
 type serviceAccountMint struct {
@@ -583,7 +595,7 @@ func (source *ServiceAccountTokens) exchange(ctx context.Context, key ServiceAcc
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return "", 0, ctxErr
 		}
-		return "", 0, fmt.Errorf("the Google token endpoint could not be reached")
+		return "", 0, &TransientTokenError{Err: errors.New("the Google token endpoint could not be reached")}
 	}
 	defer response.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(response.Body, 64<<10))
@@ -591,7 +603,7 @@ func (source *ServiceAccountTokens) exchange(ctx context.Context, key ServiceAcc
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return "", 0, ctxErr
 		}
-		return "", 0, fmt.Errorf("the Google token response could not be read")
+		return "", 0, &TransientTokenError{Err: errors.New("the Google token response could not be read")}
 	}
 	var decoded struct {
 		AccessToken      string `json:"access_token"`
@@ -602,7 +614,11 @@ func (source *ServiceAccountTokens) exchange(ctx context.Context, key ServiceAcc
 	}
 	parseErr := json.Unmarshal(body, &decoded)
 	if response.StatusCode >= 300 || decoded.Error != "" {
-		return "", 0, serviceAccountRefusal(response.StatusCode, decoded.Error, decoded.ErrorDescription, assertion, key.subject != "")
+		refusal := serviceAccountRefusal(response.StatusCode, decoded.Error, decoded.ErrorDescription, assertion, key.subject != "")
+		if response.StatusCode == http.StatusTooManyRequests || response.StatusCode >= 500 {
+			return "", 0, &TransientTokenError{Err: refusal, RetryAfter: response.Header.Get("Retry-After")}
+		}
+		return "", 0, refusal
 	}
 	if parseErr != nil {
 		return "", 0, fmt.Errorf("the Google token response is not JSON")

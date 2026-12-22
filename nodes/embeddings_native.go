@@ -39,6 +39,7 @@ import (
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/ai"
+	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
@@ -144,6 +145,11 @@ type providerEmbeddings struct {
 	// unless the descriptor's maxRetries says otherwise.
 	retries int
 }
+
+// maxEmbeddingsRetries is the most a node's own maxRetries is followed to. A
+// retry waits up to ten seconds, so ten outlast a throttle of over a minute,
+// and a mistyped number does not keep a run at a provider that is down.
+const maxEmbeddingsRetries = 10
 
 // providerCall is one batch's request before it is signed.
 type providerCall struct {
@@ -517,7 +523,7 @@ func (executor *EmbeddingsExecutor) embedWithProvider(ctx context.Context, nodeN
 	ctx = safehttp.WithCredentialScope(ctx, scope)
 	retries := provider.retries
 	if value, present := descriptor["maxRetries"]; present && provider.retries > 0 {
-		retries = positiveInt(numberValue(value))
+		retries = min(positiveInt(numberValue(value)), maxEmbeddingsRetries)
 	}
 	batches := embeddingBatches(prepared, batchSize, batchChars)
 	answers, err := inParallel(ctx, len(batches), provider.parallel, func(ctx context.Context, index int) ([][]float64, error) {
@@ -610,7 +616,15 @@ func (executor *EmbeddingsExecutor) sendProviderAttempt(ctx context.Context, pro
 	switch {
 	case provider.authorize != nil:
 		if err := provider.authorize(attemptCtx, executor, secret, call, outbound, body); err != nil {
-			return nil, false, 0, err
+			// Google's token endpoint gets the request's own chances: its
+			// passing failures, and an attempt whose time ran out there.
+			var transient *credentials.TransientTokenError
+			retryAfter := ""
+			if errors.As(err, &transient) {
+				retryAfter = transient.RetryAfter
+			}
+			again := ctx.Err() == nil && (transient != nil || errors.Is(err, context.DeadlineExceeded))
+			return nil, again, embeddingsRetryDelay(attempt, retryAfter), err
 		}
 	case call.keyHeader != "":
 		outbound.Header.Set(call.keyHeader, apiKey)
