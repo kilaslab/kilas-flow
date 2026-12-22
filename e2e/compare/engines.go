@@ -28,6 +28,7 @@ const (
 	redisPort    = 56380
 	kilasPort    = 18090
 	n8nPort      = 18091
+	lockPort     = 18089
 )
 
 // Options is the machine layout and the images, the same for every engine.
@@ -35,7 +36,7 @@ type Options struct {
 	KilasImage, N8nImage, PostgresImage, RedisImage string
 	AppCPUs, BackendCPUs                            string
 	MemoryMiB                                       int
-	KilasWorkers, N8nPool                           int
+	KilasWorkers, Pool                              int
 	Stub                                            string // host:port
 }
 
@@ -136,10 +137,11 @@ func (e *Engine) run(ctx context.Context, name, image string, memoryMiB int, sec
 	}
 	arguments = append(append(arguments, image), command...)
 	id, err := docker(ctx, environment, arguments...)
+	// Even a container that failed to start exists and has to be removed.
+	e.containers = append(e.containers, full)
 	if err != nil {
 		return err
 	}
-	e.containers = append(e.containers, full)
 	e.usage.ids = append(e.usage.ids, id)
 	return nil
 }
@@ -156,7 +158,7 @@ func (e *Engine) startKilas(ctx context.Context) error {
 		"KILASFLOW_OUTBOUND_ALLOWED_HOSTS=" + host, "KILASFLOW_OUTBOUND_ALLOWED_PRIVATE_ENDPOINTS=" + e.options.Stub,
 	}
 	if e.Database == "postgres" {
-		public = append(public, "KILASFLOW_DATABASE_DRIVER=postgres",
+		public = append(public, "KILASFLOW_DATABASE_DRIVER=postgres", "KILASFLOW_DATABASE_MAX_OPEN_CONNS="+strconv.Itoa(e.options.Pool),
 			fmt.Sprintf("KILASFLOW_DATABASE_DSN=postgres://bench@127.0.0.1:%d/%s?sslmode=disable", postgresPort, e.dbName))
 	}
 	begin := time.Now()
@@ -193,12 +195,16 @@ func (e *Engine) startN8n(ctx context.Context) error {
 		"N8N_LISTEN_ADDRESS=127.0.0.1", "N8N_PORT=" + strconv.Itoa(n8nPort), "N8N_LOG_LEVEL=warn", "GENERIC_TIMEZONE=UTC",
 		// Nothing leaves the machine: no telemetry, version check or templates.
 		"N8N_DIAGNOSTICS_ENABLED=false", "N8N_VERSION_NOTIFICATIONS_ENABLED=false", "N8N_TEMPLATES_ENABLED=false",
-		"N8N_PERSONALIZATION_ENABLED=false", "N8N_SECURE_COOKIE=false",
+		"N8N_PERSONALIZATION_ENABLED=false", "N8N_COMMUNITY_PACKAGES_ENABLED=false", "N8N_SECURE_COOKIE=false",
 	}
 	if e.Database == "postgres" {
+		pool := e.options.Pool
+		if e.Kind == "n8n-queue" {
+			pool = max(pool/3, 2) // one share for each of its three processes
+		}
 		public = append(public, "DB_TYPE=postgresdb", "DB_POSTGRESDB_HOST=127.0.0.1", "DB_POSTGRESDB_PORT="+strconv.Itoa(postgresPort),
 			"DB_POSTGRESDB_DATABASE="+e.dbName, "DB_POSTGRESDB_USER=bench", "DB_POSTGRESDB_PASSWORD=unused",
-			"DB_POSTGRESDB_POOL_SIZE="+strconv.Itoa(e.options.N8nPool))
+			"DB_POSTGRESDB_POOL_SIZE="+strconv.Itoa(pool))
 	}
 	secrets := map[string]string{"N8N_ENCRYPTION_KEY": hex.EncodeToString(secret(24))}
 	e.base = "http://127.0.0.1:" + strconv.Itoa(n8nPort)
@@ -384,12 +390,15 @@ func (e *Engine) Saved(ctx context.Context, key string) (succeeded, other int, e
 func (e *Engine) Settle(ctx context.Context, key string, want int) (succeeded, other int, err error) {
 	if e.Database != "postgres" {
 		time.Sleep(2 * time.Second)
-		return want, 0, nil
+		return 0, 0, nil
 	}
 	for deadline := time.Now().Add(time.Minute); ; time.Sleep(250 * time.Millisecond) {
 		succeeded, other, err = e.Saved(ctx, key)
-		if err != nil || succeeded >= want || time.Now().After(deadline) {
+		if err != nil || succeeded == want && other == 0 {
 			return succeeded, other, err
+		}
+		if time.Now().After(deadline) {
+			return succeeded, other, fmt.Errorf("%d runs stored as succeeded and %d as something else, want %d and none", succeeded, other, want)
 		}
 	}
 }
@@ -423,6 +432,9 @@ func (e *Engine) Stop() {
 	ctx := context.Background()
 	if len(e.containers) > 0 {
 		_, _ = docker(ctx, nil, append([]string{"rm", "-f", "-v"}, e.containers...)...)
+	}
+	if e.Kind == "n8n-queue" {
+		_, _ = docker(ctx, nil, "rm", "-f", "-v", prefix+"redis")
 	}
 	if e.Database == "postgres" {
 		_, _ = query(ctx, "bench", "DROP DATABASE IF EXISTS "+e.dbName+" WITH (FORCE)")

@@ -10,7 +10,9 @@ from statistics import median
 
 
 def spread(rows, field, digits=1):
-    values = [row.get(field, 0) for row in rows]
+    values = [row[field] for row in rows if field in row]
+    if not values:
+        return ""
     middle = f"{median(values):,.{digits}f}"
     if len(values) < 2 or min(values) == max(values):
         return middle

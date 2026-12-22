@@ -12,7 +12,8 @@ measured load, memory limits or start-up.
 ## Run it
 
 It needs Docker and four cores. Nothing leaves the machine once the images are
-pulled: n8n runs with its telemetry, version check and templates off, and its
+pulled: n8n runs with its telemetry, version check,
+templates and community packages off, and its
 owner account is a throwaway on a local instance.
 
 ```sh
@@ -52,6 +53,9 @@ python3 e2e/compare/summarise.py load.jsonl        # Markdown tables
   autovacuum would have done within a minute.
 - **The tail is charged.** Processor time is read after the engine has stored
   every run, so work it puts off until after the answer still counts.
+- **No partial figures.** A measurement without a correct answer, with a run
+  missing from the database after a minute, or cut short is marked failed and
+  left out of the tables.
 - **Everything saved.** Both keep the full data of every run.
 
 ## Differences it cannot remove
@@ -62,9 +66,18 @@ python3 e2e/compare/summarise.py load.jsonl        # Markdown tables
 - `-kilasflow-workers` is raised from its default of 10 to 32, because n8n runs
   any number of executions at once. With 10, a workload that waits on another
   service is limited to ten runs at a time.
-- `-n8n-pool` is raised from its default of 2 to 10 connections.
+- `-pool` gives each engine the same 40 PostgreSQL connections. n8n's default
+  is 2, and KilasFlow's follows its workers.
+- `n8n-queue` is one main process and two workers of 16 runs each. The three
+  share the two cores, and each has a third of the memory and connections.
 - KilasFlow's webhook allowance per tenant is raised out of the way; n8n has
   none.
+- Checking for stored runs asks PostgreSQL four times a second, and that small
+  cost is counted in both engines' database time.
+- Memory is what the processes allocated themselves, without the file cache.
+  A round's workloads run in one process, so a peak includes what the ones
+  before it left behind.
+- On SQLite only the answers are checked, not the stored runs.
 - n8n does more than KilasFlow in ways no number here shows, starting with the
   number of integrations.
 - The callers are a closed loop: each waits for its answer before it asks

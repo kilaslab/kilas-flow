@@ -96,8 +96,8 @@ func outputs(targets ...string) map[string]any {
 func document(key string, nodes []any, connections map[string]any) map[string]any {
 	return map[string]any{
 		"name": "Compare " + key, "nodes": nodes, "connections": connections,
-		// Both engines keep every run's full data and write it when the run
-		// ends; -progress switches both to writing each step as it happens.
+		// Both engines keep every run's full data. -progress has n8n write each
+		// step as it happens, which KilasFlow does on PostgreSQL either way.
 		"settings": map[string]any{
 			"executionOrder": "v1", "saveDataSuccessExecution": "all",
 			"saveDataErrorExecution": "all", "saveExecutionProgress": false,

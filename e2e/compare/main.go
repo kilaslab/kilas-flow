@@ -84,14 +84,20 @@ func (s *session) fail(suite, kind string, round int, workload string, err error
 
 // backends is PostgreSQL, and Redis while queue mode runs: work an engine
 // causes outside its own containers.
-func (s *session) backends() Usage {
-	var usage Usage
-	for _, name := range []string{"postgres", "redis"} {
-		if id, err := docker(s.ctx, nil, "inspect", "-f", "{{.Id}}", prefix+name); err == nil {
-			usage.ids = append(usage.ids, id)
-		}
+func (s *session) backends(kind string) (Usage, error) {
+	names := []string{"postgres"}
+	if kind == "n8n-queue" {
+		names = append(names, "redis")
 	}
-	return usage
+	var usage Usage
+	for _, name := range names {
+		id, err := docker(s.ctx, nil, "inspect", "-f", "{{.Id}}", prefix+name)
+		if err != nil {
+			return usage, err
+		}
+		usage.ids = append(usage.ids, id)
+	}
+	return usage, nil
 }
 
 // measure drives one workload at each caller count on a running engine.
@@ -125,9 +131,14 @@ func (s *session) measure(suite string, engine *Engine, round int, workload Work
 			return
 		}
 	}
+	backends, err := s.backends(engine.Kind)
+	if err != nil {
+		s.fail(suite, engine.Kind, round, workload.Key, err)
+		return
+	}
 	for _, count := range callers {
 		before, err := engine.usage.CPUSeconds()
-		backendBefore, backendErr := s.backends().CPUSeconds()
+		backendBefore, backendErr := backends.CPUSeconds()
 		if err = errors.Join(err, backendErr); err != nil {
 			s.fail(suite, engine.Kind, round, workload.Key, err)
 			return
@@ -138,7 +149,7 @@ func (s *session) measure(suite string, engine *Engine, round int, workload Work
 		sent += result.Completed
 		saved, other, settleErr := engine.Settle(s.ctx, workload.Key, sent)
 		after, err := engine.usage.CPUSeconds()
-		backendAfter, backendErr := s.backends().CPUSeconds()
+		backendAfter, backendErr := backends.CPUSeconds()
 		record := Record{
 			Suite: suite, Engine: engine.Kind, Database: s.database, Round: round, Workload: workload.Key, Progress: s.progress,
 			LoadResult: &result, Sent: sent, Saved: saved, SavedOther: other, PeakMiB: stopPeak(), StolenSeconds: stolen() - stolenBefore,
@@ -150,7 +161,11 @@ func (s *session) measure(suite string, engine *Engine, round int, workload Work
 			record.CPUMsPerRun = (after - before) * 1000 / float64(result.Completed)
 			record.BackendCPUMs = (backendAfter - backendBefore) * 1000 / float64(result.Completed)
 		}
-		if err := errors.Join(settleErr, err, backendErr); err != nil {
+		if result.Completed == 0 {
+			err = errors.Join(err, fmt.Errorf("no correct answer: %v", result.Errors))
+		}
+		// An interrupt cuts the window short, so what it holds is no measurement.
+		if err := errors.Join(settleErr, err, backendErr, s.ctx.Err()); err != nil {
 			record.Failure = err.Error()
 		}
 		s.write(record)
@@ -221,13 +236,13 @@ func main() {
 	flag.StringVar(&options.BackendCPUs, "backend-cpus", "2", "cores PostgreSQL and Redis may use")
 	flag.IntVar(&options.MemoryMiB, "memory", 4096, "memory limit of the engine, MiB")
 	flag.IntVar(&options.KilasWorkers, "kilasflow-workers", 32, "KilasFlow's execution.max_concurrent (its default is 10; n8n has no limit)")
-	flag.IntVar(&options.N8nPool, "n8n-pool", 10, "n8n's PostgreSQL pool size (its default is 2)")
+	flag.IntVar(&options.Pool, "pool", 40, "PostgreSQL connections each engine may hold (n8n's default is 2, KilasFlow's follows its workers)")
 	suite := flag.String("suite", "load", "load, startup")
 	engines := flag.String("engines", "kilasflow,n8n", "engines to run, of kilasflow, n8n and n8n-queue")
 	database := flag.String("database", "postgres", "postgres or sqlite")
 	only := flag.String("only", "", "comma-separated workload keys (default: all)")
 	callersText := flag.String("callers", "1,32", "concurrent callers, one measurement each")
-	rounds := flag.Int("rounds", 3, "rounds; every round starts each engine fresh, in alternating order")
+	rounds := flag.Int("rounds", 4, "rounds, best an even number; every round starts each engine fresh, in alternating order")
 	duration := flag.Duration("duration", 10*time.Second, "length of one measurement")
 	warm := flag.Duration("warm", 5*time.Second, "warm-up before each workload")
 	idle := flag.Duration("idle", 30*time.Second, "wait before idle memory is read (startup suite)")
@@ -260,7 +275,13 @@ type runPlan struct {
 }
 
 func run(ctx context.Context, options Options, plan runPlan) error {
-	var err error
+	// The containers have fixed names and ports, so a second run would remove
+	// the first one's.
+	lock, err := net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(lockPort))
+	if err != nil {
+		return fmt.Errorf("another comparison is running: %w", err)
+	}
+	defer lock.Close()
 	if options.Stub, err = startStub(); err != nil {
 		return err
 	}
@@ -276,10 +297,11 @@ func run(ctx context.Context, options Options, plan runPlan) error {
 	if err := encoder.Encode(map[string]any{
 		"suite": "environment", "at": time.Now().UTC().Format(time.RFC3339), "arguments": os.Args[1:],
 		"harnessCommit": commandOutput("git", "rev-parse", "HEAD"), "kernel": commandOutput("uname", "-srm"),
-		"cpu":   commandOutput("sh", "-c", "grep -m1 'model name' /proc/cpuinfo | cut -d: -f2; nproc"),
+		"cpu":   commandOutput("sh", "-c", "grep -m1 'model name' /proc/cpuinfo | cut -d: -f2; nproc --all"),
 		"load":  commandOutput("cut", "-d ", "-f1-3", "/proc/loadavg"),
-		"kilas": imageFacts(options.KilasImage), "n8n": imageFacts(options.N8nImage), "postgres": imageFacts(options.PostgresImage),
-		"appCpus": options.AppCPUs, "backendCpus": options.BackendCPUs, "memoryMiB": options.MemoryMiB, "n8nPool": options.N8nPool,
+		"kilas": imageFacts(options.KilasImage), "n8n": imageFacts(options.N8nImage), "postgres": imageFacts(options.PostgresImage), "redis": imageFacts(options.RedisImage),
+		"appCpus": options.AppCPUs, "backendCpus": options.BackendCPUs, "memoryMiB": options.MemoryMiB, "pool": options.Pool, "kilasWorkers": options.KilasWorkers,
+		"uncommitted": commandOutput("git", "status", "--porcelain") != "",
 	}); err != nil {
 		return err
 	}
@@ -331,12 +353,17 @@ func (s *session) round(plan runPlan, kind string, round int, workloads []Worklo
 		s.fail(plan.suite, kind, round, probe.Key, err)
 		return
 	}
+	backends, err := s.backends(kind)
+	if err != nil {
+		s.fail(plan.suite, kind, round, probe.Key, err)
+		return
+	}
 	time.Sleep(plan.idle)
 	before, errBefore := engine.usage.CPUSeconds()
-	backendBefore, errBackendBefore := s.backends().CPUSeconds()
+	backendBefore, errBackendBefore := backends.CPUSeconds()
 	time.Sleep(10 * time.Second)
 	after, errAfter := engine.usage.CPUSeconds()
-	backendAfter, errBackendAfter := s.backends().CPUSeconds()
+	backendAfter, errBackendAfter := backends.CPUSeconds()
 	memory, errMemory := engine.usage.MemoryMiB()
 	record := Record{
 		Suite: plan.suite, Engine: kind, Database: s.database, Round: round, Progress: s.progress,
