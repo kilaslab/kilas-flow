@@ -629,6 +629,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   text. Such a run takes about a quarter of the processor time it did. A payload
   with nothing to withhold is stored as the node made it, so keys keep their
   order and long numbers their digits.
+- **Long loops no longer slow down as they go, and data is copied less.** Each
+  pass of Loop Over Items copied everything the loop held, so its cost grew with
+  the square of its length. Nodes, expressions and the recorded steps now read
+  one copy of a node's data, and a node still gets its own to work on.
 - **Less work for the database.** Steps saved as they finish are no longer
   prepared a second time when the run ends, a held webhook request reads its
   run's status less often while it listens for the answer, and an idle server

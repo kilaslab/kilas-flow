@@ -378,7 +378,7 @@ func executeSet(ctx context.Context, node workflow.IRNode, input workflow.NodeIn
 			}
 		}
 		for copy := 0; copy < copies; copy++ {
-			items = append(items, cloneItem(built))
+			items = append(items, passItem(built))
 		}
 	}
 	return workflow.NodeOutput{items}, nil
@@ -401,18 +401,28 @@ func setItem(node workflow.IRNode, resolved map[string]any, item workflow.Item) 
 			return workflow.Item{}, err
 		}
 		for key, value := range includedFields(resolved, item) {
-			built.JSON[key] = cloneValue(value)
+			built.JSON[key] = value
 		}
 		for key, value := range body {
-			built.JSON[key] = cloneValue(value)
+			built.JSON[key] = value
 		}
 	} else {
-		for key, value := range includedFields(resolved, item) {
-			built.JSON[key] = cloneValue(value)
-		}
 		rows, err := readAssignments(resolved["assignments"])
 		if err != nil {
 			return workflow.Item{}, err
+		}
+		// A dotted name is written into an object that is already there, which
+		// may be another field's value too, or belong to the node an expression
+		// read it from. Without one, nothing placed on the item is written to.
+		place := func(value any) any { return value }
+		for _, row := range rows {
+			if dotted && strings.Contains(row.Name, ".") {
+				place = cloneValue
+				break
+			}
+		}
+		for key, value := range includedFields(resolved, item) {
+			built.JSON[key] = place(value)
 		}
 		ignoreErrors, _ := options["ignoreConversionErrors"].(bool)
 		// In order, so two rows writing the same field settle the way the user
@@ -427,7 +437,7 @@ func setItem(node workflow.IRNode, resolved map[string]any, item workflow.Item) 
 				// is the only other honest answer.
 				value = row.Value
 			}
-			writeField(built.JSON, row.Name, cloneValue(value), dotted)
+			writeField(built.JSON, row.Name, place(value), dotted)
 		}
 	}
 
@@ -557,7 +567,7 @@ func executeIF(ctx context.Context, node workflow.IRNode, input workflow.NodeInp
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", node.Name, err)
 		}
-		routed := cloneItem(item)
+		routed := passItem(item)
 		if routed.Paired == nil {
 			routed.Paired = &workflow.PairedItem{SourceNodeID: node.ID, SourcePort: "main", ItemIndex: index}
 		}
@@ -785,7 +795,7 @@ func mergeItems(items []workflow.Item) workflow.Item {
 	merged := workflow.Item{JSON: map[string]any{}}
 	for _, item := range items {
 		for key, value := range item.JSON {
-			merged.JSON[key] = cloneValue(value)
+			merged.JSON[key] = value
 		}
 		for key, reference := range item.Binary {
 			if merged.Binary == nil {
@@ -869,6 +879,30 @@ func validateMergeConfiguration(node workflow.Node) error {
 	return validateMergeMode(node)
 }
 
+// passItem is an item an executor hands on as it is, for the ones that choose,
+// order or route items and change nothing in them. Its PairedItem is its own,
+// which the runner stamps.
+//
+// Its data is not copied. An executor's input is a deep copy made for it, and
+// what it returns is only read from then on (see the runner's shareItems), so
+// the same data may even leave on several outputs. An executor that writes into
+// an item it returns uses cloneItem.
+func passItem(item workflow.Item) workflow.Item {
+	if item.Paired != nil {
+		paired := *item.Paired
+		item.Paired = &paired
+	}
+	return item
+}
+
+func passItems(items []workflow.Item) []workflow.Item {
+	passed := make([]workflow.Item, len(items))
+	for index, item := range items {
+		passed[index] = passItem(item)
+	}
+	return passed
+}
+
 // cloneItem is the twin of the runner's, and carries provenance for the same
 // reason: an executor that maps items one to one loses the correspondence the
 // moment it appends to a fresh slice unless the clone brings it along.
@@ -883,14 +917,6 @@ func cloneItem(item workflow.Item) workflow.Item {
 	if item.Paired != nil {
 		paired := *item.Paired
 		cloned.Paired = &paired
-	}
-	return cloned
-}
-
-func cloneItems(items []workflow.Item) []workflow.Item {
-	cloned := make([]workflow.Item, len(items))
-	for index, item := range items {
-		cloned[index] = cloneItem(item)
 	}
 	return cloned
 }

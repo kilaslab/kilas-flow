@@ -116,11 +116,11 @@ func executeLoop(ctx context.Context, ir workflow.IRNode, input workflow.NodeInp
 	state, returning := decodeLoopState(fields)
 	if !returning {
 		// First entry: the upstream items are the work.
-		state = loopState{Pending: cloneItems(incoming)}
+		state = loopState{Pending: incoming}
 	} else {
 		// The body came back: everything it produced is this iteration's
 		// result.
-		state.Collected = append(state.Collected, cloneItems(incoming)...)
+		state.Collected = append(state.Collected, incoming...)
 	}
 
 	if len(state.Pending) == 0 {
@@ -149,7 +149,7 @@ func executeLoop(ctx context.Context, ir workflow.IRNode, input workflow.NodeInp
 	state.Pending = state.Pending[size:]
 	state.Cursor += size
 	encodeLoopState(fields, state)
-	return workflow.NodeOutput{[]workflow.Item{}, cloneItems(batch)}, nil
+	return workflow.NodeOutput{[]workflow.Item{}, passItems(batch)}, nil
 }
 
 // decodeLoopState reads the state the runner kept for this node. It reports
@@ -201,7 +201,10 @@ func resetLoopState(fields map[string]any) {
 func stateItems(raw any) []workflow.Item {
 	switch typed := raw.(type) {
 	case []workflow.Item:
-		return cloneItems(typed)
+		// As stored, because a loop reads both its lists on every iteration:
+		// copying them made each one cost as much as the whole loop holds. The
+		// runner copies them where it matters, into a checkpoint.
+		return typed
 	case []any:
 		encoded, err := json.Marshal(typed)
 		if err != nil {
