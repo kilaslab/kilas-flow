@@ -80,3 +80,24 @@ func TestAWaitingTimerExecutionAnswersWithItsResumeTimeAndNoApprovalPage(t *test
 		t.Errorf("approval wait = (%q, %v), want the approval page and no resume time", output.Body.ApprovalURL, output.Body.ResumeAt)
 	}
 }
+
+// An embed session reads that its workflow's run waits and until when, but not
+// the links that answer the wait: they work for whoever holds them, and an
+// embed session may answer none.
+func TestAnEmbedSessionReadsAWaitWithoutItsLinks(t *testing.T) {
+	resumeAt := time.Date(2026, 9, 23, 10, 5, 0, 0, time.UTC)
+	controller := &waitingController{
+		record: execution.Record{ID: "exec-1", WorkflowID: "wf-1", Status: execution.StatusWaiting, Trigger: execution.TriggerManual},
+		links:  engine.ResumeLinks{ResumeURL: "/resume/tok", ApprovalURL: "/approve/tok", ResumeAt: &resumeAt, ChatWait: true, ChatMessage: "Which size?"},
+	}
+	output, err := NewExecutions(controller, nil, nil, fixedTenant("tenant-a"), nil).Get(embedded(t, ada()), &executionPathInput{ID: "exec-1"})
+	if err != nil {
+		t.Fatalf("Get() error = %v", err)
+	}
+	if encoded, _ := json.Marshal(output.Body); strings.Contains(string(encoded), "/tok") {
+		t.Errorf("body = %s, want no link that answers the wait", encoded)
+	}
+	if output.Body.ResumeAt == nil || output.Body.WaitingChatMessage == nil {
+		t.Errorf("resumeAt = %v, waitingChatMessage = %v, want both kept", output.Body.ResumeAt, output.Body.WaitingChatMessage)
+	}
+}

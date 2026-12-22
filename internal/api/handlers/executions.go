@@ -965,8 +965,13 @@ func (handler *Executions) Get(ctx context.Context, input *executionPathInput) (
 		// Respond to Chat node asked.
 		if linker, ok := handler.controller.(waitingLinker); ok {
 			if links, found := linker.WaitingLinks(ctx, handler.tenants.Resolve(ctx), record.ID); found {
-				resource.ResumeURL = links.ResumeURL
-				resource.ApprovalURL = links.ApprovalURL
+				// Either link answers the wait for whoever holds it, with no
+				// session behind the call, and an embed session may answer
+				// none (see the /resume arm of the authority gate).
+				if _, embedded := middleware.EmbedSessionFrom(ctx); !embedded {
+					resource.ResumeURL = links.ResumeURL
+					resource.ApprovalURL = links.ApprovalURL
+				}
 				resource.ResumeAt = links.ResumeAt
 				if links.ChatWait {
 					question := links.ChatMessage
