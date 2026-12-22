@@ -68,7 +68,7 @@ Open **http://localhost:8080/app/workflows**, click **New workflow**, name it
 
 ### Receive the order
 
-Click **Add first workflow step**, search for **Webhook** and pick it. Its
+Click the **+** above **Start with a trigger**, search for **Webhook** and pick it. Its
 settings open beside the canvas. Set:
 
 | Field | Value |
@@ -125,20 +125,20 @@ Replace its sample with:
 }
 ```
 
-and click **Run with this request**. Each node gets a tick as it finishes. Click
-**Price order** to see what came in beside what went out:
+and click **Run with this request**. Each node gets a tick as it finishes.
+Double-click **Price order** to see what came in beside what went out:
 
 ```text
 { "customer": "Ada", "total": 135, "status": "review" }
 ```
 
-Every run is kept, wherever it was started. **Open this workflow's executions**
+Every run is kept, wherever it was started. The **Executions** tab in the toolbar
 lists them, and you can open any of them to look inside each step again.
 
 ## 4. Switch it on and call it
 
-Save, then turn on the **Workflow active** switch in the toolbar. Click the
-**Webhook** node. **Webhook URL** now shows the address and says that it is live.
+Save, then turn on the switch marked **Inactive** in the toolbar. It now says
+**Active**. Click the **Webhook** node. **Webhook URL** now shows the address and says that it is live.
 Copy it into a variable in a terminal, `WEBHOOK_URL=http://localhost:8080/webhook/…`,
 and send two orders:
 

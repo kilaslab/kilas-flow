@@ -1861,9 +1861,24 @@ const (
 	externalSecretTokenPrefix = "KILASFLOW_EXTERNAL_SECRET_TOKEN_"
 )
 
+// composeVariables are what this repository's Compose files read from .env for
+// themselves: the image, the port on the host, the PostgreSQL container's
+// account and the agent runner's memory. The same .env is the server's
+// env_file, so they reach it too, and "matches nothing and was ignored" about
+// the port somebody has just moved reads as if moving it had failed.
+var composeVariables = map[string]bool{
+	"KILASFLOW_AGENT_RUNNER_MEMORY": true,
+	"KILASFLOW_HOST_PORT":           true,
+	"KILASFLOW_IMAGE":               true,
+	"KILASFLOW_POSTGRES_DB":         true,
+	"KILASFLOW_POSTGRES_PASSWORD":   true,
+	"KILASFLOW_POSTGRES_USER":       true,
+}
+
 // readDirectly reports whether the process reads an environment variable itself
 // instead of through the configuration tree: one a *_env setting names, a
 // workflow variable, a secret binding's manager token, or one of the CLI's two.
+// The Compose files' own variables count too: Compose has read them.
 //
 // Only what is read is exempt. A variable a setting used to name and no longer
 // does — the setting was pointed elsewhere — is ignored now, and says so.
@@ -1871,7 +1886,7 @@ func readDirectly(variable string, named map[string]bool) bool {
 	return named[variable] ||
 		strings.HasPrefix(variable, workflowEnvPrefix) ||
 		strings.HasPrefix(variable, externalSecretTokenPrefix) ||
-		variable == cliURLVar || variable == cliTokenVar
+		variable == cliURLVar || variable == cliTokenVar || composeVariables[variable]
 }
 
 // variablesNamedByConfig returns the environment variables the configuration

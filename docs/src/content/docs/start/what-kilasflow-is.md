@@ -44,9 +44,9 @@ Sheets, AI models and more. [All nodes](/reference/node-catalogue/) describes
 each of them. If one you need is missing, you can call any HTTP API, write
 JavaScript, or [add your own nodes](/guides/build-nodes-for-your-api/).
 
-KilasFlow also reads and writes n8n's workflow files. It is not a copy of n8n:
-none of n8n's code is in it, only its file format, written again from scratch.
-[Import from n8n](/guides/n8n-migration/) says what an import keeps.
+KilasFlow also reads and writes n8n's workflow files. It is not a copy of n8n and
+contains none of its code: the part that reads and writes those files was written
+from scratch. [Import from n8n](/guides/n8n-migration/) says what an import keeps.
 
 The licence is Apache-2.0. You may embed KilasFlow, put your own name on it, and
 sell what you build with it.
@@ -71,6 +71,9 @@ dies in the middle of a run, another worker picks the run up and repeats it. A
 step that had already charged a card can charge it again, so where the service
 accepts an idempotency key (a name for the call, so that it counts once), send
 one. A run that was waiting is safe: it continues from where it stopped.
+
+**A run stops after two minutes** unless its workflow sets another limit. Time
+spent waiting does not count.
 
 **One wait lasts seven days at most.** A step that waits for a call, and names
 no deadline, gives up after 24 hours. A workflow called by another workflow

@@ -968,6 +968,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Fixed
 
+- **The server no longer warns about settings that are Docker Compose's.**
+  Setting `KILASFLOW_HOST_PORT` or `KILASFLOW_IMAGE` in `.env`, as the Compose
+  files ask, made it log that the key "matches nothing and was ignored".
 - **An object an expression builds leaves out what is not there.**
   `{{ { name: $json.name, reason: $json.reason } }}` with no `reason` sent
   `"reason": null`, which many APIs read as "clear it". The member is now left

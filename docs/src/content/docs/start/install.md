@@ -1,11 +1,12 @@
 ---
 title: Installation
-description: Start KilasFlow on your machine with Docker and open the editor. It takes a few minutes, and nothing else has to be installed.
+description: Start KilasFlow on your machine with Docker and open the editor. It takes a few minutes.
 ---
 
 ## Start it with Docker
 
-You need Git and Docker.
+You need Git, Docker and `openssl`, which macOS and most Linux systems already
+have.
 
 ```sh title="Terminal"
 git clone https://github.com/kilaslab/kilas-flow
@@ -191,14 +192,14 @@ hides the page's own address from the server.
 
 ## Warnings in the log
 
-A first start prints two or three warnings. Each one names something that is
-switched off, not something that broke:
+A first start prints a few warnings. None of these means that something broke:
 
 | Warning | What it means |
 | --- | --- |
 | `the API is unauthenticated` | Anyone who can reach the port can do anything. See [Turning authentication on](#turning-authentication-on). |
 | `embed signing key is not set` | The editor cannot be embedded in another app yet. The [Embed quickstart](/guides/embed-quickstart/) sets it. |
 | `credential encryption key is not set` | You skipped the `printf` line above. Workflows cannot store passwords or API keys until it is set. |
+| `configuration key matches nothing and was ignored` | A name in `.env` that the server doesn't know, usually a typing mistake. `v0.1.0` also says it about `KILASFLOW_IMAGE` and `KILASFLOW_HOST_PORT`, which are for Docker Compose. That is harmless. |
 
 Keep a copy of `KILASFLOW_ENCRYPTION_KEY` somewhere other than `.env`. If you
 lose or replace it, the credentials it protected cannot be read again. To change
