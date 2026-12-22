@@ -960,13 +960,6 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Fixed
 
-- **While its database is away, the server asks callers to try again.** A
-  webhook delivery that arrived while PostgreSQL restarted was answered `404`,
-  the answer for an address that does not exist, which some senders take as a
-  reason to stop. An API key, a signed-in session or a chat's visitor was
-  answered `401`, as if the sign-in were no good, and the page of a waiting
-  form said that the form was gone. All of them are now `503` with
-  `Retry-After`. Nothing was accepted and lost before, and nothing is now.
 - **An object an expression builds leaves out what is not there.**
   `{{ { name: $json.name, reason: $json.reason } }}` with no `reason` sent
   `"reason": null`, which many APIs read as "clear it". The member is now left
@@ -1039,6 +1032,13 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 - Right-clicking a node near the canvas's right edge keeps its menu open. Opening the inspector panned the canvas to the node, and that pan closed the menu before anything in it could be chosen; the canvas now moves once the menu is closed. The menu itself is kept inside the canvas the inspector leaves.
 
+- **While its database is away, the server asks callers to try again.** A
+  webhook delivery that arrived while PostgreSQL restarted was answered `404`,
+  the answer for an address that does not exist, which some senders take as a
+  reason to stop. An API key, a signed-in session or a chat's visitor was
+  answered `401`, as if the sign-in were no good, and the page of a waiting
+  form said that the form was gone. All of them are now `503` with
+  `Retry-After`. Nothing was accepted and lost before, and nothing is now.
 - Skeleton rows in the light theme are dark enough to read as placeholders (1.3:1 on the page, was 1.18:1).
 
 - Start and last-called timestamps in the executions and API tables use tabular figures, and a sticky note's image chip reads in the sans family. Clean reimplementation inspired by n8n's table and canvas UX.
