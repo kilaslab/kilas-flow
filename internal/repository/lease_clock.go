@@ -46,20 +46,25 @@ var monotonicStart = time.Now()
 func (clock *leaseClock) expiry(wall time.Time, elapsed, lease time.Duration) time.Time {
 	clock.mu.Lock()
 	defer clock.mu.Unlock()
+	// Two workers claim at once, and the one that read the clocks first may
+	// get here second. Its reading is older news than what is known already.
+	if elapsed < clock.elapsed {
+		return wall.Add(-clock.ahead)
+	}
+	if elapsed >= clock.until {
+		clock.ahead = 0
+	}
 	if !clock.wall.IsZero() {
 		// Round(0) drops the monotonic reading a time.Time carries, so this
 		// difference is the wall clock's alone.
 		jump := wall.Round(0).Sub(clock.wall) - (elapsed - clock.elapsed)
 		// A lease is renewed every third of its length, so at least two
 		// thirds of it are left at any time and a smaller jump ends none.
-		if jump > lease/4 {
+		if lease > 0 && jump > lease/4 {
 			clock.ahead += jump
 			clock.until = elapsed + lease
 		}
 	}
 	clock.wall, clock.elapsed = wall.Round(0), elapsed
-	if elapsed >= clock.until {
-		clock.ahead = 0
-	}
 	return wall.Add(-clock.ahead)
 }

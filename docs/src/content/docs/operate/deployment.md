@@ -164,11 +164,16 @@ What breaks it:
   `execution.default_timeout`, 30 seconds at least, renewed every third of
   that) considers their leases expired and reclaims executions that are still
   running. Persistence stays at-most-once (fencing), but the graph's side
-  effects (HTTP calls, sent messages) happen twice. Run NTP on every worker.
+  effects (HTTP calls, sent messages) happen twice. Run NTP on every worker. Give
+  them all the same `execution.default_timeout` too: a worker judges the
+  others' leases by the length of its own.
   A clock that *jumps* ahead is another matter and is taken care of: when a
   laptop wakes, a paused virtual machine resumes or NTP makes a large
   correction, a process judges leases by the clock as it was for one lease
-  longer, so the workers that are alive have time to renew.
+  longer, so the workers that are alive have time to renew. A process that was
+  itself paused renews the leases of its own runs before it claims anything;
+  if it was paused for longer than a lease, another worker has taken them over
+  in the meantime, as it would for a process that died.
 - **SQLite.** One writer, no `LISTEN`/`NOTIFY`, one file: never point two
   processes at the same SQLite database. Multi-worker topologies require
   the PostgreSQL driver.

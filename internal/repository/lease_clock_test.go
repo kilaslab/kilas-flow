@@ -41,6 +41,17 @@ func TestLeasesAreJudgedByTheOldClockForOneLeaseAfterAJump(t *testing.T) {
 			{"second", 30*time.Minute + time.Minute, time.Minute, 30 * time.Minute},
 			{"one lease after the second", 30*time.Minute + 5*time.Minute, 5 * time.Minute, 0},
 		},
+		"a second jump after the first was over": {
+			{"start", 0, 0, 0},
+			{"first", 10*time.Minute + time.Second, time.Second, 10 * time.Minute},
+			{"second, hours later", 5*time.Hour + 30*time.Minute, 5 * time.Hour, 20 * time.Minute},
+		},
+		"readings that arrive out of order": {
+			{"start", 0, 0, 0},
+			{"on waking", time.Hour + 2*time.Second, 2 * time.Second, time.Hour},
+			{"read before the machine slept", time.Second, time.Second, time.Hour},
+			{"the next one", time.Hour + 3*time.Second, 3 * time.Second, time.Hour},
+		},
 		"a correction too small to end a renewed lease": {
 			{"start", 0, 0, 0}, {"corrected", 31 * time.Second, time.Second, 0},
 		},

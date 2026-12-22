@@ -941,7 +941,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   virtual machine resuming, a large NTP correction) made every running
   execution look abandoned, so another worker of the same server started it
   again beside the first and its HTTP calls and messages went out twice.
-  Workers now notice the jump and give the living ones a lease's time to renew.
+  Workers now notice the jump and give the living ones a lease's time to renew,
+  and a server that was paused (`docker pause`, a suspended machine) renews the
+  leases of its own runs before it looks for abandoned ones.
 - **The server's memory no longer grows with every run.** The live event feed
   kept the output of every step of every execution until the process ended. A
   finished run's events are now kept for a minute, and 64 MiB of them at most,

@@ -23,7 +23,7 @@ Found by the failure scenarios (clock-forward): when the wall clock steps ahead 
 
 # Notes
 
-internal/repository/lease_clock.go compares the wall clock with the monotonic clock at every claim. Skew between machines stays the operator's (NTP).
+internal/repository/lease_clock.go compares the wall clock with the monotonic clock at every claim, and engine.renewOverdueLeases renews the process's own late leases before one, which also covers a paused container. Poll triggers judge their claims by the wall clock still; a jump there costs one early poll. Skew between machines stays the operator's (NTP).
 
 # Related Files
 
