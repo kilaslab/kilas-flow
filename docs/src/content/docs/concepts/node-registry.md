@@ -11,7 +11,7 @@ You need the details below when you write a node or a node pack, or want to know
 which version of a node a workflow gets.
 
 <!-- generated:catalogue-size -->
-A default install serves 154 distinct node types across 163 type-and-version pairs: 150 types (157 pairs) compiled into the binary, counting the `kilasflow.unsupported` import placeholder for nodes KilasFlow does not implement, and 4 types (6 pairs) from the declarative packs it ships with.
+A default install serves 155 distinct node types across 164 type-and-version pairs: 151 types (158 pairs) compiled into the binary, counting the `kilasflow.unsupported` import placeholder for nodes KilasFlow does not implement, and 4 types (6 pairs) from the declarative packs it ships with.
 <!-- /generated:catalogue-size -->
 
 A pack loaded from `packs.dir` adds to that. To see what your own server has,

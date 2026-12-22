@@ -40,7 +40,7 @@ someone's answer, it is saved and gives its worker back.
 ## What is in it
 
 <!-- generated:catalogue-size -->
-A default install serves 154 distinct node types across 163 type-and-version pairs: 150 types (157 pairs) compiled into the binary, counting the `kilasflow.unsupported` import placeholder for nodes KilasFlow does not implement, and 4 types (6 pairs) from the declarative packs it ships with.
+A default install serves 155 distinct node types across 164 type-and-version pairs: 151 types (158 pairs) compiled into the binary, counting the `kilasflow.unsupported` import placeholder for nodes KilasFlow does not implement, and 4 types (6 pairs) from the declarative packs it ships with.
 <!-- /generated:catalogue-size -->
 
 [All nodes](/reference/node-catalogue/) describes each of them. If one you need

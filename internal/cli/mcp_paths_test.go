@@ -189,6 +189,8 @@ func pathCases() []pathCase {
 		{"datastore_files_download", "out", writesFile, with(fileCellArguments, "out"), ""},
 		{"datastore_files_upload", "from", readsFile, with(fileCellArguments, "from"), ""},
 		{"event_publish", "payload", readsFile, with(map[string]any{"event_type": "order.paid"}, "payload"), "@"},
+		{"tool_call", "input", readsFile, with(map[string]any{"tool_name": "check_status"}, "input"), "@"},
+		{"tool_call", "context", readsFile, with(map[string]any{"tool_name": "check_status"}, "context"), "@"},
 		{"exec_binary", "out", writesFile, with(map[string]any{"execution_id": "exec_1", "binary_id": "bin_1"}, "out"), ""},
 		{"node_icon", "out", writesFile, with(map[string]any{"node_type": "kilasflow.httpRequest"}, "out"), ""},
 		{"embed_create_session", "file", readsFile, with(map[string]any{"confirm": true}, "file"), ""},

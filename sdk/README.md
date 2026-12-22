@@ -43,7 +43,7 @@ const session = await kilasflow.createEmbedSession({
 
 ## Operation surface
 
-One thin, typed method per API operation — all 113 under `/api/v1` that a
+One thin, typed method per API operation — all 115 under `/api/v1` that a
 backend can drive (the one exception is below), grouped here the way the
 [API contract](https://github.com/kilaslab/kilas-flow/blob/main/docs/src/content/docs/reference/api-contract.md)
 groups them. Every method takes an `AbortSignal` last, resolves `Promise<void>`
@@ -64,6 +64,7 @@ the three writes that can be retried safely, which take an
 | Variables | `listVariables`, `createVariable`, `updateVariable`, `deleteVariable` |
 | Notifications | `listNotificationDeliveries` |
 | Host events | `publishEvent` |
+| Tools | `listTools`, `callTool` |
 | Node catalogue | `listNodeTypes`, `nodeIconUrl`, `loadNodePropertyOptions`, `loadNodePropertySchema`, `getExpressionGrammar` |
 | Interop | `importWorkflow`, `convertWorkflowFragment`, `exportWorkflow` |
 | Datastores | `listDatastores`, `createDatastore`, `getDatastore`, `getDatastoreEndpointWorkflow`, `renameDatastore`, `deleteDatastore`, `clearDatastore`, `addDatastoreColumn`, `renameDatastoreColumn`, `setDatastoreColumnUnique`, `deleteDatastoreColumn`, `listDatastoreRows`, `countDatastoreRows`, `getDatastoreRow`, `insertDatastoreRow`, `updateDatastoreRows`, `deleteDatastoreRows`, `upsertDatastoreRow`, `incrementDatastoreRows`, `iterateDatastoreRows`, `exportDatastoreRows`, `importDatastoreRows`, `getDatastoreImport`, `uploadDatastoreFile`, `downloadDatastoreFile`, `clearDatastoreFile`, `datastoreFilter`, `paginateCursor` |
@@ -109,7 +110,7 @@ while its diagnostics and minted webhook URLs are fully typed.
 
 ### Retrying safely
 
-`runWorkflow`, `publishEvent`, `insertDatastoreRow` and `upsertDatastoreRow` take an
+`runWorkflow`, `publishEvent`, `callTool`, `insertDatastoreRow` and `upsertDatastoreRow` take an
 `IdempotentWriteOptions` object where the signal goes, so a retry after a
 timeout repeats no side effect. `publishEvent` also falls back to the event's
 own `eventId` when no key was sent, which is the idempotency the events API

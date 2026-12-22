@@ -20,7 +20,7 @@ headers:
 | Header | Value |
 | --- | --- |
 | `X-KilasFlow-Execution-Id` | The execution's id, the one `GET /api/v1/executions/{id}` reads. |
-| `X-KilasFlow-Execution-Mode` | What started the run: `manual`, `webhook`, `schedule`, `poll`, `hostEvent` or `subworkflow`. The same value as `$execution.mode`. |
+| `X-KilasFlow-Execution-Mode` | What started the run: `manual`, `webhook`, `schedule`, `poll`, `hostEvent`, `tool` or `subworkflow`. The same value as `$execution.mode`. |
 | `X-KilasFlow-Execution-Test` | `true` for a test run, `false` for every other run. Always present, so a missing header means the request did not come from a KilasFlow run. |
 
 "Every pack request" means:

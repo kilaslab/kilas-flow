@@ -173,7 +173,7 @@ this section is the part of it that asks something of you.
 3. Stop every 0.1.0 replica before starting a 0.2.0 one. There is no
    promise that the two versions can serve one database side by side, and a
    0.1.0 process started against a database 0.2.0 has migrated exits with
-   `database is at schema version 55 but this build of kilasflow knows
+   `database is at schema version 56 but this build of kilasflow knows
    migrations only up to 38`.
 4. If you set `server.public_url` or `outbound.allowed_hosts`, or run KilasFlow
    under an orchestrator other than the repository's `compose.yaml`, make the
@@ -185,8 +185,8 @@ Then pull the new image and start it, and check `/api/v1/ready`, as in
 
 ### Migrations
 
-0.1.0 ended at migration `000038`. 0.2.0 adds seventeen, `000039` to
-`000055`, with the same numbers on SQLite and PostgreSQL:
+0.1.0 ended at migration `000038`. 0.2.0 adds eighteen, `000039` to
+`000056`, with the same numbers on SQLite and PostgreSQL:
 
 | Migration | What it does |
 | --- | --- |
@@ -207,6 +207,7 @@ Then pull the new image and start it, and check `/api/v1/ready`, as in
 | `000053_dedupe_history` | Adds `dedupe_keys` and `dedupe_marks`, what Remove Duplicates has already let through in earlier runs (values as SHA-256 digests). |
 | `000054_execution_custom_data` | Adds `execution_custom_data`, the key/value pairs an Execution Data node saves about its run, with an index for filtering runs by them. |
 | `000055_payload_compression` | On PostgreSQL, compresses the inputs and outputs of runs with lz4 from now on, and rewrites nothing already stored. A server without lz4 (before version 14, or built without it) keeps its default, also after a later upgrade of PostgreSQL. Does nothing on SQLite. |
+| `000056_tool_bindings` | Adds `tool_bindings`, the tools active workflows publish to the host's own AI agent. |
 
 What the repository does with them:
 
