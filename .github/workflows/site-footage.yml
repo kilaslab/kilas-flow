@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        theme: [light, dark]
+        theme: [light]
     runs-on: ubuntu-latest
     timeout-minutes: 40
     permissions:
@@ -41,7 +41,7 @@ jobs:
           (cd examples/sveltekit && pnpm install --frozen-lockfile && pnpm build)
       - name: Prepare the runner
         run: |
-          echo "127.0.0.1 api.kopikilas.example flows.kopikilas.example" | sudo tee -a /etc/hosts
+          echo "127.0.0.1 api.kopikilas.example flows.kopikilas.example api.orderly.example" | sudo tee -a /etc/hosts
           sudo sysctl -w net.ipv4.ip_unprivileged_port_start=80
           sudo apt-get update -q && sudo apt-get install -y -q ffmpeg
       - name: Record
@@ -52,8 +52,7 @@ jobs:
           FILM_THEME: ${{ matrix.theme }}
         run: |
           set -o pipefail
-          scenes='node view|api monitoring|data table|chat run|orders run'
-          [ "$FILM_THEME" = light ] && scenes="$scenes|two customers|chat widget"
+          scenes="$(cat film/scenes.txt)"
           pnpm exec playwright test -c playwright.film.config.ts -g "$scenes" 2>&1 | tee /tmp/film.log
       - name: Encode
         if: always()
@@ -83,7 +82,7 @@ jobs:
           theme="${{ matrix.theme }}"
           cp /tmp/film.log "e2e/film/output/$theme/film.log" || true
           for d in e2e/film/test-results/*/; do for f in "$d"*.png "$d"error-context.md; do [ -f "$f" ] && cp "$f" "e2e/film/output/$theme/failed-$(basename "$d")-$(basename "$f")" || true; done; done
-          branch="site-lab/footage-$theme"
+          branch="site-lab/footage-embed"
           remote="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
           out="$RUNNER_TEMP/out"
           git config --global user.name "github-actions[bot]"

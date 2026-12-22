@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
+import { createServer } from 'node:http';
 import { mkdir } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,6 +9,7 @@ import { test, expect, type Browser, type FrameLocator, type Page } from '@playw
 
 import { freePort, operatorKey, startServer, type E2EServer } from '../helpers/server';
 import { still } from './recorder';
+import { expr, node, wire } from './flows';
 import { provisionTenants } from '../../examples/provision.mjs';
 
 // FEAT-q4vx8m. The example host apps under examples/ (Next.js with
@@ -49,6 +51,7 @@ interface Running {
 	app: ChildProcess;
 	appUrl: string;
 	logs: string[];
+	keys: Record<string, string>;
 }
 
 async function startExample(example: ExampleApp): Promise<Running> {
@@ -58,10 +61,11 @@ async function startExample(example: ExampleApp): Promise<Running> {
 	// The app's origin is the one origin this KilasFlow lets frame the editor.
 	const server = await startServer({ operatorKey: key, allowedOrigin: appUrl });
 	const logs: string[] = [];
+	const keys: Record<string, string> = {};
 	let app: ChildProcess | undefined;
 	try {
-		app = await spawnApp(example, port, appUrl, server, key, logs);
-		return { server, app, appUrl, logs };
+		app = await spawnApp(example, port, appUrl, server, key, logs, keys);
+		return { server, app, appUrl, logs, keys };
 	} catch (error) {
 		// A start that fails stops what it started: afterAll has nothing to stop.
 		await stopExample({ server, app });
@@ -69,8 +73,9 @@ async function startExample(example: ExampleApp): Promise<Running> {
 	}
 }
 
-async function spawnApp(example: ExampleApp, port: number, appUrl: string, server: E2EServer, key: string, logs: string[]): Promise<ChildProcess> {
+async function spawnApp(example: ExampleApp, port: number, appUrl: string, server: E2EServer, key: string, logs: string[], shared: Record<string, string>): Promise<ChildProcess> {
 	const keys = await provisionTenants({ baseUrl: server.baseURL, operatorKey: key });
+	Object.assign(shared, keys);
 	const [program, ...args] = [process.execPath, ...example.command(port)];
 	const app = spawn(program!, args, {
 		cwd: example.dir,
@@ -118,7 +123,7 @@ async function stopExample(running: { server: E2EServer; app?: ChildProcess } | 
 }
 
 async function signIn(browser: Browser, appUrl: string, user: 'ana' | 'vic' | 'bima'): Promise<Page> {
-	const page = await browser.newPage({ viewport: { width: 1200, height: 760 }, deviceScaleFactor: 2 });
+	const page = await browser.newPage({ viewport: { width: 1360, height: 850 }, deviceScaleFactor: 2 });
 	await page.goto(`${appUrl}/login`);
 	await page.getByTestId(`login-${user}`).click();
 	await page.waitForURL(/\/automations$/);
@@ -129,31 +134,82 @@ const frame = (page: Page, surface: 'editor' | 'executions' | 'datastore') => pa
 const readOnly = (surface: FrameLocator) => surface.getByText('Read only', { exact: true }).filter({ visible: true }).first();
 
 
+
+// What each customer built in its own editor: a branch, two calls to the host's API, a table row.
+const WORDS = {
+	acme: { name: 'Ship new orders', ws: 'acme-ops', order: 'Order created', big: 'Over $100?', a: 'Book a courier', b: 'Print a post label', save: 'Save to orders', tell: 'Tell the customer', payload: { orderId: 'AC-4417', customer: 'Sari', total: 128 } },
+	birch: { name: 'Kirim pesanan baru', ws: 'birch-ops', order: 'Pesanan masuk', big: 'Di atas $100?', a: 'Pesan kurir', b: 'Cetak label pos', save: 'Simpan ke pesanan', tell: 'Kabari pelanggan', payload: { orderId: 'BB-2093', customer: 'Dewi', total: 34 } }
+} as const;
+
+function shipping(slug: 'acme' | 'birch', table: string) {
+	const w = WORDS[slug];
+	const call = (id: string, name: string, x: number, y: number, path: string) => node(id, name, 'httpRequest', x, y, { method: 'POST', url: `http://api.orderly.example${path}` });
+	const from = (field: string) => expr(`{{ $('${w.order}').item.json.payload.${field} }}`);
+	return {
+		schemaVersion: 1,
+		name: w.name,
+		settings: {},
+		metadata: { 'orderly:workspace': w.ws },
+		nodes: [
+			node('order', w.order, 'hostEvent', 0, 100, { events: ['order.created'] }),
+			node('big', w.big, 'if', 190, 100, {
+				conditions: { combinator: 'and', options: { caseSensitive: true }, conditions: [{ leftValue: expr('{{ $json.payload.total }}'), operator: { type: 'number', operation: 'gte' }, rightValue: '100' }] }
+			}),
+			call('a', w.a, 400, 0, '/couriers'),
+			call('b', w.b, 400, 200, '/labels'),
+			node('save', w.save, 'datastore', 610, 100, {
+				resource: 'row',
+				operation: 'insert',
+				dataTableId: { __rl: true, mode: 'id', value: table },
+				columns: { mappingMode: 'defineBelow', value: { orderId: from('orderId'), customer: from('customer'), total: from('total') } }
+			}),
+			call('tell', w.tell, 800, 100, '/messages')
+		],
+		connections: [wire('order', 'main', 'big'), wire('big', 'true', 'a'), wire('big', 'false', 'b'), wire('a', 'main', 'save'), wire('b', 'main', 'save'), wire('save', 'main', 'tell')]
+	};
+}
+
 test('two customers of one SaaS, each in its own brand', async ({ browser }) => {
-	delete process.env.KILASFLOW_FILM_OUTBOUND;
+	process.env.KILASFLOW_FILM_OUTBOUND = '1';
+	const api = createServer((request, response) => {
+		request.resume();
+		request.on('end', () => response.writeHead(200, { 'content-type': 'application/json' }).end('{"ok":true}'));
+	}).listen(80, '127.0.0.1');
+	await once(api, 'listening');
 	const running = await startExample(APPS.find((app) => app.name === 'sveltekit')!);
 	try {
-		const acme = await signIn(browser, running.appUrl, 'ana');
-		const starter = acme.getByTestId('automation-row').filter({ hasText: 'Save new orders' });
-		await expect(starter).toHaveCount(1);
-		for (let i = 0; i < 7; i += 1) {
-			await acme.getByTestId('simulate-order').click();
-			await expect(acme.getByTestId('order-status')).toContainText('It started 1 automation.');
-			await acme.waitForTimeout(500);
+		for (const [slug, user] of [['acme', 'ana'], ['birch', 'bima']] as const) {
+			const page = await signIn(browser, running.appUrl, user);
+			await expect(page.getByTestId('automation-row')).toHaveCount(1);
+			const call = async (method: string, path: string, body?: unknown) => {
+				const response = await fetch(`${running.server.baseURL}/api/v1${path}`, { method, headers: { Authorization: `Bearer ${running.keys[slug]}`, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+				if (!response.ok) throw new Error(`${method} ${path}: ${response.status} ${await response.text()}`);
+				return response.json();
+			};
+			const tables = await call('GET', '/datastores');
+			const table = (tables.items ?? tables).find((item: { name: string }) => item.name === 'orders').id;
+			const workflow = await call('POST', '/workflows', shipping(slug, table));
+			await call('POST', `/workflows/${workflow.id}/activate`);
+			// Execute starts the run with the order the event would carry.
+			await page.route(/\/workflows\/[^/]+\/run(-draft|\/draft)?$|\/run$/, async (route) => {
+				if (route.request().method() !== 'POST') return route.continue();
+				const body = JSON.parse(route.request().postData() || '{}');
+				await route.continue({ postData: JSON.stringify({ ...body, input: { eventId: 'evt-1', type: 'order.created', payload: WORDS[slug].payload } }) });
+			});
+			await page.goto(`${running.appUrl}/automations/${workflow.id}`);
+			const editor = frame(page, 'editor');
+			await expect(editor.locator('.svelte-flow__node').filter({ hasText: WORDS[slug].tell })).toBeVisible({ timeout: 30_000 });
+			await still(page, `embed-${slug}-idle`);
+			await editor.getByRole('button', { name: slug === 'acme' ? 'Execute workflow' : 'Jalankan alur kerja' }).click();
+			await page.waitForTimeout(4_000);
+			await editor.locator('.svelte-flow__pane').click({ position: { x: 40, y: 40 } });
+			await page.mouse.move(5, 5);
+			await still(page, `embed-${slug}`);
+			await page.close();
 		}
-		await starter.locator('a').click();
-		await expect(frame(acme, 'editor').locator('.svelte-flow__node').filter({ hasText: 'Save to orders' })).toBeVisible({ timeout: 30_000 });
-		await still(acme, 'embed-acme');
-		await acme.goto(`${running.appUrl}/orders`);
-		await expect(frame(acme, 'datastore').getByText(/AC-\d{4}/).first()).toBeVisible({ timeout: 45_000 });
-		await still(acme, 'embed-orders');
-		await acme.close();
-		const birch = await signIn(browser, running.appUrl, 'bima');
-		await birch.getByTestId('automation-row').filter({ hasText: 'Simpan pesanan baru' }).locator('a').click();
-		await expect(frame(birch, 'editor').locator('.svelte-flow__node').filter({ hasText: 'Save to orders' })).toBeVisible({ timeout: 30_000 });
-		await still(birch, 'embed-birch');
-		await birch.close();
 	} finally {
 		await stopExample(running);
+		api.closeAllConnections();
+		api.close();
 	}
 });

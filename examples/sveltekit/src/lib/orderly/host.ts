@@ -111,6 +111,7 @@ export const NODE_TYPES = [
 	'kilasflow.switch',
 	'kilasflow.set',
 	'kilasflow.noOp',
+	'kilasflow.httpRequest',
 	'kilasflow.stickyNote'
 ];
 
