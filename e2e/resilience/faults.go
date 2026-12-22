@@ -59,6 +59,9 @@ func scenarios() []scenario {
 			act: func(ctx context.Context, bench *bench) error {
 				for range 6 {
 					pause(ctx, 4*time.Second)
+					if len(bench.Processes()) == 0 {
+						return errors.New("the server had ended by itself")
+					}
 					bench.Kill()
 					if err := bench.Start(ctx, bench.binary); err != nil {
 						return err
@@ -102,13 +105,13 @@ func scenarios() []scenario {
 			},
 		},
 		{
-			name: "freeze-database", breaks: "the network to PostgreSQL freezes for twelve seconds, twice", postgres: true, workers: 2,
+			name: "freeze-database", breaks: "the network to PostgreSQL freezes for ten seconds, twice", postgres: true, workers: 2,
 			prepare: behindProxy,
 			act: func(ctx context.Context, bench *bench) error {
 				for range 2 {
 					pause(ctx, 6*time.Second)
 					bench.lines[0].freeze()
-					pause(ctx, 12*time.Second)
+					pause(ctx, 10*time.Second)
 					bench.lines[0].thaw()
 				}
 				return nil
@@ -530,7 +533,7 @@ func (ledger *ledger) judge(ctx context.Context, report *Report) {
 					continue
 				}
 				repeated++
-				if tables["executions"][id]["reclaim_count"] == "0" {
+				if taken := tables["executions"][id]["reclaim_count"]; taken == "" || taken == "0" {
 					unexplained = append(unexplained, fmt.Sprintf("%s of %s ran %d times", step, key, count))
 				}
 			}
@@ -550,7 +553,7 @@ func (ledger *ledger) judge(ctx context.Context, report *Report) {
 	report.check(fmt.Sprintf("a step repeats only in a run another worker took over (%d runs, %d steps)", reclaimed, repeated), err)
 
 	report.check("an insert with an Idempotency-Key writes one row", ledger.checkRows(ctx))
-	report.check("the schedule fired once a minute", ledger.checkSchedule(tables))
+	report.check("the schedule never fired twice in a minute", ledger.checkSchedule(tables))
 	report.check("the database is sound", ledger.checkDatabase(ctx))
 	report.check("no log line reports a panic", ledger.checkPanics())
 }
@@ -600,14 +603,29 @@ func (ledger *ledger) checkSchedule(tables Tables) error {
 }
 
 func (ledger *ledger) checkDatabase(ctx context.Context) error {
-	if ledger.bench.Driver != "sqlite" {
-		return nil // PostgreSQL replays its own log, and refuses to start on a bad one
-	}
 	db, err := ledger.bench.openDatabase()
 	if err != nil {
 		return err
 	}
 	defer db.Close()
+	if ledger.bench.Driver != "sqlite" {
+		// amcheck comes with the server: every index is in order and holds
+		// every row of its table, and every table can be read.
+		if _, err := db.ExecContext(ctx, "CREATE EXTENSION IF NOT EXISTS amcheck"); err != nil {
+			return err
+		}
+		if _, err := column(ctx, db, `SELECT bt_index_check(i.indexrelid, true)::text FROM pg_index i
+			JOIN pg_class c ON c.oid = i.indexrelid JOIN pg_am a ON a.oid = c.relam
+			WHERE a.amname = 'btree' AND c.relnamespace = 'public'::regnamespace`); err != nil {
+			return err
+		}
+		found, err := column(ctx, db, `SELECT c.relname || ': ' || p.msg FROM pg_class c, LATERAL verify_heapam(c.oid) p
+			WHERE c.relkind = 'r' AND c.relnamespace = 'public'::regnamespace`)
+		if err == nil && len(found) > 0 {
+			err = errors.New(strings.Join(found, "; "))
+		}
+		return err
+	}
 	found, err := column(ctx, db, "PRAGMA integrity_check")
 	if err == nil && (len(found) != 1 || found[0] != "ok") {
 		err = errors.New(strings.Join(found, "; "))

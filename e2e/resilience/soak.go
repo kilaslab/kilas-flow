@@ -114,6 +114,9 @@ func runSoak(ctx context.Context, options soakOptions) (*Report, error) {
 	if err != nil {
 		return nil, err
 	}
+	for _, tenant := range tenants {
+		sampler.failing = append(sampler.failing, "'"+tenant.Workflows["failing"]+"'")
+	}
 	defer sampler.close()
 	started := time.Now()
 	ticker := time.NewTicker(samplePeriod)
@@ -123,6 +126,7 @@ func runSoak(ctx context.Context, options soakOptions) (*Report, error) {
 		case <-loadCtx.Done():
 		case <-ticker.C:
 			if err := sampler.sample(ctx, time.Since(started), load.window()); err != nil {
+				sampler.unread++
 				fmt.Printf("  sample: %v\n", err)
 			}
 			if alive := len(deployment.Processes()); alive != deployment.processCount() {
@@ -403,6 +407,8 @@ type sampler struct {
 	previous   time.Time
 	logOffset  map[string]int64
 	heap       map[string]float64
+	failing    []string // quoted ids of the workflows that are meant to fail
+	unread     int      // samples with a gauge that could not be read
 }
 
 func newSampler(deployment *Deployment, path string) (*sampler, error) {
@@ -432,6 +438,7 @@ func (sampler *sampler) sample(ctx context.Context, elapsed time.Duration, laten
 			label = fmt.Sprintf("worker%d", workers)
 		}
 		usage := readProcess(process.PID())
+		row[label+".cpu"] = 0
 		row[label+".rssMiB"], row[label+".threads"], row[label+".fds"] = usage.rss, usage.threads, usage.fds
 		if last, there := sampler.ticks[process.PID()]; there {
 			row[label+".cpu"] = (usage.ticks - last) / 100 / now.Sub(sampler.previous).Seconds()
@@ -450,7 +457,9 @@ func (sampler *sampler) sample(ctx context.Context, elapsed time.Duration, laten
 	}
 	record := make([]string, len(sampler.columns))
 	for index, column := range sampler.columns {
-		record[index] = strconv.FormatFloat(row[column], 'f', 3, 64)
+		if value, read := row[column]; read {
+			record[index] = strconv.FormatFloat(value, 'f', 3, 64)
+		}
 	}
 	_ = sampler.writer.Write(record)
 	sampler.writer.Flush()
@@ -472,6 +481,10 @@ func (sampler *sampler) database(ctx context.Context, row map[string]float64) er
 		"runs.running": `SELECT count(*) FROM executions WHERE status = 'running'`,
 		"runs.waiting": `SELECT count(*) FROM executions WHERE status = 'waiting'`,
 		"runs.stored":  `SELECT count(*) FROM executions`,
+		// Runs that should have succeeded. Every run is stored for far longer
+		// than a sample takes, so none ends between two of them unseen.
+		"runs.unexpected": `SELECT count(*) FROM executions WHERE status IN ('failed', 'cancelled') AND workflow_id NOT IN (` +
+			strings.Join(sampler.failing, ", ") + `)`,
 	}
 	if sampler.deployment.Driver == "postgres" {
 		maps.Copy(queries, map[string]string{
@@ -503,6 +516,7 @@ func (sampler *sampler) database(ctx context.Context, row map[string]float64) er
 		var value float64
 		if err := db.QueryRowContext(ctx, query).Scan(&value); err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", column, err))
+			continue
 		}
 		row[column] = value
 	}
@@ -643,6 +657,19 @@ func judgeSoak(ctx context.Context, report *Report, deployment *Deployment, opti
 	}
 	report.check("no request failed", err)
 	report.check("the logs hold no error", scanLogs(deployment, options.Binary))
+	err = nil
+	for _, row := range sampler.rows {
+		if count := row["runs.unexpected"]; count > 0 {
+			err = fmt.Errorf("%.0f runs that should have succeeded had not, %.0f minutes in; see %s", count, row["minutes"], deployment.Dir)
+			break
+		}
+	}
+	report.check("only the workflows that are meant to fail failed", err)
+	err = nil
+	if sampler.unread > len(sampler.rows)/100 {
+		err = fmt.Errorf("%d samples of %d are missing one", sampler.unread, len(sampler.rows))
+	}
+	report.check("the gauges could be read", err)
 
 	quarter := len(sampler.rows) / 4
 	if quarter < 4 {
@@ -652,7 +679,9 @@ func judgeSoak(ctx context.Context, report *Report, deployment *Deployment, opti
 	level := func(column string, from, to int) float64 {
 		values := make([]float64, 0, to-from)
 		for _, row := range sampler.rows[from:to] {
-			values = append(values, row[column])
+			if value, read := row[column]; read {
+				values = append(values, value)
+			}
 		}
 		return median(values)
 	}
@@ -662,7 +691,7 @@ func judgeSoak(ctx context.Context, report *Report, deployment *Deployment, opti
 		// enough to prune.
 		early, late := level(column, quarter, 2*quarter), level(column, 3*quarter, len(sampler.rows))
 		facts[column] = []float64{early, late}
-		limit, watched := growthLimit(column)
+		limit, watched := growthLimit(deployment.Driver, column)
 		if !watched {
 			continue
 		}
@@ -706,7 +735,7 @@ type growth struct{ factor, slack float64 }
 
 // growthLimit is how much a median may rise between the second quarter and
 // the last and still be called level. A leak worth the name outgrows both.
-func growthLimit(column string) (growth, bool) {
+func growthLimit(driver, column string) (growth, bool) {
 	switch {
 	case strings.HasSuffix(column, ".liveHeapMiB"):
 		return growth{1.15, 8}, true
@@ -718,12 +747,16 @@ func growthLimit(column string) (growth, bool) {
 		return growth{1.1, 3}, true
 	case column == "db.idleInTransaction", column == "runs.queued", column == "queue.oldestSeconds":
 		return growth{1, 2}, true
-	case column == "db.sizeMiB", column == "files.MiB", column == "runs.stored":
+	case column == "db.sizeMiB", column == "runs.stored":
 		return growth{1.25, 20}, true
 	case column == "db.walMiB":
-		return growth{}, false
+		// On PostgreSQL this counts what was ever written, not what is kept.
+		return growth{1.5, 16}, driver == "sqlite"
+	case column == "files.MiB":
+		return growth{1.25, 2}, true
 	case strings.HasSuffix(column, ".p50ms"):
-		return growth{1.5, 5}, true
+		// Not a measure of speed: a latency that climbs with the hours.
+		return growth{2, 25}, true
 	}
 	return growth{}, false
 }

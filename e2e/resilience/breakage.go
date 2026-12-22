@@ -26,6 +26,7 @@ import (
 // runs it as the postgres user.
 type cluster struct {
 	bin, dir string
+	log      string // where the server's log is kept when dir goes
 	port     int
 	as       *syscall.Credential
 }
@@ -35,7 +36,7 @@ func newCluster(ctx context.Context, bin, workDir string) (*cluster, error) {
 	if err != nil {
 		return nil, err
 	}
-	server := &cluster{bin: bin, port: port}
+	server := &cluster{bin: bin, port: port, log: filepath.Join(workDir, fmt.Sprintf("postgres-%d.log", port))}
 	if os.Getuid() == 0 {
 		account, err := user.Lookup("postgres")
 		if err != nil {
@@ -54,9 +55,14 @@ func newCluster(ctx context.Context, bin, workDir string) (*cluster, error) {
 		}
 	}
 	if err := server.control(ctx, "initdb", "-D", server.data(), "-A", "trust", "-U", "postgres", "-E", "UTF8", "--locale=C.UTF-8"); err != nil {
+		server.close()
 		return nil, err
 	}
-	return server, server.start(ctx)
+	if err := server.start(ctx); err != nil {
+		server.close()
+		return nil, err
+	}
+	return server, nil
 }
 
 func (server *cluster) data() string { return filepath.Join(server.dir, "data") }
@@ -85,6 +91,9 @@ func (server *cluster) crash(ctx context.Context) error {
 
 func (server *cluster) close() {
 	_ = server.crash(context.Background())
+	if content, err := os.ReadFile(filepath.Join(server.dir, "log")); err == nil {
+		_ = os.WriteFile(server.log, content, 0o600)
+	}
 	_ = os.RemoveAll(server.dir)
 }
 

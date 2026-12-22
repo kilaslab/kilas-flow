@@ -14,7 +14,7 @@ soak once a week.
 
 ```sh
 make resilience-upgrade                        # 0.1.0 to this checkout, on SQLite
-make resilience-faults                         # nine ways to break it
+make resilience-faults RESILIENCE_ARGS='-pg-bin /usr/lib/postgresql/17/bin'   # nine ways to break it
 make resilience-soak RESILIENCE_ARGS='-duration 30m'
 ```
 
@@ -32,7 +32,7 @@ needs Docker. `RESILIENCE_ARGS` are the program's flags, and `-h` lists them:
   `full-disk` mounts a small tmpfs, so it needs root and is skipped without it.
 
 The results go to `e2e/resilience/results`: a JSON file with every check, and
-for a soak a CSV with a sample every 30 seconds. The installations and their
+for a soak a CSV with a sample every 15 seconds. The installations and their
 logs are in the directory the first line names.
 
 ## What is checked
@@ -51,8 +51,8 @@ or executing at the moment 0.1.0 stops. Then the new binary starts on it.
   restored backup.
 
 **Failures.** Clients send runs, jobs, waits and rows all the time, and retry
-as the documentation tells them to (the same `Idempotency-Key` or delivery id,
-the same request again after `Retry-After`). When the dust settles every
+as the documentation tells them to: the same request with the same
+`Idempotency-Key` or delivery id, a second later, until it is accepted. When the dust settles every
 accepted run must have reached its last step, a retried request must have
 started one run, and a step may have happened twice only in a run whose worker
 died and another one took over, which is the documented promise.
@@ -69,5 +69,7 @@ is the least that says anything.
 
 ## When a new release is out
 
-Point `RESILIENCE_OLD_IMAGE` at it, and seed in `seed.go` what that release
-added. The seed writes what the *old* release's API accepts.
+Point `RESILIENCE_OLD_IMAGE` in the Makefile and in the workflow at it, delete
+`bin/kilasflow-0.1.0`, install that release's SDK, and correct the number of
+migrations it knows in `checkRefusal`. Then seed in `seed.go` what the release
+added: the seed writes what the *old* release's API accepts.

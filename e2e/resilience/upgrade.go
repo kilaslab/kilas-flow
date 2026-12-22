@@ -83,10 +83,10 @@ func runUpgrade(ctx context.Context, options upgradeOptions) (*Report, error) {
 			return nil, fmt.Errorf("snapshot before: %w", err)
 		}
 	}
+	pendingSince := time.Now()
 	if err := seedPending(ctx, seeded); err != nil {
 		return nil, fmt.Errorf("leave work outstanding: %w", err)
 	}
-	pendingSince := time.Now()
 	if options.Kill {
 		deployment.Kill()
 	} else if err := deployment.Stop(); err != nil {
@@ -263,7 +263,8 @@ func checkPending(ctx context.Context, seeded *installation, before Tables, sinc
 	}
 	// Every slow job reaches its second call once. A cancelled one never does;
 	// an abandoned one runs again from its start when its lease has run out,
-	// so its first call may have happened twice.
+	// so its first call may have happened twice, and the second as well when
+	// the kill came between that call and the write that records it.
 	started, done := seeded.Stub.Calls("slow"), seeded.Stub.Calls("slow-done")
 	interrupted := 0
 	for index := range queuedRuns {
@@ -271,7 +272,7 @@ func checkPending(ctx context.Context, seeded *installation, before Tables, sinc
 			key := fmt.Sprintf("%s-%d", tenant.ID, index)
 			switch {
 			case started[key] == 1 && done[key] == 1:
-			case abandoned && started[key] == 2 && done[key] == 1, !abandoned && started[key] == 1 && done[key] == 0:
+			case abandoned && started[key] == 2 && (done[key] == 1 || done[key] == 2), !abandoned && started[key] == 1 && done[key] == 0:
 				interrupted++
 			default:
 				errs = append(errs, fmt.Errorf("slow job %s: started %d times, finished %d times", key, started[key], done[key]))
@@ -599,7 +600,9 @@ func checkRefusal(ctx context.Context, options upgradeOptions, deployment *Deplo
 	if err != nil {
 		return err
 	}
-	return differences(compareTables(before, after, func(string, map[string]string) bool { return false }))
+	// Both ways round, so that something added shows as well.
+	all := func(string, map[string]string) bool { return false }
+	return differences(append(compareTables(before, after, all), compareTables(after, before, all)...))
 }
 
 func runOldSDK(ctx context.Context, options upgradeOptions, seeded *installation) error {

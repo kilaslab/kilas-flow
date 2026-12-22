@@ -8,15 +8,16 @@ name: Resilience
 #   soak     weekly, or by hand for as long as a runner lives
 #
 # Not in ci.yml, because the paths filter there would have to be the whole
-# workflow's. Shared runners are slow at times, so nothing here fails on a
-# latency: the checks are about work that was lost, doubled or leaked.
+# workflow's. Shared runners are slow at times, so nothing here fails for
+# being slow: the checks are about work that was lost, doubled or leaked, and
+# about a soak whose last hour is much worse than its first.
 
 on:
   push:
     branches: [main]
-    paths: ['**.go', go.mod, Makefile, 'e2e/resilience/**', .github/workflows/resilience.yml]
+    paths: ['**.go', '**.sql', go.mod, go.sum, Makefile, 'e2e/resilience/**', .github/workflows/resilience.yml]
   pull_request:
-    paths: ['**.go', go.mod, Makefile, 'e2e/resilience/**', .github/workflows/resilience.yml]
+    paths: ['**.go', '**.sql', go.mod, go.sum, Makefile, 'e2e/resilience/**', .github/workflows/resilience.yml]
   schedule:
     - cron: '41 2 * * 6'
   workflow_dispatch:

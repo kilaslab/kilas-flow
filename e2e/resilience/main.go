@@ -12,6 +12,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -46,7 +47,7 @@ func run() error {
 	if err := flags.Parse(os.Args[2:]); err != nil {
 		return err
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
 	if *driver == "postgres" && *admin == "" {
@@ -101,6 +102,7 @@ func run() error {
 // whatever fails.
 func runFaults(ctx context.Context, options faultOptions, only, out string) error {
 	var errs []error
+	ran := 0
 	for _, scenario := range scenarios() {
 		if !strings.Contains(scenario.name, only) {
 			continue
@@ -109,6 +111,7 @@ func runFaults(ctx context.Context, options faultOptions, only, out string) erro
 			fmt.Printf("\n== fault-%s: skipped, it needs root\n", scenario.name)
 			continue
 		}
+		ran++
 		report, err := runFault(ctx, options, scenario)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", scenario.name, err))
@@ -118,6 +121,9 @@ func runFaults(ctx context.Context, options faultOptions, only, out string) erro
 		if failed := report.failed(); failed > 0 {
 			errs = append(errs, fmt.Errorf("%s: %d of %d checks failed", scenario.name, failed, len(report.Checks)))
 		}
+	}
+	if ran == 0 {
+		return fmt.Errorf("no scenario named %q could run", only)
 	}
 	return errors.Join(errs...)
 }

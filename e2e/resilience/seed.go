@@ -387,9 +387,11 @@ func terminal(status string) bool {
 	return status == "succeeded" || status == "failed" || status == "cancelled"
 }
 
+// finished waits for a run to end. One whose worker was killed first waits a
+// minute for its lease to run out, and then runs again.
 func finished(ctx context.Context, tenant *Tenant, id string) (object, error) {
 	var run object
-	err := eventually(ctx, 60*time.Second, func() error {
+	err := eventually(ctx, 3*time.Minute, func() error {
 		current, err := tenant.Client.call(ctx, http.MethodGet, "/executions/"+id, nil)
 		if err != nil {
 			return err
