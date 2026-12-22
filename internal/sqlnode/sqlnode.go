@@ -17,12 +17,14 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/go-sql-driver/mysql"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
@@ -155,6 +157,9 @@ type Guard struct {
 	// SQLite confines SQLite credential files to one directory per tenant, or
 	// disables them. The zero value disables them; see SQLiteFiles.
 	SQLite SQLiteFiles
+	// Pool keeps PostgreSQL connections open between node runs. Nil opens one
+	// for each run and closes it after.
+	Pool *Pool
 	// Tenant is the tenant the credential being opened belongs to, set per
 	// call with ForTenant. A confined SQLite path is relative to this
 	// tenant's directory, and without one there is no directory to confine to.
@@ -331,14 +336,33 @@ type Connection struct {
 	// dialect is the statement guard's grammar for this server, with the
 	// backslash question already asked rather than guessed at.
 	dialect sqlguard.Dialect
+
+	// pool is where the connection goes back to, and key what it may be reused
+	// for. Both are unset for a connection that is closed after its run.
+	pool   *Pool
+	key    poolKey
+	server string
+	opened time.Time
+	// session is the driver's connection the pool cares for. database/sql may
+	// replace it behind the handle, and what replaced it was never reset.
+	session *pgx.Conn
+	// unclean says the run left something no reset removes.
+	unclean bool
 }
 
-// Close releases the connection. Every Open must be paired with one, which is
-// why Open returns a closer rather than caching handles: a workflow's database
-// credential can change or be revoked between runs, so a cached pool would
-// keep using access that was withdrawn.
+// Close ends the run's use of the connection: it is closed, or cleaned and
+// kept for the next run with the same credential when the guard has a Pool.
+// Every Open must be paired with one.
 func (connection *Connection) Close() error {
 	if connection == nil || connection.db == nil {
+		return nil
+	}
+	if connection.pool != nil && !connection.unclean {
+		// A copy goes back, so whatever still holds this one cannot reach a
+		// connection that belongs to another run by then.
+		returned := *connection
+		connection.db = nil
+		returned.pool.give(&returned)
 		return nil
 	}
 	return connection.db.Close()
@@ -359,12 +383,49 @@ func Open(ctx context.Context, driver Driver, fields map[string]string, guard Gu
 		}
 		return &Connection{db: db, driver: driver, dialect: guardDialect(driver)}, nil
 	}
+	if driver != DriverPostgres || guard.Pool == nil {
+		return openConnection(ctx, driver, fields, guard)
+	}
+	key := guard.Pool.key(driver, fields, guard)
+	if waiting := guard.Pool.take(ctx, key); waiting != nil {
+		return waiting, nil
+	}
+	server := net.JoinHostPort(strings.ToLower(fields["host"]), fields["port"])
+	connection, err := openConnection(ctx, driver, fields, guard)
+	for try := 0; try < poolRoomTries && serverFull(err); try++ {
+		if returned := guard.Pool.makeRoom(ctx, key, server); returned != nil {
+			return returned, nil
+		}
+		connection, err = openConnection(ctx, driver, fields, guard)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := connection.withSession(ctx, func(session *pgx.Conn) error {
+		connection.session = session
+		return nil
+	}); err != nil {
+		_ = connection.db.Close()
+		return nil, fmt.Errorf("connect to %s database: %w", driver, err)
+	}
+	connection.pool, connection.key, connection.server, connection.opened = guard.Pool, key, server, guard.Pool.now()
+	return connection, nil
+}
+
+// serverFull reports PostgreSQL's too_many_connections, for the server or for
+// the role.
+func serverFull(err error) bool {
+	var refusal *pgconn.PgError
+	return errors.As(err, &refusal) && refusal.Code == "53300"
+}
+
+// openConnection dials a new connection.
+func openConnection(ctx context.Context, driver Driver, fields map[string]string, guard Guard) (*Connection, error) {
 	db, err := openDatabase(ctx, driver, fields, guard)
 	if err != nil {
 		return nil, err
 	}
-	// One connection per node run keeps transaction scope obvious and avoids a
-	// pool that outlives the credential it was built from.
+	// One connection per node run keeps transaction scope obvious.
 	db.SetMaxOpenConns(1)
 	db.SetMaxIdleConns(1)
 	db.SetConnMaxLifetime(5 * time.Minute)
@@ -428,6 +489,12 @@ func openPostgres(ctx context.Context, fields map[string]string, guard Guard) (*
 	cfg.DialFunc = func(dialCtx context.Context, network, addr string) (net.Conn, error) {
 		return guardedDialAddr(dialCtx, network, addr, host, guard, DriverPostgres, database)
 	}
+	// Statements go out unnamed. A named one belongs to one server process, and
+	// a pooler in transaction mode (PgBouncer, or Supabase's on port 6543)
+	// hands each transaction to any of them: the second node run of a workflow
+	// failed there because its statement "already exists". What a statement
+	// takes and returns is remembered until the run closes the connection.
+	cfg.DefaultQueryExecMode = pgx.QueryExecModeCacheDescribe
 	return stdlib.OpenDB(*cfg), nil
 }
 
@@ -865,6 +932,7 @@ func (connection *Connection) Query(ctx context.Context, statement string, param
 	queryCtx, cancel := context.WithTimeout(ctx, limits.Timeout)
 	defer cancel()
 
+	connection.sends(statement)
 	rows, err := connection.db.QueryContext(queryCtx, statement, parameters...)
 	if err != nil {
 		return Result{}, fmt.Errorf("query failed: %w", err)
@@ -872,6 +940,20 @@ func (connection *Connection) Query(ctx context.Context, statement string, param
 	defer rows.Close()
 
 	return scanRows(rows, limits.MaxRows)
+}
+
+// unresettable are the calls whose effect a session cannot be rid of. A setting
+// with a dot in its name reads as empty text after RESET ALL and not as
+// absent, which row-level security policies tell apart; setseed fixes random().
+var unresettable = regexp.MustCompile(`(?i)set_config|setseed`)
+
+// sends notes what a statement leaves behind that the pool could not clean, so
+// that Close ends the connection. A function that makes the same call inside
+// is not seen: what it set is then reset, to empty text.
+func (connection *Connection) sends(statement string) {
+	if connection.pool != nil && unresettable.MatchString(statement) {
+		connection.unclean = true
+	}
 }
 
 // scanRows reads a result set into item JSON, stopping at maxRows.
@@ -954,6 +1036,7 @@ func (connection *Connection) Execute(ctx context.Context, statement string, par
 	executeCtx, cancel := context.WithTimeout(ctx, limits.Timeout)
 	defer cancel()
 
+	connection.sends(statement)
 	outcome, err := connection.db.ExecContext(executeCtx, statement, parameters...)
 	if err != nil {
 		return Result{}, fmt.Errorf("statement failed: %w", err)
@@ -1007,6 +1090,7 @@ func (connection *Connection) ExecuteBatch(ctx context.Context, statements []Sta
 		if err := sqlguard.Check(connection.dialect, statement.SQL); err != nil {
 			return nil, fmt.Errorf("item %d: %w", index+1, err)
 		}
+		connection.sends(statement.SQL)
 	}
 	if limits.Timeout <= 0 {
 		limits.Timeout = DefaultLimits().Timeout
@@ -1084,6 +1168,11 @@ func (connection *Connection) Transaction(ctx context.Context, statements []Stat
 		if err := sqlguard.Check(connection.dialect, statement.SQL); err != nil {
 			return nil, fmt.Errorf("statement %d: %w", index+1, err)
 		}
+		connection.sends(statement.SQL)
+	}
+
+	if limits.MaxRows <= 0 {
+		limits.MaxRows = DefaultLimits().MaxRows
 	}
 
 	txCtx, cancel := context.WithTimeout(ctx, limits.Timeout)
@@ -1092,9 +1181,6 @@ func (connection *Connection) Transaction(ctx context.Context, statements []Stat
 	tx, err := connection.db.BeginTx(txCtx, nil)
 	if err != nil {
 		return nil, fmt.Errorf("begin transaction: %w", err)
-	}
-	if limits.MaxRows <= 0 {
-		limits.MaxRows = DefaultLimits().MaxRows
 	}
 
 	results := make([]Result, 0, len(statements))
@@ -1287,6 +1373,9 @@ func DriverForCredential(credentialType string) (Driver, bool) {
 // could actually use. Nothing is read and no statement is run — a probe that
 // could run SQL would be a query endpoint wearing a different name.
 func Test(ctx context.Context, driver Driver, fields map[string]string, guard Guard) error {
+	// What is asked is whether a connection can be made now, which one that is
+	// already open does not answer.
+	guard.Pool = nil
 	connection, err := Open(ctx, driver, fields, guard)
 	if err != nil {
 		return Sanitize(err)
