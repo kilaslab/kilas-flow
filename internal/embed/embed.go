@@ -319,6 +319,10 @@ type Session struct {
 	// question that run asks. A token minted before this field existed, or
 	// without an actor, carries nil.
 	Actor *Actor `json:"act,omitempty"`
+	// TestRuns makes every run this session queues, retries included, a test
+	// run. The host decides it when it mints, so a person in its editor cannot
+	// start a run that its API would take for real traffic.
+	TestRuns bool `json:"tst,omitempty"`
 }
 
 // Allows reports whether the session carries a scope.
@@ -589,6 +593,9 @@ type Request struct {
 	// Actor is the host user the session acts for; nil mints an unnamed
 	// session. See Actor.
 	Actor *Actor
+	// TestRuns makes every run the session queues a test run. A workflow
+	// session only: no other session can run anything.
+	TestRuns bool
 	// SessionID is supplied by the caller in tests; production leaves it empty
 	// and the issuer generates one.
 	SessionID string
@@ -626,6 +633,9 @@ func (issuer *Issuer) Issue(request Request) (Session, string, error) {
 	}
 	if err != nil {
 		return Session{}, "", err
+	}
+	if request.TestRuns && request.WorkflowID == "" {
+		return Session{}, "", fmt.Errorf("testRuns applies to a workflow session only: no other session can run a workflow")
 	}
 	if err := request.Branding.Validate(); err != nil {
 		return Session{}, "", err
@@ -670,6 +680,7 @@ func (issuer *Issuer) Issue(request Request) (Session, string, error) {
 		IssuedAt: now, ExpiresAt: now.Add(lifetime), Branding: branding,
 		Confinement: request.Confinement.normalized(request.WorkflowID),
 		Actor:       actor,
+		TestRuns:    request.TestRuns,
 	}
 	token, err := issuer.sign(session)
 	if err != nil {

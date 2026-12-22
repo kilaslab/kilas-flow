@@ -112,6 +112,17 @@ describe('mountWorkflowEditor', () => {
 		mounted.unmount();
 	});
 
+	it('tells the frame that every run is a test run, and says nothing otherwise', () => {
+		for (const testRuns of [true, undefined]) {
+			const { mounted, frameWindow } = mount({ session: session({ testRuns }) });
+			announce(frameWindow);
+			const [payload] = postedTo(frameWindow)[0]!;
+			if (testRuns) expect(payload).toMatchObject({ testRuns: true });
+			else expect(payload).not.toHaveProperty('testRuns');
+			mounted.unmount();
+		}
+	});
+
 	it('posts the mount-time locale with the session', () => {
 		const { mounted, frameWindow } = mount({ locale: 'id' });
 

@@ -11,6 +11,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/kilaslab/kilas-flow/internal/activation"
+	"github.com/kilaslab/kilas-flow/internal/api/middleware"
 	"github.com/kilaslab/kilas-flow/internal/chatfiles"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/idempotency"
@@ -1129,6 +1130,13 @@ func (handler *Workflows) RunDraft(ctx context.Context, input *runWorkflowDraftI
 	})
 }
 
+// testRunsOnly reports a caller whose every run is a test run: an embed
+// session its host minted with testRuns.
+func testRunsOnly(ctx context.Context) bool {
+	session, embedded := middleware.EmbedSessionFrom(ctx)
+	return embedded && session.TestRuns
+}
+
 // queueRun is the one body of a manual run, of a saved revision or of a draft.
 //
 // Every check is here, in one order, so the two operations cannot drift into
@@ -1141,6 +1149,7 @@ func (handler *Workflows) queueRun(ctx context.Context, idempotencyKey string, r
 	if err := handler.available(true); err != nil {
 		return nil, err
 	}
+	run.Test = run.Test || testRunsOnly(ctx)
 	// The tenant's allowance is spent before anything else happens: a refused
 	// run reads no workflow and claims no idempotency key, so the retry the
 	// Retry-After names starts clean.

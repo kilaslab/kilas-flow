@@ -223,6 +223,14 @@ export interface EmbedSessionRequest {
 	 * it, so confine it as you confine the editor sessions you mint.
 	 */
 	allow?: EmbedAllowSet;
+	/**
+	 * Make every run this session queues, retries included, a test run. Node
+	 * pack requests of such a run carry `X-KilasFlow-Execution-Test: true`, so
+	 * your API can leave real customers alone, and the editor shows test mode
+	 * on with no way to turn it off. The server holds the session to it.
+	 * Workflow sessions only; runs that triggers start are not affected.
+	 */
+	testRuns?: boolean;
 }
 
 /** One kind of an embed session's `allow` set: ids, or the whole tenant. */

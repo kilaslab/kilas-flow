@@ -216,6 +216,7 @@
 		credentialsLoaded = true,
 		readOnly = false,
 		hideRun = false,
+		testRunsOnly = false,
 		hideSave = false,
 		saving = false,
 		running = false,
@@ -261,6 +262,8 @@
 		// control is never the thing that stops an edit.
 		readOnly?: boolean;
 		hideRun?: boolean;
+		/** Every run from here is a test run, and test mode cannot be turned off: a host's choice for its embedded editor. */
+		testRunsOnly?: boolean;
 		hideSave?: boolean;
 		saving?: boolean;
 		running?: boolean;
@@ -2271,7 +2274,8 @@
 	// Test mode for every run started here: Execute, Execute step and Chat
 	// alike. Off by default, so an editor run stays the real run it has always
 	// been until the person says it is a trial.
-	let testRuns = $state(false);
+	let testMode = $state(false);
+	const testRuns = $derived(testRunsOnly || testMode);
 	async function announceRefusal(withToast: boolean) {
 		await tick();
 		const blocking = mergeRequiredIssues(hostIssues, requiredIssues, displayed, definitions).list;
@@ -2538,7 +2542,7 @@
 			</button>
 		{/if}
 		{#if !hideRun}
-			<button type="button" data-testid="toolbar-test-runs" class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-2 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 {testRuns ? 'border-(--kf-selection) bg-(--kf-selection)/10 text-(--kf-accent-text)' : 'border-border hover:bg-muted'}" aria-pressed={testRuns} title={testRuns ? m.editor_test_runs_on() : m.editor_test_runs_off()} onclick={() => (testRuns = !testRuns)}>
+			<button type="button" data-testid="toolbar-test-runs" class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-2 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 {testRuns ? 'border-(--kf-selection) bg-(--kf-selection)/10 text-(--kf-accent-text)' : 'border-border hover:bg-muted'}" aria-pressed={testRuns} aria-disabled={testRunsOnly || undefined} title={testRunsOnly ? m.editor_test_runs_only() : testRuns ? m.editor_test_runs_on() : m.editor_test_runs_off()} onclick={() => { if (!testRunsOnly) testMode = !testMode; }}>
 				<FlaskConical aria-hidden="true" class="size-3.5" /><span class="hidden lg:inline">{m.editor_test_runs()}</span>
 			</button>
 			<!-- Running is refused while a past revision is on screen: the run
