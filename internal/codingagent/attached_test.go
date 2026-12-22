@@ -526,5 +526,5 @@ func TestAFetchedSkill(t *testing.T) {
 	}
 	request.Skills[0].Source.Path = "skills/none"
 	_, err = local.Run(t.Context(), request, nil)
-	wantError(t, err, CodeRefused, "the skill could not be fetched")
+	wantError(t, err, CodeRefused, "there is no such folder at that commit")
 }
