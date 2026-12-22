@@ -127,6 +127,9 @@ docker run --rm -v kilasflow_kilasflow-data:/data -v "$PWD":/backup alpine \
 stack start kilasflow
 ```
 
+On a new machine, start the database alone first (`stack up -d postgres`), and
+the server with `stack up -d` at the end.
+
 Restore into a server that can provide the same extensions, on the same major
 version. PostgreSQL does not read a data directory written by a newer major,
 which is why the Compose service pins a major at all; it pins
@@ -147,7 +150,9 @@ Without the same `KILASFLOW_ENCRYPTION_KEY`, a restored installation starts
 and no saved credential opens. Without the same `KILASFLOW_AUTH_SIGNING_KEY`,
 `KILASFLOW_EMBED_SIGNING_KEY` and `KILASFLOW_NOTIFICATIONS_SIGNING_KEY`, users
 sign in again, embed tokens already handed out are refused and receivers
-refuse the notifications' signatures. Keep them where you keep secrets, not
+refuse the notifications' signatures. With the key of the sign-in missing
+altogether the server does not start; with one of the other two missing, that
+feature is off. Keep them where you keep secrets, not
 beside the dump: the two together are every credential in the clear.
 
 ## Upgrading
@@ -285,19 +290,24 @@ Queued runs, runs waiting in a Wait node and schedules are in the database.
 0.2.0 picks them up where they were, each once. Runs that are *executing* when
 0.1.0 stops are the ones to plan for:
 
-- **One process** (`--role both`, the default): 0.1.0 gives a run a few seconds
-  to finish and then records it as cancelled. It does not run again.
+- **One process** (`--role both`, the default): 0.1.0 cancels its runs as soon
+  as it is told to stop and records them as cancelled. They do not run again.
 - **Separate API and workers:** a 0.1.0 worker that is stopped in the middle of
-  a run leaves it marked as running. 0.2.0 takes it for a run whose worker died
-  and starts it again from its first node once the lease has run out (twice
-  `execution.default_timeout`), so a message or an HTTP call it had already
-  made is made again. To avoid that, stop the API processes first, so that
-  nothing new is queued, wait until no run is executing, and stop the workers
-  then.
+  a run can leave it marked as running, as a process that is killed does. Once
+  the run's lease has run out (twice `execution.default_timeout`), 0.2.0 takes
+  it for a run whose worker died and starts it again from its first node, or
+  from the last Wait it had passed. A message or an HTTP call it had already
+  made is then made again.
 
-The dashboard's executions page, filtered by *Running*, shows what is left.
-Between two 0.2.0 processes this is not needed: a 0.2.0 worker that is told to
-stop finishes or cancels its runs before it exits.
+To avoid both, stop what brings in work first and let the runs in progress
+finish. In a split deployment, stop the API processes, wait until this returns
+no `running` row, and stop the workers then (add your `database.table_prefix`
+if you set one):
+
+```sql
+SELECT status, count(*) FROM executions
+WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
+```
 
 ### Breaking changes and what to do
 
