@@ -1686,7 +1686,11 @@ func nodeRunModel(tenant TenantScope, nodeRun execution.NodeRun) (executionNodeR
 	// to the caller".
 	var response []byte
 	if len(nodeRun.Response) > 0 {
-		response, err = payload(nodeRun.Response)
+		// As it is: this is what the caller is sent, and a caller waiting in
+		// another process is answered from this row. Redacted here, a cookie or
+		// a token the workflow hands out arrived as "[redacted]". The surfaces
+		// that show a run redact it (execution.RedactResponse).
+		response, err = triggerPayload(nodeRun.Response)
 		if err != nil {
 			return executionNodeRunModel{}, fmt.Errorf("node run response: %w", err)
 		}

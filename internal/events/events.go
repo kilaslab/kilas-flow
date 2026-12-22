@@ -31,6 +31,12 @@ const (
 	NodeCompleted      Type = "node.completed"
 	NodeFailed         Type = "node.failed"
 	WorkflowSaved      Type = "workflow.saved"
+	// WebhookResponse carries what a node answers the caller of a webhook or an
+	// endpoint. It is the one event whose data is published as it is: the
+	// caller is answered from it, and a cookie or a token in it is meant for
+	// them. Whoever shows it to anyone else passes it through
+	// execution.RedactResponse first.
+	WebhookResponse Type = "webhook.response"
 )
 
 // Terminal reports whether an event ends an execution's stream. A live feed
@@ -212,7 +218,9 @@ func (broker *Broker) Publish(event Event) {
 	if event.At.IsZero() {
 		event.At = time.Now().UTC()
 	}
-	event.Data = execution.RedactOnce(event.Data, event.Redacted)
+	if event.Type != WebhookResponse {
+		event.Data = execution.RedactOnce(event.Data, event.Redacted)
+	}
 
 	key := streamKey{tenantID: event.TenantID, executionID: event.ExecutionID}
 	now := time.Now()

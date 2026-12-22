@@ -511,6 +511,12 @@ sees them even though storage holds them. That is a storage-posture fact, not a
 detail: see [the security page](/operate/security/) for what it means for
 backups and dumps.
 
+The answer of a **Respond to Webhook** node works the same way: the caller gets a
+cookie or a token exactly as the workflow wrote it, and whoever reads the run sees
+`[redacted]`. An answer made of the **last node**'s data does not: it is read back
+from the run, so a field named `token` or `password` in it reaches the caller as
+`[redacted]`. Hand out a token with a Respond to Webhook node.
+
 One header is the exception. A trigger using **Header auth** has just compared
 the header its credential names against the shared secret, and that name is
 whatever the credential says, `X-Hook-Pass` as readily as `X-Api-Key`. So the

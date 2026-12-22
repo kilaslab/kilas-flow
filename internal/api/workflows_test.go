@@ -887,6 +887,8 @@ func TestExecutionAPIRedactsCredentialsInResponses(t *testing.T) {
 		NodeRuns: []execution.NodeRun{{
 			NodeID: "http", Attempt: 1, Sequence: 1, Status: execution.StatusSucceeded,
 			Input: json.RawMessage(`{"apiKey":"sk-live-99"}`),
+			// Stored as the caller got it, cookie and token included.
+			Response: json.RawMessage(`{"body":"{\"token\":\"handed-out\"}","headers":{"Set-Cookie":"sid=handed-over"}}`),
 		}},
 	}}
 	handler := newTestServer(t, api.Deps{DB: stubPinger{}, ExecutionController: controller})
@@ -898,7 +900,7 @@ func TestExecutionAPIRedactsCredentialsInResponses(t *testing.T) {
 		t.Fatalf("status = %d, want 200 (body: %s)", recorder.Code, recorder.Body)
 	}
 	body := recorder.Body.String()
-	for _, secret := range []string{"super-secret-token", "sid=leaky", "sk-live-99"} {
+	for _, secret := range []string{"super-secret-token", "sid=leaky", "sk-live-99", "handed-out", "handed-over"} {
 		if strings.Contains(body, secret) {
 			t.Errorf("execution response leaked %q: %s", secret, body)
 		}
