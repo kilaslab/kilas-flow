@@ -127,10 +127,15 @@ instance or to this one once it is back, runs it exactly once. Routing and
 authentication finish whatever the signal does, so a stop is never answered as a
 `404` for a route that exists or a `500`, and it is not logged as an error. A
 caller that hangs up before its delivery is accepted gets nothing, and nothing is
-kept for it. Once a delivery is accepted, its duplicate claim and its execution
-are written together, on a context neither the signal nor a hang-up can end: a
-claim never stands without the execution it points to, which would answer every
-retry in the window as a duplicate of a run that does not exist.
+kept for it. Accepting a delivery takes its duplicate claim first and stores its
+execution second, on a context neither the signal nor a hang-up can end. The
+claim is marked pending and names the execution that is to be; the mark goes in
+the same transaction that stores the execution. So if the server or the database
+dies in between, the sender's retry finds a pending claim and queues the
+delivery under the name it holds, which only one request can do. Without that,
+every retry in the window would be answered as a duplicate of a run that does
+not exist. (A chat message that brings files is the exception: its claim names
+no execution until there is one.) A published event's claim works the same way.
 
 The five-minute deduplication window is a constant rather than a setting because
 it has to outlast the *sender's* whole retry sequence, and those are known

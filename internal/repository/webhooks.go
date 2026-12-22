@@ -497,6 +497,63 @@ func (store *GORMWorkflowStore) WebhookRoutes(ctx context.Context, tenant Tenant
 // backs off rather than retrying at a fixed rate.
 const DefaultDeliveryWindow = 5 * time.Minute
 
+// pendingDelivery marks a claim whose execution was never queued.
+const pendingDelivery = "pending:"
+
+// PendingDelivery is what a claim holds between being taken and its execution
+// being queued: the ID the execution will have. QueueClaimed takes the mark
+// off in the transaction that stores the execution, so a claim that still has
+// it belongs to a delivery that never ran. A server that dies in between
+// leaves one behind, and the sender's retry queues it under the same ID, which
+// no two requests can do.
+func PendingDelivery(executionID string) string { return pendingDelivery + executionID }
+
+// DeliveryExecution reads a claim's owner: the execution's ID, and whether it
+// is still to be queued.
+func DeliveryExecution(owner string) (executionID string, pending bool) {
+	return strings.CutPrefix(owner, pendingDelivery)
+}
+
+// QueuedClaim names the claim an execution is queued under: a webhook
+// delivery's, or a published event's. The zero value names none.
+type QueuedClaim struct {
+	Route, DeliveryID string
+	EventID           string
+	// Window is how long the claim stands from the moment its run is queued.
+	Window time.Duration
+}
+
+// ErrClaimLost reports that a delivery's claim no longer waits for the
+// execution being queued: another request settled it, or it expired and was
+// taken anew. Nothing was queued, and the claim has to be read again.
+var ErrClaimLost = errors.New("the delivery's claim is no longer this run's to settle")
+
+// settle points the claim at the execution that tx is storing.
+func (claim QueuedClaim) settle(tx *gorm.DB, tenantID, workflowID, executionID string) error {
+	window := claim.Window
+	if window <= 0 {
+		window = DefaultDeliveryWindow
+	}
+	query := tx
+	switch {
+	case claim.Route != "" && claim.DeliveryID != "":
+		query = tx.Model(&webhookDeliveryModel{}).Where("tenant_id = ? AND route = ? AND delivery_id = ?", tenantID, claim.Route, claim.DeliveryID)
+	case claim.EventID != "":
+		query = tx.Model(&hostEventDeliveryModel{}).Where("tenant_id = ? AND event_id = ? AND workflow_id = ?", tenantID, claim.EventID, workflowID)
+	default:
+		return nil
+	}
+	settled := query.Where("execution_id = ?", PendingDelivery(executionID)).
+		Updates(map[string]any{"execution_id": executionID, "expires_at": time.Now().UTC().Add(window)})
+	if settled.Error != nil {
+		return fmt.Errorf("point the delivery's claim at its run: %w", settled.Error)
+	}
+	if settled.RowsAffected == 0 {
+		return ErrClaimLost
+	}
+	return nil
+}
+
 // ClaimDelivery records one logical delivery and reports whether this request
 // is the first to arrive with that identifier.
 //
