@@ -16,7 +16,8 @@ import (
 func usageOfTenant(t *testing.T, db *database.DB, tenant repository.TenantScope) (row struct{ Executions, NodeRuns, DurationMs int64 }) {
 	t.Helper()
 	if err := db.Raw(`SELECT COALESCE(SUM(executions), 0) AS executions, COALESCE(SUM(node_runs), 0) AS node_runs,
-		COALESCE(SUM(duration_ms), 0) AS duration_ms FROM usage_days WHERE tenant_id = ?`, tenant.ID).Scan(&row).Error; err != nil {
+		COALESCE(SUM(duration_ms), 0) AS duration_ms FROM (SELECT tenant_id, executions, node_runs, duration_ms FROM usage_days
+		UNION ALL SELECT tenant_id, executions, node_runs, duration_ms FROM usage_day_shares) AS used WHERE tenant_id = ?`, tenant.ID).Scan(&row).Error; err != nil {
 		t.Fatal(err)
 	}
 	return row
