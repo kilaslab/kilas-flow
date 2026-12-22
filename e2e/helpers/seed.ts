@@ -128,7 +128,7 @@ export function respondToChatWorkflowDocument(name: string): Record<string, unkn
 
 // A chat that asks before it answers: a Respond to Chat node waits for the
 // reply, and the one after it answers with what the reply said.
-export function askingChatWorkflowDocument(name: string): Record<string, unknown> {
+export function askingChatWorkflowDocument(name: string, limitSeconds?: number): Record<string, unknown> {
 	return {
 		schemaVersion: 1,
 		name,
@@ -147,7 +147,11 @@ export function askingChatWorkflowDocument(name: string): Record<string, unknown
 				type: 'kilasflow.respondToChat',
 				typeVersion: 1,
 				position: { x: 240, y: 0 },
-				parameters: { operation: 'sendAndWait', message: 'Which size?' }
+				parameters: {
+					operation: 'sendAndWait',
+					message: 'Which size?',
+					...(limitSeconds === undefined ? {} : { options: { limitWaitTime: { values: { resumeAmount: limitSeconds, resumeUnit: 'seconds' } } } })
+				}
 			},
 			{
 				id: 'answer',

@@ -3,15 +3,17 @@ package n8n
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
 // n8n's Respond to Chat node and this server's share their keys: message,
-// operation (send or sendAndWait), the first version's waitUserReply flag and
-// options.memoryConnection, which gives the node a Memory input in both. The
-// import is mostly a copy; what this file adds is what a copy gets wrong.
+// operation (send or sendAndWait), the first version's waitUserReply flag,
+// options.memoryConnection, which gives the node a Memory input in both, and
+// options.limitWaitTime, at whose limit the run goes on in both. The import is
+// mostly a copy; what this file adds is what a copy gets wrong.
 //
 //   - Which key says the node waits depends on the version: n8n's 1.0 reads
 //     waitUserReply, which defaults to true and is omitted from the export
@@ -24,10 +26,11 @@ import (
 //     items when it only sends; this server does what 1.2 does, and the
 //     report says so where a step reads the node's output, which only the
 //     connections show (respondToChatOutputIssues).
-//   - A wait here always lasts 24 hours and ends on a free-text reply, so
-//     n8n's wait limit, or its waiting with no limit, approval and form
-//     replies, and its saving of the reply as highlighted data are reported
-//     rather than carried.
+//   - A wait here ends at its limit, 7 days away at most, or fails the run
+//     after 24 hours, and is answered by a free-text reply. So a longer limit
+//     is cut to 7 days, and that, n8n's waiting with no limit, approval and
+//     form replies, and its saving of the reply as highlighted data are
+//     reported.
 //   - options as one expression, or options.memoryConnection as one, leaves
 //     unknown whether the node has a Memory input; it is carried as written,
 //     reported as blocking, and keeps its memory edge on an optional input.
@@ -177,13 +180,13 @@ func respondToChatToKilas(node Node) (map[string]any, []Unsupported) {
 			if value == nil {
 				continue
 			}
-			limited = true
 			if waits {
-				issues = append(issues, Unsupported{
-					Severity: SeverityLossy, Field: field,
-					Reason: "n8n's limit on how long the node waits for the reply was not carried: a wait here always " +
-						"lasts 24 hours, after which the run fails. A visitor who answers later starts a new conversation",
-				})
+				limit, limitIssues := respondToChatLimitToKilas(field, value)
+				issues = append(issues, limitIssues...)
+				if limit != nil {
+					limited = true
+					carried[key] = limit
+				}
 			} else {
 				issues = append(issues, Unsupported{
 					Severity: SeverityDropped, Field: field,
@@ -236,6 +239,93 @@ func respondToChatToKilas(node Node) (map[string]any, []Unsupported) {
 		})
 	}
 	return parameters, issues
+}
+
+// respondToChatMaxWait is the longest a wait here lasts, mirrored from
+// engine.MaxWaitTTL.
+const respondToChatMaxWait = 7 * 24 * time.Hour
+
+// respondToChatUnits are the units a wait limit is counted in.
+var respondToChatUnits = map[string]time.Duration{
+	"seconds": time.Second, "minutes": time.Minute, "hours": time.Hour, "days": 24 * time.Hour,
+}
+
+// respondToChatLimitToKilas carries the limit on a node that waits. nil is a
+// limit n8n did not read: one with no values.
+//
+// What this server's node would refuse is said: a limit past 7 days is cut to
+// 7 days, since the run then goes on as n8n's did, only sooner; one that
+// ends no wait is carried as written and blocks the save.
+func respondToChatLimitToKilas(field string, value any) (any, []Unsupported) {
+	limit, isMap := value.(map[string]any)
+	if !isMap {
+		if text, isText := value.(string); isText && strings.HasPrefix(text, "=") {
+			return fromN8NValue(value), nil
+		}
+		return nil, []Unsupported{{
+			Severity: SeverityDropped, Field: field,
+			Reason: "the limit on how long the node waits is no collection of settings, which n8n did not read either, so it was not carried",
+		}}
+	}
+	values, isMap := limit["values"].(map[string]any)
+	if !isMap {
+		if text, isText := limit["values"].(string); isText && strings.HasPrefix(text, "=") {
+			return deepFromN8NValue(value), nil
+		}
+		return nil, nil
+	}
+	carried, _ := deepFromN8NValue(values).(map[string]any)
+	result := map[string]any{"values": carried}
+	refused := func(reason string) (any, []Unsupported) {
+		return result, []Unsupported{{
+			Severity: SeverityBlocking, Field: field,
+			Reason: reason + ", so the limit was carried as written and the workflow cannot be saved until it is set",
+		}}
+	}
+	switch carried["limitType"] {
+	case nil, "", "afterTimeInterval":
+	case "atSpecifiedTime":
+		date := carried["maxDateAndTime"]
+		if date == nil || date == "" {
+			return refused("the limit on how long the node waits is at a specified time, with no time set")
+		}
+		if text, literal := date.(string); literal {
+			if _, err := time.Parse(time.RFC3339, text); err != nil {
+				return result, []Unsupported{{
+					Severity: SeverityLossy, Field: field,
+					Reason: fmt.Sprintf("the limit %s names no offset: n8n read it in the workflow's timezone, and it is read as UTC here. "+
+						"Write the offset, such as +07:00, to keep the moment", text),
+				}}
+			}
+		}
+		return result, nil
+	default:
+		// An expression, or a type neither has.
+		return result, nil
+	}
+	amount, literal := 1.0, true
+	if raw := carried["resumeAmount"]; raw != nil {
+		amount, literal = raw.(float64)
+	}
+	unitName := "hours"
+	if raw := carried["resumeUnit"]; raw != nil {
+		unitName, _ = raw.(string)
+	}
+	unit, known := respondToChatUnits[unitName]
+	switch {
+	case !literal || !known:
+		return result, nil
+	case amount <= 0:
+		return refused(fmt.Sprintf("the limit on how long the node waits is %v, which leaves no time to answer", amount))
+	case amount*float64(unit) > float64(respondToChatMaxWait):
+		carried["resumeAmount"], carried["resumeUnit"] = 7.0, "days"
+		return result, []Unsupported{{
+			Severity: SeverityLossy, Field: field,
+			Reason: fmt.Sprintf("n8n waited up to %v %s for the reply; a wait here lasts 7 days at most, so the limit was set to that. "+
+				"The run goes on then, and a visitor who answers later starts a new conversation", amount, unitName),
+		}}
+	}
+	return result, nil
 }
 
 // respondToChatOutputIssues reports where a Respond to Chat node's output
@@ -396,9 +486,14 @@ func respondToChatToN8N(node workflow.Node) (map[string]any, []Lossy) {
 		parameters["responseType"] = toN8NValue(responseType)
 	}
 	written := map[string]any{}
+	limited := false
 	if options, ok := node.Parameters["options"].(map[string]any); ok && !expression.IsExpression(options) {
 		if remember, present := options["memoryConnection"]; present && remember != nil {
 			written["memoryConnection"] = toN8NValue(remember)
+		}
+		if limit := options["limitWaitTime"]; limit != nil && waits {
+			written["limitWaitTime"] = deepToN8NValue(limit)
+			limited = respondToChatHasLimit(limit)
 		}
 	}
 	parameters["options"] = written
@@ -409,7 +504,7 @@ func respondToChatToN8N(node workflow.Node) (map[string]any, []Lossy) {
 			parameters["options"] = toN8NValue(raw)
 		}
 	}
-	if waits {
+	if waits && !limited {
 		issues = append(issues, Lossy{
 			Severity: SeverityLossy, Field: "operation",
 			Reason: "the wait was written with no time limit, n8n's default, where KilasFlow's lasts 24 hours: " +
@@ -436,4 +531,14 @@ func respondToChatToN8N(node workflow.Node) (map[string]any, []Lossy) {
 		})
 	}
 	return parameters, issues
+}
+
+// respondToChatHasLimit reports whether a node's options.limitWaitTime sets a
+// limit: one with no values sets none, here as in n8n.
+func respondToChatHasLimit(limit any) bool {
+	if expression.IsExpression(limit) {
+		return true
+	}
+	settings, _ := limit.(map[string]any)
+	return settings["values"] != nil
 }

@@ -37,7 +37,9 @@ import (
 // waiting on a Respond to Chat node the message resumes it, as the node's
 // output, instead of starting a new run. A run that finished, failed, or
 // whose wait expired is not resumed: the message starts a new run, which the
-// chat then remembers. A run still answering the previous message is not
+// chat then remembers. So does a message after the limit a node put on its
+// wait (options.limitWaitTime): the run went on by itself at the limit and
+// answers nobody, so it is neither resumed nor waited for. A run still answering the previous message is not
 // forked: while it is queued, running, or waiting on something other than the
 // chat (a timer, a form), and the session's last message arrived less than
 // the chat timeout ago, the message is refused with 409, and the visitor sends
@@ -76,6 +78,15 @@ type ChatResumer interface {
 	ActiveWait(ctx context.Context, tenant repository.TenantScope, executionID string) (repository.Wait, error)
 	ResumeItems(ctx context.Context, callerTenant, token string, output workflow.NodeOutput, viaEmbed bool) (repository.Wait, execution.Record, error)
 }
+
+// ChatTimeoutReader says whether the last question an execution asked the
+// chat went unanswered until the limit its node set, after which the run goes
+// on by itself. The engine's Service implements it.
+type ChatTimeoutReader interface {
+	ChatWaitTimedOut(ctx context.Context, tenant repository.TenantScope, executionID string) (bool, error)
+}
+
+var _ ChatTimeoutReader = (*engine.Service)(nil)
 
 // chatSessionKeyPrefix starts every delivery identifier a chat session is
 // remembered under. A chat route takes no delivery header, so no
@@ -305,8 +316,8 @@ type chatResumeOutcome int
 
 const (
 	// chatNotWaiting: the run is not waiting on the chat and no longer
-	// answering (finished, failed, its wait expired, or the session's last
-	// message arrived longer than the chat timeout ago), so the message
+	// answering (finished, failed, its wait expired or passed its limit, or
+	// the session's last message arrived longer than the chat timeout ago), so the message
 	// starts a new run.
 	chatNotWaiting chatResumeOutcome = iota
 	// chatResumed: the message resumed the run.
@@ -354,7 +365,7 @@ func (handler *Handler) resumeChatSession(ctx context.Context, w http.ResponseWr
 		if wait.ConsumedAt != nil && wait.ConsumedAt.After(lastMessage) {
 			lastMessage = *wait.ConsumedAt
 		}
-		return handler.refuseWhileAnswering(ctx, w, binding, key, lastMessage)
+		return handler.refuseWhileAnswering(ctx, w, binding, tenant, key, executionID, lastMessage)
 	}
 	if !time.Now().Before(wait.ExpiresAt) {
 		return execution.Record{}, 0, chatNotWaiting
@@ -413,7 +424,7 @@ func (handler *Handler) chatSessionAnswering(ctx context.Context, w http.Respons
 	if status != execution.StatusQueued && status != execution.StatusRunning {
 		return execution.Record{}, 0, chatNotWaiting
 	}
-	return handler.refuseWhileAnswering(ctx, w, binding, key, session.lastMessage)
+	return handler.refuseWhileAnswering(ctx, w, binding, tenant, key, session.executionID, session.lastMessage)
 }
 
 // refuseWhileAnswering answers 409 to a message whose session's run is still
@@ -433,7 +444,24 @@ func (handler *Handler) chatSessionAnswering(ctx context.Context, w http.Respons
 // decision to let the message through is checked against the claim read
 // again: the other message renewed it before it took the wait this message
 // found taken.
-func (handler *Handler) refuseWhileAnswering(ctx context.Context, w http.ResponseWriter, binding repository.WebhookBinding, key string, lastMessage time.Time) (execution.Record, int, chatResumeOutcome) {
+//
+// A run whose last question went unanswered until its limit is not answering
+// anybody, however lately the session's last message arrived: that message's
+// answer ended with the question, and the run has gone on without a reply.
+// The message starts a new run beside it.
+func (handler *Handler) refuseWhileAnswering(ctx context.Context, w http.ResponseWriter, binding repository.WebhookBinding, tenant repository.TenantScope, key, executionID string, lastMessage time.Time) (execution.Record, int, chatResumeOutcome) {
+	if reader, ok := handler.runner.(ChatTimeoutReader); ok {
+		timedOut, err := reader.ChatWaitTimedOut(ctx, tenant, executionID)
+		if err != nil {
+			handler.logger.Warn("whether a chat session's last question timed out could not be read",
+				"route", binding.Route, "workflow", binding.WorkflowID, "execution", executionID, "error", err)
+			handler.refuseUnavailable(w, binding)
+			return execution.Record{}, 0, chatRefused
+		}
+		if timedOut {
+			return execution.Record{}, 0, chatNotWaiting
+		}
+	}
 	timeout := handler.limits.ChatTimeout
 	if timeout <= 0 {
 		timeout = defaultChatTimeout

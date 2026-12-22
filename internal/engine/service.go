@@ -59,6 +59,9 @@ type ExecutionStore interface {
 	FindWaitByToken(context.Context, string) (repository.Wait, error)
 	// FindActiveWait returns the unconsumed wait holding an execution, if any.
 	FindActiveWait(context.Context, repository.TenantScope, string) (repository.Wait, error)
+	// FindLastWaitOfMode returns the latest wait of one mode an execution
+	// made, consumed or not.
+	FindLastWaitOfMode(context.Context, repository.TenantScope, string, string) (repository.Wait, error)
 	// ResumeWait consumes one token and re-queues its execution.
 	ResumeWait(context.Context, string, string, json.RawMessage, time.Time) (repository.Wait, execution.Record, error)
 	// SettleExpiredWait consumes one expired wait the sweeper reaped.

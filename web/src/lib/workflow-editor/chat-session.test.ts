@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { ExecutionResource } from '#lib/api/generated/models/index.js';
+import { ApiError } from '#lib/api/http.js';
 
 import type { ChatSendPayload } from './chat';
 import { ChatSession, type ChatHost } from './chat-session.svelte';
@@ -501,6 +502,85 @@ describe('ChatSession', () => {
 			expect(session.waiting).toBeNull();
 			await session.send('again');
 			expect(fake.sent.map((payload) => payload.chatInput)).toEqual(['a shirt', 'again']);
+		});
+
+		describe('a question whose node limits its wait', () => {
+			afterEach(() => vi.useRealTimers());
+
+			/** A chat asked "Which size?" for a minute, whose answers end as `reply` says. */
+			async function asked(reply: () => Promise<ExecutionResource>) {
+				vi.useFakeTimers({ now: new Date('2026-12-22T09:00:00Z') });
+				const abandoned: string[] = [];
+				let runs = 0;
+				const fake = host(async () =>
+					++runs === 1
+						? responders(['Let me check.'], { id: 'exec_wait', status: 'waiting', waitingChatMessage: 'Which size?', resumeAt: '2026-12-22T09:01:00Z' })
+						: responders(['From the top.'], { id: 'exec_new' })
+				);
+				const replies: string[] = [];
+				const session = new ChatSession({
+					...fake.value,
+					respondsWithNodes: () => true,
+					reply: (executionId) => {
+						replies.push(executionId);
+						return reply();
+					},
+					abandon: async (executionId) => {
+						abandoned.push(executionId);
+					}
+				});
+				await session.send('a shirt');
+				return { session, fake, replies, abandoned };
+			}
+
+			it('stops waiting at the limit, and a message too late starts a new run', async () => {
+				const { session, fake, abandoned } = await asked(async () => {
+					throw new ApiError(409, 'This run is not waiting for a chat reply.');
+				});
+				vi.advanceTimersByTime(59_999);
+				expect(session.waiting).toEqual({ executionId: 'exec_wait', question: 'Which size?', until: '2026-12-22T09:01:00Z' });
+				vi.advanceTimersByTime(1);
+				expect(session.waiting).toBeNull();
+
+				await session.send('Large');
+				expect(fake.sent.map((payload) => payload.chatInput)).toEqual(['a shirt', 'Large']);
+				expect(session.messages.map((message) => [message.role, message.text])).toEqual([
+					['user', 'a shirt'],
+					['assistant', 'Let me check.'],
+					['assistant', 'Which size?'],
+					['user', 'Large'],
+					['assistant', 'From the top.']
+				]);
+				// The old run went on by itself: nothing here cancels it.
+				session.reset();
+				expect(abandoned).toEqual([]);
+			});
+
+			it('still answers when only this browser thinks the limit passed', async () => {
+				const { session, fake, replies } = await asked(async () => responders(['Let me check.', 'Large it is.'], { id: 'exec_wait' }));
+				vi.advanceTimersByTime(60_000);
+				await session.send('Large');
+				expect(replies).toEqual(['exec_wait']);
+				expect(fake.sent).toHaveLength(1);
+				expect(session.messages.at(-1)).toMatchObject({ role: 'assistant', text: 'Large it is.' });
+			});
+
+			it('shows any other refusal rather than starting over', async () => {
+				const { session, fake } = await asked(async () => {
+					throw new ApiError(500, 'chat reply failed');
+				});
+				await session.send('Large');
+				expect(fake.sent).toHaveLength(1);
+				expect(session.messages.at(-1)).toMatchObject({ role: 'error', prompt: 'Large' });
+			});
+
+			it('cancels the run when the chat is reset before the limit', async () => {
+				const { session, abandoned } = await asked(async () => responders([]));
+				session.reset();
+				expect(abandoned).toEqual(['exec_wait']);
+				vi.advanceTimersByTime(60_000);
+				expect(session.waiting).toBeNull();
+			});
 		});
 
 		it('without a way to answer, a waiting run is not answered here', async () => {

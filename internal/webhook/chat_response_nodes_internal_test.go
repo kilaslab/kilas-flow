@@ -165,8 +165,9 @@ type sessionRunner struct {
 	script func(runner *sessionRunner, record *execution.Record, resumed bool)
 	// queueFull refuses admission as a tenant at its queue bound is.
 	queueFull bool
-	// queueErr, waitErr and getErr fail QueueWebhook, ActiveWait and Get.
-	queueErr, waitErr, getErr error
+	// queueErr, waitErr, getErr and timedOutErr fail QueueWebhook, ActiveWait,
+	// Get and ChatWaitTimedOut.
+	queueErr, waitErr, getErr, timedOutErr error
 	// queueHook, when set, runs as QueueWebhook is called (a slow queue, a
 	// caller hanging up mid-queue).
 	queueHook func()
@@ -228,6 +229,29 @@ func (runner *sessionRunner) ActiveWait(_ context.Context, tenant repository.Ten
 		return repository.Wait{}, repository.ErrNotFound
 	}
 	return *wait, nil
+}
+
+// ChatWaitTimedOut says what the engine reads from the store: the run's last
+// question was taken at its deadline or later, which only the limit does.
+func (runner *sessionRunner) ChatWaitTimedOut(_ context.Context, tenant repository.TenantScope, id string) (bool, error) {
+	runner.mu.Lock()
+	defer runner.mu.Unlock()
+	if runner.timedOutErr != nil {
+		return false, runner.timedOutErr
+	}
+	wait, found := runner.waits[id]
+	return found && wait.TenantID == tenant.ID && wait.Mode == engine.WaitModeChat &&
+		wait.ConsumedAt != nil && !wait.ConsumedAt.Before(wait.ExpiresAt), nil
+}
+
+// passLimit settles a run's question as the engine does at its limit: the
+// wait is taken and the run is queued to go on.
+func (runner *sessionRunner) passLimit(id string) {
+	runner.mu.Lock()
+	defer runner.mu.Unlock()
+	now := time.Now()
+	runner.waits[id].ExpiresAt, runner.waits[id].ConsumedAt = now, &now
+	runner.runs[id].Status = execution.StatusQueued
 }
 
 // set changes a run under the runner's lock, as a worker would.
@@ -1025,6 +1049,83 @@ func TestRespondToChatRefusesAMessageWhileTheRunWaitsOnATimer(t *testing.T) {
 		if queued, resumed := runner.counts(); queued != 1 || resumed != 0 {
 			t.Errorf("%s: queued %d and resumed %d, want a new run and the wait left alone", mode, queued, resumed)
 		}
+	}
+}
+
+// A question nobody answered within its limit is over, and so is the
+// visitor's part in that run: it goes on by itself, so the next message
+// starts a new run at once, however lately the last one arrived and whatever
+// the old run is doing. Without the limit's record the same message would be
+// refused as answering beside the run (409).
+func TestRespondToChatStartsAnewOnceTheQuestionsLimitPassed(t *testing.T) {
+	t.Parallel()
+	for name, goesOn := range map[string]func(*sessionRunner){
+		"queued": func(*sessionRunner) {},
+		"running": func(runner *sessionRunner) {
+			runner.set("run-a", func(r *execution.Record) { r.Status = execution.StatusRunning })
+		},
+		"finished": func(runner *sessionRunner) {
+			runner.set("run-a", func(r *execution.Record) { r.Status = execution.StatusSucceeded })
+		},
+	} {
+		handler, runner := newSessionChat(func(runner *sessionRunner, record *execution.Record, _ bool) {
+			if record.ID == "run-a" {
+				runner.pause(record, "ask", "Which size?", map[string]any{}, time.Now().Add(time.Hour))
+				return
+			}
+			record.Status = execution.StatusSucceeded
+			record.NodeRuns = []execution.NodeRun{sentRun("hello", 2, "Hello again")}
+		})
+		if first := sendChat(t, handler, "s1", "a shirt"); !strings.Contains(first.Body.String(), "Which size?") {
+			t.Fatalf("%s: first answer = %q, want the question", name, first.Body.String())
+		}
+		runner.passLimit("run-a")
+		goesOn(runner)
+
+		late := sendChat(t, handler, "s1", "Large")
+		if late.Code != http.StatusOK || !strings.Contains(late.Body.String(), "Hello again") {
+			t.Errorf("%s: a message after the limit answered %d %q, want a new run's answer", name, late.Code, late.Body.String())
+		}
+		if queued, resumed := runner.counts(); queued != 2 || resumed != 0 {
+			t.Errorf("%s: queued %d and resumed %d, want a new run and nothing resumed", name, queued, resumed)
+		}
+	}
+}
+
+// A run that went on past its limit and asked again is answered by the next
+// message; and one whose record cannot be read refuses the message for now
+// rather than guess.
+func TestRespondToChatAfterALimitAnswersALaterQuestionAndRefusesWhenUnread(t *testing.T) {
+	t.Parallel()
+	ask := func(runner *sessionRunner, record *execution.Record, resumed bool) {
+		if resumed {
+			record.Status = execution.StatusSucceeded
+			record.NodeRuns = []execution.NodeRun{sentRun("bye", 5, "Thanks")}
+			return
+		}
+		runner.pause(record, "ask", "Which size?", map[string]any{}, time.Now().Add(time.Hour))
+	}
+	handler, runner := newSessionChat(ask)
+	sendChat(t, handler, "s1", "a shirt")
+	runner.passLimit("run-a")
+	runner.set("run-a", func(record *execution.Record) {
+		runner.pause(record, "again", "Still there?", map[string]any{}, time.Now().Add(time.Hour))
+	})
+	if answered := sendChat(t, handler, "s1", "yes"); !strings.Contains(answered.Body.String(), "Thanks") {
+		t.Errorf("a message while the run asks again answered %q, want the run resumed", answered.Body.String())
+	}
+
+	handler, runner = newSessionChat(ask)
+	sendChat(t, handler, "s1", "a shirt")
+	runner.passLimit("run-a")
+	runner.mu.Lock()
+	runner.timedOutErr = errors.New("the database is unreachable")
+	runner.mu.Unlock()
+	if refused := sendChat(t, handler, "s1", "Large"); refused.Code != http.StatusServiceUnavailable {
+		t.Errorf("a message whose run cannot be read answered %d, want 503", refused.Code)
+	}
+	if queued, _ := runner.counts(); queued != 1 {
+		t.Errorf("queued %d runs, want none started on a guess", queued)
 	}
 }
 

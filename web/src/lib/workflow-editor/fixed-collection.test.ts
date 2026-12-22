@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
 import type { PropertyDefinition } from '#lib/api/generated/models/index.js';
+import { addOption } from './collection';
 import {
+	editableGroup,
 	groupEntries,
 	newGroupEntry,
 	repeatedGroup,
+	singleGroup,
 	visibleGroupFields,
-	writeGroupEntries
+	writeGroupEntries,
+	writeGroupField
 } from './fixed-collection';
 
 /** The Schedule Trigger's rule, cut down to the fields this test needs. */
@@ -126,6 +130,53 @@ describe('writeGroupEntries', () => {
 		expect(writeGroupEntries(group, { note: 'kept' }, [{ field: 'hours' }])).toEqual({
 			note: 'kept',
 			interval: [{ field: 'hours' }]
+		});
+	});
+});
+
+describe('a single group of fields', () => {
+	const limit = {
+		key: 'limitWaitTime',
+		label: 'Limit wait time',
+		kind: 'fixedCollection',
+		required: false,
+		groups: [
+			{
+				key: 'values',
+				label: 'Limit',
+				fields: [
+					{ key: 'limitType', label: 'Limit type', kind: 'options', required: false, default: 'afterTimeInterval' },
+					{ key: 'resumeAmount', label: 'Limit amount', kind: 'number', required: false, default: 1 },
+					{ key: 'maxDateAndTime', label: 'Limit at', kind: 'string', required: false }
+				]
+			}
+		]
+	} as PropertyDefinition;
+
+	it('is told apart from a repeatable group and from several groups', () => {
+		expect(singleGroup(limit)?.key).toBe('values');
+		expect(repeatedGroup(limit)).toBeNull();
+		expect(singleGroup(rule)).toBeNull();
+		expect(singleGroup({ ...limit, groups: [...limit.groups!, ...limit.groups!] })).toBeNull();
+	});
+
+	it('is written as an object under the group, keeping the other fields', () => {
+		const group = singleGroup(limit)!;
+		const once = writeGroupField(group, undefined, 'resumeAmount', 45);
+		expect(once).toEqual({ values: { resumeAmount: 45 } });
+		expect(writeGroupField(group, once, 'resumeUnit', 'minutes')).toEqual({ values: { resumeAmount: 45, resumeUnit: 'minutes' } });
+	});
+
+	it('is not edited field by field when its fields are one expression', () => {
+		expect(editableGroup(limit, undefined)?.key).toBe('values');
+		expect(editableGroup(limit, { values: { resumeAmount: 1 } })?.key).toBe('values');
+		expect(editableGroup(limit, { values: { mode: 'expression', value: '{{ $json.limit }}' } })).toBeNull();
+	});
+
+	it('starts with its fields at their defaults when added to a collection', () => {
+		expect(addOption({ memoryConnection: true }, limit)).toEqual({
+			memoryConnection: true,
+			limitWaitTime: { values: { limitType: 'afterTimeInterval', resumeAmount: 1 } }
 		});
 	});
 });

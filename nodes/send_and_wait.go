@@ -3,11 +3,14 @@ package nodes
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/webhook"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -124,18 +127,9 @@ func planSendAndWait(ir workflow.IRNode, parameters map[string]any, request engi
 	if request.Now != nil {
 		now = request.Now()
 	}
-	limit, limitMode, err := sendAndWaitLimit(options, now)
+	limit, limitMode, err := sendAndWaitDeadline(options, now, noun)
 	if err != nil {
 		return sendAndWaitPlan{}, fmt.Errorf("node %q: %w", ir.Name, err)
-	}
-	if !limit.IsZero() {
-		if !limit.After(now) {
-			return sendAndWaitPlan{}, fmt.Errorf("node %q: the wait limit has already passed, so the %s could never be answered", ir.Name, noun)
-		}
-		if limit.Sub(now) > MaxWaitDuration {
-			return sendAndWaitPlan{}, fmt.Errorf("node %q: a wait of %s is longer than this server's limit of %s",
-				ir.Name, limit.Sub(now).Truncate(time.Second), MaxWaitDuration)
-		}
 	}
 
 	attribution := true
@@ -251,6 +245,28 @@ func sendAndWaitApprovalOptions(parameters map[string]any) (map[string]any, bool
 	return collection, true
 }
 
+// sendAndWaitDeadline is sendAndWaitLimit for a node about to send: a limit
+// that leaves nobody time to answer, or past what this server holds a wait
+// for, is refused before noun ("mail", "message") goes.
+func sendAndWaitDeadline(options map[string]any, now time.Time, noun string) (time.Time, string, error) {
+	limit, mode, err := sendAndWaitLimit(options, now)
+	if err != nil || limit.IsZero() {
+		return time.Time{}, "", err
+	}
+	if !limit.After(now) {
+		return time.Time{}, "", fmt.Errorf("the wait limit has already passed, so the %s could never be answered", noun)
+	}
+	if limit.Sub(now) > MaxWaitDuration {
+		return time.Time{}, "", waitTooLong(limit.Sub(now))
+	}
+	return limit, mode, nil
+}
+
+// waitTooLong refuses a wait past what this server holds one for.
+func waitTooLong(length time.Duration) error {
+	return fmt.Errorf("a wait of %s is longer than this server's limit of %s", length.Truncate(time.Second), MaxWaitDuration)
+}
+
 // sendAndWaitLimit reads n8n's options.limitWaitTime: absent (or with no
 // values) is no limit; present, its missing fields take n8n's own defaults,
 // after one hour. The result is the instant the wait ends and the timer mode
@@ -260,11 +276,20 @@ func sendAndWaitLimit(options map[string]any, now time.Time) (time.Time, string,
 	if values == nil {
 		return time.Time{}, "", nil
 	}
+	limitType := textValue(values["limitType"], waitLimitAfterInterval)
+	amount := 0.0
+	if limitType != waitLimitAtTime {
+		// Read only where it counts: a limit at a time may keep any amount.
+		var err error
+		if amount, err = sendAndWaitLimitAmount(values["resumeAmount"]); err != nil {
+			return time.Time{}, "", fmt.Errorf("the wait limit: %w", err)
+		}
+	}
 	// The same reader as the Wait node's limit, under the Wait's names.
 	limit, mode, err := waitLimit(map[string]any{
 		"limitWaitTime": true,
-		"limitType":     textValue(values["limitType"], waitLimitAfterInterval),
-		"limitAmount":   sendAndWaitLimitAmount(values["resumeAmount"]),
+		"limitType":     limitType,
+		"limitAmount":   amount,
 		"limitUnit":     textValue(values["resumeUnit"], "hours"),
 		"limitAt":       values["maxDateAndTime"],
 	}, now)
@@ -274,12 +299,62 @@ func sendAndWaitLimit(options map[string]any, now time.Time) (time.Time, string,
 	return limit, mode, nil
 }
 
-// sendAndWaitLimitAmount is n8n's resumeAmount, whose default is 1.
-func sendAndWaitLimitAmount(value any) any {
-	if value == nil {
-		return float64(1)
+// sendAndWaitLimitFields are the settings of n8n's options.limitWaitTime, for
+// a node whose options are declared field by field.
+func sendAndWaitLimitFields() []node.PropertyDefinition {
+	shownFor := func(limitType string) []node.VisibilityCondition {
+		return []node.VisibilityCondition{{Key: "limitType", Equals: limitType}}
 	}
-	return value
+	return []node.PropertyDefinition{
+		{
+			Key: "limitType", Label: "Limit type", Kind: node.PropertyOptions, Default: waitLimitAfterInterval,
+			Options: []node.PropertyOption{
+				{Label: "After time interval", Value: waitLimitAfterInterval},
+				{Label: "At specified time", Value: waitLimitAtTime},
+			},
+		},
+		{
+			Key: "resumeAmount", Label: "Limit amount", Kind: node.PropertyNumber, Default: 1,
+			Description: "How long to wait for the answer. Supports expressions.",
+			VisibleWhen: shownFor(waitLimitAfterInterval),
+		},
+		{
+			Key: "resumeUnit", Label: "Limit unit", Kind: node.PropertyOptions, Default: "hours",
+			Options: []node.PropertyOption{
+				{Label: "Seconds", Value: "seconds"},
+				{Label: "Minutes", Value: "minutes"},
+				{Label: "Hours", Value: "hours"},
+				{Label: "Days", Value: "days"},
+			},
+			VisibleWhen: shownFor(waitLimitAfterInterval),
+		},
+		{
+			Key: "maxDateAndTime", Label: "Limit at", Kind: node.PropertyString,
+			Description: "When the limit passes. Write the offset (2027-01-01T09:00:00+07:00) so the instant is " +
+				"unambiguous; without one it is UTC. A time already past fails the node before it asks. Supports expressions.",
+			VisibleWhen: shownFor(waitLimitAtTime),
+		},
+	}
+}
+
+// sendAndWaitLimitAmount is n8n's resumeAmount, whose default is 1. An
+// expression often gives a number as text, which counts; anything else that
+// is no number is refused rather than read as a limit of zero.
+func sendAndWaitLimitAmount(value any) (float64, error) {
+	switch typed := value.(type) {
+	case nil:
+		return 1, nil
+	case string:
+		amount, err := strconv.ParseFloat(strings.TrimSpace(typed), 64)
+		if err != nil || math.IsNaN(amount) || math.IsInf(amount, 0) {
+			return 0, fmt.Errorf("the amount %q is not a number", typed)
+		}
+		return amount, nil
+	case float64, int, json.Number:
+		return numberValue(typed), nil
+	default:
+		return 0, fmt.Errorf("the amount %v is not a number", value)
+	}
 }
 
 // withApproved adds n8n's approved query value to the page's address.
