@@ -185,17 +185,26 @@ func (service *Service) queueTriggered(ctx context.Context, tenant repository.Te
 	return service.queueTriggeredAs(ctx, tenant, executionID, workflowID, versionID, trigger, triggerNodeID, input)
 }
 
-// queueTriggeredAs is queueTriggered under an ID the caller minted. The run is
-// remembered before it is stored: its notice can be here before the call that
-// stored it has returned.
+// queueTriggeredAs is queueTriggered under an ID the caller minted.
 func (service *Service) queueTriggeredAs(ctx context.Context, tenant repository.TenantScope, executionID, workflowID, versionID string, trigger execution.Trigger, triggerNodeID string, input json.RawMessage) (execution.Record, error) {
-	return service.queueClaimed(ctx, tenant, repository.QueuedClaim{}, executionID, workflowID, versionID, trigger, triggerNodeID, input)
+	return service.queueOwn(executionID, func() (execution.Record, error) {
+		return service.executions.QueueTriggeredAs(ctx, tenant, executionID, workflowID, versionID, trigger, triggerNodeID, input)
+	})
 }
 
 // queueClaimed is queueTriggeredAs for a delivery whose claim names the run.
 func (service *Service) queueClaimed(ctx context.Context, tenant repository.TenantScope, claim repository.QueuedClaim, executionID, workflowID, versionID string, trigger execution.Trigger, triggerNodeID string, input json.RawMessage) (execution.Record, error) {
+	return service.queueOwn(executionID, func() (execution.Record, error) {
+		return service.executions.QueueClaimed(ctx, tenant, claim, executionID, workflowID, versionID, trigger, triggerNodeID, input)
+	})
+}
+
+// queueOwn stores a run and wakes a worker for it. The run is remembered before
+// it is stored: its notice can be here before the call that stored it has
+// returned.
+func (service *Service) queueOwn(executionID string, store func() (execution.Record, error)) (execution.Record, error) {
 	service.own.add(executionID)
-	record, err := service.executions.QueueClaimed(ctx, tenant, claim, executionID, workflowID, versionID, trigger, triggerNodeID, input)
+	record, err := store()
 	if err != nil {
 		service.own.forget(executionID)
 		return execution.Record{}, err
