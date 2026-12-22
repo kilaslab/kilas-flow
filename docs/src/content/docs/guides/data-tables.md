@@ -1,15 +1,22 @@
 ---
 title: Data tables
-description: The column types a data table holds, file columns, the filter model every surface queries it with, the required, default, options and reference constraints, how each type reads from a CSV file, and importing CSV, JSON or NDJSON in the request or as a job.
+description: Tables that your workflows and your backend share. Column types, rules, filters, and importing CSV or JSON.
 ---
 
-A data table (a *datastore* in the API) is a table your workflows and your
-backend share: the Data table node, the data table agent tool, the HTTP API
-and the host SDK all read and write the same rows. This page covers what a
-column can hold and the rules it can enforce. For what a table guarantees
-under concurrent writers, see
-[Datastore concurrency](/concepts/datastore-concurrency/); for every
-endpoint, see the [datastores reference](/reference/api/datastores/).
+A data table is a table of rows that KilasFlow keeps for you, so a workflow can
+remember something between runs. The API calls it a *datastore*.
+
+Your workflows and your backend share the same rows. A workflow uses the Data
+table node, or gives the table to an AI agent as a tool. Your backend uses the
+HTTP API or the host SDK. You can also import rows from CSV or JSON.
+
+Give each column a type, and add rules such as "required" or "unique" if you
+need them. KilasFlow refuses a write that breaks a rule and names the column. An
+import that breaks one writes nothing and lists every refused row.
+
+If several writers change the same row at once, read what a table guarantees in
+[Datastore concurrency](/concepts/datastore-concurrency/). Every endpoint is in
+the [datastores reference](/reference/api/datastores/).
 
 ## Column types
 

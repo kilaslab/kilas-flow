@@ -45,26 +45,43 @@ strict decoder. Required unless marked optional.
 | `credentialTypes` | no | Credential types this pack declares for itself, each with `id`, `displayName`, `fields`, and optionally `description`, `authenticate`, `test`, `defaultDomains` or `defaultDomainsFrom`. Directory packs only. See [Credential types](#credential-types). |
 | `visibleTo` | no | Tenant IDs this pack's node type is visible to. Absent means every tenant; an empty list is refused. See [Tenant-scoped nodes](/guides/tenant-scoped-nodes/). |
 | `module` | no | Makes this a module pack: a WebAssembly module beside the manifest. See [Module packs](#module-packs). Mutually exclusive with `resources` and `trigger`. |
-| `requestDefaults` | yes | `baseURL`, plus `headers`/`qs`/`body`/`path` shared by every operation. Templates over non-secret `$credentials` fields. |
+| `requestDefaults` | yes | `baseURL`, plus `headers`/`qs`/`body`/`path` shared by every operation. Templates over non-secret `$credentials` fields. `idempotencyHeader` names a header, such as `Idempotency-Key`, that every request but a GET or HEAD carries a key in. The key stands for the step, so a retried node sends the same one and your API can answer with the first outcome. A call by an AI agent carries none. |
 | `trigger` | no | When set, this is a webhook trigger node: events instead of resources, no routing description. |
 | `parameters` | yes | The node's properties, one per key (duplicates refused). |
 | `resources` | no | Required for action nodes; absent for triggers. |
 | `generator` | yes | Provenance block: `tool`, `source`, `sourceTitle`, `sourceVersion`, `sourceDigest`. Hand-written packs carry `{"tool": "nodepackgen", "source": "scaffold"}`. Do not copy a generated pack's provenance. |
 
-A resource accepts `name`, `description`, `operations`. An operation accepts
-`name`, `description`, `method`, `url`, `sends`, `output`, `pagination`.
+A resource accepts `name`, `label`, `description`, `operations`. An operation
+accepts `name`, `label`, `description`, `method`, `url`, `sends`, `output`,
+`pagination`, `wait`. The pickers show `label` and store `name`, so a label can
+be in your users' language and change later; without one the name is shown.
 `url` is appended to the request defaults' base URL; `{name}` placeholders are
 filled from `path` parameters, one escaped segment each.
 
+`wait` makes an operation that asks and then waits
+([guide](/guides/node-authoring/#an-operation-that-waits-for-the-answer)):
+`resumeUrl` names the body property a resume URL is sent in, and `seconds` is how
+long to wait, as a number or a `{{ $parameter.<key> }}` template (one day when
+absent, seven at most). It needs a method with a body and excludes `output` and
+`pagination`.
+
 A parameter accepts `key`, `label`, `description`, `kind`, `required`,
-`default`, `options`, `typeOptions`, `loadOptions`, `modes`, `resources`,
-`operations`. Both `resources` and `operations` are required scoping: an
+`default`, `options`, `typeOptions`, `loadOptions`, `modes`, `groups`,
+`resources`, `operations`. Both `resources` and `operations` are required scoping: an
 operation name alone does not identify an operation, because names repeat
 across resources. `options` entries are `value`/`label` pairs. `key` must not
 be `resource` or `operation` — those are reserved for the pack's own cascade.
+A `fixedCollection` takes `groups`, the shape of its rows: each has a `key`, a
+`label` and `fields`, and a field has `key`, `label`, `description`, `kind`
+(`string`, `number`, `boolean`, `options`, `multiOptions`, `dateTime` or `json`),
+`required`, `default`, `options`, `typeOptions` and `visibleWhen` (`[{"key",
+"equals"}]` over the fields of the same row). With
+`"typeOptions": {"multipleValues": true}` the author adds rows, and the value is
+`{"<group>": [{"<field>": …}]}`, which a `sends` template can reshape:
+`{{ $value.questions.map(q => q.text) }}`.
 `loadOptions` fills the picker from the customer's own service at edit time
-(an `http` source: `method`, `endpoint`, `baseUrlParameter`,
-`credentialType`, `itemsPath`, `labelTemplate`, `valueField`, `dependsOn`),
+(an `http` source: `method`, `endpoint`, `baseUrlParameter` or
+`baseUrlCredentialField`, `credentialType`, `itemsPath`, `labelTemplate`, `valueField`, `dependsOn`),
 on `options` and `multiOptions` parameters; a `resourceLocator` declares its
 loader on the list mode of its `modes` instead (guide:
 `guides/node-authoring`).
@@ -76,7 +93,10 @@ events into host-event delivery — the host publishes an event through
 `POST /api/v1/events` and every active workflow carrying the trigger runs
 from the port matching the event — and its `catalogue` describes each event
 (`type`, `title`, `schema`, `sample`) for the editor, each entry naming one
-of the trigger's own events; `hmac` names a signature scheme (`algorithm`
+of the trigger's own events. With `hostEvents` and no `webhook` the trigger
+hears host events only: it has one output and a required `events` picker made
+from the catalogue, named by the block's `label` and `description`, and every
+key that describes a delivery is refused. `hmac` names a signature scheme (`algorithm`
 `sha256` or
 `sha512`, `encoding` `hex` or `base64`, `prefix`, a `signingString` template
 over `{{ .body }}`, `{{ .timestamp }}` and `{{ .header.<name> }}`,

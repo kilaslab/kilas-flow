@@ -111,7 +111,7 @@ func (handler *Handler) authenticateEndpointKey(r *http.Request, binding reposit
 	}
 	if err != nil {
 		handler.logger.Error("an endpoint key could not be checked", "tenant", binding.TenantID, "error", err)
-		return http.StatusInternalServerError, errors.New("The API key could not be checked.")
+		return http.StatusServiceUnavailable, errors.New("The API key could not be checked. Try again.")
 	}
 	if !key.Allows(binding.Method, binding.Endpoint.Key) {
 		return http.StatusForbidden, errors.New("This API key may not call this endpoint.")

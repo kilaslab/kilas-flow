@@ -21,6 +21,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/apiroute"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/shutdown"
+	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
 // Prefix is where every tenant's API is served.
@@ -48,12 +49,13 @@ type Router struct {
 	logger    *slog.Logger
 	docs      DocsPolicy
 	published *published
+	fast      fastRoutes
 }
 
 // NewRouter builds the router. cors may be nil, in which case a preflight is
 // answered with the allowed methods and no origin.
 func NewRouter(store repository.EndpointRepository, pipeline Pipeline, cors CORSApplier) *Router {
-	return &Router{store: store, pipeline: pipeline, cors: cors, logger: slog.Default()}
+	return &Router{store: store, pipeline: pipeline, cors: cors, logger: slog.Default(), fast: newFastRoutes()}
 }
 
 // WithLogger sets where routing faults are reported.
@@ -118,18 +120,21 @@ func (router *Router) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	r = r.WithContext(unstopped)
 
 	handle, path, _ := strings.Cut(rest, "/")
-	tenantID, err := router.store.TenantForEndpointHandle(r.Context(), handle)
-	if err != nil {
-		router.fault(err, "resolve endpoint handle")
-		problem(w, http.StatusNotFound, "No endpoint answers this path.")
-		return
-	}
-
 	method := strings.ToUpper(r.Method)
 	lookup := method
 	if method == http.MethodHead {
 		lookup = http.MethodGet
 	}
+	if match, found := router.matchFast(r.Context(), handle, lookup, path); found {
+		router.serve(w, released, match)
+		return
+	}
+	tenantID, err := router.store.TenantForEndpointHandle(r.Context(), handle)
+	if err != nil {
+		router.refuse(w, err, "resolve endpoint handle")
+		return
+	}
+
 	match, err := router.Resolve(r.Context(), tenantID, lookup, path)
 	var notAllowed *errMethod
 	switch {
@@ -146,15 +151,23 @@ func (router *Router) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if errors.Is(err, errNotFound) && router.serveDocs(w, r, tenantID, handle, method, path) {
 			return
 		}
-		router.fault(err, "match endpoint")
-		problem(w, http.StatusNotFound, "No endpoint answers this path.")
+		router.refuse(w, err, "match endpoint")
 		return
 	}
+	if workflow.EndpointRunsFast(match.Binding.Parameters) {
+		if routes, err := router.routesOf(r.Context(), tenantID); err == nil {
+			router.fast.Put(handle, routes)
+		}
+	}
+	router.serve(w, released, match)
+}
+
+func (router *Router) serve(w http.ResponseWriter, r *http.Request, match Match) {
 	params := make(map[string]any, len(match.Params))
 	for name, value := range match.Params {
 		params[name] = value
 	}
-	router.pipeline.ServeEndpoint(w, released, match.Binding, params)
+	router.pipeline.ServeEndpoint(w, r, match.Binding, params)
 }
 
 // Resolve matches a method and an escaped path (after the handle) to one of
@@ -171,15 +184,25 @@ func (router *Router) Resolve(ctx context.Context, tenantID, method, path string
 	if !ok {
 		return Match{}, errNotFound
 	}
-	bindings, err := router.store.Endpoints(ctx, repository.TenantScope{ID: tenantID})
+	routes, err := router.routesOf(ctx, tenantID)
 	if err != nil {
 		return Match{}, err
 	}
-	var (
-		best        *Match
-		bestPattern apiroute.Pattern
-		allowed     = map[string]bool{}
-	)
+	return choose(routes, method, parts)
+}
+
+// route is one stored endpoint with its pattern read.
+type route struct {
+	binding repository.WebhookBinding
+	pattern apiroute.Pattern
+}
+
+func (router *Router) routesOf(ctx context.Context, tenantID string) ([]route, error) {
+	bindings, err := router.store.Endpoints(ctx, repository.TenantScope{ID: tenantID})
+	if err != nil {
+		return nil, err
+	}
+	routes := make([]route, 0, len(bindings))
 	for _, binding := range bindings {
 		if binding.Endpoint == nil || binding.TenantID != tenantID {
 			continue
@@ -192,17 +215,28 @@ func (router *Router) Resolve(ctx context.Context, tenantID, method, path string
 			router.fault(err, "read stored endpoint pattern")
 			continue
 		}
-		params, matched := pattern.Match(parts)
+		routes = append(routes, route{binding: binding, pattern: pattern})
+	}
+	return routes, nil
+}
+
+func choose(routes []route, method string, parts []string) (Match, error) {
+	var (
+		best        *Match
+		bestPattern apiroute.Pattern
+		allowed     = map[string]bool{}
+	)
+	for _, candidate := range routes {
+		params, matched := candidate.pattern.Match(parts)
 		if !matched {
 			continue
 		}
-		allowed[binding.Method] = true
-		if binding.Method != method {
+		allowed[candidate.binding.Method] = true
+		if candidate.binding.Method != method {
 			continue
 		}
-		if best == nil || apiroute.MoreSpecific(pattern, bestPattern) {
-			candidate := Match{Binding: binding, Params: params}
-			best, bestPattern = &candidate, pattern
+		if best == nil || apiroute.MoreSpecific(candidate.pattern, bestPattern) {
+			best, bestPattern = &Match{Binding: candidate.binding, Params: params}, candidate.pattern
 		}
 	}
 	if best != nil {
@@ -252,6 +286,21 @@ func (router *Router) preflight(w http.ResponseWriter, r *http.Request, tenantID
 	}
 	w.Header().Set("Access-Control-Max-Age", "300")
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// refuse answers a request no endpoint was found for.
+//
+// A database that does not answer says nothing about the path, so its request
+// is asked for again. 404 would tell a caller, and every cache and monitor in
+// between, that an endpoint which is there is gone.
+func (router *Router) refuse(w http.ResponseWriter, err error, what string) {
+	router.fault(err, what)
+	if errors.Is(err, repository.ErrUnavailable) {
+		w.Header().Set("Retry-After", strconv.Itoa(int(shutdown.RetryAfter/time.Second)))
+		problem(w, http.StatusServiceUnavailable, "The request could not be routed. Try again.")
+		return
+	}
+	problem(w, http.StatusNotFound, "No endpoint answers this path.")
 }
 
 // fault logs a lookup that failed for a reason other than "not there".

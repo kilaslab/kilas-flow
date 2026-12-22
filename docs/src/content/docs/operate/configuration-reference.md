@@ -885,6 +885,21 @@ editor or the API still queue, since nothing would retry them. The count and the
 statements, so concurrent deliveries can pass it by a few. Zero turns
 the bound off.
 
+### execution.fast_concurrency
+
+- Type: `integer`
+- Default: `32`
+- Environment: `KILASFLOW_EXECUTION_FAST_CONCURRENCY`
+- Required: no
+
+FastConcurrency is how many requests to fast API endpoints (Execution
+set to Fast on the node) this process runs at once, beside the
+MaxConcurrent runs of its workers. A request past it waits up to a
+second for a place, tenants taking turns and none holding more than three
+quarters of them, and is then refused with 503 and a Retry-After. Zero
+turns fast execution off: those endpoints are queued like any other. So
+they are in a process that serves the API without workers (--role=api).
+
 ### execution.default_timezone
 
 - Type: `string`
@@ -1104,13 +1119,15 @@ keep open between runs, for each credential. The next node run with the
 same credential takes one instead of connecting again, which for a short
 query is most of its time.
 
-It does not limit how many are open at once: every node run has a
-connection to itself, as many as there are runs, and this is how many of
-them stay. Those count toward the database's own connection limit; when it
-has none left, idle ones are closed to make room. A PostgreSQL session is wiped between two runs (settings,
-roles, locks, temporary tables), so nothing one run set reaches the
-next. Workspaces never share a connection. Zero closes every connection
-after its run. MySQL connections are always closed.
+Runs take turns with them: with all of them in use, a run waits up to a
+tenth of a second for one to come back before it opens one more, which is
+closed again after it. So this is what a credential settles at, and not a
+limit on slow statements. Idle connections count toward the database's own
+connection limit; when it has none left, they are closed to make room. A
+PostgreSQL session is wiped between two runs (settings, roles, locks,
+temporary tables), so nothing one run set reaches the next. Workspaces
+never share a connection. Zero closes every connection after its run.
+MySQL connections are always closed.
 
 ### sql.pool_idle_time
 

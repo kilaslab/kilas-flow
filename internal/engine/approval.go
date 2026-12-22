@@ -74,6 +74,13 @@ const (
 	WaitModeUntil = "until"
 	// WaitModeWebhook suspends until a call arrives on the resume URL.
 	WaitModeWebhook = "webhook"
+	// WaitModeCallback suspends until the service a node called answers on the
+	// run's resume URL: a pack operation that declares a wait. Resumed like a
+	// webhook wait, except that the answer is a JSON object and becomes the
+	// node's item as it is, without the headers and query around it, because
+	// the pack that sent the URL and the service that calls it agreed on that
+	// shape. Failed by name when nobody answers before the deadline.
+	WaitModeCallback = "callback"
 	// WaitModeForm suspends until a person submits the hosted form page the
 	// suspension carries (SuspendError.Page): a Form node's next page, or the
 	// fields a Wait set to resume on a form declares. Resumed like a webhook

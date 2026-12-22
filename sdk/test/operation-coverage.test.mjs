@@ -55,6 +55,7 @@ const OPERATION_COVERAGE = {
 	// The host → workflow path: one event, every active workflow listening
 	// for it. The operation the embedding guides point a host's backend at.
 	'publish-event': 'publishEvent',
+	'list-event-subscriptions': 'listEventSubscriptions',
 	'list-tools': 'listTools',
 	'call-tool': 'callTool',
 	'list-executions': 'listExecutions',

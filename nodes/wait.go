@@ -190,6 +190,7 @@ func waitNode() node.Definition {
 		SharedSettings: sharedSettings(),
 		ExecutorID:     WaitExecutorID,
 		FormPageWhen:   waitServesFormPage,
+		Pauses:         true,
 		Validate:       validateWaitConfiguration,
 	}
 }

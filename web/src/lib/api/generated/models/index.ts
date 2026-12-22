@@ -104,6 +104,7 @@ export * from './evalExpressionInputBody';
 export * from './evalExpressionResource';
 export * from './evalExpressionResourceType';
 export * from './eventDefinition';
+export * from './eventSubscriptionsResource';
 export * from './executionCancelledEvent';
 export * from './executionCompletedEvent';
 export * from './executionDocumentResource';

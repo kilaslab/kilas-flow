@@ -128,6 +128,7 @@ message names the utility to use instead.
 | `make smoke-cli` | the agent CLI against a booted server: command tree, envelope, exit codes and the configuration chain |
 | `make smoke-dev` | the Vite development proxy against a temporary Go server |
 | `make smoke-docker` | the non-root Docker image with a temporary persisted SQLite bind mount |
+| `make smoke-quickstart-docker` | the embed quickstart's Docker commands, as the page prints them |
 | `make smoke-postgres` | the Docker image against a temporary Compose PostgreSQL service |
 
 Each one is independent and cleans up only its own temporary directory,

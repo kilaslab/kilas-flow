@@ -1,14 +1,22 @@
 ---
-title: Tenancy and the embed boundary
-description: How a tenant is decided for a request, and the signed short-lived token that confines an embedded editor to one workflow on one origin.
+title: What separates tenants
+description: How KilasFlow decides which customer a request belongs to, and what an embedded editor is allowed to touch.
 sidebar:
   order: 7
 ---
 
-KilasFlow is built to be embedded in somebody else's product, and the two ideas
-on this page are what make that safe: a tenant scope that every stored row is
-partitioned by, and a token that *narrows* what a request may do rather than
-granting it anything.
+A **tenant** is one customer inside your KilasFlow install. Every stored row
+belongs to one tenant, and a request finds only its own tenant's rows: anything
+else answers as if it did not exist. All tenants share the same tables in the
+same database.
+
+If you embed the editor, your backend also creates an **embed token** for each
+session. The token *narrows* what a request may do, to one workflow for example.
+It never adds a right.
+
+None of this protects you while sign-in is off, which is the default: every
+caller is then an administrator, and every request belongs to the tenant
+`default`.
 
 ## Tenant scope
 
@@ -29,9 +37,9 @@ regardless of who owns it, and then carries that row's tenant forward;
 `ClaimDue` does the same for schedules; webhook routing resolves a binding from
 the opaque route and *derives* the tenant from it; logging in and authenticating
 an API key cannot be scoped because they are what decide the tenant. Each of
-those is a deliberate entry point, not an oversight — but "unscoped repository
-call" is a real category, so review one carefully rather than trusting the
-signature to have caught it.
+those is a deliberate entry point. Still, "unscoped repository call" is a real
+category, so review one carefully rather than trusting the signature to have
+caught it.
 
 For everything a request can reach, scoping is enforced by a `WHERE` clause
 rather than by a check in a handler.
@@ -39,8 +47,8 @@ The consequence you will see repeated through the code is that a resource
 belonging to another tenant does not *fail a permission check*, it **does not
 exist**: a sub-workflow call naming a workflow ID from another tenant is refused
 as "not found", not as "forbidden". The executor never reaches into storage
-itself — credentials, binaries and sub-workflow calls all go through interfaces
-the runtime scopes first — which keeps tenant enforcement in one place instead of
+itself: credentials, binaries and sub-workflow calls all go through interfaces
+the runtime scopes first. That keeps tenant enforcement in one place instead of
 in every node.
 
 The one documented exception is that logging in and authenticating an API key
@@ -59,7 +67,7 @@ An embed session wins over an API key because it is the narrower authority of
 the two.
 
 The fallback is where a deployment's posture shows. With authentication
-**disabled** — which is the default — the fallback is the tenant literally named
+**disabled**, which is the default, the fallback is the tenant literally named
 `default`, so an unauthenticated request gets it and a standalone installation
 works with no setup. With authentication **enabled** the fallback is the empty
 string, which is a tenant that owns nothing, so an unauthenticated request that
@@ -67,8 +75,8 @@ somehow reached a handler finds an empty world rather than the shared one.
 
 ## Authentication
 
-Authentication landed recently and is **opt-in**. `auth.enabled` defaults to
-`false`, and with it off nothing under `/api/v1` requires a credential — reaching
+Authentication is **opt-in**. `auth.enabled` defaults to
+`false`, and with it off nothing under `/api/v1` requires a credential: reaching
 the port is equivalent to being an administrator. The server logs that fact on
 every boot rather than leaving it to be discovered.
 
@@ -96,15 +104,15 @@ The authentication middleware is scoped to the `/api/v1` prefix, because the sam
 mux also carries the public [webhook surface](/concepts/webhooks/) and the SPA's
 static assets, and neither can present a credential.
 
-A request carrying an embed token bypasses the API-key requirement by design —
+A request carrying an embed token bypasses the API-key requirement by design:
 the token is itself the credential, and it grants strictly less.
 
 ## The embed boundary
 
 The host's backend mints a session, hands the token to its own frontend, and the
 frontend passes it to the editor in an iframe. The token is the only thing that
-crosses, and it is minted server-side so the host's authorization decision — *may
-this user edit this workflow?* — is made where the host's data lives. KilasFlow
+crosses, and it is minted server-side so the host's authorization decision (*may
+this user edit this workflow?*) is made where the host's data lives. KilasFlow
 cannot make that decision for the host and does not try to.
 
 ### The token
@@ -116,10 +124,10 @@ kfe1.<base64url(payload)>.<base64url(hmac-sha256)>
 Three parts, always. The prefix exists so the format can change without an older
 token being reinterpreted under new rules. The signing key comes from the
 environment variable named by `embed.signing_key_env`, defaulting to
-`KILASFLOW_EMBED_SIGNING_KEY`, and must be **exactly 32 bytes** — accepted as
-base64, hex or raw, and rejected at boot at any other length. It shares no key
-with the authentication package; a key that signed both would let a forged value
-of one kind be presented as the other.
+`KILASFLOW_EMBED_SIGNING_KEY`, and must be **exactly 32 bytes**. It is accepted
+as base64, hex or raw, and rejected at boot at any other length. The embed
+package shares no key with the authentication package; a key that signed both
+would let a forged value of one kind be presented as the other.
 
 Verification order is load-bearing and stated as such in the code: **the
 signature is checked before the payload is parsed**, so a forged token is
@@ -138,10 +146,10 @@ session shares, because "no single workflow" must not read as "any workflow".
 
 Five workflow scopes exist: `workflow:read`, `workflow:write`, `workflow:run`,
 `workflow:publish` and `workflow:activate` (a datastore session has its own
-two, `datastore:read` and `datastore:write`). A session must carry at least one
-— a session with none could do nothing, so an empty request is a mistake rather
-than a read-only default — and an unrecognised scope is refused at mint time
-rather than ignored.
+two, `datastore:read` and `datastore:write`). A session must carry at least one:
+a session with none could do nothing, so an empty request is a mistake rather
+than a read-only default. An unrecognised scope is refused at mint time rather
+than ignored.
 
 The only implication runs downward toward read: **`workflow:write`,
 `workflow:run`, `workflow:publish` and `workflow:activate` each imply
@@ -172,18 +180,18 @@ refresh](/guides/embed-sessions/#lifetime-and-refresh).
 
 ### Origin matching is exact
 
-The comparison is a string equality of normalized origins — scheme plus
+The comparison is a string equality of normalized origins: scheme plus
 lowercased host and port. There is no wildcard and no suffix match, and the
 reason is written into the code: an embed token is minted for one host page, and
-"trust anything under this domain" is precisely the loophole a subdomain takeover
-walks through.
+"trust anything under this domain" is precisely the loophole a subdomain
+takeover walks through.
 
 Two separate checks use it. At mint time the requested origin must appear in the
-deployment's `embed.allowed_origins` list, and an **empty allowlist means nothing
-is allowed** — defaulting to "everything" would silently publish the editor to
-any site that framed it. Then on every subsequent request the request's `Origin`
-header is re-checked against the session's own origin, so a token copied into
-another page stops working there.
+deployment's `embed.allowed_origins` list, and an **empty allowlist means
+nothing is allowed**. Defaulting to "everything" would silently publish the
+editor to any site that framed it. Then on every subsequent request the
+request's `Origin` header is re-checked against the session's own origin, so a
+token copied into another page stops working there.
 
 The editor iframe is the one caller that check has to make room for. KilasFlow
 serves it, so its saves and runs carry KilasFlow's own origin and not the host's:
@@ -240,7 +248,7 @@ both.
                                   │   refreshes the token without a reload
 ```
 
-Every message is posted to an explicit target origin, never `'*'` — `'*'` would
+Every message is posted to an explicit target origin, never `'*'`, which would
 hand the token to whatever happens to be in the frame. Every message received is
 checked against `event.origin` before it is read. A handshake that does not
 complete within fifteen seconds calls the caller's `onError`; the iframe is left
@@ -248,8 +256,8 @@ in place, and tearing it down is the host's decision.
 
 ### What a session may actually do
 
-The middleware answers one question — *is this request inside this session's
-authority?* — and it asks it about **what the request targets**, not about which
+The middleware answers one question: *is this request inside this session's
+authority?* It asks it about **what the request targets**, not about which
 handler will run.
 
 The answer for every operation, per scope, is the generated
@@ -279,10 +287,10 @@ Executions, and datastores by id, are the places the middleware does not settle
 the question. It cannot: whether an execution belongs to the session's workflow
 is a fact in the database, not in the URL, and a datastore session must read
 another datastore's id as unknown rather than as forbidden. So the middleware
-checks the scope and the handler checks ownership — `ownsExecution`, an inline
-equivalent in the event stream, and `ownsDatastore`. Each answers `404` for what
-is not the session's, so a session learns nothing about resources it does not
-own.
+checks the scope and the handler checks ownership, with `ownsExecution`, an
+inline equivalent in the event stream, and `ownsDatastore`. Each answers `404`
+for what is not the session's, so a session learns nothing about resources it
+does not own.
 
 ### Answering a chat
 
@@ -326,18 +334,18 @@ opposite of what an enumerate-the-forbidden approach would give.
 ### Credentials in a confined caller's document
 
 The table bounds what a session may *call*. The document it saves is checked
-too, at every point where it hands one to the server or makes one live — a save,
-a publish, an activation, a restore, a run and a retry — against a confinement
-minted into the token from the revision the workflow's owner published: the
-credentials, data tables and sub-workflows that revision uses, plus whatever
-the host declared in the mint body's `allow` set, and nothing else. The host's
-ids are checked against its tenant at mint, and `"tenant"` opens a whole kind
-only for a tenant-wide key; see
-[the embedding guide](/guides/embedding/#what-the-editor-may-reference-confinement-and-allow).
+too, at every point where it hands one to the server or makes one live: a save,
+a publish, an activation, a restore, a run and a retry. It is checked against a
+confinement minted into the token from the revision the workflow's owner
+published. That holds the credentials, data tables and sub-workflows that
+revision uses, plus whatever the host declared in the mint body's `allow` set,
+and nothing else. The host's ids are checked against its tenant at mint, and
+`"tenant"` opens a whole kind only for a tenant-wide key; see [the embedding
+guide](/guides/embedding/#what-the-editor-may-reference-confinement-and-allow).
 
 That check on credential **ids** is not enough on its own. A guest holding
-`workflow:write` may edit where a request goes — an HTTP node's URL, a chat model
-node's base URL — so a credential it was granted, attached to a node it wrote,
+`workflow:write` may edit where a request goes (an HTTP node's URL, a chat model
+node's base URL), so a credential it was granted, attached to a node it wrote,
 could be sent to a host it runs. Two rules close that:
 
 - **A session may not save or run a document that attaches an unscoped
@@ -348,13 +356,13 @@ could be sent to a host it runs. Two rules close that:
   at run time. OpenAI, OpenRouter, Google, Telegram and WAHA credentials have a
   default scope and pass; database, SQLite and JWT credentials are never sent on
   a request whose URL a node chooses and pass too, and so does a credential a
-  Webhook or Form trigger uses only to verify the requests arriving at it — the
-  [embedding guide](/guides/embedding/)'s header-protected trigger keeps working.
-  A generic HTTP credential the owner never scoped, on a node that calls out, is
-  refused, and the refusal says so — scoping it is the fix. A disabled node is
-  skipped, since it never runs; switching it back on is a save, and is checked.
-  The grant check above is not relaxed for a disabled node: what a session may
-  reference does not depend on whether the node is switched on.
+  Webhook or Form trigger uses only to verify the requests arriving at it, so
+  the [embedding guide](/guides/embedding/)'s header-protected trigger keeps
+  working. A generic HTTP credential the owner never scoped, on a node that
+  calls out, is refused, and the refusal says so. Scoping it is the fix. A
+  disabled node is skipped, since it never runs; switching it back on is a save,
+  and is checked. The grant check above is not relaxed for a disabled node: what
+  a session may reference does not depend on whether the node is switched on.
 - **A node may carry only the credential types it declares.** The compiler
   refuses anything else, so a granted OpenAI key cannot be moved onto an HTTP
   Request node.
@@ -363,20 +371,20 @@ The refusal names the node and the credential id, never the credential's name.
 A credential outside the session's grant is refused as ungranted without the
 session learning whether it is scoped.
 
-A **scoped API key** — an agent token — is held to the unscoped-credential rule
-as well, on create, save, restore, run and retry. It is not held to
-the minted grant: a key has no minted confinement, and choosing which of the
-tenant's credentials a workflow uses is inside the authority the tenant gave its
-own automation. Reading a secret is not, which is what the rule stops. A
-tenant-wide key and the dashboard are unaffected.
+A **scoped API key** (an agent token) is held to the unscoped-credential rule as
+well, on create, save, restore, run and retry. It is not held to the minted
+grant: a key has no minted confinement, and choosing which of the tenant's
+credentials a workflow uses is inside the authority the tenant gave its own
+automation. Reading a secret is not, which is what the rule stops. A tenant-wide
+key and the dashboard are unaffected.
 
 The token is read from an `X-KilasFlow-Embed` header, or from an
-`Authorization: Bearer` value **only if** it starts with `kfe1.` — so an API key
+`Authorization: Bearer` value **only if** it starts with `kfe1.`, so an API key
 in that header is never mistaken for an embed token.
 
 When no token is present the middleware is inert. When a token is present on an
 instance with no embed signing key configured, the answer is `503` saying
-embedding is not configured, rather than a silent pass — embedding is opt-in, and
+embedding is not configured, rather than a silent pass. Embedding is opt-in:
 with no key the endpoints say so clearly and the middleware refuses every token,
 rather than the editor silently being frameable.
 
@@ -459,13 +467,14 @@ nothing.
 `201` with a `Location` header, and answers `409` if the ID is already taken, so a mistyped
 create is never mistaken for a successful one. `POST /api/v1/tenants/{id}/users` creates the
 tenant's first account and `POST /api/v1/tenants/{id}/api-keys` mints a key on its behalf, which
-is what makes a new tenant usable without a raw insert. Every one of those operations requires
-the operator credential — an API key scoped to the operator tenant; a customer's key and any
-session are refused. Three older paths still exist: the identity migration seeded `default` plus
-every distinct tenant already present in `workflows` and `credentials`; `auth.bootstrap_tenant`
-is ensured on every boot; or an operator inserts a row directly. Workflow and credential rows, by
-contrast, will happily carry any tenant string, because those tables predate the `tenants` table
-and do not reference it.
+is what makes a new tenant usable without a raw insert. Every one of those
+operations requires the operator credential, an API key scoped to the operator
+tenant. A customer's key and any session are refused. Three older paths still
+exist: the identity migration seeded `default` plus every distinct tenant
+already present in `workflows` and `credentials`; `auth.bootstrap_tenant` is
+ensured on every boot; or an operator inserts a row directly. Workflow and
+credential rows, by contrast, will happily carry any tenant string, because
+those tables predate the `tenants` table and do not reference it.
 
 **With authentication off, there is effectively one tenant**, named `default`,
 because that is what the fallback resolves to. A deployment that wants real
@@ -473,9 +482,9 @@ isolation must turn authentication on and put its users in tenants.
 
 **Tenant isolation is a `WHERE` clause, not a separate database.** Every tenant's
 rows share the same tables in the same database. That is a deliberate and
-ordinary design, but it means the isolation is only as good as the scoping — so
-a repository method is never given a way to run unscoped, and there is no
-"list everything" call for a handler to reach for by mistake.
+ordinary design, but it means the isolation is only as good as the scoping. So a
+repository method is never given a way to run unscoped, and there is no "list
+everything" call for a handler to reach for by mistake.
 
 ## API operations
 

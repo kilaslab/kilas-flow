@@ -83,6 +83,8 @@ type Pool struct {
 	refused map[poolKey]time.Time // credentials whose sessions cannot be reset
 	closed  bool
 	sweep   *time.Timer
+	// sharing makes runs take turns with the connections that are kept.
+	sharing idleconn.Gate[poolKey]
 	// resets counts the clean-ups still running, which Close waits for.
 	resets sync.WaitGroup
 }
@@ -134,6 +136,19 @@ func (pool *Pool) key(driver Driver, fields map[string]string, guard Guard) pool
 	var key poolKey
 	digest.Sum(key[:0])
 	return key
+}
+
+// enter waits its turn for a connection of key, and leave ends the use of one.
+func (pool *Pool) enter(ctx context.Context, key poolKey) {
+	if pool.perCredential > 0 {
+		pool.sharing.Enter(ctx, key, pool.perCredential)
+	}
+}
+
+func (pool *Pool) leave(key poolKey) {
+	if pool.perCredential > 0 {
+		pool.sharing.Leave(key)
+	}
 }
 
 // take hands out the most recently used idle connection that still works, if
@@ -226,12 +241,14 @@ func (pool *Pool) give(connection *Connection) {
 	if pool.closed || refused || pool.perCredential <= 0 || !pool.now().Before(connection.opened.Add(poolConnectionLife)) {
 		pool.mu.Unlock()
 		_ = connection.db.Close()
+		pool.leave(connection.key)
 		return
 	}
 	pool.resets.Add(1)
 	pool.mu.Unlock()
 	go func() {
 		defer pool.resets.Done()
+		defer pool.leave(connection.key)
 		ctx, cancel := context.WithTimeout(context.Background(), poolResetTimeout)
 		defer cancel()
 		if err := connection.reset(ctx); err != nil {

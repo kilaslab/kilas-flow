@@ -88,12 +88,18 @@ func (store *GORMWorkflowStore) EndpointHandle(ctx context.Context, tenant Tenan
 // at most one tenant, and everything the router does after this is scoped by
 // the tenant it returns.
 func (store *GORMWorkflowStore) TenantForEndpointHandle(ctx context.Context, handle string) (string, error) {
+	if !storableRoute(handle) {
+		return "", mapNotFound(gorm.ErrRecordNotFound, "endpoint handle")
+	}
 	handle = strings.ToLower(strings.TrimSpace(handle))
 	if handle == "" {
 		return "", mapNotFound(gorm.ErrRecordNotFound, "endpoint handle")
 	}
 	var model endpointHandleModel
 	if err := store.db.WithContext(ctx).Where("handle = ?", handle).First(&model).Error; err != nil {
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			return "", fmt.Errorf("resolve endpoint handle: %w: %w", ErrUnavailable, err)
+		}
 		return "", mapNotFound(err, "endpoint handle")
 	}
 	return model.TenantID, nil
@@ -111,7 +117,7 @@ func (store *GORMWorkflowStore) Endpoints(ctx context.Context, tenant TenantScop
 	if err := store.db.WithContext(ctx).
 		Where("tenant_id = ? AND api_key <> ''", tenant.ID).
 		Order("api_pattern ASC, method ASC").Find(&models).Error; err != nil {
-		return nil, fmt.Errorf("list endpoints: %w", err)
+		return nil, fmt.Errorf("list endpoints: %w: %w", ErrUnavailable, err)
 	}
 	bindings := make([]WebhookBinding, 0, len(models))
 	for _, model := range models {

@@ -21,8 +21,10 @@ type Runner interface {
 	Get(ctx context.Context, tenant repository.TenantScope, executionID string) (execution.Record, error)
 }
 
-// SubscriptionStore lists the active subscriptions to one event type.
+// SubscriptionStore reads what the tenant's active workflows listen for: the
+// subscriptions to one event type, and the types with any.
 type SubscriptionStore interface {
+	HostEventTypes(ctx context.Context, tenant repository.TenantScope) ([]string, error)
 	HostEventSubscriptions(ctx context.Context, tenant repository.TenantScope, eventType string) ([]repository.HostEventTarget, error)
 }
 
@@ -112,6 +114,15 @@ type Result struct {
 	// Filtered is every workflow that was considered and did not run, with
 	// the reason.
 	Filtered []Filtered `json:"filtered"`
+}
+
+// Types lists the event types the tenant's active workflows listen for, so a
+// host can skip building and sending an event nobody would receive.
+func (service *Service) Types(ctx context.Context, tenant repository.TenantScope) ([]string, error) {
+	if tenant.ID == "" {
+		return nil, repository.ErrTenantRequired
+	}
+	return service.subscriptions.HostEventTypes(ctx, tenant)
 }
 
 // Publish fans one event out to the tenant's active workflows.

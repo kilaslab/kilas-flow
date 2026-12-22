@@ -13,9 +13,11 @@
 package tenantlimits
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 
 	"github.com/kilaslab/kilas-flow/internal/tenantsettings"
 )
@@ -125,6 +127,21 @@ func positive(value *int) int {
 // RegisterSettings adds the limits section to a tenant-settings registry.
 func RegisterSettings(registry *tenantsettings.Registry) error {
 	return tenantsettings.Register(registry, SettingsSection, TenantSettings.Validate)
+}
+
+// Concurrency reads a tenant's concurrent-execution quota for runs that are
+// started without the claiming transaction that enforces it for queued ones. A
+// settings outage is logged and answered with no quota, as the rate limiter
+// answers it with the default: it must not take every endpoint down with it.
+func Concurrency(cache *tenantsettings.Cache, log *slog.Logger) func(context.Context, string) int {
+	return func(ctx context.Context, tenantID string) int {
+		settings, _, err := tenantsettings.Read[TenantSettings](ctx, cache, tenantID, SettingsSection)
+		if err != nil {
+			log.WarnContext(ctx, "tenant limits unavailable; the tenant's fast runs are not limited", "tenant", tenantID, "error", err)
+			return 0
+		}
+		return settings.ConcurrentExecutions()
+	}
 }
 
 // FromDocument reads the limits section out of a tenant's stored settings

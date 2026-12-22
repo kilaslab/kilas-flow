@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -130,3 +131,16 @@ func TestAnUnsizedPoolIsBoundedRatherThanUnlimited(t *testing.T) {
 
 // Migration coverage lives in migrate_test.go; the schema is no longer built
 // from the models this package is handed.
+
+// SQLite ends a file name at #, so it would fill another file than the one that
+// SQLitePath guards, without WAL and without foreign keys.
+func TestOpenSQLiteRefusesAPathItWouldCutShort(t *testing.T) {
+	dir := t.TempDir()
+	_, err := Open(context.Background(), config.Database{Driver: "sqlite", DSN: filepath.Join(dir, "data#1", "kilasflow.db")}, discardLogger())
+	if err == nil || !strings.Contains(err.Error(), "contains #") || !strings.Contains(err.Error(), filepath.Join(dir, "data")+`"`) {
+		t.Fatalf("Open() error = %v, want the # and the file that was made before", err)
+	}
+	if left, _ := os.ReadDir(dir); len(left) != 0 {
+		t.Fatalf("Open() left %v behind", left)
+	}
+}

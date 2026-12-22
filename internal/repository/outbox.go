@@ -113,11 +113,26 @@ func enqueueOutbound(tx *gorm.DB, router OutboxRouter, tenantID, eventType, subj
 	if router == nil {
 		return nil
 	}
+	settings, err := outboundSettings(tx, tenantID)
+	if err != nil {
+		return err
+	}
+	return enqueueOutboundWith(tx, router, settings, tenantID, eventType, subjectID, data, now)
+}
+
+// outboundSettings is the tenant's settings document, which names where its
+// events go.
+func outboundSettings(tx *gorm.DB, tenantID string) ([]byte, error) {
 	var tenant tenantModel
 	if err := tx.Select("id", "settings").Where("id = ?", tenantID).Limit(1).Find(&tenant).Error; err != nil {
-		return fmt.Errorf("read tenant settings for outbound routing: %w", err)
+		return nil, fmt.Errorf("read tenant settings for outbound routing: %w", err)
 	}
-	endpoint, ok := router(tenantID, eventType, tenant.Settings)
+	return tenant.Settings, nil
+}
+
+// enqueueOutboundWith is enqueueOutbound with the settings at hand.
+func enqueueOutboundWith(tx *gorm.DB, router OutboxRouter, settings []byte, tenantID, eventType, subjectID string, data any, now time.Time) error {
+	endpoint, ok := router(tenantID, eventType, settings)
 	if !ok || strings.TrimSpace(endpoint) == "" {
 		return nil
 	}
@@ -165,6 +180,16 @@ func enqueueExecutionOutcome(tx *gorm.DB, router OutboxRouter, tenantID, executi
 		Where("tenant_id = ? AND id = ?", tenantID, executionID).Take(&model).Error; err != nil {
 		return mapNotFound(err, "execution")
 	}
+	settings, err := outboundSettings(tx, tenantID)
+	if err != nil {
+		return err
+	}
+	return enqueueOutcome(tx, router, settings, model, now)
+}
+
+// enqueueOutcome is enqueueExecutionOutcome for an execution and its
+// tenant's settings at hand.
+func enqueueOutcome(tx *gorm.DB, router OutboxRouter, settings []byte, model executionModel, now time.Time) error {
 	var eventType string
 	switch execution.Status(model.Status) {
 	case execution.StatusSucceeded:
@@ -181,7 +206,7 @@ func enqueueExecutionOutcome(tx *gorm.DB, router OutboxRouter, tenantID, executi
 	if eventType == OutboundExecutionFailed && len(model.Error) > 0 && json.Valid(model.Error) && string(model.Error) != "null" {
 		data.Error = json.RawMessage(model.Error)
 	}
-	return enqueueOutbound(tx, router, tenantID, eventType, model.ID, data, now)
+	return enqueueOutboundWith(tx, router, settings, model.TenantID, eventType, model.ID, data, now)
 }
 
 // workflowEventData is the data of a workflow.* event.

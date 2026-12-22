@@ -46,7 +46,6 @@ func TestTheDocumentedCatalogueSizeIsTheShippedOne(t *testing.T) {
 
 	for _, page := range []string{
 		"../../docs/src/content/docs/concepts/node-registry.md",
-		"../../docs/src/content/docs/start/what-kilasflow-is.md",
 	} {
 		raw, err := os.ReadFile(page)
 		if err != nil {

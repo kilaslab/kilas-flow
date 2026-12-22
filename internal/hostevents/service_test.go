@@ -88,6 +88,14 @@ func (store fakeSubscriptions) HostEventSubscriptions(_ context.Context, _ repos
 	return store.byType[eventType], nil
 }
 
+func (store fakeSubscriptions) HostEventTypes(_ context.Context, _ repository.TenantScope) ([]string, error) {
+	types := make([]string, 0, len(store.byType))
+	for eventType := range store.byType {
+		types = append(types, eventType)
+	}
+	return types, nil
+}
+
 // fakeClaims records claims in memory, the insert-fails-on-conflict half.
 type fakeClaims struct {
 	claimed map[string]string

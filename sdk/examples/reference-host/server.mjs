@@ -252,10 +252,10 @@ async function ensureTenant(slug) {
 		}
 	}
 	const name = `Reference ${tenant.label}`;
-	// One tenant cannot claim the same endpoint label twice: an active
-	// workflow holding `reference-<slug>` would refuse this one's
-	// activation. A previous boot's workflow that this state file lost
-	// track of is exactly that, so retire stale namesakes first.
+	// Two active workflows may carry the same endpoint label, and both
+	// answer on their own routes. A previous boot's workflow that this
+	// state file lost track of would keep running beside the new one, so
+	// retire stale namesakes first.
 	for (const workflow of await tenant.client.listWorkflows()) {
 		if (workflow.name === name && workflow.id !== cached.workflowId) {
 			await tenant.client.deactivateWorkflow(workflow.id).catch(() => {});

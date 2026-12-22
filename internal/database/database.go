@@ -180,6 +180,16 @@ func sqliteDSN(dsn string) (string, error) {
 		return dsn, nil
 	}
 
+	// SQLite is handed a URI, in which # ends the name. It would open a file
+	// called by the part before it, without the pragmas below, while SQLitePath
+	// guards the whole name. Escaping it instead would open a new, empty file
+	// beside the one that such an installation has been filling.
+	if strings.Contains(dsn, "#") {
+		return "", fmt.Errorf("the database path %q contains #, which SQLite reads as the end of the file name: "+
+			"choose a path without it, and if kilas-flow already ran with this one, move the file it made, %q",
+			dsn, dsn[:strings.IndexByte(dsn, '#')])
+	}
+
 	if dir := filepath.Dir(dsn); dir != "" && dir != "." {
 		if err := os.MkdirAll(dir, 0o750); err != nil {
 			return "", fmt.Errorf("create database directory %s: %w", dir, err)

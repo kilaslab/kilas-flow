@@ -1443,6 +1443,9 @@ func (store *GORMExecutionStore) CreateNodeRuns(ctx context.Context, tenant Tena
 	models := make([]executionNodeRunModel, 0, len(nodeRuns))
 	var created []executionNodeRunModel
 	for _, nodeRun := range nodeRuns {
+		if nodeRun.LeaseOwner == "" {
+			return nil, fmt.Errorf("node run lease owner is required")
+		}
 		model, err := nodeRunModel(tenant, nodeRun)
 		if err != nil {
 			return nil, err
@@ -1746,8 +1749,8 @@ func validateExecution(record execution.Record) error {
 }
 
 func validateNodeRun(nodeRun execution.NodeRun) error {
-	if nodeRun.ExecutionID == "" || nodeRun.NodeID == "" || nodeRun.LeaseOwner == "" {
-		return fmt.Errorf("node run execution, node, and lease owner are required")
+	if nodeRun.ExecutionID == "" || nodeRun.NodeID == "" {
+		return fmt.Errorf("node run execution and node are required")
 	}
 	if nodeRun.Attempt < 1 || nodeRun.Sequence < 1 {
 		return fmt.Errorf("node run attempt and sequence must be positive")

@@ -67,6 +67,7 @@ func respondToChatNode() node.Definition {
 		Inputs:      mainInput(),
 		Outputs:     mainOutput(),
 		PortsFor:    respondToChatPorts,
+		Pauses:      true,
 		Parameters: []node.PropertyDefinition{
 			{
 				Key: "generalNotice", Label: "Needs a chat trigger", Kind: node.PropertyNotice,
