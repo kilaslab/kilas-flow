@@ -48,8 +48,8 @@ builds.
 
 A fresh install trusts everyone who can reach it, and Docker opens port 8080 to
 your whole network. That is fine for a first look on a network you trust. Before
-anyone else can reach the server, add an account and
-a signing key to `.env`, with your own email and password:
+anyone else can reach the server, add an account and a signing key to `.env`,
+with your own email and password:
 
 ```sh
 cat >> .env <<EOF

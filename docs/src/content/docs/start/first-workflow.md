@@ -317,6 +317,9 @@ from a build, stop it with Ctrl-C and remove what this page made:
 rm -rf first-workflow-data .env.first-workflow cookies.txt order-triage.json
 ```
 
+The server also made a `data` folder for its caches. Delete that too, unless you
+keep another KilasFlow in this checkout: its database is in there.
+
 ## Next steps
 
 - **[Embed quickstart](/guides/embed-quickstart/)**: put this editor inside an app
