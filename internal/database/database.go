@@ -149,10 +149,20 @@ func SQLitePath(dsn string) (string, error) {
 	if raw == "" {
 		return "", fmt.Errorf("the database DSN is empty")
 	}
-	raw = strings.TrimPrefix(raw, "file:")
+	raw, uri := strings.CutPrefix(raw, "file:")
 	// A URI form carries its options after a ?; the file is what precedes it.
 	if cut := strings.IndexByte(raw, '?'); cut >= 0 {
 		raw = raw[:cut]
+	}
+	if uri {
+		// Read as SQLite reads a URI: what follows a # is no part of the name,
+		// and %23 is one that is.
+		raw, _, _ = strings.Cut(raw, "#")
+		name, err := url.PathUnescape(raw)
+		if err != nil {
+			return "", fmt.Errorf("the database DSN %q is not a valid URI: %w", dsn, err)
+		}
+		raw = name
 	}
 	if raw == "" {
 		return "", fmt.Errorf("the database DSN names no file")
@@ -194,5 +204,8 @@ func sqliteDSN(dsn string) (string, error) {
 	pragmas.Add("_pragma", "busy_timeout(5000)")
 	pragmas.Add("_pragma", "synchronous(NORMAL)")
 
-	return "file:" + dsn + "?" + pragmas.Encode(), nil
+	// The path becomes part of a URI, where # ends the name and % starts an
+	// escape: left as they are, a folder called "c#" opened a file called "c".
+	name := strings.NewReplacer("%", "%25", "#", "%23").Replace(dsn)
+	return "file:" + name + "?" + pragmas.Encode(), nil
 }

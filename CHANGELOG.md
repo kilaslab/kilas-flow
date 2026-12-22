@@ -971,6 +971,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Fixed
 
+- **A SQLite database in a folder whose name has a `#` or a `%`** is now the file
+  the path names. It used to be cut off at the `#`, so `c#/kilasflow.db` opened a
+  file called `c` in the folder above. If yours was in such a folder, move that
+  file to the path you configured before starting this version.
 - **An object an expression builds leaves out what is not there.**
   `{{ { name: $json.name, reason: $json.reason } }}` with no `reason` sent
   `"reason": null`, which many APIs read as "clear it". The member is now left

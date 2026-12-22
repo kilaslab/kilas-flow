@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -114,9 +115,15 @@ func (c Config) dataFolders() []configuredPath {
 // in-memory database. It follows database.SQLitePath, which this package
 // cannot import.
 func sqliteFile(dsn string) string {
-	raw := strings.TrimPrefix(strings.TrimSpace(dsn), "file:")
+	raw, uri := strings.CutPrefix(strings.TrimSpace(dsn), "file:")
 	if cut := strings.IndexByte(raw, '?'); cut >= 0 {
 		raw = raw[:cut]
+	}
+	if uri {
+		raw, _, _ = strings.Cut(raw, "#")
+		if name, err := url.PathUnescape(raw); err == nil {
+			raw = name
+		}
 	}
 	if raw == "" || strings.HasPrefix(raw, ":") {
 		return ""
