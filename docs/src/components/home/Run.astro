@@ -169,7 +169,6 @@ const alt =
 					// The browser wants a tap first (low power mode, for one): show the
 					// finished run, and leave the button to start it.
 					delete root.dataset.run;
-					button.hidden = false;
 				}
 			};
 			// Another width means another recording: back to the picture.
@@ -184,7 +183,6 @@ const alt =
 
 			video.addEventListener('playing', () => {
 				this.dataset.shown = '';
-				button.hidden = false;
 				say('playing');
 			});
 			video.addEventListener('pause', () => !video.ended && say('paused'));
@@ -192,19 +190,18 @@ const alt =
 			button.addEventListener('click', () => (video.paused ? play() : video.pause()));
 			phone.addEventListener('change', reset);
 
-			if (root.dataset.run !== 'ready') {
-				button.hidden = false;
-				return;
-			}
+			button.hidden = false;
+			if (root.dataset.run !== 'ready') return;
 			const seen = new IntersectionObserver(
 				(entries) => {
 					if (!entries.some((entry) => entry.isIntersecting)) return;
 					seen.disconnect();
 					play();
 				},
-				{ threshold: 0.35 },
+				// Most of it: the steps are in the lower half.
+				{ threshold: 0.6 },
 			);
-			seen.observe(this);
+			seen.observe(this.querySelector('.screen')!);
 		}
 	}
 	customElements.define('site-run', SiteRun);
