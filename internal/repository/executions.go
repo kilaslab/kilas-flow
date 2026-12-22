@@ -504,7 +504,8 @@ func (store *GORMExecutionStore) QueueTriggeredAs(ctx context.Context, tenant Te
 }
 
 // QueueClaimed is QueueTriggeredAs for a delivery that holds a claim naming
-// executionID as pending. Both are written or neither is.
+// executionID as pending. Both are written or neither is: a claim that no
+// longer names it is answered with ErrClaimLost.
 func (store *GORMExecutionStore) QueueClaimed(ctx context.Context, tenant TenantScope, claim QueuedClaim, executionID, workflowID, versionID string, trigger execution.Trigger, triggerNodeID string, input json.RawMessage) (execution.Record, error) {
 	if err := tenant.validate(); err != nil {
 		return execution.Record{}, err

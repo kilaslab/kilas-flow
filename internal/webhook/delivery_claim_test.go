@@ -136,6 +136,42 @@ func TestADeliveryThatCouldNotBeQueuedLeavesItsClaimToTheRetry(t *testing.T) {
 	}
 }
 
+// A request that stands still between reading a pending claim and queueing must
+// not trust what it read: by then a retry may have run the delivery and the run
+// may be deleted, or the claim may have expired and been taken anew.
+func TestADeliveryReadsItsClaimAgainWhenAnotherRequestHadIt(t *testing.T) {
+	for name, meanwhile := range map[string]string{
+		"the run was deleted": "DELETE FROM executions",
+		"the claim expired":   "",
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, send, _ := claimSender(t)
+			h.runner.before = func() {
+				if meanwhile == "" {
+					if err := h.db.Exec("UPDATE webhook_deliveries SET expires_at = ?", time.Now().UTC().Add(-time.Minute)).Error; err != nil {
+						t.Fatalf("expire the claim: %v", err)
+					}
+				}
+				if retry := send("d-1"); retry.Code != http.StatusOK {
+					t.Errorf("the retry = %d %s", retry.Code, retry.Body)
+				}
+				if meanwhile != "" {
+					if err := h.db.Exec(meanwhile).Error; err != nil {
+						t.Fatalf("%s: %v", meanwhile, err)
+					}
+				}
+			}
+			first := send("d-1")
+			if _, duplicate := duplicateOf(t, first); first.Code >= http.StatusMultipleChoices || !duplicate {
+				t.Errorf("the request that stood still = %d %s, want a duplicate", first.Code, first.Body)
+			}
+			if ran := h.queuedCount(); ran != 1 {
+				t.Errorf("the delivery ran %d times", ran)
+			}
+		})
+	}
+}
+
 func TestRetriesThatArriveTogetherQueueOneRun(t *testing.T) {
 	h, send, route := claimSender(t)
 	executionID, err := workflow.NewID("exec")

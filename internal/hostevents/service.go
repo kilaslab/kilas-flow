@@ -176,33 +176,14 @@ func (service *Service) Publish(ctx context.Context, tenant repository.TenantSco
 		}
 		reached[target.WorkflowID] = true
 
-		executionID, err := workflow.NewID("exec")
-		if err != nil {
-			return Result{}, err
+		record, duplicate, err := service.queue(ctx, tenant, event, target, triggerItem)
+		if duplicate {
+			result.Filtered = append(result.Filtered, Filtered{
+				WorkflowID: target.WorkflowID, Reason: FilteredDuplicate, ExecutionID: record.ID,
+				Metadata: target.Metadata,
+			})
+			continue
 		}
-		if event.ID != "" {
-			// The claim names the run before it exists. Whatever ends this
-			// publish between the two (the publisher hangs up, the server or
-			// the database dies), its retry finds a claim with no run behind
-			// it and queues the run under the same ID, which only one can.
-			owner, claimed, err := service.claims.ClaimEventDelivery(ctx, tenant.ID, event.ID, target.WorkflowID, repository.PendingDelivery(executionID), service.window)
-			if err != nil {
-				return Result{}, err
-			}
-			owner, pending := repository.DeliveryExecution(owner)
-			if !claimed && pending {
-				claimed, executionID = true, owner
-			}
-			if !claimed {
-				result.Filtered = append(result.Filtered, Filtered{
-					WorkflowID: target.WorkflowID, Reason: FilteredDuplicate, ExecutionID: owner,
-					Metadata: target.Metadata,
-				})
-				continue
-			}
-		}
-
-		record, err := service.runner.QueueHostEvent(ctx, tenant, repository.QueuedClaim{EventID: event.ID, Window: service.window}, executionID, target.WorkflowID, target.WorkflowVersionID, target.NodeID, triggerItem)
 		if errors.Is(err, repository.ErrNotFound) {
 			// The subscription said active and the queue said otherwise: the
 			// workflow was deactivated, or its active version replaced, in
@@ -213,19 +194,59 @@ func (service *Service) Publish(ctx context.Context, tenant repository.TenantSco
 			continue
 		}
 		if err != nil {
-			// A retry that arrived meanwhile may have queued it, or the answer
-			// to the write was lost on its way.
-			stored, getErr := service.runner.Get(ctx, tenant, executionID)
-			if getErr != nil {
-				return Result{}, err
-			}
-			record = stored
+			return Result{}, err
 		}
 		result.Matched = append(result.Matched, Matched{
 			WorkflowID: target.WorkflowID, ExecutionID: record.ID, Metadata: target.Metadata,
 		})
 	}
 	return result, nil
+}
+
+// claimAttempts is how often a publish reads its claim again after another
+// publish of the same event had it meanwhile.
+const claimAttempts = 3
+
+// queue starts one workflow's run of an event, or reports the run an earlier
+// publish of the event started.
+//
+// The claim names the run before it exists. Whatever ends a publish between
+// the two (the publisher hangs up, the server or the database dies), its retry
+// finds a claim that is still pending and queues the run under the same ID,
+// which only one can.
+func (service *Service) queue(ctx context.Context, tenant repository.TenantScope, event Event, target repository.HostEventTarget, item json.RawMessage) (record execution.Record, duplicate bool, err error) {
+	for attempt := 1; ; attempt++ {
+		executionID, err := workflow.NewID("exec")
+		if err != nil {
+			return execution.Record{}, false, err
+		}
+		if event.ID != "" {
+			owner, claimed, err := service.claims.ClaimEventDelivery(ctx, tenant.ID, event.ID, target.WorkflowID, repository.PendingDelivery(executionID), service.window)
+			if err != nil {
+				return execution.Record{}, false, err
+			}
+			if !claimed {
+				ownerID, pending := repository.DeliveryExecution(owner)
+				if !pending {
+					return execution.Record{ID: ownerID}, true, nil
+				}
+				executionID = ownerID
+			}
+		}
+		claim := repository.QueuedClaim{EventID: event.ID, Window: service.window}
+		record, err := service.runner.QueueHostEvent(ctx, tenant, claim, executionID, target.WorkflowID, target.WorkflowVersionID, target.NodeID, item)
+		if errors.Is(err, repository.ErrClaimLost) && attempt < claimAttempts {
+			continue
+		}
+		if err != nil && !errors.Is(err, repository.ErrNotFound) {
+			// A retry that arrived meanwhile may have queued it, or the answer
+			// to the write was lost on its way.
+			if stored, getErr := service.runner.Get(ctx, tenant, executionID); getErr == nil {
+				return stored, false, nil
+			}
+		}
+		return record, false, err
+	}
 }
 
 // admits checks one subscription's trigger filter against the item its

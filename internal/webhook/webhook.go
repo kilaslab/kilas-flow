@@ -660,57 +660,69 @@ func (handler *Handler) queueAdmitted(w http.ResponseWriter, r *http.Request, bi
 		}
 		executionID, pending = minted, repository.PendingDelivery(minted)
 	}
-	if deliveryID != "" {
-		owner, claimed, err := handler.bindings.ClaimDelivery(accept, binding.TenantID, binding.Route, deliveryID, pending, window)
-		if err != nil && replayGuarded {
-			// A retry dedupe may fail open; the replay guard may not, or a
-			// database hiccup would let a captured request run twice. The
-			// sender is told to try again, which a genuine sender can.
-			handler.logger.Warn("a signed delivery could not be checked for replay",
-				"route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID, "error", err)
-			handler.count(binding.TenantID, metrics.WebhookRefused)
-			problem(w, http.StatusServiceUnavailable, "The request could not be checked for replay. Try again.")
-			return execution.Record{}, false
-		}
-		if err != nil {
-			// The retry dedupe fails open: this delivery runs without a claim.
-			executionID = ""
-		}
-		ownerID, unfinished := repository.DeliveryExecution(owner)
-		if err == nil && !claimed && unfinished && executionID != "" {
-			// The request that claimed this delivery never queued its run, or
-			// is about to: whoever stores the execution first has it.
-			claimed, executionID = true, ownerID
-		}
-		if err == nil && !claimed {
-			// Consumed without a second run, which is what the sender wanted:
-			// counted as accepted rather than filtered, because a filter is a
-			// choice the trigger made and this is the dedupe doing its job.
-			handler.count(binding.TenantID, metrics.WebhookAccepted)
-			handler.answerDuplicate(w, r, binding, ownerID)
-			return execution.Record{}, false
-		}
-	}
-
+	// settled is whether the claim, if any, was written with the run.
 	var record execution.Record
 	var err error
-	if executionID != "" {
-		claim := repository.QueuedClaim{Route: binding.Route, DeliveryID: deliveryID, Window: window}
-		record, err = resumable.QueueWebhookClaimed(accept, executionID, claim, binding, payload)
-		if err != nil {
+	var settled bool
+	for attempt := 1; ; attempt++ {
+		var claim repository.QueuedClaim
+		if deliveryID != "" {
+			owner, claimed, claimErr := handler.bindings.ClaimDelivery(accept, binding.TenantID, binding.Route, deliveryID, pending, window)
+			if claimErr != nil && replayGuarded {
+				// A retry dedupe may fail open; the replay guard may not, or a
+				// database hiccup would let a captured request run twice. The
+				// sender is told to try again, which a genuine sender can.
+				handler.logger.Warn("a signed delivery could not be checked for replay",
+					"route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID, "error", claimErr)
+				handler.count(binding.TenantID, metrics.WebhookRefused)
+				problem(w, http.StatusServiceUnavailable, "The request could not be checked for replay. Try again.")
+				return execution.Record{}, false
+			}
+			ownerID, unfinished := repository.DeliveryExecution(owner)
+			if claimErr == nil && !claimed && unfinished && resumable != nil {
+				// The request that claimed this delivery never queued its run,
+				// or is about to: whoever stores the execution first has it.
+				claimed, executionID = true, ownerID
+			}
+			if claimErr == nil && !claimed {
+				// Consumed without a second run, which is what the sender wanted:
+				// counted as accepted rather than filtered, because a filter is a
+				// choice the trigger made and this is the dedupe doing its job.
+				handler.count(binding.TenantID, metrics.WebhookAccepted)
+				handler.answerDuplicate(w, r, binding, ownerID)
+				return execution.Record{}, false
+			}
+			if claimErr == nil {
+				claim = repository.QueuedClaim{Route: binding.Route, DeliveryID: deliveryID, Window: window}
+			}
+			// Otherwise the retry dedupe fails open: the delivery runs whether
+			// or not its claim was written, under the ID that claim would name.
+		}
+		if executionID == "" {
+			record, err = handler.queueRun(accept, binding, payload, files)
+		} else {
+			record, err = resumable.QueueWebhookClaimed(accept, executionID, claim, binding, payload)
+		}
+		if errors.Is(err, repository.ErrClaimLost) && attempt < claimAttempts {
+			// Another request had the claim meanwhile. What it says now decides,
+			// and an ID it no longer names is not used again.
+			executionID, _ = repository.DeliveryExecution(pending)
+			continue
+		}
+		if err != nil && executionID != "" {
 			// It may be there all the same: another request for this delivery
 			// queued it, or the answer to the write was lost on its way.
-			if stored, getErr := handler.runner.Get(accept, repository.TenantScope{ID: binding.TenantID}, executionID); getErr == nil {
+			if stored, getErr := handler.storedRun(r, binding, executionID); getErr == nil {
 				record, err = stored, nil
 			}
 		}
-	} else {
-		record, err = handler.queueRun(accept, binding, payload, files)
+		settled = claim != (repository.QueuedClaim{}) && executionID != ""
+		break
 	}
 	if err == nil {
 		noteEndpointExecution(r, record.ID)
 	}
-	if err == nil && deliveryID != "" && executionID == "" {
+	if err == nil && deliveryID != "" && !settled {
 		// The claim was taken before the execution existed, so that two
 		// concurrent retries could not both pass it. Now that there is an
 		// execution to point at, record it — a later duplicate can then be
@@ -747,6 +759,19 @@ func (handler *Handler) queueAdmitted(w http.ResponseWriter, r *http.Request, bi
 	}
 	handler.count(binding.TenantID, metrics.WebhookAccepted)
 	return record, true
+}
+
+// claimAttempts is how often a delivery reads its claim again after another
+// request had it meanwhile. Each time takes a run that was stored and deleted,
+// or a claim that expired, while this request stood still.
+const claimAttempts = 3
+
+// storedRun reads a run that queueing answered with an error, on time of its
+// own: the error may be that the time to accept the delivery is over.
+func (handler *Handler) storedRun(r *http.Request, binding repository.WebhookBinding, executionID string) (execution.Record, error) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 2*time.Second)
+	defer cancel()
+	return handler.runner.Get(ctx, repository.TenantScope{ID: binding.TenantID}, executionID)
 }
 
 // ChatFileRunner queues the run of a chat message that brought files. The

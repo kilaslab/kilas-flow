@@ -523,6 +523,11 @@ type QueuedClaim struct {
 	Window time.Duration
 }
 
+// ErrClaimLost reports that a delivery's claim no longer waits for the
+// execution being queued: another request settled it, or it expired and was
+// taken anew. Nothing was queued, and the claim has to be read again.
+var ErrClaimLost = errors.New("the delivery's claim is no longer this run's to settle")
+
 // settle points the claim at the execution that tx is storing.
 func (claim QueuedClaim) settle(tx *gorm.DB, tenantID, workflowID, executionID string) error {
 	window := claim.Window
@@ -531,17 +536,20 @@ func (claim QueuedClaim) settle(tx *gorm.DB, tenantID, workflowID, executionID s
 	}
 	query := tx
 	switch {
-	case claim.DeliveryID != "":
+	case claim.Route != "" && claim.DeliveryID != "":
 		query = tx.Model(&webhookDeliveryModel{}).Where("tenant_id = ? AND route = ? AND delivery_id = ?", tenantID, claim.Route, claim.DeliveryID)
 	case claim.EventID != "":
 		query = tx.Model(&hostEventDeliveryModel{}).Where("tenant_id = ? AND event_id = ? AND workflow_id = ?", tenantID, claim.EventID, workflowID)
 	default:
 		return nil
 	}
-	err := query.Where("execution_id = ?", PendingDelivery(executionID)).
-		Updates(map[string]any{"execution_id": executionID, "expires_at": time.Now().UTC().Add(window)}).Error
-	if err != nil {
-		return fmt.Errorf("point the delivery's claim at its run: %w", err)
+	settled := query.Where("execution_id = ?", PendingDelivery(executionID)).
+		Updates(map[string]any{"execution_id": executionID, "expires_at": time.Now().UTC().Add(window)})
+	if settled.Error != nil {
+		return fmt.Errorf("point the delivery's claim at its run: %w", settled.Error)
+	}
+	if settled.RowsAffected == 0 {
+		return ErrClaimLost
 	}
 	return nil
 }

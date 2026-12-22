@@ -67,6 +67,9 @@ type recordingRunner struct {
 	// failsAfter, when set, makes the next delivery queue and answer with it
 	// all the same, as when the connection breaks after the write.
 	failsAfter error
+	// before, when set, runs once a delivery is claimed and before its run is
+	// queued: what other requests do in between.
+	before func()
 }
 
 func (runner *recordingRunner) QueueWebhook(ctx context.Context, binding repository.WebhookBinding, payload json.RawMessage) (execution.Record, error) {
@@ -87,6 +90,10 @@ func (runner *recordingRunner) QueueWebhookClaimed(ctx context.Context, executio
 		err := runner.fails
 		runner.fails = nil
 		return execution.Record{}, err
+	}
+	if before := runner.before; before != nil {
+		runner.before = nil
+		before()
 	}
 	record, err := runner.Service.QueueWebhookClaimed(ctx, executionID, claim, binding, payload)
 	if err == nil {

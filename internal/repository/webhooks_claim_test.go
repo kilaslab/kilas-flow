@@ -3,6 +3,7 @@ package repository_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 	"time"
 
@@ -53,8 +54,11 @@ func TestQueueClaimedSettlesTheClaimWithTheRun(t *testing.T) {
 		if err := queue(delivery, "exec_other"); err == nil {
 			t.Fatal("QueueClaimed() stored a second run under an ID that is taken")
 		}
-		if err := queue(delivery, "exec_unrelated"); err != nil {
-			t.Fatalf("QueueClaimed(a claim that names another run) error = %v", err)
+		if err := queue(delivery, "exec_unrelated"); !errors.Is(err, repository.ErrClaimLost) {
+			t.Fatalf("QueueClaimed(a claim that names another run) error = %v, want ErrClaimLost", err)
+		}
+		if _, err := runs.Get(ctx, tenant, "exec_unrelated"); !errors.Is(err, repository.ErrNotFound) {
+			t.Errorf("Get(the run whose claim was lost) error = %v, want none stored", err)
 		}
 		if owner := webhook(""); owner != repository.PendingDelivery("exec_claimed") {
 			t.Fatalf("the claim names %q before its run was queued", owner)
