@@ -414,6 +414,14 @@ async publishEvent( event: PublishEvent, options?: AbortSignal | IdempotentWrite
 
 Publishes one host event: the recommended host → workflow path.
 
+#### `listEventSubscriptions`
+
+```ts
+async listEventSubscriptions(signal?: AbortSignal): Promise<string[]>
+```
+
+Lists the event types at least one active workflow of the tenant listens for.
+
 
 ### Tools
 

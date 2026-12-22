@@ -14,15 +14,30 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/node"
+	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/webhook"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
-// TriggerExecutorID is the binding a pack's webhook trigger names.
+// EventsParameterKey is the parameter a trigger pack without a webhook gets for
+// free: the picker of the host events the workflow starts for.
+const EventsParameterKey = "events"
+
+// TriggerExecutorID is the binding a pack's trigger names.
 const TriggerExecutorID = "core.packTrigger"
 
-// Trigger describes a webhook trigger node: one output per event.
+// Trigger describes a trigger node, in one of two shapes.
+//
+// With a `webhook` it is a fan-out node: one output per event, for an outside
+// service's deliveries and, with `hostEvents`, for the host's own events too.
+//
+// With `hostEvents` alone it is a picker: the workflow's author chooses the
+// events from the block's catalogue and the item leaves from one output. That
+// is the shape for a host's product trigger, where a workflow listens for one
+// or two events out of many and a port for each of the others is noise.
+//
+// The rest of this comment is about the first shape.
 //
 // A service that delivers every event of a session to one URL and tells them
 // apart by a field in the body becomes a fan-out node here, which is what lets
@@ -41,7 +56,8 @@ type Trigger struct {
 	EventPath string `json:"eventPath"`
 	// Shape names how a delivery becomes the trigger item.
 	Shape string `json:"shape"`
-	// Webhook declares the inbound binding.
+	// Webhook declares the inbound binding. Without one the trigger hears host
+	// events only, and is a picker.
 	Webhook *node.WebhookDeclaration `json:"webhook"`
 	// HMAC, when set, verifies a signature over the raw request body before an
 	// execution exists.
@@ -82,6 +98,11 @@ type Trigger struct {
 // but the editor gets nothing to offer beyond the port names, which is why a
 // pack that means to be used declares the catalogue too.
 type TriggerHostEvents struct {
+	// Label and Description name the picker of a trigger with no webhook, in
+	// the pack's own language. They default to "Events" and a sentence saying
+	// what choosing one does.
+	Label       string `json:"label,omitempty"`
+	Description string `json:"description,omitempty"`
 	// Catalogue describes each host event: its type, a human title, the JSON
 	// schema of its payload and a sample event. The types must be the
 	// trigger's own events, because the catalogue describes ports that
@@ -93,10 +114,82 @@ type TriggerHostEvents struct {
 // node definition: the fixed subscription list (the ports) and the path the
 // executor routes an item by.
 func (trigger *Trigger) hostEventDeclaration() *node.HostEventDeclaration {
+	if trigger.picksEvents() {
+		return &node.HostEventDeclaration{Parameter: EventsParameterKey}
+	}
 	return &node.HostEventDeclaration{
 		Events:    trigger.Events,
 		EventPath: trigger.EventPath,
 	}
+}
+
+// picksEvents reports whether the trigger is a picker: it declares host events
+// and no webhook.
+func (trigger *Trigger) picksEvents() bool {
+	return trigger.Webhook == nil && trigger.HostEvents != nil
+}
+
+// eventsProperty is a picker's own parameter: the catalogue as options.
+//
+// Required, unlike the built-in Host Event trigger's: that one predates the
+// check and has workflows active with nothing picked, and a new node type has
+// none to protect. A trigger that starts for nothing is a mistake worth saying
+// at activation.
+func (trigger *Trigger) eventsProperty() property.PropertyDefinition {
+	declared := property.PropertyDefinition{
+		Key: EventsParameterKey, Label: trigger.HostEvents.Label, Kind: property.KindMultiOptions,
+		Description: trigger.HostEvents.Description, Required: true,
+		Options: make([]property.PropertyOption, 0, len(trigger.HostEvents.Catalogue)),
+	}
+	if declared.Label == "" {
+		declared.Label = "Events"
+	}
+	if declared.Description == "" {
+		declared.Description = "The events this workflow starts for."
+	}
+	for _, event := range trigger.HostEvents.Catalogue {
+		label := event.Title
+		if label == "" {
+			label = event.Type
+		}
+		declared.Options = append(declared.Options, property.PropertyOption{Value: event.Type, Label: label})
+	}
+	return declared
+}
+
+// validatePicker checks a trigger that hears host events only. Everything that
+// describes a delivery or a port per event is refused rather than ignored: a
+// signature nobody checks and a port nobody reaches both look like they work.
+func (trigger *Trigger) validatePicker() error {
+	for _, own := range []struct {
+		field string
+		set   bool
+	}{
+		{"events", len(trigger.Events) > 0},
+		{"catchAll", trigger.CatchAll != ""},
+		{"eventPath", trigger.EventPath != ""},
+		{"shape", trigger.Shape != ""},
+		{"hmac", trigger.HMAC != nil},
+		{"lifecycle", trigger.Lifecycle != nil},
+		{"media", trigger.Media != nil},
+		{"notice", trigger.Notice != ""},
+	} {
+		if own.set {
+			return fmt.Errorf("%s belongs to a trigger with a webhook; this one declares hostEvents and no webhook, "+
+				"so its events are the hostEvents catalogue and it has one output", own.field)
+		}
+	}
+	if len(trigger.HostEvents.Catalogue) == 0 {
+		return fmt.Errorf("hostEvents: a trigger with no webhook needs a catalogue, which is the list its picker offers")
+	}
+	events := make([]string, 0, len(trigger.HostEvents.Catalogue))
+	for _, entry := range trigger.HostEvents.Catalogue {
+		events = append(events, entry.Type)
+	}
+	if err := trigger.HostEvents.validate(events); err != nil {
+		return fmt.Errorf("hostEvents: %w", err)
+	}
+	return nil
 }
 
 // TriggerHMAC describes signature verification.
@@ -277,6 +370,9 @@ func (registry *TriggerRegistry) Lookup(nodeType string, version workflow.TypeVe
 }
 
 func (trigger *Trigger) validate() error {
+	if trigger.picksEvents() {
+		return trigger.validatePicker()
+	}
 	if len(trigger.Events) == 0 {
 		return fmt.Errorf("a trigger needs at least one event")
 	}
@@ -303,6 +399,10 @@ func (trigger *Trigger) validate() error {
 		return fmt.Errorf("a trigger needs a webhook declaration, or activation binds no route")
 	}
 	if trigger.HostEvents != nil {
+		if trigger.HostEvents.Label != "" || trigger.HostEvents.Description != "" {
+			return fmt.Errorf("hostEvents: label and description name the picker of a trigger with no webhook; " +
+				"this one has a webhook and an output per event, so it has no picker")
+		}
 		if err := trigger.HostEvents.validate(trigger.Events); err != nil {
 			return fmt.Errorf("hostEvents: %w", err)
 		}
@@ -442,8 +542,11 @@ func (hmac *TriggerHMAC) validate() error {
 }
 
 // Ports are the trigger's outputs, in index order: one per event, then the
-// catch-all.
+// catch-all. A picker has the one.
 func (trigger *Trigger) Ports() []workflow.Port {
+	if trigger.picksEvents() {
+		return []workflow.Port{{Name: "main", Kind: workflow.ConnectionMain}}
+	}
 	ports := make([]workflow.Port, 0, len(trigger.Events)+1)
 	for _, event := range trigger.Events {
 		ports = append(ports, workflow.Port{Name: event, DisplayName: event, Kind: workflow.ConnectionMain})
@@ -490,6 +593,14 @@ func (executor *TriggerExecutor) Execute(ctx context.Context, ir workflow.IRNode
 	trigger, found := executor.triggers.Lookup(ir.Type, ir.TypeVersion)
 	if !found {
 		return nil, fmt.Errorf("node %q: no trigger description is registered for %s v%s", ir.Name, ir.Type, ir.TypeVersion)
+	}
+
+	if trigger.picksEvents() {
+		item := request.Input
+		if item.JSON == nil {
+			item.JSON = map[string]any{}
+		}
+		return workflow.NodeOutput{{item}}, nil
 	}
 
 	output := make(workflow.NodeOutput, len(trigger.Events)+1)
@@ -745,6 +856,10 @@ func RegisterTrigger(
 	trigger := pack.Trigger
 	if err := triggers.Register(pack.Type, pack.Version, trigger); err != nil {
 		return err
+	}
+	if trigger.picksEvents() {
+		// It binds no route, so there is no delivery to shape or verify.
+		return nil
 	}
 	// The secret a `secretCredential` names is read out of the node's own
 	// credential, and a binding carries references for exactly the types the

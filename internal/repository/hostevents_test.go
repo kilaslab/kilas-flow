@@ -2,6 +2,7 @@ package repository_test
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -81,6 +82,16 @@ func TestHostEventSubscriptionsFollowActivation(t *testing.T) {
 		if len(targets) != 1 || targets[0].WorkflowID != saved.ID || targets[0].NodeID != "listener" {
 			t.Fatalf("HostEventSubscriptions() = %+v, want the listener of this workflow", targets)
 		}
+		wantTypes := func(when string, want ...string) {
+			t.Helper()
+			types, err := workflows.HostEventTypes(ctx, tenant)
+			if err != nil || types == nil || !slices.Equal(types, want) {
+				t.Errorf("HostEventTypes(%s) = (%#v, %v), want %v", when, types, err, want)
+			}
+		}
+		if other, err := workflows.HostEventTypes(ctx, repository.TenantScope{ID: "drv-host-events-other"}); err != nil || len(other) != 0 {
+			t.Errorf("HostEventTypes(other tenant) = (%v, %v), want none", other, err)
+		}
 		if targets[0].WorkflowVersionID == "" {
 			t.Error("subscription carries no version id, so a queued run could not pin the active revision")
 		}
@@ -103,6 +114,19 @@ func TestHostEventSubscriptionsFollowActivation(t *testing.T) {
 			t.Errorf("HostEventSubscriptions(new type) = (%v, %v), want the revised subscription", targets, err)
 		}
 
+		// A second workflow on the same type does not list it twice.
+		twin, err := workflows.SaveDraft(ctx, tenant, hostEventDocument("wf_events_twin", "booking.created"))
+		if err != nil {
+			t.Fatalf("SaveDraft(twin) error = %v", err)
+		}
+		if _, err := workflows.Activate(ctx, tenant, twin.ID, catalog); err != nil {
+			t.Fatalf("Activate(twin) error = %v", err)
+		}
+		wantTypes("revised", "booking.created")
+		if _, err := workflows.Deactivate(ctx, tenant, twin.ID); err != nil {
+			t.Fatalf("Deactivate(twin) error = %v", err)
+		}
+
 		// Another tenant's event of the same type reaches nothing of ours.
 		other, err := workflows.HostEventSubscriptions(ctx, repository.TenantScope{ID: "drv-host-events-other"}, "booking.created")
 		if err != nil || len(other) != 0 {
@@ -115,6 +139,8 @@ func TestHostEventSubscriptionsFollowActivation(t *testing.T) {
 		if targets, err = workflows.HostEventSubscriptions(ctx, tenant, "booking.created"); err != nil || len(targets) != 0 {
 			t.Errorf("HostEventSubscriptions(after deactivate) = (%v, %v), want none", targets, err)
 		}
+
+		wantTypes("after deactivate")
 
 		// Deletion of an active workflow drops them too: a soft-deleted
 		// workflow must not keep hearing events.

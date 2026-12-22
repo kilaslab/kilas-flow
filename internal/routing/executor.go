@@ -3,6 +3,8 @@ package routing
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -178,7 +180,7 @@ func (executor *Executor) Execute(ctx context.Context, ir workflow.IRNode, input
 
 	produced := make([]workflow.Item, 0, len(items))
 	for index, item := range items {
-		outputs, err := executor.runOne(ctx, ir, definition, description, input, request, item, index, public)
+		outputs, err := executor.runOne(ctx, ir, definition, description, input, request, item, index, len(items), public)
 		if err != nil {
 			return nil, err
 		}
@@ -195,7 +197,7 @@ func (executor *Executor) runOne(
 	input workflow.NodeInput,
 	request engine.Request,
 	item workflow.Item,
-	index int,
+	index, count int,
 	public map[string]string,
 ) ([]workflow.Item, error) {
 	// Parameters resolve on the advertised grammar first, without the routing
@@ -217,6 +219,13 @@ func (executor *Executor) runOne(
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
 
+	step := stepKey(ir, request, routingContext.RunIndex, index)
+	if built.wait != nil {
+		waiting := routingContext
+		waiting.Parameters = built.shown
+		return nil, executor.askAndWait(ctx, ir, built, request, parameters, count, step, templateEvaluator(waiting))
+	}
+
 	pageSize, offset := 0, 0
 	if built.pagination != nil {
 		pageSize = built.pagination.Properties.PageSize
@@ -227,6 +236,11 @@ func (executor *Executor) runOne(
 		attempt := cloneRequest(built.request)
 		if built.pagination != nil {
 			applyOffset(&attempt, built.pagination.Properties, offset, pageSize)
+		}
+		if page == 0 || step == "" {
+			attempt.identify(step)
+		} else {
+			attempt.identify(step + "-" + strconv.Itoa(page))
 		}
 
 		decoded, err := executor.call(ctx, ir, attempt, built.files, request, parameters)
@@ -275,7 +289,41 @@ func (executor *Executor) runOne(
 	return collected, nil
 }
 
-// call makes one request through the policy and the credential path.
+// stepKey identifies one item's turn at one node of one execution, the same on
+// every attempt at it. A hash, because a node's ID is whatever its document
+// says and a header is not.
+//
+// Empty when there is nothing to tell two requests apart by: outside a stored
+// execution, and for an agent's tool, which may be called twice in a turn and
+// mean it.
+func stepKey(ir workflow.IRNode, request engine.Request, run, index int) string {
+	if request.Execution.ID == "" || request.FromAIArguments != nil {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(fmt.Sprintf("%s\x00%s\x00%d\x00%d", request.Execution.ID, ir.ID, run, request.ItemOffset+index)))
+	return hex.EncodeToString(sum[:16])
+}
+
+// identify puts the key in the header the pack named, on a request that
+// writes. A read is repeatable by itself.
+func (request *Request) identify(key string) {
+	if request.IdempotencyHeader == "" || key == "" || request.method() == http.MethodGet || request.method() == http.MethodHead {
+		return
+	}
+	if request.Headers == nil {
+		request.Headers = map[string]any{}
+	}
+	// Header names ignore case and map keys do not: a value the operation set
+	// under another spelling would win or lose at random.
+	for name := range request.Headers {
+		if strings.EqualFold(name, request.IdempotencyHeader) {
+			delete(request.Headers, name)
+		}
+	}
+	request.Headers[request.IdempotencyHeader] = key
+}
+
+// call makes one request and decodes its answer.
 func (executor *Executor) call(
 	ctx context.Context,
 	ir workflow.IRNode,
@@ -284,6 +332,66 @@ func (executor *Executor) call(
 	request engine.Request,
 	parameters map[string]any,
 ) (any, error) {
+	response, err := executor.exchange(ctx, ir, executor.client, attempt, files, request)
+	if err != nil {
+		return nil, err
+	}
+	defer response.Body.Close()
+
+	contents, truncated, err := executor.policy.ReadBody(response.Body)
+	if err != nil {
+		return nil, fmt.Errorf("node %q: read response: %w", ir.Name, err)
+	}
+	if response.StatusCode >= 400 {
+		return nil, refusedCall(ir, attempt, response.StatusCode, parameters, contents)
+	}
+	if truncated {
+		return nil, fmt.Errorf("node %q: response exceeds the configured size limit", ir.Name)
+	}
+
+	decoded, err := decodeResponse(contents)
+	if err != nil {
+		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+	}
+	return decoded, nil
+}
+
+// refusedCall is the error of a call the service did not accept.
+//
+// It names what a user can change: which node, which operation, what the
+// server said, and — when the service explains itself — its own words, which
+// are usually the only actionable part.
+//
+// The URL is deliberately not repeated: a path-placed credential puts the token
+// in it, and Redacted() hides userinfo, not a path segment. The path is the
+// routing's own, from before the credential was placed.
+func refusedCall(ir workflow.IRNode, attempt Request, status int, parameters map[string]any, contents []byte) error {
+	path := ""
+	if target, err := attempt.target(); err == nil {
+		path = target.Path
+	}
+	return fmt.Errorf("node %q: %s %s returned %d%s%s",
+		ir.Name, attempt.method(), path, status, operationSuffix(parameters), serviceDescription(contents))
+}
+
+// method is the request's verb, GET when the routing names none.
+func (request *Request) method() string {
+	if method := strings.ToUpper(request.Method); method != "" {
+		return method
+	}
+	return http.MethodGet
+}
+
+// exchange sends one request through the policy and the credential path and
+// returns the response, whatever its status. The caller closes its body.
+func (executor *Executor) exchange(
+	ctx context.Context,
+	ir workflow.IRNode,
+	client *http.Client,
+	attempt Request,
+	files map[string]workflow.BinaryRef,
+	request engine.Request,
+) (*http.Response, error) {
 	target, err := attempt.target()
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
@@ -314,10 +422,7 @@ func (executor *Executor) call(
 		}
 		contentType = "application/json"
 	}
-	method := strings.ToUpper(attempt.Method)
-	if method == "" {
-		method = http.MethodGet
-	}
+	method := attempt.method()
 
 	var reader *bytes.Reader
 	if body != nil {
@@ -343,39 +448,14 @@ func (executor *Executor) call(
 		return nil, err
 	}
 
-	response, err := executor.client.Do(httpRequest)
+	response, err := client.Do(httpRequest)
 	if err != nil {
 		// The credential was just placed on this request, in its query or —
 		// for the Telegram Bot API — in its path, and the transport error
 		// prints the URL: only the scheme and host go on.
 		return nil, fmt.Errorf("node %q: %w", ir.Name, safehttp.RedactError(err))
 	}
-	defer response.Body.Close()
-
-	contents, truncated, err := executor.policy.ReadBody(response.Body)
-	if err != nil {
-		return nil, fmt.Errorf("node %q: read response: %w", ir.Name, err)
-	}
-	if response.StatusCode >= 400 {
-		// The error names what a user can change: which node, which operation,
-		// what the server said, and — when the service explains itself — its
-		// own words, which are usually the only actionable part.
-		//
-		// The URL is deliberately not repeated: a path-placed credential puts
-		// the token in it, and Redacted() hides userinfo, not a path segment.
-		return nil, fmt.Errorf("node %q: %s %s returned %d%s%s",
-			ir.Name, method, target.Path, response.StatusCode,
-			operationSuffix(parameters), serviceDescription(contents))
-	}
-	if truncated {
-		return nil, fmt.Errorf("node %q: response exceeds the configured size limit", ir.Name)
-	}
-
-	decoded, err := decodeResponse(contents)
-	if err != nil {
-		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
-	}
-	return decoded, nil
+	return response, nil
 }
 
 // target assembles baseURL and url into one absolute URL.

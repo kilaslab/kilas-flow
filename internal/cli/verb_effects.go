@@ -101,6 +101,7 @@ var verbOperationMethods = map[string]string{
 	"get-execution-binary":            http.MethodGet,
 	"reply-to-execution-chat":         http.MethodPost,
 	"publish-event":                   http.MethodPost,
+	"list-event-subscriptions":        http.MethodGet,
 	"list-tools":                      http.MethodGet,
 	"call-tool":                       http.MethodPost,
 	"load-node-property-schema":       http.MethodPost,
