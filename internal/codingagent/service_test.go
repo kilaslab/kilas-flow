@@ -240,7 +240,7 @@ func TestAServersOwnCeilingsStandInFrontOfItsRunner(t *testing.T) {
 	runner := NewLimited(stubRunner{run: func(_ context.Context, request Request, _ Progress) (Result, error) {
 		got = request
 		return Result{}, nil
-	}}, []string{"default"}, PermissionEdit, Limits{MaxTurns: 5, MaxBudgetUSD: 1, Timeout: time.Minute})
+	}}, []string{"default"}, PermissionEdit, Limits{MaxTurns: 5, MaxBudgetUSD: 1, Timeout: time.Minute}, SignIn{})
 	request := validRequest()
 	request.Limits = Limits{MaxTurns: 50, MaxBudgetUSD: 0.5}
 	if _, err := runner.Run(t.Context(), request, nil); err != nil {

@@ -66,8 +66,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   hands them to `kilasflow agent-runner` in a container
   (`compose.agent-runner.yaml`) or on another machine. The kernel keeps a run to
   its folder, the agent never holds the API key, and embed sessions and scoped
-  keys cannot use the node. KilasFlow ships neither agent, and takes an API key,
-  not a subscription. See the
+  keys cannot use the node. KilasFlow ships neither agent. It takes a memory
+  node, whose conversation goes on in the agent's own session; the tools the AI
+  Agent takes, which the agent finds on an MCP server that lives as long as the
+  run while each call runs in the server; an output parser, for both agents; and
+  the new **Agent Skill** node, one skill each, written out or from a public git
+  repository at a commit. Besides an API key it can run on the server owner's own
+  Claude, ChatGPT or GitHub Copilot subscription, signed in to with the agent's
+  program on the machine that runs it, for one workspace of one person
+  (`codingagent.subscription_tenant`). See the
   [guide](docs/src/content/docs/guides/coding-agent.md).
 
 - **The CLI and MCP reach the rest of the product with their own verbs.** What

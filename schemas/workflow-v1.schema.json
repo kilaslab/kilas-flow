@@ -83,7 +83,8 @@
             "ai_reranker",
             "ai_textSplitter",
             "ai_tool",
-            "ai_vectorStore"
+            "ai_vectorStore",
+            "ai_skill"
           ]
         },
         "source": { "$ref": "#/$defs/endpoint" },

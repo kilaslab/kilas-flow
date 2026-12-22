@@ -23,7 +23,7 @@ FROM node:24.16-bookworm-slim
 # image of your own, FROM this one: an agent may read and run what is under /usr
 # and nothing it finds is writable to it.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates git ripgrep \
+ && apt-get install -y --no-install-recommends ca-certificates git python3 ripgrep \
  && rm -rf /var/lib/apt/lists/*
 
 # The versions KilasFlow is tested against (scripts/smoke-agent-runner.sh runs
@@ -44,6 +44,7 @@ VOLUME ["/data"]
 ENV KILASFLOW_CODINGAGENT_RUNNER_LISTEN=0.0.0.0:8090 \
     KILASFLOW_CODINGAGENT_WORKSPACE_ROOT=/data/workspaces \
     KILASFLOW_CODINGAGENT_STATE_ROOT=/data/state \
+    KILASFLOW_CODINGAGENT_LOGIN_ROOT=/data/login \
     KILASFLOW_LOG_FORMAT=json
 
 EXPOSE 8090

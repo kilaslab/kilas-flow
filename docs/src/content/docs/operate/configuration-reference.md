@@ -1939,6 +1939,49 @@ proxy that applies the outbound section's rules: its allowed hosts, and no
 private address. Off, only the model can be reached. On a kernel before
 Linux 6.7 a program that ignores the proxy is not stopped.
 
+### codingagent.subscription_tenant
+
+- Type: `string`
+- Default: `''`
+- Environment: `KILASFLOW_CODINGAGENT_SUBSCRIPTION_TENANT`
+- Required: no
+
+SubscriptionTenant names the one tenant whose nodes may use the
+subscriptions signed in to on the machine that runs agents: a Claude plan
+in Claude Code, ChatGPT or GitHub Copilot in OpenCode. It is for a server
+that is one person's own, `default` there. Empty, the default, is nobody,
+and `"*"` is not accepted: a subscription belongs to the person who pays
+for it, so a tenant with more than one user is refused too. Needs confine.
+
+KilasFlow never signs in and never stores a sign-in: its owner does it
+with the agent's own program, in login_root, or puts what
+`claude setup-token` printed in CLAUDE_CODE_OAUTH_TOKEN in the
+environment of the process that runs agents.
+
+### codingagent.subscription_max_permission
+
+- Type: `string`
+- Default: `'edit'`
+- Environment: `KILASFLOW_CODINGAGENT_SUBSCRIPTION_MAX_PERMISSION`
+- Required: no
+
+SubscriptionMaxPermission is the most a run with a subscription may let
+its agent do, on top of max_permission. The agent's program has to hold
+the sign-in, so with `commands` or `full` a program that the agent runs
+could read it: raise it only where you trust what is in the folders.
+
+### codingagent.login_root
+
+- Type: `string`
+- Default: `'./data/agents/login'`
+- Environment: `KILASFLOW_CODINGAGENT_LOGIN_ROOT`
+- Required: no
+
+LoginRoot is where the sign-ins are: `claude` in it is a Claude Code
+configuration directory (CLAUDE_CONFIG_DIR), and OpenCode's data directory
+(XDG_DATA_HOME) is login_root itself. Settings, plugins and hooks put in
+`claude` are deleted.
+
 ### codingagent.timeout
 
 - Type: `duration`
