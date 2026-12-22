@@ -180,12 +180,14 @@ func scenarios() []scenario {
 			},
 		},
 		{
-			name: "clock-back", breaks: "the clock jumps ten minutes back", clock: true,
+			name: "clock-back", breaks: "the clock jumps ten minutes back, and is put right 15 seconds later", clock: true,
 			act: func(ctx context.Context, bench *bench) error {
 				pause(ctx, 6*time.Second)
-				err := bench.clocks[0].set(-10 * time.Minute)
+				if err := bench.clocks[0].set(-10 * time.Minute); err != nil {
+					return err
+				}
 				pause(ctx, 15*time.Second)
-				return err
+				return bench.clocks[0].set(0)
 			},
 		},
 	}
