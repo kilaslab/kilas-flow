@@ -106,20 +106,22 @@ func runPackValidate(ctx *Context, args []string) error {
 	return &ExitError{
 		Code:    ExitFailure,
 		ErrCode: "invalid_pack",
-		Message: fmt.Sprintf("%s is not a valid pack: %d problem(s), the first is %s", path, len(report.Issues), issues[0].Error()),
+		Message: plainText(fmt.Sprintf("%s is not a valid pack: %d problem(s), the first is %s", path, len(report.Issues), issues[0].Error())),
 		Issues:  encoded,
 	}
 }
 
-// packIssues projects the validator's issues onto the wire shape.
+// packIssues projects the validator's issues onto the wire shape. Their paths
+// and messages quote the manifest, so they are written as plain text: both
+// `pack validate` and a refused `pack install` print them to a terminal.
 func packIssues(issues []nodepack.Issue) []packIssue {
 	projected := make([]packIssue, 0, len(issues))
 	for _, issue := range issues {
 		projected = append(projected, packIssue{
 			Severity: "error",
-			File:     issue.File,
-			Path:     issue.Path,
-			Message:  issue.Message,
+			File:     plainText(issue.File),
+			Path:     plainText(issue.Path),
+			Message:  plainText(issue.Message),
 		})
 	}
 
@@ -136,7 +138,7 @@ func humanPackValidation(w io.Writer, data any) {
 		return
 	}
 
-	printKV(w, [][2]string{
+	printPackRows(w, [][2]string{
 		{"path", report.Path},
 		{"ok", strconv.FormatBool(report.OK)},
 		{"issues", strconv.Itoa(len(report.Issues))},

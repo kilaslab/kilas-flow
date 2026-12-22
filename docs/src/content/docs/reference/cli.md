@@ -1220,7 +1220,8 @@ kilasflow pack uninstall my-pack --dir ./server-packs --yes       # exit 4: noth
   `pack.json`, which also pins a module's bytes. A directory that brings a
   `pack.sha256` is held to it. That proves the files belong together, not who made
   them, so for a pack from somebody else pass `--sha256` with the digest its author
-  published; both have to match. With neither, the install exits 2 with
+  published; both have to match. `data.selfAttested` is `true` when the pack's own
+  `pack.sha256` was all there was. With neither, the install exits 2 with
   `error.code = "digest_required"` and prints the digest it computed. Bytes that do
   not match exit 1 with `digest_mismatch`.
 - **It asks the next startup's question first.** The installed packs plus this one
@@ -1241,7 +1242,8 @@ kilasflow pack uninstall my-pack --dir ./server-packs --yes       # exit 4: noth
 - **It happens at once or not at all.** The pack is staged beside the live ones,
   read back, and renamed into place. `--replace` keeps the old pack until the new
   one is in; if the process dies between the two, the next install or uninstall
-  puts the old one back first. The files an install works with start with
+  puts the old one back first. Until then the server runs without that pack:
+  `pack list` (`data.warnings`) and the server's startup log name it. The files an install works with start with
   `.kilasflow-pack-`, and the server ignores them. A second install at the same
   time exits 5 with `pack_busy`, and a name that is taken exits 5 with
   `already_installed`, showing both versions and digests.

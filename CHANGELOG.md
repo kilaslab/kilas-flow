@@ -65,7 +65,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   change something are not MCP tools. See the
   [Agent CLI](docs/src/content/docs/reference/cli.md#kilasflow-pack-install-uninstall-and-list).
   The pack loader now ignores directories whose name starts with
-  `.kilasflow-pack-`, which an unfinished install leaves.
+  `.kilasflow-pack-`, which an unfinished install leaves; `pack list` and the
+  startup log name a pack that an interrupted `--replace` left aside. The install
+  report's `selfAttested` says when only the pack's own `pack.sha256` vouched for
+  its digest, and `pack validate` shows control characters in a manifest as text.
 
 - **`datastore columns add` takes every column type,** with `--unique`,
   `--required`, `--default`, `--option`, `--references` and `--accept`.
