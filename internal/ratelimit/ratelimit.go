@@ -134,8 +134,8 @@ type MemoryStore struct {
 	// maxKeys is the ceiling on tracked buckets, maxTrackedKeys when zero.
 	maxKeys int
 	// openWhenFull admits a never-seen key once the ceiling is reached. Only
-	// for a limit that is not the last line: a per-caller limit whose
-	// tenant-wide allowance has already been spent, where refusing every new
+	// for a limit that is not the last line: a per-caller limit with a
+	// tenant-wide allowance beside it, where refusing every new
 	// caller would hand one flood the power to lock everyone out.
 	openWhenFull bool
 }
