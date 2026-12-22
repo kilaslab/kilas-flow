@@ -644,6 +644,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   `create-variable`, `update-variable` and `delete-variable`. A script that calls
   one through `api` adds `--yes` (`confirm: true` over MCP).
 
+- **PostgreSQL compresses what runs store with lz4.** Saving a run over a 500 KB
+  body takes the database half the processor time it did. This applies to what is
+  written from now on and rewrites nothing already stored; a server without lz4
+  (before PostgreSQL 14, or built without it) keeps its default compression.
+
 - **`kilasflow api` asks for `--yes` on five more operations.** `publish-workflow-version`,
   `create-schedule`, `update-schedule`, `delete-schedule` and
   `delete-datastore-rows` now have guarded verbs, and an operation id a guarded
