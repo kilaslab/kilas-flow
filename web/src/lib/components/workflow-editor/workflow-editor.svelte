@@ -153,7 +153,7 @@
 	import { createRevealGate } from '#lib/workflow-editor/reveal-gate.js';
 	import { fitPaddingBeside, shownSaveError } from '#lib/workflow-editor/save-feedback.js';
 	import { mediaQuery } from '#lib/workflow-editor/media.svelte.js';
-	import { afterExit, canvasDuration, revealDuration, wheelZoomViewport } from '#lib/workflow-editor/motion.js';
+	import { afterExit, afterNextPaint, canvasDuration, revealDuration, wheelZoomViewport } from '#lib/workflow-editor/motion.js';
 	import { railWidth } from '#lib/workflow-editor/rail-width.svelte.js';
 	import { isAnnotation } from '#lib/workflow-editor/node-visual.js';
 	import { chatHasMemory, chatRespondsWithNodes, chatTriggerIn, type ChatSendPayload } from '#lib/workflow-editor/chat.js';
@@ -777,6 +777,20 @@
 	const INSPECTOR_EXIT = 'animate-out fade-out-0 slide-out-to-right-4 duration-(--kf-dur-exit) ease-(--kf-ease-in) fill-mode-forwards';
 	let inspectorShown = $state.raw<{ node: WorkflowNode; definition: Definition } | null>(null);
 	let inspectorLeaving = $state(false);
+	// The panel's column, the canvas's new width and the reveal land in the
+	// frame that opens it; the fields inside are built in the next one, while
+	// the panel is still all but transparent. Together they were one frame of
+	// 50 ms and more beside a 300-node canvas. Moving to another node, the
+	// panel already open, swaps its fields at once as before.
+	let inspectorFilled = $state(false);
+	$effect(() => {
+		if (!inspectorShown) {
+			inspectorFilled = false;
+			return;
+		}
+		if (untrack(() => inspectorFilled)) return;
+		return afterNextPaint(() => (inspectorFilled = true));
+	});
 	$effect.pre(() => {
 		const node = showInspector ? selectedNode : null;
 		const definition = showInspector ? selectedDefinition : null;
@@ -2864,13 +2878,15 @@
 				data-testid="node-inspector"
 			>
 				<RailGrip />
-				<div class="flex h-full min-h-0 flex-col">
-					<div class="min-h-0 flex-1">
-						<PropertiesPanel node={shown.node} definition={shown.definition} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} {workflowNodeNames} upstreamFieldPaths={selectedFieldPaths} expressionPreview={selectedExpressionPreview} pinned={selectedPinned} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} onReplace={locked ? undefined : () => selectedNode && openPickerForReplace(selectedNode.id)} suggestedReplacement={selectedSuggestion?.displayName ?? null} />
-					</div>
-					{@render lastRunSection(false)}
-					{#if shown.definition.version !== shown.node.typeVersion}
-						<p class="shrink-0 border-t border-border px-3 py-1 text-2xs leading-4 text-muted-foreground">{m.editor_resolved_version({ stored: shown.node.typeVersion, resolved: shown.definition.version })}</p>
+				<div class="flex h-full min-h-0 flex-col bg-card">
+					{#if inspectorFilled}
+						<div class="min-h-0 flex-1">
+							<PropertiesPanel node={shown.node} definition={shown.definition} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} {workflowNodeNames} upstreamFieldPaths={selectedFieldPaths} expressionPreview={selectedExpressionPreview} pinned={selectedPinned} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} onReplace={locked ? undefined : () => selectedNode && openPickerForReplace(selectedNode.id)} suggestedReplacement={selectedSuggestion?.displayName ?? null} />
+						</div>
+						{@render lastRunSection(false)}
+						{#if shown.definition.version !== shown.node.typeVersion}
+							<p class="shrink-0 border-t border-border px-3 py-1 text-2xs leading-4 text-muted-foreground">{m.editor_resolved_version({ stored: shown.node.typeVersion, resolved: shown.definition.version })}</p>
+						{/if}
 					{/if}
 				</div>
 			</aside>

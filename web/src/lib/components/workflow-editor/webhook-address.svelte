@@ -54,7 +54,7 @@
 			<!-- Wrapped rather than truncated: the tail of the URL is the minted
 			     route, which is the one part a sender cannot guess. -->
 			<code class="min-w-0 flex-1 break-all rounded border border-border bg-muted/40 px-1 py-1 font-mono text-2xs leading-4 select-all" data-testid="webhook-url">{address.url}</code>
-			<Button type="button" variant="outline" class="shrink-0 px-2 text-2xs" onclick={() => void copy(address.url)}>
+			<Button type="button" variant="outline" class="min-w-22 shrink-0 px-2 text-2xs" onclick={() => void copy(address.url)}>
 				{#if copied && !copyFailed}
 					<Check aria-hidden="true" class="size-3.5" />{m.workflows_copied()}
 				{:else}
@@ -70,15 +70,17 @@
 		</p>
 	{:else if address.kind === 'loading'}
 		<!-- The ready answer's two rows in skeleton blocks: the URL beside its
-		     28 px copy button, then the 16 px live line, so the fields under
-		     this card stay put when the address arrives. The sentence stays
-		     for screen readers. -->
+		     28 px copy button, then the live line. Each block is as tall as the
+		     text it stands for, which wraps in the narrow panel: it holds that
+		     much text, set the same way and invisible. So the fields under this
+		     card stay put when the address arrives. The sentence stays for
+		     screen readers. -->
 		<p role="status" class="sr-only">{m.properties_webhook_loading()}</p>
 		<div aria-hidden="true" class="flex items-start gap-2" data-testid="webhook-address-skeleton">
-			<span class="kf-skeleton block h-7 min-w-0 flex-1 rounded"></span>
-			<span class="kf-skeleton block h-7 w-20 shrink-0 rounded-md"></span>
+			<span class="kf-skeleton block min-w-0 flex-1 rounded border border-transparent px-1 py-1 font-mono text-2xs leading-4 break-all"><span class="invisible">{'0'.repeat(address.urlLength)}</span></span>
+			<span class="kf-skeleton block h-7 w-22 shrink-0 rounded-md"></span>
 		</div>
-		<span aria-hidden="true" class="kf-skeleton block h-4 w-28 rounded-sm"></span>
+		<span aria-hidden="true" class="kf-skeleton flex items-start gap-2 rounded-sm text-2xs leading-4"><span class="size-1.5 shrink-0"></span><span class="invisible">{address.live ? m.properties_webhook_live() : m.properties_webhook_inactive()}</span></span>
 	{:else if address.kind === 'unavailable'}
 		<p class="text-2xs leading-4 text-muted-foreground">{m.properties_webhook_unavailable()}</p>
 		{#if onRetry}

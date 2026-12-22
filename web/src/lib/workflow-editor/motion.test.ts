@@ -5,6 +5,7 @@ import {
 	LARGE_CANVAS_NODES,
 	WHEEL_ZOOM_STEP,
 	afterExit,
+	afterNextPaint,
 	canvasDuration,
 	durationToken,
 	parseCssDuration,
@@ -154,26 +155,53 @@ describe('Ctrl/Cmd + wheel zoom clamp (FEAT-zhdxc4 AC3)', () => {
 	});
 });
 
-describe('afterExit', () => {
-	/** A frame clock the test advances by hand. */
-	function frames() {
-		const queue = new Map<number, FrameRequestCallback>();
-		let next = 1;
-		const env: FrameEnvironment = {
-			requestAnimationFrame: (callback) => {
-				queue.set(next, callback);
-				return next++;
-			},
-			cancelAnimationFrame: (handle) => void queue.delete(handle)
-		};
-		const tick = () => {
-			const due = [...queue.values()];
-			queue.clear();
-			for (const callback of due) callback(0);
-		};
-		return { env, tick, pending: () => queue.size };
-	}
+/** A frame clock the test advances by hand. */
+function frames() {
+	const queue = new Map<number, FrameRequestCallback>();
+	let next = 1;
+	const env: FrameEnvironment = {
+		requestAnimationFrame: (callback) => {
+			queue.set(next, callback);
+			return next++;
+		},
+		cancelAnimationFrame: (handle) => void queue.delete(handle)
+	};
+	const tick = () => {
+		const due = [...queue.values()];
+		queue.clear();
+		for (const callback of due) callback(0);
+	};
+	return { env, tick, pending: () => queue.size };
+}
 
+describe('afterNextPaint', () => {
+	it('calls back in the second frame, once the first has been drawn', () => {
+		const clock = frames();
+		let done = 0;
+		afterNextPaint(() => (done += 1), clock.env);
+		clock.tick();
+		expect(done).toBe(0);
+		clock.tick();
+		expect(done).toBe(1);
+		expect(clock.pending()).toBe(0);
+	});
+
+	it('never calls back once cancelled, before the first frame or between the two', () => {
+		for (const framesFirst of [0, 1]) {
+			const clock = frames();
+			let done = 0;
+			const cancel = afterNextPaint(() => (done += 1), clock.env);
+			for (let i = 0; i < framesFirst; i += 1) clock.tick();
+			cancel();
+			expect(clock.pending()).toBe(0);
+			clock.tick();
+			clock.tick();
+			expect(done).toBe(0);
+		}
+	});
+});
+
+describe('afterExit', () => {
 	/** An element whose getAnimations() answers what `animations()` holds when it is called. */
 	function element(animations: () => Array<{ playState: string; finished: Promise<unknown> }>): Element {
 		return { getAnimations: () => animations() } as unknown as Element;
