@@ -971,6 +971,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Fixed
 
+- An execution's canvas names an agent's ports as the editor does, in rows,
+  instead of printing three or four names over each other.
 - **An object an expression builds leaves out what is not there.**
   `{{ { name: $json.name, reason: $json.reason } }}` with no `reason` sent
   `"reason": null`, which many APIs read as "clear it". The member is now left
