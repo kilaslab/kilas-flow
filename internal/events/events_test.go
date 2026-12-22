@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/events"
@@ -288,6 +289,62 @@ func TestPublishNeverBlocksOnASlowSubscriber(t *testing.T) {
 	if !slow.Lagged() {
 		t.Error("a subscriber that fell behind was not marked as lagged")
 	}
+}
+
+// What one write of a fast loop announces arrives at once, and whoever reads
+// it still gets all of it, in order.
+func TestABurstReachesASlowSubscriberWhole(t *testing.T) {
+	t.Parallel()
+	const burst = 1000
+	for name, forget := range map[string]bool{"while the run goes on": false, "after its history is released": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			broker := events.NewBroker(events.BrokerOptions{})
+			reader := broker.Subscribe("tenant-a", "exec-1", 0)
+			defer reader.Close()
+			for index := range burst {
+				broker.Publish(events.Event{TenantID: "tenant-a", ExecutionID: "exec-1", Type: events.NodeStarted, Sequence: index})
+			}
+			if forget {
+				broker.Forget("tenant-a", "exec-1")
+			}
+			for index := range burst {
+				if event, open := <-reader.Events(); !open || event.Sequence != index {
+					t.Fatalf("event %d = %d (open %v)", index, event.Sequence, open)
+				}
+			}
+			if forget {
+				if _, open := <-reader.Events(); open {
+					t.Error("the channel is open after the last event")
+				}
+			}
+			if reader.Lagged() {
+				t.Error("a subscriber that was sent everything is marked as lagged")
+			}
+		})
+	}
+}
+
+// A reader that leaves, or never reads, holds neither the publisher nor
+// anything of its own.
+func TestASubscriberThatLeavesABurstLetsGo(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		broker := events.NewBroker(events.BrokerOptions{})
+		reader := broker.Subscribe("tenant-a", "exec-1", 0)
+		for range 2000 {
+			broker.Publish(events.Event{TenantID: "tenant-a", ExecutionID: "exec-1", Type: events.NodeStarted})
+		}
+		if !reader.Lagged() {
+			t.Error("a subscriber more than its queue behind is not marked as lagged")
+		}
+		reader.Close()
+		broker.Forget("tenant-a", "exec-1")
+		synctest.Wait()
+		for range reader.Events() {
+		}
+		// The test fails here if anything still waits.
+	})
 }
 
 func TestCloseStopsDeliveryAndIsIdempotent(t *testing.T) {
