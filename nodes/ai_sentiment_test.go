@@ -210,13 +210,19 @@ func TestSentimentAnalysisV2RoutesEachItemToItsCategory(t *testing.T) {
 		{"fine", `{"sentiment":"Neutral"}`},
 		{"awful", `{"sentiment":"Negative"}`},
 	})
-	output, err := runSentimentV2(t, sentimentOptions(nil), provider.server.URL,
-		workflow.Item{JSON: map[string]any{"id": "m1", "body": "I love the new release"}},
-		workflow.Item{JSON: map[string]any{"id": "m2", "body": "awful support, again"}},
-		workflow.Item{JSON: map[string]any{"id": "m3", "body": "I love it too"}},
-	)
+	items := []workflow.Item{
+		{JSON: map[string]any{"id": "m1", "body": "I love the new release"}},
+		{JSON: map[string]any{"id": "m2", "body": "awful support, again"}},
+		{JSON: map[string]any{"id": "m3", "body": "I love it too"}},
+	}
+	output, err := runSentimentV2(t, sentimentOptions(nil), provider.server.URL, items...)
 	if err != nil {
 		t.Fatalf("Execute() error = %v", err)
+	}
+	for _, item := range items {
+		if _, written := item.JSON["sentimentAnalysis"]; written {
+			t.Fatal("an answer was written into the input, where the next item's expressions read it")
+		}
 	}
 	if len(output) != 3 || len(output[0]) != 2 || len(output[1]) != 0 || len(output[2]) != 1 {
 		t.Fatalf("routing = %#v, want 2 positive, 0 neutral, 1 negative", output)
