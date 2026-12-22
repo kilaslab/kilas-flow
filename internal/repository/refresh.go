@@ -430,6 +430,9 @@ func (store *RefreshingCredentialStore) renew(ctx context.Context, tenant Tenant
 		if store.claimHook != nil {
 			store.claimHook()
 		}
+		// Taken before the claim is sent: one that a slow database answers after
+		// the deadline was still asked while the other lease stood.
+		asked := time.Now()
 		release, held, err := store.claimRefresh(ctx, tenant, credentialID, refreshToken)
 		if err != nil {
 			return credentials.Record{}, nil, fmt.Errorf("%s: could not claim the token refresh: %w", kind.describe(record), err)
@@ -437,7 +440,7 @@ func (store *RefreshingCredentialStore) renew(ctx context.Context, tenant Tenant
 		if !held {
 			// Another process is spending this refresh token. Its answer is
 			// written to the row, and the next read here finds it.
-			if time.Now().After(waitUntil) {
+			if asked.After(waitUntil) {
 				return credentials.Record{}, nil, fmt.Errorf("%s: another server has been refreshing its token for too long; try again", kind.describe(record))
 			}
 			timer := time.NewTimer(store.leasePoll)
