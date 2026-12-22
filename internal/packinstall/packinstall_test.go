@@ -869,6 +869,29 @@ func TestUninstallTakesAName(t *testing.T) {
 	}
 }
 
+// With a mistyped --dir the name can be anybody's directory, and both commands
+// delete what they take out.
+func TestADirectoryThatIsNotAPackIsLeftAlone(t *testing.T) {
+	f := newFixture(t)
+	kept := filepath.Join(f.packs, "documents", "thesis.txt")
+	f.write(kept, []byte("years of work"))
+	_, err := Uninstall(context.Background(), f.target(), UninstallOptions{Name: "documents"})
+	wantKind(t, err, KindFailed, "holds no pack.json")
+	_, err = f.install(InstallOptions{Source: f.source("acme", requestPack(t, "pack.acme", nil)), Name: "documents", Replace: true})
+	wantKind(t, err, KindFailed, "holds no pack.json")
+	if _, err := os.Stat(kept); err != nil {
+		t.Fatalf("a file that belongs to no pack is gone: %v", err)
+	}
+
+	// An empty one stops the server and holds nothing to lose.
+	if err := os.Mkdir(filepath.Join(f.packs, "empty"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Uninstall(context.Background(), f.target(), UninstallOptions{Name: "empty"}); err != nil {
+		t.Errorf("an empty directory cannot be taken out: %v", err)
+	}
+}
+
 // A server that does not start is repaired by taking the broken pack out, one
 // at a time when there are two.
 func TestUninstallRepairsABrokenDirectory(t *testing.T) {

@@ -158,7 +158,7 @@ func Install(ctx context.Context, target Target, options InstallOptions) (*Insta
 	// because both would write in the packs directory.
 	stagingParent := os.TempDir()
 	if !options.DryRun {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
+		if err := makeDirectory(dir); err != nil {
 			return nil, refuse(KindFailed, "cannot create the packs directory: %v", err)
 		}
 		unlock, err := lock(dir)
@@ -595,7 +595,7 @@ func tidy(dir string, hooks hooks) ([]string, error) {
 // would let a third run lock a different file of the same name.
 func lock(dir string) (func(), error) {
 	path := filepath.Join(dir, lockName)
-	opened, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+	opened, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR|openNoFollow, 0o600)
 	if err != nil {
 		return nil, refuse(KindFailed, "cannot write in the packs directory: %v", err)
 	}
@@ -612,9 +612,33 @@ func lock(dir string) (func(), error) {
 	return func() { _ = opened.Close() }, nil
 }
 
+// makeDirectory creates the packs directory and the parents it lacks, readable
+// whatever the operator's umask says: the server may run as another user, and a
+// packs directory it cannot list stops its start.
+func makeDirectory(dir string) error {
+	if _, err := os.Stat(dir); !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	if parent := filepath.Dir(dir); parent != dir {
+		if err := makeDirectory(parent); err != nil {
+			return err
+		}
+	}
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		if errors.Is(err, fs.ErrExist) {
+			return nil
+		}
+
+		return err
+	}
+
+	return os.Chmod(dir, 0o755)
+}
+
 // liveDirectory reports whether name is an installed pack, and refuses a name
 // something else has: the loader passes over a link or a file, so neither is a
-// pack to replace or remove.
+// pack to replace or remove. Nor is a directory with files and no manifest: a
+// mistyped --dir must not let an uninstall delete somebody's own directory.
 func liveDirectory(dir, name string) (bool, error) {
 	info, err := os.Lstat(filepath.Join(dir, name))
 	switch {
@@ -624,6 +648,13 @@ func liveDirectory(dir, name string) (bool, error) {
 		return false, refuse(KindFailed, "cannot read %s: %v", filepath.Join(dir, name), err)
 	case !info.IsDir():
 		return false, refuse(KindFailed, "%s is not a directory, so the server does not load it as a pack; move it out of the way yourself", filepath.Join(dir, name))
+	}
+	live := filepath.Join(dir, name)
+	if _, err := os.Lstat(filepath.Join(live, nodepack.ManifestName)); errors.Is(err, fs.ErrNotExist) {
+		if entries, err := os.ReadDir(live); err != nil || len(entries) > 0 {
+			return false, refuse(KindFailed, "%s holds no %s, so it is not a pack and its files are left alone; check the packs directory, or move it out of the way yourself",
+				live, nodepack.ManifestName)
+		}
 	}
 
 	return true, nil
