@@ -29,11 +29,11 @@ import (
 // The settings are read before any run exists, so the chat refuses an
 // expression in any of them at activation. An imported expression is carried
 // as written, like every other trigger's, and reported as blocking, so the
-// report and the activation check say the same thing. The exception is a
-// text n8n marked as an expression with no {{ in it, which n8n shows as the
-// text after its `=` and which is carried as that text (chatPlainText). A
-// value the chat does not accept, such as a public that is not true or false,
-// is carried and reported the same way.
+// report and the activation check say the same thing. A value the chat does
+// not accept, such as a public that is not true or false, is carried and
+// reported the same way. The exception is a text n8n marked as an expression
+// with no {{ in it, which n8n shows as the text after its `=` and which is
+// carried as that text (chatPlainText).
 
 const (
 	n8nChatTriggerType = "@n8n/n8n-nodes-langchain.chatTrigger"
@@ -316,8 +316,8 @@ func chatTriggerToKilas(node Node) (map[string]any, []Unsupported) {
 // "=Hi there!" comes to be in a template. Three cases stay expressions:
 //   - a field that is not one of chatTexts, such as a choice;
 //   - options.allowedOrigins, which n8n's webhook CORS reads as written,
-//     never evaluated, so "=https://a.example" allowed no origin there and
-//     must not allow one here;
+//     never evaluated, so the `=` made the first origin in the list one no
+//     browser sends, and dropping it here would allow that origin;
 //   - a text whose remainder starts with `=` again, which n8n shows with
 //     that `=` and which this server's export would write back as a new
 //     expression, so the round trip would lose it.
