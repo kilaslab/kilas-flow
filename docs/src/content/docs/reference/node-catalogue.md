@@ -152,6 +152,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.textSplitter`](#kilasflowtextsplitter) | Recursive Character Text Splitter | 1 | AI | builtin | — |
 | [`kilasflow.thinkTool`](#kilasflowthinktool) | Think Tool | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.toolThink` |
 | [`kilasflow.tokenTextSplitter`](#kilasflowtokentextsplitter) | Token Splitter | 1 | AI | builtin | — |
+| [`kilasflow.toolTrigger`](#kilasflowtooltrigger) | Tool Trigger | 1 | Triggers | builtin | — |
 | [`kilasflow.unsupported`](#kilasflowunsupported) | Unsupported node | 1, 2, 4, 8 | Imported | builtin | — |
 | [`kilasflow.vectorStore`](#kilasflowvectorstore) | Vector Store | 1 | AI | builtin | — |
 | [`kilasflow.vectorStorePGVector`](#kilasflowvectorstorepgvector) | Postgres PGVector Store | 1 | AI | builtin | — |
@@ -4441,6 +4442,28 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `chunkSize` | number | no | `1000` | Maximum estimated tokens in one chunk. A word, a run of up to three digits, a run of punctuation or a run of whitespace is one token; a piece longer than 8 characters is one token per 4 characters. |
 | `chunkOverlap` | number | no | `0` | Estimated tokens repeated from the end of the previous chunk. |
+
+## kilasflow.toolTrigger
+
+Lets the AI agent of the app KilasFlow is built into run this workflow as a tool.
+
+| | |
+| --- | --- |
+| Display name | Tool Trigger |
+| Category | Triggers (trigger) |
+| Versions | `1` |
+| Inputs | — |
+| Outputs | `main` (main) |
+| Credentials | — |
+| n8n equivalent | — |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `name` | string | yes | — | The name the agent calls, such as check_order_status. Small letters, numbers and underscores, starting with a letter, up to 64, and no other active workflow of the workspace may use it. |
+| `description` | string | yes | — | What the tool does and when to call it, such as: Looks up a repair by its receipt number. Use it when the customer asks if their item is ready. The agent decides from this text alone. |
+| `inputs` | fixedCollection | no | — | What the agent fills in when it calls the tool. The workflow reads each one as {{ $json.input.<name> }}. A call that leaves out a required input, or sends the wrong type, is refused before the workflow runs. |
 
 ## kilasflow.unsupported
 

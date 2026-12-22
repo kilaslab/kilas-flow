@@ -554,7 +554,7 @@ func addValues(left, right any) any {
 // objects, which stringify.
 func isNumericOperand(value any) bool {
 	switch value.(type) {
-	case float64, bool, nil, undefinedValue:
+	case float64, int, int64, bool, nil, undefinedValue:
 		return true
 	default:
 		return false
@@ -618,9 +618,10 @@ func strictlyEqual(left, right any) bool {
 	case string:
 		rightValue, ok := right.(string)
 		return ok && leftValue == rightValue
-	case float64:
-		rightValue, ok := right.(float64)
-		return ok && leftValue == rightValue
+	case float64, int, int64:
+		leftNumber, _ := numberValue(leftValue)
+		rightNumber, ok := numberValue(right)
+		return ok && leftNumber == rightNumber
 	case bool:
 		rightValue, ok := right.(bool)
 		return ok && leftValue == rightValue
@@ -689,6 +690,8 @@ func numberValue(value any) (float64, bool) {
 		return typed, true
 	case int:
 		return float64(typed), true
+	case int64:
+		return float64(typed), true
 	default:
 		return 0, false
 	}
@@ -719,6 +722,10 @@ func truthy(value any) bool {
 		return typed
 	case float64:
 		return typed != 0 && !math.IsNaN(typed)
+	case int:
+		return typed != 0
+	case int64:
+		return typed != 0
 	case string:
 		return typed != ""
 	default:
@@ -731,6 +738,8 @@ func toNumber(value any) (float64, bool) {
 	case float64:
 		return typed, true
 	case int:
+		return float64(typed), true
+	case int64:
 		return float64(typed), true
 	case bool:
 		if typed {
@@ -777,6 +786,8 @@ func jsString(value any) string {
 		return jsNumber(typed)
 	case int:
 		return strconv.Itoa(typed)
+	case int64:
+		return strconv.FormatInt(typed, 10)
 	case dateValue:
 		return typed.String()
 	case time.Time:

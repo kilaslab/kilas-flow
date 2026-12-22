@@ -32,6 +32,7 @@ var catalogueAliases = map[string][]string{
 	"kilasflow.errorTrigger":           {"error workflow", "failure", "failed", "catch", "on error", "alert"},
 	"kilasflow.schedule":               {"schedule trigger", "cron", "interval", "timer", "every", "daily", "hourly", "weekly", "recurring", "time"},
 	"kilasflow.hostEvent":              {"event", "app event", "embed", "sdk"},
+	"kilasflow.toolTrigger":            {"tool", "ai agent", "agent tool", "function", "function calling", "app agent", "embed", "sdk"},
 	"kilasflow.executeWorkflowTrigger": {"execute workflow trigger", "execute sub-workflow trigger", "sub-workflow", "subworkflow", "called", "input"},
 	"kilasflow.telegramTrigger":        {"bot", "chat", "message", "messenger"},
 	"kilasflow.slackTrigger":           {"chat", "message", "channel", "mention", "event", "bot"},

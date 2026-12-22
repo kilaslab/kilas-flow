@@ -30,7 +30,7 @@ filesystem has no transaction to join.
 | --- | --- | --- |
 | `lock-out` | `api_keys`, `users` (an update, nothing is deleted) | The tenant cannot write while its own rows are going. A deletion that fails leaves it locked out, which is the safe direction. |
 | `stop-triggers` | — | The coordinator on this process asks every remote service to forget the tenant's registrations, and its hooks resolve the tenant's credentials, so those credentials have to still exist. |
-| `triggers` | `poll_cursors`, `schedules`, `host_event_deliveries`, `host_event_subscriptions`, `rate_limit_buckets`, `webhook_deliveries`, `webhook_routes`, `webhook_bindings`, `endpoint_handles`, `endpoint_keys`, `endpoint_requests` | Intake is closed. A webhook arriving after this would queue an execution that the definitions step could then not delete, because `workflow_versions` refuses to lose its executions. Leased Gmail and Drive poll cursors go with the other intake rows so a replica cannot emit into a tenant that is being deleted. |
+| `triggers` | `poll_cursors`, `schedules`, `host_event_deliveries`, `host_event_subscriptions`, `tool_bindings`, `rate_limit_buckets`, `webhook_deliveries`, `webhook_routes`, `webhook_bindings`, `endpoint_handles`, `endpoint_keys`, `endpoint_requests` | Intake is closed. A webhook arriving after this would queue an execution that the definitions step could then not delete, because `workflow_versions` refuses to lose its executions. Leased Gmail and Drive poll cursors go with the other intake rows so a replica cannot emit into a tenant that is being deleted. |
 | `binaries` | — | A filesystem has no transaction to join, so it is a step of its own, and the payload directory goes before the rows that name its payloads. |
 | `files` | — | The tenant's folder under `files.root`, where the Read/Write Files from Disk node keeps the files its workflows wrote, so a tenant created later with the same id starts with an empty folder. Skipped on a server without `files.root`. The runs of the tenant's [coding agents](/guides/coding-agent/) are ended here, and their folders and conversations deleted, on the runner where there is one; a runner that does not answer stops the purge, and a retry takes it up. Like the payloads it has no transaction to join. |
 | `runs` | `execution_node_runs`, `execution_waits`, `execution_plans`, `execution_custom_data`, `executions`, `idempotency_keys` | Waits are deleted before executions: `execution_waits.execution_id` is `ON DELETE RESTRICT`, so the other order fails the whole transaction for any tenant with a suspended run — the ordinary case for a deletion request. |
@@ -124,6 +124,7 @@ operation refuses every caller, exactly like any other operator route.
     "executions": 6,
     "host_event_deliveries": 1,
     "host_event_subscriptions": 1,
+    "tool_bindings": 1,
     "idempotency_keys": 2,
     "outbound_events": 3,
     "poll_cursors": 1,

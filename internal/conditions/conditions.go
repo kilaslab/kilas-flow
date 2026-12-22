@@ -701,6 +701,8 @@ func Number(value any) (float64, bool) {
 		return typed, true
 	case int:
 		return float64(typed), true
+	case int64:
+		return float64(typed), true
 	case json.Number:
 		number, err := typed.Float64()
 		return number, err == nil
@@ -791,6 +793,8 @@ func asNumber(value any, options Options, side string) (float64, error) {
 		case float64:
 			return typed, nil
 		case int:
+			return float64(typed), nil
+		case int64:
 			return float64(typed), nil
 		case json.Number:
 			return typed.Float64()

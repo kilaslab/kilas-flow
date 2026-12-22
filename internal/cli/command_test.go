@@ -297,6 +297,8 @@ func TestPhaseOneCommandTree(t *testing.T) {
 		"exec binary":                 "get-execution-binary",
 		"exec chat-reply":             "reply-to-execution-chat",
 		"event publish":               "publish-event",
+		"tool list":                   "list-tools",
+		"tool call":                   "call-tool",
 		"node schema":                 "load-node-property-schema",
 		"node icon":                   "get-node-icon",
 		"node grammar":                "get-expression-grammar",
