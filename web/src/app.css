@@ -1,7 +1,14 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
 @import 'shadcn-svelte/tailwind.css';
-@import '@fontsource-variable/geist';
+/* The UI's two faces, served from the binary. Each package's index.css
+   declares the upright variable font (wght 200-800, font-display: swap) in a
+   Latin and a Latin Extended file, and unicode-range makes the browser fetch
+   a file only for text that needs it. Neither package covers Cyrillic, Greek,
+   Vietnamese, Thai or CJK: those scripts fall through to the system faces in
+   the stacks below (FEAT-pqnxx4 AC5). */
+@import '@fontsource-variable/atkinson-hyperlegible-next';
+@import '@fontsource-variable/atkinson-hyperlegible-mono';
 /* Imported here, not from a component. Svelte Flow's stylesheet and the
    overrides below target the same single-class selectors at the same
    specificity, so whichever loads last wins. From a component it lands in the
@@ -26,8 +33,8 @@
    tile is 4.25rem square, an attachment node is a 3rem circle. */
 
 @theme {
-	--font-sans: 'Geist Variable', sans-serif;
-	--font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+	--font-sans: var(--kf-font-sans);
+	--font-mono: var(--kf-font-mono);
 
 	/* Tailwind's radius utilities land on the three --kf-radius steps
 	   (FEAT-egm8bf AC3: ≤4 radii per page): rounded/rounded-xs 4, rounded-sm
@@ -218,11 +225,13 @@
 
 /* ---------- theme-independent scales ---------- */
 :root {
-	/* type: one family, six sizes, three weights. The family stays Geist until
-	   Atkinson Hyperlegible ships (FEAT-pqnxx4); Tailwind's --text-* map to
-	   the same six sizes in the @theme block above. */
-	--kf-font-sans: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
-	--kf-font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+	/* type: one family, six sizes, three weights. Atkinson Hyperlegible Next
+	   keeps 0/O and 1/l/I apart at 11px, and its Mono is for code, JSON and
+	   ids. Tailwind's font-* and text-* map here from the @theme block above.
+	   The sans face's default digits are proportional; tabular-nums swaps in
+	   its equal-width set, so a column of numbers has to ask for it. */
+	--kf-font-sans: 'Atkinson Hyperlegible Next Variable', ui-sans-serif, system-ui, 'Segoe UI', Roboto, 'Noto Sans', sans-serif;
+	--kf-font-mono: 'Atkinson Hyperlegible Mono Variable', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
 	--kf-text-2xs: 0.6875rem; /* 11/16  canvas micro, port & edge labels, badges */
 	--kf-text-xs: 0.75rem; /* 12/16  meta, table secondary, inspector labels */
 	--kf-text-sm: 0.8125rem; /* 13/20  BASE: body, rows, inputs, buttons */
@@ -1235,6 +1244,5 @@
 
 	body {
 		@apply bg-background text-foreground;
-		font-feature-settings: 'cv11', 'ss01';
 	}
 }

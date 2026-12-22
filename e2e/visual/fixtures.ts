@@ -89,7 +89,7 @@ export const test = base.extend<VisualFixtures & VisualOptions, VisualWorkerFixt
 			goto: async (path: string) => {
 				await page.goto(`${server.baseURL}${path}`, { waitUntil: 'networkidle' });
 				await page.evaluate(() => document.fonts.ready);
-				expect(await page.evaluate(() => document.fonts.check('13px "Geist Variable"')), 'Geist must be loaded').toBe(true);
+				expect(await page.evaluate(() => document.fonts.check('13px "Atkinson Hyperlegible Next Variable"')), 'the UI font must be loaded').toBe(true);
 				expect(await page.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBe(kfTheme);
 				await page.addStyleTag({ content: FREEZE });
 				await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);

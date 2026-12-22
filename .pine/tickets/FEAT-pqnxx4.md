@@ -10,7 +10,7 @@ labels:
     - visual-revamp
 parent: EPIC-3en6xr
 created: "2026-09-23T03:05:15Z"
-updated: "2026-12-21T19:40:10Z"
+updated: "2026-12-22T06:00:00Z"
 ---
 
 # Description
@@ -37,6 +37,16 @@ Swap @fontsource-variable/geist for the Atkinson Next and Mono variable packages
 - AC3: #348 (canvas and execution-canvas subtitles and ports, field names), #364 (fixed values sans), #371 (sticky image chip). Mono stays on expressions, code, JSON and ids.
 - AC4: table-numerals.test.ts requires tabular-nums on timestamp and duration cells and finds no uppercase table headers (#371).
 - AC5 open: the Atkinson Hyperlegible Next family needs a new self-hosted font package; not added this round.
+
+## AC5: the font (2026-12-22)
+
+- Geist is out; `@fontsource-variable/atkinson-hyperlegible-next` and `-mono` 5.3.1 (OFL-1.1) are in. No flag: nothing else used Geist. `--font-sans`/`--font-mono` now read `--kf-font-sans`/`--kf-font-mono`, so each stack is written once.
+- Payload: Latin 33,996 (sans) + 17,752 (mono) = 51,748 bytes of woff2; Latin Extended adds 19,092 + 10,740 when a page has such letters, 81,580 in all. Geist's Latin file was 29,400 and the mono face was the system's. `fonts.test.ts` builds the stylesheet and holds the 120 KB.
+- AC4 still holds: the sans digits are proportional by default (407–648 units) and the font has `tnum`, 632 units for every digit at 400, 500 and 600 (read with fontTools). The mono digits are 632 with no feature. Unit test on the font file, browser test in `e2e/tests/fonts.spec.ts`.
+- Widths, against Geist: running text about 6% narrower, tabular digits 5% wider at weight 400 and 1% at 600, so a full timestamp at 13px grows from 143 to 145px. The mono is 0.632em per character where Menlo is 0.602 and Consolas 0.55. x-height is 0.496em against 0.530, so text reads slightly smaller at the same size.
+- Not covered by the font: Cyrillic, Greek, Vietnamese, Thai, CJK, and the arrows and symbols the UI uses (→ ↑ ↓ ≥ ⌘). They fall to the system stack; a Vietnamese word mixes both faces. Geist's package did have Cyrillic and Vietnamese files.
+- Italics (null values in run data, code comments) are slanted by the browser: the italic files are not imported.
+- Proven here: the budget, and that a real binary serves all four files as `font/woff2` with no font CDN address anywhere in the build. The network log itself is asserted by `fonts.spec.ts`, which needs a browser: tick AC5 when CI runs it green. Every visual baseline changes with the font.
 
 Source: the 2026-09-23 frontend visual audit. The owner chose direction A, "Kunyit", after rejecting "Nila" for resembling qonflo.ai. The full audit and draft tokens are attached to the parent epic.
 

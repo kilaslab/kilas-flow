@@ -129,8 +129,8 @@
 	--sl-color-backdrop-overlay: oklch(0.215 0.018 170 / 40%);
 }
 
-/* The SPA sets Geist Variable through @fontsource, which ships the font files as
- * a dependency of web/. This site does not take that dependency: a webfont is
+/* The SPA sets Atkinson Hyperlegible Next through @fontsource, which ships the
+ * font files as a dependency of web/. This site does not take that dependency: a webfont is
  * the largest single asset a documentation page loads, and it would have to be
  * fetched before the first paragraph could be read. The system stack is what
  * Starlight already defaults to and is a deliberate difference from the product
