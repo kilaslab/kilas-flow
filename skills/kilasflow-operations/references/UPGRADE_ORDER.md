@@ -16,8 +16,8 @@ deletion, and the SQL migrations it ships for each driver.
 2. **SQL migrations.** Versioned SQL files, one set per driver, each
    with an up and a down, applied by a runner that
    records what it applied in a `schema_migrations` table it creates itself. A
-   rollback is expressible through the down files; there is no release-to-release
-   compatibility policy, because there has been no release to keep one against.
+   rollback is expressible through the down files, but no command runs them and
+   there is no release-to-release compatibility policy: the backup is the way back.
 3. **The per-datastore pass.** This is separate from the SQL migrations and is
    the part that surprises people: it versions the tables KilasFlow creates *for
    a tenant*. Each datastore's catalogue row carries a `schema_version`, and

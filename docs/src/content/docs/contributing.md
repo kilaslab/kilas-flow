@@ -93,22 +93,21 @@ other.
 therefore describes what a build from `main` does, and a feature that is planned but not shipped is marked plainly rather than
 described as working — the rule above.
 
-The first release tag, `v0.1.0`, exists, so the next change to the site adds
-two views through
-[Starlight Versions](https://starlight.astro.build/guides/versioning/): the
-newest tag as the default view, and `main` as the "next" view. A release is
+Two views, through
+[Starlight Versions](https://starlight.astro.build/guides/versioning/), are the
+plan and are not built: the newest tag as the default view, and `main` as the
+"next" view. A release is
 made by tagging; docs for that release are the `main` tree at the tag, so
 there is no docs freeze and no release branch to backport into. Fixes to a
 released version's docs are cherry-picked to the versioned copy and land on
 `main` in the same change.
 
-What this rules out deliberately: versioning before there are two versions to
-serve. A scheme designed against one version is a guess at which distinctions
-readers will want, and maintaining `latest`/`next` overhead while `main` is
-the only installable artifact buys nothing. The mechanism (the
+Until then a page never says that a version is or is not published, because that
+turns false on the day of a release. It names the
+[tags page](https://github.com/kilaslab/kilas-flow/tags) or an `npm view`
+command, and its example version is one that already exists. The mechanism (the
 `starlight-versions` plugin and a `src/content/docs/v<n>/` tree) is known and
-small; adopting it is a single change once the first tag exists, not a
-migration.
+small; adopting it is a single change, not a migration.
 
 ## Where the site is published
 
@@ -121,5 +120,5 @@ serves them, and `public/robots.txt` points crawlers at the sitemap. Turning
 the deployment on is not a commit: it needs GitHub Pages enabled for the
 repository with its source set to GitHub Actions, and `DOCS_PUBLISH = true`
 in the repository's Actions variables — a one-time settings change nobody can
-make from a pull request. Until it is made, the address is reserved but not
-answering, and the README's tree links are the working copy.
+make from a pull request. A fork that has not made it builds the site in CI and
+publishes nothing.

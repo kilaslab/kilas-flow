@@ -21,9 +21,7 @@ fix, and reading that list is the actual work of migrating.
 
 The advertised subset is a hand-written list rather than a pattern match,
 because an interoperability claim is only meaningful if the exact set is
-written down and testable. Seventy-three pairs are advertised today, from
-seventy-two n8n node types onto fifty-seven KilasFlow node types — two n8n type
-strings map onto each WAHA node, for reasons given below, the n8n Code node
+written down and testable. It is not one to one: two n8n type strings map onto each WAHA node, for reasons given below, the n8n Code node
 maps onto one of two KilasFlow nodes depending on its language, and the Item
 Lists node maps per operation onto the native node that does that work.
 
@@ -114,9 +112,13 @@ named in the report:
   expression: whether the node has a Memory input is then unknown, so a
   wired memory is kept and the node is refused until the option is set. The
   report names what differs:
-  - A wait here always lasts 24 hours, after which the run fails, so
-    `options.limitWaitTime` is not carried, and a wait n8n held with no limit
-    is reported too. Only a free-text reply is waited for: a `responseType` of
+  - `options.limitWaitTime` is carried, and at the limit the run goes on with
+    the node's items, as in n8n. A wait here lasts 7 days at most, so a longer
+    interval is set to 7 days and reported. A time written with no offset, which
+    n8n reads in the workflow's timezone, is read as UTC here and reported; an
+    interval of 0 and a specified time left empty are reported as blocking. A wait
+    with no limit is reported too: here it lasts 24 hours, and the run then
+    fails. Only a free-text reply is waited for: a `responseType` of
     `approval` or a form is carried, reported as blocking, and refused when
     the workflow is saved.
   - n8n's node also added the visitor's reply to the memory as their turn;
@@ -164,8 +166,8 @@ as one that may be public. A Respond to Chat node goes back at the version it
 came from, at 1 only while it keeps that version's `waitUserReply` alone, and at
 1.2 when written here or imported from 1, since 1.2's reply and passed-on items
 are what this server's node does (and, for a free-text reply, 1.0's); a waiting
-node is written with no time limit, n8n's default, and the export report says
-so, as it does for a node kept at 1.1 that waits or at 1.3 that only sends. See
+node goes back with its `options.limitWaitTime`; one with none is written with
+no time limit, n8n's default, and the export report says so, as it does for a node kept at 1.1 that waits or at 1.3 that only sends. See
 [Chat Trigger](/concepts/chat-trigger/#moving-from-n8n).
 
 The legacy Cron and Interval triggers map onto Schedule Trigger, which is what
@@ -3173,10 +3175,11 @@ Everything above describes the mechanism. This section is the measurement.
 
 ### The instrument
 
-A regression corpus of **39 real-world workflows** is scored on every change,
-drawn from n8n's own node test fixtures and from the WAHA templates repository —
-real workflows written by other people, not examples written to pass. Each is
-scored into three cumulative tiers:
+A regression corpus of **40 workflows** is scored on every change that has the
+corpus at hand. Thirty-eight come from n8n's own node test fixtures and from the
+WAHA templates repository — real workflows written by other people, not examples
+written to pass — and two are controls of our own. Each is scored into three
+cumulative tiers:
 
 | Tier | What it means |
 | --- | --- |
@@ -3193,49 +3196,39 @@ execute.
 
 ### The score
 
-**Measured 5 September 2026, over the 39 fixtures of the regression corpus.**
+**Measured 27 November 2026, over the 40 fixtures of the regression corpus.**
 That corpus is the importer's test set, not a sample of what people import. It
 includes n8n's own test scaffolding and workflows chosen to exercise specific
 nodes. Do not read the share below as the share of public templates that import
 and run as they are: workflows people publish lean harder on nodes KilasFlow
-does not implement, and score lower. A separate scoreboard over the most-viewed
-public templates is planned and tracked as
-[FEAT-274c4p](https://github.com/kilaslab/kilas-flow/blob/main/.pine/tickets/FEAT-274c4p.md).
+does not implement. A separate
+[scoreboard over the 500 most-viewed public templates](https://github.com/kilaslab/kilas-flow/blob/main/internal/interop/n8n/templates/COVERAGE.md)
+measures those: how many import with nothing left to do but attach credentials.
 
 | Tier | Count | Share |
 | --- | ---: | ---: |
-| imported | 39 | 100% |
-| activatable | 13 | 33% |
-| runnable | 3 | 8% |
-| _stopped only by the offline policy_ | 10 | 26% |
+| imported | 40 | 100% |
+| activatable | 15 | 38% |
+| runnable | 15 | 38% |
+| _stopped only by the offline policy_ | 0 | 0% |
 
-Read the third and fourth rows together: **every one of the 13 activatable
-fixtures either ran to completion or was stopped only by the harness having no
-network.** Nothing that compiled then failed on its own terms.
+**Every one of the 15 activatable fixtures ran to completion.** Nothing that
+compiled then failed on its own terms.
 
-### What the other 26 fail on
+### What the other 25 fail on
 
-The 26 fixtures that do not reach `activatable` fall into four classes, and only
-two of them are about import fidelity:
+The 25 fixtures that do not reach `activatable` fall into two classes, and
+neither is about import fidelity:
 
 - **Twelve stop at a node that exists only inside n8n's test harness**
   (`n8n-nodes-testing.testData`). These are n8n's own unit-test scaffolding
   rather than workflows anybody runs, and the node will never be mapped. They
   are in the corpus because they exercise the If and Set nodes thoroughly, which
   is what they are useful for.
-- **Twelve stop at a credential that does not exist** — nine WAHA, three
+- **Thirteen stop at a credential that does not exist** — ten WAHA, three
   PostgreSQL. This is the expected and correct outcome for a workflow imported
   into an instance where nobody has created a credential yet, and it is the same
   thing you will see on your first import. It is not a fidelity failure.
-- **One used a node type with no mapping** (`n8n-nodes-base.convertToFile`,
-  which KilasFlow now maps; the baseline predates that and has not been
-  regenerated). This was a genuine gap, and it is what the placeholder exists
-  for.
-- **One loses a branch.** It uses n8n's error output, and the mapped node
-  declares no second output for that edge to land on, so the node on that branch
-  arrives with no incoming connection and the compiler refuses the graph as
-  disconnected from its trigger. This is a real limitation and the honest place
-  to point at it.
 
 Set against the node census across the same corpus, the eight most common types
 by a wide margin — No Op, Set, Sticky Note, HTTP Request, If, Manual Trigger,
@@ -3245,9 +3238,7 @@ The ninth is `n8n-nodes-testing.testData`, which is the test scaffolding above.
 ### Two cautions about this number
 
 **It is a floor, not a ceiling, and it has a date on it.** The baseline was
-regenerated on 5 September 2026, and six commits touching the importer have
-landed since — the AI cluster mappings and the full database operation sets
-among them. The measurement has not been re-run against those. Take 33%
+last regenerated on 27 November 2026 and the importer has changed since. Take 38%
 activatable as the number that was true on that date and not as a claim about
 today, and re-run it yourself rather than trusting this page:
 
@@ -3256,12 +3247,12 @@ KILASFLOW_N8N_REFERENCE=/path/to/n8n make corpus
 go test ./internal/interop/n8n/corpus -update-baseline
 ```
 
-**It is not a comparison.** 33% activatable does not mean two thirds of *your*
-workflows will fail. Twenty-four of the 26 failures are a credential nobody
+**It is not a comparison.** 38% activatable does not mean two thirds of *your*
+workflows will fail. All 25 failures are a credential nobody
 created or n8n's own test scaffolding. What the number is good for is the thing
 a number is normally bad for: it is a measurement this project publishes about
-itself, including the parts that look bad, so that when the mapping table says
-67 types you have some reason to believe it.
+itself, including the parts that look bad, so that you have some reason to
+believe the mapping tables above.
 
 :::note[Why you cannot see the fixtures]
 The corpus is measured, never committed. n8n's fixtures are under
@@ -3284,8 +3275,8 @@ enforces that on every run rather than trusting anyone to remember it.
 - **A Python Code node does not run**, and a JavaScript one runs on an
   interpreter rather than V8, with the differences listed on
   [the Code (JavaScript) page](/guides/code-javascript/#differences-from-n8n).
-- **The node subset is 67 n8n node types**, mapped onto 57 KilasFlow node types
-  — `internal/interop/n8n/n8n.go` is the list of record, and the tables above
+- **The node subset is a list**, not every n8n node:
+  `internal/interop/n8n/n8n.go` is the list of record, and the tables above
   name the ones you are most likely to meet. Anything outside it imports as a
   placeholder that blocks activation. If your workflows lean on integrations
   that are not in those tables, import them and read your diagnostics rather than

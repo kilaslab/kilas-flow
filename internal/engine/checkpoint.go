@@ -80,6 +80,10 @@ type Checkpoint struct {
 	// ChatMessage is the message a Respond to Chat node sent before it
 	// suspended to wait for the reply (SuspendError.ChatMessage).
 	ChatMessage string `json:"chatMessage,omitempty"`
+	// ContinueAtLimit says a chat wait's deadline continues the run rather
+	// than failing it (SuspendError.ContinueAtLimit). Read by whoever settles
+	// the deadline, never by the resumed run, so it needs no version bump.
+	ContinueAtLimit bool `json:"continueAtLimit,omitempty"`
 	// Partial is the run a node resolved one item at a time was in the middle
 	// of when one of its items suspended: the whole invocation's input, the
 	// position that waited, and what the items before it produced. The resume

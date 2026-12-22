@@ -614,6 +614,17 @@ func (store *GORMExecutionStore) Create(ctx context.Context, tenant TenantScope,
 
 // Get loads one execution and its node runs under the requested tenant scope.
 func (store *GORMExecutionStore) Get(ctx context.Context, tenant TenantScope, executionID string) (execution.Record, error) {
+	return store.read(ctx, tenant, executionID, "*")
+}
+
+// settledNodeRunColumns are what a reader of a run that has just ended needs
+// of its trace: which node ended how. The payloads stay in the database; on a
+// run over many items they are megabytes, and the worker that wrote them a
+// moment ago holds them in memory already.
+var settledNodeRunColumns = []string{"id", "tenant_id", "execution_id", "node_id", "attempt", "run_index", "sequence", "status", "started_at", "finished_at"}
+
+// read loads one execution with the given columns of its node runs.
+func (store *GORMExecutionStore) read(ctx context.Context, tenant TenantScope, executionID string, nodeRunColumns ...string) (execution.Record, error) {
 	if err := tenant.validate(); err != nil {
 		return execution.Record{}, err
 	}
@@ -622,7 +633,7 @@ func (store *GORMExecutionStore) Get(ctx context.Context, tenant TenantScope, ex
 		return execution.Record{}, mapNotFound(err, "execution")
 	}
 	var nodeModels []executionNodeRunModel
-	if err := store.db.WithContext(ctx).
+	if err := store.db.WithContext(ctx).Select(nodeRunColumns).
 		Where("tenant_id = ? AND execution_id = ?", tenant.ID, executionID).
 		Order("sequence ASC, attempt ASC").Find(&nodeModels).Error; err != nil {
 		return execution.Record{}, fmt.Errorf("list execution node runs: %w", err)
@@ -1101,6 +1112,10 @@ func (store *GORMExecutionStore) NodeResponsesAfter(ctx context.Context, tenant 
 	return runs, nil
 }
 
+// UpdateRuntime writes a claimed execution's outcome and releases its lease.
+//
+// The record it returns lists the node runs without their payloads (see
+// settledNodeRunColumns); Get reads those.
 func (store *GORMExecutionStore) UpdateRuntime(ctx context.Context, tenant TenantScope, record execution.Record) (execution.Record, error) {
 	if err := tenant.validate(); err != nil {
 		return execution.Record{}, err
@@ -1188,7 +1203,7 @@ func (store *GORMExecutionStore) UpdateRuntime(ctx context.Context, tenant Tenan
 	if affected == 0 {
 		return execution.Record{}, ErrNotFound
 	}
-	return store.Get(ctx, tenant, record.ID)
+	return store.read(ctx, tenant, record.ID, settledNodeRunColumns...)
 }
 
 // Cancel persists a cancellation request. Queued work becomes terminal before
@@ -1404,8 +1419,10 @@ func (store *GORMExecutionStore) CreateNodeRuns(ctx context.Context, tenant Tena
 		models = append(models, model)
 	}
 	err := store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// Only the fence is asked here, once per node of a run that saves its
+		// progress, so the run's input and output stay in the database.
 		var parent executionModel
-		if err := tx.Where("tenant_id = ? AND id = ? AND lease_owner = ? AND status IN (?, ?)", tenant.ID, executionID, leaseOwner, string(execution.StatusRunning), string(execution.StatusCancelling)).First(&parent).Error; err != nil {
+		if err := tx.Select("id").Where("tenant_id = ? AND id = ? AND lease_owner = ? AND status IN (?, ?)", tenant.ID, executionID, leaseOwner, string(execution.StatusRunning), string(execution.StatusCancelling)).First(&parent).Error; err != nil {
 			return mapNotFound(err, "execution")
 		}
 		taken, err := existingNodeRuns(tx, tenant.ID, executionID)

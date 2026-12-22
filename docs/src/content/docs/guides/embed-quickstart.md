@@ -25,7 +25,7 @@ from the code that ran. The test is `e2e/tests/embed-quickstart.spec.ts`.
 | Path | KilasFlow | The SDK | Use it |
 | --- | --- | --- | --- |
 | **From source** | `bin/kilasflow`, built from a checkout | built from `sdk/` in the same checkout | to test a change on `main` |
-| **Released** | `ghcr.io/kilaslab/kilasflow:v0.2.0` | `npm install @kilaslab/flow-sdk` | for a real host |
+| **Released** | the image of a release, `ghcr.io/kilaslab/kilasflow:vX.Y.Z` | the same version of `@kilaslab/flow-sdk`, from npm | for a real host |
 
 The steps below are the source path, because CI runs it on every change.
 [The released path](#the-released-path) names the two steps that change.
@@ -291,17 +291,24 @@ rm -rf .env.quickstart quickstart-data sdk/examples/reference-host/.reference-st
 
 ## The released path
 
-CI does not run this path; it runs the source path above. Two steps change and
-the rest stays the same:
+CI does not run this path; it runs the source path above. A release is an image
+and an SDK with the same version number. `v0.1.0` with SDK `0.1.0` is the first
+such pair, and the commands below use it. For a newer pair, check that both
+halves exist: the image has a `vX.Y.Z` tag on the
+[tags page](https://github.com/kilaslab/kilas-flow/tags), and
+`npm view @kilaslab/flow-sdk versions` lists the SDK. Use the newest pair for a
+real host: `0.1.0` has none of what the changelog lists after it.
+
+Two steps change and the rest stays the same:
 
 - **Step 2.** Run the published image with the same settings file in place of
   the binary: `docker run --rm -p 8080:8080 --env-file .env.quickstart` with a
-  volume for `/app/data` and the image `ghcr.io/kilaslab/kilasflow:v0.2.0`. Set
+  volume for `/app/data` and the image `ghcr.io/kilaslab/kilasflow:v0.1.0`. Set
   `KILASFLOW_SERVER_HOST=0.0.0.0` in the file, because the process listens
   inside the container, and remove the `KILASFLOW_DATABASE_DSN` line.
-- **Step 4.** Skip the SDK build. In the host's `package.json`, replace the
-  `file:../..` dependency with `"@kilaslab/flow-sdk": "0.2.0"`, then run
-  `npm install`.
+- **Step 4.** Skip the SDK build. In the host's directory, run
+  `npm install --save-exact @kilaslab/flow-sdk@0.1.0` in place of `npm install`.
+  It replaces the `file:../..` dependency in the host's `package.json`.
 
 Pin both: the full image tag, not `latest`, and the exact SDK version.
 

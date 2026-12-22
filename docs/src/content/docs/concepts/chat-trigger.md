@@ -290,6 +290,7 @@ is missing. Put as many as the conversation needs, in any branch.
 | **Message** (`message`, required) | What the chat shows. An expression is read from the node's first item. |
 | **Operation** (`operation`) | `send` (the default) says the message and passes the node's items on unchanged. `sendAndWait` says it and pauses the workflow until the visitor answers. |
 | **Add the message to memory** (`options.memoryConnection`) | Gives the node a **Memory** input. The message is stored there as the AI's turn, so an agent using the same memory knows it was said. Left unwired, nothing is stored. A memory keyed from the input (the default, `{{ $json.sessionId }}`) reads the chat's session from the run's trigger item when the node's item carries none, as after an AI Agent, whose item is its answer. |
+| **Limit wait time** (`options.limitWaitTime`) | For `sendAndWait`: how long to wait before going on without a reply, after an interval or at a time. See [When nobody answers](#when-nobody-answers). |
 
 The node runs once for all its items, so three items still send one message.
 n8n's first version spelled waiting as `waitUserReply: true`, and a workflow
@@ -367,10 +368,7 @@ messages then stream back as the answer to that message.
   its answer is streamed: once the chat has answered it with the timeout's
   `error` chunk, the next message starts a new run, and the earlier run is
   left to finish on its own (a run waiting on a Wait node or a form included).
-- A wait lasts **24 hours**; the node's `options.limitWaitTime` (n8n's
-  limit on the wait) is not read. Unanswered by then, the run fails, as any
-  wait that expires does, and the session's next message starts a new run.
-  The session itself is remembered for 25 hours from its last message, and
+- The session itself is remembered for 25 hours from its last message, and
   at least an hour past the end of a wait its run pauses on.
 - A run that finished or failed is not resumed either, nor is a run waiting
   on something else (a Wait node, a form) once the chat timeout after the
@@ -393,6 +391,42 @@ messages then stream back as the answer to that message.
   Chat node there fails, and waiting is refused in any called sub-workflow,
   as every wait is.
 
+### When nobody answers
+
+Without a limit a wait lasts **24 hours**. Unanswered by then, the run fails
+with `wait.expired`, as any wait that expires does, and the session's next
+message starts a new run.
+
+**Limit wait time** gives the workflow the last word instead. It is n8n's
+setting under n8n's keys, `options.limitWaitTime.values`, as the Gmail and
+Telegram nodes take it:
+
+| Key | What it holds |
+| --- | --- |
+| `limitType` | `afterTimeInterval` (the default) or `atSpecifiedTime`. |
+| `resumeAmount`, `resumeUnit` | The interval: a number (1 when left out) of `seconds`, `minutes`, `hours` (the default) or `days`. |
+| `maxDateAndTime` | The time. Write its offset (`2027-01-01T09:00:00+07:00`); without one it is read as UTC. |
+
+Each can be an expression. When the limit passes with no reply:
+
+- The run goes on by itself. The node passes on the items it was given, so the
+  next node sees what it would have seen had the node only sent its message: a
+  reply arrives in `$json.chatInput`, and after a timeout that field is what it
+  was before the question.
+- The question is over. The session's next message starts a new run, at once,
+  even while the old one is still at work. A reply sent in the same moment as
+  the limit is taken once or not at all: one of the two continues the run.
+- What the run says after the limit is kept in the execution, but no visitor is
+  shown it: an answer is streamed only to the message that asked for it, and
+  that answer ended with the question. If the run stops at another Respond to
+  Chat node that waits, the session's next message answers that one.
+
+The deadline is stored with the run, so it holds across a restart and on any
+worker; one that passes while the server is down is settled when it is back. A
+limit can be 7 days away at most. A longer interval is refused when the workflow
+is validated; a longer one from an expression, a time more than 7 days away and a
+time already past fail the node when it runs, before it says anything.
+
 ### On the canvas
 
 The canvas **Chat** panel answers the way the public chat does. With the
@@ -411,7 +445,9 @@ reply goes to `POST /api/v1/executions/{id}/chat-reply`, which answers only a
 run the editor's chat started (a manual run a signed-in member queued, with the
 message's `sessionId` as its trigger item; on an install with sign-in turned
 off, the dashboard's own run), in the same session, while it waits on the
-chat; a second reply to the same question is refused with `409`. **Reset
+chat; a second reply to the same question is refused with `409`, and so is one
+after the wait's limit. When the limit passes the panel stops asking for an
+answer, and the next message starts a new run. **Reset
 session** cancels a run still waiting for an answer, and so does leaving the
 editor: the panel's conversation is not kept, so nothing could answer it later.
 A run started with **Execute** whose sample input is a chat message stops at
@@ -639,10 +675,11 @@ the LangChain history. One difference is deliberate:
   sessions, which is how a SaaS lets its own customers into a chat.
 
 Respond to Chat keeps n8n's keys too (`message`, `operation`,
-`options.memoryConnection`, and the first version's `waitUserReply`). Three
+`options.memoryConnection`, `options.limitWaitTime`, and the first version's
+`waitUserReply`). Three
 things differ: a node can wait only for a free-text reply, not an approval or
-a form; a wait always lasts 24 hours (`options.limitWaitTime` is not read);
-and its messages reach the chat from the run's record, read about once a
+a form; a wait lasts 7 days at most, and 24 hours without a limit
+(`options.limitWaitTime`), where n8n's never ends; and its messages reach the chat from the run's record, read about once a
 second while the run works, rather than as each node runs.
 
 Importing an n8n workflow carries the chat as it was: public or private,
@@ -669,9 +706,9 @@ names what changes:
 - `responseNodes` is kept, and its Respond to Chat nodes import as
   `kilasflow.respondToChat` with their message, operation (version 1's
   `waitUserReply`, which n8n leaves out when it waits, becomes the matching
-  operation) and memory option and edge. The report names a wait limit
-  (`options.limitWaitTime`), which is not carried, or a wait with no limit,
-  since a wait here ends after 24 hours; a reply that is an approval or a
+  operation), memory option and edge, and wait limit. The report names a limit
+  longer than 7 days, which is set to 7, and a wait with no limit, since a wait
+  here then ends after 24 hours; a reply that is an approval or a
   form, a missing message and options given as one expression, which block;
   the visitor's reply, which n8n also added to the memory and this server does
   not; and, where a step reads the node's output, that of versions 1.1 (reply

@@ -268,10 +268,15 @@ Never `git push --tags`, and never move a published tag: fix forward.
    `flow-svelte-v*`.
 
 After publishing, verify with `npm view <package>@<version> version dist-tags`
-and `make sdk-verify-published`, then flip the "not published yet" sentences
-`sdk/RELEASING.md` lists for a first publish. In `README.md`, point the Quick
-start at the new image, name the new release in "What's new", and drop the npm
-note under "Embed it in your product".
+and `make sdk-verify-published`. No sentence in the docs has to be flipped: they
+are worded to hold before and after a release. Keep it that way: point to the
+tags page or `npm view` rather than writing that a version is or is not out.
+Two edits are worth making: start `README.md`'s "What's new" from the new
+release, and move the example version `v0.1.0` (SDK `0.1.0`) to it in
+`.env.example`, `docs/src/content/docs/start/install.md`,
+`docs/src/content/docs/guides/embed-quickstart.md`,
+`docs/src/content/docs/operate/deploy-for-saas.md` and the READMEs in
+`sdk/examples/`.
 
 ## Where to ask
 

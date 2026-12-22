@@ -481,6 +481,9 @@
         "kilasflow node describe",
         "kilasflow node list",
         "kilasflow node options",
+        "kilasflow pack install",
+        "kilasflow pack list",
+        "kilasflow pack uninstall",
         "kilasflow pack validate"
       ],
       "operations": [
@@ -493,7 +496,7 @@
       ],
       "expressionRoots": [],
       "notShipped": [
-        "No pack install verb: a pack directory is loaded from the configured paths at boot. The only pack verb is `pack validate`"
+        "No hot reload and no download: a pack comes from a local directory and is loaded at startup, so every process needs a restart"
       ],
       "references": [
         "references/EXAMPLE.md",
@@ -545,7 +548,7 @@
       "nodes": [],
       "expressionRoots": [],
       "notShipped": [
-        "No pack-install verb: installing a pack is a file in the packs directory and a restart, with no server operation behind it"
+        "No server operation installs or removes a node pack, and no MCP tool does"
       ],
       "references": [
         "references/EXAMPLE.md",

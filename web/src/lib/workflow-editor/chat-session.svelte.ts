@@ -5,6 +5,7 @@ import { chatReplyFromExecution, chatResponderReplies, liveChatMessage, newChatS
 import { IDLE_RECALL, recall, sentHistory, settleRecall, type RecallDirection, type RecallState } from './chat-history';
 import { reduceChatStream, type ChatToolStep } from './chat-stream';
 import type { ExecutionEvent } from './event-stream.svelte';
+import { hasStatus } from './save-feedback';
 import { validationIssuesFromApiError, withNodeNames, type CanvasValidationIssue } from './validation';
 
 type NamedNode = { id: string; name: string };
@@ -62,8 +63,12 @@ export type ChatHost = {
 	abandon?: (executionId: string, leaving?: boolean) => Promise<void>;
 };
 
-/** A run of this session waiting on a Respond to Chat node's question. */
-export type ChatWait = { executionId: string; question: string };
+/**
+ * A run of this session waiting on a Respond to Chat node's question. `until`
+ * is when the run goes on without an answer (RFC 3339), for a question whose
+ * node limits its wait.
+ */
+export type ChatWait = { executionId: string; question: string; until?: string };
 
 /** A message a Respond to Chat node sent while its run is still going. */
 export type LiveChatMessage = { key: string; text: string };
@@ -111,6 +116,15 @@ export class ChatSession {
 		const message = this.messages.find((candidate) => candidate.id === this.selectedRun);
 		return message && message.role !== 'user' ? (message.execution ?? null) : null;
 	});
+
+	/**
+	 * The last question, once its limit passed by this browser's clock. The
+	 * run has gone on by itself, so nothing here says it waits and nothing
+	 * cancels it. The server's clock decides, though: the next message is
+	 * still offered as the answer, and starts a new run when it comes too late.
+	 */
+	#lapsed: ChatWait | null = null;
+	#limitTimer: ReturnType<typeof setTimeout> | undefined;
 
 	#host: ChatHost;
 	#recall: RecallState = IDLE_RECALL;
@@ -163,8 +177,8 @@ export class ChatSession {
 		this.liveSent = [];
 		// A waiting run is answered once: whatever comes of this message, the
 		// next one starts a new run unless the run asks again.
-		const answering = this.#host.reply ? this.waiting : null;
-		this.waiting = null;
+		const answering = this.#host.reply ? (this.waiting ?? this.#lapsed) : null;
+		this.#setWaiting(null);
 		if (!answering) {
 			this.#shown = new Set();
 			this.#pausedAfter = 0;
@@ -195,7 +209,21 @@ export class ChatSession {
 				const sent = liveChatMessage(event);
 				if (sent !== null) this.liveSent = [...this.liveSent, { key: String(event.id), text: sent }];
 			};
-			const execution = answering && this.#host.reply ? await this.#host.reply(answering.executionId, payload, onEvent, after) : await this.#host.send(payload, onEvent);
+			const start = () => this.#host.send(payload, onEvent);
+			const execution =
+				answering && this.#host.reply
+					? await this.#host.reply(answering.executionId, payload, onEvent, after).catch((error: unknown) => {
+							// Too late for a question with a limit: the run went on
+							// without the answer, so the message starts a new one, as
+							// the public chat's does. A run its workflow does not keep
+							// is gone (404) once it has finished.
+							if (!answering.until || !(hasStatus(error, 409) || hasStatus(error, 404))) throw error;
+							this.#shown = new Set();
+							this.#pausedAfter = 0;
+							resumed = true;
+							return start();
+						})
+					: await start();
 			const seconds = Math.max(0.1, Math.round((performance.now() - started) / 100) / 10);
 			const nodes = this.#host.nodes();
 			// A run whose Respond to Chat nodes sent messages is answered by them,
@@ -212,7 +240,7 @@ export class ChatSession {
 			} else if (question !== null) {
 				this.#shown = new Set(sent.map((message) => message.key));
 				this.#pausedAfter = pausedAt || lastEvent;
-				this.waiting = { executionId: execution.id, question };
+				this.#setWaiting({ executionId: execution.id, question, ...(execution.resumeAt ? { until: execution.resumeAt } : {}) });
 			}
 			// The tools the run streamed belong to the first thing it said.
 			let tools = reduceChatStream(this.liveEvents).tools;
@@ -332,10 +360,25 @@ export class ChatSession {
 
 	#abandonWaiting(leaving: boolean) {
 		const waiting = this.waiting;
-		this.waiting = null;
+		this.#setWaiting(null);
 		this.#shown = new Set();
 		this.#pausedAfter = 0;
 		if (waiting) void this.#host.abandon?.(waiting.executionId, leaving).catch(() => {});
+	}
+
+	/** Follows the open question, and lets go of one whose limit passes. */
+	#setWaiting(waiting: ChatWait | null) {
+		clearTimeout(this.#limitTimer);
+		this.waiting = waiting;
+		this.#lapsed = null;
+		if (!waiting?.until) return;
+		this.#limitTimer = setTimeout(
+			() => {
+				this.waiting = null;
+				this.#lapsed = waiting;
+			},
+			Math.max(0, Date.parse(waiting.until) - Date.now())
+		);
 	}
 
 	#append(message: ChatMessage) {

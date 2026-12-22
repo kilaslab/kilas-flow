@@ -224,6 +224,11 @@ Point the server at the directory and start it:
 KILASFLOW_PACKS_DIR=./packs-local ./bin/kilasflow
 ```
 
+A server that already has a packs directory takes the pack with `kilasflow pack
+install ./packs-local/fetch`, which runs the checks below before it changes
+anything; see [the CLI
+reference](/reference/cli/#kilasflow-pack-install-uninstall-and-list).
+
 At boot the loader reads the manifest and checksum, checks the module against
 `module.sha256`, compiles it, and audits its imports: every host function the
 module reaches must be one its `capabilities` and `credentials` grant. A

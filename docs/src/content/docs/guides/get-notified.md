@@ -49,9 +49,9 @@ the error workflow:
 }
 ```
 
-The editor has no field for this setting. Set it from your backend when you
-create or update the workflow (`createWorkflow`, `updateWorkflow`), or let an
-n8n import carry it in. It is an id, not a name, so renaming the error workflow
+In the editor it is **Error workflow** in the workflow's settings dialog. From
+your backend, set it when you create or update the workflow (`createWorkflow`,
+`updateWorkflow`); an n8n import carries it in. It is an id, not a name, so renaming the error workflow
 cannot silence it.
 
 ### Build the error workflow
