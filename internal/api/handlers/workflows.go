@@ -502,10 +502,10 @@ type ExecutionResource struct {
 	StartedAt               time.Time         `json:"startedAt"`
 	FinishedAt              *time.Time        `json:"finishedAt,omitempty"`
 	CancellationRequestedAt *time.Time        `json:"cancellationRequestedAt,omitempty"`
-	ActorKind               string            `json:"actorKind,omitempty" enum:"user,key,embed" doc:"Who queued this run, for a manual run or a retry: user for a signed-in person, key for an API key, embed for an embed session. Absent for trigger-started runs and runs queued before attribution."`
-	ActorLabel              string            `json:"actorLabel,omitempty" doc:"Who queued this run, for a manual run or a retry: the email address, API key name, or embed display name, where one is known. Absent for trigger-started runs and runs queued before attribution."`
+	ActorKind               string            `json:"actorKind,omitempty" enum:"user,key,embed,workflow" doc:"Who queued this run: for a manual run or a retry, user for a signed-in person, key for an API key, embed for an embed session; workflow for a run another workflow started in the background. Absent for other trigger-started runs and runs queued before attribution."`
+	ActorLabel              string            `json:"actorLabel,omitempty" doc:"Who queued this run, for a manual run or a retry: the email address, API key name, or embed display name, where one is known; for a run started in the background, the name of the workflow that started it. Absent for other trigger-started runs and runs queued before attribution."`
 	ActorKeyID              string            `json:"actorKeyId,omitempty" doc:"Who queued this run, for a manual run or a retry: the identifier of the API key. Absent for trigger-started runs and runs queued before attribution."`
-	ActorID                 string            `json:"actorId,omitempty" doc:"Who queued this run, for a manual run or a retry: the host's identifier for an embed session's user, host-asserted and not verified. Absent for trigger-started runs and runs queued before attribution."`
+	ActorID                 string            `json:"actorId,omitempty" doc:"Who queued this run, for a manual run or a retry: the host's identifier for an embed session's user, host-asserted and not verified; for a run started in the background, the execution that started it. Absent for other trigger-started runs and runs queued before attribution."`
 	// ResumeURL is the machine resume link for a waiting execution,
 	// ApprovalURL its human page when it waits on an approval, and ResumeAt
 	// when a timer wait continues on its own. All are present only while the

@@ -732,10 +732,19 @@ An Execute Workflow node runs another workflow of the same tenant, resolved
 inside the calling execution's tenant scope, so an ID from another tenant does
 not exist.
 
-A child runs **inline in the caller's goroutine**, holding the parent's worker
-slot. "Fire and forget" therefore still runs the child to completion; it just
-does not hand the items back. It is not "start it in the background", because a
-detached child would need a worker slot the parent is already holding.
+The node's *Mode* says what the caller does meanwhile:
+
+- **Wait for the sub-workflow to finish** goes on with its items.
+- **Wait, and continue without its output** goes on with the caller's own items.
+- **Start it in the background and continue at once** queues it as a run of its
+  own. The caller goes on with its own items and never learns how the run ended:
+  a failure shows on that run, and starts that workflow's error workflow. The
+  run says which run started it, takes a worker and one of the tenant's slots
+  when one is free, may wait, and survives a crash or a restart like any other.
+  A caller that is run again after a crash queues it again.
+
+A child that is waited for runs **inline in the caller's goroutine**, holding the
+parent's worker slot.
 
 Recursion is refused by a call *stack*, checked before a depth counter rather
 than instead of one. The stack refuses the second A in A→B→A immediately and

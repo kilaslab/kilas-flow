@@ -224,6 +224,104 @@ func TestFireAndForgetRunsTheChildAndPassesItsInputThrough(t *testing.T) {
 	}
 }
 
+// A background call hands the work to the queue. The caller goes on at once and
+// does not learn how it ended; the run is one of its own, which says who
+// started it.
+func TestABackgroundCallIsARunOfItsOwn(t *testing.T) {
+	ctx := context.Background()
+	ran := make(chan string, 8)
+	setup := newCompositionWith(t, map[string]engine.ExecutorFunc{
+		"test.job": func(_ context.Context, _ workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
+			if request.Execution.CalledWorkflow() {
+				return nil, errors.New("a background run may not wait as if it had a caller")
+			}
+			customer, _ := input["main"][0].JSON["customer"].(string)
+			ran <- customer
+			return nil, errors.New("the job broke")
+		},
+	})
+	document := subworkflow("Job", "x")
+	document.Nodes[1] = workflow.Node{ID: "set", Name: "Work", Type: "test.job", TypeVersion: workflow.V(1)}
+	job := setup.activate(t, setup.tenant, document)
+	parent := setup.activate(t, setup.tenant, caller("Shop", job, map[string]any{"mode": "background"}))
+
+	record := setup.runManual(t, parent, `{"customer":"Ada"}`)
+	if record.Status != execution.StatusSucceeded {
+		t.Fatalf("caller = %s, %s: it must not learn that the job breaks", record.Status, record.Error)
+	}
+	if !strings.Contains(string(record.Output), "Ada") {
+		t.Errorf("caller output = %s, want its own item passed on", record.Output)
+	}
+	if len(ran) != 0 {
+		t.Fatal("the job ran inside the call")
+	}
+	queued := func() execution.Record {
+		t.Helper()
+		page, err := setup.executions.List(ctx, setup.tenant, repository.ExecutionFilter{WorkflowID: job})
+		if err != nil || len(page.Records) != 1 {
+			t.Fatalf("runs of the job = %v, %v, want 1", page.Records, err)
+		}
+		return page.Records[0]
+	}
+	if run := queued(); run.Status != execution.StatusQueued || run.Trigger != execution.TriggerSubworkflow || run.TriggerNodeID != "start" ||
+		run.ParentExecutionID != "" || run.ActorKind != repository.ActorKindWorkflow || run.ActorID != record.ID || run.ActorLabel != "Shop" {
+		t.Errorf("queued run = %+v", run)
+	}
+	if worked, err := setup.service.RunOnce(ctx); err != nil || !worked {
+		t.Fatalf("RunOnce() = %v, %v, want the job claimed", worked, err)
+	}
+	if run := queued(); run.Status != execution.StatusFailed || !strings.Contains(string(run.Error), "the job broke") || <-ran != "Ada" {
+		t.Errorf("the job's run = %s, %s", run.Status, run.Error)
+	}
+}
+
+// One run for each item, a test run's jobs are tests too, and what may not be
+// called may not be queued.
+func TestABackgroundCallKeepsTheRulesOfACall(t *testing.T) {
+	ctx := context.Background()
+	setup := newComposition(t)
+	job := setup.activate(t, setup.tenant, subworkflow("Job", "done"))
+	count := func(workflowID string) []execution.Record {
+		t.Helper()
+		page, err := setup.executions.List(ctx, setup.tenant, repository.ExecutionFilter{WorkflowID: workflowID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return page.Records
+	}
+	call := func(tenant, workflowID string, stack []string) error {
+		_, err := setup.service.InvokeWorkflow(ctx, engine.ExecutionContext{ID: "exec_caller", TenantID: tenant, WorkflowID: "wf_gone", Stack: stack, Test: true},
+			engine.WorkflowCall{WorkflowID: workflowID, Detach: true, Items: []workflow.Item{{JSON: map[string]any{"n": 1}}}})
+		return err
+	}
+	if err := call(setup.tenant.ID, job, []string{"wf_gone"}); err != nil {
+		t.Fatalf("InvokeWorkflow() error = %v", err)
+	}
+	runs := count(job)
+	if len(runs) != 1 || runs[0].ActorLabel != "" {
+		t.Fatalf("runs = %+v, want one, by a workflow that is gone", runs)
+	}
+	stored, err := setup.executions.Get(ctx, setup.tenant, runs[0].ID)
+	if err != nil || !stored.Test {
+		t.Errorf("the job of a test run is no test: %+v, %v", stored, err)
+	}
+	if err := call(setup.tenant.ID, job, []string{"wf_gone", job}); err == nil || !strings.Contains(err.Error(), "would repeat") {
+		t.Errorf("a workflow queueing itself: %v", err)
+	}
+	if err := call("tenant-b", job, nil); !errors.Is(err, repository.ErrNotFound) {
+		t.Errorf("another tenant's workflow: %v", err)
+	}
+	if _, err := setup.workflows.Deactivate(ctx, setup.tenant, job); err != nil {
+		t.Fatal(err)
+	}
+	if err := call(setup.tenant.ID, job, nil); !errors.Is(err, repository.ErrNotFound) {
+		t.Errorf("an inactive workflow: %v", err)
+	}
+	if got := count(job); len(got) != 1 {
+		t.Errorf("refused calls left %d runs", len(got)-1)
+	}
+}
+
 func TestASelfCallingWorkflowIsRefusedRatherThanSurvived(t *testing.T) {
 	setup := newComposition(t)
 

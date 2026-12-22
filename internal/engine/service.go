@@ -2157,7 +2157,13 @@ const MaxWorkflowCallDepth = 16
 // so the chain is visible in history and in the events stream. It is created
 // already running and already claimed, because a queued one would be visible to
 // ClaimNext and could be run a second time in parallel with this one.
+//
+// A detached call (WorkflowCall.Detach) is the exception, and safe because
+// nobody waits for it: it is queued, and a worker runs it when one is free.
 func (service *Service) InvokeWorkflow(ctx context.Context, parent ExecutionContext, call WorkflowCall) (WorkflowCallResult, error) {
+	if call.Detach {
+		return service.queueWorkflow(ctx, parent, call)
+	}
 	return service.invokeWorkflow(ctx, parent, call, service.subworkflowTrigger, false)
 }
 
@@ -2235,6 +2241,44 @@ func (service *Service) invokeWorkflow(ctx context.Context, parent ExecutionCont
 		return WorkflowCallResult{ExecutionID: record.ID}, nil
 	}
 	return WorkflowCallResult{ExecutionID: record.ID, Items: terminalItems(result.Output)}, nil
+}
+
+// queueWorkflow queues another workflow of the same tenant as a run of its own.
+//
+// Its call chain starts afresh, so only a workflow that queues itself, or one
+// still waiting for it, is refused here. Two that keep queueing each other are
+// held by the tenant's limits as two schedules would be, and stop when either
+// is deactivated.
+func (service *Service) queueWorkflow(ctx context.Context, parent ExecutionContext, call WorkflowCall) (WorkflowCallResult, error) {
+	if service == nil || service.executions == nil {
+		return WorkflowCallResult{}, fmt.Errorf("this runtime cannot run sub-workflows")
+	}
+	target := strings.TrimSpace(call.WorkflowID)
+	if target == "" {
+		return WorkflowCallResult{}, fmt.Errorf("a sub-workflow call needs a workflow to run")
+	}
+	if err := checkCallStack(parent.Stack, target); err != nil {
+		return WorkflowCallResult{}, err
+	}
+	input, err := json.Marshal(map[string]any{"items": itemsJSON(call.Items)})
+	if err != nil {
+		return WorkflowCallResult{}, fmt.Errorf("encode sub-workflow input: %w", err)
+	}
+	executionID, err := workflow.NewID("exec")
+	if err != nil {
+		return WorkflowCallResult{}, err
+	}
+	service.own.add(executionID)
+	record, _, err := service.executions.StartChild(ctx, repository.TenantScope{ID: parent.TenantID}, repository.ChildExecution{
+		ExecutionID: executionID, WorkflowID: target, ParentExecutionID: parent.ID, ParentWorkflowID: parent.WorkflowID,
+		Input: input, SelectTrigger: service.subworkflowTrigger, Test: parent.Test, Queued: true,
+	})
+	if err != nil {
+		service.own.forget(executionID)
+		return WorkflowCallResult{}, err
+	}
+	service.Wake()
+	return WorkflowCallResult{ExecutionID: record.ID}, nil
 }
 
 // checkCallStack refuses a cycle, and then a chain that is merely too long.

@@ -146,7 +146,8 @@
 
 	const liveStatus = $derived(latestExecutionStatus(live.events));
 	const status = $derived(liveStatus ?? execution.data?.status ?? 'queued');
-	// Who queued a manual run or a retry; trigger-started runs name nobody.
+	// Who queued a manual run or a retry, or which workflow started this one in
+	// the background; other trigger-started runs name nobody.
 	const runActor = $derived(actorName(execution.data?.actorKind, execution.data?.actorLabel));
 	const stoppable = $derived(status === 'running' || status === 'queued' || status === 'waiting' || status === 'cancelling');
 	// Only an approval wait gets the approval page; a timer says when it resumes.
@@ -276,7 +277,7 @@
 				</div>
 				<div>
 					<dt class="text-xs text-muted-foreground">{m.executions_trigger()}</dt>
-					<dd class="mt-1">{statusLabel(execution.data.trigger)}{#if runActor} · {runActor}{/if}</dd>
+					<dd class="mt-1">{statusLabel(execution.data.trigger)}{#if runActor} · {#if execution.data.actorKind === 'workflow' && execution.data.actorId}<a class="rounded text-(--kf-accent-text) underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2" href={`/executions/${execution.data.actorId}`} data-testid="started-by-run">{runActor}</a>{:else}{runActor}{/if}{/if}</dd>
 				</div>
 				<!-- What an Execution Data node saved on the run, each pair a link
 				     to the other runs tagged with it. -->

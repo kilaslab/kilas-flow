@@ -1351,7 +1351,7 @@ Parameters:
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `workflowId` | resourceLocator | yes | — | The workflow to run. It must belong to this tenant and be active: a run is pinned to an immutable revision, and the active one is the only revision this server treats as the one that runs. Modes: `list`, `id`. |
-| `mode` | options | no | `each` | Both run the sub-workflow to completion. The difference is whether its items replace this node's output or the incoming items pass through unchanged. Options: `each`, `fireAndForget`. |
+| `mode` | options | no | `each` | Waiting gives you its items and its failure. In the background it is a run of its own: the incoming items pass through at once, and a failure shows on that run only. Options: `each`, `fireAndForget`, `background`. |
 | `itemsPerCall` | options | no | `allItems` |  Options: `allItems`, `eachItem`. |
 | `inputFields` | keyValue | no | — | What to send the sub-workflow, evaluated in this workflow once per item — field name to value, expressions allowed. Empty sends the incoming items unchanged, which is what an n8n call that defines no fields sends too. |
 
