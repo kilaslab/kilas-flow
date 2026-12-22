@@ -603,7 +603,7 @@ func TestCommandsReachTheWebThroughThePolicyAlone(t *testing.T) {
 	address, _ := url.Parse(site.URL)
 	// A name, since a loopback address is never sent to a web proxy.
 	page := "http://site.localhost.test:" + address.Port() + "/"
-	fetch := "run curl -sS -o - -w ' %{http_code}' " + page
+	fetch := "fetch " + page
 
 	t.Run("switched off", func(t *testing.T) {
 		t.Parallel()
@@ -620,7 +620,7 @@ func TestCommandsReachTheWebThroughThePolicyAlone(t *testing.T) {
 			options.Network, options.Policy.AllowedHosts = true, []string{"example.com"}
 		}, fetch, "dial "+address.Host)
 		result := mustRun(t, local, request)
-		if strings.Contains(result.Text, "a page") || !strings.Contains(result.Text, " 502") {
+		if strings.Contains(result.Text, "a page") || !strings.Contains(result.Text, "is not in the allowed list") {
 			t.Errorf("text = %s", result.Text)
 		}
 		wantLines(t, result.Text, "dial "+address.Host+": refused")

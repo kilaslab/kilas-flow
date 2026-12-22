@@ -92,6 +92,15 @@ func fakeAgent(name string, args []string) int {
 			if err == nil {
 				_ = connection.Close()
 			}
+		case "fetch":
+			// By the proxy of the environment, as curl and npm do.
+			answer, err := (&http.Client{Timeout: 5 * time.Second}).Get(words[1])
+			result(err)
+			if err == nil {
+				page, _ := io.ReadAll(io.LimitReader(answer.Body, 4096))
+				_ = answer.Body.Close()
+				report = append(report, string(page)+" "+strconv.Itoa(answer.StatusCode))
+			}
 		case "peek":
 			pid, _ := strconv.Atoi(words[1])
 			result(peek(pid))
