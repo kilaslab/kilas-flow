@@ -70,7 +70,7 @@ func TestARunnerRunsWhatItIsAsked(t *testing.T) {
 	}
 	request.Tenant = "other"
 	_, err = client.Run(t.Context(), request, nil)
-	wantError(t, err, CodeRefused, "coding_agent.tenants")
+	wantError(t, err, CodeRefused, "codingagent.tenants")
 	if err := client.PurgeTenant(t.Context(), "default"); err != nil {
 		t.Error(err)
 	}

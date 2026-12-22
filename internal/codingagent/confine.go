@@ -21,8 +21,15 @@ type domain struct {
 // there holds its environment, and landlock was seen not to refuse reading that
 // of a process outside the domain. A program the agent starts therefore has no
 // /proc/self, which costs a shell its `<(…)`.
+//
+// Of /etc only what programs look up is here, since services keep their
+// settings and keys there, KilasFlow's own among them.
 var systemReadPaths = []string{
-	"/usr", "/bin", "/sbin", "/lib", "/lib64", "/lib32", "/opt", "/nix/store", "/etc",
+	"/usr", "/bin", "/sbin", "/lib", "/lib64", "/lib32", "/nix/store",
+	"/etc/ssl", "/etc/pki", "/etc/ca-certificates", "/etc/ca-certificates.conf", "/etc/crypto-policies",
+	"/etc/ld.so.cache", "/etc/ld.so.conf", "/etc/ld.so.conf.d", "/etc/alternatives",
+	"/etc/passwd", "/etc/group", "/etc/nsswitch.conf", "/etc/hosts", "/etc/host.conf", "/etc/resolv.conf", "/etc/services", "/etc/protocols",
+	"/etc/localtime", "/etc/timezone", "/etc/os-release", "/etc/debian_version", "/etc/alpine-release", "/etc/mime.types", "/etc/gitconfig",
 	"/proc/cpuinfo", "/proc/meminfo", "/proc/stat", "/proc/loadavg", "/proc/uptime", "/proc/version", "/proc/filesystems", "/proc/sys",
 	"/sys/devices/system", "/sys/fs/cgroup", "/sys/kernel/mm/transparent_hugepage",
 	// /etc/resolv.conf is a link to here where systemd manages it.

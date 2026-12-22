@@ -30,6 +30,7 @@ func plainName(name string) bool {
 //	                                 agent's own home directory
 //	<state>/runs/<tenant>/<key>      a run that has started and not ended
 //	<state>/tmp/<random>/            a run's scratch, removed when it ends
+//	<state>/locks/<hash>             held while a run is in a folder
 //
 // Only home, tmp and the folder are ever the agent's to write.
 type store struct {
@@ -62,8 +63,6 @@ func newStore(workspaces, state string, shared bool) (*store, error) {
 	if made.workspaces == made.state || within(made.workspaces, made.state) || within(made.state, made.workspaces) {
 		return nil, errors.New("the workspace folder and the state folder must not hold one another")
 	}
-	// Scratch of a process that died.
-	_ = os.RemoveAll(filepath.Join(made.state, "tmp"))
 	return made, nil
 }
 
@@ -85,6 +84,12 @@ func (store *store) tenantRoot(tenant string) string {
 func (store *store) lockName(tenant, folder string) string {
 	top, _, _ := strings.Cut(folder, "/")
 	return store.tenantRoot(tenant) + "\x00" + top
+}
+
+// lockPath is lockName as a file, for the server's other processes here.
+func (store *store) lockPath(tenant, folder string) string {
+	sum := sha256.Sum256([]byte(store.lockName(tenant, folder)))
+	return filepath.Join(store.state, "locks", hex.EncodeToString(sum[:]))
 }
 
 // folder makes the run's folder and returns its path. No part below the
@@ -258,7 +263,8 @@ func (store *store) begin(tenant, key string) (end func(), err error) {
 	return func() { _ = os.Remove(marker) }, nil
 }
 
-// sweep deletes sessions unused since before, and notes of runs as old.
+// sweep deletes sessions unused since before, and notes and scratch as old, which
+// only a process that died leaves.
 func (store *store) sweep(before time.Time, busy func(tenant, id string) bool) {
 	tenants, _ := os.ReadDir(filepath.Join(store.state, "sessions"))
 	for _, tenant := range tenants {
@@ -277,10 +283,12 @@ func (store *store) sweep(before time.Time, busy func(tenant, id string) bool) {
 			}
 		}
 	}
-	notes, _ := filepath.Glob(filepath.Join(store.state, "runs", "*", "*"))
-	for _, note := range notes {
-		if info, err := os.Stat(note); err == nil && info.ModTime().Before(before) {
-			_ = os.Remove(note)
+	for _, leftovers := range []string{"runs/*/*", "tmp/*"} {
+		found, _ := filepath.Glob(filepath.Join(store.state, leftovers))
+		for _, path := range found {
+			if info, err := os.Lstat(path); err == nil && info.ModTime().Before(before) {
+				_ = os.RemoveAll(path)
+			}
 		}
 	}
 }

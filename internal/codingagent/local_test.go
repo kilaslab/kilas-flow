@@ -356,9 +356,9 @@ func TestRefusals(t *testing.T) {
 		change func(*Request)
 		says   string
 	}{
-		"another tenant":           {func(r *Request) { r.Tenant = "other" }, "coding_agent.tenants"},
-		"a tenant that climbs":     {func(r *Request) { r.Tenant = ".." }, "coding_agent.tenants"},
-		"too much permission":      {func(r *Request) { r.Permission = PermissionFull }, "coding_agent.max_permission"},
+		"another tenant":           {func(r *Request) { r.Tenant = "other" }, "codingagent.tenants"},
+		"a tenant that climbs":     {func(r *Request) { r.Tenant = ".." }, "codingagent.tenants"},
+		"too much permission":      {func(r *Request) { r.Permission = PermissionFull }, "codingagent.max_permission"},
 		"unknown permission":       {func(r *Request) { r.Permission = "root" }, "permission"},
 		"no permission":            {func(r *Request) { r.Permission = "" }, "permission"},
 		"unknown agent":            {func(r *Request) { r.Agent = "sh" }, "agent"},
@@ -722,5 +722,25 @@ func TestAnUnconfinedRunIsStillSupervised(t *testing.T) {
 	}
 	if info, _ := local.Info(t.Context()); info.Confinement != "" {
 		t.Errorf("confinement = %q", info.Confinement)
+	}
+}
+
+func TestTheServersOwnFilesAreNotAmongWhatAnAgentReads(t *testing.T) {
+	t.Parallel()
+	options := testOptions(t)
+	options.ReadPaths = []string{t.TempDir()}
+	for path, says := range map[string]string{
+		"/usr/local/kilasflow/data/kilasflow.db":           "/usr",
+		filepath.Join(options.ReadPaths[0], "config.yaml"): options.ReadPaths[0],
+	} {
+		options.Private = []string{"", path}
+		if _, err := NewLocal(options); err == nil || !strings.Contains(err.Error(), says) {
+			t.Errorf("%s: %v", path, err)
+		}
+	}
+	for _, read := range systemReadPaths {
+		if within("/etc/kilasflow/env", read) || within("/opt/kilasflow/data", read) {
+			t.Errorf("%s opens where a server is commonly installed", read)
+		}
 	}
 }

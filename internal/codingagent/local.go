@@ -12,7 +12,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -39,6 +38,10 @@ type Options struct {
 	Confine bool
 	// ReadPaths may be read by a confined agent besides the system's own.
 	ReadPaths []string
+	// Private are paths no agent may read. One that a confined agent could,
+	// because it is beneath a system directory or one of ReadPaths, refuses the
+	// start.
+	Private []string
 	// Network lets commands reach the internet, through Policy.
 	Network bool
 	// MaxPermission and Limits are ceilings.
@@ -93,7 +96,7 @@ func NewLocal(options Options) (*Local, error) {
 	covers, err := confinementStatus()
 	if err != nil {
 		if options.Confine {
-			return nil, fmt.Errorf("coding agents cannot be confined here: %w; run them in a runner on a kernel that can, or set coding_agent.confine to false on a machine that holds nothing else", err)
+			return nil, fmt.Errorf("coding agents cannot be confined here: %w; run them in a runner on a kernel that can, or set codingagent.confine to false on a machine that holds nothing else", err)
 		}
 		covers = ""
 	}
@@ -101,7 +104,12 @@ func NewLocal(options Options) (*Local, error) {
 		covers = ""
 	}
 	if !options.MaxPermission.Valid() {
-		return nil, fmt.Errorf("coding_agent.max_permission %q is not one of readOnly, edit, commands or full", options.MaxPermission)
+		return nil, fmt.Errorf("codingagent.max_permission %q is not one of readOnly, edit, commands or full", options.MaxPermission)
+	}
+	if options.Confine {
+		if err := checkPrivate(options.Private, append(append([]string{}, systemReadPaths...), options.ReadPaths...)); err != nil {
+			return nil, err
+		}
 	}
 	store, err := newStore(options.Workspaces, options.State, options.SharedWorkspace)
 	if err != nil {
@@ -120,6 +128,32 @@ func NewLocal(options Options) (*Local, error) {
 	}
 	go local.sweep(ctx)
 	return local, nil
+}
+
+// checkPrivate refuses a private path beneath a readable one. Both are compared
+// as they are written and as their links resolve.
+func checkPrivate(private, readable []string) error {
+	resolve := func(path string) string {
+		if path, err := filepath.Abs(path); err == nil {
+			if resolved, err := filepath.EvalSymlinks(path); err == nil {
+				return resolved
+			}
+			return path
+		}
+		return path
+	}
+	for _, path := range private {
+		if strings.TrimSpace(path) == "" {
+			continue
+		}
+		path = resolve(path)
+		for _, open := range readable {
+			if open = resolve(open); path == open || within(path, open) {
+				return fmt.Errorf("%s holds KilasFlow's own data or settings and is inside %s, which every coding agent can read; move it", path, open)
+			}
+		}
+	}
+	return nil
 }
 
 // Close stops the sweep. Runs end with their own contexts.
@@ -225,6 +259,9 @@ func (local *Local) lookAt(ctx context.Context, agent Agent) (path, reason strin
 	if within(path, local.store.workspaces) || within(path, local.store.state) {
 		return "", fmt.Sprintf("%s is installed inside the agents' own folders, where a run could replace it", agent.Label())
 	}
+	if err := checkPrivate(local.options.Private, []string{programDirectory(path)}); err != nil && local.options.Confine {
+		return "", fmt.Sprintf("%s is installed beside KilasFlow's own data or settings, which it could then read", agent.Label())
+	}
 	scratch, err := local.store.scratch()
 	if err != nil {
 		return "", "the agents' state folder cannot be written"
@@ -302,10 +339,6 @@ func programDirectory(program string) string {
 	return filepath.Dir(program)
 }
 
-func (local *Local) allows(tenant string) bool {
-	return slices.Contains(local.options.Tenants, "*") || slices.Contains(local.options.Tenants, tenant)
-}
-
 // PurgeTenant implements Runner.
 func (local *Local) PurgeTenant(_ context.Context, tenant string) error {
 	if !plainName(tenant) {
@@ -323,11 +356,8 @@ func (local *Local) Run(ctx context.Context, request Request, progress Progress)
 	if err := request.Check(); err != nil {
 		return Result{}, err
 	}
-	if !plainName(request.Tenant) || !local.allows(request.Tenant) {
-		return Result{}, failf(CodeRefused, "this workspace may not run coding agents; the operator lists the ones that may in coding_agent.tenants")
-	}
-	if !request.Permission.Within(local.options.MaxPermission) {
-		return Result{}, failf(CodeRefused, "the permission %q is more than this server allows, which is %q (coding_agent.max_permission)", request.Permission, local.options.MaxPermission)
+	if err := allow(request, local.options.Tenants, local.options.MaxPermission); err != nil {
+		return Result{}, err
 	}
 	request.Limits = clamp(request.Limits, local.options.Limits)
 
@@ -342,6 +372,15 @@ func (local *Local) Run(ctx context.Context, request Request, progress Progress)
 		return Result{}, ended(ctx, "waiting for another run in the same folder")
 	}
 	defer release()
+	unlock, err := lockFile(ctx, local.store.lockPath(request.Tenant, request.Folder))
+	if err != nil {
+		if ctx.Err() != nil {
+			return Result{}, ended(ctx, "waiting for another run in the same folder")
+		}
+		local.options.Log.Error("a coding agent's folder could not be locked", "error", err)
+		return Result{}, internal(err)
+	}
+	defer unlock()
 
 	program, reason := local.program(ctx, request.Agent)
 	if reason != "" {
@@ -557,7 +596,7 @@ func (local *Local) follow(ctx, parent context.Context, run command, reader read
 		broken = reader.line(lines.Bytes())
 	}
 	if broken == nil && (lines.Err() != nil || read > local.options.MaxOutputBytes) {
-		broken = failf(CodeOutputLimit, "the agent printed more than this server reads (%d MiB, coding_agent.max_output_bytes)", local.options.MaxOutputBytes>>20)
+		broken = failf(CodeOutputLimit, "the agent printed more than this server reads (%d MiB, codingagent.max_output_bytes)", local.options.MaxOutputBytes>>20)
 	}
 	if broken != nil {
 		child.Stop()

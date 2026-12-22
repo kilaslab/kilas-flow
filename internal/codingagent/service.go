@@ -57,6 +57,7 @@ type Service struct {
 
 	mu   sync.Mutex
 	runs map[string]context.CancelCauseFunc
+	busy sync.WaitGroup
 }
 
 // NewService serves a runner to whoever holds the token.
@@ -65,6 +66,16 @@ func NewService(runner Runner, token string) (*Service, error) {
 		return nil, fmt.Errorf("the runner's token must be at least %d characters", MinTokenLength)
 	}
 	return &Service{runner: runner, token: token, runs: map[string]context.CancelCauseFunc{}}, nil
+}
+
+// Wait returns when no run is left, or after limit.
+func (service *Service) Wait(limit time.Duration) {
+	done := make(chan struct{})
+	go func() { service.busy.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(limit):
+	}
 }
 
 // ServeHTTP implements http.Handler.
@@ -132,7 +143,9 @@ func (service *Service) run(writer http.ResponseWriter, request *http.Request) {
 		return
 	}
 	service.runs[id] = cancel
+	service.busy.Add(1)
 	service.mu.Unlock()
+	defer service.busy.Done()
 	defer func() {
 		service.mu.Lock()
 		delete(service.runs, id)
@@ -266,7 +279,7 @@ func (client *Client) do(request *http.Request) (*http.Response, error) {
 	case http.StatusOK, http.StatusNoContent:
 		return response, nil
 	case http.StatusUnauthorized:
-		err = failf(CodeUnavailable, "the coding agent runner refused this server's token (coding_agent.runner_token)")
+		err = failf(CodeUnavailable, "the coding agent runner refused this server's token (codingagent.runner_token)")
 	default:
 		err = failf(CodeUnavailable, "the coding agent runner answered HTTP %d", response.StatusCode)
 	}

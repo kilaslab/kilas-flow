@@ -847,3 +847,101 @@ ai:
   # ceiling of 1000 conversations per tenant instead.
   # Env: KILASFLOW_AI_MAX_MEMORY_MESSAGES_PER_TENANT
   max_memory_messages_per_tenant: 100000
+
+codingagent:
+  # Mode says where agents run: `off`, `host` or `runner`.
+  #
+  # `host` starts them on this machine, as this server's user. The kernel
+  # confines each run to its folder (see confine), and still a workflow's
+  # author then has a program running beside KilasFlow: choose it on a
+  # machine set aside for this, whose workflow authors you trust.
+  #
+  # `runner` hands runs to a `kilasflow agent-runner` at runner_url, in
+  # another container or on another machine, which holds neither the
+  # database nor the encryption key. It is the way to go when more than one
+  # customer uses the server, and the only one for the published image, which
+  # holds no agent.
+  # Env: KILASFLOW_CODINGAGENT_MODE
+  mode: 'off'
+  # Tenants lists the tenants whose workflows may run agents. Empty, the
+  # default, is the one tenant of a server without customers, `default`.
+  # `"*"` is every tenant, whose agents then share a machine with only the
+  # kernel's confinement between them. An embed session and a scoped API key
+  # may never use the node, whatever this says.
+  # Env: KILASFLOW_CODINGAGENT_TENANTS
+  tenants: []
+  # MaxPermission is the most a node may let its agent do: `readOnly`,
+  # `edit`, `commands` (edit, and run the commands the node lists) or `full`
+  # (edit, and run any command).
+  # Env: KILASFLOW_CODINGAGENT_MAX_PERMISSION
+  max_permission: 'edit'
+  # WorkspaceRoot is where the folders agents work in are, each tenant's in a
+  # directory of its own. It must hold nothing else of KilasFlow's.
+  # Env: KILASFLOW_CODINGAGENT_WORKSPACE_ROOT
+  workspace_root: './data/agents/workspaces'
+  # SharedWorkspace drops the tenant's own directory, so a node's folder is
+  # one directly inside workspace_root, such as a checkout already there. It
+  # needs exactly one tenant.
+  # Env: KILASFLOW_CODINGAGENT_SHARED_WORKSPACE
+  shared_workspace: false
+  # StateRoot holds the agents' conversations and their scratch.
+  # Env: KILASFLOW_CODINGAGENT_STATE_ROOT
+  state_root: './data/agents/state'
+  # ClaudePath is Claude Code's program, a path or a name on PATH. KilasFlow
+  # ships no agent: install the ones you want. Empty switches it off.
+  # Env: KILASFLOW_CODINGAGENT_CLAUDE_PATH
+  claude_path: 'claude'
+  # OpenCodePath is OpenCode's program, like claude_path.
+  # Env: KILASFLOW_CODINGAGENT_OPENCODE_PATH
+  opencode_path: 'opencode'
+  # Confine keeps each agent, and everything it starts, to its folder, its
+  # own scratch and the system's programs, through the kernel's landlock. It
+  # needs Linux 6.2, and the server refuses to start without it. Turned off,
+  # an agent that may run commands can do whatever the user it runs as can,
+  # which includes reading other tenants' folders.
+  # Env: KILASFLOW_CODINGAGENT_CONFINE
+  confine: true
+  # ReadPaths are directories a confined agent may also read and run programs
+  # from, such as a toolchain in a home directory.
+  # Env: KILASFLOW_CODINGAGENT_READ_PATHS
+  read_paths: []
+  # Network lets the commands an agent runs reach the internet, through a web
+  # proxy that applies the outbound section's rules: its allowed hosts, and no
+  # private address. Off, only the model can be reached. On a kernel before
+  # Linux 6.7 a program that ignores the proxy is not stopped.
+  # Env: KILASFLOW_CODINGAGENT_NETWORK
+  network: false
+  # Timeout is the longest one run may take. The workflow's own time limit
+  # (execution.default_timeout, or its settings) ends a run too.
+  # Env: KILASFLOW_CODINGAGENT_TIMEOUT
+  timeout: 15m0s
+  # MaxTurns is the most times one run may call the model.
+  # Env: KILASFLOW_CODINGAGENT_MAX_TURNS
+  max_turns: 50
+  # MaxBudgetUSD is the most one run may cost, by the agent's own estimate at
+  # list prices, in whole US dollars.
+  # Env: KILASFLOW_CODINGAGENT_MAX_BUDGET_USD
+  max_budget_usd: 5
+  # MaxOutputBytes is the most one agent may print in a run.
+  # Env: KILASFLOW_CODINGAGENT_MAX_OUTPUT_BYTES
+  max_output_bytes: 33554432
+  # MaxConcurrent is how many agents run at once; the others wait, on their
+  # workflow's time.
+  # Env: KILASFLOW_CODINGAGENT_MAX_CONCURRENT
+  max_concurrent: 2
+  # SessionRetention is how long a conversation nobody continues is kept.
+  # Env: KILASFLOW_CODINGAGENT_SESSION_RETENTION
+  session_retention: 168h0m0s
+  # RunnerURL is where the runner listens, for mode `runner`. Runs carry API
+  # keys, so it must be https unless the host is on this machine or a private
+  # network.
+  # Env: KILASFLOW_CODINGAGENT_RUNNER_URL
+  runner_url: ''
+  # RunnerTokenEnv names the environment variable holding the secret the
+  # server and its runner share, at least 32 characters
+  # (`openssl rand -hex 32`). It never comes from the config file.
+  # Env: KILASFLOW_CODINGAGENT_RUNNER_TOKEN_ENV
+  runner_token_env: 'KILASFLOW_CODINGAGENT_RUNNER_TOKEN'
+  # RunnerListen is the address `kilasflow agent-runner` listens on.
+  # Env: KILASFLOW_CODINGAGENT_RUNNER_LISTEN
+  runner_listen: '127.0.0.1:8090'
