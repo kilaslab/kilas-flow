@@ -129,7 +129,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   `workflow:run` scope. Only a session with the `actor.id` that started the run
   may answer, so one end user never answers another's run, and the question
   stays open across token refreshes that keep the same actor. A session with no
-  actor is told so when the node would ask. Approvals, forms and webhook waits
+  actor is told so when the node would ask. A message sent after a question's
+  own limit starts a new run, and the host hears of that run and of no error.
+  Approvals, forms and webhook waits
   stay closed to every embed session. See
   [Chat Trigger](docs/src/content/docs/concepts/chat-trigger.md#in-the-embedded-editor).
 

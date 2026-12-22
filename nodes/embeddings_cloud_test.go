@@ -697,9 +697,6 @@ func TestVertexEmbedsWithATokenMintedFromTheServiceAccount(t *testing.T) {
 	}
 }
 
-// Two tenants whose credentials name the same account with different keys share
-// one server and one token cache. Each is called with a token its own key
-// signed for.
 // The token endpoint gets the chances predict has: a throttle, a server error
 // and a broken connection are asked again as the endpoint paces it, and a
 // refusal of the account is not.
@@ -758,6 +755,9 @@ func TestVertexAsksForItsTokenAgainAfterAPassingFailure(t *testing.T) {
 	}
 }
 
+// Two tenants whose credentials name the same account with different keys share
+// one server and one token cache. Each is called with a token its own key
+// signed for.
 func TestVertexKeepsEachKeysTokenToItself(t *testing.T) {
 	t.Parallel()
 	second, err := rsa.GenerateKey(rand.Reader, 2048)

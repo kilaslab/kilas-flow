@@ -1,7 +1,7 @@
 import type { ExecutionResource } from '#lib/api/generated/models/index.js';
 import * as m from '#lib/paraglide/messages.js';
 
-import { chatReplyFromExecution, chatResponderReplies, liveChatMessage, newChatSessionId, sentChatMessages, waitingChatQuestion, type ChatReply, type ChatSendPayload } from './chat';
+import { chatReplyFromExecution, chatReplyTooLate, chatResponderReplies, liveChatMessage, newChatSessionId, sentChatMessages, waitingChatQuestion, type ChatReply, type ChatSendPayload } from './chat';
 import { IDLE_RECALL, recall, sentHistory, settleRecall, type RecallDirection, type RecallState } from './chat-history';
 import { reduceChatStream, type ChatToolStep } from './chat-stream';
 import type { ExecutionEvent } from './event-stream.svelte';
@@ -52,9 +52,10 @@ export type ChatHost = {
 	 * follows the run on until it finishes or asks again. Its stream opens
 	 * after event `after`, the pause, as Last-Event-ID would. Absent: a
 	 * waiting run is never answered here, and the next message starts a new
-	 * run.
+	 * run. `until` is the question's own limit, when it has one: an answer
+	 * refused after it is sent again as a new run (see chatReplyTooLate).
 	 */
-	reply?: (executionId: string, payload: ChatSendPayload, onEvent: (event: ExecutionEvent) => void, after: number) => Promise<ExecutionResource>;
+	reply?: (executionId: string, payload: ChatSendPayload, onEvent: (event: ExecutionEvent) => void, after: number, until?: string) => Promise<ExecutionResource>;
 	/**
 	 * Gives up on a run waiting for the chat's reply: Reset session cancels
 	 * it, and so does leaving the editor (`leaving`), where the request must
@@ -212,12 +213,10 @@ export class ChatSession {
 			const start = () => this.#host.send(payload, onEvent);
 			const execution =
 				answering && this.#host.reply
-					? await this.#host.reply(answering.executionId, payload, onEvent, after).catch((error: unknown) => {
+					? await this.#host.reply(answering.executionId, payload, onEvent, after, answering.until).catch((error: unknown) => {
 							// Too late for a question with a limit: the run went on
-							// without the answer, so the message starts a new one, as
-							// the public chat's does. A run its workflow does not keep
-							// is gone (404) once it has finished.
-							if (!answering.until || !(hasStatus(error, 409) || hasStatus(error, 404))) throw error;
+							// without the answer, so the message starts a new one.
+							if (!chatReplyTooLate(error, answering.until)) throw error;
 							this.#shown = new Set();
 							this.#pausedAfter = 0;
 							resumed = true;
