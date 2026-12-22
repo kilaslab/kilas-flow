@@ -115,6 +115,28 @@ var verbOperationMethods = map[string]string{
 	"create-variable":                 http.MethodPost,
 	"update-variable":                 http.MethodPut,
 	"delete-variable":                 http.MethodDelete,
+	"create-tenant":                   http.MethodPost,
+	"update-tenant":                   http.MethodPatch,
+	"get-tenant-usage":                http.MethodGet,
+	"create-tenant-api-key":           http.MethodPost,
+	"create-tenant-user":              http.MethodPost,
+	"disable-tenant-user":             http.MethodPost,
+	"enable-tenant-user":              http.MethodPost,
+	"set-tenant-user-password":        http.MethodPost,
+	"list-api-keys":                   http.MethodGet,
+	"create-api-key":                  http.MethodPost,
+	"revoke-api-key":                  http.MethodDelete,
+	"list-endpoints":                  http.MethodGet,
+	"get-endpoints-openapi":           http.MethodGet,
+	"list-endpoint-requests":          http.MethodGet,
+	"get-endpoint-stats":              http.MethodGet,
+	"list-endpoint-keys":              http.MethodGet,
+	"create-endpoint-key":             http.MethodPost,
+	"delete-endpoint-key":             http.MethodDelete,
+	"get-overview":                    http.MethodGet,
+	"get-usage":                       http.MethodGet,
+	"list-notification-deliveries":    http.MethodGet,
+	"create-embed-session":            http.MethodPost,
 }
 
 // readingPosts are operations served as POST that change nothing: they take a
@@ -132,15 +154,20 @@ var readingPosts = map[string]bool{
 
 // idempotentPosts are writes served as POST whose second call, with the same
 // arguments, changes nothing the first did not: activating an active workflow,
-// deactivating an inactive one, publishing the published revision, cancelling a
-// cancelled execution and clearing an empty table all answer the same state.
+// deactivating an inactive one, publishing the published revision, disabling a
+// disabled account, cancelling a cancelled execution and clearing an empty table
+// all answer the same state.
 var idempotentPosts = map[string]bool{
-	"activate-workflow":   true,
-	"deactivate-workflow": true,
-	"cancel-execution":    true,
-	"clear-datastore":     true,
-
+	"activate-workflow":        true,
+	"deactivate-workflow":      true,
+	"cancel-execution":         true,
+	"clear-datastore":          true,
 	"publish-workflow-version": true,
+	"disable-tenant-user":      true,
+	"enable-tenant-user":       true,
+	// A PATCH rather than a POST, and an idempotent one: the body is a JSON
+	// merge patch, which says what each field becomes, never how it changes.
+	"update-tenant": true,
 }
 
 // overwritingWrites are writes that need no --yes and still replace something

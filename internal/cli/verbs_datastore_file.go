@@ -22,7 +22,7 @@ func datastoreFileVerbs() []Verb {
 	return []Verb{
 		{
 			Path:      "datastore columns unique",
-			Example:   `kilasflow datastore columns unique "$DATASTORE_ID" sku --unique true --yes`,
+			Example:   `kilasflow datastore columns unique "$DATASTORE_ID" code --unique true --yes`,
 			Operation: "set-datastore-column-unique",
 			Summary:   "make a column refuse repeated values, or allow them again (`--unique true|false`, guarded)",
 			Args:      []Arg{arg("datastore id"), arg("column name")},

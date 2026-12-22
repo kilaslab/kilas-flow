@@ -103,6 +103,14 @@ func TestMCPAnnotationsFollowWhatAVerbDoes(t *testing.T) {
 		"credential_update": {destructive: true, idempotent: true},
 		// A POST whose repetition changes nothing.
 		"workflow_activate": {destructive: true, idempotent: true},
+		// A merge patch is a PATCH whose repetition changes nothing.
+		"tenant_update": {destructive: true, idempotent: true},
+		// Minting twice makes two keys; resetting a password twice ends the
+		// sessions twice.
+		"api_key_create":            {destructive: true},
+		"tenant_users_set_password": {destructive: true},
+		"tenant_users_disable":      {destructive: true, idempotent: true},
+		"endpoint_list":             {readOnly: true},
 		// A GET that can write a local file over another.
 		"workflow_export": {destructive: true, idempotent: true},
 		// An edit appends a revision, and the old one stays.
@@ -542,8 +550,14 @@ func TestMCPInlineDocumentsAreOfferedWhereverFileIs(t *testing.T) {
 		}
 	}
 	want := []string{
+		"embed_create_session", "tenant_users_create", "tenant_users_set_password",
 		"credential_create", "credential_test_payload", "credential_update", "datastore_rows_import", "workflow_convert",
 		"workflow_create", "workflow_import", "workflow_run_draft", "workflow_update", "workflow_validate",
+	}
+	// The documents that carry a secret: these descriptions say so.
+	secret := map[string]bool{
+		"credential_create": true, "credential_update": true, "credential_test_payload": true,
+		"tenant_users_create": true, "tenant_users_set_password": true,
 	}
 	got := make([]string, 0, len(documents))
 	for name := range documents {
@@ -554,8 +568,8 @@ func TestMCPInlineDocumentsAreOfferedWhereverFileIs(t *testing.T) {
 	}
 	for name, description := range documents {
 		warns := strings.Contains(description, "transcript")
-		if strings.HasPrefix(name, "credential_") != warns {
-			t.Errorf("%s document description = %q; only a credential's should warn about the transcript", name, description)
+		if secret[name] != warns {
+			t.Errorf("%s document description = %q; warns about the transcript = %v, want %v", name, description, warns, secret[name])
 		}
 	}
 }

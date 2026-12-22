@@ -7,11 +7,25 @@ kilasflow_commands:
   - kilasflow tenant get
   - kilasflow tenant users
   - kilasflow tenant delete
+  - kilasflow tenant create
+  - kilasflow tenant update
+  - kilasflow tenant usage
+  - kilasflow tenant create-key
+  - kilasflow tenant users create
+  - kilasflow tenant users disable
+  - kilasflow tenant users enable
+  - kilasflow tenant users set-password
+  - kilasflow api-key list
+  - kilasflow api-key create
+  - kilasflow api-key revoke
+  - kilasflow embed create-session
   - kilasflow auth whoami
   - kilasflow context
   - kilasflow api
 kilasflow_operations:
   - create-tenant
+  - update-tenant
+  - get-tenant-usage
   - list-tenants
   - get-tenant
   - list-tenant-users
@@ -31,9 +45,6 @@ kilasflow_operations:
 kilasflow_nodes: []
 kilasflow_expression_roots: []
 kilasflow_not_shipped:
-  - 'No embed verb: create-embed-session and create-stream-ticket are served and reached through the escape hatch'
-  - 'No tenant api-keys verb: create-api-key, list-api-keys and revoke-api-key are served and reached through the escape hatch'
-  - 'No pack-install or tenant-create verbs: pack install and tenant create have no verbs yet'
   - 'No Go library: embedding is the embed session handshake, the iframe editor and the tenant-realm reads, never an import'
 ---
 
@@ -47,13 +58,13 @@ kilasflow_not_shipped:
 ## Strong defaults
 
 - Start from the validated example: `kilasflow skills show kilasflow-embedding --reference EXAMPLE.md` is the smallest workflow an embed session can be minted for, and says which scopes the host grants on purpose.
-- Provision a customer with operator operations, in this order: the tenant row (`create-tenant`, answered with `201` and a `Location`, and a duplicate id is `409`), its first account (`create-tenant-user`), then a key for the host's backend (`create-tenant-api-key`, which mints on another tenant's behalf). Tenant rows are operator-managed: there is no self-service signup (docs: guides/embedding).
-- One key per customer, held by your backend and never by a page. `create-api-key` mints a key for the calling tenant and returns the whole credential exactly once — the server keeps only a hash — `list-api-keys` reads one page without any secret, and `revoke-api-key` stops one immediately and permanently.
-- Account lifecycle is four operator operations on one tenant's accounts: `create-tenant-user` makes an account that can sign in immediately, `disable-tenant-user` stops it signing in from the next request while keeping the row so the workflows it authored still have a name, `enable-tenant-user` clears that marker so it signs in again with its existing password, and `set-tenant-user-password` is the operator's reset — the old password stops working at once.
+- Provision a customer with the operator's guarded verbs, in this order: the tenant row, `kilasflow tenant create <tenantId> --name <name> --yes` (`create-tenant`; a duplicate id is `409`), its first account, `kilasflow tenant users create <tenantId> --file account.json --yes` (`create-tenant-user`, whose document is `{email, name, password}`), then a key for the host's backend, `kilasflow tenant create-key <tenantId> --label <label> --yes` (`create-tenant-api-key`, which mints on another tenant's behalf and prints the key once). A host's own backend calls the same operations over HTTP. Tenant rows are operator-managed: there is no self-service signup (docs: guides/embedding).
+- One key per customer, held by your backend and never by a page. `kilasflow api-key create --label <label> --yes` (`create-api-key`) mints a key for the calling tenant and returns the whole credential exactly once — the server keeps only a hash — `kilasflow api-key list` (`list-api-keys`) reads one page without any secret, and `kilasflow api-key revoke <keyId> --yes` (`revoke-api-key`) stops one immediately and permanently.
+- Account lifecycle is four guarded operator verbs on one tenant's accounts: `kilasflow tenant users create` (`create-tenant-user`) makes an account that can sign in immediately, `kilasflow tenant users disable <tenantId> <userId> --yes` (`disable-tenant-user`) stops it signing in from the next request while keeping the row so the workflows it authored still have a name, `kilasflow tenant users enable` (`enable-tenant-user`) clears that marker so it signs in again with its existing password, and `kilasflow tenant users set-password <tenantId> <userId> --file password.json --yes` (`set-tenant-user-password`) is the operator's reset — the old password stops working at once. A password is read from `--file` and has no flag, so it stays out of shell history; as an MCP tool, pass `file` rather than the inline `document` to keep it out of the transcript.
 - A key can be narrowed instead of tenant-wide: the `scopes` vocabulary an embed session uses except `workflow:publish` and `workflow:activate`, an optional `workflowId` binding, and an optional `expiresAt`. A workflow binding without scopes is refused, because a tenant-wide key is not narrowed.
 - Verify which tenant a configured credential acts as with `kilasflow auth whoami`, which is the `get-me` operation and prints `tenantId`, `kind`, `label`, `keyId` and `userId`. Begin a session with `kilasflow context`, one read-only call covering the server, the identity, workflows, datastores and node types.
-- The operator's view of the deployment is three read-only verbs, each requiring an operator credential: `kilasflow tenant list` (`list-tenants`), `kilasflow tenant get <id>` (`get-tenant`) and `kilasflow tenant users <id>` (`list-tenant-users`, whose projection carries no password hash). Offboarding is the fourth, `kilasflow tenant delete <id> --yes`. A customer's own key gets the refusal as exit 3 with `error.code = "scope_denied"`, never a quietly filtered listing.
-- Mint the editor session with the escape hatch: `kilasflow api create-embed-session --body @session.json` (`--path name=value`, `--body @file.json` and `--list` are the verb's own flags). The body names exactly one subject — `workflowId` or `datastoreId`, never both — plus `scopes`, the exact `origin`, and optionally `ttlSeconds` and `branding`. The response carries the token, where to load the iframe, its expiry, the granted scopes, the origin and the merged branding; a datastore session has an empty `embedUrl` because it has no editor to open.
+- The operator's view of the deployment is four read-only verbs, each requiring an operator credential: `kilasflow tenant usage <id>` (`get-tenant-usage`, what a customer used over a range of days, for billing), `kilasflow tenant list` (`list-tenants`), `kilasflow tenant get <id>` (`get-tenant`) and `kilasflow tenant users <id>` (`list-tenant-users`, whose projection carries no password hash). `kilasflow tenant update <id> --settings '<json>' --yes` (`update-tenant`) changes a customer's limits as a merge patch, where `null` removes a setting. Offboarding is `kilasflow tenant delete <id> --yes`. A customer's own key gets the refusal as exit 3 with `error.code = "scope_denied"`, never a quietly filtered listing.
+- Mint the editor session from the host's backend; to try one from a shell, `kilasflow embed create-session --file session.json --yes` (`create-embed-session`), guarded because it mints a token, which `--quiet` prints alone. The body names exactly one subject — `workflowId`, `datastoreId` or `workspace` — plus `scopes`, the exact `origin`, and optionally `ttlSeconds` and `branding`. The response carries the token, where to load the iframe, its expiry, the granted scopes, the origin and the merged branding; a datastore session has an empty `embedUrl` because it has no editor to open.
 - The scope vocabulary is seven values: `workflow:read`, `workflow:write`, `workflow:run`, `workflow:publish`, `workflow:activate`, `datastore:read`, `datastore:write`. A session must carry at least one, and implication runs downward only — write, run, publish and activate each imply read, datastore:write implies datastore:read. Nothing implies write, run, publish or activate, and a scope outside the vocabulary is refused at mint rather than ignored.
 - Publishing and activation are three levels a host grants on purpose: `workflow:write` saves drafts and is refused a publish, `workflow:publish` pins a named revision as the version production traffic runs, and `workflow:activate` turns the workflow on and off through the same compile and `node.not_available` checks as the dashboard. Both are embed-session scopes only; a scoped API key cannot be minted with them.
 - Sessions are minutes, not hours: fifteen by default (`embed.session_ttl`, env `KILASFLOW_EMBED_SESSION_TTL`), thirty maximum, `ttlSeconds` per request. A configured default outside one second to thirty minutes refuses the boot.
@@ -69,8 +80,10 @@ kilasflow_not_shipped:
 what are you doing?
 |
 +-- a customer signs up
-|     -> create-tenant, then create-tenant-user, then create-tenant-api-key
-|        all three are operator operations through kilasflow api
+|     -> kilasflow tenant create <tenantId> --yes
+|        kilasflow tenant users create <tenantId> --file account.json --yes
+|        kilasflow tenant create-key <tenantId> --label <label> --yes
+|        all three need the operator credential
 |
 +-- the end user opens the editor
 |     -> create-embed-session for ONE workflow and ONE exact origin
@@ -99,9 +112,6 @@ what are you doing?
 
 ## Not shipped yet
 
-- No embed verb: create-embed-session and create-stream-ticket are served and reached through the escape hatch. Mint both with `kilasflow api`, passing the body with `--body @file.json` (or `--body -` from stdin) and reading the token, the embed URL and the expiry out of the envelope.
-- No tenant api-keys verb: create-api-key, list-api-keys and revoke-api-key are served and reached through the escape hatch. `kilasflow api create-api-key`, `kilasflow api list-api-keys` and `kilasflow api revoke-api-key --path id=<keyId>` are the calls; nothing in the verb tree mints or revokes a key. The one key operation under a tenant is create-tenant-api-key, an operator action on another tenant's behalf, and it is reached the same way.
-- No pack-install or tenant-create verbs: pack install and tenant create have no verbs yet. Tenant create is an operation the server serves, so reach it with `kilasflow api <operation-id>` and `--body @file.json`, and treat the guarded writes as user decisions rather than agent housekeeping. Credential, schedule, datastore and tenant deletes do have guarded verbs that take `--yes`.
 - No Go library: embedding is the embed session handshake, the iframe editor and the tenant-realm reads, never an import. A host integration talks to the HTTP API with its own client (the TypeScript SDK, `@kilaslab/flow-sdk`, and its reference host example), and there is no Go package for a host application to link against.
 
 ## Anti-patterns

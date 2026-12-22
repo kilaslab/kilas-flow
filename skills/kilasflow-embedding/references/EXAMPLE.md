@@ -77,6 +77,6 @@ kilasflow api create-embed-session --schema
 
 `auth whoami` proves which tenant the configured key acts as before anything is
 created, and `--schema` prints the request body the session mint takes. The
-session itself is minted with `kilasflow api create-embed-session --body
-@session.json` using the customer's key, then handed to the page, never to the
+session itself is minted with `kilasflow embed create-session --file
+session.json --yes` using the customer's key, then handed to the page, never to the
 frame before it announces itself.

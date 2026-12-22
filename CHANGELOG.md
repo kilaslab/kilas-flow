@@ -32,6 +32,24 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- **The CLI and MCP reach the rest of the product with their own verbs.** What
+  only `kilasflow api` reached before now has a verb and so an MCP tool:
+  `workflow run-draft` runs a document without saving it, beside `workflow
+  convert`, `contract` and `set-metadata`; `exec document`, `binary` and
+  `chat-reply`; `event publish`; `node schema`, `icon` and `grammar`;
+  `credential types` and `test-payload`; `datastore columns unique`,
+  `endpoint-workflow` and `files upload|download|clear`; `variable
+  list|create|update|delete`; `tenant create|update|usage|create-key` and
+  `tenant users create|disable|enable|set-password`; `api-key
+  list|create|revoke`; `endpoint list|openapi|requests|stats` and `endpoint keys
+  list|create|delete`; `overview`, `usage`, `notification deliveries` and `embed
+  create-session`. A minted key or token is shown once, and `--quiet` prints it
+  rather than an id. Passwords are read from `--file`, never from a flag. A test
+  fails when the API gains an operation with neither a verb nor a stated reason.
+
+- **`datastore columns add` takes every column type,** with `--unique`,
+  `--required`, `--default`, `--option`, `--references` and `--accept`.
+
 - **Editing a workflow, writing rows and setting schedules have their own CLI verbs, and so their own MCP tools.**
   An agent reached these only through the generic `api` verb.
   `workflow update` saves an edited document, takes back exactly what `workflow
@@ -560,6 +578,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   activation. See [Chat Trigger](docs/src/content/docs/concepts/chat-trigger.md).
 
 ### Changed
+
+- **`kilasflow api` and the MCP `api` tool ask for confirmation on more
+  operations,** as the verbs that wrap them do: `create-tenant`, `update-tenant`,
+  `create-tenant-api-key`, `create-tenant-user`, `disable-tenant-user`,
+  `enable-tenant-user`, `set-tenant-user-password`, `create-api-key`,
+  `revoke-api-key`, `create-endpoint-key`, `delete-endpoint-key`,
+  `create-embed-session`, `set-datastore-column-unique`, `clear-datastore-file`,
+  `create-variable`, `update-variable` and `delete-variable`. A script that calls
+  one through `api` adds `--yes` (`confirm: true` over MCP).
 
 - **`kilasflow api` asks for `--yes` on five more operations.** `publish-workflow-version`,
   `create-schedule`, `update-schedule`, `delete-schedule` and

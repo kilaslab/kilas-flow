@@ -359,6 +359,54 @@ func guardedInvocations(t *testing.T) map[string]guardedInvocation {
 			operation: "delete-variable", args: []string{"var_1"},
 			method: http.MethodDelete, path: apiPrefix + "/variables/var_1",
 		},
+		"tenant create": {
+			operation: "create-tenant", args: []string{"globex"},
+			method: http.MethodPost, path: apiPrefix + "/tenants",
+		},
+		"tenant update": {
+			operation: "update-tenant", args: []string{"acme", "--settings", `{"limits":null}`},
+			method: http.MethodPatch, path: apiPrefix + "/tenants/acme",
+		},
+		"tenant create-key": {
+			operation: "create-tenant-api-key", args: []string{"acme", "--label", "backend"},
+			method: http.MethodPost, path: apiPrefix + "/tenants/acme/api-keys",
+		},
+		"tenant users create": {
+			operation: "create-tenant-user", args: []string{"acme", "--file", document},
+			method: http.MethodPost, path: apiPrefix + "/tenants/acme/users",
+		},
+		"tenant users disable": {
+			operation: "disable-tenant-user", args: []string{"acme", "usr_1"},
+			method: http.MethodPost, path: apiPrefix + "/tenants/acme/users/usr_1/disable",
+		},
+		"tenant users enable": {
+			operation: "enable-tenant-user", args: []string{"acme", "usr_1"},
+			method: http.MethodPost, path: apiPrefix + "/tenants/acme/users/usr_1/enable",
+		},
+		"tenant users set-password": {
+			operation: "set-tenant-user-password", args: []string{"acme", "usr_1", "--file", document},
+			method: http.MethodPost, path: apiPrefix + "/tenants/acme/users/usr_1/password",
+		},
+		"api-key create": {
+			operation: "create-api-key", args: []string{"--label", "agent"},
+			method: http.MethodPost, path: apiPrefix + "/api-keys",
+		},
+		"api-key revoke": {
+			operation: "revoke-api-key", args: []string{"key_9"},
+			method: http.MethodDelete, path: apiPrefix + "/api-keys/key_9",
+		},
+		"endpoint keys create": {
+			operation: "create-endpoint-key", args: []string{"--name", "partner"},
+			method: http.MethodPost, path: apiPrefix + "/endpoint-keys",
+		},
+		"endpoint keys delete": {
+			operation: "delete-endpoint-key", args: []string{"ek_1"},
+			method: http.MethodDelete, path: apiPrefix + "/endpoint-keys/ek_1",
+		},
+		"embed create-session": {
+			operation: "create-embed-session", args: []string{"--file", document},
+			method: http.MethodPost, path: apiPrefix + "/embed-sessions",
+		},
 		"tenant delete": {
 			operation: "delete-tenant", args: []string{"acme"},
 			method: http.MethodDelete, path: apiPrefix + "/tenants/acme",
@@ -742,7 +790,10 @@ func sortedGuardedPaths(want map[string]guardedInvocation) []string {
 // authority gate. Adding a verb here is a decision about what an agent token may
 // do, so the list is spelled out rather than read from the registry.
 func TestConsentOnlyVerbsAreTheOnesAScopedTokenMayDo(t *testing.T) {
-	want := map[string]bool{"datastore rows delete": true}
+	want := map[string]bool{
+		"datastore rows delete": true, "datastore files clear": true,
+		"variable create": true, "variable update": true, "variable delete": true,
+	}
 	for _, verb := range registry() {
 		if verb.ConsentOnly != want[verb.Path] {
 			t.Errorf("verb %q ConsentOnly = %v, want %v", verb.Path, verb.ConsentOnly, want[verb.Path])

@@ -1,7 +1,7 @@
 ---
 id: FEAT-c7mv4q
 title: "Every feature an agent uses has its own CLI verb and MCP tool"
-status: doing
+status: done
 priority: high
 labels:
     - cli
@@ -27,9 +27,9 @@ Workflows, rows and schedules:
 
 The rest of the surface:
 
-- [ ] Workflow drafts, contract, metadata and fragments, execution documents, binaries and chat replies, node schema, icon and grammar, credential types and unsaved tests, data-table files, unique columns and endpoint workflows, events, overview and usage have verbs.
-- [ ] Variables, API endpoints and their keys, API keys, tenants and tenant users, and embed sessions have verbs; every one that mints a credential is guarded.
-- [ ] The operations that stay without a verb are named in the CLI reference with the reason.
+- [x] Workflow drafts, contract, metadata and fragments, execution documents, binaries and chat replies, node schema, icon and grammar, credential types and unsaved tests, data-table files, unique columns and endpoint workflows, events, overview and usage have verbs.
+- [x] Variables, API endpoints and their keys, API keys, tenants and tenant users, and embed sessions have verbs; every one that mints a credential is guarded.
+- [x] The operations that stay without a verb are named in the CLI reference with the reason.
 
 # Notes
 

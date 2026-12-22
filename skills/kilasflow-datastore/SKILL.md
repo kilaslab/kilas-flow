@@ -62,7 +62,6 @@ kilasflow_nodes:
 kilasflow_expression_roots:
   - $json
 kilasflow_not_shipped:
-  - 'No pack-install or tenant-create verbs: pack install and tenant create have no verbs yet'
   - 'No storage substitution for the datastore: one database serves every tenant, and there is no interface a host implements'
 ---
 
@@ -136,7 +135,6 @@ what are you doing?
 
 ## Not shipped yet
 
-- No pack-install or tenant-create verbs: pack install and tenant create have no verbs yet. Tenant create is served, so reach it with `kilasflow api <operation-id>` and `--path`/`--body` until a verb exists for it; pack install has no operation at all. Credential, schedule, datastore and tenant deletes do have guarded verbs that take `--yes`.
 - No storage substitution for the datastore: one database serves every tenant, and there is no interface a host implements. Size the server's database for the tables the tenant writes, and treat a datastore as tenant data that lives in that database rather than in a store the host supplies.
 
 ## Anti-patterns

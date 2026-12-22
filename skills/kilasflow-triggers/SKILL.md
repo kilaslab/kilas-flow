@@ -44,8 +44,7 @@ kilasflow_nodes:
   - kilasflow.respondToWebhook
   - kilasflow.errorTrigger
 kilasflow_expression_roots: []
-kilasflow_not_shipped:
-  - 'No pack-install or tenant-create verbs: pack install and tenant create have no verbs yet'
+kilasflow_not_shipped: []
 ---
 
 ## Non-negotiables
@@ -124,9 +123,6 @@ a workflow did not start
       -> a compile refusal, not a trigger problem: nothing was queued
 ```
 
-## Not shipped yet
-
-- No pack-install or tenant-create verbs: pack install and tenant create have no verbs yet. Tenant create is reached through `kilasflow api`; pack install has no operation at all. Credential, schedule, datastore and tenant deletes do have guarded verbs that take `--yes`.
 
 ## Anti-patterns
 
