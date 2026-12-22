@@ -93,7 +93,17 @@ describe('a webhook node with no address to show', () => {
 	});
 
 	it('is loading until the lookup answers', () => {
-		expect(address({ bindings: undefined })).toEqual({ kind: 'loading' });
+		expect(address({ bindings: undefined })).toMatchObject({ kind: 'loading' });
+	});
+
+	it('knows while loading how long the address will be and what it will say, so nothing moves when it lands', () => {
+		for (const active of [true, false]) {
+			const loading = address({ bindings: undefined, active });
+			const ready = address({ bindings: [MINTED], active });
+			if (loading.kind !== 'loading' || ready.kind !== 'ready') throw new Error('unexpected kinds');
+			expect(loading.urlLength).toBe(ready.url.length);
+			expect(loading.live).toBe(ready.live);
+		}
 	});
 
 	it('is unavailable when the lookup failed, and does not fall back to a guess', () => {

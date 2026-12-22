@@ -15,7 +15,11 @@ export type WebhookAddress =
 	| { kind: 'needs-path' }
 	/** A path is set but the saved revision does not carry it, so no route exists to ask about. */
 	| { kind: 'needs-save' }
-	| { kind: 'loading' }
+	/**
+	 * The lookup is in flight. `urlLength` is how long the address will be and
+	 * `live` what it will say, so its placeholder can take the same room.
+	 */
+	| { kind: 'loading'; urlLength: number; live: boolean }
 	/** The lookup failed. Not fatal: the rest of the panel is unaffected. */
 	| { kind: 'unavailable' }
 	/** The lookup succeeded and the server binds nothing to this node. */
@@ -65,6 +69,9 @@ export function absoluteWebhookURL(url: string, origin: string): string {
  */
 export const API_ENDPOINT_NODE_TYPE = 'kilasflow.apiEndpoint';
 
+/** A minted route's length: 16 random bytes in hex (mintWebhookRoute, internal/repository/webhooks.go). */
+const ROUTE_LENGTH = 32;
+
 export type WebhookAddressInput = {
 	declaration: WebhookDeclaration;
 	/** The node on the canvas, saved or not. */
@@ -82,7 +89,7 @@ export function webhookAddress(input: WebhookAddressInput): WebhookAddress {
 	if (webhookPathOf(input.declaration, input.node) === '') return { kind: 'needs-path' };
 	if (!savedNodeBinds(input.declaration, input.saved)) return { kind: 'needs-save' };
 	if (input.failed) return { kind: 'unavailable' };
-	if (!input.bindings) return { kind: 'loading' };
+	if (!input.bindings) return { kind: 'loading', urlLength: absoluteWebhookURL('/webhook/', input.origin).length + ROUTE_LENGTH, live: input.active };
 	const binding = input.bindings.find((candidate) => candidate.nodeId === input.node.id);
 	if (!binding) return { kind: 'unbound' };
 	return { kind: 'ready', url: absoluteWebhookURL(binding.url, input.origin), live: input.active };

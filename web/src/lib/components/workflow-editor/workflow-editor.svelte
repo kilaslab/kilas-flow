@@ -153,7 +153,7 @@
 	import { createRevealGate } from '#lib/workflow-editor/reveal-gate.js';
 	import { fitPaddingBeside, shownSaveError } from '#lib/workflow-editor/save-feedback.js';
 	import { mediaQuery } from '#lib/workflow-editor/media.svelte.js';
-	import { afterExit, canvasDuration, revealDuration, wheelZoomViewport } from '#lib/workflow-editor/motion.js';
+	import { afterExit, afterNextPaint, canvasDuration, revealDuration, wheelZoomViewport } from '#lib/workflow-editor/motion.js';
 	import { railWidth } from '#lib/workflow-editor/rail-width.svelte.js';
 	import { isAnnotation } from '#lib/workflow-editor/node-visual.js';
 	import { chatHasMemory, chatRespondsWithNodes, chatTriggerIn, type ChatSendPayload } from '#lib/workflow-editor/chat.js';
@@ -780,6 +780,22 @@
 	const INSPECTOR_EXIT = 'animate-out fade-out-0 slide-out-to-right-4 duration-(--kf-dur-exit) ease-(--kf-ease-in) fill-mode-forwards';
 	let inspectorShown = $state.raw<{ node: WorkflowNode; definition: Definition } | null>(null);
 	let inspectorLeaving = $state(false);
+	// The panel's column, the canvas's new width and the reveal land in the
+	// frame that opens it; the fields inside are built in the next one, while
+	// the panel is still all but transparent. Together they were one frame of
+	// 50 to 67 ms beside a 300-node canvas on CI. The reveal stays in the first:
+	// a frame later, the narrower canvas had already dropped the tiles at its
+	// right edge and had to mount them again (100 ms). Moving to another node, the
+	// panel already open, swaps its fields at once as before.
+	let inspectorFilled = $state(false);
+	const inspectorOpen = $derived(inspectorShown !== null);
+	$effect(() => {
+		if (!inspectorOpen) {
+			inspectorFilled = false;
+			return;
+		}
+		return afterNextPaint(() => (inspectorFilled = true));
+	});
 	$effect.pre(() => {
 		const node = showInspector ? selectedNode : null;
 		const definition = showInspector ? selectedDefinition : null;
@@ -2666,9 +2682,14 @@
 
 	<div class="relative flex min-h-0 flex-1 flex-col overflow-x-clip lg:grid" style={showInspector || selectedUncatalogued ? `grid-template-columns: minmax(0,1fr) ${railWidth.px}px` : 'grid-template-columns: minmax(0,1fr)'}>
 		<!-- tabindex makes this a place focus can land after a node is deleted; -1
-		     keeps it out of the tab sequence. -->
+		     keeps it out of the tab sequence.
+		     will-change keeps the canvas on a compositor layer of its own: without
+		     it, a panel that animates over the canvas (the node picker) had every
+		     tile under it painted again as it opened, which on 300 nodes stalled
+		     its entrance (FEAT-ys734v AC2). opacity rather than transform, which
+		     would also make this the containing block of fixed descendants. -->
 		<div class="flex min-h-0 flex-1 flex-col">
-		<div bind:this={canvasRegion} bind:clientWidth={canvasWidth} bind:clientHeight={canvasHeight} tabindex="-1" class="focus-region relative min-h-0 flex-1 overflow-hidden" data-testid="workflow-canvas">
+		<div bind:this={canvasRegion} bind:clientWidth={canvasWidth} bind:clientHeight={canvasHeight} tabindex="-1" class="focus-region relative min-h-0 flex-1 overflow-hidden will-change-[opacity]" data-testid="workflow-canvas">
 			<!-- Selection must not reorder the canvas: a sticky note selected with
 			     the default elevation jumped above the steps it groups and hid
 			     them, and its own ring is visible without the lift. -->
@@ -2868,13 +2889,15 @@
 				data-testid="node-inspector"
 			>
 				<RailGrip />
-				<div class="flex h-full min-h-0 flex-col">
-					<div class="min-h-0 flex-1">
-						<PropertiesPanel node={shown.node} definition={shown.definition} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} {workflowNodeNames} upstreamFieldPaths={selectedFieldPaths} expressionPreview={selectedExpressionPreview} pinned={selectedPinned} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} onReplace={locked ? undefined : () => selectedNode && openPickerForReplace(selectedNode.id)} suggestedReplacement={selectedSuggestion?.displayName ?? null} />
-					</div>
-					{@render lastRunSection(false)}
-					{#if shown.definition.version !== shown.node.typeVersion}
-						<p class="shrink-0 border-t border-border px-3 py-1 text-2xs leading-4 text-muted-foreground">{m.editor_resolved_version({ stored: shown.node.typeVersion, resolved: shown.definition.version })}</p>
+				<div class="flex h-full min-h-0 flex-col bg-card">
+					{#if inspectorFilled}
+						<div class="min-h-0 flex-1">
+							<PropertiesPanel node={shown.node} definition={shown.definition} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} {workflowNodeNames} upstreamFieldPaths={selectedFieldPaths} expressionPreview={selectedExpressionPreview} pinned={selectedPinned} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} onReplace={locked ? undefined : () => selectedNode && openPickerForReplace(selectedNode.id)} suggestedReplacement={selectedSuggestion?.displayName ?? null} />
+						</div>
+						{@render lastRunSection(false)}
+						{#if shown.definition.version !== shown.node.typeVersion}
+							<p class="shrink-0 border-t border-border px-3 py-1 text-2xs leading-4 text-muted-foreground">{m.editor_resolved_version({ stored: shown.node.typeVersion, resolved: shown.definition.version })}</p>
+						{/if}
 					{/if}
 				</div>
 			</aside>
