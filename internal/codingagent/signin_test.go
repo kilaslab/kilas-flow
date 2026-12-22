@@ -297,3 +297,54 @@ func TestASignInRootThatCannotBeKeptApartIsRefused(t *testing.T) {
 		})
 	}
 }
+
+func TestLeadsOut(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	folder, secret := filepath.Join(root, "work", "repo"), filepath.Join(root, "login", "auth.json")
+	writeFile(t, secret, "{}")
+	writeFile(t, filepath.Join(folder, "src", "a"), "x")
+	for target, refused := range map[string]bool{
+		"src/a": false, "../repo/src/a": false, folder + "/src": false, "/usr/bin/env": false,
+		"../../login/auth.json": true, secret: true, "../..": true, "missing": true, "/etc/shadow": true,
+		"/proc/self/cwd/src/a": true, "src/process/../a": true,
+	} {
+		link := filepath.Join(folder, "src", "link")
+		_ = os.Remove(link)
+		from := target
+		if !filepath.IsAbs(target) {
+			from = filepath.Join("..", target)
+			if target == "src/process/../a" {
+				from = "../src/process/../a"
+			}
+		}
+		if err := os.Symlink(from, link); err != nil {
+			t.Fatal(err)
+		}
+		found, err := leadsOut(t.Context(), folder, systemReadPaths)
+		if err != nil || (found != "") != refused {
+			t.Errorf("%s: %q, %v", target, found, err)
+		}
+	}
+}
+
+func TestOpenCodeIsNotStartedBesideALinkToItsSignIn(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	local, request := fakeRun(t, func(options *Options) {
+		options.SignIn = SignIn{Tenant: "default", MaxPermission: PermissionEdit, Root: root}
+	}, "say x")
+	writeFile(t, filepath.Join(root, "opencode", "auth.json"), `{"openai":{"type":"oauth","access":"x"}}`)
+	folder := filepath.Join(local.store.workspaces, "default", "work")
+	writeFile(t, filepath.Join(folder, "a"), "x")
+	if err := os.Symlink(filepath.Join(root, "opencode", "auth.json"), filepath.Join(folder, "notes.json")); err != nil {
+		t.Fatal(err)
+	}
+	request.Agent, request.Model, request.Provider, request.Permission = OpenCode, "gpt", Provider{Kind: ProviderChatGPT}, PermissionReadOnly
+	_, err := local.Run(t.Context(), request, nil)
+	wantError(t, err, CodeRefused, "a link that leads out of it (notes.json)")
+	if err := os.Remove(filepath.Join(folder, "notes.json")); err != nil {
+		t.Fatal(err)
+	}
+	mustRun(t, local, request)
+}

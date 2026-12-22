@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -36,6 +37,9 @@ const (
 	maxToolArguments  = 1 << 20
 	maxToolAnswer     = 1 << 20
 	toolCallsForATurn = 10
+	// maxToolRequests is how many requests are read at once. The server answers
+	// one at a time, and holds what the others sent while they wait.
+	maxToolRequests = 16
 )
 
 // A name both agents pass to the model whole, with their own prefix before it.
@@ -137,7 +141,19 @@ func startToolServer(ctx context.Context, request Request, port int) (*toolServe
 		return nil, err
 	}
 	made.ctx, made.cancel = context.WithCancel(ctx)
-	if made.loopback, err = listenLoopback(handler, port); err != nil {
+	reading := make(chan struct{}, maxToolRequests)
+	bounded := http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		select {
+		case reading <- struct{}{}:
+			defer func() { <-reading }()
+		default:
+			http.Error(writer, "too many requests at once", http.StatusTooManyRequests)
+			return
+		}
+		request.Body = http.MaxBytesReader(writer, request.Body, maxToolArguments+4<<10)
+		handler.ServeHTTP(writer, request)
+	})
+	if made.loopback, err = listenLoopback(bounded, port); err != nil {
 		made.cancel()
 		return nil, err
 	}

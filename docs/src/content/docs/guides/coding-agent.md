@@ -8,6 +8,11 @@ The **Coding Agent** node (`kilasflow.codingAgent`) starts
 [OpenCode](https://opencode.ai/) without a screen, gives it a task and a folder,
 and goes on with its answer, the files it changed and what it cost.
 
+It takes what the AI Agent node takes: a [memory](#memory), the workflow's own
+[tools](#tools), an [output parser](#an-answer-in-a-shape), and besides those
+[skills](#skills). It runs on an API key, or on
+[your own subscription](#your-own-subscription).
+
 It is the one node that runs somebody else's program on a machine, so it is off
 until the server's operator switches it on, and it is not in the node picker
 before then.
@@ -59,7 +64,7 @@ echo "KILASFLOW_CODINGAGENT_RUNNER_TOKEN=$(openssl rand -hex 32)" >> .env
 docker compose -f compose.yaml -f compose.agent-runner.yaml up -d --build
 ```
 
-This builds an image with the KilasFlow binary, git and both agents, and starts
+This builds an image with the KilasFlow binary, git, Python 3, Node.js and both agents, and starts
 it as `kilasflow agent-runner`. It has no published port, no database, no
 encryption key and no Docker socket. To give agents your project's toolchain,
 build an image `FROM kilasflow-agent-runner:local` and install it under `/usr`.
@@ -95,12 +100,13 @@ both. The rest are in the
 | --- | --- |
 | **Agent** | Claude Code or OpenCode. |
 | **Prompt** | The task. An expression works, and the node runs once for each item. |
-| **Credential** | An API key: Anthropic for Claude Code; Anthropic, OpenAI (or anything that speaks its chat completions) or OpenRouter for OpenCode. |
+| **Sign In With** | An API key, or the [subscription](#your-own-subscription) signed in to on the server. |
+| **Credential** | The API key: Anthropic for Claude Code; Anthropic, OpenAI (or anything that speaks its chat completions) or OpenRouter for OpenCode. |
 | **Model** | A model of that provider's. OpenCode needs one. |
 | **Folder** | Where it works, inside the workspace's own directory. Made when missing and kept between runs. |
 | **Permission** | See below. It cannot be an expression, so an item cannot raise it. |
-| **Continue Session** | The `sessionId` of an earlier run, to go on with that conversation. |
-| **Options** | Standing instructions, a public repository to clone into an empty folder, a JSON Schema for the answer (Claude Code), and limits: 20 turns, $1 and 10 minutes unless you say otherwise. |
+| **Continue Session** | The `sessionId` of an earlier run, to go on with that conversation. A connected memory does this for you. |
+| **Options** | Standing instructions, a public repository to clone into an empty folder, a JSON Schema for the answer, and limits: 20 turns, $1 and 10 minutes unless you say otherwise. |
 
 | Permission | The agent may |
 | --- | --- |
@@ -132,7 +138,8 @@ The node returns, for each item:
 ```
 
 `costUsd` is the agent's own estimate at list prices, and `null` where it knows
-none. `structured` is there when you gave a schema. What the agent did, step by
+none. `structured` is there when you gave a schema, and `notes` when there is
+something to know about how the run was set up. What the agent did, step by
 step, is in the node's **Console** tab, live and afterwards. All of it is the
 agent's word: a hostile file can shape the text, so check what matters another
 way, such as running the tests in a node of their own.
@@ -160,13 +167,155 @@ kilasflow workflow create --file examples/workflows/coding-agent-review.json
 kilasflow node describe kilasflow.codingAgent   # every field, for an agent that writes workflows
 ```
 
-## Why an API key and not a subscription
+## Memory
 
-Anthropic does not let other products offer a Claude.ai sign-in or its limits,
-so the node takes an API key and nothing else. Use your own, or let each
-customer bring theirs. Claude Code is Anthropic's software under
-[its commercial terms](https://code.claude.com/docs/en/legal-and-compliance);
-OpenCode is MIT licensed. KilasFlow is affiliated with neither.
+Connect a memory node (Simple Memory, Postgres or Redis Chat Memory) and runs
+with the same session key are one conversation, as they are for the AI Agent. Set
+the key to whatever names the conversation, such as `{{ $json.sessionId }}` from
+a chat.
+
+The memory holds what was asked and answered. The agent's own session holds far
+more, what it read and did, so the node goes on with that session as long as it
+is still what the memory says. When it is not, because the memory was cleared or
+written by another node, or the session has expired, the agent starts a new one
+and is told what the memory holds. A run that fails is not remembered.
+
+Keys are kept apart by tenant and by workflow, and a session belongs to one agent
+and one folder. The memory's limit on messages bounds what a new session is told,
+and not what a session that goes on has in mind.
+
+## Tools
+
+Connect any tool that fits the AI Agent: HTTP Request, Workflow, Data Table, Code,
+MCP Client, Vector Store and the app nodes. Both agents can call them, at every
+permission, so a tool that sends mail does so also for an agent that may only
+read files.
+
+For the length of the run the agent finds the tools on an MCP server of
+KilasFlow's own, which lists the connected ones and nothing else. A call runs in
+the KilasFlow server, with the credential and the
+[outbound rules](/concepts/safety-boundaries/#outbound-http) it would have under
+the AI Agent. The agent is told what the tool answered and never holds the
+credential. With a runner, calls travel back over the connection the run was
+asked on, so the runner needs no way in to the server. Each call is in the node's
+AI log. MCP servers a folder configures are still ignored.
+
+It works the other way round too: give an AI Agent a Workflow Tool that points at
+a workflow with a Coding Agent in it, and it hands over the coding. A Coding Agent
+can call another one this way, in a folder of its own. Two that call each other
+into the folder the other is working in wait for one another until their time is
+up.
+
+## An answer in a shape
+
+Connect a **Structured Output Parser**, or write a JSON Schema into **Options →
+Output Schema**; a connected parser wins. The answer is checked against it and
+returned as `structured`. One that does not fit is sent back to the agent with
+what was wrong, twice or as often as the parser says, out of what is left of the
+run's turns and cost. The agent can change nothing while it corrects itself. If it
+still does not fit, the node fails and says where.
+
+## Skills
+
+A [skill](https://agentskills.io/) is a folder with a `SKILL.md`: a name, a
+description the agent chooses it by, and instructions it loads only when it needs
+them. Connect one **Agent Skill** node for each. It is
+
+- **written here**, the whole `SKILL.md` in the node, or
+- in a **git repository**: a public `https` address, the skill's folder, and the
+  commit. A commit and not a branch, so nobody can change what your agent is told
+  by pushing. Its other files come along, up to 1000 files and 20 MiB.
+
+The agent gets the connected skills and no others, neither the folder's nor its
+own. Of a skill's front matter only the name and description are kept: one cannot
+give itself tools, hooks or commands that run as it loads.
+
+A skill's scripts are run by the agent in its own shell, inside the same walls as
+any other command. So:
+
+- **The permission has to allow the command.** *Edit files and run any command*
+  does; with listed commands, list the interpreter, such as `python3 *`. Below
+  that the agent can read a script and not run it, and the node says so in its
+  `notes` and its console.
+- **The interpreter has to be there.** The runner image has Python 3 and Node.js.
+  On your own machine it is whatever is installed under `/usr`.
+- **So do its packages.** With the network closed, as it is by default, `pip
+  install` fails. Install what a skill needs on the machine, or in an image of
+  your own `FROM kilasflow-agent-runner:local`.
+
+Read a skill before you connect it. It is instructions to a program that acts.
+
+## Your own subscription
+
+For a server that is yours alone, an agent can run on the subscription you
+already have: **Claude** for Claude Code, **ChatGPT** or **GitHub Copilot** for
+OpenCode. You sign in once, with the agent's own program, on the machine that
+runs it. KilasFlow has no sign-in page and no field for a token. It does not store
+the sign-in in its database, and does not pass those model calls through its
+proxy: the agent's program calls its maker itself, as it does in your terminal.
+
+Name the one workspace that may use it. `default` is the one a new server has:
+
+```yaml
+# config.yaml
+codingagent:
+  mode: host
+  subscription_tenant: default
+```
+
+Then sign in, as the user the server runs as, to a folder set aside for it
+(`codingagent.login_root`, `./data/agents/login` by default) and not to your own
+`~/.claude`:
+
+```sh
+# Claude Code
+CLAUDE_CONFIG_DIR=./data/agents/login/claude claude auth login
+# OpenCode: choose OpenAI (ChatGPT) or GitHub Copilot
+XDG_DATA_HOME=./data/agents/login opencode auth login
+```
+
+`claude setup-token` prints a token that lasts a year. To use that instead, put it
+in the server's environment as `CLAUDE_CODE_OAUTH_TOKEN`, not in `config.yaml`.
+
+With the [runner container](#in-a-container), set the workspace in `.env` and sign
+in inside the container:
+
+```sh
+echo "KILASFLOW_CODINGAGENT_SUBSCRIPTION_TENANT=default" >> .env
+docker compose -f compose.yaml -f compose.agent-runner.yaml up -d
+docker compose -f compose.yaml -f compose.agent-runner.yaml exec -it agent-runner \
+  env CLAUDE_CONFIG_DIR=/data/login/claude claude auth login
+docker compose -f compose.yaml -f compose.agent-runner.yaml exec -it agent-runner \
+  env XDG_DATA_HOME=/data/login opencode auth login
+```
+
+or put `CLAUDE_CODE_OAUTH_TOKEN` in `.env`, which reaches the runner alone.
+
+On the node, set **Sign In With** to *Subscription on the server*. The server's
+log says at its start which subscriptions it found, or the runner's does.
+
+What to know before you do:
+
+- **It is for one person.** Other tenants are refused, and so is the named
+  workspace once a second person can sign in to it. Anthropic does not let a
+  product offer its Claude.ai sign-in to others, and
+  [its terms](https://code.claude.com/docs/en/legal-and-compliance) have each
+  person use their own. On a server for customers or colleagues, use API keys.
+- **The agent can reach its own sign-in.** An API key stays in KilasFlow's proxy;
+  a subscription cannot, since the program needs it to call its maker. A command
+  the agent runs could read it. That is why a run on a subscription stops at
+  *Edit files* unless you raise `codingagent.subscription_max_permission`, needs
+  `codingagent.confine`, and can reach its maker's addresses only. KilasFlow takes
+  the token out of answers and logs where it finds it whole.
+- **OpenCode refuses a folder with a link that leads out of it** on a
+  subscription, since it would follow one to the sign-in.
+- **Claude in OpenCode** is not offered. Anthropic does not allow its subscription
+  there.
+- **Limits are your plan's.** Cost is then an estimate of what the same work would
+  have cost on an API key.
+
+Claude Code is Anthropic's software under its commercial terms; OpenCode is MIT
+licensed. KilasFlow is affiliated with neither.
 
 ## What keeps an agent in its place
 
@@ -175,9 +324,11 @@ OpenCode is MIT licensed. KilasFlow is affiliated with neither.
   directory of the run's own, and the system's programs. KilasFlow's data,
   settings and other tenants' folders are not readable, also to an agent with
   every command.
-- **No secrets.** The agent never has the API key. It gets a token for a proxy
+- **No secrets.** The agent never has the API key, nor a tool's credential. It gets a token for a proxy
   on the loopback interface, which adds the key, passes on model calls alone and
-  ends with the run. The server's environment is not passed on.
+  ends with the run. The server's environment is not passed on. (A run on
+  [your own subscription](#your-own-subscription) is the exception, for its own
+  sign-in.)
 - **The network.** Only TCP sockets can be opened, and on a machine that gives a
   process a network of its own nothing is there but the run's proxies. Other
   addresses, private ones above all, go through the
@@ -221,6 +372,7 @@ runner.
 
 ## Not yet
 
-Runs have been tested with both real programs against a scripted model. Pushing
+Runs have been tested with both real programs against a scripted model, and a
+subscription against a stand-in for its maker's servers. Pushing
 to git, private repositories and Windows are not supported: have the agent leave
 its work in the folder, and push it with a step you wrote.

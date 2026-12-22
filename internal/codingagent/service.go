@@ -32,7 +32,7 @@ const (
 	// silentAfter is how long a caller waits for a line before it takes the
 	// runner for gone.
 	silentAfter       = 45 * time.Second
-	maxRunRequestSize = 8 << 20
+	maxRunRequestSize = 16 << 20
 	maxReplySize      = 64 << 20
 
 	// MinTokenLength is the shortest token a runner accepts from its operator.
@@ -226,7 +226,10 @@ func (service *Service) run(writer http.ResponseWriter, request *http.Request) {
 		return
 	}
 	var asked Request
-	if err := json.NewDecoder(http.MaxBytesReader(writer, request.Body, maxRunRequestSize)).Decode(&asked); err != nil {
+	reading := json.NewDecoder(http.MaxBytesReader(writer, request.Body, maxRunRequestSize))
+	// What this runner does not know, it would leave out of the run in silence.
+	reading.DisallowUnknownFields()
+	if err := reading.Decode(&asked); err != nil {
 		http.Error(writer, "the run could not be read", http.StatusBadRequest)
 		return
 	}
@@ -386,6 +389,8 @@ func (client *Client) do(request *http.Request) (*http.Response, error) {
 		return response, nil
 	case http.StatusUnauthorized:
 		err = failf(CodeUnavailable, "the coding agent runner refused this server's token (codingagent.runner_token)")
+	case http.StatusBadRequest:
+		err = failf(CodeUnavailable, "the coding agent runner could not read what it was asked; it must be the same version of KilasFlow as this server")
 	default:
 		err = failf(CodeUnavailable, "the coding agent runner answered HTTP %d", response.StatusCode)
 	}
@@ -500,6 +505,9 @@ func (client *Client) Run(ctx context.Context, asked Request, progress Progress)
 			}
 			return result, line.Error
 		case line.Result != nil:
+			if err := asked.fits(*line.Result); err != nil {
+				return Result{}, failf(CodeAnswer, "the coding agent runner's answer does not fit the output schema: %s", clip(err.Error(), 400))
+			}
 			return *line.Result, nil
 		case line.Progress != "":
 			progress.emit("%s", line.Progress)
@@ -535,7 +543,10 @@ func (client *Client) answer(ctx context.Context, run string, asked toolAsk, cal
 		response, err := client.http.Do(request)
 		if err == nil {
 			response.Body.Close()
-			return
+			// Not found is a run that is over, or a call that was answered.
+			if response.StatusCode == http.StatusNoContent || response.StatusCode == http.StatusNotFound {
+				return
+			}
 		}
 		select {
 		case <-ctx.Done():

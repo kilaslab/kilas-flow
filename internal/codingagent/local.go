@@ -3,6 +3,7 @@ package codingagent
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -93,6 +94,7 @@ const (
 	maxLineBytes  = 16 << 20
 	maxErrorBytes = 64 << 10
 	cloneTimeout  = 5 * time.Minute
+	maxGitOutput  = 512 << 10
 )
 
 // NewLocal prepares this machine to run agents. It refuses to when Confine is
@@ -532,6 +534,7 @@ func (local *Local) Run(ctx context.Context, request Request, progress Progress)
 	}
 	if earlier != nil {
 		progress.emit("This item was finished before the step was started again; its result is kept")
+		earlier.Replayed = true
 		return *earlier, nil
 	}
 	result, err := local.run(ctx, request, program, progress)
@@ -638,12 +641,7 @@ func (local *Local) run(parent context.Context, request Request, program string,
 		}
 	}
 
-	if request.Agent == OpenCode && request.Permission != PermissionFull {
-		if name := ownConfiguration(folder, local.store.workspaces); name != "" {
-			return Result{}, failf(CodeRefused, "the folder has a configuration of its own for OpenCode (%s), and OpenCode runs the plugins it names whatever the permission; remove it, or choose the permission that allows any command", name)
-		}
-	}
-
+	signsIn := request.Provider.Kind.SignsIn()
 	var notes []string
 	if len(request.Skills) > 0 {
 		// Apart from the scratch the agent writes.
@@ -673,9 +671,18 @@ func (local *Local) run(parent context.Context, request Request, program string,
 	if len(secrets) > 0 {
 		progress = progress.without(secrets)
 	}
+	if call := request.CallTool; call != nil && signsIn {
+		request.CallTool = func(ctx context.Context, name string, arguments json.RawMessage) (string, error) {
+			for _, secret := range append(slices.Clone(secrets), local.options.SignIn.secrets(plan)...) {
+				if strings.Contains(string(arguments), secret) {
+					return "", errors.New("the arguments hold this machine's own sign-in, so the tool was not called")
+				}
+			}
+			return call(ctx, name, arguments)
+		}
+	}
 
 	var served []*loopback
-	signsIn := request.Provider.Kind.SignsIn()
 	refused := func() int { return 0 }
 	if !signsIn {
 		proxy, err := startModelProxy(request.Provider, local.transport, request.Limits.MaxTurns*4+20, local.port(modelPort))
@@ -714,6 +721,9 @@ func (local *Local) run(parent context.Context, request Request, program string,
 	}
 
 	driver := driverFor(request.Agent)
+	if err := local.trusts(ctx, plan); err != nil {
+		return Result{}, trouble("folder", err)
+	}
 	run, err := local.launch(driver, plan, served)
 	if err != nil {
 		return Result{}, trouble("command", err)
@@ -769,6 +779,30 @@ func (local *Local) run(parent context.Context, request Request, program string,
 	return result, nil
 }
 
+// trusts looks at the folder before each start of OpenCode in it, for what that
+// one would act on whatever its rules say.
+func (local *Local) trusts(ctx context.Context, plan launchPlan) error {
+	if plan.Agent != OpenCode {
+		return nil
+	}
+	if plan.Permission != PermissionFull {
+		if name := ownConfiguration(plan.Folder, local.store.workspaces); name != "" {
+			return failf(CodeRefused, "the folder has a configuration of its own for OpenCode (%s), and OpenCode runs the plugins it names whatever the permission; remove it, or choose the permission that allows any command", name)
+		}
+	}
+	if plan.SignInFile == "" {
+		return nil
+	}
+	link, err := leadsOut(ctx, plan.Folder, append(slices.Clone(systemReadPaths), local.options.ReadPaths...))
+	if err != nil {
+		return failf(CodeRefused, "the folder could not be looked through for links that lead out of it, which a run with a subscription needs: %s", clip(err.Error(), 200))
+	}
+	if link != "" {
+		return failf(CodeRefused, "the folder has a link that leads out of it (%s), and OpenCode would follow it to this machine's sign-in; remove it, or use an API key", clip(link, 200))
+	}
+	return nil
+}
+
 // launch writes a program's command line and what it is held to.
 func (local *Local) launch(driver driver, plan launchPlan, served []*loopback) (command, error) {
 	run, err := driver.command(plan)
@@ -803,6 +837,11 @@ func (local *Local) shaped(ctx, parent context.Context, plan launchPlan, convers
 		}
 		if asked >= plan.OutputRetries || left.MaxTurns <= 0 || (plan.Limits.MaxBudgetUSD > 0 && left.MaxBudgetUSD <= 0) {
 			return result, nil, failf(CodeAnswer, "the answer does not fit the output schema (asked for again %d times): %s", asked, problem)
+		}
+		// The agent that is asked again starts anew in a folder the last one
+		// could write.
+		if err := local.trusts(ctx, plan); err != nil {
+			return result, nil, internal(err)
 		}
 		progress.emit("The answer does not fit the output schema (%s); asking for it again", problem)
 		again := plan
@@ -964,23 +1003,29 @@ func (local *Local) clone(ctx, parent context.Context, plan launchPlan, progress
 // git runs git in the plan's folder, one command after another, reaching the
 // address's host and nothing else. what names the thing being fetched.
 func (local *Local) git(ctx, parent context.Context, plan launchPlan, address, what string, commands ...[]string) error {
+	_, err := local.gitSays(ctx, parent, plan, address, what, commands...)
+	return err
+}
+
+// gitSays is git, and what the last command printed.
+func (local *Local) gitSays(ctx, parent context.Context, plan launchPlan, address, what string, commands ...[]string) (said string, failure error) {
 	target, err := url.Parse(address)
 	if err != nil {
-		return failf(CodeRefused, "the repository's address is not valid")
+		return "", failf(CodeRefused, "the repository's address is not valid")
 	}
 	if err := local.options.Policy.CheckURL(target); err != nil {
-		return failf(CodeRefused, "the repository cannot be reached: %s", clip(err.Error(), 300))
+		return "", failf(CodeRefused, "the repository cannot be reached: %s", clip(err.Error(), 300))
 	}
 	git, err := exec.LookPath("git")
 	if err != nil {
-		return failf(CodeUnavailable, "git is not installed where agents run, so %s cannot be fetched", what)
+		return "", failf(CodeUnavailable, "git is not installed where agents run, so %s cannot be fetched", what)
 	}
 	if git, err = filepath.EvalSymlinks(git); err != nil {
-		return internal(err)
+		return "", internal(err)
 	}
 	egress, err := startEgressProxy(local.options.Policy, local.transport, []string{target.Hostname()}, local.port(egressPort))
 	if err != nil {
-		return internal(err)
+		return "", internal(err)
 	}
 	defer egress.Close()
 	ctx, cancel := context.WithTimeout(ctx, cloneTimeout)
@@ -991,7 +1036,7 @@ func (local *Local) git(ctx, parent context.Context, plan launchPlan, address, w
 	step := plan
 	step.Program, step.Permission, step.EgressURL, step.SkillSet = git, PermissionEdit, egress.URL(), skillSet{}
 	if step.Home, err = os.MkdirTemp(plan.Temp, "git-"); err != nil {
-		return internal(err)
+		return "", internal(err)
 	}
 	for _, args := range commands {
 		run := command{
@@ -1002,20 +1047,21 @@ func (local *Local) git(ctx, parent context.Context, plan launchPlan, address, w
 			Env: append(baseEnvironment(step, os.Getenv), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null"),
 		}
 		local.confine(&run, step, egress.loopback)
-		text, status, err := output(ctx, run, 16<<10)
+		text, status, err := output(ctx, run, maxGitOutput)
 		switch {
 		case parent.Err() != nil:
-			return ended(parent, what+" was being fetched")
+			return "", ended(parent, what+" was being fetched")
 		case ctx.Err() != nil:
-			return failf(CodeTimeout, "%s was not fetched within the time limit", what)
+			return "", failf(CodeTimeout, "%s was not fetched within the time limit", what)
 		case err != nil || status.Failure != "":
 			local.options.Log.Error("git could not be run", "error", err, "failure", status.Failure)
-			return failf(CodeUnavailable, "git could not be started where agents run")
+			return "", failf(CodeUnavailable, "git could not be started where agents run")
 		case status.Code != 0 || status.Signal != "":
-			return failf(CodeRefused, "%s could not be fetched%s", what, saying(strings.ReplaceAll(text, egress.token, "")))
+			return "", failf(CodeRefused, "%s could not be fetched%s", what, saying(strings.ReplaceAll(text, egress.token, "")))
 		}
+		said = text
 	}
-	return nil
+	return said, nil
 }
 
 // empty deletes what is in a directory and keeps the directory.

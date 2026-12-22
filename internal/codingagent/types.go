@@ -189,6 +189,8 @@ type Result struct {
 	Denied []string `json:"denied,omitempty"`
 	// Notes are what the reader of a run should know about how it was set up.
 	Notes []string `json:"notes,omitempty"`
+	// Replayed says the run is an earlier one, whose step was started again.
+	Replayed bool `json:"replayed,omitempty"`
 }
 
 // Progress receives one short line for each thing the agent does.

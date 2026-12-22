@@ -45,7 +45,7 @@ func agentSkillNode() node.Definition {
 		Description: "Gives a Coding Agent one skill: instructions it loads when a task calls for them, with any scripts and files they use.",
 		Category:    "AI",
 		Group:       []node.NodeGroup{node.GroupTransform},
-		Icon:        &node.NodeIcon{Light: "builtin:book-open"},
+		Icon:        &node.NodeIcon{Light: "builtin:graduation-cap"},
 		IconColor:   "#0f766e",
 		Outputs:     []workflow.Port{{Name: "skill", Kind: workflow.ConnectionSkill}},
 		Parameters: []node.PropertyDefinition{

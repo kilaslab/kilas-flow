@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -99,30 +100,62 @@ func (local *Local) SignIns() []string {
 
 const claudeCredentials = ".credentials.json"
 
-// configurationNames are what Claude Code would read as settings or run as code
-// in the directory its sign-in is kept in. An agent with commands can write
-// there, since the program renews the sign-in there, and the owner's next look
-// at that directory would run it.
-var configurationNames = []string{
-	"settings.json", "settings.local.json", "CLAUDE.md", ".claude.json", "plugins", "hooks", "commands", "agents", "skills", "rules", "output-styles",
-}
-
 func (sign SignIn) claudeRoot() string { return filepath.Join(sign.Root, "claude") }
 
 // openCodeFile is auth.json below the directory OpenCode is given as
 // XDG_DATA_HOME.
 func (sign SignIn) openCodeFile() string { return filepath.Join(sign.Root, "opencode", "auth.json") }
 
-// tidy deletes what is configuration beside the Claude sign-in.
+// tidy deletes everything beside the Claude sign-in. An agent with commands can
+// write there, since the program renews the sign-in there, and the owner's next
+// look at that directory would read settings, or run a hook, that it left.
 func (sign SignIn) tidy() {
 	root, err := os.OpenRoot(sign.claudeRoot())
 	if err != nil {
 		return
 	}
 	defer root.Close()
-	for _, name := range configurationNames {
-		_ = root.RemoveAll(name)
+	entries, _ := fs.ReadDir(root.FS(), ".")
+	for _, entry := range entries {
+		if entry.Name() != claudeCredentials {
+			_ = root.RemoveAll(entry.Name())
+		}
 	}
+}
+
+// leadsOut names the first link in a folder that may lead out of it to something
+// other than the system's own files, or nothing. OpenCode follows a link without
+// asking where it goes, and a run on a subscription has the sign-in within its
+// reach: a cloned repository could hold a link to it. Claude Code follows none
+// out of the folder.
+func leadsOut(ctx context.Context, folder string, open []string) (string, error) {
+	folder = resolve(folder)
+	found := ""
+	err := filepath.WalkDir(folder, func(path string, entry fs.DirEntry, err error) error {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if err != nil {
+			return err
+		}
+		if entry.Type()&fs.ModeSymlink == 0 {
+			return nil
+		}
+		target, err := os.Readlink(path)
+		// What a link through /proc means depends on who follows it.
+		if err == nil && !strings.Contains("/"+target+"/", "/proc/") {
+			target, err = filepath.EvalSymlinks(path)
+			if err == nil && (target == folder || within(target, folder) || slices.ContainsFunc(open, func(open string) bool {
+				open = resolve(open)
+				return target == open || within(target, open)
+			})) {
+				return nil
+			}
+		}
+		found, _ = filepath.Rel(folder, path)
+		return fs.SkipAll
+	})
+	return found, err
 }
 
 // find says why a sign-in is not there, or nil.

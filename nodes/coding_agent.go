@@ -342,7 +342,9 @@ func (executor *CodingAgentExecutor) Execute(ctx context.Context, ir workflow.IR
 		if err != nil {
 			return fail(err)
 		}
-		if memory != nil {
+		// A run that is a kept one of an earlier try may have been remembered by
+		// that try.
+		if memory != nil && !(result.Replayed && asked.Conversation.Holds(asked.Prompt, result.Text)) {
 			if err := ai.AppendMemory(ctx, memory.memory, memory.session, memory.policy,
 				ai.Message{Role: ai.RoleUser, Content: asked.Prompt}, ai.Message{Role: ai.RoleAssistant, Content: result.Text}); err != nil {
 				return fail(err)
@@ -365,6 +367,7 @@ type codingAgentAttached struct {
 	skills  []codingagent.Skill
 	parser  map[string]any
 	retries int
+	parses  bool
 }
 
 func (executor *CodingAgentExecutor) attached(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (*codingAgentAttached, error) {
@@ -376,7 +379,7 @@ func (executor *CodingAgentExecutor) attached(ctx context.Context, ir workflow.I
 	if found.skills, err = agentSkills(input["skills"]); err != nil {
 		return nil, err
 	}
-	if found.parser, found.retries, _, err = parserSlot(input["outputParser"], ir.Name); err != nil {
+	if found.parser, found.retries, found.parses, err = parserSlot(input["outputParser"], ir.Name); err != nil {
 		return nil, err
 	}
 	descriptors := descriptorsFrom(input["tools"])
@@ -394,25 +397,20 @@ func (executor *CodingAgentExecutor) attached(ctx context.Context, ir workflow.I
 	return found, nil
 }
 
-// shape asks for the answer the connected parser, or the node's own option,
-// describes.
+// shape asks for the answer the connected parser describes, or without one the
+// node's own option.
 func (found *codingAgentAttached) shape(asked *codingagent.Request) error {
-	if len(found.parser) > 0 {
+	if !found.parses {
 		if len(asked.OutputSchema) > 0 {
-			return errors.New("the node has an Output Schema and a connected Output Parser; use one of them")
+			asked.OutputRetries = ai.DefaultOutputMaxRetries
 		}
-		encoded, err := json.Marshal(found.parser)
-		if err != nil {
-			return err
-		}
-		asked.OutputSchema = encoded
+		return nil
 	}
-	if len(asked.OutputSchema) > 0 {
-		asked.OutputRetries = ai.DefaultOutputMaxRetries
-		if found.retries > 0 {
-			asked.OutputRetries = min(found.retries, 10)
-		}
+	encoded, err := json.Marshal(found.parser)
+	if err != nil {
+		return err
 	}
+	asked.OutputSchema, asked.OutputRetries = encoded, min(max(found.retries, 0), 10)
 	return nil
 }
 
@@ -656,6 +654,7 @@ func codingAgentItem(agent codingagent.Agent, result codingagent.Result) (map[st
 	if err := json.Unmarshal(encoded, &answer); err != nil {
 		return nil, err
 	}
+	delete(answer, "replayed")
 	answer["agent"] = string(agent)
 	return answer, nil
 }

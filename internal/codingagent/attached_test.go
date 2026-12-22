@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -199,6 +200,98 @@ func TestAnAgentCallsTheWorkflowsTools(t *testing.T) {
 	})
 }
 
+func TestAWaitingAgentCannotFillTheServersMemory(t *testing.T) {
+	t.Parallel()
+	request := validRequest()
+	release := make(chan struct{})
+	withTool(&request, func(context.Context, json.RawMessage) (string, error) { <-release; return "x", nil })
+	server, err := startToolServer(t.Context(), request, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer server.Close()
+	call := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"look_up","arguments":{}}}`
+	statuses := make(chan int, 40)
+	for range cap(statuses) {
+		go func() { status, _ := post(t, server.address(), "Bearer "+server.token, call); statuses <- status }()
+	}
+	for range cap(statuses) - maxToolRequests {
+		if status := <-statuses; status != http.StatusTooManyRequests {
+			t.Errorf("one request more was answered %d", status)
+		}
+	}
+	close(release)
+	for range maxToolRequests {
+		if status := <-statuses; status != http.StatusOK {
+			t.Errorf("a request in its turn was answered %d", status)
+		}
+	}
+	big := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"look_up","arguments":{"x":"` + strings.Repeat("x", 2*maxToolArguments) + `"}}}`
+	if status, _ := post(t, server.address(), "Bearer "+server.token, big); status != http.StatusRequestEntityTooLarge {
+		t.Errorf("a request too large was answered %d", status)
+	}
+}
+
+func TestCheckListing(t *testing.T) {
+	t.Parallel()
+	line := func(size string) string {
+		return "100644 blob " + strings.Repeat("a", 40) + " " + size + "\tskills/a b.md\n"
+	}
+	if err := checkListing(line("120") + line("     7")); err != nil {
+		t.Error(err)
+	}
+	for says, listed := range map[string]string{
+		"no such folder": "", "more than 1000 files": strings.Repeat(line("1"), maxSkillFiles+1), "or 20 MiB": strings.Repeat(line("4194304"), 6),
+	} {
+		if err := checkListing(listed); err == nil || !strings.Contains(err.Error(), says) {
+			t.Errorf("%q: %v", says, err)
+		}
+	}
+}
+
+func TestAnswerShapes(t *testing.T) {
+	t.Parallel()
+	for schema, answer := range map[string]string{
+		`{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"a":{"type":"string"}}}`: `{"a":"x"}`,
+		`{"enum":["a","b"]}`:                              `{"answer":"a"}`,
+		`{"type":["string","null"]}`:                      `{"answer":null}`,
+		`{"anyOf":[{"type":"string"},{"type":"number"}]}`: `{"answer":3}`,
+		`{"type":"array","items":{"$ref":"#/$defs/r"},"$defs":{"r":{"type":"string"}}}`: `{"answer":["x"]}`,
+	} {
+		shape, err := shapeOf(json.RawMessage(schema))
+		if err != nil {
+			t.Fatal(err)
+		}
+		asked := string(shape.raw())
+		if !strings.Contains(asked, `"type":"object"`) || strings.Contains(asked, "$schema") {
+			t.Errorf("asked for %s", asked)
+		}
+		if strings.Contains(schema, "$defs") && shape.schema["$defs"] == nil {
+			t.Errorf("what the $ref names is not at the root: %s", asked)
+		}
+		value, err := shape.read(Result{Text: answer})
+		if err != nil {
+			t.Errorf("%s: %v", schema, err)
+		}
+		request := Request{OutputSchema: json.RawMessage(schema)}
+		if err := request.fits(Result{Structured: value}); err != nil {
+			t.Errorf("%s: %v", schema, err)
+		}
+	}
+	if err := (Request{OutputSchema: birdSchema}).fits(Result{Structured: json.RawMessage(`{"bird":1}`)}); err == nil {
+		t.Error("an answer of another shape fits")
+	}
+}
+
+func TestAskingAgainStartsNothingTheAgentLeft(t *testing.T) {
+	t.Parallel()
+	local, request := fakeRun(t, nil, "say no", "later {}", "write opencode.json {}")
+	request.Agent, request.Model, request.Permission = OpenCode, "m", PermissionEdit
+	request.OutputSchema, request.OutputRetries = birdSchema, 2
+	_, err := local.Run(t.Context(), request, nil)
+	wantError(t, err, CodeRefused, "configuration of its own")
+}
+
 func TestToolsAreServedToTheRunAlone(t *testing.T) {
 	t.Parallel()
 	request := validRequest()
@@ -349,6 +442,9 @@ func TestCopySkill(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if err := os.WriteFile(filepath.Join(from, "scripts", "skill.md"), []byte(writtenSkill), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	for name, target := range map[string]string{"link": secret, "folder": filepath.Dir(secret)} {
 		if err := os.Symlink(target, filepath.Join(from, name)); err != nil {
 			t.Fatal(err)
@@ -363,7 +459,7 @@ func TestCopySkill(t *testing.T) {
 	if err != nil || !scripts {
 		t.Fatalf("scripts = %v, %v", scripts, err)
 	}
-	for name, want := range map[string]bool{"SKILL.md": true, "scripts/fill.py": true, "link": false, "folder": false, ".git": false} {
+	for name, want := range map[string]bool{"SKILL.md": true, "scripts/fill.py": true, "scripts/skill.md": false, "link": false, "folder": false, ".git": false} {
 		if _, err := os.Lstat(filepath.Join(into, name)); (err == nil) != want {
 			t.Errorf("%s: %v", name, err)
 		}

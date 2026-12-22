@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	yaml "go.yaml.in/yaml/v3"
@@ -222,10 +223,21 @@ func (local *Local) fetchSkill(ctx, parent context.Context, plan launchPlan, sou
 		name = "."
 	}
 	progress.emit("Fetching a skill from %s", source.URL)
-	// A link is checked out as a file that holds its target.
-	err := local.git(ctx, parent, step, source.URL, "the skill",
+	listed, err := local.gitSays(ctx, parent, step, source.URL, "the skill",
 		[]string{"-c", "init.defaultBranch=main", "init", "--quiet"},
 		[]string{"fetch", "--quiet", "--depth", "1", "--no-tags", "--no-recurse-submodules", "--", source.URL, source.Commit},
+		[]string{"ls-tree", "-r", "-l", "FETCH_HEAD", "--", name},
+	)
+	if err != nil {
+		return nil, err
+	}
+	// Before a file of it is written: a small download can hold one file under
+	// ten thousand names.
+	if err := checkListing(listed); err != nil {
+		return nil, failf(CodeRefused, "the skill at %q of %s cannot be used: %s", path.Clean("/"+source.Path), source.URL, err)
+	}
+	// A link is checked out as a file that holds its target.
+	err = local.git(ctx, parent, step, source.URL, "the skill",
 		[]string{"-c", "core.symlinks=false", "checkout", "--quiet", "FETCH_HEAD", "--", name},
 	)
 	if err != nil {
@@ -243,6 +255,30 @@ func (local *Local) fetchSkill(ctx, parent context.Context, plan launchPlan, sou
 	}
 	return found, nil
 }
+
+// checkListing holds what git ls-tree -l lists to the size a skill may have.
+func checkListing(listed string) error {
+	count, size := 0, int64(0)
+	for line := range strings.Lines(listed) {
+		// mode, type, object, size, and after a tab the name.
+		before, _, _ := strings.Cut(line, "\t")
+		if fields := strings.Fields(before); len(fields) == 4 {
+			if bytes, err := strconv.ParseInt(fields[3], 10, 64); err == nil {
+				size += bytes
+			}
+		}
+		count++
+	}
+	switch {
+	case count == 0:
+		return errors.New("there is no such folder at that commit")
+	case count > maxSkillFiles || size > maxSkillFileBytes || len(listed) >= maxGitOutput-1:
+		return errSkillSize
+	}
+	return nil
+}
+
+var errSkillSize = fmt.Errorf("it is more than %d files or %d MiB", maxSkillFiles, maxSkillFileBytes>>20)
 
 func readRegular(files fs.FS, name string, limit int64) ([]byte, error) {
 	info, err := fs.Stat(files, name)
@@ -283,11 +319,13 @@ func copySkill(files fs.FS, into string) (scripts bool, err error) {
 		if err != nil {
 			return err
 		}
-		if !info.Mode().IsRegular() {
+		// OpenCode takes a SKILL.md at any depth for a skill of its own, which
+		// could go by the name of another.
+		if !info.Mode().IsRegular() || (strings.Contains(name, "/") && strings.EqualFold(entry.Name(), skillFile)) {
 			return nil
 		}
 		if count, size = count+1, size+info.Size(); count > maxSkillFiles || size > maxSkillFileBytes {
-			return fmt.Errorf("it is more than %d files or %d MiB", maxSkillFiles, maxSkillFileBytes>>20)
+			return errSkillSize
 		}
 		raw, err := fs.ReadFile(files, name)
 		if err != nil {
@@ -300,7 +338,7 @@ func copySkill(files fs.FS, into string) (scripts bool, err error) {
 		scripts = scripts || mode == 0o700 || bytes.HasPrefix(raw, []byte("#!")) || slices.Contains(scriptNames, strings.ToLower(path.Ext(name)))
 		return os.WriteFile(target, raw, mode)
 	})
-	if err != nil && !strings.HasPrefix(err.Error(), "it is") {
+	if err != nil && !errors.Is(err, errSkillSize) {
 		err = errors.New("its files could not be copied")
 	}
 	return scripts, err

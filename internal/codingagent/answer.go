@@ -2,6 +2,7 @@ package codingagent
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -16,8 +17,11 @@ type answerShape struct {
 	wrapped bool
 }
 
-// answerKey holds the answer of a wrapped shape.
-const answerKey = "answer"
+const (
+	// answerKey holds the answer of a wrapped shape.
+	answerKey      = "answer"
+	maxAnswerBytes = 1 << 20
+)
 
 func shapeOf(raw json.RawMessage) (*answerShape, error) {
 	if len(raw) == 0 {
@@ -27,11 +31,21 @@ func shapeOf(raw json.RawMessage) (*answerShape, error) {
 	if err := json.Unmarshal(raw, &shape.schema); err != nil {
 		return nil, err
 	}
-	if kind, _ := shape.schema["type"].(string); kind != "object" && kind != "" {
+	// Claude Code refuses a dialect it has no copy of, and needs none named.
+	delete(shape.schema, "$schema")
+	if kind, _ := shape.schema["type"].(string); kind != "object" {
 		shape.wrapped = true
-		shape.schema = map[string]any{
+		outer := map[string]any{
 			"type": "object", "properties": map[string]any{answerKey: shape.schema}, "required": []any{answerKey}, "additionalProperties": false,
 		}
+		// What a $ref names is looked for from the root.
+		for _, name := range []string{"$defs", "definitions"} {
+			if shared, found := shape.schema[name]; found {
+				outer[name] = shared
+				delete(shape.schema, name)
+			}
+		}
+		shape.schema = outer
 	}
 	return shape, nil
 }
@@ -53,6 +67,9 @@ func (shape *answerShape) read(result Result) (json.RawMessage, error) {
 	if len(result.Structured) > 0 {
 		text = string(result.Structured)
 	}
+	if len(text) > maxAnswerBytes {
+		return nil, fmt.Errorf("it is larger than %d KiB", maxAnswerBytes>>10)
+	}
 	value, err := ai.ParseAndValidateOutput(shape.schema, text)
 	if err != nil {
 		// The answer itself is the reader's already.
@@ -63,6 +80,25 @@ func (shape *answerShape) read(result Result) (json.RawMessage, error) {
 		value = value.(map[string]any)[answerKey]
 	}
 	return json.Marshal(value)
+}
+
+// fits checks an answer another machine says it checked.
+func (request Request) fits(result Result) error {
+	if len(request.OutputSchema) == 0 {
+		return nil
+	}
+	var schema map[string]any
+	if err := json.Unmarshal(request.OutputSchema, &schema); err != nil {
+		return err
+	}
+	if len(result.Structured) > maxAnswerBytes {
+		return fmt.Errorf("it is larger than %d KiB", maxAnswerBytes>>10)
+	}
+	var value any
+	if err := json.Unmarshal(result.Structured, &value); err != nil {
+		return errors.New("there is none")
+	}
+	return ai.ValidateValue(schema, value, "output")
 }
 
 // repair asks for the answer again.

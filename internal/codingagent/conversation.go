@@ -103,6 +103,17 @@ func (talk Conversation) last() string {
 	return exchange(talk.Turns[count-2].Text, talk.Turns[count-1].Text)
 }
 
+// Holds reports whether the conversation has an exchange already.
+func (talk Conversation) Holds(asked, answered string) bool {
+	for index := 1; index < len(talk.Turns); index++ {
+		if talk.Turns[index-1].Role == TurnUser && talk.Turns[index].Role == TurnAgent &&
+			exchange(talk.Turns[index-1].Text, talk.Turns[index].Text) == exchange(asked, answered) {
+			return true
+		}
+	}
+	return false
+}
+
 // retold is the prompt of a run whose session was not there for the
 // conversation.
 func (talk Conversation) retold(prompt string) string {

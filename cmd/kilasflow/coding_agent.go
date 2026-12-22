@@ -102,8 +102,14 @@ type codingAgents struct {
 	close  func()
 }
 
+// codingAgentsOff is why the node cannot run, and the one that connects to nothing
+// else.
+func codingAgentsOff(reason string) map[string]string {
+	return map[string]string{nodes.CodingAgentNodeType: reason, nodes.AgentSkillNodeType: reason}
+}
+
 func setupCodingAgents(cfg config.Config, configPath string, role processRole, people func(context.Context, string) (int, error), log *slog.Logger) (*codingAgents, error) {
-	off := func() map[string]string { return map[string]string{nodes.CodingAgentNodeType: nodes.CodingAgentOff} }
+	off := func() map[string]string { return codingAgentsOff(nodes.CodingAgentOff) }
 	switch cfg.CodingAgent.Mode {
 	case config.CodingAgentHost:
 		if !role.runsWorkers() {
@@ -130,6 +136,11 @@ func setupCodingAgents(cfg config.Config, configPath string, role processRole, p
 		token, err := cfg.CodingAgent.RunnerToken()
 		if err != nil {
 			return nil, err
+		}
+		if os.Getenv(claudeTokenEnv) != "" {
+			// It is the runner's to hold.
+			_ = os.Unsetenv(claudeTokenEnv)
+			log.Warn("this server does not use " + claudeTokenEnv + "; set it for the runner alone")
 		}
 		client, err := codingagent.NewClient(cfg.CodingAgent.RunnerURL, token)
 		if err != nil {
@@ -202,7 +213,7 @@ func agentAvailability(runner codingagent.Runner) func() map[string]string {
 		if reason == "" {
 			return nil
 		}
-		return map[string]string{nodes.CodingAgentNodeType: reason}
+		return codingAgentsOff(reason)
 	}
 }
 
