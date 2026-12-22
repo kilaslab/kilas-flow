@@ -184,6 +184,19 @@ func (progress Progress) emit(format string, args ...any) {
 	}
 }
 
+// without is the same, for a run that holds secrets.
+func (progress Progress) without(secrets []string) Progress {
+	if progress == nil {
+		return nil
+	}
+	return func(line string) {
+		for _, secret := range secrets {
+			line = strings.ReplaceAll(line, secret, "[redacted]")
+		}
+		progress(line)
+	}
+}
+
 // Info is what a runner can do now.
 type Info struct {
 	// Agents maps each agent to why it cannot run, empty when it can.
@@ -361,6 +374,19 @@ func (request Request) Check() error {
 }
 
 func (request Request) checkProvider() error {
+	if request.Provider.Kind.SignsIn() {
+		known := signIns[request.Provider.Kind]
+		if known.agent != request.Agent {
+			return failf(CodeRefused, "%s cannot use a %s subscription", request.Agent.Label(), known.label)
+		}
+		if request.Provider.APIKey != "" || request.Provider.BaseURL != "" {
+			return failf(CodeRefused, "a run uses a subscription or an API key, and not both")
+		}
+		if request.Agent == OpenCode && request.Model == "" {
+			return failf(CodeRefused, "OpenCode needs a model name")
+		}
+		return nil
+	}
 	switch request.Provider.Kind {
 	case ProviderAnthropic:
 	case ProviderOpenAI, ProviderOpenRouter, ProviderOpenAICompatible:

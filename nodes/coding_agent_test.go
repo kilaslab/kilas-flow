@@ -285,6 +285,7 @@ func TestACodingAgentNodeIsCheckedWhenItIsSaved(t *testing.T) {
 		"commands from an item":     {map[string]any{"permission": "commands", "commands": "={{ $json.c }}"}, "cannot be an expression"},
 		"no commands":               {map[string]any{"permission": "commands", "commands": "\n"}, "at least one allowed command"},
 		"a shell's command":         {map[string]any{"permission": "commands", "commands": "npm test && curl x"}, "plain command"},
+		"a sign-in from an item":    {map[string]any{"authentication": "={{ $json.how }}"}, "cannot be an expression"},
 		"OpenCode without a model":  {map[string]any{"agent": "openCode"}, "model is required"},
 		"a model that is a flag":    {map[string]any{"model": "-x"}, "not a model name"},
 	} {
@@ -349,5 +350,38 @@ func TestACodingAgentRunsNameIsItsItems(t *testing.T) {
 	}
 	if runner.asked[0].RunKey == runner.asked[1].RunKey || runner.asked[1].RunKey == runner.asked[2].RunKey {
 		t.Errorf("keys = %q, %q, %q", runner.asked[0].RunKey, runner.asked[1].RunKey, runner.asked[2].RunKey)
+	}
+}
+
+func TestTheCodingAgentNodeUsesTheServersSubscription(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct {
+		change map[string]any
+		want   codingagent.ProviderKind
+	}{
+		"Claude":  {nil, codingagent.ProviderClaude},
+		"ChatGPT": {map[string]any{"agent": "openCode", "model": "gpt-5.5"}, codingagent.ProviderChatGPT},
+		"Copilot": {map[string]any{"agent": "openCode", "model": "gpt-6-luna", "subscription": "githubCopilot"}, codingagent.ProviderCopilot},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			runner := &agentRunner{}
+			parameters := agentParameters(test.change)
+			parameters["authentication"] = "subscription"
+			// The credential an earlier choice left on the node is not read.
+			ir := flowNode(t, nodes.CodingAgentNodeType, parameters)
+			ir.Credentials = map[string]string{nodes.AnthropicCredentialType: "gone"}
+			request := engine.Request{Execution: engine.ExecutionContext{ID: "exec-1", TenantID: "acme"}}
+			if _, err := nodes.NewCodingAgentExecutor(runner, safehttp.DefaultPolicy()).Execute(t.Context(), ir, oneItem(), request); err != nil {
+				t.Fatal(err)
+			}
+			if len(runner.asked) != 1 || runner.asked[0].Provider != (codingagent.Provider{Kind: test.want}) {
+				t.Errorf("asked = %+v", runner.asked)
+			}
+		})
+	}
+	_, err := runCodingAgent(t, &agentRunner{}, agentCredential(nodes.AnthropicCredentialType, ""), agentParameters(map[string]any{"authentication": "oauth"}), nil, engine.Request{})
+	if err == nil || !strings.Contains(err.Error(), "not a way to sign in") {
+		t.Errorf("error = %v", err)
 	}
 }

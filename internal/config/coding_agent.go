@@ -58,11 +58,17 @@ func (agent CodingAgent) validateCeilings() error {
 			return fmt.Errorf("codingagent.tenants holds %q, which is no tenant ID", tenant)
 		}
 	}
+	if tenant := agent.SubscriptionTenant; tenant != "" && (strings.TrimSpace(tenant) != tenant || strings.ContainsAny(tenant, "/\\*,")) {
+		return fmt.Errorf("codingagent.subscription_tenant %q must be one tenant's ID: a subscription belongs to one person", tenant)
+	}
+	if !codingagent.Permission(agent.SubscriptionMaxPermission).Valid() {
+		return fmt.Errorf("codingagent.subscription_max_permission %q is not one of readOnly, edit, commands, full", agent.SubscriptionMaxPermission)
+	}
 	return nil
 }
 
 func (agent CodingAgent) folders() []configuredPath {
-	return []configuredPath{{"codingagent.workspace_root", agent.WorkspaceRoot}, {"codingagent.state_root", agent.StateRoot}}
+	return []configuredPath{{"codingagent.workspace_root", agent.WorkspaceRoot}, {"codingagent.state_root", agent.StateRoot}, {"codingagent.login_root", agent.LoginRoot}}
 }
 
 // PrivatePaths are the server's own data and settings, which no agent on this
@@ -86,6 +92,9 @@ func (c Config) ValidateAgentHost() error {
 	agent := c.CodingAgent
 	if err := agent.validateCeilings(); err != nil {
 		return err
+	}
+	if agent.SubscriptionTenant != "" && !agent.Confine {
+		return errors.New("codingagent.subscription_tenant needs codingagent.confine: without it any agent on this machine could read the sign-ins")
 	}
 	if agent.SharedWorkspace && (len(agent.Tenants) > 1 || (len(agent.Tenants) == 1 && agent.Tenants[0] == "*")) {
 		return errors.New("codingagent.shared_workspace gives every tenant the same folders; name the one tenant in codingagent.tenants, or turn it off")

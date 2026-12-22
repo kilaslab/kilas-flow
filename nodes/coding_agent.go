@@ -42,6 +42,14 @@ const (
 	codingAgentOpenRouter = "openRouter"
 )
 
+// The authentication and subscription parameters' values.
+const (
+	codingAgentAPIKey       = "apiKey"
+	codingAgentSubscription = "subscription"
+	codingAgentChatGPT      = "chatGpt"
+	codingAgentCopilot      = "githubCopilot"
+)
+
 // codingAgentProviders are the credentials OpenCode can run on.
 var codingAgentProviders = map[string]struct {
 	credential string
@@ -56,8 +64,9 @@ var codingAgentProviders = map[string]struct {
 func codingAgentNode() node.Definition {
 	claude := node.VisibilityCondition{Key: "agent", Equals: string(codingagent.ClaudeCode)}
 	openCode := node.VisibilityCondition{Key: "agent", Equals: string(codingagent.OpenCode)}
+	withKey := node.VisibilityCondition{Key: "authentication", Equals: codingAgentAPIKey}
 	provider := func(value string) []node.VisibilityCondition {
-		return []node.VisibilityCondition{openCode, {Key: "provider", Equals: value}}
+		return []node.VisibilityCondition{openCode, withKey, {Key: "provider", Equals: value}}
 	}
 	return node.Definition{
 		Type:        CodingAgentNodeType,
@@ -71,7 +80,7 @@ func codingAgentNode() node.Definition {
 		Inputs:      mainInput(),
 		Outputs:     mainOutput(),
 		Credentials: []node.CredentialRequirement{
-			{Type: AnthropicCredentialType, VisibleWhen: []node.VisibilityCondition{claude}},
+			{Type: AnthropicCredentialType, VisibleWhen: []node.VisibilityCondition{claude, withKey}},
 			{Type: AnthropicCredentialType, VisibleWhen: provider(codingAgentAnthropic)},
 			{Type: OpenAICredentialType, VisibleWhen: provider(codingAgentOpenAI)},
 			{Type: OpenRouterCredentialType, VisibleWhen: provider(codingAgentOpenRouter)},
@@ -96,13 +105,29 @@ func codingAgentNode() node.Definition {
 				Description: "The task, such as: fix the failing test in src/cart.test.ts and say what was wrong. Runs once for each incoming item.",
 			},
 			{
+				Key: "authentication", Label: "Sign In With", Kind: node.PropertyOptions, Default: codingAgentAPIKey,
+				Options: []node.PropertyOption{
+					{Label: "API key", Value: codingAgentAPIKey},
+					{Label: "Subscription on the server", Value: codingAgentSubscription},
+				},
+				Description: "A subscription is the server owner's own, signed in to with the agent's program on the machine that runs it, and only their workspace may use it. A shared server uses API keys.",
+			},
+			{
+				Key: "subscription", Label: "Subscription", Kind: node.PropertyOptions, Default: codingAgentChatGPT,
+				Options: []node.PropertyOption{
+					{Label: "ChatGPT", Value: codingAgentChatGPT},
+					{Label: "GitHub Copilot", Value: codingAgentCopilot},
+				},
+				VisibleWhen: []node.VisibilityCondition{openCode, {Key: "authentication", Equals: codingAgentSubscription}},
+			},
+			{
 				Key: "provider", Label: "Model Provider", Kind: node.PropertyOptions, Default: codingAgentAnthropic,
 				Options: []node.PropertyOption{
 					{Label: "Anthropic", Value: codingAgentAnthropic},
 					{Label: "OpenAI or compatible", Value: codingAgentOpenAI},
 					{Label: "OpenRouter", Value: codingAgentOpenRouter},
 				},
-				VisibleWhen: []node.VisibilityCondition{openCode},
+				VisibleWhen: []node.VisibilityCondition{openCode, withKey},
 			},
 			{
 				Key: "model", Label: "Model", Kind: node.PropertyString, Default: "",
@@ -191,6 +216,9 @@ func validateCodingAgent(n workflow.Node) error {
 	}
 	// An item's data may word the task. What the agent is allowed is the
 	// author's to say, and is not read out of one.
+	if _, known := literal("authentication"); !known {
+		return errors.New("choose how the agent signs in from the list; it cannot be an expression")
+	}
 	permission, permissionKnown := literal("permission")
 	if !permissionKnown {
 		return errors.New("choose the permission from the list; it cannot be an expression")
@@ -319,6 +347,27 @@ func (executor *CodingAgentExecutor) request(ctx context.Context, ir workflow.IR
 	}
 	if len(asked.OutputSchema) == 0 {
 		asked.OutputSchema = nil
+	}
+
+	switch how := textValue(ir.Parameters["authentication"], codingAgentAPIKey); how {
+	case codingAgentAPIKey:
+	case codingAgentSubscription:
+		// The server's own sign-in: no credential is read, or sent anywhere.
+		kind := codingagent.ProviderClaude
+		if asked.Agent == codingagent.OpenCode {
+			switch choice := textValue(ir.Parameters["subscription"], codingAgentChatGPT); choice {
+			case codingAgentChatGPT:
+				kind = codingagent.ProviderChatGPT
+			case codingAgentCopilot:
+				kind = codingagent.ProviderCopilot
+			default:
+				return asked, fmt.Errorf("the subscription %q is not one this node knows", choice)
+			}
+		}
+		asked.Provider = codingagent.Provider{Kind: kind}
+		return asked, asked.Check()
+	default:
+		return asked, fmt.Errorf("%q is not a way to sign in that this node knows", how)
 	}
 
 	choice := codingAgentAnthropic

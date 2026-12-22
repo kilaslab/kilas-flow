@@ -655,7 +655,7 @@ func TestTheEgressProxyTunnels(t *testing.T) {
 		return near, nil
 	}
 	options.Policy.AllowedHosts = []string{"github.com"}
-	proxy, err := startEgressProxy(options.Policy, transport, "", 0)
+	proxy, err := startEgressProxy(options.Policy, transport, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

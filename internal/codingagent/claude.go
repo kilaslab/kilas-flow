@@ -68,14 +68,25 @@ func (claudeDriver) command(plan launchPlan) (command, error) {
 		// commands and answers that it has none, spending the run on nothing.
 		prompt = "Task: " + strings.TrimSpace(prompt)
 	}
-	return command{
-		Path: plan.Program, Args: args, Dir: plan.Folder, Stdin: prompt,
-		Env: []string{
-			"ANTHROPIC_BASE_URL=" + plan.ModelURL, "ANTHROPIC_API_KEY=" + plan.Token,
-			"CLAUDE_CODE_TMPDIR=" + plan.Temp,
-			"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1", "DISABLE_AUTOUPDATER=1",
-		},
-	}, nil
+	env := []string{
+		"CLAUDE_CODE_TMPDIR=" + plan.Temp,
+		"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1", "DISABLE_AUTOUPDATER=1",
+	}
+	switch {
+	case plan.SignInToken != "":
+		env = append(env, "CLAUDE_CODE_OAUTH_TOKEN="+string(plan.SignInToken))
+	case plan.SignInFile != "":
+		// Where the sign-in alone is kept, apart from this conversation's own
+		// directory. Claude Code renews it by writing a new file over the old.
+		env = append(env, "CLAUDE_SECURESTORAGE_CONFIG_DIR="+plan.SignInFile)
+	default:
+		env = append(env, "ANTHROPIC_BASE_URL="+plan.ModelURL, "ANTHROPIC_API_KEY="+plan.Token)
+	}
+	if plan.Provider.Kind.SignsIn() {
+		// The account's own connectors, a mailbox among them, are not the run's.
+		env = append(env, "ENABLE_CLAUDEAI_MCP_SERVERS=false")
+	}
+	return command{Path: plan.Program, Args: args, Dir: plan.Folder, Stdin: prompt, Env: env}, nil
 }
 
 func (claudeDriver) reader(_ launchPlan, progress Progress) reader {

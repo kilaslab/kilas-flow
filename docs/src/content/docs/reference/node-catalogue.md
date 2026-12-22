@@ -700,6 +700,8 @@ Parameters:
 | `notice` | notice | no | — | Text from an item, a web page or a file in the folder can tell the agent to do something else. Give it the narrowest permission that does the job, and look at what it changed before you use it. |
 | `agent` | options | no | `claudeCode` | The program that does the work. The server's operator installs it; it runs on an API key, not on a personal subscription. Options: `claudeCode`, `openCode`. |
 | `prompt` | string | yes | — | The task, such as: fix the failing test in src/cart.test.ts and say what was wrong. Runs once for each incoming item. |
+| `authentication` | options | no | `apiKey` | A subscription is the server owner's own, signed in to with the agent's program on the machine that runs it, and only their workspace may use it. A shared server uses API keys. Options: `apiKey`, `subscription`. |
+| `subscription` | options | no | `chatGpt` |  Options: `chatGpt`, `githubCopilot`. |
 | `provider` | options | no | `anthropic` |  Options: `anthropic`, `openAi`, `openRouter`. |
 | `model` | string | no | — | A model name of the provider's, such as claude-sonnet-5-6. Claude Code also takes sonnet, opus or haiku, and picks its own when this is empty. OpenCode needs one. |
 | `folder` | string | yes | `workspace` | The folder the agent works in, inside this workspace's own directory on the machine that runs it. It is made when it does not exist and kept between runs. |

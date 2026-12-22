@@ -15,12 +15,14 @@ func agentConfig(t *testing.T) (Config, string) {
 	cfg.CodingAgent.Mode = CodingAgentHost
 	cfg.CodingAgent.WorkspaceRoot = filepath.Join(data, "agents", "workspaces")
 	cfg.CodingAgent.StateRoot = filepath.Join(data, "agents", "state")
+	cfg.CodingAgent.LoginRoot = filepath.Join(data, "agents", "login")
 	return cfg, data
 }
 
 func TestCodingAgentsAreOffUntilSwitchedOn(t *testing.T) {
 	cfg := Default()
-	if cfg.CodingAgent.Mode != CodingAgentOff || cfg.CodingAgent.MaxPermission != "edit" || !cfg.CodingAgent.Confine || cfg.CodingAgent.Network || len(cfg.CodingAgent.Tenants) != 0 {
+	if cfg.CodingAgent.Mode != CodingAgentOff || cfg.CodingAgent.MaxPermission != "edit" || !cfg.CodingAgent.Confine || cfg.CodingAgent.Network || len(cfg.CodingAgent.Tenants) != 0 ||
+		cfg.CodingAgent.SubscriptionTenant != "" || cfg.CodingAgent.SubscriptionMaxPermission != "edit" {
 		t.Errorf("defaults = %+v", cfg.CodingAgent)
 	}
 	t.Setenv("KILASFLOW_CODINGAGENT_MODE", "runner")
@@ -53,6 +55,11 @@ func TestCodingAgentSettingsThatCannotWorkRefuseTheBoot(t *testing.T) {
 		"a runner by a socket":         {func(a *CodingAgent) { a.Mode, a.RunnerURL = CodingAgentRunner, "unix:///run/x" }, "codingagent.runner_url"},
 		"an unknown permission":        {func(a *CodingAgent) { a.MaxPermission = "root" }, "codingagent.max_permission"},
 		"no permission":                {func(a *CodingAgent) { a.MaxPermission = "" }, "codingagent.max_permission"},
+		"everybody's subscription":     {func(a *CodingAgent) { a.SubscriptionTenant = "*" }, "codingagent.subscription_tenant"},
+		"two tenants' subscription":    {func(a *CodingAgent) { a.SubscriptionTenant = "a,b" }, "codingagent.subscription_tenant"},
+		"an unconfined subscription":   {func(a *CodingAgent) { a.SubscriptionTenant, a.Confine = "default", false }, "needs codingagent.confine"},
+		"a subscription's permission":  {func(a *CodingAgent) { a.SubscriptionMaxPermission = "all" }, "codingagent.subscription_max_permission"},
+		"sign-ins in the folders":      {func(a *CodingAgent) { a.LoginRoot = filepath.Join(a.WorkspaceRoot, "login") }, "overlaps codingagent"},
 		"no time":                      {func(a *CodingAgent) { a.Timeout = 0 }, "codingagent.timeout"},
 		"no turns":                     {func(a *CodingAgent) { a.MaxTurns = 0 }, "codingagent.max_turns"},
 		"no budget":                    {func(a *CodingAgent) { a.MaxBudgetUSD = 0 }, "codingagent.max_budget_usd"},

@@ -18,7 +18,12 @@ type launchPlan struct {
 	// ModelURL is where the run's model proxy listens, and Token what it asks.
 	ModelURL string
 	Token    string
-	// EgressURL is the run's web proxy, or empty when commands get no network.
+	// SignInToken or SignInFile is the machine's own sign-in, in a run that uses
+	// one: a token, or the path its program keeps it at and renews it in.
+	SignInToken Secret
+	SignInFile  string
+	// EgressURL is the run's web proxy, or empty when nothing but the model
+	// proxy is reached.
 	EgressURL string
 	// NativeSession is the agent's own ID for the conversation: the one to
 	// continue, or for Claude Code the one to start. Resume says which.

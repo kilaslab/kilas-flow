@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -195,8 +196,9 @@ type egressProxy struct {
 	closed  bool
 }
 
-// startEgressProxy serves every host the policy allows, or onlyHost alone.
-func startEgressProxy(policy safehttp.Policy, transport guardedTransport, onlyHost string, port int) (*egressProxy, error) {
+// startEgressProxy serves every host the policy allows, or of those the ones in
+// only. A name there that starts with a dot is every host beneath it.
+func startEgressProxy(policy safehttp.Policy, transport guardedTransport, only []string, port int) (*egressProxy, error) {
 	proxy := &egressProxy{token: randomHex(24), tunnels: map[net.Conn]struct{}{}}
 	forward := &httputil.ReverseProxy{
 		Transport: transport, ErrorLog: log.New(io.Discard, "", 0),
@@ -216,10 +218,10 @@ func startEgressProxy(policy safehttp.Policy, transport guardedTransport, onlyHo
 			return
 		}
 		if request.Method == http.MethodConnect {
-			proxy.tunnel(writer, request, policy, transport, onlyHost)
+			proxy.tunnel(writer, request, policy, transport, only)
 			return
 		}
-		if request.URL.Scheme != "http" || request.URL.Host == "" || onlyHost != "" {
+		if request.URL.Scheme != "http" || request.URL.Host == "" || len(only) > 0 {
 			http.Error(writer, "this address is not served", http.StatusForbidden)
 			return
 		}
@@ -236,9 +238,17 @@ func (proxy *egressProxy) URL() string {
 	return "http://run:" + proxy.token + "@" + net.JoinHostPort("127.0.0.1", itoa(proxy.Port))
 }
 
-func (proxy *egressProxy) tunnel(writer http.ResponseWriter, request *http.Request, policy safehttp.Policy, transport guardedTransport, onlyHost string) {
+func reaches(host string, only []string) bool {
+	host = strings.ToLower(host)
+	return len(only) == 0 || slices.ContainsFunc(only, func(name string) bool {
+		name = strings.ToLower(name)
+		return host == name || (strings.HasPrefix(name, ".") && strings.HasSuffix(host, name))
+	})
+}
+
+func (proxy *egressProxy) tunnel(writer http.ResponseWriter, request *http.Request, policy safehttp.Policy, transport guardedTransport, only []string) {
 	host, port, err := net.SplitHostPort(request.Host)
-	if err != nil || port != "443" || (onlyHost != "" && !strings.EqualFold(host, onlyHost)) {
+	if err != nil || port != "443" || !reaches(host, only) {
 		http.Error(writer, "only https addresses on port 443 are served", http.StatusForbidden)
 		return
 	}

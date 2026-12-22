@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -52,8 +53,10 @@ type Options struct {
 	MaxConcurrent  int
 	// SessionRetention is how long an unused session is kept.
 	SessionRetention time.Duration
-	Policy           safehttp.Policy
-	Log              *slog.Logger
+	// SignIn is who may use the subscriptions signed in to on this machine.
+	SignIn SignIn
+	Policy safehttp.Policy
+	Log    *slog.Logger
 }
 
 // Local runs agents on this machine.
@@ -108,6 +111,24 @@ func NewLocal(options Options) (*Local, error) {
 	}
 	if !options.MaxPermission.Valid() {
 		return nil, fmt.Errorf("codingagent.max_permission %q is not one of readOnly, edit, commands or full", options.MaxPermission)
+	}
+	if options.SignIn.Tenant != "" {
+		if !options.Confine {
+			return nil, errors.New("codingagent.subscription_tenant needs codingagent.confine: without it every agent on this machine could read the sign-ins")
+		}
+		if !options.SignIn.MaxPermission.Valid() {
+			return nil, fmt.Errorf("codingagent.subscription_max_permission %q is not one of readOnly, edit, commands or full", options.SignIn.MaxPermission)
+		}
+		var err error
+		if options.SignIn.Root, err = makeSignInRoot(options.SignIn.Root); err != nil {
+			return nil, err
+		}
+		for _, own := range []string{options.Workspaces, options.State} {
+			if overlaps(options.SignIn.Root, own) {
+				return nil, fmt.Errorf("codingagent.login_root %s overlaps %s, which agents write", options.SignIn.Root, own)
+			}
+		}
+		options.Private = append(slices.Clone(options.Private), options.SignIn.Root)
 	}
 	if options.Confine {
 		if err := checkPrivate(options.Private, append(append([]string{}, systemReadPaths...), options.ReadPaths...)); err != nil {
@@ -355,6 +376,9 @@ func (local *Local) confine(run *command, plan launchPlan, proxies ...*loopback)
 	}
 	read := append([]string{programDirectory(plan.Program)}, local.options.ReadPaths...)
 	write := []string{plan.Home, plan.Temp}
+	if plan.SignInFile != "" {
+		write = append(write, plan.SignInFile)
+	}
 	if plan.Permission == PermissionReadOnly {
 		read = append(read, plan.Folder)
 	} else {
@@ -455,6 +479,9 @@ func (local *Local) Run(ctx context.Context, request Request, progress Progress)
 	if err := allow(request, local.options.Tenants, local.options.MaxPermission); err != nil {
 		return Result{}, err
 	}
+	if err := local.options.SignIn.allow(request); err != nil {
+		return Result{}, err
+	}
 	request.Limits = clamp(request.Limits, local.options.Limits)
 
 	ctx, leave, err := local.enter(ctx, request.Tenant)
@@ -541,7 +568,7 @@ func internal(err error) error {
 	return failf(CodeUnavailable, "the coding agent's folders could not be used; the server's log says why")
 }
 
-func (local *Local) run(parent context.Context, request Request, program string, progress Progress) (Result, error) {
+func (local *Local) run(parent context.Context, request Request, program string, progress Progress) (result Result, failure error) {
 	started := local.now()
 	ctx, cancel := context.WithTimeout(parent, request.Limits.Timeout)
 	defer cancel()
@@ -599,15 +626,45 @@ func (local *Local) run(parent context.Context, request Request, program string,
 		}
 	}
 
-	proxy, err := startModelProxy(request.Provider, local.transport, request.Limits.MaxTurns*4+20, local.port(modelPort))
-	if err != nil {
-		return Result{}, trouble("model proxy", err)
+	if err := local.options.SignIn.prepare(&plan); err != nil {
+		return Result{}, trouble("sign-in", err)
 	}
-	defer proxy.Close()
-	served := []*loopback{proxy.loopback}
-	plan.ModelURL, plan.Token = "http://127.0.0.1:"+itoa(proxy.Port), proxy.Token
-	if local.options.Network && request.Permission.runsCommands() {
-		egress, err := startEgressProxy(local.options.Policy, local.transport, "", local.port(egressPort))
+	secrets := local.options.SignIn.secrets(plan)
+	defer func() {
+		if plan.SignInFile != "" {
+			secrets = append(secrets, local.options.SignIn.secrets(plan)...)
+			if request.Agent == ClaudeCode {
+				local.options.SignIn.tidy()
+			}
+		}
+		result, failure = redact(result, failure, secrets)
+	}()
+	if len(secrets) > 0 {
+		progress = progress.without(secrets)
+	}
+
+	var served []*loopback
+	signsIn := request.Provider.Kind.SignsIn()
+	refused := func() int { return 0 }
+	if !signsIn {
+		proxy, err := startModelProxy(request.Provider, local.transport, request.Limits.MaxTurns*4+20, local.port(modelPort))
+		if err != nil {
+			return Result{}, trouble("model proxy", err)
+		}
+		defer proxy.Close()
+		served = append(served, proxy.loopback)
+		plan.ModelURL, plan.Token = "http://127.0.0.1:"+itoa(proxy.Port), proxy.Token
+		refused = func() int { return int(proxy.failed.Load()) }
+	}
+	network := local.options.Network && request.Permission.runsCommands()
+	if network || signsIn {
+		// A program with a sign-in calls the provider itself, through a tunnel
+		// to its hosts that carries what it cannot read.
+		var only []string
+		if !network {
+			only = signIns[request.Provider.Kind].hosts
+		}
+		egress, err := startEgressProxy(local.options.Policy, local.transport, only, local.port(egressPort))
 		if err != nil {
 			return Result{}, trouble("egress proxy", err)
 		}
@@ -624,14 +681,15 @@ func (local *Local) run(parent context.Context, request Request, program string,
 	local.confine(&run, plan, served...)
 
 	before, complete := snapshot(ctx, folder)
-	made, failure := local.follow(ctx, parent, run, driver.reader(plan, progress))
+	var made outcome
+	made, failure = local.follow(ctx, parent, run, driver.reader(plan, progress))
 	// The run may be over because its time is; what it left is still worth
 	// saying.
 	looking, done := context.WithTimeout(context.WithoutCancel(parent), 30*time.Second)
 	after, stillComplete := snapshot(looking, folder)
 	done()
 
-	result := made.Result
+	result = made.Result
 	result.ChangedFiles, result.ChangedFilesTruncated = changes(before, after, complete, stillComplete)
 	result.ChangedFilesTruncated = result.ChangedFilesTruncated || !complete || !stillComplete
 	result.DurationMS = local.now().Sub(started).Milliseconds()
@@ -658,8 +716,8 @@ func (local *Local) run(parent context.Context, request Request, program string,
 	log.Info("coding agent run ended", "outcome", outcomeOf(failure), "duration_ms", result.DurationMS, "turns", result.Turns, "changed_files", len(result.ChangedFiles))
 	if failure != nil {
 		if CodeOf(failure) == CodeAgent {
-			if status := proxy.failed.Load(); status != 0 {
-				failure = providerFailure(int(status), "")
+			if status := refused(); status != 0 {
+				failure = providerFailure(status, "")
 			}
 		}
 		return result, withLeftovers(failure, result)
@@ -783,7 +841,7 @@ func (local *Local) clone(ctx, parent context.Context, plan launchPlan, progress
 	if git, err = filepath.EvalSymlinks(git); err != nil {
 		return internal(err)
 	}
-	egress, err := startEgressProxy(local.options.Policy, local.transport, target.Hostname(), local.port(egressPort))
+	egress, err := startEgressProxy(local.options.Policy, local.transport, []string{target.Hostname()}, local.port(egressPort))
 	if err != nil {
 		return internal(err)
 	}
