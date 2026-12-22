@@ -295,6 +295,15 @@ func TestACodingAgentRunsOnTheHostAndOnARunner(t *testing.T) {
 				}
 			}
 
+			// The example in the documentation is one this server takes.
+			example, err := os.ReadFile("../../examples/workflows/coding-agent-review.json")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if code := d.call(http.MethodPost, "/workflows", json.RawMessage(example), nil); code != http.StatusCreated {
+				t.Errorf("the example was answered with %d", code)
+			}
+
 			// Stopping whoever holds the agent ends the agent.
 			d.run(d.saveAgentWorkflow("stay"))
 			holder := server

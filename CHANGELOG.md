@@ -35,6 +35,18 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- **A Coding Agent node runs Claude Code or OpenCode on a folder.** It gives the
+  agent a prompt, a model, one of four permissions and limits on turns, cost and
+  time, and returns the answer, structured output, the files it changed, tokens,
+  estimated cost and a session to continue. It is off until the operator sets
+  `codingagent.mode`: `host` starts agents on the server's own machine, `runner`
+  hands them to `kilasflow agent-runner` in a container
+  (`compose.agent-runner.yaml`) or on another machine. The kernel keeps a run to
+  its folder, the agent never holds the API key, and embed sessions and scoped
+  keys cannot use the node. KilasFlow ships neither agent, and takes an API key,
+  not a subscription. See the
+  [guide](docs/src/content/docs/guides/coding-agent.md).
+
 - **The CLI and MCP reach the rest of the product with their own verbs.** What
   only `kilasflow api` reached before now has a verb and so an MCP tool:
   `workflow run-draft` runs a document without saving it, beside `workflow

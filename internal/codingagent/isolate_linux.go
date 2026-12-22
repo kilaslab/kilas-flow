@@ -32,18 +32,29 @@ var isolates = sync.OnceValue(func() bool {
 })
 
 // isolateProcess asks for the namespace. A user namespace gives the right to one
-// to a user who has none; it maps that user to itself.
+// to a user who has none. The supervisor maps that user to itself in it: this
+// process keeps its memory closed, and with it the file a mapping is written to.
 func isolateProcess(attributes *syscall.SysProcAttr) {
 	attributes.Cloneflags |= syscall.CLONE_NEWNET
 	if os.Geteuid() == 0 {
 		return
 	}
 	attributes.Cloneflags |= syscall.CLONE_NEWUSER
-	attributes.UidMappings = []syscall.SysProcIDMap{{ContainerID: os.Geteuid(), HostID: os.Geteuid(), Size: 1}}
-	attributes.GidMappings = []syscall.SysProcIDMap{{ContainerID: os.Getegid(), HostID: os.Getegid(), Size: 1}}
-	// Kept over the start of the supervisor, which brings the interface up. The
-	// launcher gives it back.
-	attributes.AmbientCaps = []uintptr{unix.CAP_NET_ADMIN}
+	// Kept over the start of the supervisor, for the mapping and to bring the
+	// interface up. The launcher gives them back.
+	attributes.AmbientCaps = []uintptr{unix.CAP_NET_ADMIN, unix.CAP_SETUID, unix.CAP_SETGID}
+}
+
+// keepIdentity maps a user to itself in the namespace this process was started
+// in, so that programs see who they are. Without it they are nobody by name and
+// can do no less.
+func keepIdentity(user, group int) {
+	if user == 0 {
+		return
+	}
+	_ = os.WriteFile("/proc/self/setgroups", []byte("deny"), 0)
+	_ = os.WriteFile("/proc/self/gid_map", fmt.Appendf(nil, "%d %d 1", group, group), 0)
+	_ = os.WriteFile("/proc/self/uid_map", fmt.Appendf(nil, "%d %d 1", user, user), 0)
 }
 
 // endWithParent has the kernel end a child when the thread that started it ends.

@@ -51,6 +51,7 @@ kilasflow                      # serves: API, worker, scheduler
 kilasflow serve                # the same thing, spelled out, for scripts
 kilasflow -config config.yaml  # serves with a named configuration file
 kilasflow version              # a CLI verb
+kilasflow agent-runner         # serves too: runs coding agents for a server elsewhere
 ```
 
 The dispatcher only claims an invocation whose first word is a verb. An

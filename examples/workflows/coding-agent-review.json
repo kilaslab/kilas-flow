@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "name": "Review a repository with a coding agent",
+  "nodes": [
+    { "id": "start", "name": "Manual Trigger", "type": "kilasflow.manual", "typeVersion": 1, "position": { "x": 0, "y": 0 } },
+    {
+      "id": "review",
+      "name": "Review the code",
+      "type": "kilasflow.codingAgent",
+      "typeVersion": 1,
+      "position": { "x": 260, "y": 0 },
+      "parameters": {
+        "agent": "claudeCode",
+        "model": "sonnet",
+        "prompt": "Review this repository for bugs. Report at most five, the worst first, and only ones you can point to in the code.",
+        "folder": "hello-world",
+        "permission": "readOnly",
+        "options": {
+          "repositoryUrl": "https://github.com/octocat/Hello-World",
+          "outputSchema": "{\"type\":\"object\",\"properties\":{\"findings\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"file\":{\"type\":\"string\"},\"line\":{\"type\":\"integer\"},\"problem\":{\"type\":\"string\"}},\"required\":[\"file\",\"problem\"]}}},\"required\":[\"findings\"]}",
+          "maxTurns": 20,
+          "maxBudgetUsd": 1,
+          "runTimeoutSeconds": 600
+        }
+      }
+    },
+    {
+      "id": "findings",
+      "name": "One item per finding",
+      "type": "kilasflow.splitOut",
+      "typeVersion": 1,
+      "position": { "x": 520, "y": 0 },
+      "parameters": { "fieldToSplitOut": "structured.findings" }
+    }
+  ],
+  "connections": [
+    { "id": "c1", "kind": "main", "source": { "nodeId": "start", "port": "main" }, "target": { "nodeId": "review", "port": "main" } },
+    { "id": "c2", "kind": "main", "source": { "nodeId": "review", "port": "main" }, "target": { "nodeId": "findings", "port": "main" } }
+  ],
+  "settings": { "executionTimeout": 900 }
+}

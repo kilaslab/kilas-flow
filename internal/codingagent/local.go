@@ -90,10 +90,6 @@ const (
 	cloneTimeout  = 5 * time.Minute
 )
 
-// closeMemory is Undumpable, but in tests, whose one process also starts confined
-// runs.
-var closeMemory = Undumpable
-
 // NewLocal prepares this machine to run agents. It refuses to when Confine is
 // asked for and this kernel cannot give it.
 func NewLocal(options Options) (*Local, error) {
@@ -133,13 +129,8 @@ func NewLocal(options Options) (*Local, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !options.Confine {
-		// This process holds the keys, and the agent runs as its user. A
-		// confined one is kept out by the kernel, and a user namespace, which
-		// it is given its own network with, cannot be made by a process closed
-		// this way.
-		closeMemory()
-	}
+	// This process holds the keys, and an unconfined agent runs as its user.
+	Undumpable()
 	ctx, stop := context.WithCancel(context.Background())
 	local := &Local{
 		options: options, store: store, transport: transport, places: make(chan struct{}, max(options.MaxConcurrent, 1)),

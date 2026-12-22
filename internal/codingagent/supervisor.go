@@ -56,6 +56,9 @@ type command struct {
 	// Domain confines the program. Nil runs it with this user's own reach,
 	// which only an operator can ask for.
 	Domain *domain `json:"domain,omitempty"`
+	// User and Group are who starts it.
+	User  int `json:"user"`
+	Group int `json:"group"`
 	// Isolate starts the program in a network of its own, in which its
 	// supervisor listens on the ports of Listen. Serve is given each listener,
 	// in their order, before the program starts.
@@ -110,6 +113,7 @@ type supervised struct {
 // start runs a command under a supervisor. Every descriptor of the caller's is
 // close-on-exec, so the supervisor holds only the ones named here.
 func start(run command) (*supervised, error) {
+	run.User, run.Group = os.Geteuid(), os.Getegid()
 	if os.Getenv(roleVariable) != "" {
 		return nil, errors.New("this process was started to hold an agent, and its main function never asked (codingagent.ServeRole)")
 	}
@@ -305,6 +309,7 @@ func supervise() int {
 		return report(exit{Failure: "the work could not be read"})
 	}
 	if run.Isolate {
+		keepIdentity(run.User, run.Group)
 		if err := openPorts(run.Listen, 4); err != nil {
 			return report(exit{Failure: err.Error()})
 		}

@@ -19,6 +19,6 @@ func TestMain(m *testing.M) {
 	case "claude", "opencode":
 		os.Exit(fakeAgent(filepath.Base(os.Args[0]), os.Args[1:]))
 	}
-	closeMemory = func() {}
+	Undumpable()
 	os.Exit(m.Run())
 }

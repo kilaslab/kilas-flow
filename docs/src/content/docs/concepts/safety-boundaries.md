@@ -476,6 +476,26 @@ What the layers do not cover, so that nobody reads more into them:
 - There is deliberately no seccomp filter. A system-call profile is left to a
   change written and reviewed by a person.
 
+## The Coding Agent node
+
+[Coding Agent](/guides/coding-agent/) (`kilasflow.codingAgent`) starts Claude
+Code or OpenCode, programs of somebody else's that act on whatever they read. It
+is off by default (`codingagent.mode`), and once on it is the widest thing a
+workflow can do here. Every process of a run is treated as hostile.
+
+| Layer | What it takes away |
+| --- | --- |
+| Landlock | Every file but the run's folder, home and scratch and the system's own programs; tracing and, from Linux 6.12, signalling a process outside the run. Refused below Linux 6.2 |
+| Network namespace | Everything but a loopback interface that holds the run's proxies. Needs user namespaces or root; Docker's default seccomp profile allows neither |
+| Landlock, by port | Where there is no namespace: every TCP port but the proxies' (from Linux 6.7), on any address |
+| System call filter | Any socket but TCP, io_uring, tracing and the kernel's keyrings. It lists what is refused and is not an allow list |
+| Model proxy | The API key: the agent holds a token for this run that opens model calls alone |
+| Supervisor | Outliving the run: every descendant is killed when it ends, is cancelled, or the server dies |
+| The node | Permission and commands from an expression; embed sessions and scoped API keys |
+
+Agents of one machine share its user, its disk and its memory. The
+[guide](/guides/coding-agent/#what-does-not) says what is left open and when.
+
 ## Expressions
 
 A node parameter cannot become code. The [expression grammar](/concepts/expressions/)
