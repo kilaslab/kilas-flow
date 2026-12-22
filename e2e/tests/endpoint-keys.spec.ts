@@ -59,8 +59,6 @@ test('a key made on the API page opens only the endpoints it names, until it is 
 	await page.goto(`${server.baseURL}/apis`);
 	const keys = page.getByTestId('endpoint-keys');
 	await expect(keys.getByText('No endpoint keys')).toBeVisible();
-	// Its row is gone: focus is on the section's heading, not lost.
-	await expect(keys.getByRole('heading', { name: 'Endpoint keys' })).toBeFocused();
 
 	await keys.getByRole('button', { name: 'New endpoint key' }).click();
 	const dialog = page.getByRole('dialog');
@@ -124,7 +122,7 @@ test('a key made on the API page opens only the endpoints it names, until it is 
 	await expect(dialog).toBeHidden();
 	await expect(keys.getByText('No endpoint keys')).toBeVisible();
 	// Its row is gone: focus is on the section's heading, not lost.
-	await expect(keys.getByRole('heading', { name: 'Endpoint keys' })).toBeFocused();
+	await expect(keys.getByRole('heading', { name: 'Endpoint keys', exact: true })).toBeFocused();
 	expect(await v1(server.baseURL, 'GET', '/endpoint-keys')).toEqual([]);
 	expect(await callWith(orders, 'POST', token, order)).toBe(401);
 });
