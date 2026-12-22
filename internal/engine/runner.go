@@ -1137,7 +1137,7 @@ func (state *runState) mergeConfigInputs(graph preparedGraph, invocation *pendin
 		if edge.SourceOutputIndex < 0 || edge.SourceOutputIndex >= len(output) {
 			return fmt.Errorf("source node %q did not return output port %q", edge.Source.NodeID, edge.Source.Port)
 		}
-		invocation.input[edge.Target.Port] = append(invocation.input[edge.Target.Port], cloneItems(output[edge.SourceOutputIndex])...)
+		invocation.input[edge.Target.Port] = append(invocation.input[edge.Target.Port], shareItems(output[edge.SourceOutputIndex])...)
 	}
 	return nil
 }
@@ -1169,7 +1169,7 @@ func (state *runState) complete(graph preparedGraph, node workflow.IRNode, input
 	// stamped its lineage, so a fan-out is recognised once, for all of them.
 	anchorFanOuts(node, output, len(state.runs[node.ID]))
 	state.completed[node.ID] = output
-	state.runs[node.ID] = append(state.runs[node.ID], cloneOutput(output))
+	state.runs[node.ID] = append(state.runs[node.ID], output)
 	state.executions[node.ID]++
 	run.RunIndex = len(state.runs[node.ID]) - 1
 	run.Output = output
@@ -1181,7 +1181,7 @@ func (state *runState) complete(graph preparedGraph, node workflow.IRNode, input
 	request.NodeItems[node.Name] = item
 	state.record(run, request)
 	if len(graph.outgoing[node.ID]) == 0 {
-		state.result.Output[node.ID] = cloneOutput(output)
+		state.result.Output[node.ID] = output
 	}
 	state.push(graph, node, output)
 }
@@ -1640,7 +1640,7 @@ func (runner *Runner) runNode(ctx context.Context, graph preparedGraph, request 
 	// leaves the chain working, with that node's own edit missing.
 	if node.Disabled {
 		state.complete(graph, node, invocation.input, passThrough(node, invocation.input), NodeRun{
-			NodeID: node.ID, Input: cloneInput(invocation.input),
+			NodeID: node.ID, Input: invocation.input,
 		}, request)
 		return nil, nil
 	}
@@ -1651,7 +1651,7 @@ func (runner *Runner) runNode(ctx context.Context, graph preparedGraph, request 
 	// that did.
 	if node.Pinned != nil {
 		state.complete(graph, node, invocation.input, withoutHops(pinnedOutput(node, node.Pinned)), NodeRun{
-			NodeID: node.ID, Input: cloneInput(invocation.input), Pinned: true,
+			NodeID: node.ID, Input: invocation.input, Pinned: true,
 		}, request)
 		return nil, nil
 	}
@@ -1659,7 +1659,7 @@ func (runner *Runner) runNode(ctx context.Context, graph preparedGraph, request 
 	// this one builds on is fed again, and the row says so.
 	if output, reused := request.reused(node.ID); reused {
 		state.complete(graph, node, invocation.input, withoutHops(cloneOutput(output)), NodeRun{
-			NodeID: node.ID, Input: cloneInput(invocation.input), Reused: true,
+			NodeID: node.ID, Input: invocation.input, Reused: true,
 		}, request)
 		return nil, nil
 	}
@@ -1703,7 +1703,7 @@ func (runner *Runner) runNode(ctx context.Context, graph preparedGraph, request 
 			sources := lineageSources(graph.incoming[node.ID], input)
 			assembled := state.assembleOutcomes(node, sources, input, outcomes, policy.onError)
 			state.withEmptyItem(node, sources, input, assembled)
-			run := NodeRun{NodeID: node.ID, Input: cloneInput(input), Error: outcomes.first(), Attempt: attempt, ErrorCode: "node.partial",
+			run := NodeRun{NodeID: node.ID, Input: input, Error: outcomes.first(), Attempt: attempt, ErrorCode: "node.partial",
 				Response: capture.response, Console: capture.consoleOutput(), AILog: capture.aiLogOutput(), StartedAt: started}
 			if outcomes.failed() == len(outcomes) {
 				run.ErrorCode = "node.failed"
@@ -1714,7 +1714,7 @@ func (runner *Runner) runNode(ctx context.Context, graph preparedGraph, request 
 		if policy.onError == errorStop {
 			// The console is kept on a failure too: what the code printed
 			// before it failed is usually how its author finds out why.
-			state.record(NodeRun{NodeID: node.ID, Input: cloneInput(input), Error: cause, Attempt: attempt, ErrorCode: code,
+			state.record(NodeRun{NodeID: node.ID, Input: input, Error: cause, Attempt: attempt, ErrorCode: code,
 				Console: capture.consoleOutput(), AILog: capture.aiLogOutput(), StartedAt: started}, request)
 			return nil, nodeFailure(node, cause)
 		}
@@ -1731,7 +1731,7 @@ func (runner *Runner) runNode(ctx context.Context, graph preparedGraph, request 
 		// for the input item that failed, and pairs with it.
 		state.stampProvenance(node, graph.incoming[node.ID], input, output)
 		state.complete(graph, node, input, output, NodeRun{
-			NodeID: node.ID, Input: cloneInput(input), Error: cause, Attempt: attempt, ErrorCode: code,
+			NodeID: node.ID, Input: input, Error: cause, Attempt: attempt, ErrorCode: code,
 			Response: capture.response, Console: capture.consoleOutput(), AILog: capture.aiLogOutput(), StartedAt: started,
 		}, request)
 		return nil, nil
@@ -1740,7 +1740,7 @@ func (runner *Runner) runNode(ctx context.Context, graph preparedGraph, request 
 	if got, want := len(output), expectedPorts(node); got != want {
 		return nil, fmt.Errorf("node %q returned %d output streams, want %d", node.ID, got, want)
 	}
-	output = withErrorPort(node, cloneOutput(output))
+	output = withErrorPort(node, shareOutput(output))
 	state.withEmptyItem(node, lineageSources(graph.incoming[node.ID], input), input, output)
 	// Provenance the executor did not set is inferred by position, but only
 	// when that inference is actually sound: exactly one incoming item port
@@ -1748,7 +1748,7 @@ func (runner *Runner) runNode(ctx context.Context, graph preparedGraph, request 
 	// filters must set its own, which is why IF and Merge do.
 	state.stampProvenance(node, graph.incoming[node.ID], input, output)
 	state.complete(graph, node, input, output, NodeRun{
-		NodeID: node.ID, Input: cloneInput(input), Attempt: attempt,
+		NodeID: node.ID, Input: input, Attempt: attempt,
 		Response: capture.response, Console: capture.consoleOutput(), AILog: capture.aiLogOutput(), StartedAt: started,
 	}, request)
 	return nil, nil
@@ -1783,7 +1783,7 @@ func (runner *Runner) invoke(ctx context.Context, graph preparedGraph, node work
 		// remaining time.
 		nodeCtx, cancel, timeout, err := nodeContext(ctx, node)
 		if err != nil {
-			state.record(NodeRun{NodeID: node.ID, Input: cloneInput(input), Error: err, Attempt: attempt, ErrorCode: "config.invalid", StartedAt: attemptStarted}, request)
+			state.record(NodeRun{NodeID: node.ID, Input: input, Error: err, Attempt: attempt, ErrorCode: "config.invalid", StartedAt: attemptStarted}, request)
 			return nil, nil, "", attempt, nil, err
 		}
 		execution := cloneRequest(*request)
@@ -1845,12 +1845,12 @@ func (runner *Runner) invoke(ctx context.Context, graph preparedGraph, node work
 		// succeeded on its third try rather than only that it succeeded.
 		if attempt < policy.attempts {
 			// Each attempt's row keeps what that attempt printed.
-			state.record(NodeRun{NodeID: node.ID, Input: cloneInput(input), Error: err, Attempt: attempt, ErrorCode: code,
+			state.record(NodeRun{NodeID: node.ID, Input: input, Error: err, Attempt: attempt, ErrorCode: code,
 				Console: capture.takeConsole(), AILog: capture.takeAILog(), StartedAt: attemptStarted}, request)
 			if !sleepBetweenAttempts(ctx, policy.wait) {
 				// The execution was cancelled while waiting; stop here rather
 				// than burning the remaining attempts.
-				state.record(NodeRun{NodeID: node.ID, Input: cloneInput(input), Error: ctx.Err(), Attempt: attempt + 1, ErrorCode: "execution.cancelled"}, request)
+				state.record(NodeRun{NodeID: node.ID, Input: input, Error: ctx.Err(), Attempt: attempt + 1, ErrorCode: "execution.cancelled"}, request)
 				return nil, nil, "", attempt, nil, nodeFailure(node, ctx.Err())
 			}
 		}
@@ -1958,7 +1958,7 @@ func (runner *Runner) resolveItems(ctx context.Context, graph preparedGraph, req
 	// whose every item went to its error output still ran, and its first
 	// output is empty.
 	state.withEmptyItem(node, sources, input, assembled)
-	run := NodeRun{NodeID: node.ID, Input: cloneInput(input), Error: firstCause, Response: capture.response, Console: capture.consoleOutput(), AILog: capture.aiLogOutput(),
+	run := NodeRun{NodeID: node.ID, Input: input, Error: firstCause, Response: capture.response, Console: capture.consoleOutput(), AILog: capture.aiLogOutput(),
 		StartedAt: progress.started}
 	if firstCause != nil {
 		run.ErrorCode = "node.partial"
@@ -1980,7 +1980,7 @@ func (state *runState) skip(graph preparedGraph, invocation pendingInvocation, r
 		empty[index] = []workflow.Item{}
 	}
 	state.runs[node.ID] = append(state.runs[node.ID], cloneOutput(empty))
-	state.record(NodeRun{NodeID: node.ID, Input: cloneInput(invocation.input), Skipped: true, Output: empty}, request)
+	state.record(NodeRun{NodeID: node.ID, Input: invocation.input, Skipped: true, Output: empty}, request)
 	// A node an earlier pass of a loop ran keeps that run as its result: the
 	// If that ends a loop sends nothing back on its last pass, and taking that
 	// as the node's output would hand a Merge after the loop an empty input
@@ -2014,7 +2014,7 @@ func passThrough(node workflow.IRNode, input workflow.NodeInput) workflow.NodeOu
 		if port.Kind != workflow.ConnectionMain {
 			continue
 		}
-		output[0] = cloneItems(input[port.Name])
+		output[0] = shareItems(input[port.Name])
 		break
 	}
 	return output
@@ -2289,7 +2289,7 @@ func (state *runState) countPass(graph preparedGraph, node workflow.IRNode, invo
 			cause := fmt.Errorf("ran %d times in one execution going round its loop, the most a node may in a loop "+
 				"without a Wait or a Loop Over Items; check the condition that should end the loop, or process "+
 				"the items with Loop Over Items", maxPollPasses)
-			state.record(NodeRun{NodeID: node.ID, Input: cloneInput(invocation.input), Error: cause, ErrorCode: "node.failed",
+			state.record(NodeRun{NodeID: node.ID, Input: invocation.input, Error: cause, ErrorCode: "node.failed",
 				RunIndex: len(state.runs[node.ID]), StartedAt: request.clock()}, request)
 			return nodeFailure(node, cause)
 		}
@@ -2302,7 +2302,7 @@ func (state *runState) countPass(graph preparedGraph, node workflow.IRNode, invo
 	if state.passes[node.ID] >= maxPollPasses {
 		cause := fmt.Errorf("went round its loop %d times in one execution, the most a loop through a Wait may; "+
 			"for a longer poll, start the workflow on a Schedule Trigger and check once per run", maxPollPasses)
-		state.record(NodeRun{NodeID: node.ID, Input: cloneInput(invocation.input), Error: cause, ErrorCode: "node.failed",
+		state.record(NodeRun{NodeID: node.ID, Input: invocation.input, Error: cause, ErrorCode: "node.failed",
 			RunIndex: len(state.runs[node.ID]), StartedAt: request.clock()}, request)
 		return nodeFailure(node, cause)
 	}
@@ -2375,7 +2375,7 @@ func toleratedOutput(node workflow.IRNode, input workflow.NodeInput, cause error
 func firstItem(output workflow.NodeOutput) (map[string]any, bool) {
 	for _, items := range output {
 		if len(items) > 0 {
-			return cloneMap(items[0].JSON), true
+			return items[0].JSON, true
 		}
 	}
 	return nil, false
@@ -2495,9 +2495,9 @@ func nodeInput(edges []workflow.IREdge, completed map[string]workflow.NodeOutput
 // be paired through, and inventing a stamp for it would change how the
 // routing executors treat it.
 func deliveredItems(edge workflow.IREdge, run int, items []workflow.Item) []workflow.Item {
-	cloned := cloneItems(items)
+	cloned := shareItems(items)
 	for index := range cloned {
-		// cloneItem gave each copy a PairedItem of its own, so setting its
+		// shareItems gave each copy a PairedItem of its own, so setting its
 		// hop changes no other item's.
 		if cloned[index].Paired == nil {
 			continue
@@ -2528,7 +2528,9 @@ func (request *Request) clock() time.Time {
 // was right and the data never reached it.
 func cloneRequest(request Request) Request {
 	cloned := Request{
-		Input:         cloneItem(request.Input),
+		// Shared, not copied, as NodeOutputs and NodeItems below are: what a
+		// node recorded is read by everything after it and written by nothing.
+		Input:         request.Input,
 		Execution:     request.Execution,
 		TriggerNodeID: request.TriggerNodeID,
 		// Shared, not copied: nothing writes a partial run's plan once it starts.
@@ -2563,7 +2565,7 @@ func cloneRequest(request Request) Request {
 		cloned.Env[key] = value
 	}
 	for name, item := range request.NodeOutputs {
-		cloned.NodeOutputs[name] = cloneMap(item)
+		cloned.NodeOutputs[name] = item
 	}
 	// A shallow copy of the map: the runner replaces whole entries as the graph
 	// progresses rather than mutating one in place, so an executor holding this
@@ -2622,6 +2624,39 @@ func cloneOutput(output workflow.NodeOutput) workflow.NodeOutput {
 		cloned[index] = cloneItems(items)
 	}
 	return cloned
+}
+
+// shareOutput is shareItems for every port of an output.
+func shareOutput(output workflow.NodeOutput) workflow.NodeOutput {
+	shared := make(workflow.NodeOutput, len(output))
+	for index, items := range output {
+		shared[index] = shareItems(items)
+	}
+	return shared
+}
+
+// shareItems is a list of its own over the same data: each item has its own
+// place and its own PairedItem, which the runner stamps, and reads the JSON
+// and the files of the item it was made from.
+//
+// Data a node produced is written once and only read from then on: by the
+// trace, by every expression that names the node, and by the nodes it feeds,
+// each of which is handed a deep copy (invoke) because an executor may change
+// its input in place. Copying it at every one of those steps instead copied a
+// large body some eight times for each node it passed.
+func shareItems(items []workflow.Item) []workflow.Item {
+	shared := make([]workflow.Item, len(items))
+	for index, item := range items {
+		if item.Paired != nil {
+			paired := *item.Paired
+			item.Paired = &paired
+		}
+		if item.JSON == nil {
+			item.JSON = map[string]any{}
+		}
+		shared[index] = item
+	}
+	return shared
 }
 
 func cloneItems(items []workflow.Item) []workflow.Item {

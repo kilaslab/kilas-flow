@@ -137,7 +137,7 @@ func executeExecutionData(ctx context.Context, ir workflow.IRNode, input workflo
 	}
 	items := input["main"]
 	if len(rows) == 0 || len(items) == 0 {
-		return workflow.NodeOutput{cloneItems(items)}, nil
+		return workflow.NodeOutput{passItems(items)}, nil
 	}
 	if request.CustomData == nil {
 		return nil, fmt.Errorf("node %q: this server keeps no custom execution data, so the run cannot be tagged", ir.Name)
@@ -166,7 +166,7 @@ func executeExecutionData(ctx context.Context, ir workflow.IRNode, input workflo
 		}
 		return nil, fmt.Errorf("node %q: save custom execution data: %w", ir.Name, err)
 	}
-	return workflow.NodeOutput{cloneItems(items)}, nil
+	return workflow.NodeOutput{passItems(items)}, nil
 }
 
 // resolvedExecutionDataRow resolves one row's key and value for one item.

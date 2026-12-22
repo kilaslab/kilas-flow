@@ -132,7 +132,7 @@ func executeClearDedupeHistory(ctx context.Context, ir workflow.IRNode, input wo
 	if err := store.ClearDedupe(ctx, tenant, workflowID, scope); err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
-	return workflow.NodeOutput{cloneItems(input["main"])}, nil
+	return workflow.NodeOutput{passItems(input["main"])}, nil
 }
 
 func executeDedupeAgainstHistory(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
@@ -225,7 +225,7 @@ func dedupeNewKeys(ctx context.Context, ir workflow.IRNode, input workflow.NodeI
 	for index, item := range items {
 		digest := itemDigests[index]
 		if isNew[digest] && first[digest] == index {
-			kept = append(kept, cloneItem(item))
+			kept = append(kept, passItem(item))
 		}
 	}
 	return kept, nil
@@ -309,7 +309,7 @@ func dedupeAboveMark(ctx context.Context, ir workflow.IRNode, input workflow.Nod
 			if had && !values[index].after(mark) {
 				continue
 			}
-			kept = append(kept, cloneItem(item))
+			kept = append(kept, passItem(item))
 			if !raised || values[index].after(highest) {
 				highest, raised = values[index], true
 			}

@@ -221,7 +221,7 @@ func executeSwitch(ctx context.Context, ir workflow.IRNode, input workflow.NodeI
 // where an item came from — each one keeps the origin it arrived with, which is
 // what makes a reach-back from either branch land on the right item.
 func routedItem(ir workflow.IRNode, item workflow.Item, index int) workflow.Item {
-	routed := cloneItem(item)
+	routed := passItem(item)
 	if routed.Paired == nil {
 		routed.Paired = &workflow.PairedItem{SourceNodeID: ir.ID, SourcePort: "main", ItemIndex: index}
 	}
@@ -333,7 +333,7 @@ func executeLimit(ctx context.Context, ir workflow.IRNode, input workflow.NodeIn
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	items := cloneItems(input["main"])
+	items := passItems(input["main"])
 	maximum := 1
 	if declared, ok := numericParameter(ir.Parameters, "maxItems"); ok {
 		maximum = int(declared)
@@ -378,7 +378,7 @@ func executeNoOp(ctx context.Context, _ workflow.IRNode, input workflow.NodeInpu
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	return workflow.NodeOutput{cloneItems(input["main"])}, nil
+	return workflow.NodeOutput{passItems(input["main"])}, nil
 }
 
 // mergeInputName is the port name for one of Merge's inputs.
@@ -426,7 +426,7 @@ func mergeStreams(ir workflow.IRNode, input workflow.NodeInput) [][]workflow.Ite
 		if port.Kind != workflow.ConnectionMain {
 			continue
 		}
-		streams = append(streams, cloneItems(input[port.Name]))
+		streams = append(streams, passItems(input[port.Name]))
 	}
 	return streams
 }

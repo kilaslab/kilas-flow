@@ -441,7 +441,7 @@ func executeCompareDatasets(ctx context.Context, ir workflow.IRNode, input workf
 			}
 		}
 		if partner < 0 {
-			onlyA = append(onlyA, cloneItem(itemA))
+			onlyA = append(onlyA, passItem(itemA))
 			continue
 		}
 		taken[partner] = true
@@ -449,14 +449,14 @@ func executeCompareDatasets(ctx context.Context, ir workflow.IRNode, input workf
 
 		sameFields, differing := compareRecords(itemA, itemB, fieldsA, fieldsB, skip, dotNotation)
 		if len(differing) == 0 {
-			same = append(same, cloneItem(itemA))
+			same = append(same, passItem(itemA))
 			continue
 		}
 		different = append(different, differenceItem(ir, indexA, itemA, itemB, pairs, sameFields, differing, resolve, dotNotation))
 	}
 	for index, item := range itemsB {
 		if !taken[index] {
-			onlyB = append(onlyB, cloneItem(item))
+			onlyB = append(onlyB, passItem(item))
 		}
 	}
 	// The order is the definition's: In A only, Same, Different, In B only.

@@ -900,7 +900,7 @@ func executeRespond(ctx context.Context, ir workflow.IRNode, input workflow.Node
 		// them: n8n's Respond node hands its input on as it received it, and a
 		// `$response` field leaked into every downstream node's `$json` and into
 		// the stored execution output.
-		out = append(out, cloneItem(item))
+		out = append(out, passItem(item))
 
 		// The first item's response is the one the caller receives, which is
 		// what n8n does with several items, so only it is published.

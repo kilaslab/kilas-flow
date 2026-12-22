@@ -24,6 +24,7 @@ package nodes
 import (
 	"context"
 	"fmt"
+	"maps"
 	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/ai"
@@ -318,10 +319,11 @@ func (executor *RootChainExecutor) executeSentimentAnalysisV2(ctx context.Contex
 			result[sentimentConfidence] = parsed[sentimentConfidence]
 		}
 		routed := routedItem(ir, item, index)
-		if routed.JSON == nil {
-			routed.JSON = map[string]any{}
-		}
-		routed.JSON[sentimentResultField] = result
+		// Into fields of its own: the next item's expressions read this one.
+		fields := make(map[string]any, len(routed.JSON)+1)
+		maps.Copy(fields, routed.JSON)
+		fields[sentimentResultField] = result
+		routed.JSON = fields
 		output[port] = append(output[port], routed)
 	}
 	return output, nil

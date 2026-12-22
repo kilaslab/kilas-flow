@@ -103,7 +103,7 @@ func executeAggregate(ctx context.Context, ir workflow.IRNode, input workflow.No
 		destination := defaultString(textOf(ir.Parameters["destinationFieldName"]), "data")
 		gathered := make([]any, 0, len(items))
 		for _, item := range items {
-			gathered = append(gathered, cloneMap(item.JSON))
+			gathered = append(gathered, item.JSON)
 		}
 		built.JSON[destination] = gathered
 		return workflow.NodeOutput{{built}}, nil
@@ -115,7 +115,7 @@ func executeAggregate(ctx context.Context, ir workflow.IRNode, input workflow.No
 			// A field an item does not have contributes nothing rather than a
 			// null: a list with holes in it is worse than a shorter list.
 			if value := itemPath(item.JSON, field); value != nil {
-				gathered = append(gathered, cloneValue(value))
+				gathered = append(gathered, value)
 			}
 		}
 		built.JSON[lastSegment(field)] = gathered
@@ -198,14 +198,14 @@ func executeSplitOut(ctx context.Context, ir workflow.IRNode, input workflow.Nod
 		for _, element := range elements {
 			built := workflow.Item{JSON: map[string]any{}}
 			for key, value := range carried {
-				built.JSON[key] = cloneValue(value)
+				built.JSON[key] = value
 			}
 			if object, ok := element.(map[string]any); ok && destination == "" {
 				for key, value := range object {
-					built.JSON[key] = cloneValue(value)
+					built.JSON[key] = value
 				}
 			} else {
-				built.JSON[defaultString(destination, lastSegment(primary))] = cloneValue(element)
+				built.JSON[defaultString(destination, lastSegment(primary))] = element
 			}
 			// Every split item descends from the item that carried the list,
 			// which the runner cannot infer because the count changed.
@@ -417,7 +417,7 @@ func (executor sortExecutor) sortWithComparator(ctx context.Context, ir workflow
 	// The runtime checked that the order names every item exactly once.
 	sorted := make([]workflow.Item, 0, len(result.Order))
 	for _, index := range result.Order {
-		sorted = append(sorted, cloneItem(items[index]))
+		sorted = append(sorted, passItem(items[index]))
 	}
 	return workflow.NodeOutput{sorted}, nil
 }
@@ -426,7 +426,7 @@ func executeSort(ctx context.Context, ir workflow.IRNode, input workflow.NodeInp
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	items := cloneItems(input["main"])
+	items := passItems(input["main"])
 	if textOf(ir.Parameters["type"]) == "random" {
 		rand.Shuffle(len(items), func(left, right int) { items[left], items[right] = items[right], items[left] })
 		return workflow.NodeOutput{items}, nil
@@ -877,7 +877,7 @@ func executeRemoveDuplicates(ctx context.Context, ir workflow.IRNode, input work
 			continue
 		}
 		seen[key] = true
-		kept = append(kept, cloneItem(item))
+		kept = append(kept, passItem(item))
 	}
 	return workflow.NodeOutput{kept}, nil
 }
