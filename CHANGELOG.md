@@ -953,14 +953,6 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Fixed
 
-- **A run no longer runs twice when the machine wakes from sleep.** A wall clock
-  that jumps ahead by more than a worker's lease (a laptop waking, a paused
-  virtual machine resuming, a large NTP correction) made every running
-  execution look abandoned, so another worker of the same server started it
-  again beside the first and its HTTP calls and messages went out twice.
-  Workers now notice the jump and give the living ones a lease's time to renew,
-  and a server that was paused (`docker pause`, a suspended machine) renews the
-  leases of its own runs before it looks for abandoned ones.
 - **PostgreSQL nodes work through a connection pooler in transaction mode,**
   such as PgBouncer or Supabase's pooler on port 6543. Queries failed there with
   "prepared statement already exists" or "does not exist".
@@ -1096,6 +1088,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   a blocking entry, as the Execute Workflow node does; it used to import clean
   and fail when the agent picked the tool. An Execute Workflow node that takes
   its sub-workflow from JSON, a file or a URL is reported too.
+- **A run no longer runs twice when the machine wakes from sleep.** A wall clock
+  that jumps ahead by more than a worker's lease (a laptop waking, a paused
+  virtual machine resuming, a large NTP correction) made every running
+  execution look abandoned, so another worker of the same server started it
+  again beside the first and its HTTP calls and messages went out twice.
+  Workers now notice the jump and give the living ones a lease's time to renew,
+  and a server that was paused (`docker pause`, a suspended machine) renews the
+  leases of its own runs before it looks for abandoned ones.
 
 ### Security
 
