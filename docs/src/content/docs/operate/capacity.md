@@ -4,10 +4,11 @@ description: Throughput, latency, memory and start-up of KilasFlow and n8n on on
 ---
 
 In this measurement KilasFlow started faster, used less memory at rest and was
-as fast as n8n or faster in 12 of 14 workflows. n8n was faster at Code nodes
-that mostly compute, several times over, and slightly faster at ten Code nodes
-in a row, and with 10,000 items or 500 KB payloads KilasFlow's memory peaks
-higher. This page has every figure, the method and the limits.
+as fast as n8n or faster in 12 of 14 workflows, each product running as one
+process. n8n was faster at Code nodes that mostly compute, several times over,
+and slightly faster at ten Code nodes in a row. KilasFlow's memory peaked
+higher than n8n's with 10,000 items, and under load with 1,000 items or 500 KB
+payloads. This page has every figure, the method and the limits.
 
 Both products ran the same workflows on the same machine, one product at a
 time, on 22 December 2026:
@@ -38,7 +39,7 @@ Medians of five rounds.
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Webhook, one Set node, answer | 179 | 59.1 | 5.2 | 16.4 | 5.2 | 12.8 | 62 | 1,137 |
 | The same with an If branch | 174 | 58.8 | 5.6 | 16.4 | 5.5 | 12.7 | 118 | 1,026 |
-| Call to a service that takes 50 ms | 16.9 | 14.0 | 58.8 | 71.3 | 11.6 | 17.5 | 288 | 873 |
+| Call to a service that takes 50 ms | 17.0 | 14.0 | 58.8 | 71.3 | 11.6 | 17.5 | 288 | 873 |
 | Code node over 200 items | 51.5 | 39.8 | 19.0 | 24.4 | 23.0 | 22.0 | 328 | 1,037 |
 | Split, compute, filter and total 1,000 items | 26.9 | 10.8 | 36.2 | 89.2 | 47.7 | 89.3 | 520 | 747 |
 | Loop over 100 items in batches of 10 | 77.6 | 41.7 | 12.6 | 23.1 | 12.4 | 21.3 | 319 | 869 |
@@ -59,7 +60,8 @@ Medians of five rounds.
 | Code node, heavy arithmetic | 19.3 | 111 | 1,607 | 279 | 101 | 15.2 | 315 | 917 |
 
 Medians of four rounds, on PostgreSQL. The peak is the highest memory use
-during the measurement.
+during the measurement. A round's workflows share one process, so it includes
+what the ones before left behind.
 
 ## Runs with a lot of data
 
@@ -81,7 +83,7 @@ Four callers:
 | 10,000 items through five nodes | 4.2 | 1.5 | 926 | 2,583 | 467 | 732 | 1,843 | 1,500 |
 | 30 expressions for each of 1,000 items | 15.5 | 3.0 | 256 | 1,269 | 125 | 355 | 483 | 1,259 |
 | Loop of 1,000 passes | 6.8 | 3.8 | 591 | 1,049 | 170 | 381 | 522 | 1,183 |
-| A sub-workflow for each of 100 items | 4.8 | 1.7 | 832 | 2,313 | 203 | 544 | 321 | 1,019 |
+| A sub-workflow for each of 100 items | 4.7 | 1.7 | 832 | 2,313 | 203 | 544 | 321 | 1,019 |
 | 5,000 rows to CSV and back | 9.7 | 1.0 | 400 | 3,964 | 197 | 1,188 | 1,009 | 1,121 |
 | Ten Code nodes in a row, 200 items | 15.2 | 16.5 | 261 | 237 | 123 | 88.1 | 404 | 1,389 |
 
@@ -108,7 +110,7 @@ tables here do not use it. Runs per second, medians of four rounds:
 | Code node over 200 items | 1 | 64.7 | 84.9 | 45.8 |
 | Code node over 200 items | 32 | 121 | 152 | 81.0 |
 | Split, compute, filter and total 1,000 items | 1 | 32.4 | 29.9 | 11.4 |
-| Split, compute, filter and total 1,000 items | 32 | 42.6 | 39.7 | 14.6 |
+| Split, compute, filter and total 1,000 items | 32 | 42.7 | 39.7 | 14.6 |
 | Code node, heavy arithmetic | 1 | 12.3 | 95.5 | 51.7 |
 | Code node, heavy arithmetic | 32 | 22.1 | 182 | 115 |
 
@@ -123,9 +125,9 @@ The smallest workflow, medians of two rounds. No request failed.
 
 ## Queue mode
 
-n8n can spread runs over several processes. Here one main and two workers
-shared the same two cores and 4 GiB. Medians of two rounds, an hour after the
-other two columns.
+n8n can spread runs over several processes. Here one main and two workers of 16
+runs each shared the same two cores, and each had a third of the 4 GiB and of
+the connections. Medians of two rounds, an hour after the other two columns.
 
 | Workflow, 32 callers | KilasFlow, one process | n8n, one process | n8n, main and two workers |
 | --- | ---: | ---: | ---: |
@@ -137,6 +139,19 @@ other two columns.
 | Loop over 100 items in batches of 10 | 104 | 66.0 | 74.3 |
 | 500 KB in and out | 34.6 | 30.7 | 27.9 |
 | Code node, heavy arithmetic | 19.3 | 111 | 120 |
+
+## SQLite
+
+Runs per second with SQLite instead of PostgreSQL, medians of two rounds.
+
+| Workflow | Callers | KilasFlow | n8n |
+| --- | ---: | ---: | ---: |
+| Webhook, one Set node, answer | 1 | 212 | 90.6 |
+| Webhook, one Set node, answer | 32 | 297 | 103 |
+| Split, compute, filter and total 1,000 items | 1 | 24.8 | 14.2 |
+| Split, compute, filter and total 1,000 items | 32 | 28.7 | 14.1 |
+| Loop over 100 items in batches of 10 | 1 | 100 | 57.3 |
+| Loop over 100 items in batches of 10 | 32 | 104 | 60.6 |
 
 ## How it was measured
 
@@ -173,7 +188,8 @@ Its README has the commands for the other tables.
   compiles it. A Code node that mostly computes is several times faster on n8n
   unless KilasFlow uses Node.js too.
 - KilasFlow was improved just before this measurement, partly on what
-  earlier rounds of this comparison showed. n8n ran as it comes.
+  earlier rounds of this comparison showed. n8n got no such work, only the
+  larger connection pool.
 - Not measured: the number of integrations, the editor, AI agents, and days of
   continuous use.
 

@@ -56,12 +56,12 @@ afterwards.
   database table, so there is no Redis or message broker to operate.
 - **Light to run.** In a [comparison with n8n 3.6.8](https://kilaslab.github.io/kilas-flow/operate/capacity/)
   on two Xeon cores and 4 GiB, one process each, KilasFlow was ready in 0.6 s
-  against 13 s, used 32 MiB idle against 411 MiB, answered 1.9 times as many
-  small webhook runs per second, and was 3 times as fast with 10,000 items.
-  n8n was 4 to 6 times as fast at Code nodes that mostly compute, unless
-  KilasFlow runs them on Node.js, which is opt-in. The page has every figure,
-  the method and the limits (measured on 22 December 2026, `main` at
-  `a4d3aa6d`).
+  against 13 s, used 32 MiB idle against 411 MiB, and answered 1.9 times as many
+  small webhook runs per second with 32 callers. Runs over 10,000 items were 3
+  times as fast, at a higher memory peak. n8n was 4 to 6 times as fast at Code
+  nodes that mostly compute, unless KilasFlow runs them on Node.js, which is
+  opt-in. The page has every figure, the method and the limits (measured on 22
+  December 2026, `main` at `a4d3aa6d`).
 - **API-first and agent-friendly.** Everything the editor does is an `/api/v1`
   operation described by OpenAPI 3.1, and the same binary is a CLI and an MCP
   server, so coding agents can drive it.
