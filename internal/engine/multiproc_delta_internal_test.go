@@ -3,9 +3,11 @@ package engine
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"log/slog"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"github.com/kilaslab/kilas-flow/internal/events"
@@ -215,5 +217,49 @@ func TestNotifyEventSendsThePiecesInOrderAndDropsWhatWouldBeRefused(t *testing.T
 	}
 	if !strings.Contains(logged.String(), "too large to relay") {
 		t.Fatalf("an oversized notice left no log line: %q", logged.String())
+	}
+}
+
+// PostgreSQL drops the repeats of a payload within a transaction, so the passes
+// of a loop have to be told apart to go out together.
+func TestTheNoticesOfALoopAreTheirOwn(t *testing.T) {
+	t.Parallel()
+	calls, sent := 0, map[string]bool{}
+	service := &Service{
+		log: slog.New(slog.NewTextHandler(io.Discard, nil)), workerID: "w",
+		relaySend: func(_ string, payloads []string) error {
+			calls++
+			for _, payload := range payloads {
+				sent[payload] = true
+			}
+			return nil
+		},
+	}
+	at := time.Date(2026, 1, 2, 3, 4, 5, 6000, time.UTC)
+	var passes []events.Event
+	for pass := range 50 {
+		passes = append(passes, events.Event{
+			TenantID: "t", ExecutionID: "e", NodeID: "loop", Type: events.NodeStarted, At: at.Add(time.Duration(pass) * time.Microsecond),
+		})
+	}
+	service.publish(passes...)
+	if calls != 1 || len(sent) != len(passes) {
+		t.Errorf("%d passes went out as %d different notices in %d calls, want one call", len(passes), len(sent), calls)
+	}
+
+	payloads, err := encodeEventNotices("w", passes[7])
+	if err != nil {
+		t.Fatal(err)
+	}
+	notice, err := decodeEventNotice(payloads[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := remoteEvent(notice).At; !got.Equal(passes[7].At) {
+		t.Errorf("a relayed event happened at %v, want %v", got, passes[7].At)
+	}
+	notice.At = time.Time{}
+	if remoteEvent(notice).At.IsZero() {
+		t.Error("a notice without a time, as an earlier version sends it, gives an event without one")
 	}
 }

@@ -88,7 +88,10 @@ type BrokerOptions struct {
 }
 
 const (
-	defaultSubscriberQueue    = 64
+	// A step's events are published once its row is saved, and a fast loop saves
+	// hundreds of rows in one write: they reach the broker together, and the
+	// queue has to hold them while the subscriber writes to its client.
+	defaultSubscriberQueue    = 1024
 	defaultBufferPerExecution = 256
 	defaultFinishedRetention  = time.Minute
 	defaultFinishedBytes      = 64 << 20

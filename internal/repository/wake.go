@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -214,20 +215,20 @@ func Notifier(db *gorm.DB) func(channel string, payloads []string) error {
 		return db.Exec("SELECT count(pg_notify(?, notice)) FROM json_array_elements_text(?::json) AS notice", channel, string(encoded)).Error
 	}
 	return func(channel string, payloads []string) error {
+		// One statement that fails costs its own payloads, not those after it.
+		var failed error
 		seen, start := map[string]bool{}, 0
 		for index, payload := range payloads {
 			if seen[payload] {
-				if err := send(channel, payloads[start:index]); err != nil {
-					return err
-				}
+				failed = errors.Join(failed, send(channel, payloads[start:index]))
 				clear(seen)
 				start = index
 			}
 			seen[payload] = true
 		}
-		if start == len(payloads) {
-			return nil
+		if start < len(payloads) {
+			failed = errors.Join(failed, send(channel, payloads[start:]))
 		}
-		return send(channel, payloads[start:])
+		return failed
 	}
 }

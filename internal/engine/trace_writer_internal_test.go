@@ -46,7 +46,8 @@ func (store *heldStore) CreateNodeRuns(_ context.Context, _ repository.TenantSco
 func TestTraceWriterStoresWhatGatheredInOneWrite(t *testing.T) {
 	t.Parallel()
 	store := &heldStore{entered: make(chan struct{}), release: make(chan struct{})}
-	broker := events.NewBroker(events.BrokerOptions{SubscriberQueue: 256, BufferPerExecution: 256})
+	// As the server makes it: a reader is not cut off by what one write announces.
+	broker := events.NewBroker(events.BrokerOptions{})
 	service := &Service{executions: store, events: broker, log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	record := execution.Record{ID: "exec_1", TenantID: "t"}
 	writer := &traceWriter{

@@ -79,6 +79,10 @@ type eventNotice struct {
 	Status      execution.Status `json:"status,omitempty"`
 	Sequence    int              `json:"sequence,omitempty"`
 	Origin      string           `json:"origin,omitempty"`
+	// At is when the event happened. It also tells the passes of a loop apart,
+	// which are otherwise the same notice: PostgreSQL delivers equal ones of a
+	// transaction once. A process of an earlier version sends none.
+	At time.Time `json:"at,omitzero"`
 	// Delta is a piece of the text an AI model streamed, on an
 	// ai.model.delta notice only, taken from the event after redaction.
 	Delta string `json:"delta,omitempty"`
@@ -117,7 +121,7 @@ func encodeEventNotices(origin string, event events.Event) ([]string, error) {
 		TenantID: event.TenantID, ExecutionID: event.ExecutionID,
 		WorkflowID: event.WorkflowID, NodeID: event.NodeID,
 		Type: event.Type, Status: event.Status, Sequence: event.Sequence,
-		Origin: origin, Recovered: events.StartIsRecovery(event),
+		Origin: origin, At: event.At, Recovered: events.StartIsRecovery(event),
 	}
 	pieces := []string{""}
 	if event.Type == modelDeltaType {
@@ -302,11 +306,15 @@ func (service *Service) WatchRemoteEvents(ctx context.Context, dsn, tablePrefix 
 // remoteEvent rebuilds the event a notice relays. Its Data holds only what
 // the notice carried: a delta's text, or that a start recovered a run.
 func remoteEvent(notice eventNotice) events.Event {
+	at := notice.At
+	if at.IsZero() {
+		at = time.Now().UTC()
+	}
 	event := events.Event{
 		TenantID: notice.TenantID, ExecutionID: notice.ExecutionID,
 		WorkflowID: notice.WorkflowID, NodeID: notice.NodeID,
 		Type: notice.Type, Status: notice.Status, Sequence: notice.Sequence,
-		At: time.Now().UTC(),
+		At: at,
 	}
 	switch {
 	case notice.Type == modelDeltaType && notice.Delta != "":

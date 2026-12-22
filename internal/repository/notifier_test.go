@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -46,6 +47,15 @@ func TestNotifierDeliversEveryPayloadInOrder(t *testing.T) {
 		}
 		if !slices.Equal(got, want) {
 			t.Errorf("received %q, want %q", got, want)
+		}
+
+		// A statement that is refused, here for its size, costs its own payloads.
+		if err := notify("notifier_test", []string{strings.Repeat("x", 9000), "again", "again"}); err == nil {
+			t.Error("a payload PostgreSQL refuses was reported as sent")
+		}
+		notice, err := listener.WaitForNotification(ctx)
+		if err != nil || notice.Payload != "again" {
+			t.Errorf("after a refused statement: %v, %v, want the payload of the next one", notice, err)
 		}
 	})
 }
