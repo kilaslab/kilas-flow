@@ -1,40 +1,21 @@
-# Product showcase: one screenshot per surface of a real build, committed to
-# the `showcase-screenshots` branch so the README, the docs and anyone
-# reviewing a release can link a picture that matches main, without
-# downloading a CI artifact.
-#
-# The branch holds only the pictures and a README. Each run adds one commit
-# on top of the last (never a force push), so the branch's history is also a
-# visual changelog of the editor.
+# Film footage: the film/captures branch's own version of this workflow. It
+# records the UI at high density on demo data and commits the result under
+# film-output/ on the same branch. Never merged to main.
 name: Showcase
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - 'web/**'
-      - 'sdk-chat/**'
-      - 'internal/chatwidget/**'
-      # The hosted chat page (scenes 37-40) is rendered here.
-      - 'internal/webhook/chat.go'
-      - 'e2e/showcase/**'
-      - 'e2e/examples/**'
-      - 'e2e/helpers/**'
-      - 'e2e/fixtures/**'
-      - 'examples/**'
-      - '.github/workflows/showcase.yml'
 
 permissions:
   contents: read
 
 concurrency:
-  group: showcase
+  group: film-captures
   cancel-in-progress: false
 
 jobs:
   capture:
-    name: Capture showcase
+    name: Capture film footage
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -68,85 +49,51 @@ jobs:
         working-directory: e2e
         run: pnpm exec playwright install --with-deps chromium
 
-      # Not a gate: a surface that fails to render loses its picture, not the
-      # others theirs. The run's own output is committed beside the pictures as
-      # capture.log, so a failed surface can be read without downloading logs.
-      - name: Capture screenshots
+      - name: Build the SDK and the SvelteKit example
         continue-on-error: true
-        run: |
-          set -o pipefail
-          if ! make screenshots 2>&1 | tee "$RUNNER_TEMP/capture.log"; then
-            # The tail of the run as an annotation: annotations can be read
-            # through the checks API, where a raw log needs a download.
-            tail -n 40 "$RUNNER_TEMP/capture.log" | sed 's/%/%25/g' | awk 'BEGIN{ORS="%0A"} {print}' > "$RUNNER_TEMP/tail"
-            echo "::error title=Showcase capture failed::$(cat "$RUNNER_TEMP/tail")"
-            exit 1
-          fi
-
-      # The example host apps (examples/), pictured by their own smoke test.
-      # Not a gate here either: CI's examples job is.
-      - name: Capture the example apps
-        continue-on-error: true
-        env:
-          KILASFLOW_E2E_PREBUILT: '1'
-        run: |
-          set -o pipefail
-          for dir in sdk-react sdk-svelte; do
-            (cd "$dir" && pnpm install --frozen-lockfile)
-          done
-          make examples-packages
-          make test-examples 2>&1 | tee "$RUNNER_TEMP/examples.log"
-
-      - name: Commit to showcase-screenshots
-        if: always()
-        env:
-          SOURCE_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          out="$RUNNER_TEMP/showcase"
-          git config --global user.name "github-actions[bot]"
-          git config --global user.email "41898297+github-actions[bot]@users.noreply.github.com"
-          remote="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
-          # Clone the branch when it exists, start it otherwise. Trying the
-          # clone is the check: an ls-remote probe answered "found" on the
-          # first run and the clone then failed with exit 128.
-          if ! git clone --quiet --branch showcase-screenshots --single-branch "$remote" "$out" 2>/dev/null; then
-            rm -rf "$out"
-            git init --quiet -b showcase-screenshots "$out"
-            git -C "$out" remote add origin "$remote"
-          fi
-          find "$out" -maxdepth 1 -name '*.png' -delete
-          cp e2e/showcase/output/*.png "$out"/ 2>/dev/null || echo "No screenshots were captured."
-          # The example apps' scenes, named example-<app>-<scene>.png.
-          for f in e2e/examples/output/*.png; do
-            [ -e "$f" ] && cp "$f" "$out/example-$(basename "$f")"
+          (cd sdk-svelte && pnpm install --frozen-lockfile)
+          make sdk-build
+          (cd sdk-svelte && pnpm build)
+          (cd examples/sveltekit && pnpm install --frozen-lockfile && pnpm build)
+
+      - name: Prepare the runner
+        run: |
+          echo "127.0.0.1 api.kopikilas.example flows.kopikilas.example" | sudo tee -a /etc/hosts
+          sudo sysctl -w net.ipv4.ip_unprivileged_port_start=80
+          sudo apt-get update -q && sudo apt-get install -y -q ffmpeg
+
+      - name: Record
+        continue-on-error: true
+        working-directory: e2e
+        env:
+          FILM_FRAMES: /tmp/film-frames
+        run: |
+          set -o pipefail
+          pnpm exec playwright test -c playwright.film.config.ts $(cat film/scenes.txt) 2>&1 | tee /tmp/film.log
+
+      - name: Encode the recordings
+        if: always()
+        run: |
+          for dir in /tmp/film-frames/*/; do
+            name="$(basename "$dir")"
+            [ -f "$dir/list.txt" ] || continue
+            ffmpeg -v error -y -f concat -safe 0 -i "$dir/list.txt" -vf fps=30 -c:v libx264 -preset medium -crf 9 -pix_fmt yuv444p "e2e/film/output/$name.mp4" || true
           done
-          cp "$RUNNER_TEMP/examples.log" "$out/examples.log" 2>/dev/null || true
-          cp "$RUNNER_TEMP/capture.log" "$out/capture.log" 2>/dev/null || true
-          {
-            echo "# KilasFlow showcase"
-            echo
-            echo "Captured by the Showcase workflow from main at ${SOURCE_SHA}."
-            echo "Regenerate locally with \`make screenshots\`."
-            echo
-            echo "The capture's own output is in [capture.log](./capture.log)."
-            echo
-            for f in "$out"/*.png; do
-              [ -e "$f" ] || continue
-              name="$(basename "$f")"
-              echo "## ${name%.png}"
-              echo
-              echo "![${name%.png}](./${name})"
-              echo
-            done
-          } > "$out/README.md"
-          git -C "$out" add -A
-          if git -C "$out" diff --cached --quiet; then
-            echo "Screenshots unchanged."
-            exit 0
-          fi
-          git -C "$out" commit --quiet -m "showcase: capture from ${SOURCE_SHA}"
-          if ! git -C "$out" push --quiet origin showcase-screenshots 2> "$RUNNER_TEMP/push.err"; then
-            echo "::error title=Showcase push refused::$(sed 's/%/%25/g' "$RUNNER_TEMP/push.err" | awk 'BEGIN{ORS="%0A"} {print}')"
-            exit 1
-          fi
+          ls -la e2e/film/output
+
+      - name: Commit the footage
+        if: always()
+        run: |
+          set -euo pipefail
+          mkdir -p film-output
+          cp e2e/film/output/* film-output/ || true
+          for d in e2e/film/test-results/*/; do for f in "$d"*.png "$d"error-context.md; do [ -f "$f" ] && cp "$f" "film-output/failed-$(basename "$d")-$(basename "$f")" || true; done; done
+          cp /tmp/film.log film-output/film.log || true
+          git config user.name "github-actions[bot]"
+          git config user.email "41898297+github-actions[bot]@users.noreply.github.com"
+          git add -f film-output
+          git commit --quiet -m "film: footage from ${{ github.sha }}"
+          git pull --quiet --rebase origin "${{ github.ref_name }}"
+          git push --quiet origin "HEAD:${{ github.ref_name }}"
