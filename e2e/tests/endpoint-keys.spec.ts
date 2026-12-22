@@ -60,7 +60,7 @@ test('a key made on the API page opens only the endpoints it names, until it is 
 	const keys = page.getByTestId('endpoint-keys');
 	await expect(keys.getByText('No endpoint keys')).toBeVisible();
 	// Its row is gone: focus is on the section's heading, not lost.
-	await expect(keys.getByRole('heading', { name: 'Endpoint keys' })).toBeFocused();
+	await expect(keys.getByRole('heading', { name: 'Endpoint keys', exact: true })).toBeFocused();
 
 	await keys.getByRole('button', { name: 'New endpoint key' }).click();
 	const dialog = page.getByRole('dialog');
