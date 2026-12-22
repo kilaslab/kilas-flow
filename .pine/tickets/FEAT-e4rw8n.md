@@ -41,3 +41,4 @@ Evidence (2026-12-22): `internal/api/embed_chat_reply_test.go` over the served A
 - A session with `workflow:run` can still cancel any run of its workflow, another user's waiting chat included, as before.
 - A question that ends at its own time limit is not followed further, so the host gets no `execution-finished` for it.
 - `embed-chat.spec.ts` was written without a browser to run it in; CI runs it.
+- A reply through `chat-reply` spends nothing of the tenant's run allowance, on purpose: no resume does (approval, resume link, form). Each wait is taken once, and the run was counted when it was queued. A public chat's reply spends the webhook allowance, because every message to that endpoint does.
