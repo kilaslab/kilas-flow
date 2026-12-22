@@ -80,7 +80,20 @@ var mcpServerModes = map[string]bool{ServeVerb: true, mcpServeVerb: true}
 // file. Over MCP that is a model writing a credential to this machine's disk,
 // and it would not even take effect: every tool call uses the credential this
 // server resolved when it started. A person stores a token from a terminal.
+//
+// `pack install` and `pack uninstall` decide which third-party code runs for
+// every tenant of a deployment. What makes an install safe is a person reading
+// the manifest and approving its digest, and a tool call has no such person in
+// it: `confirm: true` is a value a model writes, and a model that has read a
+// hostile page or pack README can be talked into writing it. So neither is a
+// tool over stdio, where the machine is the client's own, nor over HTTP, where
+// it is not. An agent prepares the command, `pack validate` and `pack list`
+// included, and the operator runs it.
 var mcpWithheldVerbs = map[string]string{
+	"pack install": "it puts third-party code in front of every tenant, so a person runs it: `kilasflow pack install <directory>` " +
+		"in a terminal on the server's machine; pack_validate checks the directory first",
+	"pack uninstall": "it takes node types away from every tenant, so a person runs it: `kilasflow pack uninstall <name>` " +
+		"in a terminal on the server's machine",
 	"auth login": "storing a token is done from a terminal: run `kilasflow auth login` there, or start this server " +
 		"with KILASFLOW_TOKEN set; every tool call uses the credential this server was started with",
 }
@@ -926,6 +939,8 @@ var mcpArgDescriptions = map[string]string{
 	"user id":                     "The account's identifier, as tenant_users returns it.",
 	"api key id":                  "The key's identifier, as api_key_list returns it, never the key itself.",
 	"endpoint key id":             "The endpoint key's identifier, as endpoint_keys_list returns it, never the key itself.",
+	"pack directory":              "A pack directory on the server's machine.",
+	"pack name":                   "The name a pack is installed under in the server's packs directory.",
 	"pack directory or pack.json": "A pack directory or its pack.json, as a path on the machine this MCP server runs on.",
 	"skill name":                  "A skill's name, as skills_list returns it.",
 	"binary id":                   "The identifier of a file on one of the execution's items, as exec_get returns it in the item's binary data.",

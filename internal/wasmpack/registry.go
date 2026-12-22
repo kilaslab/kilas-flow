@@ -6,6 +6,7 @@ import (
 	"sort"
 	"sync"
 
+	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/runcode"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -21,6 +22,7 @@ import (
 type Registry struct {
 	mu      sync.RWMutex
 	modules *runcode.ModuleCache
+	types   *credentials.Registry
 	specs   map[string]Spec
 }
 
@@ -29,7 +31,17 @@ type Registry struct {
 // A nil cache is allowed and means every audit and every first run translates
 // again, which is correct and slower.
 func NewRegistry(modules *runcode.ModuleCache) *Registry {
-	return &Registry{modules: modules, specs: map[string]Spec{}}
+	return &Registry{modules: modules, types: credentials.Default(), specs: map[string]Spec{}}
+}
+
+// WithCredentialTypes audits against types instead of credentials.Default().
+//
+// A server's packs register their credential types into the default registry
+// before their modules are audited, so it has no use for this. It is for
+// asking what a server would say without touching that registry.
+func (registry *Registry) WithCredentialTypes(types *credentials.Registry) *Registry {
+	registry.types = types
+	return registry
 }
 
 // key is how a spec is indexed: a node type at one version.
@@ -45,7 +57,7 @@ func key(nodeType string, version workflow.TypeVersion) string {
 // than replaced, because two packs claiming one node type is an installation
 // mistake an operator has to see.
 func (registry *Registry) Add(ctx context.Context, spec Spec) error {
-	if err := spec.validate(); err != nil {
+	if err := spec.validate(registry.types); err != nil {
 		return err
 	}
 	registry.mu.Lock()
@@ -53,7 +65,7 @@ func (registry *Registry) Add(ctx context.Context, spec Spec) error {
 	if _, duplicate := registry.specs[key(spec.Type, spec.Version)]; duplicate {
 		return fmt.Errorf("node type %q version %d is already registered by another module pack", spec.Type, spec.Version)
 	}
-	if _, err := Audit(ctx, registry.modules, spec.Module, spec.Caps, spec.Limits); err != nil {
+	if _, err := audit(ctx, registry.modules, spec.Module, spec.Caps, spec.Limits, registry.types); err != nil {
 		return fmt.Errorf("module pack %q: %w", spec.Type, err)
 	}
 	registry.specs[key(spec.Type, spec.Version)] = spec

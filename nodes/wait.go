@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/datetime"
@@ -377,6 +378,12 @@ func waitLimit(parameters map[string]any, now time.Time) (time.Time, string, err
 	unit, err := waitUnit(textValue(parameters["limitUnit"], "hours"))
 	if err != nil {
 		return time.Time{}, "", err
+	}
+	// An amount past what a duration holds would overflow into the past and
+	// read as a limit already reached; the longest duration is refused as too
+	// long instead.
+	if amount*float64(unit) >= math.MaxInt64 {
+		return now.Add(math.MaxInt64), engine.WaitModeInterval, nil
 	}
 	return now.Add(time.Duration(amount * float64(unit))), engine.WaitModeInterval, nil
 }

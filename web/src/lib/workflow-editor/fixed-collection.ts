@@ -1,4 +1,5 @@
 import type { PropertyDefinition, PropertyGroup } from '#lib/api/generated/models/index.js';
+import { isExpression } from './parameter';
 import { propertyVisible, withDefaults } from './visibility';
 
 /**
@@ -25,6 +26,44 @@ export function repeatedGroup(property: PropertyDefinition): PropertyGroup | nul
 	if (!(property.typeOptions?.multipleValues ?? false)) return null;
 	const groups = property.groups ?? [];
 	return groups.length === 1 ? groups[0] : null;
+}
+
+/**
+ * The one group of a fixedCollection that holds a single set of fields — a
+ * wait limit's type, amount and unit — or null when the property is not one.
+ * Stored as an object under the group's key, where a repeatable group stores a
+ * list. Several groups are left out for the reason repeatedGroup leaves them.
+ */
+export function singleGroup(property: PropertyDefinition): PropertyGroup | null {
+	if (property.kind !== 'fixedCollection') return null;
+	if (property.typeOptions?.multipleValues ?? false) return null;
+	const groups = property.groups ?? [];
+	return groups.length === 1 ? groups[0] : null;
+}
+
+/**
+ * The single group when its stored fields can be edited one by one: none yet,
+ * or an object of them. One expression in their place, as an n8n import can
+ * carry, is an object too, but its mode and value are no fields.
+ */
+export function editableGroup(property: PropertyDefinition, value: unknown): PropertyGroup | null {
+	const group = singleGroup(property);
+	if (!group) return null;
+	const stored = (value as Record<string, unknown> | null | undefined)?.[group.key];
+	if (stored === undefined || stored === null) return group;
+	return typeof stored === 'object' && !Array.isArray(stored) && !isExpression(stored) ? group : null;
+}
+
+/** The stored fields of a single group, always an object to render. */
+export function groupFields(group: PropertyGroup, value: unknown): Record<string, unknown> {
+	const stored = (value as Record<string, unknown> | null | undefined)?.[group.key];
+	return typeof stored === 'object' && stored !== null && !Array.isArray(stored) ? (stored as Record<string, unknown>) : {};
+}
+
+/** The property's new value with one of the single group's fields set, keeping the rest. */
+export function writeGroupField(group: PropertyGroup, value: unknown, key: string, next: unknown): Record<string, unknown> {
+	const existing = typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+	return { ...existing, [group.key]: { ...groupFields(group, value), [key]: next } };
 }
 
 /** The stored entries of a repeatable group, always an array to render. */

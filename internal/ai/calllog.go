@@ -1,6 +1,7 @@
 package ai
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -554,7 +555,13 @@ func (recorder *CallRecorder) boundJSON(raw json.RawMessage) (json.RawMessage, i
 	if json.Valid([]byte(text)) {
 		// Redacted while it is still an object: once cut it is a string, and
 		// key-based redaction can no longer see a key inside it.
-		text = string(execution.Redact(json.RawMessage(text)))
+		redacted := execution.Redact(json.RawMessage(text))
+		text = string(redacted)
+		// Compacted, so indentation does not count towards the cut.
+		var compact bytes.Buffer
+		if err := json.Compact(&compact, redacted); err == nil {
+			text = compact.String()
+		}
 		if len(text) <= MaxCallTextBytes {
 			return json.RawMessage(text), 0
 		}

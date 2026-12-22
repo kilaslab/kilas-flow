@@ -420,10 +420,10 @@ Four views, from your customer's run up to the whole deployment:
   `…/events` streams it live. Your backend sends the API key. A browser needs a
   stream ticket ([Get notified of results](/guides/get-notified/)).
 - **A customer's failures.** Poll `GET /api/v1/executions?status=failed` with
-  that tenant's key, or put an error workflow in the tenant that calls your
-  backend. There are no outbound execution webhooks yet, and
-  [Get notified of results](/guides/get-notified/) says exactly what to do
-  instead.
+  that tenant's key, or name an endpoint in the tenant's `notifications` settings
+  and KilasFlow posts a signed event to it when a run fails
+  ([Notifications](/operate/notifications/)).
+  [Get notified of results](/guides/get-notified/) compares the options.
 - **The deployment's logs.** Every run that ends writes one `execution finished`
   line, at `WARN` for a failure, with the tenant, workflow, failing node and
   error. Alert on it. `log.execution_level` tunes it.
@@ -461,13 +461,13 @@ Each tenant's ingress is rate limited. An over-limit caller gets `429` with
 - [ ] Workflows that call your own services can reach them. Private addresses are
   refused unless the operator lists them in `outbound.allowed_private_endpoints`
   ([Safety boundaries](/concepts/safety-boundaries/)).
-- [ ] The SDK version and the server build are pinned together. No container
-  image is published yet, so record the commit you build from
+- [ ] The SDK version and the server are pinned together: the same release of
+  both, or, if you build the image yourself, the commit you built from
   ([Deploy for SaaS](/operate/deploy-for-saas/#backups-pinning-and-upgrades-on-one-page)).
 - [ ] There is a backup, and you have rehearsed a restore
   ([Backups and upgrades](/operate/upgrades/)).
-- [ ] You have chosen how you will learn about failures, since the server will not
-  tell you ([Get notified of results](/guides/get-notified/)).
+- [ ] You have chosen how you will learn about failures, since the server does not
+  tell you until you set that up ([Get notified of results](/guides/get-notified/)).
 - [ ] You have read [Security posture](/operate/security/), including what a
   tenant boundary is and is not.
 

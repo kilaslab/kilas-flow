@@ -392,3 +392,28 @@ func telegramManifestForTable(t *testing.T) []byte {
 	}
 	return withoutNativeOperations(t, manifest)
 }
+
+// An install works inside the packs directory, so what a killed one leaves there
+// must not stop a boot. Any other directory is a pack, a hidden one included:
+// passing over it in silence would leave its workflows without their node.
+func TestLoadDirPassesOverAnInstallsWorkingDirectoriesOnly(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	writePack(t, dir, "telegram", telegramManifest(t))
+	writePack(t, dir, nodepack.WorkPrefix+"staging-1", []byte(`{"half":`))
+	if err := os.WriteFile(filepath.Join(dir, nodepack.WorkPrefix+"lock"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	set := installDirDeps(localPolicy())
+	if err := nodepack.LoadDir(set.deps(), dir); err != nil {
+		t.Fatalf("LoadDir() error = %v, want the working directory passed over", err)
+	}
+	if _, found := set.definitions.Get("pack.telegram", workflow.V(1)); !found {
+		t.Error("the installed pack was not loaded")
+	}
+
+	writePack(t, dir, ".hidden", []byte(`{"half":`))
+	if err := nodepack.LoadDir(installDirDeps(localPolicy()).deps(), dir); err == nil || !strings.Contains(err.Error(), ".hidden") {
+		t.Errorf("LoadDir() error = %v, want the hidden pack refused by name", err)
+	}
+}

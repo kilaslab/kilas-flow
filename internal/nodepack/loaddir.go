@@ -23,6 +23,11 @@
 // that can never activate, and an operator looking at a running server would
 // not think to check the logs. An absent or empty directory is the normal
 // silent condition, so the default deployment is unchanged.
+//
+// `kilasflow pack install` (internal/packinstall) works inside the same
+// directory, under names that start with WorkPrefix, and the loader passes
+// over exactly those: an install that was killed half-way must not stop the
+// next boot. No other name is passed over.
 package nodepack
 
 import (
@@ -31,6 +36,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"context"
@@ -52,6 +58,14 @@ const ManifestName = "pack.json"
 // is the digest and anything after it is ignored, so both bare digests and
 // `sha256sum` output verify.
 const ChecksumName = "pack.sha256"
+
+// WorkPrefix starts the name of every file and directory an install keeps in
+// the packs directory while it works. The loader skips a directory with it.
+//
+// It is this whole prefix rather than any leading dot, because a directory
+// skipped in silence is a pack whose workflows cannot activate: only names no
+// operator would give a pack are skipped.
+const WorkPrefix = ".kilasflow-pack-"
 
 // DirDeps is everything a directory-loaded pack registers into.
 //
@@ -98,40 +112,70 @@ type ModuleRegistrar interface {
 // and the caller refuses to start on it rather than serving a half-registered
 // catalogue.
 func LoadDir(deps DirDeps, dir string) error {
+	dirs, err := ListPackDirs(dir)
+	if err != nil {
+		return err
+	}
+	return LoadPacks(deps, dirs)
+}
+
+// PackDir is one pack directory: Name inside Parent.
+type PackDir struct {
+	Parent string
+	Name   string
+}
+
+// ListPackDirs lists the directories LoadDir would load from dir, in the order
+// it loads them. An empty dir and an absent one list nothing.
+func ListPackDirs(dir string) ([]PackDir, error) {
 	if strings.TrimSpace(dir) == "" {
-		return nil
+		return nil, nil
 	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return nil
+			return nil, nil
 		}
-		return fmt.Errorf("list node packs in %q: %w", dir, err)
+		return nil, fmt.Errorf("list node packs in %q: %w", dir, err)
 	}
-	// ReadDir sorts by filename, which is what makes a duplicate registration
-	// report the same pack on every boot rather than whichever the filesystem
-	// returned first.
+	var dirs []PackDir
+	for _, entry := range entries {
+		if !entry.IsDir() || strings.HasPrefix(entry.Name(), WorkPrefix) {
+			continue
+		}
+		dirs = append(dirs, PackDir{Parent: dir, Name: entry.Name()})
+	}
+	return dirs, nil
+}
+
+// LoadPacks installs exactly the pack directories it is given, the way LoadDir
+// installs the ones it finds. It is what lets `pack install` ask what the next
+// boot would say about a set of packs that is not on disk yet: the installed
+// ones plus one that is still staged somewhere else.
+func LoadPacks(deps DirDeps, dirs []PackDir) error {
+	// Sorted by name, which is what makes a duplicate registration report the
+	// same pack on every boot rather than whichever the filesystem returned
+	// first.
 	//
 	// Two passes: every pack is read and verified first, then every pack's
 	// credential types are registered, and only then is any pack installed.
 	// A trigger pack can therefore name a credential type a sibling pack
 	// declares whatever their directory names sort as.
-	var loaded []loadedPack
-	for _, entry := range entries {
-		if !entry.IsDir() {
-			continue
-		}
-		pack, err := readPackDir(dir, entry.Name())
+	dirs = slices.Clone(dirs)
+	slices.SortStableFunc(dirs, func(a, b PackDir) int { return strings.Compare(a.Name, b.Name) })
+	loaded := make([]loadedPack, 0, len(dirs))
+	for _, dir := range dirs {
+		pack, err := readPackDir(dir.Parent, dir.Name)
 		if err != nil {
 			return err
 		}
-		loaded = append(loaded, loadedPack{name: entry.Name(), pack: pack})
+		loaded = append(loaded, loadedPack{parent: dir.Parent, name: dir.Name, pack: pack})
 	}
 	if err := registerPackCredentialTypes(deps.Credentials, loaded); err != nil {
 		return err
 	}
 	for _, one := range loaded {
-		if err := installPack(deps, dir, one.name, one.pack); err != nil {
+		if err := installPack(deps, one.parent, one.name, one.pack); err != nil {
 			return err
 		}
 	}
@@ -141,8 +185,9 @@ func LoadDir(deps DirDeps, dir string) error {
 // loadedPack is one pack directory that has been read and verified but not
 // yet installed.
 type loadedPack struct {
-	name string
-	pack *Pack
+	parent string
+	name   string
+	pack   *Pack
 }
 
 // readPackDir reads, verifies and decodes the one pack living in dir/name.

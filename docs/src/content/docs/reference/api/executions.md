@@ -134,7 +134,7 @@ Fields of the `ExecutionResource` body:
 | `nodeRuns` | yes | `array or null` | — |
 | `output` | no |  | — |
 | `parentExecutionId` | no | `string` | The execution that called this one, for a sub-workflow run |
-| `resumeAt` | no | `string` | When a run waiting on a timer resumes on its own |
+| `resumeAt` | no | `string` | When a waiting run resumes on its own: a timer wait, or a chat question whose wait has a limit |
 | `resumeUrl` | no | `string` | — |
 | `retryOf` | no | `string` | The execution this one retries. The identifier is kept after that execution is deleted, so it may name a run that no longer exists. |
 | `reusedExecutionId` | no | `string` | The earlier manual run whose node outputs a partial run was allowed to reuse. A node run with status reused was fed from it. |
@@ -458,7 +458,7 @@ Fields of the `ExecutionResource` body:
 | `nodeRuns` | yes | `array or null` | — |
 | `output` | no |  | — |
 | `parentExecutionId` | no | `string` | The execution that called this one, for a sub-workflow run |
-| `resumeAt` | no | `string` | When a run waiting on a timer resumes on its own |
+| `resumeAt` | no | `string` | When a waiting run resumes on its own: a timer wait, or a chat question whose wait has a limit |
 | `resumeUrl` | no | `string` | — |
 | `retryOf` | no | `string` | The execution this one retries. The identifier is kept after that execution is deleted, so it may name a run that no longer exists. |
 | `reusedExecutionId` | no | `string` | The earlier manual run whose node outputs a partial run was allowed to reuse. A node run with status reused was fed from it. |

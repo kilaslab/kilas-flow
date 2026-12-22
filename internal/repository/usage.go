@@ -112,13 +112,6 @@ func recordUsage(tx *gorm.DB, tenantID, executionID string) error {
 		return fmt.Errorf("count node runs for usage: %w", err)
 	}
 
-	if err := upsertUsage(tx, "usage_days", usageDayModel{
-		TenantID: tenantID, Day: day, Trigger: model.Trigger, Status: model.Status,
-		Executions: 1, DurationMs: duration, NodeRuns: nodeRuns,
-	}, []string{"tenant_id", "day", "trigger", "status"}, []string{"executions", "duration_ms", "node_runs"}); err != nil {
-		return fmt.Errorf("record execution usage: %w", err)
-	}
-
 	var logs [][]byte
 	if err := tx.Model(&executionNodeRunModel{}).
 		Where("tenant_id = ? AND execution_id = ? AND ai_log IS NOT NULL", tenantID, executionID).
@@ -157,6 +150,15 @@ func recordUsage(tx *gorm.DB, tenantID, executionID string) error {
 				row.TotalTokens += total
 			}
 		}
+	}
+	// Written after everything has been read. Every run of a tenant adds to the
+	// same row of the day, whose lock is held until this transaction commits,
+	// so each read in between made all the tenant's other runs wait for it.
+	if err := upsertUsage(tx, "usage_days", usageDayModel{
+		TenantID: tenantID, Day: day, Trigger: model.Trigger, Status: model.Status,
+		Executions: 1, DurationMs: duration, NodeRuns: nodeRuns,
+	}, []string{"tenant_id", "day", "trigger", "status"}, []string{"executions", "duration_ms", "node_runs"}); err != nil {
+		return fmt.Errorf("record execution usage: %w", err)
 	}
 	names := make([]string, 0, len(byModel))
 	for name := range byModel {

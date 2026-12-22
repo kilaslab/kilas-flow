@@ -256,6 +256,9 @@ kilasflow usage                         get-usage                              r
 kilasflow notification deliveries       list-notification-deliveries           list outbound notifications and whether they were delivered, newest first (--status, --limit)
 kilasflow embed create-session          create-embed-session [guarded]         mint a short-lived session token for an embedded editor or data table and print it once (--file <path>|-) (guarded)
 kilasflow pack validate                 local                                  check a pack directory or a pack.json the way the server would load it
+kilasflow pack install                  local [guarded]                        install a pack directory into the packs directory of the server on this machine (--dry-run shows what it adds and may reach)
+kilasflow pack uninstall                local [guarded]                        take an installed pack out of the packs directory of the server on this machine (--dry-run changes nothing)
+kilasflow pack list                     local                                  list the packs installed in the packs directory of the server on this machine, and whether the server would load them
 kilasflow skills list                   local                                  list the skills this binary ships, with the situation each one is for
 kilasflow skills show                   local                                  print one skill's SKILL.md, or one of its reference files (--reference <file>)
 kilasflow skills install                local                                  install the bundle into a harness directory (--target, --scope, --force, --dry-run)

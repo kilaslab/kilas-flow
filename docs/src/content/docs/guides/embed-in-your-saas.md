@@ -262,16 +262,17 @@ const totals = usage.totals;
 
 ## Embedded chat
 
-Not in the example apps yet. A chat for workflows that start from a Chat
-Trigger is being worked on as its own embed surface, and it gets its section
-here once it ships.
+Not in the example apps. A workflow that starts from a public Chat Trigger has
+its own embed surface, the `<kilasflow-chat>` widget every instance serves; it
+needs no embed session. See [the chat widget](/guides/chat-widget/).
 
 ## From the checkout to the published packages
 
 The apps install the SDK and the wrappers from the repository by path. The
-orders page uses `<KilasFlowDatastore>`, which is newer than the 0.2.0 packages,
-so the path stays until the next release of the wrappers is on npm. Then the
-switch is one command in the copied app:
+orders page uses `<KilasFlowDatastore>`, so the switch needs a release of the
+wrapper that has it: `npm view @kilaslab/flow-react version` (or `flow-svelte`)
+prints the newest one on npm, and the package's changelog says whether the
+component is in it. Then the switch is one command in the copied app:
 
 <!-- snippet: source examples/README.md -->
 ```sh

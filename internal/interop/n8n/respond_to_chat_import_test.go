@@ -113,6 +113,12 @@ func TestRespondToChatImportAppliesEachVersionsDefaults(t *testing.T) {
 		{"1.3 waits", "1.3", `{"message":"Hi","operation":"sendAndWait"}`, map[string]any{"message": "Hi", "operation": "sendAndWait"}},
 		{"memory kept", "1.2", `{"message":"Hi","options":{"memoryConnection":true}}`,
 			map[string]any{"message": "Hi", "operation": "send", "options": map[string]any{"memoryConnection": true}}},
+		{"a wait limit", "1.2", `{"message":"Hi","operation":"sendAndWait","options":{"limitWaitTime":{"values":{"limitType":"afterTimeInterval","resumeAmount":45,"resumeUnit":"minutes"}}}}`,
+			waitsWithLimit(map[string]any{"limitType": "afterTimeInterval", "resumeAmount": 45.0, "resumeUnit": "minutes"})},
+		{"a wait limit on 1.0's flag", "1", `{"message":"Hi","options":{"limitWaitTime":{"values":{"resumeAmount":7,"resumeUnit":"days"}}}}`,
+			waitsWithLimit(map[string]any{"resumeAmount": 7.0, "resumeUnit": "days"})},
+		{"a wait limit from expressions", "1.3", `{"message":"Hi","operation":"sendAndWait","options":{"limitWaitTime":{"values":{"limitType":"atSpecifiedTime","maxDateAndTime":"={{ $json.until }}"}}}}`,
+			waitsWithLimit(map[string]any{"limitType": "atSpecifiedTime", "maxDateAndTime": map[string]any{"mode": "expression", "value": "{{ $json.until }}"}})},
 		{"expression message", "1.2", `{"message":"={{ $json.output }}"}`,
 			map[string]any{"message": map[string]any{"mode": "expression", "value": "{{ $json.output }}"}, "operation": "send"}},
 	}
@@ -128,7 +134,8 @@ func TestRespondToChatImportAppliesEachVersionsDefaults(t *testing.T) {
 				t.Errorf("parameters = %s, want %s", jsonOf(got), jsonOf(tc.want))
 			}
 			for _, issue := range result.Unsupported {
-				if issue.Severity == n8n.SeverityBlocking {
+				// A limit that is carried as it was has nothing to report.
+				if issue.Severity == n8n.SeverityBlocking || issue.NodeName == respondName && strings.Contains(tc.parameters, "limitWaitTime") {
 					t.Errorf("blocking issue %#v, want none", issue)
 				}
 			}
@@ -137,6 +144,12 @@ func TestRespondToChatImportAppliesEachVersionsDefaults(t *testing.T) {
 			}
 		})
 	}
+}
+
+// waitsWithLimit is an imported node that waits, with a limit's values.
+func waitsWithLimit(values map[string]any) map[string]any {
+	return map[string]any{"message": "Hi", "operation": "sendAndWait", "options": map[string]any{
+		"limitWaitTime": map[string]any{"values": values}}}
 }
 
 // What a wait here does differently is named field by field, and only where
@@ -151,10 +164,18 @@ func TestRespondToChatImportReportsWhatDiffers(t *testing.T) {
 		severity                         n8n.IssueSeverity
 		says                             string
 	}{
-		{"a wait limit", "1.2", `{"message":"Hi","operation":"sendAndWait","options":{` + limit + `}}`, "",
-			"options.limitWaitTime", n8n.SeverityLossy, "24 hours"},
-		{"a wait limit on 1.0's flag", "1", `{"message":"Hi","options":{` + limit + `}}`, "",
-			"options.limitWaitTime", n8n.SeverityLossy, "24 hours"},
+		{"a wait limit past 7 days", "1.2", `{"message":"Hi","operation":"sendAndWait","options":{"limitWaitTime":{"values":{"resumeAmount":30,"resumeUnit":"days"}}}}`, "",
+			"options.limitWaitTime", n8n.SeverityLossy, "up to 30 days for the reply; a wait here lasts 7 days at most"},
+		{"a wait limit just past 7 days", "1.2", `{"message":"Hi","operation":"sendAndWait","options":{"limitWaitTime":{"values":{"resumeAmount":169}}}}`, "",
+			"options.limitWaitTime", n8n.SeverityLossy, "up to 169 hours"},
+		{"a wait limit at a time with no offset", "1.2", `{"message":"Hi","operation":"sendAndWait","options":{"limitWaitTime":{"values":{"limitType":"atSpecifiedTime","maxDateAndTime":"2027-01-01T09:00:00"}}}}`, "",
+			"options.limitWaitTime", n8n.SeverityLossy, "read as UTC here"},
+		{"a wait limit of nothing", "1.2", `{"message":"Hi","operation":"sendAndWait","options":{"limitWaitTime":{"values":{"resumeAmount":0}}}}`, "",
+			"options.limitWaitTime", n8n.SeverityBlocking, "leaves no time to answer"},
+		{"a wait limit at no time", "1.2", `{"message":"Hi","operation":"sendAndWait","options":{"limitWaitTime":{"values":{"limitType":"atSpecifiedTime"}}}}`, "",
+			"options.limitWaitTime", n8n.SeverityBlocking, "no time set"},
+		{"a wait limit with no values is none", "1.2", `{"message":"Hi","operation":"sendAndWait","options":{"limitWaitTime":{}}}`, "",
+			"operation", n8n.SeverityLossy, "no time limit"},
 		{"a wait limit on a node that sends", "1.2", `{"message":"Hi","options":{` + limit + `}}`, "",
 			"options.limitWaitTime", n8n.SeverityDropped, "did not read it"},
 		{"highlighted data", "1.3", `{"message":"Hi","options":{"autoSaveHighlightedData":false}}`, "",
@@ -355,6 +376,9 @@ func TestRespondToChatRoundTrips(t *testing.T) {
 			map[string]any{"message": "Hi", "operation": "send", "options": map[string]any{"memoryConnection": true}}},
 		{"1.3 expression", "1.3", `{"message":"={{ $json.output }}","operation":"sendAndWait"}`, "", 1.3,
 			map[string]any{"message": "={{ $json.output }}", "operation": "sendAndWait", "options": map[string]any{}}},
+		{"a wait limit", "1.3", `{"message":"Hi","operation":"sendAndWait","options":{"limitWaitTime":{"values":{"limitType":"atSpecifiedTime","maxDateAndTime":"={{ $json.until }}"}}}}`, "", 1.3,
+			map[string]any{"message": "Hi", "operation": "sendAndWait", "options": map[string]any{"limitWaitTime": map[string]any{
+				"values": map[string]any{"limitType": "atSpecifiedTime", "maxDateAndTime": "={{ $json.until }}"}}}}},
 		{"options as one expression", "1.2", `{"message":"Hi","options":"={{ $json.options }}"}`, memoryIntoRespond, 1.2,
 			map[string]any{"message": "Hi", "operation": "send", "options": "={{ $json.options }}"}},
 		{"memory option as one expression", "1.2", `{"message":"Hi","options":{"memoryConnection":"={{ $json.remember }}"}}`, memoryIntoRespond, 1.2,
@@ -396,8 +420,8 @@ func TestRespondToChatRoundTrips(t *testing.T) {
 
 // A node written here goes out at 1.2, whose reply and passed-on items are
 // this server's, unless it keeps 1.0's waitUserReply alone; either way it
-// waits in n8n exactly when it waits here, and a wait is said to have lost
-// its 24-hour end.
+// waits in n8n exactly when it waits here, and a wait with no limit is
+// said to have lost its 24-hour end.
 func TestRespondToChatExportWritesTheKeyItsVersionReads(t *testing.T) {
 	t.Parallel()
 
@@ -414,6 +438,13 @@ func TestRespondToChatExportWritesTheKeyItsVersionReads(t *testing.T) {
 			map[string]any{"message": "Hi", "operation": "send", "options": map[string]any{}}, false},
 		{"waits", map[string]any{"message": "Hi", "operation": "sendAndWait", "options": map[string]any{"memoryConnection": true}}, 1.2,
 			map[string]any{"message": "Hi", "operation": "sendAndWait", "options": map[string]any{"memoryConnection": true}}, true},
+		{"waits with a limit", waitsWithLimit(map[string]any{"resumeAmount": 45.0, "resumeUnit": "minutes"}), 1.2,
+			map[string]any{"message": "Hi", "operation": "sendAndWait", "options": map[string]any{
+				"limitWaitTime": map[string]any{"values": map[string]any{"resumeAmount": 45.0, "resumeUnit": "minutes"}}}}, false},
+		{"waits with a limit that sets none", map[string]any{"message": "Hi", "operation": "sendAndWait", "options": map[string]any{"limitWaitTime": map[string]any{}}}, 1.2,
+			map[string]any{"message": "Hi", "operation": "sendAndWait", "options": map[string]any{"limitWaitTime": map[string]any{}}}, true},
+		{"sends with a leftover limit", map[string]any{"message": "Hi", "operation": "send", "options": map[string]any{"limitWaitTime": map[string]any{"values": map[string]any{}}}}, 1.2,
+			map[string]any{"message": "Hi", "operation": "send", "options": map[string]any{}}, false},
 		{"1.0's flag alone", map[string]any{"message": "Hi", "waitUserReply": true}, 1,
 			map[string]any{"message": "Hi", "waitUserReply": true, "options": map[string]any{}}, true},
 		{"1.0's flag beside an operation", map[string]any{"message": "Hi", "waitUserReply": true, "operation": "send"}, 1.2,

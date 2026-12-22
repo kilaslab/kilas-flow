@@ -78,7 +78,8 @@ const (
 	// Chat node that waits for the user's reply. Only the public chat the
 	// run answers resumes it, with the next message of the same session; the
 	// resume URL refuses it, and nobody answering before the deadline fails
-	// the run by name, like a webhook wait.
+	// the run by name, like a webhook wait, unless the suspension carries a
+	// limit of its own (SuspendError.ContinueAtLimit).
 	WaitModeChat = "chat"
 )
 
@@ -186,6 +187,13 @@ type SuspendError struct {
 	// of its own until it resumes, and the chat may be answered from another
 	// process. Empty for every other wait.
 	ChatMessage string
+	// ContinueAtLimit marks a chat wait whose deadline is a limit its author
+	// set: when it passes unanswered the run goes on with the items the node
+	// was given, as a timer wait does, instead of failing. A flag rather than
+	// a timer mode, because the wait is still the chat's: only the chat's next
+	// message answers it early, and the resume URL refuses it. Kept in the
+	// checkpoint, so whichever process settles the deadline reads it.
+	ContinueAtLimit bool
 	// NodeID and Checkpoint are filled by the runner at catch time: the
 	// suspending node and the exact run state a resumed run continues from.
 	NodeID     string

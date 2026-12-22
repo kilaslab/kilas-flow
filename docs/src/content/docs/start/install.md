@@ -14,10 +14,14 @@ cd kilas-flow
 
 cp .env.example .env
 printf 'KILASFLOW_ENCRYPTION_KEY=%s\n' "$(openssl rand -base64 32)" >> .env
-printf 'KILASFLOW_IMAGE=ghcr.io/kilaslab/kilasflow:v0.2.0\n' >> .env
 
-docker compose up -d
+docker compose -f compose.yaml -f compose.build.yaml up -d --build
 ```
+
+This builds the image from the checkout, so you run the current `main`, which is
+what these pages describe. The first build downloads the base images and can
+take a few minutes. To run a published image instead, see
+[Running a release](#running-a-release).
 
 Wait for the server to answer, then open the editor:
 
@@ -43,19 +47,32 @@ The editor is at **http://localhost:8080/app/workflows**, the API reference the
 running server generates for itself is at **http://localhost:8080/docs**, and
 `docker compose logs -f` follows the server.
 
-:::note[Pin the version, or build from source]
-`KILASFLOW_IMAGE` pins the exact release. Pin the full `vX.Y.Z`. The `vX.Y` and
-`latest` tags both move forward onto later releases, so a stack tracking either
-can change during a restart you did not mean as an upgrade. The releases are
-listed in the [changelog](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md).
+Keep both `-f` flags on every later `docker compose up` of this stack:
+`compose.yaml` on its own never builds.
 
-To run the current `main` instead, build the image from the checkout with the
-`compose.build.yaml` overlay (about a minute):
+### Running a release
+
+A release is a `vX.Y.Z` tag, and its image is
+`ghcr.io/kilaslab/kilasflow:vX.Y.Z`. The
+[tags page](https://github.com/kilaslab/kilas-flow/tags) lists the ones that
+exist; a version the changelog describes has no image until its tag is there.
+Check the tag out, so the Compose files and the docs in the tree match the
+image, and name the same version in `.env`:
 
 ```sh
-docker compose -f compose.yaml -f compose.build.yaml up -d --build
+git checkout v0.1.0     # or a newer tag from the tags page
+printf 'KILASFLOW_IMAGE=ghcr.io/kilaslab/kilasflow:v0.1.0\n' >> .env
+docker compose up -d
 ```
-:::
+
+Pin the full `vX.Y.Z`. The `vX.Y` and `latest` tags both move forward onto later
+releases, so a stack tracking either can change during a restart you did not
+mean as an upgrade.
+
+This site describes `main`. A release has only what the
+[changelog](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md) lists
+up to its version, and an older release refuses a database that a newer build
+has migrated, so do not go back from `main` to a release on the same volume.
 
 ### How long it really takes
 
@@ -196,12 +213,15 @@ One command, and nothing to uncomment:
 docker compose -f compose.yaml -f compose.postgres.yaml up -d
 ```
 
+Add `-f compose.build.yaml` and `--build` to build the image from the checkout,
+as in the quickstart.
+
 The overlay adds the database service, waits for its healthcheck before starting
 KilasFlow, and passes the connection string through the environment. The
 resulting stack answers the same checks as the default one — `/api/v1/ready`
 reports `"database":"ok"`, and the log shows `driver=postgres` followed by one
-line per applied migration from `migrations/postgres/` (ten files today:
-`000001`–`000006` and `000008`–`000011`, so the numbering is not contiguous).
+line per applied migration from `migrations/postgres/`. The numbers have one
+gap, `000007`, which is not a missing file.
 
 Decide before your first run. There is no migration path between the two
 backends: the PostgreSQL schema is created fresh and the stack comes up empty,
@@ -260,12 +280,19 @@ docker run --rm -v kilasflow_kilasflow-data:/data -v "$PWD":/backup alpine \
   tar czf /backup/kilasflow-data.tar.gz -C /data .
 ```
 
-Then change the version in `.env` and recreate:
+If you run a release, check out the new tag, change the version in
+`KILASFLOW_IMAGE` in `.env` and recreate:
 
 ```sh
-# KILASFLOW_IMAGE=ghcr.io/kilaslab/kilasflow:v1.3.0
 docker compose pull
 docker compose up -d
+```
+
+If you build from the checkout, update it and build again:
+
+```sh
+git pull
+docker compose -f compose.yaml -f compose.build.yaml up -d --build
 ```
 
 Watch the log for the migration lines, and check `/api/v1/health` — it reports
@@ -337,10 +364,8 @@ after the prefix separates the section from the key. So
 `server.read.header.timeout` — which would match nothing and be discarded
 without a word.
 
-Be aware that `config.example.yaml` is still not complete: it documents ten of
-the fourteen sections the code defines, and the four it omits — `outbound`,
-`webhook`, `sql` and `credential` — include the ones that bound what a workflow
-can reach. A generated configuration reference that cannot fall behind the code
-is planned for the [Operate](/operate/configuration/) section.
+Every key, with its default and its variable, is in the
+[configuration reference](/operate/configuration-reference/), which is generated
+from the code.
 
 Next: [Your first workflow](/start/first-workflow/).

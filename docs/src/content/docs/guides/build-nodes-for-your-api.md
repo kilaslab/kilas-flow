@@ -190,7 +190,18 @@ that server's operator placed there and approved with a checksum. There is no
 registry, no upload endpoint and no hot reload — by design, the same line the
 project draws for executable sidecars.
 
-For the operator, installation is four steps:
+The short way, on the server's machine, is one command and a restart. It checks
+the digest your operator approves and that the server would still start, and
+changes nothing otherwise:
+
+```sh
+$ kilasflow pack install ./acme --server-config /etc/kilasflow/config.yaml --yes
+$ systemctl restart kilasflow
+```
+
+[`kilasflow pack install`](/reference/cli/#kilasflow-pack-install-uninstall-and-list)
+says what else it does, `--replace` for an upgrade included. By hand,
+installation is four steps:
 
 ```sh
 $ cp -r acme/ /etc/kilasflow/packs/acme
