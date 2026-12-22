@@ -3,158 +3,158 @@
   "rankedAt": "2026-12-15",
   "total": 500,
   "imported": 499,
-  "ready": 364,
-  "clean": 70,
+  "ready": 365,
+  "clean": 71,
   "greedy": [
     {
       "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
       "unlocks": 8,
-      "readyAfter": 372
+      "readyAfter": 373
     },
     {
       "type": "@n8n/n8n-nodes-langchain.openAi",
       "unlocks": 8,
-      "readyAfter": 380
+      "readyAfter": 381
     },
     {
       "type": "n8n-nodes-base.twitter",
       "unlocks": 6,
-      "readyAfter": 386
+      "readyAfter": 387
     },
     {
       "type": "n8n-nodes-base.executeWorkflow",
       "unlocks": 4,
-      "readyAfter": 390
+      "readyAfter": 391
     },
     {
       "type": "n8n-nodes-base.executeCommand",
       "unlocks": 4,
-      "readyAfter": 394
+      "readyAfter": 395
     },
     {
       "type": "n8n-nodes-base.localFileTrigger",
       "unlocks": 5,
-      "readyAfter": 399
+      "readyAfter": 400
     },
     {
       "type": "n8n-nodes-base.code (Python)",
       "unlocks": 3,
-      "readyAfter": 402
+      "readyAfter": 403
     },
     {
       "type": "n8n-nodes-base.n8nTrainingCustomerDatastore",
       "unlocks": 3,
-      "readyAfter": 405
+      "readyAfter": 406
     },
     {
       "type": "n8n-nodes-mcp.mcpClientTool",
       "unlocks": 2,
-      "readyAfter": 407
+      "readyAfter": 408
     },
     {
       "type": "n8n-nodes-base.mongoDb",
       "unlocks": 2,
-      "readyAfter": 409
+      "readyAfter": 410
     },
     {
       "type": "@blotato/n8n-nodes-blotato.blotato",
       "unlocks": 2,
-      "readyAfter": 411
+      "readyAfter": 412
     },
     {
       "type": "n8n-nodes-base.httpRequest",
       "unlocks": 1,
-      "readyAfter": 412
+      "readyAfter": 413
     },
     {
       "type": "n8n-nodes-base.extractFromFile",
       "unlocks": 1,
-      "readyAfter": 413
+      "readyAfter": 414
     },
     {
       "type": "@n8n/n8n-nodes-langchain.vectorStoreMongoDBAtlas",
       "unlocks": 2,
-      "readyAfter": 415
+      "readyAfter": 416
     },
     {
       "type": "n8n-nodes-base.ftp",
       "unlocks": 1,
-      "readyAfter": 416
+      "readyAfter": 417
     },
     {
       "type": "@n8n/n8n-nodes-langchain.mcpClientTool",
       "unlocks": 1,
-      "readyAfter": 417
+      "readyAfter": 418
     },
     {
       "type": "n8n-nodes-base.airtop",
       "unlocks": 1,
-      "readyAfter": 418
+      "readyAfter": 419
     },
     {
       "type": "n8n-nodes-base.baserow",
       "unlocks": 1,
-      "readyAfter": 419
+      "readyAfter": 420
     },
     {
       "type": "n8n-nodes-base.baserowTool",
       "unlocks": 2,
-      "readyAfter": 421
+      "readyAfter": 422
     },
     {
       "type": "n8n-nodes-base.code",
       "unlocks": 1,
-      "readyAfter": 422
+      "readyAfter": 423
     },
     {
       "type": "n8n-nodes-base.discord",
       "unlocks": 1,
-      "readyAfter": 423
+      "readyAfter": 424
     },
     {
       "type": "n8n-nodes-base.googleDrive",
       "unlocks": 1,
-      "readyAfter": 424
+      "readyAfter": 425
     },
     {
       "type": "n8n-nodes-base.googleSheets",
       "unlocks": 1,
-      "readyAfter": 425
+      "readyAfter": 426
     },
     {
       "type": "n8n-nodes-base.set",
       "unlocks": 1,
-      "readyAfter": 426
+      "readyAfter": 427
     },
     {
       "type": "n8n-nodes-base.googleSheetsTool",
       "unlocks": 1,
-      "readyAfter": 427
+      "readyAfter": 428
     },
     {
       "type": "n8n-nodes-base.hubspot",
       "unlocks": 1,
-      "readyAfter": 428
+      "readyAfter": 429
     },
     {
       "type": "n8n-nodes-base.jira",
       "unlocks": 1,
-      "readyAfter": 429
+      "readyAfter": 430
     },
     {
       "type": "n8n-nodes-base.merge",
       "unlocks": 1,
-      "readyAfter": 430
+      "readyAfter": 431
     },
     {
       "type": "n8n-nodes-base.nocoDb",
       "unlocks": 1,
-      "readyAfter": 431
+      "readyAfter": 432
     },
     {
       "type": "n8n-nodes-base.postgresTrigger",
       "unlocks": 1,
-      "readyAfter": 432
+      "readyAfter": 433
     }
   ],
   "blockers": [
@@ -1100,26 +1100,6 @@
       },
       "reasons": {
         "node type": 2
-      }
-    },
-    {
-      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
-      "templates": 1,
-      "only": 1,
-      "instances": 1,
-      "versions": {
-        "1.1": 1
-      },
-      "operations": {
-        "(default)": 1
-      },
-      "parameterKeys": {
-        "initialMessages": 1,
-        "options": 1,
-        "public": 1
-      },
-      "reasons": {
-        "initialMessages": 1
       }
     },
     {
@@ -4295,11 +4275,8 @@
       "template": 2395,
       "nodes": 21,
       "imported": true,
-      "ready": false,
-      "clean": false,
-      "blockers": [
-        "@n8n/n8n-nodes-langchain.chatTrigger"
-      ]
+      "ready": true,
+      "clean": true
     },
     {
       "template": 2400,
