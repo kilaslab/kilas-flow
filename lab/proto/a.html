@@ -1,0 +1,25 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width"><link rel=stylesheet href=base.css><title>A</title>
+<style>
+.w{max-width:1200px;margin:auto;padding-inline:max(24px,4vw)}
+.hero{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:64px;align-items:end;padding-block:88px 72px}
+h1{font-size:clamp(2.6rem,5.4vw,4.5rem)}
+.hero p{font-size:20px;line-height:1.5;color:var(--mut)}
+.act{display:flex;gap:20px;margin-top:28px;flex-wrap:wrap}
+.field{background:var(--k);padding-block:56px 0;margin-bottom:0}
+.field img{border-radius:12px 12px 0 0;box-shadow:0 0 0 1px oklch(0 0 0/.35),0 30px 60px -20px oklch(.3 .08 95/.6);width:100%}
+.cap{display:flex;justify-content:space-between;color:var(--kink);font-size:15px;padding-bottom:16px;font-weight:500}
+.sec{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:72px;padding-block:112px;align-items:start}
+.sec h2{font-size:clamp(1.9rem,3vw,2.6rem)}.sec p{color:var(--mut);margin-top:18px}
+pre{background:var(--code);border:1px solid var(--line);border-radius:10px;padding:20px 22px;font-size:14.5px;line-height:1.7}
+.shot{border-radius:10px;border:1px solid var(--line);margin-top:16px}
+@media(max-width:860px){.hero,.sec{grid-template-columns:minmax(0,1fr);gap:28px}.hero{padding-block:48px 40px}.sec{padding-block:64px}.field{padding-top:28px}.field .crop{overflow:hidden;border-radius:12px 12px 0 0}.field img{width:230%;max-width:none;margin-left:-60%}}
+</style>
+<div class=w><nav class=top><a class=logo><b>K</b>KilasFlow</a><a class=d>Docs</a><a class=d>Embed</a><a class=d>Nodes</a><a class=d>API</a><span class=sp></span><a>Search</a><a class=d>GitHub</a></nav>
+<header class=hero><h1>Put a workflow engine inside your product.</h1><div><p>Your customers automate their own work in a visual editor, in your app and under your name. You run one Go binary. Open source, Apache-2.0.</p><div class=act><a class=btn>Run it on your machine</a><a class="btn q">Embed quickstart</a></div></div></header></div>
+<section class=field><div class=w><div class=cap><span>A morning order run, just finished: 6 orders, 2 couriers, 1 message to the team.</span><span class=d>Play the run</span></div><div class=crop><img src=img/orders-done.jpg></div></div></section>
+<section class="w sec"><div><h2>Your backend mints a session. Your page mounts the editor.</h2><p>A customer never signs in to KilasFlow. Your server asks for a token that is good for one workflow, one origin and a short time, and the browser gets only that.</p></div><div><pre><code>const session = await kilasflow.createEmbedSession({
+  workflowId,
+  scopes: ['workflow:read', 'workflow:write', 'workflow:run'],
+  origin: 'https://app.example.com',
+  branding: { name: 'Acme Automations', accent: '#b45309' },
+});</code></pre><img class=shot src=img/embed-acme.jpg></div></section>

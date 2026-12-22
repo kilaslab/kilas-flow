@@ -1,0 +1,23 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width"><link rel=stylesheet href=base.css><title>C</title>
+<style>
+.w{padding-inline:max(24px,4vw);max-width:1440px;margin:auto}
+.stage{display:grid;grid-template-columns:minmax(0,40fr) minmax(0,60fr);min-height:calc(100vh - 64px)}
+.l{padding:0 64px 0 max(24px,4vw)}
+.r{background:var(--k);position:relative;overflow:hidden}
+.r .win{position:sticky;top:0;height:calc(100vh - 0px);max-height:860px;display:grid;align-content:center;padding-left:48px}
+.r img{width:1180px;max-width:none;border-radius:12px 0 0 12px;box-shadow:0 24px 60px -20px oklch(.3 .08 95/.7),0 0 0 1px oklch(0 0 0/.3)}
+.p{padding-block:96px 56px;border-bottom:1px solid var(--line)}
+.p:not(:first-child){padding-block:56px}
+h1{font-size:clamp(2.4rem,4.3vw,3.9rem)}
+.p p{color:var(--mut);margin-top:20px;font-size:19px;line-height:1.5}
+.p h2{font-size:1.5rem;letter-spacing:-.01em}.p h2+p{font-size:17px;margin-top:10px}
+pre{background:var(--code);border:1px solid var(--line);border-radius:10px;padding:16px 18px;font-size:14px;line-height:1.7;margin-top:22px}
+.act{display:flex;gap:20px;margin-top:28px;flex-wrap:wrap}
+@media(max-width:900px){.stage{grid-template-columns:minmax(0,1fr)}.l{padding-right:24px}.r{order:-1;height:300px}.r .win{padding:28px 0 0 24px;align-content:start}.r img{width:820px}.p{padding-block:40px!important}}
+</style>
+<div class=w><nav class=top><a class=logo><b>K</b>KilasFlow</a><a class=d>Docs</a><a class=d>Embed</a><a class=d>Nodes</a><a class=d>API</a><span class=sp></span><a>Search</a><a class=d>GitHub</a></nav></div>
+<div class=stage><div class=l><section class=p><h1>Put a workflow engine inside your product.</h1><p>Your customers automate their own work in a visual editor, in your app and under your name. You run one Go binary. Open source, Apache-2.0.</p><div class=act><a class=btn>Run it locally</a><a class="btn q">Embed quickstart</a></div></section>
+<section class=p><h2>Draw it</h2><p>Drag 154 kinds of nodes onto a canvas and wire them up. Every run keeps each node's input and output.</p></section>
+<section class=p><h2>Mount it</h2><p>Your backend mints a session; your page mounts the editor.</p><pre><code>const session = await kilasflow
+  .createEmbedSession({ workflowId, origin });</code></pre></section></div>
+<div class=r><div class=win><img src=img/orders-done.jpg></div></div></div>

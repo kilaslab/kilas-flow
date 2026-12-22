@@ -1,0 +1,49 @@
+# Pictures of the documentation site and of design trials. Lives on site/lab only.
+name: Site shots
+on:
+  push:
+    branches: [site/lab]
+    paths: ['lab/**', 'docs/**', '.github/workflows/site-shots.yml']
+permissions:
+  contents: read
+concurrency:
+  group: site-shots
+  cancel-in-progress: true
+jobs:
+  shoot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/js-toolchain
+      - name: Install
+        run: |
+          set -euo pipefail
+          (cd docs && pnpm install --frozen-lockfile) & (cd e2e && pnpm install --frozen-lockfile && pnpm exec playwright install --with-deps chromium) & wait
+      - name: Build the site
+        run: cd docs && pnpm build > /tmp/build.log 2>&1 || (tail -40 /tmp/build.log; true)
+      - name: Shoot
+        run: OUT="$RUNNER_TEMP/shots" node lab/shots.mjs
+      - name: Audit
+        if: always()
+        continue-on-error: true
+        run: '[ -f lab/audit.sh ] && OUT="$RUNNER_TEMP/shots" bash lab/audit.sh || true'
+      - name: Commit the pictures
+        if: always()
+        run: |
+          set -euo pipefail
+          branch="site-lab/shots"
+          remote="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          out="$RUNNER_TEMP/out"
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898297+github-actions[bot]@users.noreply.github.com"
+          if ! git clone --quiet --depth 1 --branch "$branch" --single-branch "$remote" "$out" 2>/dev/null; then
+            rm -rf "$out"; git init --quiet -b "$branch" "$out"; git -C "$out" remote add origin "$remote"
+          fi
+          find "$out" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -R "$RUNNER_TEMP/shots" "$out/"; cp /tmp/build.log "$out/" || true
+          git -C "$out" add -A
+          git -C "$out" commit --quiet -m "shots from ${{ github.sha }}" || exit 0
+          git -C "$out" push --quiet origin "$branch"

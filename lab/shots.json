@@ -1,0 +1,56 @@
+[
+ {
+  "name": "a-desk-light",
+  "url": "/lab/a.html",
+  "full": true
+ },
+ {
+  "name": "a-desk-dark",
+  "url": "/lab/a.html",
+  "theme": "dark"
+ },
+ {
+  "name": "a-phone-light",
+  "url": "/lab/a.html",
+  "w": 390,
+  "h": 844,
+  "mobile": true,
+  "dpr": 2
+ },
+ {
+  "name": "b-desk-light",
+  "url": "/lab/b.html",
+  "full": true
+ },
+ {
+  "name": "b-desk-dark",
+  "url": "/lab/b.html",
+  "theme": "dark"
+ },
+ {
+  "name": "b-phone-light",
+  "url": "/lab/b.html",
+  "w": 390,
+  "h": 844,
+  "mobile": true,
+  "dpr": 2
+ },
+ {
+  "name": "c-desk-light",
+  "url": "/lab/c.html",
+  "full": true
+ },
+ {
+  "name": "c-desk-dark",
+  "url": "/lab/c.html",
+  "theme": "dark"
+ },
+ {
+  "name": "c-phone-light",
+  "url": "/lab/c.html",
+  "w": 390,
+  "h": 844,
+  "mobile": true,
+  "dpr": 2
+ }
+]
