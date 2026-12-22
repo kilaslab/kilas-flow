@@ -78,17 +78,60 @@ image) plus its WAL sidecars. Back up the whole directory:
    is a database the server cannot open.
 
 Restore is the reverse: stop the container, put the files back, fix
-ownership, start.
+ownership, start. With the repository's `compose.yaml` the directory is a
+named volume, which a throwaway container can read and write with its
+ownership kept:
+
+```sh
+docker compose stop kilasflow
+# back up
+docker run --rm -v kilasflow_kilasflow-data:/data -v "$PWD":/backup alpine \
+  tar czf /backup/kilasflow-data.tgz -C /data .
+# restore
+docker run --rm -v kilasflow_kilasflow-data:/data -v "$PWD":/backup alpine \
+  sh -c 'find /data -mindepth 1 -delete && tar xzf /backup/kilasflow-data.tgz -C /data'
+docker compose start kilasflow
+```
+
+Keep the [keys](#keep-the-keys-with-the-backup) too.
 
 ## Backup and restore: PostgreSQL
 
-Use the database's own tools against the Compose service (the port is not
-published to the host, so run through the stack):
+With PostgreSQL an installation is in two places: the database, and the data
+directory (`/app/data` in the image), which holds what runs and data tables
+stored as files (`binary.root`) and the SQLite files workflows use
+(`sql.sqlite_root`). Back up both, with the server stopped, so that every file
+the database names is in the copy. Use the database's own tools against the
+Compose service (the port is not published to the host, so run through the
+stack):
 
 ```sh
-docker compose -f compose.yaml -f compose.postgres.yaml exec postgres \
-  pg_dump -U kilasflow kilasflow > kilasflow.sql
+stack() { docker compose -f compose.yaml -f compose.postgres.yaml "$@"; }
+stack stop kilasflow
+stack exec -T postgres pg_dump -U kilasflow kilasflow > kilasflow.sql
+docker run --rm -v kilasflow_kilasflow-data:/data -v "$PWD":/backup alpine \
+  tar czf /backup/kilasflow-data.tgz -C /data .
+stack start kilasflow
 ```
+
+A `pg_dump` on a schedule while the server runs is still a sound copy of the
+database. A file written or deleted between the dump and the copy of the data
+directory is the one thing that can be missing from the pair.
+
+To restore, give the dump an empty database, and put the files back:
+
+```sh
+stack stop kilasflow
+stack exec -T postgres dropdb -U kilasflow --force kilasflow
+stack exec -T postgres createdb -U kilasflow kilasflow
+stack exec -T postgres psql -U kilasflow -d kilasflow -q -v ON_ERROR_STOP=1 < kilasflow.sql
+docker run --rm -v kilasflow_kilasflow-data:/data -v "$PWD":/backup alpine \
+  sh -c 'find /data -mindepth 1 -delete && tar xzf /backup/kilasflow-data.tgz -C /data'
+stack start kilasflow
+```
+
+On a new machine, start the database alone first (`stack up -d postgres`), and
+the server with `stack up -d` at the end.
 
 Restore into a server that can provide the same extensions, on the same major
 version. PostgreSQL does not read a data directory written by a newer major,
@@ -102,6 +145,18 @@ requirements](/start/install/#postgresql-requirements) for the two ways to
 satisfy it. The named volume `kilasflow-postgres` can also be backed up at the
 volume level, but a dump is the form that survives a move between machines and
 majors.
+
+## Keep the keys with the backup
+
+A backup does not hold the keys the server reads from its environment.
+Without the same `KILASFLOW_ENCRYPTION_KEY`, a restored installation starts
+and no saved credential opens. Without the same `KILASFLOW_AUTH_SIGNING_KEY`,
+`KILASFLOW_EMBED_SIGNING_KEY` and `KILASFLOW_NOTIFICATIONS_SIGNING_KEY`, users
+sign in again, embed tokens already handed out are refused and receivers
+refuse the notifications' signatures. With the key of the sign-in missing
+altogether the server does not start; with one of the other two missing, that
+feature is off. Keep them where you keep secrets, not
+beside the dump: the two together are every credential in the clear.
 
 ## Upgrading
 
@@ -170,7 +225,9 @@ this section is the part of it that asks something of you.
 2. Back up, per [SQLite](#backup-and-restore-sqlite) or
    [PostgreSQL](#backup-and-restore-postgresql). The backup is the only way
    back to 0.1.0 (see [Migrations](#migrations)).
-3. Stop every 0.1.0 replica before starting a 0.2.0 one. There is no
+3. Let the runs in progress finish, then stop every 0.1.0 replica before
+   starting a 0.2.0 one ([what happens to runs](#runs-during-the-upgrade)).
+   There is no
    promise that the two versions can serve one database side by side, and a
    0.1.0 process started against a database 0.2.0 has migrated exits with
    `database is at schema version 56 but this build of kilasflow knows
@@ -230,6 +287,31 @@ What the repository does with them:
 - **Rolling back.** Each migration has a `.down.sql`, but no `kilasflow`
   command runs them. To go back to 0.1.0, stop 0.2.0, restore the backup
   taken before the upgrade and start the 0.1.0 image.
+
+### Runs during the upgrade
+
+Queued runs, runs waiting in a Wait node and schedules are in the database.
+0.2.0 picks them up where they were, each once. Runs that are *executing* when
+0.1.0 stops are the ones to plan for:
+
+- **One process** (`--role both`, the default): 0.1.0 cancels its runs as soon
+  as it is told to stop and records them as cancelled. They do not run again.
+- **Separate API and workers:** a 0.1.0 worker that is stopped in the middle of
+  a run can leave it marked as running, as a process that is killed does. Once
+  the run's lease has run out (twice `execution.default_timeout`), 0.2.0 takes
+  it for a run whose worker died and starts it again from its first node, or
+  from the last Wait it had passed. A message or an HTTP call it had already
+  made is then made again.
+
+To avoid both, stop what brings in work first and let the runs in progress
+finish. In a split deployment, stop the API processes, wait until this returns
+no `running` row, and stop the workers then (add your `database.table_prefix`
+if you set one):
+
+```sql
+SELECT status, count(*) FROM executions
+WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
+```
 
 ### Breaking changes and what to do
 
