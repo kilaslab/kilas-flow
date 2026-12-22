@@ -1,6 +1,3 @@
 [{"name":"home-desk-light","url":"/kilas-flow/","full":true},
-{"name":"home-desk-dark","url":"/kilas-flow/","theme":"dark","full":true},
-{"name":"home-phone","url":"/kilas-flow/","w":390,"h":844,"mobile":true,"dpr":2,"full":true},
-{"name":"home-run","url":"/kilas-flow/","motion":true,"do":[{"wait":2300}]},
-{"name":"home-run-phone","url":"/kilas-flow/","motion":true,"w":390,"h":844,"mobile":true,"dpr":2,"do":[{"scroll":520},{"wait":2300}]},
-{"name":"home-ended","url":"/kilas-flow/","motion":true,"theme":"dark","do":[{"wait":7000}]}]
+{"name":"home-fold","url":"/kilas-flow/","motion":true,"do":[{"wait":4000}]},
+{"name":"home-phone","url":"/kilas-flow/","w":390,"h":844,"mobile":true,"dpr":2,"full":true}]
