@@ -744,6 +744,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Fixed
 
+- A Chat Trigger imported from n8n no longer blocks on a text that n8n marked as an expression but that has no `{{` in it, such as an opening message written `=Hi there!`. n8n's editor adds the `=` to any field switched to Expression and shows such a value as the text after it, so the opening messages, title, subtitle, input placeholder, Get Started label, allowed file types and custom CSS are carried as that fixed text and the chat activates. A text with `{{` in it, allowed origins (which n8n reads without evaluating them) and a text starting `==` are still expressions and still block. See [Chat Trigger](docs/src/content/docs/concepts/chat-trigger.md).
+
 - A collection's options in the properties panel now follow the parameters as the panel shows them, defaults included. An option that depends on a parameter left at its default, such as a public Chat Trigger's page title under the default hosted mode, was shown as "set but does not apply to this operation".
 
 - An HTTP Request imported from n8n asks only for the credential its
