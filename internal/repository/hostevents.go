@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"sort"
 	"time"
 
 	"gorm.io/gorm"
@@ -115,6 +116,26 @@ func (store *GORMWorkflowStore) HostEventSubscriptions(ctx context.Context, tena
 		})
 	}
 	return targets, nil
+}
+
+// HostEventTypes lists the event types at least one active workflow of the
+// tenant listens for, each once and in order. It reads the same rows a publish
+// matches against, so a type missing here is one a publish would reach nobody
+// with.
+func (store *GORMWorkflowStore) HostEventTypes(ctx context.Context, tenant TenantScope) ([]string, error) {
+	if err := tenant.validate(); err != nil {
+		return nil, err
+	}
+	types := []string{}
+	if err := store.db.WithContext(ctx).Model(&hostEventSubscriptionModel{}).
+		Where("tenant_id = ?", tenant.ID).
+		Distinct("event_type").Order("event_type ASC").
+		Pluck("event_type", &types).Error; err != nil {
+		return nil, fmt.Errorf("list host event types: %w", err)
+	}
+	// Sorted again here because PostgreSQL orders by its collation.
+	sort.Strings(types)
+	return types, nil
 }
 
 // syncHostEventSubscriptions replaces a workflow's subscriptions inside the

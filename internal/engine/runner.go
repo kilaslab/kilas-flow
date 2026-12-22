@@ -101,6 +101,9 @@ type ExecutionContext struct {
 	// ($execution.resumeFormUrl): where a Wait set to resume on a form, or a
 	// Form node's next page, is filled in. Empty alongside ResumeURL.
 	ResumeFormURL string
+	// questionSecret is what this leg's question URLs are derived from
+	// (QuestionURL). Unexported, so no executor and no expression reads it.
+	questionSecret string
 	// ParentID is the execution that called this one, for a sub-workflow run.
 	ParentID string
 	// RetryOf is the execution this run retries, for a retry: it starts from

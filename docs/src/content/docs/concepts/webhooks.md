@@ -670,11 +670,17 @@ because one publish reaches every listening workflow, where a webhook route is
 per workflow and a manual run call ignores activation entirely. See [the
 embedding guide](/guides/embedding/) for the whole story.
 
-Two trigger shapes subscribe. The built-in **Host Event** trigger picks event
-types through its parameter, offered from the catalogues node packs declare;
-a trigger pack opts its own events in with the `hostEvents` block, and a
-published event routes to the same port a webhook delivery with that event
-name would reach. In both cases the trigger item is the event document,
+Three kinds of trigger subscribe:
+
+- The built-in **Host Event** trigger picks event types through its parameter,
+  offered from the catalogues node packs declare.
+- A trigger pack with no webhook is the same thing under the host's own name, with
+  a picker of its own catalogue.
+- A trigger pack with a webhook opts its events in with the `hostEvents` block, and
+  a published event routes to the same port a webhook delivery with that event name
+  would reach.
+
+In every case the trigger item is the event document,
 `{type, payload, occurredAt, eventId}`, so a workflow branches on
 `{{ $json.type }}` and reads `{{ $json.payload }}`. Deduplication is per
 `(eventId, workflow)`: within the delivery window a retried publish reaches each

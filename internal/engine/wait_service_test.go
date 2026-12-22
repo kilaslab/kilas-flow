@@ -1881,3 +1881,50 @@ func describeRuns(record execution.Record) string {
 	}
 	return "[" + strings.Join(rendered, " ") + "]"
 }
+
+// The deadline was ahead when the node set it, and a database that was away
+// for longer than the pause put it behind the clock before the wait was
+// stored. The pause is over then, and the run goes on; it used to fail with
+// "the deadline is in the past".
+func TestAPauseThatEndedBeforeItCouldBeStoredGoesOn(t *testing.T) {
+	ctx, db, store, catalog, executors, tenant := waitTestSetup(t)
+	clock := newWaitClock()
+	timers := &waitTimerStub{}
+	var holdCalls, doneCalls int
+	var requests []engine.Request
+	if err := executors.Register("test.hold", &waitSuspender{
+		calls: &holdCalls, requests: &requests, mode: engine.WaitModeInterval, expiresAt: clock.Now().Add(-time.Minute),
+	}); err != nil {
+		t.Fatalf("Register(hold) error = %v", err)
+	}
+	var doneInputs []workflow.NodeInput
+	if err := executors.Register("test.passthrough", &waitPassthrough{calls: &doneCalls, inputs: &doneInputs}); err != nil {
+		t.Fatalf("Register(passthrough) error = %v", err)
+	}
+	saved, err := repository.NewWorkflowStore(db.DB).SaveDraft(ctx, tenant, waitTestWorkflow())
+	if err != nil {
+		t.Fatalf("SaveDraft() error = %v", err)
+	}
+	queued, err := store.QueueManualLatest(ctx, tenant, saved.ID, catalog, "", json.RawMessage(`{}`))
+	if err != nil {
+		t.Fatalf("QueueManualLatest() error = %v", err)
+	}
+	service := waitTestServiceWithClock(t, store, catalog, executors, "worker-1", clock, timers)
+	if worked, err := service.RunOnce(ctx); err != nil || !worked {
+		t.Fatalf("RunOnce(suspend) = (%v, %v), want (true, nil)", worked, err)
+	}
+	if armed := timers.armed(); armed != 0 {
+		t.Errorf("the wake-up is %v away, want at once", armed)
+	}
+	timers.release()()
+	if worked, err := service.RunOnce(ctx); err != nil || !worked {
+		t.Fatalf("RunOnce(resume) = (%v, %v), want (true, nil)", worked, err)
+	}
+	record, err := store.Get(ctx, tenant, queued.ID)
+	if err != nil {
+		t.Fatalf("Get() error = %v", err)
+	}
+	if record.Status != execution.StatusSucceeded || holdCalls != 1 {
+		t.Errorf("the run ended %s (%s) after %d calls of the waiting node, want succeeded after 1", record.Status, record.Error, holdCalls)
+	}
+}

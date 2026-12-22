@@ -386,6 +386,11 @@ as items, even one shaped like `[[{"json": …}]]`. The call takes the Webhook
 trigger's body limit (`webhook.max_body_bytes`, `413` past it), and the
 `Authorization`, `Proxy-Authorization` and `Cookie` headers reach the item as
 `[redacted]`, because on this URL they sign in to KilasFlow itself.
+
+A node pack's [operation that waits](/guides/node-authoring/#an-operation-that-waits-for-the-answer)
+parks on the same URL, takes a JSON object only, and passes that object on as its
+item, with nothing around it.
+
 `resume: form` with fields of its own parks it until someone submits that form
 at `/form-waiting/{token}`, and the submitted fields become the node's output,
 one item; with no fields it parks until a human decides at `/approve/{token}`,

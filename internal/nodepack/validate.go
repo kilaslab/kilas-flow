@@ -347,12 +347,12 @@ var (
 	moduleOutKeys  = []string{"name", "displayName"}
 	moduleCredKeys = []string{"type", "required"}
 	moduleLimKeys  = []string{"timeoutSeconds", "memoryPages", "maxOutputBytes", "maxHostCalls"}
-	resourceKeys   = []string{"name", "description", "operations"}
-	operationKeys  = []string{"name", "description", "method", "url", "sends", "output", "pagination", "native"}
-	parameterKeys  = []string{"key", "label", "description", "kind", "required", "default", "options", "typeOptions", "loadOptions", "modes", "resources", "operations"}
+	resourceKeys   = []string{"name", "label", "description", "operations"}
+	operationKeys  = []string{"name", "label", "description", "method", "url", "sends", "output", "pagination", "wait", "native"}
+	parameterKeys  = []string{"key", "label", "description", "kind", "required", "default", "options", "typeOptions", "loadOptions", "modes", "groups", "resources", "operations"}
 	provenanceKeys = []string{"tool", "source", "sourceTitle", "sourceVersion", "sourceDigest"}
 	triggerKeys    = []string{"events", "catchAll", "eventPath", "shape", "webhook", "hmac", "lifecycle", "media", "notice", "hostEvents", "sourceNode"}
-	hostEventKeys  = []string{"catalogue"}
+	hostEventKeys  = []string{"label", "description", "catalogue"}
 	eventKeys      = []string{"type", "title", "schema", "sample"}
 	// credentialTypeKeys and credentialFieldKeys are a pack's credential type
 	// declaration (CredentialType, CredentialField).
@@ -459,6 +459,12 @@ func checkUnknownFields(raw map[string]json.RawMessage, filename string) []Issue
 								fail(at+".pagination", "%v", err)
 							}
 						}
+						if wait, ok := operation["wait"]; ok {
+							var parsed routing.Wait
+							if err := strictDecode(wait, &parsed); err != nil {
+								fail(at+".wait", "%v", err)
+							}
+						}
 					}
 				}
 			}
@@ -530,6 +536,17 @@ func checkUnknownFields(raw map[string]json.RawMessage, filename string) []Issue
 					var parsed property.TypeOptions
 					if err := strictDecode(typeOptions, &parsed); err != nil {
 						fail(at+".typeOptions", "%v", err)
+					}
+				}
+				if groups, ok := parameter["groups"]; ok {
+					var list []json.RawMessage
+					if json.Unmarshal(groups, &list) == nil {
+						for k, group := range list {
+							var parsed ParameterGroup
+							if err := strictDecode(group, &parsed); err != nil {
+								fail(fmt.Sprintf("%s.groups[%d]", at, k), "%v", err)
+							}
+						}
 					}
 				}
 				if loader, ok := parameter["loadOptions"]; ok {

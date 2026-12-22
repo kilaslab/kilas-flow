@@ -87,3 +87,39 @@ curl -X POST "$KILASFLOW_HOST/api/v1/events" \
 ```
 
 Embed: Deny — `403` “This embed session cannot use this endpoint.”
+
+## List the event types workflows listen for (`list-event-subscriptions`)
+
+`GET /api/v1/events/subscriptions`
+
+Lists the event types at least one active workflow of the workspace listens for. A host that raises many events, or whose events carry its customers' data, can keep this list for a short while and publish only what is on it. A type that is not listed would match nothing. A trigger filter can still drop an event of a listed type.
+
+Responses:
+
+| Status | Description | Body |
+| --- | --- | --- |
+| `200` | OK | `application/json` — `EventSubscriptionsResource` |
+| `default` | Error | `application/problem+json` |
+
+Fields of the `EventSubscriptionsResource` body:
+
+| Field | Required | Type | Description |
+| --- | --- | --- | --- |
+| `types` | yes | `array of string` | The event types with at least one listening workflow, each once, in alphabetical order. |
+
+Response (skeleton — every field, placeholder values):
+
+```json
+{
+  "types": [
+    "string"
+  ]
+}
+```
+
+```sh
+curl -X GET "$KILASFLOW_HOST/api/v1/events/subscriptions" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY"
+```
+
+Embed: Deny — `403` “This embed session cannot use this endpoint.”

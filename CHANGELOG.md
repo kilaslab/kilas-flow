@@ -52,6 +52,28 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   that was still running waits for its answer. The SDK has
   `listTools` and `callTool`, the CLI and MCP `tool list` and `tool call`. See the
   [guide](docs/src/content/docs/guides/agent-tools.md).
+- **A node pack can be a trigger for your own product's events.** A pack whose
+  `trigger` declares `hostEvents` and no `webhook` is one node with your name and
+  icon, one output, and a picker of the events in its catalogue, labelled in your
+  users' language. Until now a pack trigger needed a webhook and had an output per
+  event. See the
+  [guide](docs/src/content/docs/guides/node-authoring.md#a-trigger-for-your-own-product).
+- **A pack operation can ask and wait for the answer.** With `wait`, an
+  operation sends a resume URL along with its request, the run sleeps once
+  the service has accepted it, and the JSON object the service later posts to that
+  URL is the node's output. One node for a question to a person or a long job,
+  where it took a request, a Wait and a hand-built callback. See the
+  [guide](docs/src/content/docs/guides/node-authoring.md#an-operation-that-waits-for-the-answer).
+  Resources and operations of a pack also take a `label`, so the pickers can be in
+  your users' language, and a `fixedCollection` parameter takes `groups`, a table
+  of rows the author fills in. `requestDefaults.idempotencyHeader` sends a key with
+  every write that stays the same when the node is retried, and a picker's `loadOptions` can
+  read the service's address from the credential (`baseUrlCredentialField`).
+- **A host can ask which events anyone listens for.**
+  `GET /api/v1/events/subscriptions` lists the event types at least one active
+  workflow of the tenant starts on, so a product with many events can publish only
+  those. In the SDK `listEventSubscriptions`, in the CLI and MCP
+  `event subscriptions`.
 - **Code nodes can run on your own Node.js, for speed.** `code.javascript_engine:
   node` runs the JavaScript Code node on the Node.js at
   `code.javascript_node_path` (22.8 or later, the one on `PATH` when empty)
@@ -977,6 +999,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 - **The server no longer warns about settings that are Docker Compose's.**
   Setting `KILASFLOW_HOST_PORT` or `KILASFLOW_IMAGE` in `.env`, as the Compose
   files ask, made it log that the key "matches nothing and was ignored".
+- An execution's canvas names an agent's ports as the editor does, in rows,
+  instead of printing three or four names over each other.
 - **An object an expression builds leaves out what is not there.**
   `{{ { name: $json.name, reason: $json.reason } }}` with no `reason` sent
   `"reason": null`, which many APIs read as "clear it". The member is now left
@@ -1058,6 +1082,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   `Retry-After`. Nothing was accepted and lost before, and nothing is now.
 - Skeleton rows in the light theme are dark enough to read as placeholders (1.3:1 on the page, was 1.18:1).
 
+- **A short Wait no longer fails its run when the database is slow.** When
+  storing the wait took longer than the wait itself, because the database was
+  away for a few seconds, the run ended with "the deadline is in the past". The
+  pause is simply over then, and the run goes on.
 - Start and last-called timestamps in the executions and API tables use tabular figures, and a sticky note's image chip reads in the sans family. Clean reimplementation inspired by n8n's table and canvas UX.
 
 - A Date & Time node exported to n8n put a format's, a rounding's or an

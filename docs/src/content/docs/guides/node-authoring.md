@@ -378,7 +378,7 @@ every other outbound call is:
   "loadOptions": {
     "source": "http",
     "method": "GET",
-    "endpoint": "/api/channels",
+    "endpoint": "https://api.acme.example/api/channels",
     "credentialType": "httpHeaderAuth",
     "itemsPath": "data",
     "labelTemplate": "{{ name }} ({{ provider }})",
@@ -392,7 +392,9 @@ every other outbound call is:
   `dependsOn`; every substituted value is URL-escaped, never concatenated, and
   a change to a listed parameter refetches the list. `baseUrlParameter` names
   the parameter holding the service's own base URL, prepended without being
-  escaped.
+  escaped. When the address is part of the credential, name the credential's
+  field instead: `"baseUrlCredentialField": "baseUrl"`. It has to be a readable
+  field, not a secret one. With neither, `endpoint` is a full URL.
 - `credentialType` must be the pack's own `credentialType`: the request is
   signed with the credential the node attached, under the egress policy and
   the credential's allowed domains. Omit it for an unsigned public list.
@@ -412,7 +414,7 @@ every other outbound call is:
   "modes": [
     {"name": "id", "label": "By ID", "kind": "string", "pattern": "^a_[0-9]+$", "patternHint": "an agent id, a_<digits>"},
     {"name": "list", "label": "From list", "kind": "options", "placeholder": "Search agents…",
-     "loadOptions": {"source": "http", "method": "GET", "endpoint": "/api/agents", "credentialType": "httpHeaderAuth", "itemsPath": "data", "valueField": "id", "labelTemplate": "{{ name }}"}}
+     "loadOptions": {"source": "http", "method": "GET", "endpoint": "https://api.acme.example/api/agents", "credentialType": "httpHeaderAuth", "itemsPath": "data", "valueField": "id", "labelTemplate": "{{ name }}"}}
   ]
 }
 ```
@@ -421,6 +423,54 @@ A load failure shows inline in the picker, as the reason the server reports
 (a missing credential, a host the policy refuses, a service answering 4xx)
 rather than as an empty list. Internal loaders (`source: "internal"`) are the
 server's own and cannot be named by a pack.
+
+## An operation that waits for the answer
+
+Some requests are questions. The service accepts the request now and the answer
+comes minutes later, because a person has to give it or a long job has to finish:
+ask a customer something in chat, request a signature, start a render. Give the
+operation a `wait` and the author gets one node for it:
+
+```json
+{
+  "name": "ask",
+  "label": "Ask and wait",
+  "method": "POST",
+  "url": "/questions",
+  "sends": [{"from": "question", "type": "body", "property": "question"}],
+  "wait": {"resumeUrl": "resume_url", "seconds": "{{ $parameter.minutes * 60 }}"}
+}
+```
+
+1. The request goes out with a resume URL in the body property that `resumeUrl`
+   names. Dots reach into nested objects (`callback.url`). Each question gets a
+   URL of its own, so it is not `$execution.resumeUrl`.
+2. When the service answers with a 2xx status, the run is stored and sleeps. It
+   holds no worker and survives a restart. The body of that answer is ignored. Any
+   other status fails the node, a redirect included.
+3. The service posts a JSON object to that URL, once, and the object is the
+   node's output: `{"answer": "yes"}` is `{{ $json.answer }}` in the next node.
+
+The URL needs no key: it is unguessable, belongs to this one run and works once.
+It answers `200` when the run goes on, `400` when the body is no JSON object (the
+wait stays open), `404` for an unknown URL, `409` when it was already answered and
+`410` after the limit, each with a `code` such as `wait.answered`. A service fast
+enough to answer before the run has gone to sleep gets a `404` and should try
+again shortly.
+
+A node set to retry on failure sends the same URL again, and the same key when the
+pack names an `idempotencyHeader`, so a service that kept the first request can
+answer the repeat with it instead of asking twice.
+
+`seconds` is the longest wait, one day when absent and seven at most. A run nobody
+answers in time fails, so a service with a limit of its own should answer with
+that outcome a little earlier and let the workflow decide.
+
+The node waits for one answer, so given several items it refuses: put it in a Loop
+Over Items to ask for each in turn. (Set to continue on an error, a node is run
+once per item, and then it asks in turn by itself.) It refuses, before asking anything, to run as an AI
+agent's tool or inside a called workflow, where a run cannot sleep, and on a
+server without a public URL (`server.public_url`).
 
 ## Step 5: triggers
 
@@ -781,7 +831,40 @@ The preset is the whole scheme (`webhook-signature`, sha256, base64, the
 300-second tolerance), so naming any scheme field beside it is refused, and
 only the secret is yours to choose.
 
-### Declaring the host's event catalogue
+### A trigger for your own product
+
+A product that embeds KilasFlow usually wants one trigger that carries its own
+name: the author picks "Message received" or "Order paid" and the workflow starts
+when that happens. Leave out `webhook` and declare `hostEvents` alone:
+
+```json
+"trigger": {
+  "hostEvents": {
+    "label": "Events",
+    "description": "What this workflow starts for.",
+    "catalogue": [
+      {
+        "type": "message.received",
+        "title": "Message received",
+        "sample": {"type": "message.received", "payload": {"contactId": "c_812", "text": "Hi"}}
+      },
+      {"type": "contact.tagged", "title": "Contact tagged"}
+    ]
+  }
+}
+```
+
+The node gets a required multi-select named `events`, offering each entry of the
+`catalogue` by its `title`, and one output. An active workflow starts for the
+types its author picked, and the item is the event document, `{type, payload,
+occurredAt, eventId}`, as from the built-in Host Event trigger. `label` and
+`description` name the picker, in whatever language your users read.
+
+A trigger without a webhook has no deliveries, so `events`, `catchAll`,
+`eventPath`, `shape`, `hmac`, `lifecycle`, `media` and `notice` are refused
+beside it, and a parameter of the pack's own cannot be called `events`.
+
+### Host events on a webhook trigger
 
 A pack written for the host's own product, the usual author of a host-event
 pack, can opt its trigger's events into host-event delivery. The host then
