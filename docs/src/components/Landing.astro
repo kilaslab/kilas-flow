@@ -101,19 +101,18 @@ const href = (path) => (path.startsWith('http') ? path : to(path));
 				KilasFlow.
 			</p>
 		</div>
-		<Embed />
-		<p class="note">
+		<Embed>
 			{componentsOnNpm ? (
-				<>There are components for React, Vue and Svelte too. </>
+				<>There are components for React, Vue and Svelte too.</>
 			) : (
 				<>
 					This is the plain JavaScript SDK, which is on npm. The React, Vue and Svelte components are in the repository
-					and not on npm yet.{' '}
+					and not on npm yet.
 				</>
-			)}
-			<a href={to('/guides/embed-in-your-saas/')}>Two complete example apps</a>, in Next.js and SvelteKit, show the whole
-			setup.
-		</p>
+			)}{' '}
+			<a href={to('/guides/embed-in-your-saas/')}>Two complete example apps</a>, in Next.js and SvelteKit, show
+			the whole setup.
+		</Embed>
 	</section>
 
 	<section class="wrap look">
@@ -319,7 +318,7 @@ const href = (path) => (path.startsWith('http') ? path : to(path));
 		align-items: start;
 	}
 	.split.wide {
-		grid-template-columns: minmax(0, 4.25fr) minmax(0, 7.75fr);
+		grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
 		gap: 2rem 3.5rem;
 	}
 	.intro {
@@ -375,7 +374,7 @@ const href = (path) => (path.startsWith('http') ? path : to(path));
 	}
 	.inside > div {
 		display: grid;
-		grid-template-columns: minmax(0, 3fr) minmax(0, 7.5fr) minmax(0, 1.5fr);
+		grid-template-columns: minmax(0, 3fr) minmax(0, 7fr) 8.5rem;
 		gap: 0.25rem 2rem;
 		padding-block: 1.125rem;
 		border-bottom: 1px solid var(--site-line);

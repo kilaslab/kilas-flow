@@ -30,7 +30,7 @@ jobs:
       - name: Audit
         if: always()
         continue-on-error: true
-        run: '[ -f lab/audit.sh ] && OUT="$RUNNER_TEMP/shots" bash lab/audit.sh || true'
+        run: '[ -f lab/audit.on ] && OUT="$RUNNER_TEMP/shots" bash lab/audit.sh || true'
       - name: Commit the pictures
         if: always()
         run: |

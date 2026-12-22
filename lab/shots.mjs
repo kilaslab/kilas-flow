@@ -1,5 +1,6 @@
 // Screenshots of the site and of design trials, for looking at them without a local browser.
 import { createServer } from 'node:http';
+import { gzipSync } from 'node:zlib';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { createRequire } from 'node:module';
@@ -22,13 +23,15 @@ const server = createServer(async (req, res) => {
 					res.writeHead(206, { 'content-type': type, 'accept-ranges': 'bytes', 'content-range': `bytes ${a}-${b}/${body.length}`, 'content-length': b - a + 1 });
 					return res.end(body.subarray(a, b + 1));
 				}
-				res.writeHead(200, { 'content-type': type, 'accept-ranges': 'bytes' });
+				if (/text|script|json|svg|xml/.test(type)) { res.writeHead(200, { 'content-type': type, 'content-encoding': 'gzip', 'cache-control': 'max-age=600' }); return res.end(gzipSync(body)); }
+				res.writeHead(200, { 'content-type': type, 'accept-ranges': 'bytes', 'cache-control': 'max-age=600' });
 				return res.end(body);
 			} catch {}
 		}
 	}
 	res.writeHead(404); res.end('not found');
 }).listen(4600);
+if (process.env.SERVE_ONLY) await new Promise(() => {});
 const out = process.env.OUT ?? 'lab/out';
 await mkdir(out, { recursive: true });
 const shots = JSON.parse(await readFile('lab/shots.json', 'utf8'));

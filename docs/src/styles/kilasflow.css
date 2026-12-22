@@ -199,6 +199,13 @@ body {
 	font-size: 0.9em;
 }
 
+/* A heading made of code is already set apart. */
+.sl-markdown-content :is(h2, h3, h4) code:not(:where(.not-content *)) {
+	padding: 0;
+	background: none;
+	font-size: 0.94em;
+}
+
 .sl-markdown-content table:not(:where(.not-content *)) {
 	font-size: 0.9375rem;
 	line-height: 1.55;

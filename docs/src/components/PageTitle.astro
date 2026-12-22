@@ -8,12 +8,15 @@ import { PAGE_TITLE_ID } from '../lib/page-title.mjs';
 const { sidebar, entry } = Astro.locals.starlightRoute;
 const holdsCurrent = (item) => (item.type === 'link' ? item.isCurrent : item.entries.some(holdsCurrent));
 const group = sidebar.find((item) => item.type === 'group' && holdsCurrent(item))?.label;
-const { title, description, lede = description } = entry.data;
+const { title, description } = entry.data;
+// A description is plain text (it is the page's meta tag too), with code in
+// backticks. Odd pieces are the code.
+const lede = description?.split('`') ?? [];
 ---
 
 {group && <p class="group">{group}</p>}
 <h1 id={PAGE_TITLE_ID}>{title}</h1>
-{lede && <p class="lede">{lede}</p>}
+{lede.length > 0 && <p class="lede">{lede.map((piece, index) => (index % 2 ? <code>{piece}</code> : piece))}</p>}
 
 <style>
 	.group {
@@ -37,5 +40,8 @@ const { title, description, lede = description } = entry.data;
 		font-size: 1.1875rem;
 		line-height: 1.55;
 		text-wrap: pretty;
+	}
+	code {
+		font-size: 0.92em;
 	}
 </style>
