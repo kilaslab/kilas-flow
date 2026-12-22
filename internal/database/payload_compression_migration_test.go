@@ -56,8 +56,8 @@ func TestExecutionPayloadsAreCompressedWithLZ4OnPostgres(t *testing.T) {
 		}
 		return count
 	}
-	if got := columns(); got != 10 {
-		t.Errorf("%d columns are written with lz4, want 10", got)
+	if got := columns(); got != 11 {
+		t.Errorf("%d columns are written with lz4, want 11", got)
 	}
 	rollBackBelow(t, db, payloadCompressionMigration)
 	if got := columns(); got != 0 {
@@ -66,7 +66,7 @@ func TestExecutionPayloadsAreCompressedWithLZ4OnPostgres(t *testing.T) {
 	if err := Migrate(db, discardLogger()); err != nil {
 		t.Fatalf("Migrate again: %v", err)
 	}
-	if got := columns(); got != 10 {
-		t.Errorf("%d columns are written with lz4 after migrating again, want 10", got)
+	if got := columns(); got != 11 {
+		t.Errorf("%d columns are written with lz4 after migrating again, want 11", got)
 	}
 }

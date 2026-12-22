@@ -17,7 +17,7 @@ DO '
 BEGIN
   EXECUTE ''ALTER TABLE "executions" ALTER COLUMN "input" SET COMPRESSION lz4, ALTER COLUMN "output" SET COMPRESSION lz4, ALTER COLUMN "error" SET COMPRESSION lz4'';
   EXECUTE ''ALTER TABLE "execution_node_runs" ALTER COLUMN "input" SET COMPRESSION lz4, ALTER COLUMN "output" SET COMPRESSION lz4, ALTER COLUMN "error" SET COMPRESSION lz4, ALTER COLUMN "response" SET COMPRESSION lz4, ALTER COLUMN "console" SET COMPRESSION lz4, ALTER COLUMN "ai_log" SET COMPRESSION lz4'';
-  EXECUTE ''ALTER TABLE "execution_waits" ALTER COLUMN "checkpoint" SET COMPRESSION lz4'';
+  EXECUTE ''ALTER TABLE "execution_waits" ALTER COLUMN "checkpoint" SET COMPRESSION lz4, ALTER COLUMN "resume_output" SET COMPRESSION lz4'';
 EXCEPTION WHEN syntax_error OR feature_not_supported OR invalid_parameter_value THEN
   RAISE NOTICE ''execution payloads stay compressed with pglz: %'', SQLERRM;
 END';
