@@ -672,22 +672,15 @@ func (handler *Handler) queueAdmitted(w http.ResponseWriter, r *http.Request, bi
 			problem(w, http.StatusServiceUnavailable, "The request could not be checked for replay. Try again.")
 			return execution.Record{}, false
 		}
+		if err != nil {
+			// The retry dedupe fails open: this delivery runs without a claim.
+			executionID = ""
+		}
 		ownerID, unfinished := repository.DeliveryExecution(owner)
 		if err == nil && !claimed && unfinished && executionID != "" {
-			// Another request claimed this delivery and did not note a run.
-			// Whether it queued one is for the executions to say.
-			_, getErr := handler.runner.Get(accept, repository.TenantScope{ID: binding.TenantID}, ownerID)
-			switch {
-			case errors.Is(getErr, repository.ErrNotFound):
-				claimed, executionID = true, ownerID
-			case getErr != nil:
-				handler.logger.Error("a repeated webhook delivery could not be looked up",
-					"route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID, "error", getErr)
-				handler.count(binding.TenantID, metrics.WebhookRefused)
-				w.Header().Set("Retry-After", strconv.Itoa(int(shutdown.RetryAfter/time.Second)))
-				problem(w, http.StatusServiceUnavailable, "The request could not be checked for an earlier delivery. Try again.")
-				return execution.Record{}, false
-			}
+			// The request that claimed this delivery never queued its run, or
+			// is about to: whoever stores the execution first has it.
+			claimed, executionID = true, ownerID
 		}
 		if err == nil && !claimed {
 			// Consumed without a second run, which is what the sender wanted:
@@ -702,9 +695,10 @@ func (handler *Handler) queueAdmitted(w http.ResponseWriter, r *http.Request, bi
 	var record execution.Record
 	var err error
 	if executionID != "" {
-		record, err = resumable.QueueWebhookAs(accept, executionID, binding, payload)
+		claim := repository.QueuedClaim{Route: binding.Route, DeliveryID: deliveryID, Window: window}
+		record, err = resumable.QueueWebhookClaimed(accept, executionID, claim, binding, payload)
 		if err != nil {
-			// It may be there all the same: a retry that arrived meanwhile
+			// It may be there all the same: another request for this delivery
 			// queued it, or the answer to the write was lost on its way.
 			if stored, getErr := handler.runner.Get(accept, repository.TenantScope{ID: binding.TenantID}, executionID); getErr == nil {
 				record, err = stored, nil
@@ -716,7 +710,7 @@ func (handler *Handler) queueAdmitted(w http.ResponseWriter, r *http.Request, bi
 	if err == nil {
 		noteEndpointExecution(r, record.ID)
 	}
-	if err == nil && deliveryID != "" {
+	if err == nil && deliveryID != "" && executionID == "" {
 		// The claim was taken before the execution existed, so that two
 		// concurrent retries could not both pass it. Now that there is an
 		// execution to point at, record it — a later duplicate can then be
@@ -729,13 +723,15 @@ func (handler *Handler) queueAdmitted(w http.ResponseWriter, r *http.Request, bi
 		// compile, a version that was archived — is invisible to the operator.
 		handler.logger.Error("a webhook delivery could not be queued",
 			"route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID, "error", err)
-		if deliveryID != "" && r.Context().Err() == nil {
+		if deliveryID != "" && executionID == "" && r.Context().Err() == nil {
 			// Nothing ran, so the claim must not stand: the sender's retry of
 			// the same delivery would be answered as a duplicate of nothing.
 			// Kept when the caller went away mid-queue, because then the
 			// execution may have been stored after all, and a retry running a
-			// second time is worse than one answered as a duplicate. A claim
-			// that names its execution stays either way: the retry finishes it.
+			// second time is worse than one answered as a duplicate.
+			//
+			// A claim that names its execution as pending is left alone: the
+			// retry takes it over, and may be doing so right now.
 			if releaseErr := handler.bindings.ReleaseDelivery(context.WithoutCancel(r.Context()), binding.TenantID, binding.Route, deliveryID); releaseErr != nil {
 				handler.logger.Warn("a delivery claim could not be released after queueing failed",
 					"route", binding.Route, "error", releaseErr)
@@ -765,7 +761,7 @@ var _ ChatFileRunner = (*engine.Service)(nil)
 // Service implements it; for a runner that does not, a claim whose run was
 // never queued stands until it expires.
 type claimedRunner interface {
-	QueueWebhookAs(ctx context.Context, executionID string, binding repository.WebhookBinding, payload json.RawMessage) (execution.Record, error)
+	QueueWebhookClaimed(ctx context.Context, executionID string, claim repository.QueuedClaim, binding repository.WebhookBinding, payload json.RawMessage) (execution.Record, error)
 }
 
 var _ claimedRunner = (*engine.Service)(nil)

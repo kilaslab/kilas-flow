@@ -500,6 +500,12 @@ func (store *GORMExecutionStore) QueueTriggered(ctx context.Context, tenant Tena
 // because it stored files under that ID before the execution existed (see
 // package chatfiles).
 func (store *GORMExecutionStore) QueueTriggeredAs(ctx context.Context, tenant TenantScope, executionID, workflowID, versionID string, trigger execution.Trigger, triggerNodeID string, input json.RawMessage) (execution.Record, error) {
+	return store.QueueClaimed(ctx, tenant, QueuedClaim{}, executionID, workflowID, versionID, trigger, triggerNodeID, input)
+}
+
+// QueueClaimed is QueueTriggeredAs for a delivery that holds a claim naming
+// executionID as pending. Both are written or neither is.
+func (store *GORMExecutionStore) QueueClaimed(ctx context.Context, tenant TenantScope, claim QueuedClaim, executionID, workflowID, versionID string, trigger execution.Trigger, triggerNodeID string, input json.RawMessage) (execution.Record, error) {
 	if err := tenant.validate(); err != nil {
 		return execution.Record{}, err
 	}
@@ -533,6 +539,9 @@ func (store *GORMExecutionStore) QueueTriggeredAs(ctx context.Context, tenant Te
 			return fmt.Errorf("%w: workflow version is no longer active", ErrNotFound)
 		}
 		if err := tx.Create(&model).Error; err != nil {
+			return err
+		}
+		if err := claim.settle(tx, tenant.ID, workflowID, executionID); err != nil {
 			return err
 		}
 		return notifyExecutionQueued(tx, tenant.ID, executionID)

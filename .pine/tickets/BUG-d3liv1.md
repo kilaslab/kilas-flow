@@ -23,7 +23,7 @@ Found by the crash-database scenario on a CI runner: the claim on a delivery id 
 
 # Notes
 
-The claim holds pending:<execution id> until the run is recorded, and the retry queues under that ID, so the primary key decides.
+The claim holds pending:<execution id> until the transaction that stores the run takes the mark off and starts the window anew. A retry that finds the mark queues under that ID, so the primary key decides. A claim whose run was stored and later deleted is still a duplicate.
 
 # Related Files
 

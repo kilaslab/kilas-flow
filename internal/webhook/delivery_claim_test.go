@@ -51,7 +51,7 @@ func TestARetryRunsADeliveryWhoseServerDiedBeforeItWasQueued(t *testing.T) {
 		t.Fatal(err)
 	}
 	// What such a server leaves behind.
-	if _, claimed, err := h.workflows.ClaimDelivery(context.Background(), h.tenant.ID, route, "d-1", repository.PendingDelivery(executionID), time.Minute); err != nil || !claimed {
+	if _, claimed, err := h.workflows.ClaimDelivery(context.Background(), h.tenant.ID, route, "d-1", repository.PendingDelivery(executionID), 10*time.Second); err != nil || !claimed {
 		t.Fatalf("ClaimDelivery() = %v, %v", claimed, err)
 	}
 
@@ -65,6 +65,9 @@ func TestARetryRunsADeliveryWhoseServerDiedBeforeItWasQueued(t *testing.T) {
 	if owner, _ := claimOf(t, h, "d-1"); owner != executionID {
 		t.Errorf("the claim names %q, want the run %q", owner, executionID)
 	}
+	if left := claimLeft(t, h, "d-1"); left < 4*time.Minute {
+		t.Errorf("the claim stands for another %s, want a full window from when its run was queued", left)
+	}
 	second := send("d-1")
 	if owner, duplicate := duplicateOf(t, second); !duplicate || owner != executionID {
 		t.Errorf("the next retry = %d %s, want a duplicate of %s", second.Code, second.Body, executionID)
@@ -74,8 +77,20 @@ func TestARetryRunsADeliveryWhoseServerDiedBeforeItWasQueued(t *testing.T) {
 	}
 }
 
-// The run was stored and the claim was not told: the database died after the
-// first write, or before its answer arrived.
+// claimLeft is how long a delivery's claim still stands.
+func claimLeft(t *testing.T, h harness, deliveryID string) time.Duration {
+	t.Helper()
+	var rows []struct{ ExpiresAt time.Time }
+	if err := h.db.DB.Table(h.db.DB.NamingStrategy.TableName("webhook_deliveries")).
+		Select("expires_at").Where("delivery_id = ?", deliveryID).Scan(&rows).Error; err != nil || len(rows) != 1 {
+		t.Fatalf("read the claim's expiry: %d rows, %v", len(rows), err)
+	}
+	return time.Until(rows[0].ExpiresAt)
+}
+
+// The run was stored and the server was not told: the database went away
+// before its answer arrived. The run may also be gone by the time of the
+// retry, deleted by its owner or by the retention, and has still run.
 func TestARetryDoesNotRepeatADeliveryThatWasQueuedAfterAll(t *testing.T) {
 	h, send, _ := claimSender(t)
 	h.runner.failsAfter = errors.New("the connection broke after the write")
@@ -83,15 +98,41 @@ func TestARetryDoesNotRepeatADeliveryThatWasQueuedAfterAll(t *testing.T) {
 		t.Fatalf("a delivery that was queued after all = %d %s, want it accepted", first.Code, first.Body)
 	}
 	owner, _ := claimOf(t, h, "d-1")
-	if err := h.db.Exec("UPDATE webhook_deliveries SET execution_id = ?", repository.PendingDelivery(owner)).Error; err != nil {
-		t.Fatalf("take the claim back to pending: %v", err)
+	for _, gone := range []bool{false, true} {
+		if gone {
+			if err := h.db.Exec("DELETE FROM executions").Error; err != nil {
+				t.Fatalf("delete the run: %v", err)
+			}
+		}
+		retry := send("d-1")
+		if executionID, duplicate := duplicateOf(t, retry); !duplicate || executionID != owner {
+			t.Errorf("run deleted %v: the retry = %d %s, want a duplicate of %s", gone, retry.Code, retry.Body, owner)
+		}
 	}
-	retry := send("d-1")
-	if executionID, duplicate := duplicateOf(t, retry); !duplicate || executionID != owner {
-		t.Errorf("the retry = %d %s, want a duplicate of %s", retry.Code, retry.Body, owner)
+	if count := countRows(t, h, "executions"); count != 0 {
+		t.Errorf("the delivery ran again: %d runs", count)
 	}
-	if count := countRows(t, h, "executions"); count != 1 {
-		t.Errorf("the delivery ran %d times", count)
+}
+
+// A request that failed to queue leaves its claim to the retry. Were it to take
+// the claim away, it could take one that a retry has just settled, and the
+// retry after that would run the delivery again.
+func TestADeliveryThatCouldNotBeQueuedLeavesItsClaimToTheRetry(t *testing.T) {
+	h, send, _ := claimSender(t)
+	h.runner.fails = errors.New("the queue is unavailable")
+	if first := send("d-1"); first.Code < http.StatusInternalServerError {
+		t.Fatalf("a delivery that could not be queued = %d %s, want a server error", first.Code, first.Body)
+	}
+	owner, _ := claimOf(t, h, "d-1")
+	executionID, pending := repository.DeliveryExecution(owner)
+	if !pending || executionID == "" {
+		t.Fatalf("the claim names %q, want the run that is still to be queued", owner)
+	}
+	if retry := send("d-1"); retry.Code != http.StatusOK {
+		t.Fatalf("the retry = %d %s, want it to run", retry.Code, retry.Body)
+	}
+	if owner, _ := claimOf(t, h, "d-1"); owner != executionID || countRows(t, h, "executions") != 1 {
+		t.Errorf("the claim names %q over %d runs, want %q over 1", owner, countRows(t, h, "executions"), executionID)
 	}
 }
 

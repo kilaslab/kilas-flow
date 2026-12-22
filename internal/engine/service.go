@@ -30,6 +30,9 @@ type ExecutionStore interface {
 	// QueueTriggeredAs is QueueTriggered under an execution ID the caller
 	// already stored files under.
 	QueueTriggeredAs(context.Context, repository.TenantScope, string, string, string, execution.Trigger, string, json.RawMessage) (execution.Record, error)
+	// QueueClaimed is QueueTriggeredAs that settles the delivery's claim in the
+	// same transaction.
+	QueueClaimed(context.Context, repository.TenantScope, repository.QueuedClaim, string, string, string, execution.Trigger, string, json.RawMessage) (execution.Record, error)
 	Get(context.Context, repository.TenantScope, string) (execution.Record, error)
 	// RanDocument reads the document an execution ran, which a partial run
 	// compares its own against before reusing that execution's outputs.
@@ -1748,18 +1751,19 @@ func (service *Service) QueueWebhook(ctx context.Context, binding repository.Web
 	if err != nil {
 		return execution.Record{}, err
 	}
-	return service.QueueWebhookAs(ctx, executionID, binding, payload)
+	return service.QueueWebhookClaimed(ctx, executionID, repository.QueuedClaim{}, binding, payload)
 }
 
-// QueueWebhookAs is QueueWebhook under an execution ID the caller minted. A
-// second call with the same ID fails, which is what lets the webhook boundary
-// try again when it cannot know whether the first one arrived.
-func (service *Service) QueueWebhookAs(ctx context.Context, executionID string, binding repository.WebhookBinding, payload json.RawMessage) (execution.Record, error) {
+// QueueWebhookClaimed is QueueWebhook under an execution ID the caller minted
+// and named in the delivery's claim. A second call with the same ID fails,
+// which is what lets the webhook boundary try again when it cannot know
+// whether the first one arrived.
+func (service *Service) QueueWebhookClaimed(ctx context.Context, executionID string, claim repository.QueuedClaim, binding repository.WebhookBinding, payload json.RawMessage) (execution.Record, error) {
 	// The binding already names the node that owns this path, so the run starts
 	// from that webhook alone — a workflow with a nightly schedule beside it
 	// must not fire the schedule on a delivery.
-	record, err := service.executions.QueueTriggeredAs(ctx,
-		repository.TenantScope{ID: binding.TenantID}, executionID, binding.WorkflowID, binding.WorkflowVersionID,
+	record, err := service.executions.QueueClaimed(ctx,
+		repository.TenantScope{ID: binding.TenantID}, claim, executionID, binding.WorkflowID, binding.WorkflowVersionID,
 		execution.TriggerWebhook, binding.NodeID, payload)
 	if err != nil {
 		return execution.Record{}, err
@@ -1860,9 +1864,9 @@ func (service *Service) QueuePolled(ctx context.Context, tenantID, workflowID, v
 // The fan-out lives in internal/hostevents; this is the one queue step it
 // lands on, shaped like the schedule and poll steps so every triggered path
 // into the durable queue reads the same. The caller mints the execution's ID,
-// as for QueueWebhookAs.
-func (service *Service) QueueHostEvent(ctx context.Context, tenant repository.TenantScope, executionID, workflowID, versionID, triggerNodeID string, payload json.RawMessage) (execution.Record, error) {
-	record, err := service.executions.QueueTriggeredAs(ctx, tenant, executionID, workflowID, versionID,
+// as for QueueWebhookClaimed.
+func (service *Service) QueueHostEvent(ctx context.Context, tenant repository.TenantScope, claim repository.QueuedClaim, executionID, workflowID, versionID, triggerNodeID string, payload json.RawMessage) (execution.Record, error) {
+	record, err := service.executions.QueueClaimed(ctx, tenant, claim, executionID, workflowID, versionID,
 		execution.TriggerHostEvent, triggerNodeID, payload)
 	if err != nil {
 		return execution.Record{}, err

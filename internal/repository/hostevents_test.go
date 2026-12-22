@@ -135,19 +135,16 @@ func TestHostEventSubscriptionsFollowActivation(t *testing.T) {
 }
 
 // A claim on (event id, workflow) is won once: the loser learns the execution
-// the winner recorded, and an expired claim frees the pair for a later event.
+// the winner named, and an expired claim frees the pair for a later event.
 func TestClaimEventDeliveryDeduplicatesPerEventAndWorkflow(t *testing.T) {
 	eachDriver(t, func(t *testing.T, db *database.DB) {
 		ctx := context.Background()
 		tenant := repository.TenantScope{ID: "drv-event-claims"}
 		workflows := repository.NewWorkflowStore(db.DB)
 
-		owner, claimed, err := workflows.ClaimEventDelivery(ctx, tenant.ID, "evt-1", "wf_a", "", time.Minute)
+		owner, claimed, err := workflows.ClaimEventDelivery(ctx, tenant.ID, "evt-1", "wf_a", "exec_1", time.Minute)
 		if err != nil || !claimed {
 			t.Fatalf("ClaimEventDelivery(first) = (%q, %v, %v), want the claim", owner, claimed, err)
-		}
-		if err := workflows.RecordEventExecution(ctx, tenant.ID, "evt-1", "wf_a", "exec_1"); err != nil {
-			t.Fatalf("RecordEventExecution() error = %v", err)
 		}
 
 		// The same event to the same workflow loses and names the winner.

@@ -17,7 +17,7 @@ import (
 // Runner queues one triggered execution and wakes a worker. *engine.Service
 // satisfies it.
 type Runner interface {
-	QueueHostEvent(ctx context.Context, tenant repository.TenantScope, executionID, workflowID, versionID, triggerNodeID string, input json.RawMessage) (execution.Record, error)
+	QueueHostEvent(ctx context.Context, tenant repository.TenantScope, claim repository.QueuedClaim, executionID, workflowID, versionID, triggerNodeID string, input json.RawMessage) (execution.Record, error)
 	Get(ctx context.Context, tenant repository.TenantScope, executionID string) (execution.Record, error)
 }
 
@@ -29,7 +29,6 @@ type SubscriptionStore interface {
 // DeliveryClaims dedupe a retried publish, per (event id, workflow).
 type DeliveryClaims interface {
 	ClaimEventDelivery(ctx context.Context, tenantID, eventID, workflowID, executionID string, window time.Duration) (string, bool, error)
-	RecordEventExecution(ctx context.Context, tenantID, eventID, workflowID, executionID string) error
 }
 
 // Service is the fan-out: one published event becomes one queued execution
@@ -98,8 +97,8 @@ type Filtered struct {
 	// Detail says why a FilteredCondition entry was dropped: the filter did
 	// not match, or could not be evaluated and why. Empty for other reasons.
 	Detail string `json:"detail,omitempty"`
-	// ExecutionID is the execution a duplicate was collapsed with, when it is
-	// known. Empty when the first publish had not recorded its execution yet.
+	// ExecutionID is the execution a duplicate was collapsed with. Empty for
+	// other reasons.
 	ExecutionID string `json:"executionId,omitempty"`
 	// Metadata is the workflow's host metadata, as on Matched.
 	Metadata map[string]string `json:"metadata,omitempty"`
@@ -192,13 +191,7 @@ func (service *Service) Publish(ctx context.Context, tenant repository.TenantSco
 			}
 			owner, pending := repository.DeliveryExecution(owner)
 			if !claimed && pending {
-				_, err := service.runner.Get(ctx, tenant, owner)
-				if err != nil && !errors.Is(err, repository.ErrNotFound) {
-					return Result{}, fmt.Errorf("look up an earlier delivery of the event: %w", err)
-				}
-				if err != nil {
-					claimed, executionID = true, owner
-				}
+				claimed, executionID = true, owner
 			}
 			if !claimed {
 				result.Filtered = append(result.Filtered, Filtered{
@@ -209,7 +202,7 @@ func (service *Service) Publish(ctx context.Context, tenant repository.TenantSco
 			}
 		}
 
-		record, err := service.runner.QueueHostEvent(ctx, tenant, executionID, target.WorkflowID, target.WorkflowVersionID, target.NodeID, triggerItem)
+		record, err := service.runner.QueueHostEvent(ctx, tenant, repository.QueuedClaim{EventID: event.ID, Window: service.window}, executionID, target.WorkflowID, target.WorkflowVersionID, target.NodeID, triggerItem)
 		if errors.Is(err, repository.ErrNotFound) {
 			// The subscription said active and the queue said otherwise: the
 			// workflow was deactivated, or its active version replaced, in
@@ -227,9 +220,6 @@ func (service *Service) Publish(ctx context.Context, tenant repository.TenantSco
 				return Result{}, err
 			}
 			record = stored
-		}
-		if event.ID != "" {
-			_ = service.claims.RecordEventExecution(ctx, tenant.ID, event.ID, target.WorkflowID, record.ID)
 		}
 		result.Matched = append(result.Matched, Matched{
 			WorkflowID: target.WorkflowID, ExecutionID: record.ID, Metadata: target.Metadata,

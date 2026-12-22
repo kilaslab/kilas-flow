@@ -74,10 +74,10 @@ func (runner *recordingRunner) QueueWebhook(ctx context.Context, binding reposit
 	if err != nil {
 		return execution.Record{}, err
 	}
-	return runner.QueueWebhookAs(ctx, executionID, binding, payload)
+	return runner.QueueWebhookClaimed(ctx, executionID, repository.QueuedClaim{}, binding, payload)
 }
 
-func (runner *recordingRunner) QueueWebhookAs(ctx context.Context, executionID string, binding repository.WebhookBinding, payload json.RawMessage) (execution.Record, error) {
+func (runner *recordingRunner) QueueWebhookClaimed(ctx context.Context, executionID string, claim repository.QueuedClaim, binding repository.WebhookBinding, payload json.RawMessage) (execution.Record, error) {
 	if runner.panics != nil {
 		value := runner.panics
 		runner.panics = nil
@@ -88,7 +88,7 @@ func (runner *recordingRunner) QueueWebhookAs(ctx context.Context, executionID s
 		runner.fails = nil
 		return execution.Record{}, err
 	}
-	record, err := runner.Service.QueueWebhookAs(ctx, executionID, binding, payload)
+	record, err := runner.Service.QueueWebhookClaimed(ctx, executionID, claim, binding, payload)
 	if err == nil {
 		runner.mu.Lock()
 		runner.queued = append(runner.queued, record.ID)
