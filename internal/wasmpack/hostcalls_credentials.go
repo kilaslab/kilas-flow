@@ -23,7 +23,12 @@ import (
 // keeps the internal-database credential structurally out of a pack's reach
 // rather than out of its reach by convention.
 func httpCapableCredential(credentialType string) bool {
-	credentialType_, found := credentials.Default().Get(credentialType)
+	return httpCapable(credentials.Default(), credentialType)
+}
+
+// httpCapable is httpCapableCredential for the types in one registry.
+func httpCapable(types *credentials.Registry, credentialType string) bool {
+	credentialType_, found := types.Get(credentialType)
 	return found && credentialType_.SignsAnyRequest()
 }
 

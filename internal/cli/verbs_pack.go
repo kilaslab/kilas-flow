@@ -10,19 +10,15 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/nodepack"
 )
 
-// packVerbs are the pack verbs: `pack validate` is the only one.
+// packVerbs are the pack verbs. Every one of them is local; install, uninstall
+// and list are in verbs_pack_install.go.
 //
-// It is local — no HTTP, no server, Operation "" — because a pack is a file on
+// `pack validate` is local — no HTTP, no server, Operation "" — because a pack is a file on
 // the machine the command runs on and the check an author needs before
 // installing it. It wraps internal/nodepack rather than reimplementing the
 // rules, so what the verb accepts is what the server would register: the
 // validator runs the real loader and the real registration against throwaway
 // registries.
-//
-// Deliberately absent: `pack install`. Design §4.2 marks it guarded, but the
-// pack surface is a local loader with **no server operation behind it**, so
-// there is nothing for a verb to drive: a guarded verb's two gates — --yes and
-// a tenant-wide key — protect a server operation, and an install has none.
 func packVerbs() []Verb {
 	return []Verb{
 		{
@@ -33,6 +29,9 @@ func packVerbs() []Verb {
 			Run:     runPackValidate,
 			Human:   humanPackValidation,
 		},
+		packInstallVerb(),
+		packUninstallVerb(),
+		packListVerb(),
 	}
 }
 

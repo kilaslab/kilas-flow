@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -60,7 +61,7 @@ func digestOf(module []byte) string {
 }
 
 // validate reports whether this spec is usable, before anything compiles it.
-func (spec Spec) validate() error {
+func (spec Spec) validate(types *credentials.Registry) error {
 	if strings.TrimSpace(spec.Type) == "" {
 		return fmt.Errorf("a module pack needs a node type")
 	}
@@ -80,7 +81,7 @@ func (spec Spec) validate() error {
 	if err := spec.Limits.Validate(); err != nil {
 		return fmt.Errorf("module pack %q: %w", spec.Type, err)
 	}
-	if err := spec.Caps.validate(); err != nil {
+	if err := spec.Caps.validate(types); err != nil {
 		return fmt.Errorf("module pack %q: %w", spec.Type, err)
 	}
 	if len(spec.Outputs) == 0 {

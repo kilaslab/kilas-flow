@@ -4,6 +4,9 @@ description: Use when authoring, validating or installing a node pack, whether a
 kilasflow_skills_version: 1
 kilasflow_commands:
   - kilasflow pack validate
+  - kilasflow pack install
+  - kilasflow pack uninstall
+  - kilasflow pack list
   - kilasflow node list
   - kilasflow node describe
   - kilasflow node options
@@ -16,12 +19,12 @@ kilasflow_nodes:
   - kilasflow.unsupported
 kilasflow_expression_roots: []
 kilasflow_not_shipped:
-  - 'No pack install verb: a pack directory is loaded from the configured paths at boot. The only pack verb is `pack validate`'
+  - 'No hot reload and no download: a pack comes from a local directory and is loaded at startup, so every process needs a restart'
 ---
 
 ## Non-negotiables
 
-1. A pack arrives as files on disk, and the boot is what installs it: each immediate subdirectory of the packs directory is one pack, loaded at composition before the registry is shared, and anything that goes wrong names the pack and refuses the whole start. `kilasflow pack validate <dir|pack.json>` is the only pack verb, and it is local — no server, no credential, no request.
+1. A pack arrives as files on disk, and the boot is what installs it: each immediate subdirectory of the packs directory is one pack, loaded at composition before the registry is shared, and anything that goes wrong names the pack and refuses the whole start. The four `pack` verbs are local — no server, no credential, no request: `kilasflow pack validate <dir|pack.json>` checks one, `kilasflow pack install <dir>` and `kilasflow pack uninstall <name>` change the packs directory of the server on this machine, `kilasflow pack list` reads it. Installing puts third-party code in front of every tenant, so it is the operator's decision: show them the `--dry-run` report, and run it with `--yes` only on their explicit instruction. Over MCP neither install nor uninstall is a tool.
 2. The checksum sidecar is what makes an installed manifest approved rather than merely present. `pack.json` sits beside `pack.sha256`, the digest is checked before the manifest is decoded, and a mismatch refuses the boot. Any edit to the manifest's bytes means regenerating the sidecar in the same change.
 3. A pack never claims the `kilasflow.` namespace: only built-in registration may, because a pack registering into it could shadow — or be mistaken for — a node this project ships. That namespace is where the import placeholder `kilasflow.unsupported` lives: an imported node with no mapping becomes it, registered at arities 1, 2, 4 and 8. Never treat the placeholder as a shape a pack may reuse.
 4. A pack names a credential *type* and nothing more. `credentialType` (or a module's `credentials` list) becomes a credential requirement on the definition, the operator binds a real credential afterwards, and the host — never the pack — applies it to the request.
@@ -50,7 +53,9 @@ what are you doing?
 +-- authoring a declarative pack
 |     -> follow references/PACK_FORMAT.md, or scaffold with nodepackgen
 |        kilasflow pack validate ./packs/acme
-|        place the directory under packs.dir and restart: no reload, no remote fetch
+|        kilasflow pack install ./packs/acme --dry-run   what it adds and may reach
+|        the operator installs it with --yes and restarts every process:
+|        no reload, no remote fetch
 |
 +-- authoring a WebAssembly module pack
 |     -> pkg/sdk: sdk.Main(run) over items, built with GOOS=wasip1 GOARCH=wasm
@@ -77,11 +82,12 @@ what are you doing?
 
 ## Not shipped yet
 
-- No pack install verb: a pack directory is loaded from the configured paths at boot. The only pack verb is `pack validate`. There is no runtime install, no hot reload and no boot-time fetch over the network. Put the directory under the configured packs directory (`packs.dir`, `KILASFLOW_PACKS_DIR`) or embed the pack in the binary, then restart the process; the registry is read-only once the server is serving.
+- No hot reload and no download: a pack comes from a local directory and is loaded at startup, so every process needs a restart. The registry is read-only once the server is serving, nothing is fetched over the network, and no HTTP operation or MCP tool installs a pack.
 
 ## Anti-patterns
 
-- "I'll add a step that installs the pack at runtime" → the registry is read-only once serving begins and no verb installs anything → place the directory under `packs.dir` and restart, or embed it in the binary.
+- "I'll add a step that installs the pack at runtime" → the registry is read-only once serving begins, and an install is the operator's act on the server's machine → have them run `kilasflow pack install <dir>` and restart every process.
+- "The directory has a pack.sha256, so the pack is trusted" → a sidecar that came with the files proves they belong together, not who made them → pass `--sha256` with the digest the author published somewhere else.
 - "I edited pack.json in place" → the digest no longer matches the bytes a human approved, so the boot refuses the pack → regenerate the sidecar in the same change (`WritePackDir`/`WriteChecksum`), never by hand.
 - "The manifest decoded, so the pack is fine" → decoding is the first of several gates; registration against throwaway registries is the rest (known property kinds, visibility, subtitle templates, XSS-safe icons, routing hooks) → run `kilasflow pack validate` and read every issue, not the first.
 - "A module can call whatever it needs at run time" → its imports are audited against its declared capabilities at load, so an undeclared host function refuses the pack instead of failing a workflow later → declare the capability and reinstall.

@@ -29,7 +29,10 @@ package cli
 //
 // `auth logout` is not a path argument but is withheld over HTTP in both modes:
 // it deletes the token in this machine's CLI configuration file, which belongs
-// to the operator and is never inside a directory the operator lent.
+// to the operator and is never inside a directory the operator lent. `pack list`
+// is withheld for the same reason: it finds the packs directory through the
+// server's own configuration. `pack install` and `pack uninstall` are not tools
+// at all, over stdio either (mcpWithheldVerbs says why).
 
 import (
 	"bytes"
@@ -153,6 +156,8 @@ var mcpFilesystemVerbs = map[string]string{
 var mcpHTTPWithheldVerbs = map[string]string{
 	"auth logout": "it deletes the token stored in the CLI configuration file of the machine the server runs on, " +
 		"which belongs to that machine's operator; run `kilasflow auth logout` there",
+	"pack list": "it reads the server configuration and the packs directory of the machine the server runs on, " +
+		"which belong to that machine's operator; node_list names the node types a server serves",
 }
 
 // mcpPathsOverStdio is the advice every refusal ends with: where a path does
