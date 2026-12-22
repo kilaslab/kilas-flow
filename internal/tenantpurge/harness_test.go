@@ -561,6 +561,12 @@ func (env *purgeEnv) seedTenant(id string) *tenantSeed {
 		env.t.Fatalf("seed usage_days(%s) error = %v", id, err)
 	}
 	if err := env.db.Exec(
+		"INSERT INTO "+env.prefix+"usage_day_shares (tenant_id, day, \"trigger\", status, share, executions, duration_ms, node_runs) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+		id, "2026-12-14", "manual", "succeeded", 3, 1, 10, 2,
+	).Error; err != nil {
+		env.t.Fatalf("seed usage_day_shares(%s) error = %v", id, err)
+	}
+	if err := env.db.Exec(
 		"INSERT INTO "+env.prefix+"usage_model_days (tenant_id, day, model, calls, prompt_tokens, completion_tokens, total_tokens) VALUES (?, ?, ?, ?, ?, ?, ?)",
 		id, "2026-12-14", "gpt-test", 1, 3, 2, 5,
 	).Error; err != nil {

@@ -202,6 +202,7 @@ func TestNotifyEventSendsThePiecesInOrderAndDropsWhatWouldBeRefused(t *testing.T
 	}
 	text := strings.Repeat("0123456789", 1500)
 	service.notifyEvents([]events.Event{deltaEvent(t, text)})
+	service.relay.wait(t.Context())
 	if len(sent) < 2 {
 		t.Fatalf("notifyEvents sent %d notice(s) for a 15000-byte delta, want it split", len(sent))
 	}
@@ -212,6 +213,7 @@ func TestNotifyEventSendsThePiecesInOrderAndDropsWhatWouldBeRefused(t *testing.T
 	sent = nil
 	huge := events.Event{TenantID: "t", ExecutionID: "e", Type: events.NodeStarted, NodeID: strings.Repeat("n", noticePayloadLimit)}
 	service.notifyEvents([]events.Event{huge, {TenantID: "t", ExecutionID: "e", Type: events.NodeStarted}})
+	service.relay.wait(t.Context())
 	if len(sent) != 1 {
 		t.Fatal("notifyEvents sent a payload PostgreSQL would refuse, or not the one after it")
 	}
@@ -243,6 +245,7 @@ func TestTheNoticesOfALoopAreTheirOwn(t *testing.T) {
 		})
 	}
 	service.publish(passes...)
+	service.relay.wait(t.Context())
 	if calls != 1 || len(sent) != len(passes) {
 		t.Errorf("%d passes went out as %d different notices in %d calls, want one call", len(passes), len(sent), calls)
 	}

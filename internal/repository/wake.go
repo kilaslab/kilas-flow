@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -64,30 +66,67 @@ func parseExecutionWake(payload string) (ExecutionWake, error) {
 	return wake, nil
 }
 
-// notifyExecutionQueued emits pg_notify for one queued execution from inside
-// the enqueue transaction, so the notification is delivered exactly when the
-// queued row commits and never when the transaction rolls back.
+// wakeNotices tells the listening processes about queued executions, once each
+// has been committed, off the path of the call that queued it.
 //
-// It is a no-op unless tx runs on the PostgreSQL dialector: SQLite has no
-// LISTEN/NOTIFY, and the engine's 100 ms poll remains the wake path there.
-// An error fails the enqueue — pg_notify on a connection that just inserted
-// the row does not fail on its own, and a notification this path dropped
-// silently would be a worker that sleeps through its work until the tick.
-func notifyExecutionQueued(tx *gorm.DB, tenantID, executionID string) error {
-	if !isPostgres(tx) {
-		return nil
+// The notice used to be part of the enqueue transaction. PostgreSQL commits the
+// transactions that notify one at a time for the whole server, each holding the
+// line until its row is on disk, so every tenant's enqueue waited for every
+// other's: with thirty-two callers most of the server's time went into that
+// wait. A notice that is never sent, because the process died in between, costs
+// the length of a poll.
+type wakeNotices struct {
+	mu      sync.Mutex
+	waiting []string
+	sending bool
+}
+
+const wakeNoticesWaiting = 10_000
+
+// executionQueued announces a committed execution. It does nothing unless db is
+// PostgreSQL: SQLite has no LISTEN/NOTIFY, and the engine's 100 ms poll remains
+// the wake path there.
+func (notices *wakeNotices) executionQueued(db *gorm.DB, tenantID, executionID string) {
+	if !isPostgres(db) {
+		return
 	}
 	payload, err := executionWakePayload(tenantID, executionID)
 	if err != nil {
-		return err
+		slog.Error("encode the notice of a queued execution", "error", err)
+		return
 	}
-	// The channel travels as a pg_notify argument rather than as SQL text, so
-	// no identifier quoting is needed here; the prefix cannot change what
-	// this statement parses as.
-	if err := tx.Exec("SELECT pg_notify(?, ?)", ExecutionWakeChannel(tablePrefix(tx)), payload).Error; err != nil {
-		return fmt.Errorf("notify queued execution: %w", err)
+	notices.mu.Lock()
+	defer notices.mu.Unlock()
+	// Past this many the database is not answering, and once it does, the poll
+	// of every worker finds the runs as fast as their notices would arrive.
+	if len(notices.waiting) < wakeNoticesWaiting {
+		notices.waiting = append(notices.waiting, payload)
 	}
-	return nil
+	if !notices.sending {
+		notices.sending = true
+		go notices.send(db)
+	}
+}
+
+// send sends what is waiting, together, until nothing is.
+func (notices *wakeNotices) send(db *gorm.DB) {
+	notify, channel := Notifier(db), ExecutionWakeChannel(tablePrefix(db))
+	for {
+		notices.mu.Lock()
+		payloads := notices.waiting
+		notices.waiting = nil
+		if len(payloads) == 0 {
+			notices.sending = false
+			notices.mu.Unlock()
+			return
+		}
+		notices.mu.Unlock()
+		// database/sql has no error value for a pool that was closed, which is
+		// what a process that is stopping meets here.
+		if err := notify(channel, payloads); err != nil && !strings.Contains(err.Error(), "database is closed") {
+			slog.Warn("a queued execution was not announced to other processes; their poll finds it", "executions", len(payloads), "error", err)
+		}
+	}
 }
 
 // tablePrefix reads the configured table prefix back off a GORM handle, the
@@ -199,6 +238,9 @@ func isPostgres(db *gorm.DB) bool {
 	return db != nil && db.Dialector != nil && strings.EqualFold(db.Dialector.Name(), "postgres")
 }
 
+// notifyTimeout is how long one statement of a Notifier may take.
+const notifyTimeout = 5 * time.Second
+
 // Notifier sends payloads to the processes listening on a channel, in their
 // order and in as few statements as it can: each statement is a transaction
 // with a commit of its own, and a run announces every node twice.
@@ -212,7 +254,16 @@ func Notifier(db *gorm.DB) func(channel string, payloads []string) error {
 		if err != nil {
 			return err
 		}
-		return db.Exec("SELECT count(pg_notify(?, notice)) FROM json_array_elements_text(?::json) AS notice", channel, string(encoded)).Error
+		// A transaction that notifies holds a lock every other such commit on
+		// the server waits for, until its own commit is on disk. There is
+		// nothing here to keep, so it does not wait for the disk.
+		//
+		// Bounded, because the callers send one statement at a time: on a
+		// connection that died without a word, the kernel gives up after a
+		// quarter of an hour, and every later notice would wait for that.
+		ctx, cancel := context.WithTimeout(context.Background(), notifyTimeout)
+		defer cancel()
+		return db.WithContext(ctx).Exec("SELECT set_config('synchronous_commit', 'off', true), count(pg_notify(?, notice)) FROM json_array_elements_text(?::json) AS notice", channel, string(encoded)).Error
 	}
 	return func(channel string, payloads []string) error {
 		// One statement that fails costs its own payloads, not those after it.
