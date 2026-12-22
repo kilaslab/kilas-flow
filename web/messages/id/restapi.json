@@ -74,7 +74,6 @@
 	"endpoint_keys_no_rate": "tanpa batas sendiri",
 	"endpoint_keys_every_endpoint": "Semua endpoint yang memakai key",
 	"endpoint_keys_not_served": "tidak dilayani sekarang",
-	"endpoint_keys_revoke_label": "Cabut {name}",
 	"endpoint_keys_revoke_title": "Cabut {name}?",
 	"endpoint_keys_revoke_description": "Pemanggil yang memegang key ini ditolak dengan 401 mulai request berikutnya. Key tidak bisa dikembalikan; buat yang baru sebagai gantinya.",
 	"endpoint_keys_empty_title": "Belum ada endpoint key",

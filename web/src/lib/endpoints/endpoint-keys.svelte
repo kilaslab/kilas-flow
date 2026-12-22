@@ -9,10 +9,12 @@
 	import type { CreatedEndpointKeyResource, EndpointKeyResource, EndpointResource } from '#lib/api/generated/models/index.js';
 	import FieldError from '#lib/components/dashboard/field-error.svelte';
 	import ListStates from '#lib/components/dashboard/list-states.svelte';
+	import RowActions from '#lib/components/dashboard/row-actions.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { describedBy, focusFirstInvalid, FormErrors } from '#lib/dashboard/form-errors.svelte.js';
+	import { RowFocus } from '#lib/dashboard/row-focus.svelte.js';
 	import { describeScope, readKeyForm, scopeOptions, type KeyField, type KeyFormProblem } from '#lib/endpoints/keys.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { copyToClipboard } from '#lib/clipboard.js';
@@ -43,6 +45,7 @@
 	let listFailure = $state<unknown>(null);
 	let unavailable = $state(false);
 	let pageError = $state<string | null>(null);
+	const rowFocus = new RowFocus();
 
 	async function loadKeys() {
 		listFailure = null;
@@ -153,20 +156,20 @@
 
 	async function confirmRevoke() {
 		if (!revoking || revokingBusy) return;
+		const { id } = revoking;
 		revokingBusy = true;
 		pageError = null;
 		try {
-			await deleteEndpointKey(revoking.id);
+			await deleteEndpointKey(id);
 		} catch (error) {
 			// A key revoked meanwhile, in another tab, is gone either way.
 			if (errorStatus(error) !== 404) pageError = message(error);
 		}
+		const focusNext = pageError === null ? rowFocus.leaving(keys.findIndex((key) => key.id === id)) : null;
+		await loadKeys();
+		focusNext?.(revoking !== null);
 		revoking = null;
-		try {
-			await loadKeys();
-		} finally {
-			revokingBusy = false;
-		}
+		revokingBusy = false;
 	}
 </script>
 
@@ -306,7 +309,7 @@
 				emptyTitle={m.endpoint_keys_empty_title()}
 				emptyBody={m.endpoint_keys_empty_body()}
 			>
-				<ul aria-label={m.endpoint_keys_heading()} class="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
+				<ul bind:this={rowFocus.list} aria-label={m.endpoint_keys_heading()} class="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
 					{#each keys as key (key.id)}
 						{@const scope = describeScope(key, endpoints)}
 						<li class="flex min-h-(--kf-row-h-2line) items-center gap-3 px-3 py-2">
@@ -330,7 +333,10 @@
 									</ul>
 								{/if}
 							</div>
-							<Button variant="ghost" class="text-destructive" aria-label={m.endpoint_keys_revoke_label({ name: key.name })} onclick={() => (revoking = key)}>{m.settings_revoke()}</Button>
+							<RowActions
+								label={m.common_actions_for({ name: key.name })}
+								actions={[{ label: m.settings_revoke(), destructive: true, onSelect: () => (revoking = key) }]}
+							/>
 						</li>
 					{/each}
 				</ul>
@@ -338,8 +344,8 @@
 		</div>
 	</section>
 
-	<Dialog.Root open={revoking !== null} onOpenChange={(open) => !open && !revokingBusy && (revoking = null)}>
-		<Dialog.Content aria-describedby="revoke-endpoint-key-description">
+	<Dialog.Root open={revoking !== null} onOpenChange={(open) => !open && (revoking = null)}>
+		<Dialog.Content aria-describedby="revoke-endpoint-key-description" onCloseAutoFocus={rowFocus.onCloseAutoFocus}>
 			<Dialog.Header>
 				<Dialog.Title>{m.endpoint_keys_revoke_title({ name: revoking?.name ?? '' })}</Dialog.Title>
 				<Dialog.Description id="revoke-endpoint-key-description">{m.endpoint_keys_revoke_description()}</Dialog.Description>

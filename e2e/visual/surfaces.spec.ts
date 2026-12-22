@@ -1,6 +1,6 @@
 import type { Page, Route } from '@playwright/test';
 
-import { addColumn, createDatastore, insertRow, saveWorkflowDocument } from '../fixtures/datastore';
+import { addColumn, apiJson, createDatastore, insertRow, saveWorkflowDocument } from '../fixtures/datastore';
 import { createCredential, createWorkflow, runWorkflow, waitForExecution } from '../helpers/seed';
 import { expect, test } from './fixtures';
 
@@ -389,6 +389,7 @@ const workspaceTest = test.extend<object, { workspace: Workspace }>({
 			await waitForExecution(base, failedExecutionId);
 			await createCredential(base, { name: 'CRM API token', type: 'httpBearerAuth', fields: { token: 'visual' } });
 			await createCredential(base, { name: 'Support inbox', type: 'httpBasicAuth', fields: { user: 'support', password: 'visual' } });
+			await apiJson(base, 'POST', '/api-keys', { label: 'Storefront backend' }, 201);
 			const store = await createDatastore(base, 'Leads');
 			await addColumn(base, store.id, 'company', 'string');
 			await addColumn(base, store.id, 'score', 'number');
@@ -508,6 +509,22 @@ workspaceTest.describe('product surfaces', () => {
 		await expect(page).toHaveScreenshot('credentials-dialog.png', { mask: volatile(page) });
 	});
 
+	// The lists of FEAT-f3hx3a whose rows no other surface shows: the
+	// credentials surface above has a dialog over its rows.
+	workspaceTest('credentials list', async ({ page, stable }) => {
+		await stable.goto('/credentials');
+		await expect(page.getByText('CRM API token').first()).toBeVisible();
+		await report(page, 'credentials-list', workspaceTest.info());
+		await expect(page).toHaveScreenshot('credentials-list.png', { mask: volatile(page) });
+	});
+
+	workspaceTest('data tables list', async ({ page, stable }) => {
+		await stable.goto('/datastores');
+		await expect(page.getByRole('link', { name: 'Leads' })).toBeVisible();
+		await report(page, 'datastores-list', workspaceTest.info());
+		await expect(page).toHaveScreenshot('datastores-list.png', { mask: volatile(page) });
+	});
+
 	workspaceTest('data table detail', async ({ page, stable, workspace }) => {
 		await stable.goto(`/datastores/${workspace.datastoreId}`);
 		await expect(page.getByRole('heading', { name: 'Leads' })).toBeVisible();
@@ -518,8 +535,9 @@ workspaceTest.describe('product surfaces', () => {
 
 	workspaceTest('settings', async ({ page, stable }) => {
 		await stable.goto('/settings');
-		await expect(page.getByRole('heading').first()).toBeVisible();
+		await expect(page.getByText('Storefront backend')).toBeVisible();
 		await report(page, 'settings', workspaceTest.info());
-		await expect(page).toHaveScreenshot('settings.png', { mask: volatile(page) });
+		// A key's prefix is random.
+		await expect(page).toHaveScreenshot('settings.png', { mask: [...volatile(page), page.getByText(/^[0-9a-f]{12}$/)] });
 	});
 });

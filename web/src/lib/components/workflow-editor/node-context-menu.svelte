@@ -36,8 +36,8 @@
 		label: string;
 		mac: boolean;
 		onSelect: (action: NodeMenuAction) => void;
-		/** `restoreFocus` is false when the user pressed somewhere else. */
-		onClose: (options: { restoreFocus: boolean }) => void;
+		/** `restoreFocus` is false when the user pressed somewhere else; `onCanvas` when that was on the canvas. */
+		onClose: (options: { restoreFocus: boolean; onCanvas?: boolean }) => void;
 	} = $props();
 
 	let menu = $state<HTMLDivElement>();
@@ -50,7 +50,9 @@
 	}
 
 	onMount(() => {
-		entries()[0]?.focus();
+		// The menu is moved inside the canvas once measured; scrolling to the item
+		// before that would shift the canvas under it.
+		entries()[0]?.focus({ preventScroll: true });
 	});
 
 	function onMenuKeydown(event: KeyboardEvent) {
@@ -77,7 +79,7 @@
 
 	function onOutsidePress(event: PointerEvent) {
 		if (menu && event.target instanceof Node && menu.contains(event.target)) return;
-		onClose({ restoreFocus: false });
+		onClose({ restoreFocus: false, onCanvas: event.target instanceof Node && Boolean(menu?.parentElement?.contains(event.target)) });
 	}
 </script>
 

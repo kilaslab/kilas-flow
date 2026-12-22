@@ -64,7 +64,6 @@
   "workflows_clear_filters": "Clear search and filters",
   "workflows_select_all": "Select all workflows on this page",
   "workflows_select_row": "Select {name}",
-  "workflows_actions_for": "Actions for {name}",
   "workflows_list_status": "{count} workflows · page {page} of {pages}",
   "workflows_page_status": "Page {page} of {pages} · {count} workflows",
   "workflows_previous": "Previous",

@@ -64,7 +64,6 @@
   "workflows_clear_filters": "Bersihkan pencarian dan filter",
   "workflows_select_all": "Pilih semua alur kerja di halaman ini",
   "workflows_select_row": "Pilih {name}",
-  "workflows_actions_for": "Tindakan untuk {name}",
   "workflows_list_status": "{count} alur kerja · halaman {page} dari {pages}",
   "workflows_page_status": "Halaman {page} dari {pages} · {count} alur kerja",
   "workflows_previous": "Sebelumnya",

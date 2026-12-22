@@ -895,6 +895,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   success colours are a step darker, and the canvas badges use a semibold
   weight instead of bold, so every page keeps to three weights.
 
+- The workflows, executions, credentials, data tables, API keys, variables, schedules and endpoint keys lists offer a row's actions the same way: at most one inline icon button, then a "⋯" menu. Deleting and revoking moved into that menu, and no row shows a red button any more; the confirmations are unchanged. A schedule that a Schedule Trigger node manages shows no buttons, only its link to the editor.
+
+- After a row is deleted or revoked, keyboard focus moves to the next row's menu button, or to the list's heading when no row is left, instead of being lost to the top of the page.
+
+- The right rail (inspector, version panel, node picker) opens at its 360px default on a first visit instead of the 320px minimum.
+
+- Right-clicking a node near the canvas's right edge keeps its menu open. Opening the inspector panned the canvas to the node, and that pan closed the menu before anything in it could be chosen; the canvas now moves once the menu is closed. The menu itself is kept inside the canvas the inspector leaves.
+
 - Skeleton rows in the light theme are dark enough to read as placeholders (1.3:1 on the page, was 1.18:1).
 
 - Start and last-called timestamps in the executions and API tables use tabular figures, and a sticky note's image chip reads in the sans family. Clean reimplementation inspired by n8n's table and canvas UX.
