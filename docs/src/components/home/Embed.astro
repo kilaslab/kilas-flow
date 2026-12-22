@@ -29,10 +29,16 @@ const customers = [
 	},
 ];
 
-const server = ({ branding }) => `const session = await kilasflow.createEmbedSession({
+const server = ({ id, branding }) => `const kilasflow = new KilasFlowClient({
+  baseUrl: 'https://flows.example.com',
+  apiKey: keys.${id}, // this customer's own key
+});
+
+const session = await kilasflow.createEmbedSession({
   workflowId,
   scopes: [
-    'workflow:read', 'workflow:write', 'workflow:run',
+    'workflow:read', 'workflow:write',
+    'workflow:run',
   ],
   origin: 'https://app.example.com',
   branding: {
@@ -63,7 +69,14 @@ const browser = ({ locale }) => `mountWorkflowEditor({
 			<div class="picture">
 				<Shot light={customer.picture} dark={customer.picture} lightPhone={customer.phone} alt={customer.alt} sizes="(min-width: 80rem) 42rem, (min-width: 60rem) 55vw, 96vw" widths={[720, 1080, 1440, 2000]} />
 			</div>
-			<div class="note"><slot /></div>
+			<div class="note">
+				<dl>
+					<div><dt>A folder, not one workflow</dt><dd>Another kind of session lets a customer list and create workflows of their own.</dd></div>
+					<div><dt>Longer than 15 minutes</dt><dd>Your page hands the open editor a new session before the old one ends.</dd></div>
+					<div><dt>Only the nodes you choose</dt><dd>A session can name the node types a customer may use.</dd></div>
+				</dl>
+				<p><slot /></p>
+			</div>
 		</div>
 	))}
 </site-embed>
@@ -121,6 +134,21 @@ const browser = ({ locale }) => `mountWorkflowEditor({
 	.note {
 		font-size: 0.9375rem;
 		text-wrap: pretty;
+	}
+	dl {
+		display: grid;
+		gap: 0.75rem;
+		margin: 0.25rem 0 1.25rem;
+	}
+	dt {
+		color: var(--site-ink);
+		font-weight: 600;
+	}
+	dd {
+		margin: 0;
+	}
+	.note p {
+		margin: 0;
 	}
 	@media (max-width: 63.99rem) {
 		.pair {

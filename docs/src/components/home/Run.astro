@@ -1,31 +1,27 @@
 ---
-// The editor running a workflow, on the turmeric field. The page shows a
+// The editor running a workflow inside a host app, on the turmeric field. The page shows a
 // picture of the finished run. If the reader's system allows motion, the
 // recording plays once over it when it comes into view, and the button plays
 // it again or pauses it. Without JavaScript the picture is all there is.
 import Shot from './Shot.astro';
 import { to } from '../../lib/links.mjs';
-import idleLight from '../../assets/home/orders-idle-light.webp';
-import idleDark from '../../assets/home/orders-idle-dark.webp';
-import idleLightPhone from '../../assets/home/orders-idle-light-phone.webp';
-import idleDarkPhone from '../../assets/home/orders-idle-dark-phone.webp';
-import doneLight from '../../assets/home/orders-done-light.webp';
-import doneDark from '../../assets/home/orders-done-dark.webp';
-import doneLightPhone from '../../assets/home/orders-done-light-phone.webp';
-import doneDarkPhone from '../../assets/home/orders-done-dark-phone.webp';
+import idle from '../../assets/home/run-idle.webp';
+import idlePhone from '../../assets/home/run-idle-phone.webp';
+import done from '../../assets/home/run-done.webp';
+import donePhone from '../../assets/home/run-done-phone.webp';
 
 const alt =
-	'The KilasFlow editor after a run. Eight steps: every morning at 7, fetch new orders, add tax, then a branch. Three big orders book a courier, three small ones go to the post office. Both paths join and tell the team.';
+	'A shop app called Acme Coffee with the workflow editor inside it, in the shop’s orange, after a run. An order came in, it was over $100, so a courier was booked. The order was saved and the customer told. The step that prints a post label was skipped.';
 ---
 
 <script is:inline>
-	// Before the pictures below are parsed, so only the right one is fetched.
+	// Before the pictures below are parsed, so only one of them is fetched.
 	if (matchMedia('(prefers-reduced-motion: no-preference)').matches) document.documentElement.dataset.run = 'ready';
 </script>
 
-<site-run data-media={to('/media/orders-run-')}>
+<site-run data-media={to('/media/run')}>
 	<div class="bar">
-		<p>Every morning at 7 it fetches the new orders, adds tax, and sends each one the right way.</p>
+		<p>Acme Coffee built this inside the shop software it already uses. An order comes in, and a big one gets a courier.</p>
 		<button type="button" hidden>
 			<svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true">
 				<path class="play" d="M4 2.6v10.8a.6.6 0 0 0 .92.5l8.4-5.4a.6.6 0 0 0 0-1L4.92 2.1A.6.6 0 0 0 4 2.6Z"></path>
@@ -35,8 +31,8 @@ const alt =
 		</button>
 	</div>
 	<div class="screen">
-		<div class="done"><Shot light={doneLight} dark={doneDark} lightPhone={doneLightPhone} darkPhone={doneDarkPhone} {alt} sizes="(min-width: 80rem) 75rem, 96vw" priority /></div>
-		<div class="idle"><Shot light={idleLight} dark={idleDark} lightPhone={idleLightPhone} darkPhone={idleDarkPhone} alt="" sizes="(min-width: 80rem) 75rem, 96vw" priority /></div>
+		<div class="done"><Shot light={done} dark={done} lightPhone={donePhone} {alt} sizes="(min-width: 80rem) 75rem, 96vw" priority /></div>
+		<div class="idle"><Shot light={idle} dark={idle} lightPhone={idlePhone} alt="" sizes="(min-width: 80rem) 75rem, 96vw" priority /></div>
 		<video muted playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
 	</div>
 </site-run>
@@ -125,7 +121,7 @@ const alt =
 	}
 	@media (max-width: 44.99rem) {
 		.screen {
-			aspect-ratio: 960 / 860;
+			aspect-ratio: 1000 / 900;
 		}
 		.bar {
 			align-items: flex-start;
@@ -161,7 +157,7 @@ const alt =
 				this.dataset.state = state;
 				label.textContent = state === 'playing' ? 'Pause' : state === 'paused' ? 'Play' : 'Play again';
 			};
-			const file = () => `${this.dataset.media}${root.dataset.theme === 'dark' ? 'dark' : 'light'}${phone.matches ? '-phone' : ''}.mp4`;
+			const file = () => `${this.dataset.media}${phone.matches ? '-phone' : ''}.mp4`;
 			const play = async () => {
 				if (loaded !== file()) {
 					loaded = file();
@@ -176,7 +172,7 @@ const alt =
 					button.hidden = false;
 				}
 			};
-			// Another theme or width means another recording: back to the picture.
+			// Another width means another recording: back to the picture.
 			const reset = () => {
 				if (!loaded || loaded === file()) return;
 				video.pause();
@@ -195,7 +191,6 @@ const alt =
 			video.addEventListener('ended', () => say('ended'));
 			button.addEventListener('click', () => (video.paused ? play() : video.pause()));
 			phone.addEventListener('change', reset);
-			new MutationObserver(reset).observe(root, { attributeFilter: ['data-theme'] });
 
 			if (root.dataset.run !== 'ready') {
 				button.hidden = false;
