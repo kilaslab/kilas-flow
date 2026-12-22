@@ -224,7 +224,7 @@ export function mountWorkflowEditor(options: MountOptions): MountedEditor {
 export interface ExecutionListFilters {
 	/** One of `queued`, `running`, `cancelling`, `waiting`, `succeeded`, `failed`, `cancelled`. */
 	status?: string;
-	/** One of `manual`, `webhook`, `schedule`, `poll`, `hostEvent`, `subworkflow`. */
+	/** One of `manual`, `webhook`, `schedule`, `poll`, `hostEvent`, `tool`, `subworkflow`. */
 	trigger?: string;
 }
 

@@ -198,6 +198,14 @@ export interface RunWorkflowDraftOptions
 
 What a run of an unsaved draft may name beside the document itself.
 
+#### `ToolCall`
+
+```ts
+export interface ToolCall
+```
+
+One call of a tool a workflow publishes.
+
 #### `PublishEvent`
 
 ```ts
@@ -405,6 +413,25 @@ async publishEvent( event: PublishEvent, options?: AbortSignal | IdempotentWrite
 ```
 
 Publishes one host event: the recommended host → workflow path.
+
+
+### Tools
+
+#### `listTools`
+
+```ts
+async listTools(signal?: AbortSignal): Promise<ToolResource[]>
+```
+
+Lists the tools the tenant's active workflows publish with a Tool Trigger. `name`, `description` and `inputSchema` are what a model API takes as a tool definition.
+
+#### `callTool`
+
+```ts
+async callTool( name: string, call: ToolCall = {}, options?: AbortSignal | IdempotentWriteOptions ): Promise<ToolCallResource>
+```
+
+Calls a tool and waits for its answer: `succeeded` with the `result`, `failed`, or `running` when the workflow has not answered within 25 seconds.
 
 
 ### Executions

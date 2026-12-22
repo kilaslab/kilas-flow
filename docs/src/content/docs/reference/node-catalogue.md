@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **154 distinct node types** across **163 type-and-version pairs**: 150 types (157 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **155 distinct node types** across **164 type-and-version pairs**: 151 types (158 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`.
 
@@ -151,6 +151,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.textSplitter`](#kilasflowtextsplitter) | Recursive Character Text Splitter | 1 | AI | builtin | — |
 | [`kilasflow.thinkTool`](#kilasflowthinktool) | Think Tool | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.toolThink` |
 | [`kilasflow.tokenTextSplitter`](#kilasflowtokentextsplitter) | Token Splitter | 1 | AI | builtin | — |
+| [`kilasflow.toolTrigger`](#kilasflowtooltrigger) | Tool Trigger | 1 | Triggers | builtin | — |
 | [`kilasflow.unsupported`](#kilasflowunsupported) | Unsupported node | 1, 2, 4, 8 | Imported | builtin | — |
 | [`kilasflow.vectorStore`](#kilasflowvectorstore) | Vector Store | 1 | AI | builtin | — |
 | [`kilasflow.vectorStorePGVector`](#kilasflowvectorstorepgvector) | Postgres PGVector Store | 1 | AI | builtin | — |
@@ -3233,7 +3234,7 @@ Parameters:
 | `sort` | fixedCollection | no | — | The order rows come back in. Several rules may be added, and they apply in the order they are listed — without one, the database is free to return the rows in any order at all, which is what makes an unsorted Limit return an arbitrary subset. |
 | `options` | collection | no | — | Settings that change how the statement is sent and how its results come back. |
 | `options.connectionTimeout` | number | no | `30` | Seconds to wait for the connection itself. This is not the statement timeout, which is its own field: a database that answers slowly and one that does not answer at all are different problems. |
-| `options.delayClosingIdleConnection` | number | no | `0` | Not applied. This server opens a connection per node run and closes it when the run ends, so there is no idle connection to delay closing — a pool outliving a run would keep using a credential that may since have been revoked. The field exists so an imported workflow keeps what it held. |
+| `options.delayClosingIdleConnection` | number | no | `0` | Not applied. How long an idle connection stays open is a server setting, sql.pool_idle_time, and not a node's. The field exists so an imported workflow keeps what it held. |
 | `options.queryBatching` | options | no | `single` | How every input item's statement reaches the database. Single sends them together and returns one result. Independently runs each on its own and carries on past a failure, putting the error in that item's place — this is an item-level answer and it wins over the node's Continue on fail setting, which decides what happens once the whole node has failed. Transaction rolls every item's work back when any one of them fails. Options: `single`, `independently`, `transaction`. |
 | `options.queryReplacement` | string | no | — | Not applied here. n8n stores bound values in this option as a comma-separated string; this node binds a JSON array in its own Query Parameters field, which is a different shape rather than a different name, and the importer is what translates one into the other. |
 | `options.treatQueryParametersInSingleQuotesAsText` | boolean | no | `false` | Not applied. It governs n8n's own textual substitution of query replacements, which this node does not do — every value is bound, so a quote inside one is data. |
@@ -3434,7 +3435,7 @@ Parameters:
 | `options` | collection | no | — | Settings that change how the statement is sent and how its results come back. |
 | `options.cascade` | boolean | no | `false` | Drop everything that depends on the table — views, sequences — along with it. |
 | `options.connectionTimeout` | number | no | `30` | Seconds to wait for the connection itself. This is not the statement timeout, which is its own field: a database that answers slowly and one that does not answer at all are different problems. |
-| `options.delayClosingIdleConnection` | number | no | `0` | Not applied. This server opens a connection per node run and closes it when the run ends, so there is no idle connection to delay closing — a pool outliving a run would keep using a credential that may since have been revoked. The field exists so an imported workflow keeps what it held. |
+| `options.delayClosingIdleConnection` | number | no | `0` | Not applied. How long an idle connection stays open is a server setting, sql.pool_idle_time, and not a node's. The field exists so an imported workflow keeps what it held. |
 | `options.queryBatching` | options | no | `single` | How every input item's statement reaches the database. Single sends them together and returns one result. Independently runs each on its own and carries on past a failure, putting the error in that item's place — this is an item-level answer and it wins over the node's Continue on fail setting, which decides what happens once the whole node has failed. Transaction rolls every item's work back when any one of them fails. Options: `single`, `independently`, `transaction`. |
 | `options.queryReplacement` | string | no | — | Not applied here. n8n stores bound values in this option as a comma-separated string; this node binds a JSON array in its own Query Parameters field, which is a different shape rather than a different name, and the importer is what translates one into the other. |
 | `options.treatQueryParametersInSingleQuotesAsText` | boolean | no | `false` | Not applied. It governs n8n's own textual substitution of query replacements, which this node does not do — every value is bound, so a quote inside one is data. |
@@ -3481,7 +3482,7 @@ Parameters:
 | `options` | collection | no | — | Settings that change how the statement is sent and how its results come back. |
 | `options.cascade` | boolean | no | `false` | Drop everything that depends on the table — views, sequences — along with it. |
 | `options.connectionTimeout` | number | no | `30` | Seconds to wait for the connection itself. This is not the statement timeout, which is its own field: a database that answers slowly and one that does not answer at all are different problems. |
-| `options.delayClosingIdleConnection` | number | no | `0` | Not applied. This server opens a connection per node run and closes it when the run ends, so there is no idle connection to delay closing — a pool outliving a run would keep using a credential that may since have been revoked. The field exists so an imported workflow keeps what it held. |
+| `options.delayClosingIdleConnection` | number | no | `0` | Not applied. How long an idle connection stays open is a server setting, sql.pool_idle_time, and not a node's. The field exists so an imported workflow keeps what it held. |
 | `options.queryBatching` | options | no | `single` | How every input item's statement reaches the database. Single sends them together and returns one result. Independently runs each on its own and carries on past a failure, putting the error in that item's place — this is an item-level answer and it wins over the node's Continue on fail setting, which decides what happens once the whole node has failed. Transaction rolls every item's work back when any one of them fails. Options: `single`, `independently`, `transaction`. |
 | `options.queryReplacement` | string | no | — | Not applied here. n8n stores bound values in this option as a comma-separated string; this node binds a JSON array in its own Query Parameters field, which is a different shape rather than a different name, and the importer is what translates one into the other. |
 | `options.treatQueryParametersInSingleQuotesAsText` | boolean | no | `false` | Not applied. It governs n8n's own textual substitution of query replacements, which this node does not do — every value is bound, so a quote inside one is data. |
@@ -4405,6 +4406,28 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `chunkSize` | number | no | `1000` | Maximum estimated tokens in one chunk. A word, a run of up to three digits, a run of punctuation or a run of whitespace is one token; a piece longer than 8 characters is one token per 4 characters. |
 | `chunkOverlap` | number | no | `0` | Estimated tokens repeated from the end of the previous chunk. |
+
+## kilasflow.toolTrigger
+
+Lets the AI agent of the app KilasFlow is built into run this workflow as a tool.
+
+| | |
+| --- | --- |
+| Display name | Tool Trigger |
+| Category | Triggers (trigger) |
+| Versions | `1` |
+| Inputs | — |
+| Outputs | `main` (main) |
+| Credentials | — |
+| n8n equivalent | — |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `name` | string | yes | — | The name the agent calls, such as check_order_status. Small letters, numbers and underscores, starting with a letter, up to 64, and no other active workflow of the workspace may use it. |
+| `description` | string | yes | — | What the tool does and when to call it, such as: Looks up a repair by its receipt number. Use it when the customer asks if their item is ready. The agent decides from this text alone. |
+| `inputs` | fixedCollection | no | — | What the agent fills in when it calls the tool. The workflow reads each one as {{ $json.input.<name> }}. A call that leaves out a required input, or sends the wrong type, is refused before the workflow runs. |
 
 ## kilasflow.unsupported
 

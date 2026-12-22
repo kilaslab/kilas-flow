@@ -104,6 +104,10 @@ func registerRoutes(router *chi.Mux, api huma.API, deps Deps) {
 	handlers.NewEvents(deps.HostEvents, deps.Tenants).
 		WithIdempotency(deps.Idempotency).WithRateLimiter(deps.RateLimiter).Register(v1)
 
+	// The same path from the host's own agent: a workflow as one of its tools.
+	handlers.NewTools(deps.Tools, deps.Tenants).
+		WithIdempotency(deps.Idempotency).WithRateLimiter(deps.RateLimiter).Register(v1)
+
 	// Self-hosted API reference. Huma's own docs endpoint is disabled in
 	// openAPIConfig because it loads Scalar from a CDN.
 	router.Handle(DocsPath, docsHandler("KilasFlow API"))

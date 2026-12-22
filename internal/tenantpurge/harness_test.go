@@ -519,6 +519,12 @@ func (env *purgeEnv) seedTenant(id string) *tenantSeed {
 		env.t.Fatalf("seed host_event_deliveries(%s) error = %v", id, err)
 	}
 	if err := env.db.Exec(
+		"INSERT INTO "+env.prefix+"tool_bindings (tenant_id, name, description, input_schema, workflow_id, workflow_version_id, node_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+		id, "seed_tool", "Seeded.", []byte("{}"), stored.ID, stored.ID, "tool", time.Now(),
+	).Error; err != nil {
+		env.t.Fatalf("seed tool_bindings(%s) error = %v", id, err)
+	}
+	if err := env.db.Exec(
 		"INSERT INTO "+env.prefix+"rate_limit_buckets (tenant_id, bucket, tokens, updated_at) VALUES (?, ?, ?, ?)",
 		id, "seed", 10, time.Now(),
 	).Error; err != nil {

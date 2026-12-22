@@ -523,6 +523,24 @@ sql:
   # anything that is not a regular file, stay refused either way.
   # Env: KILASFLOW_SQL_SQLITE_UNCONFINED
   sqlite_unconfined: false
+  # PoolConnections is how many connections the PostgreSQL and Redis nodes
+  # keep open between runs, for each credential. The next node run with the
+  # same credential takes one instead of connecting again, which for a short
+  # query is most of its time.
+  #
+  # It does not limit how many are open at once: every node run has a
+  # connection to itself, as many as there are runs, and this is how many of
+  # them stay. Those count toward the database's own connection limit; when it
+  # has none left, idle ones are closed to make room. A PostgreSQL session is wiped between two runs (settings,
+  # roles, locks, temporary tables), so nothing one run set reaches the
+  # next. Workspaces never share a connection. Zero closes every connection
+  # after its run. MySQL connections are always closed.
+  # Env: KILASFLOW_SQL_POOL_CONNECTIONS
+  pool_connections: 10
+  # PoolIdleTime is how long an unused connection is kept. Every connection
+  # is closed after five minutes, used or not.
+  # Env: KILASFLOW_SQL_POOL_IDLE_TIME
+  pool_idle_time: 1m0s
 
 credential:
   # TestTimeout bounds one credential test end to end.

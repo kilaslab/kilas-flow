@@ -3136,7 +3136,7 @@ an implementation or an entry on this list:
 
 | Option | Why it does nothing |
 | --- | --- |
-| `delayClosingIdleConnection` | This server opens a connection per node run and closes it when the run ends, so there is no idle connection to delay closing. |
+| `delayClosingIdleConnection` | How long an idle connection stays open is a server setting, `sql.pool_idle_time`. |
 | `queryReplacement` | n8n stores bound values here as a comma-separated string; this node binds a JSON array in its own Query Parameters field, and the importer translates one into the other rather than keeping both. |
 | `treatQueryParametersInSingleQuotesAsText` | It governs n8n's own textual substitution, which this node does not do — every value is bound. |
 

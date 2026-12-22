@@ -240,12 +240,20 @@ func validateRedis(n workflow.Node) error {
 // RedisExecutor runs the Redis node through internal/redisclient.
 type RedisExecutor struct {
 	policy safehttp.Policy
+	pool   *redisclient.Pool
 }
 
 // NewRedisExecutor builds the node from the deployment's outbound policy,
 // which is what every connection it opens is checked against.
 func NewRedisExecutor(policy safehttp.Policy) *RedisExecutor {
 	return &RedisExecutor{policy: policy}
+}
+
+// WithPool keeps the node's connections open between runs. Nil opens one for
+// each run.
+func (executor *RedisExecutor) WithPool(pool *redisclient.Pool) *RedisExecutor {
+	executor.pool = pool
+	return executor
 }
 
 func (executor *RedisExecutor) Execute(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
@@ -281,7 +289,7 @@ func (executor *RedisExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 		perItem = append(perItem, resolved)
 	}
 
-	client, err := redisclient.Dial(ctx, redisclient.Settings{
+	client, err := executor.pool.Dial(ctx, request.Execution.TenantID, redisclient.Settings{
 		Host: credential.Fields["host"], Port: credential.Fields["port"],
 		Database: credential.Fields["database"],
 		User:     credential.Fields["user"], Password: credential.Fields["password"],
