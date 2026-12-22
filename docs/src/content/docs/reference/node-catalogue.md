@@ -356,6 +356,7 @@ Parameters:
 | `authentication` | options | yes | `none` | API key accepts the workspace's endpoint keys, sent as X-API-Key or Authorization: Bearer; the workflow reads which key called as {{ $json.apiKey.name }}. HMAC signature checks a signature the caller computes over the request body with a shared secret, for machine-to-machine calls such as webhooks from another service. Basic, header, JWT and HMAC need a credential of the matching type attached before the workflow can be activated. Options: `none`, `apiKey`, `basicAuth`, `headerAuth`, `jwtAuth`, `hmacAuth`. |
 | `responseMode` | options | yes | `responseNode` | Streaming answers with a text/event-stream: each piece of text an AI node generates arrives as a delta event, and the run's result arrives last as a done event. Options: `responseNode`, `lastNode`, `immediate`, `streaming`. |
 | `responseData` | options | no | `firstEntryJson` |  Options: `firstEntryJson`, `allEntries`, `noData`. |
+| `execution` | options | no | `durable` | Fast runs the workflow in memory and answers many times quicker. In exchange, a server that crashes loses the requests in flight and the records of the last moment; Durable runs them again. Keep Durable where a lost request costs something, such as a payment. A fast run cannot be watched live, and cannot contain a Wait, a form page or a node that waits for a reply. Options: `durable`, `fast`. |
 | `options` | collection | no | — |  |
 | `options.responseCode` | number | no | — | The status the caller is answered with when the workflow does not choose one. |
 | `options.responseHeaders` | keyValue | no | — | Headers added to every response from this endpoint. |
@@ -4722,7 +4723,7 @@ Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `path` | string | yes | — | A label for this endpoint. The public URL uses an opaque route minted on activation, so two workflows may share a label as long as they are in different tenants. |
+| `path` | string | yes | — | A label for this endpoint, for you to recognise it by. The public URL uses an opaque route minted on activation, so several workflows may share a label. |
 | `deliveryIdHeader` | string | no | — | Header carrying the sender's own identifier for a delivery, such as X-Webhook-Request-Id. When set, a repeated delivery with the same identifier is answered without running the workflow again. Leave empty to run every request. |
 | `httpMethod` | options | yes | `GET` |  Options: `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`. |
 | `multipleMethods` | boolean | no | `false` | Answer several methods on one endpoint, which is how n8n's v2.1 webhook works. |

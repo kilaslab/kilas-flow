@@ -35,6 +35,16 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- **An API Endpoint can run its workflow in memory.** Set the node's *Execution*
+  to **Fast** and the server runs the workflow as soon as the request arrives and
+  saves the run after answering, instead of queueing it and saving every step.
+  Answers, stored runs, usage, notifications, error workflows, authentication and
+  limits are the same. What it gives up is said on the node: a server that
+  crashes loses the requests in flight and the records of the last moment, and a
+  run cannot be watched live or contain a node that waits. Durable stays the
+  default. `execution.fast_concurrency` (32) bounds them; past it a request gets
+  a `503` with `Retry-After`. See
+  [Durable or fast](docs/src/content/docs/concepts/api-endpoints.md#durable-or-fast).
 - **A host can make every run of its embedded editor a test run.** Mint the embed
   session with `testRuns: true`: Execute, Execute step, Chat and retries then all
   reach your API with `X-KilasFlow-Execution-Test: true`, and the person in the
@@ -721,11 +731,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   comparison with n8n and what is not built yet. The site uses the editor's
   colours, typefaces and mark, follows the reader's light or dark setting, and
   its sidebar opens only the group being read. Every page keeps its address.
+- **The documentation starts where a newcomer does.** Four short pages lead from
+  the install to the editor inside a page of your own, and the last of them now
+  needs only Docker, Node and pnpm. Every other guide opens with what it is for.
 - **PostgreSQL and Redis nodes keep their connections between runs.** Opening
   one was most of what a short query cost: an endpoint that reads one row
   answers in half the time, and a server handles more than twice as many.
   Connections belong to one workspace and credential, and a PostgreSQL session
-  is wiped between two runs. `sql.pool_connections` (10 for each credential, 0
+  is wiped between two runs. Many runs at once take turns with the connections
+  that are kept instead of each opening its own. `sql.pool_connections` (10 for each credential, 0
   turns it off) and `sql.pool_idle_time` (1 minute) set it.
 - **Runs over many items, and large bodies, cost far less.** Checking what a
   step stored for credentials decoded and encoded every payload, which was over
@@ -993,6 +1007,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Fixed
 
+- **The server no longer warns about settings that are Docker Compose's.**
+  Setting `KILASFLOW_HOST_PORT` or `KILASFLOW_IMAGE` in `.env`, as the Compose
+  files ask, made it log that the key "matches nothing and was ignored".
 - An execution's canvas names an agent's ports as the editor does, in rows,
   instead of printing three or four names over each other.
 - **An object an expression builds leaves out what is not there.**
@@ -1002,6 +1019,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 - **A node pack shows the service's own words in more cases.** An error body such
   as `{"error":{"message":"…"}}` or a problem+json `detail` now ends the node's
   error message, where only a flat `message`, `error` or `description` did.
+- **A SQLite path with a `#` in it is refused at start.** SQLite reads `#` as the
+  end of the file name, so kilas-flow filled another file than the one you named,
+  without its usual safety settings, and the check that keeps workflows away from
+  its own database watched the wrong name. The message says which file to move.
 - **PostgreSQL nodes work through a connection pooler in transaction mode,**
   such as PgBouncer or Supabase's pooler on port 6543. Queries failed there with
   "prepared statement already exists" or "does not exist".
@@ -1050,8 +1071,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   `execution.retention` set, the sweep that runs every fifteen minutes deleted
   its batches back to back, and SQLite has one connection to share: in a load
   test, clearing 8,500 runs kept webhook callers waiting for up to 23 seconds.
-  A sweep now takes a quarter of the database's time at most, in batches of
-  about 50 ms.
+  A sweep now works in batches of about 50 ms and rests three times as long
+  after each. Two indexes keep those batches short however long the history is.
 - A batch of any Loop Over Items no longer starts afresh the 100-pass count of
   a poll through a Wait that the Loop Over Items is not wrapped around, so a
   poll that feeds batches on every pass still stops at its cap.
@@ -1080,6 +1101,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   answered `401`, as if the sign-in were no good, and the page of a waiting
   form said that the form was gone. All of them are now `503` with
   `Retry-After`. Nothing was accepted and lost before, and nothing is now.
+  An API Endpoint does the same, where it used to answer `404`.
 - Skeleton rows in the light theme are dark enough to read as placeholders (1.3:1 on the page, was 1.18:1).
 
 - **A short Wait no longer fails its run when the database is slow.** When

@@ -85,7 +85,7 @@ func (store *GORMExecutionStore) PruneExpired(
 		}
 
 		wanted := pace.batch
-		candidates, err := store.expiredExecutions(ctx, cutoff, wanted)
+		candidates, reading, err := store.expiredExecutions(ctx, cutoff, wanted)
 		if err != nil {
 			return total, err
 		}
@@ -113,7 +113,7 @@ func (store *GORMExecutionStore) PruneExpired(
 		if removed == 0 || len(candidates) < wanted {
 			return total, nil
 		}
-		if err := rest(ctx, pace.took(held)); err != nil {
+		if err := rest(ctx, pace.took(reading+held)); err != nil {
 			return total, err
 		}
 	}
@@ -131,18 +131,20 @@ type expiredExecution struct {
 // It runs outside a transaction on purpose: the read is the long part of a
 // sweep over a large history, and holding it open would keep a write
 // transaction — on SQLite, the whole database — locked for its duration.
-func (store *GORMExecutionStore) expiredExecutions(ctx context.Context, cutoff time.Time, batch int) ([]expiredExecution, error) {
+func (store *GORMExecutionStore) expiredExecutions(ctx context.Context, cutoff time.Time, batch int) ([]expiredExecution, time.Duration, error) {
 	var candidates []expiredExecution
-	err := store.db.WithContext(ctx).Model(&executionModel{}).
-		Select("id", "tenant_id").
-		Where("finished_at IS NOT NULL AND finished_at < ? AND status NOT IN ?", cutoff, activeExecutionStatuses).
-		Order("finished_at ASC, id ASC").
-		Limit(batch).
-		Find(&candidates).Error
+	held, err := timed(store.db.WithContext(ctx), func(tx *gorm.DB) error {
+		return tx.Model(&executionModel{}).
+			Select("id", "tenant_id").
+			Where("finished_at IS NOT NULL AND finished_at < ? AND status NOT IN ?", cutoff, activeExecutionStatuses).
+			Order("finished_at ASC, id ASC").
+			Limit(batch).
+			Find(&candidates).Error
+	})
 	if err != nil {
-		return nil, fmt.Errorf("read the executions to prune: %w", err)
+		return nil, 0, fmt.Errorf("read the executions to prune: %w", err)
 	}
-	return candidates, nil
+	return candidates, held, nil
 }
 
 // deleteExecutions removes one batch with everything its executions own.

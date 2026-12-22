@@ -1,27 +1,21 @@
 ---
 title: Architecture
-description: The shape of the running system — one process, the layers inside it, and the dependency rules that keep them apart.
+description: What is inside the one KilasFlow process, and which part may call which.
 sidebar:
   order: 1
 ---
 
-This section describes the system that exists. Where something is planned but not
-built, it says so rather than being written in the present tense — and where
-something exists but is not yet reached by any code path, it says that too.
+You run KilasFlow as one program. It answers the HTTP API, runs your workflows
+and serves the editor, and it keeps its data in one database.
 
-These pages were written on 2026-09-06, against the repository rather than
-against any design document. The engine, the compiler, the node registry and the
-expression evaluator were all settled at that point: the execution semantics
-described here — branch pruning, paired-item lineage, multiple trigger roots,
-bounded loops, error handling — are implemented and tested rather than intended.
-The parts still moving are named on the pages that describe them.
+You need the details below if you want to change KilasFlow, or to know what is
+inside the thing you deploy. To build workflows or embed the editor you don't:
+read [How a run works](/concepts/execution-model/) instead.
 
-The pages that follow are organised by concept rather than by Go package,
-because the package layout is an implementation fact that a reader arriving from
-outside does not have. One concept usually draws on several packages —
-[safety boundaries](/concepts/safety-boundaries/) alone pulls from four — and
-each page names the packages it describes so the documentation is a route into
-the code rather than a substitute for it.
+One rule shapes the code. The part that runs workflows, the engine, knows
+nothing about the HTTP API or about the database library. The API calls the
+engine, and the engine reaches storage only through interfaces it declares
+itself.
 
 ## One process
 
@@ -36,9 +30,9 @@ compiled to static files and embedded with `//go:embed all:dist` in
 the same process.
 
 The `all:` prefix in that embed directive is load-bearing rather than
-decorative. Without it `go:embed` skips every path whose name begins with `_`,
-and SvelteKit emits all of its JavaScript and CSS into an `_app` directory — so
-a plain `dist` pattern compiles cleanly and produces a binary that serves
+decorative. Without it, `go:embed` skips every path whose name begins with `_`,
+and SvelteKit puts all of its JavaScript and CSS in an `_app` directory. A plain
+`dist` pattern would compile cleanly and produce a binary that serves
 `index.html` with no assets behind it.
 
 There is no separate frontend to deploy, no reverse proxy to configure between
@@ -80,7 +74,7 @@ catalogue of nodes it validates against.
 
 Almost everything interesting about a running instance is decided in
 `cmd/kilasflow/main.go`, in an order that matters. The node registry is
-assembled there — built-ins first, then the generated packs — and is read-only
+assembled there, built-ins first and then the generated packs, and is read-only
 for the rest of the process's life. The executor registry, the outbound HTTP
 policy, the database guard and the option loaders are all built and bound in the
 same pass.
@@ -100,19 +94,20 @@ enforce that:
   because the alternative is a server that answers every request with `401` and
   that nobody can reach to fix.
 
-The one thing deliberately evaluated per request rather than at boot is node
-availability — whether this deployment can actually run a given node type. A
-distroless image carries no Go toolchain, so it cannot build a Code node, and
-that is reported through the node catalogue's `unavailable` field so the editor
-can say so before a workflow is saved.
+One thing is checked on each request instead of at boot: node availability,
+which is whether this deployment can run a given node type. A distroless image
+carries no Go toolchain, so it cannot build a Code node, and that is reported
+through the node catalogue's `unavailable` field so the editor can say so before
+a workflow is saved.
 
 ## Persistence
 
 Storage defaults to SQLite at `./data/kilasflow.db` through a pure-Go driver, so
 the binary has no cgo dependency and no database to install. PostgreSQL is the
 supported alternative, and the only one, for a deployment that needs more than
-one process against the same data. MySQL and MariaDB are supported as databases
-a *workflow* can reach through the SQL nodes — never as the engine's own store.
+one process against the same data. A *workflow* can also reach MySQL and MariaDB
+databases through the SQL nodes, but the engine never keeps its own data in
+them.
 
 `internal/database` opens exactly one handle and is explicit that it is never
 exposed to workflows. The SQL nodes build their connections from credential
@@ -136,19 +131,17 @@ for what that scope is and where it comes from.
 ## The workflow document is ours
 
 KilasFlow defines its own canonical workflow document in `internal/workflow`, and
-never executes any other format. n8n's JSON is converted into that document on
-import and produced from it on export by `internal/interop/n8n`, which is a
-boundary adapter and nothing more — the project takes no runtime dependency on
-any n8n package.
+never executes any other format. `internal/interop/n8n` converts n8n's JSON into
+that document on import and back on export. It does nothing else, and the
+project depends on no n8n package at run time.
 
 This is a licensing decision as much as a technical one. Reimplementing the
 interchange format is what lets KilasFlow read and write n8n workflow JSON under
-Apache-2.0 without containing any n8n code. The consequence you will notice
-everywhere in these pages is that the format's conventions are honoured
-exactly — the thirteen connection channel names are spelled as n8n spells them,
-`typeVersion` stays a JSON number, and a resource locator keeps its `__rl`
-sentinel — because a document has to survive a round trip through this server
-unchanged.
+Apache-2.0 without containing any n8n code. You will notice one consequence
+everywhere in these pages: the format's conventions are kept exactly, because a
+document has to survive a round trip through this server unchanged. The thirteen
+connection channel names are spelled as n8n spells them, `typeVersion` stays a
+JSON number, and a resource locator keeps its `__rl` sentinel.
 
 ## The API reference page is self-hosted
 
@@ -159,12 +152,12 @@ Scalar bundle is copied out of `node_modules` into the frontend build by
 `Content-Security-Policy` on the response blocks the webfont and registry calls
 Scalar still attempts at runtime.
 
-The result is a documentation page that makes **zero external requests** — it
+The result is a documentation page that makes **zero external requests**. It
 works air-gapped, and an embedding customer's traffic never reaches a third
 party. `TestDocsUIHasNoExternalDependencies` guards the page; the CSP guards the
-runtime. The cost is the size of the bundle `vendor-docs.mjs` reports, about
-3.6 MB of the binary. A binary built without a frontend build serves a fallback
-page pointing at the raw specification rather than a blank screen.
+runtime. The cost is the size of the bundle `vendor-docs.mjs` reports, about 3.6
+MB of the binary. A binary built without a frontend build serves a fallback page
+pointing at the raw specification rather than a blank screen.
 
 The editor's fonts are self-hosted for the same reason. Atkinson Hyperlegible
 Next and Atkinson Hyperlegible Mono come from their `@fontsource-variable`

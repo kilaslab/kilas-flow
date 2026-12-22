@@ -162,6 +162,7 @@ func formNode() node.Definition {
 		Inputs:    mainInput(),
 		Outputs:   mainOutput(),
 		FormPage:  true,
+		Pauses:    true,
 		// One page for the whole node, however many items reach it: a person
 		// fills in a page once, and n8n's own node waits once.
 		WholeBatch: true,

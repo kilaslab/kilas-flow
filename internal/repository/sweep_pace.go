@@ -3,6 +3,8 @@ package repository
 import (
 	"context"
 	"time"
+
+	"gorm.io/gorm"
 )
 
 // A sweep deletes in small transactions, and still it can shut everyone else
@@ -17,6 +19,9 @@ const (
 	// sweepRest is how long a sweep then leaves it alone, in batches: a sweep
 	// takes a quarter of the database's time and no more.
 	sweepRest = 3
+	// sweepLongestRest bounds that where a batch was slow for another reason,
+	// such as a lock someone else held.
+	sweepLongestRest = 5 * time.Second
 	// sweepFirstBatch is what a sweep starts with, before it knows how long a
 	// row takes here. That depends on the payloads and the disk, a hundredfold
 	// between a run of a few bytes and one of a megabyte.
@@ -42,7 +47,20 @@ func (pace *sweepPace) took(elapsed time.Duration) time.Duration {
 		next = min(next, int(time.Duration(pace.batch)*sweepBatchTime/elapsed))
 	}
 	pace.batch = min(max(next, 1), pace.limit)
-	return sweepRest * elapsed
+	return min(sweepRest*elapsed, sweepLongestRest)
+}
+
+// timed runs query on a connection of its own and reports how long it took,
+// without the time spent waiting for that connection: on a busy SQLite server
+// that wait is most of it, and would shrink the batches until a sweep could
+// not keep up.
+func timed(db *gorm.DB, query func(*gorm.DB) error) (held time.Duration, err error) {
+	err = db.Connection(func(tx *gorm.DB) error {
+		began := time.Now()
+		defer func() { held = time.Since(began) }()
+		return query(tx)
+	})
+	return held, err
 }
 
 // rest leaves the database alone for a while, or until ctx ends.

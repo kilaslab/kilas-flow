@@ -521,6 +521,10 @@ jobs:
       # non-root image serves and can write to a bind mount.
       - run: make smoke-docker
 
+      # The embed quickstart's Docker commands, taken from the page and run
+      # against the image smoke-docker just built.
+      - run: make smoke-quickstart-docker
+
       # Builds the coding agents' container from that image and runs the agents'
       # own programs in it, against a scripted model with no network. The image
       # stays on this runner: nothing here publishes one.

@@ -1,20 +1,23 @@
 ---
 title: Backups and upgrades
-description: What the migration machinery does today, and how to back up, restore and upgrade each driver.
+description: Back up, upgrade and go back, on SQLite and on PostgreSQL.
 sidebar:
   order: 5
 ---
+
+To upgrade KilasFlow you start a newer version, and it changes its database
+itself when it starts. Take a backup first: going back to the older version means
+restoring it.
 
 ## What the migration machinery does
 
 Schema changes are versioned SQL migration files under `migrations/`, one
 directory per dialect (`migrations/sqlite`, `migrations/postgres`), each with
 an up and a down, applied at boot by a runner that records what it has
-applied in a `schema_migrations` table it creates itself. A rollback is
-expressible rather than theoretical — but only through the down migrations;
-there is no compatibility policy between releases yet: a release's database
-is not promised to work with an older binary, and no command runs the down
-migrations, so the backup is the way back.
+applied in a `schema_migrations` table it creates itself. A rollback can be
+written down, but only through the down migrations, and no command runs those.
+There is also no compatibility policy between releases yet: a release's database
+is not promised to work with an older binary. So the backup is the way back.
 
 KilasFlow exits if it cannot reach the database at boot, so a failed
 migration is a container that does not start rather than a server running
@@ -30,14 +33,14 @@ datastore's row in the `datastores` catalogue carries a `schema_version`, and
 the next.
 
 - After the SQL migrations, boot runs a pass over the whole fleet and each
-  **step** runs in its own transaction together with the version stamp — one
-  transaction per step per datastore, not per datastore. A run that is killed
-  therefore leaves every datastore fully at the old version or fully at the
-  new one, and the next boot resumes from there.
+  **step** runs in its own transaction together with the version stamp. That is
+  one transaction per step per datastore, not per datastore. A run that is
+  killed therefore leaves every datastore fully at the old version or fully at
+  the new one, and the next boot resumes from there.
 - Every process role runs the pass, and two processes booting together apply
   each step once: the runner re-reads the catalogue row inside the step's
-  transaction under `SELECT ... FOR UPDATE` on PostgreSQL. SQLite takes no
-  row lock — the driver discards it — but a SQLite install is single-process
+  transaction under `SELECT ... FOR UPDATE` on PostgreSQL. SQLite takes no row
+  lock, because the driver discards it. But a SQLite install is single-process
   by construction (role validation refuses a split role) on a one-connection
   pool, so the same re-read is safe there.
 - The listener does not open until the first pass ends. A step failure, a
@@ -49,13 +52,13 @@ the next.
   datastore an older peer process created behind during a rolling deploy,
   without a restart.
 - `GET /api/v1/ready` reports the spread and answers `503` while a datastore is
-  **behind** — a migration is outstanding — and also when the database is
+  **behind** (a migration is outstanding), and also when the database is
   unreachable or the fleet status cannot be read. The spread is in the
   migration-outstanding `503`'s problem document as well as in the `200` body,
   so what is outstanding stays machine-readable in the state that reports it;
-  the other two `503`s carry no block, because neither can read the catalogue.
-  A datastore **ahead** is reported in the block but does not fail readiness,
-  so the old replicas keep answering ready during a rolling upgrade while they
+  the other two `503`s carry no block, because neither can read the catalogue. A
+  datastore **ahead** is reported in the block but does not fail readiness, so
+  the old replicas keep answering ready during a rolling upgrade while they
   refuse exactly the datastores the newer build migrated.
 
 The version this build serves is **1**, and no shipped step has been needed
@@ -67,8 +70,8 @@ migrates rather than takes every datastore offline.
 The database is one file (default `./data/kilasflow.db`, `/app/data/` in the
 image) plus its WAL sidecars. Back up the whole directory:
 
-1. Stop the container, or checkpoint first — copying a live WAL without one
-   can hand you a backup that needs recovery on open.
+1. Stop the container, or checkpoint first. Copying a live WAL without a
+   checkpoint can hand you a backup that needs recovery on open.
 2. Copy the data directory, file and `-wal`/`-shm` siblings together.
 3. Confirm the copy is readable by the non-root UID before trusting it: the
    image runs as `nonroot`, and a backup restored with root-only permissions
@@ -137,7 +140,7 @@ which is why the Compose service pins a major at all; it pins
 `000006_vector_store` creates the `vector` extension, and a dump taken from it
 contains that `CREATE EXTENSION`. Restoring such a dump into a
 `postgres:17-alpine` container fails on the first statement, because that image
-ships no pgvector to install — see [PostgreSQL
+ships no pgvector to install. See [PostgreSQL
 requirements](/start/install/#postgresql-requirements) for the two ways to
 satisfy it. The named volume `kilasflow-postgres` can also be backed up at the
 volume level, but a dump is the form that survives a move between machines and
@@ -160,8 +163,8 @@ beside the dump: the two together are every credential in the clear.
 1. Back up first, per the driver above. There is no release-to-release
    compatibility promise yet; the backup is the rollback plan.
 2. If the data lives on a bind mount, confirm the mount is writable by the
-   container user before pulling a newer image — an upgrade that cannot write
-   its data directory fails exactly like a fresh install that cannot.
+   container user before pulling a newer image. An upgrade that cannot write its
+   data directory fails exactly like a fresh install that cannot.
 3. Pull or build the new image and start it. Boot applies any pending
    migrations, SQL first and then the per-datastore pass, and the listener
    opens only when both succeed; watch the first start, because a migration
@@ -262,6 +265,7 @@ Then pull the new image and start it, and check `/api/v1/ready`, as in
 | `000054_execution_custom_data` | Adds `execution_custom_data`, the key/value pairs an Execution Data node saves about its run, with an index for filtering runs by them. |
 | `000055_payload_compression` | On PostgreSQL, compresses the inputs and outputs of runs with lz4 from now on, and rewrites nothing already stored. A server without lz4 (before version 14, or built without it) keeps its default, also after a later upgrade of PostgreSQL. Does nothing on SQLite. |
 | `000056_tool_bindings` | Adds `tool_bindings`, the tools active workflows publish to the host's own AI agent. |
+| `000058_sweep_indexes` | Adds an index to `execution_waits` and replaces the one on `discard_after` in `executions`, both for the sweeps that delete old runs. |
 
 What the repository does with them:
 

@@ -1077,6 +1077,16 @@ func run(args []string) error {
 	workerCtx, stopWorkers := context.WithCancel(context.WithoutCancel(ctx))
 	defer stopWorkers()
 	workersDrained := closedDrain()
+	if role.runsWorkers() && role.runsAPI() && cfg.Execution.FastConcurrency > 0 {
+		// Before the listener opens, so a fast endpoint is never queued
+		// because it was called early.
+		if err := runtime.EnableFast(engine.FastOptions{
+			Concurrency:       cfg.Execution.FastConcurrency,
+			TenantConcurrency: tenantlimits.Concurrency(tenantSettings, log),
+		}); err != nil {
+			return fmt.Errorf("enable fast endpoints: %w", err)
+		}
+	}
 	if role.runsWorkers() {
 		if err := runtime.Start(workerCtx, cfg.Execution.MaxConcurrent); err != nil {
 			return fmt.Errorf("start execution runtime: %w", err)
@@ -1633,7 +1643,7 @@ func startExecutionPruner(
 				return
 			case <-ticker.C:
 				pruned, err := store.PruneExpired(ctx, repository.ExecutionRetention{MaxAge: cfg.Retention}, discard)
-				if err != nil {
+				if err != nil && ctx.Err() == nil {
 					// Logged rather than fatal, for the same reason the history
 					// sweep is: failing to prune costs disk, while stopping the
 					// server over it costs the customer their automation.
@@ -1684,7 +1694,7 @@ func startUnsavedExecutionSweeper(
 				return
 			case <-ticker.C:
 				discarded, err := store.DiscardUnsaved(ctx, time.Now(), 0, discard)
-				if err != nil {
+				if err != nil && ctx.Err() == nil {
 					// Logged rather than fatal, as the retention sweep is: a run
 					// that outlives its grace period costs disk, not correctness.
 					log.Error("discarding executions that are not kept", "error", err)

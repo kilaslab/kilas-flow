@@ -735,6 +735,15 @@ type Execution struct {
 	// the bound off.
 	// Env: KILASFLOW_EXECUTION_MAX_QUEUED_PER_TENANT. Default: 10000.
 	MaxQueuedPerTenant int `koanf:"max_queued_per_tenant"`
+	// FastConcurrency is how many requests to fast API endpoints (Execution
+	// set to Fast on the node) this process runs at once, beside the
+	// MaxConcurrent runs of its workers. A request past it waits up to a
+	// second for a place, tenants taking turns and none holding more than three
+	// quarters of them, and is then refused with 503 and a Retry-After. Zero
+	// turns fast execution off: those endpoints are queued like any other. So
+	// they are in a process that serves the API without workers (--role=api).
+	// Env: KILASFLOW_EXECUTION_FAST_CONCURRENCY. Default: 32.
+	FastConcurrency int `koanf:"fast_concurrency"`
 	// DefaultTimezone is the instance's IANA zone, used by a workflow whose
 	// settings.timezone is absent or is n8n's literal "DEFAULT". Empty means
 	// UTC, which is what a server with no configured zone has always used.
@@ -890,13 +899,15 @@ type SQLNodes struct {
 	// same credential takes one instead of connecting again, which for a short
 	// query is most of its time.
 	//
-	// It does not limit how many are open at once: every node run has a
-	// connection to itself, as many as there are runs, and this is how many of
-	// them stay. Those count toward the database's own connection limit; when it
-	// has none left, idle ones are closed to make room. A PostgreSQL session is wiped between two runs (settings,
-	// roles, locks, temporary tables), so nothing one run set reaches the
-	// next. Workspaces never share a connection. Zero closes every connection
-	// after its run. MySQL connections are always closed.
+	// Runs take turns with them: with all of them in use, a run waits up to a
+	// tenth of a second for one to come back before it opens one more, which is
+	// closed again after it. So this is what a credential settles at, and not a
+	// limit on slow statements. Idle connections count toward the database's own
+	// connection limit; when it has none left, they are closed to make room. A
+	// PostgreSQL session is wiped between two runs (settings, roles, locks,
+	// temporary tables), so nothing one run set reaches the next. Workspaces
+	// never share a connection. Zero closes every connection after its run.
+	// MySQL connections are always closed.
 	// Env: KILASFLOW_SQL_POOL_CONNECTIONS. Default: 10.
 	PoolConnections int `koanf:"pool_connections"`
 	// PoolIdleTime is how long an unused connection is kept. Every connection
@@ -1544,6 +1555,9 @@ func Default() Config {
 			// Deep enough for any burst a sender's retries would also absorb,
 			// shallow enough that a flood drains in well under a minute.
 			MaxQueuedPerTenant: 10000,
+			// Kept equal to engine.DefaultFastConcurrency. A fast run spends
+			// its time waiting for a database, so more than there are cores.
+			FastConcurrency: 32,
 		},
 		History: History{
 			// Keep everything. Deleting a customer's history is not a default
@@ -1861,9 +1875,24 @@ const (
 	externalSecretTokenPrefix = "KILASFLOW_EXTERNAL_SECRET_TOKEN_"
 )
 
+// composeVariables are what this repository's Compose files read from .env for
+// themselves: the image, the port on the host, the PostgreSQL container's
+// account and the agent runner's memory. The same .env is the server's
+// env_file, so they reach it too, and "matches nothing and was ignored" about
+// the port somebody has just moved reads as if moving it had failed.
+var composeVariables = map[string]bool{
+	"KILASFLOW_AGENT_RUNNER_MEMORY": true,
+	"KILASFLOW_HOST_PORT":           true,
+	"KILASFLOW_IMAGE":               true,
+	"KILASFLOW_POSTGRES_DB":         true,
+	"KILASFLOW_POSTGRES_PASSWORD":   true,
+	"KILASFLOW_POSTGRES_USER":       true,
+}
+
 // readDirectly reports whether the process reads an environment variable itself
 // instead of through the configuration tree: one a *_env setting names, a
 // workflow variable, a secret binding's manager token, or one of the CLI's two.
+// The Compose files' own variables count too: Compose has read them.
 //
 // Only what is read is exempt. A variable a setting used to name and no longer
 // does — the setting was pointed elsewhere — is ignored now, and says so.
@@ -1871,7 +1900,7 @@ func readDirectly(variable string, named map[string]bool) bool {
 	return named[variable] ||
 		strings.HasPrefix(variable, workflowEnvPrefix) ||
 		strings.HasPrefix(variable, externalSecretTokenPrefix) ||
-		variable == cliURLVar || variable == cliTokenVar
+		variable == cliURLVar || variable == cliTokenVar || composeVariables[variable]
 }
 
 // variablesNamedByConfig returns the environment variables the configuration
@@ -2111,6 +2140,9 @@ func (c Config) Validate() error {
 	// execution ever recorded is older than the future.
 	if c.Execution.Retention < 0 {
 		return fmt.Errorf("execution.retention %s must not be negative", c.Execution.Retention)
+	}
+	if c.Execution.FastConcurrency < 0 || c.Execution.FastConcurrency > 10_000 {
+		return fmt.Errorf("execution.fast_concurrency %d must be between 0 and 10000; zero queues fast endpoints", c.Execution.FastConcurrency)
 	}
 	if c.Execution.MaxQueuedPerTenant < 0 {
 		return fmt.Errorf("execution.max_queued_per_tenant %d must not be negative; zero turns the bound off", c.Execution.MaxQueuedPerTenant)

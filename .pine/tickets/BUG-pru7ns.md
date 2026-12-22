@@ -23,7 +23,7 @@ Found by the soak on SQLite: with execution.retention on, the sweep that runs ev
 
 # Notes
 
-Time spent waiting for the connection is not counted, or a busy server would shrink the batches until the sweep fell behind.
+Measured with 100,000 kept runs: discarding 1,000 unsaved ones took 24 s with paced batches alone and 1.2 s with the indexes of 000058, because SQLite read every finished run for each batch. Time spent waiting for the connection is not counted, or a busy server would shrink the batches until the sweep fell behind.
 
 # Related Files
 
