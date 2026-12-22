@@ -2,7 +2,6 @@
 	import { onMount } from 'svelte';
 	import Database from '@lucide/svelte/icons/database';
 	import Pencil from '@lucide/svelte/icons/pencil';
-	import Trash2 from '@lucide/svelte/icons/trash-2';
 
 	import { message } from '#lib/api/http.js';
 	import {
@@ -14,6 +13,7 @@
 	import type { DatastoreResource } from '#lib/api/generated/models/index.js';
 	import FieldError from '#lib/components/dashboard/field-error.svelte';
 	import ListStates from '#lib/components/dashboard/list-states.svelte';
+	import RowActions from '#lib/components/dashboard/row-actions.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -109,6 +109,11 @@
 		if (errors.blocked) void focusFirstInvalid(form);
 	}
 
+	function askDelete(datastore: DatastoreResource) {
+		deleteError = null;
+		deleting = datastore;
+	}
+
 	async function remove() {
 		if (!deleting) return;
 		removing = true;
@@ -170,29 +175,11 @@
 						<span class="min-w-20 shrink-0 text-right text-xs tabular-nums text-muted-foreground" data-testid="datastore-column-count">
 							{m.datastores_column_count({ count: columnCount })}
 						</span>
-						<Button
-							type="button"
-							variant="ghost"
-							size="icon"
-							class="size-7 shrink-0"
-							aria-label={m.datastores_rename_aria({ name: datastore.name })}
-							onclick={() => openRename(datastore)}
-						>
-							<Pencil aria-hidden="true" class="size-3.5" />
-						</Button>
-						<Button
-							type="button"
-							variant="ghost"
-							size="icon"
-							class="size-7 shrink-0 text-muted-foreground hover:text-destructive"
-							aria-label={m.datastores_delete_aria({ name: datastore.name })}
-							onclick={() => {
-								deleteError = null;
-								deleting = datastore;
-							}}
-						>
-							<Trash2 aria-hidden="true" class="size-3.5" />
-						</Button>
+						<RowActions
+							label={m.common_actions_for({ name: datastore.name })}
+							primary={{ icon: Pencil, label: m.datastores_rename_aria({ name: datastore.name }), onclick: () => openRename(datastore) }}
+							actions={[{ label: m.datastores_delete_submit(), destructive: true, onSelect: () => askDelete(datastore) }]}
+						/>
 					</li>
 				{/each}
 			</ul>

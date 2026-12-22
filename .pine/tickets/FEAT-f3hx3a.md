@@ -10,7 +10,7 @@ labels:
     - visual-revamp
 parent: EPIC-3en6xr
 created: "2026-09-23T03:05:16Z"
-updated: "2026-12-21T22:30:42Z"
+updated: "2026-12-22T06:00:00Z"
 ---
 
 # Description
@@ -22,7 +22,7 @@ Four row-action patterns do the same job. Credentials have an 'Edit' button plus
 - [x] 0 native <select> and 0 unstyled native file inputs remain in dashboard routes (baseline: native selects in 8 files, file inputs in 2), and all replacements are keyboard-operable (Playwright keyboard test on each filter).
 - [ ] The workflow active state is a switch or badge in the row, not a repeated 'Activate' button; measure.js counts ≤1 filled or outline button per row.
 - [x] Skeleton rows use --kf-skeleton at ≥1.3:1 against the list background, and every empty state uses the shared EmptyState (icon, one line, primary action).
-- [ ] Numeric columns (duration, rows, columns, revisions) use tabular-nums and right alignment.
+- [x] Numeric columns (duration, rows, columns, revisions) use tabular-nums and right alignment.
 
 # Implementation Plan
 
@@ -37,6 +37,12 @@ Build on FEAT-ptyh9w's list shell. Replace native selects with the existing bits
 - AC1 open (M): credentials keep an always-red trash icon, data tables a 28px trash button, settings a red Revoke text button; they should move into the overflow menu pattern.
 - AC3 open: the Switch is in the row (activation-switch.spec.ts) but '≤1 filled or outline button per row' is not measured.
 - AC5 open: the code uses tabular-nums on duration, rows, columns and revisions; right alignment is not tested for duration and revisions.
+
+## Leftovers (2026-12-22)
+
+- AC1, AC3 built, not ticked until CI has run them: the five lists act through one component (row-actions.svelte), an optional inline icon button plus the "⋯" menu, both borderless 24 px with a tooltip that names the row. Credentials keep Edit inline and data tables keep Rename; Delete and Revoke moved into the menu, where they are neutral until focused. Running executions keep Stop inline. row-actions.test.ts holds ≤1 filled or outline button per row in source; row-actions.spec.ts measures it on the rendered lists and deletes a credential and a data table and revokes a key by keyboard. AC1's visual diff needs new baselines: credentials-list and datastores-list are new surfaces, and settings now seeds an API key.
+- AC5 done: right alignment and tabular figures are asserted for revisions, duration (with its header) and columns. The data tables list has no row count: the API does not return one.
+- Not part of the five lists and still on the old pattern: schedules (red trash), variables and endpoint keys (text buttons).
 
 Source: the 2026-09-23 frontend visual audit. The owner chose direction A, "Kunyit", after rejecting "Nila" for resembling qonflo.ai. The full audit and draft tokens are attached to the parent epic.
 

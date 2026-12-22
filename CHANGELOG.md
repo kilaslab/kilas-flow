@@ -828,6 +828,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   success colours are a step darker, and the canvas badges use a semibold
   weight instead of bold, so every page keeps to three weights.
 
+- The workflows, executions, credentials, data tables and API keys lists offer a row's actions the same way: at most one inline icon button, then a "⋯" menu. Deleting a credential or a data table and revoking an API key moved into that menu, and no row shows a red button any more; the confirmations are unchanged.
+
 - The right rail (inspector, version panel, node picker) opens at its 360px default on a first visit instead of the 320px minimum.
 
 - Right-clicking a node near the canvas's right edge keeps its menu open. Opening the inspector panned the canvas to the node, and that pan closed the menu before anything in it could be chosen; the canvas now moves once the menu is closed.

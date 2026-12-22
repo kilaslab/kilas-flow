@@ -3,7 +3,6 @@
 	import { page as route } from '$app/state';
 	import { onMount } from 'svelte';
 	import Activity from '@lucide/svelte/icons/activity';
-	import Ellipsis from '@lucide/svelte/icons/ellipsis';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import Square from '@lucide/svelte/icons/square';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
@@ -17,8 +16,8 @@
 	import FieldError from '#lib/components/dashboard/field-error.svelte';
 	import OptionSelect, { type OptionSelectOption } from '#lib/components/dashboard/option-select.svelte';
 	import ListStates from '#lib/components/dashboard/list-states.svelte';
+	import RowActions from '#lib/components/dashboard/row-actions.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Dropdown from '#lib/components/ui/dropdown-menu/index.js';
 	import { PageHeader } from '#lib/components/ui/page-header/index.js';
 	import { StatusBadge } from '#lib/components/ui/status-badge/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
@@ -650,23 +649,22 @@
 								<Table.Cell class="sticky right-0 bg-card py-0 pr-2 pl-3 text-right transition-colors group-hover:bg-[color-mix(in_oklch,var(--muted)_50%,var(--card))] group-data-picked:bg-muted">
 									<span class="inline-flex items-center justify-end gap-1">
 										{#if isStoppableStatus(item.status)}
-											<Button variant="ghost" class="px-2 text-2xs" disabled={stoppingID !== null} onclick={() => void stop(item)} aria-label={m.executions_stop_execution({ id: item.id })}>
-												<Square aria-hidden="true" class="size-3.5" />
-												{stoppingID === item.id ? m.executions_stopping() : m.executions_stop()}
-											</Button>
+											{#if stoppingID === item.id}<span class="text-2xs text-muted-foreground" role="status">{m.executions_stopping()}</span>{/if}
+											<RowActions
+												label={m.executions_actions_for({ id: item.id })}
+												primary={{ icon: Square, label: m.executions_stop_execution({ id: item.id }), disabled: stoppingID !== null, onclick: () => void stop(item) }}
+											/>
 										{:else if isFinishedStatus(item.status)}
 											{#if retryingID === item.id}<span class="text-2xs text-muted-foreground" role="status">{m.executions_retrying()}</span>{/if}
-											<Dropdown.Root>
-												<Dropdown.Trigger class="inline-flex size-7 shrink-0 items-center justify-center rounded-md border border-border transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring aria-expanded:bg-muted" aria-label={m.executions_actions_for({ id: item.id })} data-testid="execution-actions">
-													<Ellipsis aria-hidden="true" class="size-3.5" />
-												</Dropdown.Trigger>
-												<Dropdown.Content align="end" class="w-auto min-w-56">
-													<Dropdown.Item disabled={retryingID !== null} onclick={() => void retry(item.id, false)}>{m.executions_retry_original()}</Dropdown.Item>
-													<Dropdown.Item disabled={retryingID !== null} onclick={() => void retry(item.id, true)}>{m.executions_retry_current()}</Dropdown.Item>
-													<Dropdown.Separator />
-													<Dropdown.Item variant="destructive" onclick={() => askDelete([item.id], 0)}>{m.executions_delete()}</Dropdown.Item>
-												</Dropdown.Content>
-											</Dropdown.Root>
+											<RowActions
+												label={m.executions_actions_for({ id: item.id })}
+												menuTestId="execution-actions"
+												actions={[
+													{ label: m.executions_retry_original(), disabled: retryingID !== null, onSelect: () => void retry(item.id, false) },
+													{ label: m.executions_retry_current(), disabled: retryingID !== null, onSelect: () => void retry(item.id, true) },
+													{ label: m.executions_delete(), destructive: true, onSelect: () => askDelete([item.id], 0) }
+												]}
+											/>
 										{/if}
 									</span>
 								</Table.Cell>

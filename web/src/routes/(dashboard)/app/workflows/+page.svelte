@@ -2,7 +2,6 @@
 	import { goto } from '$app/navigation';
 	import { page as route } from '$app/state';
 	import { onMount } from 'svelte';
-	import Ellipsis from '@lucide/svelte/icons/ellipsis';
 	import FilePlus2 from '@lucide/svelte/icons/file-plus-2';
 
 	import { message } from '#lib/api/http.js';
@@ -18,11 +17,11 @@
 	import FieldError from '#lib/components/dashboard/field-error.svelte';
 	import OptionSelect, { type OptionSelectOption } from '#lib/components/dashboard/option-select.svelte';
 	import ListStates from '#lib/components/dashboard/list-states.svelte';
+	import RowActions from '#lib/components/dashboard/row-actions.svelte';
 	import WorkflowTagChips from '#lib/components/dashboard/workflow-tag-chips.svelte';
 	import ActivationNotices from '#lib/components/workflow-editor/activation-notices.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
-	import * as Dropdown from '#lib/components/ui/dropdown-menu/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { PageHeader } from '#lib/components/ui/page-header/index.js';
@@ -604,16 +603,16 @@
 									data-testid="workflow-active-switch"
 								/>
 							</span>
-							<Dropdown.Root>
-								<Dropdown.Trigger class="mr-2 inline-flex size-7 shrink-0 items-center justify-center rounded-md border border-border transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring" aria-label={m.workflows_actions_for({ name: workflow.name })}>
-									<Ellipsis aria-hidden="true" class="size-3.5" />
-								</Dropdown.Trigger>
-								<Dropdown.Content align="end">
-									<Dropdown.Item onclick={() => askRename(workflow)}>{m.workflows_rename()}</Dropdown.Item>
-									<Dropdown.Item onclick={() => void duplicate(workflow)}>{m.workflows_duplicate()}</Dropdown.Item>
-									<Dropdown.Item variant="destructive" onclick={() => askDelete(workflow)}>{m.workflows_delete()}</Dropdown.Item>
-								</Dropdown.Content>
-							</Dropdown.Root>
+							<span class="mr-2 inline-flex shrink-0">
+								<RowActions
+									label={m.common_actions_for({ name: workflow.name })}
+									actions={[
+										{ label: m.workflows_rename(), onSelect: () => askRename(workflow) },
+										{ label: m.workflows_duplicate(), onSelect: () => void duplicate(workflow) },
+										{ label: m.workflows_delete(), destructive: true, onSelect: () => askDelete(workflow) }
+									]}
+								/>
+							</span>
 						</li>
 					{/each}
 				</ul>

@@ -32,6 +32,7 @@
 	"common_copied": "Disalin ke clipboard",
 	"common_copy_failed": "Gagal menyalin. Pilih teksnya lalu salin manual.",
 	"common_close": "Tutup",
+	"common_actions_for": "Tindakan untuk {name}",
 	"common_choose_file": "Pilih file",
 	"common_no_file_chosen": "Belum ada file dipilih"
 }

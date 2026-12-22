@@ -1,13 +1,14 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import KeyRound from '@lucide/svelte/icons/key-round';
-	import Trash2 from '@lucide/svelte/icons/trash-2';
+	import Pencil from '@lucide/svelte/icons/pencil';
 
 	import { message } from '#lib/api/http.js';
 	import { createListCredentialTypes, deleteCredential, getCredential, listCredentials } from '#lib/api/generated/credentials/credentials.js';
 	import type { CredentialResource, CredentialTypeResource } from '#lib/api/generated/models/index.js';
 	import CredentialEditor from '#lib/components/dashboard/credential-editor.svelte';
 	import ListStates from '#lib/components/dashboard/list-states.svelte';
+	import RowActions from '#lib/components/dashboard/row-actions.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { PageHeader } from '#lib/components/ui/page-header/index.js';
@@ -191,10 +192,11 @@
 								· {(credential.allowedDomains ?? []).length > 0 ? (credential.allowedDomains ?? []).join(', ') : m.credentials_any_host()}
 							</p>
 						</div>
-						<Button variant="outline" onclick={() => openEdit(credential)}>{m.credentials_edit()}</Button>
-						<Button variant="ghost" aria-label={m.credentials_delete_aria({ name: credential.name })} onclick={() => askDelete(credential)}>
-							<Trash2 aria-hidden="true" class="size-4 text-destructive" />
-						</Button>
+						<RowActions
+							label={m.common_actions_for({ name: credential.name })}
+							primary={{ icon: Pencil, label: m.credentials_edit_aria({ name: credential.name }), onclick: () => openEdit(credential) }}
+							actions={[{ label: m.credentials_delete(), destructive: true, onSelect: () => askDelete(credential) }]}
+						/>
 					</li>
 				{/each}
 			</ul>

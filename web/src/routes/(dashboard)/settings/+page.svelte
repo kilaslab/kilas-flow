@@ -18,6 +18,7 @@
 	import type { APIKeyResource, CreatedAPIKeyResource, HealthOutputBody, PrincipalResource } from '#lib/api/generated/models/index.js';
 	import FieldError from '#lib/components/dashboard/field-error.svelte';
 	import ListStates from '#lib/components/dashboard/list-states.svelte';
+	import RowActions from '#lib/components/dashboard/row-actions.svelte';
 	import VariablesSection from '#lib/components/dashboard/variables-section.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
@@ -313,7 +314,10 @@
 									</p>
 								</div>
 								{#if !key.revokedAt}
-									<Button variant="ghost" class="text-destructive" onclick={() => (revoking = key)}>{m.settings_revoke()}</Button>
+									<RowActions
+										label={m.common_actions_for({ name: key.label })}
+										actions={[{ label: m.settings_revoke(), destructive: true, onSelect: () => (revoking = key) }]}
+									/>
 								{/if}
 							</li>
 						{/each}
