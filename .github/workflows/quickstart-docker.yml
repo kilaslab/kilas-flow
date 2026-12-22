@@ -21,6 +21,7 @@ jobs:
           sed -n '/```/,/```/p' docs/src/content/docs/start/install.md | head -20
           docker compose -f compose.yaml -f compose.build.yaml up --build -d --wait || (docker compose logs | tail -30; exit 1)
           curl -fsS http://localhost:8080/api/v1/ready; docker images; docker compose -f compose.yaml -f compose.build.yaml down
+          KILASFLOW_SMOKE_IMAGE=kilasflow:local make smoke-quickstart-docker
       - name: Walk the quickstart
         env: { IMAGE: "${{ matrix.image }}" }
         run: |
