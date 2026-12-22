@@ -258,10 +258,14 @@ PostgreSQL and Redis connections stay open between node runs
 (`sql.pool_connections`, 10 for each credential). A kept connection goes only to
 a run of the same workspace with the same credential values and allowed domains,
 so a changed or deleted credential is never used again, and it is never in two
-runs at once. A PostgreSQL session is wiped before the next run gets it:
-settings, roles, advisory locks and temporary tables are gone, so a user set for
-row-level security in one run is not there in the next. One that cannot be wiped
-is closed. Every connection ends after five minutes. A password changed on the
+runs at once. A PostgreSQL session is wiped before the next run gets it: roles,
+advisory locks, prepared statements and temporary tables are gone. One that
+cannot be wiped is closed, and so is one whose run called `set_config` or
+`setseed`, because PostgreSQL does not bring a setting such as `app.user_id`
+back to the unset state a row-level security policy may look for. A function
+that calls either inside is not noticed: what it set is empty text in the next
+run. Behind a pooler in transaction mode the session belongs to the pooler, so
+keep to `SET LOCAL`-style settings inside one statement there. Every connection ends after five minutes. A password changed on the
 database itself, and not in the credential, is therefore noticed within five
 minutes; `sql.pool_connections: 0` opens a connection for every node run.
 
