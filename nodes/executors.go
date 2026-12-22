@@ -15,6 +15,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/jsrun"
 	"github.com/kilaslab/kilas-flow/internal/property"
+	"github.com/kilaslab/kilas-flow/internal/redisclient"
 	"github.com/kilaslab/kilas-flow/internal/runcode"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/sqlnode"
@@ -126,7 +127,7 @@ func RegisterExecutors(registry *engine.Registry, httpPolicy safehttp.Policy, da
 		YouTubeExecutorID:                NewYouTubeExecutor(httpPolicy),
 		EmailSendExecutorID:              NewEmailSendExecutor(httpPolicy),
 		EmailReadImapExecutorID:          EmailReadImapTriggerExecutor{},
-		RedisExecutorID:                  NewRedisExecutor(httpPolicy),
+		RedisExecutorID:                  NewRedisExecutor(httpPolicy).WithPool(settings.redisPool),
 		RssFeedReadExecutorID:            NewRSSFeedReadExecutor(httpPolicy),
 		OpenWeatherMapExecutorID:         NewOpenWeatherMapExecutor(httpPolicy),
 		HackerNewsExecutorID:             NewHackerNewsExecutor(httpPolicy),
@@ -233,6 +234,15 @@ type executorSettings struct {
 	// codingAgents runs the Coding Agent node's work. Nil leaves the node
 	// refusing every run.
 	codingAgents codingagent.Runner
+	// redisPool keeps the Redis node's connections open between runs. Nil
+	// opens one for each run.
+	redisPool *redisclient.Pool
+}
+
+// WithRedisPool keeps the Redis node's connections open between runs
+// (sql.pool_connections). The PostgreSQL nodes' pool is part of their guard.
+func WithRedisPool(pool *redisclient.Pool) ExecutorOption {
+	return func(settings *executorSettings) { settings.redisPool = pool }
 }
 
 // WithNodeCatalog hands the agent the node catalogue it resolves a tool
