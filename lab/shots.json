@@ -1,56 +1,122 @@
 [
  {
-  "name": "a-desk-light",
-  "url": "/lab/a.html",
-  "full": true
+  "name": "before-home-desk-light",
+  "url": "/kilas-flow/",
+  "theme": "light",
+  "do": [
+   {
+    "eval": "localStorage.setItem('starlight-theme','light');document.documentElement.dataset.theme='light'"
+   },
+   {
+    "wait": 300
+   }
+  ]
  },
  {
-  "name": "a-desk-dark",
-  "url": "/lab/a.html",
-  "theme": "dark"
- },
- {
-  "name": "a-phone-light",
-  "url": "/lab/a.html",
+  "name": "before-home-phone-light",
+  "url": "/kilas-flow/",
+  "theme": "light",
   "w": 390,
   "h": 844,
   "mobile": true,
-  "dpr": 2
+  "dpr": 2,
+  "do": [
+   {
+    "eval": "localStorage.setItem('starlight-theme','light');document.documentElement.dataset.theme='light'"
+   },
+   {
+    "wait": 300
+   }
+  ]
  },
  {
-  "name": "b-desk-light",
-  "url": "/lab/b.html",
-  "full": true
+  "name": "before-home-desk-dark",
+  "url": "/kilas-flow/",
+  "theme": "dark",
+  "do": [
+   {
+    "eval": "localStorage.setItem('starlight-theme','dark');document.documentElement.dataset.theme='dark'"
+   },
+   {
+    "wait": 300
+   }
+  ]
  },
  {
-  "name": "b-desk-dark",
-  "url": "/lab/b.html",
-  "theme": "dark"
- },
- {
-  "name": "b-phone-light",
-  "url": "/lab/b.html",
+  "name": "before-home-phone-dark",
+  "url": "/kilas-flow/",
+  "theme": "dark",
   "w": 390,
   "h": 844,
   "mobile": true,
-  "dpr": 2
+  "dpr": 2,
+  "do": [
+   {
+    "eval": "localStorage.setItem('starlight-theme','dark');document.documentElement.dataset.theme='dark'"
+   },
+   {
+    "wait": 300
+   }
+  ]
  },
  {
-  "name": "c-desk-light",
-  "url": "/lab/c.html",
-  "full": true
+  "name": "before-install-desk-light",
+  "url": "/kilas-flow/start/install/",
+  "theme": "light",
+  "do": [
+   {
+    "eval": "localStorage.setItem('starlight-theme','light');document.documentElement.dataset.theme='light'"
+   },
+   {
+    "wait": 300
+   }
+  ]
  },
  {
-  "name": "c-desk-dark",
-  "url": "/lab/c.html",
-  "theme": "dark"
- },
- {
-  "name": "c-phone-light",
-  "url": "/lab/c.html",
+  "name": "before-install-phone-light",
+  "url": "/kilas-flow/start/install/",
+  "theme": "light",
   "w": 390,
   "h": 844,
   "mobile": true,
-  "dpr": 2
+  "dpr": 2,
+  "do": [
+   {
+    "eval": "localStorage.setItem('starlight-theme','light');document.documentElement.dataset.theme='light'"
+   },
+   {
+    "wait": 300
+   }
+  ]
+ },
+ {
+  "name": "before-install-desk-dark",
+  "url": "/kilas-flow/start/install/",
+  "theme": "dark",
+  "do": [
+   {
+    "eval": "localStorage.setItem('starlight-theme','dark');document.documentElement.dataset.theme='dark'"
+   },
+   {
+    "wait": 300
+   }
+  ]
+ },
+ {
+  "name": "before-install-phone-dark",
+  "url": "/kilas-flow/start/install/",
+  "theme": "dark",
+  "w": 390,
+  "h": 844,
+  "mobile": true,
+  "dpr": 2,
+  "do": [
+   {
+    "eval": "localStorage.setItem('starlight-theme','dark');document.documentElement.dataset.theme='dark'"
+   },
+   {
+    "wait": 300
+   }
+  ]
  }
 ]
