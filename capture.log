@@ -38,4 +38,4 @@ Running 32 tests using 2 workers
 [30/32] showcase/tour.spec.ts:570:1 › 34 an unsupported step from an import, with Replace node
 [31/32] showcase/tour.spec.ts:582:1 › 35 a workflow’s Executions tab, its runs beside the one picked
 [32/32] showcase/tour.spec.ts:598:1 › 36 the chat and its run in the dock under the canvas
-  32 passed (1.1m)
+  32 passed (58.6s)
