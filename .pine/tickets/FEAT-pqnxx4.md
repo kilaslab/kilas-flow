@@ -1,7 +1,7 @@
 ---
 id: FEAT-pqnxx4
 title: "Typography scale v2: one family (Atkinson Hyperlegible Next + Mono), six sizes, three weights, tabular numbers"
-status: doing
+status: done
 priority: medium
 labels:
     - frontend
@@ -22,7 +22,7 @@ Computed pages use 8 font sizes (8, 10, 11, 12, 12.8, 13, 14 and 16 px, plus 20 
 - [x] 0 arbitrary text-[…] classes remain in web/src (baseline 142); the Tailwind text-* scale maps to 11/12/13/14/16/20 with the line heights in audit §7.
 - [x] Node subtitles, port labels, edge labels and badges render in the sans family; font-mono is used only for expressions, code, JSON and ids (a spot-check list in the PR covers canvas-node, execution-canvas-node, property-field and executions table).
 - [x] Durations, counts, timestamps and ids in tables use tabular-nums (the executions Duration column aligns on the decimal point in the screenshot diff); table headers are sentence case (0 `uppercase` in table headers).
-- [ ] Fonts are served from the binary (no request to fonts.googleapis.com or fonts.gstatic.com in the network log), and the font payload added is ≤120 KB woff2 for the Latin subset.
+- [x] Fonts are served from the binary (no request to fonts.googleapis.com or fonts.gstatic.com in the network log), and the font payload added is ≤120 KB woff2 for the Latin subset.
 
 # Implementation Plan
 
@@ -53,3 +53,5 @@ Source: the 2026-09-23 frontend visual audit. The owner chose direction A, "Kuny
 # Related Files
 
 # Attachments
+
+2026-12-22: AC5 ticked and the ticket closed: `e2e/tests/fonts.spec.ts` passed in CI on #417 (no request to another origin, payload within the budget).
