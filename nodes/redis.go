@@ -530,6 +530,11 @@ func (run *redisRun) write(parameters map[string]any) (bool, error) {
 		return false, fmt.Errorf("a %s cannot be stored on a condition: only a text value can", keyType)
 	}
 
+	if condition != redisStoreAlways && !expires && redisBool(parameters, "expire", false) {
+		// Stored without its end, a lock would be held for ever.
+		return false, fmt.Errorf("the TTL must be a whole number of seconds from 1")
+	}
+
 	switch keyType {
 	case redisTypeString:
 		// The value and its expiry in one command, so the key never exists

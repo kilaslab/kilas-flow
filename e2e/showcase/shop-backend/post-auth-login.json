@@ -20,7 +20,7 @@
 				"authentication": "none",
 				"options": {
 					"bodySchema": "{\"type\": \"object\", \"required\": [\"email\", \"password\"], \"additionalProperties\": false, \"properties\": {\"email\": {\"type\": \"string\", \"maxLength\": 200}, \"password\": {\"type\": \"string\", \"maxLength\": 200}}}",
-					"rateLimit": 100000
+					"rateLimit": 20
 				}
 			}
 		},
@@ -110,7 +110,7 @@
 				"operation": "sign",
 				"claims": {
 					"mode": "expression",
-					"value": "{\"sub\": \"{{ $json.id }}\"}"
+					"value": "{{ { sub: String($json.id) } }}"
 				},
 				"expiresIn": 3600
 			},
@@ -229,5 +229,8 @@
 			}
 		}
 	],
-	"settings": {}
+	"settings": {
+		"saveDataSuccessExecution": "none",
+		"saveDataErrorExecution": "none"
+	}
 }

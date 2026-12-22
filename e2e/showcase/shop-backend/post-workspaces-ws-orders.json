@@ -128,10 +128,13 @@
 			},
 			"parameters": {
 				"respondWith": "json",
-				"responseCode": 409,
+				"responseCode": {
+					"mode": "expression",
+					"value": "{{ $json.error.constraint === 'stock_not_negative' || $json.error.code === '23505' ? 409 : 503 }}"
+				},
 				"responseBodyJSON": {
 					"mode": "expression",
-					"value": "{{ JSON.stringify({ error: $json.error.constraint === 'stock_not_negative' ? 'Out of stock.' : $json.error.code === '23505' ? 'This order was already placed.' : 'The order was not placed.' }) }}"
+					"value": "{{ JSON.stringify({ error: $json.error.constraint === 'stock_not_negative' ? 'Out of stock.' : $json.error.code === '23505' ? 'This order was already placed.' : 'Please try again.' }) }}"
 				}
 			}
 		}

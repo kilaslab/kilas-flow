@@ -2,6 +2,7 @@ package nodes
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -66,12 +67,12 @@ func jwtNode() node.Definition {
 			},
 			{
 				Key: "claims", Label: "Claims", Kind: node.PropertyJSON, Default: "{}",
-				Description: "What the token says, as a JSON object such as {\"sub\": \"{{ $json.id }}\", \"role\": \"admin\"}. Anyone who holds the token can read it. The time of signing is added as iat.",
+				Description: "What the token says, as a JSON object. Write anything a user typed as {{ { sub: String($json.id), name: $json.name } }}, not between quotes inside the JSON, where it could add claims of its own. Anyone who holds the token can read it. The time of signing is added as iat.",
 				VisibleWhen: when(JWTOperationSign),
 			},
 			{
 				Key: "expiresIn", Label: "Expires In (Seconds)", Kind: node.PropertyNumber, Default: 3600,
-				Description: "How long the token is accepted, written as exp. 0 makes one that never expires. A token cannot be taken back, so keep it short and give a longer one only to refresh it.",
+				Description: "How long the token is accepted, written as exp. 0 makes one that never expires. A token cannot be taken back, so keep it short. Every endpoint that uses this credential accepts it: sign a token that is for something else, such as a password reset, with another credential.",
 				VisibleWhen: when(JWTOperationSign),
 			},
 			{
@@ -81,12 +82,12 @@ func jwtNode() node.Definition {
 			},
 			{
 				Key: "issuer", Label: "Issuer", Kind: node.PropertyString,
-				Description: "Accept only a token whose iss claim is this. Empty accepts any.",
+				Description: "Accept only a token whose iss claim is this. Left out, any is accepted.",
 				VisibleWhen: when(JWTOperationVerify),
 			},
 			{
 				Key: "audience", Label: "Audience", Kind: node.PropertyString,
-				Description: "Accept only a token whose aud claim names this. Empty accepts any.",
+				Description: "Accept only a token whose aud claim names this. Left out, any is accepted.",
 				VisibleWhen: when(JWTOperationVerify),
 			},
 			{
@@ -150,13 +151,13 @@ func executeJWT(ctx context.Context, ir workflow.IRNode, input workflow.NodeInpu
 			name = "token"
 			result, err = signJWT(parameters, credentialFields)
 		case JWTOperationVerify:
-			result, err = verifyJWT(parameters, credentialFields)
+			result, err = verifyJWT(ir.Parameters, parameters, credentialFields)
 		case JWTOperationDecode:
 			claims := jwt.MapClaims{}
-			if _, _, parseErr := jwt.NewParser().ParseUnverified(presentedJWT(parameters), claims); parseErr != nil {
+			if _, _, parseErr := jwt.NewParser(jwt.WithJSONNumber()).ParseUnverified(presentedJWT(parameters), claims); parseErr != nil {
 				err = errors.New("this is not a JSON Web Token")
 			}
-			result = map[string]any(claims)
+			result = jwtkey.Claims(claims)
 		default:
 			err = fmt.Errorf("operation %q is not supported: use sign, verify or decode", operation)
 		}
@@ -174,6 +175,9 @@ func executeJWT(ctx context.Context, ir workflow.IRNode, input workflow.NodeInpu
 }
 
 func signJWT(parameters map[string]any, credential func() (map[string]string, error)) (any, error) {
+	if text, isText := parameters["claims"].(string); isText && repeatsAKey(text) {
+		return nil, errors.New("the claims name one member twice: build them as an object, {{ { sub: $json.id } }}, so a value cannot add claims of its own")
+	}
 	given, err := jsonObjectParameter(parameters["claims"], "claims")
 	if err != nil {
 		return nil, err
@@ -214,7 +218,7 @@ func signJWT(parameters map[string]any, credential func() (map[string]string, er
 // maxJWTSeconds is a hundred years, past which a number is a mistake.
 const maxJWTSeconds = 100 * 365 * 24 * 3600
 
-func verifyJWT(parameters map[string]any, credential func() (map[string]string, error)) (any, error) {
+func verifyJWT(written, parameters map[string]any, credential func() (map[string]string, error)) (any, error) {
 	fields, err := credential()
 	if err != nil {
 		return nil, err
@@ -223,18 +227,24 @@ func verifyJWT(parameters map[string]any, credential func() (map[string]string, 
 	if err != nil {
 		return nil, fmt.Errorf("the JWT credential %w", err)
 	}
-	options := []jwt.ParserOption{jwt.WithValidMethods([]string{algorithm})}
-	if issuer := cryptoText(parameters["issuer"], ""); issuer != "" {
-		options = append(options, jwt.WithIssuer(issuer))
-	}
-	if audience := cryptoText(parameters["audience"], ""); audience != "" {
-		options = append(options, jwt.WithAudience(audience))
+	options := []jwt.ParserOption{jwt.WithValidMethods([]string{algorithm}), jwt.WithJSONNumber()}
+	for name, option := range map[string]func(string) jwt.ParserOption{
+		"issuer":   jwt.WithIssuer,
+		"audience": func(audience string) jwt.ParserOption { return jwt.WithAudience(audience) },
+	} {
+		wanted := cryptoText(parameters[name], "")
+		if wanted != "" {
+			options = append(options, option(wanted))
+		} else if expression.IsExpression(written[name]) {
+			// Skipping the check would accept every token over a misspelt variable.
+			return nil, fmt.Errorf("the %s to check for came out empty", name)
+		}
 	}
 	claims := jwt.MapClaims{}
 	if _, err := jwt.ParseWithClaims(presentedJWT(parameters), claims, func(*jwt.Token) (any, error) { return key, nil }, options...); err != nil {
 		return nil, jwtRefusal(err)
 	}
-	return map[string]any(claims), nil
+	return jwtkey.Claims(claims), nil
 }
 
 // jwtRefusal says why a token was refused in words that never repeat it.
@@ -263,4 +273,45 @@ func presentedJWT(parameters map[string]any) string {
 		return strings.TrimSpace(rest)
 	}
 	return token
+}
+
+// repeatsAKey reports whether an object in text names a member twice, at any
+// depth. Reading one keeps the last, so a value written into the text without
+// escaping could replace the claim before it.
+func repeatsAKey(text string) bool {
+	decoder := json.NewDecoder(strings.NewReader(text))
+	type level struct {
+		names map[string]bool
+		value bool
+	}
+	var open []level
+	for {
+		token, err := decoder.Token()
+		if err != nil {
+			// The end, or no JSON at all, which reading the claims reports.
+			return false
+		}
+		if closing, isDelimiter := token.(json.Delim); isDelimiter && (closing == '}' || closing == ']') {
+			open = open[:len(open)-1]
+			continue
+		}
+		if len(open) > 0 && open[len(open)-1].names != nil {
+			at := &open[len(open)-1]
+			if !at.value {
+				name, _ := token.(string)
+				if at.names[name] {
+					return true
+				}
+				at.names[name], at.value = true, true
+				continue
+			}
+			at.value = false
+		}
+		switch token {
+		case json.Delim('{'):
+			open = append(open, level{names: map[string]bool{}})
+		case json.Delim('['):
+			open = append(open, level{})
+		}
+	}
 }

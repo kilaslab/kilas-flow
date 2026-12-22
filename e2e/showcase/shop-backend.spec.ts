@@ -190,6 +190,8 @@ test('50 a backend made of workflows', async ({ page }) => {
 		const refused = orders.filter((order) => order.status === 409);
 		expect(placed).toHaveLength(25);
 		expect(refused).toHaveLength(35);
+		// The workflow told a check of the database from an outage by its name.
+		expect(new Set(refused.map((order) => order.body.error))).toEqual(new Set(['Out of stock.']));
 		expect(await shop.sql('SELECT stock FROM products')).toBe('0');
 		log.push(placed[0], refused[0]);
 		log[log.length - 1].shown += '\n\n# 60 of these at the same moment, 25 in stock: 25 placed, 35 refused, stock 0';

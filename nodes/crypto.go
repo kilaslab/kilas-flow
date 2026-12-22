@@ -141,7 +141,7 @@ func cryptoNode() node.Definition {
 			},
 			{
 				Key: "passwordHash", Label: "Password Hash", Kind: node.PropertyString,
-				Description: "The stored hash, Argon2id or bcrypt. The result is true or false. An empty one, for a user that does not exist, is false after the same time, so an answer does not tell who has an account.",
+				Description: "The stored hash, Argon2id or bcrypt. The result is true or false. An empty one, for a user that does not exist, is false after the time a hash made here takes, so an answer does not tell who has an account.",
 				VisibleWhen: whenAction(CryptoActionVerifyPassword),
 			},
 			{

@@ -27,10 +27,12 @@ const (
 	maxPasswordSize = 4096
 	// A hash read from a table says what it costs to check. These bound it, so
 	// a row somebody planted cannot take the server's memory or minutes.
-	maxPasswordMemoryKiB = 256 * 1024
-	maxPasswordPasses    = 16
-	maxPasswordThreads   = 16
-	maxBcryptCost        = 15
+	// The product of memory and passes is what the time goes by: this much is
+	// about a second.
+	maxPasswordMemoryKiB = 128 * 1024
+	maxPasswordWorkKiB   = 512 * 1024
+	maxPasswordThreads   = 8
+	maxBcryptCost        = 14
 )
 
 // passwordTurns lets only as many passwords be worked on at once as there are
@@ -73,8 +75,9 @@ func hashPassword(ctx context.Context, password string) (string, error) {
 // bcrypt, the form most frameworks and Supabase store.
 //
 // An empty hash is a user that was not found. It never matches, and takes as
-// long as one that does, so the time of an answer does not tell a caller which
-// addresses have an account.
+// long as checking a hash made here, so the time of an answer does not tell a
+// caller which addresses have an account. A hash made elsewhere may cost more or
+// less than that.
 func passwordMatches(ctx context.Context, password, hash string) (bool, error) {
 	if len(password) > maxPasswordSize {
 		return false, nil
@@ -114,7 +117,7 @@ func argonMatches(password, hash string) (bool, error) {
 		return false, damaged
 	}
 	if _, err := fmt.Sscanf(parts[3], "m=%d,t=%d,p=%d", &memory, &passes, &threads); err != nil ||
-		memory < 8 || memory > maxPasswordMemoryKiB || passes < 1 || passes > maxPasswordPasses || threads < 1 || threads > maxPasswordThreads {
+		memory < 8 || memory > maxPasswordMemoryKiB || passes < 1 || passes > maxPasswordWorkKiB/memory || threads < 1 || threads > maxPasswordThreads {
 		return false, damaged
 	}
 	salt, saltErr := base64.RawStdEncoding.DecodeString(strings.TrimRight(parts[4], "="))

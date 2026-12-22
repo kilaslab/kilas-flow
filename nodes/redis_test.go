@@ -554,6 +554,7 @@ func TestRedisStoresOnACondition(t *testing.T) {
 	wantRedisItems(t, "read back", runRedis(t, server, map[string]any{"operation": "get", "key": "lock", "propertyName": "v"}), map[string]any{"v": "e"})
 	for name, parameters := range map[string]map[string]any{
 		"a hash":             {"operation": "set", "key": "h", "keyType": "hash", "value": map[string]any{"a": "1"}, "condition": "ifMissing"},
+		"a lock without end": {"operation": "set", "key": "h", "keyType": "string", "value": "x", "condition": "ifMissing", "expire": true, "ttl": "5m"},
 		"a condition of old": {"operation": "set", "key": "h", "keyType": "string", "value": "x", "condition": "maybe"},
 	} {
 		if _, err := runRedisWith(t, redisPolicy(server), redisCredential(server, nil), parameters); err == nil {

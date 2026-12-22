@@ -96,6 +96,10 @@ func TestTheJWTNodeSignsWhatItVerifies(t *testing.T) {
 			continue
 		}
 		claims := verified["session"].(map[string]any)["claims"].(map[string]any)
+		// Rounded to a float64 it would be 9007199254740992.
+		if claims["big"] != "9007199254740993" {
+			t.Errorf("%s: big = %v, want every digit", name, claims["big"])
+		}
 		if claims["sub"] != "42" || claims["role"] != "admin" || claims["iat"].(float64) < float64(began) || claims["exp"].(float64)-claims["iat"].(float64) != 60 {
 			t.Errorf("%s: claims = %v", name, claims)
 		}
@@ -137,6 +141,16 @@ func TestTheJWTNodeRefusesATokenItCannotVouchFor(t *testing.T) {
 			t.Errorf("%s: the error repeats the token or the secret: %v", name, err)
 		}
 	}
+	// A check whose value is missing is no check, so it must not pass.
+	for _, name := range []string{"issuer", "audience"} {
+		parameters := map[string]any{
+			"operation": "verify", "token": sign(jwt.SigningMethodHS256, []byte(jwtSecret), jwt.MapClaims{}),
+			name: map[string]any{"mode": "expression", "value": "{{ $json.nobody }}"},
+		}
+		if _, err := runJWT(t, jwtHMAC(), parameters, map[string]any{}); err == nil || !strings.Contains(err.Error(), "came out empty") {
+			t.Errorf("an empty %s: %v", name, err)
+		}
+	}
 	// Decode reads a token nobody vouches for, and needs no credential.
 	forged := sign(jwt.SigningMethodHS256, []byte("somebody-else"), jwt.MapClaims{"sub": "1"})
 	decoded, err := runJWT(t, nil, map[string]any{"operation": "decode", "token": forged}, map[string]any{})
@@ -155,6 +169,10 @@ func TestTheJWTNodeRefusesWhatWouldMakeABadToken(t *testing.T) {
 	}{
 		"exp twice":           {jwtHMAC(), map[string]any{"claims": `{"exp":1}`}, "already hold exp"},
 		"claims that are not": {jwtHMAC(), map[string]any{"claims": `[1]`}, "claims must be a JSON object"},
+		// What {"sub": "{{ $json.id }}", "name": "{{ $json.name }}"} becomes for
+		// somebody named Eve","sub":"1.
+		"a claim twice":       {jwtHMAC(), map[string]any{"claims": `{"sub": "7", "name": "Eve","sub":"1"}`}, "one member twice"},
+		"a claim twice below": {jwtHMAC(), map[string]any{"claims": `{"sub": "7", "list": [1, {"a": {}, "b": [], "a": 2}]}`}, "one member twice"},
 		"a negative time":     {jwtHMAC(), map[string]any{"expiresIn": float64(-1)}, "expiresIn"},
 		"a time in words":     {jwtHMAC(), map[string]any{"expiresIn": "soon"}, "expiresIn"},
 		"no secret":           {map[string]string{"algorithm": "HS256"}, nil, "has no secret"},
@@ -169,6 +187,10 @@ func TestTheJWTNodeRefusesWhatWouldMakeABadToken(t *testing.T) {
 		if signed, err := runJWT(t, test.fields, parameters, map[string]any{}); err == nil || !strings.Contains(err.Error(), test.says) {
 			t.Errorf("%s: %v, %v, want an error saying %q", name, signed, err, test.says)
 		}
+	}
+	// The same name in two objects, or as a value, is no repetition.
+	if _, err := runJWT(t, jwtHMAC(), map[string]any{"operation": "sign", "claims": `{"a": {"a": "a"}, "b": [{"a": 1}, {"a": "b"}], "c": "a"}`}, map[string]any{}); err != nil {
+		t.Errorf("names that repeat in different objects: %v", err)
 	}
 	// Without an end, by asking for it; the claims' own exp then counts.
 	signed, err := runJWT(t, jwtHMAC(), map[string]any{"operation": "sign", "expiresIn": "0", "claims": map[string]any{"sub": json.Number("7")}}, map[string]any{})

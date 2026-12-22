@@ -84,6 +84,7 @@ func TestAHashThatWouldCostTooMuchIsRefused(t *testing.T) {
 	for _, hash := range []string{
 		"$argon2id$v=19$m=4194304,t=2,p=1$" + salt + "$" + key,
 		"$argon2id$v=19$m=19456,t=1000000,p=1$" + salt + "$" + key,
+		"$argon2id$v=19$m=131072,t=5,p=1$" + salt + "$" + key,
 		"$argon2id$v=19$m=19456,t=2,p=0$" + salt + "$" + key,
 		"$argon2id$v=19$m=-1,t=2,p=1$" + salt + "$" + key,
 		"$argon2id$v=16$m=19456,t=2,p=1$" + salt + "$" + key,

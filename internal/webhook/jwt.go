@@ -32,7 +32,7 @@ func verifyJWT(r *http.Request, fields map[string]string) (map[string]any, int, 
 	// what n8n's jwt.verify does; a token with no `exp` never expires and is
 	// accepted, as it is there. `iat` is not checked — the library validates it
 	// only under jwt.WithIssuedAt(), which this server does not pass.
-	parsed, err := jwt.Parse(strings.TrimSpace(presented), func(*jwt.Token) (any, error) { return key, nil }, jwt.WithValidMethods([]string{algorithm}))
+	parsed, err := jwt.Parse(strings.TrimSpace(presented), func(*jwt.Token) (any, error) { return key, nil }, jwt.WithValidMethods([]string{algorithm}), jwt.WithJSONNumber())
 	if err != nil {
 		return nil, http.StatusUnauthorized, errors.New("This token was not accepted.")
 	}
@@ -40,7 +40,7 @@ func verifyJWT(r *http.Request, fields map[string]string) (map[string]any, int, 
 	if !ok {
 		return nil, http.StatusInternalServerError, errors.New("This token's payload could not be read.")
 	}
-	return map[string]any(claims), 0, nil
+	return jwtkey.Claims(claims), 0, nil
 }
 
 // jwtClaimsKey carries a verified token's payload from admit to the item shape.

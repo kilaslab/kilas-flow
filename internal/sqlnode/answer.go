@@ -19,6 +19,16 @@ type Answered struct {
 func (answer *Answered) Error() string { return answer.cause.Error() }
 func (answer *Answered) Unwrap() error { return answer.cause }
 
+// sanitized is the same description on a message that Sanitize has cleaned. It
+// lets go of the driver's own error, which may still hold the DSN.
+func sanitized(err error, message string) error {
+	var answer *Answered
+	if errors.As(err, &answer) {
+		return &Answered{cause: errors.New(message), fields: answer.fields}
+	}
+	return errors.New(message)
+}
+
 // ItemErrorFields puts the description on the error item: code is the
 // PostgreSQL SQLSTATE or the MySQL error number, as text, with the constraint,
 // table and column where the server names them.

@@ -1311,6 +1311,9 @@ func normalize(value any) any {
 // rather than in the node package because the credential test endpoint reports
 // the same driver errors to a browser: a second copy would guarantee the next
 // tuning landed in one of them only.
+//
+// What the server said about a failed statement stays with it (see Answered);
+// the driver's own error does not.
 func Sanitize(err error) error {
 	if err == nil {
 		return nil
@@ -1327,7 +1330,7 @@ func Sanitize(err error) error {
 			message = "[redacted]" + message[at:]
 		}
 	}
-	return fmt.Errorf("%s", message)
+	return sanitized(err, message)
 }
 
 // redactURLCredentials replaces the userinfo of every URL of one scheme.

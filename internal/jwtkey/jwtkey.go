@@ -6,8 +6,10 @@ import (
 	"crypto/ecdsa"
 	"crypto/rsa"
 	"crypto/x509"
+	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"math"
 	"strings"
 )
 
@@ -168,5 +170,45 @@ func parsePrivateKey(encoded string, family string) (any, bool) {
 		} else if key, err := x509.ParseECPrivateKey(block.Bytes); err == nil {
 			return key, true
 		}
+	}
+}
+
+// Claims reads what a token says into item data. A number is a float64, as
+// everywhere in an item, unless that would change it. A whole number past 2^53,
+// as many databases number their rows, is kept as its digits in text, because
+// rounded it would be somebody else's.
+func Claims(claims map[string]any) map[string]any {
+	out := make(map[string]any, len(claims))
+	for name, value := range claims {
+		out[name] = claim(value)
+	}
+	return out
+}
+
+func claim(value any) any {
+	switch typed := value.(type) {
+	case map[string]any:
+		return Claims(typed)
+	case []any:
+		out := make([]any, len(typed))
+		for index, element := range typed {
+			out[index] = claim(element)
+		}
+		return out
+	case json.Number:
+		number, err := typed.Float64()
+		if err != nil {
+			return typed.String()
+		}
+		if whole, err := typed.Int64(); err == nil {
+			if whole > 1<<53 || whole < -(1<<53) {
+				return typed.String()
+			}
+		} else if number == math.Trunc(number) && !strings.ContainsAny(typed.String(), ".eE") {
+			return typed.String()
+		}
+		return number
+	default:
+		return value
 	}
 }

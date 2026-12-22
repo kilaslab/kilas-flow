@@ -151,10 +151,13 @@
 			},
 			"parameters": {
 				"respondWith": "json",
-				"responseCode": 409,
+				"responseCode": {
+					"mode": "expression",
+					"value": "{{ $json.error.code === '23505' ? 409 : 503 }}"
+				},
 				"responseBodyJSON": {
 					"mode": "expression",
-					"value": "{{ JSON.stringify({ error: \"That SKU exists.\" }) }}"
+					"value": "{{ JSON.stringify({ error: $json.error.code === '23505' ? 'That SKU exists.' : 'Please try again.' }) }}"
 				}
 			}
 		}

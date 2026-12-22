@@ -53,6 +53,9 @@ Webhook**
 4. An **IF** on `{{ $json.id }}` answers `201`, or `409` when the address is
    taken.
 
+Give this endpoint a rate limit too: hashing a password is slow on purpose, and
+costs your server the same for a stranger as for a customer.
+
 ## Log in
 
 **API Endpoint** `POST /v1/login` → **PostgreSQL** → **Crypto** → **IF** →
@@ -69,16 +72,22 @@ Webhook**
 2. Crypto, *Action* **Verify Password**, *Password*
    `{{ $('API Endpoint').item.json.body.password }}`, *Password Hash*
    `{{ $json.password_hash }}`, *Property Name* `matches`. An empty hash is
-   false and takes as long as a wrong password, so the time of an answer does
-   not tell who has an account.
+   false and takes as long as checking a hash that Crypto made, so the time of an
+   answer does not tell who has an account. If your users came from another system
+   with bcrypt hashes, let the query answer with a bcrypt hash of the same cost for
+   an unknown address instead of nothing, made from a long random password.
 3. IF `{{ $json.matches }}` is true, else answer `401`, with the same words for
    an unknown address and a wrong password.
-4. JWT, *Operation* **Sign**, *Claims* `{"sub": "{{ $json.id }}"}`, *Expires In*
-   `3600`, with the JWT Auth credential.
+4. JWT, *Operation* **Sign**, *Claims* `{{ { sub: String($json.id) } }}`,
+   *Expires In* `3600`, with the JWT Auth credential. Build the claims as an
+   object like this rather than as text with values between quotes: a name that
+   holds a quote could otherwise add a claim of its own.
 5. Respond with `{{ JSON.stringify({ token: $json.token }) }}`.
 
-Set the endpoint's rate limit low, for instance 10 requests a minute for each
-address, so nobody can try passwords in bulk.
+Set the endpoint's rate limit low, for instance 10 requests a minute, so nobody
+can try passwords in bulk. It is counted for each network address that connects to
+KilasFlow. Behind a reverse proxy that is the proxy's, and all your users share the
+one limit: limit there by the caller's address instead.
 
 ## Ask for the token
 
@@ -91,5 +100,13 @@ A token cannot be taken back before it expires. Keep it short, and when you need
 to end sessions at once, keep a `session_version` on the user, put it in the
 claims, and compare the two in the query that reads the user.
 
-A stored run shows a password and a token as `[redacted]` where the field is
-named after what it holds, as `password` and `token` are. Keep those names.
+Every endpoint that uses the credential accepts every token signed with it. Sign a
+token that is for something else, such as a password reset or a longer one to log in
+again with, with a JWT Auth credential of its own.
+
+## What the runs keep
+
+Whoever opens a run sees `[redacted]` for a field named `password` or `token`, so
+keep those names. The database holds what the caller sent, the password included,
+for as long as the run is kept. In the settings of the sign up and log in
+workflows, save neither successful nor failed runs.
