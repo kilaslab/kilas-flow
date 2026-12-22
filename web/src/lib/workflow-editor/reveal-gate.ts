@@ -26,15 +26,18 @@ export function createRevealGate(reveal: (nodeID: string) => void) {
 			reveal(nodeID);
 		},
 		/**
-		 * The menu closed. `pay` is false when the user is already pointing at
-		 * something else or moving the canvas: a pan then would pull the target
-		 * out from under the pointer.
+		 * The menu closed. `pay` is false when the user is pressing or moving
+		 * the canvas: a pan then would pull the target out from under the
+		 * pointer. The pan stays owed, because a second right click on the same
+		 * node changes no selection and so asks for nothing: its menu pays for
+		 * the first. Any other selection replaces it.
 		 */
 		release({ pay }: { pay: boolean }): void {
-			const nodeID = owed;
 			held = false;
+			if (!pay) return;
+			const nodeID = owed;
 			owed = null;
-			if (pay && nodeID) reveal(nodeID);
+			if (nodeID) reveal(nodeID);
 		}
 	};
 }

@@ -27,7 +27,20 @@ describe('the reveal gate', () => {
 		expect(revealed).toEqual(['b']);
 	});
 
-	it('forgets the pan when the user has moved on, and does not hold the next one', () => {
+	it('still owes the pan when a second right click on the same node replaces the menu', () => {
+		const { revealed, gate: reveal } = gate();
+		reveal.hold();
+		reveal.request('a');
+		// The press closes the first menu; the node stays selected, so the
+		// second one opens without asking again.
+		reveal.release({ pay: false });
+		reveal.hold();
+		expect(revealed).toEqual([]);
+		reveal.release({ pay: true });
+		expect(revealed).toEqual(['a']);
+	});
+
+	it('drops the pan when the user has moved on, and does not hold the next one', () => {
 		const { revealed, gate: reveal } = gate();
 		reveal.hold();
 		reveal.request('a');

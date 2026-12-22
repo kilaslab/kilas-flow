@@ -1491,12 +1491,12 @@
 		return true;
 	}
 
-	function closeNodeMenu({ restoreFocus: restore }: { restoreFocus: boolean }) {
+	function closeNodeMenu({ restoreFocus: restore, onCanvas = false }: { restoreFocus: boolean; onCanvas?: boolean }) {
 		const menu = nodeMenu;
 		nodeMenu = null;
-		// Focus goes back to the node, so the node comes into view; closed by a
-		// press or a pan somewhere else, the canvas is left as it is.
-		reveals.release({ pay: restore });
+		// The node comes into view now, unless the canvas itself is what the
+		// user is pressing or moving: it must not slide away under them.
+		reveals.release({ pay: !onCanvas });
 		if (restore && menu) restoreFocus(menu.returnFocus);
 	}
 
@@ -2694,7 +2694,7 @@
 				onnodecontextmenu={onNodeContextMenu}
 				onmovestart={() => {
 					// A pan or zoom moves the node out from under its menu.
-					if (nodeMenu) closeNodeMenu({ restoreFocus: false });
+					if (nodeMenu) closeNodeMenu({ restoreFocus: false, onCanvas: true });
 				}}
 				ariaLabelConfig={ariaLabels}
 				onpaneclick={() => onSelectionChange({ nodes: [], edges: [] })}
@@ -2760,7 +2760,7 @@
 			{#if nodeMenu && nodeMenuEntries.length > 0 && canvasRegion}
 				<NodeContextMenu
 					at={nodeMenu.at}
-					area={{ width: canvasRegion.clientWidth, height: canvasRegion.clientHeight }}
+					area={{ width: canvasWidth, height: canvasHeight }}
 					items={nodeMenuEntries}
 					label={nodeMenuName}
 					mac={macKeys}

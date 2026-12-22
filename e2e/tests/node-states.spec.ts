@@ -210,10 +210,43 @@ test('the menu of a node the opening inspector cuts off stays open, and the node
 	// canvas holds still under the menu: panning to the node closed it.
 	expect(await overflow()).toBeGreaterThan(0);
 	await expect(menu(page)).toHaveAccessibleName('Actions for Disabled Set');
+	// The menu was asked for at the node's centre, which would run it under
+	// the rail: it is kept inside the canvas the rail leaves.
+	const [box, area] = [(await menu(page).boundingBox())!, (await canvas(page).boundingBox())!];
+	expect(box.x + box.width).toBeLessThanOrEqual(area.x + area.width);
 
 	await page.keyboard.press('Escape');
 	await expect(menu(page)).toHaveCount(0);
 	await expect(node(page, 'off')).toBeFocused();
+	await expect.poll(overflow).toBeLessThanOrEqual(0);
+});
+
+test('a node cut off by the inspector comes into view when its menu is left for the inspector, or reopened and closed', async ({ page, server }) => {
+	await open(page, server.baseURL);
+	const overflow = async () => {
+		const [tile, area] = [(await node(page, 'off').boundingBox())!, (await canvas(page).boundingBox())!];
+		return tile.x + tile.width - (area.x + area.width - 16);
+	};
+	const inspector = page.getByTestId('node-inspector');
+
+	await node(page, 'off').click({ button: 'right' });
+	await expect(menu(page)).toBeVisible();
+	await expect(inspector).toBeVisible();
+	expect(await overflow()).toBeGreaterThan(0);
+	await inspector.getByRole('tab').first().click();
+	await expect(menu(page)).toHaveCount(0);
+	await expect.poll(overflow).toBeLessThanOrEqual(0);
+
+	// A second right click on the node closes the first menu with a press on
+	// the canvas and changes no selection: the pan is still owed.
+	await page.reload();
+	await expect(node(page, 'off')).toBeVisible();
+	await node(page, 'off').click({ button: 'right' });
+	await expect(inspector).toBeVisible();
+	await node(page, 'off').click({ button: 'right', position: { x: 6, y: 6 } });
+	await expect(menu(page)).toBeVisible();
+	expect(await overflow()).toBeGreaterThan(0);
+	await page.keyboard.press('Escape');
 	await expect.poll(overflow).toBeLessThanOrEqual(0);
 });
 
