@@ -622,16 +622,33 @@ func nodeReadMethod(name string, pick func([]any) any) func(any, []any) (any, er
 			if err != nil {
 				return nil, err
 			}
-			return pick(list), nil
+			return pick(wrapItems(needed(name, list))), nil
 		}
 		if len(args) > 0 {
 			return nil, fixed(0).check(name, len(args))
+		}
+		if source, ok := receiver.(inputSource); ok {
+			return pick(wrapItems(needed(name, source.items()))), nil
 		}
 		list, ok := listFrom(receiver)
 		if !ok {
 			return nil, fmt.Errorf("%s() needs a list or a node", name)
 		}
 		return pick(list), nil
+	}
+}
+
+// needed is as much of a list as the read of that name looks at. Every item of a
+// node may ask for the first one, and wrapping the whole list for each of them
+// takes the square of its length.
+func needed(name string, items []map[string]any) []map[string]any {
+	switch {
+	case len(items) < 2 || name == "all":
+		return items
+	case name == "first":
+		return items[:1]
+	default:
+		return items[len(items)-1:]
 	}
 }
 

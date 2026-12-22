@@ -57,7 +57,7 @@ type nodeRead struct {
 // does not have it. The run may be the node's latest by its number or as
 // n8n's -1; an earlier one is refused rather than answered with the latest —
 // the same words the Code node's read and `$items(name, output, run)` use.
-func (read nodeRead) list(label string, args []any) ([]any, error) {
+func (read nodeRead) list(label string, args []any) ([]map[string]any, error) {
 	output := -1
 	if len(args) > 0 && !isNullish(args[0]) {
 		index, ok := wholeIndex(args[0])
@@ -73,15 +73,15 @@ func (read nodeRead) list(label string, args []any) ([]any, error) {
 	}
 	if output < 0 {
 		if start, count, ok := outputSlice(read.lengths, len(read.items), read.branch); ok {
-			return wrapItems(read.items[start : start+count]), nil
+			return read.items[start : start+count], nil
 		}
-		return wrapItems(read.items), nil
+		return read.items, nil
 	}
 	start, count, ok := outputSlice(read.lengths, len(read.items), output)
 	if !ok {
 		return nil, fmt.Errorf("%s %s", label, noOutputMessage(read.name, strconv.Itoa(output)))
 	}
-	return wrapItems(read.items[start : start+count]), nil
+	return read.items[start : start+count], nil
 }
 
 // nodeReadOf reads the state a node view carries for `.all()`, `.first()` and

@@ -3,9 +3,11 @@ package engine
 import (
 	"context"
 	"fmt"
+	"maps"
 	"net/http"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/expression"
@@ -242,6 +244,46 @@ func (request Request) resolveCredential(ctx context.Context, ir workflow.IRNode
 	return resolved, true, nil
 }
 
+// inputView is a node's input as $input reads it: each port's items without
+// what surrounds their data. It is made once for the items of one invocation,
+// because every one of them has the whole list in its context, and a list as
+// long as itself for each was the most that a node over many items did.
+type inputView struct {
+	mu    sync.Mutex
+	from  workflow.NodeInput
+	ports map[string][]map[string]any
+}
+
+// of returns the view of input, which is nearly always the one it has. It is
+// made anew when a port has another list, by its place or its length. No
+// executor swaps the data of an item within one.
+func (view *inputView) of(input workflow.NodeInput) map[string][]map[string]any {
+	if view == nil {
+		return inputPorts(input)
+	}
+	view.mu.Lock()
+	defer view.mu.Unlock()
+	same := func(port []workflow.Item, other []workflow.Item) bool {
+		return len(port) == len(other) && (len(port) == 0 || &port[0] == &other[0])
+	}
+	if view.ports == nil || !maps.EqualFunc(view.from, input, same) {
+		view.from, view.ports = maps.Clone(input), inputPorts(input)
+	}
+	return view.ports
+}
+
+func inputPorts(input workflow.NodeInput) map[string][]map[string]any {
+	ports := make(map[string][]map[string]any, len(input))
+	for port, items := range input {
+		data := make([]map[string]any, len(items))
+		for position, item := range items {
+			data[position] = item.JSON
+		}
+		ports[port] = data
+	}
+	return ports
+}
+
 // ExpressionContext assembles the approved roots for one item.
 //
 // Shared by every executor that resolves parameters, so a `{{ }}` in an HTTP
@@ -249,17 +291,9 @@ func (request Request) resolveCredential(ctx context.Context, ir workflow.IRNode
 // all see exactly the same data. The routing interpreter adds its own three
 // roots on top of this; it does not build a different context.
 func (request Request) ExpressionContext(item workflow.Item, input workflow.NodeInput, index int) expression.Context {
-	inputItems := make(map[string][]map[string]any, len(input))
-	for port, portItems := range input {
-		converted := make([]map[string]any, len(portItems))
-		for position, portItem := range portItems {
-			converted[position] = portItem.JSON
-		}
-		inputItems[port] = converted
-	}
 	return expression.Context{
 		JSON:  item.JSON,
-		Input: inputItems,
+		Input: request.inputs.of(input),
 		Nodes: request.NodeOutputs,
 		// Pairing is done here rather than left to each node, because this is
 		// the one place every executor's expression context is built: an

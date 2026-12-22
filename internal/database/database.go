@@ -70,6 +70,10 @@ func Open(ctx context.Context, cfg config.Database, log *slog.Logger) (*DB, erro
 		open, idle := cfg.PoolSize(0)
 		sqlDB.SetMaxOpenConns(open)
 		sqlDB.SetMaxIdleConns(idle)
+		// A connection keeps the last statement's values until its next one,
+		// which after a run over a large body is megabytes each, and the pool
+		// uses the most recent ones first.
+		sqlDB.SetConnMaxIdleTime(time.Minute)
 	}
 	sqlDB.SetConnMaxLifetime(time.Hour)
 

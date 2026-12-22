@@ -151,3 +151,40 @@ func TestALongLoopCostsItsLength(t *testing.T) {
 		t.Errorf("a loop 4 times as long allocated %.1f times as much (%d against %d bytes)", ratio, long, short)
 	}
 }
+
+// So does a node that reads an expression for each of its items.
+func TestAnExpressionPerItemCostsTheItems(t *testing.T) {
+	allocated := func(count int) uint64 {
+		items := make([]any, count)
+		for index := range items {
+			items[index] = map[string]any{"n": float64(index)}
+		}
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		result := sharedDataRun(t, workflow.Document{
+			ID: "wf_many_items", Name: "Many items",
+			Nodes: []workflow.Node{
+				{ID: "manual", Name: "Manual Trigger", Type: "kilasflow.manual", TypeVersion: workflow.V(1)},
+				{ID: "split", Name: "Split Out", Type: nodes.SplitOutNodeType, TypeVersion: workflow.V(1),
+					Parameters: map[string]any{"fieldToSplitOut": "items"}},
+				{ID: "set", Name: "Set", Type: "kilasflow.set", TypeVersion: workflow.V(1),
+					Parameters: map[string]any{"assignments": map[string]any{
+						"next": map[string]any{"mode": "expression", "value": "{{ $json.n + 1 }}"},
+						"of":   map[string]any{"mode": "expression", "value": "{{ $input.last().json.n + 1 }}"},
+					}}},
+			},
+			Connections: []workflow.Connection{mainEdge("manual-split", "manual", "main", "split"), mainEdge("split-set", "split", "main", "set")},
+		}, map[string]any{"items": items})
+		runtime.ReadMemStats(&after)
+		last := result.Output["set"][0][count-1].JSON
+		if last["next"] != float64(count) || last["of"] != float64(count) {
+			t.Fatalf("the last item = %v, want next and of to be %d", last, count)
+		}
+		return after.TotalAlloc - before.TotalAlloc
+	}
+	allocated(10)
+	short, long := allocated(500), allocated(5000)
+	if ratio := float64(long) / float64(short); ratio > 15 {
+		t.Errorf("ten times the items allocated %.1f times as much (%d against %d bytes)", ratio, long, short)
+	}
+}
