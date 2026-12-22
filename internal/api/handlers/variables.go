@@ -154,7 +154,7 @@ func (handler *Variables) problem(ctx context.Context, err error) error {
 		return fieldProblem(http.StatusConflict, "key", "Key is already used by another variable. Choose another key.")
 	case errors.Is(err, repository.ErrVariableInvalid):
 		return invalidProblem(err, strings.TrimPrefix(err.Error(), repository.ErrVariableInvalid.Error()+": "))
-	case internalFailure(err):
+	case internalFailure(err) || connectionLost(err):
 		return serverProblem(ctx, "variable operation failed", err)
 	default:
 		return invalidProblem(err, err.Error())

@@ -1106,7 +1106,7 @@ func (handler *Datastores) problem(ctx context.Context, err error) error {
 	// and its message names what to change. A failure underneath the engine is
 	// not: answering it 422 with the driver's own text presented a server fault
 	// as a caller mistake and disclosed the table and column names it named.
-	if internalFailure(err) {
+	if internalFailure(err) || connectionLost(err) {
 		return serverProblem(ctx, "datastore operation failed", err)
 	}
 	return invalidProblem(err, err.Error())
