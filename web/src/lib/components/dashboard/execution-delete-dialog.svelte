@@ -19,7 +19,8 @@
 		unfinished = 0,
 		busy = false,
 		error = null,
-		onConfirm
+		onConfirm,
+		onCloseAutoFocus
 	}: {
 		open?: boolean;
 		/** How many executions confirming will delete. */
@@ -29,6 +30,8 @@
 		busy?: boolean;
 		error?: string | null;
 		onConfirm: () => void;
+		/** Where focus goes when the dialog closes, for a list whose row is gone by then. */
+		onCloseAutoFocus?: (event: Event) => void;
 	} = $props();
 
 	const title = $derived(
@@ -48,7 +51,7 @@
 <!-- Closing is refused while a delete is in flight: the requests would carry on
      behind a dialog that no longer shows what they did. -->
 <Dialog.Root bind:open onOpenChange={(next) => { if (!next && busy) open = true; }}>
-	<Dialog.Content aria-describedby="delete-execution-description">
+	<Dialog.Content aria-describedby="delete-execution-description" {onCloseAutoFocus}>
 		<Dialog.Header>
 			<Dialog.Title>{title}</Dialog.Title>
 			<Dialog.Description id="delete-execution-description">

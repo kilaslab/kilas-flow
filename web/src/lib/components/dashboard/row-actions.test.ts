@@ -52,7 +52,10 @@ const LISTS = {
 	executions: { path: 'executions/+page.svelte', each: '{#each page.items as item' },
 	credentials: { path: 'credentials/+page.svelte', each: '{#each rows as credential' },
 	datastores: { path: 'datastores/+page.svelte', each: '{#each rows as datastore' },
-	'API keys': { path: 'settings/+page.svelte', each: '{#each rows as key' }
+	'API keys': { path: 'settings/+page.svelte', each: '{#each rows as key' },
+	variables: { path: '../../lib/components/dashboard/variables-section.svelte', each: '{#each rows as variable' },
+	schedules: { path: 'schedules/+page.svelte', each: '{#each rows as schedule' },
+	'endpoint keys': { path: '../../lib/endpoints/endpoint-keys.svelte', each: '{#each keys as key' }
 };
 
 /** The markup of one row: from its `{#each` to the matching `{/each}`. */
@@ -81,7 +84,7 @@ function heavyButtons(row: string): string[] {
 		.map(({ tag }) => tag);
 }
 
-describe('the five dashboard lists', () => {
+describe('the dashboard lists', () => {
 	it.each(Object.entries(LISTS))('%s: rows act through RowActions, with at most one filled or outline button', (_, list) => {
 		const row = rowSource(list);
 		expect(row).toContain('<RowActions');

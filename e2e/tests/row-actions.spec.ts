@@ -2,9 +2,9 @@ import type { Locator, Page } from '@playwright/test';
 
 import { test, expect } from '../fixtures';
 import { addColumn, apiJson, createDatastore, uniqueName } from '../fixtures/datastore';
-import { createCredential, createWorkflow, manualWorkflowDocument, runWorkflow, waitForExecution } from '../helpers/seed';
+import { createCredential, createSchedule, createWorkflow, manualWorkflowDocument, runWorkflow, waitForExecution } from '../helpers/seed';
 
-// FEAT-f3hx3a AC1, AC3 and AC5: the five dashboard lists offer what can be
+// FEAT-f3hx3a AC1, AC3 and AC5: the dashboard lists offer what can be
 // done with a row the same way: at most one inline icon button, then a "⋯"
 // menu. Nothing in a row is red until the user reaches for it, a row draws at
 // most one filled or outlined button, and numbers line up on the right.
@@ -24,9 +24,10 @@ async function openMenu(page: Page, name: string): Promise<Locator> {
 /**
  * The destructive action of a row whose menu holds only that, from the
  * keyboard alone: closing the menu and cancelling the confirm both give focus
- * back to the row's menu button, and confirming does it.
+ * back to the row's menu button, and confirming does it. The row's button is
+ * gone after that, so focus goes to `next`, not to the top of the page.
  */
-async function destroyWithKeyboard(page: Page, name: string, item: string, heading: string, confirm: string): Promise<void> {
+async function destroyWithKeyboard(page: Page, name: string, item: string, heading: string, confirm: string, next: Locator): Promise<void> {
 	const menu = await openMenu(page, name);
 	await expect(menu.getByRole('menuitem')).toHaveText([item]);
 	await page.keyboard.press('Escape');
@@ -51,13 +52,15 @@ async function destroyWithKeyboard(page: Page, name: string, item: string, headi
 	await expect(submit).toBeFocused();
 	await page.keyboard.press('Enter');
 	await expect(dialog).toBeHidden();
+	await expect(next).toBeFocused();
 }
 
 test('a credential is deleted through its row menu with the keyboard', async ({ page, server }) => {
 	const name = uniqueName('E2E Row Credential');
-	await createCredential(server.baseURL, { name, type: 'httpBearerAuth', fields: { token: 'e2e' } });
+	const other = uniqueName('E2E Kept Credential');
+	for (const each of [name, other]) await createCredential(server.baseURL, { name: each, type: 'httpBearerAuth', fields: { token: 'e2e' } });
 	await page.goto(`${server.baseURL}/credentials`);
-	await destroyWithKeyboard(page, name, 'Delete', `Delete ${name}?`, 'Delete');
+	await destroyWithKeyboard(page, name, 'Delete', `Delete ${name}?`, 'Delete', actions(page, other));
 	await expect(page.getByRole('main').getByRole('listitem').filter({ hasText: name })).toHaveCount(0);
 	const left = await apiJson(server.baseURL, 'GET', '/credentials');
 	expect(left.map((credential: { name: string }) => credential.name)).not.toContain(name);
@@ -66,20 +69,54 @@ test('a credential is deleted through its row menu with the keyboard', async ({ 
 test('a data table is deleted through its row menu with the keyboard', async ({ page, server }) => {
 	const store = await createDatastore(server.baseURL, uniqueName('E2E Row Table'));
 	await page.goto(`${server.baseURL}/datastores`);
-	await destroyWithKeyboard(page, store.name, 'Delete data table', `Delete ${store.name}?`, 'Delete data table');
+	await destroyWithKeyboard(page, store.name, 'Delete data table', `Delete ${store.name}?`, 'Delete data table', page.getByRole('heading', { name: 'Data tables', level: 1 }));
 	await expect(page.getByRole('link', { name: store.name })).toHaveCount(0);
 	expect((await fetch(`${server.baseURL}/api/v1/datastores/${store.id}`)).status).toBe(404);
 });
 
 test('an API key is revoked through its row menu with the keyboard, and its row then has no menu', async ({ page, server }) => {
 	const key = await apiJson(server.baseURL, 'POST', '/api-keys', { label: 'E2E Row Key' }, 201);
+	await apiJson(server.baseURL, 'POST', '/api-keys', { label: 'E2E Kept Key' }, 201);
 	await page.goto(`${server.baseURL}/settings`);
-	await destroyWithKeyboard(page, 'E2E Row Key', 'Revoke', 'Revoke E2E Row Key?', 'Revoke');
+	await destroyWithKeyboard(page, 'E2E Row Key', 'Revoke', 'Revoke E2E Row Key?', 'Revoke', actions(page, 'E2E Kept Key'));
 	const row = page.getByRole('list', { name: 'API keys' }).getByRole('listitem').filter({ hasText: 'E2E Row Key' });
 	await expect(row.getByText('revoked', { exact: true })).toBeVisible();
 	await expect(row.getByRole('button')).toHaveCount(0);
 	const { items } = await apiJson(server.baseURL, 'GET', '/api-keys');
 	expect(items.find((item: { id: string }) => item.id === key.id).revokedAt).toBeTruthy();
+});
+
+test('a variable is edited inline and deleted through its row menu with the keyboard', async ({ page, server }) => {
+	for (const key of ['E2E_KEPT', 'E2E_ROW']) await apiJson(server.baseURL, 'POST', '/variables', { key, value: 'x' }, 201);
+	await page.goto(`${server.baseURL}/settings`);
+	await page.getByRole('button', { name: 'Edit E2E_ROW', exact: true }).click();
+	await expect(page.getByRole('dialog').getByLabel('Key')).toHaveValue('E2E_ROW');
+	await page.keyboard.press('Escape');
+	await expect(page.getByRole('dialog')).toBeHidden();
+	await destroyWithKeyboard(page, 'E2E_ROW', 'Delete', 'Delete E2E_ROW?', 'Delete', actions(page, 'E2E_KEPT'));
+	const left = await apiJson(server.baseURL, 'GET', '/variables');
+	expect(left.map((variable: { key: string }) => variable.key)).toEqual(['E2E_KEPT']);
+});
+
+test('a schedule is deleted through its row menu, and focus moves to the next one', async ({ page, server }) => {
+	const workflow = await createWorkflow(server.baseURL, manualWorkflowDocument('E2E Row Schedule'));
+	await apiJson(server.baseURL, 'POST', `/workflows/${workflow.id}/activate`);
+	for (const cron of ['0 1 * * *', '0 2 * * *']) await createSchedule(server.baseURL, { workflowId: workflow.id, cron, active: true });
+	await page.goto(`${server.baseURL}/schedules`);
+	await expect(page.getByRole('button', { name: 'Edit E2E Row Schedule (0 1 * * *)', exact: true })).toBeVisible();
+
+	const deleteWithKeyboard = async (accept: boolean) => {
+		page.once('dialog', (dialog) => void (accept ? dialog.accept() : dialog.dismiss()));
+		await openMenu(page, 'E2E Row Schedule (0 1 * * *)');
+		await page.keyboard.press('Enter');
+	};
+	await deleteWithKeyboard(false);
+	await expect(actions(page, 'E2E Row Schedule (0 1 * * *)')).toBeFocused();
+	await deleteWithKeyboard(true);
+	await expect(actions(page, 'E2E Row Schedule (0 1 * * *)')).toHaveCount(0);
+	await expect(actions(page, 'E2E Row Schedule (0 2 * * *)')).toBeFocused();
+	const left = await apiJson(server.baseURL, 'GET', '/schedules');
+	expect(left.map((schedule: { cron: string }) => schedule.cron)).toEqual(['0 2 * * *']);
 });
 
 test('a waiting run is stopped from its row, which then offers the menu of a finished one', async ({ page, server }) => {
@@ -125,13 +162,20 @@ test('every list draws its row actions as 24 px icon buttons with a tooltip, and
 	const store = await createDatastore(server.baseURL, 'E2E Row Pattern');
 	await addColumn(server.baseURL, store.id, 'email', 'string');
 	await apiJson(server.baseURL, 'POST', '/api-keys', { label: 'E2E Row Pattern' }, 201);
+	await apiJson(server.baseURL, 'POST', '/variables', { key: 'E2E_ROW_PATTERN', value: 'E2E Row Pattern' }, 201);
+	await apiJson(server.baseURL, 'POST', '/endpoint-keys', { name: 'E2E Row Pattern' }, 201);
+	await apiJson(server.baseURL, 'POST', `/workflows/${workflow.id}/activate`);
+	await createSchedule(server.baseURL, { workflowId: workflow.id, cron: '0 1 * * *', active: true });
 
 	const lists: { path: string; row: Locator; inline: string | null }[] = [
 		{ path: '/app/workflows', row: page.getByRole('list', { name: 'Workflows' }).getByRole('listitem'), inline: null },
 		{ path: '/executions', row: page.locator('tbody tr'), inline: null },
 		{ path: '/credentials', row: page.getByRole('list', { name: 'Credentials' }).getByRole('listitem'), inline: 'Edit E2E Row Pattern' },
 		{ path: '/datastores', row: page.getByRole('list', { name: 'Data tables' }).getByRole('listitem'), inline: 'Rename E2E Row Pattern' },
-		{ path: '/settings', row: page.getByRole('list', { name: 'API keys' }).getByRole('listitem'), inline: null }
+		{ path: '/settings', row: page.getByRole('list', { name: 'API keys' }).getByRole('listitem'), inline: null },
+		{ path: '/settings', row: page.getByRole('list', { name: 'Variables' }).getByRole('listitem'), inline: 'Edit E2E_ROW_PATTERN' },
+		{ path: '/schedules', row: page.getByRole('list', { name: 'Schedules' }).getByRole('listitem'), inline: 'Edit E2E Row Pattern (0 1 * * *)' },
+		{ path: '/apis', row: page.getByRole('list', { name: 'Endpoint keys' }).getByRole('listitem'), inline: null }
 	];
 	for (const { path, row: all, inline } of lists) {
 		await page.goto(`${server.baseURL}${path}`);

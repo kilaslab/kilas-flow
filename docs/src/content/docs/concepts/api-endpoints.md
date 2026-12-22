@@ -251,7 +251,7 @@ limit of requests a minute, and, with *Only some endpoints*, the endpoints it
 may call, picked from those that take a key now. The key is shown once, in the
 dialog that made it; the list after that shows its prefix, its limit and its
 endpoints (one that nothing serves any more is struck through), and *Revoke*
-deletes it. The same is one call to the API:
+in a key's **⋯** menu deletes it. The same is one call to the API:
 
 ```bash
 curl -X POST "$KILASFLOW/api/v1/endpoint-keys" \

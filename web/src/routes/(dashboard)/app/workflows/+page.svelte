@@ -48,6 +48,7 @@
 	import { DRAIN_PAGE_LIMIT, drainPages, headerCursor, readPage, type CursorPage } from '#lib/dashboard/cursor-page.js';
 	import { describedBy, focusFirstInvalid, FormErrors } from '#lib/dashboard/form-errors.svelte.js';
 	import { RequestGuard } from '#lib/dashboard/request-guard.js';
+	import { RowFocus } from '#lib/dashboard/row-focus.svelte.js';
 	import type { SampleWorkflow } from '#lib/dashboard/sample-workflows.js';
 	import { toast } from 'svelte-sonner';
 	import * as m from '#lib/paraglide/messages.js';
@@ -64,6 +65,7 @@
 	// shell, so this page holds no opinion about how a failure is worded.
 	let listFailure = $state<unknown>(null);
 	const listGuard = new RequestGuard();
+	const rowFocus = new RowFocus();
 
 	/** One page of the workflow listing: rows from the body, cursor from the header. */
 	async function fetchWorkflowPage(cursor: string): Promise<CursorPage<WorkflowSummary>> {
@@ -345,11 +347,14 @@
 		rowBusyID = deleting.id;
 		deleteError = null;
 		try {
-			const name = deleting.name;
-			const response = await deleteWorkflow(deleting.id);
+			const { id, name } = deleting;
+			const response = await deleteWorkflow(id);
 			if (response.status !== 204 && response.status !== 200) throw new Error(m.workflows_unexpected_workflow_delete());
-			selected = new Set([...selected].filter((id) => id !== deleting?.id));
+			selected = new Set([...selected].filter((entry) => entry !== id));
+			// The list's first child is its header, so row 0 is its second.
+			const focusNext = rowFocus.leaving(rows.findIndex((row) => row.id === id) + 1);
 			await loadWorkflows();
+			focusNext(deleteOpen);
 			deleteOpen = false;
 			deleting = null;
 			toast.success(m.workflows_deleted_toast({ name }));
@@ -391,9 +396,12 @@
 			for (const id of selected) {
 				await deleteWorkflow(id);
 			}
-			const count = selected.size;
+			const gone = selected;
+			const count = gone.size;
+			const focusNext = rowFocus.leaving(rows.findIndex((row) => gone.has(row.id)) + 1);
 			selected = new Set();
 			await loadWorkflows();
+			focusNext(false);
 			toast.success(count === 1 ? m.workflows_bulk_deleted_one_toast() : m.workflows_bulk_deleted_toast({ count }));
 		} catch (error) {
 			bulkError = message(error);
@@ -561,7 +569,7 @@
 				{/if}
 			{/snippet}
 		<div class="overflow-hidden rounded-lg border border-border">
-			<ul aria-label={m.nav_workflows()} class="divide-y divide-border">
+			<ul bind:this={rowFocus.list} aria-label={m.nav_workflows()} class="divide-y divide-border">
 				<li class="flex items-center gap-3 border-b border-border bg-muted/40 px-3 py-1">
 					<input type="checkbox" checked={rows.length > 0 && rows.every((entry) => selected.has(entry.id))} onchange={(event) => togglePage(event.currentTarget.checked)} aria-label={m.workflows_select_all()} class="size-3.5 accent-primary" />
 					<span class="text-2xs tabular-nums text-muted-foreground">{workflowCountLabel(filtered.length, allRows.length)} · {m.workflows_page_of({ page: currentPage, pages: totalPages })}</span>
@@ -672,7 +680,7 @@
 	</Dialog.Root>
 
 	<Dialog.Root bind:open={deleteOpen}>
-		<Dialog.Content aria-describedby="delete-workflow-description">
+		<Dialog.Content aria-describedby="delete-workflow-description" onCloseAutoFocus={rowFocus.onCloseAutoFocus}>
 			<Dialog.Header>
 				<Dialog.Title>{m.workflows_delete_title({ name: deleting?.name ?? m.workflows_noun() })}</Dialog.Title>
 				<Dialog.Description id="delete-workflow-description">

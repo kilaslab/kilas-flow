@@ -1,16 +1,19 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import Braces from '@lucide/svelte/icons/braces';
+	import Pencil from '@lucide/svelte/icons/pencil';
 
 	import { createVariable, deleteVariable, listVariables, updateVariable } from '#lib/api/generated/variables/variables.js';
 	import type { VariableResource } from '#lib/api/generated/models/index.js';
 	import FieldError from '#lib/components/dashboard/field-error.svelte';
 	import ListStates from '#lib/components/dashboard/list-states.svelte';
+	import RowActions from '#lib/components/dashboard/row-actions.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { describedBy, focusFirstInvalid, FormErrors } from '#lib/dashboard/form-errors.svelte.js';
 	import { RequestGuard } from '#lib/dashboard/request-guard.js';
+	import { RowFocus } from '#lib/dashboard/row-focus.svelte.js';
 	import * as m from '#lib/paraglide/messages.js';
 
 	/**
@@ -24,6 +27,7 @@
 	let loading = $state(true);
 	let listFailure = $state<unknown>(null);
 	const listGuard = new RequestGuard();
+	const rowFocus = new RowFocus();
 
 	let newKey = $state('');
 	let newValue = $state('');
@@ -127,10 +131,13 @@
 		if (!removing) return;
 		removingBusy = true;
 		try {
-			const response = await deleteVariable(removing.id);
+			const { id } = removing;
+			const response = await deleteVariable(id);
 			if (response.status !== 204) throw new Error(m.settings_variables_error_unexpected());
-			removing = null;
+			const focusNext = rowFocus.leaving(rows.findIndex((row) => row.id === id));
 			await load();
+			focusNext(removing !== null);
+			removing = null;
 		} catch (error) {
 			listFailure = error;
 			removing = null;
@@ -209,15 +216,18 @@
 			emptyTitle={m.settings_variables_empty_title()}
 			emptyBody={m.settings_variables_empty_body()}
 		>
-			<ul aria-label={m.settings_variables()} class="divide-y divide-border overflow-hidden rounded-lg border border-border">
+			<ul bind:this={rowFocus.list} aria-label={m.settings_variables()} class="divide-y divide-border overflow-hidden rounded-lg border border-border">
 				{#each rows as variable (variable.id)}
 					<li class="flex min-h-(--kf-row-h-2line) items-center gap-3 px-3 py-1">
 						<div class="min-w-0 flex-1">
 							<p class="truncate font-mono text-sm">{variable.key}</p>
 							<p class="truncate text-xs text-muted-foreground" title={variable.value}>{variable.value || '—'}</p>
 						</div>
-						<Button variant="ghost" onclick={() => openEdit(variable)}>{m.settings_variables_edit()}</Button>
-						<Button variant="ghost" class="text-destructive" onclick={() => (removing = variable)}>{m.settings_variables_delete()}</Button>
+						<RowActions
+							label={m.common_actions_for({ name: variable.key })}
+							primary={{ icon: Pencil, label: m.settings_variables_edit_title({ key: variable.key }), onclick: () => openEdit(variable) }}
+							actions={[{ label: m.settings_variables_delete(), destructive: true, onSelect: () => (removing = variable) }]}
+						/>
 					</li>
 				{/each}
 			</ul>
@@ -277,7 +287,7 @@
 	</Dialog.Root>
 
 	<Dialog.Root open={removing !== null} onOpenChange={(open) => !open && (removing = null)}>
-		<Dialog.Content aria-describedby="delete-variable-description">
+		<Dialog.Content aria-describedby="delete-variable-description" onCloseAutoFocus={rowFocus.onCloseAutoFocus}>
 			<Dialog.Header>
 				<Dialog.Title>{m.settings_variables_delete_title({ key: removing?.key ?? '' })}</Dialog.Title>
 				<Dialog.Description id="delete-variable-description">{m.settings_variables_delete_description()}</Dialog.Description>

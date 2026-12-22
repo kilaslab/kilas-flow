@@ -17,6 +17,7 @@
 	import { deleteParams, isInUseConflict, usageOf, type CredentialUsage } from '#lib/dashboard/credential-usage.js';
 	import { DRAIN_PAGE_LIMIT, drainPages, headerCursor, readPage, type CursorPage } from '#lib/dashboard/cursor-page.js';
 	import { RequestGuard } from '#lib/dashboard/request-guard.js';
+	import { RowFocus } from '#lib/dashboard/row-focus.svelte.js';
 	import { toast } from 'svelte-sonner';
 	import * as m from '#lib/paraglide/messages.js';
 
@@ -27,6 +28,7 @@
 	let loading = $state(true);
 	let listFailure = $state<unknown>(null);
 	const listGuard = new RequestGuard();
+	const rowFocus = new RowFocus();
 
 	/** One page of the credential listing: rows from the body, cursor from the header. */
 	async function fetchCredentialPage(cursor: string): Promise<CursorPage<CredentialResource>> {
@@ -112,7 +114,9 @@
 		try {
 			const name = pendingDelete.name;
 			await deleteCredential(id, deleteParams(deleteUsage));
+			const focusNext = rowFocus.leaving(rows.findIndex((row) => row.id === id));
 			await loadCredentials();
+			focusNext(deleteOpen);
 			deleteOpen = false;
 			pendingDelete = null;
 			toast.success(m.credentials_deleted_toast({ name }));
@@ -163,7 +167,7 @@
 			emptyTitle={m.credentials_empty_title()}
 			emptyBody={m.credentials_empty_body()}
 		>
-			<ul aria-label={m.nav_credentials()} class="divide-y divide-border overflow-hidden rounded-lg border border-border">
+			<ul bind:this={rowFocus.list} aria-label={m.nav_credentials()} class="divide-y divide-border overflow-hidden rounded-lg border border-border">
 				{#each rows as credential (credential.id)}
 					{@const typeName = (types.data ?? []).find((candidate) => candidate.id === credential.type)?.displayName ?? credential.type}
 					{@const state = connectionState(credential)}
@@ -206,7 +210,7 @@
 	<CredentialEditor bind:this={editor} types={types.data ?? []} onSaved={() => loadCredentials()} />
 
 	<Dialog.Root bind:open={deleteOpen}>
-		<Dialog.Content aria-describedby="credential-delete-description">
+		<Dialog.Content aria-describedby="credential-delete-description" onCloseAutoFocus={rowFocus.onCloseAutoFocus}>
 			<Dialog.Header>
 				<Dialog.Title>{m.credentials_delete_title({ name: pendingDelete?.name ?? m.credentials_delete_unnamed() })}</Dialog.Title>
 				<Dialog.Description id="credential-delete-description">

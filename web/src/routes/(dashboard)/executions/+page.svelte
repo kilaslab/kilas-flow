@@ -56,6 +56,7 @@
 	import { deleteRuns, retryRun } from '#lib/dashboard/execution-actions.js';
 	import { failedBesideRows } from '#lib/dashboard/list-state.js';
 	import { RequestGuard } from '#lib/dashboard/request-guard.js';
+	import { RowFocus } from '#lib/dashboard/row-focus.svelte.js';
 	import { workflowRunsHref } from '#lib/dashboard/workflow-runs.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { formatDuration, formatTimestamp, statusLabel } from '#lib/workflow-editor/execution.js';
@@ -167,6 +168,7 @@
 	// tenant-bounded lists drain every page instead (drainPages in
 	// cursor-page.ts has the reasoning).
 	const guard = new RequestGuard();
+	const rowFocus = new RowFocus();
 
 	const workflowNames = $derived(new Map(workflowRows.map((workflow) => [workflow.id, workflow.name])));
 	// "Loaded" is what licenses the deleted badge: only a list that was read to
@@ -385,8 +387,10 @@
 		// re-read would cut the list back to its first page, and the cursor a
 		// Load more resumes from does not move when rows above it disappear.
 		const gone = new Set(result.deleted);
+		const focusNext = rowFocus.leaving(page.items.findIndex((row) => gone.has(row.id)));
 		page = { ...page, items: page.items.filter((row) => !gone.has(row.id)) };
 		selected = new Set([...selected].filter((id) => !gone.has(id)));
+		if (result.deleted.length > 0) focusNext(deleteOpen);
 		if (result.failed === 0) {
 			deleteOpen = false;
 			notice = { count: result.deleted.length };
@@ -610,7 +614,7 @@
 							<Table.Head scope="col" class="sticky right-0 bg-card"><span class="sr-only">{m.executions_actions()}</span></Table.Head>
 						</Table.Row>
 					</Table.Header>
-					<Table.Body class="[&_td]:h-(--kf-row-h-table)">
+					<Table.Body bind:ref={rowFocus.list} class="[&_td]:h-(--kf-row-h-table)">
 						{#each page.items as item (item.id)}
 							{@const name = workflowNames.get(item.workflowId) ?? item.workflowId}
 							<!-- The whole row opens the run for a pointer; the workflow
@@ -681,5 +685,5 @@
 		</ListStates>
 	</div>
 
-	<ExecutionDeleteDialog bind:open={deleteOpen} count={deleteTarget.ids.length} unfinished={deleteTarget.unfinished} busy={deleting} error={deleteError} onConfirm={() => void confirmDelete()} />
+	<ExecutionDeleteDialog bind:open={deleteOpen} count={deleteTarget.ids.length} unfinished={deleteTarget.unfinished} busy={deleting} error={deleteError} onConfirm={() => void confirmDelete()} onCloseAutoFocus={rowFocus.onCloseAutoFocus} />
 </section>

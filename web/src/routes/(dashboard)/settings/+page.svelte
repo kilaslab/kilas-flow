@@ -28,6 +28,7 @@
 	import { describedBy, focusFirstInvalid, FormErrors } from '#lib/dashboard/form-errors.svelte.js';
 	import { instanceConfigLinks } from '#lib/dashboard/help-links.js';
 	import { RequestGuard } from '#lib/dashboard/request-guard.js';
+	import { RowFocus } from '#lib/dashboard/row-focus.svelte.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { copyToClipboard } from '#lib/clipboard.js';
 	import { formatTimestamp } from '#lib/workflow-editor/execution.js';
@@ -45,6 +46,7 @@
 	let loading = $state(true);
 	let listFailure = $state<unknown>(null);
 	const listGuard = new RequestGuard();
+	const rowFocus = new RowFocus();
 
 	/** One page of the key listing: rows from the body, cursor from the header. */
 	async function fetchKeyPage(cursor: string): Promise<CursorPage<APIKeyResource>> {
@@ -148,9 +150,12 @@
 		revokingBusy = true;
 		pageError = null;
 		try {
-			await revokeApiKey(revoking.id);
-			revoking = null;
+			const { id } = revoking;
+			await revokeApiKey(id);
+			const focusNext = rowFocus.leaving(rows.findIndex((row) => row.id === id));
 			await loadKeys();
+			focusNext(revoking !== null);
+			revoking = null;
 		} catch (error) {
 			pageError = message(error);
 		} finally {
@@ -301,7 +306,7 @@
 					emptyTitle={m.settings_keys_empty_title()}
 					emptyBody={authOff ? m.settings_keys_auth_off_empty_body() : m.settings_keys_empty_body()}
 				>
-					<ul aria-label={m.settings_api_keys()} class="divide-y divide-border overflow-hidden rounded-lg border border-border">
+					<ul bind:this={rowFocus.list} aria-label={m.settings_api_keys()} class="divide-y divide-border overflow-hidden rounded-lg border border-border">
 						{#each rows as key (key.id)}
 							<li class="flex min-h-(--kf-row-h-2line) items-center gap-3 px-3 py-1">
 								<div class="min-w-0 flex-1">
@@ -364,7 +369,7 @@
 	</div>
 
 	<Dialog.Root open={revoking !== null} onOpenChange={(open) => !open && (revoking = null)}>
-		<Dialog.Content aria-describedby="revoke-key-description">
+		<Dialog.Content aria-describedby="revoke-key-description" onCloseAutoFocus={rowFocus.onCloseAutoFocus}>
 			<Dialog.Header>
 				<Dialog.Title>{m.settings_revoke_title({ label: revoking?.label ?? m.settings_key_noun() })}</Dialog.Title>
 				<Dialog.Description id="revoke-key-description">

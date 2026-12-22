@@ -42,7 +42,7 @@ Build on FEAT-ptyh9w's list shell. Replace native selects with the existing bits
 
 - AC1, AC3 built, not ticked until CI has run them: the five lists act through one component (row-actions.svelte), an optional inline icon button plus the "⋯" menu, both borderless 24 px with a tooltip that names the row. Credentials keep Edit inline and data tables keep Rename; Delete and Revoke moved into the menu, where they are neutral until focused. Running executions keep Stop inline. row-actions.test.ts holds ≤1 filled or outline button per row in source; row-actions.spec.ts measures it on the rendered lists and deletes a credential and a data table and revokes a key by keyboard. AC1's visual diff needs new baselines: credentials-list and datastores-list are new surfaces, and settings now seeds an API key.
 - AC5 done: right alignment and tabular figures are asserted for revisions, duration (with its header) and columns. The data tables list has no row count: the API does not return one.
-- Not part of the five lists and still on the old pattern: schedules (red trash), variables and endpoint keys (text buttons).
+- Review: schedules, variables and endpoint keys use the same component. Focus used to fall to <body> after a confirmed delete or revoke, because the row's button was gone; it now goes to the next row's menu button, the previous one's, or the section heading (row-focus.svelte.ts, on all eight lists). row-actions.spec.ts and endpoint-keys.spec.ts assert it; not yet run in CI.
 
 Source: the 2026-09-23 frontend visual audit. The owner chose direction A, "Kunyit", after rejecting "Nila" for resembling qonflo.ai. The full audit and draft tokens are attached to the parent epic.
 

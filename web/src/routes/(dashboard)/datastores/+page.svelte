@@ -21,6 +21,7 @@
 	import { DRAIN_PAGE_LIMIT, drainPages, headerCursor, readPage, type CursorPage } from '#lib/dashboard/cursor-page.js';
 	import { describedBy, focusFirstInvalid, FormErrors } from '#lib/dashboard/form-errors.svelte.js';
 	import { RequestGuard } from '#lib/dashboard/request-guard.js';
+	import { RowFocus } from '#lib/dashboard/row-focus.svelte.js';
 	import { toast } from 'svelte-sonner';
 	import * as m from '#lib/paraglide/messages.js';
 
@@ -31,6 +32,7 @@
 	let loading = $state(true);
 	let listFailure = $state<unknown>(null);
 	const listGuard = new RequestGuard();
+	const rowFocus = new RowFocus();
 
 	/** One page of the datastore listing: rows from the body, cursor from the header. */
 	async function fetchDatastorePage(cursor: string): Promise<CursorPage<DatastoreResource>> {
@@ -119,10 +121,12 @@
 		removing = true;
 		deleteError = null;
 		try {
-			const name = deleting.name;
-			await deleteDatastore(deleting.id);
-			deleting = null;
+			const { id, name } = deleting;
+			await deleteDatastore(id);
+			const focusNext = rowFocus.leaving(rows.findIndex((row) => row.id === id));
 			await loadDatastores();
+			focusNext(deleting !== null);
+			deleting = null;
 			toast.success(m.datastores_deleted_toast({ name }));
 		} catch (error) {
 			deleteError = message(error);
@@ -162,7 +166,7 @@
 			emptyTitle={m.datastores_empty_title()}
 			emptyBody={m.datastores_empty_body()}
 		>
-			<ul aria-label={m.nav_datastores()} class="divide-y divide-border overflow-hidden rounded-lg border border-border">
+			<ul bind:this={rowFocus.list} aria-label={m.nav_datastores()} class="divide-y divide-border overflow-hidden rounded-lg border border-border">
 				{#each rows as datastore (datastore.id)}
 					{@const columnCount = (datastore.columns ?? []).length}
 					<li class="flex h-(--kf-row-h) items-center gap-3 px-3">
@@ -219,7 +223,7 @@
 	</Dialog.Root>
 
 	<Dialog.Root open={deleting !== null} onOpenChange={(open) => { if (!open) deleting = null; }}>
-		<Dialog.Content aria-describedby="datastore-delete-description">
+		<Dialog.Content aria-describedby="datastore-delete-description" onCloseAutoFocus={rowFocus.onCloseAutoFocus}>
 			<Dialog.Header>
 				<Dialog.Title>{m.datastores_delete_title({ name: deleting?.name ?? m.datastores_noun() })}</Dialog.Title>
 				<Dialog.Description id="datastore-delete-description">
