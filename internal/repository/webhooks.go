@@ -497,6 +497,22 @@ func (store *GORMWorkflowStore) WebhookRoutes(ctx context.Context, tenant Tenant
 // backs off rather than retrying at a fixed rate.
 const DefaultDeliveryWindow = 5 * time.Minute
 
+// pendingDelivery marks a claim's execution as one that is about to be queued.
+const pendingDelivery = "pending:"
+
+// PendingDelivery is what a claim holds between being taken and its execution
+// being queued: the ID the execution will have. A server that dies in between
+// leaves the claim behind, and the sender's retry can then tell a delivery
+// that ran from one that never did, and queue it under the same ID, which no
+// two requests can do.
+func PendingDelivery(executionID string) string { return pendingDelivery + executionID }
+
+// DeliveryExecution reads a claim's owner: the execution's ID, and whether it
+// was only about to be queued when the claim was last written.
+func DeliveryExecution(owner string) (executionID string, pending bool) {
+	return strings.CutPrefix(owner, pendingDelivery)
+}
+
 // ClaimDelivery records one logical delivery and reports whether this request
 // is the first to arrive with that identifier.
 //

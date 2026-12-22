@@ -64,9 +64,20 @@ type recordingRunner struct {
 	panics any
 	// fails, when set, makes the next delivery fail to queue with it.
 	fails error
+	// failsAfter, when set, makes the next delivery queue and answer with it
+	// all the same, as when the connection breaks after the write.
+	failsAfter error
 }
 
 func (runner *recordingRunner) QueueWebhook(ctx context.Context, binding repository.WebhookBinding, payload json.RawMessage) (execution.Record, error) {
+	executionID, err := workflow.NewID("exec")
+	if err != nil {
+		return execution.Record{}, err
+	}
+	return runner.QueueWebhookAs(ctx, executionID, binding, payload)
+}
+
+func (runner *recordingRunner) QueueWebhookAs(ctx context.Context, executionID string, binding repository.WebhookBinding, payload json.RawMessage) (execution.Record, error) {
 	if runner.panics != nil {
 		value := runner.panics
 		runner.panics = nil
@@ -77,11 +88,15 @@ func (runner *recordingRunner) QueueWebhook(ctx context.Context, binding reposit
 		runner.fails = nil
 		return execution.Record{}, err
 	}
-	record, err := runner.Service.QueueWebhook(ctx, binding, payload)
+	record, err := runner.Service.QueueWebhookAs(ctx, executionID, binding, payload)
 	if err == nil {
 		runner.mu.Lock()
 		runner.queued = append(runner.queued, record.ID)
 		runner.mu.Unlock()
+	}
+	if err == nil && runner.failsAfter != nil {
+		record, err = execution.Record{}, runner.failsAfter
+		runner.failsAfter = nil
 	}
 	return record, err
 }

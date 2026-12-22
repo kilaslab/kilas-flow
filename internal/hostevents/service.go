@@ -11,12 +11,14 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/triggerfilter"
+	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
 // Runner queues one triggered execution and wakes a worker. *engine.Service
 // satisfies it.
 type Runner interface {
-	QueueHostEvent(ctx context.Context, tenant repository.TenantScope, workflowID, versionID, triggerNodeID string, input json.RawMessage) (execution.Record, error)
+	QueueHostEvent(ctx context.Context, tenant repository.TenantScope, executionID, workflowID, versionID, triggerNodeID string, input json.RawMessage) (execution.Record, error)
+	Get(ctx context.Context, tenant repository.TenantScope, executionID string) (execution.Record, error)
 }
 
 // SubscriptionStore lists the active subscriptions to one event type.
@@ -175,10 +177,28 @@ func (service *Service) Publish(ctx context.Context, tenant repository.TenantSco
 		}
 		reached[target.WorkflowID] = true
 
+		executionID, err := workflow.NewID("exec")
+		if err != nil {
+			return Result{}, err
+		}
 		if event.ID != "" {
-			owner, claimed, err := service.claims.ClaimEventDelivery(ctx, tenant.ID, event.ID, target.WorkflowID, "", service.window)
+			// The claim names the run before it exists. Whatever ends this
+			// publish between the two (the publisher hangs up, the server or
+			// the database dies), its retry finds a claim with no run behind
+			// it and queues the run under the same ID, which only one can.
+			owner, claimed, err := service.claims.ClaimEventDelivery(ctx, tenant.ID, event.ID, target.WorkflowID, repository.PendingDelivery(executionID), service.window)
 			if err != nil {
 				return Result{}, err
+			}
+			owner, pending := repository.DeliveryExecution(owner)
+			if !claimed && pending {
+				_, err := service.runner.Get(ctx, tenant, owner)
+				if err != nil && !errors.Is(err, repository.ErrNotFound) {
+					return Result{}, fmt.Errorf("look up an earlier delivery of the event: %w", err)
+				}
+				if err != nil {
+					claimed, executionID = true, owner
+				}
 			}
 			if !claimed {
 				result.Filtered = append(result.Filtered, Filtered{
@@ -189,7 +209,7 @@ func (service *Service) Publish(ctx context.Context, tenant repository.TenantSco
 			}
 		}
 
-		record, err := service.runner.QueueHostEvent(ctx, tenant, target.WorkflowID, target.WorkflowVersionID, target.NodeID, triggerItem)
+		record, err := service.runner.QueueHostEvent(ctx, tenant, executionID, target.WorkflowID, target.WorkflowVersionID, target.NodeID, triggerItem)
 		if errors.Is(err, repository.ErrNotFound) {
 			// The subscription said active and the queue said otherwise: the
 			// workflow was deactivated, or its active version replaced, in
@@ -200,7 +220,13 @@ func (service *Service) Publish(ctx context.Context, tenant repository.TenantSco
 			continue
 		}
 		if err != nil {
-			return Result{}, err
+			// A retry that arrived meanwhile may have queued it, or the answer
+			// to the write was lost on its way.
+			stored, getErr := service.runner.Get(ctx, tenant, executionID)
+			if getErr != nil {
+				return Result{}, err
+			}
+			record = stored
 		}
 		if event.ID != "" {
 			_ = service.claims.RecordEventExecution(ctx, tenant.ID, event.ID, target.WorkflowID, record.ID)
