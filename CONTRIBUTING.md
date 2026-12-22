@@ -269,7 +269,9 @@ Never `git push --tags`, and never move a published tag: fix forward.
 
 After publishing, verify with `npm view <package>@<version> version dist-tags`
 and `make sdk-verify-published`, then flip the "not published yet" sentences
-`sdk/RELEASING.md` lists for a first publish.
+`sdk/RELEASING.md` lists for a first publish. In `README.md`, point the Quick
+start at the new image, name the new release in "What's new", and drop the npm
+note under "Embed it in your product".
 
 ## Where to ask
 
