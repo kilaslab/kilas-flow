@@ -960,6 +960,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Fixed
 
+- An execution's canvas names an agent's ports as the editor does, in rows,
+  instead of printing three or four names over each other.
 - **PostgreSQL nodes work through a connection pooler in transaction mode,**
   such as PgBouncer or Supabase's pooler on port 6543. Queries failed there with
   "prepared statement already exists" or "does not exist".
