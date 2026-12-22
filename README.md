@@ -113,6 +113,12 @@ which is written up but not tagged yet.
 - A visual pass over the canvas, menus, dialogs and pickers in both themes, with
   visual regression tests in CI.
 
+**CLI and MCP**
+- Nearly every API operation now has its own command, and so its own MCP tool:
+  editing and publishing workflows, table rows, schedules, credentials, endpoints
+  and tenants.
+- The MCP server also speaks HTTP, behind a bearer token.
+
 **Operations**
 - Graceful shutdown: running work drains within `server.shutdown_timeout`.
 - Security hardening across expressions, outbound requests, webhooks, embed
