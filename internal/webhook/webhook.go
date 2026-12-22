@@ -1440,9 +1440,10 @@ func (handler *Handler) awaitRun(w http.ResponseWriter, r *http.Request, binding
 	defer ticker.Stop()
 	tenant := repository.TenantScope{ID: binding.TenantID}
 	polls := pollBackoff{}
+	// due is whether the stored status is to be read. It stays set until a
+	// read succeeds: the event that announced the end of the run comes once.
+	due := false
 	for {
-		// due is whether this turn reads the stored status.
-		due := false
 		if subscription != nil {
 			select {
 			case event, open := <-subscription.Events():
@@ -1468,7 +1469,7 @@ func (handler *Handler) awaitRun(w http.ResponseWriter, r *http.Request, binding
 				}
 				answer = &response
 			case now := <-ticker.C:
-				due = polls.due(now)
+				due = polls.due(now) || due
 			case <-ctx.Done():
 			}
 		} else {
@@ -1549,6 +1550,7 @@ func (handler *Handler) awaitRun(w http.ResponseWriter, r *http.Request, binding
 			wait.settle(w, binding, finished)
 			return
 		}
+		due = due && err != nil
 		if time.Now().After(deadline) {
 			problem(w, http.StatusGatewayTimeout, "The workflow did not finish before the response timeout.")
 			return
