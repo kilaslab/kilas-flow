@@ -251,10 +251,11 @@ func workflowDocumentOf(raw []byte) (workflowDocument, error) {
 	}
 
 	source := workflowDocument{}
-	name, named := members["name"], false
+	name, named := members["name"]
+	wrapped := false
 	if latest := jsonMembers(members["latestVersion"]); latest != nil {
 		source.workflowID = fieldValue(raw, "id")
-		named = true
+		wrapped = true
 		raw, members = members["latestVersion"], latest
 	}
 	if document := jsonMembers(members["document"]); document != nil && members["nodes"] == nil {
@@ -270,7 +271,7 @@ func workflowDocumentOf(raw []byte) (workflowDocument, error) {
 	// The workflow's name is the document's, printed twice, and only the
 	// document's is saved. The file cannot say which of the two was edited, so
 	// the caller is told which one counted.
-	if saved := jsonText(members["name"]); named && jsonText(name) != saved {
+	if saved := jsonText(members["name"]); wrapped && named && jsonText(name) != saved {
 		source.warning = fmt.Sprintf("the file names the workflow %q outside its document and %q inside it: "+
 			"the document's name is the one used", jsonText(name), saved)
 	}

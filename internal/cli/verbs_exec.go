@@ -23,6 +23,7 @@ func execVerbs() []Verb {
 	return []Verb{
 		{
 			Path:      "exec list",
+			NotBlank:  []string{"workflow"},
 			Example:   `kilasflow exec list --workflow "$WORKFLOW_ID" --status failed --limit 10`,
 			Operation: "list-executions",
 			Summary:   "list executions, newest first (`--workflow`, `--status`, `--trigger`, `--started-after`, `--started-before`, `--limit`, `--cursor`)",

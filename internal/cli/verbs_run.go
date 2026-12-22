@@ -40,7 +40,7 @@ func runVerbs() []Verb {
 	return []Verb{
 		{
 			Path:      "run",
-			NotBlank:  []string{"idempotency-key"},
+			NotBlank:  []string{"trigger", "revision", "idempotency-key"},
 			Example:   `kilasflow run "$WORKFLOW_ID" --input '{"n":1}' --trigger manual`,
 			Operation: "run-workflow",
 			Summary:   "start a workflow run (`--wait` to watch it finish)",

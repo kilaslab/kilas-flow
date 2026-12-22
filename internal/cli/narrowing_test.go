@@ -20,6 +20,9 @@ func TestABlankNarrowingFlagIsRefusedBeforeAnythingIsSent(t *testing.T) {
 		{"datastore", "rows", "update", "ds_1", "--where", "id=1", "--values", `{"a":1}`, "--if-updated-at", ""},
 		{"datastore", "rows", "insert", "ds_1", "--values", `{"a":1}`, "--idempotency-key", ""},
 		{"run", "wf_1", "--idempotency-key", ""},
+		{"run", "wf_1", "--trigger", ""},
+		{"run", "wf_1", "--revision", ""},
+		{"exec", "list", "--workflow", ""},
 		{"schedule", "create", "wf_1", "--cron", "0 9 * * *", "--active", "", "--yes"},
 		{"api-key", "create", "--label", "x", "--scope", "workflow:run", "--workflow", "", "--yes"},
 		{"api-key", "create", "--label", "x", "--expires-at", " ", "--yes"},
@@ -123,6 +126,38 @@ func TestMCPAFileIsNeverStreamedRaw(t *testing.T) {
 	})
 	if data, _ := envelope(t, answer.text)["data"].(map[string]any); data["base64"] != "/wD+" {
 		t.Errorf("answer = %s, want the bytes as base64", answer.text)
+	}
+}
+
+// The escape hatch reaches the same files, so it keeps the same promise.
+func TestMCPTheAPIToolNeverStreamsRaw(t *testing.T) {
+	srv, _ := mcpStub(t, map[string]http.HandlerFunc{
+		operationsPath: jsonBody(http.StatusOK, servedDocument([3]string{http.MethodGet, "/api/v1/file", "download-datastore-file"})),
+		apiPrefix + "/file": func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/octet-stream")
+			_, _ = w.Write([]byte{0xff, 0x00, 0xfe})
+		},
+	})
+	session := startMCPServe(t, srv.URL)
+	session.initialize()
+	answer := session.call("api", map[string]any{"operation_id": "download-datastore-file", "out": "-"})
+	if data, _ := envelope(t, answer.text)["data"].(map[string]any); data["raw"] != "/wD+" {
+		t.Errorf("answer = %s, want the bytes as base64", answer.text)
+	}
+}
+
+func TestPasswordBodiesAreRecognised(t *testing.T) {
+	for path, want := range map[string]bool{
+		apiPrefix + "/tenants/acme/users":                true,
+		apiPrefix + "/tenants/acme/users?x=1":            true,
+		apiPrefix + "/tenants/acme/users/usr_1/password": true,
+		apiPrefix + "/auth/login":                        true,
+		apiPrefix + "/tenants/acme":                      false,
+		apiPrefix + "/workflows":                         false,
+	} {
+		if got := carriesPassword(path); got != want {
+			t.Errorf("carriesPassword(%q) = %v, want %v", path, got, want)
+		}
 	}
 }
 

@@ -456,7 +456,9 @@ var credentialKeys = map[string]bool{
 // Redaction goes by key name, and a misspelt key would let the value through,
 // so such a body is never traced at all.
 func carriesPassword(path string) bool {
-	return strings.HasPrefix(path, apiPrefix+"/tenants/") &&
+	path, _, _ = strings.Cut(path, "?")
+
+	return path == apiPrefix+"/auth/login" || strings.HasPrefix(path, apiPrefix+"/tenants/") &&
 		(strings.HasSuffix(path, "/users") || strings.HasSuffix(path, "/password"))
 }
 
