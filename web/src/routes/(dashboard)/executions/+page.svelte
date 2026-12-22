@@ -3,7 +3,6 @@
 	import { page as route } from '$app/state';
 	import { onMount } from 'svelte';
 	import Activity from '@lucide/svelte/icons/activity';
-	import Ellipsis from '@lucide/svelte/icons/ellipsis';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import Square from '@lucide/svelte/icons/square';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
@@ -17,8 +16,8 @@
 	import FieldError from '#lib/components/dashboard/field-error.svelte';
 	import OptionSelect, { type OptionSelectOption } from '#lib/components/dashboard/option-select.svelte';
 	import ListStates from '#lib/components/dashboard/list-states.svelte';
+	import RowActions from '#lib/components/dashboard/row-actions.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Dropdown from '#lib/components/ui/dropdown-menu/index.js';
 	import { PageHeader } from '#lib/components/ui/page-header/index.js';
 	import { StatusBadge } from '#lib/components/ui/status-badge/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
@@ -57,6 +56,7 @@
 	import { deleteRuns, retryRun } from '#lib/dashboard/execution-actions.js';
 	import { failedBesideRows } from '#lib/dashboard/list-state.js';
 	import { RequestGuard } from '#lib/dashboard/request-guard.js';
+	import { RowFocus } from '#lib/dashboard/row-focus.svelte.js';
 	import { workflowRunsHref } from '#lib/dashboard/workflow-runs.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { formatDuration, formatTimestamp, statusLabel } from '#lib/workflow-editor/execution.js';
@@ -120,7 +120,7 @@
 	// leaving it), not on every keystroke, and only when it could match:
 	// a condition the API would refuse is said under the field instead.
 	let customData = $state(parseExecutionFilters(route.url.search).customData);
-	let customDataText = $state(customData);
+	let customDataText = $state(parseExecutionFilters(route.url.search).customData);
 	const customDataProblem = $derived(customDataConditionProblem(normalizeCustomDataCondition(customDataText)));
 	const filters = $derived<ExecutionFilters>({ status, workflowId: workflowID, from, to, customData });
 	// A range that ends before it begins is said under the field and not sent:
@@ -168,6 +168,7 @@
 	// tenant-bounded lists drain every page instead (drainPages in
 	// cursor-page.ts has the reasoning).
 	const guard = new RequestGuard();
+	const rowFocus = new RowFocus();
 
 	const workflowNames = $derived(new Map(workflowRows.map((workflow) => [workflow.id, workflow.name])));
 	// "Loaded" is what licenses the deleted badge: only a list that was read to
@@ -386,8 +387,10 @@
 		// re-read would cut the list back to its first page, and the cursor a
 		// Load more resumes from does not move when rows above it disappear.
 		const gone = new Set(result.deleted);
+		const focusNext = rowFocus.leaving(page.items.findIndex((row) => gone.has(row.id)));
 		page = { ...page, items: page.items.filter((row) => !gone.has(row.id)) };
 		selected = new Set([...selected].filter((id) => !gone.has(id)));
+		if (result.deleted.length > 0) focusNext(deleteOpen);
 		if (result.failed === 0) {
 			deleteOpen = false;
 			notice = { count: result.deleted.length };
@@ -611,7 +614,7 @@
 							<Table.Head scope="col" class="sticky right-0 bg-card"><span class="sr-only">{m.executions_actions()}</span></Table.Head>
 						</Table.Row>
 					</Table.Header>
-					<Table.Body class="[&_td]:h-(--kf-row-h-table)">
+					<Table.Body bind:ref={rowFocus.list} class="[&_td]:h-(--kf-row-h-table)">
 						{#each page.items as item (item.id)}
 							{@const name = workflowNames.get(item.workflowId) ?? item.workflowId}
 							<!-- The whole row opens the run for a pointer; the workflow
@@ -650,23 +653,22 @@
 								<Table.Cell class="sticky right-0 bg-card py-0 pr-2 pl-3 text-right transition-colors group-hover:bg-[color-mix(in_oklch,var(--muted)_50%,var(--card))] group-data-picked:bg-muted">
 									<span class="inline-flex items-center justify-end gap-1">
 										{#if isStoppableStatus(item.status)}
-											<Button variant="ghost" class="px-2 text-2xs" disabled={stoppingID !== null} onclick={() => void stop(item)} aria-label={m.executions_stop_execution({ id: item.id })}>
-												<Square aria-hidden="true" class="size-3.5" />
-												{stoppingID === item.id ? m.executions_stopping() : m.executions_stop()}
-											</Button>
+											{#if stoppingID === item.id}<span class="text-2xs text-muted-foreground" role="status">{m.executions_stopping()}</span>{/if}
+											<RowActions
+												label={m.executions_actions_for({ id: item.id })}
+												primary={{ icon: Square, label: m.executions_stop_execution({ id: item.id }), disabled: stoppingID !== null, onclick: () => void stop(item) }}
+											/>
 										{:else if isFinishedStatus(item.status)}
 											{#if retryingID === item.id}<span class="text-2xs text-muted-foreground" role="status">{m.executions_retrying()}</span>{/if}
-											<Dropdown.Root>
-												<Dropdown.Trigger class="inline-flex size-7 shrink-0 items-center justify-center rounded-md border border-border transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring aria-expanded:bg-muted" aria-label={m.executions_actions_for({ id: item.id })} data-testid="execution-actions">
-													<Ellipsis aria-hidden="true" class="size-3.5" />
-												</Dropdown.Trigger>
-												<Dropdown.Content align="end" class="w-auto min-w-56">
-													<Dropdown.Item disabled={retryingID !== null} onclick={() => void retry(item.id, false)}>{m.executions_retry_original()}</Dropdown.Item>
-													<Dropdown.Item disabled={retryingID !== null} onclick={() => void retry(item.id, true)}>{m.executions_retry_current()}</Dropdown.Item>
-													<Dropdown.Separator />
-													<Dropdown.Item variant="destructive" onclick={() => askDelete([item.id], 0)}>{m.executions_delete()}</Dropdown.Item>
-												</Dropdown.Content>
-											</Dropdown.Root>
+											<RowActions
+												label={m.executions_actions_for({ id: item.id })}
+												menuTestId="execution-actions"
+												actions={[
+													{ label: m.executions_retry_original(), disabled: retryingID !== null, onSelect: () => void retry(item.id, false) },
+													{ label: m.executions_retry_current(), disabled: retryingID !== null, onSelect: () => void retry(item.id, true) },
+													{ label: m.executions_delete(), destructive: true, onSelect: () => askDelete([item.id], 0) }
+												]}
+											/>
 										{/if}
 									</span>
 								</Table.Cell>
@@ -683,5 +685,5 @@
 		</ListStates>
 	</div>
 
-	<ExecutionDeleteDialog bind:open={deleteOpen} count={deleteTarget.ids.length} unfinished={deleteTarget.unfinished} busy={deleting} error={deleteError} onConfirm={() => void confirmDelete()} />
+	<ExecutionDeleteDialog bind:open={deleteOpen} count={deleteTarget.ids.length} unfinished={deleteTarget.unfinished} busy={deleting} error={deleteError} onConfirm={() => void confirmDelete()} onCloseAutoFocus={rowFocus.onCloseAutoFocus} />
 </section>

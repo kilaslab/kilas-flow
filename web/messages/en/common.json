@@ -32,6 +32,7 @@
 	"common_copied": "Copied to clipboard",
 	"common_copy_failed": "Couldn’t copy. Select the text and copy it by hand.",
 	"common_close": "Close",
+	"common_actions_for": "Actions for {name}",
 	"common_choose_file": "Choose file",
 	"common_no_file_chosen": "No file chosen"
 }

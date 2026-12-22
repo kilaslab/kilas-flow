@@ -23,7 +23,10 @@ function clamp(px: number): number {
 
 function stored(): number {
 	try {
-		return clamp(Number(localStorage.getItem(STORAGE_KEY)));
+		// Nothing stored is null, and Number(null) is 0: without this a first
+		// visit was clamped to the 320 minimum instead of opening at the default.
+		const saved = localStorage.getItem(STORAGE_KEY);
+		return saved === null ? RAIL_WIDTH_DEFAULT : clamp(Number(saved));
 	} catch {
 		// Private mode / blocked storage: the default for this session.
 		return RAIL_WIDTH_DEFAULT;
