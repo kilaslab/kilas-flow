@@ -42,3 +42,19 @@ func TestPercentile(t *testing.T) {
 		t.Error("percentile() sorted its argument")
 	}
 }
+
+// Outgoing connections get theirs from 32768 up, and take one that a stopped
+// installation is about to listen on again.
+func TestAnInstallationsPortsAreItsOwn(t *testing.T) {
+	seen := map[int]bool{}
+	for range 100 {
+		port, err := freePort()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if port < firstPort || port >= firstPort+portCount || seen[port] {
+			t.Fatalf("port %d, after %d others", port, len(seen))
+		}
+		seen[port] = true
+	}
+}

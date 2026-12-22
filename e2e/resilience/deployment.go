@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	mathrand "math/rand/v2"
 	"net"
 	"net/http"
 	"os"
@@ -17,6 +18,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
@@ -72,13 +74,29 @@ func randomBytes(size int) []byte {
 
 func randomKey() string { return base64.StdEncoding.EncodeToString(randomBytes(32)) }
 
+// ports counts through the ports below those that systems hand out for outgoing
+// connections (32768 and up on Linux). An installation is stopped and started on
+// the same port many times, and one from that range can by then belong to a
+// connection of the load.
+var ports atomic.Uint32
+
+const (
+	firstPort = 20000
+	portCount = 12000
+)
+
+func init() { ports.Store(mathrand.Uint32N(portCount)) }
+
+// freePort answers a port nobody listens on, another one each time.
 func freePort() (int, error) {
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		return 0, err
+	for range portCount {
+		port := firstPort + int(ports.Add(1)%portCount)
+		listener, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+		if err == nil {
+			return port, listener.Close()
+		}
 	}
-	defer listener.Close()
-	return listener.Addr().(*net.TCPAddr).Port, nil
+	return 0, errors.New("no port is free")
 }
 
 const (
