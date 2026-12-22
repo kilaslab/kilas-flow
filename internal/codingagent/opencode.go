@@ -55,17 +55,41 @@ func (openCodeDriver) command(plan launchPlan) (command, error) {
 	case PermissionFull:
 		rules = append(rules, rule{"bash", "allow"})
 	}
-	rules = append(rules, rule{"external_directory", "deny"})
+	for _, tool := range plan.Tools {
+		rules = append(rules, rule{toolServerName + "_" + tool.Name, "allow"})
+	}
+	if len(plan.SkillSet.Names) == 0 {
+		rules = append(rules, rule{"external_directory", "deny"})
+	} else {
+		skills := []rule{{"*", "deny"}}
+		for _, name := range plan.SkillSet.Names {
+			skills = append(skills, rule{name, "allow"})
+		}
+		rules = append(rules, rule{"skill", ordered(skills)},
+			rule{"external_directory", ordered{{"*", "deny"}, {plan.SkillSet.folder() + "/*", "allow"}}})
+	}
 
 	providerID, provider := openCodeProvider(plan)
-	provider["options"] = map[string]any{"baseURL": plan.ModelURL + "/v1", "apiKey": plan.Token}
-	// Named here too, so a model newer than the installed OpenCode still runs.
-	provider["models"] = map[string]any{plan.Model: map[string]any{}}
 	configuration := map[string]any{
 		"share": "disabled", "autoupdate": false, "snapshot": false,
 		"enabled_providers": []string{providerID},
-		"provider":          map[string]any{providerID: provider},
 		"permission":        ordered(rules),
+	}
+	if !plan.Provider.Kind.SignsIn() {
+		provider["options"] = map[string]any{"baseURL": plan.ModelURL + "/v1", "apiKey": plan.Token}
+		// Named here too, so a model newer than the installed OpenCode still
+		// runs. A subscription has its own list of models.
+		provider["models"] = map[string]any{plan.Model: map[string]any{}}
+		configuration["provider"] = map[string]any{providerID: provider}
+	}
+	if plan.ToolsURL != "" {
+		configuration["mcp"] = map[string]any{toolServerName: map[string]any{
+			"type": "remote", "url": plan.ToolsURL, "enabled": true, "oauth": false, "timeout": plan.Limits.Timeout.Milliseconds(),
+			"headers": map[string]string{"Authorization": "Bearer " + plan.ToolsToken},
+		}}
+	}
+	if len(plan.SkillSet.Names) > 0 {
+		configuration["skills"] = map[string]any{"paths": []string{plan.SkillSet.folder()}}
 	}
 	if plan.Instructions != "" {
 		file := filepath.Join(plan.Temp, "instructions.md")
@@ -82,18 +106,26 @@ func (openCodeDriver) command(plan launchPlan) (command, error) {
 	if plan.Resume {
 		args = append(args, "--session", plan.NativeSession)
 	}
-	return command{
-		Path: plan.Program, Args: args, Dir: plan.Folder, Stdin: plan.Prompt,
-		Env: []string{
-			"OPENCODE_CONFIG_CONTENT=" + string(encoded),
-			"OPENCODE_DISABLE_PROJECT_CONFIG=1", "OPENCODE_DISABLE_AUTOUPDATE=1", "OPENCODE_DISABLE_MODELS_FETCH=1",
-			"OPENCODE_DISABLE_LSP_DOWNLOAD=1", "OPENCODE_DISABLE_CLAUDE_CODE=1", "OPENCODE_DISABLE_EXTERNAL_SKILLS=1",
-			"OPENCODE_DISABLE_DEFAULT_PLUGINS=1",
-		},
-	}, nil
+	env := []string{
+		"OPENCODE_CONFIG_CONTENT=" + string(encoded),
+		"OPENCODE_DISABLE_PROJECT_CONFIG=1", "OPENCODE_DISABLE_AUTOUPDATE=1", "OPENCODE_DISABLE_MODELS_FETCH=1",
+		"OPENCODE_DISABLE_LSP_DOWNLOAD=1", "OPENCODE_DISABLE_CLAUDE_CODE=1", "OPENCODE_DISABLE_EXTERNAL_SKILLS=1",
+	}
+	if !plan.Provider.Kind.SignsIn() {
+		// OpenCode's own plugins are what its subscriptions work through.
+		env = append(env, "OPENCODE_DISABLE_DEFAULT_PLUGINS=1")
+	}
+	prompt := plan.Prompt
+	if plan.Shape != nil {
+		prompt += "\n\n" + plan.Shape.instructions()
+	}
+	return command{Path: plan.Program, Args: args, Dir: plan.Folder, Stdin: prompt, Env: env}, nil
 }
 
 func openCodeProvider(plan launchPlan) (id string, settings map[string]any) {
+	if known, signsIn := signIns[plan.Provider.Kind]; signsIn {
+		return known.native, map[string]any{}
+	}
 	switch plan.Provider.Kind {
 	case ProviderAnthropic, ProviderOpenAI, ProviderOpenRouter:
 		return string(plan.Provider.Kind), map[string]any{}

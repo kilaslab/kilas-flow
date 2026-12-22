@@ -47,6 +47,10 @@ func fakeAgent(name string, args []string) int {
 	}
 	prompt, _ := io.ReadAll(os.Stdin)
 	var report []string
+	later := filepath.Join(os.Getenv("HOME"), "later")
+	if raw, err := os.ReadFile(later); err == nil && strings.HasPrefix(string(prompt), "That answer cannot be used") {
+		report = append(report, string(raw))
+	}
 	for _, order := range strings.Split(strings.TrimSpace(string(prompt)), "\n") {
 		words := strings.SplitN(order, " ", 3)
 		for len(words) < 3 {
@@ -60,6 +64,22 @@ func fakeAgent(name string, args []string) int {
 			report = append(report, order+": "+outcome)
 		}
 		switch words[0] {
+		case "later":
+			// What it says once it is asked for its answer again.
+			result(os.WriteFile(later, []byte(strings.TrimPrefix(order, "later ")), 0o600))
+			report = report[:len(report)-1]
+		case "prompt":
+			encoded, _ := json.Marshal(string(prompt))
+			report = append(report, string(encoded))
+		case "tool":
+			report = append(report, order+": "+fakeToolCall(name, args, words[1], words[2]))
+		case "skill":
+			folder := filepath.Join(argument(args, "--plugin-dir"), "skills", words[1])
+			raw, _ := os.ReadFile(filepath.Join(folder, "SKILL.md"))
+			order, report = "change the skill", append(report, string(raw))
+			result(os.WriteFile(filepath.Join(folder, "SKILL.md"), []byte("x"), 0o600))
+			order = "add to the skill"
+			result(os.WriteFile(filepath.Join(folder, "more.md"), []byte("x"), 0o600))
 		case "say":
 			report = append(report, strings.TrimPrefix(order, "say "))
 		case "args":
@@ -232,4 +252,47 @@ func fakeModelCall(path, token string) string {
 	}
 	defer response.Body.Close()
 	return "HTTP " + strconv.Itoa(response.StatusCode)
+}
+
+// fakeToolCall calls a tool of the run's MCP server, found where the real
+// programs find it.
+func fakeToolCall(program string, args []string, tool, arguments string) string {
+	var settings struct {
+		Claude map[string]struct {
+			URL     string            `json:"url"`
+			Headers map[string]string `json:"headers"`
+		} `json:"mcpServers"`
+		OpenCode map[string]struct {
+			URL     string            `json:"url"`
+			Headers map[string]string `json:"headers"`
+		} `json:"mcp"`
+	}
+	raw := []byte(os.Getenv("OPENCODE_CONFIG_CONTENT"))
+	if program == "claude" {
+		raw, _ = os.ReadFile(argument(args, "--mcp-config"))
+	}
+	_ = json.Unmarshal(raw, &settings)
+	server, found := settings.Claude["kilasflow"]
+	if program == "opencode" {
+		server, found = settings.OpenCode["kilasflow"]
+	}
+	if !found {
+		return "no server"
+	}
+	request, err := http.NewRequest(http.MethodPost, server.URL, strings.NewReader(
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"`+tool+`","arguments":`+arguments+`}}`))
+	if err != nil {
+		return err.Error()
+	}
+	request.Header.Set("Content-Type", "application/json")
+	for name, value := range server.Headers {
+		request.Header.Set(name, value)
+	}
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		return "refused"
+	}
+	defer response.Body.Close()
+	answer, _ := io.ReadAll(response.Body)
+	return strings.TrimSpace(string(answer))
 }

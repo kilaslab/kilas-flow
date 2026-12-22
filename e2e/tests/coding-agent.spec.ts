@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 
 import { test, expect } from '../fixtures';
-import { codingAgentDocument, scriptedCodingAgent } from '../helpers/coding-agent';
+import { codingAgentDocument, connectedCodingAgentDocument, scriptedCodingAgent } from '../helpers/coding-agent';
 import { createWorkflow, runWorkflow, waitForExecution } from '../helpers/seed';
 import { startServer, type E2EServer } from '../helpers/server';
 import { expectSelectValue, listedOptions, pickOption } from '../helpers/styled-select';
@@ -58,6 +58,25 @@ test.describe('switched on', () => {
 		const console = inspector.getByRole('tabpanel', { name: 'Console' });
 		await expect(console).toContainText('Claude Code started with claude-sonnet-5-6');
 		await expect(console).toContainText('npm test');
+	});
+
+	test('what is connected to it reaches the agent, and its tool calls are logged', async ({ page }) => {
+		const workflow = await createWorkflow(server.baseURL, await connectedCodingAgentDocument(server.baseURL, 'Coding agent connected'));
+		const first = await waitForExecution(server.baseURL, await runWorkflow(server.baseURL, workflow.id));
+		expect(first.status, JSON.stringify(first)).toBe('succeeded');
+		const id = await runWorkflow(server.baseURL, workflow.id);
+		const second = await waitForExecution(server.baseURL, id);
+		expect(second.status).toBe('succeeded');
+		// The memory's conversation went on in the agent's own session.
+		const session = /cas_[0-9a-f]{32}/;
+		expect(session.exec(JSON.stringify(second))?.[0]).toBe(session.exec(JSON.stringify(first))?.[0]);
+
+		await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+		await expect(page.locator('[data-testid="workflow-canvas"] .svelte-flow__node')).toHaveCount(5);
+		await page.goto(`${server.baseURL}/executions/${id}`);
+		const panel = page.getByTestId('ai-logs-panel');
+		await expect(panel).toBeVisible();
+		await expect(panel).toContainText('Calculator');
 	});
 });
 

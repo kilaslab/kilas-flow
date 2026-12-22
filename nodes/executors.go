@@ -176,7 +176,8 @@ func RegisterExecutors(registry *engine.Registry, httpPolicy safehttp.Policy, da
 		ExecuteWorkflowExecutorID:        engine.ExecutorFunc(executeExecuteWorkflow),
 		ExecuteWorkflowTriggerExecutorID: engine.ExecutorFunc(executeExecuteWorkflowTrigger),
 		JSCodeExecutorID:                 javaScript,
-		CodingAgentExecutorID:            NewCodingAgentExecutor(settings.codingAgents, httpPolicy),
+		CodingAgentExecutorID:            NewCodingAgentExecutor(settings.codingAgents, httpPolicy, agent),
+		AgentSkillExecutorID:             engine.ExecutorFunc(executeAgentSkill),
 		ForeignCodeExecutorID:            foreignCodeExecutor{javaScript: javaScript},
 		UnsupportedExecutorID:            engine.ExecutorFunc(executeUnsupported),
 

@@ -3,10 +3,12 @@
 package codingagent
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -19,12 +21,16 @@ type step struct {
 	Text  string
 }
 
+var skillDirectory = regexp.MustCompile(`Base directory for this skill: ([^\\ ]+)`)
+
 // modelServer answers both providers' streaming APIs with a script, one step for
 // each tool result it has been shown.
 type modelServer struct {
 	*httptest.Server
-	mu     sync.Mutex
-	steps  []step
+	mu    sync.Mutex
+	steps []step
+	// turns answer the calls in order, whatever they show.
+	turns  []step
 	status int
 	calls  []*http.Request
 	bodies []string
@@ -51,6 +57,9 @@ func (server *modelServer) serve(writer http.ResponseWriter, request *http.Reque
 	server.calls = append(server.calls, request)
 	server.bodies = append(server.bodies, string(raw))
 	steps, status := server.steps, server.status
+	if count := len(server.turns); count > 0 {
+		steps = []step{server.turns[min(len(server.calls), count)-1]}
+	}
 	server.mu.Unlock()
 	if status != 0 {
 		writer.Header().Set("Content-Type", "application/json")
@@ -80,6 +89,10 @@ func (server *modelServer) serve(writer http.ResponseWriter, request *http.Reque
 		_, _ = fmt.Fprintf(writer, "data: %s\n\n", encoded)
 	}
 	input, _ := json.Marshal(next.Input)
+	// A model knows where a skill is from what loading it answered.
+	if found := skillDirectory.FindSubmatch(raw); found != nil {
+		input = bytes.ReplaceAll(input, []byte("{skill}"), found[1])
+	}
 	type object = map[string]any
 	if strings.HasSuffix(request.URL.Path, "/messages") {
 		emit("message_start", object{"type": "message_start", "message": object{"id": "msg_1", "type": "message", "role": "assistant", "model": body.Model, "content": []any{},

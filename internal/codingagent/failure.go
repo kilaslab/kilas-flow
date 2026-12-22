@@ -32,7 +32,7 @@ func saying(text string) string {
 func providerFailure(status int, detail string) *Error {
 	switch status {
 	case 401, 403:
-		return failf(CodeProvider, "the model provider refused the API key (HTTP %d)%s", status, saying(detail))
+		return failf(CodeProvider, "the model provider refused the API key or the sign-in (HTTP %d)%s", status, saying(detail))
 	case 404:
 		return failf(CodeProvider, "the model provider does not know the model or the address (HTTP 404)%s", saying(detail))
 	case 429:

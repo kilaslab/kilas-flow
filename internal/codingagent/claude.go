@@ -2,6 +2,7 @@ package codingagent
 
 import (
 	"encoding/json"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -15,6 +16,11 @@ import (
 // whatever would have asked a person. --bare is not used, though it is Claude
 // Code's own suggestion for scripts, because it takes the Write, Glob and Grep
 // tools away.
+//
+// --safe-mode knows no exception, so a run the workflow gives tools or skills
+// goes without it. --restricted, no setting sources and --strict-mcp-config
+// already leave the folder's own configuration out; what they do not cover is
+// switched off by name in opened.
 type claudeDriver struct{}
 
 func (claudeDriver) command(plan launchPlan) (command, error) {
@@ -35,13 +41,42 @@ func (claudeDriver) command(plan launchPlan) (command, error) {
 		tools = append(tools, "Bash")
 		allowed = append(allowed, "Bash")
 	}
+	var extra, opened []string
+	if plan.ToolsURL == "" && len(plan.SkillSet.Names) == 0 {
+		extra = append(extra, "--safe-mode")
+	} else {
+		extra = append(extra, "--settings", claudeOpenedSettings)
+		opened = claudeOpened
+	}
+	if plan.ToolsURL != "" {
+		file, err := claudeTools(plan)
+		if err != nil {
+			return command{}, err
+		}
+		extra = append(extra, "--mcp-config", file)
+		for _, tool := range plan.Tools {
+			allowed = append(allowed, "mcp__"+toolServerName+"__"+tool.Name)
+		}
+		limit := milliseconds(plan.Limits.Timeout)
+		opened = append(slices.Clone(opened), "MCP_TOOL_TIMEOUT="+limit, "CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT="+limit)
+	}
+	if len(plan.SkillSet.Names) > 0 {
+		tools = append(tools, "Skill")
+		extra = append(extra, "--plugin-dir", plan.SkillSet.Root, "--add-dir="+plan.SkillSet.folder())
+		for _, name := range plan.SkillSet.Names {
+			allowed = append(allowed, "Skill("+toolServerName+":"+name+")")
+		}
+	} else {
+		extra = append(extra, "--disable-slash-commands")
+	}
 	args := []string{
 		"--print", "--output-format", "stream-json", "--verbose",
-		"--restricted", "--safe-mode", "--strict-mcp-config", "--disable-slash-commands", "--setting-sources=",
+		"--restricted", "--strict-mcp-config", "--setting-sources=",
 		"--permission-prompts", "none", "--permission-mode", mode,
 		"--tools=" + strings.Join(tools, ","),
 		"--max-turns", strconv.Itoa(plan.Limits.MaxTurns),
 	}
+	args = append(args, extra...)
 	if len(allowed) > 0 {
 		args = append(args, "--allowedTools="+strings.Join(allowed, ","))
 	}
@@ -54,8 +89,8 @@ func (claudeDriver) command(plan launchPlan) (command, error) {
 	if plan.Instructions != "" {
 		args = append(args, "--append-system-prompt="+plan.Instructions)
 	}
-	if len(plan.OutputSchema) > 0 {
-		args = append(args, "--json-schema="+string(plan.OutputSchema))
+	if plan.Shape != nil {
+		args = append(args, "--json-schema="+string(plan.Shape.raw()))
 	}
 	if plan.Resume {
 		args = append(args, "--resume", plan.NativeSession)
@@ -68,14 +103,37 @@ func (claudeDriver) command(plan launchPlan) (command, error) {
 		// commands and answers that it has none, spending the run on nothing.
 		prompt = "Task: " + strings.TrimSpace(prompt)
 	}
-	return command{
-		Path: plan.Program, Args: args, Dir: plan.Folder, Stdin: prompt,
-		Env: []string{
-			"ANTHROPIC_BASE_URL=" + plan.ModelURL, "ANTHROPIC_API_KEY=" + plan.Token,
-			"CLAUDE_CODE_TMPDIR=" + plan.Temp,
-			"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1", "DISABLE_AUTOUPDATER=1",
-		},
-	}, nil
+	env := []string{
+		"CLAUDE_CODE_TMPDIR=" + plan.Temp,
+		"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1", "DISABLE_AUTOUPDATER=1",
+	}
+	env = append(env, opened...)
+	switch {
+	case plan.SignInToken != "":
+		env = append(env, "CLAUDE_CODE_OAUTH_TOKEN="+string(plan.SignInToken))
+	case plan.SignInFile != "":
+		// Where the sign-in alone is kept, apart from this conversation's own
+		// directory. Claude Code renews it by writing a new file over the old.
+		env = append(env, "CLAUDE_SECURESTORAGE_CONFIG_DIR="+plan.SignInFile)
+	default:
+		env = append(env, "ANTHROPIC_BASE_URL="+plan.ModelURL, "ANTHROPIC_API_KEY="+plan.Token)
+	}
+	if plan.Provider.Kind.SignsIn() {
+		// The account's own connectors, a mailbox among them, are not the run's.
+		env = append(env, "ENABLE_CLAUDEAI_MCP_SERVERS=false")
+	}
+	return command{Path: plan.Program, Args: args, Dir: plan.Folder, Stdin: prompt, Env: env}, nil
+}
+
+// claudeOpenedSettings and claudeOpened stand in for what --safe-mode does, in a
+// run that has to go without it: no hook runs and no skill runs a command as it
+// is read, whatever a skill's text says, and no CLAUDE.md, memory or skill but
+// the run's own is loaded.
+const claudeOpenedSettings = `{"disableAllHooks":true,"disableSkillShellExecution":true}`
+
+var claudeOpened = []string{
+	"CLAUDE_CODE_DISABLE_CLAUDE_MDS=1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY=1",
+	"CLAUDE_CODE_DISABLE_BUNDLED_SKILLS=1", "CLAUDE_CODE_DISABLE_WORKFLOWS=1",
 }
 
 func (claudeDriver) reader(_ launchPlan, progress Progress) reader {
