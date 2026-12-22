@@ -8,21 +8,12 @@ import { addColumn, createDatastore, insertRow } from '../fixtures/datastore';
 import { agentChatDocument, publishChat, startPageHost, startScriptedModel, widgetHostPage } from '../helpers/chat';
 import { createWorkflow } from '../helpers/seed';
 import { startServer, type E2EServer } from '../helpers/server';
+import { API, expr, node, ORDERS, ordersFlow, shopAssistant, wire } from './flows';
 import { pageKit, Recorder, settle, sleep, still } from './recorder';
 
 // The demo shop's own API, on a name /etc/hosts points at loopback, so the
 // canvas reads like a real integration. Everything here is made up.
-const API = 'http://api.kopikilas.example';
 process.env.KILASFLOW_FILM_OUTBOUND = '1';
-
-const ORDERS = [
-	{ order: 'KK-2041', customer: 'Warung Sari', item: 'Toraja 1 kg', total: 420000 },
-	{ order: 'KK-2042', customer: 'Kopi Senja', item: 'Flores 250 g', total: 95000 },
-	{ order: 'KK-2043', customer: 'Batik Lestari', item: 'House blend 2 kg', total: 610000 },
-	{ order: 'KK-2044', customer: 'Toko Makmur', item: 'Bali Kintamani 250 g', total: 88000 },
-	{ order: 'KK-2045', customer: 'Laundry Bersih', item: 'Drip bags x10', total: 75000 },
-	{ order: 'KK-2046', customer: 'Bengkel Jaya', item: 'Gayo 500 g', total: 175000 }
-];
 
 let shop: Server;
 let delay = { api: 0, model: 0, chunk: 0 };
@@ -97,52 +88,12 @@ test.afterAll(async () => {
 	shop.close();
 });
 
-const node = (id: string, name: string, type: string, x: number, y: number, parameters: Record<string, unknown> = {}) => ({
-	id,
-	name,
-	type: `kilasflow.${type}`,
-	typeVersion: 1,
-	position: { x, y },
-	parameters
-});
-const wire = (source: string, port: string, target: string, into = 'main', kind = 'main') => ({
-	id: `${source}-${port}-${target}`,
-	kind,
-	source: { nodeId: source, port },
-	target: { nodeId: target, port: into }
-});
-const expr = (value: string) => ({ mode: 'expression', value });
-
 const canvas = (page: Page) => page.locator('[data-testid="workflow-canvas"]');
 const graphNode = (page: Page, id: string) => canvas(page).locator(`.svelte-flow__node[data-id="${id}"]`);
 async function centre(page: Page, locator: ReturnType<Page['locator']>): Promise<{ x: number; y: number }> {
 	const box = await locator.boundingBox();
 	if (!box) throw new Error('no box');
 	return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-}
-
-function shopAssistant() {
-	return {
-		schemaVersion: 1,
-		name: 'Kopi Kilas assistant',
-		nodes: [
-			node('chat', 'Customer message', 'chatTrigger', 0, 0),
-			node('agent', 'Shop assistant', 'agent', 320, 0, {
-				systemMessage: 'You answer questions for a small coffee roaster. Check the stock before you promise anything.',
-				prompt: '{{ $json.chatInput }}'
-			}),
-			node('model', 'Chat model', 'chatModel', 180, 240, { model: 'house-model', baseUrl: API, stream: true }),
-			node('memory', 'Conversation memory', 'memoryBuffer', 350, 240),
-			node('stock', 'Check stock', 'httpTool', 520, 240, { toolName: 'check_stock', toolDescription: 'Looks up what is in stock', method: 'GET', url: `${API}/stock` })
-		],
-		connections: [
-			wire('chat', 'main', 'agent'),
-			wire('model', 'model', 'agent', 'model', 'ai_languageModel'),
-			wire('memory', 'memory', 'agent', 'memory', 'ai_memory'),
-			wire('stock', 'tool', 'agent', 'tools', 'ai_tool')
-		],
-		settings: {}
-	};
 }
 
 async function openAssistant(page: Page, kf: E2EServer): Promise<void> {
@@ -164,7 +115,7 @@ test.describe('macro', () => {
 		await openAssistant(page, kf);
 		const input = page.getByTestId('workflow-chat-input');
 		await input.focus();
-		const rec = new Recorder(page, 'chat-type', 10);
+		const rec = new Recorder(page, 'chat-type', 4);
 		await rec.begin({ x: 1100, y: 300 });
 		await rec.hold(0.35);
 		await rec.type(QUESTION, 0.075);
@@ -174,7 +125,7 @@ test.describe('macro', () => {
 	});
 
 	test('node picker', async ({ page, kf }) => {
-		const workflow = await createWorkflow(kf.baseURL, ordersFlow(false));
+		const workflow = await createWorkflow(kf.baseURL, ordersFlow());
 		await page.goto(`${kf.baseURL}/app/workflows/${workflow.id}`);
 		await expect(graphNode(page, 'vip')).toBeVisible();
 		await graphNode(page, 'vip').click();
@@ -185,11 +136,11 @@ test.describe('macro', () => {
 		await still(page, 'picker-open');
 		const list = picker.getByRole('listbox');
 		const box = (await list.boundingBox())!;
-		const rec = new Recorder(page, 'picker', 10);
+		const rec = new Recorder(page, 'picker', 4);
 		await rec.begin({ x: box.x + box.width * 0.62, y: box.y + 120 });
 		rec.mark('scroll');
 		const t0 = Date.now();
-		const span = 2.6 * 1000 * 10;
+		const span = 2.6 * 1000;
 		await list.evaluate(async (element, duration) => {
 			const w = window as any;
 			const start = performance.now();
@@ -203,17 +154,20 @@ test.describe('macro', () => {
 				step();
 				void w;
 			});
-		}, span / 10);
+		}, span);
 		console.log(`picker scroll took ${Date.now() - t0} ms`);
 		await rec.hold(0.15);
 		rec.mark('search');
 		await rec.type('whatsapp', 0.07);
-		await rec.hold(0.7);
+		await rec.hold(0.45);
+		rec.mark('add');
+		await page.keyboard.press('Enter');
+		await rec.hold(1.6);
 		await rec.end();
 	});
 
 	test('node view, items paired', async ({ page, kf }) => {
-		const workflow = await createWorkflow(kf.baseURL, ordersFlow(false));
+		const workflow = await createWorkflow(kf.baseURL, ordersFlow());
 		await page.goto(`${kf.baseURL}/app/workflows/${workflow.id}`);
 		await expect(graphNode(page, 'price')).toBeVisible();
 		await page.getByTestId('toolbar-run').click();
@@ -228,7 +182,7 @@ test.describe('macro', () => {
 		await settle(page, 1500);
 		const first = await centre(page, rows('in').nth(0));
 		const last = await centre(page, rows('in').nth(4));
-		const rec = new Recorder(page, 'node-view', 9);
+		const rec = new Recorder(page, 'node-view', 4);
 		await rec.begin({ x: first.x, y: first.y - 40 });
 		await rec.hold(0.3);
 		await rec.glide(first.x + 12, last.y, 3.4);
@@ -351,8 +305,8 @@ test.describe('macro', () => {
 			await page.getByRole('button', { name: 'Open chat' }).click();
 			await page.locator('textarea.kf-input').focus();
 			await settle(page, 1200);
-			const rec = new Recorder(page, 'widget', 9);
-			model.chunkDelayMs = 0.05 * 1000 * 9;
+			const rec = new Recorder(page, 'widget', 4);
+			model.chunkDelayMs = 0.05 * 1000 * 4;
 			await rec.begin({ x: 640, y: 640 });
 			await rec.hold(0.25);
 			await rec.type('Can I skip next month?', 0.06);
@@ -397,7 +351,7 @@ test('chat run, wide', async ({ page, kf }) => {
 	await openAssistant(page, kf);
 	await page.getByTestId('workflow-chat-input').fill(QUESTION);
 	await settle(page);
-	const rate = 6;
+	const rate = 4;
 	delay = { api: 0.55 * 1000 * rate, model: 0.6 * 1000 * rate, chunk: 0.045 * 1000 * rate };
 	const send = await centre(page, page.getByTestId('workflow-chat-send'));
 	const rec = new Recorder(page, 'chat-run', rate);
@@ -415,54 +369,13 @@ test('chat run, wide', async ({ page, kf }) => {
 	await still(page, 'chat-run-done');
 });
 
-function ordersFlow(remote: boolean) {
-	const call = (id: string, name: string, x: number, y: number, method: string, path: string) =>
-		node(id, name, 'httpRequest', x, y, { method, url: `${API}${path}` });
-	void remote;
-	return {
-		schemaVersion: 1,
-		name: 'Morning orders',
-		nodes: [
-			node('start', 'Every morning', 'manual', 0, 120),
-			call('fetch', 'Fetch new orders', 230, 120, 'GET', '/orders'),
-			node('price', 'Add tax', 'jsCode', 460, 120, {
-				mode: 'runOnceForAllItems',
-				jsCode:
-					'return items.map(({ json }) => ({\n  json: {\n    order: json.order,\n    customer: json.customer,\n    total: Math.round(json.total * 1.11)\n  }\n}))'
-			}),
-			node('big', 'Big order?', 'if', 690, 120, {
-				conditions: {
-					combinator: 'and',
-					options: { caseSensitive: true },
-					conditions: [{ leftValue: '={{ $json.total }}', operator: { type: 'number', operation: 'gte' }, rightValue: '150000' }]
-				}
-			}),
-			call('vip', 'Book a courier', 940, 0, 'POST', '/couriers'),
-			call('std', 'Send to post office', 940, 240, 'POST', '/parcels'),
-			node('merge', 'Bring together', 'merge', 1180, 120, { mode: 'append' }),
-			call('log', 'Tell the team', 1410, 120, 'POST', '/notify')
-		],
-		connections: [
-			wire('start', 'main', 'fetch'),
-			wire('fetch', 'main', 'price'),
-			wire('price', 'main', 'big'),
-			wire('big', 'true', 'vip'),
-			wire('big', 'false', 'std'),
-			wire('vip', 'main', 'merge', 'input1'),
-			wire('std', 'main', 'merge', 'input2'),
-			wire('merge', 'main', 'log')
-		],
-		settings: {}
-	};
-}
-
 test('orders run, wide', async ({ page, kf }) => {
-	const workflow = await createWorkflow(kf.baseURL, ordersFlow(true));
+	const workflow = await createWorkflow(kf.baseURL, ordersFlow());
 	await page.goto(`${kf.baseURL}/app/workflows/${workflow.id}`);
 	await expect(graphNode(page, 'log')).toBeVisible();
 	await settle(page, 1200);
 	await still(page, 'orders-idle');
-	const rate = 6;
+	const rate = 4;
 	delay = { api: 0.16 * 1000 * rate, model: 0, chunk: 0 };
 	const run = await centre(page, page.getByTestId('toolbar-run'));
 	const rec = new Recorder(page, 'orders-run', rate);
