@@ -197,6 +197,33 @@ func (handler *Events) Publish(ctx context.Context, input *publishEventInput) (*
 		key = body.EventID
 	}
 
+	request := idempotency.Request{
+		Operation: "publish-event",
+		Target:    body.Type,
+		Body: struct {
+			EventID    string          `json:"eventId"`
+			Type       string          `json:"type"`
+			Payload    json.RawMessage `json:"payload"`
+			OccurredAt *time.Time      `json:"occurredAt"`
+		}{EventID: body.EventID, Type: body.Type, Payload: body.Payload, OccurredAt: body.OccurredAt},
+	}
+	tenantID := handler.tenants.Resolve(ctx).ID
+	if key != "" {
+		if handler.idempotency == nil {
+			return nil, idempotencyUnavailable()
+		}
+		if event.ID == "" {
+			// A publish starts one run per workflow, each in a transaction of
+			// its own. If it ends halfway, the retry must reach the rest alone:
+			// the same request by the measure the key itself is held to.
+			fingerprint, err := handler.idempotency.Hash(tenantID, key, request)
+			if err != nil {
+				return nil, serverProblem(ctx, "the event could not be fingerprinted", err)
+			}
+			event.RetryID = "key:" + fingerprint
+		}
+	}
+
 	publish := func(ctx context.Context) (idempotency.Response, error) {
 		result, err := handler.publisher.Publish(ctx, handler.tenants.Resolve(ctx), event)
 		if err != nil {
@@ -215,19 +242,7 @@ func (handler *Events) Publish(ctx context.Context, input *publishEventInput) (*
 		}
 		return &publishEventOutput{Status: response.Status, Body: response.Body.(PublishEventResult)}, nil
 	}
-	if handler.idempotency == nil {
-		return nil, idempotencyUnavailable()
-	}
-	result, err := handler.idempotency.Do(ctx, handler.tenants.Resolve(ctx).ID, key, idempotency.Request{
-		Operation: "publish-event",
-		Target:    body.Type,
-		Body: struct {
-			EventID    string          `json:"eventId"`
-			Type       string          `json:"type"`
-			Payload    json.RawMessage `json:"payload"`
-			OccurredAt *time.Time      `json:"occurredAt"`
-		}{EventID: body.EventID, Type: body.Type, Payload: body.Payload, OccurredAt: body.OccurredAt},
-	}, publish)
+	result, err := handler.idempotency.Do(ctx, tenantID, key, request, publish)
 	if err != nil {
 		if problem, ok := idempotencyProblem(ctx, err); ok {
 			return nil, problem

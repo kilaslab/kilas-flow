@@ -1185,6 +1185,15 @@ func (handler *Workflows) queueRun(ctx context.Context, idempotencyKey string, r
 	}
 	// queue is the side effect, and it wakes a worker exactly once: a replay
 	// returns the recorded outcome without running this.
+	respond := func(created execution.Record) idempotency.Response {
+		resource := executionRequestResource(created)
+		// The recorded form drops the input echo. It is the durable identity a
+		// replay needs, and keeping a copy of the caller's payload in a second
+		// table would outlive execution.retention.
+		replay := resource
+		replay.Input = nil
+		return idempotency.Response{Status: http.StatusAccepted, Body: resource, Record: replay}
+	}
 	queue := func(ctx context.Context) (idempotency.Response, error) {
 		tenant := handler.tenant(ctx)
 		// The catalogue is narrowed at the call site rather than into a local
@@ -1200,13 +1209,7 @@ func (handler *Workflows) queueRun(ctx context.Context, idempotencyKey string, r
 		if handler.waker != nil {
 			handler.waker.Wake()
 		}
-		resource := executionRequestResource(created)
-		// The recorded form drops the input echo. It is the durable identity a
-		// replay needs, and keeping a copy of the caller's payload in a second
-		// table would outlive execution.retention.
-		replay := resource
-		replay.Input = nil
-		return idempotency.Response{Status: http.StatusAccepted, Body: resource, Record: replay}, nil
+		return respond(created), nil
 	}
 
 	if idempotencyKey == "" {
@@ -1238,6 +1241,10 @@ func (handler *Workflows) queueRun(ctx context.Context, idempotencyKey string, r
 		Operation: "run-workflow",
 		Target:    run.WorkflowID,
 		Body:      fingerprint,
+		Outcome: func(made any) (idempotency.Response, bool) {
+			created, ok := made.(execution.Record)
+			return respond(created), ok
+		},
 	}, queue)
 	if err != nil {
 		if problem, ok := idempotencyProblem(ctx, err); ok {

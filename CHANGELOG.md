@@ -1129,6 +1129,16 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   answered `401`, as if the sign-in were no good, and the page of a waiting
   form said that the form was gone. All of them are now `503` with
   `Retry-After`. Nothing was accepted and lost before, and nothing is now.
+- **A retry with an `Idempotency-Key` no longer repeats the work of a server
+  that was killed.** The answer a key replays was recorded after the run or the
+  row it is about, so a server killed between the two left work that the
+  retry, once the key's two-minute lease was over, did again. A run, a tool call
+  and a datastore insert now commit together with their answer. A repeated
+  `POST /events` whose first try ended halfway reaches, within five minutes,
+  only the workflows the first one did not, also when it carries no `eventId`.
+- A row, credential, variable or schedule that meets a database going away is
+  answered `500` and can be sent again. It could be answered `422`, as if the
+  request were wrong.
 - **A webhook delivery is no longer lost when the server or its database dies
   while accepting it.** The delivery's identifier was remembered before its run
   was stored, so when a crash fell between the two, the sender's retries were

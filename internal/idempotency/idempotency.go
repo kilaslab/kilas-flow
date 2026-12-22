@@ -11,7 +11,9 @@
 // requests that arrive together cannot both proceed. The claim is never held
 // inside a transaction that spans the work: SQLite runs this server on one
 // connection, and the work itself writes to the same database, so a
-// transaction held across it would deadlock against itself.
+// transaction held across it would deadlock against itself. Completing it is
+// another matter: work that is one transaction records its own outcome in it
+// (Request.Outcome), so a server that dies has done both or neither.
 //
 // Nothing here lives in a process. A retry may land on any replica and the
 // record survives a restart, which is the whole reason the state is a table
@@ -34,6 +36,9 @@ import (
 	"log/slog"
 	"time"
 
+	"gorm.io/gorm"
+
+	"github.com/kilaslab/kilas-flow/internal/atcommit"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 )
 
@@ -111,6 +116,13 @@ type Request struct {
 	Operation string
 	Target    string
 	Body      any
+	// Outcome makes the response from what the work stored, an execution or a
+	// row. With it the outcome is recorded in the transaction that stores the
+	// thing, by a store that supports it (package atcommit). Without it, or
+	// where the work is not one transaction, the outcome is recorded once the
+	// work is done, and a server that dies in between leaves work done that no
+	// record knows of: the retry that comes after the lease does it again.
+	Outcome func(made any) (Response, bool)
 }
 
 // Response is what the work produced, and what may be recorded for a replay.
@@ -268,8 +280,18 @@ func (s *Service) Do(
 		s.release(ctx, tenant, key, token)
 	}()
 
+	committed := false
+	if req.Outcome != nil {
+		ctx = atcommit.With(ctx, func(tx *gorm.DB, made any) error {
+			recorded, err := s.recordWith(tx, tenant, key, token, req, made)
+			committed = recorded && err == nil
+			return err
+		})
+	}
 	response, err := fn(ctx)
 	if err != nil {
+		// The release that follows leaves an outcome alone, so work that was
+		// stored all the same, its answer lost on the way, is replayed.
 		return Result{}, err
 	}
 
@@ -281,6 +303,10 @@ func (s *Service) Do(
 		return Result{}, &StoreError{Op: "marshal the outcome", Err: err}
 	}
 	outcome := Outcome{Status: response.Status, Body: body}
+	if committed {
+		settled = true
+		return Result{Outcome: outcome}, nil
+	}
 
 	if response.Status < 200 || response.Status > 299 {
 		// A refusal is not an outcome worth replaying: the client will correct
@@ -318,6 +344,31 @@ func (s *Service) Do(
 	}
 	settled = true
 	return Result{Outcome: outcome}, nil
+}
+
+// recordWith records the outcome of made in the transaction that stores it,
+// and reports whether it did. An error undoes the work: the claim was lost to
+// a retry, whose work is the one that counts, or it could not be written, and
+// then the work would be forgotten.
+func (s *Service) recordWith(tx *gorm.DB, tenant repository.TenantScope, key, token string, req Request, made any) (bool, error) {
+	response, ok := req.Outcome(made)
+	if !ok {
+		return false, nil
+	}
+	stored, err := s.stored(response)
+	if err != nil || stored == nil {
+		return false, err
+	}
+	now := s.now().UTC()
+	recorded, err := s.repo.CompleteIn(tx, tenant, key, token, response.Status, stored, now.Add(s.retention))
+	if err != nil {
+		return false, &StoreError{Op: "record the outcome with the work", Err: err}
+	}
+	if !recorded {
+		s.log.Warn("the idempotency claim was lost before the work was stored, which was undone", "operation", req.Operation)
+		return false, &InFlightError{RetryAfter: retryAfter(now, now)}
+	}
+	return true, nil
 }
 
 // Sweep deletes keys whose retention has passed.

@@ -292,8 +292,8 @@ wait is answered once, and the run it belongs to was counted.
 | Webhook | the trigger's `deliveryIdHeader` | five minutes, fixed |
 | Run API | `Idempotency-Key` | `idempotency.retention` |
 
-The limits of idempotency, such as a crash between the side effect and the
-recorded answer, are listed in [Idempotent requests](/guides/idempotency/#what-is-not-guaranteed).
+The limits of idempotency, such as a failed request that frees its key, are
+listed in [Idempotent requests](/guides/idempotency/#what-is-not-guaranteed).
 Protection stops at the request. A worker that dies mid-run is reclaimed, and the
 reclaimed run starts again from the beginning, so a node with a side effect can
 perform it twice. Make the side effect safe on the receiving end too.
