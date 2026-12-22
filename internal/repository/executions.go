@@ -1418,6 +1418,22 @@ func (store *GORMExecutionStore) CreateNodeRuns(ctx context.Context, tenant Tena
 		}
 		models = append(models, model)
 	}
+	if len(models) <= nodeRunInsertRows {
+		appended, err := appendNodeRuns(store.db.WithContext(ctx), tenant.ID, executionID, leaseOwner, models)
+		if err == nil {
+			if !appended {
+				return nil, mapNotFound(gorm.ErrRecordNotFound, "execution")
+			}
+			stored := make([]execution.NodeRun, 0, len(models))
+			for index := range models {
+				stored = append(stored, nodeRunFromModel(models[index]))
+			}
+			return stored, nil
+		}
+		if !errors.Is(err, gorm.ErrDuplicatedKey) {
+			return nil, fmt.Errorf("create execution node runs: %w", err)
+		}
+	}
 	err := store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		// Only the fence is asked here, once per node of a run that saves its
 		// progress, so the run's input and output stay in the database.
@@ -1460,7 +1476,7 @@ func (store *GORMExecutionStore) CreateNodeRuns(ctx context.Context, tenant Tena
 		if len(created) == 0 {
 			return nil
 		}
-		if err := tx.Create(&created).Error; err != nil {
+		if err := tx.CreateInBatches(&created, nodeRunInsertRows).Error; err != nil {
 			return fmt.Errorf("create execution node runs: %w", err)
 		}
 		return nil
@@ -1479,6 +1495,72 @@ func (store *GORMExecutionStore) CreateNodeRuns(ctx context.Context, tenant Tena
 		stored = append(stored, nodeRunFromModel(created[index]))
 	}
 	return stored, nil
+}
+
+// nodeRunInsertRows is the most rows one statement inserts. A statement takes
+// 65,535 parameters on PostgreSQL and 32,766 on SQLite, and a row is 16, so a
+// long loop's whole trace does not fit in one.
+const nodeRunInsertRows = 500
+
+// appendNodeRuns inserts rows whose keys are all free, in one statement that
+// also checks the lease, and reports whether the lease held. A key that is
+// taken fails it whole with gorm.ErrDuplicatedKey, and nothing is stored.
+//
+// Nearly every write is this case, and it runs once or more in every run that
+// saves its progress. Reading the stored keys first took five round trips, and
+// made a loop's trace cost the square of its length.
+func appendNodeRuns(db *gorm.DB, tenantID, executionID, leaseOwner string, models []executionNodeRunModel) (bool, error) {
+	runs, err := quotedTable(db, &executionNodeRunModel{})
+	if err != nil {
+		return false, err
+	}
+	executions, err := quotedTable(db, &executionModel{})
+	if err != nil {
+		return false, err
+	}
+	// PostgreSQL reads a bare parameter in VALUES as text, which it will not
+	// store in a bytea or a timestamp column. SQLite would convert the value.
+	types := nodeRunColumnTypes
+	if db.Name() != "postgres" {
+		types = make([]string, len(nodeRunColumnTypes))
+	}
+	row := make([]string, len(types))
+	for index, name := range types {
+		row[index] = "?"
+		if name != "" {
+			// Not CAST(? AS …): GORM spreads the bytes of a value whose
+			// placeholder follows a parenthesis over one parameter each.
+			row[index] = "?::" + name
+		}
+	}
+	values := "(" + strings.Join(row, ", ") + ")"
+	arguments := make([]any, 0, 5+len(models)*len(types))
+	arguments = append(arguments, tenantID, executionID, leaseOwner, string(execution.StatusRunning), string(execution.StatusCancelling))
+	for _, model := range models {
+		arguments = append(arguments, model.ID, model.TenantID, model.ExecutionID, model.NodeID, model.RunIndex, model.Attempt,
+			model.Sequence, model.Status, model.Input, model.Output, model.Error, model.Response, model.Console, model.AILog,
+			model.StartedAt, model.FinishedAt)
+	}
+	result := db.Exec("WITH held AS (SELECT 1 AS yes FROM "+executions+" WHERE tenant_id = ? AND id = ? AND lease_owner = ? AND status IN (?, ?)) "+
+		"INSERT INTO "+runs+" (id, tenant_id, execution_id, node_id, run_index, attempt, sequence, status, input, output, error, response, console, ai_log, started_at, finished_at) "+
+		"SELECT fresh.* FROM (VALUES "+values+strings.Repeat(", "+values, len(models)-1)+") AS fresh WHERE EXISTS (SELECT 1 FROM held)", arguments...)
+	return result.RowsAffected > 0, result.Error
+}
+
+// nodeRunColumnTypes are the PostgreSQL types of the columns appendNodeRuns
+// writes, in its order.
+var nodeRunColumnTypes = []string{
+	"varchar", "varchar", "varchar", "varchar", "bigint", "bigint", "bigint", "varchar",
+	"bytea", "bytea", "bytea", "bytea", "bytea", "bytea", "timestamptz", "timestamptz",
+}
+
+// quotedTable is a model's table name, prefix included, for a raw statement.
+func quotedTable(db *gorm.DB, model any) (string, error) {
+	statement := &gorm.Statement{DB: db}
+	if err := statement.Parse(model); err != nil {
+		return "", err
+	}
+	return statement.Quote(statement.Schema.Table), nil
 }
 
 // existingNodeRuns reads the identity of every trace row already stored for one
