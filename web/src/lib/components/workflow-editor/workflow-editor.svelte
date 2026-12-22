@@ -789,6 +789,7 @@
 			return;
 		}
 		if (untrack(() => inspectorFilled)) return;
+		if (localStorage.getItem('kf-diag') === 'old') { inspectorFilled = true; return; }
 		return afterNextPaint(() => (inspectorFilled = true));
 	});
 	$effect.pre(() => {

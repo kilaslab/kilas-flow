@@ -86,7 +86,7 @@
 		untrack(() => {
 			if (isOpen) {
 				if (!present || leaving) query = '';
-				if (!present) drawnRows = rowsToFill(globalThis.innerHeight);
+				if (!present) drawnRows = localStorage.getItem('kf-diag') === 'old' ? 9999 : rowsToFill(globalThis.innerHeight);
 				present = true;
 				leaving = false;
 			} else if (present) {
