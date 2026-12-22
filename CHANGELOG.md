@@ -980,6 +980,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   only to list and read. The node reaches every workflow and execution of the
   workspace, and a run carries no caller of its own.
 
+- Scoped keys and embed sessions no longer receive a wait's resume links:
+  `GET /executions/{id}` leaves out `resumeUrl` and `approvalUrl` for them, and
+  keeps `resumeAt` and `waitingChatMessage`. The tenant's own key and a
+  signed-in member read the links as before.
+
 - An API endpoint with no authentication now counts a caller toward its *Rate
   Limit (per caller)* before the workspace's own webhook allowance is touched,
   so one caller past the limit no longer uses up the allowance of the

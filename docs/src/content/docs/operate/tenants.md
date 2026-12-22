@@ -320,6 +320,10 @@ the same binding: a bound key's load-options lists only its own workflow and no
 data tables, and a request naming another workflow is refused. Refused
 operations carry `403` with a sentence naming what the key cannot do.
 
+No scope answers an approval, a form or a webhook wait, so a scoped key reads a
+waiting execution without its `resumeUrl` and `approvalUrl`; `resumeAt` and
+`waitingChatMessage` stay.
+
 `expiresAt` (RFC 3339) stops the key working from that moment — no cron, the
 check is per request. A past value is refused at mint (`the key would never
 work`). Rotation is the same everywhere: mint the successor, move new work

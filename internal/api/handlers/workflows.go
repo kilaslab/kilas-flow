@@ -508,9 +508,10 @@ type ExecutionResource struct {
 	// ResumeURL is the machine resume link for a waiting execution,
 	// ApprovalURL its human page when it waits on an approval, and ResumeAt
 	// when a timer wait continues on its own. All are present only while the
-	// execution waits; any other status omits them.
-	ResumeURL   string     `json:"resumeUrl,omitempty"`
-	ApprovalURL string     `json:"approvalUrl,omitempty" doc:"The approval page, for a run waiting on an approval only"`
+	// execution waits; any other status omits them, and so does an answer to
+	// an embed session or a scoped key, which may answer no such wait.
+	ResumeURL   string     `json:"resumeUrl,omitempty" doc:"The link a call resumes a waiting run with. Absent for an embed session and a scoped API key"`
+	ApprovalURL string     `json:"approvalUrl,omitempty" doc:"The approval page, for a run waiting on an approval only. Absent for an embed session and a scoped API key"`
 	ResumeAt    *time.Time `json:"resumeAt,omitempty" doc:"When a waiting run resumes on its own: a timer wait, or a chat question whose wait has a limit"`
 	// WaitingChatMessage is the question a Respond to Chat node asked, while
 	// the run waits for the chat's reply (POST /executions/{id}/chat-reply

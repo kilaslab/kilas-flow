@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/auth"
+	"github.com/kilaslab/kilas-flow/internal/embed"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/repository"
@@ -81,23 +83,51 @@ func TestAWaitingTimerExecutionAnswersWithItsResumeTimeAndNoApprovalPage(t *test
 	}
 }
 
-// An embed session reads that its workflow's run waits and until when, but not
-// the links that answer the wait: they work for whoever holds them, and an
-// embed session may answer none.
-func TestAnEmbedSessionReadsAWaitWithoutItsLinks(t *testing.T) {
-	resumeAt := time.Date(2026, 9, 23, 10, 5, 0, 0, time.UTC)
-	controller := &waitingController{
-		record: execution.Record{ID: "exec-1", WorkflowID: "wf-1", Status: execution.StatusWaiting, Trigger: execution.TriggerManual},
-		links:  engine.ResumeLinks{ResumeURL: "/resume/tok", ApprovalURL: "/approve/tok", ResumeAt: &resumeAt, ChatWait: true, ChatMessage: "Which size?"},
+// An embed session and a scoped key read that a run waits and until when, but
+// not the links that answer the wait: they work for whoever holds them, and
+// neither caller may answer one. The tenant's own key and a signed-in person
+// read them.
+func TestAConfinedCallerReadsAWaitWithoutItsLinks(t *testing.T) {
+	key := func(workflowID string, scopes ...embed.Scope) context.Context {
+		return auth.WithPrincipal(context.Background(), auth.Principal{
+			TenantID: "tenant-a", KeyID: "key-1", Kind: auth.KindAPIKey, Scopes: scopes, WorkflowID: workflowID,
+		})
 	}
-	output, err := NewExecutions(controller, nil, nil, fixedTenant("tenant-a"), nil).Get(embedded(t, ada()), &executionPathInput{ID: "exec-1"})
-	if err != nil {
-		t.Fatalf("Get() error = %v", err)
-	}
-	if encoded, _ := json.Marshal(output.Body); strings.Contains(string(encoded), "/tok") {
-		t.Errorf("body = %s, want no link that answers the wait", encoded)
-	}
-	if output.Body.ResumeAt == nil || output.Body.WaitingChatMessage == nil {
-		t.Errorf("resumeAt = %v, waitingChatMessage = %v, want both kept", output.Body.ResumeAt, output.Body.WaitingChatMessage)
+	for name, test := range map[string]struct {
+		ctx       context.Context
+		wantLinks bool
+	}{
+		"embed session":             {ctx: embedded(t, ada())},
+		"key bound to a workflow":   {ctx: key("wf-1", embed.ScopeRead, embed.ScopeRun)},
+		"tenant-wide scoped key":    {ctx: key("", embed.ScopeRead, embed.ScopeRun)},
+		"the tenant's own key":      {ctx: key(""), wantLinks: true},
+		"a signed-in person":        {ctx: auth.WithPrincipal(context.Background(), auth.Principal{TenantID: "tenant-a", UserID: "user-1", Kind: auth.KindSession}), wantLinks: true},
+		"an installation with none": {ctx: context.Background(), wantLinks: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			resumeAt := time.Date(2026, 9, 23, 10, 5, 0, 0, time.UTC)
+			controller := &waitingController{
+				record: execution.Record{ID: "exec-1", WorkflowID: "wf-1", Status: execution.StatusWaiting, Trigger: execution.TriggerManual},
+				links:  engine.ResumeLinks{ResumeURL: "/resume/tok", ApprovalURL: "/approve/tok", ResumeAt: &resumeAt, ChatWait: true, ChatMessage: "Which size?"},
+			}
+			output, err := NewExecutions(controller, nil, nil, fixedTenant("tenant-a"), nil).Get(test.ctx, &executionPathInput{ID: "exec-1"})
+			if err != nil {
+				t.Fatalf("Get() error = %v", err)
+			}
+			encoded, err := json.Marshal(output.Body)
+			if err != nil {
+				t.Fatalf("marshal: %v", err)
+			}
+			if test.wantLinks {
+				if output.Body.ResumeURL != "/resume/tok" || output.Body.ApprovalURL != "/approve/tok" {
+					t.Errorf("body = %s, want both links", encoded)
+				}
+			} else if strings.Contains(string(encoded), "/tok") {
+				t.Errorf("body = %s, want no link that answers the wait", encoded)
+			}
+			if output.Body.ResumeAt == nil || output.Body.WaitingChatMessage == nil {
+				t.Errorf("resumeAt = %v, waitingChatMessage = %v, want both kept", output.Body.ResumeAt, output.Body.WaitingChatMessage)
+			}
+		})
 	}
 }
