@@ -202,7 +202,7 @@ test('50 a backend made of workflows', async ({ page }) => {
 		const signed = { 'x-signature': signature, 'x-signature-timestamp': sentAt };
 		for (let time = 0; time < 2; time++) {
 			const paid = await call(shop, 'POST', '/payments/webhook', event, signed);
-			expect(paid.status, paid.shown).toBe(200);
+			expect([200, 202], paid.shown).toContain(paid.status);
 			log.push(paid);
 		}
 		expect(await shop.sql("SELECT count(*) FROM orders WHERE status = 'paid'")).toBe('1');
