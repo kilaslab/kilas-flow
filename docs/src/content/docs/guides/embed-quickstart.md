@@ -29,8 +29,8 @@ Next.js and SvelteKit. One script sets them up with Docker.
 - **Port 8080 free.** If KilasFlow is still running from before, stop it with
   `docker compose down`. Your data stays.
 
-CI runs these steps on every change, with a fresh binary in step 2, and does
-step 5 in a browser.
+CI runs every command on this page against the latest code, and does step 5 in a
+browser.
 
 ## 1. Write the settings
 
@@ -70,6 +70,7 @@ own server:
 
 In the first terminal, with Docker:
 
+<!-- snippet: e2e server-docker -->
 ```sh
 docker run --rm -p 127.0.0.1:8080:8080 --env-file .env.quickstart \
   -e KILASFLOW_SERVER_HOST=0.0.0.0 \

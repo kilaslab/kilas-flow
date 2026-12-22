@@ -727,6 +727,10 @@ smoke-dev: ## Prove the Vite development proxy against a temporary Go server
 smoke-docker: ## Prove the non-root Docker image against a persisted SQLite bind mount
 	sh scripts/smoke-docker.sh
 
+.PHONY: smoke-quickstart-docker
+smoke-quickstart-docker: ## Run the embed quickstart's Docker commands against the image (needs `make docker`)
+	node scripts/smoke-quickstart-docker.mjs
+
 # The same assertions against what was actually published. A locally built image
 # cannot prove the part that only exists in a registry: that pulling one tag on
 # this machine resolves through the manifest list to an image this architecture
