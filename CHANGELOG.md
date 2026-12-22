@@ -46,6 +46,17 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   that was still running waits for its answer. The SDK has
   `listTools` and `callTool`, the CLI and MCP `tool list` and `tool call`. See the
   [guide](docs/src/content/docs/guides/agent-tools.md).
+- **A node pack can be a trigger for your own product's events.** A pack whose
+  `trigger` declares `hostEvents` and no `webhook` is one node with your name and
+  icon, one output, and a picker of the events in its catalogue, labelled in your
+  users' language. Until now a pack trigger needed a webhook and had an output per
+  event. See the
+  [guide](docs/src/content/docs/guides/node-authoring.md#a-trigger-for-your-own-product).
+- **A host can ask which events anyone listens for.**
+  `GET /api/v1/events/subscriptions` lists the event types at least one active
+  workflow of the tenant starts on, so a product with many events can publish only
+  those. In the SDK `listEventSubscriptions`, in the CLI and MCP
+  `event subscriptions`.
 - **Code nodes can run on your own Node.js, for speed.** `code.javascript_engine:
   node` runs the JavaScript Code node on the Node.js at
   `code.javascript_node_path` (22.8 or later, the one on `PATH` when empty)

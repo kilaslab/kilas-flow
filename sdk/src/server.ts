@@ -39,6 +39,7 @@ import type {
 	EndpointRequestListResource,
 	EndpointStatsListResource,
 	EvalExpressionResource,
+	EventSubscriptionsResource,
 	ExecutionDocumentResource,
 	ExecutionListResource,
 	ExecutionRequestResource,
@@ -1005,6 +1006,16 @@ export class KilasFlowClient {
 		if (event.payload !== undefined) body.payload = event.payload;
 		if (event.occurredAt !== undefined) body.occurredAt = event.occurredAt;
 		return this.#transport.request('POST', '/events', { body, signal, headers });
+	}
+
+	/**
+	 * Lists the event types at least one active workflow of the tenant listens
+	 * for. A host that raises many events, or whose events carry its customers'
+	 * data, can keep the list for a short while and publish only what is on it.
+	 */
+	async listEventSubscriptions(signal?: AbortSignal): Promise<string[]> {
+		const listed: EventSubscriptionsResource = await this.#transport.request('GET', '/events/subscriptions', { signal });
+		return listed.types ?? [];
 	}
 
 	// --- Tools ---------------------------------------------------------------

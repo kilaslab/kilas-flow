@@ -352,7 +352,7 @@ var (
 	parameterKeys  = []string{"key", "label", "description", "kind", "required", "default", "options", "typeOptions", "loadOptions", "modes", "resources", "operations"}
 	provenanceKeys = []string{"tool", "source", "sourceTitle", "sourceVersion", "sourceDigest"}
 	triggerKeys    = []string{"events", "catchAll", "eventPath", "shape", "webhook", "hmac", "lifecycle", "media", "notice", "hostEvents", "sourceNode"}
-	hostEventKeys  = []string{"catalogue"}
+	hostEventKeys  = []string{"label", "description", "catalogue"}
 	eventKeys      = []string{"type", "title", "schema", "sample"}
 	// credentialTypeKeys and credentialFieldKeys are a pack's credential type
 	// declaration (CredentialType, CredentialField).

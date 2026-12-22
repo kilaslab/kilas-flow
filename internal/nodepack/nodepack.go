@@ -356,7 +356,8 @@ func load(pack *Pack, lookup credentialLookup) (node.Definition, *routing.Node, 
 
 // loadTrigger finishes a trigger pack's definition.
 //
-// A trigger has no input, one output per event, and its executor is the fan-out
+// A trigger has no input, one output per event (or, with no webhook, one output
+// and a picker of events), and its executor is the fan-out
 // rather than the routing interpreter. It carries no routing description at
 // all: a trigger makes no outbound request.
 func loadTrigger(pack *Pack, definition node.Definition) (node.Definition, *routing.Node, error) {
@@ -396,7 +397,18 @@ func loadTrigger(pack *Pack, definition node.Definition) (node.Definition, *rout
 		loadableCredentials[pack.CredentialType] = true
 	}
 	seen := map[string]bool{}
+	if trigger.picksEvents() {
+		seen[EventsParameterKey] = true
+		definition.Parameters = append(definition.Parameters, trigger.eventsProperty())
+		if definition.Subtitle == "" {
+			definition.Subtitle = "{{ $parameter." + EventsParameterKey + " }}"
+		}
+	}
 	for _, parameter := range pack.Parameters {
+		if trigger.picksEvents() && parameter.Key == EventsParameterKey {
+			return node.Definition{}, nil, fmt.Errorf(
+				"node pack %q declares parameter %q, which is made from the hostEvents catalogue", pack.Type, EventsParameterKey)
+		}
 		declared, err := parameter.definition(loadableCredentials)
 		if err != nil {
 			return node.Definition{}, nil, fmt.Errorf("node pack %q parameter %q: %w", pack.Type, parameter.Key, err)
@@ -417,7 +429,7 @@ func loadTrigger(pack *Pack, definition node.Definition) (node.Definition, *rout
 			pack.Type, triggerfilter.ParameterKey)
 	}
 	definition.Parameters = append(definition.Parameters, triggerfilter.Property())
-	if trigger.Webhook.PathParameter != "" && !seen[trigger.Webhook.PathParameter] {
+	if trigger.Webhook != nil && trigger.Webhook.PathParameter != "" && !seen[trigger.Webhook.PathParameter] {
 		return node.Definition{}, nil, fmt.Errorf(
 			"node pack %q binds its route to parameter %q, which it does not declare",
 			pack.Type, trigger.Webhook.PathParameter)

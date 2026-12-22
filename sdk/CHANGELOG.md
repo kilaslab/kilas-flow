@@ -7,6 +7,9 @@ until the server surface it targets is considered stable; see `README.md`.
 
 ## Unreleased
 
+- **Additive**: `listEventSubscriptions` lists the host event types at least one
+  active workflow listens for, so a host can publish only those.
+
 - **Additive**: `listTools` and `callTool` read and call the tools a tenant's
   active workflows publish with a Tool Trigger, so a host can offer them to its
   own AI agent. `callTool(name, { input, context }, { idempotencyKey })` answers

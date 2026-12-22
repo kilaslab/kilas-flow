@@ -76,7 +76,10 @@ events into host-event delivery — the host publishes an event through
 `POST /api/v1/events` and every active workflow carrying the trigger runs
 from the port matching the event — and its `catalogue` describes each event
 (`type`, `title`, `schema`, `sample`) for the editor, each entry naming one
-of the trigger's own events; `hmac` names a signature scheme (`algorithm`
+of the trigger's own events. With `hostEvents` and no `webhook` the trigger
+hears host events only: it has one output and a required `events` picker made
+from the catalogue, named by the block's `label` and `description`, and every
+key that describes a delivery is refused. `hmac` names a signature scheme (`algorithm`
 `sha256` or
 `sha512`, `encoding` `hex` or `base64`, `prefix`, a `signingString` template
 over `{{ .body }}`, `{{ .timestamp }}` and `{{ .header.<name> }}`,

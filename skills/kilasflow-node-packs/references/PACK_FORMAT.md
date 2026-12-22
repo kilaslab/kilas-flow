@@ -78,6 +78,13 @@ connection names an output index), `catchAll` (where an unrecognised event goes)
 routing description — a trigger makes no outbound request — and its executor is
 the fan-out `core.packTrigger`. A pack never names its own executor.
 
+A trigger for the events of the product KilasFlow is embedded in leaves out all
+of those and declares `hostEvents` alone: `catalogue` (at least one entry of
+`type`, `title`, `schema`, `sample`) and optionally the picker's `label` and
+`description`. The node then has one output and a required `events` multi-select
+made from the catalogue, so the pack must not declare a parameter with that key.
+The host publishes with `kilasflow event publish`.
+
 A lifecycle is up to three requests: `check`, `set` and `remove`. Only `set` may
 declare `capture`, a map from a key to a dotted path into its JSON answer
 (`"capture": {"id": "data.id", "secret": "data.secret"}`); `check` and `remove`

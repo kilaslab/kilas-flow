@@ -78,6 +78,7 @@ func TestRemainingVerbsSendTheirOperationsRequest(t *testing.T) {
 			args:   []string{"event", "publish", "order.paid", "--payload", `[1]`, "--event-id", "e1", "--occurred-at", "2026-12-22T09:00:00Z"},
 			method: "POST", path: "/events", quiet: "x_1", body: `{"type":"order.paid","payload":[1],"eventId":"e1","occurredAt":"2026-12-22T09:00:00Z"}`,
 		},
+		{args: []string{"event", "subscriptions"}, method: "GET", path: "/events/subscriptions", quiet: "x_1"},
 		{args: []string{"tool", "list"}, method: "GET", path: "/tools", quiet: "x_1"},
 		{args: []string{"tool", "call", "check_status"}, method: "POST", path: "/tools/check_status/call", quiet: "x_1", body: `{}`},
 		{

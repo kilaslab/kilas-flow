@@ -786,7 +786,40 @@ The preset is the whole scheme — `webhook-signature`, sha256, base64, the
 300-second tolerance — so naming any scheme field beside it is refused, and
 only the secret is yours to choose.
 
-### Declaring the host's event catalogue
+### A trigger for your own product
+
+A product that embeds KilasFlow usually wants one trigger that carries its own
+name: the author picks "Message received" or "Order paid" and the workflow starts
+when that happens. Leave out `webhook` and declare `hostEvents` alone:
+
+```json
+"trigger": {
+  "hostEvents": {
+    "label": "Events",
+    "description": "What this workflow starts for.",
+    "catalogue": [
+      {
+        "type": "message.received",
+        "title": "Message received",
+        "sample": {"type": "message.received", "payload": {"contactId": "c_812", "text": "Hi"}}
+      },
+      {"type": "contact.tagged", "title": "Contact tagged"}
+    ]
+  }
+}
+```
+
+The node gets a required multi-select named `events`, offering each entry of the
+`catalogue` by its `title`, and one output. An active workflow starts for the
+types its author picked, and the item is the event document, `{type, payload,
+occurredAt, eventId}`, as from the built-in Host Event trigger. `label` and
+`description` name the picker, in whatever language your users read.
+
+A trigger without a webhook has no deliveries, so `events`, `catchAll`,
+`eventPath`, `shape`, `hmac`, `lifecycle`, `media` and `notice` are refused
+beside it, and a parameter of the pack's own cannot be called `events`.
+
+### Host events on a webhook trigger
 
 A pack written for the host's own product — the usual author of a host-event
 pack — can opt its trigger's events into host-event delivery. The host then

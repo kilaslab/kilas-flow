@@ -6,17 +6,24 @@
  * OpenAPI spec version: 0.1.0-dev
  */
 import {
-  createMutation
+  createMutation,
+  createQuery
 } from '@tanstack/svelte-query';
 import type {
   CreateMutationOptions,
   CreateMutationResult,
+  CreateQueryOptions,
+  CreateQueryResult,
+  DataTag,
   MutationFunction,
-  QueryClient
+  QueryClient,
+  QueryFunction,
+  QueryKey
 } from '@tanstack/svelte-query';
 
 import type {
   ErrorModel,
+  EventSubscriptionsResource,
   PublishEventInputBody,
   PublishEventResult
 } from '../models';
@@ -193,3 +200,100 @@ export const createPublishEvent = <TError = ErrorType<ErrorModel>,
       > => {
       return createMutation(() => ({ ...getPublishEventMutationOptions(options?.()) }), queryClient);
     }
+    export type listEventSubscriptionsResponse200 = {
+  data: EventSubscriptionsResource
+  status: 200
+}
+
+export type listEventSubscriptionsResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type listEventSubscriptionsResponseSuccess = (listEventSubscriptionsResponse200) & {
+  headers: Headers;
+};
+export type listEventSubscriptionsResponseError = (listEventSubscriptionsResponseDefault) & {
+  headers: Headers;
+};
+
+export type listEventSubscriptionsResponse = (listEventSubscriptionsResponseSuccess | listEventSubscriptionsResponseError)
+
+export const getListEventSubscriptionsUrl = () => {
+
+
+
+
+  return `/api/v1/events/subscriptions`
+}
+
+/**
+ * Lists the event types at least one active workflow of the workspace listens for. A host that raises many events, or whose events carry its customers' data, can keep this list for a short while and publish only what is on it. A type that is not listed would match nothing. A trigger filter can still drop an event of a listed type.
+ * @summary List the event types workflows listen for
+ */
+export const listEventSubscriptions = async ( options?: Parameters<typeof apiFetch>[1]): Promise<listEventSubscriptionsResponse> => {
+
+  return apiFetch<listEventSubscriptionsResponse>(getListEventSubscriptionsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListEventSubscriptionsQueryKey = () => {
+    const queryKey = [
+    `/api/v1/events/subscriptions`
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listEventSubscriptions>>, ErrorType<ErrorModel>>;
+    }
+
+
+export const getListEventSubscriptionsQueryOptions = <TData = Awaited<ReturnType<typeof listEventSubscriptions>>, TError = ErrorType<ErrorModel>>( options?: { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof listEventSubscriptions>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListEventSubscriptionsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listEventSubscriptions>>> = ({ signal }) => listEventSubscriptions({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof listEventSubscriptions>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listEventSubscriptions>>, TError> }
+}
+
+export type ListEventSubscriptionsQueryResult = NonNullable<Awaited<ReturnType<typeof listEventSubscriptions>>>
+export type ListEventSubscriptionsQueryError = ErrorType<ErrorModel>
+
+
+/**
+ * Lists the event types at least one active workflow of the workspace listens for. A host that raises many events, or whose events carry its customers' data, can keep this list for a short while and publish only what is on it. A type that is not listed would match nothing. A trigger filter can still drop an event of a listed type.
+ * @summary List the event types workflows listen for
+ */
+export function createListEventSubscriptions<TData = Awaited<ReturnType<typeof listEventSubscriptions>>, TError = ErrorType<ErrorModel>>(
+  options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof listEventSubscriptions>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: () => QueryClient
+ ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listEventSubscriptions>>, TError> } {
+
+
+
+  const query = createQuery(() => getListEventSubscriptionsQueryOptions(options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listEventSubscriptions>>, TError> };
+
+  return query
+}
+
+
+
+
+
+
