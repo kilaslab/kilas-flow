@@ -52,6 +52,11 @@ const (
 	// alone. A generic request — an HTTP Request node, a pack — is refused
 	// with a reason rather than sent unsigned.
 	PlacementGoogleServiceAccount Placement = "googleServiceAccount"
+	// PlacementAWSSigV4 is an AWS access key: a request carries a Signature
+	// Version 4 made for one service and region, which only the node calling
+	// that service knows. A generic request is refused, as it is for a Google
+	// service account.
+	PlacementAWSSigV4 Placement = "awsSigV4"
 )
 
 // credentialPathMarker is what a node writes where a credential field goes.
@@ -174,6 +179,10 @@ type Type struct {
 	// <subdomain>.zendesk.com. A value that is not one plain label scopes the
 	// credential to no reachable host. Built-in types only.
 	DefaultDomainsSuffix string `json:"-"`
+	// DefaultDomainsPrefixes, with DefaultDomainsSuffix, puts each of these
+	// before the label, one host for each: an AWS region is the middle of
+	// bedrock-runtime.<region>.amazonaws.com. Built-in types only.
+	DefaultDomainsPrefixes []string `json:"-"`
 	// HTTPSOnly refuses to sign a request sent over plain http, except to a
 	// host on this machine (localhost or a loopback address): the secret
 	// would otherwise cross the network readable by anyone on the path. The
@@ -264,6 +273,7 @@ func cloneType(credentialType Type) Type {
 	credentialType.Properties = append([]property.PropertyDefinition(nil), credentialType.Properties...)
 	credentialType.Secrets = append([]string(nil), credentialType.Secrets...)
 	credentialType.DefaultDomains = append([]string(nil), credentialType.DefaultDomains...)
+	credentialType.DefaultDomainsPrefixes = append([]string(nil), credentialType.DefaultDomainsPrefixes...)
 	if credentialType.Authenticate != nil {
 		authentication := *credentialType.Authenticate
 		credentialType.Authenticate = &authentication
@@ -282,11 +292,19 @@ func cloneType(credentialType Type) Type {
 // SignsAnyRequest reports whether the type can authenticate an arbitrary HTTP
 // request it is handed. A type with no authentication cannot, and neither can
 // a Google service account, whose token is minted for the scopes of the one
-// node that uses it; ApplyAuthentication refuses both, so a caller that checks
-// a type up front (a pack being loaded, say) asks this instead of looking at
+// node that uses it, nor an AWS key, whose signature names one service;
+// ApplyAuthentication refuses all three, so a caller that checks a type up
+// front (a pack being loaded, say) asks this instead of looking at
 // Authenticate alone.
 func (credentialType Type) SignsAnyRequest() bool {
-	return credentialType.Authenticate != nil && credentialType.Authenticate.Placement != PlacementGoogleServiceAccount
+	if credentialType.Authenticate == nil {
+		return false
+	}
+	switch credentialType.Authenticate.Placement {
+	case PlacementGoogleServiceAccount, PlacementAWSSigV4:
+		return false
+	}
+	return true
 }
 
 // ApplyAuthentication signs a request from a type's declared descriptor.
@@ -307,6 +325,9 @@ func ApplyAuthentication(request *http.Request, credentialType Type, fields map[
 	case PlacementGoogleServiceAccount:
 		return fmt.Errorf("credential type %q signs in with a token minted for one node's scopes, "+
 			"so only a node that supports Google service accounts can use it", credentialType.ID)
+	case PlacementAWSSigV4:
+		return fmt.Errorf("credential type %q signs a request for one AWS service, "+
+			"so only a node that calls that service can use it", credentialType.ID)
 	case PlacementPath:
 		substituted := credentialPathMarker.ReplaceAllStringFunc(request.URL.Path, func(match string) string {
 			return fields[credentialPathMarker.FindStringSubmatch(match)[1]]
@@ -589,7 +610,30 @@ func (credentialType Type) Definition() Definition {
 		Description: credentialType.Description, Fields: credentialType.Fields(),
 		DefaultDomains:     append([]string(nil), credentialType.DefaultDomains...),
 		DefaultDomainsFrom: credentialType.DefaultDomainsFrom,
+
+		DefaultDomainPatterns: credentialType.defaultDomainPatterns(),
 	}
+}
+
+// defaultDomainPatterns spells the hosts DefaultDomains builds from a label,
+// with {field} in its place, or nil for a type scoped some other way.
+func (credentialType Type) defaultDomainPatterns() []string {
+	if len(credentialType.DefaultDomains) > 0 || credentialType.DefaultDomainsFrom == "" || credentialType.DefaultDomainsSuffix == "" {
+		return nil
+	}
+	return credentialType.hostsForLabel("{" + credentialType.DefaultDomainsFrom + "}")
+}
+
+// hostsForLabel puts a label between the type's prefixes and its suffix.
+func (credentialType Type) hostsForLabel(label string) []string {
+	if len(credentialType.DefaultDomainsPrefixes) == 0 {
+		return []string{label + credentialType.DefaultDomainsSuffix}
+	}
+	hosts := make([]string, len(credentialType.DefaultDomainsPrefixes))
+	for index, prefix := range credentialType.DefaultDomainsPrefixes {
+		hosts[index] = prefix + label + credentialType.DefaultDomainsSuffix
+	}
+	return hosts
 }
 
 // defaultRegistry holds the built-in types.
@@ -627,6 +671,9 @@ func RunTest(ctx context.Context, credentialType Type, record Record, fields map
 	}
 	if credentialType.Authenticate != nil && credentialType.Authenticate.Placement == PlacementGoogleServiceAccount {
 		return runServiceAccountTest(ctx, credentialType, record, fields, policy)
+	}
+	if credentialType.Authenticate != nil && credentialType.Authenticate.Placement == PlacementAWSSigV4 {
+		return runAWSTest(ctx, credentialType, record, fields, policy)
 	}
 	// An optional field left empty probes the address its type declares, the
 	// one a node using the credential falls back to.

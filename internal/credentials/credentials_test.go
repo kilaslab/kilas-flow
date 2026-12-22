@@ -581,7 +581,9 @@ func TestEveryStoredCredentialTypeStillResolves(t *testing.T) {
 	want["mistralCloudApi"] = []string{"apiKey"}
 	want["huggingFaceApi"] = []string{"apiKey"}
 	// The Google service account, under n8n's ID and field keys.
-	want["googleApi"] = []string{"email", "privateKey", "delegatedEmail"}
+	want["googleApi"] = []string{"email", "privateKey", "delegatedEmail", "region"}
+	// An AWS access key (FEAT-gt1dor), under n8n's ID and field keys.
+	want["aws"] = []string{"region", "accessKeyId", "secretAccessKey", "sessionToken"}
 	// Airtable's personal access token, under n8n's ID and field.
 	want["airtableTokenApi"] = []string{"accessToken"}
 	// Pinecone's API key, under n8n's ID and field.
