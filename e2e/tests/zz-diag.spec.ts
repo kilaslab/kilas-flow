@@ -28,31 +28,32 @@ async function sample(page: Page) {
 }
 
 const P = '[data-testid="node-picker"]';
+const WCO = '[data-testid="workflow-canvas"]{will-change:opacity}';
+const WCT = '[data-testid="workflow-canvas"]{will-change:transform}';
 const VARIANTS: [string, string, string, string][] = [
-	// name, what, rows flag, css
-	['inspector old', 'inspector', 'old', ''],
 	['inspector new', 'inspector', 'new', ''],
-	['picker old', 'picker', 'old', ''],
-	['picker new', 'picker', 'new', ''],
-	['picker late', 'picker', 'late', ''],
-	['picker never', 'picker', 'never', ''],
-	['picker late noshadow', 'picker', 'late', `${P}{box-shadow:none!important}`],
-	['picker old cv', 'picker', 'old', `${P} [role=group]{content-visibility:auto;contain-intrinsic-size:auto 400px}`],
-	['picker late nofade', 'picker', 'late', `${P}{--tw-enter-opacity:1!important}`],
-	['picker late canvaslayer', 'picker', 'late', `[data-testid="workflow-canvas"]{will-change:transform}`],
-	['picker late panellayer', 'picker', 'late', `${P}{will-change:transform,opacity}`]
+	['inspector new wco', 'inspector', 'new', WCO],
+	['inspector new wct', 'inspector', 'new', WCT],
+	['inspector revealnext', 'inspector', 'revealnext', ''],
+	['inspector revealnext wco', 'inspector', 'revealnext', WCO],
+	['inspector revealnext wct', 'inspector', 'revealnext', WCT],
+	['picker old wco', 'picker', 'old', WCO],
+	['picker new wco', 'picker', 'new', WCO],
+	['picker late wco', 'picker', 'late', WCO],
+	['picker new wct', 'picker', 'new', WCT],
+	['picker late wct', 'picker', 'late', WCT]
 ];
 for (const [name, what, rows, css] of VARIANTS) {
 	test(`diag ${name}`, async ({ page, server }) => {
 		test.slow();
 		await page.addInitScript((rows) => localStorage.setItem('kf-diag', rows), rows);
 		const workflow = await createWorkflow(server.baseURL, largeWorkflow(300));
-		for (let i = 0; i < 4; i += 1) {
+		for (let i = 0; i < 6; i += 1) {
 			await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
 			await expect(page.locator(`${CANVAS} .svelte-flow__node`)).toHaveCount(300);
 			if (css) await page.addStyleTag({ content: css });
 			await page.waitForTimeout(1500);
-			const traced = i === 3;
+			const traced = i < 0;
 			const cdp = await page.context().newCDPSession(page);
 			const events: any[] = [];
 			if (traced) {
