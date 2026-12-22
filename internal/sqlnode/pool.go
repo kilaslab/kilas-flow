@@ -38,6 +38,10 @@ const (
 	// firewall forgot does not, and would take a run's whole time limit with it.
 	poolCheckAfter   = time.Second
 	poolCheckTimeout = 2 * time.Second
+	// poolRoomTries and poolRoomPause are how often, and how long apart, a run
+	// asks again for a connection from a server that has none left.
+	poolRoomTries = 5
+	poolRoomPause = 100 * time.Millisecond
 	// poolRefusalTime is how long a credential whose connections cannot be
 	// cleaned is opened afresh for every run before cleaning is tried again.
 	poolRefusalTime = 10 * time.Minute
@@ -135,18 +139,51 @@ func (pool *Pool) key(driver Driver, fields map[string]string, guard Guard) pool
 // take hands out the most recently used idle connection that still works, if
 // there is one.
 func (pool *Pool) take(ctx context.Context, key poolKey) *Connection {
-	for {
+	for ctx.Err() == nil {
 		waiting, found := pool.pop(key)
 		if !found {
 			return nil
 		}
 		connection := waiting.connection
-		if idleconn.Quiet(connection.session.PgConn().Conn()) &&
-			(pool.now().Sub(waiting.since) <= poolCheckAfter || connection.answers(ctx)) {
+		open := idleconn.Quiet(connection.session.PgConn().Conn())
+		if open && (pool.now().Sub(waiting.since) <= poolCheckAfter || connection.answers(ctx)) {
 			return connection
 		}
-		_ = connection.db.Close()
+		go func() { _ = connection.db.Close() }()
+		if open {
+			// It went silent. Whatever did that had longer to do it to the
+			// rest, and asking each in turn would cost two seconds apiece.
+			pool.drop(func(peer *Connection) bool { return peer.key == key })
+		}
 	}
+	return nil
+}
+
+// drop closes the idle connections that match, without waiting for it.
+func (pool *Pool) drop(match func(*Connection) bool) {
+	pool.mu.Lock()
+	defer pool.mu.Unlock()
+	for key, waiting := range pool.idle {
+		for index := len(waiting) - 1; index >= 0; index-- {
+			if peer := waiting[index].connection; match(peer) {
+				pool.remove(key, index)
+				go func() { _ = peer.db.Close() }()
+			}
+		}
+	}
+}
+
+// makeRoom is called when a server has no connection left to give, which may
+// be because this pool holds them. One of this credential's own is used if it
+// came back meanwhile; otherwise those of every other credential for the same
+// server are closed, and the caller dials again.
+func (pool *Pool) makeRoom(ctx context.Context, key poolKey, server string) *Connection {
+	pool.drop(func(peer *Connection) bool { return peer.server == server && peer.key != key })
+	select {
+	case <-time.After(poolRoomPause):
+	case <-ctx.Done():
+	}
+	return pool.take(ctx, key)
 }
 
 func (pool *Pool) pop(key poolKey) (idleConnection, bool) {

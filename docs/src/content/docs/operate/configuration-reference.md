@@ -1106,7 +1106,8 @@ query is most of its time.
 
 It does not limit how many are open at once: every node run has a
 connection to itself, as many as there are runs, and this is how many of
-them stay. A PostgreSQL session is wiped between two runs (settings,
+them stay. Those count toward the database's own connection limit; when it
+has none left, idle ones are closed to make room. A PostgreSQL session is wiped between two runs (settings,
 roles, locks, temporary tables), so nothing one run set reaches the
 next. Workspaces never share a connection. Zero closes every connection
 after its run. MySQL connections are always closed.

@@ -119,20 +119,26 @@ func TestAConnectionThatWentSilentIsReplaced(t *testing.T) {
 	host, port, _ := net.SplitHostPort(proxy.Addr().String())
 	fields["host"], fields["port"] = host, port
 	guard.Policy.AllowedPrivateEndpoints = []string{proxy.Addr().String()}
-	pool := NewPool(1, time.Minute)
+	pool := NewPool(4, time.Minute)
 	defer pool.Close()
 	guard.Pool = pool
 
-	first, err := Open(context.Background(), DriverPostgres, fields, guard)
-	if err != nil {
-		t.Fatalf("Open() error = %v", err)
+	var open []*Connection
+	for range 4 {
+		connection, err := Open(context.Background(), DriverPostgres, fields, guard)
+		if err != nil {
+			t.Fatalf("Open() error = %v", err)
+		}
+		open = append(open, connection)
 	}
-	_ = first.Close()
+	for _, connection := range open {
+		_ = connection.Close()
+	}
 	pool.resets.Wait()
-	if pool.Idle() != 1 {
-		t.Fatal("nothing was kept")
+	if pool.Idle() != 4 {
+		t.Fatalf("%d connections were kept, want 4", pool.Idle())
 	}
-	silent.Store(1)
+	silent.Store(4)
 	pool.now = func() time.Time { return time.Now().Add(2 * time.Second) }
 	started := time.Now()
 	second, err := Open(context.Background(), DriverPostgres, fields, guard)
@@ -144,7 +150,79 @@ func TestAConnectionThatWentSilentIsReplaced(t *testing.T) {
 		t.Errorf("query: %v", err)
 	}
 	if took := time.Since(started); took > 2*poolCheckTimeout {
-		t.Errorf("the silent connection cost %s", took)
+		t.Errorf("four silent connections cost %s", took)
+	}
+}
+
+// A server that has no connection left may have given its last to a session
+// that waits here, under another credential.
+func TestIdleConnectionsMakeRoomOnAFullServer(t *testing.T) {
+	fields, guard := livePoolCredential(t)
+	admin, err := Open(context.Background(), DriverPostgres, fields, guard)
+	if err != nil {
+		t.Fatalf("Open() error = %v", err)
+	}
+	defer admin.db.Close()
+	exec := func(statement string) {
+		t.Helper()
+		if _, err := admin.db.Exec(statement); err != nil {
+			t.Fatalf("%s: %v", statement, err)
+		}
+	}
+	exec("DROP ROLE IF EXISTS kf_pool_small")
+	exec("CREATE ROLE kf_pool_small LOGIN PASSWORD 'small' CONNECTION LIMIT 1")
+	defer exec("DROP ROLE IF EXISTS kf_pool_small")
+	pool := NewPool(2, time.Minute)
+	defer pool.Close()
+	guard.Pool = pool
+	small := map[string]string{}
+	for name, value := range fields {
+		small[name] = value
+	}
+	small["user"], small["password"] = "kf_pool_small", "small"
+
+	for run := range 6 {
+		tenant := guard.ForTenant([]string{"acme", "globex"}[run%2])
+		connection, err := Open(context.Background(), DriverPostgres, small, tenant)
+		if err != nil {
+			t.Fatalf("run %d: %v", run+1, err)
+		}
+		_ = connection.Close()
+	}
+
+	// One that is in use is not ours to take.
+	held, err := Open(context.Background(), DriverPostgres, small, guard)
+	if err != nil {
+		t.Fatalf("Open() error = %v", err)
+	}
+	defer held.Close()
+	if second, err := Open(context.Background(), DriverPostgres, small, guard); !serverFull(err) {
+		if second != nil {
+			_ = second.Close()
+		}
+		t.Errorf("error = %v, want the server's own refusal", err)
+	}
+}
+
+func TestARunThatHasEndedLeavesTheIdleConnections(t *testing.T) {
+	fields, guard := livePoolCredential(t)
+	pool := NewPool(1, time.Minute)
+	defer pool.Close()
+	guard.Pool = pool
+	connection, err := Open(context.Background(), DriverPostgres, fields, guard)
+	if err != nil {
+		t.Fatalf("Open() error = %v", err)
+	}
+	_ = connection.Close()
+	pool.resets.Wait()
+	pool.now = func() time.Time { return time.Now().Add(2 * time.Second) }
+	ended, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := Open(ended, DriverPostgres, fields, guard); err == nil {
+		t.Error("a run that had ended opened a connection")
+	}
+	if pool.Idle() != 1 {
+		t.Error("a run that had ended cost the next one its connection")
 	}
 }
 

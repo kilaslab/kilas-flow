@@ -91,7 +91,7 @@ func (pool *Pool) Dial(ctx context.Context, tenant string, settings Settings) (*
 		return nil, err
 	}
 	key := keyOf(tenant, settings)
-	for {
+	for ctx.Err() == nil {
 		waiting, found := pool.take(key)
 		if !found {
 			break
@@ -100,13 +100,12 @@ func (pool *Pool) Dial(ctx context.Context, tenant string, settings Settings) (*
 			waiting.client.disconnect()
 			continue
 		}
-		if pool.now().Sub(waiting.since) > poolCheckAfter && !waiting.client.answers(ctx) {
-			if err := ctx.Err(); err != nil {
-				return nil, err
-			}
-			continue
+		if pool.now().Sub(waiting.since) <= poolCheckAfter || waiting.client.answers(ctx) {
+			return waiting.client, nil
 		}
-		return waiting.client, nil
+		// It went silent. Whatever did that had longer to do it to the rest,
+		// and asking each in turn would cost two seconds apiece.
+		pool.drop(key)
 	}
 	client, err := Dial(ctx, settings)
 	if err != nil {
@@ -138,6 +137,17 @@ func (pool *Pool) take(key poolKey) (idleClient, bool) {
 	last := waiting[len(waiting)-1]
 	pool.remove(key, len(waiting)-1)
 	return last, true
+}
+
+// drop closes the idle connections of one login.
+func (pool *Pool) drop(key poolKey) {
+	pool.mu.Lock()
+	defer pool.mu.Unlock()
+	for _, waiting := range pool.idle[key] {
+		waiting.client.disconnect()
+		pool.total--
+	}
+	delete(pool.idle, key)
 }
 
 // remove takes one idle connection off the books. The caller holds the lock.

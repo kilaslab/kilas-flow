@@ -24,6 +24,7 @@ import (
 
 	"github.com/go-sql-driver/mysql"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
@@ -340,6 +341,7 @@ type Connection struct {
 	// for. Both are unset for a connection that is closed after its run.
 	pool   *Pool
 	key    poolKey
+	server string
 	opened time.Time
 	// session is the driver's connection the pool cares for. database/sql may
 	// replace it behind the handle, and what replaced it was never reset.
@@ -388,7 +390,14 @@ func Open(ctx context.Context, driver Driver, fields map[string]string, guard Gu
 	if waiting := guard.Pool.take(ctx, key); waiting != nil {
 		return waiting, nil
 	}
+	server := net.JoinHostPort(strings.ToLower(fields["host"]), fields["port"])
 	connection, err := openConnection(ctx, driver, fields, guard)
+	for try := 0; try < poolRoomTries && serverFull(err); try++ {
+		if returned := guard.Pool.makeRoom(ctx, key, server); returned != nil {
+			return returned, nil
+		}
+		connection, err = openConnection(ctx, driver, fields, guard)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -399,8 +408,15 @@ func Open(ctx context.Context, driver Driver, fields map[string]string, guard Gu
 		_ = connection.db.Close()
 		return nil, fmt.Errorf("connect to %s database: %w", driver, err)
 	}
-	connection.pool, connection.key, connection.opened = guard.Pool, key, guard.Pool.now()
+	connection.pool, connection.key, connection.server, connection.opened = guard.Pool, key, server, guard.Pool.now()
 	return connection, nil
+}
+
+// serverFull reports PostgreSQL's too_many_connections, for the server or for
+// the role.
+func serverFull(err error) bool {
+	var refusal *pgconn.PgError
+	return errors.As(err, &refusal) && refusal.Code == "53300"
 }
 
 // openConnection dials a new connection.
