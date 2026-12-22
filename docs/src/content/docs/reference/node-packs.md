@@ -51,10 +51,19 @@ strict decoder. Required unless marked optional.
 | `resources` | no | Required for action nodes; absent for triggers. |
 | `generator` | yes | Provenance block: `tool`, `source`, `sourceTitle`, `sourceVersion`, `sourceDigest`. Hand-written packs carry `{"tool": "nodepackgen", "source": "scaffold"}`. Do not copy a generated pack's provenance. |
 
-A resource accepts `name`, `description`, `operations`. An operation accepts
-`name`, `description`, `method`, `url`, `sends`, `output`, `pagination`.
+A resource accepts `name`, `label`, `description`, `operations`. An operation
+accepts `name`, `label`, `description`, `method`, `url`, `sends`, `output`,
+`pagination`, `wait`. The pickers show `label` and store `name`, so a label can
+be in your users' language and change later; without one the name is shown.
 `url` is appended to the request defaults' base URL; `{name}` placeholders are
 filled from `path` parameters, one escaped segment each.
+
+`wait` makes an operation that asks and then waits
+([guide](/guides/node-authoring/#an-operation-that-waits-for-the-answer)):
+`resumeUrl` names the body property the run's resume URL is sent in, and
+`seconds` is how long to wait, as a number or a `{{ $parameter.<key> }}`
+template (one day when absent, seven at most). It excludes `output` and
+`pagination`.
 
 A parameter accepts `key`, `label`, `description`, `kind`, `required`,
 `default`, `options`, `typeOptions`, `loadOptions`, `modes`, `resources`,

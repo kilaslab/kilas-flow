@@ -52,6 +52,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   users' language. Until now a pack trigger needed a webhook and had an output per
   event. See the
   [guide](docs/src/content/docs/guides/node-authoring.md#a-trigger-for-your-own-product).
+- **A pack operation can ask and wait for the answer.** With `wait`, an
+  operation sends the run's resume URL along with its request, the run sleeps once
+  the service has accepted it, and the JSON object the service later posts to that
+  URL is the node's output. One node for a question to a person or a long job,
+  where it took a request, a Wait and a hand-built callback. See the
+  [guide](docs/src/content/docs/guides/node-authoring.md#an-operation-that-waits-for-the-answer).
+  Resources and operations of a pack also take a `label`, so the pickers can be in
+  your users' language.
 - **A host can ask which events anyone listens for.**
   `GET /api/v1/events/subscriptions` lists the event types at least one active
   workflow of the tenant starts on, so a product with many events can publish only

@@ -48,8 +48,14 @@ two of them, or none, is refused.
 | `generator` | yes | Provenance: `tool`, `source`, `sourceTitle`, `sourceVersion`, `sourceDigest`. Do not copy a generated pack's provenance. |
 | `module` | module packs | The WebAssembly declaration, in MODULE_AND_SIDECAR.md. |
 
-A resource accepts `name`, `description`, `operations`; an operation accepts
-`name`, `description`, `method`, `url`, `sends`, `output`, `pagination`. The
+A resource accepts `name`, `label`, `description`, `operations`; an operation
+accepts `name`, `label`, `description`, `method`, `url`, `sends`, `output`,
+`pagination`, `wait`. The pickers show `label` and store `name`. An operation
+with `wait` sends the run's resume URL in the body property `resumeUrl` names,
+pauses the run once the service answers 2xx, and outputs the JSON object the
+service later posts to that URL; `seconds` (a number or a template) is the limit,
+after which the run fails. It takes one item at a time and declares no `output` or
+`pagination`. The
 `url` is appended to the request defaults' base URL, with `{name}` placeholders
 filled from path parameters, one escaped segment each.
 

@@ -570,7 +570,7 @@ func validateSuspend(suspended *SuspendError, now time.Time) (time.Time, error) 
 		mode = suspended.Ticket.Mode
 	}
 	switch mode {
-	case WaitModeApproval, WaitModeInterval, WaitModeUntil, WaitModeWebhook, WaitModeForm, WaitModeChat:
+	case WaitModeApproval, WaitModeInterval, WaitModeUntil, WaitModeWebhook, WaitModeCallback, WaitModeForm, WaitModeChat:
 	default:
 		return time.Time{}, fmt.Errorf("node %q asked to wait without a wait mode", suspended.NodeID)
 	}
@@ -833,10 +833,20 @@ func (service *Service) ResumeCall(ctx context.Context, callerTenant, token stri
 	return service.ResumeItems(ctx, callerTenant, token, workflow.NodeOutput{{workflow.Item{JSON: call.Item()}}}, viaEmbed)
 }
 
+// ResumeCallback resumes a wait held for a called service's answer
+// (WaitModeCallback): the answer's own object is the node's one item. Like
+// ResumeCall it reads nothing in the body as items.
+func (service *Service) ResumeCallback(ctx context.Context, callerTenant, token string, answer map[string]any, viaEmbed bool) (repository.Wait, execution.Record, error) {
+	if answer == nil {
+		answer = map[string]any{}
+	}
+	return service.ResumeItems(ctx, callerTenant, token, workflow.NodeOutput{{workflow.Item{JSON: answer}}}, viaEmbed)
+}
+
 // ResumeItems resumes a wait with output as the suspending node's output,
 // verbatim. It is the server's own path — a hosted form page passes the
 // fields it checked — and is never fed from a request body: a resume URL
-// goes through ResumeCall. An empty output is one empty item.
+// goes through ResumeCall or ResumeCallback. An empty output is one empty item.
 func (service *Service) ResumeItems(ctx context.Context, callerTenant, token string, output workflow.NodeOutput, viaEmbed bool) (repository.Wait, execution.Record, error) {
 	if viaEmbed {
 		return repository.Wait{}, execution.Record{}, ErrWaitEmbedDenied

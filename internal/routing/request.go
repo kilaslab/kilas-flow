@@ -17,6 +17,11 @@ type plan struct {
 	postReceive []PostReceive
 	maxResults  int
 	pagination  *Pagination
+	// wait is the operation's own, with its seconds still a template, and shown
+	// the parameters that template reads: the visible ones, with the declared
+	// default standing in for one the node never stored.
+	wait  *Wait
+	shown map[string]any
 	// files are the item's attachments this request uploads, keyed by the
 	// multipart field name. A non-empty map is what makes the request
 	// multipart; there is no separate flag, because a flag could be set on a
@@ -90,6 +95,8 @@ func buildPlan(
 		}
 		visible[declared.Key] = value
 	}
+
+	built.shown = visible
 
 	resourceKey, operationKey := description.Cascade.Keys()
 	for _, declared := range definition.Parameters {
@@ -179,6 +186,9 @@ func (built *plan) apply(routing Routing, value any, visible map[string]any, ite
 	}
 	if routing.Operations != nil && routing.Operations.Pagination != nil {
 		built.pagination = routing.Operations.Pagination
+	}
+	if routing.Wait != nil {
+		built.wait = routing.Wait
 	}
 	return nil
 }

@@ -427,6 +427,47 @@ a missing credential, a host the policy refuses, a service answering 4xx —
 rather than as an empty list. Internal loaders (`source: "internal"`) are the
 server's own and cannot be named by a pack.
 
+## An operation that waits for the answer
+
+Some requests are questions. The service accepts the request now and the answer
+comes minutes later, because a person has to give it or a long job has to finish:
+ask a customer something in chat, request a signature, start a render. Give the
+operation a `wait` and the author gets one node for it:
+
+```json
+{
+  "name": "ask",
+  "label": "Ask and wait",
+  "method": "POST",
+  "url": "/questions",
+  "sends": [{"from": "question", "type": "body", "property": "question"}],
+  "wait": {"resumeUrl": "resume_url", "seconds": "{{ $parameter.minutes * 60 }}"}
+}
+```
+
+1. The request goes out with the run's resume URL in the body property that
+   `resumeUrl` names. Dots reach into nested objects (`callback.url`).
+2. When the service answers with a success status, the run is stored and sleeps.
+   It holds no worker and survives a restart. Any other status fails the node.
+3. The service posts a JSON object to that URL, once, and the object is the
+   node's output: `{"answer": "yes"}` is `{{ $json.answer }}` in the next node.
+
+The URL needs no key: it is unguessable, belongs to this one run and works once.
+It answers `200` when the run goes on, `400` when the body is no JSON object (the
+wait stays open), `404` for an unknown URL, `409` when it was already answered and
+`410` after the limit, each with a `code` such as `wait.answered`. A service fast
+enough to answer before the run has gone to sleep gets a `404` and should try
+again shortly.
+
+`seconds` is the longest wait, one day when absent and seven at most. A run nobody
+answers in time fails, so a service with a limit of its own should answer with
+that outcome a little earlier and let the workflow decide.
+
+The node waits for one answer, so it refuses more than one item: put it in a Loop
+Over Items to ask in turn. It refuses, before asking anything, to run as an AI
+agent's tool or inside a called workflow, where a run cannot sleep, and on a
+server without a public URL (`server.public_url`).
+
 ## Step 5: triggers
 
 A trigger pack declares events instead of resources: one output per event, in

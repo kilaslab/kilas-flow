@@ -110,14 +110,19 @@ type Provenance struct {
 
 // Resource is one group of operations, and one value of the `resource` picker.
 type Resource struct {
-	Name        string      `json:"name"`
+	Name string `json:"name"`
+	// Label is what the picker shows, when that is not the name: a label can be
+	// in the users' language and reworded, a name is stored in workflows.
+	Label       string      `json:"label,omitempty"`
 	Description string      `json:"description,omitempty"`
 	Operations  []Operation `json:"operations"`
 }
 
 // Operation is one request the node can make.
 type Operation struct {
-	Name        string `json:"name"`
+	Name string `json:"name"`
+	// Label is what the picker shows, as on Resource.
+	Label       string `json:"label,omitempty"`
 	Description string `json:"description,omitempty"`
 	Method      string `json:"method"`
 	// URL is appended to the request defaults' base URL. `{name}` placeholders
@@ -127,6 +132,10 @@ type Operation struct {
 	Sends      []routing.Send      `json:"sends,omitempty"`
 	Output     *routing.Output     `json:"output,omitempty"`
 	Pagination *routing.Pagination `json:"pagination,omitempty"`
+	// Wait makes the operation ask and then wait: the run's resume URL goes out
+	// in the request, the run pauses once the service has accepted it, and what
+	// the service posts to that URL is the node's output.
+	Wait *routing.Wait `json:"wait,omitempty"`
 	// Native marks an operation the server's own Go runs rather than the
 	// interpreter: the pack declares only its parameters, and the
 	// composition root installs the executor for exactly this node type,
@@ -271,7 +280,7 @@ func load(pack *Pack, lookup credentialLookup) (node.Definition, *routing.Node, 
 		if strings.TrimSpace(resource.Name) == "" {
 			return node.Definition{}, nil, fmt.Errorf("node pack %q has a resource with no name", pack.Type)
 		}
-		resourceOptions = append(resourceOptions, property.PropertyOption{Label: resource.Name, Value: resource.Name})
+		resourceOptions = append(resourceOptions, property.PropertyOption{Label: labelOr(resource.Label, resource.Name), Value: resource.Name})
 		routes := make(map[string]routing.Routing, len(resource.Operations))
 		for _, operation := range resource.Operations {
 			if _, duplicate := routes[operation.Name]; duplicate {
@@ -280,7 +289,7 @@ func load(pack *Pack, lookup credentialLookup) (node.Definition, *routing.Node, 
 			}
 			if operation.Native {
 				if operation.Method != "" || operation.URL != "" || len(operation.Sends) > 0 ||
-					operation.Output != nil || operation.Pagination != nil {
+					operation.Output != nil || operation.Pagination != nil || operation.Wait != nil {
 					return node.Definition{}, nil, fmt.Errorf("node pack %q resource %q operation %q is native and declares no request",
 						pack.Type, resource.Name, operation.Name)
 				}
@@ -290,6 +299,7 @@ func load(pack *Pack, lookup credentialLookup) (node.Definition, *routing.Node, 
 					Request: &routing.Request{Method: operation.Method, URL: operation.URL},
 					Sends:   operation.Sends,
 					Output:  operation.Output,
+					Wait:    operation.Wait,
 					Operations: func() *routing.Operations {
 						if operation.Pagination == nil {
 							return nil
@@ -303,7 +313,7 @@ func load(pack *Pack, lookup credentialLookup) (node.Definition, *routing.Node, 
 			// loses nothing but a repeated row.
 			if !seenOperation[operation.Name] {
 				seenOperation[operation.Name] = true
-				operationOptions = append(operationOptions, property.PropertyOption{Label: operation.Name, Value: operation.Name})
+				operationOptions = append(operationOptions, property.PropertyOption{Label: labelOr(operation.Label, operation.Name), Value: operation.Name})
 			}
 		}
 		description.Cascade.Routes[resource.Name] = routes
@@ -352,6 +362,14 @@ func load(pack *Pack, lookup credentialLookup) (node.Definition, *routing.Node, 
 	}
 
 	return definition, description, nil
+}
+
+// labelOr is what a picker shows for a named choice.
+func labelOr(label, name string) string {
+	if label = strings.TrimSpace(label); label != "" {
+		return label
+	}
+	return name
 }
 
 // loadTrigger finishes a trigger pack's definition.

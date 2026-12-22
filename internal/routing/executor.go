@@ -178,7 +178,7 @@ func (executor *Executor) Execute(ctx context.Context, ir workflow.IRNode, input
 
 	produced := make([]workflow.Item, 0, len(items))
 	for index, item := range items {
-		outputs, err := executor.runOne(ctx, ir, definition, description, input, request, item, index, public)
+		outputs, err := executor.runOne(ctx, ir, definition, description, input, request, item, index, len(items), public)
 		if err != nil {
 			return nil, err
 		}
@@ -195,7 +195,7 @@ func (executor *Executor) runOne(
 	input workflow.NodeInput,
 	request engine.Request,
 	item workflow.Item,
-	index int,
+	index, count int,
 	public map[string]string,
 ) ([]workflow.Item, error) {
 	// Parameters resolve on the advertised grammar first, without the routing
@@ -215,6 +215,12 @@ func (executor *Executor) runOne(
 	built, err := buildPlan(definition, description, parameters, item, routingContext)
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+	}
+
+	if built.wait != nil {
+		waiting := routingContext
+		waiting.Parameters = built.shown
+		return nil, executor.askAndWait(ctx, ir, built, request, parameters, count, templateEvaluator(waiting))
 	}
 
 	pageSize, offset := 0, 0

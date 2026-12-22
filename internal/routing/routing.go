@@ -85,6 +85,8 @@ type Routing struct {
 	Sends      []Send      `json:"sends,omitempty"`
 	Output     *Output     `json:"output,omitempty"`
 	Operations *Operations `json:"operations,omitempty"`
+	// Wait, when set, pauses the run once the request has succeeded.
+	Wait *Wait `json:"wait,omitempty"`
 	// Native marks an operation the interpreter does not run: the server's
 	// own Go does, installed with Executor.InstallNative for exactly this
 	// node type, resource and operation. Such a routing carries nothing
@@ -93,6 +95,32 @@ type Routing struct {
 	// one: with no handler installed the node fails by name rather than
 	// making some other request in its place.
 	Native bool `json:"native,omitempty"`
+}
+
+// Wait makes an operation one that asks and then waits: the request carries the
+// run's resume URL, the run pauses when the service has accepted it, and the
+// JSON object the service later posts to that URL is the node's output.
+//
+// It is for a service whose answer takes a person or a long job, so that an
+// author gets one node instead of a request, a Wait set to resume on a webhook,
+// and the knowledge that the URL has to travel in the first one.
+type Wait struct {
+	// ResumeURL is the request-body property the run's resume URL is sent in.
+	// Dots reach into nested objects.
+	ResumeURL string `json:"resumeUrl"`
+	// Seconds is how long to wait before the run fails, as a number or a
+	// template that makes one. Empty is the engine's default, one day; the
+	// longest is seven.
+	Seconds string `json:"seconds,omitempty"`
+}
+
+// Validate refuses a wait that could never be answered.
+func (wait *Wait) Validate() error {
+	if strings.TrimSpace(wait.ResumeURL) == "" {
+		return fmt.Errorf("wait needs resumeUrl, the body property the run's resume URL is sent in: " +
+			"without it the service has nowhere to answer")
+	}
+	return nil
 }
 
 // Request is the request shape, in the shared vocabulary `requestDefaults` and
@@ -334,8 +362,17 @@ func (send Send) validate() error {
 
 func (routing Routing) validate() error {
 	if routing.Native && (routing.Request != nil || routing.Send != nil || len(routing.Sends) > 0 ||
-		routing.Output != nil || routing.Operations != nil) {
-		return fmt.Errorf("a native operation is run by the server's own code and declares no request, sends, output or pagination")
+		routing.Output != nil || routing.Operations != nil || routing.Wait != nil) {
+		return fmt.Errorf("a native operation is run by the server's own code and declares no request, sends, output, pagination or wait")
+	}
+	if routing.Wait != nil {
+		if err := routing.Wait.Validate(); err != nil {
+			return err
+		}
+		if routing.Output != nil || routing.Operations != nil {
+			return fmt.Errorf("an operation that waits declares no output or pagination: " +
+				"its output is the answer sent to the resume URL, not the response to the request")
+		}
 	}
 	if routing.Send != nil {
 		if err := routing.Send.validate(); err != nil {

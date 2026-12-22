@@ -33,6 +33,7 @@ type stubResumeService struct {
 	calls     int
 	decision  engine.ApprovalDecision
 	call      engine.WebhookCall
+	answer    map[string]any
 }
 
 func (stub *stubResumeService) WaitInfo(context.Context, string, string) (repository.Wait, error) {
@@ -48,6 +49,12 @@ func (stub *stubResumeService) ResumeApproval(_ context.Context, _, _ string, de
 func (stub *stubResumeService) ResumeCall(_ context.Context, _, _ string, call engine.WebhookCall, _ bool) (repository.Wait, execution.Record, error) {
 	stub.calls++
 	stub.call = call
+	return stub.wait, stub.record, stub.resumeErr
+}
+
+func (stub *stubResumeService) ResumeCallback(_ context.Context, _, _ string, answer map[string]any, _ bool) (repository.Wait, execution.Record, error) {
+	stub.calls++
+	stub.answer = answer
 	return stub.wait, stub.record, stub.resumeErr
 }
 
@@ -398,5 +405,33 @@ func TestResumeCallMapsFailures(t *testing.T) {
 		if message, _ := problem["message"].(string); strings.Contains(message, "approval") {
 			t.Errorf("%v message = %q, want it not to name an approval", test.err, message)
 		}
+	}
+}
+
+// A callback wait takes the answer's own object. Anything else is refused
+// before the token is spent, so the service can send the right thing.
+func TestResumeOfACallbackWaitTakesOneObject(t *testing.T) {
+	wait := webhookResumeWait()
+	wait.Mode = engine.WaitModeCallback
+	stub := &stubResumeService{info: wait, wait: wait, record: execution.Record{ID: "exec_1", Status: execution.StatusQueued}}
+	handler := NewResume(stub, nil).Handler()
+	for _, body := range []string{``, `null`, `[1]`, `"yes"`, `{"ok":`, `status=completed`} {
+		status, problem := decodeRefusal(t, resumeServe(handler, http.MethodPost, "/resume/token-1", body))
+		if status != http.StatusBadRequest || problem["code"] != "wait.bad_request" {
+			t.Errorf("%q = (%d, %v), want (400, wait.bad_request)", body, status, problem["code"])
+		}
+	}
+	if stub.calls != 0 {
+		t.Fatalf("a refused answer reached the service %d times", stub.calls)
+	}
+	recorder := resumeServe(handler, http.MethodPost, "/resume/token-1", `{"status":"completed","answers":{"name":"Ada"}}`)
+	want := map[string]any{"status": "completed", "answers": map[string]any{"name": "Ada"}}
+	if recorder.Code != http.StatusOK || !reflect.DeepEqual(stub.answer, want) {
+		t.Fatalf("resume = %d %s with %#v, want it resumed with the object", recorder.Code, recorder.Body, stub.answer)
+	}
+
+	stub.resumeErr = engine.ErrWaitConsumed
+	if status, problem := decodeRefusal(t, resumeServe(handler, http.MethodPost, "/resume/token-1", `{}`)); status != http.StatusConflict || problem["code"] != "wait.answered" {
+		t.Errorf("a second answer = (%d, %v), want (409, wait.answered)", status, problem["code"])
 	}
 }
