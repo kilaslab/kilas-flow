@@ -47,13 +47,17 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 - Simple Memory is kept in the database; `ai.memory_store: memory` reverts.
 - A tenant's webhooks get `429` past 10,000 queued runs.
 - Moving a credential's address needs every secret resent, or answers `422`.
+- PostgreSQL and Redis nodes keep up to 10 connections open per credential and process.
+- `GET /datastores/{id}/rows` takes repeated filters, no longer comma-separated ones.
 - Credential names are capped at 120 characters (existing ones keep theirs).
 - Blank required fields are refused at validate, activation, publish and manual run.
 - A Wait resumed by webhook passes the call: read the payload as `$json.body`.
 - Whole numbers from a database are numbers in expressions, no longer text.
 - An object built in an expression leaves out missing members, no longer `null`.
+- The Google Drive Trigger's File events no longer fire for folders.
 - The Gmail Trigger with Simplify off emits Gmail's message, not n8n's shape.
 - `--skills-used` is accepted only by verbs that write to the server.
+- `kilasflow api` and the MCP `api` tool ask for `--yes` (`confirm: true`) on more operations.
 - MCP tools `workflow_get-version`, `workflow_publish-events` take underscores.
 - MCP drops `auth_login`; `auth_logout`, `skills_install` need `confirm: true`.
 - Embed sessions and workflow-bound keys act on their own workflow's runs only.
@@ -250,10 +254,6 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   Approvals, forms and webhook waits
   stay closed to every embed session. See
   [Chat Trigger](docs/src/content/docs/concepts/chat-trigger.md#in-the-embedded-editor).
-  actor is told so when the node would ask. Approvals, forms and webhook waits
-  stay closed to every embed session. See
-  [Chat Trigger](docs/src/content/docs/concepts/chat-trigger.md#in-the-embedded-editor).
-- **n8n's Respond to Chat imports and exports.** `@n8n/n8n-nodes-langchain.chat` (1 to 1.3) maps onto `kilasflow.respondToChat` with its message, operation (version 1's `waitUserReply`, true when left out, becomes the matching operation), memory option and Memory edge, so a chat set to `responseNodes` imports without a blocking note; the report names a wait with no limit (a wait here then ends after 24 hours), approval and form replies, a missing message and options given as one expression (blocking; a memory wired to such a node is kept), the reply n8n also added to memory, and, where a step reads the node's output, 1.1's and 1.3's output shapes; export writes the version it came from, or 1.2 for a node written here or imported from 1. See [Migrating from n8n](docs/src/content/docs/guides/n8n-migration.md#triggers).
 - **Importing an n8n chat keeps it public.** The n8n importer carries the Chat
   Trigger's settings from every version n8n publishes (1 to 1.5): public,
   hosted page or embedded widget, authentication, opening messages and every

@@ -140,9 +140,10 @@ can pull.
 **Operations**
 - Runs over many items take far less time and memory, runs of one tenant no
   longer wait for each other in PostgreSQL, and an idle server asks its database
-  a sixth of what it did.
+  far less often.
 - Tested by upgrading a filled 0.1.0, by killing servers, workers and databases
-  while they work, and by hours of load; what that found is fixed.
+  while they work, and by hours of load. The lost and doubled work that found is
+  fixed.
 - Graceful shutdown: running work drains within `server.shutdown_timeout`.
 - Security hardening across expressions, outbound requests, webhooks, embed
   sessions and credentials; see the Security sections of the changelog.

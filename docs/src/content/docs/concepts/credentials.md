@@ -148,7 +148,7 @@ Running `kilasflow -reseal-credentials` once after upgrading binds the stored
 rows. A copy of an old payload taken before that, from a dump or a backup,
 still opens in any row until `security.legacy_seals` is set to `refuse` or the
 key is rotated; see
-[Key rotation](/operate/key-rotation/#after-upgrading-to-this-release).
+[Key rotation](/operate/key-rotation/#after-upgrading-from-before-010).
 
 The key is read from an environment variable whose **name** is configured by
 `security.encryption_key_env`, defaulting to `KILASFLOW_ENCRYPTION_KEY`. Base64,
