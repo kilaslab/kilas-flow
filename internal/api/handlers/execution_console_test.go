@@ -86,7 +86,7 @@ func TestTheNodeRunResourceExposesWhatTheNodePrinted(t *testing.T) {
 	if tool.ParentID != "a-1" || tool.Source != "Fetch" || tool.Status != "failed" || tool.Error != "refused" {
 		t.Errorf("tool call = %+v, want it under the model call with its error", tool)
 	}
-	if string(tool.Input) != `{"password":"[redacted]","q":"x"}` {
+	if string(tool.Input) != `{"q":"x","password":"[redacted]"}` {
 		t.Errorf("tool input = %s, want the value under a credential key withheld", tool.Input)
 	}
 	if silent, ok := body.NodeRuns[1]["aiLog"]; ok {

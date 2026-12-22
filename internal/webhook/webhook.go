@@ -1447,9 +1447,13 @@ func (handler *Handler) awaitRun(w http.ResponseWriter, r *http.Request, binding
 	// waiting for the end of a run that already answered.
 	var answer *nodeResponse
 	deadline := time.Now().Add(wait.timeout)
-	ticker := time.NewTicker(25 * time.Millisecond)
+	ticker := time.NewTicker(pollInterval)
 	defer ticker.Stop()
 	tenant := repository.TenantScope{ID: binding.TenantID}
+	polls := pollBackoff{}
+	// due is whether the stored status is to be read. It stays set until a
+	// read succeeds: the event that announced the end of the run comes once.
+	due := false
 	for {
 		if subscription != nil {
 			select {
@@ -1458,6 +1462,12 @@ func (handler *Handler) awaitRun(w http.ResponseWriter, r *http.Request, binding
 					// The broker released the stream; the record is the floor.
 					subscription = nil
 					continue
+				}
+				if runEnded(event) {
+					// Published after the outcome was stored, so the record
+					// is read now rather than at the next poll.
+					due = true
+					break
 				}
 				response, found := responseFromEvent(event)
 				if !found {
@@ -1469,12 +1479,14 @@ func (handler *Handler) awaitRun(w http.ResponseWriter, r *http.Request, binding
 					return
 				}
 				answer = &response
-			case <-ticker.C:
+			case now := <-ticker.C:
+				due = polls.due(now) || due
 			case <-ctx.Done():
 			}
 		} else {
 			select {
 			case <-ticker.C:
+				due = true
 			case <-ctx.Done():
 			}
 		}
@@ -1511,14 +1523,18 @@ func (handler *Handler) awaitRun(w http.ResponseWriter, r *http.Request, binding
 			return
 		}
 
-		status, err := handler.executionStatus(ctx, tenant, record.ID)
+		var status execution.Status
+		var err error
+		if due {
+			status, err = handler.executionStatus(ctx, tenant, record.ID)
+		}
 		if ctx.Err() != nil {
 			// The read was cut short by the wait ending, not by the store: the
 			// top of the loop decides what that owes, and a timeout answered
 			// here could go to a client that has already left.
 			continue
 		}
-		if err == nil && terminal(status) {
+		if due && err == nil && terminal(status) {
 			finished, err := handler.runner.Get(ctx, tenant, record.ID)
 			if err != nil {
 				if ctx.Err() != nil {
@@ -1545,10 +1561,48 @@ func (handler *Handler) awaitRun(w http.ResponseWriter, r *http.Request, binding
 			wait.settle(w, binding, finished)
 			return
 		}
+		due = due && err != nil
 		if time.Now().After(deadline) {
 			problem(w, http.StatusGatewayTimeout, "The workflow did not finish before the response timeout.")
 			return
 		}
+	}
+}
+
+// pollInterval is how often a held request wakes to look at its run.
+const pollInterval = 25 * time.Millisecond
+
+// maxPollBackoff bounds how stale a held request can be when the run's events
+// do not reach it: the longest a lost event delays an answer.
+const maxPollBackoff = 250 * time.Millisecond
+
+// pollBackoff spaces out the status reads of a request that also listens to
+// its run's events. The events carry the answer and the end of the run, so the
+// reads are only a floor under a lost event; one every pollInterval from each
+// of a few dozen held requests was a third of the database's work.
+type pollBackoff struct {
+	next time.Time
+	gap  time.Duration
+}
+
+// due reports whether a tick at now should read, and doubles the gap to the
+// next read when it does, up to maxPollBackoff.
+func (backoff *pollBackoff) due(now time.Time) bool {
+	if now.Before(backoff.next) {
+		return false
+	}
+	backoff.gap = min(max(2*backoff.gap, pollInterval), maxPollBackoff)
+	backoff.next = now.Add(backoff.gap)
+	return true
+}
+
+// runEnded reports the event a run publishes once its outcome is stored.
+func runEnded(event events.Event) bool {
+	switch event.Type {
+	case events.ExecutionCompleted, events.ExecutionFailed, events.ExecutionCancelled:
+		return true
+	default:
+		return false
 	}
 }
 

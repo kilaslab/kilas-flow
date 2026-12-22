@@ -582,6 +582,18 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Changed
 
+- **Runs over many items, and large bodies, cost far less.** Checking what a
+  step stored for credentials decoded and encoded every payload, which was over
+  half the processor time of a run over 1,000 items; it is now one scan of the
+  text. Such a run takes about a quarter of the processor time it did. A payload
+  with nothing to withhold is stored as the node made it, so keys keep their
+  order and long numbers their digits.
+- **Less work for the database.** Steps saved as they finish are no longer
+  prepared a second time when the run ends, a held webhook request reads its
+  run's status less often while it listens for the answer, and an idle server
+  looks for queued work 40 times a second at most instead of 10 times per
+  worker.
+
 - **`kilasflow api` and the MCP `api` tool ask for confirmation on more
   operations,** as the verbs that wrap them do: `create-tenant`, `update-tenant`,
   `create-tenant-api-key`, `create-tenant-user`, `disable-tenant-user`,
