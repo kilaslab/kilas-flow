@@ -19,7 +19,7 @@
 	import { cn } from '#lib/utils.js';
 	import { AiLog, callIdsOfSubNode, hasAiNodes, subNodeCalls } from '#lib/workflow-editor/ai-log.svelte.js';
 	import { applyEvents, liveConsole, type ExecutionEvent } from '#lib/workflow-editor/event-stream.svelte.js';
-	import { CODE_NODE_TYPE, errorDetail, errorTitle, latestNodeRuns, nodeRunsByNode, parseConsole, preferredNodeRun, prettyJSON, selectableNodeRuns } from '#lib/workflow-editor/execution.js';
+	import { errorDetail, errorTitle, latestNodeRuns, nodeRunsByNode, parseConsole, preferredNodeRun, prettyJSON, printsToConsole, selectableNodeRuns } from '#lib/workflow-editor/execution.js';
 	import { railWidth } from '#lib/workflow-editor/rail-width.svelte.js';
 
 	/**
@@ -90,9 +90,9 @@
 	const selectedNode = $derived(selectedNodeID ? ((document?.nodes ?? []).find((node) => node.id === selectedNodeID) ?? null) : null);
 	const selectedStatus = $derived((selectedNodeID ? nodeStatuses.get(selectedNodeID) : undefined) ?? selectedRun?.status ?? 'skipped');
 
-	// Only a Code node can print, so its Console tab is the one bit of this
-	// panel that is node-type-specific rather than node-run-specific.
-	const isCodeNode = $derived(selectedNode?.type === CODE_NODE_TYPE);
+	// Only some nodes print, so the Console tab is the one bit of this panel
+	// that is node-type-specific rather than node-run-specific.
+	const prints = $derived(printsToConsole(selectedNode?.type));
 
 	/**
 	 * What the selected node printed.
@@ -108,10 +108,10 @@
 
 	let panelTab = $state<'data' | 'console'>('data');
 	const panelTabButtons: Record<'data' | 'console', HTMLButtonElement | undefined> = { data: undefined, console: undefined };
-	// A node picked while Console was open, that turns out not to be a Code
-	// node, must not leave the tabpanel showing a tab with no button to select
+	// A node picked while Console was open, that turns out not to
+	// print, must not leave the tabpanel showing a tab with no button to select
 	// it — the same fallback `properties-panel.svelte` uses for Settings.
-	const activePanelTab = $derived(panelTab === 'console' && !isCodeNode ? 'data' : panelTab);
+	const activePanelTab = $derived(panelTab === 'console' && !prints ? 'data' : panelTab);
 
 	/** The WAI-ARIA tabs pattern, as `properties-panel.svelte` implements it. */
 	function movePanelTab(event: KeyboardEvent, from: 'data' | 'console') {
@@ -226,7 +226,7 @@
 						{/if}
 					</p>
 				</div>
-				{#if isCodeNode}
+				{#if prints}
 					<div class="{panelTabListClass} px-4" role="tablist" tabindex="-1" aria-label={selectedNode?.name ?? selectedNodeID} onkeydown={(event) => {
 						if (event.key === 'ArrowRight' || event.key === 'ArrowLeft' || event.key === 'ArrowUp' || event.key === 'ArrowDown') movePanelTab(event, panelTab);
 					}}>
@@ -234,7 +234,7 @@
 					<button bind:this={panelTabButtons.console} type="button" role="tab" id="run-tab-console" aria-controls="run-tabpanel" aria-selected={activePanelTab === 'console'} tabindex={activePanelTab === 'console' ? 0 : -1} class={panelTabClass} onclick={() => (panelTab = 'console')}>{m.executions_console()}</button>
 					</div>
 				{/if}
-				<div class="min-h-0 flex-1 space-y-4 overflow-y-auto p-4" role={isCodeNode ? 'tabpanel' : undefined} id={isCodeNode ? 'run-tabpanel' : undefined} aria-labelledby={isCodeNode ? `run-tab-${activePanelTab}` : undefined}>
+				<div class="min-h-0 flex-1 space-y-4 overflow-y-auto p-4" role={prints ? 'tabpanel' : undefined} id={prints ? 'run-tabpanel' : undefined} aria-labelledby={prints ? `run-tab-${activePanelTab}` : undefined}>
 					{#if attached && subNodeCallIds.length > 0}
 						<section data-testid="sub-node-calls" class="space-y-2">
 							<h3 class="text-sm font-medium">{attached.kind === 'tool' ? m.executions_ai_calls_of_tool() : m.executions_ai_calls_of_model()}</h3>
@@ -244,7 +244,7 @@
 							<summary class="cursor-pointer text-xs text-muted-foreground underline-offset-4 hover:underline">{m.executions_ai_node_config()}</summary>
 							<div class="mt-3 space-y-4"><NodeRunData run={selectedRun} nodeKey={selectedNodeID} executionId={executionID} /></div>
 						</details>
-					{:else if !isCodeNode || activePanelTab === 'data'}
+					{:else if !prints || activePanelTab === 'data'}
 						<NodeRunData run={selectedRun} nodeKey={selectedNodeID} executionId={executionID} />
 					{:else if selectedStatus === 'skipped'}
 						<p class="text-sm leading-6 text-muted-foreground">{m.executions_node_unreached()}</p>
