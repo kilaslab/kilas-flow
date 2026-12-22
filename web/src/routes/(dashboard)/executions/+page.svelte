@@ -119,7 +119,7 @@
 	// leaving it), not on every keystroke, and only when it could match:
 	// a condition the API would refuse is said under the field instead.
 	let customData = $state(parseExecutionFilters(route.url.search).customData);
-	let customDataText = $state(customData);
+	let customDataText = $state(parseExecutionFilters(route.url.search).customData);
 	const customDataProblem = $derived(customDataConditionProblem(normalizeCustomDataCondition(customDataText)));
 	const filters = $derived<ExecutionFilters>({ status, workflowId: workflowID, from, to, customData });
 	// A range that ends before it begins is said under the field and not sent:
