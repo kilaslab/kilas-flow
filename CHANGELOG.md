@@ -53,7 +53,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   event. See the
   [guide](docs/src/content/docs/guides/node-authoring.md#a-trigger-for-your-own-product).
 - **A pack operation can ask and wait for the answer.** With `wait`, an
-  operation sends the run's resume URL along with its request, the run sleeps once
+  operation sends a resume URL along with its request, the run sleeps once
   the service has accepted it, and the JSON object the service later posts to that
   URL is the node's output. One node for a question to a person or a long job,
   where it took a request, a Wait and a hand-built callback. See the

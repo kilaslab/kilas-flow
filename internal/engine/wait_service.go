@@ -85,6 +85,22 @@ func (service *Service) ResumeURL(token string) string {
 	return service.publicBaseURL + ResumePath(token)
 }
 
+// NewResumeURL mints a resume URL of its own for one question, beside the one
+// this leg of the run was handed. A node that sends the URL out needs it: the
+// leg's is shared by every node that runs before the next wait, so an answer to
+// a question that went out and then failed would otherwise be taken as the
+// answer to the next one. The token goes into the suspension's Ticket.
+func (execution ExecutionContext) NewResumeURL() (address, token string, err error) {
+	base, _, found := strings.Cut(execution.ResumeURL, ResumePrefix+"/")
+	if !found {
+		return "", "", fmt.Errorf("this run has no resume URL, which only a stored execution has")
+	}
+	if token, err = NewResumeToken(); err != nil {
+		return "", "", err
+	}
+	return base + ResumePath(token), token, nil
+}
+
 // ApprovalURL prefixes the approval page path the same way.
 func (service *Service) ApprovalURL(token string) string {
 	return service.publicBaseURL + ApprovalPath(token)

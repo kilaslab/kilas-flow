@@ -60,9 +60,9 @@ filled from `path` parameters, one escaped segment each.
 
 `wait` makes an operation that asks and then waits
 ([guide](/guides/node-authoring/#an-operation-that-waits-for-the-answer)):
-`resumeUrl` names the body property the run's resume URL is sent in, and
-`seconds` is how long to wait, as a number or a `{{ $parameter.<key> }}`
-template (one day when absent, seven at most). It excludes `output` and
+`resumeUrl` names the body property a resume URL is sent in, and `seconds` is how
+long to wait, as a number or a `{{ $parameter.<key> }}` template (one day when
+absent, seven at most). It needs a method with a body and excludes `output` and
 `pagination`.
 
 A parameter accepts `key`, `label`, `description`, `kind`, `required`,

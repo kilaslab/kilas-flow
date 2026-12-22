@@ -19,6 +19,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/database"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/execution"
+	"github.com/kilaslab/kilas-flow/internal/loadoptions"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/nodepack"
 	"github.com/kilaslab/kilas-flow/internal/repository"
@@ -66,6 +67,11 @@ func TestPickersShowLabelsAndStoreNames(t *testing.T) {
 	if want := []node.PropertyOption{{Label: "Tanya lalu tunggu", Value: "ask"}, {Label: "close", Value: "close"}}; !reflect.DeepEqual(definition.Parameters[1].Options, want) {
 		t.Errorf("operation options = %+v, want %+v", definition.Parameters[1].Options, want)
 	}
+	// The editor reads the operations from the loader, not from the list above.
+	loaded, err := nodepack.OperationsLoader(pack)(context.Background(), loadoptions.Scope{Dependencies: map[string]string{"resource": "conversation"}})
+	if want := []loadoptions.Option{{Label: "Tanya lalu tunggu", Value: "ask"}, {Label: "close", Value: "close"}}; err != nil || !reflect.DeepEqual(loaded.Options, want) {
+		t.Errorf("OperationsLoader() = (%+v, %v), want %+v", loaded.Options, err, want)
+	}
 }
 
 func TestTheValidatorNamesAMisspelledWaitField(t *testing.T) {
@@ -73,6 +79,11 @@ func TestTheValidatorNamesAMisspelledWaitField(t *testing.T) {
 	issues := nodepack.ValidateBytes([]byte(manifest), "pack.json")
 	if len(issues) == 0 || issues[0].Path != "$.resources[0].operations[0].wait" {
 		t.Errorf("issues = %+v, want one at the wait block", issues)
+	}
+	manifest = strings.Replace(askPackManifest, `$parameter.minutes`, `$parameter.minuts`, 1)
+	issues = nodepack.ValidateBytes([]byte(manifest), "pack.json")
+	if joined := strings.Join(issueMessages(issues), " "); !strings.Contains(joined, "$parameter.minuts, which the pack does not declare") {
+		t.Errorf("issues = %q, want the parameter that does not exist", joined)
 	}
 }
 

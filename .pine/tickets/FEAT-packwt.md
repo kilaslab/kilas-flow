@@ -28,6 +28,8 @@ forgets the first half has a run that waits for ever.
 
 # Decisions
 - **A wait mode of its own (`callback`)** rather than `webhook`: the output differs, and the resume handler has to know which to build from the wait row alone.
+- **A resume URL per question** (review), not the run's own. That one is shared by every node up to the next wait, so an answer to a question that went out and then failed on our side was taken as the answer to the next.
+- **Only the status of the request counts** (review): a 2xx with any body is asked, a redirect or a 304 is not.
 - **The response to the request is dropped.** Keeping it would mean storing it with the wait and merging two objects whose keys nobody coordinated.
 - **An unanswered wait fails the run**, like a webhook wait. The service knows why there is no answer, so it is the one to send "expired" as an answer.
 - **`seconds` reads declared defaults**, so a parameter the author never touched counts.

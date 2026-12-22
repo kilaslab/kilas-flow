@@ -165,6 +165,20 @@ describe('nodeSubtitle', () => {
 		expect(nodeSubtitle(half, halfDefinition)).toBe('message');
 	});
 
+	it('lists a multi-select as its picked choices, by label', () => {
+		const [n, d] = withSubtitle('{{ $parameter.events }}', { events: ['order.paid', 'contact.tagged'] });
+		expect(nodeSubtitle(n, d)).toBe('order.paid, contact.tagged');
+		const labelled = {
+			...d,
+			parameters: [
+				{ key: 'events', label: 'Events', kind: 'multiOptions', options: [{ value: 'order.paid', label: 'Order paid' }] }
+			]
+		} as Definition;
+		expect(nodeSubtitle(n, labelled)).toBe('Order paid, contact.tagged');
+		const [rows, rowsDefinition] = withSubtitle('{{ $parameter.rows }}', { rows: [{ a: 1 }] });
+		expect(nodeSubtitle(rows, rowsDefinition)).toBeNull();
+	});
+
 	it('yields null for a definition that declares no subtitle', () => {
 		const [n, d] = typed('pack.plain', { anything: 'here' });
 		expect(nodeSubtitle(n, { ...d, subtitle: undefined })).toBeNull();

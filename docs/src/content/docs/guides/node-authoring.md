@@ -445,10 +445,12 @@ operation a `wait` and the author gets one node for it:
 }
 ```
 
-1. The request goes out with the run's resume URL in the body property that
-   `resumeUrl` names. Dots reach into nested objects (`callback.url`).
-2. When the service answers with a success status, the run is stored and sleeps.
-   It holds no worker and survives a restart. Any other status fails the node.
+1. The request goes out with a resume URL in the body property that `resumeUrl`
+   names. Dots reach into nested objects (`callback.url`). Each question gets a
+   URL of its own, so it is not `$execution.resumeUrl`.
+2. When the service answers with a 2xx status, the run is stored and sleeps. It
+   holds no worker and survives a restart. The body of that answer is ignored. Any
+   other status fails the node, a redirect included.
 3. The service posts a JSON object to that URL, once, and the object is the
    node's output: `{"answer": "yes"}` is `{{ $json.answer }}` in the next node.
 
@@ -463,8 +465,9 @@ again shortly.
 answers in time fails, so a service with a limit of its own should answer with
 that outcome a little earlier and let the workflow decide.
 
-The node waits for one answer, so it refuses more than one item: put it in a Loop
-Over Items to ask in turn. It refuses, before asking anything, to run as an AI
+The node waits for one answer, so given several items it refuses: put it in a Loop
+Over Items to ask for each in turn. (Set to continue on an error, a node is run
+once per item, and then it asks in turn by itself.) It refuses, before asking anything, to run as an AI
 agent's tool or inside a called workflow, where a run cannot sleep, and on a
 server without a public URL (`server.public_url`).
 

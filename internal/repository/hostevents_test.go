@@ -114,7 +114,18 @@ func TestHostEventSubscriptionsFollowActivation(t *testing.T) {
 			t.Errorf("HostEventSubscriptions(new type) = (%v, %v), want the revised subscription", targets, err)
 		}
 
+		// A second workflow on the same type does not list it twice.
+		twin, err := workflows.SaveDraft(ctx, tenant, hostEventDocument("wf_events_twin", "booking.created"))
+		if err != nil {
+			t.Fatalf("SaveDraft(twin) error = %v", err)
+		}
+		if _, err := workflows.Activate(ctx, tenant, twin.ID, catalog); err != nil {
+			t.Fatalf("Activate(twin) error = %v", err)
+		}
 		wantTypes("revised", "booking.created")
+		if _, err := workflows.Deactivate(ctx, tenant, twin.ID); err != nil {
+			t.Fatalf("Deactivate(twin) error = %v", err)
+		}
 
 		// Another tenant's event of the same type reaches nothing of ours.
 		other, err := workflows.HostEventSubscriptions(ctx, repository.TenantScope{ID: "drv-host-events-other"}, "booking.created")

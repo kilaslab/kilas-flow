@@ -415,7 +415,8 @@ func TestResumeOfACallbackWaitTakesOneObject(t *testing.T) {
 	wait.Mode = engine.WaitModeCallback
 	stub := &stubResumeService{info: wait, wait: wait, record: execution.Record{ID: "exec_1", Status: execution.StatusQueued}}
 	handler := NewResume(stub, nil).Handler()
-	for _, body := range []string{``, `null`, `[1]`, `"yes"`, `{"ok":`, `status=completed`} {
+	for _, body := range []string{``, `null`, `[1]`, `"yes"`, `{"ok":`, `status=completed`,
+		`{"a":` + strings.Repeat("[", 2000) + strings.Repeat("]", 2000) + `}`} {
 		status, problem := decodeRefusal(t, resumeServe(handler, http.MethodPost, "/resume/token-1", body))
 		if status != http.StatusBadRequest || problem["code"] != "wait.bad_request" {
 			t.Errorf("%q = (%d, %v), want (400, wait.bad_request)", body, status, problem["code"])

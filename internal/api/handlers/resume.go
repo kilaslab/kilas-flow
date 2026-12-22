@@ -202,8 +202,11 @@ func (handler *Resume) resume(writer http.ResponseWriter, request *http.Request,
 		// Refused before the token is spent: a service that sent the wrong
 		// thing can send the right one, and a run that went on with something
 		// that is no answer could not be sent back.
-		var answer map[string]any
-		if err := json.Unmarshal(raw, &answer); err != nil || answer == nil {
+		//
+		// Decoded as a webhook body is, so nesting past what the run could
+		// store is refused here too.
+		answer, isObject := webhook.DecodeBody(raw, "application/json").(map[string]any)
+		if !isObject {
 			writeResumeProblem(writer, http.StatusBadRequest, "wait.bad_request", "this wait takes its answer as a JSON object")
 			return
 		}

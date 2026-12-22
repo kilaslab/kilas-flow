@@ -281,7 +281,7 @@ func (executor *Executor) runOne(
 	return collected, nil
 }
 
-// call makes one request through the policy and the credential path.
+// call makes one request and decodes its answer.
 func (executor *Executor) call(
 	ctx context.Context,
 	ir workflow.IRNode,
@@ -290,6 +290,66 @@ func (executor *Executor) call(
 	request engine.Request,
 	parameters map[string]any,
 ) (any, error) {
+	response, err := executor.exchange(ctx, ir, executor.client, attempt, files, request)
+	if err != nil {
+		return nil, err
+	}
+	defer response.Body.Close()
+
+	contents, truncated, err := executor.policy.ReadBody(response.Body)
+	if err != nil {
+		return nil, fmt.Errorf("node %q: read response: %w", ir.Name, err)
+	}
+	if response.StatusCode >= 400 {
+		return nil, refusedCall(ir, attempt, response.StatusCode, parameters, contents)
+	}
+	if truncated {
+		return nil, fmt.Errorf("node %q: response exceeds the configured size limit", ir.Name)
+	}
+
+	decoded, err := decodeResponse(contents)
+	if err != nil {
+		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+	}
+	return decoded, nil
+}
+
+// refusedCall is the error of a call the service did not accept.
+//
+// It names what a user can change: which node, which operation, what the
+// server said, and — when the service explains itself — its own words, which
+// are usually the only actionable part.
+//
+// The URL is deliberately not repeated: a path-placed credential puts the token
+// in it, and Redacted() hides userinfo, not a path segment. The path is the
+// routing's own, from before the credential was placed.
+func refusedCall(ir workflow.IRNode, attempt Request, status int, parameters map[string]any, contents []byte) error {
+	path := ""
+	if target, err := attempt.target(); err == nil {
+		path = target.Path
+	}
+	return fmt.Errorf("node %q: %s %s returned %d%s%s",
+		ir.Name, attempt.method(), path, status, operationSuffix(parameters), serviceDescription(contents))
+}
+
+// method is the request's verb, GET when the routing names none.
+func (request Request) method() string {
+	if method := strings.ToUpper(request.Method); method != "" {
+		return method
+	}
+	return http.MethodGet
+}
+
+// exchange sends one request through the policy and the credential path and
+// returns the response, whatever its status. The caller closes its body.
+func (executor *Executor) exchange(
+	ctx context.Context,
+	ir workflow.IRNode,
+	client *http.Client,
+	attempt Request,
+	files map[string]workflow.BinaryRef,
+	request engine.Request,
+) (*http.Response, error) {
 	target, err := attempt.target()
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
@@ -320,10 +380,7 @@ func (executor *Executor) call(
 		}
 		contentType = "application/json"
 	}
-	method := strings.ToUpper(attempt.Method)
-	if method == "" {
-		method = http.MethodGet
-	}
+	method := attempt.method()
 
 	var reader *bytes.Reader
 	if body != nil {
@@ -349,39 +406,14 @@ func (executor *Executor) call(
 		return nil, err
 	}
 
-	response, err := executor.client.Do(httpRequest)
+	response, err := client.Do(httpRequest)
 	if err != nil {
 		// The credential was just placed on this request, in its query or —
 		// for the Telegram Bot API — in its path, and the transport error
 		// prints the URL: only the scheme and host go on.
 		return nil, fmt.Errorf("node %q: %w", ir.Name, safehttp.RedactError(err))
 	}
-	defer response.Body.Close()
-
-	contents, truncated, err := executor.policy.ReadBody(response.Body)
-	if err != nil {
-		return nil, fmt.Errorf("node %q: read response: %w", ir.Name, err)
-	}
-	if response.StatusCode >= 400 {
-		// The error names what a user can change: which node, which operation,
-		// what the server said, and — when the service explains itself — its
-		// own words, which are usually the only actionable part.
-		//
-		// The URL is deliberately not repeated: a path-placed credential puts
-		// the token in it, and Redacted() hides userinfo, not a path segment.
-		return nil, fmt.Errorf("node %q: %s %s returned %d%s%s",
-			ir.Name, method, target.Path, response.StatusCode,
-			operationSuffix(parameters), serviceDescription(contents))
-	}
-	if truncated {
-		return nil, fmt.Errorf("node %q: response exceeds the configured size limit", ir.Name)
-	}
-
-	decoded, err := decodeResponse(contents)
-	if err != nil {
-		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
-	}
-	return decoded, nil
+	return response, nil
 }
 
 // target assembles baseURL and url into one absolute URL.

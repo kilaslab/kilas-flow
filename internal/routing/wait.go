@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
@@ -13,8 +14,8 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
-// askAndWait makes the request of an operation that declares a wait, with the
-// run's resume URL in it, and suspends the run until the service answers there.
+// askAndWait makes the request of an operation that declares a wait, with a
+// resume URL in it, and suspends the run until the service answers there.
 //
 // Everything that can refuse is checked before the request goes: a service that
 // was asked something whose answer can never arrive is worse than a node that
@@ -38,23 +39,19 @@ func (executor *Executor) askAndWait(
 		return engine.SuspendInCalledWorkflowError(request.Execution.WorkflowID, ir.ID)
 	}
 	if count > 1 {
-		// The run has one resume URL, so it can wait for one answer at a time.
+		// A run waits in one place, for one answer at a time.
 		return fmt.Errorf("node %q waits for one answer and was given %d items; put it in a Loop Over Items "+
 			"with a batch size of 1 to ask for each in turn", ir.Name, count)
 	}
-	resumeURL := strings.TrimSpace(request.Execution.ResumeURL)
-	if resumeURL == "" {
-		return fmt.Errorf("node %q waits for an answer at this run's resume URL, which only a stored execution has", ir.Name)
+	resumeURL, token, err := request.Execution.NewResumeURL()
+	if err != nil {
+		return fmt.Errorf("node %q waits for an answer at a resume URL: %w", ir.Name, err)
 	}
 	if parsed, err := url.Parse(resumeURL); err != nil || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
-		return fmt.Errorf("node %q: the resume URL %q is not a full http(s) URL, so the service could not answer; "+
-			"set the server's public URL (server.public_url, KILASFLOW_SERVER_PUBLIC_URL)", ir.Name, resumeURL)
+		return fmt.Errorf("node %q: this server's resume URLs are not full http(s) URLs, so the service could not answer; "+
+			"set the server's public URL (server.public_url, KILASFLOW_SERVER_PUBLIC_URL)", ir.Name)
 	}
-	now := time.Now()
-	if request.Now != nil {
-		now = request.Now()
-	}
-	expiresAt, err := built.wait.deadline(now, evaluate)
+	limit, err := built.wait.limit(evaluate)
 	if err != nil {
 		return fmt.Errorf("node %q: %w", ir.Name, err)
 	}
@@ -64,28 +61,65 @@ func (executor *Executor) askAndWait(
 		attempt.Body = map[string]any{}
 	}
 	setPath(attempt.Body, built.wait.ResumeURL, resumeURL, true)
-	if _, err := executor.call(ctx, ir, attempt, built.files, request, parameters); err != nil {
+	response, err := executor.exchange(ctx, ir, executor.waitClient(), attempt, built.files, request)
+	if err != nil {
 		return err
 	}
-	return &engine.SuspendError{Mode: engine.WaitModeCallback, ExpiresAt: expiresAt}
+	defer response.Body.Close()
+	// The status alone says whether the question was taken. Failing on a body
+	// this node throws away would leave a question out with nobody waiting for
+	// its answer, and a retry would ask it again.
+	if response.StatusCode < 200 || response.StatusCode > 299 {
+		contents, _, _ := executor.policy.ReadBody(response.Body)
+		return refusedCall(ir, attempt, response.StatusCode, parameters, contents)
+	}
+
+	suspended := &engine.SuspendError{
+		Mode:   engine.WaitModeCallback,
+		Ticket: &engine.WaitTicket{Token: token, NodeID: ir.ID, Mode: engine.WaitModeCallback},
+	}
+	if limit > 0 {
+		// Counted from now rather than from before the request, so a slow
+		// service does not eat the time its user has.
+		now := time.Now()
+		if request.Now != nil {
+			now = request.Now()
+		}
+		suspended.ExpiresAt = now.Add(limit)
+	}
+	return suspended
 }
 
-// deadline is when the wait gives up. Zero, for a wait with no limit of its
-// own, takes the engine's default.
-func (wait *Wait) deadline(now time.Time, evaluate func(any) (any, error)) (time.Time, error) {
-	if strings.TrimSpace(wait.Seconds) == "" {
-		return time.Time{}, nil
+// waitClient is the node's client without redirects. Following one turns the
+// POST into a GET of some other page, which answers 200 without having been
+// asked anything.
+func (executor *Executor) waitClient() *http.Client {
+	client := *executor.client
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return &client
+}
+
+// limit is how long the wait lasts. Zero, for a wait with no limit of its own,
+// takes the engine's default.
+func (wait *Wait) limit(evaluate func(any) (any, error)) (time.Duration, error) {
+	if strings.TrimSpace(string(wait.Seconds)) == "" {
+		return 0, nil
 	}
-	value, err := evaluate(wait.Seconds)
+	value, err := evaluate(string(wait.Seconds))
 	if err != nil {
-		return time.Time{}, fmt.Errorf("wait seconds: %w", err)
+		return 0, fmt.Errorf("wait seconds: %w", err)
 	}
-	seconds, err := strconv.ParseFloat(strings.TrimSpace(stringOf(value)), 64)
+	return waitLimit(stringOf(value))
+}
+
+// waitLimit reads a number of seconds a run may wait.
+func waitLimit(text string) (time.Duration, error) {
+	seconds, err := strconv.ParseFloat(strings.TrimSpace(text), 64)
 	if err != nil || math.IsNaN(seconds) || seconds <= 0 {
-		return time.Time{}, fmt.Errorf("the wait must be a number of seconds above zero, not %q", stringOf(value))
+		return 0, fmt.Errorf("the wait must be a number of seconds above zero, not %q", text)
 	}
 	if seconds > engine.MaxWaitTTL.Seconds() {
-		return time.Time{}, fmt.Errorf("a wait of %.0f seconds is longer than this server's limit of %s", seconds, engine.MaxWaitTTL)
+		return 0, fmt.Errorf("a wait of %.0f seconds is longer than this server's limit of %s", seconds, engine.MaxWaitTTL)
 	}
-	return now.Add(time.Duration(seconds * float64(time.Second))), nil
+	return time.Duration(seconds * float64(time.Second)), nil
 }

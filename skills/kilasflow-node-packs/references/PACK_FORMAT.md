@@ -51,10 +51,10 @@ two of them, or none, is refused.
 A resource accepts `name`, `label`, `description`, `operations`; an operation
 accepts `name`, `label`, `description`, `method`, `url`, `sends`, `output`,
 `pagination`, `wait`. The pickers show `label` and store `name`. An operation
-with `wait` sends the run's resume URL in the body property `resumeUrl` names,
+with `wait` sends a resume URL in the body property `resumeUrl` names,
 pauses the run once the service answers 2xx, and outputs the JSON object the
 service later posts to that URL; `seconds` (a number or a template) is the limit,
-after which the run fails. It takes one item at a time and declares no `output` or
+after which the run fails. It takes one item at a time, needs a method with a body and declares no `output` or
 `pagination`. The
 `url` is appended to the request defaults' base URL, with `{name}` placeholders
 filled from path parameters, one escaped segment each.

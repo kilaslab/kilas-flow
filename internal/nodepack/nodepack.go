@@ -23,6 +23,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -287,6 +289,12 @@ func load(pack *Pack, lookup credentialLookup) (node.Definition, *routing.Node, 
 				return node.Definition{}, nil, fmt.Errorf("node pack %q resource %q declares operation %q twice",
 					pack.Type, resource.Name, operation.Name)
 			}
+			if operation.Wait != nil {
+				if err := checkWaitParameters(operation.Wait, pack.Parameters); err != nil {
+					return node.Definition{}, nil, fmt.Errorf("node pack %q resource %q operation %q: %w",
+						pack.Type, resource.Name, operation.Name, err)
+				}
+			}
 			if operation.Native {
 				if operation.Method != "" || operation.URL != "" || len(operation.Sends) > 0 ||
 					operation.Output != nil || operation.Pagination != nil || operation.Wait != nil {
@@ -370,6 +378,20 @@ func labelOr(label, name string) string {
 		return label
 	}
 	return name
+}
+
+// parameterRead matches a template reading one of the node's parameters.
+var parameterRead = regexp.MustCompile(`\$parameter\.([A-Za-z_][A-Za-z0-9_]*)`)
+
+// checkWaitParameters refuses a limit that reads a parameter the pack does not
+// declare: it would load, ask nothing, and fail every run at the wait.
+func checkWaitParameters(wait *routing.Wait, parameters []Parameter) error {
+	for _, read := range parameterRead.FindAllStringSubmatch(string(wait.Seconds), -1) {
+		if !slices.ContainsFunc(parameters, func(declared Parameter) bool { return declared.Key == read[1] }) {
+			return fmt.Errorf("wait.seconds reads $parameter.%s, which the pack does not declare", read[1])
+		}
+	}
+	return nil
 }
 
 // loadTrigger finishes a trigger pack's definition.
@@ -587,7 +609,7 @@ func OperationsLoader(pack *Pack) loadoptions.InternalLoader {
 	for _, resource := range pack.Resources {
 		options := make([]loadoptions.Option, 0, len(resource.Operations))
 		for _, operation := range resource.Operations {
-			options = append(options, loadoptions.Option{Label: operation.Name, Value: operation.Name})
+			options = append(options, loadoptions.Option{Label: labelOr(operation.Label, operation.Name), Value: operation.Name})
 		}
 		byResource[resource.Name] = options
 	}
