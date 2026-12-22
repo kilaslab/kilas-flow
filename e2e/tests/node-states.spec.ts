@@ -190,6 +190,33 @@ test('Disable, Pin, Duplicate and Delete from the context menu act on the node, 
 	await expect(node(page, 'off')).toHaveCount(0);
 });
 
+test('the menu of a node the opening inspector cuts off stays open, and the node comes into view once it closes', async ({ page, server }) => {
+	await open(page, server.baseURL);
+
+	// How far the last node reaches past the canvas's edge, less the 16 px the
+	// editor keeps clear when it brings a node into view. Three nodes fitted in
+	// this window put it at 822..890; the 360 px rail leaves the canvas 872.
+	const overflow = async () => {
+		const [tile, area] = [(await node(page, 'off').boundingBox())!, (await canvas(page).boundingBox())!];
+		return tile.x + tile.width - (area.x + area.width - 16);
+	};
+	expect(await overflow()).toBeLessThanOrEqual(0);
+
+	await node(page, 'off').click({ button: 'right' });
+	const inspector = page.getByTestId('node-inspector');
+	await expect(inspector).toBeVisible();
+	await inspector.evaluate((element) => Promise.all(element.getAnimations().map((animation) => animation.finished)));
+	// The right click selected the node and the inspector took its column. The
+	// canvas holds still under the menu: panning to the node closed it.
+	expect(await overflow()).toBeGreaterThan(0);
+	await expect(menu(page)).toHaveAccessibleName('Actions for Disabled Set');
+
+	await page.keyboard.press('Escape');
+	await expect(menu(page)).toHaveCount(0);
+	await expect(node(page, 'off')).toBeFocused();
+	await expect.poll(overflow).toBeLessThanOrEqual(0);
+});
+
 test('a menu opened inside a multi-selection acts on all of it, and on its own for a node outside it', async ({ page, server }) => {
 	const workflow = await open(page, server.baseURL);
 

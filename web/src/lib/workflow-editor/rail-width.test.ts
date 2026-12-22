@@ -30,11 +30,12 @@ afterEach(() => {
 });
 
 describe('right rail width', () => {
-	// Known gap: with nothing stored, Number(null) is 0 and a first visit
-	// clamps to the 320 minimum instead of the 360 default. The one-line fix
-	// made node-states.spec.ts's context-menu test fail in CI for a reason
-	// not found yet, so it waits for its own PR (see FEAT-npc3ge).
-	it.todo('opens at 360 px when nothing is stored');
+	it('opens at 360 px when nothing is stored', async () => {
+		const store = storage();
+		expect((await load()).railWidth.px).toBe(360);
+		// Opening is not a choice: nothing is remembered until a resize.
+		expect(store.size).toBe(0);
+	});
 
 	it('clamps every set to 320–560 and remembers it', async () => {
 		const store = storage();
