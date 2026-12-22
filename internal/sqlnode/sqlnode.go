@@ -17,12 +17,15 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/go-sql-driver/mysql"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
@@ -155,6 +158,9 @@ type Guard struct {
 	// SQLite confines SQLite credential files to one directory per tenant, or
 	// disables them. The zero value disables them; see SQLiteFiles.
 	SQLite SQLiteFiles
+	// Pool keeps PostgreSQL connections open between node runs. Nil opens one
+	// for each run and closes it after.
+	Pool *Pool
 	// Tenant is the tenant the credential being opened belongs to, set per
 	// call with ForTenant. A confined SQLite path is relative to this
 	// tenant's directory, and without one there is no directory to confine to.
@@ -331,14 +337,34 @@ type Connection struct {
 	// dialect is the statement guard's grammar for this server, with the
 	// backslash question already asked rather than guessed at.
 	dialect sqlguard.Dialect
+
+	// pool is where the connection goes back to, and key what it may be reused
+	// for. Both are unset for a connection that is closed after its run.
+	pool   *Pool
+	key    poolKey
+	opened time.Time
+	// socket is the network connection underneath, once it has been given back.
+	socket net.Conn
+	// reopen opens a connection from the same credential, for a statement
+	// that failed only because this one remembered an older schema.
+	reopen func(context.Context) (*Connection, error)
+	// reused is whether another run used this connection before.
+	reused bool
 }
 
-// Close releases the connection. Every Open must be paired with one, which is
-// why Open returns a closer rather than caching handles: a workflow's database
-// credential can change or be revoked between runs, so a cached pool would
-// keep using access that was withdrawn.
+// Close ends the run's use of the connection: it is closed, or cleaned and
+// kept for the next run with the same credential when the guard has a Pool.
+// Every Open must be paired with one.
 func (connection *Connection) Close() error {
 	if connection == nil || connection.db == nil {
+		return nil
+	}
+	if connection.pool != nil {
+		// A copy goes back, so whatever still holds this one cannot reach a
+		// connection that belongs to another run by then.
+		returned := *connection
+		connection.db = nil
+		returned.pool.give(&returned)
 		return nil
 	}
 	return connection.db.Close()
@@ -359,12 +385,37 @@ func Open(ctx context.Context, driver Driver, fields map[string]string, guard Gu
 		}
 		return &Connection{db: db, driver: driver, dialect: guardDialect(driver)}, nil
 	}
+	if driver != DriverPostgres || guard.Pool == nil {
+		return openConnection(ctx, driver, fields, guard)
+	}
+	key := guard.Pool.key(driver, fields, guard)
+	if waiting := guard.Pool.take(key); waiting != nil {
+		waiting.reused = true
+		return waiting, nil
+	}
+	fresh := func(ctx context.Context) (*Connection, error) {
+		connection, err := openConnection(ctx, driver, fields, guard)
+		if err != nil {
+			return nil, err
+		}
+		connection.pool, connection.key, connection.opened = guard.Pool, key, guard.Pool.now()
+		return connection, nil
+	}
+	connection, err := fresh(ctx)
+	if err != nil {
+		return nil, err
+	}
+	connection.reopen = fresh
+	return connection, nil
+}
+
+// openConnection dials a new connection.
+func openConnection(ctx context.Context, driver Driver, fields map[string]string, guard Guard) (*Connection, error) {
 	db, err := openDatabase(ctx, driver, fields, guard)
 	if err != nil {
 		return nil, err
 	}
-	// One connection per node run keeps transaction scope obvious and avoids a
-	// pool that outlives the credential it was built from.
+	// One connection per node run keeps transaction scope obvious.
 	db.SetMaxOpenConns(1)
 	db.SetMaxIdleConns(1)
 	db.SetConnMaxLifetime(5 * time.Minute)
@@ -428,6 +479,12 @@ func openPostgres(ctx context.Context, fields map[string]string, guard Guard) (*
 	cfg.DialFunc = func(dialCtx context.Context, network, addr string) (net.Conn, error) {
 		return guardedDialAddr(dialCtx, network, addr, host, guard, DriverPostgres, database)
 	}
+	// Statements go out unnamed. A named one belongs to one server process, and
+	// a pooler in transaction mode (PgBouncer, or Supabase's on port 6543)
+	// hands each transaction to any of them: the second node run of a workflow
+	// failed there because its statement "already exists". What a statement
+	// takes and returns is still remembered for the life of the connection.
+	cfg.DefaultQueryExecMode = pgx.QueryExecModeCacheDescribe
 	return stdlib.OpenDB(*cfg), nil
 }
 
@@ -865,14 +922,70 @@ func (connection *Connection) Query(ctx context.Context, statement string, param
 	queryCtx, cancel := context.WithTimeout(ctx, limits.Timeout)
 	defer cancel()
 
-	rows, err := connection.db.QueryContext(queryCtx, statement, parameters...)
+	result, err := connection.query(queryCtx, statement, parameters, limits.MaxRows)
+	if connection.outdated(queryCtx, err, statement) {
+		result, err = connection.query(queryCtx, statement, parameters, limits.MaxRows)
+	}
+	return result, err
+}
+
+func (connection *Connection) query(ctx context.Context, statement string, parameters []any, maxRows int) (Result, error) {
+	rows, err := connection.db.QueryContext(ctx, statement, parameters...)
 	if err != nil {
 		return Result{}, fmt.Errorf("query failed: %w", err)
 	}
 	defer rows.Close()
 
-	return scanRows(rows, limits.MaxRows)
+	return scanRows(rows, maxRows)
 }
+
+// outdatedCodes are the errors a statement gets when the connection describes
+// it to the server as it was before a table changed: a different number of
+// columns, or parameters of another type.
+var outdatedCodes = []string{
+	"08P01", // protocol_violation: "bind message has 3 result formats but query has 4 columns"
+	"42804", // datatype_mismatch
+	"42883", // undefined_function: "operator does not exist: text = integer"
+	"42P18", // indeterminate_datatype
+}
+
+// outdated reports whether a statement failed only because this connection
+// remembered it from before a schema change, and if so swaps in a new
+// connection so it can be sent again: alone, or with the rest of its
+// transaction.
+//
+// Sending it again is safe: each of these errors is raised before the
+// statement changes anything, and a statement outside a transaction that fails
+// leaves nothing behind. CALL and DO are the exception, since a procedure can
+// commit halfway, so they are never repeated. The new connection has nothing
+// to be wrong about, so a genuine mistake in the SQL still fails, once more.
+func (connection *Connection) outdated(ctx context.Context, err error, statements ...string) bool {
+	if err == nil || !connection.reused || connection.reopen == nil {
+		return false
+	}
+	var answered *pgconn.PgError
+	if !errors.As(err, &answered) || !slices.Contains(outdatedCodes, answered.Code) {
+		return false
+	}
+	for _, statement := range statements {
+		if !repeatable.MatchString(statement) {
+			return false
+		}
+	}
+	fresh, openErr := connection.reopen(ctx)
+	if openErr != nil {
+		return false
+	}
+	fresh.reopen = connection.reopen
+	_ = connection.db.Close()
+	*connection = *fresh
+	return true
+}
+
+// repeatable matches a statement that starts with a verb whose failure undoes
+// everything it did. A statement led by a comment is not matched, and is
+// simply not repeated.
+var repeatable = regexp.MustCompile(`(?i)^\s*(select|insert|update|delete|merge|with|values|table)\b`)
 
 // scanRows reads a result set into item JSON, stopping at maxRows.
 //
@@ -955,6 +1068,9 @@ func (connection *Connection) Execute(ctx context.Context, statement string, par
 	defer cancel()
 
 	outcome, err := connection.db.ExecContext(executeCtx, statement, parameters...)
+	if connection.outdated(executeCtx, err, statement) {
+		outcome, err = connection.db.ExecContext(executeCtx, statement, parameters...)
+	}
 	if err != nil {
 		return Result{}, fmt.Errorf("statement failed: %w", err)
 	}
@@ -1086,15 +1202,28 @@ func (connection *Connection) Transaction(ctx context.Context, statements []Stat
 		}
 	}
 
+	if limits.MaxRows <= 0 {
+		limits.MaxRows = DefaultLimits().MaxRows
+	}
+
 	txCtx, cancel := context.WithTimeout(ctx, limits.Timeout)
 	defer cancel()
 
+	results, err := connection.transaction(txCtx, statements, limits.MaxRows)
+	texts := make([]string, len(statements))
+	for index, statement := range statements {
+		texts[index] = statement.SQL
+	}
+	if connection.outdated(txCtx, err, texts...) {
+		return connection.transaction(txCtx, statements, limits.MaxRows)
+	}
+	return results, err
+}
+
+func (connection *Connection) transaction(txCtx context.Context, statements []Statement, maxRows int) ([]Result, error) {
 	tx, err := connection.db.BeginTx(txCtx, nil)
 	if err != nil {
 		return nil, fmt.Errorf("begin transaction: %w", err)
-	}
-	if limits.MaxRows <= 0 {
-		limits.MaxRows = DefaultLimits().MaxRows
 	}
 
 	results := make([]Result, 0, len(statements))
@@ -1107,7 +1236,7 @@ func (connection *Connection) Transaction(ctx context.Context, statements []Stat
 		// while still saying it committed. Nothing errors, and the first report
 		// is somebody reconciling counts weeks later.
 		if statement.Returning {
-			result, err := returningStatement(txCtx, tx, statement, limits.MaxRows)
+			result, err := returningStatement(txCtx, tx, statement, maxRows)
 			if err != nil {
 				_ = tx.Rollback()
 				return nil, fmt.Errorf("statement %d failed and the transaction was rolled back: %w", index+1, err)

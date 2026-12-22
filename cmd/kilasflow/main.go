@@ -53,6 +53,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/outbound"
 	"github.com/kilaslab/kilas-flow/internal/poller"
 	"github.com/kilaslab/kilas-flow/internal/ratelimit"
+	"github.com/kilaslab/kilas-flow/internal/redisclient"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/routing"
 	"github.com/kilaslab/kilas-flow/internal/runcode"
@@ -316,6 +317,12 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
+	// Connections the database nodes keep between runs. Closed when run()
+	// returns, after the executions using them have drained.
+	sqlGuard.Pool = sqlnode.NewPool(cfg.SQL.PoolConnections, cfg.SQL.PoolIdleTime)
+	defer sqlGuard.Pool.Close()
+	redisPool := redisclient.NewPool(cfg.SQL.PoolConnections, cfg.SQL.PoolIdleTime)
+	defer redisPool.Close()
 	// The Go toolchain is not in the distroless image, so a default install
 	// cannot compile a Code node. That is reported through the node catalogue,
 	// with what the operator must provide, rather than discovered when a
@@ -354,6 +361,7 @@ func run(args []string) error {
 		nodes.WithNodeCatalog(nodeRegistry),
 		nodes.WithFilesRoot(cfg.Files.Root, cfg.Binary.MaxBytes),
 		nodes.WithCodingAgents(agents.Runner),
+		nodes.WithRedisPool(redisPool),
 		javaScript); err != nil {
 		return fmt.Errorf("register built-in executors: %w", err)
 	}
