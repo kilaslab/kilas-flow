@@ -1821,6 +1821,7 @@ func (runner *Runner) invoke(ctx context.Context, graph preparedGraph, node work
 		}
 		output, err = executor.Execute(nodeCtx, node, cloneInput(input), execution)
 		cancel()
+		jsonNumbers(output)
 		err = secrets.scrub(err)
 		var suspended *SuspendError
 		if err != nil && errors.As(err, &suspended) {
