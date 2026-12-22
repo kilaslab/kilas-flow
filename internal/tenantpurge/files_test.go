@@ -2,6 +2,7 @@ package tenantpurge_test
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -41,5 +42,33 @@ func TestPurgeRemovesTheTenantsFolderUnderFilesRoot(t *testing.T) {
 	wiring.files = nil
 	if _, err := wiring.service(t).Purge(context.Background(), "acme"); err != nil {
 		t.Fatalf("Purge() without files.root error = %v", err)
+	}
+}
+
+type agentPurger struct {
+	purged []string
+	fail   error
+}
+
+func (a *agentPurger) PurgeTenant(_ context.Context, tenantID string) error {
+	a.purged = append(a.purged, tenantID)
+	return a.fail
+}
+
+// What a tenant's coding agents worked in goes with it, and a runner that cannot
+// be reached stops the purge where a retry takes it up again.
+func TestPurgeRemovesTheFoldersOfTheTenantsAgents(t *testing.T) {
+	agents := &agentPurger{fail: errors.New("the runner is away")}
+	wiring := fakes(&recorder{}, stubRows{})
+	wiring.agents = agents
+	if _, err := wiring.service(t).Purge(context.Background(), "acme"); !errors.Is(err, agents.fail) {
+		t.Fatalf("Purge() error = %v, want the runner's", err)
+	}
+	agents.fail = nil
+	if _, err := wiring.service(t).Purge(context.Background(), "acme"); err != nil {
+		t.Fatalf("retried Purge() error = %v", err)
+	}
+	if len(agents.purged) != 2 || agents.purged[1] != "acme" {
+		t.Errorf("purged = %q", agents.purged)
 	}
 }

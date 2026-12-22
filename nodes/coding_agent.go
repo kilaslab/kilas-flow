@@ -1,0 +1,479 @@
+package nodes
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/kilaslab/kilas-flow/internal/codingagent"
+	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/node"
+	"github.com/kilaslab/kilas-flow/internal/safehttp"
+	"github.com/kilaslab/kilas-flow/internal/workflow"
+)
+
+// The Coding Agent node hands a task to Claude Code or OpenCode, working on a
+// folder, and goes on with what it answers. It is the one node whose work is a
+// program on a machine, so it is off until an operator says where that may
+// happen (codingagent.mode); internal/codingagent holds the run.
+//
+// The agents are named in plain text and drawn with a glyph of this editor's
+// own: neither's terms lend out its logo, and Anthropic's do not lend its name
+// to a feature either, which is why the node is called what it is.
+const (
+	CodingAgentExecutorID = "ai.codingAgent"
+	CodingAgentNodeType   = "kilasflow.codingAgent"
+)
+
+// CodingAgentOff is why the node cannot run on a server that never switched it
+// on. The catalogue and the run say the same.
+const CodingAgentOff = "the Coding Agent node is switched off on this server; its operator switches it on with codingagent.mode"
+
+// The provider parameter's values.
+const (
+	codingAgentAnthropic  = "anthropic"
+	codingAgentOpenAI     = "openAi"
+	codingAgentOpenRouter = "openRouter"
+)
+
+// codingAgentProviders are the credentials OpenCode can run on.
+var codingAgentProviders = map[string]struct {
+	credential string
+	kind       codingagent.ProviderKind
+	baseURL    string
+}{
+	codingAgentAnthropic:  {AnthropicCredentialType, codingagent.ProviderAnthropic, "https://api.anthropic.com"},
+	codingAgentOpenAI:     {OpenAICredentialType, codingagent.ProviderOpenAI, "https://api.openai.com/v1"},
+	codingAgentOpenRouter: {OpenRouterCredentialType, codingagent.ProviderOpenRouter, "https://openrouter.ai/api/v1"},
+}
+
+func codingAgentNode() node.Definition {
+	claude := node.VisibilityCondition{Key: "agent", Equals: string(codingagent.ClaudeCode)}
+	openCode := node.VisibilityCondition{Key: "agent", Equals: string(codingagent.OpenCode)}
+	provider := func(value string) []node.VisibilityCondition {
+		return []node.VisibilityCondition{openCode, {Key: "provider", Equals: value}}
+	}
+	return node.Definition{
+		Type:        CodingAgentNodeType,
+		Version:     workflow.V(1),
+		DisplayName: "Coding Agent",
+		Description: "Gives Claude Code or OpenCode a task to do in a folder, and returns its answer and the files it changed.",
+		Category:    "AI",
+		Group:       []node.NodeGroup{node.GroupTransform},
+		Icon:        &node.NodeIcon{Light: "builtin:folder-code"},
+		IconColor:   "#0f766e",
+		Inputs:      mainInput(),
+		Outputs:     mainOutput(),
+		Credentials: []node.CredentialRequirement{
+			{Type: AnthropicCredentialType, VisibleWhen: []node.VisibilityCondition{claude}},
+			{Type: AnthropicCredentialType, VisibleWhen: provider(codingAgentAnthropic)},
+			{Type: OpenAICredentialType, VisibleWhen: provider(codingAgentOpenAI)},
+			{Type: OpenRouterCredentialType, VisibleWhen: provider(codingAgentOpenRouter)},
+		},
+		Parameters: []node.PropertyDefinition{
+			{
+				Key: "notice", Label: "The agent acts on what it reads", Kind: node.PropertyNotice,
+				Description: "Text from an item, a web page or a file in the folder can tell the agent to do something else. " +
+					"Give it the narrowest permission that does the job, and look at what it changed before you use it.",
+			},
+			{
+				Key: "agent", Label: "Agent", Kind: node.PropertyOptions, Default: string(codingagent.ClaudeCode),
+				Options: []node.PropertyOption{
+					{Label: "Claude Code", Value: string(codingagent.ClaudeCode)},
+					{Label: "OpenCode", Value: string(codingagent.OpenCode)},
+				},
+				Description: "The program that does the work. The server's operator installs it; it runs on an API key, not on a personal subscription.",
+			},
+			{
+				Key: "prompt", Label: "Prompt", Kind: node.PropertyString, Required: true,
+				TypeOptions: &node.TypeOptions{Rows: 6},
+				Description: "The task, such as: fix the failing test in src/cart.test.ts and say what was wrong. Runs once for each incoming item.",
+			},
+			{
+				Key: "provider", Label: "Model Provider", Kind: node.PropertyOptions, Default: codingAgentAnthropic,
+				Options: []node.PropertyOption{
+					{Label: "Anthropic", Value: codingAgentAnthropic},
+					{Label: "OpenAI or compatible", Value: codingAgentOpenAI},
+					{Label: "OpenRouter", Value: codingAgentOpenRouter},
+				},
+				VisibleWhen: []node.VisibilityCondition{openCode},
+			},
+			{
+				Key: "model", Label: "Model", Kind: node.PropertyString, Default: "",
+				Description: "A model name of the provider's, such as claude-sonnet-5-6. Claude Code also takes sonnet, opus or haiku, and picks its own when this is empty. OpenCode needs one.",
+			},
+			{
+				Key: "folder", Label: "Folder", Kind: node.PropertyString, Required: true, Default: "workspace",
+				Description: "The folder the agent works in, inside this workspace's own directory on the machine that runs it. It is made when it does not exist and kept between runs.",
+			},
+			{
+				Key: "permission", Label: "Permission", Kind: node.PropertyOptions, Default: string(codingagent.PermissionReadOnly),
+				Options: []node.PropertyOption{
+					{Label: "Read files", Value: string(codingagent.PermissionReadOnly)},
+					{Label: "Edit files", Value: string(codingagent.PermissionEdit)},
+					{Label: "Edit files and run listed commands", Value: string(codingagent.PermissionCommands)},
+					{Label: "Edit files and run any command", Value: string(codingagent.PermissionFull)},
+				},
+				Description: "What the agent may do in the folder. Any command means any program, with the reach of the user the agent runs as. The server's operator sets the most it allows.",
+			},
+			{
+				Key: "commands", Label: "Allowed Commands", Kind: node.PropertyString, Default: "",
+				TypeOptions: &node.TypeOptions{Rows: 3},
+				VisibleWhen: []node.VisibilityCondition{{Key: "permission", Equals: string(codingagent.PermissionCommands)}},
+				Description: "One command to a line, such as npm test or go test *; end it with a space and * to allow any arguments. A test or build command runs code the agent can edit, so allowing one is allowing any program inside the folder.",
+			},
+			{
+				Key: "sessionId", Label: "Continue Session", Kind: node.PropertyString, Default: "",
+				Description: "The sessionId an earlier run returned, to go on with that conversation in the same folder. Empty starts a new one.",
+			},
+			{
+				Key: "options", Label: "Options", Kind: node.PropertyCollection, Default: map[string]any{},
+				Fields: []node.PropertyDefinition{
+					{
+						Key: "instructions", Label: "Instructions", Kind: node.PropertyString, Default: "",
+						TypeOptions: &node.TypeOptions{Rows: 4},
+						Description: "Standing rules added to the agent's own, such as how to write code here.",
+					},
+					{
+						Key: "repositoryUrl", Label: "Clone Repository", Kind: node.PropertyString, Default: "",
+						Description: "A public repository, as https://github.com/owner/repository, to clone when the folder is empty. A folder that already holds something is used as it is.",
+					},
+					{Key: "branch", Label: "Branch", Kind: node.PropertyString, Default: "", Description: "The branch to clone. Empty is the repository's default."},
+					{
+						Key: "outputSchema", Label: "Output Schema", Kind: node.PropertyJSON, Default: "",
+						Description: "A JSON Schema the answer has to fit, returned as `structured`. Claude Code only.",
+					},
+					{Key: "maxTurns", Label: "Maximum Turns", Kind: node.PropertyNumber, Default: codingAgentTurns, Description: "How many times the agent may call the model. It can lower the server's limit, never raise it."},
+					{Key: "maxBudgetUsd", Label: "Maximum Cost (USD)", Kind: node.PropertyNumber, Default: codingAgentBudget, Description: "Stops the agent once its own estimate of the cost passes this. OpenCode cannot estimate a model whose price it does not know."},
+					{Key: "runTimeoutSeconds", Label: "Time Limit (seconds)", Kind: node.PropertyNumber, Default: codingAgentSeconds},
+				},
+			},
+		},
+		SharedSettings: sharedSettings(),
+		ExecutorID:     CodingAgentExecutorID,
+		Validate:       validateCodingAgent,
+	}
+}
+
+// validateCodingAgent checks what is written out in the document. A value given
+// by an expression is checked when it is known, by the run.
+func validateCodingAgent(n workflow.Node) error {
+	literal := func(key string) (string, bool) {
+		if n.Parameters[key] == nil {
+			return "", true
+		}
+		text, isText := n.Parameters[key].(string)
+		return strings.TrimSpace(text), isText && !strings.Contains(text, "{{") && !strings.HasPrefix(text, "=")
+	}
+	if strings.TrimSpace(textParameter(n.Parameters, "prompt")) == "" {
+		return errors.New("prompt is required")
+	}
+	if folder, known := literal("folder"); known && n.Parameters["folder"] != nil {
+		if err := codingagent.CheckFolder(folder); err != nil {
+			return err
+		}
+	}
+	model, known := literal("model")
+	if known {
+		if err := codingagent.CheckModel(model); err != nil {
+			return err
+		}
+	}
+	agent, agentKnown := literal("agent")
+	if agentKnown && agent == string(codingagent.OpenCode) && model == "" && known {
+		return errors.New("model is required for OpenCode")
+	}
+	// An item's data may word the task. What the agent is allowed is the
+	// author's to say, and is not read out of one.
+	permission, permissionKnown := literal("permission")
+	if !permissionKnown {
+		return errors.New("choose the permission from the list; it cannot be an expression")
+	}
+	if permission != string(codingagent.PermissionCommands) {
+		return nil
+	}
+	if _, known := literal("commands"); !known {
+		return errors.New("write the allowed commands out; they cannot be an expression")
+	}
+	commands := codingAgentCommands(textParameter(n.Parameters, "commands"))
+	if len(commands) == 0 {
+		return errors.New("list at least one allowed command, or choose a permission without commands")
+	}
+	for _, command := range commands {
+		if err := codingagent.CheckCommand(command); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func codingAgentCommands(text string) []string {
+	var commands []string
+	for line := range strings.Lines(text) {
+		if line = strings.TrimSpace(line); line != "" {
+			commands = append(commands, line)
+		}
+	}
+	return commands
+}
+
+// CodingAgentIssues names each Coding Agent node of a document that a caller
+// with less than the tenant's whole authority brings. The node starts a program
+// on the operator's machine, which no embed session's or scoped key's grant
+// says anything about, and a run carries no caller to ask later.
+func CodingAgentIssues(document workflow.Document, caller string) []string {
+	var issues []string
+	for _, n := range document.Nodes {
+		if n.Type == CodingAgentNodeType {
+			issues = append(issues, fmt.Sprintf(
+				"node %s is a Coding Agent node, which starts a program on the server's machine, and %s cannot use one", embedNodeLabel(n), caller))
+		}
+	}
+	return issues
+}
+
+// CodingAgentExecutor runs the Coding Agent node on the deployment's runner.
+type CodingAgentExecutor struct {
+	runner codingagent.Runner
+	policy safehttp.Policy
+}
+
+// NewCodingAgentExecutor binds the node to a runner, or to none, which refuses
+// every run saying so.
+func NewCodingAgentExecutor(runner codingagent.Runner, policy safehttp.Policy) *CodingAgentExecutor {
+	return &CodingAgentExecutor{runner: runner, policy: policy}
+}
+
+// WithCodingAgents hands the Coding Agent node the runner the operator switched
+// on. Without it the node refuses every run.
+func WithCodingAgents(runner codingagent.Runner) ExecutorOption {
+	return func(settings *executorSettings) { settings.codingAgents = runner }
+}
+
+// Execute implements engine.Executor.
+func (executor *CodingAgentExecutor) Execute(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
+	if executor.runner == nil {
+		return nil, fmt.Errorf("node %q: %s", ir.Name, CodingAgentOff)
+	}
+	position := request.ItemOffset - 1
+	return chatItems(ctx, ir, input, request, func(resolved workflow.IRNode, item workflow.Item) ([]workflow.Item, error) {
+		position++
+		asked, err := executor.request(ctx, resolved, request)
+		if err != nil {
+			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+		}
+		asked.RunKey = fmt.Sprintf("%s/%s/%d/%d", request.Execution.ID, ir.ID, request.RunIndex, position)
+		console := newAgentConsole(ir, request)
+		result, err := executor.runner.Run(ctx, asked, console.line)
+		console.flush()
+		if err != nil {
+			return nil, fmt.Errorf("node %q: %s", ir.Name, request.Scrub(err.Error()))
+		}
+		answer, err := codingAgentItem(asked.Agent, result)
+		if err != nil {
+			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+		}
+		return []workflow.Item{{JSON: answer, Paired: item.Paired}}, nil
+	})
+}
+
+// request reads one item's resolved parameters.
+func (executor *CodingAgentExecutor) request(ctx context.Context, ir workflow.IRNode, request engine.Request) (codingagent.Request, error) {
+	options, _ := ir.Parameters["options"].(map[string]any)
+	asked := codingagent.Request{
+		Tenant:       request.Execution.TenantID,
+		Agent:        codingagent.Agent(textValue(ir.Parameters["agent"], string(codingagent.ClaudeCode))),
+		Model:        strings.TrimSpace(textValue(ir.Parameters["model"], "")),
+		Prompt:       textValue(ir.Parameters["prompt"], ""),
+		Instructions: textValue(options["instructions"], ""),
+		Folder:       strings.TrimSpace(textValue(ir.Parameters["folder"], "")),
+		Permission:   codingagent.Permission(textValue(ir.Parameters["permission"], string(codingagent.PermissionReadOnly))),
+		SessionID:    strings.TrimSpace(textValue(ir.Parameters["sessionId"], "")),
+	}
+	var err error
+	if asked.Limits, err = codingAgentLimits(options); err != nil {
+		return asked, err
+	}
+	if asked.Permission == codingagent.PermissionCommands {
+		asked.Commands = codingAgentCommands(textValue(ir.Parameters["commands"], ""))
+	}
+	if address := strings.TrimSpace(textValue(options["repositoryUrl"], "")); address != "" {
+		asked.Repository = &codingagent.Repository{URL: address, Branch: strings.TrimSpace(textValue(options["branch"], ""))}
+	}
+	switch schema := options["outputSchema"].(type) {
+	case nil:
+	case string:
+		asked.OutputSchema = json.RawMessage(strings.TrimSpace(schema))
+	default:
+		encoded, err := json.Marshal(schema)
+		if err != nil {
+			return asked, fmt.Errorf("the output schema could not be read: %w", err)
+		}
+		asked.OutputSchema = encoded
+	}
+	if len(asked.OutputSchema) == 0 {
+		asked.OutputSchema = nil
+	}
+
+	choice := codingAgentAnthropic
+	if asked.Agent == codingagent.OpenCode {
+		choice = textValue(ir.Parameters["provider"], codingAgentAnthropic)
+	}
+	provider, known := codingAgentProviders[choice]
+	if !known {
+		return asked, fmt.Errorf("the model provider %q is not one this node knows", choice)
+	}
+	credentialID := strings.TrimSpace(ir.Credentials[provider.credential])
+	if credentialID == "" {
+		return asked, fmt.Errorf("choose an API key credential (%s) for the agent to use", provider.credential)
+	}
+	if request.Credentials == nil {
+		return asked, errors.New("credentials are not available in this runtime")
+	}
+	credential, err := request.Credentials.ResolveCredential(ctx, credentialID)
+	if err != nil {
+		return asked, err
+	}
+	if err := credential.CheckType(provider.credential); err != nil {
+		return asked, err
+	}
+	asked.Provider = codingagent.Provider{Kind: provider.kind, BaseURL: provider.baseURL, APIKey: codingagent.Secret(credential.Fields["apiKey"])}
+	if field, carries := credentialBaseURLFields[provider.credential]; carries {
+		if own := strings.TrimRight(strings.TrimSpace(credential.Fields[field]), "/"); own != "" && own != provider.baseURL {
+			asked.Provider.BaseURL = own
+			if provider.kind == codingagent.ProviderOpenAI {
+				asked.Provider.Kind = codingagent.ProviderOpenAICompatible
+			}
+		}
+	}
+	// The proxy that signs the calls sends them nowhere else, so the scope and
+	// the policy are asked once, here, where the credential is.
+	target, err := url.Parse(asked.Provider.BaseURL)
+	if err != nil || target.Hostname() == "" {
+		return asked, errors.New("the credential's base URL is not a valid address")
+	}
+	if !credential.AllowsHost(target.Hostname()) {
+		return asked, fmt.Errorf("credential %q may not be sent to %s", credential.Name, target.Hostname())
+	}
+	if err := executor.policy.CheckURL(target); err != nil {
+		return asked, err
+	}
+	return asked, asked.Check()
+}
+
+// The limits of a node that names none, which its fields show.
+const (
+	codingAgentTurns   = 20
+	codingAgentBudget  = 1
+	codingAgentSeconds = 600
+)
+
+// codingAgentLimits reads the limits. One that cannot be read is refused: taken
+// as absent, it would let the run spend up to the server's own ceiling.
+func codingAgentLimits(options map[string]any) (codingagent.Limits, error) {
+	read := func(key, label string, absent, most float64) (float64, error) {
+		value := options[key]
+		if text, isText := value.(string); isText {
+			if text = strings.TrimSpace(text); text == "" {
+				return absent, nil
+			}
+			value = json.Number(text)
+		}
+		if value == nil {
+			return absent, nil
+		}
+		if number := numberValue(value); number > 0 {
+			return min(number, most), nil
+		}
+		return 0, fmt.Errorf("%s must be a number above zero, and is %.40q", label, fmt.Sprint(options[key]))
+	}
+	turns, err := read("maxTurns", "the maximum turns", codingAgentTurns, 1e6)
+	if err != nil {
+		return codingagent.Limits{}, err
+	}
+	budget, err := read("maxBudgetUsd", "the maximum cost", codingAgentBudget, 1e6)
+	if err != nil {
+		return codingagent.Limits{}, err
+	}
+	seconds, err := read("runTimeoutSeconds", "the time limit", codingAgentSeconds, 1e6)
+	if err != nil {
+		return codingagent.Limits{}, err
+	}
+	return codingagent.Limits{MaxTurns: int(math.Ceil(turns)), MaxBudgetUSD: budget, Timeout: time.Duration(seconds * float64(time.Second))}, nil
+}
+
+func codingAgentItem(agent codingagent.Agent, result codingagent.Result) (map[string]any, error) {
+	encoded, err := json.Marshal(result)
+	if err != nil {
+		return nil, err
+	}
+	var answer map[string]any
+	if err := json.Unmarshal(encoded, &answer); err != nil {
+		return nil, err
+	}
+	answer["agent"] = string(agent)
+	return answer, nil
+}
+
+// agentConsole shows what the agent does as console lines of the node's run,
+// live and in its history. Lines go out in groups, since a run of an hour is
+// thousands and each event is stored.
+type agentConsole struct {
+	node    workflow.IRNode
+	request engine.Request
+
+	mu        sync.Mutex
+	pending   []engine.ConsoleLine
+	bytes     int
+	truncated bool
+	sentAt    time.Time
+}
+
+const (
+	agentConsoleEvery = time.Second
+	agentConsoleBytes = 64 << 10
+)
+
+func newAgentConsole(ir workflow.IRNode, request engine.Request) *agentConsole {
+	return &agentConsole{node: ir, request: request}
+}
+
+func (console *agentConsole) line(text string) {
+	console.mu.Lock()
+	defer console.mu.Unlock()
+	text = console.request.Scrub(text)
+	if console.bytes += len(text); console.bytes > agentConsoleBytes {
+		if console.truncated {
+			return
+		}
+		console.truncated = true
+	} else {
+		console.pending = append(console.pending, engine.ConsoleLine{Level: "log", Text: text, At: time.Now().UTC()})
+	}
+	if time.Since(console.sentAt) >= agentConsoleEvery || console.truncated {
+		console.send()
+	}
+}
+
+func (console *agentConsole) flush() {
+	console.mu.Lock()
+	defer console.mu.Unlock()
+	if len(console.pending) > 0 {
+		console.send()
+	}
+}
+
+func (console *agentConsole) send() {
+	encoded, err := json.Marshal(engine.ConsoleDetail{Lines: console.pending, Truncated: console.truncated})
+	console.pending, console.sentAt = nil, time.Now()
+	if err != nil {
+		return
+	}
+	console.request.Events.Emit(engine.NodeEvent{NodeID: console.node.ID, Name: engine.ConsoleEventName, Detail: encoded})
+}

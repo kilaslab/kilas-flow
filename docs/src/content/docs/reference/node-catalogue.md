@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **153 distinct node types** across **162 type-and-version pairs**: 149 types (156 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **154 distinct node types** across **163 type-and-version pairs**: 150 types (157 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`.
 
@@ -33,6 +33,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.chatTrigger`](#kilasflowchattrigger) | When chat message received | 1 | Triggers | builtin | — |
 | [`kilasflow.code`](#kilasflowcode) | Code | 1 | Core | builtin | — |
 | [`kilasflow.codeTool`](#kilasflowcodetool) | Code Tool | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.toolCode` |
+| [`kilasflow.codingAgent`](#kilasflowcodingagent) | Coding Agent | 1 | AI | builtin | — |
 | [`kilasflow.compareDatasets`](#kilasflowcomparedatasets) | Compare Datasets | 1 | Transform | builtin | — |
 | [`kilasflow.compression`](#kilasflowcompression) | Compression | 1 | Transform | builtin | — |
 | [`kilasflow.convertToFile`](#kilasflowconverttofile) | Convert to File | 1 | Transform | builtin | — |
@@ -677,6 +678,42 @@ return query.toUpperCase()` | The body of an async function. The model's input i
 		}
 	}
 }` | The input as a JSON Schema object. |
+
+## kilasflow.codingAgent
+
+Gives Claude Code or OpenCode a task to do in a folder, and returns its answer and the files it changed.
+
+| | |
+| --- | --- |
+| Display name | Coding Agent |
+| Category | AI (transform) |
+| Versions | `1` |
+| Inputs | `main` (main) |
+| Outputs | `main` (main) |
+| Credentials | `anthropicApi`, `anthropicApi`, `openAiApi`, `openRouterApi` |
+| n8n equivalent | — |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `notice` | notice | no | — | Text from an item, a web page or a file in the folder can tell the agent to do something else. Give it the narrowest permission that does the job, and look at what it changed before you use it. |
+| `agent` | options | no | `claudeCode` | The program that does the work. The server's operator installs it; it runs on an API key, not on a personal subscription. Options: `claudeCode`, `openCode`. |
+| `prompt` | string | yes | — | The task, such as: fix the failing test in src/cart.test.ts and say what was wrong. Runs once for each incoming item. |
+| `provider` | options | no | `anthropic` |  Options: `anthropic`, `openAi`, `openRouter`. |
+| `model` | string | no | — | A model name of the provider's, such as claude-sonnet-5-6. Claude Code also takes sonnet, opus or haiku, and picks its own when this is empty. OpenCode needs one. |
+| `folder` | string | yes | `workspace` | The folder the agent works in, inside this workspace's own directory on the machine that runs it. It is made when it does not exist and kept between runs. |
+| `permission` | options | no | `readOnly` | What the agent may do in the folder. Any command means any program, with the reach of the user the agent runs as. The server's operator sets the most it allows. Options: `readOnly`, `edit`, `commands`, `full`. |
+| `commands` | string | no | — | One command to a line, such as npm test or go test *; end it with a space and * to allow any arguments. A test or build command runs code the agent can edit, so allowing one is allowing any program inside the folder. |
+| `sessionId` | string | no | — | The sessionId an earlier run returned, to go on with that conversation in the same folder. Empty starts a new one. |
+| `options` | collection | no | `{}` |  |
+| `options.instructions` | string | no | — | Standing rules added to the agent's own, such as how to write code here. |
+| `options.repositoryUrl` | string | no | — | A public repository, as https://github.com/owner/repository, to clone when the folder is empty. A folder that already holds something is used as it is. |
+| `options.branch` | string | no | — | The branch to clone. Empty is the repository's default. |
+| `options.outputSchema` | json | no | — | A JSON Schema the answer has to fit, returned as `structured`. Claude Code only. |
+| `options.maxTurns` | number | no | `20` | How many times the agent may call the model. It can lower the server's limit, never raise it. |
+| `options.maxBudgetUsd` | number | no | `1` | Stops the agent once its own estimate of the cost passes this. OpenCode cannot estimate a model whose price it does not know. |
+| `options.runTimeoutSeconds` | number | no | `600` |  |
 
 ## kilasflow.compareDatasets
 

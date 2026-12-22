@@ -513,6 +513,35 @@ workspaceTest.describe('product surfaces', () => {
 		await expect(page).toHaveScreenshot('node-picker.png', { mask: [...volatile(page), picker.getByText(/ of \d+ nodes/)] });
 	});
 
+	// Its own workflow, gone again before the next surface lists them.
+	workspaceTest('coding agent node', async ({ page, stable, server }) => {
+		const base = server.baseURL;
+		const workflow = await createWorkflow(base, {
+			schemaVersion: 1,
+			name: 'Fix the cart',
+			nodes: [
+				node('manual', 'Manual Trigger', 'kilasflow.manual', 0, 0),
+				node('fix', 'Fix the cart', 'kilasflow.codingAgent', 280, 0, {
+					prompt: 'The cart total is wrong when a line has a discount. Fix it and run the tests.',
+					folder: 'shop',
+					permission: 'commands',
+					commands: 'npm test'
+				})
+			],
+			connections: [main('a1', 'manual', 'fix')],
+			settings: {}
+		});
+		try {
+			await openEditor(page, stable.goto, workflow.id, 'Fix the cart');
+			await canvasNodes(page).filter({ hasText: 'Fix the cart' }).first().click();
+			await expect(page.getByRole('region', { name: 'Fix the cart properties' })).toBeVisible();
+			await report(page, 'coding-agent', workspaceTest.info());
+			await expect(page).toHaveScreenshot('coding-agent.png', { mask: volatile(page) });
+		} finally {
+			await apiJson(base, 'DELETE', `/workflows/${workflow.id}`, undefined, 204);
+		}
+	});
+
 	workspaceTest('version panel', async ({ page, stable, workspace }) => {
 		await openEditor(page, stable.goto, workspace.agentId, 'Support agent');
 		await page.getByRole('button', { name: 'History' }).click();

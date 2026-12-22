@@ -181,15 +181,20 @@ export function nodeRunStatus(nodeID: string, runs: Map<string, ExecutionNodeRun
 }
 
 /**
- * The one node type that can print to a console — `nodes/jscode.go`'s
- * `JSCodeNodeType`. The Console tab is offered for this type only.
+ * The node types that print to a console, which the Console tab is offered
+ * for: the JavaScript Code node (`nodes/jscode.go`), and the Coding Agent node
+ * (`nodes/coding_agent.go`), which prints what its agent does.
  */
-export const CODE_NODE_TYPE = 'kilasflow.jsCode';
+const PRINTING_NODE_TYPES = new Set(['kilasflow.jsCode', 'kilasflow.codingAgent']);
 
-/** One line a Code node's `console.log`/`info`/`warn`/`error`/`debug` printed. */
+export function printsToConsole(nodeType: string | undefined): boolean {
+	return nodeType !== undefined && PRINTING_NODE_TYPES.has(nodeType);
+}
+
+/** One line a node printed, such as a Code node's `console.log`/`info`/`warn`/`error`/`debug`. */
 export type ConsoleLine = { level: string; text: string; at?: string };
 
-/** What a Code node's run printed, parsed off `NodeRun.Console` or one live `code.console` event's `data`. */
+/** What a node's run printed, parsed off `NodeRun.Console` or one live `code.console` event's `data`. */
 export type ConsoleDetail = { lines: ConsoleLine[]; truncated: boolean };
 
 /**
@@ -201,7 +206,7 @@ export type ConsoleDetail = { lines: ConsoleLine[]; truncated: boolean };
  * reads as `log`, matching the Go side's own zero value.
  *
  * `null` means "nothing recorded", which is the case for every node that is
- * not a Code node as much as it is for one that printed nothing — the caller
+ * silent by nature as much as it is for one that printed nothing — the caller
  * tells those apart from the node's type, not from this parse.
  */
 export function parseConsole(value: unknown): ConsoleDetail | null {

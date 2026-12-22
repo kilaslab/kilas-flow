@@ -110,6 +110,7 @@ const sidebar = [
 			{ label: 'Data tables', slug: 'guides/data-tables' },
 			{ label: 'Datastore concurrency', slug: 'concepts/datastore-concurrency' },
 			{ label: 'Code (JavaScript)', slug: 'guides/code-javascript' },
+			{ label: 'Coding Agent', slug: 'guides/coding-agent' },
 		],
 	},
 	{

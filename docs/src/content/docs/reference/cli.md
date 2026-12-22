@@ -53,6 +53,9 @@ kilasflow -config config.yaml  # serves with a named configuration file
 kilasflow version              # a CLI verb
 ```
 
+`kilasflow agent-runner` is a server too, not a CLI verb: it runs coding agents
+for a KilasFlow server elsewhere, as the [guide](/guides/coding-agent/) says.
+
 The dispatcher only claims an invocation whose first word is a verb. An
 invocation that starts with a flag (`-config`, `-version`, `-role`, `-h`) or
 that names no verb belongs to the server, and a CLI verb never parses the

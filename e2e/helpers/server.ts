@@ -20,6 +20,9 @@ export interface E2EServerOptions {
 	// operator surface (tenants and their settings). Everything else then
 	// needs a credential too: mint a tenant key with the operator key.
 	operatorKey?: string;
+	// Switches the Coding Agent node on, on this machine, with this program in
+	// Claude Code's place. Linux only: the kernel confines what it runs.
+	codingAgent?: string;
 	// Chooses each attempt's port. Tests of the harness itself override it;
 	// everything else takes freePort.
 	pickPort?: () => Promise<number>;
@@ -103,6 +106,18 @@ async function bootOnce(options: E2EServerOptions, port: number): Promise<E2ESer
 			KILASFLOW_EMBED_SIGNING_KEY: randomBytes(32).toString('base64'),
 			KILASFLOW_ENCRYPTION_KEY: randomBytes(32).toString('base64'),
 			...(options.allowedOrigin ? { KILASFLOW_EMBED_ALLOWED_ORIGINS: options.allowedOrigin } : {}),
+			...(options.codingAgent
+				? {
+						// Asked for before an agent starts. The scripted one calls nobody.
+						KILASFLOW_OUTBOUND_ALLOWED_HOSTS: '127.0.0.1,api.anthropic.com',
+						KILASFLOW_CODINGAGENT_MODE: 'host',
+						KILASFLOW_CODINGAGENT_CLAUDE_PATH: options.codingAgent,
+						KILASFLOW_CODINGAGENT_OPENCODE_PATH: '',
+						KILASFLOW_CODINGAGENT_MAX_PERMISSION: 'commands',
+						KILASFLOW_CODINGAGENT_WORKSPACE_ROOT: join(dataDir, 'agents', 'workspaces'),
+						KILASFLOW_CODINGAGENT_STATE_ROOT: join(dataDir, 'agents', 'state')
+					}
+				: {}),
 			...(options.operatorKey
 				? {
 						KILASFLOW_AUTH_ENABLED: 'true',

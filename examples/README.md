@@ -109,3 +109,14 @@ read-only frames, and Acme failing to reach Birch's automation.
 
 The guide that walks through the code is
 [Embed KilasFlow in your SaaS](../docs/src/content/docs/guides/embed-in-your-saas.md).
+
+## Example workflows
+
+[`workflows/`](workflows/) holds workflow documents to create with
+`kilasflow workflow create --file`:
+
+- [`coding-agent-review.json`](workflows/coding-agent-review.json) clones a
+  repository, has Claude Code review it without changing anything, and returns
+  one item per finding. It needs the
+  [Coding Agent node](https://github.com/kilaslab/kilas-flow/blob/main/docs/src/content/docs/guides/coding-agent.md)
+  switched on.

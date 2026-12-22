@@ -1,0 +1,55 @@
+# syntax=docker/dockerfile:1
+
+# The machine Claude Code and OpenCode run on when codingagent.mode is `runner`:
+# the KilasFlow binary, started as `kilasflow agent-runner`, and the agents
+# beside it. It holds no database, no encryption key and no Docker socket.
+#
+# You build this image yourself, and KilasFlow publishes none: each agent is
+# installed from its maker's own package, under its maker's own terms, when you
+# build. Leave an agent out by giving it an empty version.
+#
+#   docker build -f Dockerfile.agent-runner -t kilasflow-agent-runner:local .
+#
+# compose.agent-runner.yaml builds and runs it beside the server.
+
+# The server's own image, so that both ends are the same version.
+ARG KILASFLOW_IMAGE=kilasflow:local
+FROM ${KILASFLOW_IMAGE} AS kilasflow
+
+
+FROM node:24.16-bookworm-slim
+
+# What a coding agent needs from a machine. Add your project's toolchain in an
+# image of your own, FROM this one: an agent may read and run what is under /usr
+# and nothing it finds is writable to it.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates git ripgrep \
+ && rm -rf /var/lib/apt/lists/*
+
+# The versions KilasFlow is tested against (scripts/smoke-agent-runner.sh runs
+# its tests on the two installed here).
+ARG CLAUDE_CODE_VERSION=2.1.355
+ARG OPENCODE_VERSION=1.19.6
+RUN set -e; \
+    if [ -n "$CLAUDE_CODE_VERSION" ]; then npm install -g "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION"; fi; \
+    if [ -n "$OPENCODE_VERSION" ]; then npm install -g "opencode-ai@$OPENCODE_VERSION"; fi; \
+    npm cache clean --force >/dev/null 2>&1
+
+COPY --from=kilasflow /app/kilasflow /usr/local/bin/kilasflow
+
+# The folders agents work in and their conversations.
+RUN mkdir -p /data && chown node:node /data
+VOLUME ["/data"]
+
+ENV KILASFLOW_CODINGAGENT_RUNNER_LISTEN=0.0.0.0:8090 \
+    KILASFLOW_CODINGAGENT_WORKSPACE_ROOT=/data/workspaces \
+    KILASFLOW_CODINGAGENT_STATE_ROOT=/data/state \
+    KILASFLOW_LOG_FORMAT=json
+
+EXPOSE 8090
+
+# Never root: an agent that may run commands runs them as this user.
+USER node
+WORKDIR /home/node
+
+ENTRYPOINT ["/usr/local/bin/kilasflow", "agent-runner"]

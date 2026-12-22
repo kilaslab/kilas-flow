@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/ai"
+	"github.com/kilaslab/kilas-flow/internal/codingagent"
 	"github.com/kilaslab/kilas-flow/internal/conditions"
 	"github.com/kilaslab/kilas-flow/internal/datastore"
 	"github.com/kilaslab/kilas-flow/internal/engine"
@@ -173,6 +174,7 @@ func RegisterExecutors(registry *engine.Registry, httpPolicy safehttp.Policy, da
 		ExecuteWorkflowExecutorID:        engine.ExecutorFunc(executeExecuteWorkflow),
 		ExecuteWorkflowTriggerExecutorID: engine.ExecutorFunc(executeExecuteWorkflowTrigger),
 		JSCodeExecutorID:                 javaScript,
+		CodingAgentExecutorID:            NewCodingAgentExecutor(settings.codingAgents, httpPolicy),
 		ForeignCodeExecutorID:            foreignCodeExecutor{javaScript: javaScript},
 		UnsupportedExecutorID:            engine.ExecutorFunc(executeUnsupported),
 
@@ -227,6 +229,9 @@ type executorSettings struct {
 	// or writes. An empty root leaves the node refusing every run.
 	filesRoot     string
 	filesMaxBytes int64
+	// codingAgents runs the Coding Agent node's work. Nil leaves the node
+	// refusing every run.
+	codingAgents codingagent.Runner
 }
 
 // WithNodeCatalog hands the agent the node catalogue it resolves a tool

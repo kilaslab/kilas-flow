@@ -631,6 +631,10 @@ records that need to persist. (Read/Write Files from Disk is the exception,
 above: confined to a folder per tenant, and off unless the operator turns it
 on.)
 
+Where Execute Command only started Claude Code, OpenCode or another coding
+agent, the [Coding Agent node](/guides/coding-agent/) does that work, confined
+to a folder and again off unless the operator turns it on.
+
 ### Integrations
 
 | n8n node type | KilasFlow node type |
