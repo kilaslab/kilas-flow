@@ -1,44 +1,18 @@
 
-Running 6 tests using 1 worker
+Running 2 tests using 1 worker
 
-[1/6] film/film.spec.ts:114:2 › macro › chat typing, close
-film/film.spec.ts:114:2 › macro › chat typing, close
-FILM chat-type: 4320 px wide (density 3, clip scale 3)
-
-FILM chat-type: 116 frames over 3.82 film seconds (rate 7)
-
-[2/6] film/film.spec.ts:127:2 › macro › node picker
+[1/2] film/film.spec.ts:127:2 › macro › node picker
 film/film.spec.ts:127:2 › macro › node picker
 FILM picker: 4320 px wide (density 3, clip scale 3)
 
-picker scroll took 18235 ms
+picker scroll took 33823 ms
 
-FILM picker: 126 frames over 4.86 film seconds (rate 7)
+FILM picker: 244 frames over 4.85 film seconds (rate 13)
 
-[3/6] film/film.spec.ts:166:2 › macro › node view, items paired
+[2/2] film/film.spec.ts:166:2 › macro › node view, items paired
 film/film.spec.ts:166:2 › macro › node view, items paired
 FILM node-view: 4320 px wide (density 3, clip scale 3)
 
-FILM node-view: 34 frames over 5.32 film seconds (rate 7)
+FILM node-view: 162 frames over 5.31 film seconds (rate 34)
 
-[4/6] film/film.spec.ts:270:2 › macro › chat widget on a shop page
-film/film.spec.ts:270:2 › macro › chat widget on a shop page
-FILM widget: 4320 px wide (density 3, clip scale 3)
-
-FILM widget: 170 frames over 4.78 film seconds (rate 7)
-
-[5/6] film/film.spec.ts:347:1 › chat run, wide
-film/film.spec.ts:347:1 › chat run, wide
-FILM chat-run: 2880 px wide (density 2, clip scale 2)
-
-FILM chat-run: 193 frames over 5.46 film seconds (rate 5)
-
-[6/6] film/film.spec.ts:369:1 › orders run, wide
-film/film.spec.ts:369:1 › orders run, wide
-FILM orders-run: 2880 px wide (density 2, clip scale 2)
-
-FILM orders-run: 204 frames over 5.60 film seconds (rate 5)
-
-FILM orders 200
-
-  6 passed (4.1m)
+  2 passed (4.8m)
