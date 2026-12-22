@@ -95,6 +95,48 @@ func suspendWaitFixture(t *testing.T, store *repository.GORMExecutionStore, tena
 	return token, wait
 }
 
+// A suspension that asks to keep the claims naming its execution lengthens
+// those of its own tenant and execution, and only lengthens them.
+func TestSuspendKeepsTheClaimsThatNameTheExecution(t *testing.T) {
+	db := openWaitsSQLite(t)
+	ctx := context.Background()
+	tenant, store, record := queueAndClaimWaitFixture(t, db, "wait-tenant-claims", "wait_wf_claims")
+	deliveries := repository.NewWorkflowStore(db.DB)
+	now := time.Now().UTC()
+	until := now.Add(48 * time.Hour)
+	claims := map[string]struct {
+		tenant, execution string
+		window, want      time.Duration
+	}{
+		"short":     {tenant.ID, record.ID, time.Hour, 48 * time.Hour},
+		"longer":    {tenant.ID, record.ID, 72 * time.Hour, 72 * time.Hour},
+		"other run": {tenant.ID, "exec-other", time.Hour, time.Hour},
+		"other":     {"wait-tenant-other", record.ID, time.Hour, time.Hour},
+	}
+	for id, claim := range claims {
+		if _, _, err := deliveries.ClaimDeliveryRecord(ctx, claim.tenant, "route-claims", id, claim.execution, claim.window); err != nil {
+			t.Fatalf("ClaimDeliveryRecord(%s) error = %v", id, err)
+		}
+	}
+	const token = "test-token-for-wait-claims-01"
+	if _, _, err := store.SuspendExecution(ctx, tenant, repository.SuspendWaitParams{
+		ExecutionID: record.ID, LeaseOwner: record.LeaseOwner, WorkflowID: record.WorkflowID,
+		NodeID: "ask", Mode: "chat", TokenHash: repository.HashWaitToken(token), ResumeToken: token,
+		Checkpoint: []byte(`{}`), RunCount: 2, ExpiresAt: until, KeepDeliveriesUntil: until,
+	}); err != nil {
+		t.Fatalf("SuspendExecution() error = %v", err)
+	}
+	for id, claim := range claims {
+		found, _, err := deliveries.ClaimDeliveryRecord(ctx, claim.tenant, "route-claims", id, "", time.Hour)
+		if err != nil {
+			t.Fatalf("ClaimDeliveryRecord(%s) error = %v", id, err)
+		}
+		if got := found.ExpiresAt.Sub(now); (got - claim.want).Abs() > 5*time.Second {
+			t.Errorf("claim %q lasts %v, want %v", id, got, claim.want)
+		}
+	}
+}
+
 func TestSuspendReleasesLeaseAndCheckpointsVerbatim(t *testing.T) {
 	db := openWaitsSQLite(t)
 	tenant, store, record := queueAndClaimWaitFixture(t, db, "wait-tenant-a", "wait_wf_a")

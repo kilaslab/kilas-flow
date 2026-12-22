@@ -643,13 +643,20 @@ func (service *Service) suspend(ctx context.Context, tenant repository.TenantSco
 	if mode == "" && suspended.Ticket != nil {
 		mode = suspended.Ticket.Mode
 	}
+	// The chat finds this run by its session's claim, which its last message
+	// renewed for the default wait. A longer one keeps it here, where the run
+	// suspends, because the visitor's stream may be long gone.
+	var keepDeliveriesUntil time.Time
+	if mode == WaitModeChat {
+		keepDeliveriesUntil = expiresAt.Add(ChatSessionMargin)
+	}
 	wait, suspendedRecord, err := service.executions.SuspendExecution(ctx, tenant, repository.SuspendWaitParams{
 		ExecutionID: record.ID, LeaseOwner: record.LeaseOwner,
 		WorkflowID: record.WorkflowID, NodeID: suspended.NodeID, Mode: mode,
 		TokenHash: repository.HashWaitToken(token), ResumeToken: token,
 		Checkpoint: append([]byte(nil), suspended.Checkpoint...),
 		RunCount:   seqBase + len(result.NodeRuns),
-		ExpiresAt:  expiresAt,
+		ExpiresAt:  expiresAt, KeepDeliveriesUntil: keepDeliveriesUntil,
 	})
 	if err != nil {
 		return true, fmt.Errorf("park execution as waiting: %w", err)

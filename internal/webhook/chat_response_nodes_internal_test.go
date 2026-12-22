@@ -1228,6 +1228,28 @@ func TestRespondToChatKeepsTheSessionForALongWait(t *testing.T) {
 	}
 }
 
+// A visitor who left before the run asked keeps the session for the whole
+// wait too: the run may have paused before the claim named it, so neither the
+// engine's own stretch nor the stream's look at the pause caught it.
+func TestRespondToChatKeepsTheSessionForALongWaitOfAVisitorWhoLeft(t *testing.T) {
+	t.Parallel()
+	expires := time.Now().Add(3 * chatSessionWindow)
+	handler, runner, bindings := newSessionChatWithStore(func(runner *sessionRunner, record *execution.Record, _ bool) {
+		runner.pause(record, "ask", "Your name?", map[string]any{}, expires)
+	})
+	ctx, hangUp := context.WithCancel(context.Background())
+	defer hangUp()
+	runner.queueHook = hangUp
+	request := httptest.NewRequest(http.MethodPost, "/webhook/route-chat", nil).WithContext(ctx)
+	serveChatMessage(handler, httptest.NewRecorder(), request, request, chatMessage{action: ChatActionSend, sessionID: "s1", chatInput: "hi"})
+	if owner, _ := bindings.claim(ChatCaller{}, "s1"); owner != "run-a" {
+		t.Fatalf("the session names %q, want the run its message started", owner)
+	}
+	if got, want := bindings.expiry(ChatCaller{}, "s1"), expires.Add(chatWaitMargin); got.Sub(want).Abs() > time.Second {
+		t.Errorf("the session's claim expires at %v, want %v", got, want)
+	}
+}
+
 // A caller who hangs up while the run is queued leaves the session's claim
 // as it is: the run may have been stored after all.
 func TestRespondToChatKeepsTheClaimWhenTheCallerLeftMidQueue(t *testing.T) {

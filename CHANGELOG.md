@@ -111,8 +111,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   waiting run's `resumeAt` says when. The n8n importer carries it, sets a longer
   one to 7 days and says so; export writes it back. The editor shows such a
   single set of fields as controls rather than JSON, Notion's page filter
-  included. For every send and wait (Gmail and Telegram too), an amount an
-  expression gives as text now counts, and one that is no number is refused by
+  included. The chat remembers the session for as long as the question waits,
+  whether or not the visitor was still connected when it was asked. For every
+  send and wait (Gmail and Telegram too), an amount an expression gives as text
+  now counts, and one that is no number is refused by
   name. See [Chat Trigger](docs/src/content/docs/concepts/chat-trigger.md#when-nobody-answers).
 
 - **The embedded editor's Chat panel answers a Respond to Chat question.** A node

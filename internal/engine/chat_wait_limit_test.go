@@ -61,7 +61,7 @@ func eachChatLimitSite(t *testing.T, run func(t *testing.T, site chatLimitSite))
 		}
 		tenant := repository.TenantScope{ID: "drv-chat-limit"}
 		t.Cleanup(func() {
-			for _, table := range []string{"execution_node_runs", "execution_waits", "executions", "workflow_versions", "workflows"} {
+			for _, table := range []string{"execution_node_runs", "execution_waits", "webhook_deliveries", "executions", "workflow_versions", "workflows"} {
 				db.Exec("DELETE FROM "+table+" WHERE tenant_id = ?", tenant.ID)
 			}
 		})
@@ -217,6 +217,75 @@ func TestChatWaitGoesOnAtItsLimitOnAnotherWorker(t *testing.T) {
 		if response := string(chatLimitNodeRun(t, finished, "after").Response); !strings.Contains(response, "Got a shirt") {
 			t.Errorf("the next node said %s, want it run on the passed items", response)
 		}
+	})
+}
+
+// The chat finds the run a reply belongs to by its session's claim, which its
+// message renewed for the default wait. A longer limit keeps the claim as the
+// run suspends, on the worker, with no stream there to do it: for the first
+// question, and for one the run asks again after the first one's limit.
+func TestChatWaitLongerThanTheSessionKeepsItsClaim(t *testing.T) {
+	eachChatLimitSite(t, func(t *testing.T, site chatLimitSite) {
+		worker := site.worker(t, "worker-1")
+		limit := map[string]any{"resumeAmount": 3.0, "resumeUnit": "days"}
+		site.ask(t, worker, limit)
+		// The same chat with a second question behind the first.
+		workflows := repository.NewWorkflowStore(site.db.DB)
+		stored, err := workflows.Get(site.ctx, site.tenant, "wf_chat_limit")
+		if err != nil {
+			t.Fatalf("Get() error = %v", err)
+		}
+		document := stored.LatestVersion.Document
+		for index := range document.Nodes {
+			if document.Nodes[index].ID == "after" {
+				document.Nodes[index].Parameters = map[string]any{"operation": "sendAndWait", "message": "Still there?",
+					"options": map[string]any{"limitWaitTime": map[string]any{"values": limit}}}
+			}
+		}
+		if _, err := workflows.SaveDraft(site.ctx, site.tenant, document); err != nil {
+			t.Fatalf("SaveDraft() error = %v", err)
+		}
+		if stored, err = workflows.Activate(site.ctx, site.tenant, stored.ID, site.catalog); err != nil {
+			t.Fatalf("Activate() error = %v", err)
+		}
+		queued, err := site.store.QueueTriggered(site.ctx, site.tenant, stored.ID, stored.ActiveVersion.ID, execution.TriggerWebhook, "chat",
+			json.RawMessage(`{"action":"sendMessage","sessionId":"s-2","chatInput":"a shirt"}`))
+		if err != nil {
+			t.Fatalf("QueueTriggered() error = %v", err)
+		}
+		const route, session = "route-chat-limit", "chat-session:s-2"
+		if _, _, err := workflows.ClaimDeliveryRecord(site.ctx, site.tenant.ID, route, session, queued.ID, 25*time.Hour); err != nil {
+			t.Fatalf("ClaimDeliveryRecord() error = %v", err)
+		}
+		kept := func(question string, asked time.Time) {
+			t.Helper()
+			found, claimed, err := workflows.ClaimDeliveryRecord(site.ctx, site.tenant.ID, route, session, "", time.Hour)
+			if err != nil || claimed || found.ExecutionID != queued.ID {
+				t.Fatalf("%s: the session's claim = (%+v, %v, %v), want it to name the run", question, found, claimed, err)
+			}
+			if want := asked.Add(72*time.Hour + engine.ChatSessionMargin); found.ExpiresAt.Sub(want).Abs() > time.Second {
+				t.Errorf("%s: the session is kept until %v, want %v", question, found.ExpiresAt, want)
+			}
+		}
+
+		asked := site.clock.Now()
+		if record := site.work(t, worker, queued.ID); record.Status != execution.StatusWaiting {
+			t.Fatalf("status = %q (%s), want the first question", record.Status, record.Error)
+		}
+		kept("the first question", asked)
+
+		site.clock.Advance(72 * time.Hour)
+		if _, err := worker.SweepWaits(site.ctx); err != nil {
+			t.Fatalf("SweepWaits() error = %v", err)
+		}
+		// Both runs go on: the first chat's to its end, this one to its second
+		// question.
+		asked = site.clock.Now()
+		site.work(t, worker, queued.ID)
+		if record := site.work(t, worker, queued.ID); record.Status != execution.StatusWaiting {
+			t.Fatalf("status = %q (%s), want the second question", record.Status, record.Error)
+		}
+		kept("the second question", asked)
 	})
 }
 

@@ -90,6 +90,11 @@ const (
 	WaitModeChat = "chat"
 )
 
+// ChatSessionMargin is how long past a chat wait's deadline the chat's session
+// is still remembered as this run's, so a reply at the last moment, or the
+// question the run asks after a limit, still finds the run.
+const ChatSessionMargin = time.Hour
+
 // EventExecutionWaiting is published when an execution suspends. Non-terminal
 // by construction: events.Type.Terminal reports false for it, so a live feed
 // stays open across the wait rather than closing and forcing a reconnect.

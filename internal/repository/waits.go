@@ -178,6 +178,11 @@ type SuspendWaitParams struct {
 	// execution, so the resumed segment offsets its sequences past them.
 	RunCount  int
 	ExpiresAt time.Time
+	// KeepDeliveriesUntil, when set, keeps every delivery claim that names
+	// this execution until at least then. A chat finds the run that waits for
+	// its next message through such a claim, so the claim has to outlast the
+	// wait whether or not anybody was connected when the run paused.
+	KeepDeliveriesUntil time.Time
 }
 
 // SuspendExecution parks a running execution as waiting: the wait row is
@@ -239,6 +244,9 @@ func (store *GORMExecutionStore) SuspendExecution(ctx context.Context, tenant Te
 			}).Error; err != nil {
 			return fmt.Errorf("park execution as waiting: %w", err)
 		}
+		if err := keepDeliveries(tx, tenant.ID, params.ExecutionID, params.KeepDeliveriesUntil); err != nil {
+			return err
+		}
 		model.Status = string(execution.StatusWaiting)
 		model.LeaseOwner = ""
 		model.LeaseExpiresAt = nil
@@ -249,6 +257,22 @@ func (store *GORMExecutionStore) SuspendExecution(ctx context.Context, tenant Te
 		return Wait{}, execution.Record{}, err
 	}
 	return waitFromModel(wait), executionFromModel(suspended), nil
+}
+
+// keepDeliveries lengthens the delivery claims naming an execution to until,
+// never shortens one, and does nothing for a zero until. In the suspension's
+// own transaction, on whichever worker suspends: the claims are rows of the
+// same database, so the process that took them need not take part.
+func keepDeliveries(tx *gorm.DB, tenantID, executionID string, until time.Time) error {
+	if until.IsZero() {
+		return nil
+	}
+	if err := tx.Model(&webhookDeliveryModel{}).
+		Where("tenant_id = ? AND execution_id = ? AND expires_at < ?", tenantID, executionID, until.UTC()).
+		Update("expires_at", until.UTC()).Error; err != nil {
+		return fmt.Errorf("keep the delivery claims of a suspended execution: %w", err)
+	}
+	return nil
 }
 
 // FindWaitByToken loads a wait by its token hash for the info surface. The

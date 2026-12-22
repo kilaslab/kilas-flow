@@ -44,3 +44,7 @@ Evidence (2026-12-22): `internal/engine/chat_wait_limit_test.go` on SQLite and P
 - A time with no offset is read as UTC, as every send and wait here reads it, where n8n reads the workflow's timezone; the import reports it.
 - During a rolling upgrade a worker from before this change that settles the deadline fails the run by name, as it did.
 - The Playwright spec (`canvas-chat-dock.spec.ts`) was written without a browser to run it in; CI runs it.
+
+# Follow-up (2026-12-22): the session outlasts a long question
+
+A chat finds its waiting run by the session's delivery claim, kept 25 hours from the last message; only the visitor's open stream stretched it over a longer limit, so a reply on day two of a question asked after the visitor left started a new run. `SuspendExecution` now lengthens the claims that name the run (own tenant only, never shortened) to the wait's end plus an hour, in the suspension's transaction, so it needs no stream and works from a worker process. A run that pauses before the chat has pointed the claim at it is covered by the stream's end, which looks once more. A run that works for more than an hour after a limit before it asks again may find the claim pruned; the next message then starts a new run. Tests: `TestChatWaitLongerThanTheSessionKeepsItsClaim` (both questions, SQLite and PostgreSQL), `TestSuspendKeepsTheClaimsThatNameTheExecution`, `TestRespondToChatKeepsTheSessionForALongWaitOfAVisitorWhoLeft`.
