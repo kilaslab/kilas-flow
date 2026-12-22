@@ -23,6 +23,14 @@ func (finishedHistory) Get(context.Context, repository.TenantScope, string) (exe
 // read when the stream opened says the run is going on.
 func TestStreamEndsOnTheOutcomeWhenItsHistoryIsReleased(t *testing.T) {
 	t.Parallel()
+	// Released before the first read of the feed, or during the live loop.
+	for _, live := range []bool{false, true} {
+		streamThroughRelease(t, live)
+	}
+}
+
+func streamThroughRelease(t *testing.T, live bool) {
+	t.Helper()
 	broker := events.NewBroker(events.BrokerOptions{})
 	handler := &Executions{events: broker, history: finishedHistory{}, tenants: defaultTenantResolver{}}
 	ctx, cancel := context.WithTimeout(context.WithValue(t.Context(), streamRecordKey{},
@@ -31,7 +39,12 @@ func TestStreamEndsOnTheOutcomeWhenItsHistoryIsReleased(t *testing.T) {
 	var last any
 	send := sse.Sender(func(message sse.Message) error {
 		if message.Comment == "connected" {
-			broker.Forget(repository.DefaultTenantID, "exec_1")
+			release := func() { broker.Forget(repository.DefaultTenantID, "exec_1") }
+			if live {
+				time.AfterFunc(50*time.Millisecond, release)
+			} else {
+				release()
+			}
 		}
 		if message.Data != nil {
 			last = message.Data
@@ -40,6 +53,6 @@ func TestStreamEndsOnTheOutcomeWhenItsHistoryIsReleased(t *testing.T) {
 	})
 	handler.StreamEvents(ctx, &executionEventsInput{ID: "exec_1"}, send)
 	if _, ok := last.(ExecutionCompletedEvent); !ok {
-		t.Fatalf("the stream ended on %T, want the execution's completed event", last)
+		t.Errorf("released live=%v: the stream ended on %T, want the execution's completed event", live, last)
 	}
 }
