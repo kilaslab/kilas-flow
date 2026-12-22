@@ -5,12 +5,16 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/kilaslab/kilas-flow/internal/api/middleware"
 	"github.com/kilaslab/kilas-flow/internal/auth"
+	"github.com/kilaslab/kilas-flow/internal/embed"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/repository"
@@ -290,5 +294,144 @@ func TestAnExecutionWaitingOnTheChatAnswersWithItsQuestion(t *testing.T) {
 	}
 	if output.Body.WaitingChatMessage != nil {
 		t.Errorf("waitingChatMessage = %q for a form wait, want none", *output.Body.WaitingChatMessage)
+	}
+}
+
+// embedVerifier hands EmbedAuth one session, whatever the token.
+type embedVerifier struct{ session embed.Session }
+
+func (verifier embedVerifier) Verify(string) (embed.Session, error) { return verifier.session, nil }
+
+// ada is a session a host minted for one of its users, on the run's workflow.
+func ada() embed.Session {
+	return embed.Session{
+		ID: "sid-1", TenantID: "tenant-a", WorkflowID: "wf-1", Origin: "https://host.example",
+		Scopes: []embed.Scope{embed.ScopeRun}, Actor: &embed.Actor{ID: "auth0|ada"},
+	}
+}
+
+// embedded is the context a request of the session reaches a handler with. The
+// request is a read the gate allows, so a session the gate itself would refuse
+// a reply is still put to the handler.
+func embedded(t *testing.T, session embed.Session) context.Context {
+	t.Helper()
+	var ctx context.Context
+	gate := middleware.EmbedAuth(embedVerifier{session: session}, "")(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		ctx = r.Context()
+	}))
+	request := httptest.NewRequest(http.MethodGet, "/api/v1/executions/exec-1", nil)
+	request.Header.Set("X-KilasFlow-Embed", "kfe1.token")
+	recorder := httptest.NewRecorder()
+	gate.ServeHTTP(recorder, request)
+	if ctx == nil {
+		t.Fatalf("the embed gate answered %d: %s", recorder.Code, recorder.Body)
+	}
+	return ctx
+}
+
+// ranVersions serves the one revision the waiting run ran.
+type ranVersions struct{ document workflow.Document }
+
+func (versions ranVersions) GetVersionByID(context.Context, repository.TenantScope, string, string) (workflow.Version, error) {
+	return workflow.Version{Document: versions.document}, nil
+}
+
+func (versions ranVersions) Get(context.Context, repository.TenantScope, string) (workflow.StoredWorkflow, error) {
+	return workflow.StoredWorkflow{}, repository.ErrNotFound
+}
+
+// adasChatRun is editorChatRun started from the embedded editor for ada.
+func adasChatRun(t *testing.T) *chatWaitController {
+	controller := editorChatRun(t)
+	controller.record.ActorKind = repository.ActorKindEmbed
+	controller.record.ActorID = "auth0|ada"
+	return controller
+}
+
+// The host user who started the run from the embedded editor answers it, also
+// from the next token the host mints for them.
+func TestAnEmbedSessionAnswersTheRunItsUserStarted(t *testing.T) {
+	refreshed := ada()
+	refreshed.ID = "sid-2"
+	for name, session := range map[string]embed.Session{"the session that started it": ada(), "the user's next token": refreshed} {
+		controller := adasChatRun(t)
+		handler := NewExecutions(controller, nil, nil, fixedTenant("tenant-a"), nil).WithWorkflowVersions(ranVersions{})
+		if _, err := handler.ChatReply(embedded(t, session), chatReply("s-1", "Large")); err != nil {
+			t.Errorf("%s: ChatReply() error = %v", name, err)
+			continue
+		}
+		if controller.resumes != 1 || controller.resumed[0][0].JSON["chatInput"] != "Large" {
+			t.Errorf("%s: resumed %d times with %#v, want once with the reply", name, controller.resumes, controller.resumed)
+		}
+	}
+}
+
+// Everything else an embed session could name is refused without touching the
+// run: a run of somebody else, and any wait that is not this chat's.
+func TestAnEmbedSessionAnswersNothingButItsUsersOwnChatRun(t *testing.T) {
+	keep := func(*embed.Session) {}
+	same := func(*chatWaitController) {}
+	for _, c := range []struct {
+		name    string
+		session func(*embed.Session)
+		run     func(*chatWaitController)
+		reply   string
+		status  int
+	}{
+		{"no run scope", func(s *embed.Session) { s.Scopes = []embed.Scope{embed.ScopeRead, embed.ScopeWrite} }, same, "s-1", http.StatusForbidden},
+		{"no actor", func(s *embed.Session) { s.Actor = nil }, same, "s-1", http.StatusForbidden},
+		{"no actor, a run with none", func(s *embed.Session) { s.Actor = nil }, func(c *chatWaitController) { c.record.ActorID = "" }, "s-1", http.StatusForbidden},
+		{"another user, who read the session id off the run", func(s *embed.Session) { s.Actor = &embed.Actor{ID: "auth0|bob"} }, same, "s-1", http.StatusForbidden},
+		{"another user with the same name", func(s *embed.Session) { s.Actor = &embed.Actor{ID: "auth0|bob", DisplayName: "Ada"} }, func(c *chatWaitController) { c.record.ActorLabel = "Ada" }, "s-1", http.StatusForbidden},
+		{"a run of an embed that named nobody", keep, func(c *chatWaitController) { c.record.ActorID = "" }, "s-1", http.StatusForbidden},
+		{"another workflow", func(s *embed.Session) { s.WorkflowID = "wf-2" }, same, "s-1", http.StatusNotFound},
+		{"a member's run", keep, func(c *chatWaitController) { c.record.ActorKind = repository.ActorKindUser }, "s-1", http.StatusConflict},
+		{"an API key's run", keep, func(c *chatWaitController) { c.record.ActorKind = repository.ActorKindKey }, "s-1", http.StatusConflict},
+		{"the dashboard's run with sign-in off", keep, func(c *chatWaitController) { c.record.ActorKind = "" }, "s-1", http.StatusConflict},
+		{"a public chat's run", keep, func(c *chatWaitController) { c.record.Trigger = execution.TriggerWebhook }, "s-1", http.StatusConflict},
+		{"a retry", keep, func(c *chatWaitController) { c.record.RetryOf = "exec-0" }, "s-1", http.StatusConflict},
+		{"another chat session", keep, same, "s-2", http.StatusConflict},
+		{"an approval", keep, func(c *chatWaitController) { c.wait.Mode = engine.WaitModeApproval }, "s-1", http.StatusConflict},
+		{"a webhook wait", keep, func(c *chatWaitController) { c.wait.Mode = engine.WaitModeWebhook }, "s-1", http.StatusConflict},
+		{"a form wait", keep, func(c *chatWaitController) { c.wait.Mode = engine.WaitModeForm }, "s-1", http.StatusConflict},
+		{"a timer", keep, func(c *chatWaitController) { c.wait.Mode = engine.WaitModeInterval }, "s-1", http.StatusConflict},
+		{"an expired question", keep, func(c *chatWaitController) { c.wait.ExpiresAt = time.Now().Add(-time.Second) }, "s-1", http.StatusConflict},
+	} {
+		session, controller := ada(), adasChatRun(t)
+		c.session(&session)
+		c.run(controller)
+		handler := NewExecutions(controller, nil, nil, fixedTenant("tenant-a"), nil).WithWorkflowVersions(ranVersions{})
+		if _, err := handler.ChatReply(embedded(t, session), chatReply(c.reply, "Large")); problemStatus(t, err) != c.status {
+			t.Errorf("%s: error = %v, want %d", c.name, err, c.status)
+		}
+		if controller.resumes != 0 {
+			t.Errorf("%s: the run was resumed", c.name)
+		}
+	}
+
+	// A session with no actor is told what its host has to change, not that
+	// the run is somebody else's.
+	session := ada()
+	session.Actor = nil
+	handler := NewExecutions(adasChatRun(t), nil, nil, fixedTenant("tenant-a"), nil).WithWorkflowVersions(ranVersions{})
+	if _, err := handler.ChatReply(embedded(t, session), chatReply("s-1", "Large")); err == nil || !strings.Contains(err.Error(), "names no actor") {
+		t.Errorf("no actor: error = %v, want it to name the missing actor", err)
+	}
+}
+
+// The rest of the run executes on the reply's word, so it is held to what the
+// replying token grants, not to what the one that started the run did.
+func TestAnEmbedSessionsReplyIsHeldToItsOwnGrant(t *testing.T) {
+	document := workflow.Document{Nodes: []workflow.Node{{
+		ID: "call", Name: "Call", Type: "kilasflow.httpRequest", TypeVersion: workflow.V(1),
+		Credentials: map[string]string{"httpHeaderAuth": "cred-1"},
+	}}}
+	controller := adasChatRun(t)
+	handler := NewExecutions(controller, nil, nil, fixedTenant("tenant-a"), nil).WithWorkflowVersions(ranVersions{document: document})
+	if _, err := handler.ChatReply(embedded(t, ada()), chatReply("s-1", "Large")); problemStatus(t, err) != http.StatusForbidden {
+		t.Errorf("a credential outside the grant: error = %v, want 403", err)
+	}
+	if controller.resumes != 0 {
+		t.Error("the run was resumed")
 	}
 }

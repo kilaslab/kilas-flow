@@ -42,6 +42,12 @@
 // the embed token restricts a request to one workflow and a set of scopes,
 // and resuming someone else's approval from inside a host page is precisely
 // the confused-deputy shape that restriction exists to stop.
+//
+// A chat wait is the one an embedded session may answer, and never through a
+// token: POST /executions/{id}/chat-reply (internal/api/handlers) names the
+// run, and takes the reply only from a session minted for the same host user
+// (execution.Record.ActorID) who started that run from the embedded editor's
+// chat. Nobody is deputised there: the question was put to the caller.
 package engine
 
 import (
@@ -76,7 +82,8 @@ const (
 	WaitModeForm = "form"
 	// WaitModeChat suspends until the person chatting answers: a Respond to
 	// Chat node that waits for the user's reply. Only the public chat the
-	// run answers resumes it, with the next message of the same session; the
+	// run answers, or the editor's chat that started it, resumes it, with the
+	// next message of the same session; the
 	// resume URL refuses it, and nobody answering before the deadline fails
 	// the run by name, like a webhook wait, unless the suspension carries a
 	// limit of its own (SuspendError.ContinueAtLimit).

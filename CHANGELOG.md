@@ -83,7 +83,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   `--idempotency-key`. `workflow create` and `validate` also accept what
   `workflow get` prints. See the [Agent CLI](docs/src/content/docs/reference/cli.md).
 
-- **The canvas Chat panel shows Respond to Chat messages and answers their questions.** With the Chat Trigger answering through Respond to Chat nodes, each message is its own reply in the panel, in order and live, instead of the last node's output. A node set to wait asks in the panel, and the next message answers it and the run goes on, as on the public chat, through the new `POST /api/v1/executions/{id}/chat-reply` (a signed-in member's reply, in the session that started the run; `409` once answered); a waiting run carries its question as `waitingChatMessage`. Reset session cancels a run still waiting. A manual run an API key or an embed session queued still cannot wait. See [Chat Trigger](docs/src/content/docs/concepts/chat-trigger.md#on-the-canvas).
+- **The canvas Chat panel shows Respond to Chat messages and answers their questions.** With the Chat Trigger answering through Respond to Chat nodes, each message is its own reply in the panel, in order and live, instead of the last node's output. A node set to wait asks in the panel, and the next message answers it and the run goes on, as on the public chat, through the new `POST /api/v1/executions/{id}/chat-reply` (a signed-in member's reply, in the session that started the run; `409` once answered); a waiting run carries its question as `waitingChatMessage`. Reset session cancels a run still waiting. A manual run an API key queued still cannot wait. See [Chat Trigger](docs/src/content/docs/concepts/chat-trigger.md#on-the-canvas).
 
 - **Embeddings on Amazon Bedrock and Google Vertex AI.** Embeddings AWS Bedrock
   (`kilasflow.embeddingsAwsBedrock`) calls Titan and Cohere embedding models,
@@ -114,6 +114,16 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   included. For every send and wait (Gmail and Telegram too), an amount an
   expression gives as text now counts, and one that is no number is refused by
   name. See [Chat Trigger](docs/src/content/docs/concepts/chat-trigger.md#when-nobody-answers).
+
+- **The embedded editor's Chat panel answers a Respond to Chat question.** A node
+  set to wait asks in the panel and the next message answers it, as in the
+  dashboard, when the host creates the embed session with an `actor` and the
+  `workflow:run` scope. Only a session with the `actor.id` that started the run
+  may answer, so one end user never answers another's run, and the question
+  stays open across token refreshes that keep the same actor. A session with no
+  actor is told so when the node would ask. Approvals, forms and webhook waits
+  stay closed to every embed session. See
+  [Chat Trigger](docs/src/content/docs/concepts/chat-trigger.md#in-the-embedded-editor).
 
 - **n8n's Respond to Chat imports and exports.** `@n8n/n8n-nodes-langchain.chat` (1 to 1.3) maps onto `kilasflow.respondToChat` with its message, operation (version 1's `waitUserReply`, true when left out, becomes the matching operation), memory option and Memory edge, so a chat set to `responseNodes` imports without a blocking note; the report names a wait with no limit (a wait here then ends after 24 hours), approval and form replies, a missing message and options given as one expression (blocking; a memory wired to such a node is kept), the reply n8n also added to memory, and, where a step reads the node's output, 1.1's and 1.3's output shapes; export writes the version it came from, or 1.2 for a node written here or imported from 1. See [Migrating from n8n](docs/src/content/docs/guides/n8n-migration.md#triggers).
 

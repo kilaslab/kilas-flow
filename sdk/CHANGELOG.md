@@ -12,6 +12,11 @@ until the server surface it targets is considered stable; see `README.md`.
   `setSession`, not the token it was mounted with, which may have expired
   since. This holds for the editor, the run list and the data table grid.
 
+- **Additive**: the `actor` of `createEmbedSession` now also lets the embedded
+  editor's chat answer a question a Respond to Chat node asks: a session whose
+  `actor.id` started the run may, across the tokens minted for that user, and a
+  session with no actor may not. The option's shape is unchanged.
+
 - **Fix**: `EmbedAllowSet` (the `allow` of `createEmbedSession`) types
   `nodeTypes`, the list of node types an embedded editor may place, which the
   server has taken since 0.2.0 and the embedding guide shows. A TypeScript

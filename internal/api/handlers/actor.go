@@ -19,9 +19,11 @@ import (
 // An embed session is checked first because it is the narrower claim: the
 // request carries a token minted for one workflow, whatever else surrounds it.
 // Its label and ID are the actor the host named when it minted the session,
-// signed into the token but never verified, so they attribute and grant
-// nothing. A session minted without an actor still records embed, with no
-// label: the trail says an embedded editor acted without inventing who.
+// signed into the token but never verified, so they attribute and add no
+// authority, except that the ID recorded on a chat run says which user may
+// answer its question (embeddedChatProblem). A session minted without an actor
+// still records embed, with no label: the trail says an embedded editor acted
+// without inventing who.
 func requestActor(ctx context.Context) repository.Actor {
 	actor := repository.Actor{}
 	if session, embedded := middleware.EmbedSessionFrom(ctx); embedded {

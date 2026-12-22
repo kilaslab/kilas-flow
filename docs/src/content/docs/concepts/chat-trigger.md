@@ -453,9 +453,34 @@ editor: the panel's conversation is not kept, so nothing could answer it later.
 A run started with **Execute** whose sample input is a chat message stops at
 the question with nobody to answer it, so the editor cancels it and says to
 send the message from the Chat panel instead. Waiting is still refused,
-before anything is said, in a manual run an API key or an embed session queued
-(the embedded editor's Chat panel cannot answer it), in a retry and in a
+before anything is said, in a manual run an API key queued, in a retry and in a
 called sub-workflow. A reply from the panel carries text only.
+
+#### In the embedded editor
+
+The embedded editor's Chat panel asks and answers the same way, once the host
+names its user: [create the embed session](/reference/api/embed/) with an
+`actor`, and give every later token for that user the same `actor.id`. All the
+users of one embedded workflow can read its runs, so the actor is what tells
+whose question it is:
+
+- An embed session answers only a run of its own workflow that a session with
+  the same `actor.id` started from the Chat panel, in the same chat session,
+  while it waits on the chat. It needs `workflow:run`. Another user's run is
+  refused with `403`, and so is every run for a session with no actor.
+- The token may change while the run waits. A host that replaces an expiring
+  one with [`setSession`](/guides/embed-sessions/#lifetime-and-refresh) keeps
+  the question open; an expired token answers nothing (`401`).
+- The reply is held to what the token it comes with may reference, as a run
+  is. A new token that no longer grants a credential the run uses is refused.
+- In a run started by a session with no actor, a node set to `sendAndWait`
+  fails before it asks and says that the session names no actor.
+- An approval, a form and a webhook wait are never answered from an embed
+  session, nor is a question in a run a member, an API key or the public chat
+  started.
+
+`actor.id` is what your backend says it is. Give each user their own: users who
+share one can answer each other's questions.
 
 ## Earlier messages
 
