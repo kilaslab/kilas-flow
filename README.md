@@ -1,6 +1,6 @@
 # KilasFlow showcase
 
-Captured by the Showcase workflow from main at 3c18bf655590a8b20f988de4c3ea5e51abce99ae.
+Captured by the Showcase workflow from main at b21820634cee2a433359b4802c3f897389948420.
 Regenerate locally with `make screenshots`.
 
 The capture's own output is in [capture.log](./capture.log).
@@ -197,6 +197,10 @@ The capture's own output is in [capture.log](./capture.log).
 
 ![49-coding-agent-tool-calls-light](./49-coding-agent-tool-calls-light.png)
 
+## 50-backend-login
+
+![50-backend-login](./50-backend-login.png)
+
 ## 50-coding-agent-connected-dark
 
 ![50-coding-agent-connected-dark](./50-coding-agent-connected-dark.png)
@@ -205,9 +209,37 @@ The capture's own output is in [capture.log](./capture.log).
 
 ![51-agent-skill-dark](./51-agent-skill-dark.png)
 
+## 51-backend-sign-token
+
+![51-backend-sign-token](./51-backend-sign-token.png)
+
+## 52-backend-order
+
+![52-backend-order](./52-backend-order.png)
+
 ## 52-coding-agent-tool-calls-dark
 
 ![52-coding-agent-tool-calls-dark](./52-coding-agent-tool-calls-dark.png)
+
+## 53-backend-fast-endpoint
+
+![53-backend-fast-endpoint](./53-backend-fast-endpoint.png)
+
+## 54-backend-calls
+
+![54-backend-calls](./54-backend-calls.png)
+
+## 55-failed-request-log
+
+![55-failed-request-log](./55-failed-request-log.png)
+
+## 56-failed-request-run
+
+![56-failed-request-run](./56-failed-request-run.png)
+
+## 57-failed-request-retried
+
+![57-failed-request-retried](./57-failed-request-retried.png)
 
 ## example-nextjs-01-automations
 
