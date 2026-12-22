@@ -101,7 +101,11 @@ func reference(stored workflow.BinaryRef) map[string]any {
 // connection lost during the commit), the files are kept, because a run
 // without its files is worse than a file kept a while. Those, and the ones of a
 // process that died in between, are Sweep's to settle.
-func Queue(store binary.Store, tenantID string, input func(scope binary.Scope) (json.RawMessage, error), queue func(executionID string, input json.RawMessage) error) error {
+//
+// ctx bounds queue. When it ended while the files were written nothing can have
+// been queued, so that failure leaves no file either: storage slow enough to
+// use up the accept time must not keep every message it turned away.
+func Queue(ctx context.Context, store binary.Store, tenantID string, input func(scope binary.Scope) (json.RawMessage, error), queue func(executionID string, input json.RawMessage) error) error {
 	executionID, err := workflow.NewID("exec")
 	if err != nil {
 		return err
@@ -111,6 +115,9 @@ func Queue(store binary.Store, tenantID string, input func(scope binary.Scope) (
 		return fmt.Errorf("%w: %w", ErrStorage, err)
 	}
 	payload, err := input(scope)
+	if err == nil {
+		err = ctx.Err()
+	}
 	if err != nil {
 		return errors.Join(err, discard(store, scope))
 	}
@@ -255,20 +262,23 @@ const HoldGrace = time.Hour
 // Sweep settles the files whose execution was not seen to be stored: they are
 // deleted when there is no such execution, and left to it when there is. It
 // reports how many executions' files it deleted. Several processes may sweep
-// one store.
+// one store. Files that cannot be deleted or released are passed over, so that
+// one directory with the wrong permissions does not keep every later one; a
+// database that cannot answer ends the sweep.
 func Sweep(ctx context.Context, store binary.Store, exists func(ctx context.Context, tenantID, executionID string) (bool, error), before time.Time) (int, error) {
 	held, err := store.Held(before)
 	if err != nil {
 		return 0, err
 	}
 	deleted := 0
+	var stuck error
 	for _, scope := range held {
 		if err := ctx.Err(); err != nil {
-			return deleted, err
+			return deleted, errors.Join(stuck, err)
 		}
 		found, err := exists(ctx, scope.TenantID, scope.ExecutionID)
 		if err != nil {
-			return deleted, fmt.Errorf("look for execution %s: %w", scope.ExecutionID, err)
+			return deleted, errors.Join(stuck, fmt.Errorf("look for execution %s: %w", scope.ExecutionID, err))
 		}
 		if found {
 			err = store.Release(scope)
@@ -276,8 +286,8 @@ func Sweep(ctx context.Context, store binary.Store, exists func(ctx context.Cont
 			deleted++
 		}
 		if err != nil {
-			return deleted, err
+			stuck = errors.Join(stuck, fmt.Errorf("execution %s: %w", scope.ExecutionID, err))
 		}
 	}
-	return deleted, nil
+	return deleted, stuck
 }

@@ -132,7 +132,7 @@ func (handler *Executions) queueRetry(ctx context.Context, tenant repository.Ten
 		return execution.Record{}, binary.ErrNotConfigured
 	}
 	var created execution.Record
-	err := chatfiles.Queue(handler.binaries, tenant.ID,
+	err := chatfiles.Queue(ctx, handler.binaries, tenant.ID,
 		func(scope binary.Scope) (json.RawMessage, error) {
 			from := binary.Scope{TenantID: original.TenantID, ExecutionID: original.ID}
 			return chatfiles.Carry(handler.binaries, from, scope, original.Input)

@@ -1486,7 +1486,7 @@ func (service *Service) QueueWebhookFiles(ctx context.Context, binding repositor
 		return execution.Record{}, fmt.Errorf("a message with files must be a JSON object")
 	}
 	var record execution.Record
-	err := chatfiles.Queue(service.binaries, binding.TenantID,
+	err := chatfiles.Queue(ctx, service.binaries, binding.TenantID,
 		func(scope binary.Scope) (json.RawMessage, error) {
 			entries, err := chatfiles.Store(service.binaries, scope, files)
 			if err != nil {
