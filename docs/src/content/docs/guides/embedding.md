@@ -159,7 +159,7 @@ const session = await tenant.client.createEmbedSession({
   scopes: ['workflow:read', 'workflow:write', 'workflow:run'],
   origin, // a server-side constant, never taken from request headers
   branding: tenant.branding,
-  actor: { id: user.id, displayName: user.name } // optional: who is editing
+  actor: { id: user.id, displayName: user.name } // optional: who is editing; the chat's questions need it
 });
 ```
 
@@ -200,10 +200,16 @@ identifier) on workflow versions, publish events and executions.
   user or an API key with the same name.
 - The actor is host-asserted. KilasFlow signs it so the browser cannot change
   it, but never verifies it against an identity provider: it is attribution
-  for the audit trail, not authentication, and it grants nothing. Your
+  for the audit trail, not authentication, and it adds no scope. Your
   backend's entitlement check is still the authorization.
+- The editor's Chat panel needs it for one thing: only the actor who started a
+  chat run can answer the question a
+  [Respond to Chat](/concepts/chat-trigger/#in-the-embedded-editor) node asks
+  in it, and a session with no actor cannot answer any. Keep `id` the same in
+  every token you mint for one user, or a refresh loses the open question.
 - Mint a fresh session for each user. A token shared between two users
-  attributes both users' work to whoever it names.
+  attributes both users' work to whoever it names, and lets each answer the
+  other's chat questions.
 - A server older than this field refuses a mint body that carries `actor`
   with a 422, so upgrade KilasFlow before your host starts sending it.
 
@@ -490,7 +496,7 @@ Frame → host events:
 | `workflow-saved { revision }` | a save (or restore) stored a revision |
 | `workflow-published { versionId, revision }` | a revision was pinned as the one production traffic runs |
 | `execution-started { executionId }` | a run was queued |
-| `execution-finished { executionId, status }` | a run reached a terminal state |
+| `execution-finished { executionId, status }` | a run the editor follows reached a terminal state. A chat run waiting for the user's answer is not over: this comes after the answer, or with `cancelled` when the user resets the chat. A question that ends at its own time limit is not followed further |
 | `dirty-changed { dirty }` | the canvas gained or lost unsaved edits — what a host's leave-guard reads |
 | `session-expiring { expiresAt }` | sixty seconds before the token expires |
 | `unauthorized` | the server refused the token; only a new session recovers |

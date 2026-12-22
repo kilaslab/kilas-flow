@@ -1,0 +1,96 @@
+import { cancelExecution, getExecution } from '#lib/api/generated/executions/executions.js';
+import type { ExecutionResource } from '#lib/api/generated/models/index.js';
+import * as m from '#lib/paraglide/messages.js';
+
+import type { ExecutionEvent } from './event-stream.svelte';
+import { watchExecutionEvents } from './execution-watch';
+
+/**
+ * How following a run ended. `asked`: it waits for the chat's reply, and the
+ * Chat panel has it. `unanswerable`: it waits for a reply that nothing here
+ * can send, so it was cancelled; `execution` is it after that. `stopped`: the
+ * editor moved on to another run, or gave up on this one.
+ */
+export type RunOutcome =
+	| { kind: 'finished'; execution: ExecutionResource }
+	| { kind: 'asked'; execution: ExecutionResource }
+	| { kind: 'unanswerable'; execution: ExecutionResource }
+	| { kind: 'stopped' };
+
+export type FollowOptions = {
+	onEvent?: (event: ExecutionEvent) => void;
+	onStatus?: (status: string) => void;
+	/** Open the stream after this event: the pause of a run the chat resumes. */
+	after?: number;
+	/** The Chat panel started or answered the run, so its question is the panel's to answer. */
+	chat?: boolean;
+	/** False once the editor follows another run. */
+	current: () => boolean;
+};
+
+export function isFinished(status: string): boolean {
+	return ['succeeded', 'failed', 'cancelled'].includes(status);
+}
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Follows a queued or resumed run until it is over or asks the chat something.
+ * One function for the dashboard and the embedded editor, so a chat behaves
+ * the same in both.
+ *
+ * The live stream ends the wait the moment the run does, instead of up to a
+ * poll later, and feeds the Chat panel its progress. The poll stays as the
+ * fallback and as the source of truth. A run's own timeout is the runner's
+ * business: the half hour here is only a stop for a poll that is never coming
+ * back.
+ */
+export async function followRun(executionId: string, options: FollowOptions): Promise<RunOutcome> {
+	const deadline = Date.now() + 30 * 60 * 1000;
+	let paused: () => void = () => {};
+	const pauseSeen = new Promise<void>((resolve) => (paused = resolve));
+	const watch = watchExecutionEvents(
+		executionId,
+		(event) => {
+			options.onEvent?.(event);
+			if (event.type === 'execution.waiting') paused();
+		},
+		undefined,
+		options.after ?? 0
+	);
+	let streamEnded = false;
+	const ended = watch.terminal.then(() => {
+		streamEnded = true;
+	});
+	try {
+		while (options.current() && Date.now() < deadline) {
+			// Once the stream has said the run ended, the trace may lag its
+			// own event by a commit: poll briefly rather than race a promise
+			// that is already settled, which would spin.
+			await (streamEnded ? sleep(250) : Promise.race([sleep(1000), ended]));
+			const response = await getExecution(executionId);
+			if (response.status !== 200) throw new Error(m.workflows_unexpected_execution());
+			const execution = response.data;
+			options.onStatus?.(execution.status);
+			if (isFinished(execution.status)) return { kind: 'finished', execution };
+			// Waiting for the chat's answer: the Chat panel shows the question
+			// and its next message resumes the run.
+			if (execution.status === 'waiting' && execution.waitingChatMessage !== undefined) {
+				// Not the Chat panel's run (Execute with a chat message as its
+				// sample input): nothing here can answer it, so it is cancelled
+				// rather than left waiting until it expires.
+				if (!options.chat) {
+					const cancelled = await cancelExecution(executionId).catch(() => undefined);
+					return { kind: 'unanswerable', execution: cancelled?.status === 202 ? { ...execution, status: cancelled.data.status } : execution };
+				}
+				// The stream gets a moment to deliver the pause itself, so the
+				// panel knows where the run's answered part will start.
+				await Promise.race([pauseSeen, sleep(2000)]);
+				return { kind: 'asked', execution };
+			}
+		}
+	} finally {
+		watch.close();
+	}
+	return { kind: 'stopped' };
+}

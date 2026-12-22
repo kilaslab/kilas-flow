@@ -4727,9 +4727,7 @@
           "detail": "This embed session cannot answer the editor's chat."
         },
         "workflow:run": {
-          "allow": false,
-          "status": 403,
-          "detail": "This embed session cannot answer the editor's chat."
+          "allow": true
         },
         "workflow:write": {
           "allow": false,
@@ -4737,6 +4735,7 @@
           "detail": "This embed session cannot answer the editor's chat."
         }
       },
+      "requires": "workflow:run",
       "workspace": {
         "workflow:read": {
           "allow": false,

@@ -263,6 +263,9 @@ func (handler *Executions) WithCredentials(store repository.CredentialRepository
 // the document cannot be read, so a confined caller is refused rather than let
 // through unchecked.
 //
+// A chat reply asks it too, with no options: the rest of the run it resumes
+// executes the revision the run began on.
+//
 // The check follows the revision the retry would execute, as a run's does: a
 // retry on the current revision is checked against the workflow's latest
 // document, the one `run` checks.
@@ -270,7 +273,7 @@ func (handler *Executions) confinedRetryProblem(ctx context.Context, record exec
 	if _, _, caller, confined := confinedCaller(ctx); !confined {
 		return nil
 	} else if handler.workflows == nil {
-		return huma.Error503ServiceUnavailable("workflow revisions unavailable: " + caller + " cannot retry here")
+		return huma.Error503ServiceUnavailable("workflow revisions unavailable: " + caller + " cannot run a stored revision here")
 	}
 	tenant := handler.tenants.Resolve(ctx)
 	if options.CurrentRevision {

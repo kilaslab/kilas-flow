@@ -664,8 +664,9 @@ kilasflow exec chat-reply "$EXECUTION_ID" --session chat-1 --message "Yes, ship 
 - `exec chat-reply` answers a question a Respond to Chat node is waiting on, in a
   run the editor's test chat started. `--session` is the `sessionId` of the
   message that started the run. **The server takes the reply only from someone
-  who can use that chat**: a signed-in member, or anyone on an instance with
-  authentication off. An API key gets `scope_denied`.
+  who can use that chat**: a signed-in member, the embedded editor's user who
+  started the run, or anyone on an instance with authentication off. An API key
+  gets `scope_denied`.
 
 ## `kilasflow event`
 
