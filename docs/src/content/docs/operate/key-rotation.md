@@ -15,7 +15,7 @@ open anything the old one sealed. Follow the steps for [one
 process](#rotating-the-key-one-process) or [several
 replicas](#rotating-the-key-several-replicas). Come here too after an upgrade
 from a release that sealed credentials in the [older
-format](#after-upgrading-to-this-release).
+format](#after-upgrading-from-before-010).
 
 ## What the key protects, and how
 
@@ -78,10 +78,10 @@ request changed them during the pass, and the rows that were `unopenable`.
   the configured keys. That means a key that sealed it is missing. Do not
   remove the secondary key until a run reports no unopenable row.
 
-## After upgrading to this release
+## After upgrading from before 0.1.0
 
-Every credential stored by an earlier release is in the old format. Once every
-replica runs the new release, run the reseal once with the same key:
+Credentials stored by a build from before 0.1.0 are in the old format; 0.1.0 and
+later need none of this. Once every replica runs the new release, run the reseal once with the same key:
 
 ```sh
 kilasflow -config config.yaml -reseal-credentials
