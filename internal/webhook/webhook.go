@@ -428,13 +428,13 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 			return
 		}
 	}
-	// An endpoint that counts its callers by network is held the same way, and
-	// for the same reason: who is calling is known before any credential is
-	// read, so a caller past the endpoint's limit spends no tenant token.
-	byNetwork := endpointCountsNetworks(binding)
-	if byNetwork {
+	// An open endpoint's callers are held the same way, and for the same
+	// reason: a caller past the endpoint's limit spends no tenant token. A
+	// caller the allow-list turns away is left to admit and spends no share.
+	countedFirst := openEndpoint(binding) && addressAllowed(r, binding)
+	if countedFirst {
 		applyCORS(w, r, binding)
-		if !handler.allowEndpointCaller(w, r, binding, "ip:"+callerNetwork(peerAddress(r))) {
+		if !handler.allowEndpointCaller(w, r, binding, networkCaller(r)) {
 			return
 		}
 	}
@@ -444,7 +444,7 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 	if handler.refuseChatWithoutPage(w, r, binding) {
 		return
 	}
-	if !chatMessage && !byNetwork {
+	if !chatMessage && !countedFirst {
 		applyCORS(w, r, binding)
 	}
 
@@ -452,7 +452,7 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 		handler.count(binding.TenantID, metrics.WebhookRefused)
 		return
 	}
-	if !handler.allowCaller(w, r, binding) {
+	if !handler.allowCaller(w, r, binding, countedFirst) {
 		return
 	}
 

@@ -2,9 +2,13 @@ package webhook_test
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -366,18 +370,16 @@ func (limiter *countingLimiter) Allow(context.Context, string, string) (bool, ti
 	return true, 0, nil
 }
 
-// One caller past an endpoint's limit must not use up the allowance the whole
-// workspace shares. Counting by network needs no credential, so the refusal
-// comes first; an endpoint key is only known after it is verified, so there the
-// workspace is charged before the key's caller limit is read.
-func TestACallerPastAnEndpointsLimitSpendsNoneOfTheWorkspacesAllowance(t *testing.T) {
+// One caller past an open endpoint's limit must not use up the allowance the
+// whole workspace shares, so it is counted first. An endpoint key is only known
+// once it is verified, after the workspace was charged.
+func TestACallerPastAnOpenEndpointsLimitSpendsNoneOfTheWorkspacesAllowance(t *testing.T) {
 	for _, test := range []struct {
 		name           string
 		authentication string
 		charged        int64
 	}{
 		{"open", "none", 1},
-		{"signed calls, signature never sent", "hmacAuth", 1},
 		{"endpoint key", nodes.EndpointAuthAPIKey, 3},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -385,39 +387,90 @@ func TestACallerPastAnEndpointsLimitSpendsNoneOfTheWorkspacesAllowance(t *testin
 			keys := h.withEndpointKeys(t)
 			limiter := &countingLimiter{}
 			h.handler.(*webhook.Handler).WithRateLimiter(limiter)
-			parameters := map[string]any{
+			h.activate(t, endpointDocument("Limited", map[string]any{
 				"method": http.MethodGet, "version": "v1", "path": "/limited", "responseMode": nodes.ResponseModeImmediate,
 				"authentication": test.authentication,
 				"options":        map[string]any{"rateLimit": float64(1), "allowedOrigins": "https://shop.example"},
-			}
-			document := endpointDocument("Limited", parameters)
-			if test.authentication == "hmacAuth" {
-				document.Nodes[0].Credentials = map[string]string{"hmacAuth": h.hmacCredential(t, h.tenant, "s3cret")}
-			}
-			h.activate(t, document)
+			}))
 			router, base := h.endpointServer(t)
 			key := h.mintKey(t, keys, h.tenant, repository.EndpointKeySpec{Name: "caller"})
 
-			var last *httptest.ResponseRecorder
-			for range 3 {
+			for call, want := range []int{http.StatusOK, http.StatusTooManyRequests, http.StatusTooManyRequests} {
 				request := httptest.NewRequest(http.MethodGet, base+"/v1/limited", nil)
 				request.Header.Set("Origin", "https://shop.example")
 				if test.authentication == nodes.EndpointAuthAPIKey {
 					request.Header.Set("X-API-Key", key)
 				}
-				last = httptest.NewRecorder()
-				router.ServeHTTP(last, request)
-			}
-			if last.Code != http.StatusTooManyRequests || last.Header().Get("Retry-After") == "" {
-				t.Fatalf("third call = %d, Retry-After %q; want 429 with a delay", last.Code, last.Header().Get("Retry-After"))
-			}
-			// A page on an allowed origin can read the refusal.
-			if origin := last.Header().Get("Access-Control-Allow-Origin"); origin != "https://shop.example" {
-				t.Errorf("Access-Control-Allow-Origin = %q on the refusal", origin)
+				answer := httptest.NewRecorder()
+				router.ServeHTTP(answer, request)
+				if answer.Code != want {
+					t.Fatalf("call %d = %d, want %d (body: %s)", call+1, answer.Code, want, answer.Body)
+				}
+				// A page on an allowed origin can read the refusal too, and
+				// the header is written once.
+				if origin := answer.Header().Get("Access-Control-Allow-Origin"); origin != "https://shop.example" {
+					t.Errorf("call %d: Access-Control-Allow-Origin = %q", call+1, origin)
+				}
+				if vary := answer.Header().Values("Vary"); len(vary) != 1 {
+					t.Errorf("call %d: Vary = %q, want one value", call+1, vary)
+				}
 			}
 			if got := limiter.spends.Load(); got != test.charged {
 				t.Errorf("the workspace was charged %d time(s), want %d", got, test.charged)
 			}
 		})
+	}
+}
+
+// Behind a proxy every caller has the proxy's address, so requests refused for
+// their signature must not use up the share of the callers who can sign.
+func TestRefusedRequestsSpendNoneOfASignedEndpointsCallerLimit(t *testing.T) {
+	h := newHarness(t)
+	document := endpointDocument("Signed", map[string]any{
+		"method": http.MethodPost, "version": "v1", "path": "/hooks", "responseMode": nodes.ResponseModeImmediate,
+		"authentication": "hmacAuth", "options": map[string]any{"rateLimit": float64(1)},
+	})
+	document.Nodes[0].Credentials = map[string]string{"hmacAuth": h.hmacCredential(t, h.tenant, "s3cret")}
+	h.activate(t, document)
+	router, base := h.endpointServer(t)
+
+	call := func(secret string) int {
+		body, stamp := `{"event":"paid"}`, strconv.FormatInt(time.Now().Unix(), 10)
+		mac := hmac.New(sha256.New, []byte(secret))
+		mac.Write([]byte(stamp + "." + body))
+		request := httptest.NewRequest(http.MethodPost, base+"/v1/hooks", strings.NewReader(body))
+		request.Header.Set("X-Signature-Timestamp", stamp)
+		request.Header.Set("X-Signature", hex.EncodeToString(mac.Sum(nil)))
+		answer := httptest.NewRecorder()
+		router.ServeHTTP(answer, request)
+		return answer.Code
+	}
+	for range 3 {
+		if got := call("wrong"); got != http.StatusUnauthorized {
+			t.Fatalf("a wrong signature = %d, want 401", got)
+		}
+	}
+	if got := call("s3cret"); got != http.StatusOK {
+		t.Fatalf("the signed call after the refused ones = %d, want 200", got)
+	}
+}
+
+// A caller the allow-list turns away is refused for that every time, and its
+// refusals count toward no limit.
+func TestACallerOffTheAllowListIsNotCounted(t *testing.T) {
+	h := newHarness(t)
+	h.activate(t, endpointDocument("Internal", map[string]any{
+		"method": http.MethodGet, "version": "v1", "path": "/internal", "responseMode": nodes.ResponseModeImmediate,
+		"options": map[string]any{"rateLimit": float64(1), "ipWhitelist": "10.0.0.0/8"},
+	}))
+	router, base := h.endpointServer(t)
+	for call := range 3 {
+		request := httptest.NewRequest(http.MethodGet, base+"/v1/internal", nil)
+		request.RemoteAddr = "203.0.113.1:4000"
+		answer := httptest.NewRecorder()
+		router.ServeHTTP(answer, request)
+		if answer.Code != http.StatusForbidden {
+			t.Fatalf("call %d = %d, want 403", call+1, answer.Code)
+		}
 	}
 }

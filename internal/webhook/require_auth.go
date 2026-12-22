@@ -79,11 +79,12 @@ func (handler *Handler) refuseUnauthenticated(w http.ResponseWriter, binding rep
 	case kind.Chat:
 		modes = "Basic auth or KilasFlow user auth"
 	}
-	subject := "workflow " + binding.WorkflowID
 	if binding.Endpoint != nil {
-		subject = "this endpoint"
+		problem(w, http.StatusForbidden, "This deployment requires webhook authentication (webhook.require_auth) and this endpoint "+
+			"does not authenticate its callers. Set the API Endpoint node's Authentication to anything but None, then activate the workflow again.")
+		return
 	}
-	problem(w, http.StatusForbidden, "This deployment requires webhook authentication (webhook.require_auth) and "+
-		subject+" does not authenticate this trigger. Set the trigger node's Authentication to "+modes+
+	problem(w, http.StatusForbidden, "This deployment requires webhook authentication (webhook.require_auth) and workflow "+
+		binding.WorkflowID+" does not authenticate this trigger. Set the trigger node's Authentication to "+modes+
 		" and attach a credential, then activate the workflow again.")
 }

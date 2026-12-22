@@ -124,10 +124,10 @@ func (handler *Handler) authenticateEndpointKey(r *http.Request, binding reposit
 // which tenant: the key's own allowance across every endpoint it calls, and
 // the endpoint's per-caller limit. It runs after admit, so the caller is
 // known; the tenant-wide allowance has already been spent before either. Two
-// per-caller limits are not here because they run before the tenant's
-// allowance: a chat message's (see allowChatCaller), and that of an endpoint
-// that counts its callers by network (see endpointCountsNetworks).
-func (handler *Handler) allowCaller(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding) bool {
+// per-caller limits run before the tenant's allowance instead: a chat
+// message's (see allowChatCaller), and an open endpoint's (see openEndpoint),
+// for which counted says that it already ran.
+func (handler *Handler) allowCaller(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, counted bool) bool {
 	if binding.Endpoint == nil {
 		return true
 	}
@@ -141,22 +141,33 @@ func (handler *Handler) allowCaller(w http.ResponseWriter, r *http.Request, bind
 			return false
 		}
 	}
-	if !hasKey {
-		// Counted by network, before the tenant's allowance was spent.
+	if counted {
 		return true
 	}
-	return handler.allowEndpointCaller(w, r, binding, "key:"+verified.key.Prefix)
+	caller := networkCaller(r)
+	if hasKey {
+		caller = "key:" + verified.key.Prefix
+	}
+	return handler.allowEndpointCaller(w, r, binding, caller)
 }
 
-// endpointCountsNetworks reports whether an endpoint's per-caller limit counts
-// networks rather than keys: every endpoint that does not ask for an endpoint
-// key. Its caller is known from the connection alone.
-func endpointCountsNetworks(binding repository.WebhookBinding) bool {
+// networkCaller names a caller by its network, for a limit that has no key to
+// count by.
+func networkCaller(r *http.Request) string {
+	return "ip:" + callerNetwork(peerAddress(r))
+}
+
+// openEndpoint reports whether binding is an API endpoint anyone may call. Its
+// per-caller limit is spent before the tenant's allowance. An endpoint that
+// checks a credential is counted only after the check: behind a proxy or one
+// NAT every caller shares an address, so counting refused requests would let a
+// stranger use up the share of the callers who can sign in.
+func openEndpoint(binding repository.WebhookBinding) bool {
 	if binding.Endpoint == nil {
 		return false
 	}
 	authentication, _ := binding.Parameters["authentication"].(string)
-	return authentication != AuthAPIKey
+	return authentication == "" || authentication == "none"
 }
 
 // allowEndpointCaller spends one call of caller's share of an endpoint that
@@ -260,9 +271,9 @@ func (handler *Handler) keyLimitStore(tenantID string) ratelimit.Store {
 // per-caller bucket exists for every address that calls, an unbounded set the
 // shared table is not meant for; a tenant's store tracks at most
 // callerBucketsPerTenant of them and admits new callers untracked past that.
-// For an endpoint key the tenant-wide allowance has already been spent by
-// then, and a chat message or a call counted by network spends it right after,
-// so a flood of addresses at one
+// For an endpoint that checks a credential the tenant-wide allowance has
+// already been spent by then, and a chat message or a call to an open endpoint
+// spends it right after, so a flood of addresses at one
 // tenant's endpoint or chat costs that tenant its per-caller limit and
 // nothing else: no other tenant's callers are refused for it.
 func (handler *Handler) callerLimitStore(tenantID string) ratelimit.Store {
