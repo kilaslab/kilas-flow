@@ -386,9 +386,10 @@ and [Using the host SDK](https://kilaslab.github.io/kilas-flow/guides/sdk/).
 
 ## Drive it from a coding agent
 
-The binary is also a command line client of the API. Each command answers with
-one JSON document, and `kilasflow api <operation-id>` reaches any operation that
-has no command of its own:
+The binary is also a command line client of the API. With `--json`, or when its
+output is not a terminal, a command answers in JSON, and
+`kilasflow api <operation-id>` reaches any operation that has no command of its
+own. With the binary that `make build-all` leaves in `bin/`:
 
 ```bash
 export KILASFLOW_URL=http://localhost:8080   # and KILASFLOW_TOKEN when authentication is on
@@ -398,7 +399,7 @@ export KILASFLOW_URL=http://localhost:8080   # and KILASFLOW_TOKEN when authenti
 ```
 
 `kilasflow mcp serve` offers the same commands as MCP tools over stdio, or over
-HTTP with `--http`. For a client that reads an `mcpServers` file:
+HTTP with `--http <port>` and a bearer token in `KILASFLOW_MCP_TOKEN`. For a client that reads an `mcpServers` file:
 
 ```json
 {
