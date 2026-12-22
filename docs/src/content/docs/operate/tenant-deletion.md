@@ -1,28 +1,26 @@
 ---
-title: Tenant deletion
-description: 'What DELETE /api/v1/tenants/{id} removes, in which order, and what it cannot reach.'
+title: Deleting a tenant
+description: What is removed with a customer, in which order, and what stays.
 sidebar:
   order: 6
 ---
 
-`DELETE /api/v1/tenants/{id}` removes one customer and everything kilasflow holds
-for it: executions and the payload files they wrote, workflows and their
-published versions, credentials and secret bindings, schedules, leased poll
-cursors, webhook deliveries, routes and bindings, datastores together with the
-physical tables behind them, vector rows, accounts and API keys, and finally
-the tenant row.
+`DELETE /api/v1/tenants/{id}` removes one customer and everything KilasFlow
+holds for them:
 
-It is **irreversible**. There is no export-before-delete, no soft delete, and no
-window in which the rows are still there: the only way to recover is a database
-and filesystem backup taken before the call. It also runs on the operator's
-authority alone — an API key scoped to the operator tenant. Any other principal,
-including a customer's own valid key, gets `403` and cannot even learn from the
-answer whether the tenant exists.
+- their workflows, published versions, schedules, webhooks and runs, with the
+  files those runs stored;
+- their credentials, secret bindings and leased poll cursors;
+- their data tables and vector rows;
+- their accounts and API keys, and then the tenant itself.
 
-The deletion is assembled from one ordered list of steps in
-`internal/tenantpurge`. That order is not a preference: every position below is
-forced by a foreign key, by an in-flight trigger, or by the fact that a
-filesystem has no transaction to join.
+It is **irreversible**. Nothing is exported first and nothing is kept for a
+while: the only way back is a backup of the database and the files, taken before
+the call.
+
+Only the operator can do this, with an API key scoped to the operator tenant. Any
+other caller, including a customer with a valid key of their own, gets `403` and
+can't learn from the answer whether the tenant exists.
 
 ## The steps, in order
 
@@ -56,11 +54,11 @@ deleted in the last of them.
   and a stalled server.
 - The `datastores` step reads the tenant's catalogue and drops exactly the
   tables that read returned, in one transaction. A datastore created while the
-  step runs is therefore left whole — row, columns and physical table — and is
-  the next call's work, rather than half-removed. On SQLite a writer that
-  commits from another connection during the step can make that step fail
-  instead of silently dropping a table it never read; the deletion is safe to
-  repeat, so send it again.
+  step runs is therefore left whole (row, columns and physical table). It is the
+  next call's work, rather than half-removed. On SQLite a writer that commits
+  from another connection during the step can make that step fail instead of
+  silently dropping a table it never read; the deletion is safe to repeat, so
+  send it again.
 - **Binaries and in-memory state cannot join a transaction at all.** A payload
   directory and an agent's conversation buffer are not rows, so no ordering of
   commits makes them atomic with the database. That is why the deletion is
@@ -84,7 +82,7 @@ everything that is already gone.
   write timeout to run out, but the SDK's default request timeout is 30 seconds
   and proxies cut connections; a cancelled request would abort the in-flight
   `DELETE` of a tenant's biggest table, and every retry would abort in the same
-  place. So a timeout on the client is not a stopped deletion — send the request
+  place. So a timeout on the client is not a stopped deletion: send the request
   again until it reports zeros.
 
 ## Request and response
@@ -97,7 +95,7 @@ curl -X DELETE https://flows.example/api/v1/tenants/acme \
 `KILASFLOW_AUTH_OPERATOR_KEY` is the default of `auth.operator_key_env` (see the
 [configuration reference](/operate/configuration-reference/#authoperator_key_env)),
 so a host that bootstraps the operator key writes it wherever that variable
-points. With authentication disabled there is no principal at all — the
+points. With authentication disabled there is no principal at all, so the
 operation refuses every caller, exactly like any other operator route.
 
 ```json
@@ -159,7 +157,7 @@ operation refuses every caller, exactly like any other operator route.
 ```
 
 `removed` names **every** table the deletion covers, including the ones this
-call found empty — that zero is how you tell "there was nothing left" from "this
+call found empty. That zero is how you tell "there was nothing left" from "this
 deployment does not cover that table". The four `vector_documents_*` keys are
 the document tables of each embedding width; they answer `0` even where the
 table does not exist (a SQLite install, or a PostgreSQL install without the
@@ -172,7 +170,7 @@ has to clean up rows an earlier partial deletion or a stale embed session left
 behind.
 
 **How to verify a deletion finished:** send it again and read the answer.
-`tenantRemoved: false` with every count at zero is the confirmation — the tenant
+`tenantRemoved: false` with every count at zero is the confirmation: the tenant
 row and everything keyed to it are gone. Any non-zero count means rows were
 still being created, and you repeat until they stop.
 
@@ -182,7 +180,7 @@ Payload files live under `<binary.root>/<tenant>/<execution>/<id>`. The
 `binaries` step removes the tenant's directory, so `binary.root` has to be
 storage this API process can actually reach and write. If it is a local
 directory that is not shared, a payload written by a different host is not
-removed by the host serving the request — see the caveats below.
+removed by the host serving the request. See the caveats below.
 
 Datastore tables carry the instance's `database.table_prefix`, so what the
 deletion drops are the physical tables this deployment created, and physical
@@ -228,6 +226,6 @@ process:
   `definitions` step, because that table has no foreign key to refuse it.
   Repeat until the counts are zero.
 
-None of these make the deletion incomplete in the sense the endpoint promises —
-the database and the configured payload root are cleaned — but a host that has
-to answer a regulator should handle them beside it.
+None of these make the deletion incomplete in the sense the endpoint promises:
+the database and the configured payload root are cleaned. But a host that has to
+answer a regulator should handle them beside it.

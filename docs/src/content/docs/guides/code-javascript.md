@@ -1,21 +1,26 @@
 ---
-title: Code (JavaScript)
-description: What runs when a Code node's JavaScript runs in KilasFlow, how it differs from n8n, the helpers and static data it offers, and the limits and configuration keys that bound it.
+title: JavaScript code
+description: Write JavaScript in a workflow step. What it can use, where it differs from n8n, and its limits.
 ---
 
-**Code (JavaScript)** (`kilasflow.jsCode`) runs n8n-style JavaScript: the body
-of an n8n Code node you imported, or one you added from the palette. It is not
-translated. The body runs as written on
-[goja](https://github.com/dop251/goja), an ECMAScript engine written in Go and
-linked into the KilasFlow binary, in a worker process the server starts from its
-own executable. Nothing is installed beside the server, and there is no npm. An
-operator whose workflows compute a lot can have the same code run on
-[a Node.js of their own](#the-nodejs-engine) instead.
+The **Code (JavaScript)** node (`kilasflow.jsCode`) runs JavaScript that you
+write inside a workflow. Use it when no other node reshapes the data the way you
+need. It takes the same code as n8n's Code node, and an imported one runs as it
+was written.
 
-This page is the reference for that node. What happens to a Code node when a
-workflow is imported is in the [migration guide](/guides/n8n-migration/#the-code-node);
-what confines the worker processes is in
-[safety boundaries](/concepts/safety-boundaries/#the-javascript-code-node).
+- **There is no npm**, and nothing to install beside the server.
+- **It is slow at heavy computing.** The code runs on
+  [goja](https://github.com/dop251/goja), an ECMAScript engine written in Go and
+  linked into the KilasFlow binary. Reshaping data is quick. If your workflows
+  compute a lot, whoever runs the server can switch to
+  [a Node.js of their own](#the-nodejs-engine).
+- **It runs apart from the server**, in a worker process that the server starts
+  from its own executable. [Safety
+  boundaries](/concepts/safety-boundaries/#the-javascript-code-node) says what
+  confines it.
+
+What an import does to a Code node is in the [migration
+guide](/guides/n8n-migration/#the-code-node).
 
 ## What the code sees
 
@@ -84,7 +89,7 @@ keeps its own; anything else is paired by position.
 Three of n8n's `this.helpers` run, and each is carried out by the server, never
 by the code's worker process: the code asks, the server does the work, and the
 promise the code holds settles with the answer. While it waits the code runs
-on — its timers fire and other promises settle — and requests started together
+on (its timers fire and other promises settle), and requests started together
 with `Promise.all` are in flight together.
 
 - `this.helpers.httpRequest(options)` sends a request under the deployment's
@@ -146,8 +151,8 @@ so the half that resumes reads what the half before changed.
 
 ## What is refused, and when
 
-Some JavaScript the engine would run differently from V8 — or not at all — and
-running it anyway would mean a workflow that succeeds with the wrong answer. So
+The engine would run some JavaScript differently from V8, or not at all. Running
+it anyway would mean a workflow that succeeds with the wrong answer. So
 each such construct is refused by name, in the same sentence a Python Code node
 gets:
 
@@ -155,13 +160,13 @@ gets:
 > server does not run. Rewrite that part of the code, or do the same work with
 > native nodes.
 
-Most are found by reading the code — at import, as a blocking diagnostic, and
-again when the workflow is saved — so a workflow that uses one never activates:
+Most are found by reading the code, at import (as a blocking diagnostic) and
+again when the workflow is saved, so a workflow that uses one never activates:
 
 - an async generator, `for await`, and `import` or `export` (use `require()`);
 - the regular-expression flags `v` and `d`, and `\p{…}` property escapes under
-  the `u` flag, which the engine accepts and then matches nothing with — a
-  pattern built at run time is checked when it is built;
+  the `u` flag, which the engine accepts and then matches nothing with (a
+  pattern built at run time is checked when it is built);
 - `this.getCredentials`, and any `this.helpers` function other than the
   three [above](#helpers-and-static-data): use an HTTP Request node before or
   after the Code node;
@@ -188,8 +193,8 @@ would take the engine seconds to fold, or a BigInt constant of more than a
 million bits, is refused the same way, because reading it safely matters more
 than running it.
 
-Reading the code is not compiling it, so the few mistakes only a compiler sees
-— a `let` declared twice in one scope, a `break` outside a loop — are reported
+Reading the code is not compiling it. So the few mistakes only a compiler sees
+(a `let` declared twice in one scope, a `break` outside a loop) are reported
 when the node runs, as a `SyntaxError` with its line, not when it is saved.
 
 ## Differences from n8n
@@ -201,8 +206,8 @@ when the node runs, as a `SyntaxError` with its line, not when it is saved.
   than `$input`, so a body moves into a Code node as "Run once for all items"
   (Function) or "Run once for each item" (Function Item), with `item` read as
   `$json`.
-- **It is an interpreter.** goja has no JIT, so CPU-heavy code — a tight loop
-  of arithmetic, a hand-written parser, hashing in JavaScript — runs ten to
+- **It is an interpreter.** goja has no JIT, so CPU-heavy code (a tight loop
+  of arithmetic, a hand-written parser, hashing in JavaScript) runs ten to
   fifty times slower than on V8. Code that shapes data runs at ordinary speed:
   a transform over 1,000 items takes about 20 ms end to end
   ([measured below](#performance)). A body that is mostly arithmetic in a loop
@@ -231,8 +236,8 @@ when the node runs, as a `SyntaxError` with its line, not when it is saved.
   stops its script with a memory-limit error. One built-in call can still grow
   the heap between the watchdog's samples; on Linux the worker's address-space
   limit and the kernel end that, and it costs the worker, never the server.
-- **Every run gets a fresh engine.** Nothing one execution sets — a global, a
-  patched `Array.prototype`, a replaced `JSON.parse`, a library's settings —
+- **Every run gets a fresh engine.** Nothing one execution sets (a global, a
+  patched `Array.prototype`, a replaced `JSON.parse`, a library's settings)
   reaches the next, whoever it runs for, although a worker process runs many
   executions in turn.
 - **Scripts run in workers, apart from the server.** A script that hangs in a
@@ -253,9 +258,9 @@ when the node runs, as a `SyntaxError` with its line, not when it is saved.
   counts as one host call. Base64 wrapped in lines, URL-safe or without its
   padding is read; `data` that is not base64, or a `mimeType` that is not a
   media type, is refused with the item named rather than stored as different
-  bytes. A file already stored for a run that then fails — one
+  bytes. A file already stored for a run that then fails (one
   `prepareBinaryData` wrote, or an inline file stored before a later one
-  could not be — stays in that execution's storage, with nothing referencing
+  could not be) stays in that execution's storage, with nothing referencing
   it, until the execution's storage is removed. It does not outlive the
   execution.
 - **The time limit counts the code's own running time.** Starting the engine,

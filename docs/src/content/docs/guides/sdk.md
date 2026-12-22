@@ -1,18 +1,21 @@
 ---
-title: Using the host SDK
-description: Drive KilasFlow from your own product with @kilaslab/flow-sdk — the server client, the browser mount, the embed handshake protocol, and install instructions that match the release state.
+title: JavaScript SDK
+description: Call KilasFlow from your server and open the editor in your pages with @kilaslab/flow-sdk.
 ---
 
-`@kilaslab/flow-sdk` is the TypeScript SDK for a host product embedding
-KilasFlow: one thin, typed client method per API operation on the backend
-side, and the iframe mount, session handshake and event subscription on the
-browser side. It has no runtime dependencies, ships as ESM only, and every
-shape it exposes is generated from the server's own OpenAPI document — the
-SDK cannot describe an endpoint the server does not serve.
+`@kilaslab/flow-sdk` is the TypeScript package for putting KilasFlow inside your
+own product. It has two halves:
 
-The full API surface, symbol by symbol, is the generated
-[Host SDK reference](/reference/sdk/). This page is the guide: what the two
-entry points are for, how the embed handshake works, and how to install the
+- **On your server**, a typed client with one method for each API operation:
+  create a workflow, run it, read its executions.
+- **In your page**, a function that opens the workflow editor in an iframe,
+  hands it a session token and tells you what happens in it, including when the
+  token needs renewing.
+
+Your API key belongs to the server half only. The browser half gets a
+short-lived session token instead. The package has no runtime dependencies and
+is ESM only. Its types are generated from the server's own OpenAPI document. The
+[Host SDK reference](/reference/sdk/) lists every method and type.
 package.
 
 ## Install
@@ -47,7 +50,7 @@ pnpm pack --pack-destination /tmp
 npm install /tmp/kilaslab-flow-sdk-*.tgz
 ```
 
-The tarball carries the built output (`dist/`), the README and the licence —
+The tarball carries the built output (`dist/`), the README and the licence.
 `pnpm pack` runs the build first, so what you install is what `prepack`
 produced. Re-pack after pulling: a checkout tracks `main`, and so do its
 types.
@@ -61,7 +64,7 @@ the browser module back to the server one:
 | Import | For | Carries |
 | --- | --- | --- |
 | `@kilaslab/flow-sdk/server` | your backend | the host's API key, every operation |
-| `@kilaslab/flow-sdk/browser` | your page | no credential at all — only short-lived session tokens |
+| `@kilaslab/flow-sdk/browser` | your page | no credential at all, only short-lived session tokens |
 | `@kilaslab/flow-sdk` | both, when the bundle is not browser-restricted | re-exports the two plus the generated model types |
 
 ## The server client
@@ -81,7 +84,7 @@ Constructor options are the full surface of configuration: `baseUrl`
 (absolute), `apiKey` (a convenience over `headers.Authorization`, which wins
 if both are set), `headers` for anything else, `fetch` for tests or tracing,
 and `timeoutMs` (30 seconds by default). There is no retry loop and no
-state to refresh — a client is one credential for its whole life, which is
+state to refresh. A client is one credential for its whole life, which is
 what makes `tenantClientFactory` safe: build one fixed-credential client per
 tenant key, never a client that swaps credentials.
 
@@ -90,13 +93,14 @@ Every non-success response is a `KilasFlowError` carrying `status`, the RFC
 wait (a `409` idempotency-in-flight). Branch on 401 versus 403 the way
 [the tenants guide](/operate/tenants/#401-and-403) describes: 401 means get a
 new credential, 403 means this credential may not, and no retry changes
-either. The writes that accept an idempotency key take it as an option —
-`client.runWorkflow(id, input, { idempotencyKey })` — and
-[idempotency](/guides/idempotency/) explains when you want one.
+either. The writes that accept an idempotency key take it as an option:
+`client.runWorkflow(id, input, { idempotencyKey })`.
+[Idempotency](/guides/idempotency/) explains when you want one.
 
 ## The browser half: mount, handshake, refresh
 
-The browser entry point mounts the embedded editor and nothing else:
+The browser entry point mounts the embedded editor. It can also mount the run
+history (`mountExecutions`) and a data table (`mountDatastore`):
 
 ```ts
 import { mountWorkflowEditor } from "@kilaslab/flow-sdk/browser";
@@ -120,16 +124,16 @@ allow-same-origin allow-forms"`, and then:
 
 1. The frame posts `kilasflow:embed-ready` to the *exact origin it was
    framed from* (derived from its referrer, never `'*'`).
-2. Only then does the host post `kilasflow:embed-session` — the token — to
-   the *editor's exact origin*. The token never travels in a URL.
+2. Only then does the host post `kilasflow:embed-session`, which carries the
+   token, to the *editor's exact origin*. The token never travels in a URL.
 3. The frame attaches the token as an `X-KilasFlow-Embed` header on every
    API request, plus `X-KilasFlow-Embed-Parent` naming the host origin it
    verified, which the server re-checks per request.
 4. Every later message in both directions is checked against both `origin`
    and `source` before its payload is read.
 
-A session token is short-lived — 15 minutes by default, 30 at the cap — and
-protocol v2 refreshes it without reloading the editor: sixty seconds before
+A session token is short-lived (15 minutes by default, 30 at the cap), and
+protocol v2 refreshes it without reloading the editor. Sixty seconds before
 expiry the frame emits `session-expiring`, your page mints a fresh session
 server-side and hands it over with `editor.setSession(session)`, and the
 canvas, selection and viewport survive. A token that dies anyway latches a
@@ -168,8 +172,8 @@ const stop = subscribeExecutionEvents({
 });
 ```
 
-The ticket mint is called before every (re)connect — tickets are single-use
-and live for seconds — and the SDK resumes via `?from=<lastEventId>` after
+The ticket mint is called before every (re)connect, because tickets are
+single-use and live for seconds. The SDK resumes via `?from=<lastEventId>` after
 its two-second reconnect delay. Terminal events (`execution.completed`,
 `.failed`, `.cancelled`) close the stream and fire `onClose`; a client must
 stop then.
@@ -178,29 +182,29 @@ stop then.
 
 A datastore-scoped embed session (`createEmbedSession({ datastoreId,
 scopes: ["datastore:read"] })`) may read its own datastore's definition,
-rows and single rows, and — with `datastore:write` — insert, upsert,
+rows and single rows. With `datastore:write` it may also insert, upsert,
 increment, update and delete rows. That is exactly what the server's scope
 gate allows and no more: the listing of every datastore is denied to a
 session (it names sibling tables), schema work (columns, clear, rename,
 drop) is denied, and another datastore's id reads as `404` so ids cannot be
 probed. The [generated permit table](/reference/api/datastores/) states the
-same verdicts per operation — the SDK's embed half and that table cannot
+same verdicts per operation. The SDK's embed half and that table cannot
 disagree, because both are generated from the surfaces that implement them.
 
 ## What the SDK does not do
 
-- **No pagination of the header-cursor listings** — `listWorkflows()` and
+- **No pagination of the header-cursor listings.** `listWorkflows()` and
   friends return one page; the body-cursor listings have
   `iterateExecutions` and `iterateDatastoreRows`. See
   [Pagination](/reference/api/pagination/).
-- **No credential storage or refresh callbacks** — rotation is mint, build a
+- **No credential storage or refresh callbacks.** Rotation is mint, build a
   new client, move work to it.
-- **No OAuth popup handling** — Google Connect is a browser flow the SDK
+- **No OAuth popup handling.** Google Connect is a browser flow the SDK
   deliberately leaves to the editor.
 - **One operation has no method**: `start-credential-oauth`, which is bound
   to a browser nonce cookie and not callable from a backend.
 
 The [examples in the SDK directory](https://github.com/kilaslab/kilas-flow/tree/main/sdk/examples)
-are complete runnable hosts — `host-page` is the minimal loop, and
+are complete runnable hosts: `host-page` is the minimal loop, and
 `reference-host` is a two-tenant integration with provisioning, webhooks and
 isolated datastores.

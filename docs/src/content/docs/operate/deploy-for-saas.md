@@ -1,21 +1,23 @@
 ---
-title: Deploy for SaaS
-description: The copy-paste topology for running KilasFlow inside a host product — schema and role isolation in a shared PostgreSQL, origin and proxy routing, sizing, pinning, and the tenant lifecycle.
+title: Deploy for a SaaS
+description: Run KilasFlow beside your own application, on the same PostgreSQL server and behind the same proxy.
 sidebar:
   order: 1.5
 ---
 
-[Deployment](/operate/deployment/) describes the three topologies and what each
-gives up. This page is the recipe for the one a host SaaS usually wants:
-KilasFlow beside the host application, on the same PostgreSQL server, isolated
-by schema and role, reached through the host's own proxy at an origin of its
-own. Everything here names the configuration keys and the SQL it takes; the
-product behaviour behind them is covered on the pages this one links to.
+This is the setup most SaaS products want. KilasFlow runs beside your
+application, on the same PostgreSQL server but in a schema of its own, with a
+role that has no rights outside it. People reach it through your own proxy, at
+an address of its own. [Deployment](/operate/deployment/) has the
+other setups and what each gives up.
 
-Nothing on this page is proven by a smoke script in this repository — the
-committed scripts cover the SQLite and Compose-PostgreSQL shapes. The SQL is
-standard PostgreSQL 16 and the rest is configuration the reference documents;
-where a claim rests on the product's code rather than a test, the page says so.
+You need a PostgreSQL server where you can create a role and a schema, and a
+proxy that can publish a second address. If you can't create a schema, a [table
+prefix](#table_prefix-when-the-schema-is-not-yours-to-take) is the fallback.
+
+No script in the repository tests this setup from end to end: the committed ones
+cover SQLite and the Compose PostgreSQL stack. The SQL below is standard
+PostgreSQL 16.
 
 ## A dedicated schema, a role, and `search_path`
 
@@ -44,25 +46,25 @@ KILASFLOW_DATABASE_DSN='postgres://kilasflow:change-me@db.internal:5432/appdb?ss
 The `options` parameter is the standard libpq startup parameter (`-c` plus a
 `key=value`, percent-encoded in the URL); the Go driver passes it through in
 the startup message. A role with no rights on `public` that connects with this
-DSN can create and reach exactly the `kilasflow` schema — the database
+DSN can create and reach exactly the `kilasflow` schema. The database
 privileges, not the prefix, are the boundary.
 
 Two notes on what this does not change:
 
 - The kilasflow role can still read *its own* tables, which include every
   tenant's credentials (sealed) and execution payloads. Schema isolation is
-  between KilasFlow and the host application, not between tenants — tenant
-  isolation is a `WHERE` clause enforced in the repository layer (see
-  [Tenancy and the embed boundary](/concepts/tenancy-and-embedding/)).
+  between KilasFlow and the host application, not between tenants. Tenant
+  isolation is a `WHERE` clause enforced in the repository layer (see [Tenancy
+  and the embed boundary](/concepts/tenancy-and-embedding/)).
 - A workflow credential naming the installation's own host, port and database
-  is refused before it dials, schema or no schema — the guard compares the
+  is refused before it dials, schema or no schema: the guard compares the
   resolved target against the DSN, not the schema (see
   [Security](/operate/security/)).
 
 ## `table_prefix`: when the schema is not yours to take
 
-Some hosts cannot grant a schema — the application's migrations own the
-database, or a platform provisioner hands out one database and no DDL rights.
+Some hosts cannot grant a schema: the application's migrations own the database,
+or a platform provisioner hands out one database and no DDL rights.
 `database.table_prefix` is for that case, and `kflow_` is the value the
 configuration reference uses in its example:
 
@@ -77,9 +79,9 @@ Its rules are enforced at boot, not advised:
 - lowercase letters, digits and underscores, ending in an underscore;
 - at most 16 characters, so the longest identifier built from it stays inside
   PostgreSQL's 63-byte name limit;
-- fixed for the life of the install — starting with a different prefix than
-  the database already holds refuses to boot rather than creating a second
-  schema alongside the populated one.
+- fixed for the life of the install. Starting with a different prefix than the
+  database already holds refuses to boot rather than creating a second schema
+  alongside the populated one.
 
 **A prefix is a naming convention, not an isolation boundary.** It stops
 table-name collisions; it does not stop the host application's role reading
@@ -105,50 +107,48 @@ Which routes must reach the process, by who uses them:
 | Continuation links (emailed, shown to a human) | `/resume/{token}`, `/approve/{token}` | Waiting runs continue or resolve through these |
 | Health checks (your orchestrator) | `/api/v1/health`, `/api/v1/ready` | Liveness and readiness; `/ready` answers 503 through a datastore migration |
 
-Set `server.public_url` (`KILASFLOW_SERVER_PUBLIC_URL`) to the address
-browsers load KilasFlow from — the origin the proxy publishes, without a
-trailing slash. Webhook lifecycle hooks tell remote services where to deliver
-from it, and the embed boundary derives the iframe's own origin from it: with
-it empty, KilasFlow works its origin out from the request's `Host`, so a proxy
-that rewrites `Host` makes every embedded save and run answer 403 while
-loading still works (see the
+Set `server.public_url` (`KILASFLOW_SERVER_PUBLIC_URL`) to the address browsers
+load KilasFlow from: the origin the proxy publishes, without a trailing slash.
+Webhook lifecycle hooks tell remote services where to deliver from it, and the
+embed boundary derives the iframe's own origin from it: with it empty, KilasFlow
+works its origin out from the request's `Host`, so a proxy that rewrites `Host`
+makes every embedded save and run answer 403 while loading still works (see the
 [operator checklist](/guides/embedding/#operator-checklist)).
 
 `embed.allowed_origins` (`KILASFLOW_EMBED_ALLOWED_ORIGINS`) lists every origin
-your pages are served from, exactly — scheme, host, port, no wildcards, no
-suffix match. A host on staging and production lists both; local development
+your pages are served from, exactly: scheme, host, port, no wildcards, no suffix
+match. A host on staging and production lists both; local development
 (`http://localhost:5173`) is another entry, not an exception. An empty list
 disables embedding entirely, which fails as an iframe that never loads.
 
 You do not write a framing CSP for KilasFlow: the process serves
 `/embed/*` with `Content-Security-Policy: frame-ancestors 'self' …`, the
-allowlist above appended as origins, and serves everything else — the
-dashboard — with `frame-ancestors 'self'` plus `X-Frame-Options: SAMEORIGIN`,
-because the operator's own pages may frame it and nobody else may. `X-Frame-Options`
-is deliberately absent on `/embed/*`: it cannot express an origin list, so a
+allowlist above appended as origins, and serves everything else, the dashboard,
+with `frame-ancestors 'self'` plus `X-Frame-Options: SAMEORIGIN`, because the
+operator's own pages may frame it and nobody else may. `X-Frame-Options` is
+deliberately absent on `/embed/*`: it cannot express an origin list, so a
 browser that still honours it would refuse the frames the allowlist permits.
 What is yours to write is the host page's own policy, if it ships one: it must
-allow KilasFlow's origin as a frame source (`frame-src`, or `child-src` on
-older policies), or the iframe dies in your page before KilasFlow sees a
-request.
+allow KilasFlow's origin as a frame source (`frame-src`, or `child-src` on older
+policies), or the iframe dies in your page before KilasFlow sees a request.
 
 **Separate database and role versus `table_prefix`** is the decision this
-section and the two above divide between them. A separate database is the
-clean cut — backup, restore, upgrade and quota stories do not have to
-disentangle two applications' rows — and costs one more thing to operate. A
-shared database with the schema recipe is nearly as clean and keeps one dump.
-The prefix alone is last: it solves collisions and nothing else.
+section and the two above divide between them. A separate database is the clean
+cut: backups, restores, upgrades and quotas do not have to disentangle two
+applications' rows. It costs one more thing to operate. A shared database with
+the schema recipe is nearly as clean and keeps one dump. The prefix alone is
+last: it solves collisions and nothing else.
 
 ## Roles and sizing
 
 One binary, three shapes via `--role` (`both` the default): `api` serves the
 API and the scheduler with no workers; `worker` runs workers with no API and
 no scheduler. A split deployment is one `api` process beside N `worker`
-processes, all on the PostgreSQL driver — a split role on SQLite is refused
-at startup (see [Deployment](/operate/deployment/#roles)). Every process needs
-the same `binary.root`, on a volume they share: files a chat message brings are
-stored by the `api` process and read by the worker that runs it, and files a
-run stores are downloaded through the `api` process.
+processes, all on the PostgreSQL driver. A split role on SQLite is refused at
+startup (see [Deployment](/operate/deployment/#roles)). Every process needs the
+same `binary.root`, on a volume they share: files a chat message brings are
+stored by the `api` process and read by the worker that runs it, and files a run
+stores are downloaded through the `api` process.
 
 Never point two installations with different databases at one `binary.root`, a
 staging copy of production included. Each server deletes the files of chat
@@ -195,15 +195,14 @@ whatever worker is free. There is no tenant-to-worker pinning.
 - **Each tenant's ingress is rate limited; the shared queue is not.** The
   `ratelimit` section bounds, per tenant, how many webhook deliveries
   (`webhook_per_minute`, default 600), manual runs (`run_per_minute`, default
-  120) and published events (`events_per_minute`, default 600) may be
-  admitted per minute — one customer's flood is answered `429` with
-  `Retry-After` and the `rate_limited` problem code before any execution
-  exists. With more than one server process behind a load balancer, set
-  `ratelimit.store: database` so the processes share one allowance;
-  in-memory buckets would each grant the full rate. A tenant's own
-  allowances override these defaults through its `rateLimit` settings
-  section (`PATCH /api/v1/tenants/{id}`; see
-  [Tenant settings](/operate/tenants/#tenant-settings)).
+  120) and published events (`events_per_minute`, default 600) may be admitted
+  per minute. One customer's flood is answered `429` with `Retry-After` and the
+  `rate_limited` problem code before any execution exists. With more than one
+  server process behind a load balancer, set `ratelimit.store: database` so the
+  processes share one allowance; in-memory buckets would each grant the full
+  rate. A tenant's own allowances override these defaults through its
+  `rateLimit` settings section (`PATCH /api/v1/tenants/{id}`; see [Tenant
+  settings](/operate/tenants/#tenant-settings)).
 - **Worker capacity is shared, and a tenant's share can be capped.** Without
   a cap, one customer's hundred concurrent runs occupy the same workers and
   connections as any other customer's. A tenant's
@@ -227,20 +226,18 @@ whatever worker is free. There is no tenant-to-worker pinning.
   tenant's least recently written conversations are evicted, whole, and no
   other tenant's are counted or touched. A tenant's
   `limits.maxChatMemoryMessages` replaces the bound for its plan. Redis Chat
-  Memory writes the session key as the raw Redis key, as n8n does: never
-  let tenants share one Redis database through it — one credential and
-  database (or ACL user) per tenant, and a prefix in the Session Key
-  expression (see
+  Memory writes the session key as the raw Redis key, as n8n does: never let
+  tenants share one Redis database through it. Use one credential and database
+  (or ACL user) per tenant, and a prefix in the Session Key expression (see
   [Safety boundaries](/concepts/safety-boundaries/#what-is-not-defended)).
 - **The JavaScript sidecar, if enabled, runs one Node process per tenant**
   with every allowlisted package in it, and `sidecar.max_processes` (default
-  16) caps how many live at once — a wait beyond the cap queues until a
-  process frees. For hundreds of tenants, raise `max_processes` and size the
-  worker host for that many Node processes (`sidecar.max_rss_mb` is the
-  per-process watchdog), or keep the sidecar off: it is opt-in, the most
-  expensive thing in the deployment, and covers the 0.46% of template demand
-  that is programmatic community packages (see
-  [JavaScript sidecar](/operate/javascript-sidecar/)).
+  16) caps how many live at once. A wait beyond the cap queues until a process
+  frees. For hundreds of tenants, raise `max_processes` and size the worker host
+  for that many Node processes (`sidecar.max_rss_mb` is the per-process
+  watchdog), or keep the sidecar off: it is opt-in, the most expensive thing in
+  the deployment, and covers the 0.46% of template demand that is programmatic
+  community packages (see [JavaScript sidecar](/operate/javascript-sidecar/)).
 
 ## Backups, pinning and upgrades on one page
 
@@ -259,25 +256,23 @@ whatever worker is free. There is no tenant-to-worker pinning.
 - **Upgrade every replica together, or not at all.** Boot applies pending
   migrations and the listener opens only when they succeed; a migration
   failure stops the container rather than degrading it. There is no
-  release-to-release compatibility promise yet — the backup is the rollback
-  plan. The full procedure, including the credential-reseal pass
-  (`kilasflow -reseal-credentials`) that a current upgrade requires once
-  every replica is new, is [Upgrades](/operate/upgrades/).
+  release-to-release compatibility promise yet: the backup is the rollback plan.
+  The full procedure, including the credential-reseal pass
+  (`kilasflow -reseal-credentials`) that a current upgrade requires once every
+  replica is new, is [Upgrades](/operate/upgrades/).
 
 ## The tenant lifecycle
 
-- **Provision**: tenant rows are operator-managed — there is no self-service
+- **Provision**: tenant rows are operator-managed, and there is no self-service
   signup endpoint. `POST /api/v1/tenants` (operator key) creates the customer;
   the first API key per tenant is minted by the operator through
   `POST /api/v1/tenants/{id}/api-keys`, because key creation is scoped to the
-  caller's own tenant. Your backend holds that key; the end user never sees
-  it. The whole sequence is
-  [Tenants, provisioning and identity](/operate/tenants/).
+  caller's own tenant. Your backend holds that key; the end user never sees it.
+  The whole sequence is [Tenants, provisioning and identity](/operate/tenants/).
 - **Operate**: your backend mints embed sessions per page load, re-checking
   entitlement each time. The whole path is
   [Embedding and multi-tenancy](/guides/embedding/).
 - **Offboard**: `DELETE /api/v1/tenants/{id}` removes the customer and
-  everything KilasFlow holds for it, irreversibly, in an order forced by
-  foreign keys — including the physical datastore tables. The steps and the
-  transactional behaviour are on
-  [Tenant deletion](/operate/tenant-deletion/).
+  everything KilasFlow holds for it, irreversibly, including the physical
+  datastore tables, in an order forced by foreign keys. The steps and the
+  transactional behaviour are on [Tenant deletion](/operate/tenant-deletion/).

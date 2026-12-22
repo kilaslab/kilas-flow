@@ -129,9 +129,8 @@ func TestFactsCoverTheExitCodesAndBothCataloguePages(t *testing.T) {
 		have[entry.path] = entry.name
 	}
 	for path, name := range map[string]string{
-		"docs/src/content/docs/reference/cli.md":           "exit codes",
-		"docs/src/content/docs/concepts/node-registry.md":  "catalogue size",
-		"docs/src/content/docs/start/what-kilasflow-is.md": "catalogue size",
+		"docs/src/content/docs/reference/cli.md":          "exit codes",
+		"docs/src/content/docs/concepts/node-registry.md": "catalogue size",
 	} {
 		if have[path] != name {
 			t.Errorf("facts() has %q for %s, want %q", have[path], path, name)

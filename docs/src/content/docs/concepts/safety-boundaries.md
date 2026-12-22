@@ -1,24 +1,24 @@
 ---
 title: Safety boundaries
-description: Everything a running workflow can and cannot reach, in one place, so an operator does not have to read Go to find out.
+description: Everything a running workflow can and cannot reach, on one page.
 sidebar:
   order: 9
 ---
 
-A workflow is authored by whoever can edit it, which in an embedded multi-tenant
-deployment is a customer's end user. This page enumerates what such a workflow
-can reach and what stops it, so you can answer that question without reading the
-source.
+Anyone who can edit a workflow can make your server do things. When you embed
+KilasFlow, that person may be a customer of your customer. So KilasFlow limits
+what a workflow can reach: the addresses it calls, the databases it opens, the
+code it runs, the files it stores and the requests it accepts.
 
-It is deliberately one page rather than one per package. The boundaries are a
-single idea implemented in several places, and reading them apart is how you miss
-that two of them do not talk to each other.
+Some things are left to you. The first is sign-in: it is off by default, and
+until you turn it on, everyone who can reach the server is its administrator.
+Read [What is *not* defended](#what-is-not-defended) before you let others in.
 
 ## Outbound HTTP
 
-Every outbound request a node makes — the HTTP Request node, a declarative pack's
-generated request, a chat model call, a Telegram call, edit-time option loading —
-goes through `internal/safehttp`. Nothing gets its own `http.Client`.
+Every outbound request a node makes goes through `internal/safehttp`: the HTTP
+Request node, a declarative pack's generated request, a chat model call, a
+Telegram call, edit-time option loading. Nothing gets its own `http.Client`.
 
 Three checks run at three different moments, and the separation is the point.
 
@@ -33,10 +33,10 @@ DNS rebinding.
 
 **At dial time, on the address actually connected to.** The dialer resolves the
 host itself, walks the returned addresses in order, skips any the policy refuses,
-and connects to the **literal IP** of the first one that passes — so the address
+and connects to the **literal IP** of the first one that passes, so the address
 that was inspected is the address that was contacted. A resolver that returned a
-public address on the first lookup and a private one on the second has nothing to
-gain.
+public address on the first lookup and a private one on the second has nothing
+to gain.
 
 Note that skipping rather than failing is the behaviour: a hostname resolving to
 both a private and a public address is still reachable, over the public one. The
@@ -49,7 +49,7 @@ Refused ranges, with the reason each is on the list:
 | --- | --- |
 | loopback (`127.0.0.0/8`, `::1`) | the host's own services |
 | unspecified (`0.0.0.0`, `::`) | resolves to a local interface |
-| link-local (`169.254.0.0/16`, `fe80::/10`) | **carries the cloud metadata service — the single most valuable SSRF target on a hosted install** |
+| link-local (`169.254.0.0/16`, `fe80::/10`) | **carries the cloud metadata service, the single most valuable SSRF target on a hosted install** |
 | multicast and interface-local multicast | not a request target |
 | private (`10/8`, `172.16/12`, `192.168/16`) | the deployment's own network |
 | shared address space (`100.64.0.0/10`) | carrier-grade NAT |
@@ -65,13 +65,13 @@ The IPv6 ranges that embed an IPv4 address are refused whole rather than decoded
 because none of them is a place tenant traffic has a reason to go.
 
 **On every redirect hop.** A redirect can point anywhere, so the destination gets
-the same scheme and allowlist check the original URL did — and because each hop
-re-enters the dialer, the address check runs again as well. After five hops the
-request fails. A request carrying a credential is held tighter still: each hop
-must stay inside the credential's `allowedDomains`, a credential with an empty
-list may only stay on the first request's hostname, and no hop may step down
-from `https` to `http`. A hop that breaks one of those stops the chain with the
-last in-scope response; see [redirects](/concepts/credentials/#redirects).
+the same scheme and allowlist check the original URL did. Each hop also
+re-enters the dialer, so the address check runs again as well. After five hops
+the request fails. A request carrying a credential is held tighter still: each
+hop must stay inside the credential's `allowedDomains`, a credential with an
+empty list may only stay on the first request's hostname, and no hop may step
+down from `https` to `http`. A hop that breaks one of those stops the chain with
+the last in-scope response; see [redirects](/concepts/credentials/#redirects).
 
 **Beyond HTTP.** A mail (SMTP, IMAP), Redis or SQL host is a TCP host a
 credential names, not a URL, so it is dialled by its own code. Each applies the
@@ -99,12 +99,12 @@ The practical consequence is about which lever to reach for, not about
 all-or-nothing. `allowed_hosts` narrows by hostname and must still clear the
 address check, so it can never admit an internal target on its own. The setting
 that admits one is `outbound.allowed_private_endpoints`, which takes a literal
-`host:port` and lets that target — and nothing else — through the address guard:
+`host:port` and lets that target, and nothing else, through the address guard:
 use it for a loopback model server at `127.0.0.1:11434` instead of
-`allow_private_networks`, which lifts the guard for every outbound request in the
-installation. Do not set that one to make a test pass — a suite running with it on
-has a security posture production does not, and can never catch a regression in
-the guard.
+`allow_private_networks`, which lifts the guard for every outbound request in
+the installation. Do not set that one to make a test pass. A suite running with
+it on has a security posture production does not, and can never catch a
+regression in the guard.
 
 An entry of the form `*.example.com` matches any subdomain and **not** the bare
 parent domain.
@@ -144,14 +144,13 @@ replacement: a credential permitted to reach `example.com` still cannot reach it
 if the deployment's outbound policy refuses the resolved address.
 
 An empty list is not always "any host". A type whose service lives at one
-address is held to it — an OpenRouter key to `openrouter.ai`, a Google
-credential to Google's hosts — and a type that names its own server is held to
-that server's host: an OpenAI credential to its Base URL (`api.openai.com`
-unless set), a Telegram credential to its Bot API base URL, a WAHA credential to
-its instance. The default is applied where the
-scope is checked, so credentials stored before it existed are covered too. Only
-the generic HTTP types, and pack types that declare no default, still mean any
-host when their list is empty.
+address is held to it: an OpenRouter key to `openrouter.ai`, a Google credential
+to Google's hosts. A type that names its own server is held to that server's
+host: an OpenAI credential to its Base URL (`api.openai.com` unless set), a
+Telegram credential to its Bot API base URL, a WAHA credential to its instance.
+The default is applied where the scope is checked, so credentials stored before
+it existed are covered too. Only the generic HTTP types, and pack types that
+declare no default, still mean any host when their list is empty.
 
 Two further rules close the ways a document could aim a credential it may use.
 The compiler refuses a node that attaches a credential type the node does not
@@ -173,8 +172,8 @@ text](/concepts/credentials/#keeping-a-secret-out-of-error-text).
 
 ### The JavaScript sidecar (opt-in)
 
-The claim above — *every* outbound request a node makes goes through
-`internal/safehttp` — holds for a community node's HTTP: it is proxied back to
+The claim above, that *every* outbound request a node makes goes through
+`internal/safehttp`, holds for a community node's HTTP: it is proxied back to
 the host and issued through the same client, under the deployment's policy and
 the conjunction of every credential's `allowedDomains`.
 
@@ -193,7 +192,7 @@ There are two separate protections here and the structural one matters more.
 **A node never sees a DSN.** SQL node connections are built from scratch out of
 credential fields and opened through `database/sql`, never through KilasFlow's
 own GORM handle. There is no default connection, no inferred one, and no
-selectable one — so a workflow cannot name a connection string of its own. The
+selectable one, so a workflow cannot name a connection string of its own. The
 `internal/database` package is explicit that its handle is KilasFlow's storage
 only and is never exposed to workflows.
 
@@ -202,12 +201,12 @@ for the one case where the structural separation is not enough, because a SQLite
 credential names a filesystem path and that path could coincidentally be the
 engine's database. The guard:
 
-- refuses a URI form outright — a `file:` prefix or a `?` could carry `?mode=` or
+- refuses a URI form outright: a `file:` prefix or a `?` could carry `?mode=` or
   an attached database, so only plain file paths are accepted;
 - refuses `:memory:`, which is not a durable target;
 - resolves symlinks through the directory and then the file before comparing, so
-  `/var/…` and `/private/var/…` on macOS normalise to the same thing — exactly
-  the gap a guard must not have;
+  `/var/…` and `/private/var/…` on macOS normalise to the same thing, which
+  closes the gap two names for one file would leave;
 - compares by inode when both files exist, so a hard link or a relative spelling
   cannot slip past;
 - checks the `-wal`, `-shm` and `-journal` sidecars as well as the file itself.
@@ -248,8 +247,8 @@ A network target has its own half of the same guard. A PostgreSQL or MySQL
 credential whose database name, port and host match the installation's own DSN is
 refused before anything dials, and when the spelling differs the addresses both
 names resolve to are compared, so a second name for the same server is refused
-too. A table prefix does not scope the refusal — anything holding the connection
-can read every table under it — so the whole database is refused however the
+too. A table prefix does not scope the refusal. Anything holding the connection
+can read every table under it, so the whole database is refused however the
 credential spells its target. What this is not is a defence against the *host
 application* that shares the database: it stops KilasFlow's own SQL nodes, and a
 shared-database deployment still needs a dedicated schema.
@@ -273,14 +272,14 @@ minutes; `sql.pool_connections: 0` opens a connection for every node run.
 (default 50,000) and `sql.max_statement_timeout` (default 5 minutes); a node's own
 limits default to 10,000 rows and 30 seconds. A node asking for more than the
 ceiling is quietly clamped to it and told which values were clamped, rather than
-failing — the workflow still runs, bounded.
+failing. The workflow still runs, bounded.
 
 ## The Go Code node
 
 A Code node's Go source is compiled to a WebAssembly module and run under
 [wazero](https://wazero.io) **with no host functions at all**.
 
-The module gets WASI's standard streams and nothing else — no preopened
+The module gets WASI's standard streams and nothing else: no preopened
 directory, no environment, no arguments, no host imports. The package states the
 conclusion directly: there is no capability through which user code could reach
 the filesystem, the network, another process, or KilasFlow's own database. It is
@@ -301,7 +300,7 @@ than "it would not have compiled".
 
 These are compile-time defaults with no configuration keys. A workflow may
 **tighten** them through the node's `scriptTimeoutSeconds` and `memoryMB`
-parameters — each applied only if strictly smaller — and can never raise them.
+parameters, each applied only if strictly smaller, and can never raise them.
 
 There are three separate costs in running a Code node and only one of them is
 charged to the user's time limit: the toolchain build (cached by source hash),
@@ -342,21 +341,20 @@ choose [Node.js](#workers-of-the-nodejs-engine) in its place.
 
 **What the code can reach is what the Go behind its globals can reach, and that
 is nothing outside its own run.** The engine has no host API of its own: every
-global a script sees — `$input`, `$('Name')`, `console`, `require()` and the
-modules it returns — is a function KilasFlow wrote or a vendored library's
-(Luxon, lodash, and the `Buffer` and `URL` of goja's companion `goja_nodejs`),
-and `internal/jsrun`, the package they live in, may not import anything that
+global a script sees (`$input`, `$('Name')`, `console`, `require()` and the
+modules it returns) is a function KilasFlow wrote or one from a vendored library
+(Luxon, lodash, and the `Buffer` and `URL` of goja's companion `goja_nodejs`).
+They live in the package `internal/jsrun`, which may not import anything that
 opens a file, a socket or a process. A test in `internal/guardrails` enforces
 that on every run, rather than a review having to notice. Another walks each
 global, including a symbol-keyed one, and the own properties of each sampled
-instance, against a reviewed list. It does not call a getter or a function, so
-a value that exists only as a call's result is listed only when a sample builds
+instance, against a reviewed list. It does not call a getter or a function, so a
+value that exists only as a call's result is listed only when a sample builds
 it. It fails on anything new, and on any Go value whose fields or methods a
-script could read or call.
-`require()` answers from a fixed list — `lodash`,
-`luxon`, `crypto`, `util`, `buffer`, `url` — and there is no npm. `$env` holds
-the same `KILASFLOW_WORKFLOW_ENV_` allowlist an expression sees, and a file on an
-item crosses as its metadata, never its bytes.
+script could read or call. `require()` answers from a fixed list (`lodash`,
+`luxon`, `crypto`, `util`, `buffer`, `url`) and there is no npm. `$env` holds
+the same `KILASFLOW_WORKFLOW_ENV_` allowlist an expression sees, and a file on
+an item crosses as its metadata, never its bytes.
 
 **Code is read before it runs.** Constructs the engine would run differently
 from V8, and bodies too large or too deeply nested to parse safely, are refused
@@ -364,16 +362,17 @@ by name when the workflow is saved or imported, so a workflow that uses one
 never activates. The [Code (JavaScript)](/guides/code-javascript/#what-is-refused-and-when)
 page lists them.
 
-Every bound on a script — its own running time, its input, its returned items
-and its console output, its helper calls, its worker's heap and how many
-scripts run at once — has a default and a key, listed with the bounds that are
-fixed on the [Code (JavaScript)](/guides/code-javascript/#limits-and-configuration)
-page. A node may **tighten** the time limit and can never raise it. The time
-limit charges the user's program only — starting the engine, loading a library
-and handling the input and output are not counted — so a limit reported for
-work that plainly does not take that long means something has crept inside
-that clock. `code.javascript_enabled: false` turns the node off: it is greyed
-out in the editor and every run is refused, naming the key.
+Every bound on a script has a default and a key: its own running time, its
+input, its returned items and its console output, its helper calls, its worker's
+heap and how many scripts run at once. The [Code
+(JavaScript)](/guides/code-javascript/#limits-and-configuration) page lists
+them, along with the bounds that are fixed. A node may **tighten** the time
+limit and can never raise it. The time limit charges the user's program only:
+starting the engine, loading a library and handling the input and output are not
+counted. So a limit reported for work that plainly does not take that long means
+something has crept inside that clock. `code.javascript_enabled: false` turns
+the node off: it is greyed out in the editor and every run is refused, naming
+the key.
 
 ### Worker processes
 
@@ -393,11 +392,11 @@ fresh engine.
   keeps as many workers as it may, the worker that has been idle longest,
   another tenant's, is stopped to make room. A deployment without tenants is
   one group.
-- The server prepares every job itself — the input is encoded and checked
-  against its cap before a worker sees it — and nothing is run in the server.
-  Validation parses a node's code there, and compiles it only to see that it
-  compiles. While a script runs, the worker asks the server for what the code
-  reads from other nodes, over the same pipes.
+- The server prepares every job itself: the input is encoded and checked against
+  its cap before a worker sees it. Nothing is run in the server. Validation
+  parses a node's code there, and compiles it only to see that it compiles.
+  While a script runs, the worker asks the server for what the code reads from
+  other nodes, over the same pipes.
 - The server trusts a worker only as far as its code could go. Every message
   of a job carries that job's nonce. The input's lineage and file references
   never leave the server: a worker hands back the code's results as the JSON
@@ -417,8 +416,8 @@ fresh engine.
   server is not involved.
 - A worker's environment holds only the marker that makes it one,
   `GOMAXPROCS`, `GOMEMLIMIT`, `GOTRACEBACK`, and the server's `TZ` and
-  `ZONEINFO` if set — none of the server's configuration or secrets. It starts
-  in `/` and exits when the server closes its stdin.
+  `ZONEINFO` if set. It holds none of the server's configuration or secrets. It
+  starts in `/` and exits when the server closes its stdin.
 - On Linux, each worker also has an address-space limit of four times its heap
   ceiling plus 3 GiB, which turns an allocation no watchdog could stop into the
   worker failing to allocate; sets its `oom_score_adj` to 1000, so the kernel
@@ -455,13 +454,14 @@ engine and stayed in a worker never sees another tenant's jobs. A tenant's
 script that finds no worker of its own pays that cold start once.
 
 **What the kernel will not grant costs that layer and nothing else.** The server
-asks for the strongest start first and falls back when the kernel refuses it —
+asks for the strongest start first and falls back when the kernel refuses it.
 Docker's default seccomp profile refuses user namespaces, for one. It keeps to
 what it got once a worker has started with it, and asks for the stronger start
-again every ten minutes, since a refusal can pass; a start that fails whatever it
-asks for, such as a binary the worker may not run, gives nothing up. A worker whose kernel has no landlock (before Linux 5.13, or with
-the LSM not enabled) runs without it. The server logs once, when its first worker
-starts, which layers are in place and which are missing and why:
+again every ten minutes, since a refusal can pass; a start that fails whatever
+it asks for, such as a binary the worker may not run, gives nothing up. A worker
+whose kernel has no landlock (before Linux 5.13, or with the LSM not enabled)
+runs without it. The server logs once, when its first worker starts, which
+layers are in place and which are missing and why:
 
 ```text
 level=INFO msg="JavaScript workers are confined" active="user namespace, PID namespace, network namespace, IPC namespace, undumpable, landlock (files, TCP, signals)"
@@ -481,14 +481,14 @@ What the layers do not cover, so that nobody reads more into them:
 - Landlock does not govern connecting to a Unix socket by its path, such as a
   local database's. The network namespace does not either; a configured worker
   user whose permissions exclude the socket does.
-- Where the kernel grants no PID namespace and no worker user is configured —
-  which is the case for the distroless image under Docker's default seccomp
-  profile — the worker runs as the server's user. Landlock then keeps its
-  tracing to itself on any kernel, but its signals only from Linux 6.12: on
-  older kernels such as 5.15, 6.1 or 6.6, code that escaped the engine could
-  signal the server, and on any kernel it could change the server's resource
-  limits. Close this by configuring a worker user, or by allowing user
-  namespaces (a seccomp profile that allows `clone` with `CLONE_NEWUSER`).
+- Where the kernel grants no PID namespace and no worker user is configured, the
+  worker runs as the server's user. That is the case for the distroless image
+  under Docker's default seccomp profile. Landlock then keeps its tracing to
+  itself on any kernel, but its signals only from Linux 6.12: on older kernels
+  such as 5.15, 6.1 or 6.6, code that escaped the engine could signal the
+  server, and on any kernel it could change the server's resource limits. Close
+  this by configuring a worker user, or by allowing user namespaces (a seccomp
+  profile that allows `clone` with `CLONE_NEWUSER`).
 - There is deliberately no seccomp filter. A system-call profile is left to a
   change written and reviewed by a person.
 
@@ -562,10 +562,11 @@ Agents of one machine share its user, its disk and its memory. The
 ## Expressions
 
 A node parameter cannot become code. The [expression grammar](/concepts/expressions/)
-is a root followed by field reads and calls from a closed allowlist — no
-operators, no bare identifiers, no general call syntax — so `require('fs')` is
-not blocked by a denylist, it cannot be written. Unknown functions fail at parse
-time, which means at save time.
+starts from a fixed set of roots such as `$json`, and allows field reads,
+operators and calls to functions on a closed list. It has no statements, no
+assignment and no access to the host. No denylist blocks `require('fs')`: it
+cannot be written. Unknown functions fail at parse time,
+which means at save time.
 
 `$env` exposes only variables prefixed `KILASFLOW_WORKFLOW_ENV_`, so a workflow
 cannot read the database DSN or the credential master key out of the process
@@ -576,9 +577,9 @@ environment. The allowlist is built once at composition; nothing reads
 
 Binary payloads are bounded by `binary.max_bytes`, default 16 MiB, and an
 oversized write is refused rather than truncated. The store is scoped to the
-tenant and execution before an executor sees it. Every path segment — tenant,
-execution and reference ID alike — is validated against a conservative pattern
-rather than trusting where it came from.
+tenant and execution before an executor sees it. Every path segment (tenant,
+execution and reference ID alike) is validated against a conservative pattern,
+wherever it came from.
 
 An unset `binary.root` disables payload storage entirely, and a node that needs
 it fails with a message saying so rather than silently dropping an attachment.
@@ -591,8 +592,8 @@ The [webhook surface](/concepts/webhooks/) bounds the request body at 1 MiB
 `crypto/rand`, and every kind of miss returns an identical `404`. Every answer
 the surface sends carries a `Content-Security-Policy` sandbox without
 `allow-same-origin`, so a page a workflow returns runs in an opaque origin rather
-than as the instance, and a workflow-set policy cannot loosen it — see
-[responses render sandboxed](/concepts/webhooks/#responses-render-sandboxed).
+than as the instance, and a workflow-set policy cannot loosen it: see [responses
+render sandboxed](/concepts/webhooks/#responses-render-sandboxed).
 
 ## What is *not* defended
 
@@ -603,20 +604,22 @@ These are as important as the list above.
 administrator, and the server logs that on every boot. See
 [tenancy and the embed boundary](/concepts/tenancy-and-embedding/).
 
-**There is no general rate limiting.** The one limiter is on sign-in: ten attempts
-a minute per account and per address, plus a process-wide cap on how many password
-hashes may be computed at once, so a flood of logins cannot fill every core of the
-API. Nothing rate-limits the rest of the API, and nothing at all rate-limits the
-webhook surface — an inbound trigger is as fast as its sender chooses to make it.
+**Most of the API has no rate limit.** What starts work does: by default a tenant
+may start 120 manual runs, receive 600 webhook deliveries and publish 600 events a
+minute, and more than that answers `429`
+([settings](/operate/configuration-reference/#ratelimitrun_per_minute)). Sign-in
+allows ten attempts a minute per account and per address, and caps how many
+password hashes are computed at once. Reads and edits through the API are not
+limited.
 
 **Execution retention is off by default.** `execution.retention` deletes a
-finished execution — with its node runs and its stored payloads — once it has been
+finished execution, with its node runs and its stored payloads, once it has been
 finished for longer than the configured age, and a pruner sweeps every fifteen
 minutes. Zero, the default, keeps everything: history grows without bound and
-every input and output a workflow ever handled stays readable. Two things that are
-not retention policies are easy to confuse with one: reclaiming an expired lease
-deletes that execution's node runs so the recovered attempt can rewrite them, and
-a suspension keeps the checkpoint it will resume from.
+every input and output a workflow ever handled stays readable. Two things that
+are not retention policies are easy to confuse with one: reclaiming an expired
+lease deletes that execution's node runs so the recovered attempt can rewrite
+them, and a suspension keeps the checkpoint it will resume from.
 
 **A recovered execution re-runs from the beginning.** A suspension is the only
 thing that carries a checkpoint; a worker that died mid-run is reclaimed and
@@ -625,31 +628,31 @@ them twice. After two hand-offs the execution is settled `failed` rather than ru
 again, which bounds the repeats but not the first duplication.
 
 **A wait no longer holds a worker, but it does hold a row.** A `Wait` node parks
-the execution in storage — status `waiting`, no worker and no lease — so a pause
-of hours costs a row rather than a slot and the pool of
+the execution in storage, with status `waiting`, no worker and no lease. A pause
+of hours costs a row rather than a slot, and the pool of
 `execution.max_concurrent` (10 by default) stays free for other runs. What is
-bounded is the suspension: seven days at most, and a call-resumed wait that nobody
-answers fails by name at its own deadline. A run's own budget is still
+bounded is the suspension: seven days at most, and a call-resumed wait that
+nobody answers fails by name at its own deadline. A run's own budget is still
 `execution.default_timeout` (2 minutes) unless the workflow names its own
 `settings.executionTimeout`.
 
 **The tenant's own writers can exfiltrate any unscoped credential in their
-tenant.** No credential endpoint returns a plaintext secret — reads come back
-redacted, and the one path that decrypts is called only by the runtime — but a
+tenant.** No credential endpoint returns a plaintext secret: reads come back
+redacted, and the one path that decrypts is called only by the runtime. But a
 dashboard user or a tenant-wide API key that can author and run a workflow can
 point a credential at a host they control and read it off the wire, subject only
 to that credential's allowed domains (its type's default when none were saved)
 and the egress policy. A generic HTTP credential saved with no allowed domains
-is therefore readable by anyone with that access, which should be granted on
-that basis — or the credential scoped.
+is therefore readable by anyone with that access. Grant the access on that
+basis, or scope the credential.
 
 The two narrowed callers are held back from exactly this. An
 [embed session](/concepts/tenancy-and-embedding/) and a scoped API key may not
 save, publish, restore, run or retry a document that attaches an unscoped
 credential, and a credential they may attach is refused at every host outside
 its scope whatever URL they type. The rule does not try to predict which host a
-node will reach — an expression in a URL decides that at run time — it asks
-instead that every credential such a caller's document carries be bounded.
+node will reach, because an expression in a URL decides that at run time. It
+asks instead that every credential such a caller's document carries be bounded.
 
 **Redis Chat Memory keys are the session key, unprefixed.** For n8n
 compatibility the Redis Chat Memory node writes a conversation to the Redis key
@@ -672,7 +675,7 @@ workflow and session in the server's own database, and bounded per tenant by
 **Storage keeps what the caller sent.** Redaction is a read-surface guarantee:
 API responses, the live event feed and the inspector withhold credential keys and
 normalise header names, but a raw table dump, a database backup or a support
-export carries inbound trigger headers and bodies exactly as they arrived — with
+export carries inbound trigger headers and bodies exactly as they arrived, with
 one exception: the header a Header-auth trigger verified is withheld by the name
 its credential gives before the delivery is stored, since that value is the
 shared secret. See [the security posture](/operate/security/) for what that asks
@@ -683,10 +686,10 @@ of an operator.
 `config.example.yaml` and
 [the configuration reference](/operate/configuration-reference/) are generated
 from the `Config` structs by `make generate-config-reference`, not written by
-hand, so every section the code defines appears in both — the pages on this site
-name the keys they rely on rather than reproducing the list. A struct change with
-no regenerated pair fails `make generate-config-reference-check`, which is what
-stops a list like this one from silently going stale.
+hand, so every section the code defines appears in both. The pages on this site
+name the keys they rely on rather than reproducing the list. A struct change
+with no regenerated pair fails `make generate-config-reference-check`, which is
+what stops a list like this one from silently going stale.
 
 ## Source
 
