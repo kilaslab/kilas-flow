@@ -72,6 +72,17 @@ const (
 	redisMaxScans  = 10000
 )
 
+// When a Set stores its value.
+const (
+	redisStoreAlways    = "always"
+	redisStoreIfMissing = "ifMissing"
+	redisStoreIfExists  = "ifExists"
+)
+
+func redisCondition(parameters map[string]any) string {
+	return textValue(parameters["condition"], redisStoreAlways)
+}
+
 // redisRequiredText names, per operation, the text parameters that must be
 // set. Shared by save-time validation and the run.
 var redisRequiredText = map[string][]string{
@@ -167,6 +178,17 @@ func redisNode() node.Definition {
 				Key: "ttl", Label: "TTL", Kind: node.PropertyNumber, Default: 60,
 				Description: "Seconds until the key expires, when Expire is on.",
 				VisibleWhen: only(redisOperationIncr, redisOperationSet),
+			},
+			{
+				Key: "condition", Label: "Store", Kind: node.PropertyOptions, Default: redisStoreAlways,
+				Options: []node.PropertyOption{
+					{Label: "Always", Value: redisStoreAlways},
+					{Label: "Only if the key does not exist", Value: redisStoreIfMissing},
+					{Label: "Only if the key exists", Value: redisStoreIfExists},
+				},
+				Description: "With a condition the item gets a stored field, true or false, and Redis decides it at once however many runs ask together. " +
+					"Only if the key does not exist is a lock, or a guard against doing something twice: set Expire, and go on only when stored is true. Text values only.",
+				VisibleWhen: only(redisOperationSet),
 			},
 			{
 				Key: "keyPattern", Label: "Key Pattern", Kind: node.PropertyString,
@@ -419,10 +441,19 @@ func (run *redisRun) one(operation string, parameters map[string]any, item workf
 		return []workflow.Item{item}, nil
 
 	case redisOperationSet:
-		if err := run.write(parameters); err != nil {
+		stored, err := run.write(parameters)
+		if err != nil {
 			return nil, err
 		}
-		return []workflow.Item{item}, nil
+		if redisCondition(parameters) == redisStoreAlways {
+			return []workflow.Item{item}, nil
+		}
+		told := cloneItem(item)
+		if told.JSON == nil {
+			told.JSON = map[string]any{}
+		}
+		told.JSON["stored"] = stored
+		return []workflow.Item{told}, nil
 	}
 	return nil, redisUnsupportedOperation(operation)
 }
@@ -477,7 +508,7 @@ func (run *redisRun) elements(command ...string) (any, error) {
 }
 
 // write stores the Set operation's value under its key type.
-func (run *redisRun) write(parameters map[string]any) error {
+func (run *redisRun) write(parameters map[string]any) (bool, error) {
 	key := redisText(parameters, "key")
 	value := parameters["value"]
 	keyType := textValue(parameters["keyType"], redisTypeAutomatic)
@@ -490,10 +521,14 @@ func (run *redisRun) write(parameters map[string]any) error {
 		case map[string]any:
 			keyType = redisTypeHash
 		default:
-			return fmt.Errorf("the value is neither text, an array nor an object, so its key type cannot be chosen automatically: set Key Type")
+			return false, fmt.Errorf("the value is neither text, an array nor an object, so its key type cannot be chosen automatically: set Key Type")
 		}
 	}
 	seconds, expires := redisTTL(parameters)
+	condition := redisCondition(parameters)
+	if condition != redisStoreAlways && keyType != redisTypeString {
+		return false, fmt.Errorf("a %s cannot be stored on a condition: only a text value can", keyType)
+	}
 
 	switch keyType {
 	case redisTypeString:
@@ -503,29 +538,39 @@ func (run *redisRun) write(parameters map[string]any) error {
 		if expires {
 			command = append(command, "EX", seconds)
 		}
-		_, err := run.client.Do(run.ctx, command...)
-		return err
+		switch condition {
+		case redisStoreAlways:
+		case redisStoreIfMissing:
+			command = append(command, "NX")
+		case redisStoreIfExists:
+			command = append(command, "XX")
+		default:
+			return false, fmt.Errorf("store %q is not supported: use always, ifMissing or ifExists", condition)
+		}
+		// Redis answers OK, or nothing when the condition did not hold.
+		reply, err := run.client.Do(run.ctx, command...)
+		return reply != nil, err
 
 	case redisTypeHash:
 		fields, err := redisHashFields(value, redisBool(parameters, "valueIsJSON", true))
 		if err != nil {
-			return err
+			return false, err
 		}
 		if _, err := run.client.Do(run.ctx, append([]string{"HSET", key}, fields...)...); err != nil {
-			return err
+			return false, err
 		}
 
 	case redisTypeList:
 		elements, isArray := redisArray(value)
 		if !isArray {
-			return fmt.Errorf("a list value must be a JSON array")
+			return false, fmt.Errorf("a list value must be a JSON array")
 		}
 		// By position, as n8n's node writes it: element N replaces the list's
 		// element N. Redis refuses a position the list does not have, so this
 		// rewrites an existing list and Push is what creates or grows one.
 		for index, element := range elements {
 			if _, err := run.client.Do(run.ctx, "LSET", key, strconv.Itoa(index), element); err != nil {
-				return fmt.Errorf("list position %d: %w", index, err)
+				return false, fmt.Errorf("list position %d: %w", index, err)
 			}
 		}
 
@@ -535,20 +580,20 @@ func (run *redisRun) write(parameters map[string]any) error {
 			members = []string{textValue(value, "")}
 		}
 		if len(members) == 0 {
-			return fmt.Errorf("a set value needs at least one member")
+			return false, fmt.Errorf("a set value needs at least one member")
 		}
 		if _, err := run.client.Do(run.ctx, append([]string{"SADD", key}, members...)...); err != nil {
-			return err
+			return false, err
 		}
 
 	default:
-		return fmt.Errorf("key type %q is not supported: use automatic, string, hash, list or sets", keyType)
+		return false, fmt.Errorf("key type %q is not supported: use automatic, string, hash, list or sets", keyType)
 	}
 	if expires {
 		_, err := run.client.Do(run.ctx, "EXPIRE", key, seconds)
-		return err
+		return true, err
 	}
-	return nil
+	return true, nil
 }
 
 func (run *redisRun) expire(key string, parameters map[string]any) error {

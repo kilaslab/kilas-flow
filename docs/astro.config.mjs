@@ -77,6 +77,7 @@ const sidebar = [
 			{ label: 'Get notified of results', slug: 'guides/get-notified' },
 			{ label: 'Tenant notifications', slug: 'operate/notifications' },
 			{ label: 'Using the host SDK', slug: 'guides/sdk' },
+			{ label: 'Sign up and log in', slug: 'guides/sign-up-and-log-in' },
 			{ label: 'Idempotent requests', slug: 'guides/idempotency' },
 			{ label: 'Import and export n8n workflows', slug: 'guides/n8n-migration' },
 		],

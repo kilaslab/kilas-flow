@@ -79,7 +79,29 @@ func cryptoToKilas(node Node) (map[string]any, []Unsupported) {
 }
 
 func cryptoToN8N(node workflow.Node) (map[string]any, []Lossy) {
-	return copyToN8N(node.Parameters, cryptoParameterKeys...), nil
+	parameters := copyToN8N(node.Parameters, cryptoParameterKeys...)
+	switch action, _ := node.Parameters["action"].(string); action {
+	case "hashPassword", "verifyPassword":
+		return parameters, []Lossy{{
+			Severity: SeverityLossy, Field: "action",
+			Reason: "n8n's Crypto node has no password hashing: replace this node before running the workflow there",
+		}}
+	}
+	return parameters, nil
+}
+
+// redisToN8N copies the parameters, which are n8n's own but for the condition a
+// Set may have.
+func redisToN8N(node workflow.Node) (map[string]any, []Lossy) {
+	parameters, issues := packToN8N(node)
+	if condition, _ := parameters["condition"].(string); condition != "" && condition != "always" {
+		issues = append(issues, Lossy{
+			Severity: SeverityLossy, Field: "condition",
+			Reason: "n8n's Redis node stores always: a lock or a guard made with this node does not hold there",
+		})
+	}
+	delete(parameters, "condition")
+	return parameters, issues
 }
 
 // --- XML -----------------------------------------------------------------------

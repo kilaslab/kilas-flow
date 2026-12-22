@@ -59,7 +59,7 @@ func RegisterAll(registry *Registry) error {
 		},
 		{
 			ID: "jwtAuth", DisplayName: "JWT Auth",
-			Description: "Holds the key that verifies incoming JSON Web Tokens.",
+			Description: "Holds the key that verifies incoming JSON Web Tokens, and signs them in the JWT node.",
 			Properties: []property.PropertyDefinition{
 				{
 					Key: "keyType", Label: "Key Type", Kind: property.KindOptions, Required: true, Default: "passphrase",
@@ -72,7 +72,7 @@ func RegisterAll(registry *Registry) error {
 					Key: "secret", Label: "Secret", Kind: property.KindString,
 					TypeOptions: &property.TypeOptions{Password: true},
 					VisibleWhen: []property.VisibilityCondition{{Key: "keyType", Equals: "passphrase"}},
-					Description: "The shared secret an HMAC-signed token was signed with.",
+					Description: "The shared secret tokens are signed and verified with. Use at least 32 random characters.",
 				},
 				{
 					Key: "publicKey", Label: "Public Key", Kind: property.KindString,
@@ -84,7 +84,7 @@ func RegisterAll(registry *Registry) error {
 					Key: "privateKey", Label: "Private Key", Kind: property.KindString,
 					TypeOptions: &property.TypeOptions{Password: true},
 					VisibleWhen: []property.VisibilityCondition{{Key: "keyType", Equals: "pemKey"}},
-					Description: "Kept so a payload written by n8n's JWT credential is stored unchanged; inbound verification reads the public key.",
+					Description: "PEM-encoded private key the JWT node signs with. Verifying needs only the public key.",
 				},
 				{
 					Key: "algorithm", Label: "Algorithm", Kind: property.KindOptions, Required: true, Default: "HS256",
@@ -98,7 +98,8 @@ func RegisterAll(registry *Registry) error {
 			},
 			Secrets: []string{"secret", "privateKey"},
 			// No Authenticate descriptor: this credential verifies callers
-			// arriving at us, it does not sign our outbound requests.
+			// arriving at us and signs tokens for them, it does not sign our
+			// outbound requests.
 			NeverSentOverHTTP: true,
 		},
 		{

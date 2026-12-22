@@ -526,3 +526,38 @@ func TestRedisGivesUpOnACommandTheServerNeverAnswers(t *testing.T) {
 		t.Fatalf("the node waited %s for a server that never answered", elapsed)
 	}
 }
+
+// With a condition Redis decides whether the value is stored, in the one
+// command that stores it, and the item says so.
+func TestRedisStoresOnACondition(t *testing.T) {
+	t.Parallel()
+
+	server := redistest.Start(t)
+	set := func(condition, value string) any {
+		t.Helper()
+		items := runRedis(t, server, map[string]any{"operation": "set", "key": "lock", "keyType": "string", "value": value,
+			"expire": true, "ttl": float64(30), "condition": condition}, workflow.Item{JSON: map[string]any{"order": "7"}})
+		if len(items) != 1 || items[0]["order"] != "7" {
+			t.Fatalf("items = %v, want the item that came in", items)
+		}
+		return items[0]["stored"]
+	}
+	if set("ifExists", "a") != false || set("ifMissing", "b") != true || set("ifMissing", "c") != false || set("ifExists", "d") != true {
+		t.Error("the conditions were not told apart")
+	}
+	if set("always", "e") != nil {
+		t.Error("an unconditional set says whether it stored")
+	}
+	if command := redisCommand(server, "SET"); command != "SET lock a EX 30 XX" {
+		t.Errorf("sent %q, want the condition in the command", command)
+	}
+	wantRedisItems(t, "read back", runRedis(t, server, map[string]any{"operation": "get", "key": "lock", "propertyName": "v"}), map[string]any{"v": "e"})
+	for name, parameters := range map[string]map[string]any{
+		"a hash":             {"operation": "set", "key": "h", "keyType": "hash", "value": map[string]any{"a": "1"}, "condition": "ifMissing"},
+		"a condition of old": {"operation": "set", "key": "h", "keyType": "string", "value": "x", "condition": "maybe"},
+	} {
+		if _, err := runRedisWith(t, redisPolicy(server), redisCredential(server, nil), parameters); err == nil {
+			t.Errorf("%s was stored", name)
+		}
+	}
+}

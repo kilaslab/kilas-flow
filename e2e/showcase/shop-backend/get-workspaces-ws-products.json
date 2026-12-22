@@ -1,0 +1,345 @@
+{
+	"schemaVersion": 1,
+	"name": "GET /workspaces/:ws/products",
+	"nodes": [
+		{
+			"id": "n1",
+			"name": "Request",
+			"type": "kilasflow.apiEndpoint",
+			"typeVersion": 1,
+			"position": {
+				"x": 0,
+				"y": 0
+			},
+			"parameters": {
+				"method": "GET",
+				"version": "v1",
+				"path": "/workspaces/:ws/products",
+				"summary": "List products, cached for a minute",
+				"responseMode": "responseNode",
+				"authentication": "jwtAuth",
+				"options": {
+					"paramsSchema": "{\"type\": \"object\", \"required\": [\"ws\"], \"properties\": {\"ws\": {\"type\": \"integer\", \"minimum\": 1}}}"
+				}
+			},
+			"credentials": {
+				"jwtAuth": "jwtAuth"
+			}
+		},
+		{
+			"id": "n2",
+			"name": "Member?",
+			"type": "kilasflow.postgres",
+			"typeVersion": 2,
+			"position": {
+				"x": 300,
+				"y": 0
+			},
+			"parameters": {
+				"operation": "executeQuery",
+				"query": "SELECT count(*)::int AS n FROM members WHERE workspace_id = $1::bigint AND user_id = $2::bigint",
+				"queryParameters": {
+					"mode": "expression",
+					"value": "{{ JSON.stringify([$json.params.ws, $json.jwtPayload.sub]) }}"
+				}
+			},
+			"credentials": {
+				"postgres": "postgres"
+			}
+		},
+		{
+			"id": "n3",
+			"name": "Allowed",
+			"type": "kilasflow.if",
+			"typeVersion": 1,
+			"position": {
+				"x": 600,
+				"y": 0
+			},
+			"parameters": {
+				"conditions": {
+					"combinator": "and",
+					"options": {},
+					"conditions": [
+						{
+							"leftValue": {
+								"mode": "expression",
+								"value": "{{ $json.n }}"
+							},
+							"rightValue": 0,
+							"operator": {
+								"type": "number",
+								"operation": "gt"
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"id": "n4",
+			"name": "Read cache",
+			"type": "kilasflow.redis",
+			"typeVersion": 1,
+			"position": {
+				"x": 900,
+				"y": 0
+			},
+			"parameters": {
+				"operation": "get",
+				"key": {
+					"mode": "expression",
+					"value": "products:{{ $('Request').first().json.params.ws }}"
+				},
+				"propertyName": "cached",
+				"keyType": "string"
+			},
+			"credentials": {
+				"redis": "redis"
+			}
+		},
+		{
+			"id": "n5",
+			"name": "Hit?",
+			"type": "kilasflow.if",
+			"typeVersion": 1,
+			"position": {
+				"x": 1200,
+				"y": 0
+			},
+			"parameters": {
+				"conditions": {
+					"combinator": "and",
+					"options": {},
+					"conditions": [
+						{
+							"leftValue": {
+								"mode": "expression",
+								"value": "{{ $json.cached }}"
+							},
+							"rightValue": "",
+							"operator": {
+								"type": "string",
+								"operation": "notEmpty",
+								"singleValue": true
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"id": "n6",
+			"name": "From cache",
+			"type": "kilasflow.respondToWebhook",
+			"typeVersion": 1,
+			"position": {
+				"x": 1500,
+				"y": 0
+			},
+			"parameters": {
+				"respondWith": "json",
+				"responseCode": 200,
+				"responseBodyJSON": {
+					"mode": "expression",
+					"value": "{{ $json.cached }}"
+				}
+			}
+		},
+		{
+			"id": "n7",
+			"name": "Read products",
+			"type": "kilasflow.postgres",
+			"typeVersion": 2,
+			"position": {
+				"x": 1500,
+				"y": 170
+			},
+			"parameters": {
+				"operation": "executeQuery",
+				"query": "SELECT coalesce(json_agg(json_build_object('sku', sku, 'name', name, 'price', price, 'stock', stock) ORDER BY id), '[]')::text AS list FROM products WHERE workspace_id = $1::bigint",
+				"queryParameters": {
+					"mode": "expression",
+					"value": "{{ JSON.stringify([$('Request').first().json.params.ws]) }}"
+				}
+			},
+			"credentials": {
+				"postgres": "postgres"
+			}
+		},
+		{
+			"id": "n8",
+			"name": "Fill cache",
+			"type": "kilasflow.redis",
+			"typeVersion": 1,
+			"position": {
+				"x": 1800,
+				"y": 170
+			},
+			"parameters": {
+				"operation": "set",
+				"key": {
+					"mode": "expression",
+					"value": "products:{{ $('Request').first().json.params.ws }}"
+				},
+				"value": {
+					"mode": "expression",
+					"value": "{{ $json.list }}"
+				},
+				"keyType": "string",
+				"expire": true,
+				"ttl": 60
+			},
+			"credentials": {
+				"redis": "redis"
+			}
+		},
+		{
+			"id": "n9",
+			"name": "Fresh",
+			"type": "kilasflow.respondToWebhook",
+			"typeVersion": 1,
+			"position": {
+				"x": 2100,
+				"y": 170
+			},
+			"parameters": {
+				"respondWith": "json",
+				"responseCode": 200,
+				"responseBodyJSON": {
+					"mode": "expression",
+					"value": "{{ $('Read products').first().json.list }}"
+				}
+			}
+		},
+		{
+			"id": "n10",
+			"name": "Not a member",
+			"type": "kilasflow.respondToWebhook",
+			"typeVersion": 1,
+			"position": {
+				"x": 900,
+				"y": 340
+			},
+			"parameters": {
+				"respondWith": "json",
+				"responseCode": 403,
+				"responseBodyJSON": {
+					"mode": "expression",
+					"value": "{{ JSON.stringify({ error: \"You are not in this workspace.\" }) }}"
+				}
+			}
+		}
+	],
+	"connections": [
+		{
+			"id": "c1",
+			"kind": "main",
+			"source": {
+				"nodeId": "n1",
+				"port": "main"
+			},
+			"target": {
+				"nodeId": "n2",
+				"port": "main"
+			}
+		},
+		{
+			"id": "c2",
+			"kind": "main",
+			"source": {
+				"nodeId": "n2",
+				"port": "main"
+			},
+			"target": {
+				"nodeId": "n3",
+				"port": "main"
+			}
+		},
+		{
+			"id": "c3",
+			"kind": "main",
+			"source": {
+				"nodeId": "n3",
+				"port": "true"
+			},
+			"target": {
+				"nodeId": "n4",
+				"port": "main"
+			}
+		},
+		{
+			"id": "c4",
+			"kind": "main",
+			"source": {
+				"nodeId": "n4",
+				"port": "main"
+			},
+			"target": {
+				"nodeId": "n5",
+				"port": "main"
+			}
+		},
+		{
+			"id": "c5",
+			"kind": "main",
+			"source": {
+				"nodeId": "n5",
+				"port": "true"
+			},
+			"target": {
+				"nodeId": "n6",
+				"port": "main"
+			}
+		},
+		{
+			"id": "c6",
+			"kind": "main",
+			"source": {
+				"nodeId": "n5",
+				"port": "false"
+			},
+			"target": {
+				"nodeId": "n7",
+				"port": "main"
+			}
+		},
+		{
+			"id": "c7",
+			"kind": "main",
+			"source": {
+				"nodeId": "n7",
+				"port": "main"
+			},
+			"target": {
+				"nodeId": "n8",
+				"port": "main"
+			}
+		},
+		{
+			"id": "c8",
+			"kind": "main",
+			"source": {
+				"nodeId": "n8",
+				"port": "main"
+			},
+			"target": {
+				"nodeId": "n9",
+				"port": "main"
+			}
+		},
+		{
+			"id": "c9",
+			"kind": "main",
+			"source": {
+				"nodeId": "n3",
+				"port": "false"
+			},
+			"target": {
+				"nodeId": "n10",
+				"port": "main"
+			}
+		}
+	],
+	"settings": {}
+}

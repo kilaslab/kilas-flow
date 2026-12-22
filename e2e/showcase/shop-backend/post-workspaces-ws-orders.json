@@ -1,0 +1,202 @@
+{
+	"schemaVersion": 1,
+	"name": "POST /workspaces/:ws/orders",
+	"nodes": [
+		{
+			"id": "n1",
+			"name": "Request",
+			"type": "kilasflow.apiEndpoint",
+			"typeVersion": 1,
+			"position": {
+				"x": 0,
+				"y": 0
+			},
+			"parameters": {
+				"method": "POST",
+				"version": "v1",
+				"path": "/workspaces/:ws/orders",
+				"summary": "Place an order, all lines or none",
+				"responseMode": "responseNode",
+				"authentication": "jwtAuth",
+				"options": {
+					"paramsSchema": "{\"type\": \"object\", \"required\": [\"ws\"], \"properties\": {\"ws\": {\"type\": \"integer\", \"minimum\": 1}}}",
+					"bodySchema": "{\"type\": \"object\", \"required\": [\"items\"], \"properties\": {\"idempotencyKey\": {\"type\": \"string\", \"maxLength\": 80}, \"items\": {\"type\": \"array\", \"minItems\": 1, \"maxItems\": 50, \"items\": {\"type\": \"object\", \"required\": [\"sku\", \"qty\"], \"properties\": {\"sku\": {\"type\": \"string\"}, \"qty\": {\"type\": \"integer\", \"minimum\": 1, \"maximum\": 1000}}}}}}"
+				}
+			},
+			"credentials": {
+				"jwtAuth": "jwtAuth"
+			}
+		},
+		{
+			"id": "n2",
+			"name": "Take stock and place order",
+			"type": "kilasflow.postgres",
+			"typeVersion": 2,
+			"position": {
+				"x": 300,
+				"y": 0
+			},
+			"parameters": {
+				"operation": "executeQuery",
+				"query": "WITH member AS (SELECT 1 FROM members WHERE workspace_id = $1::bigint AND user_id = $2::bigint),\nreq AS (SELECT i->>'sku' AS sku, sum((i->>'qty')::int)::int AS qty FROM jsonb_array_elements($3::jsonb) i GROUP BY 1),\nrows AS (SELECT p.id, p.price, r.qty FROM products p JOIN req r USING (sku) WHERE p.workspace_id = $1::bigint AND EXISTS (SELECT 1 FROM member) ORDER BY p.id FOR UPDATE OF p),\ntaken AS (UPDATE products p SET stock = p.stock - rows.qty FROM rows WHERE p.id = rows.id AND (SELECT count(*) FROM rows) = (SELECT count(*) FROM req) RETURNING p.id, rows.price, rows.qty),\nplaced AS (INSERT INTO orders (workspace_id, user_id, total, idempotency_key) SELECT $1::bigint, $2::bigint, sum(price * qty), $4 FROM taken HAVING count(*) > 0 RETURNING id, total, status),\nlines AS (INSERT INTO order_items SELECT placed.id, taken.id, taken.qty, taken.price FROM placed, taken RETURNING 1)\nSELECT (SELECT id FROM placed)::int AS id, (SELECT total FROM placed)::int AS total, (SELECT status FROM placed) AS status, (SELECT count(*) FROM lines)::int AS lines",
+				"queryParameters": {
+					"mode": "expression",
+					"value": "{{ JSON.stringify([$json.params.ws, $json.jwtPayload.sub, JSON.stringify($json.body.items), $json.body.idempotencyKey ?? null]) }}"
+				}
+			},
+			"credentials": {
+				"postgres": "postgres"
+			},
+			"settings": {
+				"onError": "continueErrorOutput"
+			}
+		},
+		{
+			"id": "n3",
+			"name": "Placed?",
+			"type": "kilasflow.if",
+			"typeVersion": 1,
+			"position": {
+				"x": 600,
+				"y": 0
+			},
+			"parameters": {
+				"conditions": {
+					"combinator": "and",
+					"options": {},
+					"conditions": [
+						{
+							"leftValue": {
+								"mode": "expression",
+								"value": "{{ $json.id > 0 }}"
+							},
+							"rightValue": true,
+							"operator": {
+								"type": "boolean",
+								"operation": "true",
+								"singleValue": true
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"id": "n4",
+			"name": "Placed",
+			"type": "kilasflow.respondToWebhook",
+			"typeVersion": 1,
+			"position": {
+				"x": 900,
+				"y": 0
+			},
+			"parameters": {
+				"respondWith": "json",
+				"responseCode": 201,
+				"responseBodyJSON": {
+					"mode": "expression",
+					"value": "{{ JSON.stringify($json) }}"
+				}
+			}
+		},
+		{
+			"id": "n5",
+			"name": "Unknown product",
+			"type": "kilasflow.respondToWebhook",
+			"typeVersion": 1,
+			"position": {
+				"x": 900,
+				"y": 170
+			},
+			"parameters": {
+				"respondWith": "json",
+				"responseCode": 404,
+				"responseBodyJSON": {
+					"mode": "expression",
+					"value": "{{ JSON.stringify({ error: \"Unknown product or workspace.\" }) }}"
+				}
+			}
+		},
+		{
+			"id": "n6",
+			"name": "Refused",
+			"type": "kilasflow.respondToWebhook",
+			"typeVersion": 1,
+			"position": {
+				"x": 600,
+				"y": 340
+			},
+			"parameters": {
+				"respondWith": "json",
+				"responseCode": 409,
+				"responseBodyJSON": {
+					"mode": "expression",
+					"value": "{{ JSON.stringify({ error: $json.error.constraint === 'stock_not_negative' ? 'Out of stock.' : $json.error.code === '23505' ? 'This order was already placed.' : 'The order was not placed.' }) }}"
+				}
+			}
+		}
+	],
+	"connections": [
+		{
+			"id": "c1",
+			"kind": "main",
+			"source": {
+				"nodeId": "n1",
+				"port": "main"
+			},
+			"target": {
+				"nodeId": "n2",
+				"port": "main"
+			}
+		},
+		{
+			"id": "c2",
+			"kind": "main",
+			"source": {
+				"nodeId": "n2",
+				"port": "main"
+			},
+			"target": {
+				"nodeId": "n3",
+				"port": "main"
+			}
+		},
+		{
+			"id": "c3",
+			"kind": "main",
+			"source": {
+				"nodeId": "n3",
+				"port": "true"
+			},
+			"target": {
+				"nodeId": "n4",
+				"port": "main"
+			}
+		},
+		{
+			"id": "c4",
+			"kind": "main",
+			"source": {
+				"nodeId": "n3",
+				"port": "false"
+			},
+			"target": {
+				"nodeId": "n5",
+				"port": "main"
+			}
+		},
+		{
+			"id": "c5",
+			"kind": "main",
+			"source": {
+				"nodeId": "n2",
+				"port": "error"
+			},
+			"target": {
+				"nodeId": "n6",
+				"port": "main"
+			}
+		}
+	],
+	"settings": {}
+}

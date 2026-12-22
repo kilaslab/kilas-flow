@@ -1,0 +1,266 @@
+package nodes
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"math"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/golang-jwt/jwt/v5"
+
+	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/expression"
+	"github.com/kilaslab/kilas-flow/internal/jwtkey"
+	"github.com/kilaslab/kilas-flow/internal/node"
+	"github.com/kilaslab/kilas-flow/internal/workflow"
+)
+
+const (
+	JWTNodeType       = "kilasflow.jwt"
+	JWTExecutorID     = "core.jwt"
+	JWTCredentialType = "jwtAuth"
+
+	JWTOperationSign   = "sign"
+	JWTOperationVerify = "verify"
+	JWTOperationDecode = "decode"
+)
+
+// jwtNode signs and reads JSON Web Tokens with the credential an API Endpoint
+// verifies its callers with, so a login workflow hands out the tokens the
+// other endpoints accept and the secret stays in the credential.
+func jwtNode() node.Definition {
+	when := func(operations ...string) []node.VisibilityCondition {
+		conditions := make([]node.VisibilityCondition, 0, len(operations))
+		for _, operation := range operations {
+			conditions = append(conditions, node.VisibilityCondition{Key: "operation", Equals: operation})
+		}
+		return conditions
+	}
+	return node.Definition{
+		Type:        JWTNodeType,
+		Version:     workflow.V(1),
+		DisplayName: "JWT",
+		Description: "Signs a JSON Web Token, or verifies or decodes one, with the credential your endpoints check their callers with.",
+		Category:    "Transform",
+		Group:       []node.NodeGroup{node.GroupTransform},
+		Icon:        &node.NodeIcon{Light: "builtin:id-card"},
+		IconColor:   "#6366f1",
+		Subtitle:    "{{ $parameter.operation }}",
+		Inputs:      mainInput(),
+		Outputs:     mainOutput(),
+		Credentials: []node.CredentialRequirement{{
+			Type: JWTCredentialType, Required: true, VisibleWhen: when(JWTOperationSign, JWTOperationVerify),
+		}},
+		Parameters: []node.PropertyDefinition{
+			{
+				Key: "operation", Label: "Operation", Kind: node.PropertyOptions, Required: true, Default: JWTOperationSign,
+				Options: []node.PropertyOption{
+					{Label: "Sign", Value: JWTOperationSign},
+					{Label: "Verify", Value: JWTOperationVerify},
+					{Label: "Decode", Value: JWTOperationDecode},
+				},
+				Description: "Verify fails the item when the signature is wrong or the token has expired. Decode only reads what a token says and proves nothing about who wrote it.",
+			},
+			{
+				Key: "claims", Label: "Claims", Kind: node.PropertyJSON, Default: "{}",
+				Description: "What the token says, as a JSON object such as {\"sub\": \"{{ $json.id }}\", \"role\": \"admin\"}. Anyone who holds the token can read it. The time of signing is added as iat.",
+				VisibleWhen: when(JWTOperationSign),
+			},
+			{
+				Key: "expiresIn", Label: "Expires In (Seconds)", Kind: node.PropertyNumber, Default: 3600,
+				Description: "How long the token is accepted, written as exp. 0 makes one that never expires. A token cannot be taken back, so keep it short and give a longer one only to refresh it.",
+				VisibleWhen: when(JWTOperationSign),
+			},
+			{
+				Key: "token", Label: "Token", Kind: node.PropertyString,
+				Description: "The token to read. A leading \"Bearer \" is ignored.",
+				VisibleWhen: when(JWTOperationVerify, JWTOperationDecode),
+			},
+			{
+				Key: "issuer", Label: "Issuer", Kind: node.PropertyString,
+				Description: "Accept only a token whose iss claim is this. Empty accepts any.",
+				VisibleWhen: when(JWTOperationVerify),
+			},
+			{
+				Key: "audience", Label: "Audience", Kind: node.PropertyString,
+				Description: "Accept only a token whose aud claim names this. Empty accepts any.",
+				VisibleWhen: when(JWTOperationVerify),
+			},
+			{
+				Key: "dataPropertyName", Label: "Property Name", Kind: node.PropertyString,
+				Description: "The field the result is written to: token when signing and claims when reading, unless you name another. Dot notation reaches a nested field.",
+			},
+		},
+		SharedSettings: sharedSettings(),
+		ExecutorID:     JWTExecutorID,
+		Validate:       validateJWT,
+	}
+}
+
+func validateJWT(n workflow.Node) error {
+	if expression.IsExpression(n.Parameters["operation"]) {
+		return nil
+	}
+	switch operation := cryptoText(n.Parameters["operation"], JWTOperationSign); operation {
+	case JWTOperationSign:
+	case JWTOperationVerify, JWTOperationDecode:
+		if statementText(n.Parameters, "token") == "" {
+			return fmt.Errorf("token is required for the %s operation", operation)
+		}
+	default:
+		return fmt.Errorf("operation must be sign, verify or decode")
+	}
+	return nil
+}
+
+func executeJWT(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	var fields map[string]string
+	credentialFields := func() (map[string]string, error) {
+		if fields != nil {
+			return fields, nil
+		}
+		if request.Credentials == nil {
+			return nil, errors.New("credentials are not available in this runtime")
+		}
+		credential, found, err := request.ResolveAttachedCredential(ctx, ir, JWTCredentialType)
+		if err != nil {
+			return nil, err
+		}
+		if !found || credential.Type != JWTCredentialType {
+			return nil, errors.New("a JWT Auth credential is required")
+		}
+		fields = credential.Fields
+		return fields, nil
+	}
+	out := make([]workflow.Item, 0, len(input["main"]))
+	for index, item := range input["main"] {
+		parameters, err := expression.Resolve(ir.Parameters, expressionContext(item, input, request, index))
+		if err != nil {
+			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+		}
+		name, result := "claims", any(nil)
+		switch operation := cryptoText(parameters["operation"], JWTOperationSign); operation {
+		case JWTOperationSign:
+			name = "token"
+			result, err = signJWT(parameters, credentialFields)
+		case JWTOperationVerify:
+			result, err = verifyJWT(parameters, credentialFields)
+		case JWTOperationDecode:
+			claims := jwt.MapClaims{}
+			if _, _, parseErr := jwt.NewParser().ParseUnverified(presentedJWT(parameters), claims); parseErr != nil {
+				err = errors.New("this is not a JSON Web Token")
+			}
+			result = map[string]any(claims)
+		default:
+			err = fmt.Errorf("operation %q is not supported: use sign, verify or decode", operation)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
+		}
+		built := cloneItem(item)
+		if built.JSON == nil {
+			built.JSON = map[string]any{}
+		}
+		setPath(built.JSON, cryptoText(parameters["dataPropertyName"], name), result)
+		out = append(out, built)
+	}
+	return workflow.NodeOutput{out}, nil
+}
+
+func signJWT(parameters map[string]any, credential func() (map[string]string, error)) (any, error) {
+	given, err := jsonObjectParameter(parameters["claims"], "claims")
+	if err != nil {
+		return nil, err
+	}
+	// Text too: an expression that is not the whole value answers with it.
+	seconds, err := strconv.ParseFloat(cryptoText(parameters["expiresIn"], "3600"), 64)
+	if err != nil || seconds < 0 || seconds != math.Trunc(seconds) || seconds > maxJWTSeconds {
+		return nil, fmt.Errorf("expiresIn must be a whole number of seconds from 0 to %d", int64(maxJWTSeconds))
+	}
+	fields, err := credential()
+	if err != nil {
+		return nil, err
+	}
+	algorithm, key, err := jwtkey.Signing(fields)
+	if err != nil {
+		return nil, fmt.Errorf("the JWT credential %w", err)
+	}
+	now := time.Now()
+	claims := make(jwt.MapClaims, len(given)+2)
+	for claim, value := range given {
+		claims[claim] = value
+	}
+	claims["iat"] = now.Unix()
+	if seconds > 0 {
+		if _, twice := claims["exp"]; twice {
+			return nil, errors.New("the claims already hold exp: set Expires In to 0 to keep it")
+		}
+		claims["exp"] = now.Unix() + int64(seconds)
+	}
+	token, err := jwt.NewWithClaims(jwt.GetSigningMethod(algorithm), claims).SignedString(key)
+	if err != nil {
+		// The library names the key's type, never its value.
+		return nil, fmt.Errorf("sign the token: %w", err)
+	}
+	return token, nil
+}
+
+// maxJWTSeconds is a hundred years, past which a number is a mistake.
+const maxJWTSeconds = 100 * 365 * 24 * 3600
+
+func verifyJWT(parameters map[string]any, credential func() (map[string]string, error)) (any, error) {
+	fields, err := credential()
+	if err != nil {
+		return nil, err
+	}
+	algorithm, key, err := jwtkey.Verifying(fields)
+	if err != nil {
+		return nil, fmt.Errorf("the JWT credential %w", err)
+	}
+	options := []jwt.ParserOption{jwt.WithValidMethods([]string{algorithm})}
+	if issuer := cryptoText(parameters["issuer"], ""); issuer != "" {
+		options = append(options, jwt.WithIssuer(issuer))
+	}
+	if audience := cryptoText(parameters["audience"], ""); audience != "" {
+		options = append(options, jwt.WithAudience(audience))
+	}
+	claims := jwt.MapClaims{}
+	if _, err := jwt.ParseWithClaims(presentedJWT(parameters), claims, func(*jwt.Token) (any, error) { return key, nil }, options...); err != nil {
+		return nil, jwtRefusal(err)
+	}
+	return map[string]any(claims), nil
+}
+
+// jwtRefusal says why a token was refused in words that never repeat it.
+func jwtRefusal(err error) error {
+	switch {
+	case errors.Is(err, jwt.ErrTokenExpired):
+		return errors.New("the token has expired")
+	case errors.Is(err, jwt.ErrTokenNotValidYet):
+		return errors.New("the token is not valid yet")
+	case errors.Is(err, jwt.ErrTokenInvalidIssuer):
+		return errors.New("the token is from another issuer")
+	case errors.Is(err, jwt.ErrTokenInvalidAudience):
+		return errors.New("the token is for another audience")
+	case errors.Is(err, jwt.ErrTokenRequiredClaimMissing):
+		return errors.New("the token does not name the issuer or audience asked for")
+	case errors.Is(err, jwt.ErrTokenMalformed):
+		return errors.New("this is not a JSON Web Token")
+	default:
+		return errors.New("the token's signature is not valid")
+	}
+}
+
+func presentedJWT(parameters map[string]any) string {
+	token := strings.TrimSpace(textValue(parameters["token"], ""))
+	if scheme, rest, found := strings.Cut(token, " "); found && strings.EqualFold(scheme, "Bearer") {
+		return strings.TrimSpace(rest)
+	}
+	return token
+}

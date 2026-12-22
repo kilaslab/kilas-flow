@@ -1,0 +1,156 @@
+{
+	"schemaVersion": 1,
+	"name": "POST /auth/signup",
+	"nodes": [
+		{
+			"id": "n1",
+			"name": "Request",
+			"type": "kilasflow.apiEndpoint",
+			"typeVersion": 1,
+			"position": {
+				"x": 0,
+				"y": 0
+			},
+			"parameters": {
+				"method": "POST",
+				"version": "v1",
+				"path": "/auth/signup",
+				"summary": "Create an account",
+				"responseMode": "responseNode",
+				"authentication": "none",
+				"options": {
+					"bodySchema": "{\"type\": \"object\", \"required\": [\"email\", \"password\", \"name\"], \"additionalProperties\": false, \"properties\": {\"email\": {\"type\": \"string\", \"format\": \"email\"}, \"password\": {\"type\": \"string\", \"minLength\": 8, \"maxLength\": 200}, \"name\": {\"type\": \"string\", \"minLength\": 1, \"maxLength\": 80}}}"
+				}
+			}
+		},
+		{
+			"id": "n2",
+			"name": "Hash password",
+			"type": "kilasflow.crypto",
+			"typeVersion": 1,
+			"position": {
+				"x": 300,
+				"y": 0
+			},
+			"parameters": {
+				"action": "hashPassword",
+				"password": {
+					"mode": "expression",
+					"value": "{{ $json.body.password }}"
+				},
+				"dataPropertyName": "password_hash"
+			}
+		},
+		{
+			"id": "n3",
+			"name": "Create user",
+			"type": "kilasflow.postgres",
+			"typeVersion": 2,
+			"position": {
+				"x": 600,
+				"y": 0
+			},
+			"parameters": {
+				"operation": "executeQuery",
+				"query": "INSERT INTO users (email, name, password_hash) VALUES ($1,$2,$3) RETURNING id::int AS id, email, name",
+				"queryParameters": {
+					"mode": "expression",
+					"value": "{{ JSON.stringify([$json.body.email.toLowerCase(), $json.body.name, $json.password_hash]) }}"
+				}
+			},
+			"credentials": {
+				"postgres": "postgres"
+			},
+			"settings": {
+				"onError": "continueErrorOutput"
+			}
+		},
+		{
+			"id": "n4",
+			"name": "Created",
+			"type": "kilasflow.respondToWebhook",
+			"typeVersion": 1,
+			"position": {
+				"x": 900,
+				"y": 0
+			},
+			"parameters": {
+				"respondWith": "json",
+				"responseCode": 201,
+				"responseBodyJSON": {
+					"mode": "expression",
+					"value": "{{ JSON.stringify($json) }}"
+				}
+			}
+		},
+		{
+			"id": "n5",
+			"name": "Email taken",
+			"type": "kilasflow.respondToWebhook",
+			"typeVersion": 1,
+			"position": {
+				"x": 900,
+				"y": 170
+			},
+			"parameters": {
+				"respondWith": "json",
+				"responseCode": 409,
+				"responseBodyJSON": {
+					"mode": "expression",
+					"value": "{{ JSON.stringify({ error: \"That email already has an account.\" }) }}"
+				}
+			}
+		}
+	],
+	"connections": [
+		{
+			"id": "c1",
+			"kind": "main",
+			"source": {
+				"nodeId": "n1",
+				"port": "main"
+			},
+			"target": {
+				"nodeId": "n2",
+				"port": "main"
+			}
+		},
+		{
+			"id": "c2",
+			"kind": "main",
+			"source": {
+				"nodeId": "n2",
+				"port": "main"
+			},
+			"target": {
+				"nodeId": "n3",
+				"port": "main"
+			}
+		},
+		{
+			"id": "c3",
+			"kind": "main",
+			"source": {
+				"nodeId": "n3",
+				"port": "main"
+			},
+			"target": {
+				"nodeId": "n4",
+				"port": "main"
+			}
+		},
+		{
+			"id": "c4",
+			"kind": "main",
+			"source": {
+				"nodeId": "n3",
+				"port": "error"
+			},
+			"target": {
+				"nodeId": "n5",
+				"port": "main"
+			}
+		}
+	],
+	"settings": {}
+}

@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **156 distinct node types** across **165 type-and-version pairs**: 152 types (159 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **157 distinct node types** across **166 type-and-version pairs**: 153 types (160 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`.
 
@@ -91,6 +91,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.if`](#kilasflowif) | IF | 1 | Core | builtin | `n8n-nodes-base.if` |
 | [`kilasflow.informationExtractor`](#kilasflowinformationextractor) | Information Extractor | 1 | AI | builtin | — |
 | [`kilasflow.jsCode`](#kilasflowjscode) | Code (JavaScript) | 1 | Core | builtin | — |
+| [`kilasflow.jwt`](#kilasflowjwt) | JWT | 1 | Transform | builtin | — |
 | [`kilasflow.kilasflow`](#kilasflowkilasflow) | KilasFlow | 1 | Core | builtin | — |
 | [`kilasflow.limit`](#kilasflowlimit) | Limit | 1 | Flow | builtin | — |
 | [`kilasflow.linkedIn`](#kilasflowlinkedin) | LinkedIn | 1 | Communication | builtin | `n8n-nodes-base.linkedIn` |
@@ -835,7 +836,7 @@ Parameters:
 
 ## kilasflow.crypto
 
-Hashes or signs a value, or generates a random string or UUID, and writes the result to a field.
+Hashes or signs a value, hashes and checks passwords, or generates a random string or UUID, and writes the result to a field.
 
 | | |
 | --- | --- |
@@ -851,7 +852,9 @@ Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `action` | options | yes | `hash` | Hash a string, authenticate it with a secret (Hmac), sign it with an RSA or EC private key, or generate random text. Options: `hash`, `hmac`, `sign`, `generate`. |
+| `action` | options | yes | `hash` | Hash a string, authenticate it with a secret (Hmac), sign it with an RSA or EC private key, or generate random text. For a password use Hash Password and Verify Password: they are slow on purpose, so a stolen table is hard to guess through. Options: `hash`, `hashPassword`, `verifyPassword`, `hmac`, `sign`, `generate`. |
+| `password` | string | no | — | The password as the user typed it. |
+| `passwordHash` | string | no | — | The stored hash, Argon2id or bcrypt. The result is true or false. An empty one, for a user that does not exist, is false after the same time, so an answer does not tell who has an account. |
 | `type` | options | no | `MD5` | The digest. MD5 and SHA1 are checksums, not protection against a determined attacker. Options: `MD5`, `SHA1`, `SHA256`, `SHA384`, `SHA512`, `SHA3-224`, `SHA3-256`, `SHA3-384`, `SHA3-512`. |
 | `value` | string | no | — | The text to hash or sign. |
 | `dataPropertyName` | string | no | `data` | The field the result is written to. Dot notation reaches a nested field. |
@@ -2630,6 +2633,32 @@ return items;
 ` | The body of an async function: `await` works, and what it returns becomes the node's items. require() offers crypto, lodash, luxon, util, buffer and url; there is no npm, filesystem or Node.js process. this.helpers.httpRequest is sent by the server under its egress policy. |
 | `scriptTimeoutSeconds` | number | no | `10` | Bounds the code's own running time. It can lower the server's limit, never raise it. |
 
+## kilasflow.jwt
+
+Signs a JSON Web Token, or verifies or decodes one, with the credential your endpoints check their callers with.
+
+| | |
+| --- | --- |
+| Display name | JWT |
+| Category | Transform (transform) |
+| Versions | `1` |
+| Inputs | `main` (main) |
+| Outputs | `main` (main) |
+| Credentials | `jwtAuth` (required) |
+| n8n equivalent | — |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `operation` | options | yes | `sign` | Verify fails the item when the signature is wrong or the token has expired. Decode only reads what a token says and proves nothing about who wrote it. Options: `sign`, `verify`, `decode`. |
+| `claims` | json | no | `{}` | What the token says, as a JSON object such as {"sub": "{{ $json.id }}", "role": "admin"}. Anyone who holds the token can read it. The time of signing is added as iat. |
+| `expiresIn` | number | no | `3600` | How long the token is accepted, written as exp. 0 makes one that never expires. A token cannot be taken back, so keep it short and give a longer one only to refresh it. |
+| `token` | string | no | — | The token to read. A leading "Bearer " is ignored. |
+| `issuer` | string | no | — | Accept only a token whose iss claim is this. Empty accepts any. |
+| `audience` | string | no | — | Accept only a token whose aud claim names this. Empty accepts any. |
+| `dataPropertyName` | string | no | — | The field the result is written to: token when signing and claims when reading, unless you name another. Dot notation reaches a nested field. |
+
 ## kilasflow.kilasflow
 
 Lists, reads, activates and deactivates this workspace's workflows, and lists, reads and deletes its executions. It acts on the workspace the workflow belongs to, needs no credential, and cannot reach another workspace.
@@ -3628,6 +3657,7 @@ Parameters:
 | `valueIsJSON` | boolean | no | `true` | On, a hash value is a JSON object. Off, it is field and value pairs separated by spaces. |
 | `expire` | boolean | no | `false` | Give the key a time to live. |
 | `ttl` | number | no | `60` | Seconds until the key expires, when Expire is on. |
+| `condition` | options | no | `always` | With a condition the item gets a stored field, true or false, and Redis decides it at once however many runs ask together. Only if the key does not exist is a lock, or a guard against doing something twice: set Expire, and go on only when stored is true. Text values only. Options: `always`, `ifMissing`, `ifExists`. |
 | `keyPattern` | string | no | — | A Redis glob such as user:* that the returned keys match. |
 | `getValues` | boolean | no | `true` | Return each key with its value. Off returns the key names only. |
 | `list` | string | no | — | The name of the list. |
