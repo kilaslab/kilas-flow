@@ -32,6 +32,9 @@ type Options struct {
 	// HeapCeiling is the live heap, in bytes, at which a worker's watchdog
 	// stops its script. Zero means jsrun.DefaultHeapCeiling.
 	HeapCeiling uint64
+	// Node, when set, runs every job on this Node.js instead of goja. Its
+	// workers start only wholly confined: see node.go. FindNode finds it.
+	Node *NodeRuntime
 	// Command builds the command that starts one worker. The default runs
 	// this same binary as a worker. The pool owns its Stdin, Stdout and
 	// Stderr; a nil Env is replaced by the worker's minimal environment,
@@ -76,6 +79,7 @@ type Pool struct {
 	preparer    *jsrun.Runner
 	limits      jsrun.Limits
 	heapCeiling uint64
+	node        *NodeRuntime
 	command     func() *exec.Cmd
 	grace       time.Duration
 	idleTimeout time.Duration
@@ -124,6 +128,7 @@ var _ jsrun.Engine = (*Pool)(nil)
 func New(options Options) *Pool {
 	pool := &Pool{
 		heapCeiling: options.HeapCeiling,
+		node:        options.Node,
 		command:     options.Command,
 		grace:       options.Grace,
 		idleTimeout: options.IdleTimeout,
@@ -143,6 +148,10 @@ func New(options Options) *Pool {
 	} else {
 		// Never used: every start fails with userErr.
 		pool.profiles = spawnProfiles(0, 0)
+	}
+	if pool.node != nil {
+		// The strongest profile or none: node:vm keeps nothing in by itself.
+		pool.profiles = pool.profiles[:1]
 	}
 	if pool.heapCeiling == 0 {
 		pool.heapCeiling = jsrun.DefaultHeapCeiling
@@ -206,6 +215,16 @@ func (pool *Pool) Run(ctx context.Context, task jsrun.Task) (jsrun.Result, error
 	if err != nil {
 		return jsrun.Result{}, err
 	}
+	var program *jsrun.NodeProgram
+	if pool.node != nil {
+		// goja's parser decides what this server runs, on either engine.
+		prepared, err := job.NodeProgram()
+		if err != nil {
+			return jsrun.Result{}, err
+		}
+		prepared.Words["memory"] = jsrun.MemoryLimitError(pool.heapCeiling).Error()
+		program = &prepared
+	}
 	select {
 	case pool.slots <- struct{}{}:
 	case <-ctx.Done():
@@ -223,7 +242,7 @@ func (pool *Pool) Run(ctx context.Context, task jsrun.Task) (jsrun.Result, error
 	if pool.took != nil {
 		pool.took(w, task.Tenant)
 	}
-	result, err := pool.run(ctx, w, job, host)
+	result, err := pool.run(ctx, w, job, program, host)
 	pool.put(w)
 	return result, err
 }
@@ -370,6 +389,9 @@ func (pool *Pool) start(ctx context.Context) (*worker, error) {
 		if !ok && pool.uid > 0 {
 			return nil, fmt.Errorf("a worker could not start as the worker user %d, group %d, which needs CAP_SETUID and CAP_SETGID in the server and the binary executable by that user: %w", pool.uid, pool.gid, err)
 		}
+		if !ok && pool.node != nil && refusedByKernel(err) {
+			return nil, fmt.Errorf("the kernel refused %s (%w), and code.javascript_engine node runs only in one: allow the server to create them, or use goja", profile.asks, err)
+		}
 		if !ok {
 			return nil, err
 		}
@@ -386,7 +408,7 @@ func (pool *Pool) launch(ctx context.Context, profile spawnProfile) (*worker, me
 		return nil, message{}, err
 	}
 	limits := pool.limits
-	hello := message{Type: typeHello, Limits: &limits, HeapCeiling: pool.heapCeiling, AddressSpace: addressSpace(pool.heapCeiling)}
+	hello := message{Type: typeHello, Limits: &limits, HeapCeiling: pool.heapCeiling, AddressSpace: addressSpace(pool.heapCeiling), Node: pool.node}
 	if err := writeFrame(w.in, hello, ""); err != nil {
 		w.stop()
 		return nil, message{}, fmt.Errorf("saying hello: %v", err)
@@ -510,6 +532,7 @@ const (
 	attemptPastDeadline
 	attemptCancelled
 	attemptBroken
+	attemptOutOfMemory
 )
 
 // maxNodeQuestions bounds the distinct nodes one job may ask about. The
@@ -521,7 +544,7 @@ const maxNodeQuestions = 4096
 // asks once per kind, and there are two.
 const maxStaticQuestions = 2
 
-func (pool *Pool) run(ctx context.Context, w *worker, job jsrun.Job, host jsrun.Host) (jsrun.Result, error) {
+func (pool *Pool) run(ctx context.Context, w *worker, job jsrun.Job, program *jsrun.NodeProgram, host jsrun.Host) (jsrun.Result, error) {
 	var state atomic.Int32
 	claim := func(outcome int32) bool { return state.CompareAndSwap(attemptRunning, outcome) }
 	kill := func(outcome int32) {
@@ -541,7 +564,17 @@ func (pool *Pool) run(ctx context.Context, w *worker, job jsrun.Job, host jsrun.
 	calls, stopCalls := context.WithCancel(ctx)
 	defer stopCalls()
 
-	if err := pipe.write(message{Type: typeRun, Nonce: nonce, Job: &job}, job.Input); err != nil {
+	order := message{Type: typeRun, Nonce: nonce, Job: &job, Program: program}
+	var alarm wait
+	defer alarm.stop()
+	if program != nil {
+		// Its roots and its text are in the program already.
+		sent := job
+		sent.Source, sent.Roots = "", jsrun.Roots{}
+		order.Job = &sent
+		defer watchMemory(w, residentLimit(pool.heapCeiling), func() { kill(attemptOutOfMemory) })()
+	}
+	if err := pipe.write(order, job.Input); err != nil {
 		return pool.failed(ctx, w, job, &state, err)
 	}
 	// What a worker may write is bounded by the job's own caps: its results
@@ -594,6 +627,14 @@ func (pool *Pool) run(ctx context.Context, w *worker, job jsrun.Job, host jsrun.
 				if staticQuestions++; staticQuestions > maxStaticQuestions {
 					return pool.failed(ctx, w, job, &state, protocolViolation("more than %d questions about static data", maxStaticQuestions))
 				}
+			case methodWait:
+				if program == nil || m.Index < 0 || time.Duration(m.Index) > job.Limits.Timeout/time.Millisecond+1 {
+					return pool.failed(ctx, w, job, &state, protocolViolation("a wait of %d ms", m.Index))
+				}
+				alarm.set(time.Duration(m.Index)*time.Millisecond, func() {
+					_ = pipe.write(message{Type: typeReply, Nonce: nonce, ID: m.ID}, "")
+				})
+				continue
 			}
 			if len(blob) > 0 {
 				return pool.failed(ctx, w, job, &state, protocolViolation("a %s question carrying data", m.Method))
@@ -632,6 +673,59 @@ func (pool *Pool) run(ctx context.Context, w *worker, job jsrun.Job, host jsrun.
 			return result, err
 		default:
 			return pool.failed(ctx, w, job, &state, protocolViolation("a %q frame during a job", m.Type))
+		}
+	}
+}
+
+// wait is the one alarm a Node.js worker may have the server hold for it. Such
+// a worker only ever reads, so while a timer of its code and a helper call are
+// both outstanding it asks to be written to when the timer is due.
+type wait struct{ timer *time.Timer }
+
+func (w *wait) set(after time.Duration, ring func()) {
+	w.stop()
+	w.timer = time.AfterFunc(after, ring)
+}
+
+func (w *wait) stop() {
+	if w.timer != nil {
+		w.timer.Stop()
+	}
+}
+
+// memoryInterval is how often a running worker's memory is read, as often as
+// goja's own watchdog reads its heap.
+const memoryInterval = 10 * time.Millisecond
+
+// watchMemory calls over once if w comes to hold more private memory than
+// limit, until the returned function is called. A worker that ends a job still
+// holding most of its limit is retired, so that what one job left behind is
+// not counted against the next.
+func watchMemory(w *worker, limit uint64, over func()) (stop func()) {
+	done := make(chan struct{})
+	var once sync.Once
+	pid := w.cmd.Process.Pid
+	watch := func() {
+		ticker := time.NewTicker(memoryInterval)
+		defer ticker.Stop()
+		for {
+			if residentMemory(pid) > limit {
+				over()
+				return
+			}
+			select {
+			case <-done:
+				return
+			case <-ticker.C:
+			}
+		}
+	}
+	// Most jobs are over before their first reading.
+	first := time.AfterFunc(memoryInterval, watch)
+	return func() {
+		once.Do(func() { close(done) })
+		if !first.Stop() && residentMemory(pid) > limit/2 {
+			w.healthy = false
 		}
 	}
 }
@@ -688,6 +782,9 @@ func (pool *Pool) failed(ctx context.Context, w *worker, job jsrun.Job, state *a
 		return jsrun.Result{}, jsrun.TimeLimitError(job.Limits.Timeout)
 	case attemptCancelled:
 		return jsrun.Result{}, context.Cause(ctx)
+	case attemptOutOfMemory:
+		pool.logger.Warn("a JavaScript worker was killed past its memory limit", "heapCeiling", pool.heapCeiling)
+		return jsrun.Result{}, jsrun.MemoryLimitError(pool.heapCeiling)
 	}
 	status, stderr := w.state.String(), w.stderr.String()
 	pool.logger.Warn("a JavaScript worker broke off a job", "status", status, "cause", cause, "stderr", stderr)
@@ -862,12 +959,12 @@ func (d *deadline) stop() {
 	}
 }
 
-// ranOutOfMemory reads a dead worker's last words: Go's own out-of-memory
-// failure, or a SIGKILL the pool did not send, which on a server is the
+// ranOutOfMemory reads a dead worker's last words: Go's or V8's own
+// out-of-memory failure, V8's refusal of an array no heap could hold, or a SIGKILL the pool did not send, which on a server is the
 // kernel's OOM killer choosing the worker, as oom_score_adj asks it to.
 func ranOutOfMemory(status, stderr string) bool {
 	return strings.Contains(stderr, "out of memory") || strings.Contains(stderr, "cannot allocate memory") ||
-		strings.Contains(status, "signal: killed")
+		strings.Contains(stderr, "invalid size error") || strings.Contains(status, "signal: killed")
 }
 
 // addressSpace is a worker's address-space limit: generous next to its heap

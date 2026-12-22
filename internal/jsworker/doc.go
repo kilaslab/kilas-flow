@@ -73,6 +73,24 @@
 // ABI 6 (Linux 6.12), and never another process's resource limits. There is deliberately no
 // seccomp filter; see FEAT-21h6xp.
 //
+// # Workers of the Node.js engine
+//
+// With Options.Node set, a worker says the same things over the same pipes and
+// is the operator's Node.js: the kilasflow binary, started as a worker, reads
+// the hello, confines and limits itself, and executes node in its place
+// (becomeNode), which runs node/runner.js. goja is a boundary by itself;
+// node:vm is none, so here the process is the only one. Such a worker
+// therefore starts with the strongest spawn profile and a landlock domain, or
+// not at all, and only on Linux. Execution undoes the undumpable flag, and V8
+// reserves more address space than any useful limit on it, so RLIMIT_DATA, V8's
+// own heap limit and the pool's look at the worker's memory (watchMemory) take
+// those places.
+//
+// runner.js never enters Node's event loop: it reads its pipe and sleeps
+// synchronously, so nothing of the code's runs between two jobs. When a timer
+// and a helper's answer are both awaited it cannot sleep on both, and asks the
+// server for a reply at the timer's time (methodWait).
+//
 // This package starts processes, so it is kept apart from internal/jsrun,
 // which must reach no process, network or file.
 package jsworker

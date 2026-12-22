@@ -235,11 +235,11 @@
   // asBuiltIn shows the stand-in's own frame in an error's stack as the
   // built-in frame it stands for, so the console shows the code calling a
   // built-in parse, as it did before, and not a frame of the runtime's.
-  var ownFrame = /\n\tat parse \(kilasflow:errors:[^\n]*/;
+  var ownFrame = /\n(\s+)at (?:JSON\.)?parse \(kilasflow:errors:[^\n]*/;
   function asBuiltIn(error) {
     var stack = error.stack;
     defineProperty(error, 'stack', {
-      value: apply(stringReplace, stack, [ownFrame, '\n\tat parse (native)']), writable: true, enumerable: false, configurable: true,
+      value: apply(stringReplace, stack, [ownFrame, '\n$1at parse (native)']), writable: true, enumerable: false, configurable: true,
     });
     return error;
   }

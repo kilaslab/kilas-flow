@@ -1039,6 +1039,23 @@ func TestJavaScriptSettingsAreReachableFromTheEnvironment(t *testing.T) {
 	}
 }
 
+// The engine is goja unless the operator names the other, and both keys are
+// reachable from the environment.
+func TestTheJavaScriptEngineIsGojaUnlessNamed(t *testing.T) {
+	if code := Default().Code; code.JavaScriptEngine != JavaScriptEngineGoja || code.JavaScriptNodePath != "" {
+		t.Errorf("by default: engine %q, node %q", code.JavaScriptEngine, code.JavaScriptNodePath)
+	}
+	t.Setenv("KILASFLOW_CODE_JAVASCRIPT_ENGINE", "node")
+	t.Setenv("KILASFLOW_CODE_JAVASCRIPT_NODE_PATH", "/opt/node/bin/node")
+	cfg, err := Load("")
+	if err != nil {
+		t.Fatalf("Load() = %v", err)
+	}
+	if cfg.Code.JavaScriptEngine != JavaScriptEngineNode || cfg.Code.JavaScriptNodePath != "/opt/node/bin/node" {
+		t.Errorf("from the environment: engine %q, node %q", cfg.Code.JavaScriptEngine, cfg.Code.JavaScriptNodePath)
+	}
+}
+
 // wideID is 1<<32, built at run time so a 32-bit build compiles the tests.
 var wideID = int64(1) << 32
 
@@ -1050,6 +1067,7 @@ func TestJavaScriptLimitsMustBePositive(t *testing.T) {
 	}{
 		{"zero timeout", func(c *Code) { c.JavaScriptTimeout = 0 }, "code.javascript_timeout"},
 		{"timeout past the ceiling", func(c *Code) { c.JavaScriptTimeout = 6 * time.Minute }, "at most 5m0s"},
+		{"an unknown engine", func(c *Code) { c.JavaScriptEngine = "v8" }, `code.javascript_engine "v8"`},
 		{"zero input cap", func(c *Code) { c.JavaScriptMaxInputBytes = 0 }, "code.javascript_max_input_bytes"},
 		{"negative output cap", func(c *Code) { c.JavaScriptMaxOutputBytes = -1 }, "code.javascript_max_output_bytes"},
 		{"zero console cap", func(c *Code) { c.JavaScriptMaxConsoleBytes = 0 }, "code.javascript_max_console_bytes"},

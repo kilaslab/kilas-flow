@@ -273,3 +273,31 @@ func TestAPerItemRunMayMakeABudgetOfCallsPerItem(t *testing.T) {
 		t.Fatalf("Run() = %d items, %v, %d workers; want every item through on one worker", len(result.Items), err, pool.started())
 	}
 }
+
+// A timer goes off in its time while a request is out, and code that will not
+// stop is stopped there too, on one worker throughout.
+func TestATimerRunsWhileARequestIsInFlight(t *testing.T) {
+	pool := newTestPool(t, Options{Limits: jsrun.Limits{Timeout: 400 * time.Millisecond}})
+	helpers := &serverHelpers{slow: 250 * time.Millisecond}
+	result, err := pool.Run(context.Background(), jsrun.Task{Roots: jsrun.Roots{Helpers: helpers}, Source: `
+		const seen = []
+		const request = this.helpers.httpRequest({ url: 'https://example.com' }).then(() => seen.push('answer'))
+		for (const wait of [40, 5, 15]) setTimeout(() => seen.push(wait), wait)
+		await new Promise((resolve) => setTimeout(resolve, 60))
+		seen.push('after ' + seen.length)
+		await request
+		return [{ json: { seen: seen.join() } }]`})
+	if err != nil || len(result.Items) != 1 || result.Items[0].JSON["seen"] != "5,15,40,after 3,answer" {
+		t.Fatalf("Run() = %+v, %v", result.Items, err)
+	}
+	_, err = pool.Run(context.Background(), jsrun.Task{Roots: jsrun.Roots{Helpers: helpers}, Source: `
+		this.helpers.httpRequest({ url: 'https://example.com' })
+		await new Promise((resolve) => setTimeout(resolve, 5))
+		while (true) {}`})
+	if !errors.Is(err, jsrun.ErrTimeLimit) {
+		t.Fatalf("Run() error = %v, want the time limit", err)
+	}
+	if starts := pool.started(); starts != 1 {
+		t.Fatalf("%d workers started, want one", starts)
+	}
+}

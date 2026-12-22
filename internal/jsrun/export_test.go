@@ -78,3 +78,10 @@ func SetMatchTimeoutForTest(timeout time.Duration) (restore func()) {
 		matchTimeout.Unlock()
 	}
 }
+
+// RunElsewhereForTest makes every Runner hand its tasks to the engine that
+// engineFor gives it, which is told the limits and heap ceiling it was built
+// with.
+func RunElsewhereForTest(engineFor func(runner *Runner, limits Limits, heapCeiling uint64) Engine) {
+	engineForTest = func(runner *Runner) Engine { return engineFor(runner, runner.limits, runner.heapCeiling) }
+}

@@ -139,6 +139,7 @@ func TestBuiltinsThatAllocateFromANumberAreBounded(t *testing.T) {
 // under the race detector on a loaded machine, none of the time-limit risk a
 // wall clock on the whole run would carry (BUG-k99658).
 func TestDeeplyNestedArraysCannotHoldTheCPU(t *testing.T) {
+	gojaOnly(t, "V8's stack holds calls nested deeper than MaxCallDepth")
 	_, err := runAll(t, newRunner(), "let nested = []\nfor (let i = 0; i < 20000; i++) nested = [nested]\nreturn [{ json: { text: String(nested) } }]", nil)
 	if !errors.Is(err, jsrun.ErrCallDepth) {
 		t.Fatalf("Run() error = %v, want the call-depth limit", err)

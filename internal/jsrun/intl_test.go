@@ -220,7 +220,8 @@ func dateSweepRefusal(locale string, options map[string]any) string {
 	_, second := options["second"]
 	_, fraction := options["fractionalSecondDigits"]
 	_, zone := options["timeZoneName"]
-	if locale != "en-GB" || !hourGiven {
+	// V8 answers these as Node does, being Node.
+	if locale != "en-GB" || !hourGiven || onNode {
 		return ""
 	}
 	// The cycle the hour is lettered with. The sweep never combines

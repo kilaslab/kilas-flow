@@ -33,6 +33,14 @@ func expectPrinted(t *testing.T, source string, want ...string) {
 // goja's, which places a call at its opening parenthesis where V8 places it
 // at the callee.
 func TestConsoleShowsAnErrorInTheCodesOwnLines(t *testing.T) {
+	if onNode {
+		// V8 places a call at its callee.
+		expectPrinted(t, "function inner() { return new Error('boom') }\nconst error = inner()\nconsole.log(error)",
+			"Error: boom\n    at inner (Code:1:27)\n    at Code:2:15")
+		expectPrinted(t, "try { JSON.parse('{') } catch (error) { console.log(error) }",
+			"SyntaxError: Expected property name or '}' in JSON at position 1 (line 1 column 2)\n    at parse (native)\n    at Code:1:12")
+		gojaOnly(t, "columns, of which each engine has its own")
+	}
 	expectPrinted(t, "function inner() { return new Error('boom') }\nconst error = inner()\nconsole.log(error)",
 		"Error: boom\n    at inner (Code:1:27)\n    at Code:2:20")
 	expectPrinted(t, "const _ = require('lodash')\ntry { _.map([1], () => { throw new TypeError('in lodash') }) } catch (error) { console.log(error) }",
