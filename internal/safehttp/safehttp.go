@@ -41,6 +41,13 @@ type CredentialScope struct {
 	Unbounded bool
 }
 
+// NoRedirects is the scope of a request whose answer is never a redirect to
+// follow, such as one signed for its own host and path: a 30x is handed back as
+// it is, and nothing on the request goes anywhere else.
+func NoRedirects() CredentialScope {
+	return CredentialScope{AllowsHost: func(string) bool { return false }}
+}
+
 type credentialScopeKey struct{}
 
 // WithCredentialScope attaches a credential's domain bound to a request

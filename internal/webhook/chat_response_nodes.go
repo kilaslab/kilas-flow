@@ -263,7 +263,7 @@ func (handler *Handler) serveChatResponseNodes(w http.ResponseWriter, r, release
 		}
 	}
 	cancelAccept()
-	record, queued := handler.queueAdmitted(w, r, binding, payload)
+	record, queued := handler.queueAdmitted(w, r, binding, payload, message.files)
 	if !queued {
 		if claimed && r.Context().Err() == nil {
 			// Nothing ran, so the session is not left pointing at nothing.
@@ -375,8 +375,8 @@ func (handler *Handler) resumeChatSession(ctx context.Context, w http.ResponseWr
 		return execution.Record{}, 0, chatNotWaiting
 	}
 	if len(message.files) > 0 {
-		// The reply becomes the waiting node's output, and only a run's own
-		// trigger stores a message's files.
+		// The reply becomes the waiting node's output, and a message's files
+		// are only stored for the run it starts.
 		handler.count(binding.TenantID, metrics.WebhookRefused)
 		problem(w, http.StatusUnsupportedMediaType, "This chat is waiting for a text reply: send it without files.")
 		return execution.Record{}, 0, chatRefused

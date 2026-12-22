@@ -212,6 +212,9 @@ function renderCredentialTypes(credentialTypes, version) {
 		if (type.defaultDomains?.length) {
 			lines.push(`An empty allowed-domains list means **${type.defaultDomains.map((domain) => `\`${domain}\``).join(', ')}** for this type.`);
 			lines.push('');
+		} else if (type.defaultDomainPatterns?.length) {
+			lines.push(`An empty allowed-domains list means **${type.defaultDomainPatterns.map((host) => `\`${host}\``).join(', ')}** for this type, with the credential's own \`${type.defaultDomainsFrom}\` in place of \`{${type.defaultDomainsFrom}}\`.`);
+			lines.push('');
 		} else if (type.defaultDomainsFrom) {
 			lines.push(`An empty allowed-domains list means **the host of \`${type.defaultDomainsFrom}\`** for this type — the address its owner set.`);
 			lines.push('');

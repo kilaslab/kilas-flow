@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/activation"
+	"github.com/kilaslab/kilas-flow/internal/chatfiles"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/property"
@@ -360,7 +361,7 @@ func kilasFlowExecutionObject(record execution.Record, includeData bool) map[str
 	if !includeData {
 		return object
 	}
-	data := map[string]any{"input": kilasFlowRaw(record.Input), "output": kilasFlowRaw(record.Output), "error": kilasFlowRaw(record.Error)}
+	data := map[string]any{"input": kilasFlowRaw(chatfiles.Strip(record.Input)), "output": kilasFlowRaw(record.Output), "error": kilasFlowRaw(record.Error)}
 	runs := make([]any, 0, len(record.NodeRuns))
 	for _, run := range record.NodeRuns {
 		entry := map[string]any{
