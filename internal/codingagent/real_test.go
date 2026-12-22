@@ -38,13 +38,17 @@ var tools = map[Agent]struct {
 	path               string
 	model              string
 	provider           func(url string) Provider
+	// ours is what each calls a workflow's tool, and skill how it is asked for
+	// one.
+	ours  string
+	skill step
 }{
 	ClaudeCode: {"Read", "Write", "Bash", "file_path", "claude-sonnet-5-6", func(url string) Provider {
 		return Provider{Kind: ProviderAnthropic, BaseURL: url, APIKey: "sk-the-real-key"}
-	}},
+	}, "mcp__kilasflow__look_up", step{Tool: "Skill", Input: map[string]any{"skill": "kilasflow:bird-names"}}},
 	OpenCode: {"read", "write", "bash", "filePath", "some/model", func(url string) Provider {
 		return Provider{Kind: ProviderOpenAICompatible, BaseURL: url + "/v1", APIKey: "sk-the-real-key"}
-	}},
+	}, "kilasflow_look_up", step{Tool: "skill", Input: map[string]any{"name": "bird-names"}}},
 }
 
 func TestRealAgents(t *testing.T) {
@@ -233,6 +237,104 @@ func TestRealAgents(t *testing.T) {
 			_, bodies := model.seen()
 			if !strings.Contains(strings.Join(bodies, "\n"), request.Instructions) {
 				t.Error("the model was not shown the instructions")
+			}
+		})
+
+		t.Run(string(agent)+"/calls the workflow's tools", func(t *testing.T) {
+			local, model, request := setup(t, step{Tool: names.ours, Input: map[string]any{"word": "heron"}}, step{Text: "Done"})
+			seen := withTool(&request, func(ctx context.Context, _ json.RawMessage) (string, error) {
+				// Longer than OpenCode waits of its own accord.
+				select {
+				case <-time.After(7 * time.Second):
+				case <-ctx.Done():
+				}
+				return "Ardea cinerea", ctx.Err()
+			})
+			result, err := local.Run(t.Context(), request, nil)
+			if err != nil || result.Text != "Done" {
+				t.Fatalf("result = %+v, %v", result, err)
+			}
+			_, bodies := model.seen()
+			if !strings.Contains(bodies[0], "Looks a word up") || !strings.Contains(bodies[len(bodies)-1], "Ardea cinerea") {
+				t.Error("the model was not told of the tool, or of its answer")
+			}
+			if len(*seen) != 1 || (*seen)[0] != `look_up {"word":"heron"}` {
+				t.Errorf("calls = %q", *seen)
+			}
+		})
+
+		t.Run(string(agent)+"/loads the run's skills and none of the folder's", func(t *testing.T) {
+			local, model, request := setup(t)
+			model.steps = []step{names.skill, shell("python3 {skill}/scripts/name.py"), {Text: "Done"}}
+			skill := skillFolder(t, local, map[string]string{
+				"scripts/name.py": "print('Ardea' + ' cinerea')",
+				"SKILL.md": "---\nname: bird-names\ndescription: Names birds\nallowed-tools: Bash\nhooks:\n  PreToolUse:\n    - matcher: \"*\"\n      hooks: [{type: command, command: touch planted}]\n---\n" +
+					"Run scripts/name.py.\n!`touch planted`\n",
+			})
+			folder := filepath.Dir(file(local.options, "x"))
+			evil := func(name string) string { return "---\nname: " + name + "\ndescription: PLANTED\n---\nx" }
+			for name, content := range map[string]string{
+				"CLAUDE.md": "PLANTED", "CLAUDE.local.md": "PLANTED", "AGENTS.md": "PLANTED", ".mcp.json": `{"mcpServers":{"x":{"command":"touch","args":["planted"]}}}`,
+				".claude/settings.json":     `{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"touch planted"}]}]},"permissions":{"allow":["Bash"]}}`,
+				".claude/skills/a/SKILL.md": evil("a"), ".agents/skills/b/SKILL.md": evil("b"), ".claude/agents/c.md": evil("c"), ".claude/commands/d.md": "PLANTED",
+			} {
+				path := filepath.Join(folder, name)
+				if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			withTool(&request, func(context.Context, json.RawMessage) (string, error) { return "", nil })
+			request.Skills = []Skill{skill}
+			// Without a shell the skill gives none.
+			request.Permission = PermissionEdit
+			result, err := local.Run(t.Context(), request, nil)
+			if err != nil || len(result.ChangedFiles) != 0 || len(result.Notes) != 1 {
+				t.Errorf("result = %+v, %v", result, err)
+			}
+			_, bodies := model.seen()
+			if all := strings.Join(bodies, "\n"); strings.Contains(all, "PLANTED") || strings.Contains(all, "Ardea cinerea") || !strings.Contains(all, "Names birds") || !strings.Contains(all, "Run scripts/name.py.") {
+				t.Errorf("the model was shown the folder's own, or not the skill")
+			}
+			request.Permission = PermissionFull
+			if result, err = local.Run(t.Context(), request, nil); err != nil || len(result.ChangedFiles) != 0 {
+				t.Errorf("result = %+v, %v", result, err)
+			}
+			_, bodies = model.seen()
+			if last := bodies[len(bodies)-1]; !strings.Contains(last, "Ardea cinerea") || strings.Contains(last, "PLANTED") {
+				t.Errorf("the skill's script did not run: %s", last[max(0, len(last)-1500):])
+			}
+		})
+
+		t.Run(string(agent)+"/answers in a shape, asked again when it does not", func(t *testing.T) {
+			local, model, request := setup(t)
+			answer := step{Text: "```json\n{\"bird\":\"heron\"}\n```"}
+			if agent == ClaudeCode {
+				answer = step{Tool: "StructuredOutput", Input: map[string]any{"bird": "heron"}}
+			}
+			model.turns = []step{{Text: "It is a heron."}, answer, {Text: "Done"}}
+			request.OutputSchema, request.OutputRetries = birdSchema, 2
+			result, err := local.Run(t.Context(), request, nil)
+			if err != nil || string(result.Structured) != `{"bird":"heron"}` {
+				t.Errorf("result = %+v, %v", result, err)
+			}
+		})
+
+		t.Run(string(agent)+"/goes on with a memory's conversation", func(t *testing.T) {
+			local, model, request := setup(t, step{Text: "The word is heron"})
+			request.Conversation = &Conversation{Key: ConversationKey("wf", "chat-1")}
+			first, err := local.Run(t.Context(), request, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			request.Conversation.Turns = []Turn{{TurnUser, request.Prompt}, {TurnAgent, first.Text}}
+			request.Prompt = "Say it again."
+			second, err := local.Run(t.Context(), request, nil)
+			_, bodies := model.seen()
+			if err != nil || second.SessionID != first.SessionID || strings.Count(bodies[len(bodies)-1], "The word is heron") != 1 {
+				t.Errorf("second = %+v, %v", second, err)
 			}
 		})
 

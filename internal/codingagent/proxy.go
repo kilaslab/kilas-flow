@@ -42,6 +42,7 @@ func newGuardedTransport(policy safehttp.Policy) (guardedTransport, error) {
 const (
 	modelPort  = 4001
 	egressPort = 4002
+	toolsPort  = 4003
 )
 
 // loopback is an HTTP server on a loopback port, for one run.

@@ -55,7 +55,19 @@ func (openCodeDriver) command(plan launchPlan) (command, error) {
 	case PermissionFull:
 		rules = append(rules, rule{"bash", "allow"})
 	}
-	rules = append(rules, rule{"external_directory", "deny"})
+	for _, tool := range plan.Tools {
+		rules = append(rules, rule{toolServerName + "_" + tool.Name, "allow"})
+	}
+	if len(plan.SkillSet.Names) == 0 {
+		rules = append(rules, rule{"external_directory", "deny"})
+	} else {
+		skills := []rule{{"*", "deny"}}
+		for _, name := range plan.SkillSet.Names {
+			skills = append(skills, rule{name, "allow"})
+		}
+		rules = append(rules, rule{"skill", ordered(skills)},
+			rule{"external_directory", ordered{{"*", "deny"}, {plan.SkillSet.folder() + "/*", "allow"}}})
+	}
 
 	providerID, provider := openCodeProvider(plan)
 	configuration := map[string]any{
@@ -69,6 +81,15 @@ func (openCodeDriver) command(plan launchPlan) (command, error) {
 		// runs. A subscription has its own list of models.
 		provider["models"] = map[string]any{plan.Model: map[string]any{}}
 		configuration["provider"] = map[string]any{providerID: provider}
+	}
+	if plan.ToolsURL != "" {
+		configuration["mcp"] = map[string]any{toolServerName: map[string]any{
+			"type": "remote", "url": plan.ToolsURL, "enabled": true, "oauth": false, "timeout": plan.Limits.Timeout.Milliseconds(),
+			"headers": map[string]string{"Authorization": "Bearer " + plan.ToolsToken},
+		}}
+	}
+	if len(plan.SkillSet.Names) > 0 {
+		configuration["skills"] = map[string]any{"paths": []string{plan.SkillSet.folder()}}
 	}
 	if plan.Instructions != "" {
 		file := filepath.Join(plan.Temp, "instructions.md")
@@ -94,7 +115,11 @@ func (openCodeDriver) command(plan launchPlan) (command, error) {
 		// OpenCode's own plugins are what its subscriptions work through.
 		env = append(env, "OPENCODE_DISABLE_DEFAULT_PLUGINS=1")
 	}
-	return command{Path: plan.Program, Args: args, Dir: plan.Folder, Stdin: plan.Prompt, Env: env}, nil
+	prompt := plan.Prompt
+	if plan.Shape != nil {
+		prompt += "\n\n" + plan.Shape.instructions()
+	}
+	return command{Path: plan.Program, Args: args, Dir: plan.Folder, Stdin: prompt, Env: env}, nil
 }
 
 func openCodeProvider(plan launchPlan) (id string, settings map[string]any) {

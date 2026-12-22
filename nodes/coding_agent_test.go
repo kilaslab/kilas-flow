@@ -22,10 +22,17 @@ import (
 type agentRunner struct {
 	asked  []codingagent.Request
 	answer func(codingagent.Request, codingagent.Progress) (codingagent.Result, error)
+	// within answers, with the run's own context, the runs it says it does.
+	within func(context.Context, codingagent.Request) (string, bool)
 }
 
-func (runner *agentRunner) Run(_ context.Context, request codingagent.Request, progress codingagent.Progress) (codingagent.Result, error) {
+func (runner *agentRunner) Run(ctx context.Context, request codingagent.Request, progress codingagent.Progress) (codingagent.Result, error) {
 	runner.asked = append(runner.asked, request)
+	if runner.within != nil {
+		if text, answered := runner.within(ctx, request); answered {
+			return codingagent.Result{Text: text}, nil
+		}
+	}
 	if runner.answer == nil {
 		return codingagent.Result{Text: "done", SessionID: "cas_" + strings.Repeat("a", 32), ChangedFiles: []codingagent.FileChange{}}, nil
 	}
@@ -55,7 +62,7 @@ func runCodingAgent(t *testing.T, runner codingagent.Runner, credential engine.C
 	if input == nil {
 		input = oneItem()
 	}
-	output, err := nodes.NewCodingAgentExecutor(runner, safehttp.DefaultPolicy()).Execute(t.Context(), ir, input, request)
+	output, err := nodes.NewCodingAgentExecutor(runner, safehttp.DefaultPolicy(), nil).Execute(t.Context(), ir, input, request)
 	if err != nil {
 		return nil, err
 	}
@@ -193,7 +200,6 @@ func TestTheCodingAgentNodeRefuses(t *testing.T) {
 		"a local repository":      {anthropic, map[string]any{"options": map[string]any{"repositoryUrl": "file:///etc"}}, "plain https://"},
 		"an empty prompt":         {anthropic, map[string]any{"prompt": "={{ '' }}"}, "prompt is empty"},
 		"an unknown provider":     {anthropic, map[string]any{"agent": "openCode", "provider": "x", "model": "m"}, `model provider "x"`},
-		"a schema for OpenCode":   {anthropic, map[string]any{"agent": "openCode", "model": "m", "options": map[string]any{"outputSchema": "{}"}}, "structured output"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			runner := &agentRunner{}
@@ -372,7 +378,7 @@ func TestTheCodingAgentNodeUsesTheServersSubscription(t *testing.T) {
 			ir := flowNode(t, nodes.CodingAgentNodeType, parameters)
 			ir.Credentials = map[string]string{nodes.AnthropicCredentialType: "gone"}
 			request := engine.Request{Execution: engine.ExecutionContext{ID: "exec-1", TenantID: "acme"}}
-			if _, err := nodes.NewCodingAgentExecutor(runner, safehttp.DefaultPolicy()).Execute(t.Context(), ir, oneItem(), request); err != nil {
+			if _, err := nodes.NewCodingAgentExecutor(runner, safehttp.DefaultPolicy(), nil).Execute(t.Context(), ir, oneItem(), request); err != nil {
 				t.Fatal(err)
 			}
 			if len(runner.asked) != 1 || runner.asked[0].Provider != (codingagent.Provider{Kind: test.want}) {

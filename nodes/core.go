@@ -209,6 +209,7 @@ func RegisterAll(registry *node.Registry) error {
 		// Claude Code or OpenCode on a folder, off unless the operator says
 		// where they run.
 		codingAgentNode(),
+		agentSkillNode(),
 	} {
 		if err := registry.Register(definition); err != nil {
 			return err
