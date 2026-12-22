@@ -64,7 +64,9 @@ func (handler *Handler) authenticates(r *http.Request, binding repository.Webhoo
 //
 // The workflow is named by id rather than by name because a binding carries no
 // name, and the route is already the capability that reached this point, so the
-// id adds nothing a caller holding the route did not have.
+// id adds nothing a caller holding the route did not have. An API endpoint is
+// the exception: its address is public by design, so its caller is told what to
+// change and not which workflow is behind it. The log names it either way.
 func (handler *Handler) refuseUnauthenticated(w http.ResponseWriter, binding repository.WebhookBinding) {
 	handler.logger.Warn("a delivery was refused because webhook.require_auth is set and this trigger does not authenticate its callers",
 		"route", binding.Route, "tenant", binding.TenantID, "workflow", binding.WorkflowID, "node", binding.NodeID)
@@ -77,7 +79,11 @@ func (handler *Handler) refuseUnauthenticated(w http.ResponseWriter, binding rep
 	case kind.Chat:
 		modes = "Basic auth or KilasFlow user auth"
 	}
-	problem(w, http.StatusForbidden, "This deployment requires webhook authentication (webhook.require_auth) and workflow "+
-		binding.WorkflowID+" does not authenticate this trigger. Set the trigger node's Authentication to "+modes+
+	subject := "workflow " + binding.WorkflowID
+	if binding.Endpoint != nil {
+		subject = "this endpoint"
+	}
+	problem(w, http.StatusForbidden, "This deployment requires webhook authentication (webhook.require_auth) and "+
+		subject+" does not authenticate this trigger. Set the trigger node's Authentication to "+modes+
 		" and attach a credential, then activate the workflow again.")
 }

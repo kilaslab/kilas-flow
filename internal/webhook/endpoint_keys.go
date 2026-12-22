@@ -123,38 +123,55 @@ func (handler *Handler) authenticateEndpointKey(r *http.Request, binding reposit
 // allowCaller applies the two limits that are about who is calling rather than
 // which tenant: the key's own allowance across every endpoint it calls, and
 // the endpoint's per-caller limit. It runs after admit, so the caller is
-// known; the tenant-wide allowance has already been spent before either. A
-// chat message's per-caller limit is not here: it runs before the tenant's
-// allowance (see allowChatCaller).
+// known; the tenant-wide allowance has already been spent before either. Two
+// per-caller limits are not here because they run before the tenant's
+// allowance: a chat message's (see allowChatCaller), and that of an endpoint
+// that counts its callers by network (see endpointCountsNetworks).
 func (handler *Handler) allowCaller(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding) bool {
 	if binding.Endpoint == nil {
 		return true
 	}
-	now := time.Now()
 	verified, hasKey := endpointKeyFrom(r)
 	if hasKey && verified.key.RateLimitPerMinute > 0 {
 		limit := verified.key.RateLimitPerMinute
 		allowed, retryAfter, err := handler.keyLimitStore(binding.TenantID).Spend(r.Context(), binding.TenantID, repository.EndpointKeyBucket(verified.key.Prefix),
-			float64(limit), float64(limit)/time.Minute.Seconds(), now)
+			float64(limit), float64(limit)/time.Minute.Seconds(), time.Now())
 		if !handler.answerLimit(w, binding, allowed, retryAfter, err,
 			"This API key allows "+strconv.Itoa(limit)+" requests a minute; retry after the named delay.") {
 			return false
 		}
 	}
+	if !hasKey {
+		// Counted by network, before the tenant's allowance was spent.
+		return true
+	}
+	return handler.allowEndpointCaller(w, r, binding, "key:"+verified.key.Prefix)
+}
+
+// endpointCountsNetworks reports whether an endpoint's per-caller limit counts
+// networks rather than keys: every endpoint that does not ask for an endpoint
+// key. Its caller is known from the connection alone.
+func endpointCountsNetworks(binding repository.WebhookBinding) bool {
+	if binding.Endpoint == nil {
+		return false
+	}
+	authentication, _ := binding.Parameters["authentication"].(string)
+	return authentication != AuthAPIKey
+}
+
+// allowEndpointCaller spends one call of caller's share of an endpoint that
+// sets a per-caller limit.
+func (handler *Handler) allowEndpointCaller(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, caller string) bool {
 	limit := binding.EndpointRateLimit()
 	if limit <= 0 {
 		return true
-	}
-	caller := "ip:" + callerNetwork(peerAddress(r))
-	if hasKey {
-		caller = "key:" + verified.key.Prefix
 	}
 	// One bucket per (endpoint, caller), named by a digest so a long route or
 	// an IPv6 address fits the bucket name and the name says nothing about
 	// either.
 	sum := sha256.Sum256([]byte(binding.WorkflowID + "\x00" + binding.NodeID + "\x00" + caller))
 	allowed, retryAfter, err := handler.callerLimitStore(binding.TenantID).Spend(r.Context(), binding.TenantID, "ep:"+hex.EncodeToString(sum[:12]),
-		float64(limit), float64(limit)/time.Minute.Seconds(), now)
+		float64(limit), float64(limit)/time.Minute.Seconds(), time.Now())
 	return handler.answerLimit(w, binding, allowed, retryAfter, err,
 		"This endpoint allows "+strconv.Itoa(limit)+" requests a minute from each caller; retry after the named delay.")
 }
@@ -243,8 +260,9 @@ func (handler *Handler) keyLimitStore(tenantID string) ratelimit.Store {
 // per-caller bucket exists for every address that calls, an unbounded set the
 // shared table is not meant for; a tenant's store tracks at most
 // callerBucketsPerTenant of them and admits new callers untracked past that.
-// For an endpoint the tenant-wide allowance has already been spent by then,
-// and a chat message spends it right after, so a flood of addresses at one
+// For an endpoint key the tenant-wide allowance has already been spent by
+// then, and a chat message or a call counted by network spends it right after,
+// so a flood of addresses at one
 // tenant's endpoint or chat costs that tenant its per-caller limit and
 // nothing else: no other tenant's callers are refused for it.
 func (handler *Handler) callerLimitStore(tenantID string) ratelimit.Store {

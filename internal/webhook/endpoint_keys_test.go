@@ -6,7 +6,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/auth"
 	"github.com/kilaslab/kilas-flow/internal/execution"
@@ -353,5 +355,69 @@ func TestAnAPIKeyEndpointWithoutAKeyStoreIsClosed(t *testing.T) {
 	router.ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusInternalServerError || h.queuedCount() != 0 {
 		t.Fatalf("status = %d, queued %d; want 500 and nothing queued", recorder.Code, h.queuedCount())
+	}
+}
+
+// countingLimiter allows everything and counts what the tenant was charged.
+type countingLimiter struct{ spends atomic.Int64 }
+
+func (limiter *countingLimiter) Allow(context.Context, string, string) (bool, time.Duration, error) {
+	limiter.spends.Add(1)
+	return true, 0, nil
+}
+
+// One caller past an endpoint's limit must not use up the allowance the whole
+// workspace shares. Counting by network needs no credential, so the refusal
+// comes first; an endpoint key is only known after it is verified, so there the
+// workspace is charged before the key's caller limit is read.
+func TestACallerPastAnEndpointsLimitSpendsNoneOfTheWorkspacesAllowance(t *testing.T) {
+	for _, test := range []struct {
+		name           string
+		authentication string
+		charged        int64
+	}{
+		{"open", "none", 1},
+		{"signed calls, signature never sent", "hmacAuth", 1},
+		{"endpoint key", nodes.EndpointAuthAPIKey, 3},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			h := newHarness(t)
+			keys := h.withEndpointKeys(t)
+			limiter := &countingLimiter{}
+			h.handler.(*webhook.Handler).WithRateLimiter(limiter)
+			parameters := map[string]any{
+				"method": http.MethodGet, "version": "v1", "path": "/limited", "responseMode": nodes.ResponseModeImmediate,
+				"authentication": test.authentication,
+				"options":        map[string]any{"rateLimit": float64(1), "allowedOrigins": "https://shop.example"},
+			}
+			document := endpointDocument("Limited", parameters)
+			if test.authentication == "hmacAuth" {
+				document.Nodes[0].Credentials = map[string]string{"hmacAuth": h.hmacCredential(t, h.tenant, "s3cret")}
+			}
+			h.activate(t, document)
+			router, base := h.endpointServer(t)
+			key := h.mintKey(t, keys, h.tenant, repository.EndpointKeySpec{Name: "caller"})
+
+			var last *httptest.ResponseRecorder
+			for range 3 {
+				request := httptest.NewRequest(http.MethodGet, base+"/v1/limited", nil)
+				request.Header.Set("Origin", "https://shop.example")
+				if test.authentication == nodes.EndpointAuthAPIKey {
+					request.Header.Set("X-API-Key", key)
+				}
+				last = httptest.NewRecorder()
+				router.ServeHTTP(last, request)
+			}
+			if last.Code != http.StatusTooManyRequests || last.Header().Get("Retry-After") == "" {
+				t.Fatalf("third call = %d, Retry-After %q; want 429 with a delay", last.Code, last.Header().Get("Retry-After"))
+			}
+			// A page on an allowed origin can read the refusal.
+			if origin := last.Header().Get("Access-Control-Allow-Origin"); origin != "https://shop.example" {
+				t.Errorf("Access-Control-Allow-Origin = %q on the refusal", origin)
+			}
+			if got := limiter.spends.Load(); got != test.charged {
+				t.Errorf("the workspace was charged %d time(s), want %d", got, test.charged)
+			}
+		})
 	}
 }

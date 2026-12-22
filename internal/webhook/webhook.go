@@ -428,13 +428,23 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 			return
 		}
 	}
+	// An endpoint that counts its callers by network is held the same way, and
+	// for the same reason: who is calling is known before any credential is
+	// read, so a caller past the endpoint's limit spends no tenant token.
+	byNetwork := endpointCountsNetworks(binding)
+	if byNetwork {
+		applyCORS(w, r, binding)
+		if !handler.allowEndpointCaller(w, r, binding, "ip:"+callerNetwork(peerAddress(r))) {
+			return
+		}
+	}
 	if !handler.allow(w, r, binding.TenantID) {
 		return
 	}
 	if handler.refuseChatWithoutPage(w, r, binding) {
 		return
 	}
-	if !chatMessage {
+	if !chatMessage && !byNetwork {
 		applyCORS(w, r, binding)
 	}
 

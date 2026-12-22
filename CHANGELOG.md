@@ -903,6 +903,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   only to list and read. The node reaches every workflow and execution of the
   workspace, and a run carries no caller of its own.
 
+- An API endpoint that limits its callers by network now counts a caller
+  before the workspace's own webhook allowance is touched, so one caller past
+  its limit no longer uses up the allowance of the workspace's other endpoints.
+  With `webhook.require_auth` on, the refusal of an endpoint without
+  authentication no longer names the workflow behind it. `kilasflow mcp serve
+  --http` refuses `--timeout 0`, since one call without a deadline would hold
+  every other client's.
+
 ## [0.2.0] - 2026-12-16
 
 ### Upgrading from 0.1.0

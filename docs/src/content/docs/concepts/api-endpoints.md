@@ -386,9 +386,13 @@ is not trusted). An IPv6 client is counted by its `/64`, the block one
 subscriber is usually given, so changing address inside it does not reset the
 count. A caller over the limit gets 429 with `Retry-After`.
 
-- It is counted after authentication. A request with no key, or a bad one, is
-  refused with 401 before it is counted, and is held back only by the
-  workspace's own webhook allowance.
+- Callers counted by address are counted first, before the credential is
+  checked and before the workspace's own webhook allowance is touched. A call
+  refused here spends none of that allowance, and a call with a wrong
+  credential counts toward its address's limit.
+- Callers counted by key are counted after the key is verified. A request with
+  no key, or a bad one, is refused with 401 before it is counted, and is held
+  back only by the workspace's own webhook allowance.
 - It is counted in the process that serves the request, so with several
   instances behind a load balancer each counts its share. Each process tracks
   up to 2,000 callers per workspace; past that, new callers are let through
