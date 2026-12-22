@@ -157,15 +157,18 @@ type ChatCaller struct {
 // kilasflowUserAuth. It is wired at composition, from the dashboard's own
 // session check and the embed token verifier, so a chat admits exactly the
 // callers the API would.
+//
+// An error means the caller could not be checked, which is neither an
+// admission nor a refusal.
 type ChatIdentity interface {
-	ChatCaller(r *http.Request, tenantID, workflowID string) (ChatCaller, bool)
+	ChatCaller(r *http.Request, tenantID, workflowID string) (ChatCaller, bool, error)
 }
 
 // ChatIdentityFunc adapts a function to ChatIdentity.
-type ChatIdentityFunc func(r *http.Request, tenantID, workflowID string) (ChatCaller, bool)
+type ChatIdentityFunc func(r *http.Request, tenantID, workflowID string) (ChatCaller, bool, error)
 
 // ChatCaller implements ChatIdentity.
-func (identify ChatIdentityFunc) ChatCaller(r *http.Request, tenantID, workflowID string) (ChatCaller, bool) {
+func (identify ChatIdentityFunc) ChatCaller(r *http.Request, tenantID, workflowID string) (ChatCaller, bool, error) {
 	return identify(r, tenantID, workflowID)
 }
 
@@ -1292,7 +1295,11 @@ func (handler *Handler) authenticateChatCaller(r *http.Request, binding reposito
 			"route", binding.Route, "workflow", binding.WorkflowID)
 		return http.StatusInternalServerError, errors.New("This chat requires a KilasFlow sign-in, which this server cannot check.")
 	}
-	caller, admitted := handler.chatIdentity.ChatCaller(r, binding.TenantID, binding.WorkflowID)
+	caller, admitted, err := handler.chatIdentity.ChatCaller(r, binding.TenantID, binding.WorkflowID)
+	if err != nil {
+		handler.logger.Error("the sign-in of a chat's caller could not be checked", "route", binding.Route, "error", err)
+		return http.StatusServiceUnavailable, errors.New("Your sign-in could not be checked. Try again.")
+	}
 	if !admitted {
 		return http.StatusUnauthorized, errors.New("Sign in to KilasFlow to use this chat.")
 	}

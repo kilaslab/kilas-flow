@@ -93,7 +93,7 @@ func (store *GORMWorkflowStore) lifecycleState(ctx context.Context, tenantID, ro
 	if err := store.db.WithContext(ctx).Select("lifecycle_state").
 		Where("tenant_id = ? AND route = ?", tenantID, route).
 		Limit(1).Find(&rows).Error; err != nil {
-		return nil, fmt.Errorf("read lifecycle state: %w", err)
+		return nil, fmt.Errorf("read lifecycle state: %w: %w", ErrUnavailable, err)
 	}
 	if len(rows) == 0 || len(rows[0].LifecycleState) == 0 {
 		return nil, nil

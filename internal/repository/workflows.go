@@ -38,6 +38,13 @@ type TenantScope struct {
 // ErrNotFound is returned without exposing an ORM or cross-tenant distinction.
 var ErrNotFound = errors.New("repository record not found")
 
+// ErrUnavailable is a lookup the database did not answer: it is away, or the
+// query failed. It says nothing about whether the record exists, so a caller
+// that turns a missing record into a refusal (404 at the webhook boundary, 401
+// at the API gate) must not turn this into one: a sender told 404 stops
+// sending, and a host told 401 believes its key was revoked.
+var ErrUnavailable = errors.New("the database did not answer")
+
 // ErrTenantRequired reports an operation that names no tenant. The schema
 // keeps a DEFAULT on the tenant columns so a legacy install can migrate, which
 // means an insert that forgets the tenant would succeed and leave a row no

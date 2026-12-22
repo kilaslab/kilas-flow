@@ -2,6 +2,8 @@ package middleware
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/kilaslab/kilas-flow/internal/embed"
@@ -48,20 +50,26 @@ func NewChatCallers(sessions *SessionGate, embeds EmbedVerifier, publicURL strin
 // A request that carries an embed token is that token's and nothing else's,
 // as on the API: a token that does not admit it is a refusal, never a fall
 // back to a cookie the same browser happens to hold.
-func (callers *ChatCallers) Identify(r *http.Request, tenantID, workflowID string) (webhook.ChatCaller, bool) {
+//
+// An error means the question could not be answered, because the database did
+// not: nobody is admitted, and nobody is told that they are not signed in.
+func (callers *ChatCallers) Identify(r *http.Request, tenantID, workflowID string) (webhook.ChatCaller, bool, error) {
 	if callers == nil {
-		return webhook.ChatCaller{}, false
+		return webhook.ChatCaller{}, false, nil
 	}
 	if token := embedToken(r); token != "" {
-		session, admitted := callers.embedAdmits(r, token, tenantID, workflowID)
-		if !admitted {
-			return webhook.ChatCaller{}, false
+		session, admitted, err := callers.embedAdmits(r, token, tenantID, workflowID)
+		if !admitted || err != nil {
+			return webhook.ChatCaller{}, false, err
 		}
-		return webhook.ChatCaller{Subject: embedSubject(session)}, true
+		return webhook.ChatCaller{Subject: embedSubject(session)}, true, nil
 	}
-	principal, signedIn := callers.sessions.Principal(r)
-	if !signedIn || principal.TenantID != tenantID {
-		return webhook.ChatCaller{}, false
+	principal, err := callers.sessions.Principal(r)
+	if errors.Is(err, repository.ErrUnavailable) {
+		return webhook.ChatCaller{}, false, err
+	}
+	if err != nil || principal.TenantID != tenantID {
+		return webhook.ChatCaller{}, false, nil
 	}
 	// The session cookie is SameSite=Lax, which keeps another site's posts
 	// from carrying it but not a sibling subdomain's. A request that says
@@ -70,9 +78,9 @@ func (callers *ChatCallers) Identify(r *http.Request, tenantID, workflowID strin
 	// (webhook refuseChatOrigin) applies; a navigation to the page sends no
 	// Origin and is let through, since opening the page runs nothing.
 	if origin := r.Header.Get("Origin"); origin != "" && !embed.IsSelfOrigin(r, callers.publicURL, origin) {
-		return webhook.ChatCaller{}, false
+		return webhook.ChatCaller{}, false, nil
 	}
-	return webhook.ChatCaller{UserID: principal.UserID, Email: principal.Label}, true
+	return webhook.ChatCaller{UserID: principal.UserID, Email: principal.Label}, true, nil
 }
 
 // embedAdmits checks an embed token for a chat: valid, used from the origin it
@@ -83,28 +91,34 @@ func (callers *ChatCallers) Identify(r *http.Request, tenantID, workflowID strin
 // Run is the scope asked for because a chat message is a run: a session that
 // may only read or edit the workflow cannot start it through the editor, and
 // must not through its chat either.
-func (callers *ChatCallers) embedAdmits(r *http.Request, token, tenantID, workflowID string) (embed.Session, bool) {
+func (callers *ChatCallers) embedAdmits(r *http.Request, token, tenantID, workflowID string) (embed.Session, bool, error) {
 	if callers.embeds == nil {
-		return embed.Session{}, false
+		return embed.Session{}, false, nil
 	}
 	session, err := callers.embeds.Verify(token)
 	if err != nil || session.TenantID != tenantID {
-		return embed.Session{}, false
+		return embed.Session{}, false, nil
 	}
 	if !originPermitted(r, session, callers.publicURL) || !session.Allows(embed.ScopeRun) {
-		return embed.Session{}, false
+		return embed.Session{}, false, nil
 	}
 	switch {
 	case session.WorkflowID != "":
-		return session, session.WorkflowID == workflowID
+		return session, session.WorkflowID == workflowID, nil
 	case session.Workspace != nil:
 		if callers.workflows == nil {
-			return embed.Session{}, false
+			return embed.Session{}, false, nil
 		}
 		stored, err := callers.workflows.Get(r.Context(), repository.TenantScope{ID: tenantID}, workflowID)
-		return session, err == nil && session.Workspace.Contains(stored.Metadata)
+		if errors.Is(err, repository.ErrNotFound) {
+			return embed.Session{}, false, nil
+		}
+		if err != nil {
+			return embed.Session{}, false, fmt.Errorf("read the chat's workflow: %w", err)
+		}
+		return session, session.Workspace.Contains(stored.Metadata), nil
 	default:
-		return embed.Session{}, false
+		return embed.Session{}, false, nil
 	}
 }
 

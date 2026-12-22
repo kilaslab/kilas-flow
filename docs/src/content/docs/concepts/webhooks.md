@@ -82,6 +82,10 @@ is active: an unroutable workflow has no row. And the HTTP method is part of the
 lookup's `WHERE` clause, so a wrong method literally produces "no row found"
 rather than being detected and then deliberately disguised.
 
+One answer is not a miss: while the server cannot reach its database it cannot
+look a route up, so every address, bound or not, gets `503` with `Retry-After`.
+Nothing was accepted, and the sender should send the request again.
+
 ## Bounds
 
 | Bound | Default | Config key |

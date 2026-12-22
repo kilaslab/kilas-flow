@@ -7,12 +7,14 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/shutdown"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -133,30 +135,39 @@ func (handler *FormWaiting) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // names no wait, or a wait that serves no page — an approval, a webhook or a
 // plain timer — is answered as not found: this surface only ever shows forms,
 // and confirming that some other kind of wait exists would be an oracle.
-func (handler *FormWaiting) lookup(ctx context.Context, token string) (repository.Wait, FormPage, bool) {
+//
+// When there is no page to show, lookup has answered the request.
+func (handler *FormWaiting) lookup(ctx context.Context, w http.ResponseWriter, token string) (repository.Wait, FormPage, bool) {
 	wait, err := handler.waits.WaitInfo(ctx, "", token)
+	if err != nil && !errors.Is(err, repository.ErrWaitNotFound) && !errors.Is(err, repository.ErrNotFound) {
+		// The form may well be there: telling the person who holds the link
+		// that it is gone would have them give up on it.
+		handler.logger.Error("a hosted form page could not be read", "error", err)
+		w.Header().Set("Retry-After", strconv.Itoa(int(shutdown.RetryAfter/time.Second)))
+		writePage(w, http.StatusServiceUnavailable, RenderFormMessage("Form unavailable", "This form could not be opened just now. Please try again in a moment.", false))
+		return repository.Wait{}, FormPage{}, false
+	}
 	if err != nil {
-		if !errors.Is(err, repository.ErrWaitNotFound) && !errors.Is(err, repository.ErrNotFound) {
-			handler.logger.Error("a hosted form page could not be read", "error", err)
-		}
+		writeFormGone(w, http.StatusNotFound)
 		return repository.Wait{}, FormPage{}, false
 	}
 	raw, ok := engine.FormPageOf(wait)
 	if !ok {
+		writeFormGone(w, http.StatusNotFound)
 		return repository.Wait{}, FormPage{}, false
 	}
 	var page FormPage
 	if err := json.Unmarshal(raw, &page); err != nil {
 		handler.logger.Error("a hosted form page could not be decoded", "execution", wait.ExecutionID, "node", wait.NodeID, "error", err)
+		writeFormGone(w, http.StatusNotFound)
 		return repository.Wait{}, FormPage{}, false
 	}
 	return wait, page, true
 }
 
 func (handler *FormWaiting) servePage(w http.ResponseWriter, r *http.Request, token string) {
-	wait, page, found := handler.lookup(r.Context(), token)
+	wait, page, found := handler.lookup(r.Context(), w, token)
 	if !found {
-		writeFormGone(w, http.StatusNotFound)
 		return
 	}
 	if page.SendAndWait != nil {
@@ -205,9 +216,8 @@ func (handler *FormWaiting) servePage(w http.ResponseWriter, r *http.Request, to
 
 func (handler *FormWaiting) submit(w http.ResponseWriter, r *http.Request, token string) {
 	ctx := r.Context()
-	wait, page, found := handler.lookup(ctx, token)
+	wait, page, found := handler.lookup(ctx, w, token)
 	if !found {
-		writeFormGone(w, http.StatusNotFound)
 		return
 	}
 	if page.SendAndWait != nil {

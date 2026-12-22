@@ -481,7 +481,7 @@ func (store *GORMAuthStore) FindUserForLogin(ctx context.Context, email string) 
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return User{}, ErrNotFound
 		}
-		return User{}, fmt.Errorf("read user: %w", err)
+		return User{}, fmt.Errorf("read user: %w: %w", ErrUnavailable, err)
 	}
 	return userFromModel(model, true), nil
 }
@@ -737,7 +737,7 @@ func (store *GORMAuthStore) AuthenticateAPIKey(ctx context.Context, token string
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return APIKey{}, auth.ErrUnauthenticated
 		}
-		return APIKey{}, fmt.Errorf("read API key: %w", err)
+		return APIKey{}, fmt.Errorf("read API key: %w: %w", ErrUnavailable, err)
 	}
 	if !auth.MatchKeySecret(secret, model.SecretHash) {
 		return APIKey{}, auth.ErrUnauthenticated
