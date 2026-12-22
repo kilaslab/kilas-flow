@@ -1,6 +1,6 @@
 # KilasFlow showcase
 
-Captured by the Showcase workflow from main at 706089021c44d9495782e37640359a05c1000c69.
+Captured by the Showcase workflow from main at e8d44c3268e6b62805878e6d1fb1f5ecf71cc705.
 Regenerate locally with `make screenshots`.
 
 The capture's own output is in [capture.log](./capture.log).
@@ -160,6 +160,30 @@ The capture's own output is in [capture.log](./capture.log).
 ## 40-chat-trigger-public
 
 ![40-chat-trigger-public](./40-chat-trigger-public.png)
+
+## 41-coding-agent-light
+
+![41-coding-agent-light](./41-coding-agent-light.png)
+
+## 42-coding-agent-run-light
+
+![42-coding-agent-run-light](./42-coding-agent-run-light.png)
+
+## 43-coding-agent-console-light
+
+![43-coding-agent-console-light](./43-coding-agent-console-light.png)
+
+## 44-coding-agent-dark
+
+![44-coding-agent-dark](./44-coding-agent-dark.png)
+
+## 45-coding-agent-run-dark
+
+![45-coding-agent-run-dark](./45-coding-agent-run-dark.png)
+
+## 46-coding-agent-console-dark
+
+![46-coding-agent-console-dark](./46-coding-agent-console-dark.png)
 
 ## example-nextjs-01-automations
 
