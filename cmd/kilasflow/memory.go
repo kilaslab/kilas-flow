@@ -9,10 +9,10 @@ import (
 	"strings"
 )
 
-// memoryShare is how much of a container's memory the server's own heap may
+// memoryShare is how much of a container's memory the server itself may
 // take before the collector works harder. The rest is for JavaScript workers,
-// which are processes of their own under the same limit, for stacks, and for
-// the page cache.
+// which are processes of their own under the same limit, and for the page
+// cache.
 const memoryShare = 0.7
 
 // limitMemory tells the collector how much memory the container has, and

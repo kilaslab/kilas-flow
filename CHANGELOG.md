@@ -674,7 +674,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   worker.
 - **Runs over tens of thousands of items are several times faster and fit in less
   memory.** An expression evaluated for each item no longer prepares the whole
-  list again for each, nor does `first()` or `last()`: a run of 10,000 items
+  list again for each, whether it reads `$input`, `$('Name')` or `$node`, and
+  `first()` and `last()` prepare one item: a run of 10,000 items
   through five nodes took 1.2 seconds and takes 0.3. In a container with a
   memory limit the server now collects garbage before it reaches the limit,
   where such a run used to end the process at 1 GiB; `GOMEMLIMIT` overrides it.

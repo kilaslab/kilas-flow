@@ -210,7 +210,7 @@ func readMember(receiver any, name string) (any, error) {
 	case nil, undefinedValue:
 		return Undefined, nil
 	case map[string]any:
-		if value, found := typed[name]; found {
+		if value, found := member(typed, name); found {
 			return value, nil
 		}
 		return Undefined, nil
@@ -269,7 +269,7 @@ func readIndex(receiver, key any) (any, error) {
 		return Undefined, nil
 	case map[string]any:
 		if text, ok := key.(string); ok {
-			if value, found := typed[text]; found {
+			if value, found := member(typed, text); found {
 				return value, nil
 			}
 			return Undefined, nil
@@ -941,7 +941,7 @@ func normalizeJSON(value any) any {
 		return normalized
 	case map[string]any:
 		normalized := make(map[string]any, len(typed))
-		for key, entry := range typed {
+		for key, entry := range members(typed) {
 			if dropped(entry) {
 				continue
 			}
@@ -969,7 +969,7 @@ func normalizeJSON(value any) any {
 // left out of the object rather than written as null.
 func dropped(value any) bool {
 	switch value.(type) {
-	case undefinedValue, lineageError, closure, nodeRead:
+	case undefinedValue, lineageError, closure:
 		return true
 	default:
 		return false

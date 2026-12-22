@@ -1256,18 +1256,17 @@ func FunctionNames() []string {
 // listFrom accepts a plain list, a node wrapper or an input port.
 //
 // `$('Name').first()` reads a node while `$json.tags.first()` reads a list, and
-// both are forms an imported workflow uses. A node carries its items under the
-// key nodeItemsKey, so unwrapping it here keeps one function serving both
+// both are forms an imported workflow uses. A node answers with its items to the
+// name nodeItemsKey, so unwrapping it here keeps one function serving both
 // rather than two spellings of the same idea.
 func listFrom(receiver any) ([]any, bool) {
 	switch typed := receiver.(type) {
 	case []any:
 		return typed, true
 	case map[string]any:
-		if list, ok := typed[nodeItemsKey].([]any); ok {
-			return list, true
-		}
-		return nil, false
+		value, _ := member(typed, nodeItemsKey)
+		list, ok := value.([]any)
+		return list, ok
 	case inputSource:
 		return typed.all(), true
 	default:

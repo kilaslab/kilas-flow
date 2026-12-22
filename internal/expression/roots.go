@@ -96,6 +96,48 @@ func nodeReadOf(receiver any) (nodeRead, bool) {
 	return read, ok
 }
 
+// all is the list `$('Name').all` reads: the output the node being evaluated is
+// connected to. It is made when it is read. Every item of a node resolves its
+// own view of `$('Name')`, and wrapping the whole list for each of them took the
+// square of its length whichever member the expression wanted.
+func (read nodeRead) all() []any {
+	if start, count, ok := outputSlice(read.lengths, len(read.items), read.branch); ok {
+		return wrapItems(read.items[start : start+count])
+	}
+	return wrapItems(read.items)
+}
+
+// member is one named member of an object, a node view's list included.
+func member(object map[string]any, name string) (any, bool) {
+	if value, found := object[name]; found {
+		return value, true
+	}
+	if name == nodeItemsKey {
+		if read, ok := nodeReadOf(object); ok {
+			return read.all(), true
+		}
+	}
+	return nil, false
+}
+
+// members is an object with every member it has, for a reader that walks them
+// all: a node view with its list and without the runtime's bookkeeping, and any
+// other object as it is.
+func members(object map[string]any) map[string]any {
+	read, ok := nodeReadOf(object)
+	if !ok {
+		return object
+	}
+	whole := make(map[string]any, len(object))
+	for key, value := range object {
+		if key != nodeReadKey {
+			whole[key] = value
+		}
+	}
+	whole[nodeItemsKey] = read.all()
+	return whole
+}
+
 // NodeItem is one node's output as an expression sees it.
 //
 // The `json` wrapper is what n8n workflows are written against:
@@ -630,13 +672,8 @@ func nodeWrapper(name string, item NodeItem, ctx Context, branch int) map[string
 	case ctx.ItemIndex >= 0 && ctx.ItemIndex < len(item.Items):
 		current = item.Items[ctx.ItemIndex]
 	}
-	read := item.Items
-	if start, count, ok := outputSlice(item.OutputLengths, len(item.Items), branch); ok {
-		read = item.Items[start : start+count]
-	}
 	value := itemWrapper(anyMap(current), nil)
 	value["binary"] = item.Binary
-	value[nodeItemsKey] = wrapItems(read)
 	value[nodeReadKey] = nodeRead{
 		name:    name,
 		items:   item.Items,

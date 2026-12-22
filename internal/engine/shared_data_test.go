@@ -169,16 +169,20 @@ func TestAnExpressionPerItemCostsTheItems(t *testing.T) {
 					Parameters: map[string]any{"fieldToSplitOut": "items"}},
 				{ID: "set", Name: "Set", Type: "kilasflow.set", TypeVersion: workflow.V(1),
 					Parameters: map[string]any{"assignments": map[string]any{
-						"next": map[string]any{"mode": "expression", "value": "{{ $json.n + 1 }}"},
-						"of":   map[string]any{"mode": "expression", "value": "{{ $input.last().json.n + 1 }}"},
+						"next":   map[string]any{"mode": "expression", "value": "{{ $json.n + 1 }}"},
+						"of":     map[string]any{"mode": "expression", "value": "{{ $input.last().json.n + 1 }}"},
+						"first":  map[string]any{"mode": "expression", "value": "{{ $('Split Out').first().json.n }}"},
+						"paired": map[string]any{"mode": "expression", "value": "{{ $('Split Out').item.json.n }}"},
+						"named":  map[string]any{"mode": "expression", "value": "{{ $node['Split Out'].json.n }}"},
 					}}},
 			},
 			Connections: []workflow.Connection{mainEdge("manual-split", "manual", "main", "split"), mainEdge("split-set", "split", "main", "set")},
 		}, map[string]any{"items": items})
 		runtime.ReadMemStats(&after)
 		last := result.Output["set"][0][count-1].JSON
-		if last["next"] != float64(count) || last["of"] != float64(count) {
-			t.Fatalf("the last item = %v, want next and of to be %d", last, count)
+		if last["next"] != float64(count) || last["of"] != float64(count) ||
+			last["first"] != 0.0 || last["paired"] != float64(count-1) || last["named"] != float64(count-1) {
+			t.Fatalf("the last item of %d = %v", count, last)
 		}
 		return after.TotalAlloc - before.TotalAlloc
 	}
