@@ -129,6 +129,8 @@ test('a schedule that cannot be deleted keeps its row and says why in the dialog
 	await expect(dialog.getByRole('alert')).toHaveText('the schedule is busy');
 	await dialog.getByRole('button', { name: 'Cancel' }).click();
 	await expect(actions(page, name)).toBeFocused();
+	// The dialog, which says it too, stays in the page until its exit has played.
+	await expect(dialog).toBeHidden();
 	await expect(page.getByRole('alert').filter({ hasText: 'the schedule is busy' })).toBeVisible();
 });
 

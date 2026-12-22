@@ -392,8 +392,10 @@
 
 	function askBulkDelete() {
 		// Read from the list: a ticked workflow that is gone from it, deleted in
-		// another tab, is not counted or named.
-		const chosen = allRows.filter((entry) => selected.has(entry.id));
+		// another tab, is not counted or named. In the order the list shows, and
+		// ticked rows a filter hides since are among them: they go as well.
+		const ticked = allRows.filter((entry) => selected.has(entry.id));
+		const chosen = filterWorkflows(ticked, { search: '', active: 'all', sort, tag: '' });
 		if (bulkBusy || chosen.length === 0) return;
 		const names = chosen.slice(0, 3).map((entry) => entry.name).join(', ');
 		bulkTarget = {
