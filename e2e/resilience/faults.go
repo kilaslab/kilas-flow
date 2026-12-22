@@ -1,0 +1,687 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"maps"
+	"math/rand/v2"
+	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+)
+
+// faultOptions is one row of the failure matrix.
+type faultOptions struct {
+	Binary  string
+	PGBin   string
+	WorkDir string
+}
+
+// scenario is one way for an installation to break.
+type scenario struct {
+	name string
+	// what the reader of a result needs to know
+	breaks   string
+	postgres bool
+	workers  int  // 0 is one process that does everything
+	root     bool // needs root
+	clock    bool // needs the binary with a movable clock
+	settings map[string]object
+	prepare  func(ctx context.Context, bench *bench) error
+	// act breaks things while the load runs, and leaves them mended.
+	act func(ctx context.Context, bench *bench) error
+}
+
+// bench is one scenario's installation and the tools to break it.
+type bench struct {
+	*Deployment
+	binary string
+	stub   *Stub
+	tenant *Tenant
+	server *cluster
+	lines  []*proxy
+	disk   *smallDisk
+	clocks []*clock
+	report *Report
+}
+
+// scenarios is the matrix. Leases are 30 seconds, the shortest the server
+// takes, so a run whose worker died waits that long.
+func scenarios() []scenario {
+	return []scenario{
+		{
+			name: "kill-server", breaks: "SIGKILL of the only process, six times",
+			act: func(ctx context.Context, bench *bench) error {
+				for range 6 {
+					pause(ctx, 4*time.Second)
+					if len(bench.Processes()) == 0 {
+						return errors.New("the server had ended by itself")
+					}
+					bench.Kill()
+					if err := bench.Start(ctx, bench.binary); err != nil {
+						return err
+					}
+				}
+				return nil
+			},
+		},
+		{
+			name: "kill-processes", breaks: "SIGKILL of one process of four every three seconds: workers and the API", postgres: true, workers: 3,
+			act: func(ctx context.Context, bench *bench) error {
+				for turn := range 10 {
+					pause(ctx, 3*time.Second)
+					processes := bench.Processes()
+					victim := processes[rand.IntN(len(processes))]
+					if turn%4 == 3 {
+						victim = processes[slices.IndexFunc(processes, func(process *Process) bool { return process.Role == "api" })]
+					}
+					victim.Kill()
+					if err := bench.replace(ctx, victim); err != nil {
+						return err
+					}
+				}
+				return nil
+			},
+		},
+		{
+			name: "crash-database", breaks: "PostgreSQL crashes four times and is away for three seconds each", postgres: true, workers: 2,
+			act: func(ctx context.Context, bench *bench) error {
+				for range 4 {
+					pause(ctx, 5*time.Second)
+					if err := bench.server.crash(ctx); err != nil {
+						return err
+					}
+					pause(ctx, 3*time.Second)
+					if err := bench.server.start(ctx); err != nil {
+						return err
+					}
+				}
+				return nil
+			},
+		},
+		{
+			name: "freeze-database", breaks: "the network to PostgreSQL freezes for ten seconds, twice", postgres: true, workers: 2,
+			prepare: behindProxy,
+			act: func(ctx context.Context, bench *bench) error {
+				for range 2 {
+					pause(ctx, 6*time.Second)
+					bench.lines[0].freeze()
+					pause(ctx, 10*time.Second)
+					bench.lines[0].thaw()
+				}
+				return nil
+			},
+		},
+		{
+			name: "cut-off-worker", breaks: "one worker of two loses the database for longer than its leases last, and comes back", postgres: true, workers: 2,
+			prepare: func(ctx context.Context, bench *bench) error {
+				line, err := newProxy(bench.server.address())
+				if err != nil {
+					return err
+				}
+				bench.lines = append(bench.lines, line)
+				bench.WorkerDSN = func(ordinal int) string {
+					if ordinal == 0 {
+						return bench.server.dsn(line.address())
+					}
+					return bench.DSN
+				}
+				return nil
+			},
+			act: func(ctx context.Context, bench *bench) error {
+				// Cut off between two runs, a worker has nothing to lose, so try
+				// again until it holds one.
+				for range 20 {
+					pause(ctx, 3*time.Second)
+					bench.lines[0].freeze()
+					held, err := bench.stuck(ctx)
+					if err != nil {
+						return err
+					}
+					if held > 0 {
+						pause(ctx, 42*time.Second)
+						bench.lines[0].thaw()
+						return nil
+					}
+					bench.lines[0].thaw()
+				}
+				return errors.New("the worker never held a run when it was cut off")
+			},
+		},
+		{
+			name: "slow-database", breaks: "40 ms are added to every packet to and from PostgreSQL", postgres: true, workers: 2,
+			prepare: behindProxy,
+			act: func(ctx context.Context, bench *bench) error {
+				pause(ctx, 4*time.Second)
+				bench.lines[0].slow(40 * time.Millisecond)
+				pause(ctx, 25*time.Second)
+				bench.lines[0].slow(0)
+				return nil
+			},
+		},
+		{
+			name: "full-disk", breaks: "the disk under SQLite and the files is full for ten seconds, twice", root: true,
+			prepare: func(ctx context.Context, bench *bench) error {
+				disk, err := newSmallDisk(ctx, bench.DataDir(), 64)
+				bench.disk = disk
+				return err
+			},
+			act: func(ctx context.Context, bench *bench) error {
+				for range 2 {
+					pause(ctx, 5*time.Second)
+					if err := bench.disk.fill(); err != nil {
+						return err
+					}
+					pause(ctx, 10*time.Second)
+					if err := bench.disk.free(); err != nil {
+						return err
+					}
+				}
+				return nil
+			},
+		},
+		{
+			name: "clock-forward", breaks: "the clock jumps an hour ahead, as after a suspended machine wakes", clock: true,
+			act: func(ctx context.Context, bench *bench) error {
+				pause(ctx, 6*time.Second)
+				err := bench.clocks[0].set(time.Hour)
+				pause(ctx, 15*time.Second)
+				return err
+			},
+		},
+		{
+			name: "clock-back", breaks: "the clock jumps ten minutes back, and is put right 15 seconds later", clock: true,
+			act: func(ctx context.Context, bench *bench) error {
+				pause(ctx, 6*time.Second)
+				if err := bench.clocks[0].set(-10 * time.Minute); err != nil {
+					return err
+				}
+				pause(ctx, 15*time.Second)
+				return bench.clocks[0].set(0)
+			},
+		},
+	}
+}
+
+func behindProxy(_ context.Context, bench *bench) error {
+	line, err := newProxy(bench.server.address())
+	if err != nil {
+		return err
+	}
+	bench.lines = append(bench.lines, line)
+	bench.DSN = bench.server.dsn(line.address())
+	return nil
+}
+
+// stuck counts the runs that are executing now and still are after three
+// seconds, which is longer than any run here takes.
+func (bench *bench) stuck(ctx context.Context) (int, error) {
+	db, err := bench.openDatabase()
+	if err != nil {
+		return 0, err
+	}
+	defer db.Close()
+	const running = "SELECT id FROM executions WHERE status = 'running'"
+	before, err := column(ctx, db, running)
+	if err != nil {
+		return 0, err
+	}
+	pause(ctx, 3*time.Second)
+	after, err := column(ctx, db, running)
+	count := 0
+	for _, id := range after {
+		if slices.Contains(before, id) {
+			count++
+		}
+	}
+	return count, err
+}
+
+func pause(ctx context.Context, length time.Duration) {
+	select {
+	case <-ctx.Done():
+	case <-time.After(length):
+	}
+}
+
+// replace starts the successor of a process that was killed.
+func (bench *bench) replace(ctx context.Context, victim *Process) error {
+	if victim.Role == "worker" {
+		_, err := bench.StartWorker(ctx, bench.binary)
+		return err
+	}
+	process, err := bench.spawn(bench.binary, victim.Role)
+	if err != nil {
+		return err
+	}
+	return bench.awaitReady(ctx, process)
+}
+
+// runFault runs one scenario: steady load, the breakage in the middle of it,
+// a drain, and the ledger.
+func runFault(ctx context.Context, options faultOptions, scenario scenario) (*Report, error) {
+	report := newReport("fault-" + scenario.name)
+	report.Facts["breaks"] = scenario.breaks
+	stub, err := StartStub()
+	if err != nil {
+		return nil, err
+	}
+	defer stub.Close()
+	bench := &bench{binary: options.Binary, stub: stub, report: report}
+	driver, dsn := "sqlite", ""
+	if scenario.postgres {
+		if bench.server, err = newCluster(ctx, options.PGBin, options.WorkDir); err != nil {
+			return nil, err
+		}
+		defer bench.server.close()
+		if err := bench.server.createDatabase(ctx); err != nil {
+			return nil, err
+		}
+		driver, dsn = "postgres", bench.server.dsn(bench.server.address())
+	}
+	if bench.Deployment, err = NewDeployment("fault-"+scenario.name, options.WorkDir, driver, dsn); err != nil {
+		return nil, err
+	}
+	defer func() {
+		bench.Kill()
+		for _, line := range bench.lines {
+			line.close()
+		}
+		if bench.disk != nil {
+			bench.disk.close()
+		}
+	}()
+	bench.Split, bench.Workers = scenario.workers > 0, scenario.workers
+	reach(bench.Deployment, stub)
+	bench.Settings["execution"] = object{"default_timeout": "15s", "max_concurrent": 6, "wait_sweep_interval": "1s"}
+	maps.Copy(bench.Settings, scenario.settings)
+	if scenario.clock {
+		if bench.binary, err = buildWithClock(ctx, bench.Dir); err != nil {
+			return nil, err
+		}
+		moved, err := newClock(bench.Dir)
+		if err != nil {
+			return nil, err
+		}
+		bench.clocks = append(bench.clocks, moved)
+		bench.Environment = []string{clockVariable + "=" + moved.path}
+	}
+	if scenario.prepare != nil {
+		if err := scenario.prepare(ctx, bench); err != nil {
+			return nil, err
+		}
+	}
+	if err := bench.Start(ctx, bench.binary); err != nil {
+		return nil, err
+	}
+	if bench.tenant, err = provisionFaultTenant(ctx, bench); err != nil {
+		return nil, err
+	}
+
+	ledger := newLedger(bench)
+	loadCtx, stopLoad := context.WithCancel(ctx)
+	defer stopLoad()
+	ledger.start(loadCtx)
+	broken := scenario.act(ctx, bench)
+	report.check("the breakage went as planned, and every process came back", broken)
+	// Load goes on for a while, on an installation that should be whole.
+	pause(ctx, 5*time.Second)
+	stopLoad()
+	unanswered := ledger.wait()
+	report.check("every request is answered in the end", unanswered)
+	alive, want := len(bench.Processes()), max(1, scenario.workers+min(1, scenario.workers))
+	var lost error
+	if alive != want {
+		lost = fmt.Errorf("%d processes of %d are running; see %s", alive, want, bench.Dir)
+	}
+	report.check("no process ended by itself", lost)
+	ledger.judge(ctx, report)
+	return report, nil
+}
+
+func provisionFaultTenant(ctx context.Context, bench *bench) (*Tenant, error) {
+	operator := newAPI(bench.BaseURL(), bench.OperatorKey)
+	if _, err := operator.call(ctx, http.MethodPost, "/tenants", object{"id": "acme", "name": "Acme"}); err != nil {
+		return nil, err
+	}
+	key, err := operator.call(ctx, http.MethodPost, "/tenants/acme/api-keys", object{"label": "faults"})
+	if err != nil {
+		return nil, err
+	}
+	tenant := &Tenant{
+		ID: "acme", Client: newAPI(bench.BaseURL(), text(key, "token")),
+		Workflows: map[string]string{}, Webhooks: map[string]string{}, Cred: map[string]string{},
+	}
+	created, err := tenant.Client.call(ctx, http.MethodPost, "/datastores", object{"name": "Rows", "columns": []object{{"name": "key", "type": "string"}}})
+	if err != nil {
+		return nil, err
+	}
+	tenant.Datastore = text(created, "id")
+	deduplicated := func(path string) object {
+		hook := webhookNode(path, "POST", "immediate")
+		hook["parameters"].(object)["deliveryIdHeader"] = "X-Delivery-Id"
+		return hook
+	}
+	runAndKey := func(source string) string { return "$execution.id + '~' + " + source }
+	fromHook := runAndKey("$('hook').item.json.body.key")
+	stub := bench.stub
+	for name, body := range map[string]object{
+		// A delivery that is retried with the same id until it is accepted.
+		"job": chain("Job", deduplicated("job"), callStub("first", stub, "job-first", fromHook, 700), callStub("last", stub, "job-last", fromHook, 0)),
+		// The same with a pause in the middle, in storage.
+		"pause": chain("Pause", deduplicated("pause"), node("wait", "kilasflow.wait", object{"resume": "timeInterval", "amount": 8, "unit": "seconds"}),
+			callStub("last", stub, "pause-last", fromHook, 0)),
+		// Started over the API with an Idempotency-Key.
+		"manual": chain("Manual", node("manual", "kilasflow.manual", object{}), callStub("last", stub, "manual-last", runAndKey("$json.key"), 0)),
+		"clock":  chain("Every minute", node("clock", "kilasflow.schedule", object{"cron": "* * * * *"}), set("tick", object{"tick": true})),
+	} {
+		if err := saveWorkflow(ctx, tenant, name, body, name != "manual"); err != nil {
+			return nil, err
+		}
+	}
+	return tenant, nil
+}
+
+// ledger sends requests that promise to count once, repeats each until it is
+// accepted, as a sender with a retry policy does, and remembers what for.
+type ledger struct {
+	bench   *bench
+	started time.Time
+
+	mu       sync.Mutex
+	accepted map[string][]string // sort of request to keys
+	retries  int
+	refusals map[string]int // status or error of the attempts that failed
+	slowest  time.Duration
+	gaveUp   []string
+	pending  sync.WaitGroup
+}
+
+func newLedger(bench *bench) *ledger {
+	return &ledger{bench: bench, started: time.Now(), accepted: map[string][]string{}, refusals: map[string]int{}}
+}
+
+func (ledger *ledger) start(ctx context.Context) {
+	tenant := ledger.bench.tenant
+	hook := func(name string) func(context.Context, string) (answer, error) {
+		return func(ctx context.Context, key string) (answer, error) {
+			return deliver(ctx, tenant, name, object{"key": key}, "X-Delivery-Id", key)
+		}
+	}
+	post := func(path string, body func(key string) object) func(context.Context, string) (answer, error) {
+		return func(ctx context.Context, key string) (answer, error) {
+			reply, err := tenant.Client.send(ctx, http.MethodPost, "/api/v1"+path, body(key), "Idempotency-Key", key)
+			if err == nil && reply.Status/100 != 2 {
+				err = fmt.Errorf("%d %s", reply.Status, reply.text())
+			}
+			return reply, err
+		}
+	}
+	for name, traffic := range map[string]struct {
+		every time.Duration
+		send  func(context.Context, string) (answer, error)
+	}{
+		"job":    {250 * time.Millisecond, hook("job")},
+		"pause":  {time.Second, hook("pause")},
+		"manual": {500 * time.Millisecond, post("/workflows/"+tenant.Workflows["manual"]+"/run", func(key string) object { return object{"input": object{"key": key}} })},
+		"row":    {250 * time.Millisecond, post("/datastores/"+tenant.Datastore+"/rows", func(key string) object { return object{"values": object{"key": key}} })},
+	} {
+		ledger.pending.Go(func() {
+			ticker := time.NewTicker(traffic.every)
+			defer ticker.Stop()
+			for sequence := 0; ; sequence++ {
+				select {
+				case <-ctx.Done():
+					return
+				case <-ticker.C:
+				}
+				ledger.pending.Go(func() {
+					ledger.deliver(context.WithoutCancel(ctx), name, fmt.Sprintf("%s-%04d", name, sequence), traffic.send)
+				})
+			}
+		})
+	}
+}
+
+// deliver repeats one request with one key until it is accepted. A key whose
+// first request died with its server stays taken for two minutes
+// (guides/idempotency), so it gives up after three.
+func (ledger *ledger) deliver(ctx context.Context, name, key string, send func(context.Context, string) (answer, error)) {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
+	defer cancel()
+	for {
+		began := time.Now()
+		attempt, stop := context.WithTimeout(ctx, 20*time.Second)
+		reply, err := send(attempt, key)
+		stop()
+		ledger.mu.Lock()
+		ledger.slowest = max(ledger.slowest, time.Since(began))
+		if err == nil {
+			ledger.accepted[name] = append(ledger.accepted[name], key)
+			ledger.mu.Unlock()
+			return
+		}
+		ledger.retries++
+		reason := fmt.Sprint(reply.Status)
+		if reply.Status == 0 {
+			reason = "no answer"
+		}
+		ledger.refusals[name+" "+reason]++
+		ledger.mu.Unlock()
+		if ctx.Err() != nil {
+			ledger.mu.Lock()
+			ledger.gaveUp = append(ledger.gaveUp, fmt.Sprintf("%s: %v", key, err))
+			ledger.mu.Unlock()
+			return
+		}
+		pause(ctx, time.Second)
+	}
+}
+
+func (ledger *ledger) wait() error {
+	ledger.pending.Wait()
+	if len(ledger.gaveUp) > 0 {
+		return fmt.Errorf("%d requests were refused for three minutes, such as %s", len(ledger.gaveUp), ledger.gaveUp[0])
+	}
+	return nil
+}
+
+// runs groups the stub's calls of one name by key: which executions made them
+// and how often each did.
+func (ledger *ledger) runs(name string) map[string]map[string]int {
+	grouped := map[string]map[string]int{}
+	for call, count := range ledger.bench.stub.Calls(name) {
+		execution, key, _ := strings.Cut(call, "~")
+		if grouped[key] == nil {
+			grouped[key] = map[string]int{}
+		}
+		grouped[key][execution] += count
+	}
+	return grouped
+}
+
+// judge holds what happened against what was promised.
+func (ledger *ledger) judge(ctx context.Context, report *Report) {
+	report.Facts["accepted"] = map[string]int{"job": len(ledger.accepted["job"]), "pause": len(ledger.accepted["pause"]), "manual": len(ledger.accepted["manual"]), "row": len(ledger.accepted["row"])}
+	report.Facts["retries"], report.Facts["refusals"], report.Facts["slowestAnswerSeconds"] = ledger.retries, ledger.refusals, ledger.slowest.Seconds()
+	fmt.Printf("  accepted %v after %d retries %v, slowest answer %.1fs\n", report.Facts["accepted"], ledger.retries, ledger.refusals, ledger.slowest.Seconds())
+
+	final := map[string]string{"job": "job-last", "pause": "pause-last", "manual": "manual-last"}
+	report.check("every accepted run reached its last step", eventually(ctx, 2*time.Minute, func() error {
+		var missing []string
+		for name, step := range final {
+			calls := ledger.runs(step)
+			for _, key := range ledger.accepted[name] {
+				if len(calls[key]) == 0 {
+					missing = append(missing, key)
+				}
+			}
+		}
+		if len(missing) > 0 {
+			return fmt.Errorf("%d did not, such as %s", len(missing), strings.Join(missing[:min(5, len(missing))], ", "))
+		}
+		return nil
+	}))
+	var tables Tables
+	report.check("every run ended, and none failed", eventually(ctx, 90*time.Second, func() error {
+		var err error
+		if tables, err = ledger.bench.readTables(ctx); err != nil {
+			return err
+		}
+		var odd []string
+		for id, row := range tables["executions"] {
+			if row["status"] != "succeeded" {
+				odd = append(odd, fmt.Sprintf("%s is %s (%s, reclaimed %s times) %s", id, row["status"], row["trigger"], row["reclaim_count"], row["error"]))
+			}
+		}
+		if len(odd) > 0 {
+			slices.Sort(odd)
+			return fmt.Errorf("%d of %d: %s", len(odd), len(tables["executions"]), strings.Join(odd[:min(4, len(odd))], "\n"))
+		}
+		return nil
+	}))
+
+	var twice []string
+	for _, step := range final {
+		for key, executions := range ledger.runs(step) {
+			if len(executions) > 1 {
+				twice = append(twice, fmt.Sprintf("%s started %d runs", key, len(executions)))
+			}
+		}
+	}
+	var err error
+	if len(twice) > 0 {
+		err = fmt.Errorf("%d did not: %s", len(twice), strings.Join(twice[:min(5, len(twice))], ", "))
+	}
+	report.check("a retried delivery id or Idempotency-Key starts one run", err)
+
+	// A step may repeat only in a run that was handed to another worker.
+	repeated, unexplained := 0, []string{}
+	for _, step := range []string{"job-first", "job-last", "pause-last", "manual-last"} {
+		for key, executions := range ledger.runs(step) {
+			for id, count := range executions {
+				if count == 1 {
+					continue
+				}
+				repeated++
+				if taken := tables["executions"][id]["reclaim_count"]; taken == "" || taken == "0" {
+					unexplained = append(unexplained, fmt.Sprintf("%s of %s ran %d times", step, key, count))
+				}
+			}
+		}
+	}
+	err = nil
+	if len(unexplained) > 0 {
+		err = fmt.Errorf("%d steps repeated in runs nobody took over: %s", len(unexplained), strings.Join(unexplained[:min(5, len(unexplained))], ", "))
+	}
+	reclaimed := 0
+	for _, row := range tables["executions"] {
+		if row["reclaim_count"] != "0" {
+			reclaimed++
+		}
+	}
+	report.Facts["runsTakenOver"], report.Facts["stepsRepeated"] = reclaimed, repeated
+	report.check(fmt.Sprintf("a step repeats only in a run another worker took over (%d runs, %d steps)", reclaimed, repeated), err)
+
+	report.check("an insert with an Idempotency-Key writes one row", ledger.checkRows(ctx))
+	report.check("the schedule never fired twice in a minute", ledger.checkSchedule(tables))
+	report.check("the database is sound", ledger.checkDatabase(ctx))
+	report.check("no log line reports a panic", ledger.checkPanics())
+}
+
+func (ledger *ledger) checkRows(ctx context.Context) error {
+	tenant := ledger.bench.tenant
+	reply, err := tenant.Client.send(ctx, http.MethodGet, "/api/v1/datastores/"+tenant.Datastore+"/rows/export", nil)
+	if err != nil || reply.Status != http.StatusOK {
+		return fmt.Errorf("export: %d %w", reply.Status, err)
+	}
+	written := map[string]int{}
+	for line := range strings.Lines(string(reply.Body)) {
+		for _, cell := range strings.Split(strings.TrimSpace(line), ",") {
+			if strings.HasPrefix(cell, "row-") {
+				written[cell]++
+			}
+		}
+	}
+	var wrong []string
+	for _, key := range ledger.accepted["row"] {
+		if written[key] != 1 {
+			wrong = append(wrong, fmt.Sprintf("%s was written %d times", key, written[key]))
+		}
+	}
+	if len(wrong) > 0 {
+		return fmt.Errorf("%d of %d: %s", len(wrong), len(ledger.accepted["row"]), strings.Join(wrong[:min(5, len(wrong))], ", "))
+	}
+	return nil
+}
+
+func (ledger *ledger) checkSchedule(tables Tables) error {
+	minutes := map[string]int{}
+	for _, row := range tables["executions"] {
+		if row["workflow_id"] == ledger.bench.tenant.Workflows["clock"] {
+			minutes[row["started_at"][:16]]++
+		}
+	}
+	for minute, count := range minutes {
+		if count > 1 {
+			return fmt.Errorf("%d runs in the minute %s", count, minute)
+		}
+	}
+	if elapsed := time.Since(ledger.started); elapsed > 2*time.Minute && len(minutes) == 0 {
+		return fmt.Errorf("no run in %s", elapsed)
+	}
+	return nil
+}
+
+func (ledger *ledger) checkDatabase(ctx context.Context) error {
+	db, err := ledger.bench.openDatabase()
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	if ledger.bench.Driver != "sqlite" {
+		// amcheck comes with the server: every index is in order and holds
+		// every row of its table, and every table can be read.
+		if _, err := db.ExecContext(ctx, "CREATE EXTENSION IF NOT EXISTS amcheck"); err != nil {
+			return err
+		}
+		if _, err := column(ctx, db, `SELECT bt_index_check(i.indexrelid, true)::text FROM pg_index i
+			JOIN pg_class c ON c.oid = i.indexrelid JOIN pg_am a ON a.oid = c.relam
+			WHERE a.amname = 'btree' AND c.relnamespace = 'public'::regnamespace`); err != nil {
+			return err
+		}
+		found, err := column(ctx, db, `SELECT c.relname || ': ' || p.msg FROM pg_class c, LATERAL verify_heapam(c.oid) p
+			WHERE c.relkind = 'r' AND c.relnamespace = 'public'::regnamespace`)
+		if err == nil && len(found) > 0 {
+			err = errors.New(strings.Join(found, "; "))
+		}
+		return err
+	}
+	found, err := column(ctx, db, "PRAGMA integrity_check")
+	if err == nil && (len(found) != 1 || found[0] != "ok") {
+		err = errors.New(strings.Join(found, "; "))
+	}
+	return err
+}
+
+func (ledger *ledger) checkPanics() error {
+	paths, err := filepath.Glob(filepath.Join(ledger.bench.Dir, "*.log"))
+	if err != nil {
+		return err
+	}
+	for _, path := range paths {
+		content, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		if index := strings.Index(string(content), "panic"); index >= 0 {
+			return fmt.Errorf("%s: %.300s", path, content[index:])
+		}
+	}
+	return nil
+}
