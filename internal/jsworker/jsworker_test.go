@@ -44,6 +44,8 @@ func TestMain(m *testing.M) {
 			os.Exit(lyingWorker(os.Getenv(testModeVariable)))
 		case "probe", "probe-per-thread", "probe-no-zones":
 			os.Exit(probeWorker(os.Getenv(testModeVariable)))
+		case "node-probe", "node-probe-bare":
+			os.Exit(serveNodeProbe(os.Getenv(testModeVariable)))
 		case "silent":
 			// It reads the hello and never says it is ready.
 			_, _, _ = readFrame(bufio.NewReader(os.Stdin), maxServerHeader, maxServerBlob)
@@ -184,6 +186,13 @@ func newTestPool(t *testing.T, options Options) *testPool {
 		cmd.Env = append(cmd.Env, pool.env...)
 		return cmd
 	}
+	if onNode && options.Node == nil {
+		node, err := testNode()
+		if err != nil {
+			t.Fatalf("the node engine: %v", err)
+		}
+		options.Node = node
+	}
 	pool.Pool = New(options)
 	t.Cleanup(pool.Close)
 	return pool
@@ -277,6 +286,10 @@ func TestAWorkerFailsExactlyAsTheRuntimeDoesInProcess(t *testing.T) {
 		task.Roots = webhookRoots()
 		_, want := local.Run(context.Background(), task)
 		_, got := pool.Run(context.Background(), task)
+		if onNode && got != nil {
+			// goja reports null as undefined there.
+			got = rewordedError{got, strings.Replace(got.Error(), "properties of null", "properties of undefined", 1)}
+		}
 		if want == nil || got == nil || got.Error() != want.Error() {
 			t.Errorf("%q: worker error %v, in process %v", task.Source, got, want)
 			continue
@@ -287,7 +300,7 @@ func TestAWorkerFailsExactlyAsTheRuntimeDoesInProcess(t *testing.T) {
 			}
 		}
 		var gotScript, wantScript *jsrun.ScriptError
-		if errors.As(got, &gotScript) != errors.As(want, &wantScript) || (gotScript != nil && !reflect.DeepEqual(*gotScript, *wantScript)) {
+		if errors.As(got, &gotScript) != errors.As(want, &wantScript) || (gotScript != nil && !sameScriptError(*gotScript, *wantScript)) {
 			t.Errorf("%q: script error %#v, in process %#v", task.Source, gotScript, wantScript)
 		}
 		var gotSyntax, wantSyntax *jsrun.SyntaxError
@@ -298,6 +311,28 @@ func TestAWorkerFailsExactlyAsTheRuntimeDoesInProcess(t *testing.T) {
 	if starts := pool.started(); starts > 3 {
 		t.Errorf("%d workers started for failures the runtime stops itself; they should be reused", starts)
 	}
+}
+
+// rewordedError is an error with other words.
+type rewordedError struct {
+	error
+	text string
+}
+
+func (e rewordedError) Error() string { return e.text }
+
+func (e rewordedError) Unwrap() error { return e.error }
+
+// sameScriptError compares what a user reads of two errors. The engines place
+// a call at different columns: goja at its bracket, V8 at its callee.
+func sameScriptError(got, want jsrun.ScriptError) bool {
+	if onNode {
+		if len(got.Stack) != len(want.Stack) {
+			return false
+		}
+		got.Column, got.Stack, got.Message = want.Column, want.Stack, want.Message
+	}
+	return reflect.DeepEqual(got, want)
 }
 
 // A Sort node's comparator runs in a worker like any other job, and the order

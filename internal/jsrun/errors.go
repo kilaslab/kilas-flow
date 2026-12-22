@@ -76,6 +76,24 @@ func outOfMemory(ceiling uint64) error {
 		"code was stopped because the server's memory for scripts reached its %s ceiling", byteSize(int64(ceiling))))
 }
 
+// callsTooDeep, neverSettles and tooManyHostCalls are the runtime's own
+// failures, which both engines report in these words.
+func callsTooDeep(limits Limits) error {
+	return named(ErrCallDepth, fmt.Sprintf("code called functions nested more than %d deep", limits.MaxCallDepth))
+}
+
+func neverSettles() error {
+	return named(ErrNeverSettles, "the code waits for a promise that nothing can ever settle")
+}
+
+func tooManyHostCalls(limit int, perItem bool) error {
+	scope := ""
+	if perItem {
+		scope = " for one item"
+	}
+	return named(ErrHostCallLimit, fmt.Sprintf("code made more than %d host calls%s", limit, scope))
+}
+
 // FileLimitError is a file, or a request body, of size bytes, past the cap
 // on what one helper call may move.
 func FileLimitError(what string, size int64) error {

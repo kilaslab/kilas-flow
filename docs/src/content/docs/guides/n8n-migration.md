@@ -3041,7 +3041,7 @@ is an answer that is correct only when every node processed exactly one item.
 ## The Code node
 
 An n8n Code node written in JavaScript imports as **Code (JavaScript)**
-(`kilasflow.jsCode`) and runs. It is not translated and no Node.js is involved:
+(`kilasflow.jsCode`) and runs. It is not translated and needs no Node.js:
 the body runs as written on an ECMAScript engine linked into the KilasFlow
 binary, in a worker process the server starts from its own executable. What the
 code sees, the helpers and static data it has, what is refused, how it differs

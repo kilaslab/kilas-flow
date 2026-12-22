@@ -57,7 +57,7 @@ func TestBuiltInErrorsAreWordedAsNodeWordsThem(t *testing.T) {
 	}
 	for _, probe := range golden.Probes {
 		want := probe.Error
-		if kept, ok := keptWording[probe.Name]; ok {
+		if kept, ok := keptWording[probe.Name]; ok && !onNode {
 			want = kept
 		}
 		uncaught := uncaughtWords(t, probe.Code)
@@ -208,7 +208,11 @@ func TestACaughtErrorReadsTheSameEverywhere(t *testing.T) {
 	if result.Items[0].JSON["outer"] != "Cannot read properties of undefined (reading 'x')" {
 		t.Errorf("rethrown: %#v", result.Items[0].JSON)
 	}
-	if result.Items[0].JSON["destructured"] != "Cannot read property 'y' of undefined" {
+	destructured := "Cannot read property 'y' of undefined"
+	if onNode {
+		destructured = "Cannot read properties of null (reading 'y')"
+	}
+	if result.Items[0].JSON["destructured"] != destructured {
 		t.Errorf("destructured: %#v, want goja's words", result.Items[0].JSON)
 	}
 	if len(result.Console) != 1 || !strings.HasPrefix(result.Console[0].Text, "TypeError: Cannot read properties of undefined (reading 'x')\n") {
