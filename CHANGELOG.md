@@ -978,6 +978,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 - **A node pack shows the service's own words in more cases.** An error body such
   as `{"error":{"message":"…"}}` or a problem+json `detail` now ends the node's
   error message, where only a flat `message`, `error` or `description` did.
+- **A SQLite path with a `#` in it is refused at start.** SQLite reads `#` as the
+  end of the file name, so kilas-flow filled another file than the one you named,
+  without its usual safety settings, and the check that keeps workflows away from
+  its own database watched the wrong name. The message says which file to move.
 - **PostgreSQL nodes work through a connection pooler in transaction mode,**
   such as PgBouncer or Supabase's pooler on port 6543. Queries failed there with
   "prepared statement already exists" or "does not exist".
