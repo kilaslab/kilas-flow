@@ -953,6 +953,13 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Fixed
 
+- **An object an expression builds leaves out what is not there.**
+  `{{ { name: $json.name, reason: $json.reason } }}` with no `reason` sent
+  `"reason": null`, which many APIs read as "clear it". The member is now left
+  out, as `JSON.stringify` does it; a `null` you write yourself is still sent.
+- **A node pack shows the service's own words in more cases.** An error body such
+  as `{"error":{"message":"…"}}` or a problem+json `detail` now ends the node's
+  error message, where only a flat `message`, `error` or `description` did.
 - **PostgreSQL nodes work through a connection pooler in transaction mode,**
   such as PgBouncer or Supabase's pooler on port 6543. Queries failed there with
   "prepared statement already exists" or "does not exist".
