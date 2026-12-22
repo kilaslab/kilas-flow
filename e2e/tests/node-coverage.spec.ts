@@ -122,6 +122,8 @@ const VALIDATION_COVERAGE = [
 	'kilasflow.embeddingsCohere@1',
 	'kilasflow.embeddingsMistralCloud@1',
 	'kilasflow.embeddingsHuggingFaceInference@1',
+	'kilasflow.embeddingsAwsBedrock@1',
+	'kilasflow.embeddingsGoogleVertex@1',
 	'kilasflow.rerankerCohere@1',
 	'kilasflow.memoryBuffer@1',
 	'kilasflow.memoryPostgresChat@1',
@@ -1329,6 +1331,8 @@ test('the agent cluster fails closed without wiring or credentials', async ({ se
 		{ type: 'kilasflow.embeddingsCohere', credential: 'cohereApi' },
 		{ type: 'kilasflow.embeddingsMistralCloud', credential: 'mistralCloudApi' },
 		{ type: 'kilasflow.embeddingsHuggingFaceInference', credential: 'huggingFaceApi' },
+		{ type: 'kilasflow.embeddingsAwsBedrock', credential: 'aws' },
+		{ type: 'kilasflow.embeddingsGoogleVertex', credential: 'googleApi' },
 		{ type: 'kilasflow.rerankerCohere', credential: 'cohereApi' }
 	];
 	for (const provider of embeddingsProviders) {

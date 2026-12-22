@@ -38,8 +38,12 @@ kilasflow node describe kilasflow.vectorStoreTool
   For a provider with an API of its own, use its node instead, wired the same
   way under the store: `kilasflow.embeddingsAzureOpenAi` (`azureOpenAiApi`;
   `model` is the deployment name), `kilasflow.embeddingsCohere` (`cohereApi`;
-  `modelName`), `kilasflow.embeddingsMistralCloud` (`mistralCloudApi`; `model`)
-  or `kilasflow.embeddingsHuggingFaceInference` (`huggingFaceApi`; `modelName`).
+  `modelName`), `kilasflow.embeddingsMistralCloud` (`mistralCloudApi`; `model`),
+  `kilasflow.embeddingsHuggingFaceInference` (`huggingFaceApi`; `modelName`),
+  `kilasflow.embeddingsAwsBedrock` (`aws`, whose `region` must serve the model;
+  `model`, a Titan or Cohere embedding model ID) or
+  `kilasflow.embeddingsGoogleVertex` (`googleApi`; `projectId`, `modelName` and
+  an optional `location`).
   Each is a sub-node only, with no `mode`, and needs its credential.
 - **A collection name.** The vector store's `collection` groups the chunks that
   belong together; a query reads one collection.

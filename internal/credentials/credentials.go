@@ -258,6 +258,9 @@ type Definition struct {
 	// allowed-domains list means for this type; see Type.
 	DefaultDomains     []string `json:"defaultDomains,omitempty"`
 	DefaultDomainsFrom string   `json:"defaultDomainsFrom,omitempty"`
+	// DefaultDomainPatterns are the hosts of a type whose DefaultDomainsFrom
+	// field is one label of them, with {field} where its value goes.
+	DefaultDomainPatterns []string `json:"defaultDomainPatterns,omitempty"`
 }
 
 // Lookup returns one credential type definition.

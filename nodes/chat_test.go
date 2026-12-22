@@ -5,11 +5,14 @@ import (
 	"encoding/base64"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/binary"
+	"github.com/kilaslab/kilas-flow/internal/chatfiles"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/node"
@@ -215,15 +218,67 @@ func TestChatTriggerValidation(t *testing.T) {
 	}
 }
 
-// chatFile is one file as the boundary hands it to the run.
+// chatFile is one file as an input queued before the boundary stored files
+// holds it.
 func chatFile(name, mimeType, contents string) map[string]any {
 	return map[string]any{"fileName": name, "mimeType": mimeType, "data": base64.StdEncoding.EncodeToString([]byte(contents))}
 }
 
-// The files a message brought are stored under the run and reach the
-// workflow as n8n shapes them: binary data0, data1, … beside a files list
-// describing each, with the encoded bytes gone from the item.
-func TestChatTriggerStoresTheFilesAMessageBrought(t *testing.T) {
+// The files the boundary stored under the run reach the workflow as n8n shapes
+// them: binary data0, data1, … beside a files list describing each. A run
+// started over by another worker names the same files and stores no more, and
+// one whose files are gone says which rather than going on without them.
+func TestChatTriggerNamesTheFilesStoredForItsRun(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	backing, err := binary.NewFileStore(root, 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scope := binary.Scope{TenantID: "tenant-a", ExecutionID: "exec-1"}
+	entries, err := chatfiles.Store(backing, scope, []chatfiles.File{{Name: "notes.txt", MimeType: "text/plain", Data: []byte("remember the milk")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := func(store engine.BinaryStore) (workflow.Item, error) {
+		input := workflow.Item{JSON: map[string]any{"action": "sendMessage", "sessionId": "s-1", "chatInput": "see attached", webhook.ChatFilesKey: entries}}
+		output, err := flowExecutor(t, nodes.ChatTriggerExecutorID).Execute(context.Background(), flowNode(t, nodes.ChatTriggerNodeType, nil), nil,
+			engine.Request{Input: input, Binaries: store, Execution: chatBoundaryRun})
+		if err != nil {
+			return workflow.Item{}, err
+		}
+		return output[0][0], nil
+	}
+	first, err := run(binary.For(backing, scope.TenantID, scope.ExecutionID))
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	stored := entries[0].(map[string]any)["id"]
+	if want := (workflow.BinaryRef{ID: stored.(string), FileName: "notes.txt", MediaType: "text/plain", Size: 17}); first.Binary["data0"] != want {
+		t.Errorf("data0 = %+v, want %+v", first.Binary["data0"], want)
+	}
+	wantFiles := []any{map[string]any{"fileName": "notes.txt", "fileSize": float64(17), "mimeType": "text/plain", "fileExtension": "txt", "binaryKey": "data0"}}
+	if _, kept := first.JSON[webhook.ChatFilesKey]; kept || !reflect.DeepEqual(first.JSON["files"], wantFiles) {
+		t.Errorf("item = %v, want the files described and the reserved key gone", first.JSON)
+	}
+	if again, err := run(binary.For(backing, scope.TenantID, scope.ExecutionID)); err != nil || !reflect.DeepEqual(again, first) {
+		t.Errorf("run again = %v, %v, want the first item %v", again, err, first)
+	}
+	if held, _ := os.ReadDir(filepath.Join(root, scope.TenantID, scope.ExecutionID)); len(held) != 1 {
+		t.Errorf("the run holds %d files after two attempts, want 1", len(held))
+	}
+	// The same reference under another run or another tenant opens nothing.
+	for _, other := range []*binary.Scoped{binary.For(backing, "tenant-a", "exec-2"), binary.For(backing, "tenant-b", "exec-1")} {
+		if _, err := run(other); err == nil || !strings.Contains(err.Error(), `"notes.txt" is not in this worker's binary storage`) {
+			t.Errorf("a file of another run: error = %v, want it named as missing", err)
+		}
+	}
+}
+
+// A message queued before the boundary stored files holds their contents. Its
+// run still stores them and reaches the workflow in the same shape, with the
+// encoded bytes gone from the item.
+func TestChatTriggerStoresTheFilesOfAMessageQueuedBeforeTheUpgrade(t *testing.T) {
 	t.Parallel()
 	backing, err := binary.NewFileStore(t.TempDir(), 1<<20)
 	if err != nil {

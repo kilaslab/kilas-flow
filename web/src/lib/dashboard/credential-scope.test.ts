@@ -22,6 +22,17 @@ describe('what an empty allowed-hosts list means', () => {
 		).toEqual({ kind: 'derived', field: 'Base URL' });
 	});
 
+	// An AWS region is a part of two hosts, not a host of its own.
+	it('spells out the hosts a field is only one label of', () => {
+		expect(
+			defaultScope({
+				defaultDomainsFrom: 'region',
+				defaultDomainPatterns: ['bedrock-runtime.{region}.amazonaws.com', 'sts.{region}.amazonaws.com'],
+				fields: [{ key: 'region', label: 'Region', kind: 'string', required: false, secret: false }]
+			})
+		).toEqual({ kind: 'hosts', hosts: ['bedrock-runtime.<Region>.amazonaws.com', 'sts.<Region>.amazonaws.com'] });
+	});
+
 	it('falls back to the key when the field is not in the definition', () => {
 		expect(defaultScope({ defaultDomainsFrom: 'baseUrl', fields: null })).toEqual({ kind: 'derived', field: 'baseUrl' });
 	});

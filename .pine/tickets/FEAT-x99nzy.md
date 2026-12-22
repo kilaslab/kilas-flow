@@ -1,7 +1,7 @@
 ---
 id: FEAT-x99nzy
 title: 'Chat Trigger: drop uploaded files'' base64 copy from the stored execution input'
-status: todo
+status: done
 priority: medium
 labels:
     - chat
@@ -10,7 +10,7 @@ labels:
     - storage
 parent: EPIC-tbt30a
 created: "2026-12-21T17:55:00Z"
-updated: "2026-12-21T17:55:00Z"
+updated: "2026-12-22T05:45:00Z"
 ---
 # Description
 
@@ -34,10 +34,21 @@ Option 2 is the cleanest end state; option 1 is the smallest change that removes
 
 # Acceptance Criteria
 
-- [ ] After a chat run with files finishes, the stored execution record (input and every node run) holds no base64 of the uploaded files; a test reads the record back and proves it.
-- [ ] A retry of such a run either still reaches the files or says plainly that it does not.
-- [ ] The Chat Trigger docs page's retention note is removed or updated.
+- [x] After a chat run with files finishes, the stored execution record (input and every node run) holds no base64 of the uploaded files; a test reads the record back and proves it.
+- [x] A retry of such a run either still reaches the files or says plainly that it does not.
+- [x] The Chat Trigger docs page's retention note is removed or updated.
 
 # Notes
 
 - Done in PR #358: the trigger honours `$chatFiles` only for runs the chat boundary queued (execution mode `webhook`, and retries of those); a run-API or sub-workflow caller that puts the key in its input has it dropped unread, so a caller cannot skip the boundary's type checks to have files stored.
+
+# Outcome (2026-12-22)
+
+Option 2, without a pending scope: the server mints the execution's ID, stores the files under it, and then queues the execution with that ID (`internal/chatfiles`, `Service.QueueWebhookFiles`, `QueueTriggeredAs`). Option 1 was not taken because the base64 would still be at rest, and served, while a run is queued, waiting for a worker, cancelled in the queue or failed before its trigger, and because replacing the input races a recovery by another worker. Nothing has to be replaced now, and the trigger writes nothing, so a run started over uses the same files. No migration.
+
+- **Files without a run.** A mark in `<binary.root>/.held` is written before the first file and removed once the run is queued. A refusal the store is certain of deletes the files at once. A crash, or an error that may have come after the commit, leaves the mark; a sweep on every process settles marks older than an hour by asking whether the execution exists.
+- **Retry.** `POST /executions/{id}/retry` copies the files under the new execution. If they are gone it answers `409` and queues nothing.
+- **Older rows.** Inputs that hold base64 still run and still retry (the retry holds none), and `Strip` keeps the copy out of the executions API and the KilasFlow node. The rows themselves keep it until pruned: rewriting them would mean scanning every execution's input, for a feature no release has shipped.
+- **Split roles.** `binary.root` must now be shared for chats with uploads. It already had to be for downloads and file answers.
+
+Evidence: `internal/webhook/chat_files_record_test.go` reads every row of every table on SQLite and PostgreSQL and finds neither the contents nor their base64 while a run is queued, waiting, resumed, cancelled in the queue, taken over by another worker, finished and retried. There is no in-memory execution store in this repository to test. On the built binary with SQLite, the database file and its WAL held no trace of an uploaded file, and its bytes were gone from `binary.root` once the execution was deleted.

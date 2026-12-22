@@ -145,7 +145,10 @@ One binary, three shapes via `--role` (`both` the default): `api` serves the
 API and the scheduler with no workers; `worker` runs workers with no API and
 no scheduler. A split deployment is one `api` process beside N `worker`
 processes, all on the PostgreSQL driver — a split role on SQLite is refused
-at startup (see [Deployment](/operate/deployment/#roles)).
+at startup (see [Deployment](/operate/deployment/#roles)). Every process needs
+the same `binary.root`, on a volume they share: files a chat message brings are
+stored by the `api` process and read by the worker that runs it, and files a
+run stores are downloaded through the `api` process.
 
 The connection pool derives from `execution.max_concurrent` unless you set
 `database.max_open_conns` yourself: open connections are

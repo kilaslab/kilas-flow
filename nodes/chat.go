@@ -3,12 +3,14 @@ package nodes
 import (
 	"bytes"
 	"context"
-	"encoding/base64"
+	"errors"
 	"fmt"
 	"net/http"
 	"path/filepath"
 	"strings"
 
+	"github.com/kilaslab/kilas-flow/internal/binary"
+	"github.com/kilaslab/kilas-flow/internal/chatfiles"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/expression"
@@ -357,15 +359,16 @@ func executeChatTrigger(ctx context.Context, ir workflow.IRNode, _ workflow.Node
 	return workflow.NodeOutput{{item}}, nil
 }
 
-// chatTriggerItem stores the files a message brought, when it brought any.
+// chatTriggerItem puts the files a message brought on its item, when it brought
+// any.
 //
-// The boundary reads and checks them, but cannot store them: a file belongs
-// to the execution it arrived with, and that execution does not exist until
-// the message is queued. This run is the first place it does, so the files
-// travel in the trigger item and are stored here, under this execution, in
-// the same store every other node writes to. The item the workflow sees has
+// The boundary stored them under this execution before it queued it, and the
+// input names them (see package chatfiles). The item the workflow sees has
 // n8n's shape: each file as binary data0, data1, … and a `files` list
-// describing them, with the encoded bytes gone.
+// describing them. Nothing is written here, so a run taken over by another
+// worker reads the same files again rather than storing a second copy. The one
+// exception is an input queued before the boundary stored files, which holds
+// the contents themselves: those are stored here, as they were then.
 //
 // Only a run the chat boundary queued (a webhook run, or a retry of one)
 // carries files this way. Any other run that names the key — a run-API
@@ -399,28 +402,42 @@ func chatTriggerItem(request engine.Request) (workflow.Item, error) {
 	}
 	files := make([]any, 0, len(entries))
 	for index, entry := range entries {
-		record, _ := entry.(map[string]any)
-		name, _ := record["fileName"].(string)
-		mimeType, _ := record["mimeType"].(string)
-		encoded, _ := record["data"].(string)
-		contents, err := base64.StdEncoding.DecodeString(encoded)
-		if record == nil || err != nil {
+		file, ok := chatfiles.Read(entry)
+		if !ok {
 			return workflow.Item{}, fmt.Errorf("file %d of the message could not be read", index+1)
 		}
-		reference, err := request.Binaries.Put(name, mimeType, bytes.NewReader(contents))
+		reference, err := chatFileReference(request.Binaries, file)
 		if err != nil {
-			return workflow.Item{}, fmt.Errorf("store file %d of the message: %w", index+1, err)
+			return workflow.Item{}, fmt.Errorf("file %d of the message: %w", index+1, err)
 		}
 		key := fmt.Sprintf("data%d", index)
 		binaries[key] = reference
 		files = append(files, map[string]any{
-			"fileName":      name,
+			"fileName":      file.Name,
 			"fileSize":      float64(reference.Size),
-			"mimeType":      mimeType,
-			"fileExtension": strings.TrimPrefix(filepath.Ext(name), "."),
+			"mimeType":      file.MimeType,
+			"fileExtension": strings.TrimPrefix(filepath.Ext(file.Name), "."),
 			"binaryKey":     key,
 		})
 	}
 	fields["files"] = files
 	return workflow.Item{JSON: fields, Binary: binaries}, nil
+}
+
+// chatFileReference is the binary a message's file is on the item, checked to
+// be there: a workflow should not reach the node that opens a file to learn
+// that it is gone.
+func chatFileReference(store engine.BinaryStore, file chatfiles.Entry) (workflow.BinaryRef, error) {
+	if file.ID == "" {
+		return store.Put(file.Name, file.MimeType, bytes.NewReader(file.Data))
+	}
+	body, stored, err := store.Get(file.ID)
+	if errors.Is(err, binary.ErrNotFound) {
+		return workflow.BinaryRef{}, fmt.Errorf("%q is not in this worker's binary storage: it was deleted, or the process that took the message does not share binary.root (KILASFLOW_BINARY_ROOT) with this one", file.Name)
+	}
+	if err != nil {
+		return workflow.BinaryRef{}, err
+	}
+	_ = body.Close()
+	return workflow.BinaryRef{ID: file.ID, FileName: file.Name, MediaType: file.MimeType, Size: stored.Size}, nil
 }

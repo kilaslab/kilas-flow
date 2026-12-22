@@ -34,6 +34,9 @@ type CredentialTypeResource struct {
 	// DefaultDomainsFrom names the field whose URL host is the default scope,
 	// for a type whose address is part of the credential.
 	DefaultDomainsFrom string `json:"defaultDomainsFrom,omitempty" doc:"Field whose URL host is the default scope when the credential is saved with no allowed domains"`
+	// DefaultDomainPatterns spells the default scope of a type whose
+	// DefaultDomainsFrom field is one label of its hosts rather than a URL.
+	DefaultDomainPatterns []string `json:"defaultDomainPatterns,omitempty" doc:"Hosts of the default scope when the defaultDomainsFrom field holds one label of them rather than a URL, with {field} where its value goes, such as sts.{region}.amazonaws.com"`
 	// Testable says whether the test endpoints can probe this type. A type
 	// with no probe answers untestable rather than failed, and an editor that
 	// knows in advance can leave the Test action off instead of offering one
@@ -309,7 +312,8 @@ func (handler *Credentials) ListTypes(_ context.Context, input *credentialTypeLi
 			ID: definition.ID, DisplayName: definition.DisplayName,
 			Description: definition.Description, Fields: definition.Fields,
 			DefaultDomains: definition.DefaultDomains, DefaultDomainsFrom: definition.DefaultDomainsFrom,
-			Testable: testable(definition.ID),
+			DefaultDomainPatterns: definition.DefaultDomainPatterns,
+			Testable:              testable(definition.ID),
 		}
 		if credentials.IsOAuth(definition.ID) {
 			// Built by the function StartOAuth sends to Google with, from the
