@@ -75,11 +75,14 @@ import { assistKey, completionInsertion, expressionCompletions, type CompletionC
 		writeMapping
 	} from '#lib/workflow-editor/resource-mapper.js';
 	import {
+		editableGroup,
 		groupEntries,
+		groupFields,
 		newGroupEntry,
 		repeatedGroup,
 		visibleGroupFields,
-		writeGroupEntries
+		writeGroupEntries,
+		writeGroupField
 	} from '#lib/workflow-editor/fixed-collection.js';
 	import {
 		addOption,
@@ -234,6 +237,8 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 	/** The one group of a repeatable fixedCollection, when the property is one. */
 	const group = $derived(repeatedGroup(property));
 	const entries = $derived(group ? groupEntries(group, value) : []);
+	/** The one group of a fixedCollection holding a single set of fields, when the property is one. */
+	const fieldsGroup = $derived(editableGroup(property, value));
 
 	function commitEntries(next: Record<string, unknown>[]): void {
 		if (!group) return;
@@ -1164,6 +1169,26 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 				<Plus aria-hidden="true" class="size-3.5" />{typeOptions.multipleValueButtonText || m.properties_add_group({ group: group.label })}
 			</button>
 		</div>
+	{:else if property.kind === 'fixedCollection' && fieldsGroup}
+		<!-- One set of named fields: the repeatable group's fields, without the
+		     rows. -->
+		{@const stored = groupFields(fieldsGroup, value)}
+		<div class="grid gap-1">
+			{#each visibleGroupFields(fieldsGroup, stored) as field (field.key)}
+				<PropertyField
+					property={field}
+					value={stored[field.key] ?? field.default}
+					{contextKey}
+					{ownerKey}
+					{upstreamNodeNames}
+					{upstreamFieldPaths}
+					{workflowNodeNames}
+					{preview}
+					onChange={(next: unknown) => onChange(writeGroupField(fieldsGroup, value, field.key, next))}
+					{loadOptions}
+				/>
+			{/each}
+		</div>
 	{:else if property.kind === 'collection'}
 		<!-- Added one at a time, the way n8n presents the same control. A flat
 		     panel of every option would read as a form to fill in, when what
@@ -1238,7 +1263,8 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 		</div>
 	{:else if property.kind === 'fixedCollection'}
 		<!-- The multi-group fixed collection, which has no row builder yet for
-		     several groups: shown as what is configured without pretending to
+		     several groups, and a single group whose fields are one expression
+		     or no object: shown as what is configured without pretending to
 		     edit a shape there is no control for. -->
 		<div class="grid gap-1 rounded-md border border-dashed border-input p-1 text-2xs text-muted-foreground">
 			<span>{m.properties_nested_fields({ count: (property.fields ?? []).length || (property.groups ?? []).length })}</span>

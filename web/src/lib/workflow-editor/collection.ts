@@ -1,4 +1,5 @@
 import type { PropertyDefinition } from '#lib/api/generated/models/index.js';
+import { newGroupEntry, singleGroup } from './fixed-collection';
 import { isExpression } from './parameter';
 import { propertyVisible } from './visibility';
 
@@ -120,6 +121,12 @@ function defaultFor(field: PropertyDefinition): unknown {
 			return 0;
 		case 'multiOptions':
 			return [];
+		case 'fixedCollection': {
+			// Its fields are what the member is, so it starts with them at
+			// their own defaults rather than as text no node reads.
+			const group = singleGroup(field);
+			return group ? { [group.key]: newGroupEntry(group) } : {};
+		}
 		default:
 			return '';
 	}

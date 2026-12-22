@@ -121,6 +121,10 @@ func (*idleExecutionStore) FindActiveWait(context.Context, repository.TenantScop
 	return repository.Wait{}, nil
 }
 
+func (*idleExecutionStore) FindLastWaitOfMode(context.Context, repository.TenantScope, string, string) (repository.Wait, error) {
+	return repository.Wait{}, nil
+}
+
 func (*idleExecutionStore) ResumeWait(context.Context, string, string, json.RawMessage, time.Time) (repository.Wait, execution.Record, error) {
 	return repository.Wait{}, execution.Record{}, nil
 }

@@ -796,3 +796,36 @@ describe('a collection whose options follow a defaulted parameter', () => {
 		expect(rendered.body).toContain('does not apply');
 	});
 });
+
+// Respond to Chat's wait limit, inside its Options: one set of named fields,
+// which had only a JSON box before.
+describe('a fixed collection with one set of fields', () => {
+	const VALUES = [
+		{ key: 'limitType', label: 'Limit type', kind: 'options', required: false, default: 'afterTimeInterval', options: [{ label: 'After time interval', value: 'afterTimeInterval' }, { label: 'At specified time', value: 'atSpecifiedTime' }] },
+		{ key: 'resumeAmount', label: 'Limit amount', kind: 'number', required: false, default: 1, visibleWhen: [{ key: 'limitType', equals: 'afterTimeInterval' }] },
+		{ key: 'maxDateAndTime', label: 'Limit at', kind: 'string', required: false, visibleWhen: [{ key: 'limitType', equals: 'atSpecifiedTime' }] }
+	] as PropertyDefinition[];
+	const OPTIONS: PropertyDefinition = {
+		key: 'options',
+		label: 'Options',
+		kind: 'collection',
+		required: false,
+		fields: [{ key: 'limitWaitTime', label: 'Limit wait time', kind: 'fixedCollection', required: false, groups: [{ key: 'values', label: 'Limit', fields: VALUES }] }]
+	};
+
+	it('shows the fields the stored limit type uses, as controls', () => {
+		const interval = html(OPTIONS, { limitWaitTime: { values: { resumeAmount: 45 } } });
+		expect(interval).toContain('Limit amount');
+		expect(interval).toMatch(/value="45"/);
+		expect(interval).not.toContain('Limit at');
+		expect(interval).not.toContain('<textarea');
+
+		const date = html(OPTIONS, { limitWaitTime: { values: { limitType: 'atSpecifiedTime', maxDateAndTime: '2027-01-01T09:00:00Z' } } });
+		expect(date).toContain('2027-01-01T09:00:00Z');
+		expect(date).not.toContain('Limit amount');
+	});
+
+	it('keeps the JSON box for fields that are one expression', () => {
+		expect(html(OPTIONS, { limitWaitTime: { values: { mode: 'expression', value: '{{ $json.limit }}' } } })).toContain('$json.limit');
+	});
+});

@@ -112,9 +112,13 @@ named in the report:
   expression: whether the node has a Memory input is then unknown, so a
   wired memory is kept and the node is refused until the option is set. The
   report names what differs:
-  - A wait here always lasts 24 hours, after which the run fails, so
-    `options.limitWaitTime` is not carried, and a wait n8n held with no limit
-    is reported too. Only a free-text reply is waited for: a `responseType` of
+  - `options.limitWaitTime` is carried, and at the limit the run goes on with
+    the node's items, as in n8n. A wait here lasts 7 days at most, so a longer
+    interval is set to 7 days and reported. A time written with no offset, which
+    n8n reads in the workflow's timezone, is read as UTC here and reported; an
+    interval of 0 and a specified time left empty are reported as blocking. A wait
+    with no limit is reported too: here it lasts 24 hours, and the run then
+    fails. Only a free-text reply is waited for: a `responseType` of
     `approval` or a form is carried, reported as blocking, and refused when
     the workflow is saved.
   - n8n's node also added the visitor's reply to the memory as their turn;
@@ -162,8 +166,8 @@ as one that may be public. A Respond to Chat node goes back at the version it
 came from, at 1 only while it keeps that version's `waitUserReply` alone, and at
 1.2 when written here or imported from 1, since 1.2's reply and passed-on items
 are what this server's node does (and, for a free-text reply, 1.0's); a waiting
-node is written with no time limit, n8n's default, and the export report says
-so, as it does for a node kept at 1.1 that waits or at 1.3 that only sends. See
+node goes back with its `options.limitWaitTime`; one with none is written with
+no time limit, n8n's default, and the export report says so, as it does for a node kept at 1.1 that waits or at 1.3 that only sends. See
 [Chat Trigger](/concepts/chat-trigger/#moving-from-n8n).
 
 The legacy Cron and Interval triggers map onto Schedule Trigger, which is what

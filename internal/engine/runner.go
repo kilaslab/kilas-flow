@@ -1375,6 +1375,7 @@ func suspendWithCheckpoint(suspended *SuspendError, nodeID string, input workflo
 	checkpoint.Partial = partial
 	checkpoint.Page = suspended.Page
 	checkpoint.ChatMessage = suspended.ChatMessage
+	checkpoint.ContinueAtLimit = suspended.ContinueAtLimit
 	raw, err := marshalCheckpoint(checkpoint)
 	if err != nil {
 		return nil, err

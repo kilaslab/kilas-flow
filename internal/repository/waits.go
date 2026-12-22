@@ -287,6 +287,25 @@ func (store *GORMExecutionStore) FindActiveWait(ctx context.Context, tenant Tena
 	return waitFromModel(model), nil
 }
 
+// FindLastWaitOfMode returns the latest wait of one mode an execution made,
+// consumed or not, without its checkpoint and resume output: it answers how
+// the wait ended, not what the run held.
+func (store *GORMExecutionStore) FindLastWaitOfMode(ctx context.Context, tenant TenantScope, executionID, mode string) (Wait, error) {
+	if err := tenant.validate(); err != nil {
+		return Wait{}, err
+	}
+	if executionID == "" || mode == "" {
+		return Wait{}, fmt.Errorf("execution ID and wait mode are required")
+	}
+	var model executionWaitModel
+	if err := store.db.WithContext(ctx).Omit("checkpoint", "resume_output").
+		Where("tenant_id = ? AND execution_id = ? AND mode = ?", tenant.ID, executionID, mode).
+		Order("id DESC").First(&model).Error; err != nil {
+		return Wait{}, mapNotFound(err, "suspended wait")
+	}
+	return waitFromModel(model), nil
+}
+
 // ResumeWait consumes one token and re-queues its execution in a single
 // transaction. The checks refuse without consuming — an embed-denied,
 // already-answered, or expired call never marks anything — so each refusal
@@ -375,10 +394,12 @@ func (store *GORMExecutionStore) ResumeWait(ctx context.Context, callerTenant, t
 }
 
 // ExpiredResolution tells the sweeper what a wait past its deadline becomes:
-// timer waits resume, everything else fails by name.
+// a wait whose deadline is its resume continues, everything else fails by
+// name.
 type ExpiredResolution struct {
-	// Requeue continues the execution instead of failing it. Timer modes use
-	// this: their deadline is the resume, not the end.
+	// Requeue continues the execution instead of failing it. Timer modes, and
+	// a chat wait with a limit of its own, use this: their deadline is the
+	// resume, not the end.
 	Requeue bool
 	// ResumeOutput continues a re-queued wait. The service synthesizes it
 	// (a timer passthrough); ignored unless Requeue is set.
