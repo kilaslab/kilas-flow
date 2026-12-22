@@ -60,3 +60,16 @@ func SetMaxPollPassesForTest(limit int) func() {
 	maxPollPasses = limit
 	return func() { maxPollPasses = previous }
 }
+
+// AgeLeasesForTest makes every lease this process holds read as last renewed
+// age earlier, which is what the process finds after it was suspended for that
+// long.
+func (service *Service) AgeLeasesForTest(age time.Duration) {
+	service.heartbeatsMu.Lock()
+	defer service.heartbeatsMu.Unlock()
+	for beat := range service.heartbeats {
+		beat.mu.Lock()
+		beat.until = beat.until.Add(-age)
+		beat.mu.Unlock()
+	}
+}

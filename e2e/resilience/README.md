@@ -1,0 +1,75 @@
+# Resilience: upgrades, failures and long load
+
+A Go program that puts a real server through what happens to an installation:
+an upgrade from the last release, a restored backup, processes and databases
+that die in the middle of their work, and hours of load. It starts the
+binaries itself, talks to them over HTTP and SQL like any client, and prints a
+line per check. A run that finds something exits with 1.
+
+`.github/workflows/resilience.yml` runs the upgrades on every pull request that
+changes Go code, the failures as well on `main`, and all of it with a two-hour
+soak once a week.
+
+## Run it
+
+```sh
+make resilience-upgrade                        # 0.1.0 to this checkout, on SQLite
+make resilience-faults RESILIENCE_ARGS='-pg-bin /usr/lib/postgresql/17/bin'   # nine ways to break it
+make resilience-soak RESILIENCE_ARGS='-duration 30m'
+```
+
+`resilience-upgrade` takes the 0.1.0 binary out of the published image, which
+needs Docker. `RESILIENCE_ARGS` are the program's flags, and `-h` lists them:
+
+- `-driver postgres` upgrades or soaks on PostgreSQL. It needs a throwaway
+  server on which it may create databases, in `KILASFLOW_RESILIENCE_ADMIN_DSN`,
+  and `pg_dump` and `psql` of the same major version (`-pg-bin` names their
+  directory).
+- `-split` runs an API process beside two workers.
+- `-kill` ends 0.1.0 with SIGKILL instead of a stop.
+- `-only clock` runs the failure scenarios whose name contains the word. The
+  ones on PostgreSQL start a server of their own from `-pg-bin`, and
+  `full-disk` mounts a small tmpfs, so it needs root and is skipped without it.
+
+The results go to `e2e/resilience/results`: a JSON file with every check, and
+for a soak a CSV with a sample every 15 seconds. The installations and their
+logs are in the directory the first line names.
+
+## What is checked
+
+**Upgrade.** An installation of two workspaces is filled through 0.1.0's own
+API: users, keys, credentials, variables, data tables, about eighteen workflows
+with their history, finished runs with files, and work that is queued, waiting
+or executing at the moment 0.1.0 stops. Then the new binary starts on it.
+
+- Everything the API and the tables showed before reads the same after.
+- Queued and waiting runs finish, each once.
+- Old webhook addresses, forms, chats, embed tokens, sessions, API keys,
+  idempotency keys and schedules still work, and so does `flow-sdk` 0.1.0.
+- `-reseal-credentials` and `security.legacy_seals: refuse` work.
+- 0.1.0 refuses the migrated database without changing it, and works on the
+  restored backup.
+
+**Failures.** Clients send runs, jobs, waits and rows all the time, and retry
+as the documentation tells them to: the same request with the same
+`Idempotency-Key` or delivery id, a second later, until it is accepted. When the dust settles every
+accepted run must have reached its last step, a retried request must have
+started one run, and a step may have happened twice only in a run whose worker
+died and another one took over, which is the documented promise.
+
+The clock scenarios build the server with `time.Now` moved
+(`go build -overlay`), because the machine's own clock is not ours to change.
+
+**Soak.** A mix of webhooks, API endpoints, chats, waits, files and data table
+writes at a steady rate, with execution pruning on. It samples memory, open
+files, connections, table sizes, WAL, queue age and latencies, and compares the
+last quarter of the run with the second one, so that a slow leak shows and the
+warm-up does not count. Short soaks only prove that the harness works: an hour
+is the least that says anything.
+
+## When a new release is out
+
+Point `RESILIENCE_OLD_IMAGE` in the Makefile and in the workflow at it, delete
+`bin/kilasflow-0.1.0`, install that release's SDK, and correct the number of
+migrations it knows in `checkRefusal`. Then seed in `seed.go` what the release
+added: the seed writes what the *old* release's API accepts.

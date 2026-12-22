@@ -1,0 +1,28 @@
+---
+// Overrides @astrojs/starlight/components/Footer.astro: the edit link and the
+// previous and next pages as before, then the site's own foot. The home page
+// has only the foot.
+import EditLink from 'virtual:starlight/components/EditLink';
+import Pagination from 'virtual:starlight/components/Pagination';
+import SiteFoot from './SiteFoot.astro';
+
+const { entry } = Astro.locals.starlightRoute;
+const home = entry.data.hero !== undefined;
+---
+
+{!home && (
+	<div class="page-end">
+		<EditLink />
+		<Pagination />
+	</div>
+)}
+<SiteFoot wide={home} />
+
+<style>
+	.page-end {
+		display: grid;
+		gap: 1.5rem;
+		margin-top: 4rem;
+		font-size: 0.9375rem;
+	}
+</style>

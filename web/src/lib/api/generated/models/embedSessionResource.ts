@@ -18,6 +18,7 @@ export interface EmbedSessionResource {
   origin: string;
   /** @nullable */
   scopes: string[] | null;
+  testRuns?: boolean;
   token: string;
   workspace?: EmbedWorkspace;
 }

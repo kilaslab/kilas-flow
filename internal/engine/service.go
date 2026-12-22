@@ -257,10 +257,14 @@ type Service struct {
 	activeMu   sync.Mutex
 	active     map[string]context.CancelFunc
 	waitTimers waitTimers
-	workers    sync.WaitGroup
-	startOnce  sync.Once
-	wake       chan struct{}
-	log        *slog.Logger
+	// heartbeats are the leases this process is renewing now, which it must
+	// not take over from itself; see renewOverdueLeases.
+	heartbeatsMu sync.Mutex
+	heartbeats   map[*leaseHeartbeat]struct{}
+	workers      sync.WaitGroup
+	startOnce    sync.Once
+	wake         chan struct{}
+	log          *slog.Logger
 	// lifecycle holds the two contexts Start derives for its workers and the
 	// switch Drain throws on them; see drainLifecycle.
 	lifecycle drainLifecycle
@@ -425,6 +429,9 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) 
 	// (BUG-1tj5wy). The lease is now renewed by a heartbeat for as long as this
 	// worker holds the execution, so it only has to outlive the interval
 	// between two renewals.
+	if err := service.renewOverdueLeases(claimCtx); err != nil {
+		return false, err
+	}
 	record, document, claimed, err := service.executions.ClaimNext(claimCtx, workerID, time.Now().UTC().Add(service.leaseDurationOrDefault()))
 	if err != nil || !claimed {
 		return claimed, err
@@ -688,9 +695,20 @@ func (service *Service) leaseDurationOrDefault() time.Duration {
 
 // leaseHeartbeat renews one worker's claim for as long as the worker holds it.
 type leaseHeartbeat struct {
-	stop     chan struct{}
-	done     chan struct{}
-	stopOnce sync.Once
+	service     *Service
+	tenant      repository.TenantScope
+	executionID string
+	owner       string
+	stop        chan struct{}
+	done        chan struct{}
+	stopOnce    sync.Once
+	// mu is held across a renewal, so a stopped heartbeat has none under way.
+	mu      sync.Mutex
+	stopped bool
+	// until is the wall-clock time the lease last renewed runs out.
+	until time.Time
+	// lost runs once, when a renewal finds the execution is another worker's.
+	lost func()
 }
 
 // startLeaseHeartbeat renews one execution's lease until Stop is called.
@@ -713,7 +731,16 @@ func (service *Service) startLeaseHeartbeat(ctx context.Context, tenant reposito
 	if interval < 10*time.Millisecond {
 		interval = 10 * time.Millisecond
 	}
-	beat := &leaseHeartbeat{stop: make(chan struct{}), done: make(chan struct{})}
+	beat := &leaseHeartbeat{
+		service: service, tenant: tenant, executionID: record.ID, owner: record.LeaseOwner,
+		stop: make(chan struct{}), done: make(chan struct{}), until: time.Now().Add(lease), lost: lostFence,
+	}
+	service.heartbeatsMu.Lock()
+	if service.heartbeats == nil {
+		service.heartbeats = make(map[*leaseHeartbeat]struct{})
+	}
+	service.heartbeats[beat] = struct{}{}
+	service.heartbeatsMu.Unlock()
 	// Detached from the run's own cancellation on purpose: cancelling a run
 	// (shutdown, a cancel request) still ends in a terminal write under this
 	// lease, and that write must not race a claim that has just expired.
@@ -729,9 +756,7 @@ func (service *Service) startLeaseHeartbeat(ctx context.Context, tenant reposito
 				return
 			case <-ticker.C:
 			}
-			extendCtx, stopExtend := context.WithTimeout(heartbeatCtx, 5*time.Second)
-			held, err := service.executions.ExtendLease(extendCtx, tenant, record.ID, record.LeaseOwner, time.Now().UTC().Add(lease))
-			stopExtend()
+			held, err := beat.renew(heartbeatCtx, false)
 			if err != nil {
 				// A blip costs one renewal when there is still two thirds of
 				// the lease left to spend; the next tick retries. A database
@@ -741,14 +766,69 @@ func (service *Service) startLeaseHeartbeat(ctx context.Context, tenant reposito
 				continue
 			}
 			if !held {
-				if lostFence != nil {
-					lostFence()
-				}
 				return
 			}
 		}
 	}()
 	return beat
+}
+
+// renew extends the lease by its whole length from now; with onlyOverdue it
+// does so only when less than half of it is left. False means this worker no
+// longer holds the execution, which ends the heartbeat and stops the run.
+func (beat *leaseHeartbeat) renew(ctx context.Context, onlyOverdue bool) (bool, error) {
+	beat.mu.Lock()
+	defer beat.mu.Unlock()
+	lease := beat.service.leaseDurationOrDefault()
+	// Round(0) compares wall-clock times, which is what the row holds: the
+	// monotonic clock may have seen none of the hour a laptop slept.
+	left := beat.until.Round(0).Sub(time.Now().Round(0))
+	if beat.stopped {
+		return false, nil
+	}
+	if onlyOverdue && left > lease/2 {
+		return true, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	until := time.Now().Add(lease)
+	held, err := beat.service.executions.ExtendLease(ctx, beat.tenant, beat.executionID, beat.owner, until.UTC())
+	switch {
+	case err != nil:
+		return false, err
+	case held:
+		beat.until = until
+	default:
+		beat.stopped = true
+		if beat.lost != nil {
+			beat.lost()
+		}
+	}
+	return held, nil
+}
+
+// renewOverdueLeases renews the leases of this process that its heartbeats
+// have fallen behind on, before the process looks for expired ones.
+//
+// A process that was not running for a while (a laptop asleep, a paused
+// container or virtual machine) comes back with every lease it holds expired
+// and every worker ready to go on. The heartbeats and the claims then race,
+// and a claim that wins takes over a run that is going on in the same process:
+// its steps happen twice, side by side. A renewal lands every third of a
+// lease, so one with less than half left is late and nothing else.
+func (service *Service) renewOverdueLeases(ctx context.Context) error {
+	service.heartbeatsMu.Lock()
+	beats := make([]*leaseHeartbeat, 0, len(service.heartbeats))
+	for beat := range service.heartbeats {
+		beats = append(beats, beat)
+	}
+	service.heartbeatsMu.Unlock()
+	for _, beat := range beats {
+		if _, err := beat.renew(ctx, true); err != nil {
+			return fmt.Errorf("renew the lease of a running execution: %w", err)
+		}
+	}
+	return nil
 }
 
 // Stop ends the heartbeat and waits for it to return, so no renewal can be
@@ -759,6 +839,12 @@ func (beat *leaseHeartbeat) Stop() {
 	}
 	beat.stopOnce.Do(func() { close(beat.stop) })
 	<-beat.done
+	beat.mu.Lock()
+	beat.stopped = true
+	beat.mu.Unlock()
+	beat.service.heartbeatsMu.Lock()
+	delete(beat.service.heartbeats, beat)
+	beat.service.heartbeatsMu.Unlock()
 }
 
 // traceRow is one durable node-run row beside the live event that announces it.
@@ -2390,13 +2476,15 @@ func (service *Service) staticDataFor(record execution.Record) *StaticData {
 // saveStaticData keeps what an execution left in its workflow's static data,
 // by n8n's rule: whenever the execution ends, or parks at a Wait, having
 // changed it, whether it succeeded or failed; never for a cancelled run; and
-// never for a manual run, which is how a workflow is tested from the editor.
+// never for a manual run, which is how a workflow is tested from the editor,
+// nor for a test run of any trigger: the retry of a real run as a trial must
+// not move the cursor the next real run reads.
 // record is the execution as it was just settled, so its status is the one
 // the store holds. A sub-workflow's own run is not a manual one, whoever
 // started its caller, and a retry runs under its original's trigger. A save
 // that fails is logged: the execution it belongs to has already settled.
 func (service *Service) saveStaticData(ctx context.Context, record execution.Record, data *StaticData) {
-	if service.staticData == nil || data == nil || record.Trigger == execution.TriggerManual {
+	if service.staticData == nil || data == nil || record.Trigger == execution.TriggerManual || record.Test {
 		return
 	}
 	switch record.Status {

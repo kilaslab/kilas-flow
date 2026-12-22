@@ -1,0 +1,472 @@
+---
+// The home page. Every sentence here is a claim about the product, so each is
+// one the docs or the code back up: when a figure or a limit changes, change
+// it here too. What is published where is in s../lib/release.mjs.
+import { Code } from '@astrojs/starlight/components';
+import Run from './home/Run.astro';
+import Embed from './home/Embed.astro';
+import Measured from './home/Measured.astro';
+import Shot from './home/Shot.astro';
+import { componentsOnNpm } from '../lib/release.mjs';
+import { PAGE_TITLE_ID } from '../lib/page-title.mjs';
+import { REPO, to } from '../lib/links.mjs';
+import nodeLight from '../assets/home/node-light.webp';
+import nodeDark from '../assets/home/node-dark.webp';
+import apiLight from '../assets/home/api-light.webp';
+import apiDark from '../assets/home/api-dark.webp';
+import nodeLightPhone from '../assets/home/node-light-phone.webp';
+import nodeDarkPhone from '../assets/home/node-dark-phone.webp';
+import apiLightPhone from '../assets/home/api-light-phone.webp';
+import apiDarkPhone from '../assets/home/api-dark-phone.webp';
+import chatLight from '../assets/home/chat-light.webp';
+import chatDark from '../assets/home/chat-dark.webp';
+import chatLightPhone from '../assets/home/chat-light-phone.webp';
+import chatDarkPhone from '../assets/home/chat-dark-phone.webp';
+
+// The same commands as start/install.md.
+const install = `git clone https://github.com/kilaslab/kilas-flow
+cd kilas-flow
+
+cp .env.example .env
+printf 'KILASFLOW_ENCRYPTION_KEY=%s\\n' "$(openssl rand -base64 32)" >> .env
+
+docker compose -f compose.yaml -f compose.build.yaml up -d --build`;
+
+const inside = [
+	['Nodes', 'More than 150: HTTP, SQL databases, files, Slack, Telegram, WhatsApp, Gmail, Google Sheets and AI models among them.', '/reference/node-catalogue/', 'All nodes'],
+	['Ways to start', 'A schedule, a webhook, an API route, a form, a chat message, an email, or an event your app publishes.', '/concepts/webhooks/', 'Triggers'],
+	['Your own nodes', 'Generate them from your OpenAPI document, write them as a JSON file, or compile a module to WebAssembly.', '/guides/build-nodes-for-your-api/', 'Build nodes'],
+	['Code', 'JavaScript, in a sandbox inside the server. Go too, once you add its toolchain.', '/guides/code-javascript/', 'Code nodes'],
+	['Storage', 'SQLite from the first start, PostgreSQL when you want it. The queue is a table, so there is no Redis or message broker to run.', '/operate/deployment/', 'Deployment'],
+	['Every action by API', 'What the editor does, the HTTP API does, described in OpenAPI 3.1. The same binary is a command line tool and an MCP server.', '/reference/api/', 'API reference'],
+	['Safe defaults', 'Credentials are encrypted at rest, and workflows cannot call your private network unless you allow it.', '/operate/security/', 'Security'],
+];
+
+const gaps = [
+	['There is no single sign-on.', 'Your team signs in to the dashboard with an email and a password.'],
+	['Sign-in is off until you turn it on.', 'A fresh install trusts everyone who can reach it, so set it up before you put it on a server.', '/start/install/#turning-authentication-on', 'Turn it on'],
+	['Customers share one database.', 'Every row carries its customer and every query asks for one customer’s rows. There is no separate database for each.', '/concepts/tenancy-and-embedding/', 'How tenants work'],
+	['A run cut off by a crash starts over.', 'It begins again from its first step, so a step that charges a card can do it twice. Waiting is different: a paused run continues where it stopped.', '/concepts/execution-model/', 'How runs work'],
+	['Python code from n8n does not run.', 'It is imported and kept, so you can rewrite the step in JavaScript.'],
+	['It is still 0.x.', 'A release can change how something works. The changelog says what.', `${REPO}/blob/main/CHANGELOG.md`, 'Changelog'],
+];
+const href = (path) => (path.startsWith('http') ? path : to(path));
+---
+
+<div class="home not-content">
+	<div class="wrap hero">
+		<h1 id={PAGE_TITLE_ID}>Put a workflow engine inside your product.</h1>
+		<div>
+			<p>
+				Your customers automate their own work in a visual editor, in your app and under your name. You run one Go
+				binary. It is Apache-2.0: embed it, rebrand it, sell it.
+			</p>
+			<div class="actions">
+				<a class="button" href="#install">Run it on your machine</a>
+				<a class="text-link" href="#embed">See how embedding works</a>
+			</div>
+		</div>
+	</div>
+
+	<section class="field" aria-label="A workflow running in the editor">
+		<div class="wrap"><Run /></div>
+	</section>
+
+	<section class="wrap split wide" id="install">
+		<div>
+			<h2>Running on your machine in a few minutes</h2>
+			<p>
+				You need Git and Docker. One container holds the API, the workers and the editor, and keeps its data in SQLite.
+			</p>
+			<p>
+				When it is up, open <code>localhost:8080</code> and{' '}
+				<a href={to('/start/first-workflow/')}>build your first workflow</a>.
+			</p>
+		</div>
+		<div>
+			<Code code={install} lang="sh" title="Terminal" />
+			<p class="note">
+				This builds the latest code from <code>main</code>. For a published version, see{' '}
+				<a href={to('/start/install/#running-a-release')}>Running a release</a>. Sign-in is off in a fresh install:{' '}
+				<a href={to('/start/install/#turning-authentication-on')}>turn it on</a> before others can reach the server.
+			</p>
+		</div>
+	</section>
+
+	<section class="wrap" id="embed">
+		<div class="intro">
+			<h2>Your customers stay in your app</h2>
+			<p>
+				Your server asks for a session: one workflow, on your site only, for 15 minutes, in that customer’s name,
+				colours and language. Your page opens the editor with it. The browser never holds an API key, and nobody signs in to
+				KilasFlow.
+			</p>
+		</div>
+		<Embed>
+			{componentsOnNpm ? (
+				<>There are components for React, Vue and Svelte too.</>
+			) : (
+				<>
+					This is the plain JavaScript SDK, which is on npm. The React, Vue and Svelte components are in the repository
+					and not on npm yet.
+				</>
+			)}{' '}
+			The <a href={to('/guides/embed-quickstart/')}>embed quickstart</a> does this step by step.
+		</Embed>
+	</section>
+
+	<section class="wrap look">
+		<div class="frame"><Shot light={nodeLight} dark={nodeDark} lightPhone={nodeLightPhone} darkPhone={nodeDarkPhone} alt="A Code step opened in the editor. Six orders on the left, the JavaScript that adds 11% tax in the middle, and the six results on the right, with one row highlighted on both sides." sizes="(min-width: 80rem) 50rem, 96vw" /></div>
+		<div>
+			<h2>Open any step and see what happened</h2>
+			<p>
+				By default a run keeps what went into each step and what came out. When a customer wonders where an order went,
+				they can look for themselves.
+			</p>
+			<p><a class="text-link" href={to('/concepts/items-and-lineage/')}>How data moves between steps</a></p>
+		</div>
+	</section>
+
+	<section class="wrap two">
+		<div>
+			<div class="frame"><Shot light={apiLight} dark={apiDark} lightPhone={apiLightPhone} darkPhone={apiDarkPhone} alt="The API page: three routes with their request counts, errors and response times, and a list of recent requests." sizes="(min-width: 60rem) 37rem, 96vw" widths={[720, 1080, 1440]} /></div>
+			<h2>A workflow can be an API</h2>
+			<p>
+				Start it with an address such as <code>GET /v1/orders/:orderId</code>, end it with a response, and switch it on.
+				KilasFlow checks each request, limits how often it is called and writes the OpenAPI document.
+			</p>
+			<p><a class="text-link" href={to('/concepts/api-endpoints/')}>API endpoints</a></p>
+		</div>
+		<div>
+			<div class="frame"><Shot light={chatLight} dark={chatDark} lightPhone={chatLightPhone} darkPhone={chatDarkPhone} alt="An AI agent workflow with a chat open under it. Asked whether the Toraja is in stock, the agent checked the stock and answered with 18 bags. The log beside it lists each call." sizes="(min-width: 60rem) 37rem, 96vw" widths={[720, 1080, 1440]} /></div>
+			<h2>A step can be an AI agent</h2>
+			<p>
+				Give it a model, a memory and tools, then try it in a chat beside the canvas and read every call it made. It works
+				with OpenAI-compatible, Anthropic, Azure OpenAI and Hugging Face models. (A script plays the model in this picture.)
+			</p>
+			<p><a class="text-link" href={to('/concepts/chat-trigger/')}>Chat with a workflow</a></p>
+		</div>
+	</section>
+
+	<section class="wrap">
+		<h2>What comes in the one binary</h2>
+		<dl class="inside">
+			{inside.map(([name, text, path, label]) => (
+				<div>
+					<dt>{name}</dt>
+					<dd>{text}</dd>
+					<dd><a href={to(path)}>{label}</a></dd>
+				</div>
+			))}
+		</dl>
+	</section>
+
+	<section class="wrap split">
+		<div>
+			<h2>Coming from n8n? Bring your workflows</h2>
+			<p>
+				KilasFlow reads n8n’s workflow files, runs them with the same expressions, and writes them back. Of the 500
+				most-viewed templates on n8n.io, 365 import ready to run once you connect your accounts.
+			</p>
+			<p><a class="text-link" href={to('/guides/n8n-migration/')}>What an import keeps</a></p>
+		</div>
+		<div>
+			<Measured />
+			<p class="note">
+				n8n is much faster at the last one. With 10,000 items KilasFlow used more memory at its peak, 1,800 MiB against 1,486.
+				Measured on 22 December 2026 with PostgreSQL, KilasFlow set to run 32 workflows at once:{' '}
+				<a href={to('/operate/capacity/')}>the method and every figure</a>.
+			</p>
+		</div>
+	</section>
+
+	<section class="wrap">
+		<h2>What it doesn’t do yet</h2>
+		<dl class="gaps">
+			{gaps.map(([name, text, path, label]) => (
+				<div>
+					<dt>{name}</dt>
+					<dd>{text} {path && <a href={href(path)}>{label}</a>}</dd>
+				</div>
+			))}
+		</dl>
+		<p class="after"><a class="text-link" href={to('/start/what-kilasflow-is/')}>Every known limit</a></p>
+	</section>
+
+	<section class="field end">
+		<div class="wrap">
+			<h2>Three steps to the editor in your own app</h2>
+			<ol>
+				<li><a href={to('/start/install/')}>Install it</a><span>A few minutes, with Docker.</span></li>
+				<li><a href={to('/start/first-workflow/')}>Build a workflow</a><span>Ten minutes. An order comes in, gets a price, and the caller gets an answer.</span></li>
+				<li><a href={to('/guides/embed-in-your-saas/')}>Run an app that embeds it</a><span>A shop app with two customers, in Next.js or SvelteKit. Its setup needs Docker, Node and pnpm.</span></li>
+			</ol>
+		</div>
+	</section>
+</div>
+
+<style is:global>
+	:root {
+		--home-width: 78rem;
+		--home-pad: max(1.5rem, 4vw);
+	}
+</style>
+
+<style>
+	.home {
+		color: var(--site-muted);
+		font-size: 1.0625rem;
+		line-height: 1.6;
+	}
+	.wrap {
+		max-width: var(--home-width);
+		margin-inline: auto;
+		padding-inline: var(--home-pad);
+	}
+	section.wrap {
+		padding-block: 7rem 0;
+	}
+	h1,
+	h2 {
+		margin: 0;
+		color: var(--site-ink);
+		font-weight: 650;
+		letter-spacing: -0.024em;
+		text-wrap: balance;
+	}
+	h1 {
+		font-size: clamp(2.5rem, 1.5rem + 3.15vw, 4.125rem);
+		line-height: 1.05;
+	}
+	h2 {
+		font-size: clamp(1.75rem, 1.4rem + 1.5vw, 2.375rem);
+		line-height: 1.14;
+	}
+	p {
+		margin: 1rem 0 0;
+		text-wrap: pretty;
+	}
+	a {
+		color: var(--site-ink);
+		text-decoration: underline;
+		text-decoration-color: var(--site-accent-text);
+		text-decoration-thickness: 1px;
+		text-underline-offset: 0.2em;
+	}
+	a:hover {
+		color: var(--site-accent-text);
+	}
+	code {
+		color: var(--site-ink);
+		font-size: 0.94em;
+	}
+	.text-link {
+		font-weight: 600;
+	}
+	.note {
+		max-width: 62ch;
+		font-size: 0.9375rem;
+	}
+
+	.hero {
+		display: grid;
+		grid-template-columns: minmax(0, 7.9fr) minmax(0, 4.7fr);
+		gap: 1.5rem 3rem;
+		align-items: end;
+		padding-block: clamp(2rem, 5vh, 4.5rem) clamp(2.25rem, 5vh, 4rem);
+	}
+	.hero p {
+		margin: 0;
+		font-size: 1.125rem;
+		line-height: 1.5;
+	}
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.75rem 1.5rem;
+		margin-top: 1.375rem;
+	}
+	.button {
+		display: inline-flex;
+		align-items: center;
+		height: 2.875rem;
+		padding-inline: 1.25rem;
+		border-radius: 0.5rem;
+		background: var(--site-ink);
+		color: var(--site-page);
+		font-weight: 600;
+		text-decoration: none;
+	}
+	.button:hover {
+		background: var(--site-text);
+		color: var(--site-page);
+	}
+
+	.field {
+		background: var(--site-turmeric);
+		color: var(--site-on-turmeric);
+	}
+	.field:not(.end) {
+		overflow: clip;
+		padding-top: 1.75rem;
+	}
+
+	.split {
+		display: grid;
+		grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+		gap: 2rem 4.5rem;
+		align-items: start;
+	}
+	.split.wide {
+		grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+		gap: 2rem 3.5rem;
+	}
+	.intro {
+		display: grid;
+		grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+		gap: 1rem 4.5rem;
+		margin-bottom: 2.5rem;
+	}
+	.intro p {
+		margin: 0;
+	}
+	.look {
+		display: grid;
+		grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
+		gap: 2rem 3.5rem;
+		align-items: end;
+	}
+	.two {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 3.5rem 3rem;
+	}
+	.two h2 {
+		margin-top: 1.5rem;
+		font-size: 1.5rem;
+		letter-spacing: -0.016em;
+	}
+	.two p {
+		margin-top: 0.625rem;
+	}
+	.frame {
+		overflow: hidden;
+		border: 1px solid var(--site-line);
+		border-radius: 0.625rem;
+	}
+
+	dl {
+		margin: 2.5rem 0 0;
+	}
+	dt {
+		color: var(--site-ink);
+		font-weight: 600;
+	}
+	dd {
+		margin: 0;
+		text-wrap: pretty;
+	}
+	dd a {
+		white-space: nowrap;
+	}
+	.inside {
+		border-top: 1px solid var(--site-line);
+	}
+	.inside > div {
+		display: grid;
+		grid-template-columns: minmax(0, 3fr) minmax(0, 7fr) 8.5rem;
+		gap: 0.25rem 2rem;
+		padding-block: 1.125rem;
+		border-bottom: 1px solid var(--site-line);
+	}
+	.gaps {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 2.25rem 3rem;
+	}
+	.gaps dt {
+		margin-bottom: 0.25rem;
+	}
+	.after {
+		margin-top: 2.25rem;
+	}
+
+	.end {
+		margin-top: 7rem;
+		padding-block: 5rem;
+	}
+	.end h2 {
+		max-width: 18ch;
+		color: inherit;
+	}
+	.end ol {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 1.5rem 2.5rem;
+		margin: 3rem 0 0;
+		padding: 0;
+		list-style: none;
+		counter-reset: step;
+	}
+	.end li {
+		display: grid;
+		align-content: start;
+		gap: 0.5rem;
+		padding-top: 1rem;
+		border-top: 1px solid oklch(0.24 0.03 95 / 40%);
+		counter-increment: step;
+	}
+	.end li a {
+		color: inherit;
+		font-size: 1.25rem;
+		font-weight: 650;
+		letter-spacing: -0.012em;
+		text-decoration-color: currentColor;
+	}
+	.end li a::before {
+		content: counter(step) '. ';
+	}
+	.end li a:focus-visible {
+		outline-color: var(--site-on-turmeric);
+	}
+	.end li span {
+		color: var(--site-on-turmeric-quiet);
+	}
+
+	@media (max-width: 59.99rem) {
+		section.wrap {
+			padding-top: 4.5rem;
+		}
+		.hero,
+		.split,
+		.split.wide,
+		.intro,
+		.look {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.gaps {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+		.look > :last-child {
+			order: -1;
+		}
+		.end {
+			margin-top: 4.5rem;
+			padding-block: 3.5rem;
+		}
+	}
+	@media (max-width: 47.99rem) {
+		.two,
+		.end ol {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.gaps,
+		.inside > div {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.hero p {
+			font-size: 1.125rem;
+		}
+	}
+</style>

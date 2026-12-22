@@ -457,17 +457,29 @@ func operationSuffix(parameters map[string]any) string {
 // serviceDescription pulls the service's own explanation out of an error body.
 //
 // Telegram answers `{"ok":false,"description":"Bad Request: chat not found"}`,
-// and that sentence is the only part of the failure a user can act on. The
-// keys are the ones the services in this product actually use; anything else
-// contributes nothing rather than a guess.
+// and that sentence is the only part of the failure a user can act on. Many
+// APIs put it one level down, `{"error":{"message":"…"}}`, and problem+json
+// calls it `detail`. The keys are the ones such services actually use;
+// anything else contributes nothing rather than a guess.
 func serviceDescription(contents []byte) string {
 	var body map[string]any
 	if err := json.Unmarshal(bytes.TrimSpace(contents), &body); err != nil {
 		return ""
 	}
-	for _, key := range []string{"description", "error_description", "message", "error"} {
+	text := descriptionIn(body)
+	if nested, ok := body["error"].(map[string]any); text == "" && ok {
+		text = descriptionIn(nested)
+	}
+	if text == "" {
+		return ""
+	}
+	return ": " + text
+}
+
+func descriptionIn(body map[string]any) string {
+	for _, key := range []string{"description", "error_description", "message", "detail", "error"} {
 		if text, ok := body[key].(string); ok && strings.TrimSpace(text) != "" {
-			return ": " + strings.TrimSpace(text)
+			return strings.TrimSpace(text)
 		}
 	}
 	return ""

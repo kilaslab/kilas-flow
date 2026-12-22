@@ -382,7 +382,10 @@ func plainValue(value any) (any, error) {
 	case map[string]any:
 		fields := make(map[string]any, len(typed))
 		for key, entry := range members(typed) {
-			if _, refused := entry.(lineageError); refused {
+			switch entry.(type) {
+			case lineageError, undefinedValue:
+				// An absent value is left out, as JSON.stringify leaves it out:
+				// `{ reason: $json.missing }` sends no reason, not a null one.
 				continue
 			}
 			converted, err := plainValue(entry)

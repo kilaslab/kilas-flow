@@ -142,6 +142,7 @@ var token = query.get('token');
 var scopes = (query.get('scopes') || '').split(',').filter(Boolean);
 var locale = query.get('locale');
 var accent = query.get('accent');
+var testRuns = query.get('testRuns') === 'true';
 var branding = {};
 if (accent) branding.accent = accent;
 if (query.get('theme')) branding.theme = query.get('theme');
@@ -153,7 +154,7 @@ window.addEventListener('message', function (event) {
 	window.__e2eEvents.push({ origin: event.origin, type: data.type, executionId: data.executionId, status: data.status, workflowId: data.workflowId, code: data.code });
 	if (event.data && event.data.type === 'kilasflow:embed-ready') {
 		event.source.postMessage(
-			{ type: 'kilasflow:embed-session', token: token, workflowId: workflowId, scopes: scopes, branding: branding, locale: locale },
+			{ type: 'kilasflow:embed-session', token: token, workflowId: workflowId, scopes: scopes, branding: branding, locale: locale, testRuns: testRuns },
 			event.origin
 		);
 	}

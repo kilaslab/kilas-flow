@@ -266,6 +266,13 @@ describe('accepting the host session', () => {
 		expect('session' in accepted && accepted.session.locale).toBe('id');
 	});
 
+	it('keeps test mode only when the host said so', () => {
+		for (const [testRuns, want] of [[true, true], [false, undefined], ['true', undefined], [undefined, undefined]] as const) {
+			const accepted = acceptEmbedSession({ ...message, testRuns }, 'wf-1', 'https://host.example');
+			expect('session' in accepted && accepted.session.testRuns).toBe(want);
+		}
+	});
+
 	describe('expiresAt (protocol v2)', () => {
 		it('reads the expiry the host declared, as epoch milliseconds', () => {
 			const expiresAt = new Date(Date.now() + 600_000).toISOString();

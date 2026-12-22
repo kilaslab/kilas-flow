@@ -1,0 +1,30 @@
+---
+// Overrides @astrojs/starlight/components/SiteTitle.astro: the product's mark
+// beside its name.
+const { siteTitle, siteTitleHref } = Astro.locals.starlightRoute;
+---
+
+<a href={siteTitleHref} class="site-title">
+	<svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true">
+		<rect width="32" height="32" rx="8.5" fill="var(--site-turmeric)"></rect>
+		<path d="M11.4 8.4v15.2M20.9 8.4l-8.6 8.1 9 7.1" fill="none" stroke="var(--site-on-turmeric)" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round"></path>
+	</svg>
+	<span translate="no">{siteTitle}</span>
+</a>
+
+<style>
+	.site-title {
+		display: flex;
+		align-items: center;
+		gap: 0.625rem;
+		color: var(--site-ink);
+		font-size: 1.0625rem;
+		font-weight: 650;
+		letter-spacing: -0.01em;
+		text-decoration: none;
+		white-space: nowrap;
+	}
+	svg {
+		flex: none;
+	}
+</style>
