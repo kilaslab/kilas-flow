@@ -219,7 +219,11 @@ func (resolver *Resolver) loadHTTP(
 	credentialID string,
 	resolve CredentialResolver,
 ) (Result, error) {
-	endpoint, err := buildEndpoint(loader, scope.Dependencies)
+	base, reason, err := credentialBase(ctx, loader, credentialID, resolve)
+	if err != nil || reason != "" {
+		return Result{Reason: reason}, err
+	}
+	endpoint, err := buildEndpoint(loader, base, scope.Dependencies)
 	if err != nil {
 		return Result{}, err
 	}
@@ -311,15 +315,48 @@ func (resolver *Resolver) loadHTTP(
 	return Result{Options: renderOptions(decoded, loader)}, nil
 }
 
+// credentialBase reads the service's address out of the credential, for a
+// loader that names the field. It answers a reason, rather than an error, for
+// what the person at the editor can put right.
+//
+// Only a readable field will do: the address goes into a URL, which errors and
+// access logs print.
+func credentialBase(ctx context.Context, loader property.OptionsLoader, credentialID string, resolve CredentialResolver) (base, reason string, err error) {
+	if loader.BaseURLCredentialField == "" {
+		return "", "", nil
+	}
+	if credentialID == "" || resolve == nil {
+		return "", "attach a credential to load this field's options", nil
+	}
+	record, fields, err := resolve.Resolve(ctx, credentialID)
+	if err != nil {
+		return "", "this credential could not be read", nil
+	}
+	if record.Type != loader.CredentialType {
+		return "", fmt.Sprintf("this field needs a %s credential", loader.CredentialType), nil
+	}
+	_, public := credentials.Split(record.Type, credentials.WithDefaults(record.Type, fields))
+	if base = strings.TrimSpace(public[loader.BaseURLCredentialField]); base == "" {
+		return "", "", fmt.Errorf("this credential has no readable %s to load this field's options from", loader.BaseURLCredentialField)
+	}
+	return base, "", nil
+}
+
 // buildEndpoint substitutes dependency values with URL escaping.
+//
+// base is the service address a credential holds, when the loader reads it
+// there.
 //
 // Every value is escaped rather than concatenated: the parameters come from a
 // browser, and a value that could reshape the path would let a caller point the
 // server anywhere the policy happens to allow.
-func buildEndpoint(loader property.OptionsLoader, dependencies map[string]string) (string, error) {
+func buildEndpoint(loader property.OptionsLoader, base string, dependencies map[string]string) (string, error) {
 	result := loader.Endpoint
 	if loader.BaseURLParameter != "" {
-		base := strings.TrimRight(dependencies[loader.BaseURLParameter], "/")
+		base = dependencies[loader.BaseURLParameter]
+	}
+	if loader.BaseURLParameter != "" || loader.BaseURLCredentialField != "" {
+		base = strings.TrimRight(base, "/")
 		if base == "" {
 			return "", fmt.Errorf("this field's options need the service address to be filled in first")
 		}

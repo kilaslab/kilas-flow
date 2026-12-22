@@ -383,7 +383,7 @@ every other outbound call is:
   "loadOptions": {
     "source": "http",
     "method": "GET",
-    "endpoint": "/api/channels",
+    "endpoint": "https://api.acme.example/api/channels",
     "credentialType": "httpHeaderAuth",
     "itemsPath": "data",
     "labelTemplate": "{{ name }} ({{ provider }})",
@@ -397,7 +397,9 @@ every other outbound call is:
   `dependsOn`; every substituted value is URL-escaped, never concatenated, and
   a change to a listed parameter refetches the list. `baseUrlParameter` names
   the parameter holding the service's own base URL, prepended without being
-  escaped.
+  escaped. When the address is part of the credential, name the credential's
+  field instead: `"baseUrlCredentialField": "baseUrl"`. It has to be a readable
+  field, not a secret one. With neither, `endpoint` is a full URL.
 - `credentialType` must be the pack's own `credentialType`: the request is
   signed with the credential the node attached, under the egress policy and
   the credential's allowed domains. Omit it for an unsigned public list.
@@ -417,7 +419,7 @@ every other outbound call is:
   "modes": [
     {"name": "id", "label": "By ID", "kind": "string", "pattern": "^a_[0-9]+$", "patternHint": "an agent id, a_<digits>"},
     {"name": "list", "label": "From list", "kind": "options", "placeholder": "Search agents…",
-     "loadOptions": {"source": "http", "method": "GET", "endpoint": "/api/agents", "credentialType": "httpHeaderAuth", "itemsPath": "data", "valueField": "id", "labelTemplate": "{{ name }}"}}
+     "loadOptions": {"source": "http", "method": "GET", "endpoint": "https://api.acme.example/api/agents", "credentialType": "httpHeaderAuth", "itemsPath": "data", "valueField": "id", "labelTemplate": "{{ name }}"}}
   ]
 }
 ```

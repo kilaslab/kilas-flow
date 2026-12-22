@@ -1200,6 +1200,7 @@ export interface PropertyGroup {
 }
 
 export interface OptionsLoader {
+  baseUrlCredentialField?: string;
   baseUrlParameter?: string;
   credentialOptional?: boolean;
   credentialType?: string;

@@ -5074,6 +5074,9 @@
       "OptionsLoader": {
         "additionalProperties": false,
         "properties": {
+          "baseUrlCredentialField": {
+            "type": "string"
+          },
           "baseUrlParameter": {
             "type": "string"
           },

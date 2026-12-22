@@ -61,7 +61,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   Resources and operations of a pack also take a `label`, so the pickers can be in
   your users' language, and a `fixedCollection` parameter takes `groups`, a table
   of rows the author fills in. `requestDefaults.idempotencyHeader` sends a key with
-  every write that stays the same when the node is retried.
+  every write that stays the same when the node is retried, and a picker's `loadOptions` can
+  read the service's address from the credential (`baseUrlCredentialField`).
 - **A host can ask which events anyone listens for.**
   `GET /api/v1/events/subscriptions` lists the event types at least one active
   workflow of the tenant starts on, so a product with many events can publish only

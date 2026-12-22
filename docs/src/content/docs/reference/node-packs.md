@@ -66,8 +66,8 @@ absent, seven at most). It needs a method with a body and excludes `output` and
 `pagination`.
 
 A parameter accepts `key`, `label`, `description`, `kind`, `required`,
-`default`, `options`, `typeOptions`, `loadOptions`, `modes`, `resources`,
-`operations`. Both `resources` and `operations` are required scoping: an
+`default`, `options`, `typeOptions`, `loadOptions`, `modes`, `groups`,
+`resources`, `operations`. Both `resources` and `operations` are required scoping: an
 operation name alone does not identify an operation, because names repeat
 across resources. `options` entries are `value`/`label` pairs. `key` must not
 be `resource` or `operation` — those are reserved for the pack's own cascade.
@@ -80,8 +80,8 @@ A `fixedCollection` takes `groups`, the shape of its rows: each has a `key`, a
 `{"<group>": [{"<field>": …}]}`, which a `sends` template can reshape:
 `{{ $value.questions.map(q => q.text) }}`.
 `loadOptions` fills the picker from the customer's own service at edit time
-(an `http` source: `method`, `endpoint`, `baseUrlParameter`,
-`credentialType`, `itemsPath`, `labelTemplate`, `valueField`, `dependsOn`),
+(an `http` source: `method`, `endpoint`, `baseUrlParameter` or
+`baseUrlCredentialField`, `credentialType`, `itemsPath`, `labelTemplate`, `valueField`, `dependsOn`),
 on `options` and `multiOptions` parameters; a `resourceLocator` declares its
 loader on the list mode of its `modes` instead (guide:
 `guides/node-authoring`).
