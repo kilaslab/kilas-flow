@@ -225,6 +225,11 @@ body {
 	padding: 1rem 1.25rem;
 }
 
+/* On a phone the copy button is always there, over the end of a long line. */
+.expressive-code .copy button {
+	background: var(--site-code);
+}
+
 /* ------------------------------------------------------------- navigation */
 
 .sidebar-content .top-level > li + li {
@@ -310,6 +315,14 @@ site-search button[data-open-modal] {
 	site-search button[data-open-modal] {
 		border-color: transparent;
 	}
+}
+
+.sidebar .sl-menu-button,
+[data-theme='light'] .sidebar .sl-menu-button {
+	border-radius: 0.5rem;
+	background: none;
+	box-shadow: none;
+	color: var(--site-ink);
 }
 
 .pagination-links a {
