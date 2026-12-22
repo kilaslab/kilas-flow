@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"sort"
 	"strings"
 	"testing"
 
@@ -83,6 +84,27 @@ func TestTheEmbeddingsProvidersImportExportAndImportAgainUnchanged(t *testing.T)
 			`{"modelName": "BAAI/bge-small-en-v1.5", "options": {"endpointUrl": "https://abc.us-east-1.aws.endpoints.huggingface.cloud", "provider": "hf-inference"}}`,
 			map[string]any{"modelName": "BAAI/bge-small-en-v1.5", "options": map[string]any{
 				"endpointUrl": "https://abc.us-east-1.aws.endpoints.huggingface.cloud", "provider": "hf-inference"}},
+		},
+		{
+			"@n8n/n8n-nodes-langchain.embeddingsAwsBedrock", nodes.AWSBedrockEmbeddingsNodeType, "aws",
+			`{"model": "amazon.titan-embed-text-v2:0", "options": {"additionalModelRequestFields": "{\"dimensions\": 512}", "maxRetries": 4, "timeout": 30000}}`,
+			map[string]any{"model": "amazon.titan-embed-text-v2:0", "options": map[string]any{
+				"additionalModelRequestFields": `{"dimensions": 512}`, "maxRetries": float64(4), "timeout": float64(30000)}},
+		},
+		{
+			"@n8n/n8n-nodes-langchain.embeddingsAwsBedrock", nodes.AWSBedrockEmbeddingsNodeType, "aws",
+			`{"model": "={{ $json.model }}", "options": {}}`,
+			map[string]any{"model": map[string]any{"mode": "expression", "value": "{{ $json.model }}"}},
+		},
+		{
+			"@n8n/n8n-nodes-langchain.embeddingsGoogleVertex", nodes.GoogleVertexEmbeddingsNodeType, "googleApi",
+			`{"projectId": {"__rl": true, "mode": "id", "value": "my-project-1"}, "modelName": "gemini-embedding-001", "location": "eu"}`,
+			map[string]any{"projectId": "my-project-1", "modelName": "gemini-embedding-001", "location": "eu"},
+		},
+		{
+			"@n8n/n8n-nodes-langchain.embeddingsGoogleVertex", nodes.GoogleVertexEmbeddingsNodeType, "googleApi",
+			`{"projectId": {"__rl": true, "mode": "id", "value": "={{ $vars.project }}"}, "modelName": "text-embedding-005", "location": "global"}`,
+			map[string]any{"projectId": map[string]any{"mode": "expression", "value": "{{ $vars.project }}"}, "modelName": "text-embedding-005", "location": "global"},
 		},
 	} {
 		t.Run(test.n8nType, func(t *testing.T) {
@@ -220,5 +242,44 @@ func TestACohereEmbeddingsNodeOnARetiredModelImportsBlocked(t *testing.T) {
 	}
 	if nodes.DefaultCohereEmbeddingsModel != "embed-english-v3.0" {
 		t.Errorf("a new Cohere node defaults to %s, want a model Cohere still serves", nodes.DefaultCohereEmbeddingsModel)
+	}
+}
+
+// What a cloud provider's n8n node leaves to its credential or to another
+// sign-in is asked for, and n8n's own defaults are not reported as a loss.
+func TestCloudEmbeddingsImportsAskForWhatTheFileDoesNotHold(t *testing.T) {
+	t.Parallel()
+	const bedrock, vertex = "@n8n/n8n-nodes-langchain.embeddingsAwsBedrock", "@n8n/n8n-nodes-langchain.embeddingsGoogleVertex"
+	const project = `"projectId": {"__rl": true, "mode": "list", "value": "my-project-1", "cachedResultName": "Mine"}`
+	for _, test := range []struct {
+		n8nType, parameters string
+		want                []string // field:severity, the credential aside
+	}{
+		{bedrock, `{"authentication": "iam", "model": "amazon.titan-embed-text-v1"}`, nil},
+		{bedrock, `{"authentication": "assumeRole", "model": "amazon.titan-embed-text-v1"}`, []string{"authentication:blocking"}},
+		{bedrock, `{"options": {}}`, []string{"model:blocking"}},
+		{vertex, `{"authentication": "googleApi", ` + project + `, "modelName": "text-embedding-005", "location": "us"}`, nil},
+		{bedrock, `{"model": "amazon.nova-2-multimodal-embeddings-v1:0"}`, []string{"model:blocking"}},
+		{bedrock, `{"model": "arn:aws:bedrock:us-west-2:123456789012:provisioned-model/abc"}`, nil},
+		{vertex, `{` + project + `, "modelName": "gemini-embedding-2-preview", "location": "us"}`, []string{"modelName:blocking"}},
+		{vertex, `{` + project + `, "modelName": "text-embedding-005"}`, []string{"location:lossy"}},
+		{vertex, `{` + project + `, "location": "us"}`, []string{"modelName:lossy"}},
+		{vertex, `{"authentication": "googleVertexAiApi", "modelName": "text-embedding-005", "location": "us"}`, []string{"authentication:blocking", "projectId:blocking"}},
+	} {
+		result := importFixture(t, storeWithEmbeddings(fmt.Sprintf(`{"id": "e", "name": "Embeddings", "type": %q, "typeVersion": 1,
+     "position": [400, 200], "parameters": %s}`, test.n8nType, test.parameters)))
+		var got []string
+		for _, issue := range result.Unsupported {
+			if issue.NodeName == "Embeddings" && issue.Field != "credentials" {
+				got = append(got, issue.Field+":"+string(issue.Severity))
+			}
+		}
+		sort.Strings(got)
+		if !reflect.DeepEqual(got, test.want) {
+			t.Errorf("%s %s: issues = %v, want %v", test.n8nType, test.parameters, got, test.want)
+		}
+		if _, carried := nodeByName(result.Document, "Embeddings").Parameters["authentication"]; carried {
+			t.Errorf("%s: authentication was carried onto a node that has no such parameter", test.parameters)
+		}
 	}
 }

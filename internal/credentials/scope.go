@@ -64,7 +64,7 @@ func DefaultDomains(record Record) []string {
 			}
 		}
 	}
-	if suffix := credentialType.DefaultDomainsSuffix; suffix != "" {
+	if credentialType.DefaultDomainsSuffix != "" {
 		label := strings.ToLower(strings.TrimSpace(raw))
 		if !dnsLabel.MatchString(label) {
 			// Not one plain label: a dot, a wildcard or a path would widen
@@ -72,7 +72,7 @@ func DefaultDomains(record Record) []string {
 			// scope names a reserved host nothing resolves instead.
 			return []string{unreachableScope}
 		}
-		return []string{label + suffix}
+		return credentialType.hostsForLabel(label)
 	}
 	parsed, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || parsed.Hostname() == "" {

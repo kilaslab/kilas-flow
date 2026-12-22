@@ -2,7 +2,6 @@
 	import { onMount } from 'svelte';
 	import Database from '@lucide/svelte/icons/database';
 	import Pencil from '@lucide/svelte/icons/pencil';
-	import Trash2 from '@lucide/svelte/icons/trash-2';
 
 	import { message } from '#lib/api/http.js';
 	import {
@@ -14,6 +13,7 @@
 	import type { DatastoreResource } from '#lib/api/generated/models/index.js';
 	import FieldError from '#lib/components/dashboard/field-error.svelte';
 	import ListStates from '#lib/components/dashboard/list-states.svelte';
+	import RowActions from '#lib/components/dashboard/row-actions.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -21,6 +21,7 @@
 	import { DRAIN_PAGE_LIMIT, drainPages, headerCursor, readPage, type CursorPage } from '#lib/dashboard/cursor-page.js';
 	import { describedBy, focusFirstInvalid, FormErrors } from '#lib/dashboard/form-errors.svelte.js';
 	import { RequestGuard } from '#lib/dashboard/request-guard.js';
+	import { RowFocus } from '#lib/dashboard/row-focus.svelte.js';
 	import { toast } from 'svelte-sonner';
 	import * as m from '#lib/paraglide/messages.js';
 
@@ -31,6 +32,7 @@
 	let loading = $state(true);
 	let listFailure = $state<unknown>(null);
 	const listGuard = new RequestGuard();
+	const rowFocus = new RowFocus();
 
 	/** One page of the datastore listing: rows from the body, cursor from the header. */
 	async function fetchDatastorePage(cursor: string): Promise<CursorPage<DatastoreResource>> {
@@ -109,15 +111,22 @@
 		if (errors.blocked) void focusFirstInvalid(form);
 	}
 
+	function askDelete(datastore: DatastoreResource) {
+		deleteError = null;
+		deleting = datastore;
+	}
+
 	async function remove() {
 		if (!deleting) return;
 		removing = true;
 		deleteError = null;
 		try {
-			const name = deleting.name;
-			await deleteDatastore(deleting.id);
-			deleting = null;
+			const { id, name } = deleting;
+			await deleteDatastore(id);
+			const focusNext = rowFocus.leaving(rows.findIndex((row) => row.id === id));
 			await loadDatastores();
+			focusNext(deleting !== null);
+			deleting = null;
 			toast.success(m.datastores_deleted_toast({ name }));
 		} catch (error) {
 			deleteError = message(error);
@@ -157,7 +166,7 @@
 			emptyTitle={m.datastores_empty_title()}
 			emptyBody={m.datastores_empty_body()}
 		>
-			<ul aria-label={m.nav_datastores()} class="divide-y divide-border overflow-hidden rounded-lg border border-border">
+			<ul bind:this={rowFocus.list} aria-label={m.nav_datastores()} class="divide-y divide-border overflow-hidden rounded-lg border border-border">
 				{#each rows as datastore (datastore.id)}
 					{@const columnCount = (datastore.columns ?? []).length}
 					<li class="flex h-(--kf-row-h) items-center gap-3 px-3">
@@ -170,29 +179,11 @@
 						<span class="min-w-20 shrink-0 text-right text-xs tabular-nums text-muted-foreground" data-testid="datastore-column-count">
 							{m.datastores_column_count({ count: columnCount })}
 						</span>
-						<Button
-							type="button"
-							variant="ghost"
-							size="icon"
-							class="size-7 shrink-0"
-							aria-label={m.datastores_rename_aria({ name: datastore.name })}
-							onclick={() => openRename(datastore)}
-						>
-							<Pencil aria-hidden="true" class="size-3.5" />
-						</Button>
-						<Button
-							type="button"
-							variant="ghost"
-							size="icon"
-							class="size-7 shrink-0 text-muted-foreground hover:text-destructive"
-							aria-label={m.datastores_delete_aria({ name: datastore.name })}
-							onclick={() => {
-								deleteError = null;
-								deleting = datastore;
-							}}
-						>
-							<Trash2 aria-hidden="true" class="size-3.5" />
-						</Button>
+						<RowActions
+							label={m.common_actions_for({ name: datastore.name })}
+							primary={{ icon: Pencil, label: m.datastores_rename_aria({ name: datastore.name }), onclick: () => openRename(datastore) }}
+							actions={[{ label: m.datastores_delete_submit(), destructive: true, onSelect: () => askDelete(datastore) }]}
+						/>
 					</li>
 				{/each}
 			</ul>
@@ -232,7 +223,7 @@
 	</Dialog.Root>
 
 	<Dialog.Root open={deleting !== null} onOpenChange={(open) => { if (!open) deleting = null; }}>
-		<Dialog.Content aria-describedby="datastore-delete-description">
+		<Dialog.Content aria-describedby="datastore-delete-description" onCloseAutoFocus={rowFocus.onCloseAutoFocus}>
 			<Dialog.Header>
 				<Dialog.Title>{m.datastores_delete_title({ name: deleting?.name ?? m.datastores_noun() })}</Dialog.Title>
 				<Dialog.Description id="datastore-delete-description">

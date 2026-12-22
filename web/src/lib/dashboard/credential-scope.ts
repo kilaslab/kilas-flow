@@ -14,7 +14,7 @@ export type DefaultScope =
 	| { kind: 'hosts'; hosts: string[] }
 	| { kind: 'derived'; field: string };
 
-type ScopedDefinition = Pick<CredentialTypeResource, 'defaultDomains' | 'defaultDomainsFrom' | 'fields'>;
+type ScopedDefinition = Pick<CredentialTypeResource, 'defaultDomains' | 'defaultDomainsFrom' | 'defaultDomainPatterns' | 'fields'>;
 
 export function defaultScope(definition: ScopedDefinition | null | undefined): DefaultScope {
 	if (!definition) return { kind: 'any' };
@@ -25,6 +25,12 @@ export function defaultScope(definition: ScopedDefinition | null | undefined): D
 		// The field's own label, so the hint names what the author sees on
 		// the form rather than a payload key.
 		const label = (definition.fields ?? []).find((field) => field.key === key)?.label ?? key;
+		// A field that is one label of the host, such as an AWS region: the
+		// hosts themselves, with the field's label where its value goes.
+		const patterns = definition.defaultDomainPatterns ?? [];
+		if (patterns.length > 0) {
+			return { kind: 'hosts', hosts: patterns.map((host) => host.replace(`{${key}}`, `<${label}>`)) };
+		}
 		return { kind: 'derived', field: label };
 	}
 	return { kind: 'any' };

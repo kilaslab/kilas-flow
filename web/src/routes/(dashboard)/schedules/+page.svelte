@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import CalendarClock from '@lucide/svelte/icons/calendar-clock';
 	import CircleAlert from '@lucide/svelte/icons/circle-alert';
-	import Trash2 from '@lucide/svelte/icons/trash-2';
+	import Pencil from '@lucide/svelte/icons/pencil';
 
 	import { message } from '#lib/api/http.js';
 	import {
@@ -17,6 +17,7 @@
 	import type { SchedulePreviewResource, ScheduleResource, WorkflowSummary } from '#lib/api/generated/models/index.js';
 	import FieldError from '#lib/components/dashboard/field-error.svelte';
 	import ListStates from '#lib/components/dashboard/list-states.svelte';
+	import RowActions from '#lib/components/dashboard/row-actions.svelte';
 	import SearchSelect from '#lib/components/dashboard/search-select.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
@@ -27,6 +28,7 @@
 	import { DRAIN_PAGE_LIMIT, drainPages, headerCursor, readPage, type CursorPage } from '#lib/dashboard/cursor-page.js';
 	import { describedBy, focusFirstInvalid, FormErrors } from '#lib/dashboard/form-errors.svelte.js';
 	import { RequestGuard } from '#lib/dashboard/request-guard.js';
+	import { RowFocus } from '#lib/dashboard/row-focus.svelte.js';
 	import { currentLocale } from '#lib/i18n/locale.svelte.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { formatTimestamp } from '#lib/workflow-editor/execution.js';
@@ -41,6 +43,7 @@
 	let loading = $state(true);
 	let listFailure = $state<unknown>(null);
 	const listGuard = new RequestGuard();
+	const rowFocus = new RowFocus();
 
 	/** One page of the schedule listing: rows from the body, cursor from the header. */
 	async function fetchSchedulePage(cursor: string): Promise<CursorPage<ScheduleResource>> {
@@ -189,6 +192,15 @@
 		void loadZones();
 	}
 
+	function workflowName(schedule: ScheduleResource): string {
+		return workflowNames.get(schedule.workflowId) ?? schedule.workflowId;
+	}
+
+	/** Names a row for its controls: a workflow can have several schedules, so the name alone is not enough. */
+	function rowName(schedule: ScheduleResource): string {
+		return `${workflowName(schedule)} (${schedule.cron})`;
+	}
+
 	/** A row owned by a Schedule Trigger node is edited on the canvas, never
 	 * here: editing it here would put the list out of sync with the node. */
 	function triggerOwned(schedule: ScheduleResource): boolean {
@@ -244,12 +256,14 @@
 
 	async function remove(schedule: ScheduleResource) {
 		if (triggerOwned(schedule)) return;
-		const name = workflowNames.get(schedule.workflowId) ?? schedule.workflowId;
+		const name = workflowName(schedule);
 		if (!confirm(m.schedules_confirm_delete({ cron: schedule.cron, name }))) return;
 		deleteError = null;
 		try {
 			await deleteSchedule(schedule.id);
+			const focusNext = rowFocus.leaving(rows.findIndex((row) => row.id === schedule.id));
 			await loadSchedules();
+			focusNext(false);
 		} catch (error) {
 			deleteError = message(error);
 		}
@@ -293,11 +307,11 @@
 			emptyTitle={m.schedules_empty_title()}
 			emptyBody={m.schedules_empty_body()}
 		>
-			<ul aria-label={m.nav_schedules()} class="divide-y divide-border overflow-hidden rounded-lg border border-border">
+			<ul bind:this={rowFocus.list} aria-label={m.nav_schedules()} class="divide-y divide-border overflow-hidden rounded-lg border border-border">
 				{#each rows as schedule (schedule.id)}
 					<li class="flex min-h-(--kf-row-h-2line) items-center gap-3 px-3 py-1">
 						<div class="min-w-0 flex-1">
-							<p class="truncate text-sm font-medium" title={workflowNames.get(schedule.workflowId) ?? schedule.workflowId}>{workflowNames.get(schedule.workflowId) ?? schedule.workflowId}</p>
+							<p class="truncate text-sm font-medium" title={workflowName(schedule)}>{workflowName(schedule)}</p>
 							<p class="truncate text-xs text-muted-foreground" title={`${schedule.cron} ${m.schedules_row_timing({ next: rowTime(schedule.nextRunAt), last: rowTime(schedule.lastRunAt) })}`}>
 								<code class="font-mono">{schedule.cron}</code>
 								{m.schedules_row_timing({ next: rowTime(schedule.nextRunAt), last: rowTime(schedule.lastRunAt) })}
@@ -312,15 +326,17 @@
 						status={schedule.active ? 'active' : 'paused'}
 						label={schedule.active ? m.schedules_active() : m.schedules_paused()}
 					/>
-						{#if triggerOwned(schedule)}
-							<Button variant="outline" disabled title={m.schedules_trigger_edit_title()}>{m.schedules_edit()}</Button>
-							<Button variant="ghost" disabled title={m.schedules_trigger_delete_title()} aria-label={m.schedules_delete_aria({ cron: schedule.cron })}><Trash2 aria-hidden="true" class="size-4 text-destructive" /></Button>
-						{:else}
-							<Button variant="outline" onclick={() => openEdit(schedule)}>{m.schedules_edit()}</Button>
-							<Button variant="ghost" aria-label={m.schedules_delete_aria({ cron: schedule.cron })} onclick={() => void remove(schedule)}>
-								<Trash2 aria-hidden="true" class="size-4 text-destructive" />
-							</Button>
-						{/if}
+						<!-- A trigger's row offers nothing here: the line above says where it
+						     is edited. The room stays, so the badges line up. -->
+						<span class="flex w-13 shrink-0 justify-end">
+							{#if !triggerOwned(schedule)}
+								<RowActions
+									label={m.common_actions_for({ name: rowName(schedule) })}
+									primary={{ icon: Pencil, label: m.schedules_edit_aria({ name: rowName(schedule) }), onclick: () => openEdit(schedule) }}
+									actions={[{ label: m.schedules_delete(), destructive: true, onSelect: () => void remove(schedule) }]}
+								/>
+							{/if}
+						</span>
 					</li>
 				{/each}
 			</ul>

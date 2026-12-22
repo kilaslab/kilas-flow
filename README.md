@@ -94,7 +94,7 @@ can pull.
 - Per-tenant limits and usage metering (runs, node runs, LLM calls and tokens).
 - Two complete example apps, in Next.js and SvelteKit.
 
-**Nodes and n8n import**: 151 node types in a default install
+**Nodes and n8n import**: 153 node types in a default install
 - New apps include Notion, Microsoft Excel 365, Google Calendar, Docs, Tasks and
   Analytics, GitHub, Airtable, Supabase, Reddit, Hacker News, WordPress, YouTube
   and LinkedIn; Slack also signs in with OAuth2.

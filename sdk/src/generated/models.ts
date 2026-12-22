@@ -977,6 +977,11 @@ export interface Field {
 
 export interface CredentialTypeResource {
   /**
+     * Hosts of the default scope when the defaultDomainsFrom field holds one label of them rather than a URL, with {field} where its value goes, such as sts.{region}.amazonaws.com
+     * @nullable
+     */
+  defaultDomainPatterns?: string[] | null;
+  /**
      * Hosts a credential of this type is confined to when it is saved with no allowed domains
      * @nullable
      */

@@ -29,7 +29,6 @@
 	"datastores_deleting": "Deleting…",
 	"datastores_error_name_required": "Give this data table a name.",
 	"datastores_rename_aria": "Rename {name}",
-	"datastores_delete_aria": "Delete {name}",
 	"datastores_error_list_response": "Unexpected response while listing data tables",
 	"datastores_error_save_response": "Unexpected response while saving the data table",
 	"datastores_detail_page_title": "{name} · KilasFlow",

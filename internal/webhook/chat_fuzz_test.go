@@ -2,7 +2,6 @@ package webhook_test
 
 import (
 	"bytes"
-	"encoding/base64"
 	"encoding/json"
 	"mime/multipart"
 	"net/http"
@@ -13,6 +12,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/kilaslab/kilas-flow/internal/chatfiles"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/webhook"
 )
@@ -27,7 +27,7 @@ const fuzzChatAllowed = "image/*, text/plain, application/pdf"
 
 var (
 	fuzzChatSession = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,128}$`)
-	fuzzChatKeys    = map[string]bool{"action": true, "sessionId": true, "chatInput": true, "metadata": true, webhook.ChatFilesKey: true}
+	fuzzChatKeys    = map[string]bool{"action": true, "sessionId": true, "chatInput": true, "metadata": true}
 )
 
 // fuzzChatForm is a multipart message: its fields, then its files as name,
@@ -113,7 +113,7 @@ func FuzzChatRequest(f *testing.F) {
 		if contentType != "" {
 			request.Header.Set("Content-Type", contentType)
 		}
-		item, refused, err := webhook.ChatMessageForTest(handler, request, binding)
+		item, files, refused, err := webhook.ChatMessageForTest(handler, request, binding)
 		if len(body) > fuzzChatMaxBody {
 			if err == nil {
 				t.Fatalf("a %d-byte body was read past the %d-byte limit", len(body), fuzzChatMaxBody)
@@ -130,10 +130,11 @@ func FuzzChatRequest(f *testing.F) {
 			return
 		}
 		fuzzCheckChatItem(t, item)
+		fuzzCheckChatFiles(t, item, files)
 
 		encoded := fuzzRoundTrip(t, "chat item", item)
-		// Base64 takes four bytes for three, and JSON escapes a byte to six
-		// at most (\u003c for <); the keys and quoting are bounded too.
+		// JSON escapes a byte to six at most (\u003c for <); the keys and
+		// quoting are bounded too.
 		if limit := 8*len(body) + 512; len(encoded) > limit {
 			t.Fatalf("a %d-byte %q body became %d bytes of item", len(body), contentType, len(encoded))
 		}
@@ -184,28 +185,26 @@ func fuzzCheckChatItem(t *testing.T, item map[string]any) {
 			t.Fatalf("item metadata nests %d deep inside the item", depth)
 		}
 	}
-	files, hasFiles := item[webhook.ChatFilesKey]
-	if !hasFiles {
+}
+
+// fuzzCheckChatFiles holds the files an accepted message brings to the chat's
+// limits. The item itself never names them: fuzzChatKeys has no key for one.
+func fuzzCheckChatFiles(t *testing.T, item map[string]any, files []chatfiles.File) {
+	t.Helper()
+	if len(files) == 0 {
 		return
 	}
-	list, isList := files.([]any)
-	if !isList || len(list) == 0 || len(list) > webhook.MaxChatFiles || action != webhook.ChatActionSend {
-		t.Fatalf("a %s item carries files %#v", action, files)
+	if len(files) > webhook.MaxChatFiles || item["action"] != webhook.ChatActionSend {
+		t.Fatalf("a %v message brings %d files", item["action"], len(files))
 	}
-	for _, entry := range list {
-		file, _ := entry.(map[string]any)
-		name, _ := file["fileName"].(string)
-		mimeType, _ := file["mimeType"].(string)
-		data, _ := file["data"].(string)
+	for _, file := range files {
+		name, mimeType := file.Name, file.MimeType
 		if name == "" || strings.ContainsAny(name, `/\`) || !utf8.ValidString(name) {
 			t.Fatalf("file name %q", name)
 		}
 		family, _, _ := strings.Cut(mimeType, "/")
 		if family != "image" && mimeType != "text/plain" && mimeType != "application/pdf" {
 			t.Fatalf("file %q of type %q is outside %q", name, mimeType, fuzzChatAllowed)
-		}
-		if _, err := base64.StdEncoding.DecodeString(data); err != nil {
-			t.Fatalf("file %q contents do not decode: %v", name, err)
 		}
 	}
 }

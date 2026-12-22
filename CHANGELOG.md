@@ -85,6 +85,24 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 - **The canvas Chat panel shows Respond to Chat messages and answers their questions.** With the Chat Trigger answering through Respond to Chat nodes, each message is its own reply in the panel, in order and live, instead of the last node's output. A node set to wait asks in the panel, and the next message answers it and the run goes on, as on the public chat, through the new `POST /api/v1/executions/{id}/chat-reply` (a signed-in member's reply, in the session that started the run; `409` once answered); a waiting run carries its question as `waitingChatMessage`. Reset session cancels a run still waiting. A manual run an API key queued still cannot wait. See [Chat Trigger](docs/src/content/docs/concepts/chat-trigger.md#on-the-canvas).
 
+- **Embeddings on Amazon Bedrock and Google Vertex AI.** Embeddings AWS Bedrock
+  (`kilasflow.embeddingsAwsBedrock`) calls Titan and Cohere embedding models,
+  signed with a new `aws` credential (region, access key and, for a temporary
+  key, its session token); Embeddings Google Vertex
+  (`kilasflow.embeddingsGoogleVertex`) calls Google's models, `text-embedding-005`
+  by default, with the `googleApi` service account the Google Sheets node uses,
+  which gains an optional Region. Both batch to the model's limits with up to five
+  requests at once, embed stored text and a search for their own purpose where
+  the model tells them apart, and send a throttled request again. An AWS key is
+  held to its own region's Bedrock and STS hosts (which
+  `GET /api/v1/credential-types` spells in a new `defaultDomainPatterns`), and a region, model, project or
+  location that is not one is refused before anything is sent. n8n's
+  `embeddingsAwsBedrock` and `embeddingsGoogleVertex` import onto them and export
+  back. Built from the providers' documentation and tested against local
+  stand-ins that check the signature and the token; not yet run against a real
+  AWS or Google account.
+
+- **n8n's Respond to Chat imports and exports.** `@n8n/n8n-nodes-langchain.chat` (1 to 1.3) maps onto `kilasflow.respondToChat` with its message, operation (version 1's `waitUserReply`, true when left out, becomes the matching operation), memory option and Memory edge, so a chat set to `responseNodes` imports without a blocking note; the report names the wait limit or a wait with none (a wait here ends after 24 hours), approval and form replies, a missing message and options given as one expression (blocking; a memory wired to such a node is kept), the reply n8n also added to memory, and, where a step reads the node's output, 1.1's and 1.3's output shapes; export writes the version it came from, or 1.2 for a node written here or imported from 1. See [Migrating from n8n](docs/src/content/docs/guides/n8n-migration.md#triggers).
 - **A Respond to Chat question can have a time limit.** `options.limitWaitTime`,
   n8n's setting under n8n's keys, ends the wait after an interval or at a time,
   7 days away at most: the run goes on with the node's items instead of failing
@@ -887,6 +905,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   success colours are a step darker, and the canvas badges use a semibold
   weight instead of bold, so every page keeps to three weights.
 
+- The workflows, executions, credentials, data tables, API keys, variables, schedules and endpoint keys lists offer a row's actions the same way: at most one inline icon button, then a "⋯" menu. Deleting and revoking moved into that menu, and no row shows a red button any more; the confirmations are unchanged. A schedule that a Schedule Trigger node manages shows no buttons, only its link to the editor.
+
+- After a row is deleted or revoked, keyboard focus moves to the next row's menu button, or to the list's heading when no row is left, instead of being lost to the top of the page.
+
+- The right rail (inspector, version panel, node picker) opens at its 360px default on a first visit instead of the 320px minimum.
+
+- Right-clicking a node near the canvas's right edge keeps its menu open. Opening the inspector panned the canvas to the node, and that pan closed the menu before anything in it could be chosen; the canvas now moves once the menu is closed. The menu itself is kept inside the canvas the inspector leaves.
+
 - Skeleton rows in the light theme are dark enough to read as placeholders (1.3:1 on the page, was 1.18:1).
 
 - Start and last-called timestamps in the executions and API tables use tabular figures, and a sticky note's image chip reads in the sans family. Clean reimplementation inspired by n8n's table and canvas UX.
@@ -969,6 +995,17 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   endpoint without authentication no longer names the workflow behind it.
   `kilasflow mcp serve --http` refuses a `--timeout` of zero or less, since one
   call without a deadline would hold every other client's.
+- Files sent with a public chat message are no longer kept as base64 in the
+  execution's stored input. They are written to binary storage before the run
+  is queued, and the execution names them by id, so deleting the execution
+  deletes them and the executions API never serves the contents. A
+  retry gets copies of its own, or is refused with `409` when the files are
+  gone; a file over `binary.max_bytes` is refused with `413` before anything
+  runs; files whose run was never stored are swept after an hour. A split API
+  and worker deployment must share `binary.root` for chats that take files, and
+  its workers should be upgraded first. Executions recorded by an earlier build
+  keep their copy until they are pruned, but it is no longer served. See
+  [Chat Trigger](docs/src/content/docs/concepts/chat-trigger.md).
 
 ## [0.2.0] - 2026-12-16
 

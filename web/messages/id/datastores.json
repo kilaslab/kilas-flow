@@ -34,7 +34,6 @@
 	"datastores_deleting": "Menghapus…",
 	"datastores_error_name_required": "Beri nama tabel data ini.",
 	"datastores_rename_aria": "Ganti nama {name}",
-	"datastores_delete_aria": "Hapus {name}",
 	"datastores_error_list_response": "Respons tidak terduga saat memuat daftar tabel data",
 	"datastores_error_save_response": "Respons tidak terduga saat menyimpan tabel data",
 	"datastores_detail_page_title": "{name} · KilasFlow",

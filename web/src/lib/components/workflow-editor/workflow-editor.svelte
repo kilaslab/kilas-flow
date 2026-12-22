@@ -150,6 +150,7 @@
 	import { tidyDocument } from '#lib/workflow-editor/layout.js';
 	import { suggestedReplacement } from '#lib/workflow-editor/placeholder.js';
 	import { replaceNode } from '#lib/workflow-editor/replace-node.js';
+	import { createRevealGate } from '#lib/workflow-editor/reveal-gate.js';
 	import { fitPaddingBeside, shownSaveError } from '#lib/workflow-editor/save-feedback.js';
 	import { mediaQuery } from '#lib/workflow-editor/media.svelte.js';
 	import { afterExit, canvasDuration, revealDuration, wheelZoomViewport } from '#lib/workflow-editor/motion.js';
@@ -724,7 +725,7 @@
 	// locked under it) is not rendered, and must not stay "open": it would keep
 	// every canvas shortcut switched off behind an invisible overlay.
 	$effect(() => {
-		if (nodeMenu && nodeMenuEntries.length === 0) nodeMenu = null;
+		if (nodeMenu && nodeMenuEntries.length === 0) closeNodeMenu({ restoreFocus: false });
 	});
 	const nodeMenuName = $derived(nodeMenuLabel(nodeMenuTargets, new Map((displayed.nodes ?? []).map((node) => [node.id, node.name]))));
 
@@ -757,10 +758,11 @@
 	// Opening the inspector takes a column from the canvas, and a node near the
 	// right edge used to end up behind it with the view left where it was. Only
 	// the selection and the panel are tracked, so a node dragged near an edge
-	// is never chased.
+	// is never chased. Behind an open node menu the pan waits (reveal-gate.ts).
+	const reveals = createRevealGate((id) => void revealNode(id));
 	$effect(() => {
 		const id = selectedNodeID;
-		if (showInspector && id) void revealNode(id);
+		if (showInspector && id) untrack(() => reveals.request(id));
 	});
 
 	// The inspector's entrance and exit (FEAT-zhdxc4 AC2). It slides in with
@@ -1464,6 +1466,8 @@
 	 */
 	function showNodeMenu(nodeID: string, clientX: number, clientY: number, returnFocus: HTMLElement | null) {
 		if (!canvasRegion) return;
+		// Held before the selection changes: selecting is what asks for the pan.
+		reveals.hold();
 		if (!selectedNodeIDs.includes(nodeID)) selectOnCanvas([nodeID]);
 		const region = canvasRegion.getBoundingClientRect();
 		nodeMenu = { nodeID, at: { x: clientX - region.left, y: clientY - region.top }, returnFocus };
@@ -1490,9 +1494,12 @@
 		return true;
 	}
 
-	function closeNodeMenu({ restoreFocus: restore }: { restoreFocus: boolean }) {
+	function closeNodeMenu({ restoreFocus: restore, onCanvas = false }: { restoreFocus: boolean; onCanvas?: boolean }) {
 		const menu = nodeMenu;
 		nodeMenu = null;
+		// The node comes into view now, unless the canvas itself is what the
+		// user is pressing or moving: it must not slide away under them.
+		reveals.release({ pay: !onCanvas });
 		if (restore && menu) restoreFocus(menu.returnFocus);
 	}
 
@@ -1502,6 +1509,7 @@
 		if (!menu) return;
 		const targets = menuTargetIDs(selectedNodeIDs, menu.nodeID);
 		nodeMenu = null;
+		reveals.release({ pay: true });
 		switch (action) {
 			case 'open':
 				openNode(menu.nodeID);
@@ -2690,7 +2698,7 @@
 				onnodecontextmenu={onNodeContextMenu}
 				onmovestart={() => {
 					// A pan or zoom moves the node out from under its menu.
-					if (nodeMenu) closeNodeMenu({ restoreFocus: false });
+					if (nodeMenu) closeNodeMenu({ restoreFocus: false, onCanvas: true });
 				}}
 				ariaLabelConfig={ariaLabels}
 				onpaneclick={() => onSelectionChange({ nodes: [], edges: [] })}
@@ -2756,7 +2764,7 @@
 			{#if nodeMenu && nodeMenuEntries.length > 0 && canvasRegion}
 				<NodeContextMenu
 					at={nodeMenu.at}
-					area={{ width: canvasRegion.clientWidth, height: canvasRegion.clientHeight }}
+					area={{ width: canvasWidth, height: canvasHeight }}
 					items={nodeMenuEntries}
 					label={nodeMenuName}
 					mac={macKeys}

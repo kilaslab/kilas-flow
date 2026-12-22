@@ -2,7 +2,6 @@
 	import { goto } from '$app/navigation';
 	import { page as route } from '$app/state';
 	import { onMount } from 'svelte';
-	import Ellipsis from '@lucide/svelte/icons/ellipsis';
 	import FilePlus2 from '@lucide/svelte/icons/file-plus-2';
 
 	import { message } from '#lib/api/http.js';
@@ -18,11 +17,11 @@
 	import FieldError from '#lib/components/dashboard/field-error.svelte';
 	import OptionSelect, { type OptionSelectOption } from '#lib/components/dashboard/option-select.svelte';
 	import ListStates from '#lib/components/dashboard/list-states.svelte';
+	import RowActions from '#lib/components/dashboard/row-actions.svelte';
 	import WorkflowTagChips from '#lib/components/dashboard/workflow-tag-chips.svelte';
 	import ActivationNotices from '#lib/components/workflow-editor/activation-notices.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
-	import * as Dropdown from '#lib/components/ui/dropdown-menu/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { PageHeader } from '#lib/components/ui/page-header/index.js';
@@ -49,6 +48,7 @@
 	import { DRAIN_PAGE_LIMIT, drainPages, headerCursor, readPage, type CursorPage } from '#lib/dashboard/cursor-page.js';
 	import { describedBy, focusFirstInvalid, FormErrors } from '#lib/dashboard/form-errors.svelte.js';
 	import { RequestGuard } from '#lib/dashboard/request-guard.js';
+	import { RowFocus } from '#lib/dashboard/row-focus.svelte.js';
 	import type { SampleWorkflow } from '#lib/dashboard/sample-workflows.js';
 	import { toast } from 'svelte-sonner';
 	import * as m from '#lib/paraglide/messages.js';
@@ -65,6 +65,7 @@
 	// shell, so this page holds no opinion about how a failure is worded.
 	let listFailure = $state<unknown>(null);
 	const listGuard = new RequestGuard();
+	const rowFocus = new RowFocus();
 
 	/** One page of the workflow listing: rows from the body, cursor from the header. */
 	async function fetchWorkflowPage(cursor: string): Promise<CursorPage<WorkflowSummary>> {
@@ -346,11 +347,14 @@
 		rowBusyID = deleting.id;
 		deleteError = null;
 		try {
-			const name = deleting.name;
-			const response = await deleteWorkflow(deleting.id);
+			const { id, name } = deleting;
+			const response = await deleteWorkflow(id);
 			if (response.status !== 204 && response.status !== 200) throw new Error(m.workflows_unexpected_workflow_delete());
-			selected = new Set([...selected].filter((id) => id !== deleting?.id));
+			selected = new Set([...selected].filter((entry) => entry !== id));
+			// The list's first child is its header, so row 0 is its second.
+			const focusNext = rowFocus.leaving(rows.findIndex((row) => row.id === id) + 1);
 			await loadWorkflows();
+			focusNext(deleteOpen);
 			deleteOpen = false;
 			deleting = null;
 			toast.success(m.workflows_deleted_toast({ name }));
@@ -392,9 +396,12 @@
 			for (const id of selected) {
 				await deleteWorkflow(id);
 			}
-			const count = selected.size;
+			const gone = selected;
+			const count = gone.size;
+			const focusNext = rowFocus.leaving(rows.findIndex((row) => gone.has(row.id)) + 1);
 			selected = new Set();
 			await loadWorkflows();
+			focusNext(false);
 			toast.success(count === 1 ? m.workflows_bulk_deleted_one_toast() : m.workflows_bulk_deleted_toast({ count }));
 		} catch (error) {
 			bulkError = message(error);
@@ -562,7 +569,7 @@
 				{/if}
 			{/snippet}
 		<div class="overflow-hidden rounded-lg border border-border">
-			<ul aria-label={m.nav_workflows()} class="divide-y divide-border">
+			<ul bind:this={rowFocus.list} aria-label={m.nav_workflows()} class="divide-y divide-border">
 				<li class="flex items-center gap-3 border-b border-border bg-muted/40 px-3 py-1">
 					<input type="checkbox" checked={rows.length > 0 && rows.every((entry) => selected.has(entry.id))} onchange={(event) => togglePage(event.currentTarget.checked)} aria-label={m.workflows_select_all()} class="size-3.5 accent-primary" />
 					<span class="text-2xs tabular-nums text-muted-foreground">{workflowCountLabel(filtered.length, allRows.length)} · {m.workflows_page_of({ page: currentPage, pages: totalPages })}</span>
@@ -604,16 +611,16 @@
 									data-testid="workflow-active-switch"
 								/>
 							</span>
-							<Dropdown.Root>
-								<Dropdown.Trigger class="mr-2 inline-flex size-7 shrink-0 items-center justify-center rounded-md border border-border transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring" aria-label={m.workflows_actions_for({ name: workflow.name })}>
-									<Ellipsis aria-hidden="true" class="size-3.5" />
-								</Dropdown.Trigger>
-								<Dropdown.Content align="end">
-									<Dropdown.Item onclick={() => askRename(workflow)}>{m.workflows_rename()}</Dropdown.Item>
-									<Dropdown.Item onclick={() => void duplicate(workflow)}>{m.workflows_duplicate()}</Dropdown.Item>
-									<Dropdown.Item variant="destructive" onclick={() => askDelete(workflow)}>{m.workflows_delete()}</Dropdown.Item>
-								</Dropdown.Content>
-							</Dropdown.Root>
+							<span class="mr-2 inline-flex shrink-0">
+								<RowActions
+									label={m.common_actions_for({ name: workflow.name })}
+									actions={[
+										{ label: m.workflows_rename(), onSelect: () => askRename(workflow) },
+										{ label: m.workflows_duplicate(), onSelect: () => void duplicate(workflow) },
+										{ label: m.workflows_delete(), destructive: true, onSelect: () => askDelete(workflow) }
+									]}
+								/>
+							</span>
 						</li>
 					{/each}
 				</ul>
@@ -673,7 +680,7 @@
 	</Dialog.Root>
 
 	<Dialog.Root bind:open={deleteOpen}>
-		<Dialog.Content aria-describedby="delete-workflow-description">
+		<Dialog.Content aria-describedby="delete-workflow-description" onCloseAutoFocus={rowFocus.onCloseAutoFocus}>
 			<Dialog.Header>
 				<Dialog.Title>{m.workflows_delete_title({ name: deleting?.name ?? m.workflows_noun() })}</Dialog.Title>
 				<Dialog.Description id="delete-workflow-description">

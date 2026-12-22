@@ -180,6 +180,8 @@ export const EDITOR_VALIDATED = [
 	'kilasflow.embeddingsCohere@1',
 	'kilasflow.embeddingsMistralCloud@1',
 	'kilasflow.embeddingsHuggingFaceInference@1',
+	'kilasflow.embeddingsAwsBedrock@1',
+	'kilasflow.embeddingsGoogleVertex@1',
 	'kilasflow.rerankerCohere@1',
 	'kilasflow.retrieverVectorStore@1',
 	'kilasflow.vectorStore@1',

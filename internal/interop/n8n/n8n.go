@@ -884,6 +884,15 @@ var mappings = []mapping{
 		n8nType: "@n8n/n8n-nodes-langchain.embeddingsHuggingFaceInference", kilasType: "kilasflow.embeddingsHuggingFaceInference", kilasVersion: workflow.V(1),
 		exportTypeVersion: 1, toKilas: embeddingsHuggingFaceInferenceToKilas, toN8N: embeddingsHuggingFaceInferenceToN8N,
 	},
+	// The two that sign with a cloud account (FEAT-gt1dor).
+	{
+		n8nType: "@n8n/n8n-nodes-langchain.embeddingsAwsBedrock", kilasType: "kilasflow.embeddingsAwsBedrock", kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, toKilas: embeddingsAwsBedrockToKilas, toN8N: embeddingsAwsBedrockToN8N,
+	},
+	{
+		n8nType: "@n8n/n8n-nodes-langchain.embeddingsGoogleVertex", kilasType: "kilasflow.embeddingsGoogleVertex", kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, toKilas: embeddingsGoogleVertexToKilas, toN8N: embeddingsGoogleVertexToN8N,
+	},
 	// n8n's Cohere reranker (FEAT-gt1dor), on the native node of the same
 	// name that a store with useReranker on reranks its matches with.
 	{

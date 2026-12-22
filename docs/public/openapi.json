@@ -1641,6 +1641,16 @@
       "CredentialTypeResource": {
         "additionalProperties": false,
         "properties": {
+          "defaultDomainPatterns": {
+            "description": "Hosts of the default scope when the defaultDomainsFrom field holds one label of them rather than a URL, with {field} where its value goes, such as sts.{region}.amazonaws.com",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "defaultDomains": {
             "description": "Hosts a credential of this type is confined to when it is saved with no allowed domains",
             "items": {

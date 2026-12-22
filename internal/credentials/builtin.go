@@ -973,9 +973,10 @@ func RegisterAll(registry *Registry) error {
 			"Connects the Google Sheets Trigger. Client ID and secret can be from your Google Cloud project or the platform app.",
 			"https://www.googleapis.com/auth/spreadsheets.readonly https://www.googleapis.com/auth/drive.metadata.readonly"),
 		// n8n's service-account type, which its Google nodes share. Here the
-		// Google Sheets node and its trigger accept it; the scopes are each
-		// call's own, not the credential's.
+		// Google Sheets node, its trigger and Embeddings Google Vertex accept
+		// it; the scopes are each call's own, not the credential's.
 		googleServiceAccountType(),
+		awsType(),
 		// n8n's Calendar and Docs types (FEAT-2m24nh), under the IDs an imported
 		// workflow names. Calendar asks for the calendar scope, which covers
 		// events, free/busy and the calendar list the Test button reads. Docs

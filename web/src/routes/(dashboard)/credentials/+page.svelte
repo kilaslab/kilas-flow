@@ -1,13 +1,14 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import KeyRound from '@lucide/svelte/icons/key-round';
-	import Trash2 from '@lucide/svelte/icons/trash-2';
+	import Pencil from '@lucide/svelte/icons/pencil';
 
 	import { message } from '#lib/api/http.js';
 	import { createListCredentialTypes, deleteCredential, getCredential, listCredentials } from '#lib/api/generated/credentials/credentials.js';
 	import type { CredentialResource, CredentialTypeResource } from '#lib/api/generated/models/index.js';
 	import CredentialEditor from '#lib/components/dashboard/credential-editor.svelte';
 	import ListStates from '#lib/components/dashboard/list-states.svelte';
+	import RowActions from '#lib/components/dashboard/row-actions.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { PageHeader } from '#lib/components/ui/page-header/index.js';
@@ -16,6 +17,7 @@
 	import { deleteParams, isInUseConflict, usageOf, type CredentialUsage } from '#lib/dashboard/credential-usage.js';
 	import { DRAIN_PAGE_LIMIT, drainPages, headerCursor, readPage, type CursorPage } from '#lib/dashboard/cursor-page.js';
 	import { RequestGuard } from '#lib/dashboard/request-guard.js';
+	import { RowFocus } from '#lib/dashboard/row-focus.svelte.js';
 	import { toast } from 'svelte-sonner';
 	import * as m from '#lib/paraglide/messages.js';
 
@@ -26,6 +28,7 @@
 	let loading = $state(true);
 	let listFailure = $state<unknown>(null);
 	const listGuard = new RequestGuard();
+	const rowFocus = new RowFocus();
 
 	/** One page of the credential listing: rows from the body, cursor from the header. */
 	async function fetchCredentialPage(cursor: string): Promise<CursorPage<CredentialResource>> {
@@ -111,7 +114,9 @@
 		try {
 			const name = pendingDelete.name;
 			await deleteCredential(id, deleteParams(deleteUsage));
+			const focusNext = rowFocus.leaving(rows.findIndex((row) => row.id === id));
 			await loadCredentials();
+			focusNext(deleteOpen);
 			deleteOpen = false;
 			pendingDelete = null;
 			toast.success(m.credentials_deleted_toast({ name }));
@@ -162,7 +167,7 @@
 			emptyTitle={m.credentials_empty_title()}
 			emptyBody={m.credentials_empty_body()}
 		>
-			<ul aria-label={m.nav_credentials()} class="divide-y divide-border overflow-hidden rounded-lg border border-border">
+			<ul bind:this={rowFocus.list} aria-label={m.nav_credentials()} class="divide-y divide-border overflow-hidden rounded-lg border border-border">
 				{#each rows as credential (credential.id)}
 					{@const typeName = (types.data ?? []).find((candidate) => candidate.id === credential.type)?.displayName ?? credential.type}
 					{@const state = connectionState(credential)}
@@ -191,10 +196,11 @@
 								· {(credential.allowedDomains ?? []).length > 0 ? (credential.allowedDomains ?? []).join(', ') : m.credentials_any_host()}
 							</p>
 						</div>
-						<Button variant="outline" onclick={() => openEdit(credential)}>{m.credentials_edit()}</Button>
-						<Button variant="ghost" aria-label={m.credentials_delete_aria({ name: credential.name })} onclick={() => askDelete(credential)}>
-							<Trash2 aria-hidden="true" class="size-4 text-destructive" />
-						</Button>
+						<RowActions
+							label={m.common_actions_for({ name: credential.name })}
+							primary={{ icon: Pencil, label: m.credentials_edit_aria({ name: credential.name }), onclick: () => openEdit(credential) }}
+							actions={[{ label: m.credentials_delete(), destructive: true, onSelect: () => askDelete(credential) }]}
+						/>
 					</li>
 				{/each}
 			</ul>
@@ -204,7 +210,7 @@
 	<CredentialEditor bind:this={editor} types={types.data ?? []} onSaved={() => loadCredentials()} />
 
 	<Dialog.Root bind:open={deleteOpen}>
-		<Dialog.Content aria-describedby="credential-delete-description">
+		<Dialog.Content aria-describedby="credential-delete-description" onCloseAutoFocus={rowFocus.onCloseAutoFocus}>
 			<Dialog.Header>
 				<Dialog.Title>{m.credentials_delete_title({ name: pendingDelete?.name ?? m.credentials_delete_unnamed() })}</Dialog.Title>
 				<Dialog.Description id="credential-delete-description">

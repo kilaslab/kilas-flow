@@ -74,7 +74,6 @@
 	"endpoint_keys_no_rate": "no limit of its own",
 	"endpoint_keys_every_endpoint": "Every endpoint that takes a key",
 	"endpoint_keys_not_served": "not served now",
-	"endpoint_keys_revoke_label": "Revoke {name}",
 	"endpoint_keys_revoke_title": "Revoke {name}?",
 	"endpoint_keys_revoke_description": "A caller holding this key is refused with 401 from its next request. The key cannot be brought back; make a new one instead.",
 	"endpoint_keys_empty_title": "No endpoint keys",

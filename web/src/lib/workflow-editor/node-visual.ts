@@ -72,6 +72,7 @@ import MessageCircle from '@lucide/svelte/icons/message-circle';
 import MessageCircleMore from '@lucide/svelte/icons/message-circle-more';
 import MessageSquareQuote from '@lucide/svelte/icons/message-square-quote';
 import MessagesSquare from '@lucide/svelte/icons/messages-square';
+import Mountain from '@lucide/svelte/icons/mountain';
 import MousePointerClick from '@lucide/svelte/icons/mouse-pointer-click';
 import Network from '@lucide/svelte/icons/network';
 import Newspaper from '@lucide/svelte/icons/newspaper';
@@ -104,6 +105,7 @@ import TreePine from '@lucide/svelte/icons/tree-pine';
 import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 import Type from '@lucide/svelte/icons/type';
 import Ungroup from '@lucide/svelte/icons/ungroup';
+import Waypoints from '@lucide/svelte/icons/waypoints';
 import Webhook from '@lucide/svelte/icons/webhook';
 import Wind from '@lucide/svelte/icons/wind';
 import Workflow from '@lucide/svelte/icons/workflow';
@@ -338,6 +340,7 @@ const GLYPHS: Record<string, Component> = {
 	'message-square-quote': MessageSquareQuote,
 	'messages-square': MessagesSquare,
 	'memory-stick': MemoryStick,
+	mountain: Mountain,
 	'mouse-pointer-click': MousePointerClick,
 	network: Network,
 	newspaper: Newspaper,
@@ -366,6 +369,7 @@ const GLYPHS: Record<string, Component> = {
 	'tree-pine': TreePine,
 	type: Type,
 	ungroup: Ungroup,
+	waypoints: Waypoints,
 	webhook: Webhook,
 	wind: Wind,
 	workflow: Workflow,

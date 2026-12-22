@@ -264,6 +264,8 @@ func TestAFixedHostCredentialReadsBackWithItsDefaultScope(t *testing.T) {
 		ID                 string   `json:"id"`
 		DefaultDomains     []string `json:"defaultDomains"`
 		DefaultDomainsFrom string   `json:"defaultDomainsFrom"`
+
+		DefaultDomainPatterns []string `json:"defaultDomainPatterns"`
 	}](t, handler, http.MethodGet, "/api/v1/credential-types", nil, http.StatusOK)
 	found := map[string]bool{}
 	for _, entry := range recorder {
@@ -274,10 +276,18 @@ func TestAFixedHostCredentialReadsBackWithItsDefaultScope(t *testing.T) {
 		case "openRouterApi":
 			found[entry.ID] = reflect.DeepEqual(entry.DefaultDomains, []string{"openrouter.ai"})
 		case "telegramApi":
-			found[entry.ID] = entry.DefaultDomainsFrom == "baseUrl"
+			// A URL's host has no pattern to spell.
+			found[entry.ID] = entry.DefaultDomainsFrom == "baseUrl" && entry.DefaultDomainPatterns == nil
+		case "zendeskApi":
+			found[entry.ID] = reflect.DeepEqual(entry.DefaultDomainPatterns, []string{"{subdomain}.zendesk.com"})
+		case "aws":
+			// A region is one label of two hosts, so the field's name alone
+			// would not say where the key may go.
+			found[entry.ID] = reflect.DeepEqual(entry.DefaultDomainPatterns,
+				[]string{"bedrock-runtime.{region}.amazonaws.com", "sts.{region}.amazonaws.com"})
 		}
 	}
-	for _, typeID := range []string{"openAiApi", "openRouterApi", "telegramApi"} {
+	for _, typeID := range []string{"openAiApi", "openRouterApi", "telegramApi", "zendeskApi", "aws"} {
 		if !found[typeID] {
 			encoded, _ := json.Marshal(recorder)
 			t.Errorf("%s carries no default scope in the catalogue: %s", typeID, encoded)

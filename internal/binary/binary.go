@@ -23,6 +23,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -45,6 +46,12 @@ type Store interface {
 	DeleteExecution(scope Scope) error
 	// DeleteTenant removes every payload one tenant owns, and only those.
 	DeleteTenant(tenantID string) (TenantResult, error)
+	// Hold marks a scope whose payloads are written before its execution is
+	// stored, Release takes the mark off, and Held lists the marks older than
+	// a moment: see holds.go.
+	Hold(scope Scope) error
+	Release(scope Scope) error
+	Held(before time.Time) ([]Scope, error)
 }
 
 // TenantResult names what deleting one tenant's payloads removed. It is
@@ -207,8 +214,9 @@ func (store *FileStore) directory(scope Scope) string {
 //
 // The tenant's payloads are exactly the directory named after it, because Put
 // composes <root>/<tenant>/<execution>/<payload>, PutDatastoreFile composes
-// <root>/<tenant>/.datastore-files/<datastore>/<file>, and nothing creates
-// anything else. What that makes easy to get wrong is the locating: the tenant id is
+// <root>/<tenant>/.datastore-files/<datastore>/<file>, and nothing else holds a
+// payload (the marks Hold leaves under <root>/.held are empty of any, and
+// expire on their own). What that makes easy to get wrong is the locating: the tenant id is
 // matched against the entries the root actually holds rather than joined onto
 // the root, because safeSegment allows uppercase and the filesystem this
 // product is most often developed on is case-insensitive, so a join would let
