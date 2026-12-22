@@ -1,0 +1,450 @@
+
+> kilasflow-e2e@0.1.0 test:visual /home/runner/work/kilas-flow/kilas-flow/e2e
+> playwright test -c playwright.visual.config.ts --update-snapshots=all
+
+
+Running 83 tests using 2 workers
+
+[1/83] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: button
+[2/83] [dark-1440] › visual/focus-ring.spec.ts:14:1 › the primary button focus ring is a separate 2px ring on the surface
+[dark-1440] › visual/focus-ring.spec.ts:14:1 › the primary button focus ring is a separate 2px ring on the surface
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/focus-ring.spec.ts/focus-primary-button.png, writing actual.
+
+[dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: button
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/state-matrix.spec.ts/button.png, writing actual.
+
+[3/83] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: input
+[4/83] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: icon-button
+[dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: input
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/state-matrix.spec.ts/input.png, writing actual.
+
+[5/83] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: select
+[dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: icon-button
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/state-matrix.spec.ts/icon-button.png, writing actual.
+
+[6/83] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: switch
+[dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: switch
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/state-matrix.spec.ts/switch.png, writing actual.
+
+[7/83] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: tab
+[dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: select
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/state-matrix.spec.ts/select.png, writing actual.
+
+[8/83] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: menu-item
+[dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: tab
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/state-matrix.spec.ts/tab.png, writing actual.
+
+[9/83] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: list-row
+[dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: menu-item
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/state-matrix.spec.ts/menu-item.png, writing actual.
+
+[10/83] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: nav
+[dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: list-row
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/state-matrix.spec.ts/list-row.png, writing actual.
+
+[11/83] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: canvas-node
+[dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: nav
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/state-matrix.spec.ts/nav.png, writing actual.
+
+[12/83] [dark-1440] › visual/state-matrix.spec.ts:56:1 › run states: one node per state, and each still reads through a greyscale filter
+[dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: canvas-node
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/state-matrix.spec.ts/canvas-node.png, writing actual.
+
+[13/83] [dark-1440] › visual/state-matrix.spec.ts:98:1 › run states: motion runs on the motion tokens, and stands still under reduced motion
+[14/83] [dark-1440] › visual/theme-subtree.spec.ts:12:1 › a light subtree in the dark page renders light surfaces, canvas and edges
+[dark-1440] › visual/state-matrix.spec.ts:56:1 › run states: one node per state, and each still reads through a greyscale filter
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/state-matrix.spec.ts/run-state.png, writing actual.
+
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/state-matrix.spec.ts/run-state-greyscale.png, writing actual.
+
+[15/83] [dark-1440] › visual/surfaces.spec.ts:430:2 › product surfaces › workflows list
+[dark-1440] › visual/theme-subtree.spec.ts:12:1 › a light subtree in the dark page renders light surfaces, canvas and edges
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/theme-subtree.spec.ts/theme-subtree.png, writing actual.
+
+[16/83] [dark-1440] › visual/surfaces.spec.ts:438:2 › product surfaces › editor with a nine-node agent workflow
+[dark-1440] › visual/surfaces.spec.ts:430:2 › product surfaces › workflows list
+DESIGN-BUDGET {"surface":"workflows-list","project":"dark-1440","fontSizes":["11px","12px","13px","14px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[]}
+
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/surfaces.spec.ts/workflows-list.png, writing actual.
+
+[17/83] [dark-1440] › visual/surfaces.spec.ts:445:2 › product surfaces › editor with a sticky-heavy template
+[dark-1440] › visual/surfaces.spec.ts:438:2 › product surfaces › editor with a nine-node agent workflow
+DESIGN-BUDGET {"surface":"editor-agent","project":"dark-1440","fontSizes":["11px","12px","13px"],"smallText":[],"heightOwners":{"24":"button[Zoom In].svelte-flow__controls-button.svelte-flow__controls-zoomin","28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2","1px":"span.kf-port.kf-port-attachment"},"fontWeights":["400","500","600"],"radii":["1px","4px","6px","10px"],"controlHeights":[24,28],"backgrounds":10,"contrastFailures":[]}
+
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/surfaces.spec.ts/editor-agent.png, writing actual.
+
+[18/83] [dark-1440] › visual/surfaces.spec.ts:451:2 › product surfaces › inspector open
+[dark-1440] › visual/surfaces.spec.ts:445:2 › product surfaces › editor with a sticky-heavy template
+DESIGN-BUDGET {"surface":"editor-stickies","project":"dark-1440","fontSizes":["11px","12px","13px"],"smallText":[],"heightOwners":{"24":"button[Zoom In].svelte-flow__controls-button.svelte-flow__controls-zoomin","28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[24,28],"backgrounds":10,"contrastFailures":[]}
+
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/surfaces.spec.ts/editor-stickies.png, writing actual.
+
+[19/83] [dark-1440] › visual/surfaces.spec.ts:459:2 › product surfaces › node picker
+[dark-1440] › visual/surfaces.spec.ts:451:2 › product surfaces › inspector open
+DESIGN-BUDGET {"surface":"inspector","project":"dark-1440","fontSizes":["11px","12px","13px","16px"],"smallText":[],"heightOwners":{"24":"button[Zoom In].svelte-flow__controls-button.svelte-flow__controls-zoomin","28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2","1px":"span.kf-port.kf-port-attachment"},"fontWeights":["400","500","600"],"radii":["1px","4px","6px","10px"],"controlHeights":[24,28],"backgrounds":11,"contrastFailures":[]}
+
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/surfaces.spec.ts/inspector.png, writing actual.
+
+[20/83] [dark-1440] › visual/surfaces.spec.ts:473:2 › product surfaces › version panel
+[dark-1440] › visual/surfaces.spec.ts:459:2 › product surfaces › node picker
+DESIGN-BUDGET {"surface":"node-picker","project":"dark-1440","fontSizes":["11px","12px","13px","16px"],"smallText":[],"heightOwners":{"24":"button[Zoom In].svelte-flow__controls-button.svelte-flow__controls-zoomin","28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2","1px":"span.kf-port.kf-port-attachment"},"fontWeights":["400","500","600"],"radii":["1px","4px","6px","10px"],"controlHeights":[24,28],"backgrounds":11,"contrastFailures":[]}
+
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/surfaces.spec.ts/node-picker.png, writing actual.
+
+[21/83] [dark-1440] › visual/surfaces.spec.ts:481:2 › product surfaces › chat panel
+[dark-1440] › visual/surfaces.spec.ts:473:2 › product surfaces › version panel
+DESIGN-BUDGET {"surface":"version-panel","project":"dark-1440","fontSizes":["11px","12px","13px"],"smallText":[],"heightOwners":{"24":"button[Zoom In].svelte-flow__controls-button.svelte-flow__controls-zoomin","28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2","1px":"span.kf-port.kf-port-attachment"},"fontWeights":["400","500","600"],"radii":["1px","4px","6px","10px"],"controlHeights":[24,28],"backgrounds":11,"contrastFailures":[]}
+
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/surfaces.spec.ts/version-panel.png, writing actual.
+
+[22/83] [dark-1440] › visual/surfaces.spec.ts:489:2 › product surfaces › executions list
+[dark-1440] › visual/surfaces.spec.ts:481:2 › product surfaces › chat panel
+DESIGN-BUDGET {"surface":"chat-panel","project":"dark-1440","fontSizes":["11px","12px","13px","16px"],"smallText":[],"heightOwners":{"24":"button[Zoom In].svelte-flow__controls-button.svelte-flow__controls-zoomin","28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2","1px":"span.kf-port.kf-port-attachment"},"fontWeights":["400","500","600"],"radii":["1px","4px","6px","10px"],"controlHeights":[24,28],"backgrounds":10,"contrastFailures":[]}
+
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/surfaces.spec.ts/chat-panel.png, writing actual.
+
+[23/83] [dark-1440] › visual/surfaces.spec.ts:496:2 › product surfaces › failed execution replay
+[dark-1440] › visual/surfaces.spec.ts:489:2 › product surfaces › executions list
+DESIGN-BUDGET {"surface":"executions-list","project":"dark-1440","fontSizes":["11px","12px","13px","14px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[]}
+
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/surfaces.spec.ts/executions-list.png, writing actual.
+
+[24/83] [dark-1440] › visual/surfaces.spec.ts:503:2 › product surfaces › credentials with the new-credential dialog open
+[dark-1440] › visual/surfaces.spec.ts:496:2 › product surfaces › failed execution replay
+DESIGN-BUDGET {"surface":"execution-failed","project":"dark-1440","fontSizes":["11px","12px","13px","14px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2","3px":"span.kf-run-badge"},"fontWeights":["400","500","600"],"radii":["3px","4px","6px","10px"],"controlHeights":[28],"backgrounds":8,"contrastFailures":[]}
+
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/surfaces.spec.ts/execution-failed.png, writing actual.
+
+[25/83] [dark-1440] › visual/surfaces.spec.ts:514:2 › product surfaces › credentials list
+[dark-1440] › visual/surfaces.spec.ts:503:2 › product surfaces › credentials with the new-credential dialog open
+DESIGN-BUDGET {"surface":"credentials-dialog","project":"dark-1440","fontSizes":["11px","12px","13px","14px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[]}
+
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/surfaces.spec.ts/credentials-dialog.png, writing actual.
+
+[26/83] [dark-1440] › visual/surfaces.spec.ts:521:2 › product surfaces › data tables list
+[dark-1440] › visual/surfaces.spec.ts:514:2 › product surfaces › credentials list
+DESIGN-BUDGET {"surface":"credentials-list","project":"dark-1440","fontSizes":["11px","12px","13px","14px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":4,"contrastFailures":[]}
+
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/surfaces.spec.ts/credentials-list.png, writing actual.
+
+[27/83] [dark-1440] › visual/surfaces.spec.ts:528:2 › product surfaces › data table detail
+[dark-1440] › visual/surfaces.spec.ts:521:2 › product surfaces › data tables list
+DESIGN-BUDGET {"surface":"datastores-list","project":"dark-1440","fontSizes":["11px","12px","13px","14px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":4,"contrastFailures":[]}
+
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/surfaces.spec.ts/datastores-list.png, writing actual.
+
+[28/83] [dark-1440] › visual/surfaces.spec.ts:536:2 › product surfaces › settings
+[dark-1440] › visual/surfaces.spec.ts:528:2 › product surfaces › data table detail
+DESIGN-BUDGET {"surface":"datastore-detail","project":"dark-1440","fontSizes":["11px","12px","13px","14px","16px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[]}
+
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/surfaces.spec.ts/datastore-detail.png, writing actual.
+
+[dark-1440] › visual/surfaces.spec.ts:536:2 › product surfaces › settings
+DESIGN-BUDGET {"surface":"settings","project":"dark-1440","fontSizes":["11px","12px","13px","14px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":6,"contrastFailures":[]}
+
+[29/83] [light-1440] › visual/focus-ring.spec.ts:14:1 › the primary button focus ring is a separate 2px ring on the surface
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/surfaces.spec.ts/settings.png, writing actual.
+
+[30/83] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: button
+[light-1440] › visual/focus-ring.spec.ts:14:1 › the primary button focus ring is a separate 2px ring on the surface
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/focus-ring.spec.ts/focus-primary-button.png, writing actual.
+
+[31/83] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: icon-button
+[light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: button
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/state-matrix.spec.ts/button.png, writing actual.
+
+[32/83] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: input
+[light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: icon-button
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/state-matrix.spec.ts/icon-button.png, writing actual.
+
+[33/83] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: select
+[light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: input
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/state-matrix.spec.ts/input.png, writing actual.
+
+[34/83] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: switch
+[light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: select
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/state-matrix.spec.ts/select.png, writing actual.
+
+[35/83] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: tab
+[light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: switch
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/state-matrix.spec.ts/switch.png, writing actual.
+
+[36/83] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: menu-item
+[light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: tab
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/state-matrix.spec.ts/tab.png, writing actual.
+
+[37/83] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: list-row
+[light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: menu-item
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/state-matrix.spec.ts/menu-item.png, writing actual.
+
+[38/83] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: nav
+[light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: list-row
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/state-matrix.spec.ts/list-row.png, writing actual.
+
+[39/83] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: canvas-node
+[light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: nav
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/state-matrix.spec.ts/nav.png, writing actual.
+
+[40/83] [light-1440] › visual/state-matrix.spec.ts:56:1 › run states: one node per state, and each still reads through a greyscale filter
+[light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: canvas-node
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/state-matrix.spec.ts/canvas-node.png, writing actual.
+
+[41/83] [light-1440] › visual/state-matrix.spec.ts:98:1 › run states: motion runs on the motion tokens, and stands still under reduced motion
+[42/83] [light-1440] › visual/surfaces.spec.ts:430:2 › product surfaces › workflows list
+[light-1440] › visual/state-matrix.spec.ts:56:1 › run states: one node per state, and each still reads through a greyscale filter
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/state-matrix.spec.ts/run-state.png, writing actual.
+
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/state-matrix.spec.ts/run-state-greyscale.png, writing actual.
+
+[43/83] [light-1440] › visual/surfaces.spec.ts:438:2 › product surfaces › editor with a nine-node agent workflow
+[light-1440] › visual/surfaces.spec.ts:430:2 › product surfaces › workflows list
+DESIGN-BUDGET {"surface":"workflows-list","project":"light-1440","fontSizes":["11px","12px","13px","14px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[]}
+
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/surfaces.spec.ts/workflows-list.png, writing actual.
+
+[44/83] [light-1440] › visual/surfaces.spec.ts:445:2 › product surfaces › editor with a sticky-heavy template
+[light-1440] › visual/surfaces.spec.ts:438:2 › product surfaces › editor with a nine-node agent workflow
+DESIGN-BUDGET {"surface":"editor-agent","project":"light-1440","fontSizes":["11px","12px","13px"],"smallText":[],"heightOwners":{"24":"button[Zoom In].svelte-flow__controls-button.svelte-flow__controls-zoomin","28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2","1px":"span.kf-port.kf-port-attachment"},"fontWeights":["400","500","600"],"radii":["1px","4px","6px","10px"],"controlHeights":[24,28],"backgrounds":10,"contrastFailures":[]}
+
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/surfaces.spec.ts/editor-agent.png, writing actual.
+
+[45/83] [light-1440] › visual/surfaces.spec.ts:451:2 › product surfaces › inspector open
+[light-1440] › visual/surfaces.spec.ts:445:2 › product surfaces › editor with a sticky-heavy template
+DESIGN-BUDGET {"surface":"editor-stickies","project":"light-1440","fontSizes":["11px","12px","13px"],"smallText":[],"heightOwners":{"24":"button[Zoom In].svelte-flow__controls-button.svelte-flow__controls-zoomin","28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[24,28],"backgrounds":10,"contrastFailures":[]}
+
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/surfaces.spec.ts/editor-stickies.png, writing actual.
+
+[46/83] [light-1440] › visual/surfaces.spec.ts:459:2 › product surfaces › node picker
+[light-1440] › visual/surfaces.spec.ts:451:2 › product surfaces › inspector open
+DESIGN-BUDGET {"surface":"inspector","project":"light-1440","fontSizes":["11px","12px","13px","16px"],"smallText":[],"heightOwners":{"24":"button[Zoom In].svelte-flow__controls-button.svelte-flow__controls-zoomin","28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2","1px":"span.kf-port.kf-port-attachment"},"fontWeights":["400","500","600"],"radii":["1px","4px","6px","10px"],"controlHeights":[24,28],"backgrounds":10,"contrastFailures":[]}
+
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/surfaces.spec.ts/inspector.png, writing actual.
+
+[47/83] [light-1440] › visual/surfaces.spec.ts:473:2 › product surfaces › version panel
+[light-1440] › visual/surfaces.spec.ts:459:2 › product surfaces › node picker
+DESIGN-BUDGET {"surface":"node-picker","project":"light-1440","fontSizes":["11px","12px","13px","16px"],"smallText":[],"heightOwners":{"24":"button[Zoom In].svelte-flow__controls-button.svelte-flow__controls-zoomin","28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2","1px":"span.kf-port.kf-port-attachment"},"fontWeights":["400","500","600"],"radii":["1px","4px","6px","10px"],"controlHeights":[24,28],"backgrounds":10,"contrastFailures":[]}
+
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/surfaces.spec.ts/node-picker.png, writing actual.
+
+[48/83] [light-1440] › visual/surfaces.spec.ts:481:2 › product surfaces › chat panel
+[light-1440] › visual/surfaces.spec.ts:473:2 › product surfaces › version panel
+DESIGN-BUDGET {"surface":"version-panel","project":"light-1440","fontSizes":["11px","12px","13px"],"smallText":[],"heightOwners":{"24":"button[Zoom In].svelte-flow__controls-button.svelte-flow__controls-zoomin","28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2","1px":"span.kf-port.kf-port-attachment"},"fontWeights":["400","500","600"],"radii":["1px","4px","6px","10px"],"controlHeights":[24,28],"backgrounds":10,"contrastFailures":[]}
+
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/surfaces.spec.ts/version-panel.png, writing actual.
+
+[49/83] [light-1440] › visual/surfaces.spec.ts:489:2 › product surfaces › executions list
+[light-1440] › visual/surfaces.spec.ts:481:2 › product surfaces › chat panel
+DESIGN-BUDGET {"surface":"chat-panel","project":"light-1440","fontSizes":["11px","12px","13px","16px"],"smallText":[],"heightOwners":{"24":"button[Zoom In].svelte-flow__controls-button.svelte-flow__controls-zoomin","28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2","1px":"span.kf-port.kf-port-attachment"},"fontWeights":["400","500","600"],"radii":["1px","4px","6px","10px"],"controlHeights":[24,28],"backgrounds":10,"contrastFailures":[]}
+
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/surfaces.spec.ts/chat-panel.png, writing actual.
+
+[50/83] [light-1440] › visual/surfaces.spec.ts:496:2 › product surfaces › failed execution replay
+[light-1440] › visual/surfaces.spec.ts:489:2 › product surfaces › executions list
+DESIGN-BUDGET {"surface":"executions-list","project":"light-1440","fontSizes":["11px","12px","13px","14px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[]}
+
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/surfaces.spec.ts/executions-list.png, writing actual.
+
+[51/83] [light-1440] › visual/surfaces.spec.ts:503:2 › product surfaces › credentials with the new-credential dialog open
+[light-1440] › visual/surfaces.spec.ts:496:2 › product surfaces › failed execution replay
+DESIGN-BUDGET {"surface":"execution-failed","project":"light-1440","fontSizes":["11px","12px","13px","14px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2","3px":"span.kf-run-badge"},"fontWeights":["400","500","600"],"radii":["3px","4px","6px","10px"],"controlHeights":[28],"backgrounds":8,"contrastFailures":[]}
+
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/surfaces.spec.ts/execution-failed.png, writing actual.
+
+[52/83] [light-1440] › visual/surfaces.spec.ts:514:2 › product surfaces › credentials list
+[light-1440] › visual/surfaces.spec.ts:503:2 › product surfaces › credentials with the new-credential dialog open
+DESIGN-BUDGET {"surface":"credentials-dialog","project":"light-1440","fontSizes":["11px","12px","13px","14px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[]}
+
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/surfaces.spec.ts/credentials-dialog.png, writing actual.
+
+[53/83] [light-1440] › visual/surfaces.spec.ts:521:2 › product surfaces › data tables list
+[light-1440] › visual/surfaces.spec.ts:514:2 › product surfaces › credentials list
+DESIGN-BUDGET {"surface":"credentials-list","project":"light-1440","fontSizes":["11px","12px","13px","14px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":4,"contrastFailures":[]}
+
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/surfaces.spec.ts/credentials-list.png, writing actual.
+
+[54/83] [light-1440] › visual/surfaces.spec.ts:528:2 › product surfaces › data table detail
+[light-1440] › visual/surfaces.spec.ts:521:2 › product surfaces › data tables list
+DESIGN-BUDGET {"surface":"datastores-list","project":"light-1440","fontSizes":["11px","12px","13px","14px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":4,"contrastFailures":[]}
+
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/surfaces.spec.ts/datastores-list.png, writing actual.
+
+[55/83] [light-1440] › visual/surfaces.spec.ts:536:2 › product surfaces › settings
+[light-1440] › visual/surfaces.spec.ts:528:2 › product surfaces › data table detail
+DESIGN-BUDGET {"surface":"datastore-detail","project":"light-1440","fontSizes":["11px","12px","13px","14px","16px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[]}
+
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/surfaces.spec.ts/datastore-detail.png, writing actual.
+
+[light-1440] › visual/surfaces.spec.ts:536:2 › product surfaces › settings
+DESIGN-BUDGET {"surface":"settings","project":"light-1440","fontSizes":["11px","12px","13px","14px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":6,"contrastFailures":[]}
+
+[56/83] [dark-1280] › visual/surfaces.spec.ts:430:2 › product surfaces › workflows list
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/surfaces.spec.ts/settings.png, writing actual.
+
+[57/83] [dark-1280] › visual/surfaces.spec.ts:438:2 › product surfaces › editor with a nine-node agent workflow
+[dark-1280] › visual/surfaces.spec.ts:430:2 › product surfaces › workflows list
+DESIGN-BUDGET {"surface":"workflows-list","project":"dark-1280","fontSizes":["11px","12px","13px","14px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[]}
+
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1280/surfaces.spec.ts/workflows-list.png, writing actual.
+
+[58/83] [dark-1280] › visual/surfaces.spec.ts:445:2 › product surfaces › editor with a sticky-heavy template
+[dark-1280] › visual/surfaces.spec.ts:438:2 › product surfaces › editor with a nine-node agent workflow
+DESIGN-BUDGET {"surface":"editor-agent","project":"dark-1280","fontSizes":["11px","12px","13px"],"smallText":[],"heightOwners":{"24":"button[Zoom In].svelte-flow__controls-button.svelte-flow__controls-zoomin","28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2","1px":"span.kf-port.kf-port-attachment"},"fontWeights":["400","500","600"],"radii":["1px","4px","6px","10px"],"controlHeights":[24,28],"backgrounds":10,"contrastFailures":[]}
+
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1280/surfaces.spec.ts/editor-agent.png, writing actual.
+
+[59/83] [dark-1280] › visual/surfaces.spec.ts:451:2 › product surfaces › inspector open
+[dark-1280] › visual/surfaces.spec.ts:445:2 › product surfaces › editor with a sticky-heavy template
+DESIGN-BUDGET {"surface":"editor-stickies","project":"dark-1280","fontSizes":["11px","12px","13px"],"smallText":[],"heightOwners":{"24":"button[Zoom In].svelte-flow__controls-button.svelte-flow__controls-zoomin","28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[24,28],"backgrounds":10,"contrastFailures":[]}
+
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1280/surfaces.spec.ts/editor-stickies.png, writing actual.
+
+[60/83] [dark-1280] › visual/surfaces.spec.ts:459:2 › product surfaces › node picker
+[dark-1280] › visual/surfaces.spec.ts:451:2 › product surfaces › inspector open
+DESIGN-BUDGET {"surface":"inspector","project":"dark-1280","fontSizes":["11px","12px","13px","16px"],"smallText":[],"heightOwners":{"24":"button[Zoom In].svelte-flow__controls-button.svelte-flow__controls-zoomin","28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2","1px":"span.kf-port.kf-port-attachment"},"fontWeights":["400","500","600"],"radii":["1px","4px","6px","10px"],"controlHeights":[24,28],"backgrounds":11,"contrastFailures":[]}
+
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1280/surfaces.spec.ts/inspector.png, writing actual.
+
+[61/83] [dark-1280] › visual/surfaces.spec.ts:473:2 › product surfaces › version panel
+[dark-1280] › visual/surfaces.spec.ts:459:2 › product surfaces › node picker
+DESIGN-BUDGET {"surface":"node-picker","project":"dark-1280","fontSizes":["11px","12px","13px","16px"],"smallText":[],"heightOwners":{"24":"button[Zoom In].svelte-flow__controls-button.svelte-flow__controls-zoomin","28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2","1px":"span.kf-port.kf-port-attachment"},"fontWeights":["400","500","600"],"radii":["1px","4px","6px","10px"],"controlHeights":[24,28],"backgrounds":11,"contrastFailures":[]}
+
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1280/surfaces.spec.ts/node-picker.png, writing actual.
+
+[62/83] [dark-1280] › visual/surfaces.spec.ts:481:2 › product surfaces › chat panel
+[dark-1280] › visual/surfaces.spec.ts:473:2 › product surfaces › version panel
+DESIGN-BUDGET {"surface":"version-panel","project":"dark-1280","fontSizes":["11px","12px","13px"],"smallText":[],"heightOwners":{"24":"button[Zoom In].svelte-flow__controls-button.svelte-flow__controls-zoomin","28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2","1px":"span.kf-port.kf-port-attachment"},"fontWeights":["400","500","600"],"radii":["1px","4px","6px","10px"],"controlHeights":[24,28],"backgrounds":11,"contrastFailures":[]}
+
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1280/surfaces.spec.ts/version-panel.png, writing actual.
+
+[63/83] [dark-1280] › visual/surfaces.spec.ts:489:2 › product surfaces › executions list
+[dark-1280] › visual/surfaces.spec.ts:481:2 › product surfaces › chat panel
+DESIGN-BUDGET {"surface":"chat-panel","project":"dark-1280","fontSizes":["11px","12px","13px","16px"],"smallText":[],"heightOwners":{"24":"button[Zoom In].svelte-flow__controls-button.svelte-flow__controls-zoomin","28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2","1px":"span.kf-port.kf-port-attachment"},"fontWeights":["400","500","600"],"radii":["1px","4px","6px","10px"],"controlHeights":[24,28],"backgrounds":10,"contrastFailures":[]}
+
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1280/surfaces.spec.ts/chat-panel.png, writing actual.
+
+[64/83] [dark-1280] › visual/surfaces.spec.ts:496:2 › product surfaces › failed execution replay
+[dark-1280] › visual/surfaces.spec.ts:489:2 › product surfaces › executions list
+DESIGN-BUDGET {"surface":"executions-list","project":"dark-1280","fontSizes":["11px","12px","13px","14px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[]}
+
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1280/surfaces.spec.ts/executions-list.png, writing actual.
+
+[65/83] [dark-1280] › visual/surfaces.spec.ts:503:2 › product surfaces › credentials with the new-credential dialog open
+[dark-1280] › visual/surfaces.spec.ts:496:2 › product surfaces › failed execution replay
+DESIGN-BUDGET {"surface":"execution-failed","project":"dark-1280","fontSizes":["11px","12px","13px","14px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":8,"contrastFailures":[]}
+
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1280/surfaces.spec.ts/execution-failed.png, writing actual.
+
+[66/83] [dark-1280] › visual/surfaces.spec.ts:514:2 › product surfaces › credentials list
+[dark-1280] › visual/surfaces.spec.ts:503:2 › product surfaces › credentials with the new-credential dialog open
+DESIGN-BUDGET {"surface":"credentials-dialog","project":"dark-1280","fontSizes":["11px","12px","13px","14px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[]}
+
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1280/surfaces.spec.ts/credentials-dialog.png, writing actual.
+
+[67/83] [dark-1280] › visual/surfaces.spec.ts:521:2 › product surfaces › data tables list
+[dark-1280] › visual/surfaces.spec.ts:514:2 › product surfaces › credentials list
+DESIGN-BUDGET {"surface":"credentials-list","project":"dark-1280","fontSizes":["11px","12px","13px","14px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":4,"contrastFailures":[]}
+
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1280/surfaces.spec.ts/credentials-list.png, writing actual.
+
+[68/83] [dark-1280] › visual/surfaces.spec.ts:528:2 › product surfaces › data table detail
+[dark-1280] › visual/surfaces.spec.ts:521:2 › product surfaces › data tables list
+DESIGN-BUDGET {"surface":"datastores-list","project":"dark-1280","fontSizes":["11px","12px","13px","14px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":4,"contrastFailures":[]}
+
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1280/surfaces.spec.ts/datastores-list.png, writing actual.
+
+[69/83] [dark-1280] › visual/surfaces.spec.ts:536:2 › product surfaces › settings
+[dark-1280] › visual/surfaces.spec.ts:528:2 › product surfaces › data table detail
+DESIGN-BUDGET {"surface":"datastore-detail","project":"dark-1280","fontSizes":["11px","12px","13px","14px","16px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[]}
+
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1280/surfaces.spec.ts/datastore-detail.png, writing actual.
+
+[dark-1280] › visual/surfaces.spec.ts:536:2 › product surfaces › settings
+DESIGN-BUDGET {"surface":"settings","project":"dark-1280","fontSizes":["11px","12px","13px","14px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":6,"contrastFailures":[]}
+
+[70/83] [light-1280] › visual/surfaces.spec.ts:430:2 › product surfaces › workflows list
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1280/surfaces.spec.ts/settings.png, writing actual.
+
+[71/83] [light-1280] › visual/surfaces.spec.ts:438:2 › product surfaces › editor with a nine-node agent workflow
+[light-1280] › visual/surfaces.spec.ts:430:2 › product surfaces › workflows list
+DESIGN-BUDGET {"surface":"workflows-list","project":"light-1280","fontSizes":["11px","12px","13px","14px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[]}
+
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1280/surfaces.spec.ts/workflows-list.png, writing actual.
+
+[72/83] [light-1280] › visual/surfaces.spec.ts:445:2 › product surfaces › editor with a sticky-heavy template
+[light-1280] › visual/surfaces.spec.ts:438:2 › product surfaces › editor with a nine-node agent workflow
+DESIGN-BUDGET {"surface":"editor-agent","project":"light-1280","fontSizes":["11px","12px","13px"],"smallText":[],"heightOwners":{"24":"button[Zoom In].svelte-flow__controls-button.svelte-flow__controls-zoomin","28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2","1px":"span.kf-port.kf-port-attachment"},"fontWeights":["400","500","600"],"radii":["1px","4px","6px","10px"],"controlHeights":[24,28],"backgrounds":10,"contrastFailures":[]}
+
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1280/surfaces.spec.ts/editor-agent.png, writing actual.
+
+[73/83] [light-1280] › visual/surfaces.spec.ts:451:2 › product surfaces › inspector open
+[light-1280] › visual/surfaces.spec.ts:445:2 › product surfaces › editor with a sticky-heavy template
+DESIGN-BUDGET {"surface":"editor-stickies","project":"light-1280","fontSizes":["11px","12px","13px"],"smallText":[],"heightOwners":{"24":"button[Zoom In].svelte-flow__controls-button.svelte-flow__controls-zoomin","28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[24,28],"backgrounds":10,"contrastFailures":[]}
+
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1280/surfaces.spec.ts/editor-stickies.png, writing actual.
+
+[74/83] [light-1280] › visual/surfaces.spec.ts:459:2 › product surfaces › node picker
+[light-1280] › visual/surfaces.spec.ts:451:2 › product surfaces › inspector open
+DESIGN-BUDGET {"surface":"inspector","project":"light-1280","fontSizes":["11px","12px","13px","16px"],"smallText":[],"heightOwners":{"24":"button[Zoom In].svelte-flow__controls-button.svelte-flow__controls-zoomin","28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2","1px":"span.kf-port.kf-port-attachment"},"fontWeights":["400","500","600"],"radii":["1px","4px","6px","10px"],"controlHeights":[24,28],"backgrounds":10,"contrastFailures":[]}
+
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1280/surfaces.spec.ts/inspector.png, writing actual.
+
+[75/83] [light-1280] › visual/surfaces.spec.ts:473:2 › product surfaces › version panel
+[light-1280] › visual/surfaces.spec.ts:459:2 › product surfaces › node picker
+DESIGN-BUDGET {"surface":"node-picker","project":"light-1280","fontSizes":["11px","12px","13px","16px"],"smallText":[],"heightOwners":{"24":"button[Zoom In].svelte-flow__controls-button.svelte-flow__controls-zoomin","28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2","1px":"span.kf-port.kf-port-attachment"},"fontWeights":["400","500","600"],"radii":["1px","4px","6px","10px"],"controlHeights":[24,28],"backgrounds":10,"contrastFailures":[]}
+
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1280/surfaces.spec.ts/node-picker.png, writing actual.
+
+[76/83] [light-1280] › visual/surfaces.spec.ts:481:2 › product surfaces › chat panel
+[light-1280] › visual/surfaces.spec.ts:473:2 › product surfaces › version panel
+DESIGN-BUDGET {"surface":"version-panel","project":"light-1280","fontSizes":["11px","12px","13px"],"smallText":[],"heightOwners":{"24":"button[Zoom In].svelte-flow__controls-button.svelte-flow__controls-zoomin","28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2","1px":"span.kf-port.kf-port-attachment"},"fontWeights":["400","500","600"],"radii":["1px","4px","6px","10px"],"controlHeights":[24,28],"backgrounds":10,"contrastFailures":[]}
+
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1280/surfaces.spec.ts/version-panel.png, writing actual.
+
+[77/83] [light-1280] › visual/surfaces.spec.ts:489:2 › product surfaces › executions list
+[light-1280] › visual/surfaces.spec.ts:481:2 › product surfaces › chat panel
+DESIGN-BUDGET {"surface":"chat-panel","project":"light-1280","fontSizes":["11px","12px","13px","16px"],"smallText":[],"heightOwners":{"24":"button[Zoom In].svelte-flow__controls-button.svelte-flow__controls-zoomin","28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2","1px":"span.kf-port.kf-port-attachment"},"fontWeights":["400","500","600"],"radii":["1px","4px","6px","10px"],"controlHeights":[24,28],"backgrounds":10,"contrastFailures":[]}
+
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1280/surfaces.spec.ts/chat-panel.png, writing actual.
+
+[78/83] [light-1280] › visual/surfaces.spec.ts:496:2 › product surfaces › failed execution replay
+[light-1280] › visual/surfaces.spec.ts:489:2 › product surfaces › executions list
+DESIGN-BUDGET {"surface":"executions-list","project":"light-1280","fontSizes":["11px","12px","13px","14px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[]}
+
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1280/surfaces.spec.ts/executions-list.png, writing actual.
+
+[79/83] [light-1280] › visual/surfaces.spec.ts:503:2 › product surfaces › credentials with the new-credential dialog open
+[light-1280] › visual/surfaces.spec.ts:496:2 › product surfaces › failed execution replay
+DESIGN-BUDGET {"surface":"execution-failed","project":"light-1280","fontSizes":["11px","12px","13px","14px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":8,"contrastFailures":[]}
+
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1280/surfaces.spec.ts/execution-failed.png, writing actual.
+
+[80/83] [light-1280] › visual/surfaces.spec.ts:514:2 › product surfaces › credentials list
+[light-1280] › visual/surfaces.spec.ts:503:2 › product surfaces › credentials with the new-credential dialog open
+DESIGN-BUDGET {"surface":"credentials-dialog","project":"light-1280","fontSizes":["11px","12px","13px","14px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[]}
+
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1280/surfaces.spec.ts/credentials-dialog.png, writing actual.
+
+[81/83] [light-1280] › visual/surfaces.spec.ts:521:2 › product surfaces › data tables list
+[light-1280] › visual/surfaces.spec.ts:514:2 › product surfaces › credentials list
+DESIGN-BUDGET {"surface":"credentials-list","project":"light-1280","fontSizes":["11px","12px","13px","14px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":4,"contrastFailures":[]}
+
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1280/surfaces.spec.ts/credentials-list.png, writing actual.
+
+[82/83] [light-1280] › visual/surfaces.spec.ts:528:2 › product surfaces › data table detail
+[light-1280] › visual/surfaces.spec.ts:521:2 › product surfaces › data tables list
+DESIGN-BUDGET {"surface":"datastores-list","project":"light-1280","fontSizes":["11px","12px","13px","14px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":4,"contrastFailures":[]}
+
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1280/surfaces.spec.ts/datastores-list.png, writing actual.
+
+[83/83] [light-1280] › visual/surfaces.spec.ts:536:2 › product surfaces › settings
+[light-1280] › visual/surfaces.spec.ts:528:2 › product surfaces › data table detail
+DESIGN-BUDGET {"surface":"datastore-detail","project":"light-1280","fontSizes":["11px","12px","13px","14px","16px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[]}
+
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1280/surfaces.spec.ts/datastore-detail.png, writing actual.
+
+[light-1280] › visual/surfaces.spec.ts:536:2 › product surfaces › settings
+DESIGN-BUDGET {"surface":"settings","project":"light-1280","fontSizes":["11px","12px","13px","14px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":6,"contrastFailures":[]}
+
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1280/surfaces.spec.ts/settings.png, writing actual.
+
+  83 passed (1.4m)
