@@ -1,6 +1,6 @@
 ---
-title: Datastore concurrency
-description: What a data table guarantees when ten workers write the same row at once, which operations are single statements, and where the remaining races are.
+title: Writing to one table at once
+description: What a data table guarantees when several runs write to the same row at the same moment.
 sidebar:
   order: 10
 ---

@@ -1,6 +1,6 @@
 ---
 title: The node registry
-description: What a node definition is, how a requested type version is resolved downward, and the three sources a definition can come from.
+description: How KilasFlow knows which nodes exist, which version of a node a workflow gets, and where nodes come from.
 sidebar:
   order: 5
 ---

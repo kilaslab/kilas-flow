@@ -1,6 +1,6 @@
 ---
 title: Safety boundaries
-description: Everything a running workflow can and cannot reach, in one place, so an operator does not have to read Go to find out.
+description: Everything a running workflow can and cannot reach, on one page.
 sidebar:
   order: 9
 ---

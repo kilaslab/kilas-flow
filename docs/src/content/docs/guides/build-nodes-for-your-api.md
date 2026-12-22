@@ -1,6 +1,6 @@
 ---
-title: Build nodes for your API
-description: Choose between the five extension paths, write the smallest pack that really runs, pick or declare a credential type, and publish it to an operator-configured directory.
+title: Choose a way to add nodes
+description: Turn your product’s API into workflow nodes. Five ways to do it, and the smallest one that works.
 ---
 
 "Add nodes for my product's API" is the advertised extension path, and it is

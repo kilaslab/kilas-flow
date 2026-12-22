@@ -1,6 +1,6 @@
 ---
 title: Deployment
-description: The three supported topologies, what each one gives up, and the health endpoints.
+description: Three ways to run KilasFlow for real, and what each one gives up.
 sidebar:
   order: 1
 ---

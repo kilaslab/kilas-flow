@@ -1,6 +1,6 @@
 ---
-title: Security posture
-description: 'The whole security boundary on one page: what is defended, what is not, and what isolates.'
+title: Security
+description: What KilasFlow protects, what it doesn’t, and what you have to set up yourself.
 sidebar:
   order: 4
 ---

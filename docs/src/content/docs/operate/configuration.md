@@ -1,6 +1,6 @@
 ---
 title: Configuration
-description: How KilasFlow reads configuration, and what happens when keys are missing.
+description: How KilasFlow combines its defaults, a file and environment variables.
 sidebar:
   order: 2
 ---

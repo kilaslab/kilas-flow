@@ -1,6 +1,6 @@
 ---
 title: Expressions
-description: The two dialects that mark an expression, the closed grammar that makes a parameter unable to become code, and why $env is narrowed to one prefix.
+description: "Use data from earlier steps in any field, with {{ }}. What you can write there, and what you can’t."
 sidebar:
   order: 4
 ---

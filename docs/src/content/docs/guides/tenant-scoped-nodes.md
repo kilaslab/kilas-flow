@@ -1,6 +1,6 @@
 ---
-title: Tenant-scoped nodes
-description: Ship a node pack to one customer — declare the tenants it is visible to in the manifest or scope it from the operator's configuration, and know exactly what every other tenant sees.
+title: Nodes for one tenant
+description: Offer a node to some customers and hide it from the others.
 ---
 
 A SaaS host that ships its own nodes — its CRM nodes, its WhatsApp nodes —

@@ -1,6 +1,6 @@
 ---
 title: Architecture
-description: The shape of the running system — one process, the layers inside it, and the dependency rules that keep them apart.
+description: What is inside the one KilasFlow process, and which part may call which.
 sidebar:
   order: 1
 ---

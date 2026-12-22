@@ -1,6 +1,6 @@
 ---
 title: Backups and upgrades
-description: What the migration machinery does today, and how to back up, restore and upgrade each driver.
+description: Back up, upgrade and go back, on SQLite and on PostgreSQL.
 sidebar:
   order: 5
 ---

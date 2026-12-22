@@ -1,6 +1,6 @@
 ---
-title: Using the host SDK
-description: Drive KilasFlow from your own product with @kilaslab/flow-sdk — the server client, the browser mount, the embed handshake protocol, and install instructions that match the release state.
+title: JavaScript SDK
+description: Call KilasFlow from your server and open the editor in your pages with @kilaslab/flow-sdk.
 ---
 
 `@kilaslab/flow-sdk` is the TypeScript SDK for a host product embedding

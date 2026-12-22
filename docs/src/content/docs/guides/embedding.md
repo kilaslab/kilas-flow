@@ -1,6 +1,6 @@
 ---
-title: Embedding and multi-tenancy
-description: Run KilasFlow inside your SaaS for many customers — tenant mapping, backend minting, the embedded editor, webhooks, and datastores, walked end to end.
+title: The embedded editor
+description: Put the workflow editor in your own pages for many customers, piece by piece.
 ---
 
 KilasFlow is built to run inside somebody else's product: your backend holds

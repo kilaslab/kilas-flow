@@ -1,6 +1,6 @@
 ---
-title: Tenancy and the embed boundary
-description: How a tenant is decided for a request, and the signed short-lived token that confines an embedded editor to one workflow on one origin.
+title: What separates tenants
+description: How KilasFlow decides which customer a request belongs to, and what an embedded editor is allowed to touch.
 sidebar:
   order: 7
 ---

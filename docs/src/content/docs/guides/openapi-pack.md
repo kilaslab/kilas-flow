@@ -1,6 +1,6 @@
 ---
-title: Generate a node pack from OpenAPI
-description: Turn an OpenAPI 3 document into a declarative node pack with nodepackgen, supply the decisions the document cannot make in a generation manifest, and read the report that names everything the pack does not contain.
+title: Nodes from an OpenAPI document
+description: Generate nodes from the OpenAPI document you already have, and see what could not be generated.
 ---
 
 If your product already describes its API in an OpenAPI 3 document, a node

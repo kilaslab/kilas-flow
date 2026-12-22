@@ -1,6 +1,6 @@
 ---
-title: Tenants, provisioning and identity
-description: The operator credential, provisioning a tenant and its first user and key over the API or the SDK, scoped keys and what each scope allows, and what the identity model does and does not include.
+title: Tenants and API keys
+description: Make a tenant for each customer, with a first user and a key that can only do what you allow.
 sidebar:
   order: 5.5
 ---

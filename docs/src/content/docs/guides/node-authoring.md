@@ -1,6 +1,6 @@
 ---
-title: Authoring a community node pack
-description: Write a declarative node pack as JSON, check it with nodepackgen validate, and install it with a checksum the operator approves.
+title: Nodes as a JSON pack
+description: Describe your API’s operations in a JSON file and KilasFlow turns them into nodes. Nothing to compile.
 ---
 
 A node pack is JSON, not code. You describe resources, operations, parameters

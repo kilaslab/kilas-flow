@@ -1,6 +1,6 @@
 ---
-title: Get notified of results
-description: How your backend learns that a run finished or failed. Tenant notifications push signed, retried events to one endpoint. This page compares them with the other patterns, with runnable examples.
+title: Get the results
+description: The ways your backend can learn that a run finished or failed, and which one to use.
 ---
 
 :::tip[Tenant notifications]

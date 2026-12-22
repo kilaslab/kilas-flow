@@ -1,6 +1,6 @@
 ---
-title: Embed KilasFlow in your SaaS
-description: A walk through the two example host apps, a Next.js one and a SvelteKit one, that put the editor, the run history and the data table grid inside a two-tenant SaaS. Every excerpt is the apps' own code, and CI drives both apps in a browser.
+title: Example apps
+description: Two complete apps, in Next.js and SvelteKit, that put the editor, run history and data tables in front of two customers.
 ---
 
 Orderly is a pretend order-management SaaS that gives its customers

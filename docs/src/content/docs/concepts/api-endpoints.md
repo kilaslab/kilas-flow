@@ -1,6 +1,6 @@
 ---
 title: API endpoints
-description: Build an HTTP API from workflows. Each API Endpoint node answers one method on one path pattern, under an address of the workspace's own.
+description: Give a workflow an address such as GET /v1/orders/:id and it answers like any other HTTP API.
 sidebar:
   order: 9
 ---

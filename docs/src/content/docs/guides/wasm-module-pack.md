@@ -1,6 +1,6 @@
 ---
-title: Build a WASM module pack
-description: Write a node in Go against pkg/sdk, give it the http capability and a credential, declare it in pack.json, seal and install it, and test its logic with a fake host.
+title: Nodes as a WebAssembly module
+description: Write a node in Go when a JSON pack can’t express what it has to do.
 ---
 
 A **module pack** is a node whose logic is your own compiled code: a `wasip1`

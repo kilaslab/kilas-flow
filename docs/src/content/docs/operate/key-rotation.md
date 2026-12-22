@@ -1,6 +1,6 @@
 ---
 title: Key rotation
-description: How to replace the credential encryption key, and the one-time reseal after upgrading to versioned seals.
+description: Replace the key that protects stored credentials without losing them.
 sidebar:
   order: 5
 ---

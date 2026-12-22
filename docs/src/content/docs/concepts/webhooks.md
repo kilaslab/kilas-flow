@@ -1,6 +1,6 @@
 ---
 title: Triggers and webhooks
-description: The opaque per-node route, why every kind of miss returns the same 404, and the four ways a webhook can answer its caller.
+description: The ways a workflow can start, how a webhook gets its address, and the four ways it can answer.
 sidebar:
   order: 8
 ---

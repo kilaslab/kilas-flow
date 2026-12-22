@@ -1,6 +1,6 @@
 ---
 title: Idempotent requests
-description: Make a retried run or datastore write safe with an Idempotency-Key, and know exactly what the replay promises and what it does not.
+description: Send the same request twice without running a workflow twice.
 ---
 
 A retry is a second side effect. A backend that times out waiting for

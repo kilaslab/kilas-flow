@@ -1,6 +1,6 @@
 ---
-title: App events as triggers
-description: Fire events from your own application into a pack trigger — the exact HMAC signature to produce, the delivery-id header that makes retries safe, and the vocabulary a registration lifecycle can template.
+title: Events from your app
+description: Start your customers’ workflows when something happens in your product, with signed events and safe retries.
 ---
 
 A trigger pack turns your application's events into workflow starts: it

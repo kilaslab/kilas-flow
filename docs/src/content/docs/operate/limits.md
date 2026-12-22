@@ -1,6 +1,6 @@
 ---
-title: Queue limits (load test)
-description: What one machine running KilasFlow on PostgreSQL measured for execution throughput, queue wait, fairness across tenants and the breaking point, how it was measured, and the knobs that move it. Measurements, not SLAs.
+title: Queue limits
+description: How much one machine could run before it fell behind, and which settings move that point.
 ---
 
 This page records what the execution queue did under load on one machine, so

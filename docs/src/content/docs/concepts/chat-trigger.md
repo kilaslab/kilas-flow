@@ -1,6 +1,6 @@
 ---
 title: Chat Trigger
-description: Open a workflow's chat to the world — a hosted chat page or an embedded widget — with authentication, streaming answers, Respond to Chat nodes, earlier messages and file uploads, on the same guarded webhook surface as every other trigger.
+description: Start a workflow from a chat message, and open that chat to people on a page of its own or on your site.
 sidebar:
   order: 10
 ---

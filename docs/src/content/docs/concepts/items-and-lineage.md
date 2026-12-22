@@ -1,6 +1,6 @@
 ---
-title: Items and lineage
-description: The unit of data a node receives and emits, how binary payloads are referenced rather than carried, and how an item knows where it came from.
+title: Items between steps
+description: What a step receives, what it passes on, and how KilasFlow knows which output came from which input.
 sidebar:
   order: 3
 ---

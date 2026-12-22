@@ -1,6 +1,6 @@
 ---
 title: Metrics
-description: The opt-in Prometheus endpoint, every series it serves, and how to bound the tenant label.
+description: A Prometheus endpoint with what is running, what is waiting and what fails.
 sidebar:
   order: 3.5
 ---

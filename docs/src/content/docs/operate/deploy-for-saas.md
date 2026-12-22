@@ -1,6 +1,6 @@
 ---
-title: Deploy for SaaS
-description: The copy-paste topology for running KilasFlow inside a host product — schema and role isolation in a shared PostgreSQL, origin and proxy routing, sizing, pinning, and the tenant lifecycle.
+title: Deploy for a SaaS
+description: Run KilasFlow beside your own application, on the same PostgreSQL server and behind the same proxy.
 sidebar:
   order: 1.5
 ---

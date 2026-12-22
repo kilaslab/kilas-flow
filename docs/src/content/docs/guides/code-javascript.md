@@ -1,6 +1,6 @@
 ---
-title: Code (JavaScript)
-description: What runs when a Code node's JavaScript runs in KilasFlow, how it differs from n8n, the helpers and static data it offers, and the limits and configuration keys that bound it.
+title: JavaScript code
+description: Write JavaScript in a workflow step. What it can use, where it differs from n8n, and its limits.
 ---
 
 **Code (JavaScript)** (`kilasflow.jsCode`) runs n8n-style JavaScript: the body

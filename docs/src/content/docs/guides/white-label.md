@@ -1,6 +1,6 @@
 ---
-title: White-label, localisation and go-live
-description: What a host can and cannot change about the embedded editor, which locales ship and how one is added, and the two ways an embedded user's workflow goes live.
+title: Branding and languages
+description: "What you can change about the embedded editor: name, colours, theme and language. And who may switch a workflow on."
 ---
 
 The embedded editor is the only surface a host's end users see, and this page

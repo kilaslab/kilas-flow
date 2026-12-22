@@ -1,6 +1,6 @@
 ---
 title: Notifications
-description: 'Signed outbound deliveries to a host when a run fails or completes, or a workflow is activated or deactivated: the outbox, retries, signatures and the delivery log.'
+description: Signed events to your backend when a run fails or finishes, or a workflow is switched on or off.
 sidebar:
   order: 6.5
 ---

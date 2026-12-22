@@ -1,6 +1,6 @@
 ---
 title: Data tables
-description: The column types a data table holds, file columns, the filter model every surface queries it with, the required, default, options and reference constraints, how each type reads from a CSV file, and importing CSV, JSON or NDJSON in the request or as a job.
+description: Tables that your workflows and your backend share. Column types, rules, filters, and importing CSV or JSON.
 ---
 
 A data table (a *datastore* in the API) is a table your workflows and your

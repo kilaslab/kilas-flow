@@ -1,6 +1,6 @@
 ---
-title: The execution model
-description: How a workflow gets from a trigger to a node run to a recorded execution, and what happens when the worker running it dies.
+title: How a run works
+description: What happens between the moment a workflow starts and the moment its result is recorded, and what happens if the server stops in between.
 sidebar:
   order: 2
 ---

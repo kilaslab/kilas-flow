@@ -1,6 +1,6 @@
 ---
-title: Migrating from n8n
-description: What an n8n export becomes when KilasFlow imports it, what does not carry, and how far the importer actually gets today.
+title: Import from n8n
+description: "What happens to an n8n workflow when you import it: what carries over, what doesn’t, and how to fix the rest."
 ---
 
 KilasFlow's workflow document is a reimplementation of n8n's interchange format

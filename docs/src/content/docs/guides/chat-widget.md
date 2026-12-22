@@ -1,6 +1,6 @@
 ---
-title: Chat widget and hosted chat
-description: Put a Chat Trigger in front of people, on the page KilasFlow hosts for it or as a widget on your own site. Loading, options, theming, authentication and CORS.
+title: Chat widget
+description: Put a workflow’s chat on a page KilasFlow hosts, or in a widget on your own site.
 ---
 
 A workflow that starts with a **Chat Trigger** answers chat messages over

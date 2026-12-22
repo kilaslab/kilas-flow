@@ -1,6 +1,6 @@
 ---
-title: Test runs and the dry-run contract
-description: Tell an editor's trial from real traffic in your own API. Every node pack request carries the execution's id, mode and test flag as headers, and a run can be marked as a test from the editor, the API or the host SDK.
+title: Test runs
+description: Tell a customer trying a workflow from a real run, so a test doesn’t send a real message.
 ---
 
 A host that ships node packs for its own product has one question a pack cannot

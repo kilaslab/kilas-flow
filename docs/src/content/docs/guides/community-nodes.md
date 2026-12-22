@@ -1,6 +1,6 @@
 ---
 title: Community nodes
-description: The two paths for third-party nodes — WASM module packs and the opt-in JavaScript sidecar — and the two SDKs, which are not each other. Both paths ship; this page says what each one is for and what each one costs.
+description: Run nodes that other people wrote, as WebAssembly modules or in a JavaScript sidecar.
 ---
 
 ## Two SDKs, different audiences

@@ -1,6 +1,6 @@
 ---
-title: Trigger workflows from your app
-description: Start workflows from your backend with host events, a webhook URL, or the run API. Which one to use, what each one authenticates with, and how to make a retry safe.
+title: Start a workflow
+description: Three ways for your backend to start a workflow, and how to retry without starting it twice.
 ---
 
 Your backend has three ways to start a workflow. They differ in who names the

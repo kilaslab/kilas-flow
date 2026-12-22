@@ -1,6 +1,6 @@
 ---
 title: Credentials
-description: How a secret is stored, which half of it is encrypted, where it may be sent, and how a credential type says "put this in a header" as data rather than as Go.
+description: Where passwords and API keys are kept, how they are encrypted, and which nodes may use them.
 sidebar:
   order: 6
 ---

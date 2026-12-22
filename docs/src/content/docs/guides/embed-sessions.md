@@ -1,6 +1,6 @@
 ---
-title: Embed sessions in depth
-description: What an embed session may call, what its document may reference, how long it lives and how to refresh it, and which origins and CORS rules apply, with the exact refusal texts.
+title: Embed sessions
+description: What an embedded editor may do, how long it may do it, and how your page renews it.
 ---
 
 An embed session is the credential your page holds instead of an API key. Your

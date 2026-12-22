@@ -1,6 +1,6 @@
 ---
-title: SaaS integration playbook
-description: The whole integration in order, from provisioning a customer's tenant in your control plane to production, plus a recipe for using a workflow as a synchronous tool for your own AI agent.
+title: Integration playbook
+description: The whole integration in order, from a customer’s first tenant to production.
 ---
 
 This page walks one integration from start to finish. It is for the team that

@@ -1,6 +1,6 @@
 ---
-title: Tenant deletion
-description: 'What DELETE /api/v1/tenants/{id} removes, in which order, and what it cannot reach.'
+title: Deleting a tenant
+description: What is removed with a customer, in which order, and what stays.
 sidebar:
   order: 6
 ---
