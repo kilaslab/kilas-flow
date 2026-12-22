@@ -1,0 +1,187 @@
+package execution
+
+import (
+	"bytes"
+	"encoding/json"
+	"math"
+	"strings"
+	"testing"
+
+	"github.com/kilaslab/kilas-flow/internal/workflow"
+)
+
+type spelledName string
+
+func encodesAsRedact(t *testing.T, encoder *ItemEncoder, object map[string]any) {
+	t.Helper()
+	items := []workflow.Item{{JSON: object}}
+	input, output := workflow.NodeInput{"main": items}, workflow.NodeOutput{items, {}}
+	outputs := map[string]workflow.NodeOutput{"n1": output, "a": nil, "secret": output}
+	for name, check := range map[string]struct {
+		value  any
+		encode func() (Redacted, error)
+	}{
+		"input":   {input, func() (Redacted, error) { return encoder.Input(input) }},
+		"output":  {output, func() (Redacted, error) { return encoder.Output(output) }},
+		"outputs": {outputs, func() (Redacted, error) { return encoder.Outputs(outputs) }},
+	} {
+		plain, err := json.Marshal(check.value)
+		got, gotErr := check.encode()
+		if (err == nil) != (gotErr == nil) {
+			t.Fatalf("%s of %#v: encoder error = %v, json.Marshal error = %v", name, object, gotErr, err)
+		}
+		if err != nil {
+			continue
+		}
+		if want := Redact(plain); !bytes.Equal(got.JSON(), want) {
+			t.Fatalf("%s of %#v\n got %s\nwant %s", name, object, got.JSON(), want)
+		}
+	}
+}
+
+func TestItemEncoderMatchesRedact(t *testing.T) {
+	t.Parallel()
+	shared := map[string]any{"token": "secret", "z": 1.0}
+	encoder := &ItemEncoder{}
+	for _, object := range []map[string]any{
+		nil, {}, shared, {"again": shared, "list": []any{shared, nil, []any(nil), map[string]any(nil)}},
+		{"b": 1.0, "a": -1.0, "c": 1e15, "d": 1e21, "e": 1.5e-7, "f": math.Copysign(0, -1), "g": 0.1, "h": -1e15, "i": float64(1 << 53)},
+		{"text": "a<b>&\"\\\n\r\t\b\f\x00\x1f\x7f é \u2028\u2029 \xff 😀", "<&>": "k", "\xff": 1.0},
+		{"Authorization": "Bearer x", "X-Api-Key": map[string]any{"deep": 1.0}, "to\u212aen": "kelvin", "passwords": "kept"},
+		{"name": "Authorization", "value": "secret"}, {"name": "customer", "value": "kept"},
+		{"NAME": "cookie", "Value": []any{"secret"}, "v-a-l-u-e": "secret", "other": "kept"},
+		{"name": map[string]any{"name": "token", "value": "secret"}, "value": "kept"},
+		{"name": spelledName("token"), "value": "secret"}, {"name": json.Number("1"), "value": "kept"},
+		{"typed": map[string]string{"password": "secret", "b": "kept"}, "ints": []int{1, 2}, "n": json.Number("12345678901234567890"), "i": 7, "i64": int64(8), "f32": float32(0.1), "s": []string{"<"}},
+		{"nan": math.NaN()}, {"inf": []any{math.Inf(1)}}, {"channel": make(chan int)},
+	} {
+		encodesAsRedact(t, encoder, object)
+	}
+
+	whole := []workflow.Item{{
+		JSON:   shared,
+		Binary: map[string]workflow.BinaryRef{"token": {ID: "1"}, "photo": {ID: "b<1", FileName: "a.png", MediaType: "image/png", Size: 3}},
+		Paired: &workflow.PairedItem{SourceNodeID: "n\"1", SourcePort: "main", RunIndex: 2, ItemIndex: 3, Lost: true,
+			Parent: &workflow.PairedItem{SourceNodeID: "p"}, From: []workflow.ItemRef{{NodeID: "a", Port: "b", Output: 1, Run: 2, Index: 3}, {}}},
+	}, {}}
+	for _, input := range []workflow.NodeInput{nil, {}, {"main": whole, "ai": nil, "token": whole, "empty": {}}} {
+		plain, err := json.Marshal(input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := encoder.Input(input)
+		if err != nil || !bytes.Equal(got.JSON(), Redact(plain)) {
+			t.Errorf("Input(%v)\n got %s, %v\nwant %s", input, got.JSON(), err, Redact(plain))
+		}
+	}
+	if got, err := encoder.Output(nil); err != nil || string(got.JSON()) != "null" {
+		t.Errorf("Output(nil) = %s, %v, want null", got.JSON(), err)
+	}
+}
+
+// An encoder lets go of what it wrote instead of holding a second trace.
+func TestItemEncoderIsBounded(t *testing.T) {
+	t.Parallel()
+	encoder := &ItemEncoder{}
+	for range 40 {
+		object := map[string]any{"text": strings.Repeat("x", 1<<20)}
+		if _, err := encoder.Output(workflow.NodeOutput{{{JSON: object}}}); err != nil {
+			t.Fatal(err)
+		}
+		if encoder.held > encoderHeldBytes || len(encoder.written) > 8 {
+			t.Fatalf("holds %d bytes of %d objects", encoder.held, len(encoder.written))
+		}
+	}
+}
+
+// Objects whose keys differ from the last ones at every level are written once
+// each and not once per level above them: that would take years here.
+func TestItemEncoderWritesEachLevelOnce(t *testing.T) {
+	t.Parallel()
+	chain := func(last string) map[string]any {
+		object := map[string]any{"end": 1.0}
+		for range 200 {
+			object = map[string]any{"a": object, "b": map[string]any{"a": 0.0, "b": 0.0, "z": 0.0}, last: 0.0}
+		}
+		return object
+	}
+	encodesAsRedact(t, &ItemEncoder{}, map[string]any{"body": []any{chain("z"), chain("y"), chain("z")}})
+}
+
+// What encoding/json could not read back is refused, and so is data that
+// contains itself, which would never end.
+func TestItemEncoderRefusesBottomlessData(t *testing.T) {
+	t.Parallel()
+	nested := func(levels int) map[string]any {
+		var value any
+		for range levels {
+			value = []any{value}
+		}
+		return map[string]any{"v": value}
+	}
+	cycle := map[string]any{}
+	cycle["again"] = []any{cycle}
+	encoder := &ItemEncoder{}
+	for name, object := range map[string]map[string]any{"deep": nested(encoderNesting), "cycle": cycle} {
+		if _, err := encoder.Output(workflow.NodeOutput{{{JSON: object}}}); err == nil {
+			t.Errorf("%s: encoded without an error", name)
+		}
+	}
+	got, err := encoder.Outputs(map[string]workflow.NodeOutput{"n": {{{JSON: nested(encoderNesting - 1)}}}})
+	if err != nil || !json.Valid(got.JSON()) {
+		t.Errorf("the deepest data allowed: error %v, valid %v", err, err == nil && json.Valid(got.JSON()))
+	}
+}
+
+func TestRedactOnceTrustsOnlyTheSameText(t *testing.T) {
+	t.Parallel()
+	encoder := &ItemEncoder{}
+	clean, err := encoder.Output(workflow.NodeOutput{{{JSON: map[string]any{"a": 1.0}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := RedactOnce(clean.JSON(), clean); !clean.Is(got) {
+		t.Error("a redacted text was redacted again")
+	}
+	replaced := json.RawMessage(`{"token":"secret"}`)
+	for _, already := range []Redacted{clean, {}} {
+		if got := string(RedactOnce(replaced, already)); strings.Contains(got, "secret") {
+			t.Errorf("a text that replaced the redacted one kept its credential: %s", got)
+		}
+	}
+}
+
+func FuzzItemEncoderMatchesRedact(f *testing.F) {
+	for _, seed := range redactScanSeeds {
+		f.Add(seed)
+	}
+	f.Fuzz(func(t *testing.T, text string) {
+		var value any
+		if json.Unmarshal([]byte(text), &value) != nil {
+			return
+		}
+		// The second time the first one's keys are remembered.
+		encoder := &ItemEncoder{}
+		encodesAsRedact(t, encoder, map[string]any{"v": value, text: value})
+		encodesAsRedact(t, encoder, map[string]any{text: []any{value, map[string]any{"v": value}}, "w": value})
+	})
+}
+
+func BenchmarkItemEncoder(b *testing.B) {
+	items := make([]workflow.Item, 1000)
+	for index := range items {
+		items[index].JSON = map[string]any{"id": float64(index), "name": "customer", "price": 12.5, "tags": []any{"a", "b"}}
+	}
+	output := workflow.NodeOutput{items}
+	b.Run("encoder", func(b *testing.B) {
+		for b.Loop() {
+			_, _ = (&ItemEncoder{}).Output(output)
+		}
+	})
+	b.Run("marshal and redact", func(b *testing.B) {
+		for b.Loop() {
+			plain, _ := json.Marshal(output)
+			Redact(plain)
+		}
+	})
+}
