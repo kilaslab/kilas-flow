@@ -1063,6 +1063,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   answered `401`, as if the sign-in were no good, and the page of a waiting
   form said that the form was gone. All of them are now `503` with
   `Retry-After`. Nothing was accepted and lost before, and nothing is now.
+  An API Endpoint does the same, where it used to answer `404`.
 - Skeleton rows in the light theme are dark enough to read as placeholders (1.3:1 on the page, was 1.18:1).
 
 - Start and last-called timestamps in the executions and API tables use tabular figures, and a sticky note's image chip reads in the sans family. Clean reimplementation inspired by n8n's table and canvas UX.

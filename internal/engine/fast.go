@@ -198,6 +198,9 @@ func (service *Service) fastVersion(ctx context.Context, record execution.Record
 	return service.fast.compiled.Get(ctx, record.TenantID+"\x00"+record.WorkflowVersionID, func(ctx context.Context) (fastVersion, error) {
 		document, err := service.executions.RanDocument(ctx, repository.TenantScope{ID: record.TenantID}, record)
 		if err != nil {
+			if !errors.Is(err, repository.ErrNotFound) {
+				err = fmt.Errorf("%w: %w", repository.ErrUnavailable, err)
+			}
 			return fastVersion{}, fmt.Errorf("read the workflow: %w", err)
 		}
 		ir, refused := service.compile(record, document)

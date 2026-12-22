@@ -34,7 +34,8 @@ base URL they share.
 
 ## How a request is matched
 
-1. The handle names the workspace. An unknown handle is a 404.
+1. The handle names the workspace. An unknown handle is a 404. While the database is
+   away nobody can tell, so every address answers 503 with `Retry-After`.
 2. The request path is split into segments and percent-decoded. A path with an
    empty segment (`//`), a `.` or `..` segment, or an encoded `/` is refused
    with 404 rather than guessed at.

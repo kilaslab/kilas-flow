@@ -131,8 +131,7 @@ func (router *Router) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	tenantID, err := router.store.TenantForEndpointHandle(r.Context(), handle)
 	if err != nil {
-		router.fault(err, "resolve endpoint handle")
-		problem(w, http.StatusNotFound, "No endpoint answers this path.")
+		router.refuse(w, err, "resolve endpoint handle")
 		return
 	}
 
@@ -152,8 +151,7 @@ func (router *Router) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if errors.Is(err, errNotFound) && router.serveDocs(w, r, tenantID, handle, method, path) {
 			return
 		}
-		router.fault(err, "match endpoint")
-		problem(w, http.StatusNotFound, "No endpoint answers this path.")
+		router.refuse(w, err, "match endpoint")
 		return
 	}
 	if workflow.EndpointRunsFast(match.Binding.Parameters) {
@@ -288,6 +286,21 @@ func (router *Router) preflight(w http.ResponseWriter, r *http.Request, tenantID
 	}
 	w.Header().Set("Access-Control-Max-Age", "300")
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// refuse answers a request no endpoint was found for.
+//
+// A database that does not answer says nothing about the path, so its request
+// is asked for again. 404 would tell a caller, and every cache and monitor in
+// between, that an endpoint which is there is gone.
+func (router *Router) refuse(w http.ResponseWriter, err error, what string) {
+	router.fault(err, what)
+	if errors.Is(err, repository.ErrUnavailable) {
+		w.Header().Set("Retry-After", strconv.Itoa(int(shutdown.RetryAfter/time.Second)))
+		problem(w, http.StatusServiceUnavailable, "The request could not be routed. Try again.")
+		return
+	}
+	problem(w, http.StatusNotFound, "No endpoint answers this path.")
 }
 
 // fault logs a lookup that failed for a reason other than "not there".

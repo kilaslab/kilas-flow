@@ -125,7 +125,7 @@ func (handler *Handler) answerFast(w http.ResponseWriter, binding repository.Web
 // notStarted reports a run that was refused before it began, which is the
 // server's state and not a fault of the workflow.
 func notStarted(err error) bool {
-	return errors.Is(err, engine.ErrFastBusy) || errors.Is(err, engine.ErrStopping)
+	return errors.Is(err, engine.ErrFastBusy) || errors.Is(err, engine.ErrStopping) || errors.Is(err, repository.ErrUnavailable)
 }
 
 // answerNotStarted tells the caller to come back. Nothing ran, so trying again
@@ -134,6 +134,11 @@ func answerNotStarted(w http.ResponseWriter, err error) {
 	if errors.Is(err, engine.ErrStopping) {
 		w.Header().Set("Retry-After", strconv.Itoa(int(shutdown.RetryAfter/time.Second)))
 		problem(w, http.StatusServiceUnavailable, shutdown.NotAcceptedDetail)
+		return
+	}
+	if errors.Is(err, repository.ErrUnavailable) {
+		w.Header().Set("Retry-After", strconv.Itoa(int(shutdown.RetryAfter/time.Second)))
+		problem(w, http.StatusServiceUnavailable, "The workflow could not be read. Nothing was run. Try again.")
 		return
 	}
 	w.Header().Set("Retry-After", "1")

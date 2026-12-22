@@ -24,6 +24,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/shutdown"
 	"github.com/kilaslab/kilas-flow/internal/webhook"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
+	"github.com/kilaslab/kilas-flow/nodes"
 )
 
 const stepNodeType = "test.step"
@@ -828,4 +829,56 @@ func TestAFastRunIsCountedAndItsFailureCanBeRead(t *testing.T) {
 	if removed, err := swept.DiscardUnsaved(context.Background(), time.Now().Add(time.Hour), 0, func(string, string) error { return nil }); err != nil || removed != 1 {
 		t.Errorf("the sweep removed %d (%v), want the failure nobody keeps", removed, err)
 	}
+}
+
+// unreadableVersions is a store whose database is away when a run asks for its
+// workflow.
+type unreadableVersions struct {
+	*repository.GORMExecutionStore
+	away atomic.Bool
+}
+
+func (store *unreadableVersions) RanDocument(ctx context.Context, tenant repository.TenantScope, record execution.Record) (workflow.Document, error) {
+	if store.away.Load() {
+		return workflow.Document{}, errors.New("read the version: connection refused")
+	}
+	return store.GORMExecutionStore.RanDocument(ctx, tenant, record)
+}
+
+// A request that got as far as a workflow nobody can read has run nothing, so
+// its caller may send it again, and so may one whose key could not be checked.
+func TestAFastEndpointAsksToTryAgainWhileTheDatabaseIsAway(t *testing.T) {
+	store := &unreadableVersions{}
+	h, driven := newFastHarness(t, engine.FastOptions{}, func(deps *engine.ServiceDeps) {
+		store.GORMExecutionStore = deps.Executions.(*repository.GORMExecutionStore)
+		deps.Executions = store
+	})
+	h.activate(t, endpointDocument("Away", fastEndpoint("/away", nil), driven.node("work"), respondNode(`{"ok":true}`, 200)))
+	keyed := fastEndpoint("/keyed", map[string]any{"authentication": nodes.EndpointAuthAPIKey})
+	h.activate(t, endpointDocument("Keyed", keyed, driven.node("work"), respondNode(`{"ok":true}`, 200)))
+	h.handler.(*webhook.Handler).WithEndpointKeys(unreadableKeys{}, nil)
+	router, base := h.endpointServer(t)
+	store.away.Store(true)
+	for _, path := range []string{"/v1/away", "/v1/keyed"} {
+		request := httptest.NewRequest(http.MethodGet, base+path, nil)
+		request.Header.Set("X-API-Key", "kfk1_aaaaaaaaaaaa_whatever")
+		answer := httptest.NewRecorder()
+		router.ServeHTTP(answer, request)
+		if answer.Code != http.StatusServiceUnavailable || answer.Header().Get("Retry-After") == "" || strings.Contains(answer.Body.String(), "refused") {
+			t.Errorf("%s = %d, Retry-After %q, %s; want 503 and a time to try again", path, answer.Code, answer.Header().Get("Retry-After"), answer.Body)
+		}
+	}
+	if driven.calls.Load() != 0 {
+		t.Error("a workflow nobody could read ran")
+	}
+	store.away.Store(false)
+	if answer := call(router, base+"/v1/away"); answer.Code != http.StatusOK {
+		t.Errorf("with the database back = %d %s", answer.Code, answer.Body)
+	}
+}
+
+type unreadableKeys struct{}
+
+func (unreadableKeys) VerifyEndpointKey(context.Context, repository.TenantScope, string) (repository.EndpointKey, error) {
+	return repository.EndpointKey{}, errors.New("read endpoint key: connection refused")
 }
