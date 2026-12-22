@@ -2,8 +2,10 @@ package engine
 
 import (
 	"encoding/json"
+	"fmt"
 
 	"github.com/kilaslab/kilas-flow/internal/datastore"
+	"github.com/kilaslab/kilas-flow/internal/execution"
 )
 
 // projectTrace maps a marshalled node output to its durable trace form.
@@ -25,4 +27,32 @@ import (
 // boundary.
 func projectTrace(nodeType string, output json.RawMessage) json.RawMessage {
 	return datastore.ProjectTrace(nodeType, output)
+}
+
+// encodeTrace sets a stored row's input and output from what a node read and
+// produced.
+//
+// The durable trace and the live event carry the projected output, while the
+// next node already received the full one in memory. A data table's rows meet
+// the projection before anything is redacted, so its output is encoded whole.
+func encodeTrace(stored *execution.NodeRun, encoder *execution.ItemEncoder, nodeType string, run NodeRun) error {
+	input, err := encoder.Input(run.Input)
+	if err != nil {
+		return fmt.Errorf("marshal node %q input: %w", run.NodeID, err)
+	}
+	var output execution.Redacted
+	if nodeType != datastore.NodeType {
+		if output, err = encoder.Output(run.Output); err != nil {
+			return fmt.Errorf("marshal node %q output: %w", run.NodeID, err)
+		}
+	}
+	stored.SetRedacted(input, output)
+	if nodeType == datastore.NodeType {
+		whole, err := json.Marshal(run.Output)
+		if err != nil {
+			return fmt.Errorf("marshal node %q output: %w", run.NodeID, err)
+		}
+		stored.Output = projectTrace(nodeType, whole)
+	}
+	return nil
 }

@@ -660,10 +660,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 - **Runs over many items, and large bodies, cost far less.** Checking what a
   step stored for credentials decoded and encoded every payload, which was over
-  half the processor time of a run over 1,000 items; it is now one scan of the
-  text. Such a run takes about a quarter of the processor time it did. A payload
-  with nothing to withhold is stored as the node made it, so keys keep their
-  order and long numbers their digits.
+  half the processor time of a run over 1,000 items. Credentials are now withheld
+  while a step's data is written, and data that passes from node to node is
+  written once. Such a run takes about an eighth of the processor time it did.
 - **Long loops no longer slow down as they go, and data is copied less.** Each
   pass of Loop Over Items copied everything the loop held, so its cost grew with
   the square of its length. Nodes, expressions and the recorded steps now read
