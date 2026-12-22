@@ -349,6 +349,47 @@ test.describe('with motion', () => {
 		await expect(page.locator(PICKER)).toHaveCount(0);
 	});
 
+	test('the node picker opened again starts at the top and draws no more rows than fill it, wherever it was left', async ({ page, server }) => {
+		await openEditor(page, server.baseURL);
+		const options = page.locator(`${PICKER} [role="option"]`);
+		await page.getByTestId('toolbar-add-step').click();
+		await expect(page.locator('#node-picker-search')).toBeFocused();
+		await page.keyboard.press('End');
+		await expect(options.last()).toHaveAttribute('aria-selected', 'true');
+		const total = await options.count();
+		await page.keyboard.press('Escape');
+		await expect(page.locator(PICKER)).toHaveCount(0);
+
+		// Read in the page, in the frame that opens it: the rest of the list
+		// follows within a few hundred milliseconds. Rows taken out again count
+		// too: a list drawn down to the old row and then cut short is all that
+		// work in one frame, and by its end looks like one that was never drawn.
+		const first = await page.evaluate(async (picker) => {
+			const option = '[role="option"]';
+			let removed = 0;
+			const observer = new MutationObserver((records) => {
+				for (const record of records) {
+					for (const node of record.removedNodes) {
+						if (node instanceof Element) removed += (node.matches(option) ? 1 : 0) + node.querySelectorAll(option).length;
+					}
+				}
+			});
+			observer.observe(document.body, { childList: true, subtree: true });
+			(document.querySelector('[data-testid="toolbar-add-step"]') as HTMLElement).click();
+			// Asked for before the picker's own, so no further rows are in yet.
+			await new Promise((resolve) => requestAnimationFrame(resolve));
+			observer.disconnect();
+			const rows = [...document.querySelectorAll(`${picker} ${option}`)];
+			return { drawn: rows.length, removed, selected: rows.findIndex((row) => row.getAttribute('aria-selected') === 'true'), fill: Math.ceil(innerHeight / 40) };
+		}, PICKER);
+		expect(first.drawn).toBeGreaterThan(0);
+		expect(first.drawn, `of ${total} rows`).toBeLessThanOrEqual(first.fill);
+		expect(first.removed, 'rows drawn and taken out again as it opened').toBe(0);
+		expect(total).toBeGreaterThan(first.fill);
+		expect(first.selected).toBe(0);
+		await expect(options).toHaveCount(total);
+	});
+
 	test('the inspector slides in over --kf-dur-panel and out over --kf-dur-exit; the canvas resizes once and pans to the node', async ({ page, server }) => {
 		// The second node far to the right: once fitted it sits where the
 		// inspector's column will be.

@@ -40,7 +40,7 @@ kilasflow_operations:
 kilasflow_nodes: []
 kilasflow_expression_roots: []
 kilasflow_not_shipped:
-  - 'No pack-install verb: installing a pack is a file in the packs directory and a restart, with no server operation behind it'
+  - 'No server operation installs or removes a node pack, and no MCP tool does'
 ---
 
 ## Non-negotiables
@@ -101,7 +101,7 @@ what are you doing?
 
 ## Not shipped yet
 
-- No pack-install verb: installing a pack is a file in the packs directory and a restart, with no server operation behind it. The operator puts the pack's directory under `packs.dir` (`KILASFLOW_PACKS_DIR`) and restarts every process; `kilasflow pack validate <dir>` checks it first, on the machine that holds it.
+- No server operation installs or removes a node pack, and no MCP tool does. An operator runs `kilasflow pack install <dir>` or `kilasflow pack uninstall <name>` in a terminal on the server's machine and restarts every process; never run either without an explicit instruction, and show the `--dry-run` report first.
 
 ## Anti-patterns
 

@@ -10,7 +10,7 @@ labels:
     - interop
 phase: p0
 created: "2026-09-05T04:52:29Z"
-updated: "2026-09-05T04:52:29Z"
+updated: "2026-12-22T05:30:00Z"
 ---
 
 ## Objective
@@ -77,3 +77,13 @@ All four must run with no Node.js process anywhere. p11 makes this scenario exec
 - PRD: `gflow-prd-v1.md` §§19–24, 42, 54, 56–58, 64.
 - V1 epic: EPIC-c7gbdp.
 - Licence boundary: `.pine/memory/licensing.md` (written by the p0 guardrails ticket).
+
+# Progress (2026-12-22)
+
+Children by status, counted from the ticket files: 126 in all, 125 done, 1 todo.
+The one left is FEAT-5fhj6p, the acceptance scenario above run against real
+services. Proofs 3 and 4 pass against the published `v0.1.0` image and SDK, and
+all four pass on `main` with Telegram, the model and WAHA emulated. Proofs 1 and 2
+have never run against the real services: they need the owner's Telegram bot,
+model key and WAHA server as repository secrets. The epic stays open until they
+have.

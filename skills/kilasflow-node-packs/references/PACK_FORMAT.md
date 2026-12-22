@@ -14,7 +14,9 @@ MODULE_AND_SIDECAR.md. The rules are documented beside the product (docs: refere
 ```
 
 `LoadDir` walks each immediate subdirectory of the packs directory (`packs.dir`,
-`KILASFLOW_PACKS_DIR`), in filename order.
+`KILASFLOW_PACKS_DIR`), in filename order. `kilasflow pack install` writes this
+layout; entries that start with `.kilasflow-pack-` are its own working files, and
+the loader passes over them.
 An absent or empty directory is a silent no-op, so the default deployment is
 unchanged; everything else — an unreadable manifest, a missing or mismatched
 checksum, a malformed pack, a duplicate registration — names the pack and refuses

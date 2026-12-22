@@ -48,6 +48,7 @@ import (
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/docexamples"
+	"github.com/kilaslab/kilas-flow/internal/nodepack"
 	"github.com/kilaslab/kilas-flow/internal/shippedcatalogue"
 	"github.com/kilaslab/kilas-flow/scripts/internal/splice"
 )
@@ -223,7 +224,7 @@ func newRunner(ctx context.Context, binary, work, url string, out io.Writer) (*r
 	if err := os.Symlink(filepath.Join(root, "packs"), filepath.Join(scratch, "packs")); err != nil {
 		return nil, err
 	}
-	if err := writeDirectoryPack(filepath.Join(root, "packs", "waha", "pack-202502.json"), filepath.Join(scratch, "my-pack")); err != nil {
+	if err := writeDirectoryPack(filepath.Join(root, "packs", "waha", "pack-202502.json"), filepath.Join(scratch, "my-pack"), "pack.acme"); err != nil {
 		return nil, err
 	}
 	if err := writeExportDirectory(filepath.Join(scratch, "exports")); err != nil {
@@ -269,8 +270,19 @@ func newRunner(ctx context.Context, binary, work, url string, out io.Writer) (*r
 // directory holding pack.json and pack.sha256, the hex SHA-256 of the manifest.
 // The repository's embedded packs ship without the sidecar, so the page's
 // directory example needs one made from a manifest that is known to be valid.
-func writeDirectoryPack(manifestPath, dir string) error {
-	manifest, err := os.ReadFile(manifestPath)
+// It gets a node type of its own, because the server already serves the embedded
+// pack's and `pack install` refuses a second one.
+func writeDirectoryPack(manifestPath, dir, nodeType string) error {
+	embedded, err := os.ReadFile(manifestPath)
+	if err != nil {
+		return err
+	}
+	pack, err := nodepack.Decode(embedded)
+	if err != nil {
+		return err
+	}
+	pack.Type = nodeType
+	manifest, err := nodepack.Encode(pack)
 	if err != nil {
 		return err
 	}

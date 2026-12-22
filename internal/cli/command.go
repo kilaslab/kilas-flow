@@ -30,6 +30,15 @@ type Verb struct {
 	// because the server would not turn it away either. Every other guarded
 	// verb needs a tenant-wide key (requireAuthority).
 	ConsentOnly bool
+	// Local marks a guarded verb that changes this machine and calls no server,
+	// so there is no key whose authority could be asked about. It is declared,
+	// not read off an empty Operation: the escape hatch builds a guarded verb
+	// without one, and that verb does call a server.
+	Local bool
+	// Preview names the boolean flag that makes a guarded verb report what it
+	// would do and change nothing (--dry-run). An invocation that sets it needs
+	// no --yes: it is how a user learns what they are asked to consent to.
+	Preview string
 	// DocumentArray marks a verb whose --file document is a JSON array of
 	// objects rather than one object, so the MCP adapter takes an array inline.
 	DocumentArray bool

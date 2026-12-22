@@ -59,6 +59,9 @@ type ExecutionStore interface {
 	FindWaitByToken(context.Context, string) (repository.Wait, error)
 	// FindActiveWait returns the unconsumed wait holding an execution, if any.
 	FindActiveWait(context.Context, repository.TenantScope, string) (repository.Wait, error)
+	// FindLastWaitOfMode returns the latest wait of one mode an execution
+	// made, consumed or not.
+	FindLastWaitOfMode(context.Context, repository.TenantScope, string, string) (repository.Wait, error)
 	// ResumeWait consumes one token and re-queues its execution.
 	ResumeWait(context.Context, string, string, json.RawMessage, time.Time) (repository.Wait, execution.Record, error)
 	// SettleExpiredWait consumes one expired wait the sweeper reaped.
@@ -418,6 +421,9 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) 
 	if err != nil || !claimed {
 		return claimed, err
 	}
+	// Where there was one there may be more: a burst queued faster than wakes
+	// are taken leaves a single token, and another process's burst leaves none.
+	service.Wake()
 	// The claim is the one moment queue latency is knowable: StartedAt is the
 	// queue time, and the claim is the first instant a worker held it.
 	if service.metrics != nil {
@@ -547,7 +553,7 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) 
 			return true, nil
 		}
 	}
-	rows, err := service.traceRows(record, nodeTypes, seqBase, result.NodeRuns)
+	rows, err := service.unwrittenRows(record, nodeTypes, seqBase, result.NodeRuns, trace)
 	if err != nil {
 		return service.failPersist(persistCtx, tenant, record, &document, err)
 	}
@@ -831,6 +837,26 @@ func (service *Service) traceRows(record execution.Record, nodeTypes map[string]
 	return rows, nil
 }
 
+// unwrittenRows renders the rows the live writer has not already stored.
+//
+// The store would recognise the others and skip them, but only after each had
+// been encoded, redacted and sent through a transaction a second time, which
+// for a run over many items was as much work as running it.
+func (service *Service) unwrittenRows(record execution.Record, nodeTypes map[string]string, seqBase int, runs []NodeRun, trace *traceWriter) ([]traceRow, error) {
+	var rows []traceRow
+	for index := range runs {
+		if trace.wrote(seqBase + index + 1) {
+			continue
+		}
+		rendered, err := service.traceRows(record, nodeTypes, seqBase+index, runs[index:index+1])
+		if err != nil {
+			return nil, err
+		}
+		rows = append(rows, rendered...)
+	}
+	return rows, nil
+}
+
 // runTimes is when one node run started and finished, as the runner stamped
 // them on the row.
 //
@@ -860,11 +886,11 @@ func (service *Service) runTimes(run NodeRun) (time.Time, *time.Time) {
 // writes the row and publishes its event immediately, which is what makes the
 // canvas and the execution page follow a long run.
 //
-// Best effort, deliberately: the terminal flush writes the same rows again from
-// the result in memory, and that write is idempotent by row identity, so a row
-// the writer managed to persist comes back as a duplicate and is not written or
-// published twice, while a row it could not persist (a cancelled run context, a
-// transient database error) is simply written once by the flush. A failure here
+// Best effort, deliberately: the terminal flush writes, from the result in
+// memory, every row the writer did not manage to persist (a cancelled run
+// context, a transient database error). A row it did persist is left out of the
+// flush, and the flush is idempotent by row identity besides, so none is written
+// or published twice. A failure here
 // therefore costs a live update, never the trace.
 //
 // A workflow whose settings say saveExecutionProgress: false (FEAT-5xp08w)
@@ -1050,6 +1076,7 @@ func (service *Service) Start(ctx context.Context, maxConcurrent int) error {
 				service.worker(claimCtx, runCtx, workerID)
 			}()
 		}
+		go service.pollQueue(claimCtx, maxConcurrent)
 		// The sweep re-queues and fails waits: new work for the pool, which a
 		// draining process has stopped taking, so it ends with the claiming.
 		go service.sweepLoop(claimCtx)
@@ -1246,12 +1273,37 @@ func (service *Service) worker(claimCtx, runCtx context.Context, workerID string
 		case <-claimCtx.Done():
 			return
 		case <-service.wake:
-		case <-time.After(service.pollIntervalOrDefault()):
 		}
 	}
 }
 
-// pollIntervalOrDefault is the worker's idle wait. NewService already defaults
+// idlePollsPerInterval is how many times one process looks at an idle queue in
+// a poll interval, once its pool has that many workers.
+//
+// Every idle worker used to look for itself, so a pool of 32 asked an empty
+// queue 320 times a second, and that was most of what an idle server cost its
+// database. Work queued in this process wakes a worker at once; the poll finds
+// what another process queued, and four looks per interval keep that wait as
+// short as a pool of four had it.
+const idlePollsPerInterval = 4
+
+// pollQueue wakes one idle worker at a steady pace until claimCtx ends. With
+// every worker busy the wake waits for the first to come free, which looks at
+// the queue again anyway.
+func (service *Service) pollQueue(claimCtx context.Context, workers int) {
+	ticker := time.NewTicker(max(service.pollIntervalOrDefault()/time.Duration(min(max(workers, 1), idlePollsPerInterval)), time.Millisecond))
+	defer ticker.Stop()
+	for {
+		select {
+		case <-claimCtx.Done():
+			return
+		case <-ticker.C:
+			service.Wake()
+		}
+	}
+}
+
+// pollIntervalOrDefault is the pool's idle wait. NewService already defaults
 // it, so the guard here is only for a Service built before the field existed.
 func (service *Service) pollIntervalOrDefault() time.Duration {
 	if service.pollInterval <= 0 {

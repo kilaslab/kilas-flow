@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/ai"
 	"github.com/kilaslab/kilas-flow/internal/engine"
@@ -22,14 +23,20 @@ import (
 // whose response mode is responseNodes.
 //
 // The parameters are n8n's keys: message, operation (send or sendAndWait) and
-// options.memoryConnection. n8n's first version spelled waiting as a
-// waitUserReply flag; a workflow that carries it set to true waits too.
+// options (memoryConnection, and limitWaitTime for a node that waits). n8n's
+// first version spelled waiting as a waitUserReply flag; a workflow that
+// carries it set to true waits too.
 //
 // The message reaches the chat through the run's record (see
 // internal/webhook/chat_response_nodes.go): a message sent and passed on is
 // kept with the node's trace row, and the message a waiting node sent is kept
 // in the wait's checkpoint. The public chat resumes a waiting run with the
 // session's next message, which becomes this node's output.
+//
+// options.limitWaitTime is the limit the Gmail and Telegram send and waits
+// take, read by the same code (sendAndWaitDeadline): when it passes with no
+// reply the run goes on with this node's items, which is what n8n hands on.
+// Without one a wait lasts the engine's day and then fails the run by name.
 const (
 	RespondToChatNodeType   = engine.RespondToChatNodeType
 	RespondToChatExecutorID = "core.respondToChat"
@@ -84,6 +91,13 @@ func respondToChatNode() node.Definition {
 					{
 						Key: "memoryConnection", Label: "Add the message to memory", Kind: node.PropertyBoolean, Default: false,
 						Description: "Adds a memory input. The message is stored there as the AI's turn, so an agent using the same memory knows it was said.",
+					},
+					{
+						Key: "limitWaitTime", Label: "Limit wait time", Kind: node.PropertyFixedCollection,
+						Description: "How long to wait for the reply, 7 days at most. When the limit passes the workflow goes on with this node's items, " +
+							"and the person's next message starts a new run. Without a limit, a wait nobody answers fails the run after 24 hours.",
+						VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: respondToChatSendAndWait}},
+						Groups:      []node.PropertyGroup{{Key: "values", Label: "Limit", Fields: sendAndWaitLimitFields()}},
 					},
 				},
 			},
@@ -155,6 +169,64 @@ func validateRespondToChat(n workflow.Node) error {
 			return fmt.Errorf("options.memoryConnection must be true or false")
 		}
 	}
+	if !respondToChatWaits(n.Parameters) {
+		// A limit left from when the node waited is not read, nor shown.
+		return nil
+	}
+	return validateRespondToChatLimit(n.Parameters, options)
+}
+
+// validateRespondToChatLimit refuses a wait limit no run could hold: what
+// every send and wait refuses, a limit in another shape, which would be read
+// as none, and a written-out one that is longer than a wait can be. Values an
+// expression supplies, and a date that may pass before the node runs, are
+// checked when it runs.
+func validateRespondToChatLimit(parameters, options map[string]any) error {
+	raw := options["limitWaitTime"]
+	if raw == nil || expression.IsExpression(raw) {
+		return nil
+	}
+	limit, isMap := raw.(map[string]any)
+	if !isMap {
+		return fmt.Errorf("options.limitWaitTime must be a collection with its settings under values")
+	}
+	if values := limit["values"]; values != nil && !expression.IsExpression(values) {
+		if _, isMap := values.(map[string]any); !isMap {
+			return fmt.Errorf("options.limitWaitTime.values must be a collection of settings")
+		}
+	}
+	if err := webhook.ValidateSendAndWaitLimit(parameters); err != nil {
+		return err
+	}
+	values := mapValue(limit["values"])
+	if values == nil || expression.IsExpression(values) {
+		return nil
+	}
+	switch limitType := values["limitType"]; limitType {
+	case nil, "", waitLimitAfterInterval, waitLimitAtTime:
+	default:
+		if !expression.IsExpression(limitType) {
+			return fmt.Errorf("options.limitWaitTime.values.limitType %v is not supported; use %s or %s", limitType, waitLimitAfterInterval, waitLimitAtTime)
+		}
+	}
+	for _, value := range values {
+		if expression.IsExpression(value) {
+			return nil
+		}
+	}
+	now := time.Now()
+	deadline, mode, err := sendAndWaitLimit(options, now)
+	if err != nil {
+		return err
+	}
+	if mode == engine.WaitModeInterval {
+		if !deadline.After(now) {
+			return fmt.Errorf("a wait limit must be more than 0")
+		}
+		if deadline.Sub(now) > MaxWaitDuration {
+			return waitTooLong(deadline.Sub(now))
+		}
+	}
 	return nil
 }
 
@@ -200,7 +272,9 @@ func (executor *RespondToChatExecutor) Execute(ctx context.Context, ir workflow.
 		encoded, _ := json.Marshal(parameters["message"])
 		message = string(encoded)
 	}
+	options, _ := parameters["options"].(map[string]any)
 	waits := respondToChatWaits(parameters)
+	var limit time.Time
 	if waits {
 		// Refused before anything is said or stored: nobody could answer.
 		if request.Execution.CalledWorkflow() {
@@ -213,15 +287,27 @@ func (executor *RespondToChatExecutor) Execute(ctx context.Context, ir workflow.
 		if err := respondToChatAnswerable(request); err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
+		// Read from the run's clock, which the service holds the deadline
+		// against too; nil is the wall clock.
+		now := time.Now()
+		if request.Now != nil {
+			now = request.Now()
+		}
+		if limit, _, err = sendAndWaitDeadline(options, now, "question"); err != nil {
+			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+		}
 	}
-	options, _ := parameters["options"].(map[string]any)
 	if remember, _ := options["memoryConnection"].(bool); remember && message != "" {
 		if err := executor.remember(ctx, ir, input, item, request, message); err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
 	}
 	if waits {
-		return nil, &engine.SuspendError{Mode: engine.WaitModeChat, ChatMessage: message}
+		// With no limit the zero deadline takes the engine's day, after which
+		// the run fails by name; a limit passes the items on instead.
+		return nil, &engine.SuspendError{
+			Mode: engine.WaitModeChat, ChatMessage: message, ExpiresAt: limit, ContinueAtLimit: !limit.IsZero(),
+		}
 	}
 	detail, err := json.Marshal(webhook.ChatMessageDetail{ChatMessage: message})
 	if err != nil {

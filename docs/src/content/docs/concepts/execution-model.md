@@ -392,7 +392,8 @@ accept n8n's own limit (`limitWaitTime` with `limitType`, `limitAmount`,
 can still end early.
 
 **A decision that never arrives.** A call-resumed wait with no limit of its own
-gets 24 hours, and past its deadline it fails the execution with the code
+gets 24 hours (a [Respond to Chat](/concepts/chat-trigger/#when-nobody-answers)
+node that waits for a reply included), and past its deadline it fails the execution with the code
 `wait.expired` — a named failure, with no execution left suspended for ever. A
 wait whose process died is settled by the sweep within one interval of the next
 boot.
@@ -759,7 +760,7 @@ instead. See the lease section above.
 `GET /executions/{id}`, `GET /executions/{id}/document`,
 `POST /executions/{id}/cancel`, `GET /executions/{id}/events`. A waiting
 execution's `GET` also carries its `resumeUrl`, plus `approvalUrl` when it waits
-on an approval and `resumeAt` when it waits on a timer — the `/resume/{token}`
+on an approval and `resumeAt` when it waits on a timer or on a chat question with a limit — the `/resume/{token}`
 and `/approve/{token}` paths live beside `/webhook` rather than under the API
 prefix, and are the same links the run can compose for itself as
 `$execution.resumeUrl` and `$execution.approvalUrl`. Cancelling a waiting

@@ -86,6 +86,9 @@
 		untrack(() => {
 			if (isOpen) {
 				if (!present || leaving) query = '';
+				// Here and not after the update that opens the panel: the row last
+				// pointed at would have it draw the list down to that row at once.
+				activeIndex = 0;
 				if (!present) drawnRows = rowsToFill(globalThis.innerHeight);
 				present = true;
 				leaving = false;
@@ -120,7 +123,6 @@
 	$effect(() => {
 		if (open && !wasOpen) {
 			returnFocus = globalThis.document.activeElement instanceof HTMLElement ? globalThis.document.activeElement : null;
-			activeIndex = 0;
 			void tick().then(() => searchInput?.focus());
 		}
 		wasOpen = open;

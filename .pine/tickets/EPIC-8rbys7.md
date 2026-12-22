@@ -9,7 +9,7 @@ labels:
     - parity
     - ux
 created: "2026-09-23T01:16:36Z"
-updated: "2026-09-23T01:16:36Z"
+updated: "2026-12-22T05:30:00Z"
 ---
 
 # Description
@@ -190,3 +190,14 @@ Each finding became a child ticket of this epic. Related findings with one fix w
 
 - Every audit finding is tracked as a child ticket with repro steps, evidence and acceptance criteria.
 - The node gaps are ranked by real n8n template usage, so the catalogue grows in the order that unlocks the most workflows.
+
+# Progress (2026-12-22)
+
+Children by status, counted from the ticket files (`parent: EPIC-8rbys7`): 144 in
+all, 143 done, 1 todo. The list above names the 104 of the audit; the rest were
+added later.
+
+The one left is FEAT-gt1dor (low): AWS Bedrock and Google Vertex embeddings. Its
+Cohere reranker is done. The two need request signing with an AWS key and a Google
+service account, and an account of each to test against. The epic stays open for
+it alone.

@@ -242,7 +242,7 @@ whatever worker is free. There is no tenant-to-worker pinning.
   [Backup and restore: PostgreSQL](/operate/upgrades/#backup-and-restore-postgresql)).
 - **Pin the image tag and the SDK version together.** Releases publish the
   image to `ghcr.io/kilaslab/kilasflow:vX.Y.Z` and the SDK to
-  `@kilaslab/flow-sdk` at the same version (`v0.2.0` with `0.2.0`). Pin an
+  `@kilaslab/flow-sdk` at the same version (`v0.1.0` with `0.1.0`). Pin an
   exact version on both sides: the embed handshake and the API move together,
   and the reference host's README shows the pairing. Building from a commit
   between releases is fine too; record the commit.

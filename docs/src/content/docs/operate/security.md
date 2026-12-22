@@ -190,7 +190,7 @@ HMAC over the raw body for WAHA — and a failed check is a `401` with no run
 recorded. Where being unguessable is not enough, set `webhook.require_auth` to
 turn that posture into a required-credential one: it refuses any delivery to a
 trigger that does not authenticate its callers with a `403` naming the workflow
-and the fix, and the boot log states which posture is running.
+(except on an API endpoint) and the fix, and the boot log states which posture is running.
 
 **A page a workflow returns cannot act as the instance.** Webhook answers
 share the dashboard's origin, and a Respond to Webhook node writes whatever
@@ -204,6 +204,18 @@ See [responses render sandboxed](/concepts/webhooks/#responses-render-sandboxed)
 served with a strict Content-Security-Policy and its JavaScript is vendored
 into the binary, so it works air-gapped and an embedding customer's traffic
 never reaches a third party.
+
+### Node packs are installed on the machine, not over the network
+
+A node pack is third-party code and requests served to every tenant, so no API
+operation, key or MCP tool installs one. Whoever can write `packs.dir` decides,
+and [`kilasflow pack install`](/reference/cli/#kilasflow-pack-install-uninstall-and-list)
+makes that write a checked one: the operator approves the manifest's SHA-256, the
+copy is verified against it, and the server's own loader has to accept the
+resulting set of packs first. Keep the directory writable by the operator only,
+mount it read-only into the containers, and give every process the same one. The
+loader checks each digest again at every startup, which catches an edited manifest
+or module but not somebody who can rewrite `pack.sha256` too.
 
 ## What isolates, and what does not
 

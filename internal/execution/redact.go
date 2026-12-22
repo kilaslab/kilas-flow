@@ -72,7 +72,9 @@ var headerPairKeys = struct{ name, value string }{name: "name", value: "value"}
 //
 // Empty and syntactically invalid payloads pass through untouched. The
 // repository rejects invalid JSON with a precise error, which is better than
-// silently storing something this function rewrote.
+// silently storing something this function rewrote. A payload with nothing to
+// withhold is returned as it is, key order and number spelling included, so the
+// result may share memory with the argument.
 //
 // Datastore cells are excluded from this function by construction, not by an
 // exemption list: the engine projects datastore node outputs to row counts
@@ -85,6 +87,15 @@ func Redact(payload json.RawMessage) json.RawMessage {
 	if len(payload) == 0 || !json.Valid(payload) {
 		return payload
 	}
+	if redacted, ok := redactScan(payload); ok {
+		return redacted
+	}
+	return redactDecoded(payload)
+}
+
+// redactDecoded is Redact by decoding the whole payload, for the texts
+// redactScan hands over.
+func redactDecoded(payload json.RawMessage) json.RawMessage {
 	var value any
 	if err := json.Unmarshal(payload, &value); err != nil {
 		return payload

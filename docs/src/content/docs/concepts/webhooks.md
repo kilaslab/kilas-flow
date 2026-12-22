@@ -453,6 +453,9 @@ With it on, a delivery to a trigger whose authentication mode is `none` is a
 > node's Authentication to Basic auth, Header auth or JWT auth and attach a
 > credential, then activate the workflow again.
 
+An [API endpoint](/concepts/api-endpoints/) has a public address, so its refusal
+names the fix but not the workflow.
+
 A trigger that checks its own senders counts as authenticated without an
 `authentication` mode: Telegram's secret-token header, the Slack and WhatsApp
 triggers' signatures (which have no unverified mode at all), and a pack
