@@ -1,0 +1,10 @@
+home-phone performance 100, accessibility 100, best-practices 100, seo 100, agentic-browsing 100 | LCP 1.9 s CLS 0.008 TBT 0 ms bytes Total size was 315 KiB
+   - lcp-discovery-insight 0 
+   - network-dependency-tree-insight 0 
+home-desk performance 100, accessibility 100, best-practices 100, seo 100, agentic-browsing 100 | LCP 0.4 s CLS 0.006 TBT 0 ms bytes Total size was 393 KiB
+   - label-content-name-mismatch 0 
+   - lcp-discovery-insight 0 
+   - network-dependency-tree-insight 0 
+install-phone performance 100, accessibility 100, best-practices 100, seo 91, agentic-browsing 100 | LCP 1.1 s CLS 0 TBT 0 ms bytes Total size was 121 KiB
+   - link-text 0 3 links found
+   - network-dependency-tree-insight 0 
