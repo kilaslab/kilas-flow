@@ -159,10 +159,7 @@ test.describe('macro', () => {
 		await rec.hold(0.15);
 		rec.mark('search');
 		await rec.type('whatsapp', 0.07);
-		await rec.hold(0.45);
-		rec.mark('add');
-		await page.keyboard.press('Enter');
-		await rec.hold(1.6);
+		await rec.hold(1.5);
 		await rec.end();
 	});
 
@@ -376,7 +373,7 @@ test('orders run, wide', async ({ page, kf }) => {
 	await settle(page, 1200);
 	await still(page, 'orders-idle');
 	const rate = 4;
-	delay = { api: 0.16 * 1000 * rate, model: 0, chunk: 0 };
+	delay = { api: 0.21 * 1000 * rate, model: 0, chunk: 0 };
 	const run = await centre(page, page.getByTestId('toolbar-run'));
 	const rec = new Recorder(page, 'orders-run', rate);
 	await rec.begin({ x: run.x - 140, y: run.y + 130 });
