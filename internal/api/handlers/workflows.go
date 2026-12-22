@@ -1229,9 +1229,10 @@ func (handler *Workflows) queueRun(ctx context.Context, idempotencyKey string, r
 		WorkflowVersionID string          `json:"workflowVersionId"`
 		DestinationNodeID string          `json:"destinationNodeId,omitempty"`
 		Exclusive         bool            `json:"exclusive,omitempty"`
+		Test              bool            `json:"test,omitempty"`
 	}{
 		Input: run.Input, TriggerNodeID: run.TriggerNodeID, WorkflowVersionID: run.VersionID,
-		DestinationNodeID: run.DestinationNodeID, Exclusive: run.Exclusive,
+		DestinationNodeID: run.DestinationNodeID, Exclusive: run.Exclusive, Test: run.Test,
 	}
 	result, err := handler.idempotency.Do(ctx, handler.tenant(ctx).ID, idempotencyKey, idempotency.Request{
 		Operation: "run-workflow",

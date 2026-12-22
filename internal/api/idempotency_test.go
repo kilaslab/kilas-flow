@@ -286,6 +286,26 @@ func TestRunWithTheSameIdempotencyKeyReplaysTheFirstExecution(t *testing.T) {
 	}
 }
 
+// A trial recorded under a key is never the answer to a real run, nor a real
+// run to a trial: a tenant's embed sessions and its backend share the keys.
+func TestATestRunIsNeverReplayedAsARealOne(t *testing.T) {
+	db := sharedIdempotencyDB(t)
+	executions := repository.NewExecutionStore(db.DB)
+	handler := newIdempotentAPI(t, db, repository.DefaultTenantID, executions, nil)
+	created := createWorkflow(t, handler, validManualWorkflow("Trial"))
+	trial, real := map[string]any{"test": true}, map[string]any{}
+
+	for key, order := range map[string][2]map[string]any{"key-1": {trial, real}, "key-2": {real, trial}} {
+		first := decodeRun(t, postWithKey(t, handler, runPath(created.ID), key, order[0]), http.StatusAccepted)
+		if again := decodeRun(t, postWithKey(t, handler, runPath(created.ID), key, order[0]), http.StatusAccepted); again.ID != first.ID {
+			t.Errorf("%s: the repeat ran again: %s then %s", key, first.ID, again.ID)
+		}
+		if got := postWithKey(t, handler, runPath(created.ID), key, order[1]); got.Code != http.StatusConflict {
+			t.Errorf("%s: the other kind of run = %d, want 409 (body: %s)", key, got.Code, got.Body)
+		}
+	}
+}
+
 func TestARunReplayDoesNotRepeatTheInputEcho(t *testing.T) {
 	db := sharedIdempotencyDB(t)
 	executions := repository.NewExecutionStore(db.DB)

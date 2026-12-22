@@ -2362,13 +2362,15 @@ func (service *Service) staticDataFor(record execution.Record) *StaticData {
 // saveStaticData keeps what an execution left in its workflow's static data,
 // by n8n's rule: whenever the execution ends, or parks at a Wait, having
 // changed it, whether it succeeded or failed; never for a cancelled run; and
-// never for a manual run, which is how a workflow is tested from the editor.
+// never for a manual run, which is how a workflow is tested from the editor,
+// nor for a test run of any trigger: the retry of a real run as a trial must
+// not move the cursor the next real run reads.
 // record is the execution as it was just settled, so its status is the one
 // the store holds. A sub-workflow's own run is not a manual one, whoever
 // started its caller, and a retry runs under its original's trigger. A save
 // that fails is logged: the execution it belongs to has already settled.
 func (service *Service) saveStaticData(ctx context.Context, record execution.Record, data *StaticData) {
-	if service.staticData == nil || data == nil || record.Trigger == execution.TriggerManual {
+	if service.staticData == nil || data == nil || record.Trigger == execution.TriggerManual || record.Test {
 		return
 	}
 	switch record.Status {
