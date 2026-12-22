@@ -337,4 +337,6 @@ site-search button[data-open-modal] {
 }
 [data-has-hero] .page > .header {
 	border-bottom-color: transparent;
+	/* In line with the page's own column (--home-width in Landing.astro). */
+	padding-inline: max(var(--home-pad), calc((100% - var(--home-width)) / 2 + var(--home-pad)));
 }

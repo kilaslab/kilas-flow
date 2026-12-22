@@ -14,6 +14,10 @@ import nodeLight from '../assets/home/node-light.webp';
 import nodeDark from '../assets/home/node-dark.webp';
 import apiLight from '../assets/home/api-light.webp';
 import apiDark from '../assets/home/api-dark.webp';
+import nodeLightPhone from '../assets/home/node-light-phone.webp';
+import nodeDarkPhone from '../assets/home/node-dark-phone.webp';
+import apiLightPhone from '../assets/home/api-light-phone.webp';
+import apiDarkPhone from '../assets/home/api-dark-phone.webp';
 import chatLight from '../assets/home/chat-light.webp';
 import chatDark from '../assets/home/chat-dark.webp';
 import chatLightPhone from '../assets/home/chat-light-phone.webp';
@@ -68,21 +72,21 @@ const href = (path) => (path.startsWith('http') ? path : to(path));
 		<div class="wrap"><Run /></div>
 	</section>
 
-	<section class="wrap split" id="install">
+	<section class="wrap split wide" id="install">
 		<div>
 			<h2>Running on your machine in a few minutes</h2>
 			<p>
 				You need Git and Docker. One container holds the API, the workers and the editor, and keeps its data in SQLite.
 			</p>
 			<p>
-				When it is up, open <code>localhost:8080</code> and <a href={to('/start/first-workflow/')}>build your first
-				workflow</a>.
+				When it is up, open <code>localhost:8080</code> and{' '}
+				<a href={to('/start/first-workflow/')}>build your first workflow</a>.
 			</p>
 		</div>
 		<div>
 			<Code code={install} lang="sh" />
 			<p class="note">
-				This builds the latest code from <code>main</code>. For a published version, see
+				This builds the latest code from <code>main</code>. For a published version, see{' '}
 				<a href={to('/start/install/#running-a-release')}>Running a release</a>.
 			</p>
 		</div>
@@ -113,7 +117,7 @@ const href = (path) => (path.startsWith('http') ? path : to(path));
 	</section>
 
 	<section class="wrap look">
-		<div class="frame"><Shot light={nodeLight} dark={nodeDark} alt="A Code step opened in the editor. Six orders on the left, the JavaScript that adds 11% tax in the middle, and the six results on the right, with one row highlighted on both sides." sizes="(min-width: 80rem) 50rem, 96vw" /></div>
+		<div class="frame"><Shot light={nodeLight} dark={nodeDark} lightPhone={nodeLightPhone} darkPhone={nodeDarkPhone} alt="A Code step opened in the editor. Six orders on the left, the JavaScript that adds 11% tax in the middle, and the six results on the right, with one row highlighted on both sides." sizes="(min-width: 80rem) 50rem, 96vw" /></div>
 		<div>
 			<h2>Open any step and see what happened</h2>
 			<p>
@@ -126,7 +130,7 @@ const href = (path) => (path.startsWith('http') ? path : to(path));
 
 	<section class="wrap two">
 		<div>
-			<div class="frame"><Shot light={apiLight} dark={apiDark} alt="The API page: three routes with their request counts, errors and response times, and a list of recent requests." sizes="(min-width: 60rem) 37rem, 96vw" widths={[720, 1080, 1440]} /></div>
+			<div class="frame"><Shot light={apiLight} dark={apiDark} lightPhone={apiLightPhone} darkPhone={apiDarkPhone} alt="The API page: three routes with their request counts, errors and response times, and a list of recent requests." sizes="(min-width: 60rem) 37rem, 96vw" widths={[720, 1080, 1440]} /></div>
 			<h2>A workflow can be an API</h2>
 			<p>
 				Start it with an address such as <code>GET /v1/orders/:orderId</code>, end it with a response, and switch it on.
@@ -145,15 +149,14 @@ const href = (path) => (path.startsWith('http') ? path : to(path));
 		</div>
 	</section>
 
-	<section class="wrap split">
-		<div>
-			<h2>What comes in the one binary</h2>
-		</div>
-		<dl>
+	<section class="wrap">
+		<h2>What comes in the one binary</h2>
+		<dl class="inside">
 			{inside.map(([name, text, path, label]) => (
 				<div>
 					<dt>{name}</dt>
-					<dd>{text} <a href={to(path)}>{label}</a></dd>
+					<dd>{text}</dd>
+					<dd><a href={to(path)}>{label}</a></dd>
 				</div>
 			))}
 		</dl>
@@ -171,17 +174,14 @@ const href = (path) => (path.startsWith('http') ? path : to(path));
 		<div>
 			<Measured />
 			<p class="note">
-				n8n is faster at the last one. Measured on 22 December 2026;
+				n8n is faster at the last one. Measured on 22 December 2026;{' '}
 				<a href={to('/operate/capacity/')}>the method and every figure</a>.
 			</p>
 		</div>
 	</section>
 
-	<section class="wrap split">
-		<div>
-			<h2>What it doesn’t do yet</h2>
-			<p><a class="text-link" href={to('/start/what-kilasflow-is/')}>The full list</a></p>
-		</div>
+	<section class="wrap">
+		<h2>What it doesn’t do yet</h2>
 		<dl class="gaps">
 			{gaps.map(([name, text, path, label]) => (
 				<div>
@@ -190,6 +190,7 @@ const href = (path) => (path.startsWith('http') ? path : to(path));
 				</div>
 			))}
 		</dl>
+		<p class="after"><a class="text-link" href={to('/start/what-kilasflow-is/')}>Every known limit</a></p>
 	</section>
 
 	<section class="field end">
@@ -307,10 +308,8 @@ const href = (path) => (path.startsWith('http') ? path : to(path));
 		color: var(--site-on-turmeric);
 	}
 	.field:not(.end) {
+		overflow: clip;
 		padding-top: 1.75rem;
-	}
-	#install {
-		scroll-margin-top: 0;
 	}
 
 	.split {
@@ -318,6 +317,10 @@ const href = (path) => (path.startsWith('http') ? path : to(path));
 		grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
 		gap: 2rem 4.5rem;
 		align-items: start;
+	}
+	.split.wide {
+		grid-template-columns: minmax(0, 4.25fr) minmax(0, 7.75fr);
+		gap: 2rem 3.5rem;
 	}
 	.intro {
 		display: grid;
@@ -354,15 +357,7 @@ const href = (path) => (path.startsWith('http') ? path : to(path));
 	}
 
 	dl {
-		margin: 0;
-		border-top: 1px solid var(--site-line);
-	}
-	dl > div {
-		display: grid;
-		grid-template-columns: 10rem minmax(0, 1fr);
-		gap: 0.25rem 1.5rem;
-		padding-block: 1.125rem;
-		border-bottom: 1px solid var(--site-line);
+		margin: 2.5rem 0 0;
 	}
 	dt {
 		color: var(--site-ink);
@@ -375,8 +370,26 @@ const href = (path) => (path.startsWith('http') ? path : to(path));
 	dd a {
 		white-space: nowrap;
 	}
-	.gaps > div {
-		grid-template-columns: minmax(0, 1fr);
+	.inside {
+		border-top: 1px solid var(--site-line);
+	}
+	.inside > div {
+		display: grid;
+		grid-template-columns: minmax(0, 3fr) minmax(0, 7.5fr) minmax(0, 1.5fr);
+		gap: 0.25rem 2rem;
+		padding-block: 1.125rem;
+		border-bottom: 1px solid var(--site-line);
+	}
+	.gaps {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 2.25rem 3rem;
+	}
+	.gaps dt {
+		margin-bottom: 0.25rem;
+	}
+	.after {
+		margin-top: 2.25rem;
 	}
 
 	.end {
@@ -427,9 +440,13 @@ const href = (path) => (path.startsWith('http') ? path : to(path));
 		}
 		.hero,
 		.split,
+		.split.wide,
 		.intro,
 		.look {
 			grid-template-columns: minmax(0, 1fr);
+		}
+		.gaps {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
 		.look > :last-child {
 			order: -1;
@@ -444,7 +461,8 @@ const href = (path) => (path.startsWith('http') ? path : to(path));
 		.end ol {
 			grid-template-columns: minmax(0, 1fr);
 		}
-		dl > div {
+		.gaps,
+		.inside > div {
 			grid-template-columns: minmax(0, 1fr);
 		}
 		.hero p {
