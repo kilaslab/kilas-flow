@@ -188,7 +188,7 @@ behaviour of the current implementation, not a caveat in passing.
   both or neither.
 - **An upsert or a publish that outlives the lease** — slower than two minutes —
   can be repeated by a retry in the same way. The lease assumes a request that
-  has not answered in two minutes is dead. A run, a tool call or an insert that
+  has not answered in two minutes is dead. A run, a tool call or an insert this
   slow is undone if a retry took its key, and answers `409`.
 - **A worker lease reclaim can still re-run nodes of one execution.** Idempotency
   protects the request, not the run; see
