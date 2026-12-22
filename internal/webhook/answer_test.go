@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -94,7 +95,7 @@ func TestCallingAToolRunsItsWorkflowAndReturnsTheAnswer(t *testing.T) {
 		"nothing": {[]workflow.Node{setNode("lookup", map[string]any{"privateNote": "owes 5m"})}, ``},
 	} {
 		for _, broker := range []bool{true, false} {
-			t.Run(name, func(t *testing.T) {
+			t.Run(fmt.Sprintf("%s, broker %t", name, broker), func(t *testing.T) {
 				h, service := toolHarness(t, broker, 5*time.Second, nil)
 				h.activate(t, toolCallDocument(test.chain...))
 				defer h.working(t)()
