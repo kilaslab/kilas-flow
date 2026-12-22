@@ -115,8 +115,10 @@ named in the report:
   - `options.limitWaitTime` is carried, and at the limit the run goes on with
     the node's items, as in n8n. A wait here lasts 7 days at most, so a longer
     interval is set to 7 days and reported. A time written with no offset, which
-    n8n reads in the workflow's timezone, is read as UTC here and reported; an
-    interval of 0 and a specified time left empty are reported as blocking. A wait
+    n8n reads in the workflow's timezone, is read as UTC here and reported, and so
+    is a time more than 7 days after the import: until it is 7 days away, a run
+    fails at the node before it asks. An interval of 0, and a specified time left
+    empty, unreadable or already past, are reported as blocking. A wait
     with no limit is reported too: here it lasts 24 hours, and the run then
     fails. Only a free-text reply is waited for: a `responseType` of
     `approval` or a form is carried, reported as blocking, and refused when

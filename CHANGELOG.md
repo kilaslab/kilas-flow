@@ -107,13 +107,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   AWS or Google account.
 
 - **n8n's Respond to Chat imports and exports.** `@n8n/n8n-nodes-langchain.chat` (1 to 1.3) maps onto `kilasflow.respondToChat` with its message, operation (version 1's `waitUserReply`, true when left out, becomes the matching operation), memory option and Memory edge, so a chat set to `responseNodes` imports without a blocking note; the report names the wait limit or a wait with none (a wait here ends after 24 hours), approval and form replies, a missing message and options given as one expression (blocking; a memory wired to such a node is kept), the reply n8n also added to memory, and, where a step reads the node's output, 1.1's and 1.3's output shapes; export writes the version it came from, or 1.2 for a node written here or imported from 1. See [Migrating from n8n](docs/src/content/docs/guides/n8n-migration.md#triggers).
+
 - **A Respond to Chat question can have a time limit.** `options.limitWaitTime`,
   n8n's setting under n8n's keys, ends the wait after an interval or at a time,
   7 days away at most: the run goes on with the node's items instead of failing
   after 24 hours, and the visitor's next message starts a new run. It holds
   across a restart, on the public chat and in the canvas Chat panel, where a
   waiting run's `resumeAt` says when. The n8n importer carries it, sets a longer
-  one to 7 days and says so; export writes it back. The editor shows such a
+  one to 7 days and says so, and names a limit at a time that is already past,
+  too far off or unreadable; export writes it back. The editor shows such a
   single set of fields as controls rather than JSON, Notion's page filter
   included. The chat remembers the session for as long as the question waits,
   whether or not the visitor was still connected when it was asked. For every
@@ -130,8 +132,6 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   actor is told so when the node would ask. Approvals, forms and webhook waits
   stay closed to every embed session. See
   [Chat Trigger](docs/src/content/docs/concepts/chat-trigger.md#in-the-embedded-editor).
-
-- **n8n's Respond to Chat imports and exports.** `@n8n/n8n-nodes-langchain.chat` (1 to 1.3) maps onto `kilasflow.respondToChat` with its message, operation (version 1's `waitUserReply`, true when left out, becomes the matching operation), memory option and Memory edge, so a chat set to `responseNodes` imports without a blocking note; the report names a wait with no limit (a wait here then ends after 24 hours), approval and form replies, a missing message and options given as one expression (blocking; a memory wired to such a node is kept), the reply n8n also added to memory, and, where a step reads the node's output, 1.1's and 1.3's output shapes; export writes the version it came from, or 1.2 for a node written here or imported from 1. See [Migrating from n8n](docs/src/content/docs/guides/n8n-migration.md#triggers).
 
 - **Importing an n8n chat keeps it public.** The n8n importer carries the Chat
   Trigger's settings from every version n8n publishes (1 to 1.5): public,

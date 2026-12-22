@@ -1,6 +1,15 @@
 package n8n
 
-import "sort"
+import (
+	"sort"
+	"time"
+)
+
+// ImportNowForTest is when every import of this package's tests happens, so
+// what is said of a written date does not change with the day they run.
+var ImportNowForTest = time.Date(2026, 12, 22, 9, 0, 0, 0, time.UTC)
+
+func init() { importClock = func() time.Time { return ImportNowForTest } }
 
 // OutputPortNameForTest and InputPortNameForTest expose the adapter's port
 // naming so a test can prove it is the exact inverse of what the node pack
