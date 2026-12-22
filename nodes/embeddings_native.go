@@ -581,8 +581,11 @@ func (executor *EmbeddingsExecutor) sendProviderBatch(ctx context.Context, provi
 		if err == nil {
 			break
 		}
-		if !again || attempt >= retries || executor.sleep(ctx, wait) != nil {
+		if !again || attempt >= retries {
 			return nil, err
+		}
+		if stopped := executor.sleep(ctx, wait); stopped != nil {
+			return nil, stopped
 		}
 	}
 	vectors, err := provider.decode(payload)

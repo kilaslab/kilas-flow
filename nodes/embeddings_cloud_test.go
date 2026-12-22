@@ -524,6 +524,23 @@ func TestCloudEmbeddingsStopAtTheFirstFailureAndOnCancellation(t *testing.T) {
 	}
 }
 
+// A run cancelled while a throttled request waits to go again was cancelled:
+// it did not fail on the 429.
+func TestCloudEmbeddingsReportACancellationDuringTheWaitBeforeARetry(t *testing.T) {
+	t.Parallel()
+	cloud := newFakeCloud(t, func(w http.ResponseWriter, _ cloudCall, _ []byte) { w.WriteHeader(http.StatusTooManyRequests) })
+	ctx, cancel := context.WithCancel(context.Background())
+	executor := cloud.bedrock().WithClockForTest(time.Now, func(ctx context.Context, _ time.Duration) error {
+		cancel()
+		return ctx.Err()
+	})
+	_, err := executor.EmbedFromDescriptor(ctx, "E", bedrockDescriptor(t, map[string]any{"model": titanV2}),
+		engine.Request{Credentials: resolverFor("aws", awsFields())}, []string{"a"})
+	if !errors.Is(err, context.Canceled) || len(cloud.recorded()) != 1 {
+		t.Errorf("error = %v after %d requests, want context.Canceled after 1", err, len(cloud.recorded()))
+	}
+}
+
 func TestBedrockChecksItsOptionsAndCredential(t *testing.T) {
 	t.Parallel()
 	definition, _ := aiRegistry(t).Get(nodes.AWSBedrockEmbeddingsNodeType, workflow.V(1))
