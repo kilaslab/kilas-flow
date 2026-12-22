@@ -97,6 +97,33 @@ func TestAConnectionThatFailedIsNotReused(t *testing.T) {
 	}
 }
 
+// A primary that became a replica answers, and keeps the connection. The next
+// run has to look the name up again and not get the same server.
+func TestAConnectionToAServerThatSteppedDownIsNotReused(t *testing.T) {
+	t.Parallel()
+
+	pool, server, settings := pooled(t, 2, time.Minute)
+	server.AnswerRaw("INCR", "-READONLY You can't write against a read only replica.\r\n")
+	client := use(t, pool, "acme", settings)
+	if _, err := client.Do(context.Background(), "INCR", "k"); err == nil {
+		t.Fatal("a replica took a write")
+	}
+	client.Close()
+	if pool.Idle() != 0 {
+		t.Error("the connection to the replica was kept")
+	}
+	// An answer nobody asked for must not reach the next run.
+	server.AnswerRaw("INCR", ":1\r\n$6\r\nsecret\r\n")
+	client = use(t, pool, "acme", settings)
+	if _, err := client.Do(context.Background(), "INCR", "k"); err != nil {
+		t.Fatal(err)
+	}
+	client.Close()
+	if pool.Idle() != 0 {
+		t.Error("a connection with an unread answer was kept")
+	}
+}
+
 // A server or a firewall ends idle connections. The next run must not pay for
 // that with a failure.
 func TestAConnectionEndedWhileItWaitedIsReplaced(t *testing.T) {

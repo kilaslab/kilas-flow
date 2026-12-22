@@ -46,3 +46,32 @@ func TestQuietNoticesAConnectionTheOtherSideEnded(t *testing.T) {
 		_ = server.Close()
 	}
 }
+
+// A driver may leave a reader blocked on a connection it has finished with.
+// Looking at the socket must not wait for it.
+func TestQuietDoesNotWaitForAReader(t *testing.T) {
+	t.Parallel()
+
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	client, err := net.Dial("tcp", listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	go func() { _, _ = client.Read(make([]byte, 1)) }()
+	time.Sleep(20 * time.Millisecond)
+	answered := make(chan bool, 1)
+	go func() { answered <- idleconn.Quiet(client) }()
+	select {
+	case quiet := <-answered:
+		if !quiet {
+			t.Error("an open connection was called closed")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Quiet waited for the reader")
+	}
+}

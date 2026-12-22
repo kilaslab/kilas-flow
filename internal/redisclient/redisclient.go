@@ -96,6 +96,9 @@ type Client struct {
 	// broken is set once the stream can no longer be trusted: a failed read
 	// or write, a cancelled command, a reply over the budget.
 	broken bool
+	// unfit is set by an answer about the server itself, such as a primary
+	// that became a replica: another connection may reach another server.
+	unfit bool
 
 	// pool is where Close puts the connection back, and key what it may be
 	// reused for. Both are unset for a connection Close ends.
@@ -173,6 +176,17 @@ func (client *Client) login(ctx context.Context, settings Settings) error {
 	return nil
 }
 
+// aboutTheServer reports an answer that says this server, or this login, is no
+// longer the one to use, and not that the command was wrong.
+func aboutTheServer(message string) bool {
+	for _, prefix := range []string{"READONLY", "LOADING", "MASTERDOWN", "NOAUTH", "WRONGPASS", "NOPERM", "CLUSTERDOWN"} {
+		if strings.HasPrefix(message, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
 // Close ends the caller's use of the connection. One that came from a Pool and
 // still works goes back to it; any other is closed. The client must not be
 // used afterwards, whichever it was.
@@ -180,7 +194,9 @@ func (client *Client) Close() {
 	if client == nil || client.connection == nil {
 		return
 	}
-	if client.pool != nil && !client.broken {
+	// Bytes still waiting are an answer nobody asked for, and the next run
+	// would take them for its own.
+	if client.pool != nil && !client.broken && !client.unfit && client.reader.Buffered() == 0 {
 		returned := *client
 		client.broken, client.connection = true, nil
 		if !returned.pool.give(&returned) {
@@ -235,6 +251,7 @@ func (client *Client) Do(ctx context.Context, arguments ...string) (any, error) 
 	}
 	var answered *ServerError
 	if errors.As(err, &answered) && !client.broken {
+		client.unfit = client.unfit || aboutTheServer(answered.Message)
 		return nil, err
 	}
 	client.disconnect()

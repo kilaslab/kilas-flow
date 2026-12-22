@@ -2,6 +2,7 @@ package sqlnode_test
 
 import (
 	"context"
+	"net"
 	"net/url"
 	"os"
 	"strings"
@@ -138,17 +139,8 @@ func TestNothingOneRunSetsReachesTheNext(t *testing.T) {
 
 	first := live.open(t)
 	pid := one(t, first, backend)
-	user := one(t, first, "SELECT current_user::text")
-	path := one(t, first, "SELECT current_setting('search_path')")
-	one(t, first, "SELECT set_config('app.user_id', '42', false)")
-	one(t, first, "SELECT set_config('search_path', 'pg_catalog', false)")
 	run(t, first, "CREATE TABLE pg_temp.kf_pool_leak AS SELECT 'secret' AS value")
 	one(t, first, "SELECT pg_advisory_lock(771122)::text")
-	// SET ROLE, spelled as the one way a SELECT can do it.
-	one(t, first, "SELECT set_config('role', 'pg_read_all_data', false)")
-	if got := one(t, first, "SELECT current_user::text"); got != "pg_read_all_data" {
-		t.Fatalf("current user = %v, so the role was never changed", got)
-	}
 	live.closeAndKeep(t, first)
 
 	second := live.open(t)
@@ -157,9 +149,6 @@ func TestNothingOneRunSetsReachesTheNext(t *testing.T) {
 		t.Fatalf("server process = %v, want the first run's %v: nothing was reused, so nothing is proved", got, pid)
 	}
 	for statement, want := range map[string]any{
-		"SELECT current_user::text":                                                                  user,
-		"SELECT current_setting('search_path')":                                                      path,
-		"SELECT coalesce(current_setting('app.user_id', true), '')":                                  "",
 		"SELECT count(*)::text FROM pg_prepared_statements":                                          "0",
 		"SELECT count(*)::text FROM pg_listening_channels()":                                         "0",
 		"SELECT coalesce(to_regclass('pg_temp.kf_pool_leak')::text, 'gone')":                         "gone",
@@ -168,6 +157,93 @@ func TestNothingOneRunSetsReachesTheNext(t *testing.T) {
 		if got := one(t, second, statement); got != want {
 			t.Errorf("%s = %v, want %v", statement, got, want)
 		}
+	}
+}
+
+// A setting with a dot in its name is empty after a reset where a new session
+// has none, and a policy may tell the two apart. So such a session ends.
+func TestASessionThatWasConfiguredIsNotReused(t *testing.T) {
+	for _, statement := range []string{
+		"SELECT set_config('app.user_id', '42', false)",
+		"SELECT Set_Config('role', 'pg_read_all_data', false)",
+		"SELECT setseed(0.5)::text",
+	} {
+		for name, send := range map[string]func(*sqlnode.Connection) error{
+			"query": func(connection *sqlnode.Connection) error {
+				_, err := connection.Query(context.Background(), statement, nil, sqlnode.Limits{})
+				return err
+			},
+			"statement": func(connection *sqlnode.Connection) error {
+				_, err := connection.Execute(context.Background(), statement, nil, sqlnode.Limits{})
+				return err
+			},
+			"batch": func(connection *sqlnode.Connection) error {
+				_, err := connection.ExecuteBatch(context.Background(), []sqlnode.Statement{{SQL: statement}}, sqlnode.Limits{})
+				return err
+			},
+			"transaction": func(connection *sqlnode.Connection) error {
+				_, err := connection.Transaction(context.Background(), []sqlnode.Statement{{SQL: statement}}, sqlnode.Limits{})
+				return err
+			},
+		} {
+			live := newLivePostgres(t, 1, time.Minute)
+			first := live.open(t)
+			pid := one(t, first, backend)
+			if err := send(first); err != nil {
+				t.Fatalf("%s as a %s: %v", statement, name, err)
+			}
+			_ = first.Close()
+			live.pool.Close() // waits for any clean-up
+			second := live.open(t)
+			if got := one(t, second, backend); got == pid || live.pool.Idle() != 0 {
+				t.Errorf("%s as a %s: the next run got the same session", statement, name)
+			}
+			_ = second.Close()
+		}
+	}
+}
+
+// What the driver learned of a statement's types in one run must not decide
+// how the next run's values are written.
+func TestAColumnsTypeIsAskedAgainInTheNextRun(t *testing.T) {
+	live := newLivePostgres(t, 1, time.Minute)
+	admin := newLivePostgres(t, 0, time.Minute).open(t)
+	defer admin.Close()
+	drop := func(connection *sqlnode.Connection) { run(t, connection, "DROP TABLE IF EXISTS kf_pool_types") }
+	drop(admin)
+	defer drop(admin)
+	for _, step := range []struct{ kind, sent, want string }{
+		{"int", "007", "7"}, {"text", "007", "007"}, {"numeric", "1.5", "1.5"}, {"bigint", "5000000000", "5000000000"},
+		{"timestamp", "2026-12-22 10:00:00+07:00", "2026-12-22 10:00:00"}, {"date", "2026-12-22", "2026-12-22"},
+	} {
+		drop(admin)
+		run(t, admin, "CREATE TABLE kf_pool_types (v "+step.kind+")")
+		connection := live.open(t)
+		result, err := connection.Query(context.Background(), "INSERT INTO kf_pool_types VALUES ($1) RETURNING v::text", []any{step.sent}, sqlnode.Limits{})
+		if err != nil {
+			t.Fatalf("%s: %v", step.kind, err)
+		}
+		if got := result.Rows[0]["v"]; got != step.want {
+			t.Errorf("%s: stored %v, want %s", step.kind, got, step.want)
+		}
+		live.closeAndKeep(t, connection)
+	}
+}
+
+func TestACredentialIsTestedWithANewConnection(t *testing.T) {
+	live := newLivePostgres(t, 1, time.Minute)
+	live.closeAndKeep(t, live.open(t))
+	dials := 0
+	guard := live.guard
+	guard.LookupIPAddr = func(_ context.Context, host string) ([]net.IP, error) {
+		dials++
+		return []net.IP{net.ParseIP(host)}, nil
+	}
+	if err := sqlnode.Test(context.Background(), sqlnode.DriverPostgres, live.fields, guard); err != nil {
+		t.Fatalf("Test() error = %v", err)
+	}
+	if dials == 0 || live.pool.Idle() != 1 {
+		t.Error("the test was answered by the connection that was waiting")
 	}
 }
 
@@ -358,15 +434,15 @@ func TestConcurrentRunsNeverShareAConnection(t *testing.T) {
 					parameters []any
 					want       string
 				}{
-					{"SELECT coalesce(current_setting('app.worker', true), '') AS v", nil, ""},
-					{"SELECT set_config('app.worker', $1, false) AS v", []any{mine}, mine},
-					{"SELECT current_setting('app.worker') AS v", nil, mine},
+					{"SELECT coalesce(to_regclass('pg_temp.kf_pool_mine')::text, '') AS v", nil, ""},
+					{"CREATE TABLE pg_temp.kf_pool_mine AS SELECT '" + mine + "'::text AS v", nil, ""},
+					{"SELECT v FROM pg_temp.kf_pool_mine", nil, mine},
 				} {
 					result, err := connection.Query(context.Background(), step.statement, step.parameters, sqlnode.Limits{})
 					if err != nil {
 						t.Errorf("%s: %v", step.statement, err)
-					} else if got := result.Rows[0]["v"]; got != step.want {
-						t.Errorf("%s = %v, want %q", step.statement, got, step.want)
+					} else if len(result.Rows) == 1 && result.Rows[0]["v"] != step.want {
+						t.Errorf("%s = %v, want %q", step.statement, result.Rows[0]["v"], step.want)
 					}
 				}
 				_ = connection.Close()

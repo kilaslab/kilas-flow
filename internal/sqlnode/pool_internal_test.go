@@ -2,12 +2,16 @@ package sqlnode
 
 import (
 	"context"
+	"io"
+	"net"
 	"net/url"
 	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 )
 
@@ -28,6 +32,139 @@ func livePoolCredential(t *testing.T) (map[string]string, Guard) {
 	}, Guard{Tenant: "acme", Policy: safehttp.Policy{
 		AllowedPrivateEndpoints: []string{parsed.Hostname() + ":" + parsed.Port()},
 	}}
+}
+
+// The statement guard refuses SET, and a run that calls set_config is not
+// reused, but a function can do either out of sight. This is what remains then.
+func TestResetLeavesNothingOfTheSession(t *testing.T) {
+	fields, guard := livePoolCredential(t)
+	pool := NewPool(1, time.Minute)
+	defer pool.Close()
+	guard.Pool = pool
+	connection, err := Open(context.Background(), DriverPostgres, fields, guard)
+	if err != nil {
+		t.Fatalf("Open() error = %v", err)
+	}
+	defer connection.db.Close()
+	const state = `SELECT pg_backend_pid()::text || current_user || current_setting('search_path') || current_setting('timezone')
+		|| (SELECT count(*) FROM pg_prepared_statements) || (SELECT count(*) FROM pg_listening_channels())
+		|| (SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND pid = pg_backend_pid())
+		|| coalesce(to_regclass('pg_temp.kf_pool_leak')::text, 'gone') || coalesce(current_setting('app.uid', true), '')`
+	read := func() (all string) {
+		t.Helper()
+		// Unprepared, so that reading the session does not change it.
+		if err := connection.db.QueryRow(state, pgx.QueryExecModeSimpleProtocol).Scan(&all); err != nil {
+			t.Fatalf("read the session: %v", err)
+		}
+		return all
+	}
+	before := read()
+	for _, statement := range []string{
+		"SET search_path TO pg_catalog", "SET timezone TO 'Asia/Jakarta'", "SET app.uid TO '42'",
+		"CREATE TEMP TABLE kf_pool_leak (id int)", "SELECT pg_advisory_lock(771122)", "LISTEN kf_pool_channel",
+		"PREPARE kf_pool_statement AS SELECT 1", "SET ROLE pg_read_all_data",
+	} {
+		if _, err := connection.db.Exec(statement, pgx.QueryExecModeSimpleProtocol); err != nil {
+			t.Fatalf("%s: %v", statement, err)
+		}
+	}
+	if read() == before {
+		t.Fatal("the session did not change, so nothing is proved")
+	}
+	if err := connection.reset(context.Background()); err != nil {
+		t.Fatalf("reset() error = %v", err)
+	}
+	if after := read(); after != before {
+		t.Errorf("session after a reset = %q, want %q", after, before)
+	}
+}
+
+// A connection a firewall forgot answers nothing. It must cost a run two
+// seconds and not its whole time limit.
+func TestAConnectionThatWentSilentIsReplaced(t *testing.T) {
+	fields, guard := livePoolCredential(t)
+	server := net.JoinHostPort(fields["host"], fields["port"])
+	proxy, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer proxy.Close()
+	var silent atomic.Int64 // connections with a number up to this one say nothing
+	go func() {
+		for number := int64(1); ; number++ {
+			near, err := proxy.Accept()
+			if err != nil {
+				return
+			}
+			far, err := net.Dial("tcp", server)
+			if err != nil {
+				return
+			}
+			go func() { _, _ = io.Copy(near, far) }()
+			go func(number int64) {
+				buffer := make([]byte, 64<<10)
+				for {
+					count, err := near.Read(buffer)
+					if err != nil {
+						_ = far.Close()
+						return
+					}
+					if number > silent.Load() {
+						_, _ = far.Write(buffer[:count])
+					}
+				}
+			}(number)
+		}
+	}()
+	host, port, _ := net.SplitHostPort(proxy.Addr().String())
+	fields["host"], fields["port"] = host, port
+	guard.Policy.AllowedPrivateEndpoints = []string{proxy.Addr().String()}
+	pool := NewPool(1, time.Minute)
+	defer pool.Close()
+	guard.Pool = pool
+
+	first, err := Open(context.Background(), DriverPostgres, fields, guard)
+	if err != nil {
+		t.Fatalf("Open() error = %v", err)
+	}
+	_ = first.Close()
+	pool.resets.Wait()
+	if pool.Idle() != 1 {
+		t.Fatal("nothing was kept")
+	}
+	silent.Store(1)
+	pool.now = func() time.Time { return time.Now().Add(2 * time.Second) }
+	started := time.Now()
+	second, err := Open(context.Background(), DriverPostgres, fields, guard)
+	if err != nil {
+		t.Fatalf("Open() error = %v", err)
+	}
+	defer second.Close()
+	if _, err := second.Query(context.Background(), "SELECT 1", nil, Limits{}); err != nil {
+		t.Errorf("query: %v", err)
+	}
+	if took := time.Since(started); took > 2*poolCheckTimeout {
+		t.Errorf("the silent connection cost %s", took)
+	}
+}
+
+// A server that cannot reset is not asked again on every run, and a connection
+// that failed during its run says nothing about that.
+func TestOnlyARefusedResetTurnsPoolingOffForACredential(t *testing.T) {
+	fields, guard := livePoolCredential(t)
+	pool := NewPool(1, time.Minute)
+	defer pool.Close()
+	guard.Pool = pool
+	connection, err := Open(context.Background(), DriverPostgres, fields, guard)
+	if err != nil {
+		t.Fatalf("Open() error = %v", err)
+	}
+	_ = connection.session.Close(context.Background())
+	_ = connection.Close()
+	pool.resets.Wait()
+	if len(pool.refused) != 0 || pool.Idle() != 0 {
+		t.Errorf("refused = %d, idle = %d after a connection that ended, want neither", len(pool.refused), pool.Idle())
+	}
 }
 
 // The statement guard refuses BEGIN, so no node can leave a transaction open

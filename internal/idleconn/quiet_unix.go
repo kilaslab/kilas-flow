@@ -26,12 +26,13 @@ func Quiet(connection net.Conn) bool {
 		return false
 	}
 	open := false
-	err = raw.Read(func(descriptor uintptr) bool {
+	// Control and not Read: Read waits for whoever is reading, and a driver may
+	// have left a reader behind on a connection it is done with.
+	err = raw.Control(func(descriptor uintptr) {
 		_, _, readErr := syscall.Recvfrom(int(descriptor), make([]byte, 1), syscall.MSG_PEEK|syscall.MSG_DONTWAIT)
 		// Nothing to read is the only good answer: a byte is a message nobody
 		// asked for, and zero bytes without an error is the end of the stream.
 		open = readErr == syscall.EAGAIN || readErr == syscall.EWOULDBLOCK
-		return true
 	})
 	return err == nil && open
 }
