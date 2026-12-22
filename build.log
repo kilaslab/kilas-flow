@@ -2,190 +2,193 @@
 > kilasflow-docs@0.1.0 build /home/runner/work/kilas-flow/kilas-flow/docs
 > astro build && node scripts/check-links.mjs
 
-[2m15:01:31[22m [34m[content][39m Syncing content
-[33m[1m15:01:31[22m [WARN] [astro-expressive-code][39m Error while highlighting code block using language "svelte" in document "/home/runner/work/kilas-flow/kilas-flow/docs/src/content/docs/guides/embed-in-your-saas.md". The embedded language "elixir-heex" could not be found, so highlighting may be incomplete. Ensure that all required languages are either part of the bundle or custom languages provided in the "langs" config option.
-[33m[1m15:01:33[22m [WARN] [astro-expressive-code][39m Error while highlighting code block using language "promql" in document "/home/runner/work/kilas-flow/kilas-flow/docs/src/content/docs/operate/metrics.md". The language could not be found. Using "txt" instead. Ensure that all required languages are either part of the bundle or custom languages provided in the "langs" config option.
-[33m[1m15:01:33[22m [WARN] [astro-expressive-code][39m Error while highlighting code block using language "promql" in document "/home/runner/work/kilas-flow/kilas-flow/docs/src/content/docs/operate/metrics.md". The language could not be found. Using "txt" instead. Ensure that all required languages are either part of the bundle or custom languages provided in the "langs" config option.
-[33m[1m15:01:33[22m [WARN] [astro-expressive-code][39m Error while highlighting code block using language "promql" in document "/home/runner/work/kilas-flow/kilas-flow/docs/src/content/docs/operate/metrics.md". The language could not be found. Using "txt" instead. Ensure that all required languages are either part of the bundle or custom languages provided in the "langs" config option.
-[33m[1m15:01:33[22m [WARN] [astro-expressive-code][39m Error while highlighting code block using language "promql" in document "/home/runner/work/kilas-flow/kilas-flow/docs/src/content/docs/operate/metrics.md". The language could not be found. Using "txt" instead. Ensure that all required languages are either part of the bundle or custom languages provided in the "langs" config option.
-[33m[1m15:01:33[22m [WARN] [astro-expressive-code][39m Error while highlighting code block using language "promql" in document "/home/runner/work/kilas-flow/kilas-flow/docs/src/content/docs/operate/metrics.md". The language could not be found. Using "txt" instead. Ensure that all required languages are either part of the bundle or custom languages provided in the "langs" config option.
-[2m15:01:34[22m [34m[content][39m Synced content
-[2m15:01:34[22m [34m[types][39m Generated [2m4.19s[22m
-[2m15:01:34[22m [34m[build][39m output: [34m"static"[39m
-[2m15:01:34[22m [34m[build][39m mode: [34m"static"[39m
-[2m15:01:34[22m [34m[build][39m directory: [34m/home/runner/work/kilas-flow/kilas-flow/docs/dist/[39m
-[2m15:01:34[22m [34m[build][39m Collecting build info...
-[2m15:01:34[22m [34m[build][39m [32m✓ Completed in 4.33s.[39m
-[2m15:01:34[22m [34m[build][39m Building static entrypoints...
-[2m15:01:35[22m [34m[vite][39m [32m✓ built in 1.18s[39m
-[2m15:01:35[22m [34m[vite][39m [32m✓ built in 54ms[39m
-[2m15:01:35[22m [34m[build][39m Rearranging server assets...
+[2m15:19:20[22m [34m[content][39m Syncing content
+[33m[1m15:19:21[22m [WARN] [astro-expressive-code][39m Error while highlighting code block using language "svelte" in document "/home/runner/work/kilas-flow/kilas-flow/docs/src/content/docs/guides/embed-in-your-saas.md". The embedded language "elixir-heex" could not be found, so highlighting may be incomplete. Ensure that all required languages are either part of the bundle or custom languages provided in the "langs" config option.
+[33m[1m15:19:23[22m [WARN] [astro-expressive-code][39m Error while highlighting code block using language "promql" in document "/home/runner/work/kilas-flow/kilas-flow/docs/src/content/docs/operate/metrics.md". The language could not be found. Using "txt" instead. Ensure that all required languages are either part of the bundle or custom languages provided in the "langs" config option.
+[33m[1m15:19:23[22m [WARN] [astro-expressive-code][39m Error while highlighting code block using language "promql" in document "/home/runner/work/kilas-flow/kilas-flow/docs/src/content/docs/operate/metrics.md". The language could not be found. Using "txt" instead. Ensure that all required languages are either part of the bundle or custom languages provided in the "langs" config option.
+[33m[1m15:19:23[22m [WARN] [astro-expressive-code][39m Error while highlighting code block using language "promql" in document "/home/runner/work/kilas-flow/kilas-flow/docs/src/content/docs/operate/metrics.md". The language could not be found. Using "txt" instead. Ensure that all required languages are either part of the bundle or custom languages provided in the "langs" config option.
+[33m[1m15:19:23[22m [WARN] [astro-expressive-code][39m Error while highlighting code block using language "promql" in document "/home/runner/work/kilas-flow/kilas-flow/docs/src/content/docs/operate/metrics.md". The language could not be found. Using "txt" instead. Ensure that all required languages are either part of the bundle or custom languages provided in the "langs" config option.
+[33m[1m15:19:23[22m [WARN] [astro-expressive-code][39m Error while highlighting code block using language "promql" in document "/home/runner/work/kilas-flow/kilas-flow/docs/src/content/docs/operate/metrics.md". The language could not be found. Using "txt" instead. Ensure that all required languages are either part of the bundle or custom languages provided in the "langs" config option.
+[2m15:19:23[22m [34m[content][39m Synced content
+[2m15:19:23[22m [34m[types][39m Generated [2m3.13s[22m
+[2m15:19:23[22m [34m[build][39m output: [34m"static"[39m
+[2m15:19:23[22m [34m[build][39m mode: [34m"static"[39m
+[2m15:19:23[22m [34m[build][39m directory: [34m/home/runner/work/kilas-flow/kilas-flow/docs/dist/[39m
+[2m15:19:23[22m [34m[build][39m Collecting build info...
+[2m15:19:23[22m [34m[build][39m [32m✓ Completed in 3.23s.[39m
+[2m15:19:23[22m [34m[build][39m Building static entrypoints...
+[2m15:19:24[22m [34m[vite][39m [32m✓ built in 898ms[39m
+[2m15:19:24[22m [34m[vite][39m [32m✓ built in 44ms[39m
+[2m15:19:24[22m [34m[build][39m Rearranging server assets...
 
 [42m[30m generating static routes [39m[49m
-[2m15:01:36[22m   [34m├─[39m [2m/404.html[22m [2m(+22ms)[22m 
-[2m15:01:36[22m   [34m├─[39m [2m/llms-full.txt[22m [31m(+4.13s)[39m 
-[2m15:01:40[22m   [34m├─[39m [2m/llms-small.txt[22m [31m(+4.50s)[39m 
-[2m15:01:44[22m   [34m├─[39m [2m/llms.txt[22m [2m(+7ms)[22m 
-[2m15:01:44[22m   [34m├─[39m [2m/concepts/api-endpoints/index.html[22m [2m(+31ms)[22m 
-[2m15:01:44[22m   [34m├─[39m [2m/concepts/architecture/index.html[22m [2m(+9ms)[22m 
-[2m15:01:44[22m   [34m├─[39m [2m/concepts/chat-trigger/index.html[22m [2m(+6ms)[22m 
-[2m15:01:44[22m   [34m├─[39m [2m/concepts/credentials/index.html[22m [2m(+5ms)[22m 
-[2m15:01:44[22m   [34m├─[39m [2m/concepts/datastore-concurrency/index.html[22m [2m(+4ms)[22m 
-[2m15:01:44[22m   [34m├─[39m [2m/concepts/execution-model/index.html[22m [2m(+5ms)[22m 
-[2m15:01:44[22m   [34m├─[39m [2m/concepts/expressions/index.html[22m [2m(+4ms)[22m 
-[2m15:01:44[22m   [34m├─[39m [2m/concepts/items-and-lineage/index.html[22m [2m(+7ms)[22m 
-[2m15:01:44[22m   [34m├─[39m [2m/concepts/node-registry/index.html[22m [2m(+5ms)[22m 
-[2m15:01:44[22m   [34m├─[39m [2m/concepts/safety-boundaries/index.html[22m [2m(+4ms)[22m 
-[2m15:01:44[22m   [34m├─[39m [2m/concepts/tenancy-and-embedding/index.html[22m [2m(+3ms)[22m 
-[2m15:01:44[22m   [34m├─[39m [2m/concepts/webhooks/index.html[22m [2m(+3ms)[22m 
-[2m15:01:44[22m   [34m├─[39m [2m/contributing/index.html[22m [2m(+4ms)[22m 
-[2m15:01:44[22m   [34m├─[39m [2m/guides/app-events/index.html[22m [2m(+3ms)[22m 
-[2m15:01:44[22m   [34m├─[39m [2m/guides/build-nodes-for-your-api/index.html[22m [2m(+3ms)[22m 
-[2m15:01:44[22m   [34m├─[39m [2m/guides/chat-widget/index.html[22m [2m(+3ms)[22m 
-[2m15:01:44[22m   [34m├─[39m [2m/guides/code-javascript/index.html[22m [2m(+3ms)[22m 
-[2m15:01:44[22m   [34m├─[39m [2m/guides/coding-agent/index.html[22m [2m(+3ms)[22m 
-[2m15:01:44[22m   [34m├─[39m [2m/guides/community-nodes/index.html[22m [2m(+3ms)[22m 
-[2m15:01:44[22m   [34m├─[39m [2m/guides/data-tables/index.html[22m [2m(+3ms)[22m 
-[2m15:01:44[22m   [34m├─[39m [2m/guides/embed-in-your-saas/index.html[22m [2m(+4ms)[22m 
-[2m15:01:44[22m   [34m├─[39m [2m/guides/embed-quickstart/index.html[22m [2m(+3ms)[22m 
-[2m15:01:44[22m   [34m├─[39m [2m/guides/embed-sessions/index.html[22m [2m(+3ms)[22m 
-[2m15:01:44[22m   [34m├─[39m [2m/guides/embedding/index.html[22m [2m(+3ms)[22m 
-[2m15:01:44[22m   [34m├─[39m [2m/guides/get-notified/index.html[22m [2m(+3ms)[22m 
-[2m15:01:44[22m   [34m├─[39m [2m/guides/idempotency/index.html[22m [2m(+2ms)[22m 
-[2m15:01:44[22m   [34m├─[39m [2m/guides/n8n-migration/index.html[22m [2m(+4ms)[22m 
-[2m15:01:44[22m   [34m├─[39m [2m/guides/node-authoring/index.html[22m [2m(+3ms)[22m 
-[2m15:01:44[22m   [34m├─[39m [2m/guides/openapi-pack/index.html[22m [2m(+2ms)[22m 
-[2m15:01:44[22m   [34m├─[39m [2m/guides/saas-playbook/index.html[22m [2m(+3ms)[22m 
-[2m15:01:44[22m   [34m├─[39m [2m/guides/sdk/index.html[22m [2m(+3ms)[22m 
-[2m15:01:44[22m   [34m├─[39m [2m/guides/tenant-scoped-nodes/index.html[22m [2m(+3ms)[22m 
-[2m15:01:44[22m   [34m├─[39m [2m/guides/test-runs/index.html[22m [2m(+2ms)[22m 
-[2m15:01:44[22m   [34m├─[39m [2m/guides/trigger-workflows/index.html[22m [2m(+3ms)[22m 
-[2m15:01:44[22m   [34m├─[39m [2m/guides/wasm-module-pack/index.html[22m [2m(+3ms)[22m 
-[2m15:01:44[22m   [34m├─[39m [2m/guides/white-label/index.html[22m [2m(+2ms)[22m 
-[2m15:01:44[22m   [34m├─[39m [2m/index.html[22m [2m(+218ms)[22m 
-[2m15:01:45[22m   [34m├─[39m [2m/operate/acceptance-capstone/index.html[22m [2m(+4ms)[22m 
-[2m15:01:45[22m   [34m├─[39m [2m/operate/benchmark/index.html[22m [2m(+3ms)[22m 
-[2m15:01:45[22m   [34m├─[39m [2m/operate/capacity/index.html[22m [2m(+3ms)[22m 
-[2m15:01:45[22m   [34m├─[39m [2m/operate/configuration/index.html[22m [2m(+3ms)[22m 
-[2m15:01:45[22m   [34m├─[39m [2m/operate/configuration-reference/index.html[22m [2m(+4ms)[22m 
-[2m15:01:45[22m   [34m├─[39m [2m/operate/deploy-for-saas/index.html[22m [2m(+3ms)[22m 
-[2m15:01:45[22m   [34m├─[39m [2m/operate/deployment/index.html[22m [2m(+3ms)[22m 
-[2m15:01:45[22m   [34m├─[39m [2m/operate/javascript-sidecar/index.html[22m [2m(+3ms)[22m 
-[2m15:01:45[22m   [34m├─[39m [2m/operate/key-rotation/index.html[22m [2m(+2ms)[22m 
-[2m15:01:45[22m   [34m├─[39m [2m/operate/limits/index.html[22m [2m(+3ms)[22m 
-[2m15:01:45[22m   [34m├─[39m [2m/operate/metrics/index.html[22m [2m(+3ms)[22m 
-[2m15:01:45[22m   [34m├─[39m [2m/operate/notifications/index.html[22m [2m(+2ms)[22m 
-[2m15:01:45[22m   [34m├─[39m [2m/operate/security/index.html[22m [2m(+2ms)[22m 
-[2m15:01:45[22m   [34m├─[39m [2m/operate/tenant-deletion/index.html[22m [2m(+2ms)[22m 
-[2m15:01:45[22m   [34m├─[39m [2m/operate/tenants/index.html[22m [2m(+3ms)[22m 
-[2m15:01:45[22m   [34m├─[39m [2m/operate/upgrades/index.html[22m [2m(+3ms)[22m 
-[2m15:01:45[22m   [34m├─[39m [2m/reference/api/index.html[22m [2m(+2ms)[22m 
-[2m15:01:45[22m   [34m├─[39m [2m/reference/api-contract/index.html[22m [2m(+2ms)[22m 
-[2m15:01:45[22m   [34m├─[39m [2m/reference/api/auth/index.html[22m [2m(+3ms)[22m 
-[2m15:01:45[22m   [34m├─[39m [2m/reference/api/credentials/index.html[22m [2m(+3ms)[22m 
-[2m15:01:45[22m   [34m├─[39m [2m/reference/api/datastores/index.html[22m [2m(+4ms)[22m 
-[2m15:01:45[22m   [34m├─[39m [2m/reference/api/embed/index.html[22m [2m(+3ms)[22m 
-[2m15:01:45[22m   [34m├─[39m [2m/reference/api/embed-permits/index.html[22m [2m(+2ms)[22m 
-[2m15:01:45[22m   [34m├─[39m [2m/reference/api/endpoints/index.html[22m [2m(+3ms)[22m 
-[2m15:01:45[22m   [34m├─[39m [2m/reference/api/errors/index.html[22m [2m(+2ms)[22m 
-[2m15:01:45[22m   [34m├─[39m [2m/reference/api/events/index.html[22m [2m(+2ms)[22m 
-[2m15:01:45[22m   [34m├─[39m [2m/reference/api/executions/index.html[22m [2m(+3ms)[22m 
-[2m15:01:45[22m   [34m├─[39m [2m/reference/api/host-events/index.html[22m [2m(+2ms)[22m 
-[2m15:01:45[22m   [34m├─[39m [2m/reference/api/interop/index.html[22m [2m(+2ms)[22m 
-[2m15:01:45[22m   [34m├─[39m [2m/reference/api/nodes/index.html[22m [2m(+2ms)[22m 
-[2m15:01:45[22m   [34m├─[39m [2m/reference/api/notifications/index.html[22m [2m(+2ms)[22m 
-[2m15:01:45[22m   [34m├─[39m [2m/reference/api/overview/index.html[22m [2m(+2ms)[22m 
-[2m15:01:45[22m   [34m├─[39m [2m/reference/api/pagination/index.html[22m [2m(+15ms)[22m 
-[2m15:01:45[22m   [34m├─[39m [2m/reference/api/schedules/index.html[22m [2m(+6ms)[22m 
-[2m15:01:45[22m   [34m├─[39m [2m/reference/api/system/index.html[22m [2m(+3ms)[22m 
-[2m15:01:45[22m   [34m├─[39m [2m/reference/api/tenants/index.html[22m [2m(+3ms)[22m 
-[2m15:01:45[22m   [34m├─[39m [2m/reference/api/usage/index.html[22m [2m(+2ms)[22m 
-[2m15:01:45[22m   [34m├─[39m [2m/reference/api/variables/index.html[22m [2m(+2ms)[22m 
-[2m15:01:45[22m   [34m├─[39m [2m/reference/api/webhooks/index.html[22m [2m(+2ms)[22m 
-[2m15:01:45[22m   [34m├─[39m [2m/reference/api/workflows/index.html[22m [2m(+4ms)[22m 
-[2m15:01:45[22m   [34m├─[39m [2m/reference/cli/index.html[22m [2m(+4ms)[22m 
-[2m15:01:45[22m   [34m├─[39m [2m/reference/credential-types/index.html[22m [2m(+4ms)[22m 
-[2m15:01:45[22m   [34m├─[39m [2m/reference/expression-grammar/index.html[22m [2m(+3ms)[22m 
-[2m15:01:45[22m   [34m├─[39m [2m/reference/node-catalogue/index.html[22m [2m(+6ms)[22m 
-[2m15:01:45[22m   [34m├─[39m [2m/reference/node-packs/index.html[22m [2m(+3ms)[22m 
-[2m15:01:45[22m   [34m├─[39m [2m/reference/sdk/index.html[22m [2m(+4ms)[22m 
-[2m15:01:45[22m   [34m├─[39m [2m/start/first-workflow/index.html[22m [2m(+3ms)[22m 
-[2m15:01:45[22m   [34m├─[39m [2m/start/install/index.html[22m [2m(+3ms)[22m 
-[2m15:01:45[22m   [34m├─[39m [2m/start/what-kilasflow-is/index.html[22m [2m(+2ms)[22m 
-[2m15:01:45[22m [32m✓ Completed in 9.42s.
+[2m15:19:24[22m   [34m├─[39m [2m/404.html[22m [2m(+17ms)[22m 
+[2m15:19:24[22m   [34m├─[39m [2m/llms-full.txt[22m [31m(+3.27s)[39m 
+[2m15:19:28[22m   [34m├─[39m [2m/llms-small.txt[22m [31m(+3.54s)[39m 
+[2m15:19:31[22m   [34m├─[39m [2m/llms.txt[22m [2m(+7ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/concepts/api-endpoints/index.html[22m [2m(+16ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/concepts/architecture/index.html[22m [2m(+18ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/concepts/chat-trigger/index.html[22m [2m(+6ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/concepts/credentials/index.html[22m [2m(+4ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/concepts/datastore-concurrency/index.html[22m [2m(+4ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/concepts/execution-model/index.html[22m [2m(+3ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/concepts/expressions/index.html[22m [2m(+6ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/concepts/items-and-lineage/index.html[22m [2m(+3ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/concepts/node-registry/index.html[22m [2m(+3ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/concepts/safety-boundaries/index.html[22m [2m(+3ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/concepts/tenancy-and-embedding/index.html[22m [2m(+2ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/concepts/webhooks/index.html[22m [2m(+2ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/contributing/index.html[22m [2m(+2ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/guides/agent-tools/index.html[22m [2m(+2ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/guides/app-events/index.html[22m [2m(+2ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/guides/build-nodes-for-your-api/index.html[22m [2m(+2ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/guides/chat-widget/index.html[22m [2m(+2ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/guides/code-javascript/index.html[22m [2m(+2ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/guides/coding-agent/index.html[22m [2m(+2ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/guides/community-nodes/index.html[22m [2m(+2ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/guides/data-tables/index.html[22m [2m(+2ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/guides/embed-in-your-saas/index.html[22m [2m(+2ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/guides/embed-quickstart/index.html[22m [2m(+2ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/guides/embed-sessions/index.html[22m [2m(+2ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/guides/embedding/index.html[22m [2m(+3ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/guides/get-notified/index.html[22m [2m(+2ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/guides/idempotency/index.html[22m [2m(+3ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/guides/n8n-migration/index.html[22m [2m(+3ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/guides/node-authoring/index.html[22m [2m(+2ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/guides/openapi-pack/index.html[22m [2m(+2ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/guides/saas-playbook/index.html[22m [2m(+2ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/guides/sdk/index.html[22m [2m(+3ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/guides/tenant-scoped-nodes/index.html[22m [2m(+2ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/guides/test-runs/index.html[22m [2m(+2ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/guides/trigger-workflows/index.html[22m [2m(+17ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/guides/vector-search/index.html[22m [2m(+2ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/guides/wasm-module-pack/index.html[22m [2m(+13ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/guides/white-label/index.html[22m [2m(+2ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/index.html[22m [2m(+172ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/operate/acceptance-capstone/index.html[22m [2m(+3ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/operate/benchmark/index.html[22m [2m(+2ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/operate/capacity/index.html[22m [2m(+2ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/operate/configuration/index.html[22m [2m(+2ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/operate/configuration-reference/index.html[22m [2m(+4ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/operate/deploy-for-saas/index.html[22m [2m(+2ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/operate/deployment/index.html[22m [2m(+2ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/operate/javascript-sidecar/index.html[22m [2m(+2ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/operate/key-rotation/index.html[22m [2m(+2ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/operate/limits/index.html[22m [2m(+2ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/operate/metrics/index.html[22m [2m(+2ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/operate/notifications/index.html[22m [2m(+2ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/operate/security/index.html[22m [2m(+2ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/operate/tenant-deletion/index.html[22m [2m(+2ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/operate/tenants/index.html[22m [2m(+2ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/operate/upgrades/index.html[22m [2m(+2ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/reference/api/index.html[22m [2m(+2ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/reference/api-contract/index.html[22m [2m(+2ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/reference/api/auth/index.html[22m [2m(+2ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/reference/api/credentials/index.html[22m [2m(+2ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/reference/api/datastores/index.html[22m [2m(+2ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/reference/api/embed/index.html[22m [2m(+2ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/reference/api/embed-permits/index.html[22m [2m(+2ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/reference/api/endpoints/index.html[22m [2m(+2ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/reference/api/errors/index.html[22m [2m(+2ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/reference/api/events/index.html[22m [2m(+2ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/reference/api/executions/index.html[22m [2m(+2ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/reference/api/host-events/index.html[22m [2m(+1ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/reference/api/interop/index.html[22m [2m(+2ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/reference/api/nodes/index.html[22m [2m(+2ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/reference/api/notifications/index.html[22m [2m(+1ms)[22m 
+[2m15:19:31[22m   [34m├─[39m [2m/reference/api/overview/index.html[22m [2m(+11ms)[22m 
+[2m15:19:32[22m   [34m├─[39m [2m/reference/api/pagination/index.html[22m [2m(+2ms)[22m 
+[2m15:19:32[22m   [34m├─[39m [2m/reference/api/schedules/index.html[22m [2m(+2ms)[22m 
+[2m15:19:32[22m   [34m├─[39m [2m/reference/api/system/index.html[22m [2m(+1ms)[22m 
+[2m15:19:32[22m   [34m├─[39m [2m/reference/api/tenants/index.html[22m [2m(+2ms)[22m 
+[2m15:19:32[22m   [34m├─[39m [2m/reference/api/tools/index.html[22m [2m(+2ms)[22m 
+[2m15:19:32[22m   [34m├─[39m [2m/reference/api/usage/index.html[22m [2m(+1ms)[22m 
+[2m15:19:32[22m   [34m├─[39m [2m/reference/api/variables/index.html[22m [2m(+2ms)[22m 
+[2m15:19:32[22m   [34m├─[39m [2m/reference/api/webhooks/index.html[22m [2m(+2ms)[22m 
+[2m15:19:32[22m   [34m├─[39m [2m/reference/api/workflows/index.html[22m [2m(+3ms)[22m 
+[2m15:19:32[22m   [34m├─[39m [2m/reference/cli/index.html[22m [2m(+3ms)[22m 
+[2m15:19:32[22m   [34m├─[39m [2m/reference/credential-types/index.html[22m [2m(+2ms)[22m 
+[2m15:19:32[22m   [34m├─[39m [2m/reference/expression-grammar/index.html[22m [2m(+2ms)[22m 
+[2m15:19:32[22m   [34m├─[39m [2m/reference/node-catalogue/index.html[22m [2m(+4ms)[22m 
+[2m15:19:32[22m   [34m├─[39m [2m/reference/node-packs/index.html[22m [2m(+2ms)[22m 
+[2m15:19:32[22m   [34m├─[39m [2m/reference/sdk/index.html[22m [2m(+2ms)[22m 
+[2m15:19:32[22m   [34m├─[39m [2m/start/first-workflow/index.html[22m [2m(+2ms)[22m 
+[2m15:19:32[22m   [34m├─[39m [2m/start/install/index.html[22m [2m(+2ms)[22m 
+[2m15:19:32[22m   [34m├─[39m [2m/start/what-kilasflow-is/index.html[22m [2m(+2ms)[22m 
+[2m15:19:32[22m [32m✓ Completed in 7.45s.
 [39m
 [42m[30m generating optimized images [39m[49m
-[2m15:01:45[22m [34m[vite][39m [32m✓ built in 15ms[39m
-[2m15:01:45[22m   [32m▶[39m /_astro/embed-birch.Wpgu1QTx_1weBUS.webp [2m(before: 89kB, after: 14kB)[22m [2m(+108ms)[22m [2m(1/64)[22m
-[2m15:01:45[22m   [32m▶[39m /_astro/run-idle.CA4gz5Jq_21gcGf.webp [2m(before: 111kB, after: 14kB)[22m [2m(+121ms)[22m [2m(2/64)[22m
-[2m15:01:45[22m   [32m▶[39m /_astro/embed-acme.2QzmWSg0_4SKS2.webp [2m(before: 91kB, after: 16kB)[22m [2m(+122ms)[22m [2m(3/64)[22m
-[2m15:01:45[22m   [32m▶[39m /_astro/run-done.CiDGxpAz_w9UeA.webp [2m(before: 115kB, after: 16kB)[22m [2m(+135ms)[22m [2m(4/64)[22m
-[2m15:01:45[22m   [32m▶[39m /_astro/embed-birch.Wpgu1QTx_Z1duFO4.webp [2m(before: 89kB, after: 29kB)[22m [2m(+111ms)[22m [2m(5/64)[22m
-[2m15:01:45[22m   [32m▶[39m /_astro/embed-acme.2QzmWSg0_1rg8dI.webp [2m(before: 91kB, after: 32kB)[22m [2m(+108ms)[22m [2m(6/64)[22m
-[2m15:01:45[22m   [32m▶[39m /_astro/run-idle.CA4gz5Jq_ZJjvnB.webp [2m(before: 111kB, after: 29kB)[22m [2m(+121ms)[22m [2m(7/64)[22m
-[2m15:01:45[22m   [32m▶[39m /_astro/run-done.CiDGxpAz_Z1gI54w.webp [2m(before: 115kB, after: 32kB)[22m [2m(+120ms)[22m [2m(8/64)[22m
-[2m15:01:45[22m   [32m▶[39m /_astro/embed-birch.Wpgu1QTx_Z12Q1L3.webp [2m(before: 89kB, after: 43kB)[22m [2m(+158ms)[22m [2m(9/64)[22m
-[2m15:01:45[22m   [32m▶[39m /_astro/embed-acme.2QzmWSg0_Z1kwAob.webp [2m(before: 91kB, after: 46kB)[22m [2m(+169ms)[22m [2m(10/64)[22m
-[2m15:01:45[22m   [32m▶[39m /_astro/run-idle.CA4gz5Jq_Z1yyl33.webp [2m(before: 111kB, after: 44kB)[22m [2m(+174ms)[22m [2m(11/64)[22m
-[2m15:01:45[22m   [32m▶[39m /_astro/run-done.CiDGxpAz_Z25WTIX.webp [2m(before: 115kB, after: 47kB)[22m [2m(+167ms)[22m [2m(12/64)[22m
-[2m15:01:45[22m   [32m▶[39m /_astro/embed-birch.Wpgu1QTx_SCJp2.webp [2m(before: 89kB, after: 73kB)[22m [2m(+270ms)[22m [2m(13/64)[22m
-[2m15:01:45[22m   [32m▶[39m /_astro/embed-acme.2QzmWSg0_Z29XCSe.webp [2m(before: 91kB, after: 74kB)[22m [2m(+260ms)[22m [2m(14/64)[22m
-[2m15:01:45[22m   [32m▶[39m /_astro/run-idle.CA4gz5Jq_ZPeTMs.webp [2m(before: 111kB, after: 62kB)[22m [2m(+262ms)[22m [2m(15/64)[22m
-[2m15:01:46[22m   [32m▶[39m /_astro/run-done.CiDGxpAz_Z1mDttn.webp [2m(before: 115kB, after: 67kB)[22m [2m(+295ms)[22m [2m(16/64)[22m
-[2m15:01:46[22m   [32m▶[39m /_astro/node-light.YA9wkJ_V_ZPfVxh.webp [2m(before: 98kB, after: 19kB)[22m [2m(+69ms)[22m [2m(17/64)[22m
-[2m15:01:46[22m   [32m▶[39m /_astro/node-dark.Dj3xzOom_Zt04aI.webp [2m(before: 92kB, after: 18kB)[22m [2m(+65ms)[22m [2m(18/64)[22m
-[2m15:01:46[22m   [32m▶[39m /_astro/api-light.D3dW0WYo_1nfKE2.webp [2m(before: 92kB, after: 18kB)[22m [2m(+64ms)[22m [2m(19/64)[22m
-[2m15:01:46[22m   [32m▶[39m /_astro/api-dark.Db6jpxhN_Z2ryX3r.webp [2m(before: 91kB, after: 18kB)[22m [2m(+69ms)[22m [2m(20/64)[22m
-[2m15:01:46[22m   [32m▶[39m /_astro/node-light.YA9wkJ_V_1zlym8.webp [2m(before: 98kB, after: 32kB)[22m [2m(+109ms)[22m [2m(21/64)[22m
-[2m15:01:46[22m   [32m▶[39m /_astro/node-dark.Dj3xzOom_Z116EAV.webp [2m(before: 92kB, after: 31kB)[22m [2m(+101ms)[22m [2m(22/64)[22m
-[2m15:01:46[22m   [32m▶[39m /_astro/api-light.D3dW0WYo_UO2tC.webp [2m(before: 92kB, after: 31kB)[22m [2m(+102ms)[22m [2m(23/64)[22m
-[2m15:01:46[22m   [32m▶[39m /_astro/api-dark.Db6jpxhN_2dXnR0.webp [2m(before: 91kB, after: 31kB)[22m [2m(+97ms)[22m [2m(24/64)[22m
-[2m15:01:46[22m   [32m▶[39m /_astro/node-dark.Dj3xzOom_ZOgxAe.webp [2m(before: 92kB, after: 46kB)[22m [2m(+147ms)[22m [2m(25/64)[22m
-[2m15:01:46[22m   [32m▶[39m /_astro/node-light.YA9wkJ_V_2w9Qi8.webp [2m(before: 98kB, after: 49kB)[22m [2m(+154ms)[22m [2m(26/64)[22m
-[2m15:01:46[22m   [32m▶[39m /_astro/api-light.D3dW0WYo_Z22eepS.webp [2m(before: 92kB, after: 48kB)[22m [2m(+150ms)[22m [2m(27/64)[22m
-[2m15:01:46[22m   [32m▶[39m /_astro/api-dark.Db6jpxhN_k1LYg.webp [2m(before: 91kB, after: 47kB)[22m [2m(+146ms)[22m [2m(28/64)[22m
-[2m15:01:46[22m   [32m▶[39m /_astro/chat-light.Cetivzc4_Z1uio6t.webp [2m(before: 92kB, after: 18kB)[22m [2m(+64ms)[22m [2m(29/64)[22m
-[2m15:01:46[22m   [32m▶[39m /_astro/chat-dark.Sm55DZcN_1wqTPe.webp [2m(before: 88kB, after: 16kB)[22m [2m(+77ms)[22m [2m(30/64)[22m
-[2m15:01:46[22m   [32m▶[39m /_astro/chat-light.Cetivzc4_1ALe08.webp [2m(before: 92kB, after: 32kB)[22m [2m(+104ms)[22m [2m(31/64)[22m
-[2m15:01:46[22m   [32m▶[39m /_astro/chat-dark.Sm55DZcN_vhylM.webp [2m(before: 88kB, after: 30kB)[22m [2m(+106ms)[22m [2m(32/64)[22m
-[2m15:01:46[22m   [32m▶[39m /_astro/node-dark.Dj3xzOom_Z203J67.webp [2m(before: 92kB, after: 69kB)[22m [2m(+254ms)[22m [2m(33/64)[22m
-[2m15:01:46[22m   [32m▶[39m /_astro/node-light.YA9wkJ_V_Z1hSN7L.webp [2m(before: 98kB, after: 72kB)[22m [2m(+261ms)[22m [2m(34/64)[22m
-[2m15:01:46[22m   [32m▶[39m /_astro/run-done-phone.Brm-qAuc_1InAM1.webp [2m(before: 43kB, after: 13kB)[22m [2m(+53ms)[22m [2m(35/64)[22m
-[2m15:01:46[22m   [32m▶[39m /_astro/run-idle-phone.C39VKZKB_2w0u7X.webp [2m(before: 40kB, after: 11kB)[22m [2m(+41ms)[22m [2m(36/64)[22m
-[2m15:01:46[22m   [32m▶[39m /_astro/chat-light.Cetivzc4_18I6Uh.webp [2m(before: 92kB, after: 49kB)[22m [2m(+158ms)[22m [2m(37/64)[22m
-[2m15:01:46[22m   [32m▶[39m /_astro/run-done-phone.Brm-qAuc_ZR8ivG.webp [2m(before: 43kB, after: 25kB)[22m [2m(+80ms)[22m [2m(38/64)[22m
-[2m15:01:46[22m   [32m▶[39m /_astro/chat-dark.Sm55DZcN_Z2rKHxI.webp [2m(before: 88kB, after: 46kB)[22m [2m(+156ms)[22m [2m(39/64)[22m
-[2m15:01:46[22m   [32m▶[39m /_astro/embed-birch-phone.07IcMDPz_ZTKb34.webp [2m(before: 53kB, after: 13kB)[22m [2m(+46ms)[22m [2m(40/64)[22m
-[2m15:01:46[22m   [32m▶[39m /_astro/run-idle-phone.C39VKZKB_Z4vpaJ.webp [2m(before: 40kB, after: 22kB)[22m [2m(+86ms)[22m [2m(41/64)[22m
-[2m15:01:46[22m   [32m▶[39m /_astro/embed-acme-phone.DTjKUk-P_Z4Ly3l.webp [2m(before: 55kB, after: 15kB)[22m [2m(+50ms)[22m [2m(42/64)[22m
-[2m15:01:46[22m   [32m▶[39m /_astro/run-done-phone.Brm-qAuc_38deE.webp [2m(before: 43kB, after: 33kB)[22m [2m(+94ms)[22m [2m(43/64)[22m
-[2m15:01:46[22m   [32m▶[39m /_astro/embed-birch-phone.07IcMDPz_ZVY26N.webp [2m(before: 53kB, after: 28kB)[22m [2m(+95ms)[22m [2m(44/64)[22m
-[2m15:01:46[22m   [32m▶[39m /_astro/run-idle-phone.C39VKZKB_ZEAScx.webp [2m(before: 40kB, after: 30kB)[22m [2m(+97ms)[22m [2m(45/64)[22m
-[2m15:01:46[22m   [32m▶[39m /_astro/node-light-phone.Dkh9mZUz_1HllQW.webp [2m(before: 25kB, after: 12kB)[22m [2m(+35ms)[22m [2m(46/64)[22m
-[2m15:01:46[22m   [32m▶[39m /_astro/node-dark-phone.DxN2O2lc_AwCCw.webp [2m(before: 23kB, after: 11kB)[22m [2m(+34ms)[22m [2m(47/64)[22m
-[2m15:01:46[22m   [32m▶[39m /_astro/embed-acme-phone.DTjKUk-P_T9nhe.webp [2m(before: 55kB, after: 30kB)[22m [2m(+104ms)[22m [2m(48/64)[22m
-[2m15:01:46[22m   [32m▶[39m /_astro/node-light-phone.Dkh9mZUz_ZElCwA.webp [2m(before: 25kB, after: 21kB)[22m [2m(+62ms)[22m [2m(49/64)[22m
-[2m15:01:46[22m   [32m▶[39m /_astro/node-dark-phone.DxN2O2lc_Z13dkHX.webp [2m(before: 23kB, after: 20kB)[22m [2m(+65ms)[22m [2m(50/64)[22m
-[2m15:01:46[22m   [32m▶[39m /_astro/api-light-phone.BBt4LU8b_1bckub.webp [2m(before: 34kB, after: 9kB)[22m [2m(+36ms)[22m [2m(51/64)[22m
-[2m15:01:46[22m   [32m▶[39m /_astro/api-dark-phone.DqGnXLXy_X5lcO.webp [2m(before: 34kB, after: 9kB)[22m [2m(+37ms)[22m [2m(52/64)[22m
-[2m15:01:46[22m   [32m▶[39m /_astro/embed-birch-phone.07IcMDPz_ZLfSjP.webp [2m(before: 53kB, after: 44kB)[22m [2m(+142ms)[22m [2m(53/64)[22m
-[2m15:01:46[22m   [32m▶[39m /_astro/chat-light-phone.BJIPRsIV_2l0NIE.webp [2m(before: 62kB, after: 16kB)[22m [2m(+51ms)[22m [2m(54/64)[22m
-[2m15:01:46[22m   [32m▶[39m /_astro/embed-acme-phone.DTjKUk-P_Z1lCl8l.webp [2m(before: 55kB, after: 46kB)[22m [2m(+135ms)[22m [2m(55/64)[22m
-[2m15:01:46[22m   [32m▶[39m /_astro/api-light-phone.BBt4LU8b_1k4wLa.webp [2m(before: 34kB, after: 18kB)[22m [2m(+70ms)[22m [2m(56/64)[22m
-[2m15:01:46[22m   [32m▶[39m /_astro/api-dark-phone.DqGnXLXy_DjYCS.webp [2m(before: 34kB, after: 18kB)[22m [2m(+71ms)[22m [2m(57/64)[22m
-[2m15:01:47[22m   [32m▶[39m /_astro/chat-dark-phone.Dz603Lh4_qVeDu.webp [2m(before: 59kB, after: 15kB)[22m [2m(+48ms)[22m [2m(58/64)[22m
-[2m15:01:47[22m   [32m▶[39m /_astro/api-light-phone.BBt4LU8b_Z25UBOu.webp [2m(before: 34kB, after: 25kB)[22m [2m(+97ms)[22m [2m(59/64)[22m
-[2m15:01:47[22m   [32m▶[39m /_astro/chat-light-phone.BJIPRsIV_Z1Noj2S.webp [2m(before: 62kB, after: 33kB)[22m [2m(+101ms)[22m [2m(60/64)[22m
-[2m15:01:47[22m   [32m▶[39m /_astro/api-dark-phone.DqGnXLXy_Z1ft97N.webp [2m(before: 34kB, after: 25kB)[22m [2m(+84ms)[22m [2m(61/64)[22m
-[2m15:01:47[22m   [32m▶[39m /_astro/chat-dark-phone.Dz603Lh4_ZFiM3X.webp [2m(before: 59kB, after: 31kB)[22m [2m(+86ms)[22m [2m(62/64)[22m
-[2m15:01:47[22m   [32m▶[39m /_astro/chat-light-phone.BJIPRsIV_2vPowS.webp [2m(before: 62kB, after: 45kB)[22m [2m(+86ms)[22m [2m(63/64)[22m
-[2m15:01:47[22m   [32m▶[39m /_astro/chat-dark-phone.Dz603Lh4_2lYtJh.webp [2m(before: 59kB, after: 44kB)[22m [2m(+82ms)[22m [2m(64/64)[22m
-[2m15:01:47[22m [32m✓ Completed in 1.88s.
+[2m15:19:32[22m [34m[vite][39m [32m✓ built in 11ms[39m
+[2m15:19:32[22m   [32m▶[39m /_astro/embed-acme.2QzmWSg0_4SKS2.webp [2m(before: 91kB, after: 16kB)[22m [2m(+80ms)[22m [2m(1/64)[22m
+[2m15:19:32[22m   [32m▶[39m /_astro/embed-birch.Wpgu1QTx_1weBUS.webp [2m(before: 89kB, after: 14kB)[22m [2m(+96ms)[22m [2m(2/64)[22m
+[2m15:19:32[22m   [32m▶[39m /_astro/run-done.CiDGxpAz_w9UeA.webp [2m(before: 115kB, after: 16kB)[22m [2m(+98ms)[22m [2m(3/64)[22m
+[2m15:19:32[22m   [32m▶[39m /_astro/run-idle.CA4gz5Jq_21gcGf.webp [2m(before: 111kB, after: 14kB)[22m [2m(+103ms)[22m [2m(4/64)[22m
+[2m15:19:32[22m   [32m▶[39m /_astro/embed-acme.2QzmWSg0_1rg8dI.webp [2m(before: 91kB, after: 32kB)[22m [2m(+91ms)[22m [2m(5/64)[22m
+[2m15:19:32[22m   [32m▶[39m /_astro/embed-birch.Wpgu1QTx_Z1duFO4.webp [2m(before: 89kB, after: 29kB)[22m [2m(+94ms)[22m [2m(6/64)[22m
+[2m15:19:32[22m   [32m▶[39m /_astro/run-done.CiDGxpAz_Z1gI54w.webp [2m(before: 115kB, after: 32kB)[22m [2m(+104ms)[22m [2m(7/64)[22m
+[2m15:19:32[22m   [32m▶[39m /_astro/run-idle.CA4gz5Jq_ZJjvnB.webp [2m(before: 111kB, after: 29kB)[22m [2m(+99ms)[22m [2m(8/64)[22m
+[2m15:19:32[22m   [32m▶[39m /_astro/embed-acme.2QzmWSg0_Z1kwAob.webp [2m(before: 91kB, after: 46kB)[22m [2m(+128ms)[22m [2m(9/64)[22m
+[2m15:19:32[22m   [32m▶[39m /_astro/embed-birch.Wpgu1QTx_Z12Q1L3.webp [2m(before: 89kB, after: 43kB)[22m [2m(+132ms)[22m [2m(10/64)[22m
+[2m15:19:32[22m   [32m▶[39m /_astro/run-done.CiDGxpAz_Z25WTIX.webp [2m(before: 115kB, after: 47kB)[22m [2m(+137ms)[22m [2m(11/64)[22m
+[2m15:19:32[22m   [32m▶[39m /_astro/run-idle.CA4gz5Jq_Z1yyl33.webp [2m(before: 111kB, after: 44kB)[22m [2m(+141ms)[22m [2m(12/64)[22m
+[2m15:19:32[22m   [32m▶[39m /_astro/embed-acme.2QzmWSg0_Z29XCSe.webp [2m(before: 91kB, after: 74kB)[22m [2m(+197ms)[22m [2m(13/64)[22m
+[2m15:19:32[22m   [32m▶[39m /_astro/embed-birch.Wpgu1QTx_SCJp2.webp [2m(before: 89kB, after: 73kB)[22m [2m(+204ms)[22m [2m(14/64)[22m
+[2m15:19:32[22m   [32m▶[39m /_astro/run-done.CiDGxpAz_Z1mDttn.webp [2m(before: 115kB, after: 67kB)[22m [2m(+215ms)[22m [2m(15/64)[22m
+[2m15:19:32[22m   [32m▶[39m /_astro/node-light.YA9wkJ_V_ZPfVxh.webp [2m(before: 98kB, after: 19kB)[22m [2m(+60ms)[22m [2m(16/64)[22m
+[2m15:19:32[22m   [32m▶[39m /_astro/run-idle.CA4gz5Jq_ZPeTMs.webp [2m(before: 111kB, after: 62kB)[22m [2m(+219ms)[22m [2m(17/64)[22m
+[2m15:19:32[22m   [32m▶[39m /_astro/node-dark.Dj3xzOom_Zt04aI.webp [2m(before: 92kB, after: 18kB)[22m [2m(+50ms)[22m [2m(18/64)[22m
+[2m15:19:32[22m   [32m▶[39m /_astro/api-light.D3dW0WYo_1nfKE2.webp [2m(before: 92kB, after: 18kB)[22m [2m(+53ms)[22m [2m(19/64)[22m
+[2m15:19:32[22m   [32m▶[39m /_astro/api-dark.Db6jpxhN_Z2ryX3r.webp [2m(before: 91kB, after: 18kB)[22m [2m(+50ms)[22m [2m(20/64)[22m
+[2m15:19:32[22m   [32m▶[39m /_astro/node-light.YA9wkJ_V_1zlym8.webp [2m(before: 98kB, after: 32kB)[22m [2m(+86ms)[22m [2m(21/64)[22m
+[2m15:19:32[22m   [32m▶[39m /_astro/node-dark.Dj3xzOom_Z116EAV.webp [2m(before: 92kB, after: 31kB)[22m [2m(+85ms)[22m [2m(22/64)[22m
+[2m15:19:32[22m   [32m▶[39m /_astro/api-light.D3dW0WYo_UO2tC.webp [2m(before: 92kB, after: 31kB)[22m [2m(+81ms)[22m [2m(23/64)[22m
+[2m15:19:32[22m   [32m▶[39m /_astro/api-dark.Db6jpxhN_2dXnR0.webp [2m(before: 91kB, after: 31kB)[22m [2m(+81ms)[22m [2m(24/64)[22m
+[2m15:19:32[22m   [32m▶[39m /_astro/node-light.YA9wkJ_V_2w9Qi8.webp [2m(before: 98kB, after: 49kB)[22m [2m(+134ms)[22m [2m(25/64)[22m
+[2m15:19:32[22m   [32m▶[39m /_astro/api-light.D3dW0WYo_Z22eepS.webp [2m(before: 92kB, after: 48kB)[22m [2m(+120ms)[22m [2m(26/64)[22m
+[2m15:19:32[22m   [32m▶[39m /_astro/node-dark.Dj3xzOom_ZOgxAe.webp [2m(before: 92kB, after: 46kB)[22m [2m(+153ms)[22m [2m(27/64)[22m
+[2m15:19:32[22m   [32m▶[39m /_astro/api-dark.Db6jpxhN_k1LYg.webp [2m(before: 91kB, after: 47kB)[22m [2m(+137ms)[22m [2m(28/64)[22m
+[2m15:19:32[22m   [32m▶[39m /_astro/chat-light.Cetivzc4_Z1uio6t.webp [2m(before: 92kB, after: 18kB)[22m [2m(+55ms)[22m [2m(29/64)[22m
+[2m15:19:32[22m   [32m▶[39m /_astro/chat-dark.Sm55DZcN_1wqTPe.webp [2m(before: 88kB, after: 16kB)[22m [2m(+72ms)[22m [2m(30/64)[22m
+[2m15:19:33[22m   [32m▶[39m /_astro/chat-light.Cetivzc4_1ALe08.webp [2m(before: 92kB, after: 32kB)[22m [2m(+87ms)[22m [2m(31/64)[22m
+[2m15:19:33[22m   [32m▶[39m /_astro/chat-dark.Sm55DZcN_vhylM.webp [2m(before: 88kB, after: 30kB)[22m [2m(+91ms)[22m [2m(32/64)[22m
+[2m15:19:33[22m   [32m▶[39m /_astro/node-dark.Dj3xzOom_Z203J67.webp [2m(before: 92kB, after: 69kB)[22m [2m(+185ms)[22m [2m(33/64)[22m
+[2m15:19:33[22m   [32m▶[39m /_astro/node-light.YA9wkJ_V_Z1hSN7L.webp [2m(before: 98kB, after: 72kB)[22m [2m(+227ms)[22m [2m(34/64)[22m
+[2m15:19:33[22m   [32m▶[39m /_astro/run-done-phone.Brm-qAuc_1InAM1.webp [2m(before: 43kB, after: 13kB)[22m [2m(+35ms)[22m [2m(35/64)[22m
+[2m15:19:33[22m   [32m▶[39m /_astro/run-idle-phone.C39VKZKB_2w0u7X.webp [2m(before: 40kB, after: 11kB)[22m [2m(+37ms)[22m [2m(36/64)[22m
+[2m15:19:33[22m   [32m▶[39m /_astro/chat-light.Cetivzc4_18I6Uh.webp [2m(before: 92kB, after: 49kB)[22m [2m(+129ms)[22m [2m(37/64)[22m
+[2m15:19:33[22m   [32m▶[39m /_astro/run-done-phone.Brm-qAuc_ZR8ivG.webp [2m(before: 43kB, after: 25kB)[22m [2m(+73ms)[22m [2m(38/64)[22m
+[2m15:19:33[22m   [32m▶[39m /_astro/run-idle-phone.C39VKZKB_Z4vpaJ.webp [2m(before: 40kB, after: 22kB)[22m [2m(+67ms)[22m [2m(39/64)[22m
+[2m15:19:33[22m   [32m▶[39m /_astro/chat-dark.Sm55DZcN_Z2rKHxI.webp [2m(before: 88kB, after: 46kB)[22m [2m(+118ms)[22m [2m(40/64)[22m
+[2m15:19:33[22m   [32m▶[39m /_astro/embed-birch-phone.07IcMDPz_ZTKb34.webp [2m(before: 53kB, after: 13kB)[22m [2m(+32ms)[22m [2m(41/64)[22m
+[2m15:19:33[22m   [32m▶[39m /_astro/embed-acme-phone.DTjKUk-P_Z4Ly3l.webp [2m(before: 55kB, after: 15kB)[22m [2m(+36ms)[22m [2m(42/64)[22m
+[2m15:19:33[22m   [32m▶[39m /_astro/embed-birch-phone.07IcMDPz_ZVY26N.webp [2m(before: 53kB, after: 28kB)[22m [2m(+68ms)[22m [2m(43/64)[22m
+[2m15:19:33[22m   [32m▶[39m /_astro/run-done-phone.Brm-qAuc_38deE.webp [2m(before: 43kB, after: 33kB)[22m [2m(+82ms)[22m [2m(44/64)[22m
+[2m15:19:33[22m   [32m▶[39m /_astro/run-idle-phone.C39VKZKB_ZEAScx.webp [2m(before: 40kB, after: 30kB)[22m [2m(+81ms)[22m [2m(45/64)[22m
+[2m15:19:33[22m   [32m▶[39m /_astro/node-light-phone.Dkh9mZUz_1HllQW.webp [2m(before: 25kB, after: 12kB)[22m [2m(+29ms)[22m [2m(46/64)[22m
+[2m15:19:33[22m   [32m▶[39m /_astro/node-dark-phone.DxN2O2lc_AwCCw.webp [2m(before: 23kB, after: 11kB)[22m [2m(+30ms)[22m [2m(47/64)[22m
+[2m15:19:33[22m   [32m▶[39m /_astro/embed-acme-phone.DTjKUk-P_T9nhe.webp [2m(before: 55kB, after: 30kB)[22m [2m(+83ms)[22m [2m(48/64)[22m
+[2m15:19:33[22m   [32m▶[39m /_astro/node-dark-phone.DxN2O2lc_Z13dkHX.webp [2m(before: 23kB, after: 20kB)[22m [2m(+36ms)[22m [2m(49/64)[22m
+[2m15:19:33[22m   [32m▶[39m /_astro/node-light-phone.Dkh9mZUz_ZElCwA.webp [2m(before: 25kB, after: 21kB)[22m [2m(+40ms)[22m [2m(50/64)[22m
+[2m15:19:33[22m   [32m▶[39m /_astro/embed-birch-phone.07IcMDPz_ZLfSjP.webp [2m(before: 53kB, after: 44kB)[22m [2m(+98ms)[22m [2m(51/64)[22m
+[2m15:19:33[22m   [32m▶[39m /_astro/api-light-phone.BBt4LU8b_1bckub.webp [2m(before: 34kB, after: 9kB)[22m [2m(+29ms)[22m [2m(52/64)[22m
+[2m15:19:33[22m   [32m▶[39m /_astro/api-dark-phone.DqGnXLXy_X5lcO.webp [2m(before: 34kB, after: 9kB)[22m [2m(+28ms)[22m [2m(53/64)[22m
+[2m15:19:33[22m   [32m▶[39m /_astro/chat-light-phone.BJIPRsIV_2l0NIE.webp [2m(before: 62kB, after: 16kB)[22m [2m(+43ms)[22m [2m(54/64)[22m
+[2m15:19:33[22m   [32m▶[39m /_astro/embed-acme-phone.DTjKUk-P_Z1lCl8l.webp [2m(before: 55kB, after: 46kB)[22m [2m(+92ms)[22m [2m(55/64)[22m
+[2m15:19:33[22m   [32m▶[39m /_astro/api-light-phone.BBt4LU8b_1k4wLa.webp [2m(before: 34kB, after: 18kB)[22m [2m(+53ms)[22m [2m(56/64)[22m
+[2m15:19:33[22m   [32m▶[39m /_astro/api-dark-phone.DqGnXLXy_DjYCS.webp [2m(before: 34kB, after: 18kB)[22m [2m(+58ms)[22m [2m(57/64)[22m
+[2m15:19:33[22m   [32m▶[39m /_astro/chat-dark-phone.Dz603Lh4_qVeDu.webp [2m(before: 59kB, after: 15kB)[22m [2m(+36ms)[22m [2m(58/64)[22m
+[2m15:19:33[22m   [32m▶[39m /_astro/api-light-phone.BBt4LU8b_Z25UBOu.webp [2m(before: 34kB, after: 25kB)[22m [2m(+65ms)[22m [2m(59/64)[22m
+[2m15:19:33[22m   [32m▶[39m /_astro/chat-light-phone.BJIPRsIV_Z1Noj2S.webp [2m(before: 62kB, after: 33kB)[22m [2m(+78ms)[22m [2m(60/64)[22m
+[2m15:19:33[22m   [32m▶[39m /_astro/api-dark-phone.DqGnXLXy_Z1ft97N.webp [2m(before: 34kB, after: 25kB)[22m [2m(+69ms)[22m [2m(61/64)[22m
+[2m15:19:33[22m   [32m▶[39m /_astro/chat-dark-phone.Dz603Lh4_ZFiM3X.webp [2m(before: 59kB, after: 31kB)[22m [2m(+75ms)[22m [2m(62/64)[22m
+[2m15:19:33[22m   [32m▶[39m /_astro/chat-light-phone.BJIPRsIV_2vPowS.webp [2m(before: 62kB, after: 45kB)[22m [2m(+75ms)[22m [2m(63/64)[22m
+[2m15:19:33[22m   [32m▶[39m /_astro/chat-dark-phone.Dz603Lh4_2lYtJh.webp [2m(before: 59kB, after: 44kB)[22m [2m(+62ms)[22m [2m(64/64)[22m
+[2m15:19:33[22m [32m✓ Completed in 1.50s.
 [39m
-[2m15:01:47[22m [34m[build][39m [32m✓ Completed in 12.63s.[39m
-[2m15:01:47[22m [34m[starlight:pagefind][39m Building search index with Pagefind...
-[2m15:01:47[22m [34m[starlight:pagefind][39m Found 87 HTML files.
-[2m15:01:47[22m [34m[starlight:pagefind][39m Finished building search index in 702ms.
+[2m15:19:33[22m [34m[build][39m [32m✓ Completed in 9.96s.[39m
+[2m15:19:33[22m [34m[starlight:pagefind][39m Building search index with Pagefind...
+[2m15:19:33[22m [34m[starlight:pagefind][39m Found 90 HTML files.
+[2m15:19:34[22m [34m[starlight:pagefind][39m Finished building search index in 564ms.
 
  validating links 
 
@@ -193,7 +196,7 @@
 · All internal links are valid. ·
 ╰─                             ─╯
 
-[2m15:01:47[22m [34m[@astrojs/sitemap][39m `sitemap-index.xml` created at `dist`
-[2m15:01:47[22m [34m[build][39m 87 page(s) built in [1m17.69s[22m
-[2m15:01:47[22m [34m[build][39m [1mComplete![22m
-Checked 10160 links in 87 built pages: all resolve.
+[2m15:19:34[22m [34m[@astrojs/sitemap][39m `sitemap-index.xml` created at `dist`
+[2m15:19:34[22m [34m[build][39m 90 page(s) built in [1m13.78s[22m
+[2m15:19:34[22m [34m[build][39m [1mComplete![22m
+Checked 10753 links in 90 built pages: all resolve.
