@@ -2,6 +2,7 @@ package sqlnode_test
 
 import (
 	"context"
+	"errors"
 	"net"
 	"net/url"
 	"os"
@@ -450,6 +451,39 @@ func TestConcurrentRunsNeverShareAConnection(t *testing.T) {
 		}()
 	}
 	group.Wait()
+}
+
+// A workflow told that an insert failed can ask which rule it broke.
+func TestAFailedStatementSaysWhichRuleItBroke(t *testing.T) {
+	live := newLivePostgres(t, 1, time.Minute)
+	connection := live.open(t)
+	defer connection.Close()
+	run(t, connection, "CREATE TEMP TABLE said_accounts (email text CONSTRAINT said_accounts_email_key UNIQUE, age int CONSTRAINT said_adult CHECK (age > 17), name text NOT NULL)")
+	run(t, connection, "INSERT INTO said_accounts VALUES ('a@example.com', 20, 'Ada')")
+	fails := func(statement string) map[string]any {
+		t.Helper()
+		_, err := connection.Query(context.Background(), statement, nil, sqlnode.Limits{})
+		if err == nil {
+			t.Fatalf("%s succeeded", statement)
+		}
+		var said interface{ ItemErrorFields() map[string]any }
+		if !errors.As(err, &said) {
+			t.Fatalf("%s: %v says nothing", statement, err)
+		}
+		return said.ItemErrorFields()
+	}
+	if got := fails("INSERT INTO said_accounts VALUES ('a@example.com', 20, 'Eve') RETURNING email"); got["code"] != "23505" || got["constraint"] != "said_accounts_email_key" || got["table"] != "said_accounts" {
+		t.Errorf("a duplicate says %v", got)
+	}
+	if got := fails("INSERT INTO said_accounts VALUES ('b@example.com', 2, 'Bo') RETURNING email"); got["code"] != "23514" || got["constraint"] != "said_adult" {
+		t.Errorf("a failed check says %v", got)
+	}
+	if got := fails("INSERT INTO said_accounts VALUES ('c@example.com', 20, NULL) RETURNING email"); got["code"] != "23502" || got["column"] != "name" {
+		t.Errorf("a missing value says %v", got)
+	}
+	if got := fails("SELECT nothing FROM nowhere"); got["code"] != "42P01" || len(got) != 1 {
+		t.Errorf("a missing table says %v", got)
+	}
 }
 
 // Many runs at once take turns with the connections that are kept, instead of

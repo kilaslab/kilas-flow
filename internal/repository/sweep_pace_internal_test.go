@@ -5,6 +5,10 @@ import (
 	"errors"
 	"testing"
 	"time"
+
+	"github.com/glebarez/sqlite"
+	"gorm.io/driver/postgres"
+	"gorm.io/gorm"
 )
 
 func TestASweepSizesItsBatchesByTheTimeTheyTake(t *testing.T) {
@@ -16,7 +20,7 @@ func TestASweepSizesItsBatchesByTheTimeTheyTake(t *testing.T) {
 		"one row is too much": 300 * time.Millisecond,
 	} {
 		t.Run(name, func(t *testing.T) {
-			pace := newSweepPace(DefaultExecutionPruneBatch)
+			pace := newSweepPace(dialect("sqlite"), DefaultExecutionPruneBatch)
 			var busy, idle time.Duration
 			for round := range 50 {
 				elapsed := time.Duration(pace.batch) * perRow
@@ -43,9 +47,30 @@ func TestASweepSizesItsBatchesByTheTimeTheyTake(t *testing.T) {
 			}
 		})
 	}
-	if pace := newSweepPace(2); pace.batch != 2 || pace.took(0) != 0 || pace.batch != 2 {
+	if pace := newSweepPace(dialect("sqlite"), 2); pace.batch != 2 || pace.took(0) != 0 || pace.batch != 2 {
 		t.Errorf("a sweep limited to 2 takes %d", pace.batch)
 	}
+}
+
+// On PostgreSQL a batch spends most of its time on the way to the server and
+// back, 50 ms and more on some networks and the same for one row as for a
+// hundred. Paced by the clock, its batches would shrink to a row each and the
+// sweep would never catch up with the runs that come in.
+func TestASweepOnPostgresKeepsItsBatchesFull(t *testing.T) {
+	pace := newSweepPace(dialect("postgres"), DefaultExecutionPruneBatch)
+	for range 20 {
+		if pause := pace.took(80 * time.Millisecond); pause != 0 || pace.batch != DefaultExecutionPruneBatch {
+			t.Fatalf("the sweep rests for %s and goes on with batches of %d", pause, pace.batch)
+		}
+	}
+}
+
+// dialect is a database of that kind that nothing connects to.
+func dialect(name string) *gorm.DB {
+	if name == "sqlite" {
+		return &gorm.DB{Config: &gorm.Config{Dialector: sqlite.Open("")}}
+	}
+	return &gorm.DB{Config: &gorm.Config{Dialector: postgres.Open("")}}
 }
 
 func TestAShutdownEndsASweepsRest(t *testing.T) {

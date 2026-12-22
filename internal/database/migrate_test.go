@@ -56,6 +56,7 @@ var postBaselineTables = []string{
 	"workflow_metadata",
 	"usage_model_days",
 	"usage_days",
+	"usage_day_shares",
 	"execution_plans",
 	"vector_store_documents",
 	"outbound_events",

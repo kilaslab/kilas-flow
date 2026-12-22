@@ -123,8 +123,8 @@ func (store *GORMExecutionStore) RecordFinished(ctx context.Context, runs []Fini
 				}
 			}
 		}
-		// Last, as in recordUsage: every run of a tenant adds to the same row,
-		// whose lock is held until this commits.
+		// Last, as in recordUsage: the row a tenant's runs add to is locked
+		// until this commits.
 		return usage.write(tx)
 	})
 }

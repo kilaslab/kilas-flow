@@ -107,6 +107,8 @@ export const STUB_EXECUTED = [
 	'kilasflow.renameKeys@1',
 	'kilasflow.compareDatasets@1',
 	'kilasflow.crypto@1',
+	// Signs and verifies in the login of node-coverage.spec.ts.
+	'kilasflow.jwt@1',
 	'kilasflow.xml@1',
 	'kilasflow.markdown@1',
 	'kilasflow.compression@1',

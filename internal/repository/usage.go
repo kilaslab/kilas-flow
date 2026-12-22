@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -40,6 +41,24 @@ type usageDayModel struct {
 
 func (usageDayModel) TableName(namer schema.Namer) string {
 	return namer.TableName("usage_days")
+}
+
+// usageDayShareModel is a part of one usageDayModel row's counters, written
+// there because the row itself was taken (migration 000057). What a day used is
+// its row plus its shares.
+type usageDayShareModel struct {
+	TenantID   string `gorm:"primaryKey;size:64"`
+	Day        string `gorm:"primaryKey;size:10"`
+	Trigger    string `gorm:"primaryKey;size:32"`
+	Status     string `gorm:"primaryKey;size:32"`
+	Share      int    `gorm:"primaryKey;autoIncrement:false"`
+	Executions int64  `gorm:"not null;default:0"`
+	DurationMs int64  `gorm:"not null;default:0"`
+	NodeRuns   int64  `gorm:"not null;default:0"`
+}
+
+func (usageDayShareModel) TableName(namer schema.Namer) string {
+	return namer.TableName("usage_day_shares")
 }
 
 // usageModelDayModel is one tenant's calls to one model on one UTC day.
@@ -109,9 +128,9 @@ func recordUsage(tx *gorm.DB, tenantID, executionID string) error {
 		Pluck("ai_log", &logs).Error; err != nil {
 		return fmt.Errorf("read call logs for usage: %w", err)
 	}
-	// Written after everything has been read. Every run of a tenant adds to the
-	// same row of the day, whose lock is held until this transaction commits,
-	// so each read in between made all the tenant's other runs wait for it.
+	// Written after everything has been read, because the rows written here stay
+	// locked until this transaction commits, and other runs of the tenant add to
+	// them too.
 	day, byModel := usageOf(model, nodeRuns, logs)
 	if err := upsertUsageDay(tx, day); err != nil {
 		return err
@@ -182,12 +201,70 @@ func usageOf(model executionModel, nodeRuns int64, logs []json.RawMessage) (usag
 	}, byModel
 }
 
+// usageDayShares is how many shares a day's row can have, which is about how
+// many runs of one tenant can end at the same moment without waiting for each
+// other.
+const usageDayShares = 32
+
+// nextUsageShare deals the shares out in turn, so the runs this process ends
+// together take different ones.
+var nextUsageShare atomic.Uint32
+
+// upsertUsageDay adds row to the ledger. The stored row stays locked until tx
+// commits, and every run of the tenant adds to the same one, so on PostgreSQL a
+// run that finds it taken does not wait: it adds itself to a share of it.
 func upsertUsageDay(tx *gorm.DB, row usageDayModel) error {
+	if isPostgres(tx) {
+		added, taken, err := addToUsageDay(tx, row)
+		switch {
+		case err != nil:
+			return fmt.Errorf("record execution usage: %w", err)
+		case added:
+			return nil
+		case taken:
+			share := usageDayShareModel{
+				TenantID: row.TenantID, Day: row.Day, Trigger: row.Trigger, Status: row.Status,
+				Share:      int(nextUsageShare.Add(1) % usageDayShares),
+				Executions: row.Executions, DurationMs: row.DurationMs, NodeRuns: row.NodeRuns,
+			}
+			if err := upsertUsage(tx, "usage_day_shares", share, []string{"tenant_id", "day", "trigger", "status", "share"},
+				[]string{"executions", "duration_ms", "node_runs"}); err != nil {
+				return fmt.Errorf("record execution usage: %w", err)
+			}
+			return nil
+		}
+		// The day's first run makes its row, and the runs that end beside it
+		// queue for it, that one time.
+	}
 	if err := upsertUsage(tx, "usage_days", row, []string{"tenant_id", "day", "trigger", "status"},
 		[]string{"executions", "duration_ms", "node_runs"}); err != nil {
 		return fmt.Errorf("record execution usage: %w", err)
 	}
 	return nil
+}
+
+// addToUsageDay adds row to the stored row unless another transaction holds it.
+// taken reports that there is one, held.
+func addToUsageDay(tx *gorm.DB, row usageDayModel) (added, taken bool, err error) {
+	table := tx.Statement.Quote(tx.NamingStrategy.TableName("usage_days"))
+	key := []any{row.TenantID, row.Day, row.Trigger, row.Status}
+	result := tx.Exec(`WITH free AS (
+	SELECT tenant_id, day, "trigger", status FROM `+table+`
+	WHERE tenant_id = ? AND day = ? AND "trigger" = ? AND status = ? FOR UPDATE SKIP LOCKED
+)
+UPDATE `+table+` AS stored
+SET executions = stored.executions + ?, duration_ms = stored.duration_ms + ?, node_runs = stored.node_runs + ?
+FROM free
+WHERE stored.tenant_id = free.tenant_id AND stored.day = free.day AND stored."trigger" = free."trigger" AND stored.status = free.status`,
+		append(key, row.Executions, row.DurationMs, row.NodeRuns)...)
+	if result.Error != nil || result.RowsAffected > 0 {
+		return result.Error == nil, false, result.Error
+	}
+	var stored int64
+	err = tx.Model(&usageDayModel{}).
+		Where(`tenant_id = ? AND day = ? AND "trigger" = ? AND status = ?`, row.TenantID, row.Day, row.Trigger, row.Status).
+		Count(&stored).Error
+	return false, stored > 0, err
 }
 
 func upsertUsageModelDay(tx *gorm.DB, row usageModelDayModel) error {
@@ -319,6 +396,14 @@ func (store *GORMUsageStore) Usage(ctx context.Context, tenant TenantScope, quer
 		Find(&days).Error; err != nil {
 		return Usage{}, fmt.Errorf("read usage: %w", err)
 	}
+	var shares []usageDayModel
+	if err := db.Model(&usageDayShareModel{}).
+		Select(`tenant_id, day, "trigger", status, SUM(executions) AS executions, SUM(duration_ms) AS duration_ms, SUM(node_runs) AS node_runs`).
+		Where("tenant_id = ? AND day >= ? AND day <= ?", tenant.ID, query.From, query.To).
+		Group(`tenant_id, day, "trigger", status`).Scan(&shares).Error; err != nil {
+		return Usage{}, fmt.Errorf("read usage: %w", err)
+	}
+	days = append(days, shares...)
 	type executionKey struct{ period, trigger, status string }
 	executions := map[executionKey]*UsageRow{}
 	for _, day := range days {

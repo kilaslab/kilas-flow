@@ -75,7 +75,7 @@ func (store *GORMExecutionStore) PruneExpired(
 	// long sweep cannot chase a moving cutoff and never terminate.
 	cutoff := time.Now().UTC().Add(-policy.MaxAge)
 
-	pace := newSweepPace(batch)
+	pace := newSweepPace(store.db, batch)
 	total := 0
 	for {
 		// Between batches rather than inside one: a shutdown stops the sweep at

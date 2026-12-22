@@ -82,7 +82,7 @@ func (store *GORMExecutionStore) DiscardUnsaved(
 		batch = DefaultExecutionPruneBatch
 	}
 	due := dueUnsaved(now.UTC())
-	pace := newSweepPace(batch)
+	pace := newSweepPace(store.db, batch)
 	total := 0
 	for {
 		if err := ctx.Err(); err != nil {

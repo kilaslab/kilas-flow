@@ -1,0 +1,62 @@
+{
+	"schemaVersion": 1,
+	"name": "Nightly: expire unpaid orders",
+	"nodes": [
+		{
+			"id": "n1",
+			"name": "Every night",
+			"type": "kilasflow.schedule",
+			"typeVersion": 1,
+			"position": {
+				"x": 0,
+				"y": 0
+			},
+			"parameters": {
+				"rule": {
+					"interval": [
+						{
+							"field": "days",
+							"triggerAtHour": 1
+						}
+					]
+				}
+			}
+		},
+		{
+			"id": "n2",
+			"name": "Expire and restock",
+			"type": "kilasflow.postgres",
+			"typeVersion": 2,
+			"position": {
+				"x": 300,
+				"y": 0
+			},
+			"parameters": {
+				"operation": "executeQuery",
+				"query": "WITH gone AS (UPDATE orders SET status = 'expired' WHERE status = 'pending' AND created_at < now() - $1::interval RETURNING id),\nback AS (SELECT product_id, sum(qty) AS qty FROM order_items WHERE order_id IN (SELECT id FROM gone) GROUP BY 1),\nrestock AS (UPDATE products p SET stock = p.stock + back.qty FROM back WHERE p.id = back.product_id RETURNING 1)\nSELECT (SELECT count(*) FROM gone)::int AS expired, (SELECT count(*) FROM restock)::int AS products",
+				"queryParameters": {
+					"mode": "expression",
+					"value": "{{ JSON.stringify([$vars.EXPIRE_AFTER ?? '30 minutes']) }}"
+				}
+			},
+			"credentials": {
+				"postgres": "postgres"
+			}
+		}
+	],
+	"connections": [
+		{
+			"id": "c1",
+			"kind": "main",
+			"source": {
+				"nodeId": "n1",
+				"port": "main"
+			},
+			"target": {
+				"nodeId": "n2",
+				"port": "main"
+			}
+		}
+	],
+	"settings": {}
+}

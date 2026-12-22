@@ -35,6 +35,19 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- **A workflow can log users in without a Code node.** The Crypto node hashes a
+  password (Argon2id) and checks one, against its own hashes or the bcrypt ones
+  other frameworks and Supabase store. The new **JWT** node signs a token with
+  the same JWT Auth credential an API Endpoint verifies its callers with, and
+  verifies or decodes one. See
+  [Sign up and log in](docs/src/content/docs/guides/sign-up-and-log-in.md).
+- **A failed SQL statement says which rule it broke.** On the error output,
+  `{{ $json.error.code }}` is the PostgreSQL SQLSTATE or MySQL error number, with
+  `constraint`, `table` and `column` where PostgreSQL names them, so a workflow
+  can answer "that address is taken" without searching the message.
+- **Redis Set can store only if the key does not exist,** or only if it does,
+  and tells the item which happened. That is a lock, or a guard against doing a
+  thing twice, decided by Redis in one command.
 - **An API Endpoint can run its workflow in memory.** Set the node's *Execution*
   to **Fast** and the server runs the workflow as soon as the request arrives and
   saves the run after answering, instead of queueing it and saving every step.
@@ -726,6 +739,19 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Changed
 
+- **Runs of one tenant no longer wait for each other in PostgreSQL.** Two rows
+  were in everybody's way: the notice that wakes other processes was sent inside
+  the transaction that queues a run, and PostgreSQL commits those one at a time
+  for the whole server; and every run metered itself on one row of the day and
+  held it until it was on disk. Now the notice follows the commit, and a run that
+  finds the day's usage row taken uses a share of it (`usage_day_shares`,
+  migration 57). On a disk that takes 2.6 ms for a write, API requests from 32
+  callers went from 108 to 288 a second. On a disk ten times as fast nothing
+  changes there.
+- **An idle server asks its database a sixth of what it did**: 54 statements a
+  second with 32 workers, where it was 344. Looking for work that is not there is
+  one read instead of a transaction with four, a run's live events are relayed to
+  other processes together, and a run asks for 38 statements instead of 56.
 - **The website is new.** The home page shows the editor running a workflow, the
   install commands, the embedding code beside what a customer sees, the measured
   comparison with n8n and what is not built yet. The site uses the editor's
@@ -1010,6 +1036,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 - **The server no longer warns about settings that are Docker Compose's.**
   Setting `KILASFLOW_HOST_PORT` or `KILASFLOW_IMAGE` in `.env`, as the Compose
   files ask, made it log that the key "matches nothing and was ignored".
+- **A workflow can log somebody in with a cookie.** A Respond to Webhook node that
+  sent `Set-Cookie`, or a header such as `X-Token`, answered its caller with the
+  text `[redacted]`. The caller now gets what the workflow wrote, also when another
+  process ran it. Whoever reads the run sees `[redacted]` in those headers, and now
+  also for a token inside a JSON body, which was shown in full before.
 - An execution's canvas names an agent's ports as the editor does, in rows,
   instead of printing three or four names over each other.
 - **An object an expression builds leaves out what is not there.**
@@ -1071,8 +1102,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   `execution.retention` set, the sweep that runs every fifteen minutes deleted
   its batches back to back, and SQLite has one connection to share: in a load
   test, clearing 8,500 runs kept webhook callers waiting for up to 23 seconds.
-  A sweep now works in batches of about 50 ms and rests three times as long
-  after each. Two indexes keep those batches short however long the history is.
+  On SQLite a sweep now works in batches of about 50 ms and rests three times
+  as long after each. Two indexes keep those batches short however long the history is.
 - A batch of any Loop Over Items no longer starts afresh the 100-pass count of
   a poll through a Wait that the Loop Over Items is not wrapped around, so a
   poll that feeds batches on every pass still stops at its cap.
@@ -1101,6 +1132,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   answered `401`, as if the sign-in were no good, and the page of a waiting
   form said that the form was gone. All of them are now `503` with
   `Retry-After`. Nothing was accepted and lost before, and nothing is now.
+- **A webhook delivery is no longer lost when the server or its database dies
+  while accepting it.** The delivery's identifier was remembered before its run
+  was stored, so when a crash fell between the two, the sender's retries were
+  answered as duplicates for five minutes and nothing ever ran. A retry now
+  finds that out and runs the delivery, once. The same holds for an event a
+  host publishes with an `eventId`, where a publisher that hung up was enough.
   An API Endpoint does the same, where it used to answer `404`.
 - Skeleton rows in the light theme are dark enough to read as placeholders (1.3:1 on the page, was 1.18:1).
 

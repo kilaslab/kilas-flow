@@ -11,8 +11,12 @@ import (
 // out. SQLite has one writer and this server one connection to it, so with the
 // batches back to back every query of a request waits for a batch of its own:
 // clearing a quarter of an hour's runs kept webhook callers waiting for up to
-// 23 seconds in a load test. PostgreSQL has room beside a sweep, and loses
-// nothing by the sweep taking a little longer.
+// 23 seconds in a load test.
+//
+// PostgreSQL has room beside a sweep, so there the batches stay full and
+// follow one another. Pacing them would do harm: what a batch takes there is
+// mostly the way to the server and back, the same for one row as for many, and
+// batches made smaller for it would fall behind the runs that come in.
 const (
 	// sweepBatchTime is how long one batch should hold the database.
 	sweepBatchTime = 50 * time.Millisecond
@@ -33,15 +37,23 @@ const (
 type sweepPace struct {
 	// batch is how many rows the next transaction takes, limit its most.
 	batch, limit int
+	// free is a sweep that takes full batches and no rest.
+	free bool
 }
 
-func newSweepPace(limit int) *sweepPace {
+func newSweepPace(db *gorm.DB, limit int) *sweepPace {
+	if db.Dialector.Name() != "sqlite" {
+		return &sweepPace{batch: limit, limit: limit, free: true}
+	}
 	return &sweepPace{batch: min(sweepFirstBatch, limit), limit: limit}
 }
 
 // took learns from a batch that held the database for this long, and answers
 // how long to leave it alone.
 func (pace *sweepPace) took(elapsed time.Duration) time.Duration {
+	if pace.free {
+		return 0
+	}
 	next := 2 * pace.batch
 	if elapsed > 0 {
 		next = min(next, int(time.Duration(pace.batch)*sweepBatchTime/elapsed))

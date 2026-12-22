@@ -1,7 +1,9 @@
 package handlers
 
 import (
+	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/ai"
@@ -61,5 +63,24 @@ func TestAnUnregisteredEventNameFallsBackToANamedFrame(t *testing.T) {
 	}
 	if reflect.TypeOf(typed) != reflect.TypeOf(schema) {
 		t.Fatalf("typedEvent(unknown) = %T, want the fallback %T", typed, schema)
+	}
+}
+
+// The answer to a webhook's caller is published as the caller gets it. A reader
+// of the live feed is not that caller.
+func TestTheLiveFeedWithholdsWhatACallerWasHanded(t *testing.T) {
+	broker := events.NewBroker(events.BrokerOptions{})
+	subscription := broker.Subscribe("tenant", "exec_1", 0)
+	defer subscription.Close()
+	broker.Publish(events.Event{
+		TenantID: "tenant", ExecutionID: "exec_1", Type: events.WebhookResponse,
+		Data: json.RawMessage(`{"body":"{\"token\":\"s3cret\"}","headers":{"Set-Cookie":"s3cret"}}`),
+	})
+	published := <-subscription.Events()
+	if strings.Count(string(published.Data), "s3cret") != 2 {
+		t.Errorf("published %s, want the caller's answer as it is", published.Data)
+	}
+	if shown := executionEventResource(published); strings.Contains(string(shown.Data), "s3cret") {
+		t.Errorf("the feed shows %s", shown.Data)
 	}
 }
