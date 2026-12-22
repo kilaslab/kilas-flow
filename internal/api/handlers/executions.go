@@ -581,7 +581,24 @@ func (handler *Executions) StreamEvents(ctx context.Context, input *executionEve
 			return
 		}
 	}
+	// released ends a stream the broker dropped: its history was released, or
+	// the process is shutting down. A client watching a finished run still
+	// needs its outcome, so it gets the same frame a run with no events left
+	// would have produced, from a record read again because the run may have
+	// ended since the stream opened.
+	released := func() {
+		if !gated {
+			return
+		}
+		if latest, found := handler.streamRecord(ctx, input.ID); found {
+			record = latest
+		}
+		if terminal, ok := syntheticTerminal(record); ok {
+			sendSyntheticTerminal(send, lastSent, terminal)
+		}
+	}
 	if !open {
+		released()
 		return
 	}
 
@@ -600,15 +617,7 @@ func (handler *Executions) StreamEvents(ctx context.Context, input *executionEve
 			}
 		case event, stillOpen := <-subscription.Events():
 			if !stillOpen {
-				// The broker dropped this stream — its history was released,
-				// or the process is shutting down. A client watching a
-				// finished run still needs its outcome, so it gets the same
-				// frame a run with no events left would have produced.
-				if gated {
-					if terminal, ok := syntheticTerminal(record); ok {
-						sendSyntheticTerminal(send, lastSent, terminal)
-					}
-				}
+				released()
 				return
 			}
 			if err := sendEvent(event); err != nil {

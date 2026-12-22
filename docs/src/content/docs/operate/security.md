@@ -190,7 +190,7 @@ HMAC over the raw body for WAHA — and a failed check is a `401` with no run
 recorded. Where being unguessable is not enough, set `webhook.require_auth` to
 turn that posture into a required-credential one: it refuses any delivery to a
 trigger that does not authenticate its callers with a `403` naming the workflow
-and the fix, and the boot log states which posture is running.
+(except on an API endpoint) and the fix, and the boot log states which posture is running.
 
 **A page a workflow returns cannot act as the instance.** Webhook answers
 share the dashboard's origin, and a Respond to Webhook node writes whatever

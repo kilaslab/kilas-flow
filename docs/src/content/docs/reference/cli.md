@@ -1334,7 +1334,8 @@ kilasflow mcp serve   # the server comes from KILASFLOW_URL, the credential from
   `--token`, `--config` and `KILASFLOW_URL`/`KILASFLOW_TOKEN` are resolved once,
   when `mcp serve` starts, and every tool call inherits what was resolved; none
   of them is a tool property, so a credential never travels through a client's
-  transcript. `--timeout` is the deadline for one tool call.
+  transcript. `--timeout` is the deadline for one tool call; with `--http` it
+  must be above zero, because calls are answered one at a time.
 - **stdin belongs to the protocol.** `--file -` and `--body -` read standard
   input, and on `mcp serve` that stream is the transport: a call asking for `-`
   is refused with a message naming the way out rather than swallowing the next

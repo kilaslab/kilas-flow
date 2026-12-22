@@ -328,7 +328,7 @@ docs-snippets-check: ## Type-check the docs' SDK snippets and compare quoted cod
 	node $(DOCS_DIR)/scripts/check-snippets.mjs
 
 # The registry half of the same check, for after a release.
-# SDK_SPEC=@kilaslab/flow-sdk@0.2.0 checks another version.
+# SDK_SPEC=@kilaslab/flow-sdk@X.Y.Z checks another version.
 .PHONY: sdk-verify-published
 sdk-verify-published: export KILASFLOW_SDK_SPEC = $(SDK_SPEC)
 sdk-verify-published: ## Install @kilaslab/flow-sdk from npm and check it (needs a published release)

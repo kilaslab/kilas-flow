@@ -7,7 +7,7 @@ labels:
     - release
     - distribution
 created: "2026-12-14T18:07:21Z"
-updated: "2026-12-15T22:48:13Z"
+updated: "2026-12-22T05:30:00Z"
 ---
 # Description
 
@@ -54,3 +54,19 @@ page's version.
 # Progress (2026-12-16)
 
 Pre-flight done in one commit on `main` (chore/release-0.2.0): `@kilaslab/flow-sdk`, `@kilaslab/flow-react`, `@kilaslab/flow-vue` and the new `@kilaslab/flow-svelte` are `0.2.0` with SDK peer `^0.2.0`; the root CHANGELOG's `[Unreleased]` is `[0.2.0] - 2026-12-16`; the package changelogs have `## 0.2.0`; the install, embed-quickstart and deploy guides name `v0.2.0` (#289). Every release gate passes locally. Still the owner's: pushing the tags `v0.2.0`, `sdk-v0.2.0`, then `flow-react-v0.2.0`, `flow-vue-v0.2.0`, `flow-svelte-v0.2.0` (CONTRIBUTING "Releasing"), and the `NPM_TOKEN` bootstrap secret for the three wrappers' first publish.
+
+# Progress (2026-12-22)
+
+Waits for the owner to push the tags. Checked today: the only tags are `v0.1.0`
+and `sdk-v0.1.0`, the registry has no `v0.2.0` image, npm has `@kilaslab/flow-sdk`
+0.1.0 only, and the three wrappers are not on npm.
+
+- The docs no longer have to change on release day. The install page builds the
+  checkout first and shows how to run any release, so the last criterion's "the
+  install page names the new version" is now only the optional bump of the example
+  version listed under "Releasing" in CONTRIBUTING.md.
+- The 16 December pre-flight has gone stale: `main` moved on. Before tagging,
+  move `[Unreleased]` into `[0.2.0]` in the root CHANGELOG, and the
+  `## Unreleased` bullets of the SDK and the three wrappers under their
+  `## 0.2.0`. `release.mjs facts` passes for `sdk-v0.2.0` today and refuses all
+  three wrapper tags, because `sdk/CHANGELOG.md` has 5 bullets under Unreleased.

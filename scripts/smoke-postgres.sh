@@ -39,7 +39,33 @@ cleanup() {
 	docker rm -f "$app_container" >/dev/null 2>&1 || true
 	$compose down -v --remove-orphans >/dev/null 2>&1 || true
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+# Exiting is what runs cleanup. Without it an interrupted pull would count as
+# one failed try and the script would carry on.
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+# A registry blob that fails to download is not a verdict on the image under
+# test: one did on 2026-12-22 and turned main red with no code at fault. Three
+# tries ride out such a blip; an image that is really gone still fails.
+retry() {
+	attempt=1
+	until "$@"; do
+		if [ "$attempt" -ge 3 ]; then
+			echo "smoke-postgres: failed three times: $*" >&2
+			return 1
+		fi
+		echo "smoke-postgres: attempt $attempt of 3 failed; retrying in $((attempt * 10))s: $*" >&2
+		sleep $((attempt * 10))
+		attempt=$((attempt + 1))
+	done
+}
+
+# Pulls only what this machine does not already have, so a run without a
+# network keeps working on cached images.
+pull_go_image() {
+	docker image inspect golang:1.27-alpine >/dev/null 2>&1 || docker pull -q golang:1.27-alpine
+}
 
 wait_for_postgres() {
 	container=$($compose ps -q postgres)
@@ -80,6 +106,9 @@ docker info >/dev/null
 if [ "${KILASFLOW_SMOKE_SKIP_BUILD:-0}" != 1 ]; then
 	make docker
 fi
+# shellcheck disable=SC2086 # $compose is a command line, split on purpose.
+retry $compose pull --policy missing postgres
+retry pull_go_image
 $compose up -d postgres
 wait_for_postgres
 

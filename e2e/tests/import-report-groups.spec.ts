@@ -75,10 +75,13 @@ test('the import report reads a cause once, wraps inside its drawer, and shows a
 	await expectNoSidewaysScroll(drawer);
 
 	// The reason is read in full where it is, not past the drawer's edge.
-	const reason = await entries.first().locator('[data-diagnostic-reason]').boundingBox();
-	const panel = await drawer.boundingBox();
-	expect(reason && panel).toBeTruthy();
-	expect(reason!.x + reason!.width).toBeLessThanOrEqual(panel!.x + panel!.width);
+	// Both edges are read in one step: the drawer slides in, so two reads a
+	// round trip apart measure it at two places.
+	const edges = await drawer.evaluate((panel) => ({
+		reason: panel.querySelector('[data-diagnostic-reason]')!.getBoundingClientRect().right,
+		panel: panel.getBoundingClientRect().right
+	}));
+	expect(edges.reason).toBeLessThanOrEqual(edges.panel);
 
 	// Its name shows the far node: the drawer closes, the node is selected,
 	// the view has moved to it, and focus is on it rather than back on the

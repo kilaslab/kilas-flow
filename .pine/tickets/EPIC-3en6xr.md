@@ -8,7 +8,7 @@ labels:
     - design-system
     - visual-revamp
 created: "2026-09-23T03:05:15Z"
-updated: "2026-09-23T03:05:15Z"
+updated: "2026-12-22T05:30:00Z"
 ---
 
 # Description
@@ -86,3 +86,26 @@ This epic owns the visual system. Behaviour and rendering bugs already filed sta
 
 - `frontend-visual-audit.md`: the full audit, with exclusion zones, directions, the draft token block, motion, density and verification tooling
 - `direction-preview.png`: Kunyit, Cetak Biru and Serai side by side
+
+# Progress (2026-12-22)
+
+Children by status, counted from the ticket files: 17 in all, 10 done, 5 doing,
+2 todo. The epic stays open for the criteria these seven still have unticked:
+
+- FEAT-xj5tv6 (doing): a sticky-note fixture for templates 1750, 1747 and 6270,
+  and brand logos whose own colour is close to the error red. The second is a
+  product call: a logo in its real colours, or one that never reads as an error.
+- FEAT-pqnxx4 (doing): the Atkinson Hyperlegible Next font, self-hosted, at most
+  120 KB for Latin. It needs a new dependency.
+- FEAT-npc3ge (doing): the inspector opens at 320 px on a first visit instead of
+  360. The one-line fix broke the context-menu test in CI and was pulled; the
+  cause is not found.
+- FEAT-ys734v (doing) and FEAT-zhdxc4 (todo): frame budgets on the 300-node
+  fixture for the picker and the inspector, a trail test for the zoom controls,
+  a layout-shift bound for the inspector's skeleton, and a reduced-motion check
+  on a live run.
+- FEAT-f3hx3a (doing): row actions of credentials, data tables and settings move
+  into the overflow menu; one button per row at most; right-aligned numbers.
+- FEAT-38je8w (todo): icon sizes checked in the DOM. Its 20 px canvas glyph
+  conflicts with the 32 px tiles that came with the real logos, so that criterion
+  needs a decision before work.

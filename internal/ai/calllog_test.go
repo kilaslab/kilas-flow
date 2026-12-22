@@ -187,6 +187,11 @@ func TestCallLogCutsLongTextAndSaysHowLongItWas(t *testing.T) {
 	if strings.Contains(string(tool.Input), "abc123") {
 		t.Errorf("tool input kept a value under a credential key: %.80s", tool.Input)
 	}
+	// Indentation is not content: arguments that fit without it stay an object.
+	indented := recorder.StartTool(started.ID, 1, "fetch", json.RawMessage(`{"apiKey":"abc123",`+strings.Repeat(" \n", ai.MaxCallTextBytes)+`"q":"x"}`))
+	if got := string(indented.Input); got != `{"apiKey":"[redacted]","q":"x"}` || indented.Truncated != nil {
+		t.Errorf("indented tool input = %.80s with truncated = %v, want it whole", got, indented.Truncated)
+	}
 	finished := recorder.FinishTool(tool, strings.Repeat("c", 3*ai.MaxCallTextBytes), "")
 	if len(finished.Output) != ai.MaxCallTextBytes || finished.Truncated["output"] != 3*ai.MaxCallTextBytes {
 		t.Errorf("tool output is %d bytes with truncated = %v", len(finished.Output), finished.Truncated)

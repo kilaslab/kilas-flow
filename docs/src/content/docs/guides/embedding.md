@@ -380,9 +380,12 @@ Most hosts write the same wrapper around `mountWorkflowEditor`: mount on
 effect, unmount on cleanup, forward events, swap the token before it expires.
 The repository ships that wrapper for React (`sdk-react/`,
 `@kilaslab/flow-react`), Vue 3 (`sdk-vue/`, `@kilaslab/flow-vue`) and Svelte 5
-(`sdk-svelte/`, `@kilaslab/flow-svelte`). Each is published to npm from its
-own tag, starting with `flow-react-v0.2.0`, `flow-vue-v0.2.0` and
-`flow-svelte-v0.2.0`, after the matching `sdk-v` release.
+(`sdk-svelte/`, `@kilaslab/flow-svelte`). Each is released to npm on its own, and
+`0.2.0` is the first version of all three: `npm view @kilaslab/flow-react version`
+prints the newest one on npm. If npm answers `E404`, or you need what `main` has
+ahead of it, install from a checkout: run `pnpm install && pnpm build` in `sdk/`
+and then in the wrapper's directory, and in your app
+`npm install --install-links ../kilas-flow/sdk ../kilas-flow/sdk-react`.
 
 All three take the mount options as props, and all three have `refreshSession`: a
 function that mints a new session on your backend. The component calls it on

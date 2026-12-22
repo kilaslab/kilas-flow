@@ -83,9 +83,11 @@ The apps depend on the packages in this repository by path:
 "@kilaslab/flow-react": "file:../../sdk-react"
 ```
 
-The orders page uses `<KilasFlowDatastore>`, which is newer than the 0.2.0
-packages, so the path stays until the next release of the wrappers is on npm.
-Then copy an app out of the repository and switch with one command:
+The orders page uses `<KilasFlowDatastore>`, so the switch needs a release of the
+wrapper that has it: `npm view @kilaslab/flow-react version` (or `flow-svelte`)
+prints the newest one on npm, and the package's changelog says whether the
+component is in it. Then copy an app out of the repository and switch with one
+command:
 
 ```sh
 pnpm add @kilaslab/flow-sdk@latest @kilaslab/flow-react@latest     # nextjs
@@ -94,7 +96,7 @@ pnpm add @kilaslab/flow-sdk@latest @kilaslab/flow-svelte@latest    # sveltekit
 
 Run `setup.mjs --skip-packages` after that. To pull a released KilasFlow
 image instead of building one, set `KILASFLOW_IMAGE` in `examples/.env` to a
-release newer than v0.2.0.
+release newer than v0.1.0.
 
 ## Tested
 

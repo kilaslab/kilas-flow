@@ -20,11 +20,19 @@ package.
 Install the released package and pin the exact version:
 
 ```sh
-npm install --save-exact @kilaslab/flow-sdk@0.2.0
+npm install --save-exact @kilaslab/flow-sdk
 ```
 
-Each release comes from an `sdk-vX.Y.Z` tag, with npm provenance attested
-(`npm audit signatures` checks it). The versions are in the SDK changelog.
+This takes the newest release. `npm view @kilaslab/flow-sdk versions` lists them
+all; use the one with your server's version number. Each release comes from an
+`sdk-vX.Y.Z` tag, with npm provenance attested (`npm audit signatures` checks
+it).
+
+This page describes the SDK on `main`. The
+[SDK changelog](https://github.com/kilaslab/kilas-flow/blob/main/sdk/CHANGELOG.md)
+says which version added what: `0.1.0`, the first release, mounts the editor but not
+the run history or the data table grid. For anything newer than the release you can install, install from a
+checkout.
 
 ### From a checkout
 

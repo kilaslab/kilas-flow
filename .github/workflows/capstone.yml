@@ -29,11 +29,9 @@ name: Capstone
 # named there. An unset secret is not an error: the proof that needs it reports
 # `skipped` with the recovery command instead of pretending.
 #
-# Until the image and the package are published, the published job's expected
-# verdict is `failed` with cause `artefact-missing`: the artefacts under test do
-# not exist yet. That is the epic's remaining work showing up as a red arrow
-# rather than as silence, and the report names the proof (`artefacts - image
-# identity`), the artefact and the tag that publishes it. An unavailable third
+# An image or a package that does not exist gives the published job the verdict
+# `failed` with cause `artefact-missing`, and the report names the proof
+# (`artefacts - image identity`), the artefact and the tag that publishes it. An unavailable third
 # party is the case this job deliberately does not go red for.
 #
 # Two jobs, one suite:

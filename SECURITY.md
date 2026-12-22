@@ -4,8 +4,8 @@
 
 | Artefact | Supported |
 | --- | --- |
-| Image `ghcr.io/kilaslab/kilasflow`, latest `v0.1.x` | Yes |
-| `@kilaslab/flow-sdk`, latest `0.1.x` | Yes |
+| Image `ghcr.io/kilaslab/kilasflow`, the newest release | Yes |
+| `@kilaslab/flow-sdk` and the `@kilaslab/flow-react`, `flow-vue` and `flow-svelte` wrappers, the newest release of each | Yes |
 | Anything older | No |
 
 Before 1.0, only the latest patch release of the latest minor version receives

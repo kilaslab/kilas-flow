@@ -61,6 +61,10 @@ func TestMCPServeHTTPRefusesAnUnsafeStart(t *testing.T) {
 			map[string]string{mcpTokenEnvVar: mcpHTTPTestToken}, "not a directory"},
 		{"allowed paths with no directory", []string{"--http", "0", "--http-allow-paths", " "},
 			map[string]string{mcpTokenEnvVar: mcpHTTPTestToken}, "needs a directory"},
+		{"a negative deadline", []string{"--http", "0", "--timeout", "-1s"},
+			map[string]string{mcpTokenEnvVar: mcpHTTPTestToken}, "--timeout above zero"},
+		{"no deadline for a call", []string{"--http", "0", "--timeout", "0"},
+			map[string]string{mcpTokenEnvVar: mcpHTTPTestToken}, "--timeout above zero"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			args := append([]string{"mcp", "serve", "--url", "http://127.0.0.1:1", "--json"}, test.args...)
