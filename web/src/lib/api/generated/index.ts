@@ -20,6 +20,7 @@ export * from './notifications/notifications';
 export * from './overview/overview';
 export * from './schedules/schedules';
 export * from './system/system';
+export * from './tools/tools';
 export * from './usage/usage';
 export * from './variables/variables';
 export * from './workflow-lifecycle/workflow-lifecycle';

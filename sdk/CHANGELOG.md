@@ -7,6 +7,12 @@ until the server surface it targets is considered stable; see `README.md`.
 
 ## Unreleased
 
+- **Additive**: `listTools` and `callTool` read and call the tools a tenant's
+  active workflows publish with a Tool Trigger, so a host can offer them to its
+  own AI agent. `callTool(name, { input, context }, { idempotencyKey })` answers
+  `succeeded` with the `result`, `failed` or `running`, and never runs the
+  workflow twice for one key.
+
 - **Fix**: a frame that runs its handshake again (it reloaded, say from an
   error page's retry) is sent the newest session handed to it with
   `setSession`, not the token it was mounted with, which may have expired

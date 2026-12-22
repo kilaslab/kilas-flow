@@ -555,6 +555,25 @@ export interface CSVImportReport {
   updated: number;
 }
 
+/**
+ * What the host knows about the call and the agent did not choose, such as the customer it is talking to. Not checked; the workflow reads it as $json.context.
+ */
+export type CallToolInputBodyContext = {[key: string]: unknown};
+
+/**
+ * What the agent filled in, matching the tool's inputSchema. The workflow reads it as $json.input.
+ */
+export type CallToolInputBodyInput = {[key: string]: unknown};
+
+export interface CallToolInputBody {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /** What the host knows about the call and the agent did not choose, such as the customer it is talking to. Not checked; the workflow reads it as $json.context. */
+  context?: CallToolInputBodyContext;
+  /** What the agent filled in, matching the tool's inputSchema. The workflow reads it as $json.input. */
+  input?: CallToolInputBodyInput;
+}
+
 export interface ChatReplyInputBody {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
@@ -2783,6 +2802,66 @@ export interface TestPayloadBody {
   credentialId?: string;
   /** Field values to test. Send the redaction placeholder to use a stored secret. */
   fields: TestPayloadBodyFields;
+}
+
+/**
+ * succeeded with the result; failed when the workflow failed or was cancelled before it answered; running when it has not answered yet.
+ */
+export type ToolCallResourceStatus = typeof ToolCallResourceStatus[keyof typeof ToolCallResourceStatus];
+
+
+export const ToolCallResourceStatus = {
+  succeeded: 'succeeded',
+  failed: 'failed',
+  running: 'running',
+} as const;
+
+export interface ToolCallResource {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /** Set when the call failed. It is safe to show the agent and does not say what failed: the execution does. */
+  error?: string;
+  /** The run behind the call. */
+  executionId: string;
+  /** The workflow's answer: any JSON value, or text when a Respond to Webhook node answered with text. Absent when no Respond to Webhook node answered. */
+  result?: unknown;
+  /** succeeded with the result; failed when the workflow failed or was cancelled before it answered; running when it has not answered yet. */
+  status: ToolCallResourceStatus;
+}
+
+/**
+ * The JSON Schema of the call's input, always of type object.
+ */
+export type ToolResourceInputSchema = {[key: string]: unknown};
+
+/**
+ * The workflow's host metadata, as set with the tenant key. Absent when the workflow carries none.
+ */
+export type ToolResourceMetadata = {[key: string]: string};
+
+export interface ToolResource {
+  /** What it does and when to use it, as the workflow's author wrote it. */
+  description: string;
+  /** The JSON Schema of the call's input, always of type object. */
+  inputSchema: ToolResourceInputSchema;
+  /** The workflow's host metadata, as set with the tenant key. Absent when the workflow carries none. */
+  metadata?: ToolResourceMetadata;
+  /** The name to call it by, unique in the workspace. Small letters, numbers and underscores, starting with a letter, at most 64. */
+  name: string;
+  /** The Tool Trigger that publishes it. */
+  nodeId: string;
+  workflowId: string;
+  workflowName: string;
+}
+
+export interface ToolListResource {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /**
+     * The published tools, by name.
+     * @nullable
+     */
+  tools: ToolResource[] | null;
 }
 
 /**
@@ -8964,6 +9043,105 @@ export const setTenantUserPassword = async (id: string,
 
   const data: setTenantUserPasswordResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as setTenantUserPasswordResponse
+}
+
+
+
+export type listToolsResponse200 = {
+  data: ToolListResource
+  status: 200
+}
+
+export type listToolsResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type listToolsResponseSuccess = (listToolsResponse200) & {
+  headers: Headers;
+};
+export type listToolsResponseError = (listToolsResponseDefault) & {
+  headers: Headers;
+};
+
+export type listToolsResponse = (listToolsResponseSuccess | listToolsResponseError)
+
+export const getListToolsUrl = () => {
+
+
+
+
+  return `/api/v1/tools`
+}
+
+/**
+ * Returns one entry for every Tool Trigger of an active workflow: the name to call, when to use it, and the JSON Schema of its input. The three are what a model API takes as a tool definition, so a host can offer them to its own agent as they are.
+ * @summary List the tools the workspace's workflows publish
+ */
+export const listTools = async ( options?: RequestInit): Promise<listToolsResponse> => {
+
+  const res = await fetch(getListToolsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listToolsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listToolsResponse
+}
+
+
+
+export type callToolResponse200 = {
+  data: ToolCallResource
+  status: 200
+}
+
+export type callToolResponse202 = {
+  data: void
+  status: 202
+}
+
+export type callToolResponseSuccess = (callToolResponse200 | callToolResponse202) & {
+  headers: Headers;
+};
+;
+
+export type callToolResponse = (callToolResponseSuccess)
+
+export const getCallToolUrl = (name: string,) => {
+
+
+
+
+  return `/api/v1/tools/${name}/call`
+}
+
+/**
+ * Runs the active revision of the workflow that publishes the tool and waits for its answer. Body.input is what the agent filled in, checked against the tool's schema before anything runs; a mismatch is refused with 422 and one error per field, under body.input. Body.context is what the host itself knows about the call, such as who the agent is talking to: the workflow reads it apart from the input, so it can trust one and not the other. The answer is the body of the first Respond to Webhook node that ran; a workflow that ends without one succeeds with no result. A call that has no answer within webhook.response_timeout, or 25 seconds if that is longer, is answered 202 with status running, and its workflow goes on. Send Idempotency-Key to make a retry safe: the same key never runs the workflow twice, and sending it again waits for the first call's answer. A repeat whose run is no longer kept is answered 410. 1-255 printable ASCII characters. A retry carrying the same key and the same request is answered with the first request's outcome and repeats no side effect, marked with Idempotent-Replayed: true. The same key with a different request or resource is refused with 409. Keys are per tenant and are remembered for idempotency.retention. An empty header means no idempotency.
+ * @summary Call a tool
+ */
+export const callTool = async (name: string,
+    callToolInputBody?: NonReadonly<CallToolInputBody>, options?: RequestInit): Promise<callToolResponse> => {
+
+  const res = await fetch(getCallToolUrl(name),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', callToolInputBody, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: callToolResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as callToolResponse
 }
 
 

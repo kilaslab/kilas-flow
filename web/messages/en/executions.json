@@ -203,6 +203,7 @@
   "executions_trigger_schedule": "Schedule",
   "executions_trigger_poll": "Poll",
   "executions_trigger_host_event": "Host event",
+  "executions_trigger_tool": "Tool call",
   "executions_trigger_subworkflow": "Sub-workflow",
   "executions_all_triggers": "All triggers",
   "executions_finished_at": "Finished",

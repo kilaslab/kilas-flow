@@ -944,6 +944,7 @@ var mcpArgDescriptions = map[string]string{
 	"pack directory or pack.json": "A pack directory or its pack.json, as a path on the machine this MCP server runs on.",
 	"skill name":                  "A skill's name, as skills_list returns it.",
 	"binary id":                   "The identifier of a file on one of the execution's items, as exec_get returns it in the item's binary data.",
+	"tool name":                   "The tool's name, as tool_list answers it.",
 	"event type":                  "The event's type, exactly as the workflows' event triggers subscribe to it.",
 	"credential type":             "A credential type name, such as httpHeaderAuth, as credential_types returns it.",
 	"variable id":                 "The variable's identifier, as variable_list returns it.",
