@@ -225,7 +225,8 @@ func decodeCancelNotice(payload string) (cancelNotice, error) {
 
 // notifyEvents relays published events to every listening process, together. It
 // is best effort: the local broker already has the events, so a relay failure
-// costs a remote live update, never correctness.
+// costs a remote live update, never correctness. The caller does not wait for
+// it; see eventRelay.
 func (service *Service) notifyEvents(published []events.Event) {
 	if service.relaySend == nil || len(published) == 0 {
 		return
@@ -233,8 +234,9 @@ func (service *Service) notifyEvents(published []events.Event) {
 	// In order: the pieces of a delta, and the deltas before the run's
 	// terminal event, have to arrive as they were published. A sender keeps
 	// the order of what it is given, and this one's calls follow each other.
-	send := make([]string, 0, len(published))
+	send, urgent := make([]string, 0, len(published)), false
 	for _, event := range published {
+		urgent = urgent || event.Type.Terminal() || event.Type == events.Type(ResponseEventName)
 		payloads, err := encodeEventNotices(service.workerID, event)
 		if err != nil {
 			service.log.Error("encode cross-process execution event", "error", err)
@@ -248,11 +250,8 @@ func (service *Service) notifyEvents(published []events.Event) {
 			send = append(send, payload)
 		}
 	}
-	if len(send) == 0 {
-		return
-	}
-	if err := service.relaySend(ExecutionEventsChannel(service.relayPrefix), send); err != nil {
-		service.log.Error("relay cross-process execution event", "error", err)
+	if len(send) > 0 && service.relay.add(send, urgent) {
+		go service.relayEvents()
 	}
 }
 

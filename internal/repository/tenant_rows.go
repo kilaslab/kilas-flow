@@ -175,6 +175,7 @@ func (purger *GORMTenantPurger) PurgeDefinitions(ctx context.Context, tenant Ten
 		// during the purge meters itself as it ends. A host that bills a
 		// deleted customer reads its usage before deleting it.
 		{table: "usage_days", model: &usageDayModel{}},
+		{table: "usage_day_shares", model: &usageDayShareModel{}},
 		{table: "usage_model_days", model: &usageModelDayModel{}},
 	})
 }

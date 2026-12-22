@@ -177,6 +177,7 @@ func TestUsageTableNamesSurviveTheNamerRoundTrip(t *testing.T) {
 		want  string
 	}{
 		{usageDayModel{}, "usage_days"},
+		{usageDayShareModel{}, "usage_day_shares"},
 		{usageModelDayModel{}, "usage_model_days"},
 	} {
 		if got := tc.model.TableName(schema.NamingStrategy{}); got != tc.want {

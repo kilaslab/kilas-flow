@@ -186,6 +186,7 @@ func TestATenantsConcurrencyLimitHoldsAcrossTwoServicesOnPostgres(t *testing.T) 
 	_, _ = multiprocessPostgres(t, free)
 	t.Cleanup(func() {
 		db.Exec("DELETE FROM usage_days WHERE tenant_id IN (?, ?)", capped.ID, free.ID)
+		db.Exec("DELETE FROM usage_day_shares WHERE tenant_id IN (?, ?)", capped.ID, free.ID)
 		db.Exec("DELETE FROM tenants WHERE id = ?", capped.ID)
 	})
 	runUnderLimit(t, db, capped, free, []int{2, 2})

@@ -131,6 +131,8 @@ type GORMExecutionStore struct {
 	outbox atomic.Pointer[OutboxRouter]
 	// leases decides when a claim may take over a run whose lease has ended.
 	leases leaseClock
+	// wakes announces queued executions to the other processes.
+	wakes wakeNotices
 }
 
 // WithOutbox registers the router that decides which settled executions
@@ -432,13 +434,12 @@ func (store *GORMExecutionStore) queueManual(ctx context.Context, tenant TenantS
 				return fmt.Errorf("create execution plan: %w", err)
 			}
 		}
-		// pg_notify fires on commit, so a rolled-back queue never wakes a
-		// worker for a row that is not there.
-		return notifyExecutionQueued(tx, tenant.ID, executionID)
+		return nil
 	})
 	if err != nil {
 		return execution.Record{}, err
 	}
+	store.wakes.executionQueued(store.db, tenant.ID, executionID)
 	record := executionFromModel(model)
 	plan.describe(&record)
 	return record, nil
@@ -542,14 +543,12 @@ func (store *GORMExecutionStore) QueueClaimed(ctx context.Context, tenant Tenant
 		if err := tx.Create(&model).Error; err != nil {
 			return err
 		}
-		if err := claim.settle(tx, tenant.ID, workflowID, executionID); err != nil {
-			return err
-		}
-		return notifyExecutionQueued(tx, tenant.ID, executionID)
+		return claim.settle(tx, tenant.ID, workflowID, executionID)
 	})
 	if err != nil {
 		return execution.Record{}, err
 	}
+	store.wakes.executionQueued(store.db, tenant.ID, executionID)
 	return executionFromModel(model), nil
 }
 
@@ -618,10 +617,11 @@ func (store *GORMExecutionStore) Create(ctx context.Context, tenant TenantScope,
 		if err := tx.Create(&model).Error; err != nil {
 			return fmt.Errorf("create execution: %w", err)
 		}
-		return notifyExecutionQueued(tx, tenant.ID, record.ID)
+		return nil
 	}); err != nil {
 		return execution.Record{}, err
 	}
+	store.wakes.executionQueued(store.db, tenant.ID, record.ID)
 	return executionFromModel(model), nil
 }
 
@@ -815,6 +815,12 @@ func (store *GORMExecutionStore) ClaimNext(ctx context.Context, workerID string,
 	// expired is the instant a lease must have ended by to be taken over: now,
 	// except just after the wall clock was stepped forward (see leaseClock).
 	expired := store.leases.expiry(now, time.Since(monotonicStart), leaseUntil.Sub(now))
+	// Most claims of a quiet instance find nothing: the poll, and the looks a
+	// queued run sets off beyond the one that takes it. Those end here, after
+	// one statement. A run queued a moment later sends its own wake.
+	if waiting, err := claimWorkWaiting(store.db.WithContext(ctx), expired); err != nil || !waiting {
+		return execution.Record{}, workflow.Document{}, false, err
+	}
 	var settledCrashed []execution.Record
 	err = store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		// A loop rather than one candidate: a row past its reclaim cap is
@@ -2159,6 +2165,29 @@ func nextClaimCandidate(tx *gorm.DB, preferred string, fair bool, excluded []str
 		}
 	}
 	return first(claimQueuedQuery(tx, "", excluded))
+}
+
+// claimWorkWaiting reports whether there is anything a claim could take: a
+// queued run, or one in progress whose lease has run out. It locks nothing and
+// decides nothing; it is asked before a claim opens its transaction, which
+// otherwise costs six statements to learn that there is no work.
+func claimWorkWaiting(db *gorm.DB, now time.Time) (bool, error) {
+	var waiting bool
+	if err := claimWorkWaitingQuery(db, now).Scan(&waiting).Error; err != nil {
+		return false, fmt.Errorf("look for an execution to claim: %w", err)
+	}
+	return waiting, nil
+}
+
+// claimWorkWaitingQuery reads the first entry of idx_executions_status_started.
+// Asked as a plain EXISTS, PostgreSQL may scan the table instead, trusting
+// statistics from a moment when the queue was long.
+func claimWorkWaitingQuery(db *gorm.DB, now time.Time) *gorm.DB {
+	executions := db.Statement.Quote(db.NamingStrategy.TableName("executions"))
+	return db.Raw(fmt.Sprintf(`SELECT (SELECT started_at FROM %[1]s WHERE status = %[2]s ORDER BY started_at LIMIT 1) IS NOT NULL
+OR EXISTS (SELECT 1 FROM %[1]s WHERE status IN (%[3]s, %[4]s) AND lease_expires_at IS NOT NULL AND lease_expires_at <= ?)`,
+		executions, statusLiteral(execution.StatusQueued),
+		statusLiteral(execution.StatusRunning), statusLiteral(execution.StatusCancelling)), now)
 }
 
 // claimOrdered is the base of both halves of the claim: the excluded tenants
