@@ -483,7 +483,7 @@ export function statusLabel(status: string): string {
  * internal/execution/records.go and the filter `parseExecutionTrigger`
  * accepts, in the order a filter offers them.
  */
-export const EXECUTION_TRIGGERS = ['manual', 'webhook', 'schedule', 'poll', 'hostEvent', 'subworkflow'] as const;
+export const EXECUTION_TRIGGERS = ['manual', 'webhook', 'schedule', 'poll', 'hostEvent', 'tool', 'subworkflow'] as const;
 
 export type ExecutionTrigger = (typeof EXECUTION_TRIGGERS)[number];
 
@@ -493,6 +493,7 @@ const TRIGGER_LABELS: Record<ExecutionTrigger, () => string> = {
 	schedule: m.executions_trigger_schedule,
 	poll: m.executions_trigger_poll,
 	hostEvent: m.executions_trigger_host_event,
+	tool: m.executions_trigger_tool,
 	subworkflow: m.executions_trigger_subworkflow
 };
 

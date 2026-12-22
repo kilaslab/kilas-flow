@@ -5,6 +5,8 @@ kilasflow_skills_version: 1
 kilasflow_commands:
   - kilasflow run
   - kilasflow event publish
+  - kilasflow tool list
+  - kilasflow tool call
   - kilasflow schedule list
   - kilasflow schedule preview
   - kilasflow schedule create
@@ -65,7 +67,8 @@ kilasflow_not_shipped: []
   - `kilasflow.schedule` — cron, from the node's Trigger Rules intervals or the legacy `cron` parameter.
   - `kilasflow.executeWorkflowTrigger` — where a workflow called by `kilasflow.executeWorkflow` begins.
 - A trigger binds an endpoint only when it is enabled and resolves a non-empty path: extraction skips a disabled node, so switching one off is how a document stops serving a URL without deactivating the whole workflow.
-- The kind is recorded on the run: `manual`, `webhook`, `schedule` or `subworkflow`. A sub-workflow call, including an error workflow, is `subworkflow` and carries `parentExecutionId`.
+  - `kilasflow.toolTrigger` — a call from the AI agent of the product KilasFlow is embedded in. The node declares a tool `name`, a `description` that says when to use it, and typed `inputs`; the workflow reads `$json.input.<name>` (what the agent filled in, already checked) and `$json.context` (what the product itself says about the call). Its answer is the body of the first Respond to Webhook node; without one the call succeeds with no result. An active workflow's tools are listed by `kilasflow tool list` (`list-tools`) and run by `kilasflow tool call <name> --input '<json>'` (`call-tool`).
+- The kind is recorded on the run: `manual`, `webhook`, `schedule`, `poll`, `hostEvent`, `tool` or `subworkflow`. A sub-workflow call, including an error workflow, is `subworkflow` and carries `parentExecutionId`.
 - Check the state before believing anything: `kilasflow workflow get <workflowId>` (`get-workflow`) reports `active`, `latestVersion` and `activeVersion`. An inactive workflow has no endpoint and no schedule row, and every delivery to it is a 404.
 - Start one yourself with `kilasflow run <workflowId>` (`run-workflow`): `--input` or `--input-file` for the item, `--trigger <nodeId>` to start from one trigger only, `--wait` to follow it and exit non-zero on a failed run (`--poll` sets the read-back interval; the global `--timeout` is the wait deadline, five minutes when you name none). A workflow that declares several triggers otherwise fires all of them with the same item.
 - A trigger node it cannot start from is refused, not ignored: the answer is 422 with the node named, and `/triggerNodeId` as the path — a disabled node, a node this workflow does not have, or a node something feeds into.

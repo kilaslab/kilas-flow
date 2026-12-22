@@ -73,6 +73,7 @@ const sidebar = [
 		label: 'Integrate via API',
 		items: [
 			{ label: 'Trigger workflows from your app', slug: 'guides/trigger-workflows' },
+			{ label: 'Workflows as tools of your AI agent', slug: 'guides/agent-tools' },
 			{ label: 'Get notified of results', slug: 'guides/get-notified' },
 			{ label: 'Tenant notifications', slug: 'operate/notifications' },
 			{ label: 'Using the host SDK', slug: 'guides/sdk' },
