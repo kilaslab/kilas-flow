@@ -991,7 +991,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 			{#if help}
 				<button
 					type="button"
-					class="-my-1.5 -ml-1 grid size-6 shrink-0 place-items-center self-center rounded-full text-muted-foreground opacity-0 transition-opacity group-hover/field:opacity-100 hover:text-foreground focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring aria-expanded:opacity-100 pointer-coarse:opacity-100"
+					class="-my-2 -ml-1 grid size-6 shrink-0 place-items-center self-center rounded-full text-muted-foreground opacity-0 transition-opacity group-hover/field:opacity-100 hover:text-foreground focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring aria-expanded:opacity-100 pointer-coarse:opacity-100"
 					aria-label={m.properties_help()}
 					aria-expanded={helpShown}
 					aria-controls={helpShown ? `property-${fieldID}-help` : undefined}
