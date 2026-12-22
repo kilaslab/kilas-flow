@@ -179,13 +179,14 @@ type ServiceDeps struct {
 	// ExecutionEventsChannel). Empty matches a database with no table
 	// prefix, which is what every existing install has.
 	RelayPrefix string
-	// RelaySend delivers one pg_notify payload to listening processes. Nil
+	// RelaySend delivers payloads to listening processes, each of them and in
+	// their order (repository.Notifier is one). Nil
 	// disables cross-process notifications: the local broker and the local
 	// active map keep working, and the durable row stays the source of
 	// truth. It must be fast and must never fail a run — publish and Cancel
 	// log a delivery error and continue — because the row was already
 	// written before the notice is sent.
-	RelaySend func(channel, payload string) error
+	RelaySend func(channel string, payloads []string) error
 	// PublicBaseURL prefixes the resume links handed to waiting executions
 	// (server.public_url). Empty renders path-only links, which is all a
 	// same-origin dashboard and approval page need.
@@ -244,7 +245,7 @@ type Service struct {
 	maxTimeout             time.Duration
 	defaultTimezone        string
 	relayPrefix            string
-	relaySend              func(channel, payload string) error
+	relaySend              func(channel string, payloads []string) error
 	publicBaseURL          string
 	subworkflowTriggerType string
 	errorTriggerType       string
@@ -1126,6 +1127,7 @@ func (writer *traceWriter) store(steps []traceStep) int {
 			stored = false
 		}
 	}
+	published := make([]events.Event, 0, len(announce))
 	for _, next := range announce {
 		if next.sequence != 0 {
 			if writer.persist && !stored {
@@ -1138,8 +1140,9 @@ func (writer *traceWriter) store(steps []traceStep) int {
 			writer.published[next.sequence] = true
 			writer.mu.Unlock()
 		}
-		writer.service.publish(next.event)
+		published = append(published, next.event)
 	}
+	writer.service.publish(published...)
 	return taken
 }
 
@@ -1499,11 +1502,13 @@ func (service *Service) pollCancellation(runCtx context.Context, cancel context.
 // It is deliberately fire and forget: the caller has already persisted the
 // state the event describes, so a dropped event costs a live update, never
 // correctness.
-func (service *Service) publish(event events.Event) {
+func (service *Service) publish(published ...events.Event) {
 	if service.events != nil {
-		service.events.Publish(event)
+		for _, event := range published {
+			service.events.Publish(event)
+		}
 	}
-	service.notifyEvent(event)
+	service.notifyEvents(published)
 }
 
 // Events exposes the broker so the API can open live feeds without reaching

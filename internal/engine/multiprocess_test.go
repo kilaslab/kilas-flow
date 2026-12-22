@@ -521,9 +521,7 @@ func TestWorkerEventsReachAnAPIProcessBrokerOnPostgres(t *testing.T) {
 	catalog, executors, _, _ := multiprocessCatalog(t)
 	multiprocessWorkflow(t, ctx, db, tenant, "drv_wf_multiproc_events")
 
-	relay := func(channel, payload string) error {
-		return db.Exec("SELECT pg_notify(?, ?)", channel, payload).Error
-	}
+	relay := repository.Notifier(db.DB)
 	workerBroker := events.NewBroker(events.BrokerOptions{})
 	worker, err := engine.NewService(engine.ServiceDeps{
 		Executions: repository.NewExecutionStore(db.DB), Catalog: catalog, Runner: engine.NewRunner(executors),
@@ -805,9 +803,7 @@ func TestCancelNoticeInterruptsTheHolderWithoutThePollIntervalOnPostgres(t *test
 	if err != nil {
 		t.Fatalf("SaveDraft() error = %v", err)
 	}
-	relay := func(channel, payload string) error {
-		return db.Exec("SELECT pg_notify(?, ?)", channel, payload).Error
-	}
+	relay := repository.Notifier(db.DB)
 	holder, err := engine.NewService(engine.ServiceDeps{
 		Executions: repository.NewExecutionStore(db.DB), Catalog: catalog, Runner: engine.NewRunner(executors),
 		WorkerID: "multiproc-cancel-holder", DefaultTimeout: 60 * time.Second,

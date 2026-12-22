@@ -471,7 +471,7 @@ func TestSaveExecutionProgressFalseWritesTheTraceAtTheEnd(t *testing.T) {
 			broker := events.NewBroker(events.BrokerOptions{SubscriberQueue: 64, BufferPerExecution: 64})
 			deps := engine.ServiceDeps{Events: broker}
 			if relay {
-				deps.RelaySend = func(string, string) error { return nil }
+				deps.RelaySend = func(string, []string) error { return nil }
 			}
 			service := savingService(t, sandbox, deps)
 			subscription := broker.Subscribe(tenant.ID, queued.ID, 0)

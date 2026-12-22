@@ -189,19 +189,19 @@ func TestNotifyEventSendsThePiecesInOrderAndDropsWhatWouldBeRefused(t *testing.T
 	var logged bytes.Buffer
 	service := &Service{
 		workerID: "worker-1", relayPrefix: "p_",
-		relaySend: func(channel, payload string) error {
+		relaySend: func(channel string, payloads []string) error {
 			if channel != "p_execution_events" {
 				t.Fatalf("relay channel = %q, want the prefixed events channel", channel)
 			}
-			sent = append(sent, payload)
+			sent = append(sent, payloads...)
 			return nil
 		},
 		log: slog.New(slog.NewTextHandler(&logged, nil)),
 	}
 	text := strings.Repeat("0123456789", 1500)
-	service.notifyEvent(deltaEvent(t, text))
+	service.notifyEvents([]events.Event{deltaEvent(t, text)})
 	if len(sent) < 2 {
-		t.Fatalf("notifyEvent sent %d notice(s) for a 15000-byte delta, want it split", len(sent))
+		t.Fatalf("notifyEvents sent %d notice(s) for a 15000-byte delta, want it split", len(sent))
 	}
 	if got := relayedText(t, relayed(t, sent)); got != text {
 		t.Fatal("the pieces sent do not rebuild the delta in order")
@@ -209,9 +209,9 @@ func TestNotifyEventSendsThePiecesInOrderAndDropsWhatWouldBeRefused(t *testing.T
 
 	sent = nil
 	huge := events.Event{TenantID: "t", ExecutionID: "e", Type: events.NodeStarted, NodeID: strings.Repeat("n", noticePayloadLimit)}
-	service.notifyEvent(huge)
-	if len(sent) != 0 {
-		t.Fatal("notifyEvent sent a payload PostgreSQL would refuse")
+	service.notifyEvents([]events.Event{huge, {TenantID: "t", ExecutionID: "e", Type: events.NodeStarted}})
+	if len(sent) != 1 {
+		t.Fatal("notifyEvents sent a payload PostgreSQL would refuse, or not the one after it")
 	}
 	if !strings.Contains(logged.String(), "too large to relay") {
 		t.Fatalf("an oversized notice left no log line: %q", logged.String())
