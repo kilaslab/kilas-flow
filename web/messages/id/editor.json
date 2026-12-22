@@ -8,6 +8,7 @@
 	"editor_running": "Menjalankan…",
 	"editor_test_runs": "Uji coba",
 	"editor_test_runs_on": "Uji coba aktif: request pack membawa X-KilasFlow-Execution-Test: true, jadi API Anda bisa melewati efek nyata",
+	"editor_test_runs_only": "Setiap run dari editor ini adalah uji coba",
 	"editor_test_runs_off": "Uji coba nonaktif: run dari editor adalah run nyata",
 	"editor_sample_input_title": "Jalankan {name} dengan contoh request",
 	"editor_sample_input_description": "Run manual dari trigger webhook tidak punya request untuk dimulai. Masukkan request sebagai JSON: request itu menjadi output trigger, seperti pengiriman asli. Browser ini menyimpannya untuk run berikutnya.",

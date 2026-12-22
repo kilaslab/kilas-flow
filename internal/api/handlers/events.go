@@ -15,12 +15,13 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/repository"
 )
 
-// HostEventPublisher is the fan-out behind POST /events: internal/hostevents'
+// HostEventPublisher is the fan-out behind the events API: internal/hostevents'
 // service. Taken as an interface so the handler can be built and tested
 // without the repository and engine the real one holds, the same seam the
 // webhook surface's Runner is.
 type HostEventPublisher interface {
 	Publish(ctx context.Context, tenant repository.TenantScope, event hostevents.Event) (hostevents.Result, error)
+	Types(ctx context.Context, tenant repository.TenantScope) ([]string, error)
 }
 
 // Events serves the host → workflow path.
@@ -75,6 +76,41 @@ func (handler *Events) Register(api huma.API) {
 			"the idempotency key, and deduplicates per workflow either way. " + idempotencyKeyDoc,
 		Tags: []string{"Events"},
 	}, handler.Publish)
+	huma.Register(api, huma.Operation{
+		OperationID: "list-event-subscriptions",
+		Method:      http.MethodGet,
+		Path:        "/events/subscriptions",
+		Summary:     "List the event types workflows listen for",
+		Description: "Lists the event types at least one active workflow of the workspace listens for. A host that raises " +
+			"many events, or whose events carry its customers' data, can keep this list for a short while and publish only what " +
+			"is on it. A type that is not listed would match nothing. A trigger filter can still drop an event of a listed type.",
+		Tags: []string{"Events"},
+	}, handler.Subscriptions)
+}
+
+// EventSubscriptionsResource is what the tenant's active workflows listen for.
+type EventSubscriptionsResource struct {
+	Types []string `json:"types" nullable:"false" doc:"The event types with at least one listening workflow, each once, in alphabetical order."`
+}
+
+type eventSubscriptionsOutput struct {
+	Body EventSubscriptionsResource
+}
+
+// Subscriptions answers with the types a publish would reach somebody with.
+func (handler *Events) Subscriptions(ctx context.Context, _ *struct{}) (*eventSubscriptionsOutput, error) {
+	if handler.publisher == nil {
+		return nil, unavailableProblem(ctx, "the host event surface is not available on this instance",
+			errors.New("no host event publisher was wired at composition"))
+	}
+	types, err := handler.publisher.Types(ctx, handler.tenants.Resolve(ctx))
+	if err != nil {
+		return nil, serverProblem(ctx, "the event subscriptions could not be read", err)
+	}
+	if types == nil {
+		types = []string{}
+	}
+	return &eventSubscriptionsOutput{Body: EventSubscriptionsResource{Types: types}}, nil
 }
 
 // publishEventInput is one published event. eventId is optional: without it

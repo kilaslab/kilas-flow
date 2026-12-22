@@ -48,6 +48,22 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 - **Redis Set can store only if the key does not exist,** or only if it does,
   and tells the item which happened. That is a lock, or a guard against doing a
   thing twice, decided by Redis in one command.
+- **An API Endpoint can run its workflow in memory.** Set the node's *Execution*
+  to **Fast** and the server runs the workflow as soon as the request arrives and
+  saves the run after answering, instead of queueing it and saving every step.
+  Answers, stored runs, usage, notifications, error workflows, authentication and
+  limits are the same. What it gives up is said on the node: a server that
+  crashes loses the requests in flight and the records of the last moment, and a
+  run cannot be watched live or contain a node that waits. Durable stays the
+  default. `execution.fast_concurrency` (32) bounds them; past it a request gets
+  a `503` with `Retry-After`. See
+  [Durable or fast](docs/src/content/docs/concepts/api-endpoints.md#durable-or-fast).
+- **A host can make every run of its embedded editor a test run.** Mint the embed
+  session with `testRuns: true`: Execute, Execute step, Chat and retries then all
+  reach your API with `X-KilasFlow-Execution-Test: true`, and the person in the
+  editor cannot turn it off. Until now test mode was a button they had to press, so
+  trying out a workflow could message a real customer. See the
+  [guide](docs/src/content/docs/guides/test-runs.md#marking-a-run-as-a-test).
 - **Your product's AI agent can run a workflow as a tool.** A workflow that
   starts with the new **Tool Trigger** has a name, a sentence that says when to
   use it, and typed inputs. `GET /api/v1/tools` lists every tool a tenant's
@@ -59,6 +75,28 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   that was still running waits for its answer. The SDK has
   `listTools` and `callTool`, the CLI and MCP `tool list` and `tool call`. See the
   [guide](docs/src/content/docs/guides/agent-tools.md).
+- **A node pack can be a trigger for your own product's events.** A pack whose
+  `trigger` declares `hostEvents` and no `webhook` is one node with your name and
+  icon, one output, and a picker of the events in its catalogue, labelled in your
+  users' language. Until now a pack trigger needed a webhook and had an output per
+  event. See the
+  [guide](docs/src/content/docs/guides/node-authoring.md#a-trigger-for-your-own-product).
+- **A pack operation can ask and wait for the answer.** With `wait`, an
+  operation sends a resume URL along with its request, the run sleeps once
+  the service has accepted it, and the JSON object the service later posts to that
+  URL is the node's output. One node for a question to a person or a long job,
+  where it took a request, a Wait and a hand-built callback. See the
+  [guide](docs/src/content/docs/guides/node-authoring.md#an-operation-that-waits-for-the-answer).
+  Resources and operations of a pack also take a `label`, so the pickers can be in
+  your users' language, and a `fixedCollection` parameter takes `groups`, a table
+  of rows the author fills in. `requestDefaults.idempotencyHeader` sends a key with
+  every write that stays the same when the node is retried, and a picker's `loadOptions` can
+  read the service's address from the credential (`baseUrlCredentialField`).
+- **A host can ask which events anyone listens for.**
+  `GET /api/v1/events/subscriptions` lists the event types at least one active
+  workflow of the tenant starts on, so a product with many events can publish only
+  those. In the SDK `listEventSubscriptions`, in the CLI and MCP
+  `event subscriptions`.
 - **Code nodes can run on your own Node.js, for speed.** `code.javascript_engine:
   node` runs the JavaScript Code node on the Node.js at
   `code.javascript_node_path` (22.8 or later, the one on `PATH` when empty)
@@ -701,11 +739,17 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Changed
 
+- **The website is new.** The home page shows the editor running a workflow, the
+  install commands, the embedding code beside what a customer sees, the measured
+  comparison with n8n and what is not built yet. The site uses the editor's
+  colours, typefaces and mark, follows the reader's light or dark setting, and
+  its sidebar opens only the group being read. Every page keeps its address.
 - **PostgreSQL and Redis nodes keep their connections between runs.** Opening
   one was most of what a short query cost: an endpoint that reads one row
   answers in half the time, and a server handles more than twice as many.
   Connections belong to one workspace and credential, and a PostgreSQL session
-  is wiped between two runs. `sql.pool_connections` (10 for each credential, 0
+  is wiped between two runs. Many runs at once take turns with the connections
+  that are kept instead of each opening its own. `sql.pool_connections` (10 for each credential, 0
   turns it off) and `sql.pool_idle_time` (1 minute) set it.
 - **Runs over many items, and large bodies, cost far less.** Checking what a
   step stored for credentials decoded and encoded every payload, which was over
@@ -973,6 +1017,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Fixed
 
+- An execution's canvas names an agent's ports as the editor does, in rows,
+  instead of printing three or four names over each other.
 - **An object an expression builds leaves out what is not there.**
   `{{ { name: $json.name, reason: $json.reason } }}` with no `reason` sent
   `"reason": null`, which many APIs read as "clear it". The member is now left
@@ -980,6 +1026,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 - **A node pack shows the service's own words in more cases.** An error body such
   as `{"error":{"message":"…"}}` or a problem+json `detail` now ends the node's
   error message, where only a flat `message`, `error` or `description` did.
+- **A SQLite path with a `#` in it is refused at start.** SQLite reads `#` as the
+  end of the file name, so kilas-flow filled another file than the one you named,
+  without its usual safety settings, and the check that keeps workflows away from
+  its own database watched the wrong name. The message says which file to move.
 - **PostgreSQL nodes work through a connection pooler in transaction mode,**
   such as PgBouncer or Supabase's pooler on port 6543. Queries failed there with
   "prepared statement already exists" or "does not exist".
@@ -1045,8 +1095,20 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 - Right-clicking a node near the canvas's right edge keeps its menu open. Opening the inspector panned the canvas to the node, and that pan closed the menu before anything in it could be chosen; the canvas now moves once the menu is closed. The menu itself is kept inside the canvas the inspector leaves.
 
+- **While its database is away, the server asks callers to try again.** A
+  webhook delivery that arrived while PostgreSQL restarted was answered `404`,
+  the answer for an address that does not exist, which some senders take as a
+  reason to stop. An API key, a signed-in session or a chat's visitor was
+  answered `401`, as if the sign-in were no good, and the page of a waiting
+  form said that the form was gone. All of them are now `503` with
+  `Retry-After`. Nothing was accepted and lost before, and nothing is now.
+  An API Endpoint does the same, where it used to answer `404`.
 - Skeleton rows in the light theme are dark enough to read as placeholders (1.3:1 on the page, was 1.18:1).
 
+- **A short Wait no longer fails its run when the database is slow.** When
+  storing the wait took longer than the wait itself, because the database was
+  away for a few seconds, the run ended with "the deadline is in the past". The
+  pause is simply over then, and the run goes on.
 - Start and last-called timestamps in the executions and API tables use tabular figures, and a sticky note's image chip reads in the sans family. Clean reimplementation inspired by n8n's table and canvas UX.
 
 - A Date & Time node exported to n8n put a format's, a rounding's or an
@@ -1115,6 +1177,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   a blocking entry, as the Execute Workflow node does; it used to import clean
   and fail when the agent picked the tool. An Execute Workflow node that takes
   its sub-workflow from JSON, a file or a URL is reported too.
+- **A run no longer runs twice when the machine wakes from sleep.** A wall clock
+  that jumps ahead by more than a worker's lease (a laptop waking, a paused
+  virtual machine resuming, a large NTP correction) made every running
+  execution look abandoned, so another worker of the same server started it
+  again beside the first and its HTTP calls and messages went out twice.
+  Workers now notice the jump and give the living ones a lease's time to renew,
+  and a server that was paused (`docker pause`, a suspended machine) renews the
+  leases of its own runs before it looks for abandoned ones.
 
 ### Security
 

@@ -485,3 +485,48 @@ func TestAFailedStatementSaysWhichRuleItBroke(t *testing.T) {
 		t.Errorf("a missing table says %v", got)
 	}
 }
+
+// Many runs at once take turns with the connections that are kept, instead of
+// logging in one by one, and are none the slower for it. Statements that take
+// longer than a run is made to wait get connections of their own.
+func TestRunsAtOnceShareTheConnectionsThatAreKept(t *testing.T) {
+	live := newLivePostgres(t, 3, time.Minute)
+	work := func(callers, turns int, statement string) int {
+		var mu sync.Mutex
+		backends := map[any]bool{}
+		var group sync.WaitGroup
+		for range callers {
+			group.Go(func() {
+				for range turns {
+					connection, err := sqlnode.Open(context.Background(), sqlnode.DriverPostgres, live.fields, live.guard)
+					if err != nil {
+						t.Errorf("Open() error = %v", err)
+						return
+					}
+					result, err := connection.Query(context.Background(), statement, nil, sqlnode.Limits{})
+					if err != nil || len(result.Rows) != 1 {
+						t.Errorf("Query() = %v, %v", result.Rows, err)
+					} else {
+						mu.Lock()
+						backends[result.Rows[0]["pid"]] = true
+						mu.Unlock()
+					}
+					_ = connection.Close()
+				}
+			})
+		}
+		group.Wait()
+		return len(backends)
+	}
+	// A slow machine may lose a run its patience, so this is not exactly 3.
+	if used := work(24, 10, backend); used > 12 {
+		t.Errorf("240 quick runs used %d connections, want about the 3 that are kept", used)
+	}
+	began := time.Now()
+	if used := work(8, 1, "SELECT pg_backend_pid()::text AS pid, pg_sleep(1)::text AS slept"); used != 8 {
+		t.Errorf("8 slow runs used %d connections, want one each", used)
+	}
+	if took := time.Since(began); took > 2500*time.Millisecond {
+		t.Errorf("8 slow runs took %s, want them side by side", took)
+	}
+}

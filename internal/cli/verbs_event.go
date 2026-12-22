@@ -24,7 +24,23 @@ func eventVerbs() []Verb {
 			Run:       runEventPublish,
 			Human:     printResponse,
 		},
+		{
+			Path:      "event subscriptions",
+			Example:   `kilasflow event subscriptions`,
+			Operation: "list-event-subscriptions",
+			Summary:   "list the event types at least one active workflow listens for",
+			Run:       runEventSubscriptions,
+			Human:     printResponse,
+		},
 	}
+}
+
+// runEventSubscriptions lists the types a publish would reach somebody with.
+func runEventSubscriptions(ctx *Context, args []string) error {
+	if err := refusePositional(args, "event subscriptions"); err != nil {
+		return err
+	}
+	return ctx.send(apiRequest{method: http.MethodGet, path: "/events/subscriptions"}, "")
 }
 
 // eventFlags are the event beside its type.

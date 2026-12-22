@@ -80,6 +80,10 @@ is active — an unroutable workflow simply has no row. And the HTTP method is p
 of the lookup's `WHERE` clause, so a wrong method literally produces "no row
 found" rather than being detected and then deliberately disguised.
 
+One answer is not a miss: while the server cannot reach its database it cannot
+look a route up, so every address, bound or not, gets `503` with `Retry-After`.
+Nothing was accepted, and the sender should send the request again.
+
 ## Bounds
 
 | Bound | Default | Config key |
@@ -662,11 +666,12 @@ execution of its active revision. That is the recommended host → workflow path
 one publish reaches every listening workflow, where a webhook route is per
 workflow and a manual run call ignores activation entirely.
 
-Two trigger shapes subscribe. The built-in **Host Event** trigger picks event
-types through its parameter, offered from the catalogues node packs declare;
-a trigger pack opts its own events in with the `hostEvents` block, and a
-published event routes to the same port a webhook delivery with that event
-name would reach. In both cases the trigger item is the event document —
+Three trigger shapes subscribe. The built-in **Host Event** trigger picks event
+types through its parameter, offered from the catalogues node packs declare. A
+trigger pack with no webhook is the same thing under the host's own name, with a
+picker of its own catalogue. A trigger pack with a webhook opts its events in
+with the `hostEvents` block, and a published event routes to the same port a
+webhook delivery with that event name would reach. In every case the trigger item is the event document —
 `{type, payload, occurredAt, eventId}` — so a workflow branches on
 `{{ $json.type }}` and reads `{{ $json.payload }}`. Deduplication is per
 `(eventId, workflow)`: within the delivery window a retried publish reaches

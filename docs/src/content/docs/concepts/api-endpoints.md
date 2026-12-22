@@ -34,7 +34,8 @@ base URL they share.
 
 ## How a request is matched
 
-1. The handle names the workspace. An unknown handle is a 404.
+1. The handle names the workspace. An unknown handle is a 404. While the database is
+   away nobody can tell, so every address answers 503 with `Retry-After`.
 2. The request path is split into segments and percent-decoded. A path with an
    empty segment (`//`), a `.` or `..` segment, or an encoded `/` is refused
    with 404 rather than guessed at.
@@ -158,6 +159,49 @@ to close gets a 503, never an empty 200.
 Every request is an ordinary execution: it goes through the durable queue, is
 listed under Executions with trigger `webhook`, and counts toward usage like
 any other run.
+
+### Durable or fast
+
+*Execution* decides what happens between the request and the answer.
+
+**Durable**, the default, queues the run and saves it after every node. If the
+server dies half way, another worker picks the run up. That safety is a few
+dozen database statements around a workflow that may send one, and it is most of
+the time a small endpoint takes.
+
+**Fast** runs the workflow at once, in the memory of the process that took the
+request, and saves the run after the answer has gone out, together with the
+others that ended in the same moment. The answer, the run under Executions with
+every node's input and output, usage, notifications, the error workflow and the
+save settings are the same. Authentication, validation, rate limits and the
+nodes' own limits are too.
+
+What you give up:
+
+| | Durable | Fast |
+| --- | --- | --- |
+| The server crashes or is killed | Another worker runs the request again | The requests in flight are lost and leave no record; so are the records of runs that ended about 0.2 seconds before. A file or a sub-workflow run that a lost run had stored stays behind |
+| The server is stopped or updated | The run finishes or is picked up again | The run finishes within the shutdown window or is cancelled, and is recorded |
+| More requests than the server can take | They wait in the queue | They wait up to a second and get a `503` with `Retry-After`; nothing ran, so sending them again is safe |
+| Watching a run live, or cancelling it | Yes | No: it appears once it has ended |
+| Wait, Form and Respond to Chat nodes, and *Send and Wait* | Yes | No: activating the workflow is refused, naming the node |
+| A changed variable, credential or route | Next request | Within 2 seconds. A new version of the workflow is used as soon as its route is |
+
+Choose Fast for reads, lookups, validation and writes the caller can safely
+repeat. Keep Durable where a lost request costs something: taking a payment,
+sending a message, anything the caller will not send again. A node in a fast run
+does its work as surely as in a durable one; what a crash can lose is the rest
+of the run and the record that it happened. A caller whose request was signed
+with a timestamp has to sign it again after a crash, because the first signature
+is used up.
+
+A server runs up to
+[`execution.fast_concurrency`](/operate/configuration-reference/#executionfast_concurrency)
+fast requests at once, beside its workers. Tenants take turns for those places,
+none can hold more than three quarters of them, and a tenant's own limit on concurrent runs applies to them in each process,
+counted apart from its queued runs. The mode needs a process that serves the API
+and runs workers; an API process without workers queues the request as usual.
+*Immediately* and *Streaming* always use the queue.
 
 ### Streaming AI output
 

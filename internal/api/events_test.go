@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -25,6 +26,12 @@ type recordingPublisher struct {
 	mu        sync.Mutex
 	published []recordedEvent
 	answer    hostevents.Result
+	// types is what each tenant's workflows listen for.
+	types map[string][]string
+}
+
+func (stub *recordingPublisher) Types(_ context.Context, tenant repository.TenantScope) ([]string, error) {
+	return stub.types[tenant.ID], nil
 }
 
 // recordedEvent is one publish the stub saw.
@@ -258,5 +265,31 @@ func TestPublishingAnEventNobodyListensForMatchesNothing(t *testing.T) {
 	}
 	if filtered, _ := body["filtered"].([]any); len(filtered) != 0 {
 		t.Errorf("filtered = %v, want an empty list", body["filtered"])
+	}
+}
+
+// The subscriptions are the caller's own tenant's, and an empty list is a list:
+// a host that reads null would have to guess whether it means "none".
+func TestEventSubscriptionsListTheTypesListenedFor(t *testing.T) {
+	publisher := &recordingPublisher{types: map[string][]string{"acme": {"contact.tagged", "message.received"}}}
+	server, keys := newAuthenticatedAPIWith(t, func(deps *api.Deps) {
+		wireHostEvents(t, deps, publisher)
+	}, "acme", "globex")
+
+	for tenant, want := range map[string]string{
+		"acme":   `"types":["contact.tagged","message.received"]`,
+		"globex": `"types":[]`,
+	} {
+		recorder := server.call(t, http.MethodGet, "/api/v1/events/subscriptions", keys[tenant], nil)
+		if recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), want) {
+			t.Errorf("%s: status = %d, body = %s, want 200 with %s", tenant, recorder.Code, recorder.Body, want)
+		}
+	}
+}
+
+func TestEventSubscriptionsWithoutAFanoutAreRefused(t *testing.T) {
+	server, keys := newAuthenticatedAPI(t, "acme")
+	if recorder := server.call(t, http.MethodGet, "/api/v1/events/subscriptions", keys["acme"], nil); recorder.Code != http.StatusServiceUnavailable {
+		t.Errorf("status = %d, want 503 (body: %s)", recorder.Code, recorder.Body)
 	}
 }

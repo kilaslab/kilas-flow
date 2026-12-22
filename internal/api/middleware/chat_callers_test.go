@@ -3,6 +3,7 @@ package middleware
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -73,9 +74,9 @@ func TestChatCallersAdmitASignedInUserOfTheChatsTenantOnly(t *testing.T) {
 			if c.origin != "" {
 				request.Header.Set("Origin", c.origin)
 			}
-			caller, admitted := callers.Identify(request, c.tenant, "wf-1")
-			if admitted != c.want {
-				t.Fatalf("admitted = %v, want %v", admitted, c.want)
+			caller, admitted, err := callers.Identify(request, c.tenant, "wf-1")
+			if admitted != c.want || err != nil {
+				t.Fatalf("admitted = %v, %v, want %v", admitted, err, c.want)
 			}
 			if admitted && (caller.UserID != user.ID || caller.Email != user.Email) {
 				t.Errorf("caller = %+v, want the signed-in user", caller)
@@ -89,21 +90,21 @@ func TestChatCallersRefuseARequestWithNoSession(t *testing.T) {
 	issuer := middlewareIssuer(t)
 	gate := NewSessionGate(AuthOptions{Enabled: true, Sessions: issuer, Users: &accounts{user: account()}})
 
-	if _, admitted := NewChatCallers(gate, nil, "", nil).Identify(chatRequest(http.MethodPost), "tenant-a", "wf-1"); admitted {
+	if _, admitted, err := NewChatCallers(gate, nil, "", nil).Identify(chatRequest(http.MethodPost), "tenant-a", "wf-1"); admitted || err != nil {
 		t.Error("a request with no session was admitted")
 	}
 	forged := chatRequest(http.MethodPost)
 	forged.AddCookie(&http.Cookie{Name: "kilasflow_session", Value: "not-a-session"})
-	if _, admitted := NewChatCallers(gate, nil, "", nil).Identify(forged, "tenant-a", "wf-1"); admitted {
+	if _, admitted, err := NewChatCallers(gate, nil, "", nil).Identify(forged, "tenant-a", "wf-1"); admitted || err != nil {
 		t.Error("a forged session was admitted")
 	}
 	signed := chatRequest(http.MethodPost)
 	signed.AddCookie(sessionCookie(t, issuer, account()))
-	if _, admitted := NewChatCallers(nil, nil, "", nil).Identify(signed, "tenant-a", "wf-1"); admitted {
+	if _, admitted, err := NewChatCallers(nil, nil, "", nil).Identify(signed, "tenant-a", "wf-1"); admitted || err != nil {
 		t.Error("a session was admitted with no gate to check it")
 	}
 	var callers *ChatCallers
-	if _, admitted := callers.Identify(signed, "tenant-a", "wf-1"); admitted {
+	if _, admitted, err := callers.Identify(signed, "tenant-a", "wf-1"); admitted || err != nil {
 		t.Error("a nil check admitted a caller")
 	}
 }
@@ -155,9 +156,9 @@ func TestChatCallersHoldAnEmbedTokenToItsWorkflow(t *testing.T) {
 			request := chatRequest(http.MethodPost)
 			request.Header.Set("Authorization", "Bearer kfe1.token")
 			request.Header.Set("Origin", c.origin)
-			caller, admitted := callers.Identify(request, c.tenant, c.workflow)
-			if admitted != c.want {
-				t.Fatalf("admitted = %v, want %v", admitted, c.want)
+			caller, admitted, err := callers.Identify(request, c.tenant, c.workflow)
+			if admitted != c.want || err != nil {
+				t.Fatalf("admitted = %v, %v, want %v", admitted, err, c.want)
 			}
 			if caller.UserID != "" || caller.Email != "" {
 				t.Errorf("caller = %+v, want no user: an embed session's holder is not an account here", caller)
@@ -182,7 +183,7 @@ func TestChatCallersNameEachEmbedEndUser(t *testing.T) {
 		request := chatRequest(http.MethodPost)
 		request.Header.Set("Authorization", "Bearer kfe1.token")
 		request.Header.Set("Origin", "https://host.example")
-		caller, admitted := NewChatCallers(nil, fixedVerifier{session: session}, "", nil).Identify(request, "tenant-a", "wf-1")
+		caller, admitted, _ := NewChatCallers(nil, fixedVerifier{session: session}, "", nil).Identify(request, "tenant-a", "wf-1")
 		if !admitted {
 			t.Fatalf("session %+v was refused", session)
 		}
@@ -223,7 +224,7 @@ func TestChatCallersNeverFallBackFromARefusedEmbedToken(t *testing.T) {
 			request := chatRequest(http.MethodPost)
 			request.AddCookie(sessionCookie(t, issuer, account()))
 			request.Header.Set("Authorization", "Bearer kfe1.token")
-			if _, admitted := NewChatCallers(gate, verifier, "", nil).Identify(request, "tenant-a", "wf-1"); admitted {
+			if _, admitted, err := NewChatCallers(gate, verifier, "", nil).Identify(request, "tenant-a", "wf-1"); admitted || err != nil {
 				t.Error("a refused embed token fell back to the session cookie")
 			}
 		})
@@ -236,11 +237,28 @@ func TestSessionGateRefusesWhenTheAccountCannotBeRead(t *testing.T) {
 	request := chatRequest(http.MethodGet)
 	request.AddCookie(sessionCookie(t, issuer, account()))
 	gate := NewSessionGate(AuthOptions{Enabled: true, Sessions: issuer, Users: &accounts{err: errors.New("database down")}})
-	if _, found := gate.Principal(request); found {
+	if _, err := gate.Principal(request); err == nil {
 		t.Error("a session whose account could not be read was admitted")
 	}
 	var missing *SessionGate
-	if _, found := missing.Principal(request); found {
+	if _, err := missing.Principal(request); err == nil {
 		t.Error("a nil gate admitted a session")
+	}
+}
+
+// A database that is away says nothing about who is signed in, so the check
+// reports that it could not be made instead of a refusal.
+func TestChatCallersReportACheckThatCouldNotBeMade(t *testing.T) {
+	away := fmt.Errorf("read: %w", repository.ErrUnavailable)
+	issuer := middlewareIssuer(t)
+	gate := NewSessionGate(AuthOptions{Enabled: true, Sessions: issuer, Users: &accounts{user: account(), err: away}})
+	signed := chatRequest(http.MethodPost)
+	signed.AddCookie(sessionCookie(t, issuer, account()))
+	if _, admitted, err := NewChatCallers(gate, nil, "", nil).Identify(signed, "tenant-a", "wf-1"); admitted || !errors.Is(err, repository.ErrUnavailable) {
+		t.Errorf("a session that could not be looked up = %v, %v", admitted, err)
+	}
+	gone := NewSessionGate(AuthOptions{Enabled: true, Sessions: issuer, Users: &accounts{err: repository.ErrNotFound}})
+	if _, admitted, err := NewChatCallers(gone, nil, "", nil).Identify(signed, "tenant-a", "wf-1"); admitted || err != nil {
+		t.Errorf("a session of a deleted account = %v, %v, want a refusal", admitted, err)
 	}
 }

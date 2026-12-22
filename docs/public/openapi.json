@@ -2470,6 +2470,10 @@
               "null"
             ]
           },
+          "testRuns": {
+            "description": "Make every run this session queues, retries included, a test run: node pack requests carry X-KilasFlow-Execution-Test: true and the editor shows test mode on, with no way to turn it off. Workflow sessions only. Runs that triggers start are not affected.",
+            "type": "boolean"
+          },
           "ttlSeconds": {
             "description": "Session lifetime; capped by the server",
             "format": "int64",
@@ -2526,6 +2530,9 @@
               "array",
               "null"
             ]
+          },
+          "testRuns": {
+            "type": "boolean"
           },
           "token": {
             "type": "string"
@@ -3137,6 +3144,31 @@
         },
         "required": [
           "type"
+        ],
+        "type": "object"
+      },
+      "EventSubscriptionsResource": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/EventSubscriptionsResource.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "types": {
+            "description": "The event types with at least one listening workflow, each once, in alphabetical order.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "types"
         ],
         "type": "object"
       },
@@ -5049,6 +5081,9 @@
       "OptionsLoader": {
         "additionalProperties": false,
         "properties": {
+          "baseUrlCredentialField": {
+            "type": "string"
+          },
           "baseUrlParameter": {
             "type": "string"
           },
@@ -11013,6 +11048,38 @@
           }
         },
         "summary": "Publish a host event",
+        "tags": [
+          "Events"
+        ]
+      }
+    },
+    "/api/v1/events/subscriptions": {
+      "get": {
+        "description": "Lists the event types at least one active workflow of the workspace listens for. A host that raises many events, or whose events carry its customers' data, can keep this list for a short while and publish only what is on it. A type that is not listed would match nothing. A trigger filter can still drop an event of a listed type.",
+        "operationId": "list-event-subscriptions",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventSubscriptionsResource"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List the event types workflows listen for",
         "tags": [
           "Events"
         ]

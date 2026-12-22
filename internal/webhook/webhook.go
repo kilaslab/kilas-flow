@@ -297,7 +297,12 @@ func (handler *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// method-specific binding: the page is a GET, and a form trigger whose
 	// submission method is the only one declared still has a page to serve.
 	if r.Method == http.MethodGet || r.Method == http.MethodHead {
-		if binding, page, found := handler.hostedPage(r, path); found {
+		binding, page, found, err := handler.hostedPage(r, path)
+		if err != nil {
+			handler.unroutable(w, r, path, err)
+			return
+		}
+		if found {
 			if !handler.allow(w, r, binding.TenantID) {
 				return
 			}
@@ -325,6 +330,8 @@ func (handler *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if page, pageParams, pageErr := handler.resolveBinding(r.Context(), http.MethodGet, path); pageErr == nil &&
 			handler.triggers.Lookup(page.NodeType).Chat {
 			binding, params, err = page, pageParams, nil
+		} else if errors.Is(pageErr, repository.ErrUnavailable) {
+			err = pageErr
 		}
 	}
 	if err == nil && binding.Endpoint != nil {
@@ -335,21 +342,7 @@ func (handler *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		err = errNoBinding
 	}
 	if err != nil {
-		// An inactive, deleted, or never-activated workflow has no binding, and
-		// a wrong method has none either. Answering both the same way keeps the
-		// endpoint from confirming which workflows exist.
-		//
-		// A route that is there and could not be read is answered the same way,
-		// so the sender learns nothing more — but it is a fault, not a stranger
-		// guessing, and the operator is told: after a key rotation, a route
-		// whose registration kept a secret cannot open it, and would otherwise
-		// 404 with no trace. The route is logged, never the rest of the path.
-		if !errors.Is(err, repository.ErrNotFound) {
-			route, _, _ := strings.Cut(path, "/")
-			handler.logger.Error("a webhook delivery could not be routed", "route", route, "error", err)
-		}
-		handler.count("", metrics.WebhookRefused)
-		problem(w, http.StatusNotFound, "No active workflow is bound to this webhook.")
+		handler.unroutable(w, r, path, err)
 		return
 	}
 	handler.serveBinding(w, released, binding, params)
@@ -566,6 +559,10 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 		return
 	}
 
+	if runner, fast := handler.fastRunner(binding); fast {
+		handler.serveFast(w, r, released, binding, payload, runner)
+		return
+	}
 	record, queued := handler.queueDelivery(w, r, released, binding, payload, nil)
 	if !queued {
 		return
@@ -633,6 +630,14 @@ func (handler *Handler) admitDelivery(w http.ResponseWriter, r, released *http.R
 // queueAdmitted is queueDelivery after admitDelivery let the request in: the
 // claim and the queue.
 func (handler *Handler) queueAdmitted(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, payload json.RawMessage, files []chatfiles.File) (execution.Record, bool) {
+	return handler.acceptRun(w, r, binding, false, func(ctx context.Context) (execution.Record, error) {
+		return handler.queueRun(ctx, binding, payload, files)
+	})
+}
+
+// acceptRun claims a delivery and starts its run, by queueing it or, for a
+// fast endpoint, in this process.
+func (handler *Handler) acceptRun(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, fast bool, start func(context.Context) (execution.Record, error)) (execution.Record, bool) {
 	// The claim and the queue are one step: a claim with no execution behind
 	// it swallows every retry of the delivery as a duplicate for the whole
 	// delivery window, so the delivery is lost. They used to run on the
@@ -675,7 +680,7 @@ func (handler *Handler) queueAdmitted(w http.ResponseWriter, r *http.Request, bi
 		}
 	}
 
-	record, err := handler.queueRun(accept, binding, payload, files)
+	record, err := start(accept)
 	if err == nil {
 		noteEndpointExecution(r, record.ID)
 	}
@@ -690,20 +695,27 @@ func (handler *Handler) queueAdmitted(w http.ResponseWriter, r *http.Request, bi
 		// Logged rather than only answered: the caller gets a generic 500 on
 		// purpose, and without this the cause — a workflow that fails to
 		// compile, a version that was archived — is invisible to the operator.
-		handler.logger.Error("a webhook delivery could not be queued",
-			"route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID, "error", err)
-		if deliveryID != "" && r.Context().Err() == nil {
+		if !notStarted(err) || errors.Is(err, repository.ErrUnavailable) {
+			handler.logger.Error("a webhook delivery could not be queued",
+				"route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID, "error", err)
+		}
+		if deliveryID != "" && (r.Context().Err() == nil || fast) {
 			// Nothing ran, so the claim must not stand: the sender's retry of
 			// the same delivery would be answered as a duplicate of nothing.
 			// Kept when the caller went away mid-queue, because then the
 			// execution may have been stored after all, and a retry running a
-			// second time is worse than one answered as a duplicate.
+			// second time is worse than one answered as a duplicate. A fast run
+			// that did not start is stored nowhere, whoever is still there.
 			if releaseErr := handler.bindings.ReleaseDelivery(context.WithoutCancel(r.Context()), binding.TenantID, binding.Route, deliveryID); releaseErr != nil {
 				handler.logger.Warn("a delivery claim could not be released after queueing failed",
 					"route", binding.Route, "error", releaseErr)
 			}
 		}
 		handler.count(binding.TenantID, metrics.WebhookRefused)
+		if notStarted(err) {
+			answerNotStarted(w, err)
+			return execution.Record{}, false
+		}
 		if errors.Is(err, binary.ErrTooLarge) {
 			problem(w, http.StatusRequestEntityTooLarge, "A file in this message is larger than this server keeps.")
 			return execution.Record{}, false
@@ -784,9 +796,12 @@ const (
 // two methods of one endpoint, and a document that named only the submission —
 // an import, or an API client that did not write the default — would otherwise
 // answer 404 to the browser asking for the page it was told about.
-func (handler *Handler) hostedPage(r *http.Request, path string) (repository.WebhookBinding, []byte, bool) {
+//
+// An error means a route could not be looked up, so whether there is a page is
+// not known.
+func (handler *Handler) hostedPage(r *http.Request, path string) (repository.WebhookBinding, []byte, bool, error) {
 	if handler.bindings == nil {
-		return repository.WebhookBinding{}, nil, false
+		return repository.WebhookBinding{}, nil, false, nil
 	}
 	candidates := []string{path}
 	if route, _, found := strings.Cut(path, "/"); found {
@@ -794,6 +809,9 @@ func (handler *Handler) hostedPage(r *http.Request, path string) (repository.Web
 	}
 	for _, candidate := range candidates {
 		bindings, err := handler.bindings.ResolveRoute(r.Context(), candidate)
+		if errors.Is(err, repository.ErrUnavailable) {
+			return repository.WebhookBinding{}, nil, false, err
+		}
 		if err != nil {
 			continue
 		}
@@ -806,10 +824,10 @@ func (handler *Handler) hostedPage(r *http.Request, path string) (repository.Web
 				continue
 			}
 			form := kind.Page.Form(Delivery{Request: r, Binding: binding})
-			return binding, RenderForm(form, requestURL(r)), true
+			return binding, RenderForm(form, requestURL(r)), true, nil
 		}
 	}
-	return repository.WebhookBinding{}, nil, false
+	return repository.WebhookBinding{}, nil, false, nil
 }
 
 // admit runs the checks every request to a bound route faces before anything is
@@ -856,6 +874,9 @@ func (handler *Handler) admit(w http.ResponseWriter, r *http.Request, binding re
 			handler.writeChatSignIn(w, r)
 			return false
 		}
+		if status == http.StatusServiceUnavailable {
+			w.Header().Set("Retry-After", strconv.Itoa(int(shutdown.RetryAfter/time.Second)))
+		}
 		message := err.Error()
 		if status == http.StatusUnauthorized && handler.triggers.Lookup(binding.NodeType).MCP {
 			// An MCP client is told its credential was refused, not which
@@ -899,6 +920,42 @@ func (handler *Handler) resolveBinding(ctx context.Context, method, path string)
 		return repository.WebhookBinding{}, nil, errNoBinding
 	}
 	return binding, params, nil
+}
+
+// unroutable answers a request no binding was found for.
+//
+// An inactive, deleted, or never-activated workflow has no binding, and a
+// wrong method has none either. Answering both the same way keeps the endpoint
+// from confirming which workflows exist.
+//
+// A route that is there and could not be read is answered the same way, so the
+// sender learns nothing more — but it is a fault, not a stranger guessing, and
+// the operator is told: after a key rotation, a route whose registration kept
+// a secret cannot open it, and would otherwise 404 with no trace. The route is
+// logged, never the rest of the path.
+//
+// A database that does not answer is another matter: it says nothing about the
+// route, and is the same for every route there is. 404 would tell a sender the
+// address is gone, and many stop sending to one that is.
+func (handler *Handler) unroutable(w http.ResponseWriter, r *http.Request, path string, err error) {
+	handler.count("", metrics.WebhookRefused)
+	// A sender that went away ends the lookup too, which is no fault.
+	if !errors.Is(err, repository.ErrNotFound) && r.Context().Err() == nil {
+		route, _, _ := strings.Cut(path, "/")
+		handler.logger.Error("a webhook delivery could not be routed", "route", route, "error", err)
+	}
+	if errors.Is(err, repository.ErrUnavailable) {
+		routingUnavailable(w)
+		return
+	}
+	problem(w, http.StatusNotFound, "No active workflow is bound to this webhook.")
+}
+
+// routingUnavailable answers a request whose route could not be looked up. It
+// asks for the request again, because nothing was accepted.
+func routingUnavailable(w http.ResponseWriter) {
+	w.Header().Set("Retry-After", strconv.Itoa(int(shutdown.RetryAfter/time.Second)))
+	problem(w, http.StatusServiceUnavailable, "The request could not be routed. Try again.")
 }
 
 // errNoBinding is a path nothing answers on. It is a not-found like the
@@ -947,6 +1004,10 @@ func matchPathParams(pattern string, rest []string) (map[string]any, bool) {
 func (handler *Handler) servePreflight(w http.ResponseWriter, r *http.Request, path string) {
 	route, _, _ := strings.Cut(path, "/")
 	bindings, err := handler.bindings.ResolveRoute(r.Context(), route)
+	if errors.Is(err, repository.ErrUnavailable) {
+		routingUnavailable(w)
+		return
+	}
 	if err != nil || len(bindings) == 0 || bindings[0].Endpoint != nil {
 		problem(w, http.StatusNotFound, "No active workflow is bound to this webhook.")
 		return

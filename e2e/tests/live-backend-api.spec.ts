@@ -464,3 +464,39 @@ test('a workflow is published, called and withdrawn as a tool', async ({ server 
 	expect((await listed()).map((entry) => entry.name)).not.toContain(tool);
 	await liveApi(baseURL, 'POST', `/tools/${tool}/call`, call, 404);
 });
+
+// A host that raises many events asks which ones anyone listens for, and
+// publishes those.
+test('the event subscriptions follow the active workflows', async ({ server }) => {
+	const { baseURL } = server;
+	const type = uniqueName('booking.created');
+	const created = await liveApi<WorkflowResource>(
+		baseURL,
+		'POST',
+		'/workflows',
+		{
+			schemaVersion: 1,
+			name: 'On booking',
+			nodes: [specNode('event', 'Host Event', 'kilasflow.hostEvent', { events: [type] })],
+			connections: [],
+			settings: {}
+		},
+		201
+	);
+	const types = async () => (await liveApi<{ types: string[] }>(baseURL, 'GET', '/events/subscriptions')).types;
+	expect(await types()).not.toContain(type);
+
+	await liveApi(baseURL, 'POST', `/workflows/${created.id}/activate`);
+	expect(await types()).toContain(type);
+	const published = await liveApi<{ matched: Array<{ workflowId: string }> }>(
+		baseURL,
+		'POST',
+		'/events',
+		{ type, payload: { seat: 4 } },
+		202
+	);
+	expect(published.matched.map((entry) => entry.workflowId)).toEqual([created.id]);
+
+	await liveApi(baseURL, 'POST', `/workflows/${created.id}/deactivate`);
+	expect(await types()).not.toContain(type);
+});

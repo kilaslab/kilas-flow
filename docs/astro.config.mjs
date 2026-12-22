@@ -6,6 +6,7 @@ import starlightLinksValidator from 'starlight-links-validator';
 import starlightLlmsTxt from 'starlight-llms-txt';
 import { satteri } from '@astrojs/markdown-satteri';
 import { baseLinks } from './plugins/base-links.mjs';
+import { dark as codeDark, light as codeLight } from './src/styles/code-themes.mjs';
 
 // This site is deliberately a sibling of `web/`, never a part of it. `web/` is
 // the SvelteKit SPA whose output is copied into `internal/web/dist` and embedded
@@ -36,10 +37,10 @@ const site = process.env.DOCS_SITE || 'https://kilaslab.github.io';
 const base = process.env.DOCS_BASE || '/kilas-flow';
 
 // The sidebar is written out by hand, group by group, because the grouping is
-// the information architecture: an integrator looks for "embed", "API" or
-// "build nodes" before looking for a directory name, and the directories were
-// never arranged that way. Pages therefore keep their URLs (nothing is moved,
-// so no link in the wild breaks) and the sidebar says where they belong.
+// the information architecture and the directories were never arranged that
+// way. Pages keep their URLs, so no link in the wild breaks. Only the group a
+// reader is in is open; the first one, the four pages to read in order, always
+// is. Labels are short on purpose: the page's own title can say more.
 //
 // The price of a hand-written list is that a new page can be forgotten. The
 // check below turns that into a failed build: every page under
@@ -48,100 +49,128 @@ const base = process.env.DOCS_BASE || '/kilas-flow';
 // page and the 404 page are the two that are deliberately in no group.
 const sidebar = [
 	{
-		label: 'Start',
+		label: 'Get started',
 		items: [
-			{ label: 'What KilasFlow is', slug: 'start/what-kilasflow-is' },
-			{ label: 'Install', slug: 'start/install' },
+			{ label: 'Introduction', slug: 'start/what-kilasflow-is' },
+			{ label: 'Installation', slug: 'start/install' },
 			{ label: 'Your first workflow', slug: 'start/first-workflow' },
-		],
-	},
-	{
-		label: 'Embed in your SaaS',
-		items: [
 			{ label: 'Embed quickstart', slug: 'guides/embed-quickstart' },
-			{ label: 'Example apps: Next.js and SvelteKit', slug: 'guides/embed-in-your-saas' },
-			{ label: 'SaaS integration playbook', slug: 'guides/saas-playbook' },
-			{ label: 'Embedding and multi-tenancy', slug: 'guides/embedding' },
-			{ label: 'Embed sessions in depth', slug: 'guides/embed-sessions' },
-			{ label: 'Chat widget and hosted chat', slug: 'guides/chat-widget' },
-			{ label: 'Tenants, provisioning and identity', slug: 'operate/tenants' },
-			{ label: 'Tenancy and the embed boundary', slug: 'concepts/tenancy-and-embedding' },
-			{ label: 'White-label, localisation and go-live', slug: 'guides/white-label' },
 		],
 	},
 	{
-		label: 'Integrate via API',
+		label: 'Build workflows',
+		collapsed: true,
 		items: [
-			{ label: 'Trigger workflows from your app', slug: 'guides/trigger-workflows' },
-			{ label: 'Workflows as tools of your AI agent', slug: 'guides/agent-tools' },
-			{ label: 'Get notified of results', slug: 'guides/get-notified' },
-			{ label: 'Tenant notifications', slug: 'operate/notifications' },
-			{ label: 'Using the host SDK', slug: 'guides/sdk' },
+			{ label: 'Triggers and webhooks', slug: 'concepts/webhooks' },
+			{ label: 'Expressions', slug: 'concepts/expressions' },
+			{ label: 'Items between steps', slug: 'concepts/items-and-lineage' },
+			{ label: 'Credentials', slug: 'concepts/credentials' },
+			{ label: 'Data tables', slug: 'guides/data-tables' },
+			{ label: 'JavaScript code', slug: 'guides/code-javascript' },
+			{ label: 'API endpoints', slug: 'concepts/api-endpoints' },
 			{ label: 'Sign up and log in', slug: 'guides/sign-up-and-log-in' },
-			{ label: 'Idempotent requests', slug: 'guides/idempotency' },
-			{ label: 'Import and export n8n workflows', slug: 'guides/n8n-migration' },
+			{ label: 'Chat Trigger', slug: 'concepts/chat-trigger' },
+			{ label: 'Coding Agent', slug: 'guides/coding-agent' },
+			{ label: 'Import from n8n', slug: 'guides/n8n-migration' },
 		],
 	},
 	{
-		label: 'Build nodes for your API',
+		label: 'Embed in your product',
+		collapsed: true,
 		items: [
-			{ label: 'Choose a path', slug: 'guides/build-nodes-for-your-api' },
-			{ label: 'Author a node pack', slug: 'guides/node-authoring' },
-			{ label: 'Generate a pack from OpenAPI', slug: 'guides/openapi-pack' },
-			{ label: 'Build a WASM module pack', slug: 'guides/wasm-module-pack' },
-			{ label: 'App events as triggers', slug: 'guides/app-events' },
-			{ label: 'Tenant-scoped nodes', slug: 'guides/tenant-scoped-nodes' },
-			{ label: 'Test runs and the dry-run contract', slug: 'guides/test-runs' },
+			{ label: 'Example apps', slug: 'guides/embed-in-your-saas' },
+			{ label: 'Integration playbook', slug: 'guides/saas-playbook' },
+			{ label: 'The embedded editor', slug: 'guides/embedding' },
+			{ label: 'Embed sessions', slug: 'guides/embed-sessions' },
+			{ label: 'Chat widget', slug: 'guides/chat-widget' },
+			{ label: 'Tenants and API keys', slug: 'operate/tenants' },
+			{ label: 'What separates tenants', slug: 'concepts/tenancy-and-embedding' },
+			{ label: 'Branding and languages', slug: 'guides/white-label' },
+		],
+	},
+	{
+		label: 'Use it from your backend',
+		collapsed: true,
+		items: [
+			{ label: 'Start a workflow', slug: 'guides/trigger-workflows' },
+			{ label: 'Tools for your AI agent', slug: 'guides/agent-tools' },
+			{ label: 'Get the results', slug: 'guides/get-notified' },
+			{ label: 'Notifications', slug: 'operate/notifications' },
+			{ label: 'JavaScript SDK', slug: 'guides/sdk' },
+			{ label: 'Idempotent requests', slug: 'guides/idempotency' },
+		],
+	},
+	{
+		label: 'Add your own nodes',
+		collapsed: true,
+		items: [
+			{ label: 'Choose a way', slug: 'guides/build-nodes-for-your-api' },
+			{ label: 'From an OpenAPI document', slug: 'guides/openapi-pack' },
+			{ label: 'As a JSON pack', slug: 'guides/node-authoring' },
+			{ label: 'As a WebAssembly module', slug: 'guides/wasm-module-pack' },
+			{ label: 'Events from your app', slug: 'guides/app-events' },
+			{ label: 'Nodes for one tenant', slug: 'guides/tenant-scoped-nodes' },
+			{ label: 'Test runs', slug: 'guides/test-runs' },
 			{ label: 'Community nodes', slug: 'guides/community-nodes' },
 			{ label: 'JavaScript sidecar', slug: 'operate/javascript-sidecar' },
 		],
 	},
 	{
-		label: 'Workflows',
+		label: 'How it works',
+		collapsed: true,
 		items: [
 			{ label: 'Architecture', slug: 'concepts/architecture' },
-			{ label: 'The execution model', slug: 'concepts/execution-model' },
-			{ label: 'Items and lineage', slug: 'concepts/items-and-lineage' },
-			{ label: 'Expressions', slug: 'concepts/expressions' },
+			{ label: 'How a run works', slug: 'concepts/execution-model' },
 			{ label: 'The node registry', slug: 'concepts/node-registry' },
-			{ label: 'Credentials', slug: 'concepts/credentials' },
-			{ label: 'Triggers and webhooks', slug: 'concepts/webhooks' },
-			{ label: 'API endpoints', slug: 'concepts/api-endpoints' },
-			{ label: 'Chat Trigger', slug: 'concepts/chat-trigger' },
 			{ label: 'Safety boundaries', slug: 'concepts/safety-boundaries' },
-			{ label: 'Data tables', slug: 'guides/data-tables' },
-			{ label: 'Datastore concurrency', slug: 'concepts/datastore-concurrency' },
-			{ label: 'Code (JavaScript)', slug: 'guides/code-javascript' },
-			{ label: 'Coding Agent', slug: 'guides/coding-agent' },
+			{ label: 'Writing to one table at once', slug: 'concepts/datastore-concurrency' },
 		],
 	},
 	{
-		label: 'Operate',
+		label: 'Run it in production',
+		collapsed: true,
 		items: [
 			{ label: 'Deployment', slug: 'operate/deployment' },
-			{ label: 'Deploy for SaaS', slug: 'operate/deploy-for-saas' },
+			{ label: 'Deploy for a SaaS', slug: 'operate/deploy-for-saas' },
 			{ label: 'Configuration', slug: 'operate/configuration' },
-			{ label: 'Configuration reference', slug: 'operate/configuration-reference' },
-			{ label: 'Security posture', slug: 'operate/security' },
+			{ label: 'Security', slug: 'operate/security' },
 			{ label: 'Metrics', slug: 'operate/metrics' },
 			{ label: 'Backups and upgrades', slug: 'operate/upgrades' },
 			{ label: 'Key rotation', slug: 'operate/key-rotation' },
-			{ label: 'Tenant deletion', slug: 'operate/tenant-deletion' },
-			{ label: 'Capacity compared with n8n', slug: 'operate/capacity' },
-			{ label: 'Runtime benchmark vs n8n', slug: 'operate/benchmark' },
-			{ label: 'Queue limits (load test)', slug: 'operate/limits' },
+			{ label: 'Deleting a tenant', slug: 'operate/tenant-deletion' },
 		],
 	},
-	// Starlight 0.39 removed the `{ label, autogenerate }` shorthand; a group now
-	// always has `items`, and autogenerate is an entry inside it. Reference is
-	// the one group left on autogenerate: its pages are generated, and a
-	// regenerated page must appear without a config edit.
-	{ label: 'Reference', items: [{ autogenerate: { directory: 'reference' } }] },
 	{
-		label: 'About these docs',
+		label: 'Performance',
+		collapsed: true,
+		items: [
+			{ label: 'Compared with n8n', slug: 'operate/capacity' },
+			{ label: 'Engine benchmark', slug: 'operate/benchmark' },
+			{ label: 'Queue limits', slug: 'operate/limits' },
+		],
+	},
+	{
+		label: 'Reference',
+		collapsed: true,
+		items: [
+			{ label: 'All nodes', slug: 'reference/node-catalogue' },
+			{ label: 'Settings', slug: 'operate/configuration-reference' },
+			{ label: 'Command line', slug: 'reference/cli' },
+			{ label: 'SDK', slug: 'reference/sdk' },
+			{ label: 'Expression grammar', slug: 'reference/expression-grammar' },
+			{ label: 'Credential types', slug: 'reference/credential-types' },
+			{ label: 'Node pack format', slug: 'reference/node-packs' },
+			{ label: 'HTTP API', slug: 'reference/api' },
+			{ label: 'HTTP API conventions', slug: 'reference/api-contract' },
+			{ label: 'HTTP API operations', collapsed: true, items: [{ autogenerate: { directory: 'reference/api' } }] },
+		],
+	},
+	{
+		label: 'This project',
+		collapsed: true,
 		items: [
 			{ label: 'Contributing', slug: 'contributing' },
-			{ label: 'The epic acceptance capstone', slug: 'operate/acceptance-capstone' },
+			{ label: 'Acceptance tests', slug: 'operate/acceptance-capstone' },
 		],
 	},
 ];
@@ -229,27 +258,57 @@ export default defineConfig({
 				baseUrl: 'https://github.com/kilaslab/kilas-flow/edit/main/docs',
 			},
 
-			// Starlight always stamps `data-theme` on `<html>`, and with the stock
-			// components the value follows the operating system. The product does
-			// not: `web/src/app.css` puts the dark palette on bare `:root` and makes
-			// light an opt-in. A reader whose OS is set to light would therefore get
-			// a light documentation site next to a dark product and reasonably
-			// conclude they were looking at two different things. These two
-			// overrides move the default to dark and leave light as a deliberate
-			// choice. See `src/components/ThemeProvider.astro` for the mechanism.
+			// The site's own header, title, footer and theme button. Each file says
+			// what it replaces and why.
 			components: {
+				Head: './src/components/Head.astro',
 				ThemeProvider: './src/components/ThemeProvider.astro',
 				ThemeSelect: './src/components/ThemeSelect.astro',
+				SiteTitle: './src/components/SiteTitle.astro',
+				Header: './src/components/Header.astro',
+				Hero: './src/components/Hero.astro',
+				PageTitle: './src/components/PageTitle.astro',
+				Footer: './src/components/Footer.astro',
 			},
 
-			customCss: ['./src/styles/kilasflow.css'],
+			// The typefaces are the editor's, served from this site: Atkinson
+			// Hyperlegible Next and Mono, SIL Open Font License 1.1 (the licence
+			// texts are in public/licenses/).
+			customCss: [
+				'@fontsource-variable/atkinson-hyperlegible-next',
+				'@fontsource-variable/atkinson-hyperlegible-mono',
+				'./src/styles/kilasflow.css',
+			],
 
-			// Code blocks pick up the same jade-on-graphite palette as the rest of
-			// the page through CSS variables set in kilasflow.css, so only the
-			// geometry is set here.
+			// Plain code blocks: one quiet surface, a file name where it helps, and
+			// no drawing of a terminal window around a command.
 			expressiveCode: {
-				themes: ['github-dark-default', 'github-light'],
-				styleOverrides: { borderRadius: '0.5rem' },
+				themes: [codeDark, codeLight],
+				defaultProps: {
+					overridesByLang: { 'sh,bash,shell,zsh,console,text,ini': { frame: 'code' } },
+				},
+				styleOverrides: {
+					borderRadius: '0.625rem',
+					borderColor: 'var(--site-line)',
+					codeFontSize: '0.875rem',
+					codeLineHeight: '1.7',
+					codePaddingBlock: '1rem',
+					codePaddingInline: '1.25rem',
+					uiFontSize: '0.8125rem',
+					focusBorder: 'var(--site-focus)',
+					frames: {
+						shadowColor: 'transparent',
+						editorBackground: 'var(--site-code)',
+						editorTabBarBackground: 'var(--site-code)',
+						editorTabBarBorderBottomColor: 'var(--site-line)',
+						editorTabBarBorderColor: 'var(--site-line)',
+						editorActiveTabBackground: 'transparent',
+						editorActiveTabForeground: 'var(--site-muted)',
+						editorActiveTabBorderColor: 'transparent',
+						editorActiveTabIndicatorTopColor: 'transparent',
+						editorActiveTabIndicatorBottomColor: 'transparent',
+					},
+				},
 			},
 
 			sidebar,

@@ -434,6 +434,16 @@ describe('host events', () => {
 	});
 });
 
+describe('event subscriptions', () => {
+	it('lists the types workflows listen for', async () => {
+		const { calls, fetchImpl } = recordingFetch({ body: { types: ['contact.tagged', 'message.received'] } });
+
+		expect(await client(fetchImpl).listEventSubscriptions()).toEqual(['contact.tagged', 'message.received']);
+		expect(calls[0]!.init.method).toBe('GET');
+		expect(pathOf(calls[0]!)).toBe('/api/v1/events/subscriptions');
+	});
+});
+
 describe('tools', () => {
 	it('lists the published tools', async () => {
 		const tool = { name: 'check_status', description: 'Looks up a repair.', inputSchema: { type: 'object' }, workflowId: 'wf-1', workflowName: 'Status', nodeId: 'n' };

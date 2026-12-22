@@ -39,6 +39,7 @@ import type {
 	EndpointRequestListResource,
 	EndpointStatsListResource,
 	EvalExpressionResource,
+	EventSubscriptionsResource,
 	ExecutionDocumentResource,
 	ExecutionListResource,
 	ExecutionRequestResource,
@@ -223,6 +224,14 @@ export interface EmbedSessionRequest {
 	 * it, so confine it as you confine the editor sessions you mint.
 	 */
 	allow?: EmbedAllowSet;
+	/**
+	 * Make every run this session queues, retries included, a test run. Node
+	 * pack requests of such a run carry `X-KilasFlow-Execution-Test: true`, so
+	 * your API can leave real customers alone, and the editor shows test mode
+	 * on with no way to turn it off. The server holds the session to it.
+	 * Workflow sessions only; runs that triggers start are not affected.
+	 */
+	testRuns?: boolean;
 }
 
 /** One kind of an embed session's `allow` set: ids, or the whole tenant. */
@@ -1005,6 +1014,16 @@ export class KilasFlowClient {
 		if (event.payload !== undefined) body.payload = event.payload;
 		if (event.occurredAt !== undefined) body.occurredAt = event.occurredAt;
 		return this.#transport.request('POST', '/events', { body, signal, headers });
+	}
+
+	/**
+	 * Lists the event types at least one active workflow of the tenant listens
+	 * for. A host that raises many events, or whose events carry its customers'
+	 * data, can keep the list for a short while and publish only what is on it.
+	 */
+	async listEventSubscriptions(signal?: AbortSignal): Promise<string[]> {
+		const listed: EventSubscriptionsResource = await this.#transport.request('GET', '/events/subscriptions', { signal });
+		return listed.types ?? [];
 	}
 
 	// --- Tools ---------------------------------------------------------------

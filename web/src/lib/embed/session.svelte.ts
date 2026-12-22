@@ -77,6 +77,8 @@ export type EmbedSession = {
 	 * about, only refused once the server has refused it.
 	 */
 	expiresAt: number | null;
+	/** Every run this session starts is a test run; the server holds it to that. */
+	testRuns?: boolean;
 };
 
 /**
@@ -292,7 +294,8 @@ export function acceptEmbedSession(
 			branding: sanitizeBranding(data.branding),
 			locale,
 			origin,
-			expiresAt: parseExpiry(data.expiresAt)
+			expiresAt: parseExpiry(data.expiresAt),
+			...(data.testRuns === true ? { testRuns: true } : {})
 		}
 	};
 }

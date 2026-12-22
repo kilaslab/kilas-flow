@@ -316,6 +316,118 @@ func TestAWorkerThatOutlivesItsLeaseIsNotReclaimed(t *testing.T) {
 	}
 }
 
+// A process that was suspended wakes with its own lease expired and its other
+// workers free to claim. The heartbeat has not had its turn yet: the lease here
+// is an hour, so it never does within the test.
+func TestAProcessThatWasSuspendedDoesNotTakeOverItsOwnRun(t *testing.T) {
+	sandbox := newEngineSandbox(t, "kilasflow.db")
+	tenant := repository.TenantScope{ID: "tenant-suspended"}
+	blocker := newBlockingNode()
+	t.Cleanup(blocker.unblock)
+	if err := sandbox.executors.Register("test.lease", engine.ExecutorFunc(blocker.execute)); err != nil {
+		t.Fatalf("Register(lease executor) error = %v", err)
+	}
+	queued := sandbox.queuedLeaseWorkflow(t, tenant, "wf_suspended")
+	const lease = time.Hour
+	service, err := engine.NewService(engine.ServiceDeps{
+		Executions: sandbox.store, Catalog: sandbox.catalog, Runner: engine.NewRunner(sandbox.executors),
+		WorkerID: "suspended", DefaultTimeout: time.Minute, LeaseDuration: lease,
+	})
+	if err != nil {
+		t.Fatalf("NewService() error = %v", err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := service.RunOnce(sandbox.ctx)
+		done <- err
+	}()
+	select {
+	case <-blocker.started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the run never reached its node")
+	}
+
+	service.AgeLeasesForTest(2 * lease)
+	if err := sandbox.db.Exec("UPDATE executions SET lease_expires_at = ? WHERE id = ?", time.Now().UTC().Add(-lease), queued.ID).Error; err != nil {
+		t.Fatalf("expire the lease: %v", err)
+	}
+	second := make(chan bool, 1)
+	go func() {
+		worked, _ := service.RunOnce(sandbox.ctx)
+		second <- worked
+	}()
+	select {
+	case worked := <-second:
+		if worked {
+			t.Fatal("the process took over the run it is running")
+		}
+	case <-blocker.started:
+		t.Fatal("the process started the run it is running a second time")
+	case <-time.After(5 * time.Second):
+		t.Fatal("the second claim never returned")
+	}
+	if remaining := sandbox.leaseRemaining(t, tenant, queued.ID); remaining < lease/2 {
+		t.Errorf("the lease has %v left, want it renewed", remaining)
+	}
+
+	blocker.unblock()
+	if err := <-done; err != nil {
+		t.Fatalf("RunOnce() error = %v", err)
+	}
+	record, err := sandbox.store.Get(sandbox.ctx, tenant, queued.ID)
+	if err != nil {
+		t.Fatalf("Get() error = %v", err)
+	}
+	if record.Status != execution.StatusSucceeded || blocker.callCount() != 1 {
+		t.Errorf("the run ended %s after %d calls of its node, want succeeded after 1", record.Status, blocker.callCount())
+	}
+}
+
+// Suspended for longer than its lease, the process finds that another worker
+// took the run over. It stops its own copy at the next claim rather than a
+// third of a lease later.
+func TestAProcessThatLostItsRunWhileSuspendedStopsIt(t *testing.T) {
+	sandbox := newEngineSandbox(t, "kilasflow.db")
+	tenant := repository.TenantScope{ID: "tenant-lost"}
+	blocker := newBlockingNode()
+	t.Cleanup(blocker.unblock)
+	if err := sandbox.executors.Register("test.lease", engine.ExecutorFunc(blocker.execute)); err != nil {
+		t.Fatalf("Register(lease executor) error = %v", err)
+	}
+	queued := sandbox.queuedLeaseWorkflow(t, tenant, "wf_lost")
+	const lease = time.Hour
+	service, err := engine.NewService(engine.ServiceDeps{
+		Executions: sandbox.store, Catalog: sandbox.catalog, Runner: engine.NewRunner(sandbox.executors),
+		WorkerID: "suspended", DefaultTimeout: time.Minute, LeaseDuration: lease,
+	})
+	if err != nil {
+		t.Fatalf("NewService() error = %v", err)
+	}
+	done := make(chan struct{})
+	go func() {
+		_, _ = service.RunOnce(sandbox.ctx)
+		close(done)
+	}()
+	select {
+	case <-blocker.started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the run never reached its node")
+	}
+
+	service.AgeLeasesForTest(2 * lease)
+	if err := sandbox.db.Exec("UPDATE executions SET lease_owner = 'another/lease' WHERE id = ?", queued.ID).Error; err != nil {
+		t.Fatalf("hand the run to another worker: %v", err)
+	}
+	if worked, err := service.RunOnce(sandbox.ctx); worked || err != nil {
+		t.Fatalf("RunOnce() = %v, %v, want nothing to claim", worked, err)
+	}
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the run went on although another worker holds it")
+	}
+}
+
 // failingTraceStore refuses the trace write, which is the failure mode a run
 // index collision used to produce.
 //

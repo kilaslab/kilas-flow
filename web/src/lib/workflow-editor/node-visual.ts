@@ -693,6 +693,14 @@ export function nodeSubtitle(node: WorkflowNode, definition: Definition): string
 		// reads as a rendering bug.
 		if (isExpression(value)) return 'ƒx';
 		if (value === null || value === undefined) return '';
+		// A multi-select reads as its picked choices, in the picker's words.
+		if (Array.isArray(value)) {
+			const options = definition.parameters?.find((parameter) => parameter.key === key)?.options ?? [];
+			return value
+				.filter((entry) => typeof entry === 'string' || typeof entry === 'number')
+				.map((entry) => options.find((option) => option.value === String(entry))?.label ?? String(entry))
+				.join(', ');
+		}
 		return typeof value === 'object' ? '' : String(value);
 	});
 

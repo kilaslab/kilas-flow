@@ -40,6 +40,9 @@ type EmbedSessionResource struct {
 	// Workspace echoes the folder a workspace session is confined to. It
 	// opens no frame, so its EmbedURL is empty.
 	Workspace *EmbedWorkspace `json:"workspace,omitempty"`
+	// TestRuns echoes that every run this session queues is a test run, so
+	// the frame shows it.
+	TestRuns bool `json:"testRuns,omitempty"`
 }
 
 // EmbedWorkspace is a workspace session's folder as the API spells it: one
@@ -93,6 +96,7 @@ type embedSessionBody struct {
 	TTLSeconds  int             `json:"ttlSeconds,omitempty" doc:"Session lifetime; capped by the server"`
 	Branding    embed.Branding  `json:"branding,omitempty" doc:"Validated white-label values; never markup"`
 	Actor       *embed.Actor    `json:"actor,omitempty" doc:"The host user this session acts for. Signed into the token and recorded as an embed actor on the revisions, publish events, and manual runs the session causes. Host-asserted: KilasFlow does not verify it. Omit it for an unnamed session."`
+	TestRuns    bool            `json:"testRuns,omitempty" doc:"Make every run this session queues, retries included, a test run: node pack requests carry X-KilasFlow-Execution-Test: true and the editor shows test mode on, with no way to turn it off. Workflow sessions only. Runs that triggers start are not affected."`
 	Allow       *EmbedAllow     `json:"allow,omitempty" doc:"What the session's document may reference beyond what the workflow's published revision already uses. Workflow and workspace sessions only; a workspace session's creates are held to it. Each id is checked against this tenant at mint (an unknown or foreign id answers 404); \"tenant\" opens the whole kind and needs a tenant-wide key. Omit it to confine the session to the published revision alone."`
 }
 
@@ -268,6 +272,7 @@ func (handler *EmbedSessions) Create(ctx context.Context, input *createEmbedSess
 		Branding:    input.Body.Branding,
 		Confinement: confinement,
 		Actor:       input.Body.Actor,
+		TestRuns:    input.Body.TestRuns,
 	})
 	if err != nil {
 		return nil, huma.Error422UnprocessableEntity(err.Error())
@@ -301,6 +306,7 @@ func (handler *EmbedSessions) Create(ctx context.Context, input *createEmbedSess
 			Origin: session.Origin, Branding: session.Branding,
 			DatastoreID: session.DatastoreID,
 			Workspace:   echoed,
+			TestRuns:    session.TestRuns,
 		},
 	}, nil
 }

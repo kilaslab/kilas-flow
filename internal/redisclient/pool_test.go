@@ -211,3 +211,45 @@ func TestTheRedisPoolKeepsNoMoreThanItIsAllowedAndForNoLonger(t *testing.T) {
 	}
 	client.Close()
 }
+
+// Runs at once take turns with the connections that are kept.
+func TestRunsAtOnceShareTheRedisConnectionsThatAreKept(t *testing.T) {
+	t.Parallel()
+
+	pool, server, settings := pooled(t, 3, time.Minute)
+	var group sync.WaitGroup
+	for range 24 {
+		group.Go(func() {
+			for range 10 {
+				client, err := pool.Dial(context.Background(), "acme", settings)
+				if err != nil {
+					t.Errorf("Dial() error = %v", err)
+					return
+				}
+				if _, err := client.Do(context.Background(), "GET", "k"); err != nil {
+					t.Errorf("GET error = %v", err)
+				}
+				client.Close()
+				client.Close()
+			}
+		})
+	}
+	group.Wait()
+	// A slow machine may lose a run its patience, so this is not exactly 3.
+	if got := logins(server); got > 12 {
+		t.Errorf("240 runs logged in %d times, want about 3", got)
+	}
+
+	// A login that is refused gives its turn back.
+	wrong := settings
+	wrong.Password = "wrong"
+	began := time.Now()
+	for range 10 {
+		if _, err := pool.Dial(context.Background(), "acme", wrong); err == nil {
+			t.Fatal("a wrong password was accepted")
+		}
+	}
+	if took := time.Since(began); took > time.Second {
+		t.Errorf("10 refused logins took %s: they waited for turns nobody gave back", took)
+	}
+}

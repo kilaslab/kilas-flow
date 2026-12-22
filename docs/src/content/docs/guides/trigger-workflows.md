@@ -93,6 +93,25 @@ eventId}`. A workflow branches on `{{ $json.type }}` and reads
 `{{ $json.payload }}`. The workflow must be active. Deactivating it removes it
 from the fan-out.
 
+A product with many events can give its users a trigger of its own instead: a
+node pack with your name, your icon and a picker of your events in your users'
+language ([a trigger for your own product](/guides/node-authoring/#a-trigger-for-your-own-product)).
+
+### Publish only what someone listens for
+
+An event nobody listens for costs a request and moves your customer's data for
+nothing. Ask which types have a listener, keep the answer for a few seconds, and
+publish only those:
+
+```ts
+const types = await client.listEventSubscriptions(); // ['message.received']
+```
+
+`GET /api/v1/events/subscriptions` takes the same key as publishing and answers
+`{"types": [...]}`. The list changes when a workflow is activated, deactivated
+or deleted, so cache it for as long as you accept a newly activated workflow
+missing its first events.
+
 ### Retries
 
 Two things make a retried publish safe, and they stack:

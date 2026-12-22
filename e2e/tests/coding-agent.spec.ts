@@ -77,6 +77,21 @@ test.describe('switched on', () => {
 		const panel = page.getByTestId('ai-logs-panel');
 		await expect(panel).toBeVisible();
 		await expect(panel).toContainText('Calculator');
+
+		// The replay names its four ports as the editor does, none over another.
+		const labels = page.getByTestId('execution-canvas').locator('[data-attachment-label]');
+		await expect(labels).toHaveText(['Memory', 'Tools', 'Skills', 'Output Parser']);
+		const boxes = (await Promise.all((await labels.all()).map((label) => label.boundingBox()))).map((box) => {
+			if (!box) throw new Error('a port label is not drawn');
+			return box;
+		});
+		boxes.forEach((one, index) => {
+			for (const other of boxes.slice(index + 1)) {
+				const apart =
+					one.x + one.width <= other.x || other.x + other.width <= one.x || one.y + one.height <= other.y || other.y + other.height <= one.y;
+				expect(apart, `${JSON.stringify(one)} is over ${JSON.stringify(other)}`).toBe(true);
+			}
+		});
 	});
 });
 

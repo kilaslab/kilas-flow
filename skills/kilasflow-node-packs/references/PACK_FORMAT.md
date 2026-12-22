@@ -48,8 +48,14 @@ two of them, or none, is refused.
 | `generator` | yes | Provenance: `tool`, `source`, `sourceTitle`, `sourceVersion`, `sourceDigest`. Do not copy a generated pack's provenance. |
 | `module` | module packs | The WebAssembly declaration, in MODULE_AND_SIDECAR.md. |
 
-A resource accepts `name`, `description`, `operations`; an operation accepts
-`name`, `description`, `method`, `url`, `sends`, `output`, `pagination`. The
+A resource accepts `name`, `label`, `description`, `operations`; an operation
+accepts `name`, `label`, `description`, `method`, `url`, `sends`, `output`,
+`pagination`, `wait`. The pickers show `label` and store `name`. An operation
+with `wait` sends a resume URL in the body property `resumeUrl` names,
+pauses the run once the service answers 2xx, and outputs the JSON object the
+service later posts to that URL; `seconds` (a number or a template) is the limit,
+after which the run fails. It takes one item at a time, needs a method with a body and declares no `output` or
+`pagination`. The
 `url` is appended to the request defaults' base URL, with `{name}` placeholders
 filled from path parameters, one escaped segment each.
 
@@ -69,6 +75,10 @@ resource. Kinds are a closed set — `string`, `number`,
 `json`, `dateTime`, `keyValue`, `conditions`, `assignmentCollection`,
 `resourceLocator`, `resourceMapper`.
 
+A `fixedCollection` declares its rows in `groups` (`key`, `label`, `fields`); a
+field has a scalar kind and may use `visibleWhen` over its own row. Its value is
+`{"<group>": [{…}]}` with `typeOptions.multipleValues`.
+
 ## Trigger packs
 
 A trigger declares `events` (in output index order, which is the contract — a
@@ -77,6 +87,13 @@ connection names an output index), `catchAll` (where an unrecognised event goes)
 `lifecycle` (optional auto-registration), `media` and `notice`. It carries no
 routing description — a trigger makes no outbound request — and its executor is
 the fan-out `core.packTrigger`. A pack never names its own executor.
+
+A trigger for the events of the product KilasFlow is embedded in leaves out all
+of those and declares `hostEvents` alone: `catalogue` (at least one entry of
+`type`, `title`, `schema`, `sample`) and optionally the picker's `label` and
+`description`. The node then has one output and a required `events` multi-select
+made from the catalogue, so the pack must not declare a parameter with that key.
+The host publishes with `kilasflow event publish`.
 
 A lifecycle is up to three requests: `check`, `set` and `remove`. Only `set` may
 declare `capture`, a map from a key to a dotted path into its JSON answer

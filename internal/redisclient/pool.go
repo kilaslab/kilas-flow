@@ -38,6 +38,9 @@ type Pool struct {
 	idleTime      time.Duration
 	now           func() time.Time
 
+	// sharing makes runs take turns with the connections that are kept.
+	sharing idleconn.Gate[poolKey]
+
 	mu     sync.Mutex
 	idle   map[poolKey][]idleClient // oldest first
 	total  int
@@ -91,6 +94,16 @@ func (pool *Pool) Dial(ctx context.Context, tenant string, settings Settings) (*
 		return nil, err
 	}
 	key := keyOf(tenant, settings)
+	pool.sharing.Enter(ctx, key, pool.perCredential)
+	client, err := pool.open(ctx, key, settings)
+	if err != nil {
+		pool.sharing.Leave(key)
+	}
+	return client, err
+}
+
+// open answers with an idle connection, or a new one.
+func (pool *Pool) open(ctx context.Context, key poolKey, settings Settings) (*Client, error) {
 	for ctx.Err() == nil {
 		waiting, found := pool.take(key)
 		if !found {
