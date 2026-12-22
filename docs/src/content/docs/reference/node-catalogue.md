@@ -358,6 +358,7 @@ Parameters:
 | `responseMode` | options | yes | `responseNode` | Streaming answers with a text/event-stream: each piece of text an AI node generates arrives as a delta event, and the run's result arrives last as a done event. Options: `responseNode`, `lastNode`, `immediate`, `streaming`. |
 | `responseData` | options | no | `firstEntryJson` |  Options: `firstEntryJson`, `allEntries`, `noData`. |
 | `execution` | options | no | `durable` | Fast runs the workflow in memory and answers many times quicker. In exchange, a server that crashes loses the requests in flight and the records of the last moment; Durable runs them again. Keep Durable where a lost request costs something, such as a payment. A fast run cannot be watched live, and cannot contain a Wait, a form page or a node that waits for a reply. Options: `durable`, `fast`. |
+| `executionNotice` | notice | no | — | If this server crashes, the requests it is running and the records of the last moment are lost. Keep Durable for an endpoint where that costs something, such as one that takes a payment. |
 | `options` | collection | no | — |  |
 | `options.responseCode` | number | no | — | The status the caller is answered with when the workflow does not choose one. |
 | `options.responseHeaders` | keyValue | no | — | Headers added to every response from this endpoint. |

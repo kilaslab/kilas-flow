@@ -127,6 +127,16 @@ func apiEndpointTrigger() node.Definition {
 				},
 			},
 			{
+				Key: "executionNotice", Label: "What Fast gives up", Kind: node.PropertyNotice,
+				Description: "If this server crashes, the requests it is running and the records of the last moment are lost. " +
+					"Keep Durable for an endpoint where that costs something, such as one that takes a payment.",
+				VisibleWhen: []node.VisibilityCondition{
+					{Key: "execution", Equals: workflow.EndpointExecutionFast},
+					{Key: "responseMode", Equals: ResponseModeNode},
+					{Key: "responseMode", Equals: ResponseModeLastNode},
+				},
+			},
+			{
 				Key: "options", Label: "Options", Kind: node.PropertyCollection,
 				Fields: []node.PropertyDefinition{
 					{

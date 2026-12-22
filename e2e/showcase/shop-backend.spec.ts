@@ -180,6 +180,7 @@ test('50 a backend made of workflows', async ({ page }) => {
 		// The setting this scene is about, with what it gives up under it.
 		const setting = page.getByTestId('node-view').getByText('Execution', { exact: true });
 		await setting.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+		await expect(page.getByTestId('node-view').locator('[data-notice="executionNotice"]')).toBeVisible();
 		await page.waitForTimeout(800);
 		await shoot(page, '53-backend-fast-endpoint');
 
