@@ -610,7 +610,30 @@ func (credentialType Type) Definition() Definition {
 		Description: credentialType.Description, Fields: credentialType.Fields(),
 		DefaultDomains:     append([]string(nil), credentialType.DefaultDomains...),
 		DefaultDomainsFrom: credentialType.DefaultDomainsFrom,
+
+		DefaultDomainPatterns: credentialType.defaultDomainPatterns(),
 	}
+}
+
+// defaultDomainPatterns spells the hosts DefaultDomains builds from a label,
+// with {field} in its place, or nil for a type scoped some other way.
+func (credentialType Type) defaultDomainPatterns() []string {
+	if len(credentialType.DefaultDomains) > 0 || credentialType.DefaultDomainsFrom == "" || credentialType.DefaultDomainsSuffix == "" {
+		return nil
+	}
+	return credentialType.hostsForLabel("{" + credentialType.DefaultDomainsFrom + "}")
+}
+
+// hostsForLabel puts a label between the type's prefixes and its suffix.
+func (credentialType Type) hostsForLabel(label string) []string {
+	if len(credentialType.DefaultDomainsPrefixes) == 0 {
+		return []string{label + credentialType.DefaultDomainsSuffix}
+	}
+	hosts := make([]string, len(credentialType.DefaultDomainsPrefixes))
+	for index, prefix := range credentialType.DefaultDomainsPrefixes {
+		hosts[index] = prefix + label + credentialType.DefaultDomainsSuffix
+	}
+	return hosts
 }
 
 // defaultRegistry holds the built-in types.

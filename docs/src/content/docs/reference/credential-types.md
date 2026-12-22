@@ -126,7 +126,7 @@ An AWS IAM access key and the region it is used in, for the Embeddings AWS Bedro
 | `secretAccessKey` | yes | yes | — | Signs each request on this server and is never sent. |
 | `sessionToken` | no | yes | — | Only for a temporary key issued by AWS STS, which stops working when the token expires. Leave it empty otherwise. |
 
-An empty allowed-domains list means **the host of `region`** for this type — the address its owner set.
+An empty allowed-domains list means **`bedrock-runtime.{region}.amazonaws.com`, `sts.{region}.amazonaws.com`** for this type, with the credential's own `region` in place of `{region}`.
 
 The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
 
@@ -1019,7 +1019,7 @@ A Zendesk agent's email and an API token, sent as basic auth to the account's ow
 | `email` | yes | no | — | The email of the Zendesk user the token acts as. |
 | `apiToken` | yes | yes | — | A token from Admin Center, Apps and integrations, Zendesk API. |
 
-An empty allowed-domains list means **the host of `subdomain`** for this type — the address its owner set.
+An empty allowed-domains list means **`{subdomain}.zendesk.com`** for this type, with the credential's own `subdomain` in place of `{subdomain}`.
 
 The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
 

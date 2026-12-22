@@ -77,7 +77,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   which gains an optional Region. Both batch to the model's limits with up to five
   requests at once, embed stored text and a search for their own purpose where
   the model tells them apart, and send a throttled request again. An AWS key is
-  held to its own region's Bedrock and STS hosts, and a region, model, project or
+  held to its own region's Bedrock and STS hosts (which
+  `GET /api/v1/credential-types` spells in a new `defaultDomainPatterns`), and a region, model, project or
   location that is not one is refused before anything is sent. n8n's
   `embeddingsAwsBedrock` and `embeddingsGoogleVertex` import onto them and export
   back. Built from the providers' documentation and tested against local

@@ -241,7 +241,8 @@ and the form show it. A default derived from a field is never stored: a stored
 copy would keep naming the old host after you moved the Base URL. The API reads
 every credential back with the scope it enforces, default included, and
 `GET /api/v1/credential-types` carries each type's `defaultDomains` or
-`defaultDomainsFrom` so an editor can say what leaving the field empty means.
+`defaultDomainsFrom` (with `defaultDomainPatterns` where that field is one label
+of the host, as an AWS region is) so an editor can say what leaving the field empty means.
 
 Upgrading changes one behaviour on purpose. An existing OpenAI or OpenRouter
 credential that a chat model node sends to a gateway or proxy through its
