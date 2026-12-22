@@ -504,6 +504,39 @@ describe('ChatSession', () => {
 			expect(fake.sent.map((payload) => payload.chatInput)).toEqual(['a shirt', 'again']);
 		});
 
+		it.each([401, 403])('keeps the question open when the answer is refused with %i before it reached the run', async (status) => {
+			const fake = host(async () => responders(['Which size?'], { id: 'exec_wait', status: 'waiting', waitingChatMessage: 'Which size?' }));
+			const abandoned: string[] = [];
+			const replies: string[] = [];
+			let refused = true;
+			const session = new ChatSession({
+				...fake.value,
+				respondsWithNodes: () => true,
+				reply: async (executionId, payload) => {
+					if (refused) throw new ApiError(status, 'The embed session is not valid.');
+					replies.push(`${executionId}: ${payload.chatInput}`);
+					return responders(['Which size?', 'Large it is.'], { id: 'exec_wait' });
+				},
+				abandon: async (executionId) => {
+					abandoned.push(executionId);
+				}
+			});
+			await session.send('a shirt');
+			await session.send('Large');
+			const error = session.messages.at(-1)!;
+			expect(error).toMatchObject({ role: 'error', prompt: 'Large' });
+			expect(session.waiting).toMatchObject({ executionId: 'exec_wait' });
+
+			// The host sent the next token: Try again answers the same run.
+			refused = false;
+			await session.retry(error.id);
+			expect(replies).toEqual(['exec_wait: Large']);
+			expect(fake.sent).toHaveLength(1);
+			expect(session.messages.at(-1)).toMatchObject({ role: 'assistant', text: 'Large it is.' });
+			session.reset();
+			expect(abandoned).toEqual([]);
+		});
+
 		describe('a question whose node limits its wait', () => {
 			afterEach(() => vi.useRealTimers());
 

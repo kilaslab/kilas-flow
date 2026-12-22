@@ -280,6 +280,11 @@ func (executor *RespondToChatExecutor) Execute(ctx context.Context, ir workflow.
 		if request.Execution.CalledWorkflow() {
 			return nil, engine.SuspendInCalledWorkflowError(request.Workflow.Name, ir.Name)
 		}
+		if anonymousEmbedChat(request) {
+			return nil, fmt.Errorf("node %q waits for the chat's reply, but the embed session that started this run names no actor, "+
+				"so the reply could not be told from another user's: the host has to create the embed session with an actor, "+
+				"or set the node to send without waiting", ir.Name)
+		}
 		if request.Execution.Mode != string(execution.TriggerWebhook) && !editorChatRun(request) {
 			return nil, fmt.Errorf("node %q waits for the chat's reply, which only a chat can send: "+
 				"send the message from the editor's chat or the public chat, or set the node to send without waiting", ir.Name)
@@ -334,21 +339,36 @@ func respondToChatTrigger(request engine.Request) error {
 }
 
 // editorChatRun reports whether a manual run is one the editor's test chat
-// started: queued by a signed-in member, or with no actor on an install with
-// sign-in turned off (never by an API key or an embed session), with a chat
-// message and its session as its trigger item. The editor's chat answers
-// such a run's wait through the execution's chat-reply endpoint, which takes
-// a reply only from the same kind of caller and in the same session. A retry
-// is refused by respondToChatAnswerable, as for the public chat.
+// started: queued by a signed-in member, by an embed session for a user its
+// host named, or with no actor on an install with sign-in turned off (never by
+// an API key), with a chat message and its session as its trigger item. The
+// editor's chat answers such a run's wait through the execution's chat-reply
+// endpoint, which takes a reply only from the same kind of caller, for an
+// embed the same host user, and in the same session. A retry is refused by
+// respondToChatAnswerable, as for the public chat.
 func editorChatRun(request engine.Request) bool {
 	if request.Execution.Mode != string(execution.TriggerManual) {
 		return false
 	}
-	if kind := request.Execution.ActorKind; kind != repository.ActorKindUser && kind != "" {
+	switch request.Execution.ActorKind {
+	case repository.ActorKindUser, "":
+	case repository.ActorKindEmbed:
+		if request.Execution.ActorID == "" {
+			return false
+		}
+	default:
 		return false
 	}
 	sessionID, _ := request.Input.JSON["sessionId"].(string)
 	return sessionID != ""
+}
+
+// anonymousEmbedChat reports a run the embedded editor queued for nobody in
+// particular. Every user of an embedded workflow reads its executions, so with
+// no actor on the run nothing would say whose reply it waits for.
+func anonymousEmbedChat(request engine.Request) bool {
+	return request.Execution.Mode == string(execution.TriggerManual) &&
+		request.Execution.ActorKind == repository.ActorKindEmbed && request.Execution.ActorID == ""
 }
 
 // respondToChatAnswerable refuses to wait in a run nobody's next message can

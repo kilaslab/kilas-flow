@@ -7,7 +7,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import { listCredentials } from '#lib/api/generated/credentials/credentials.js';
 	import { createListNodeTypes } from '#lib/api/generated/nodes/nodes.js';
-	import { getExecution } from '#lib/api/generated/executions/executions.js';
+	import { replyToExecutionChat } from '#lib/api/generated/executions/executions.js';
 	import { activateWorkflow, deactivateWorkflow, runWorkflow, runWorkflowDraft } from '#lib/api/generated/workflow-lifecycle/workflow-lifecycle.js';
 	import { createGetWorkflow, getWorkflow, updateWorkflow } from '#lib/api/generated/workflows/workflows.js';
 	import type { CredentialResource, Definition, ExecutionResource, WorkflowDocumentInput, WorkflowResource } from '#lib/api/generated/models/index.js';
@@ -20,7 +20,7 @@
 	import { activationFailure, activationNotices, dismissNotice, type ActivationNoticeView } from '#lib/workflow-editor/activation.js';
 	import { cacheWorkflow } from '#lib/workflow-editor/workflow-cache.js';
 	import { runRequest } from '#lib/workflow-editor/run-trigger.js';
-	import { watchExecutionEvents } from '#lib/workflow-editor/execution-watch.js';
+	import { followRun, isFinished } from '#lib/workflow-editor/follow-run.js';
 	import { validationIssuesFromApiError, withNodeNames, type CanvasValidationIssue } from '#lib/workflow-editor/validation.js';
 
 	// This component is mounted only after the host handshake has completed, so
@@ -407,6 +407,11 @@
 		}
 	}
 
+	/** A run that waited for a chat reply nobody will send was cancelled: over, for a host waiting on its end. */
+	function onChatRunCancelled(execution: { id: string; status: string }) {
+		if (isFinished(execution.status)) notifyHost('execution-finished', { executionId: execution.id, status: execution.status });
+	}
+
 	async function run(selection?: RunSelection): Promise<ExecutionResource | undefined> {
 		if (!currentWorkflow || !canRun) return;
 		running = true;
@@ -419,44 +424,44 @@
 			// Chat sends the message payload on the same endpoint.
 			// A dirty canvas arrives as `selection.document` and runs as a draft:
 			// what is on screen, without a revision being created for it.
-			// A run an embed session queued never waits on the editor's chat
-			// (the server refuses), so there is no question here to answer.
-			if (selection?.chatReply) throw new Error(m.editor_chat_reply_unavailable());
 			const request = runRequest(selection);
-			const queued = request.draft ? await runWorkflowDraft(currentWorkflow.id, request.body) : await runWorkflow(currentWorkflow.id, request.body);
+			// The Chat panel's answer to a run waiting on a Respond to Chat node
+			// resumes that run rather than starting one. The server takes it only
+			// from a session naming the actor that started the run, which holds
+			// across the tokens a host mints for one user.
+			const reply = selection?.chatReply;
+			const queued = reply
+				? await replyToExecutionChat(reply.executionId, { sessionId: reply.sessionId, chatInput: reply.chatInput })
+				: request.draft
+					? await runWorkflowDraft(currentWorkflow.id, request.body)
+					: await runWorkflow(currentWorkflow.id, request.body);
 			if (queued.status !== 202) throw new Error(m.workflows_unexpected_workflow_run());
 			lastExecutionId = queued.data.id;
 			runMessage = m.workflows_run_queued();
-			notifyHost('execution-started', { executionId: queued.data.id });
+			// The host heard of a resumed run when it began.
+			if (!reply) notifyHost('execution-started', { executionId: queued.data.id });
 			// The host decides how long its user waits; the editor only stops
 			// watching a run that is still going after half an hour, and says so
 			// rather than calling a healthy run a failure.
-			const deadline = Date.now() + 30 * 60 * 1000;
-			// Same as the dashboard: the live stream lights nodes up while the
-			// run goes and ends the wait the moment it does; the poll stays the
-			// fallback and the source of truth. The stream carries the embed
-			// headers through fetch, since EventSource cannot send them.
-			const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-			const watch = watchExecutionEvents(queued.data.id, (event) => selection?.onEvent?.(event));
-			let streamEnded = false;
-			const ended = watch.terminal.then(() => {
-				streamEnded = true;
+			const outcome = await followRun(queued.data.id, {
+				onEvent: selection?.onEvent,
+				onStatus: (status) => (runMessage = status === 'succeeded' ? m.workflows_run_succeeded() : m.workflows_run_status({ status })),
+				after: reply?.after,
+				chat: selection?.chat,
+				current: () => token === pollingRun
 			});
-			try {
-				while (token === pollingRun && Date.now() < deadline) {
-					await (streamEnded ? sleep(250) : Promise.race([sleep(1000), ended]));
-					const execution = await getExecution(queued.data.id);
-					if (execution.status !== 200) throw new Error(m.workflows_unexpected_execution());
-					const status = execution.data.status;
-					runMessage = status === 'succeeded' ? m.workflows_run_succeeded() : m.workflows_run_status({ status });
-					if (['succeeded', 'failed', 'cancelled'].includes(status)) {
-						if (status !== 'succeeded') runError = m.workflows_execution_status({ status });
-						notifyHost('execution-finished', { executionId: queued.data.id, status });
-						return execution.data;
-					}
-				}
-			} finally {
-				watch.close();
+			if (outcome.kind === 'finished') {
+				const status = outcome.execution.status;
+				if (status !== 'succeeded') runError = m.workflows_execution_status({ status });
+				notifyHost('execution-finished', { executionId: queued.data.id, status });
+				return outcome.execution;
+			}
+			// Paused on the chat's question: the run is not over, so the host
+			// hears nothing until it is.
+			if (outcome.kind === 'asked') return outcome.execution;
+			if (outcome.kind === 'unanswerable') {
+				onChatRunCancelled(outcome.execution);
+				throw new Error(m.workflows_run_chat_wait_cancelled());
 			}
 			if (token === pollingRun) {
 				runError = m.embed_run_abandoned();
@@ -530,6 +535,7 @@
 			{activationError}
 			onSave={save}
 			onRun={run}
+			{onChatRunCancelled}
 			onActivate={canActivate ? activate : undefined}
 			onDeactivate={canActivate ? deactivate : undefined}
 			onDismissNotice={(key) => (notices = dismissNotice(notices, key))}

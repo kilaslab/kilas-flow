@@ -26,4 +26,4 @@ A Chat Trigger answered only an editor panel. n8n's chat is a product surface: a
 # Notes
 
 - FEAT-x99nzy (done): a message's files are stored in binary storage before the run is queued, and the execution names them by id.
-- Known limits are listed on each ticket: a Respond to Chat wait with no limit lasts 24 hours (its limit, n8n's `limitWaitTime`, is FEAT-m7qk3w), and the embedded editor's chat cannot answer a wait.
+- Known limits are listed on each ticket: a Respond to Chat wait with no limit lasts 24 hours (its limit, n8n's `limitWaitTime`, is FEAT-m7qk3w), and the embedded editor's chat answers a wait only for a session that names an actor (FEAT-e4rw8n).

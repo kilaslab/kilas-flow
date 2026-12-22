@@ -763,7 +763,8 @@ execution's `GET` also carries its `resumeUrl`, plus `approvalUrl` when it waits
 on an approval and `resumeAt` when it waits on a timer or on a chat question with a limit — the `/resume/{token}`
 and `/approve/{token}` paths live beside `/webhook` rather than under the API
 prefix, and are the same links the run can compose for itself as
-`$execution.resumeUrl` and `$execution.approvalUrl`. Cancelling a waiting
+`$execution.resumeUrl` and `$execution.approvalUrl`. An embed session, which may
+answer no such wait, reads the execution without the two links. Cancelling a waiting
 execution records the node it waited on as `cancelled`. See the [HTTP API
 reference](/reference/api/) for the full surface, and a running server's own
 `/docs` for the instance you are talking to.

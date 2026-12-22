@@ -261,7 +261,10 @@ document, and CI fails when the table and the code disagree. In outline:
   the credentials its confinement grants (names only, paged over those alone, so
   no cursor names another), and work on its own workflow under the scopes it
   holds: read, save with `workflow:write`, run with `workflow:run`, publish a
-  revision with `workflow:publish`, activate with `workflow:activate`. It may list
+  revision with `workflow:publish`, activate with `workflow:activate`. With
+  `workflow:run` it also answers a question a
+  [Respond to Chat](/concepts/chat-trigger/#in-the-embedded-editor) node asked
+  its own user (see [Answering a chat](#answering-a-chat)). It may list
   executions only with its own `workflowId`. A path naming a different workflow is
   refused as scoped to a different workflow.
 - **A datastore session** may read and write the rows of its own datastore under
@@ -280,6 +283,29 @@ checks the scope and the handler checks ownership — `ownsExecution`, an inline
 equivalent in the event stream, and `ownsDatastore`. Each answers `404` for what
 is not the session's, so a session learns nothing about resources it does not
 own.
+
+### Answering a chat
+
+Resuming a waiting run is refused to an embed session: a page that could name
+any wait could have its user approve what somebody else was asked. One wait is
+excepted, the question a Respond to Chat node asked in the embedded editor's own
+chat, because there the person asked and the person answering are the same.
+
+What proves that is the run's record. It keeps the `actor.id` the host signed
+into the token that started it, and `POST /executions/{id}/chat-reply` takes a
+reply only from a session with that same actor, on the run's own workflow, with
+`workflow:run`. The run must be a manual one that a chat message started, not a
+retry, and must be waiting on the chat in the session the reply names. An
+approval, a form and a webhook wait never qualify, and no resume token is
+involved. The actor and not the token's own id decides, so the conversation
+survives the tokens a host mints one after another; the chat's `sessionId`
+decides nothing alone, since every user of the workflow can read it on the run.
+A session with no actor cannot be told from another, so it answers none.
+
+This is the one place where the actor permits something as well as naming who
+acted: two users minted with the same `actor.id` are one user here.
+
+### Anything else
 
 The last arm is the important one, and it is a genuine default arm rather than a
 list of exclusions:

@@ -232,6 +232,7 @@
 		onSave,
 		onSaveConfirmed,
 		onRun,
+		onChatRunCancelled,
 		onActivate,
 		onDeactivate,
 		onDismissNotice,
@@ -295,6 +296,8 @@
 		 * message payload and uses the returned execution for the reply.
 		 */
 		onRun: (selection?: RunSelection) => Promise<ExecutionResource | void>;
+		/** The Chat panel gave up on a run waiting for its answer and cancelled it: nothing follows that run any more. */
+		onChatRunCancelled?: (execution: { id: string; status: string }) => void;
 		onActivate?: () => Promise<void>;
 		onDeactivate?: () => Promise<void>;
 		onDismissNotice?: (key: string) => void;
@@ -2439,7 +2442,8 @@
 	 * it. Leaving, the request is keepalive, so it outlives the page.
 	 */
 	async function abandonChat(executionId: string, leaving = false): Promise<void> {
-		await cancelExecution(executionId, leaving ? { keepalive: true } : undefined);
+		const response = await cancelExecution(executionId, leaving ? { keepalive: true } : undefined);
+		if (response.status === 202) onChatRunCancelled?.(response.data);
 	}
 
 	async function toggleActivation() {
