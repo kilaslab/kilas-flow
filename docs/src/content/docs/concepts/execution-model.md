@@ -1,12 +1,21 @@
 ---
-title: The execution model
-description: How a workflow gets from a trigger to a node run to a recorded execution, and what happens when the worker running it dies.
+title: How a run works
+description: What happens between the moment a workflow starts and the moment its result is recorded, and what happens if the server stops in between.
 sidebar:
   order: 2
 ---
 
-This is the page to read first. Everything else in this section is a detail of
-some step described here.
+Starting a workflow puts a **run**, also called an execution, in a queue. A
+worker takes it from there, runs the steps, and by default records what went
+into and came out of each one. A run that has to wait is saved, and its worker
+goes on to another run.
+
+One fact to remember: if the server dies in the middle of a run, another worker
+starts that run again **from the first step**. A step that had already sent an
+email or charged a card can do it a second time.
+
+Read this before the other concept pages. They each explain one part of what
+happens here.
 
 ## A workflow is saved as versions, and a version is what runs
 
@@ -60,7 +69,7 @@ its own. Parameter and settings maps stay deliberately open here, because only
 the node catalogue knows what belongs in them.
 
 `workflow.Compile` then does everything that needs the catalogue, and produces
-the IR — a validated, copied graph the engine executes. The copy is the point:
+the IR, a validated, copied graph the engine executes. The copy is the point:
 `IRNode` does not embed `Node`, so a later mutation of the canonical JSON cannot
 change a compiled execution plan.
 
@@ -79,19 +88,18 @@ with its own stable error code:
 | `port.node_not_allowed` | the port restricts which node types may connect there |
 | `config.required` | a parameter this node needs, in this configuration, is missing: absent, blank text, an empty expression, a locator with nothing chosen, or an empty list (when validating, activating or running manually; a run of an already-active version counts only an absent one) |
 | `config.invalid` | a parameter is present and wrong |
-| `workflow.invalid_topology` | the graph itself is wrong — empty, a connection naming a node that is not there, a duplicated connection, or a cycle that is not a declared loop |
+| `workflow.invalid_topology` | the graph itself is wrong: empty, a connection naming a node that is not there, a duplicated connection, or a cycle that is not a declared loop |
 
 Three of those are worth dwelling on. `port.full`, `port.required` and
 `port.unknown` are deliberately separate codes rather than one, because "this
 port is full", "this port must be connected" and "this port does not exist" are
 three different problems for a user to fix and one code for all three tells them
 nothing. `config.required` is computed per node rather than read from a static
-list, because required-ness stopped being a property of the node type the moment
-visibility became conditional — a Telegram node's chat ID is required only when
-the resource is `message`. And `workflow.invalid_topology` covers cycles: a back
-edge is legal only when its target is a node whose definition declares
-`LoopEntry`, so a loop somebody built on purpose compiles and an accidental
-cycle does not.
+list, because required-ness depends on which fields are visible: a Telegram
+node's chat ID is required only when the resource is `message`. And
+`workflow.invalid_topology` covers cycles: a back edge is legal only when its
+target is a node whose definition declares `LoopEntry`, so a loop somebody built
+on purpose compiles and an accidental cycle does not.
 
 Compilation judges the document, not the items. What a node needs from the
 items it receives is a run-time fact, because a manual run's input or the node
@@ -106,7 +114,7 @@ example is the internal Vector Store on a PostgreSQL install without pgvector.
 
 `POST /api/v1/workflows/{id}/run` writes a queued execution record and returns
 `202 Accepted` with the execution ID. It does not run anything. Neither does an
-inbound webhook, and neither does the scheduler — all three write the same kind
+inbound webhook, and neither does the scheduler. All three write the same kind
 of row through the same durable queue, so a trigger cannot bypass lifecycle,
 validation or execution-record rules by having its own path into the engine.
 
@@ -138,8 +146,8 @@ validation or execution-record rules by having its own path into the engine.
 ```
 
 Nothing here is a message broker. The queue is a table in the same database as
-everything else, which for the deployments this is aimed at is one fewer thing to
-run — and is also a ceiling worth knowing about before you reach it.
+everything else. For most deployments that is one fewer thing to run. It is also
+a ceiling worth knowing about before you reach it.
 
 ## The claim is a lease, which is what makes it durable
 
@@ -163,19 +171,19 @@ comes back empty while work is waiting. A tenant at its
 `limits.maxConcurrentExecutions` is passed over by the same loop.
 
 That second arm is the recovery path. A worker claims its lease for two run
-timeouts — with a floor, so a short timeout does not make the claim shorter than
-a database round trip — and then *renews* it by a heartbeat for as long as the
-worker is alive. That is what makes the lease mean "this worker is still here"
-rather than "this worker was predicted to need this long": a run that is simply
-slower than its timeout, or a trace write that lands after it, keeps its claim
-instead of being reclaimed underneath itself. If the process dies mid-run the row
-becomes eligible again once the renewals stop and the lease expires, and another
-worker picks it up. Nothing has to notice the crash; the absence of a renewed
-lease is the signal.
+timeouts, with a floor so a short timeout does not make the claim shorter than a
+database round trip. It then *renews* the lease by a heartbeat for as long as
+the worker is alive. That is what makes the lease mean "this worker is still
+here" rather than "this worker was predicted to need this long": a run that is
+simply slower than its timeout, or a trace write that lands after it, keeps its
+claim instead of being reclaimed underneath itself. If the process dies mid-run
+the row becomes eligible again once the renewals stop and the lease expires, and
+another worker picks it up. Nothing has to notice the crash; the absence of a
+renewed lease is the signal.
 
 Recovery has one consequence worth stating plainly. The trace is written in one
-transaction once the graph has completed — a suspension writes the segment its
-run produced before it parked — so a worker that died mid-run leaves either
+transaction once the graph has completed, and a suspension writes the segment
+its run produced before it parked. So a worker that died mid-run leaves either
 nothing or a segment belonging to an attempt that will not continue. `ClaimNext`
 deletes the abandoned trace when it reclaims an expired lease, because the
 recovered attempt restarts its sequence numbering from zero and its rows would
@@ -191,7 +199,7 @@ rather than given to a third worker, so a run that kills its own worker ends as
 one failed execution instead of a loop.
 
 Workers poll: `RunOnce` claims and completes at most one execution, and an idle
-worker waits on either a wake signal — which the API sends after queueing — or a
+worker waits on either a wake signal, which the API sends after queueing, or a
 100 millisecond timer, whichever comes first.
 
 ## Inside one run
@@ -203,14 +211,14 @@ race-dependent item concatenation, so the same graph over the same input
 produces the same trace every time.
 
 **Only the trigger's part of the graph runs.** A workflow may declare several
-trigger roots — a webhook beside a nightly schedule is the standard shape — and
-only one of them fires on any given run. The runner walks forward over the item
-channel from the named trigger, then walks *backwards* from whatever it reached
-to pick up attachment providers such as a chat model, a memory or a tool, which
-sit upstream of the node they configure. Everything else is not skipped node by
-node, it is **absent** — so a node fed by both triggers waits only on the one
-that fired instead of deadlocking on the one that did not. A run with no named
-trigger runs every root, which is what a manual run means.
+trigger roots, such as a webhook beside a nightly schedule, and only one of them
+fires on any given run. The runner walks forward over the item channel from the
+named trigger, then walks *backwards* from whatever it reached to pick up
+attachment providers such as a chat model, a memory or a tool, which sit
+upstream of the node they configure. Everything else is not skipped node by
+node, it is **absent**. A node fed by both triggers therefore waits only on the
+one that fired, instead of deadlocking on the one that did not. A run with no
+named trigger runs every root, which is what a manual run means.
 
 **A switched-off node no trigger reaches never runs.** The compiler refuses an
 enabled node that no trigger reaches, as disconnected. It accepts a disabled
@@ -238,7 +246,7 @@ persisted on every `node_runs` row alongside a monotonic `Sequence`.
 
 **Loops are declared, not inferred.** A loop is a node whose definition sets
 `LoopEntry`, plus the edges that close back onto it. The back edge is hidden from
-ordinary scheduling until the loop has actually dispatched a batch — without
+ordinary scheduling until the loop has actually dispatched a batch. Without
 that, a loop node waits forever on its own body, which has not run because the
 loop node has not dispatched. Iteration is driven by the loop node's own output
 rather than by a counter the scheduler keeps: the node says whether it has more
@@ -286,9 +294,9 @@ not. The count is kept across a suspension.
 
 ### Failure, retries and tolerance
 
-Every node carries three retry settings — `retryOnFail`, `maxTries` and
-`waitBetweenTries` — and the compiler has already rejected out-of-range values,
-so the runner clamps rather than errors. Turning `retryOnFail` on with no
+Every node carries three retry settings: `retryOnFail`, `maxTries` and
+`waitBetweenTries`. The compiler has already rejected out-of-range values, so
+the runner clamps rather than errors. Turning `retryOnFail` on with no
 `maxTries` gives three attempts, and with no `waitBetweenTries` a non-zero
 default delay applies. That default is deliberate: without it every attempt
 fires inside a millisecond, and one failing request becomes a burst against an
@@ -299,7 +307,7 @@ then emits one
 error item per input item, so downstream item counts and
 [paired-item lineage](/concepts/items-and-lineage/) survive the failure, and a
 single error item when it had no input to pair against. The input is
-deliberately *not* passed through unchanged — a downstream node has to be able to
+deliberately *not* passed through unchanged: a downstream node has to be able to
 tell a tolerated failure from a success, and identical items would make that
 impossible.
 
@@ -311,13 +319,13 @@ same output with `continueOnFail` as without it. A failure there belongs to the
 whole call. The per-item modes (the Code nodes' **Run Once for Each Item**,
 Execute Workflow's **Each Item**) still continue past a failed item.
 
-A node whose code failed while running its whole batch as one call — the Code
-node in **Run Once for All Items** mode — emits a single error item for that
-call instead, as n8n's Code node does, so the node after it runs once; the
-item carries no input item's fields. Such a failure is the node's answer and
-is not retried. The server failing to run the code at all is an ordinary
-failure. An error item's `error` is an object with `message` and `node`,
-except the Code node's, which is n8n's text: the message and the line.
+A node whose code failed while running its whole batch as one call (the Code
+node in **Run Once for All Items** mode) emits a single error item for that call
+instead, as n8n's Code node does, so the node after it runs once; the item
+carries no input item's fields. Such a failure is the node's answer and is not
+retried. The server failing to run the code at all is an ordinary failure. An
+error item's `error` is an object with `message` and `node`, except the Code
+node's, which is n8n's text: the message and the line.
 
 An untolerated failure ends the execution. The record's status becomes `failed`
 with a structured error carrying a code: `execution.failed`, or
@@ -328,13 +336,13 @@ with a structured error carrying a code: `execution.failed`, or
 
 `execution.default_timeout` is the budget for one whole run and defaults to two
 minutes, but it is a budget rather than a cap on how long a workflow may take: a
-workflow can name its own in `settings.executionTimeout` — n8n's own name for it,
-in seconds — and its own value wins, clamped to `execution.max_timeout` when the
+workflow can name its own in `settings.executionTimeout` (n8n's own name for it,
+in seconds) and its own value wins, clamped to `execution.max_timeout` when the
 instance sets a ceiling. A negative value is n8n's "no execution timeout" and
 leaves the run bounded only by cancellation, a node's own timeout and the lease;
 a workflow that names nothing still gets the default, so the bound is never
-absent by accident. The lease length is derived from that timeout — twice it,
-with a floor — and then renewed while the worker lives, which is what lets a run
+absent by accident. The lease length is derived from that timeout (twice it,
+with a floor) and then renewed while the worker lives, which is what lets a run
 that takes its whole budget keep its claim.
 
 `execution.max_concurrent` sets the size of the worker pool and defaults to 10.
@@ -346,19 +354,18 @@ workflow's own budget is read from its document when the run is claimed.
 A `Wait` node does not sleep inside the worker. Any pause longer than zero parks
 the execution: the trace produced so far is persisted first, then the wait row is
 written and the lease released in one transaction, the record's status becomes
-`waiting`, and the worker moves on to the next execution. The row holds the mode,
-the node, the deadline, a checkpoint of the exact upstream data the run was
-holding — and a single-use resume token whose SHA-256 is the lookup key, so a
-database dump or a replica discloses no resume capability.
+`waiting`, and the worker moves on to the next execution. The row holds the
+mode, the node, the deadline, a checkpoint of the exact upstream data the run
+was holding, and a single-use resume token. The token's SHA-256 is the lookup
+key, so a database dump or a replica discloses no resume capability.
 
 The run is told its own links before it can suspend, so a workflow can compose and
 send them itself: `$execution.resumeUrl` for a machine call and
 `$execution.approvalUrl` for the human page, plus `$execution.resumeFormUrl` for a
-wait that serves a form. **The Wait node sends nothing** — the
-workflow has to reference the link (an HTTP node, a Set node, a Webhook node's URL
-field) for anyone to receive it. A waiting execution answers
-`GET /api/v1/executions/{id}` with both links, and with neither once it is no
-longer `waiting`.
+wait that serves a form. **The Wait node sends nothing**: the workflow has to
+reference the link (an HTTP node, a Set node, a Webhook node's URL field) for
+anyone to receive it. A waiting execution answers `GET /api/v1/executions/{id}`
+with both links, and with neither once it is no longer `waiting`.
 
 A suspension ends one of three ways.
 
@@ -373,33 +380,35 @@ ten seconds by default, and not switchable off).
 **A call to the resume URL.** `resume: webhook` parks the execution until
 something posts to `/resume/{token}`. The call is a webhook call, and the Wait
 passes on one item shaped like n8n's: `{headers, params, query, body}`, where
-`body` is whatever was posted, decoded as a Webhook trigger decodes it — any
-JSON value, a form's fields, text — and `{}` when nothing was. A body is never
-read as items, even one shaped like `[[{"json": …}]]`. The call takes the
-Webhook trigger's body limit (`webhook.max_body_bytes`, `413` past it), and the
+`body` is whatever was posted, decoded as a Webhook trigger decodes it (any JSON
+value, a form's fields, text), and `{}` when nothing was. A body is never read
+as items, even one shaped like `[[{"json": …}]]`. The call takes the Webhook
+trigger's body limit (`webhook.max_body_bytes`, `413` past it), and the
 `Authorization`, `Proxy-Authorization` and `Cookie` headers reach the item as
 `[redacted]`, because on this URL they sign in to KilasFlow itself.
+
 A node pack's [operation that waits](/guides/node-authoring/#an-operation-that-waits-for-the-answer)
 parks on the same URL, takes a JSON object only, and passes that object on as its
 item, with nothing around it.
-`resume: form` with fields of its own parks
-it until someone submits that form at `/form-waiting/{token}`, and the submitted
-fields become the node's output, one item; with no fields it parks until a human
-decides at `/approve/{token}`, the dashboard page that records the decision and
-calls the same URL on the decider's behalf. A [multi-page form](/concepts/webhooks/#multi-page-forms)
-parks on its Form pages the same way. An approval resumes the run with one
-item carrying `{approved, respondedAt, decidedBy, note}`, the shape n8n's own
-approval nodes emit, so an imported workflow branches on it unchanged. Both modes
-accept n8n's own limit (`limitWaitTime` with `limitType`, `limitAmount`,
+
+`resume: form` with fields of its own parks it until someone submits that form
+at `/form-waiting/{token}`, and the submitted fields become the node's output,
+one item; with no fields it parks until a human decides at `/approve/{token}`,
+the dashboard page that records the decision and calls the same URL on the
+decider's behalf. A [multi-page form](/concepts/webhooks/#multi-page-forms)
+parks on its Form pages the same way. An approval resumes the run with one item
+carrying `{approved, respondedAt, decidedBy, note}`, the shape n8n's own
+approval nodes emit, so an imported workflow branches on it unchanged. Both
+modes accept n8n's own limit (`limitWaitTime` with `limitType`, `limitAmount`,
 `limitUnit` or `limitAt`), which turns the wait into a timer that the same call
 can still end early.
 
 **A decision that never arrives.** A call-resumed wait with no limit of its own
 gets 24 hours (a [Respond to Chat](/concepts/chat-trigger/#when-nobody-answers)
-node that waits for a reply included), and past its deadline it fails the execution with the code
-`wait.expired` — a named failure, with no execution left suspended for ever. A
-wait whose process died is settled by the sweep within one interval of the next
-boot.
+node that waits for a reply included), and past its deadline it fails the
+execution with the code `wait.expired`. That is a named failure, and no
+execution is left suspended for ever. A wait whose process died is settled by
+the sweep within one interval of the next boot.
 
 A resumed run continues **past** the suspending node rather than re-running it:
 the checkpoint carries the completed nodes' outputs, the suspending node
@@ -412,14 +421,14 @@ Two things a suspension is not. It is **not available inside a sub-workflow**:
 a child runs inline in its caller, so suspending it would snapshot the parent at
 the calling node and re-execute the child's completed nodes on resume, and the
 engine refuses it with that explanation rather than doing it. And it is **not
-what happens when a worker dies** — that path has no checkpoint and re-runs from
+what happens when a worker dies**: that path has no checkpoint and re-runs from
 the beginning, as the lease section above says.
 
 A suspension publishes `execution.waiting`, which is deliberately non-terminal:
 `events.Type.Terminal` reports false for it, so a live feed stays open across the
 wait instead of closing and making the client reconnect. The event carries the
-node, the mode and the deadline — never the token and never the payload, both of
-which are run data.
+node, the mode and the deadline. It never carries the token or the payload, both
+of which are run data.
 
 ## What gets recorded
 
@@ -434,7 +443,7 @@ fencing token, and exposing it would publish a detail whose only purpose is to
 let a repository refuse a write from a worker whose claim has been taken away.
 
 Redaction is a read-surface guarantee rather than a storage one. A trigger
-delivery is stored exactly as it arrived — headers included — because the stored
+delivery is stored exactly as it arrived, headers included, because the stored
 record *is* the input the run executes on: a workflow reading its own
 `headers['x-api-key']`, or a cookie, has to see what the caller sent rather than
 a placeholder. The surfaces that serve a record back redact instead; API
@@ -443,8 +452,8 @@ responses, the live feed and the inspector pass the payload through
 credential keys as `[redacted]`. The node-run trace keeps redacting on the way
 *in*, so a credential the runtime resolved never lands in a node's stored input
 or output. A raw database dump or a backup therefore carries inbound trigger
-headers and bodies verbatim, and [the security
-page](/operate/security/) says what that asks of an operator.
+headers and bodies verbatim, and [the security page](/operate/security/) says
+what that asks of an operator.
 
 Listing executions is **keyset-paginated, not offset-paginated**. The cursor pins
 the last `(started_at, id)` pair seen, so an execution created while somebody is
@@ -452,15 +461,16 @@ paging through history cannot shift rows onto a page they have already read. The
 cursor is opaque; treat it as a token to hand back, not a value to construct.
 
 Execution retention exists and is **off by default.** `execution.retention`
-deletes a finished execution — with its node runs and its stored binary payloads
-— once it has been finished for longer than the configured age. A pruner sweeps
+deletes a finished execution, with its node runs and its stored binary payloads,
+once it has been finished for longer than the configured age. A pruner sweeps
 every fifteen minutes in bounded batches, selects by `finished_at` rather than
 `started_at`, and never touches a queued, running, cancelling or still-waiting
 row. A workflow can also ask for its own runs not to be kept at all, which is
-[the next section](#which-runs-are-kept) and does not depend on retention. Zero, the default, means keep everything, so an installation nobody
-configured keeps growing; that default is deliberate, because an operator who has
-never configured retention must not discover that a new build deleted the history
-they were about to debug.
+[the next section](#which-runs-are-kept) and does not depend on retention. Zero,
+the default, means keep everything, so an installation nobody configured keeps
+growing; that default is deliberate, because an operator who has never
+configured retention must not discover that a new build deleted the history they
+were about to debug.
 
 ### Which runs are kept
 
@@ -476,16 +486,16 @@ back.
 | `saveManualExecutions` | `true` or `false`: keep a manual run, whatever its outcome | keep |
 | `saveExecutionProgress` | `true` or `false`: write each node's row as the node finishes | write as it finishes |
 
-The rules are n8n's. A manual run — the editor's, the CLI's `run`, the API's
-run operations, a test run — is decided by `saveManualExecutions` alone, and
-the success and error settings do not touch it. Every other run, a retry
-included, follows the success setting when it succeeds and the error setting
-otherwise. A sub-workflow run and an error workflow's run follow their own
-workflow's settings, not the caller's. The compiler refuses any other value
-(`"None "` is read as `"none"`, but `"off"` or the string `"false"` is an
-error naming the setting), so a typo is caught at activation rather than read as
-"keep everything". There is no instance-wide switch: a workflow that sets
-nothing keeps every run, as every workflow did before the settings existed.
+The rules are n8n's. A manual run (the editor's, the CLI's `run`, the API's run
+operations, a test run) is decided by `saveManualExecutions` alone, and the
+success and error settings do not touch it. Every other run, a retry included,
+follows the success setting when it succeeds and the error setting otherwise. A
+sub-workflow run and an error workflow's run follow their own workflow's
+settings, not the caller's. The compiler refuses any other value (`"None "` is
+read as `"none"`, but `"off"` or the string `"false"` is an error naming the
+setting), so a typo is caught at activation rather than read as "keep
+everything". There is no instance-wide switch: a workflow that sets nothing
+keeps every run, as every workflow did before the settings existed.
 
 **A run that is not kept is still a run.** It executes and is stored exactly
 like any other, so everything that reads it while it runs or as it ends works
@@ -496,11 +506,10 @@ scheduled for deletion, five minutes after it finished, and a sweep that runs
 every minute on every process deletes it through the same path retention
 uses: its stored binary payloads first, then the row with its node runs, wait
 and plan. The five minutes are for the readers that come for a run after it
-ends — `kilasflow run --wait` polling the record, the editor fetching the trace
+ends: `kilasflow run --wait` polling the record, the editor fetching the trace
 when its live feed reports the end, a webhook boundary in another process
-answering from storage, a person retrying a failure from its page — so each of
-them works on a run that is not kept for as long as it would need to on one
-that is.
+answering from storage, a person retrying a failure from its page. Each of them
+works on a run that is not kept for as long as it would need to on one that is.
 
 The whole row is deleted rather than kept as a stub, because nothing needs the
 stub: the run is metered into the usage ledger and its notification is queued
@@ -510,13 +519,13 @@ history would also contradict the setting, which says not to keep the run.
 
 **A waiting run is never deleted**, whatever the settings say: its stored
 checkpoint is what the resume continues from, so the decision is taken when it
-finally ends — resumed to an outcome, cancelled, or expired. For the same
-reason `saveExecutionProgress: false` still writes the rows a wait parks on.
-Otherwise it keeps node rows out of storage until the run ends, as n8n does,
-while the live feed still reports each node as it finishes, once. On
-PostgreSQL with more than one process the rows are how another process's live
-view and webhook boundary see the run, so there progress is written as it
-happens whatever the setting says.
+finally ends: resumed to an outcome, cancelled, or expired. For the same reason
+`saveExecutionProgress: false` still writes the rows a wait parks on. Otherwise
+it keeps node rows out of storage until the run ends, as n8n does, while the
+live feed still reports each node as it finishes, once. On PostgreSQL with more
+than one process the rows are how another process's live view and webhook
+boundary see the run, so there progress is written as it happens whatever the
+setting says.
 
 Workflow *version* history has its own machinery: `history.retention` and
 `history.max_versions` prune old revisions, and the count bound is applied inside
@@ -527,20 +536,20 @@ once an operator sets them.
 Even then the bound is a target rather than a guarantee, because some revisions
 are protected from pruning: the published version, the newest revision, and any
 version an execution or a webhook binding still points at. The execution pin is
-not a courtesy — `executions.workflow_version_id` is `ON DELETE RESTRICT`, so
-deleting one would fail the whole statement. A workflow whose old revisions are
-all pinned by executions therefore stays above `history.max_versions` for as long
-as those executions exist — indefinitely on a default install, where nothing
-prunes them.
+required: `executions.workflow_version_id` is `ON DELETE RESTRICT`, so deleting
+one would fail the whole statement. A workflow whose old revisions are all
+pinned by executions therefore stays above `history.max_versions` for as long as
+those executions exist. On a default install that is indefinitely, because
+nothing prunes them.
 
 ### Custom execution data
 
 A run can tag itself. The **Execution Data** node (`kilasflow.executionData`,
 n8n's "save custom execution data") saves key/value pairs on the execution it
-runs in — the customer, order or ticket the run was for — so the history can be
-searched by what the run was *about* rather than by when it started. It is the
-tool for a SaaS host that runs one workflow for many of its own customers and
-needs to answer "show me every run for customer `c42`".
+runs in, such as the customer, order or ticket the run was for. You can then
+search the history by what the run was *about* rather than by when it started.
+It is the tool for a SaaS host that runs one workflow for many of its own
+customers and needs to answer "show me every run for customer `c42`".
 
 The node passes its items through unchanged. Every row's key and value are
 resolved against every item, so a value can be an expression such as
@@ -561,8 +570,8 @@ The limits are n8n's:
 A value is text: a number or a boolean is saved as its literal (`12.5`,
 `true`), a missing value as empty text, and an object or a list fails the node,
 because it has no one text a filter could match. A value under a key that names
-a secret — `token`, `password`, `apiKey` and the rest of
-[`internal/execution`'s rules](#what-gets-recorded) — is stored as `[redacted]`.
+a secret (`token`, `password`, `apiKey` and the rest of [`internal/execution`'s
+rules](#what-gets-recorded)) is stored as `[redacted]`.
 
 The pairs come back as `customData` on `GET /executions/{id}` and on every row
 of `GET /executions`, and `GET /executions` filters by them with a repeatable
@@ -580,10 +589,10 @@ curl -G "$KILASFLOW_HOST/api/v1/executions" \
 Each condition is `key=value` for that exact value or a bare `key` for any
 value; everything after the first `=` is the value, so a value may itself hold
 `=`. Several conditions must all match, at most 10 of them, and keys and values
-compare exactly, case included. A condition no saved pair could match — a key
-outside the alphabet above, a value longer than 255 characters — is refused
-with `422`, located at `query.customData[i]`, rather than answered with an
-empty page. The filter combines with the others (`workflowId`, `status`,
+compare exactly, case included. A condition no saved pair could match (a key
+outside the alphabet above, a value longer than 255 characters) is refused with
+`422`, located at `query.customData[i]`, rather than answered with an empty
+page. The filter combines with the others (`workflowId`, `status`,
 `startedAfter`…) and is always scoped to the caller's tenant; an embed session
 or scoped key bound to one workflow still has to name that workflow, as for any
 listing. The SDK's `listExecutions` takes the same filter as
@@ -610,9 +619,9 @@ reads back what it saved in a Code node does not carry.
 `GET /api/v1/executions/{id}/events` is a server-sent event stream fed by an
 in-process broker. Events carry a monotonic per-execution ID, so a browser that
 reconnects sends `Last-Event-ID` and resumes rather than restarting; a bounded
-history is retained per execution to make that replay possible. The stream closes
-after a terminal event — `execution.completed`, `execution.failed` or
-`execution.cancelled` — which is what lets a client stop reconnecting.
+history is retained per execution to make that replay possible. The stream
+closes after a terminal event (`execution.completed`, `execution.failed` or
+`execution.cancelled`), which is what lets a client stop reconnecting.
 
 Delivery is best effort by design. The durable execution and node-run records are
 the source of truth, and a run must succeed whether or not anyone is watching, so
@@ -629,31 +638,31 @@ The vocabulary in `internal/events` has nine names:
 | `execution.cancelled` | yes, terminal |
 | `node.completed` | yes, after the node run is durable |
 | `node.failed` | yes, after the node run is durable |
-| `node.started` | **no — declared and typed, never published** |
-| `node.output` | **no — declared and typed, never published** |
-| `workflow.saved` | **no — declared and typed, never published** |
+| `node.started` | yes, as the node begins; it carries no data yet |
+| `node.output` | **no, it is declared and typed but never published** |
+| `workflow.saved` | **no, it is declared and typed but never published** |
 
-The three that are never published are real entries in the contract and in the
-OpenAPI document — the SSE registration binds one Go type per event name so the
-specification can name each one — but no code path emits them. Do not build a
-client that waits for `node.started`.
+The two that are never published are real entries in the contract and in the
+OpenAPI document, because the SSE registration binds one Go type per event name
+so the specification can name each one. No code path emits them. Do not build a
+client that waits for them.
 
 A node event is published only after that node's run is durable, so a subscriber
-can never observe a state the record does not already carry. The one exception is
-nested progress from inside a long-running node, which is published as it happens
+can never observe a state the record does not already carry. There are two
+exceptions: `node.started`, which only says that a node is running, and nested
+progress from inside a long-running node, which is published as it happens
 and therefore carries no state a consumer may treat as authoritative. The AI
 agent node uses this to report its model turns and tool calls, which arrive on
-the same stream under eight further names — `ai.model.started`,
-`ai.model.delta`, `ai.model.completed`, `ai.tool.started`, `ai.tool.completed`,
-`ai.tool.failed`, `ai.agent.completed` and `ai.agent.failed`. A JavaScript Code
-node reports what its code printed as `code.console`, which is also kept on the
-node's run record. Together with `execution.waiting` from the suspension section
-above and `webhook.response`, each of them reaches the stream as a named frame,
-so an `EventSource` listener
-for the name receives it. A name added later, before a client knows it, is sent
-under the fallback name `execution.event`, with its real name in the payload's
-`type`. Nothing is ever sent unnamed, and a client must still tolerate a name it
-does not recognise.
+the same stream under eight further names: `ai.model.started`, `ai.model.delta`,
+`ai.model.completed`, `ai.tool.started`, `ai.tool.completed`, `ai.tool.failed`,
+`ai.agent.completed` and `ai.agent.failed`. A JavaScript Code node reports what
+its code printed as `code.console`, which is also kept on the node's run record.
+Together with `execution.waiting` from the suspension section above and
+`webhook.response`, each of them reaches the stream as a named frame, so an
+`EventSource` listener for the name receives it. A name added later, before a
+client knows it, is sent under the fallback name `execution.event`, with its
+real name in the payload's `type`. Nothing is ever sent unnamed, and a client
+must still tolerate a name it does not recognise.
 
 ### The AI call log
 
@@ -720,8 +729,8 @@ see [Test runs and the dry-run contract](/guides/test-runs/).
 ## Sub-workflows
 
 An Execute Workflow node runs another workflow of the same tenant, resolved
-inside the calling execution's tenant scope — so an ID from another tenant simply
-does not exist.
+inside the calling execution's tenant scope, so an ID from another tenant does
+not exist.
 
 A child runs **inline in the caller's goroutine**, holding the parent's worker
 slot. "Fire and forget" therefore still runs the child to completion; it just
@@ -732,16 +741,16 @@ Recursion is refused by a call *stack*, checked before a depth counter rather
 than instead of one. The stack refuses the second A in A→B→A immediately and
 names the cycle in the error; a counter alone would let that run all the way to
 the limit and spend the whole budget before failing, then report only that a
-number was exceeded. The counter is still there behind it —
-`MaxWorkflowCallDepth` is 16 — because a chain of sixteen *distinct* workflows is
-a runaway too, and every level of it holds the caller's goroutine.
+number was exceeded. The counter is still there behind it
+(`MaxWorkflowCallDepth` is 16) because a chain of sixteen *distinct* workflows
+is a runaway too, and every level of it holds the caller's goroutine.
 
 ## What this model does not do yet
 
 **A suspension has ceilings.** A single wait is refused past seven days: a wait
 that cannot resolve is a leak, so the node fails at composition time with the
 limit named rather than parking an execution nobody will resume. A wait that
-resumes on a call and is never called fails by name — `wait.expired` — at its own
+resumes on a call and is never called fails by name (`wait.expired`) at its own
 deadline, which is 24 hours when the node names none. And a wait inside a called
 sub-workflow is refused outright, because a child runs inline in its caller. The
 mechanism these are the edges of is in [Suspending to storage, and
@@ -763,14 +772,14 @@ instead. See the lease section above.
 `GET /executions/{id}`, `GET /executions/{id}/document`,
 `POST /executions/{id}/cancel`, `GET /executions/{id}/events`. A waiting
 execution's `GET` also carries its `resumeUrl`, plus `approvalUrl` when it waits
-on an approval and `resumeAt` when it waits on a timer or on a chat question with a limit — the `/resume/{token}`
-and `/approve/{token}` paths live beside `/webhook` rather than under the API
-prefix, and are the same links the run can compose for itself as
-`$execution.resumeUrl` and `$execution.approvalUrl`. An embed session and a
-[scoped key](/operate/tenants/#scoped-api-keys), which may answer no such wait,
-read the execution without the two links. Cancelling a waiting
-execution records the node it waited on as `cancelled`. See the [HTTP API
-reference](/reference/api/) for the full surface, and a running server's own
+on an approval and `resumeAt` when it waits on a timer or on a chat question
+with a limit. The `/resume/{token}` and `/approve/{token}` paths live beside
+`/webhook` rather than under the API prefix, and are the same links the run can
+compose for itself as `$execution.resumeUrl` and `$execution.approvalUrl`. An
+embed session and a [scoped key](/operate/tenants/#scoped-api-keys), which may
+answer no such wait, read the execution without the two links. Cancelling a
+waiting execution records the node it waited on as `cancelled`. See the [HTTP
+API reference](/reference/api/) for the full surface, and a running server's own
 `/docs` for the instance you are talking to.
 
 ## Source

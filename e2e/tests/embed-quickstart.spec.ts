@@ -241,8 +241,10 @@ test('the embed quickstart works as written: a workflow is saved and run in the 
 			await expect(stat(leftover)).rejects.toThrow(/ENOENT/);
 		}
 
-		// Every command block on the page was run above.
-		expect(doc.unused()).toEqual([]);
+		// Every command block on the page was run above, but for the Docker way
+		// to start the server: scripts/smoke-quickstart-docker.mjs runs that one,
+		// in the CI job that has the image.
+		expect(doc.unused()).toEqual(['server-docker']);
 	} finally {
 		if (testInfo.status !== testInfo.expectedStatus) {
 			await testInfo.attach('kilasflow-output', { body: server?.output() ?? '', contentType: 'text/plain' });

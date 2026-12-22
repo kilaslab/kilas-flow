@@ -5,16 +5,16 @@ sidebar:
   order: 6
 ---
 
-A small number of community packages on npm are not declarative. They carry a
-real `execute()` in JavaScript — a chat agent that talks to its provider, a tool
-that shapes a payload — and no generated node pack can replicate them. The
-JavaScript sidecar is the opt-in path that runs them.
+Some community packages on npm contain JavaScript of their own that has to run,
+such as a chat agent that talks to its provider or a tool that reshapes data.
+The **JavaScript sidecar** runs them, in Node.js processes beside KilasFlow. A
+generated node pack can't replace them.
 
-It is off by default, it is the most expensive thing in the deployment, and it
-buys the least coverage. Across the 100 most-viewed n8n.io templates (2,377 node
-instances) only 11 were third-party `n8n-nodes-*` packages: **0.46%**. If you
-run a stock install, do not turn this on. WAHA, Telegram and the OpenAPI
-declarative packs cover the demand that was actually measured.
+It is off by default, and a stock install should leave it off. It is the most
+expensive thing in a deployment and few workflows need it: in the 100
+most-viewed n8n.io templates (2,377 node instances), only 11 were third-party
+`n8n-nodes-*` packages, or **0.46%**. WAHA, Telegram and the OpenAPI declarative
+packs cover the demand that was measured, without it.
 
 ## What the deployment becomes
 
@@ -43,7 +43,7 @@ booted by hand, not in CI.
 | The package (`npm install --prefix /opt/sidecar <pkg>`) | KilasFlow ships no community package and no dependency tree. |
 | The package's peer dependencies | a package whose compiled code requires `n8n-workflow` at run time needs **you** to install it, under n8n's own terms. KilasFlow ships no stand-in. |
 
-A package whose node file cannot load — a missing peer, for example — is a
+A package whose node file cannot load (a missing peer, for example) is a
 *per-file* failure: that node is excluded with a named warning and the rest of
 the package still loads. A broken manifest, a missing package directory, or a
 network attempt while loading refuses the boot, naming the package.
@@ -58,10 +58,10 @@ and contains no n8n code, types or bytes.
 Every key is in the [configuration reference](/operate/configuration-reference/#sidecar).
 The short version: `sidecar.enabled`, `sidecar.node_path` (empty means `node`
 from PATH), `sidecar.packages_dir` (an npm `--prefix` directory, or one
-directory per flat package), `sidecar.packages` (the allowlist — transitive
-dependencies and unlisted packages are never loaded), and the limits
-(`timeout`, `spawn_timeout`, `idle_timeout`, `max_heap_mb`, `max_rss_mb`,
-`max_processes`, `max_output_bytes`).
+directory per flat package), `sidecar.packages` (the allowlist; transitive
+dependencies and unlisted packages are never loaded), and the limits (`timeout`,
+`spawn_timeout`, `idle_timeout`, `max_heap_mb`, `max_rss_mb`, `max_processes`,
+`max_output_bytes`).
 
 ## How the nodes appear
 
@@ -72,10 +72,10 @@ filed under the **Community** category. The n8n importer does **not** map
 uses one does not run until its nodes are re-selected.
 
 The package's credential classes are registered too. **Every field of a
-community credential is encrypted and write-only** — the API never returns its
-value, not even for a field such as a base URL, because this build cannot tell a
-secret field from a non-secret one by inspection and withholding all of them is
-the failure that leaks nothing.
+community credential is encrypted and write-only**. The API never returns its
+value, not even for a field such as a base URL. This build cannot tell a secret
+field from a non-secret one by inspection, and withholding all of them is the
+failure that leaks nothing.
 
 **Always set `allowedDomains` on a credential a community node uses.** The
 package author, not the workflow author, chooses the URLs the node requests, so
@@ -101,7 +101,7 @@ policy allows.
 The JS guard and Node's permission model are **seat belts, not a sandbox against
 malicious code**. Stated plainly:
 
-- A package can still signal same-uid processes — the host and other tenants'
+- A package can still signal same-uid processes: the host and other tenants'
   sidecars. `--permission` does not stop `process.kill` (verified). The runner
   refuses it, but that is a guard, not a kernel boundary.
 - All allowlisted packages share **one process per tenant**, so one package can
@@ -113,7 +113,7 @@ malicious code**. Stated plainly:
 
 For a hard boundary, use `sidecar.wrapper` to run the child under a separate uid
 or namespace (`setpriv`, a sandbox launcher), or the container and network
-policy. KilasFlow does not verify what the wrapper isolates — that is the
+policy. KilasFlow does not verify what the wrapper isolates: that is the
 deployment's boundary, not this build's guarantee.
 
 Also remember: the catalogue is a **boot snapshot**. Changing packages on disk
@@ -189,5 +189,5 @@ ENTRYPOINT ["kilasflow"]
 Only these nodes: a stock install runs exactly as it did. A workflow that
 references a community node fails to compile as an unknown node type. Nothing
 else in the product changes, and the sidecar costs a declined deployment nothing
-at all — no Node process, no runtime directory, and Node is never looked for on
+at all: no Node process, no runtime directory, and Node is never looked for on
 PATH.
