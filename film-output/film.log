@@ -1,39 +1,44 @@
 
-Running 10 tests using 1 worker
+Running 6 tests using 1 worker
 
-[1/10] film/embed.spec.ts:132:1 › two customers of one SaaS, each in its own brand
-[2/10] film/film.spec.ts:114:2 › macro › chat typing, close
+[1/6] film/film.spec.ts:114:2 › macro › chat typing, close
 film/film.spec.ts:114:2 › macro › chat typing, close
-FILM chat-type: 456 frames over 3.81 film seconds (rate 4)
+FILM chat-type: 4320 px wide (density 3, clip scale 3)
 
-[3/10] film/film.spec.ts:127:2 › macro › node picker
+FILM chat-type: 116 frames over 3.82 film seconds (rate 7)
+
+[2/6] film/film.spec.ts:127:2 › macro › node picker
 film/film.spec.ts:127:2 › macro › node picker
-picker scroll took 10422 ms
+FILM picker: 4320 px wide (density 3, clip scale 3)
 
-FILM picker: 580 frames over 4.87 film seconds (rate 4)
+picker scroll took 18235 ms
 
-[4/10] film/film.spec.ts:166:2 › macro › node view, items paired
+FILM picker: 126 frames over 4.86 film seconds (rate 7)
+
+[3/6] film/film.spec.ts:166:2 › macro › node view, items paired
 film/film.spec.ts:166:2 › macro › node view, items paired
-FILM node-view: 290 frames over 5.31 film seconds (rate 4)
+FILM node-view: 4320 px wide (density 3, clip scale 3)
 
-[5/10] film/film.spec.ts:191:2 › macro › api monitoring
-film/film.spec.ts:191:2 › macro › api monitoring
-FILM api statuses {"200":343,"201":46,"400":3,"401":1}
+FILM node-view: 34 frames over 5.32 film seconds (rate 7)
 
-[6/10] film/film.spec.ts:251:2 › macro › data table
-[7/10] film/film.spec.ts:270:2 › macro › chat widget on a shop page
+[4/6] film/film.spec.ts:270:2 › macro › chat widget on a shop page
 film/film.spec.ts:270:2 › macro › chat widget on a shop page
-FILM widget: 590 frames over 4.88 film seconds (rate 4)
+FILM widget: 4320 px wide (density 3, clip scale 3)
 
-[8/10] film/film.spec.ts:347:1 › chat run, wide
+FILM widget: 170 frames over 4.78 film seconds (rate 7)
+
+[5/6] film/film.spec.ts:347:1 › chat run, wide
 film/film.spec.ts:347:1 › chat run, wide
-FILM chat-run: 533 frames over 5.57 film seconds (rate 4)
+FILM chat-run: 2880 px wide (density 2, clip scale 2)
 
-[9/10] film/film.spec.ts:369:1 › orders run, wide
+FILM chat-run: 193 frames over 5.46 film seconds (rate 5)
+
+[6/6] film/film.spec.ts:369:1 › orders run, wide
 film/film.spec.ts:369:1 › orders run, wide
-FILM orders-run: 547 frames over 5.55 film seconds (rate 4)
+FILM orders-run: 2880 px wide (density 2, clip scale 2)
+
+FILM orders-run: 204 frames over 5.60 film seconds (rate 5)
 
 FILM orders 200
 
-[10/10] film/film.spec.ts:395:1 › api reference
-  10 passed (3.1m)
+  6 passed (4.1m)

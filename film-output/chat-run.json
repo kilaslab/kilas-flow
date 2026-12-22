@@ -1,9 +1,9 @@
 {
- "rate": 4,
- "seconds": 5.56975,
- "frames": 533,
+ "rate": 5,
+ "seconds": 5.4558,
+ "frames": 193,
  "marks": {
-  "send": 0.51525,
-  "answered": 3.5695
+  "send": 0.509,
+  "answered": 3.4558
  }
 }
