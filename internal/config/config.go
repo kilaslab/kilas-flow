@@ -885,6 +885,24 @@ type SQLNodes struct {
 	// anything that is not a regular file, stay refused either way.
 	// Env: KILASFLOW_SQL_SQLITE_UNCONFINED. Default: false.
 	SQLiteUnconfined bool `koanf:"sqlite_unconfined"`
+	// PoolConnections is how many connections the PostgreSQL and Redis nodes
+	// keep open between runs, for each credential. The next node run with the
+	// same credential takes one instead of connecting again, which for a short
+	// query is most of its time.
+	//
+	// It does not limit how many are open at once: every node run has a
+	// connection to itself, as many as there are runs, and this is how many of
+	// them stay. Those count toward the database's own connection limit; when it
+	// has none left, idle ones are closed to make room. A PostgreSQL session is wiped between two runs (settings,
+	// roles, locks, temporary tables), so nothing one run set reaches the
+	// next. Workspaces never share a connection. Zero closes every connection
+	// after its run. MySQL connections are always closed.
+	// Env: KILASFLOW_SQL_POOL_CONNECTIONS. Default: 10.
+	PoolConnections int `koanf:"pool_connections"`
+	// PoolIdleTime is how long an unused connection is kept. Every connection
+	// is closed after five minutes, used or not.
+	// Env: KILASFLOW_SQL_POOL_IDLE_TIME. Default: 1m.
+	PoolIdleTime time.Duration `koanf:"pool_idle_time"`
 }
 
 // Credential bounds the credential test endpoint.
@@ -1332,6 +1350,31 @@ type CodingAgent struct {
 	// Linux 6.7 a program that ignores the proxy is not stopped.
 	// Env: KILASFLOW_CODINGAGENT_NETWORK. Default: false.
 	Network bool `koanf:"network"`
+	// SubscriptionTenant names the one tenant whose nodes may use the
+	// subscriptions signed in to on the machine that runs agents: a Claude plan
+	// in Claude Code, ChatGPT or GitHub Copilot in OpenCode. It is for a server
+	// that is one person's own, `default` there. Empty, the default, is nobody,
+	// and `"*"` is not accepted: a subscription belongs to the person who pays
+	// for it, so a tenant with more than one user is refused too. Needs confine.
+	//
+	// KilasFlow never signs in and never stores a sign-in: its owner does it
+	// with the agent's own program, in login_root, or puts what
+	// `claude setup-token` printed in CLAUDE_CODE_OAUTH_TOKEN in the
+	// environment of the process that runs agents.
+	// Env: KILASFLOW_CODINGAGENT_SUBSCRIPTION_TENANT. Default: "".
+	SubscriptionTenant string `koanf:"subscription_tenant"`
+	// SubscriptionMaxPermission is the most a run with a subscription may let
+	// its agent do, on top of max_permission. The agent's program has to hold
+	// the sign-in, so with `commands` or `full` a program that the agent runs
+	// could read it: raise it only where you trust what is in the folders.
+	// Env: KILASFLOW_CODINGAGENT_SUBSCRIPTION_MAX_PERMISSION. Default: "edit".
+	SubscriptionMaxPermission string `koanf:"subscription_max_permission"`
+	// LoginRoot is where the sign-ins are: `claude` in it is a Claude Code
+	// configuration directory (CLAUDE_CONFIG_DIR), and OpenCode's data directory
+	// (XDG_DATA_HOME) is login_root itself. Settings, plugins and hooks put in
+	// `claude` are deleted.
+	// Env: KILASFLOW_CODINGAGENT_LOGIN_ROOT. Default: "./data/agents/login".
+	LoginRoot string `koanf:"login_root"`
 	// Timeout is the longest one run may take. The workflow's own time limit
 	// (execution.default_timeout, or its settings) ends a run too.
 	// Env: KILASFLOW_CODINGAGENT_TIMEOUT. Default: 15m.
@@ -1536,6 +1579,9 @@ func Default() Config {
 			// share a volume and a backup. See the field for why SQLite
 			// credentials are confined by default.
 			SQLiteRoot: "./data/sqlite",
+			// Kept equal to sqlnode.DefaultPoolIdle and DefaultPoolIdleTime.
+			PoolConnections: 10,
+			PoolIdleTime:    time.Minute,
 		},
 		Credential: Credential{
 			// Short on purpose. A person is watching this one: a probe that
@@ -1579,21 +1625,23 @@ func Default() Config {
 		},
 		CodingAgent: CodingAgent{
 			// Off, and the narrowest useful ceilings for when it is not.
-			Mode:             "off",
-			MaxPermission:    "edit",
-			WorkspaceRoot:    "./data/agents/workspaces",
-			StateRoot:        "./data/agents/state",
-			ClaudePath:       "claude",
-			OpenCodePath:     "opencode",
-			Confine:          true,
-			Timeout:          15 * time.Minute,
-			MaxTurns:         50,
-			MaxBudgetUSD:     5,
-			MaxOutputBytes:   32 << 20,
-			MaxConcurrent:    2,
-			SessionRetention: 7 * 24 * time.Hour,
-			RunnerTokenEnv:   "KILASFLOW_CODINGAGENT_RUNNER_TOKEN",
-			RunnerListen:     "127.0.0.1:8090",
+			Mode:                      "off",
+			MaxPermission:             "edit",
+			WorkspaceRoot:             "./data/agents/workspaces",
+			StateRoot:                 "./data/agents/state",
+			SubscriptionMaxPermission: "edit",
+			LoginRoot:                 "./data/agents/login",
+			ClaudePath:                "claude",
+			OpenCodePath:              "opencode",
+			Confine:                   true,
+			Timeout:                   15 * time.Minute,
+			MaxTurns:                  50,
+			MaxBudgetUSD:              5,
+			MaxOutputBytes:            32 << 20,
+			MaxConcurrent:             2,
+			SessionRetention:          7 * 24 * time.Hour,
+			RunnerTokenEnv:            "KILASFLOW_CODINGAGENT_RUNNER_TOKEN",
+			RunnerListen:              "127.0.0.1:8090",
 		},
 		Code: Code{
 			// The go command on PATH, which is what a self-hosted install and
@@ -2024,6 +2072,13 @@ func (c Config) Validate() error {
 	// typo until the database refuses the connection nobody budgeted for.
 	if c.Database.MaxOpenConns < 0 || c.Database.MaxIdleConns < 0 {
 		return fmt.Errorf("database.max_open_conns and database.max_idle_conns must not be negative")
+	}
+
+	if c.SQL.PoolConnections < 0 || c.SQL.PoolConnections > 100 {
+		return fmt.Errorf("sql.pool_connections is %d; expected 0 (off) to 100", c.SQL.PoolConnections)
+	}
+	if c.SQL.PoolConnections > 0 && (c.SQL.PoolIdleTime < time.Second || c.SQL.PoolIdleTime > 5*time.Minute) {
+		return fmt.Errorf("sql.pool_idle_time is %s; expected 1s to 5m", c.SQL.PoolIdleTime)
 	}
 
 	// A retention under a minute would expire a key before a retrying client

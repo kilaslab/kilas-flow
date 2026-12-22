@@ -9,6 +9,9 @@ until the server surface it targets is considered stable; see `README.md`.
 
 - **Additive**: `listEventSubscriptions` lists the host event types at least one
   active workflow listens for, so a host can publish only those.
+- **Additive**: `createEmbedSession` takes `testRuns`, which makes every run the
+  embedded editor starts a test run, and `EmbedSessionHandle` carries it to the
+  frame. A server older than the field refuses the mint with a 422.
 
 - **Additive**: `listTools` and `callTool` read and call the tools a tenant's
   active workflows publish with a Tool Trigger, so a host can offer them to its

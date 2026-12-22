@@ -1092,6 +1092,36 @@ can, so never turn it on where tenants do not trust each other; the
 server warns at boot while it is on. KilasFlow's own database, and
 anything that is not a regular file, stay refused either way.
 
+### sql.pool_connections
+
+- Type: `integer`
+- Default: `10`
+- Environment: `KILASFLOW_SQL_POOL_CONNECTIONS`
+- Required: no
+
+PoolConnections is how many connections the PostgreSQL and Redis nodes
+keep open between runs, for each credential. The next node run with the
+same credential takes one instead of connecting again, which for a short
+query is most of its time.
+
+It does not limit how many are open at once: every node run has a
+connection to itself, as many as there are runs, and this is how many of
+them stay. Those count toward the database's own connection limit; when it
+has none left, idle ones are closed to make room. A PostgreSQL session is wiped between two runs (settings,
+roles, locks, temporary tables), so nothing one run set reaches the
+next. Workspaces never share a connection. Zero closes every connection
+after its run. MySQL connections are always closed.
+
+### sql.pool_idle_time
+
+- Type: `duration`
+- Default: `1m0s`
+- Environment: `KILASFLOW_SQL_POOL_IDLE_TIME`
+- Required: no
+
+PoolIdleTime is how long an unused connection is kept. Every connection
+is closed after five minutes, used or not.
+
 ## credential
 
 Credential bounds the credential test endpoint.
@@ -1908,6 +1938,49 @@ Network lets the commands an agent runs reach the internet, through a web
 proxy that applies the outbound section's rules: its allowed hosts, and no
 private address. Off, only the model can be reached. On a kernel before
 Linux 6.7 a program that ignores the proxy is not stopped.
+
+### codingagent.subscription_tenant
+
+- Type: `string`
+- Default: `''`
+- Environment: `KILASFLOW_CODINGAGENT_SUBSCRIPTION_TENANT`
+- Required: no
+
+SubscriptionTenant names the one tenant whose nodes may use the
+subscriptions signed in to on the machine that runs agents: a Claude plan
+in Claude Code, ChatGPT or GitHub Copilot in OpenCode. It is for a server
+that is one person's own, `default` there. Empty, the default, is nobody,
+and `"*"` is not accepted: a subscription belongs to the person who pays
+for it, so a tenant with more than one user is refused too. Needs confine.
+
+KilasFlow never signs in and never stores a sign-in: its owner does it
+with the agent's own program, in login_root, or puts what
+`claude setup-token` printed in CLAUDE_CODE_OAUTH_TOKEN in the
+environment of the process that runs agents.
+
+### codingagent.subscription_max_permission
+
+- Type: `string`
+- Default: `'edit'`
+- Environment: `KILASFLOW_CODINGAGENT_SUBSCRIPTION_MAX_PERMISSION`
+- Required: no
+
+SubscriptionMaxPermission is the most a run with a subscription may let
+its agent do, on top of max_permission. The agent's program has to hold
+the sign-in, so with `commands` or `full` a program that the agent runs
+could read it: raise it only where you trust what is in the folders.
+
+### codingagent.login_root
+
+- Type: `string`
+- Default: `'./data/agents/login'`
+- Environment: `KILASFLOW_CODINGAGENT_LOGIN_ROOT`
+- Required: no
+
+LoginRoot is where the sign-ins are: `claude` in it is a Claude Code
+configuration directory (CLAUDE_CONFIG_DIR), and OpenCode's data directory
+(XDG_DATA_HOME) is login_root itself. Settings, plugins and hooks put in
+`claude` are deleted.
 
 ### codingagent.timeout
 

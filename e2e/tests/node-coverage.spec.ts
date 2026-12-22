@@ -137,6 +137,7 @@ const VALIDATION_COVERAGE = [
 	'kilasflow.codeTool@1',
 	'kilasflow.workflowTool@1',
 	'kilasflow.outputParser@1',
+	'kilasflow.agentSkill@1',
 	'kilasflow.mcpClientTool@1',
 	'kilasflow.vectorStorePGVector@1',
 	'kilasflow.vectorStoreQdrant@1',
@@ -1369,6 +1370,11 @@ test('the agent cluster fails closed without wiring or credentials', async ({ se
 	const parserAttempt = await startRun(server.baseURL, parserId);
 	expect(parserAttempt.status).toBe(422);
 	expect(errorText(parserAttempt.body)).toContain('jsonSchema is required when the schema type is JSON Schema');
+
+	const skillId = await createWorkflow(server.baseURL, 'Coverage Skill Bare', [manual(), node('skill', 'Skill', 'kilasflow.agentSkill', 1, { source: 'repository' })], []);
+	const skillAttempt = await startRun(server.baseURL, skillId);
+	expect(skillAttempt.status).toBe(422);
+	expect(errorText(skillAttempt.body)).toContain('the repository must be a plain https:// address');
 
 	// An MCP client tool without its server URL names the missing endpoint.
 	// It needs a live MCP server to run, so validation is its headless tier.

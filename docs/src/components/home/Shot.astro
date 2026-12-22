@@ -1,0 +1,48 @@
+---
+// One picture of the product in both themes. Both are lazy, and the one the
+// theme hides has no box, so a browser downloads only the one it shows.
+import { getImage } from 'astro:assets';
+
+const { light, dark, lightPhone, darkPhone, alt, sizes = '100vw', widths = [720, 1080, 1440, 2000], priority = false, class: extra } = Astro.props;
+
+const srcset = async (image, sizesOf) => {
+	const usable = sizesOf.filter((width) => width < image.width).concat(Math.min(image.width, sizesOf.at(-1)));
+	const files = await Promise.all([...new Set(usable)].map(async (width) => [await getImage({ src: image, width, format: 'webp', quality: 82 }), width]));
+	return { list: files.map(([file, width]) => `${file.src} ${width}w`).join(', '), last: files.at(-1)[0].src };
+};
+
+const themes = await Promise.all(
+	[
+		{ theme: light === dark ? 'any' : 'light', image: light, phone: lightPhone },
+		light !== dark && { theme: 'dark', image: dark, phone: darkPhone },
+	]
+		.filter(Boolean)
+		.map(async ({ theme, image, phone }) => ({
+			theme,
+			image,
+			phone,
+			wide: await srcset(image, widths),
+			narrow: phone && (await srcset(phone, [480, 840, 1100])),
+		})),
+);
+---
+
+{themes.map(({ theme, image, phone, wide, narrow }) => (
+	<picture class:list={['shot', `on-${theme}`, extra]}>
+		{narrow && <source media="(max-width: 44.99rem)" srcset={narrow.list} sizes="100vw" width={phone.width} height={phone.height} />}
+		<img src={wide.last} srcset={wide.list} sizes={sizes} width={image.width} height={image.height} alt={alt} loading="lazy" decoding="async" fetchpriority={priority ? 'high' : undefined} />
+	</picture>
+))}
+
+<style>
+	.shot,
+	img {
+		display: block;
+		width: 100%;
+		height: auto;
+	}
+	:global([data-theme='light']) .on-dark,
+	:global([data-theme='dark']) .on-light {
+		display: none;
+	}
+</style>

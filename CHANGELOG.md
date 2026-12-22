@@ -35,6 +35,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- **A host can make every run of its embedded editor a test run.** Mint the embed
+  session with `testRuns: true`: Execute, Execute step, Chat and retries then all
+  reach your API with `X-KilasFlow-Execution-Test: true`, and the person in the
+  editor cannot turn it off. Until now test mode was a button they had to press, so
+  trying out a workflow could message a real customer. See the
+  [guide](docs/src/content/docs/guides/test-runs.md#marking-a-run-as-a-test).
 - **Your product's AI agent can run a workflow as a tool.** A workflow that
   starts with the new **Tool Trigger** has a name, a sentence that says when to
   use it, and typed inputs. `GET /api/v1/tools` lists every tool a tenant's
@@ -88,8 +94,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   hands them to `kilasflow agent-runner` in a container
   (`compose.agent-runner.yaml`) or on another machine. The kernel keeps a run to
   its folder, the agent never holds the API key, and embed sessions and scoped
-  keys cannot use the node. KilasFlow ships neither agent, and takes an API key,
-  not a subscription. See the
+  keys cannot use the node. KilasFlow ships neither agent. It takes a memory
+  node, whose conversation goes on in the agent's own session; the tools the AI
+  Agent takes, which the agent finds on an MCP server that lives as long as the
+  run while each call runs in the server; an output parser, for both agents; and
+  the new **Agent Skill** node, one skill each, written out or from a public git
+  repository at a commit. Besides an API key it can run on the server owner's own
+  Claude, ChatGPT or GitHub Copilot subscription, signed in to with the agent's
+  program on the machine that runs it, for one workspace of one person
+  (`codingagent.subscription_tenant`). See the
   [guide](docs/src/content/docs/guides/coding-agent.md).
 
 - **The CLI and MCP reach the rest of the product with their own verbs.** What
@@ -703,6 +716,17 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Changed
 
+- **The website is new.** The home page shows the editor running a workflow, the
+  install commands, the embedding code beside what a customer sees, the measured
+  comparison with n8n and what is not built yet. The site uses the editor's
+  colours, typefaces and mark, follows the reader's light or dark setting, and
+  its sidebar opens only the group being read. Every page keeps its address.
+- **PostgreSQL and Redis nodes keep their connections between runs.** Opening
+  one was most of what a short query cost: an endpoint that reads one row
+  answers in half the time, and a server handles more than twice as many.
+  Connections belong to one workspace and credential, and a PostgreSQL session
+  is wiped between two runs. `sql.pool_connections` (10 for each credential, 0
+  turns it off) and `sql.pool_idle_time` (1 minute) set it.
 - **Runs over many items, and large bodies, cost far less.** Checking what a
   step stored for credentials decoded and encoded every payload, which was over
   half the processor time of a run over 1,000 items. Credentials are now withheld
@@ -969,6 +993,16 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Fixed
 
+- **An object an expression builds leaves out what is not there.**
+  `{{ { name: $json.name, reason: $json.reason } }}` with no `reason` sent
+  `"reason": null`, which many APIs read as "clear it". The member is now left
+  out, as `JSON.stringify` does it; a `null` you write yourself is still sent.
+- **A node pack shows the service's own words in more cases.** An error body such
+  as `{"error":{"message":"…"}}` or a problem+json `detail` now ends the node's
+  error message, where only a flat `message`, `error` or `description` did.
+- **PostgreSQL nodes work through a connection pooler in transaction mode,**
+  such as PgBouncer or Supabase's pooler on port 6543. Queries failed there with
+  "prepared statement already exists" or "does not exist".
 - **A whole number read from a database is a number to the next node.** An
   integer column of PostgreSQL, MySQL or SQLite, and a data table's `id`, made
   `{{ $json.price * 2 }}` empty, `{{ $json.id > 0 }}` false and
@@ -1101,6 +1135,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   a blocking entry, as the Execute Workflow node does; it used to import clean
   and fail when the agent picked the tool. An Execute Workflow node that takes
   its sub-workflow from JSON, a file or a URL is reported too.
+- **A run no longer runs twice when the machine wakes from sleep.** A wall clock
+  that jumps ahead by more than a worker's lease (a laptop waking, a paused
+  virtual machine resuming, a large NTP correction) made every running
+  execution look abandoned, so another worker of the same server started it
+  again beside the first and its HTTP calls and messages went out twice.
+  Workers now notice the jump and give the living ones a lease's time to renew,
+  and a server that was paused (`docker pause`, a suspended machine) renews the
+  leases of its own runs before it looks for abandoned ones.
 
 ### Security
 

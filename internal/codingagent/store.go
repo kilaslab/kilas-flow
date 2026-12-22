@@ -28,6 +28,7 @@ func plainName(name string) bool {
 //	<workspaces>/<tenant>/<folder>   what the agent works on
 //	<state>/sessions/<tenant>/<id>/  a conversation: meta.json, and home/, the
 //	                                 agent's own home directory
+//	<state>/threads/<tenant>/<hash>  which session a memory's conversation is in
 //	<state>/runs/<tenant>/<key>      a run that has started, or its result
 //	<state>/tmp/<random>/            a run's scratch, removed when it ends
 //	<state>/locks/<hash>             held while a run is in a folder
@@ -216,6 +217,26 @@ func leadsToKept(path string) bool {
 	return false
 }
 
+// charge is what a run cost, taken from what its agent told. Claude Code tells
+// the whole conversation's cost, so the difference is the run's.
+func (session *session) charge(agent Agent, made outcome) *float64 {
+	if made.TotalCost == nil {
+		if agent == ClaudeCode {
+			// What it spent stays in the conversation's own count, which the
+			// next run is told, so the difference would be laid to that one.
+			session.CostUnknown = true
+		}
+		return made.CostUSD
+	}
+	cost := max(*made.TotalCost-session.TotalCost, 0)
+	known := !session.CostUnknown
+	session.CostUnknown, session.TotalCost = false, *made.TotalCost
+	if !known {
+		return nil
+	}
+	return &cost
+}
+
 func (session *session) save(now time.Time) error {
 	session.UsedAt = now
 	encoded, err := json.Marshal(session)
@@ -299,7 +320,7 @@ func (store *store) sweep(before time.Time, busy func(tenant, id string) bool) {
 			}
 		}
 	}
-	for _, leftovers := range []string{"runs/*/*", "tmp/*"} {
+	for _, leftovers := range []string{"runs/*/*", "threads/*/*", "tmp/*"} {
 		found, _ := filepath.Glob(filepath.Join(store.state, leftovers))
 		for _, path := range found {
 			if info, err := os.Lstat(path); err == nil && info.ModTime().Before(before) {
@@ -312,7 +333,7 @@ func (store *store) sweep(before time.Time, busy func(tenant, id string) bool) {
 // purge deletes everything a tenant has. A shared workspace is the operator's
 // own folder and stays.
 func (store *store) purge(tenant string) error {
-	directories := []string{store.sessions(tenant), filepath.Join(store.state, "runs", tenant)}
+	directories := []string{store.sessions(tenant), filepath.Join(store.state, "runs", tenant), filepath.Join(store.state, "threads", tenant)}
 	if !store.shared {
 		directories = append(directories, store.tenantRoot(tenant))
 	}

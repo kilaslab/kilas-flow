@@ -252,25 +252,11 @@ func (LoopRuntime) Run(ctx context.Context, request AgentRequest, sink EventSink
 				continue
 			}
 
-			toolCtx, spent := withToolUsage(ctx)
-			toolCtx, scope := withCallScope(toolCtx, request.Calls, toolCall)
-			output, err := tool.Invoke(toolCtx, call.Arguments)
-			result.Usage.Add(spent.total())
+			output, usage, err := invokeTool(ctx, request.Calls, toolCall, iteration, tool, call, sink)
+			result.Usage.Add(usage)
 			if err != nil {
-				message := "tool failed: " + err.Error()
-				sink.Emit(Event{
-					Kind: EventToolFailed, Iteration: iteration, Tool: call.Name, Error: err.Error(),
-					Call: request.Calls.FinishTool(toolCall, "", err.Error()), Nested: scope.calls(),
-				})
-				toolTurn := Message{Role: RoleTool, ToolCallID: call.ID, Name: call.Name, Content: message}
-				messages = append(messages, toolTurn)
-				continue
+				output = "tool failed: " + err.Error()
 			}
-			sink.Emit(Event{
-				Kind: EventToolCompleted, Iteration: iteration, Tool: call.Name,
-				Detail: jsonString(output),
-				Call:   request.Calls.FinishTool(toolCall, output, ""), Nested: scope.calls(),
-			})
 			toolTurn := Message{Role: RoleTool, ToolCallID: call.ID, Name: call.Name, Content: output}
 			messages = append(messages, toolTurn)
 		}
@@ -292,6 +278,54 @@ func (LoopRuntime) Run(ctx context.Context, request AgentRequest, sink EventSink
 	}
 	sink.Emit(Event{Kind: EventAgentCompleted, Iteration: maxIterations, Model: request.ModelName, Usage: &result.Usage})
 	return result, nil
+}
+
+// invokeTool runs a tool call whose start is already announced, and announces
+// how it ended.
+func invokeTool(ctx context.Context, calls *CallRecorder, started *CallEntry, iteration int, tool Tool, call ToolCall, sink EventSink) (string, Usage, error) {
+	ctx, spent := withToolUsage(ctx)
+	ctx, scope := withCallScope(ctx, calls, started)
+	output, err := tool.Invoke(ctx, call.Arguments)
+	if err != nil {
+		sink.Emit(Event{
+			Kind: EventToolFailed, Iteration: iteration, Tool: call.Name, Error: err.Error(),
+			Call: calls.FinishTool(started, "", err.Error()), Nested: scope.calls(),
+		})
+		return "", spent.total(), err
+	}
+	sink.Emit(Event{
+		Kind: EventToolCompleted, Iteration: iteration, Tool: call.Name,
+		Detail: jsonString(output),
+		Call:   calls.FinishTool(started, output, ""), Nested: scope.calls(),
+	})
+	return output, spent.total(), nil
+}
+
+// InvokeTool runs one tool for an agent whose loop is not LoopRuntime's, logged
+// and announced the way that one's calls are. iteration counts the calls.
+func InvokeTool(ctx context.Context, calls *CallRecorder, iteration int, tool Tool, arguments json.RawMessage, sink EventSink) (string, error) {
+	if len(bytes.TrimSpace(arguments)) == 0 {
+		arguments = json.RawMessage("{}")
+	}
+	if err := argumentsError(arguments); err != nil {
+		return "", fmt.Errorf("arguments were not valid JSON: %w", err)
+	}
+	call := ToolCall{Name: tool.Definition().Name, Arguments: arguments}
+	started := calls.StartTool("", iteration, call.Name, arguments)
+	sink.Emit(Event{Kind: EventToolStarted, Iteration: iteration, Tool: call.Name, Detail: arguments, Call: started})
+	output, _, err := invokeTool(ctx, calls, started, iteration, tool, call, sink)
+	return output, err
+}
+
+// LoadMemory reads a conversation under a memory node's bounds, starting at a
+// turn a conversation can start with.
+func LoadMemory(ctx context.Context, memory Memory, session SessionKey, policy Retention) ([]Message, error) {
+	return loadSessionMemory(ctx, AgentRequest{Memory: memory, Session: session, SessionPolicy: policy})
+}
+
+// AppendMemory adds turns to a conversation under a memory node's bounds.
+func AppendMemory(ctx context.Context, memory Memory, session SessionKey, policy Retention, turns ...Message) error {
+	return appendSessionMemory(ctx, AgentRequest{Memory: memory, Session: session, SessionPolicy: policy}, turns)
 }
 
 // MaxIterationsMessage is what an agent that cannot converge answers with, in

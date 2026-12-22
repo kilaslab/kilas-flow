@@ -1,0 +1,762 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/csv"
+	"errors"
+	"fmt"
+	"io"
+	"maps"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+// soakOptions is one long run.
+type soakOptions struct {
+	Binary   string
+	Driver   string
+	Split    bool
+	Duration time.Duration
+	Rate     float64 // scales every arrival rate; 1 is about 9 runs a second
+	WorkDir  string
+	Out      string
+	Admin    *postgresAdmin
+}
+
+const soakTenants = 4
+
+// soakTenant is a tenant under load.
+type soakTenant struct{ *Tenant }
+
+// kind is one sort of traffic: how often it arrives over the whole
+// installation, and what one arrival does.
+type kind struct {
+	name      string
+	perSecond float64
+	act       func(ctx context.Context, tenant *soakTenant, sequence int64) error
+}
+
+// samplePeriod is how often every gauge is read, and the window latencies are
+// reduced over.
+const samplePeriod = 15 * time.Second
+
+// runSoak puts a steady, mixed load on one installation for hours with every
+// retention setting on, and records what a leak would show up in. The rate is
+// well inside what the machine can do: the question is whether hour six looks
+// like hour one, not how fast it goes.
+func runSoak(ctx context.Context, options soakOptions) (*Report, error) {
+	name := "soak-" + options.Driver
+	if options.Split {
+		name += "-split"
+	}
+	report := newReport(name)
+	stub, err := StartStub()
+	if err != nil {
+		return nil, err
+	}
+	defer stub.Close()
+	dsn := ""
+	if options.Driver == "postgres" {
+		if dsn, err = options.Admin.create(ctx, name); err != nil {
+			return nil, err
+		}
+		defer options.Admin.drop(name)
+	}
+	deployment, err := NewDeployment(name, options.WorkDir, options.Driver, dsn)
+	if err != nil {
+		return nil, err
+	}
+	defer deployment.Kill()
+	deployment.Split, deployment.Workers = options.Split, 2
+	reach(deployment, stub)
+	deployment.Settings["execution"] = object{"max_concurrent": 10, "retention": "20m", "wait_sweep_interval": "5s"}
+	deployment.Settings["history"] = object{"retention": "1h", "max_versions": 20}
+	deployment.Settings["idempotency"] = object{"retention": "1h"}
+	deployment.Settings["notifications"] = object{"retention": "1h"}
+	deployment.Settings["ai"] = object{"max_memory_messages_per_tenant": 2000}
+	deployment.Settings["log"] = object{"level": "warn", "execution_level": "off"}
+	// Every collection writes one line with the live heap: the runtime's own
+	// count, free of what RSS adds to it.
+	deployment.Environment = []string{"GODEBUG=gctrace=1"}
+	if err := deployment.Start(ctx, options.Binary); err != nil {
+		return nil, err
+	}
+
+	operator := newAPI(deployment.BaseURL(), deployment.OperatorKey)
+	var tenants []*soakTenant
+	for index := range soakTenants {
+		tenant, err := provisionSoakTenant(ctx, operator, stub, fmt.Sprintf("tenant-%d", index))
+		if err != nil {
+			return nil, err
+		}
+		tenants = append(tenants, tenant)
+	}
+
+	load := &soakLoad{stub: stub, latency: map[string][]float64{}, counts: map[string]int64{}, failures: map[string]int64{}, examples: map[string]string{}}
+	loadCtx, stopLoad := context.WithTimeout(ctx, options.Duration)
+	defer stopLoad()
+	var arrivals sync.WaitGroup
+	for _, traffic := range soakKinds(load) {
+		arrivals.Go(func() { load.run(loadCtx, traffic, options.Rate, tenants) })
+	}
+	arrivals.Go(func() { load.followStreams(loadCtx, tenants) })
+
+	sampler, err := newSampler(deployment, filepath.Join(options.Out, name+".csv"))
+	if err != nil {
+		return nil, err
+	}
+	for _, tenant := range tenants {
+		sampler.failing = append(sampler.failing, "'"+tenant.Workflows["failing"]+"'")
+	}
+	defer sampler.close()
+	started := time.Now()
+	ticker := time.NewTicker(samplePeriod)
+	defer ticker.Stop()
+	for loadCtx.Err() == nil {
+		select {
+		case <-loadCtx.Done():
+		case <-ticker.C:
+			if err := sampler.sample(ctx, time.Since(started), load.window()); err != nil {
+				sampler.unread++
+				fmt.Printf("  sample: %v\n", err)
+			}
+			if alive := len(deployment.Processes()); alive != deployment.processCount() {
+				report.check("every process survived", fmt.Errorf("%d of %d are left; see %s", alive, deployment.processCount(), deployment.Dir))
+				return report, nil
+			}
+		}
+	}
+	arrivals.Wait()
+	return report, judgeSoak(ctx, report, deployment, options, load, sampler)
+}
+
+func (deployment *Deployment) processCount() int {
+	if deployment.Split {
+		return deployment.Workers + 1
+	}
+	return 1
+}
+
+func agentChat(stub *Stub) object {
+	return object{
+		"schemaVersion": 1, "name": "Support chat", "settings": object{},
+		"nodes": []object{
+			node("chat", "kilasflow.chatTrigger", object{"public": true, "mode": "webhook", "authentication": "none", "options": object{"loadPreviousSession": "memory"}}),
+			node("agent", "kilasflow.agent", object{"prompt": expr("$json.chatInput"), "systemMessage": "You help."}),
+			node("model", "kilasflow.chatModel", object{"model": "scripted", "baseUrl": stub.URL("/model"), "stream": false}),
+			node("memory", "kilasflow.memoryBuffer", object{"sessionIdType": "fromInput", "sessionKey": expr("$json.sessionId")}),
+		},
+		"connections": []object{
+			connect("chat", "main", "agent"), wire("ai_languageModel", "model", "model", "agent"),
+			wire("ai_memory", "memory", "memory", "agent"), wire("ai_memory", "memory", "memory", "chat"),
+		},
+	}
+}
+
+func wire(kind, source, port, target string) object {
+	return object{
+		"id": source + "-" + target, "kind": kind,
+		"source": object{"nodeId": source, "port": port}, "target": object{"nodeId": target, "port": port},
+	}
+}
+
+func provisionSoakTenant(ctx context.Context, operator *api, stub *Stub, id string) (*soakTenant, error) {
+	if _, err := operator.call(ctx, http.MethodPost, "/tenants", object{"id": id, "name": id}); err != nil {
+		return nil, err
+	}
+	if _, err := operator.call(ctx, http.MethodPatch, "/tenants/"+id, object{"settings": object{
+		"notifications": object{"url": stub.URL("/notify"), "events": []string{"execution.failed"}},
+	}}); err != nil {
+		return nil, err
+	}
+	key, err := operator.call(ctx, http.MethodPost, "/tenants/"+id+"/api-keys", object{"label": "soak"})
+	if err != nil {
+		return nil, err
+	}
+	tenant := &soakTenant{Tenant: &Tenant{
+		ID: id, Client: newAPI(operator.base, text(key, "token")),
+		Workflows: map[string]string{}, Webhooks: map[string]string{}, Cred: map[string]string{},
+	}}
+	created, err := tenant.Client.call(ctx, http.MethodPost, "/datastores", object{"name": "Orders", "columns": []object{
+		{"name": "email", "type": "string"}, {"name": "total", "type": "number"},
+	}})
+	if err != nil {
+		return nil, err
+	}
+	tenant.Datastore = text(created, "id")
+	documents := []struct {
+		name     string
+		document object
+	}{
+		{"child", chain("Child", node("start", "kilasflow.executeWorkflowTrigger", object{}), set("tag", object{"child": "done"}))},
+		{"errors", chain("Error handler", node("trigger", "kilasflow.errorTrigger", object{}), set("seen", object{"seen": true}))},
+		{"light", chain("Light", webhookNode("light", "POST", "immediate"), set("a", object{"kind": "load"}), set("b", object{"kind": "more"}),
+			callStub("done", stub, "light", "$('hook').item.json.body.key", 0))},
+		{"answer", chain("Answer", webhookNode("answer", "POST", "lastNode"),
+			javascript("total", `return [{json: {total: items[0].json.body.n * 2}}];`))},
+		{"store", chain("Store", webhookNode("store", "POST", "immediate"),
+			insertRow("row", tenant.Datastore, object{"email": expr("$json.body.email"), "total": expr("$json.body.total")}))},
+		{"pause", chain("Pause", webhookNode("pause", "POST", "immediate"),
+			node("wait", "kilasflow.wait", object{"resume": "timeInterval", "amount": 45, "unit": "seconds"}),
+			callStub("done", stub, "pause", "$('hook').item.json.body.key", 0))},
+		{"slow", chain("Slow third party", webhookNode("slow", "POST", "immediate"), callStub("done", stub, "slow", "$json.body.key", 800))},
+		{"big", chain("Big items", webhookNode("big", "POST", "immediate"),
+			javascript("make", `return Array.from({length: 1500}, (_, i) => ({json: {i, text: 'row ' + i + ' ' + 'x'.repeat(300)}}));`),
+			javascript("work", `return items.map(item => ({json: {...item.json, double: item.json.i * 2}}));`),
+			set("end", object{"end": true}))},
+		{"file", chain("Make a file", webhookNode("file", "POST", "immediate"),
+			javascript("rows", `return Array.from({length: 400}, (_, i) => ({json: {i, text: 'y'.repeat(100)}}));`),
+			node("csv", "kilasflow.convertToFile", object{"operation": "csv"}))},
+		{"parent", chain("Parent", webhookNode("parent", "POST", "immediate"), set("call", object{}), set("end", object{"parent": "done"}))},
+		{"failing", chain("Always fails", webhookNode("failing", "POST", "immediate"), node("stop", "kilasflow.stopAndError", object{"errorMessage": "on purpose"}))},
+		{"schedule", chain("Every minute", node("clock", "kilasflow.schedule", object{"cron": "* * * * *"}), set("tick", object{"tick": true}))},
+		{"endpoint", chain("Endpoint", node("hook", "kilasflow.apiEndpoint", object{
+			"method": "POST", "version": "v1", "path": "/totals", "authentication": "none", "responseMode": "lastNode",
+		}), set("answer", object{"ok": true}))},
+		{"chat", agentChat(stub)},
+	}
+	for _, entry := range documents {
+		switch entry.name {
+		case "failing":
+			entry.document["settings"] = object{"errorWorkflow": tenant.Workflows["errors"]}
+		case "parent":
+			entry.document["nodes"].([]object)[1] = node("call", "kilasflow.executeWorkflow", object{"workflowId": locator(tenant.Workflows["child"])})
+		}
+		if err := saveWorkflow(ctx, tenant.Tenant, entry.name, entry.document, true); err != nil {
+			return nil, err
+		}
+	}
+	return tenant, nil
+}
+
+// soakLoad delivers the traffic and keeps count.
+type soakLoad struct {
+	stub *Stub
+
+	mu       sync.Mutex
+	latency  map[string][]float64 // since the last window, milliseconds
+	counts   map[string]int64
+	failures map[string]int64
+	examples map[string]string // the first failure of each kind
+	accepted sync.Map          // "name/key" of runs that must call the stub once
+}
+
+func soakKinds(load *soakLoad) []kind {
+	hook := func(name string) func(context.Context, *soakTenant, int64) error {
+		return func(ctx context.Context, tenant *soakTenant, sequence int64) error {
+			key := fmt.Sprintf("%s-%d", tenant.ID, sequence)
+			_, err := deliver(ctx, tenant.Tenant, name, object{"key": key, "n": sequence, "email": key + "@example.com", "total": sequence % 100})
+			if err == nil && (name == "light" || name == "pause" || name == "slow") {
+				load.accepted.Store(name+"/"+key, true)
+			}
+			return err
+		}
+	}
+	return []kind{
+		{"light", 3, hook("light")},
+		{"answer", 2, hook("answer")},
+		{"endpoint", 1, hook("endpoint")},
+		{"store", 1, hook("store")},
+		{"slow", 0.7, hook("slow")},
+		{"pause", 0.4, hook("pause")},
+		{"parent", 0.3, hook("parent")},
+		{"failing", 0.2, hook("failing")},
+		{"big", 0.1, hook("big")},
+		{"file", 0.1, hook("file")},
+		{"chat", 0.3, func(ctx context.Context, tenant *soakTenant, sequence int64) error {
+			// Five messages to a conversation, then the next one.
+			reply, err := deliver(ctx, tenant.Tenant, "chat", object{"action": "sendMessage", "sessionId": fmt.Sprintf("s-%d", sequence/(5*soakTenants)), "chatInput": "halo"})
+			if err == nil && !strings.Contains(string(reply.Body), "Halo") {
+				err = fmt.Errorf("the chat answered %s", reply.text())
+			}
+			return err
+		}},
+		{"rows", 1, func(ctx context.Context, tenant *soakTenant, sequence int64) error {
+			_, err := tenant.Client.call(ctx, http.MethodPost, "/datastores/"+tenant.Datastore+"/rows/upsert", object{
+				"filter": object{"type": "and", "filters": []object{{"columnName": "email", "condition": "eq", "value": fmt.Sprintf("upsert-%d", sequence%500)}}},
+				"values": object{"email": fmt.Sprintf("upsert-%d", sequence%500), "total": sequence},
+			}, "Idempotency-Key", fmt.Sprintf("%s-%d", tenant.ID, sequence))
+			return err
+		}},
+		{"clear", 1.0 / 120, func(ctx context.Context, tenant *soakTenant, _ int64) error {
+			_, err := tenant.Client.call(ctx, http.MethodPost, "/datastores/"+tenant.Datastore+"/clear", nil)
+			return err
+		}},
+		{"read", 1, func(ctx context.Context, tenant *soakTenant, _ int64) error {
+			page, err := tenant.Client.call(ctx, http.MethodGet, "/executions?limit=20", nil)
+			if err != nil {
+				return err
+			}
+			runs := list(page, "items")
+			if len(runs) == 0 {
+				return nil
+			}
+			_, err = tenant.Client.call(ctx, http.MethodGet, "/executions/"+text(runs[len(runs)/2], "id"), nil)
+			return err
+		}},
+		{"save", 0.1, func(ctx context.Context, tenant *soakTenant, sequence int64) error {
+			_, err := tenant.Client.call(ctx, http.MethodPut, "/workflows/"+tenant.Workflows["child"],
+				chain("Child", node("start", "kilasflow.executeWorkflowTrigger", object{}), set("tag", object{"child": sequence})))
+			return err
+		}},
+		{"embed", 0.1, func(ctx context.Context, tenant *soakTenant, _ int64) error {
+			_, err := tenant.Client.call(ctx, http.MethodPost, "/embed-sessions", object{
+				"workflowId": tenant.Workflows["light"], "scopes": []string{"workflow:read"}, "origin": embedOrigin,
+			})
+			return err
+		}},
+	}
+}
+
+// run delivers one kind at a steady rate until the context ends, whether or
+// not earlier deliveries have been answered.
+func (load *soakLoad) run(ctx context.Context, traffic kind, rate float64, tenants []*soakTenant) {
+	interval := time.Duration(float64(time.Second) / (traffic.perSecond * rate))
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	var pending sync.WaitGroup
+	defer pending.Wait()
+	slots := make(chan struct{}, 64)
+	for sequence := int64(0); ; sequence++ {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+		select {
+		case slots <- struct{}{}:
+		default:
+			load.record(traffic.name, 0, errors.New("64 deliveries are unanswered"))
+			continue
+		}
+		pending.Go(func() {
+			defer func() { <-slots }()
+			// Not the load's context: a delivery under way when the time is
+			// up is finished, so its outcome is known.
+			sent := time.Now()
+			err := traffic.act(context.WithoutCancel(ctx), tenants[sequence%int64(len(tenants))], sequence)
+			load.record(traffic.name, time.Since(sent), err)
+		})
+	}
+}
+
+func (load *soakLoad) record(name string, took time.Duration, err error) {
+	load.mu.Lock()
+	defer load.mu.Unlock()
+	load.counts[name]++
+	if err != nil {
+		load.failures[name]++
+		if load.examples[name] == "" {
+			load.examples[name] = err.Error()
+			fmt.Printf("  first failure of %s: %v\n", name, err)
+		}
+		return
+	}
+	load.latency[name] = append(load.latency[name], float64(took.Microseconds())/1000)
+}
+
+// window returns and clears the latencies since the last call.
+func (load *soakLoad) window() map[string][]float64 {
+	load.mu.Lock()
+	defer load.mu.Unlock()
+	current := load.latency
+	load.latency = map[string][]float64{}
+	return current
+}
+
+// followStreams opens a run's event stream over and over and leaves it, the
+// way browser tabs do.
+func (load *soakLoad) followStreams(ctx context.Context, tenants []*soakTenant) {
+	for turn := 0; ctx.Err() == nil; turn++ {
+		tenant := tenants[turn%len(tenants)]
+		page, err := tenant.Client.call(ctx, http.MethodGet, "/executions?limit=1", nil)
+		if runs := list(page, "items"); err == nil && len(runs) == 1 {
+			streamCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+			request, _ := http.NewRequestWithContext(streamCtx, http.MethodGet, tenant.Client.base+"/api/v1/executions/"+text(runs[0], "id")+"/events", nil)
+			request.Header.Set("Authorization", "Bearer "+tenant.Client.token)
+			if response, err := http.DefaultClient.Do(request); err == nil {
+				_, _ = io.Copy(io.Discard, response.Body)
+				response.Body.Close()
+			}
+			cancel()
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(2 * time.Second):
+		}
+	}
+}
+
+// sampler writes one CSV row per sample and keeps the series for the verdict.
+type sampler struct {
+	deployment *Deployment
+	file       *os.File
+	writer     *csv.Writer
+	columns    []string
+	rows       []map[string]float64
+	ticks      map[int]float64 // process id to CPU ticks at the last sample
+	previous   time.Time
+	logOffset  map[string]int64
+	heap       map[string]float64
+	failing    []string // quoted ids of the workflows that are meant to fail
+	unread     int      // samples with a gauge that could not be read
+}
+
+func newSampler(deployment *Deployment, path string) (*sampler, error) {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return nil, err
+	}
+	file, err := os.Create(path)
+	if err != nil {
+		return nil, err
+	}
+	return &sampler{deployment: deployment, file: file, writer: csv.NewWriter(file), ticks: map[int]float64{}, logOffset: map[string]int64{}, heap: map[string]float64{}}, nil
+}
+
+func (sampler *sampler) close() {
+	sampler.writer.Flush()
+	sampler.file.Close()
+}
+
+func (sampler *sampler) sample(ctx context.Context, elapsed time.Duration, latencies map[string][]float64) error {
+	row := map[string]float64{"minutes": elapsed.Minutes()}
+	now := time.Now()
+	workers := 0
+	for _, process := range sampler.deployment.Processes() {
+		label := process.Role
+		if process.Role == "worker" {
+			workers++
+			label = fmt.Sprintf("worker%d", workers)
+		}
+		usage := readProcess(process.PID())
+		row[label+".cpu"] = 0
+		row[label+".rssMiB"], row[label+".threads"], row[label+".fds"] = usage.rss, usage.threads, usage.fds
+		if last, there := sampler.ticks[process.PID()]; there {
+			row[label+".cpu"] = (usage.ticks - last) / 100 / now.Sub(sampler.previous).Seconds()
+		}
+		sampler.ticks[process.PID()] = usage.ticks
+		row[label+".liveHeapMiB"] = sampler.liveHeap(process)
+	}
+	sampler.previous = now
+	for _, name := range []string{"answer", "endpoint", "light", "chat", "rows", "read"} {
+		row[name+".p50ms"], row[name+".p99ms"] = percentile(latencies[name], 50), percentile(latencies[name], 99)
+	}
+	err := sampler.database(ctx, row)
+	if sampler.columns == nil {
+		sampler.columns = sortedKeys(row)
+		_ = sampler.writer.Write(sampler.columns)
+	}
+	record := make([]string, len(sampler.columns))
+	for index, column := range sampler.columns {
+		if value, read := row[column]; read {
+			record[index] = strconv.FormatFloat(value, 'f', 3, 64)
+		}
+	}
+	_ = sampler.writer.Write(record)
+	sampler.writer.Flush()
+	sampler.rows = append(sampler.rows, row)
+	return err
+}
+
+// database reads what the database holds and how it is doing.
+func (sampler *sampler) database(ctx context.Context, row map[string]float64) error {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	db, err := sampler.deployment.openDatabase()
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	queries := map[string]string{
+		"runs.queued":  `SELECT count(*) FROM executions WHERE status = 'queued'`,
+		"runs.running": `SELECT count(*) FROM executions WHERE status = 'running'`,
+		"runs.waiting": `SELECT count(*) FROM executions WHERE status = 'waiting'`,
+		"runs.stored":  `SELECT count(*) FROM executions`,
+		// Runs that should have succeeded. Every run is stored for far longer
+		// than a sample takes, so none ends between two of them unseen.
+		"runs.unexpected": `SELECT count(*) FROM executions WHERE status IN ('failed', 'cancelled') AND workflow_id NOT IN (` +
+			strings.Join(sampler.failing, ", ") + `)`,
+	}
+	if sampler.deployment.Driver == "postgres" {
+		maps.Copy(queries, map[string]string{
+			"db.sizeMiB":            `SELECT pg_database_size(current_database()) / 1048576.0`,
+			"db.connections":        `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()`,
+			"db.idleInTransaction":  `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND state LIKE 'idle in transaction%' AND state_change < now() - interval '5 seconds'`,
+			"db.deadTuples":         `SELECT coalesce(sum(n_dead_tup), 0) FROM pg_stat_user_tables`,
+			"db.walMiB":             `SELECT pg_wal_lsn_diff(pg_current_wal_lsn(), '0/0') / 1048576.0`,
+			"queue.oldestSeconds":   `SELECT coalesce(extract(epoch FROM now() - min(started_at)), 0) FROM executions WHERE status = 'queued'`,
+			"db.executionsMiB":      `SELECT pg_total_relation_size('executions') / 1048576.0`,
+			"db.nodeRunsMiB":        `SELECT pg_total_relation_size('execution_node_runs') / 1048576.0`,
+			"db.outboundEventsMiB":  `SELECT pg_total_relation_size('outbound_events') / 1048576.0`,
+			"db.endpointRequestMiB": `SELECT pg_total_relation_size('endpoint_requests') / 1048576.0`,
+		})
+	} else {
+		maps.Copy(queries, map[string]string{
+			"db.freePagesMiB": `SELECT f.freelist_count * p.page_size / 1048576.0 FROM pragma_freelist_count f, pragma_page_size p`,
+		})
+		for column, suffix := range map[string]string{"db.sizeMiB": "", "db.walMiB": "-wal"} {
+			if info, err := os.Stat(filepath.Join(sampler.deployment.DataDir(), "kilasflow.db"+suffix)); err == nil {
+				row[column] = float64(info.Size()) / (1 << 20)
+			} else {
+				row[column] = 0
+			}
+		}
+	}
+	var errs []error
+	for column, query := range queries {
+		var value float64
+		if err := db.QueryRowContext(ctx, query).Scan(&value); err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", column, err))
+			continue
+		}
+		row[column] = value
+	}
+	size, files := directorySize(filepath.Join(sampler.deployment.DataDir(), "binary"))
+	row["files.MiB"], row["files.count"] = size, files
+	return errors.Join(errs...)
+}
+
+func directorySize(root string) (mebibytes, count float64) {
+	_ = filepath.WalkDir(root, func(_ string, entry os.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return nil //nolint:nilerr // a file pruned while it was being counted
+		}
+		if info, err := entry.Info(); err == nil {
+			mebibytes += float64(info.Size()) / (1 << 20)
+			count++
+		}
+		return nil
+	})
+	return mebibytes, count
+}
+
+type processUsage struct{ rss, threads, fds, ticks float64 }
+
+// readProcess reads /proc: resident memory, threads, open files, CPU ticks.
+func readProcess(pid int) processUsage {
+	var usage processUsage
+	root := fmt.Sprintf("/proc/%d/", pid)
+	status, _ := os.ReadFile(root + "status")
+	for line := range strings.Lines(string(status)) {
+		fields := strings.Fields(line)
+		if len(fields) < 2 {
+			continue
+		}
+		value, _ := strconv.ParseFloat(fields[1], 64)
+		switch fields[0] {
+		case "VmRSS:":
+			usage.rss = value / 1024
+		case "Threads:":
+			usage.threads = value
+		}
+	}
+	if entries, err := os.ReadDir(root + "fd"); err == nil {
+		usage.fds = float64(len(entries))
+	}
+	stat, _ := os.ReadFile(root + "stat")
+	if _, after, found := bytes.Cut(stat, []byte(") ")); found {
+		if fields := strings.Fields(string(after)); len(fields) > 12 {
+			user, _ := strconv.ParseFloat(fields[11], 64)
+			system, _ := strconv.ParseFloat(fields[12], 64)
+			usage.ticks = user + system
+		}
+	}
+	return usage
+}
+
+// gcTrace is the runtime's line about one collection: "4->4->2 MB", the last
+// being what was still live.
+var gcTrace = regexp.MustCompile(`gc \d+ @.* (\d+)->(\d+)->(\d+) MB`)
+
+// liveHeap returns the smallest live heap any collection since the last
+// sample left, which is the floor a leak raises.
+func (sampler *sampler) liveHeap(process *Process) float64 {
+	file, err := os.Open(process.LogPath)
+	if err != nil {
+		return 0
+	}
+	defer file.Close()
+	_, _ = file.Seek(sampler.logOffset[process.LogPath], io.SeekStart)
+	content, _ := io.ReadAll(file)
+	sampler.logOffset[process.LogPath] += int64(len(content))
+	lowest := -1.0
+	for _, match := range gcTrace.FindAllStringSubmatch(string(content), -1) {
+		live, _ := strconv.ParseFloat(match[3], 64)
+		if lowest < 0 || live < lowest {
+			lowest = live
+		}
+	}
+	if lowest >= 0 {
+		sampler.heap[process.LogPath] = lowest
+	}
+	return sampler.heap[process.LogPath]
+}
+
+func percentile(values []float64, rank float64) float64 {
+	if len(values) == 0 {
+		return 0
+	}
+	sorted := append([]float64(nil), values...)
+	sort.Float64s(sorted)
+	index := int(rank/100*float64(len(sorted))+0.5) - 1
+	return sorted[max(0, min(index, len(sorted)-1))]
+}
+
+func median(values []float64) float64 { return percentile(values, 50) }
+
+// judgeSoak waits for the work to drain, checks that every accepted run did
+// its work once, and compares the last quarter of the run with the second.
+func judgeSoak(ctx context.Context, report *Report, deployment *Deployment, options soakOptions, load *soakLoad, sampler *sampler) error {
+	lost, repeated, delivered := []string{}, []string{}, 0
+	drained := eventually(ctx, 3*time.Minute, func() error {
+		lost, repeated, delivered = lost[:0], repeated[:0], 0
+		calls := map[string]map[string]int{}
+		for _, name := range []string{"light", "pause", "slow"} {
+			calls[name] = load.stub.Calls(name)
+		}
+		load.accepted.Range(func(key, _ any) bool {
+			name, id, _ := strings.Cut(key.(string), "/")
+			delivered++
+			switch count := calls[name][id]; {
+			case count == 0:
+				lost = append(lost, key.(string))
+			case count > 1:
+				repeated = append(repeated, key.(string))
+			}
+			return true
+		})
+		if len(lost) > 0 {
+			return fmt.Errorf("%d of %d accepted runs did nothing, such as %s", len(lost), delivered, lost[0])
+		}
+		return nil
+	})
+	report.check("every accepted run did its work", drained)
+	var err error
+	if len(repeated) > 0 {
+		err = fmt.Errorf("%d of %d did it more than once, such as %s", len(repeated), delivered, repeated[0])
+	}
+	report.check(fmt.Sprintf("none of the %d did it twice", delivered), err)
+
+	load.mu.Lock()
+	counts, failures, examples := maps.Clone(load.counts), maps.Clone(load.failures), maps.Clone(load.examples)
+	load.mu.Unlock()
+	err = nil
+	for name, count := range failures {
+		if count > 0 {
+			err = errors.Join(err, fmt.Errorf("%s: %d of %d failed; the first: %s", name, count, counts[name], examples[name]))
+		}
+	}
+	report.check("no request failed", err)
+	report.check("the logs hold no error", scanLogs(deployment, options.Binary))
+	err = nil
+	for _, row := range sampler.rows {
+		if count := row["runs.unexpected"]; count > 0 {
+			err = fmt.Errorf("%.0f runs that should have succeeded had not, %.0f minutes in; see %s", count, row["minutes"], deployment.Dir)
+			break
+		}
+	}
+	report.check("only the workflows that are meant to fail failed", err)
+	err = nil
+	if sampler.unread > len(sampler.rows)/100 {
+		err = fmt.Errorf("%d samples of %d are missing one", sampler.unread, len(sampler.rows))
+	}
+	report.check("the gauges could be read", err)
+
+	quarter := len(sampler.rows) / 4
+	if quarter < 4 {
+		report.check("there are enough samples to compare", fmt.Errorf("%d samples", len(sampler.rows)))
+		return deployment.Stop()
+	}
+	level := func(column string, from, to int) float64 {
+		values := make([]float64, 0, to-from)
+		for _, row := range sampler.rows[from:to] {
+			if value, read := row[column]; read {
+				values = append(values, value)
+			}
+		}
+		return median(values)
+	}
+	facts := map[string]any{}
+	for _, column := range sampler.columns {
+		// The first quarter is warm-up: caches fill, and nothing has been old
+		// enough to prune.
+		early, late := level(column, quarter, 2*quarter), level(column, 3*quarter, len(sampler.rows))
+		facts[column] = []float64{early, late}
+		limit, watched := growthLimit(deployment.Driver, column)
+		if !watched {
+			continue
+		}
+		var err error
+		if late > early*limit.factor+limit.slack {
+			err = fmt.Errorf("the median went from %.1f in the second quarter to %.1f in the last", early, late)
+		}
+		report.check(column+" is level", err)
+	}
+	report.Facts["medians"] = facts
+	report.Facts["requests"] = counts
+	report.Facts["failures"] = failures
+	report.Facts["minutes"] = options.Duration.Minutes()
+	report.Facts["goVersion"] = runtime.Version()
+
+	// With the load gone, what is still running is what the servers keep for
+	// themselves, or what they leaked.
+	time.Sleep(20 * time.Second)
+	goroutines := map[string]any{}
+	for _, process := range deployment.Processes() {
+		origins, err := process.Dump()
+		if err != nil {
+			return err
+		}
+		total := 0
+		var crowded error
+		for origin, count := range origins {
+			total += count
+			if count > 40 {
+				crowded = errors.Join(crowded, fmt.Errorf("%d goroutines started by %s", count, origin))
+			}
+		}
+		goroutines[filepath.Base(process.LogPath)] = object{"total": total, "origins": origins}
+		report.check(fmt.Sprintf("%s keeps no pile of goroutines (%d in all)", process.Role, total), crowded)
+	}
+	report.Facts["goroutines"] = goroutines
+	return nil
+}
+
+type growth struct{ factor, slack float64 }
+
+// growthLimit is how much a median may rise between the second quarter and
+// the last and still be called level. A leak worth the name outgrows both.
+func growthLimit(driver, column string) (growth, bool) {
+	switch {
+	case strings.HasSuffix(column, ".liveHeapMiB"):
+		return growth{1.15, 8}, true
+	case strings.HasSuffix(column, ".rssMiB"):
+		return growth{1.2, 30}, true
+	case strings.HasSuffix(column, ".fds"), strings.HasSuffix(column, ".threads"):
+		return growth{1.1, 10}, true
+	case column == "db.connections":
+		return growth{1.1, 3}, true
+	case column == "db.idleInTransaction", column == "runs.queued", column == "queue.oldestSeconds":
+		return growth{1, 2}, true
+	case column == "db.sizeMiB", column == "runs.stored":
+		return growth{1.25, 20}, true
+	case column == "db.walMiB":
+		// On PostgreSQL this counts what was ever written, not what is kept.
+		return growth{1.5, 16}, driver == "sqlite"
+	case column == "files.MiB":
+		return growth{1.25, 2}, true
+	case strings.HasSuffix(column, ".p50ms"):
+		// Not a measure of speed: a latency that climbs with the hours.
+		return growth{2, 25}, true
+	}
+	return growth{}, false
+}

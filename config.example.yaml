@@ -523,6 +523,24 @@ sql:
   # anything that is not a regular file, stay refused either way.
   # Env: KILASFLOW_SQL_SQLITE_UNCONFINED
   sqlite_unconfined: false
+  # PoolConnections is how many connections the PostgreSQL and Redis nodes
+  # keep open between runs, for each credential. The next node run with the
+  # same credential takes one instead of connecting again, which for a short
+  # query is most of its time.
+  #
+  # It does not limit how many are open at once: every node run has a
+  # connection to itself, as many as there are runs, and this is how many of
+  # them stay. Those count toward the database's own connection limit; when it
+  # has none left, idle ones are closed to make room. A PostgreSQL session is wiped between two runs (settings,
+  # roles, locks, temporary tables), so nothing one run set reaches the
+  # next. Workspaces never share a connection. Zero closes every connection
+  # after its run. MySQL connections are always closed.
+  # Env: KILASFLOW_SQL_POOL_CONNECTIONS
+  pool_connections: 10
+  # PoolIdleTime is how long an unused connection is kept. Every connection
+  # is closed after five minutes, used or not.
+  # Env: KILASFLOW_SQL_POOL_IDLE_TIME
+  pool_idle_time: 1m0s
 
 credential:
   # TestTimeout bounds one credential test end to end.
@@ -928,6 +946,31 @@ codingagent:
   # Linux 6.7 a program that ignores the proxy is not stopped.
   # Env: KILASFLOW_CODINGAGENT_NETWORK
   network: false
+  # SubscriptionTenant names the one tenant whose nodes may use the
+  # subscriptions signed in to on the machine that runs agents: a Claude plan
+  # in Claude Code, ChatGPT or GitHub Copilot in OpenCode. It is for a server
+  # that is one person's own, `default` there. Empty, the default, is nobody,
+  # and `"*"` is not accepted: a subscription belongs to the person who pays
+  # for it, so a tenant with more than one user is refused too. Needs confine.
+  #
+  # KilasFlow never signs in and never stores a sign-in: its owner does it
+  # with the agent's own program, in login_root, or puts what
+  # `claude setup-token` printed in CLAUDE_CODE_OAUTH_TOKEN in the
+  # environment of the process that runs agents.
+  # Env: KILASFLOW_CODINGAGENT_SUBSCRIPTION_TENANT
+  subscription_tenant: ''
+  # SubscriptionMaxPermission is the most a run with a subscription may let
+  # its agent do, on top of max_permission. The agent's program has to hold
+  # the sign-in, so with `commands` or `full` a program that the agent runs
+  # could read it: raise it only where you trust what is in the folders.
+  # Env: KILASFLOW_CODINGAGENT_SUBSCRIPTION_MAX_PERMISSION
+  subscription_max_permission: 'edit'
+  # LoginRoot is where the sign-ins are: `claude` in it is a Claude Code
+  # configuration directory (CLAUDE_CONFIG_DIR), and OpenCode's data directory
+  # (XDG_DATA_HOME) is login_root itself. Settings, plugins and hooks put in
+  # `claude` are deleted.
+  # Env: KILASFLOW_CODINGAGENT_LOGIN_ROOT
+  login_root: './data/agents/login'
   # Timeout is the longest one run may take. The workflow's own time limit
   # (execution.default_timeout, or its settings) ends a run too.
   # Env: KILASFLOW_CODINGAGENT_TIMEOUT

@@ -137,10 +137,24 @@ type Request struct {
 	Permission   Permission  `json:"permission"`
 	Commands     []string    `json:"commands,omitempty"`
 	// SessionID continues the conversation an earlier Result named.
-	SessionID    string          `json:"sessionId,omitempty"`
+	SessionID string `json:"sessionId,omitempty"`
+	// Conversation goes on with what a memory node holds, in place of a
+	// session.
+	Conversation *Conversation   `json:"conversation,omitempty"`
 	OutputSchema json.RawMessage `json:"outputSchema,omitempty"`
-	Limits       Limits          `json:"limits"`
-	Provider     Provider        `json:"provider"`
+	// OutputRetries is how many times an answer that does not fit OutputSchema
+	// is asked for again.
+	OutputRetries int `json:"outputRetries,omitempty"`
+	// Tools are the workflow's own, and CallTool runs one.
+	Tools    []Tool     `json:"tools,omitempty"`
+	CallTool ToolCaller `json:"-"`
+	Skills   []Skill    `json:"skills,omitempty"`
+	// Nested says another run is waiting for this one, through a tool of its
+	// own. It then needs no place among those that may run at once: it would
+	// wait for the one the other holds.
+	Nested   bool     `json:"nested,omitempty"`
+	Limits   Limits   `json:"limits"`
+	Provider Provider `json:"provider"`
 }
 
 // Usage counts a run's tokens, as the agent reported them.
@@ -173,6 +187,10 @@ type Result struct {
 	ChangedFilesTruncated bool         `json:"changedFilesTruncated,omitempty"`
 	// Denied names the tools the agent asked for and was refused.
 	Denied []string `json:"denied,omitempty"`
+	// Notes are what the reader of a run should know about how it was set up.
+	Notes []string `json:"notes,omitempty"`
+	// Replayed says the run is an earlier one, whose step was started again.
+	Replayed bool `json:"replayed,omitempty"`
 }
 
 // Progress receives one short line for each thing the agent does.
@@ -181,6 +199,19 @@ type Progress func(line string)
 func (progress Progress) emit(format string, args ...any) {
 	if progress != nil {
 		progress(clip(fmt.Sprintf(format, args...), 400))
+	}
+}
+
+// without is the same, for a run that holds secrets.
+func (progress Progress) without(secrets []string) Progress {
+	if progress == nil {
+		return nil
+	}
+	return func(line string) {
+		for _, secret := range secrets {
+			line = strings.ReplaceAll(line, secret, "[redacted]")
+		}
+		progress(line)
 	}
 }
 
@@ -214,6 +245,7 @@ const (
 	CodeOutputLimit Code = "output_limit"
 	CodeProvider    Code = "provider"
 	CodeAgent       Code = "agent"
+	CodeAnswer      Code = "answer"
 )
 
 // Error is a run that did not finish. Its message is written for whoever reads
@@ -242,6 +274,8 @@ const (
 	maxPromptBytes = 1 << 20
 	maxSchemaBytes = 64 << 10
 	maxCommands    = 50
+
+	maxOutputRetries = 10
 )
 
 var (
@@ -350,8 +384,13 @@ func (request Request) Check() error {
 		if len(request.OutputSchema) > maxSchemaBytes || json.Unmarshal(request.OutputSchema, &schema) != nil {
 			return failf(CodeRefused, "the output schema must be a JSON Schema object of at most %d KiB", maxSchemaBytes>>10)
 		}
-		if request.Agent != ClaudeCode {
-			return failf(CodeRefused, "%s has no structured output; ask for JSON in the prompt instead", request.Agent.Label())
+	}
+	if request.OutputRetries < 0 || request.OutputRetries > maxOutputRetries {
+		return failf(CodeRefused, "an answer can be asked for again at most %d times", maxOutputRetries)
+	}
+	for _, check := range []func() error{request.checkConversation, request.checkTools, request.checkSkills} {
+		if err := check(); err != nil {
+			return err
 		}
 	}
 	if request.Limits.MaxTurns < 0 || request.Limits.MaxBudgetUSD < 0 || request.Limits.Timeout < 0 {
@@ -361,6 +400,19 @@ func (request Request) Check() error {
 }
 
 func (request Request) checkProvider() error {
+	if request.Provider.Kind.SignsIn() {
+		known := signIns[request.Provider.Kind]
+		if known.agent != request.Agent {
+			return failf(CodeRefused, "%s cannot use a %s subscription", request.Agent.Label(), known.label)
+		}
+		if request.Provider.APIKey != "" || request.Provider.BaseURL != "" {
+			return failf(CodeRefused, "a run uses a subscription or an API key, and not both")
+		}
+		if request.Agent == OpenCode && request.Model == "" {
+			return failf(CodeRefused, "OpenCode needs a model name")
+		}
+		return nil
+	}
 	switch request.Provider.Kind {
 	case ProviderAnthropic:
 	case ProviderOpenAI, ProviderOpenRouter, ProviderOpenAICompatible:

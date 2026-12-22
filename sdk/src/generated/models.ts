@@ -1430,6 +1430,8 @@ export interface EmbedSessionBody {
      * @nullable
      */
   scopes: string[] | null;
+  /** Make every run this session queues, retries included, a test run: node pack requests carry X-KilasFlow-Execution-Test: true and the editor shows test mode on, with no way to turn it off. Workflow sessions only. Runs that triggers start are not affected. */
+  testRuns?: boolean;
   /** Session lifetime; capped by the server */
   ttlSeconds?: number;
   /** Workflow this session may open; exactly one of workflowId, datastoreId and workspace */
@@ -1448,6 +1450,7 @@ export interface EmbedSessionResource {
   origin: string;
   /** @nullable */
   scopes: string[] | null;
+  testRuns?: boolean;
   token: string;
   workspace?: EmbedWorkspace;
 }

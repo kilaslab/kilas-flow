@@ -1,0 +1,126 @@
+---
+// The comparison with n8n, losing rows included. Every number is in
+// src/content/docs/operate/capacity.md; change them there first. Each row has
+// its own scale, because the units differ.
+const rows = [
+	{ what: 'Cold start until it answers', unit: 's', ours: 0.63, theirs: 13.3 },
+	{ what: 'Memory at rest', unit: 'MiB', ours: 32, theirs: 411 },
+	{ what: 'Small webhook runs, 32 callers', unit: 'a second', ours: 246, theirs: 129, more: true },
+	{ what: 'Runs over 10,000 items', unit: 'a second', ours: 3.8, theirs: 1.2, more: true },
+	{ what: 'Code that mostly calculates, 32 callers', unit: 'a second', ours: 19.3, theirs: 111, more: true },
+];
+const width = (value, row) => `${Math.max((value / Math.max(row.ours, row.theirs)) * 100, 0.8).toFixed(2)}%`;
+---
+
+<table>
+	<caption>
+		KilasFlow and n8n 3.6.8 on the same machine: two cores, 4 GiB, one process each.
+	</caption>
+	<thead>
+		<tr><th scope="col">Measured</th><th scope="col">KilasFlow</th><th scope="col">n8n</th></tr>
+	</thead>
+	<tbody>
+		{rows.map((row) => (
+			<tr>
+				<th scope="row">
+					{row.what}
+					<span>{row.more ? 'More is better' : 'Less is better'}</span>
+				</th>
+				<td>
+					<i class="ours" style={`inline-size:${width(row.ours, row)}`} />
+					<b>{row.ours}</b> {row.unit}
+				</td>
+				<td>
+					<i style={`inline-size:${width(row.theirs, row)}`} />
+					<b>{row.theirs}</b> {row.unit}
+				</td>
+			</tr>
+		))}
+	</tbody>
+</table>
+
+<style>
+	table {
+		width: 100%;
+		border-collapse: collapse;
+		font-size: 0.9375rem;
+		line-height: 1.4;
+	}
+	caption {
+		margin-bottom: 0.5rem;
+		color: var(--site-muted);
+		text-align: start;
+	}
+	th,
+	td {
+		padding: 0.875rem 1rem 0.875rem 0;
+		border-bottom: 1px solid var(--site-line);
+		text-align: start;
+		vertical-align: bottom;
+		font-weight: 400;
+	}
+	thead th {
+		padding-block: 0.5rem;
+		color: var(--site-ink);
+		font-weight: 600;
+	}
+	tbody th {
+		width: 38%;
+		color: var(--site-ink);
+	}
+	tbody th span {
+		display: block;
+		color: var(--site-muted);
+		font-size: 0.875rem;
+	}
+	td {
+		width: 31%;
+		color: var(--site-muted);
+		font-variant-numeric: tabular-nums;
+	}
+	td:last-child {
+		padding-right: 0;
+	}
+	b {
+		color: var(--site-ink);
+		font-weight: 600;
+	}
+	i {
+		display: block;
+		block-size: 0.5rem;
+		min-inline-size: 2px;
+		margin-bottom: 0.5rem;
+		border-radius: 0 0.25rem 0.25rem 0;
+		background: var(--site-other);
+	}
+	.ours {
+		background: var(--site-turmeric);
+	}
+	@media (max-width: 40rem) {
+		thead {
+			position: absolute;
+			clip-path: inset(50%);
+		}
+		tr {
+			display: grid;
+			gap: 0.75rem;
+			padding-block: 1rem;
+			border-bottom: 1px solid var(--site-line);
+		}
+		tbody th,
+		td {
+			width: auto;
+			padding: 0;
+			border: 0;
+		}
+		td::before {
+			content: 'KilasFlow';
+			display: block;
+			margin-bottom: 0.25rem;
+			color: var(--site-muted);
+		}
+		td:last-child::before {
+			content: 'n8n';
+		}
+	}
+</style>

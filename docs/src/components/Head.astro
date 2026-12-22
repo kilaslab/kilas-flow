@@ -1,0 +1,23 @@
+---
+// Overrides @astrojs/starlight/components/Head.astro: Starlight's own tags,
+// then the two typefaces (so text is drawn once, in the right one) and the
+// picture a link to this site shows when it is shared.
+import Default from '@astrojs/starlight/components/Head.astro';
+import text from '@fontsource-variable/atkinson-hyperlegible-next/files/atkinson-hyperlegible-next-latin-wght-normal.woff2?url';
+import code from '@fontsource-variable/atkinson-hyperlegible-mono/files/atkinson-hyperlegible-mono-latin-wght-normal.woff2?url';
+import { to } from '../lib/links.mjs';
+
+const card = new URL(to('/og.png'), Astro.site).href;
+---
+
+<Default />
+<link rel="preload" as="font" type="font/woff2" href={text} crossorigin />
+<link rel="preload" as="font" type="font/woff2" href={code} crossorigin />
+<link rel="apple-touch-icon" href={to('/apple-touch-icon.png')} />
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff" />
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0d1012" />
+<meta property="og:image" content={card} />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="KilasFlow: put a workflow engine inside your product. The workflow editor with a finished run." />
+<meta name="twitter:image" content={card} />

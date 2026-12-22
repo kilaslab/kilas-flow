@@ -254,6 +254,21 @@ credential spells its target. What this is not is a defence against the *host
 application* that shares the database: it stops KilasFlow's own SQL nodes, and a
 shared-database deployment still needs a dedicated schema.
 
+PostgreSQL and Redis connections stay open between node runs
+(`sql.pool_connections`, 10 for each credential). A kept connection goes only to
+a run of the same workspace with the same credential values and allowed domains,
+so a changed or deleted credential is never used again, and it is never in two
+runs at once. A PostgreSQL session is wiped before the next run gets it: roles,
+advisory locks, prepared statements and temporary tables are gone. One that
+cannot be wiped is closed, and so is one whose run called `set_config` or
+`setseed`, because PostgreSQL does not bring a setting such as `app.user_id`
+back to the unset state a row-level security policy may look for. A function
+that calls either inside is not noticed: what it set is empty text in the next
+run. Behind a pooler in transaction mode the session belongs to the pooler, so
+keep to `SET LOCAL`-style settings inside one statement there. Every connection ends after five minutes. A password changed on the
+database itself, and not in the credential, is therefore noticed within five
+minutes; `sql.pool_connections: 0` opens a connection for every node run.
+
 **Query ceilings clamp rather than refuse.** A deployment sets `sql.max_rows`
 (default 50,000) and `sql.max_statement_timeout` (default 5 minutes); a node's own
 limits default to 10,000 rows and 30 seconds. A node asking for more than the
@@ -535,7 +550,9 @@ workflow can do here. Every process of a run is treated as hostile.
 | Network namespace | Everything but a loopback interface that holds the run's proxies. Needs user namespaces or root; Docker's default seccomp profile allows neither |
 | Landlock, by port | Where there is no namespace: every TCP port but the proxies' (from Linux 6.7), on any address |
 | System call filter | Any socket but TCP, io_uring, tracing and the kernel's keyrings. It lists what is refused and is not an allow list |
-| Model proxy | The API key: the agent holds a token for this run that opens model calls alone |
+| Model proxy | The API key: the agent holds a token for this run that opens model calls alone. A run on the owner's own [subscription](/guides/coding-agent/#your-own-subscription) goes without: the agent's program holds that sign-in, one workspace of one person may use it, and it stops at editing files unless the operator raises that |
+| Tool server | The credentials of connected tools: the agent asks for a call, which runs in KilasFlow under the rules above, and is told the answer. It lists the connected tools alone and ends with the run |
+| Skills | What a run is told besides its prompt: the connected ones at the commit named, without the tools and hooks their front matter asks for |
 | Supervisor | Outliving the run: every descendant is killed when it ends, is cancelled, or the server dies |
 | The node | Permission and commands from an expression; embed sessions and scoped API keys |
 

@@ -3536,7 +3536,7 @@ func Export(document workflow.Document, catalog workflow.Catalog) (ExportResult,
 			})
 			continue
 		}
-		if !workflow.KnownConnectionKind(connection.Kind) {
+		if !workflow.KnownConnectionKind(connection.Kind) || connection.Kind == workflow.ConnectionSkill {
 			result.Lossy = append(result.Lossy, Lossy{
 				NodeName: sourceName,
 				Reason: fmt.Sprintf("the connection from %q to %q on channel %q has no n8n equivalent and was dropped",
