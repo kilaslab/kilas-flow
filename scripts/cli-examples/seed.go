@@ -57,6 +57,10 @@ type needs struct {
 	inUseCredential bool
 	datastore       bool
 	tenant          bool
+	// user is an account of the tenant the page names.
+	user        bool
+	apiKey      bool
+	endpointKey bool
 }
 
 // provided are the variables every example already has: the environment the
@@ -88,6 +92,12 @@ func needsOf(texts []string) (needed needs, unknown []string) {
 				needed.inUseCredential = true
 			case "DATASTORE_ID":
 				needed.datastore = true
+			case "USER_ID":
+				needed.tenant, needed.user = true, true
+			case "KEY_ID":
+				needed.apiKey = true
+			case "ENDPOINT_KEY_ID":
+				needed.endpointKey = true
 			default:
 				if !provided[name] {
 					unknown = append(unknown, name)
@@ -202,13 +212,61 @@ func (r *runner) seed(needed needs) (map[string]string, error) {
 		// A block that deleted the tenant leaves nothing behind, and one that did
 		// not leaves it in place, so only create it when it is missing.
 		if _, err := r.cli("tenant", "get", "acme"); err != nil {
-			if _, err := r.cli("api", "create-tenant", "--body", `{"id":"acme","name":"Acme"}`, "--yes"); err != nil {
+			if _, err := r.cli("tenant", "create", "acme", "--name", "Acme", "--yes"); err != nil {
 				return nil, err
 			}
 		}
 	}
+	if needed.user {
+		file := filepath.Join(r.scratch, fmt.Sprintf("seed-account-%d.json", r.counter))
+		document := fmt.Sprintf(`{"email":"seed-%d@acme.test","name":"Seed","password":"correct horse battery"}`, r.counter)
+		if err := os.WriteFile(file, []byte(document), 0o600); err != nil {
+			return nil, err
+		}
+		id, err := r.cli("tenant", "users", "create", "acme", "--file", file, "--yes", "--quiet")
+		if err != nil {
+			return nil, err
+		}
+		vars["USER_ID"] = id
+	}
+	if needed.apiKey {
+		id, err := r.mintedID("api-key", "create", "--label", "seeded", "--scope", "workflow:read")
+		if err != nil {
+			return nil, err
+		}
+		vars["KEY_ID"] = id
+	}
+	if needed.endpointKey {
+		id, err := r.mintedID("endpoint", "keys", "create", "--name", "seeded")
+		if err != nil {
+			return nil, err
+		}
+		vars["ENDPOINT_KEY_ID"] = id
+	}
 
 	return vars, nil
+}
+
+// mintedID runs a verb that mints a key and answers with the key's id, read from
+// the envelope because --quiet prints the secret.
+func (r *runner) mintedID(args ...string) (string, error) {
+	out, err := r.cli(append(args, "--yes", "--json")...)
+	if err != nil {
+		return "", err
+	}
+	var decoded struct {
+		Data struct {
+			ID string `json:"id"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(out), &decoded); err != nil {
+		return "", fmt.Errorf("read the minted key's id: %w", err)
+	}
+	if decoded.Data.ID == "" {
+		return "", fmt.Errorf("`kilasflow %s` answered without an id", strings.Join(args, " "))
+	}
+
+	return decoded.Data.ID, nil
 }
 
 // inUseWorkflowDocument is the examples' workflow with its HTTP Request node

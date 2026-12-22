@@ -39,7 +39,7 @@ kilasflow_not_shipped: []
 2. Read the surface from the instance; never recall it. Node types, parameter names, credential types and expression roots change between versions, and they are served: `kilasflow node list` (`list-node-types`) and `kilasflow node describe <type>` (`list-node-types`) for a node, `kilasflow node options <type> --property <key>` (`load-node-property-options`) for what a field may hold, and `kilasflow api <operation-id>` (`api`) for anything else the running server serves. A remembered parameter name is a silent failure: the server ignores configuration a node does not declare.
 3. Validate, then verify. A 2xx is not verification and draft validation is structural — it says nothing about a graph that runs. Save, re-read with `kilasflow workflow get <workflowId>` (`get-workflow`) and check the document that came back; run, then read the trace with `kilasflow exec get <executionId>` (`get-execution`) and `kilasflow exec trace <executionId>` (`stream-execution-events`).
 4. Secrets never appear in a workflow document, a CLI argument or chat. A credential is referenced by id, its value is supplied once by whoever owns it, and it is never echoed into a transcript — the kilasflow-credentials skill carries the rule in full.
-5. Guardrails, in order of how much they cost to get wrong. Activation publishes a public endpoint and deletion destroys a resource, and both are guarded verbs: `kilasflow workflow activate <workflowId>` (`activate-workflow`), `workflow deactivate`, `workflow delete`, the `credential` and `datastore` writes and `tenant delete` all refuse without `--yes`, exiting 3 with `confirmation_required`, and `kilasflow api <operation-id>` asks for the same confirmation when the operation is one of theirs. An import writes a workflow the instance then serves, so `workflow import` (and its `api import-workflow` escape hatch) asks for `--yes` like the rest. An embed session can activate only when it carries `workflow:activate`, and can never delete, import or manage datastores at any scope — that is the design, not a bug to work around (the kilasflow-embedding skill). Ask the user before any of them, and pass `--yes` only on an explicit instruction from the user, never because `--json`, `--quiet` or a non-TTY made it convenient.
+5. Guardrails, in order of how much they cost to get wrong. Activation publishes a public endpoint and deletion destroys a resource, and both are guarded verbs: `kilasflow workflow activate <workflowId>` (`activate-workflow`), `workflow deactivate`, `workflow delete`, the `credential`, `datastore`, `tenant`, `api-key` and `endpoint keys` writes and `embed create-session` all refuse without `--yes`, exiting 3 with `confirmation_required`, and `kilasflow api <operation-id>` asks for the same confirmation when the operation is one of theirs. An import writes a workflow the instance then serves, so `workflow import` (and its `api import-workflow` escape hatch) asks for `--yes` like the rest. An embed session can activate only when it carries `workflow:activate`, and can never delete, import or manage datastores at any scope — that is the design, not a bug to work around (the kilasflow-embedding skill). Ask the user before any of them, and pass `--yes` only on an explicit instruction from the user, never because `--json`, `--quiet` or a non-TTY made it convenient.
 
 ## Strong defaults
 
@@ -135,71 +135,93 @@ what is in front of you?
 ```text
 # every verb this binary implements, and the operation it drives.
 # generated from `kilasflow help --json`, and regenerated whenever the command tree changes.
-kilasflow serve                     local                              run the API, worker and scheduler (the default when no verb is given)
-kilasflow version                   local                              print this binary's version and, when a server is reachable, its version
-kilasflow health                    get-health                         report that the process is up (does not check dependencies)
-kilasflow ready                     get-ready                          report whether the instance can serve; exits 6 when it cannot
-kilasflow help                      local                              list the verbs this binary implements
-kilasflow context                   local                              read-only briefing for a first turn: server, identity, workflows, datastores, credentials, node types, skills
-kilasflow api                       local                              call any operation the running server serves, by operation id (--list to enumerate)
-kilasflow auth login                local                              validate a token against the server and store it at 0600 in the configuration file
-kilasflow auth logout               local                              remove the stored token, keeping the server URL
-kilasflow auth whoami               get-me                             print the identity the configured credential resolves to
-kilasflow workflow list             list-workflows                     list workflows, newest first (--limit, --cursor, --tag, --name, --active)
-kilasflow workflow get              get-workflow                       read one workflow by id
-kilasflow workflow create           create-workflow                    create a workflow from a canonical document (--file <path>|-)
-kilasflow workflow import           import-workflow [guarded]          import n8n workflow JSON as a draft (--file <path>|-, or --dir <directory>) (guarded)
-kilasflow workflow validate         validate-workflow-document         check a draft document the way the API would, saving nothing (--file <path>|-)
-kilasflow workflow duplicate        duplicate-workflow                 copy a workflow (--name <name> to rename the copy)
-kilasflow workflow versions         list-workflow-versions             list a workflow's revisions (--limit, --cursor)
-kilasflow workflow get-version      get-workflow-version               read one revision of a workflow, with its document
-kilasflow workflow publish-events   list-workflow-publish-events       read a workflow's publish audit trail
-kilasflow workflow export           export-workflow                    export a workflow as n8n JSON (--out <file> writes the bare n8n document; --all --out-dir <dir> writes every workflow to one)
-kilasflow workflow diagnostics      workflow-diagnostics               read the import report stored with a revision
-kilasflow workflow activate         activate-workflow [guarded]        activate a workflow's latest revision, publishing its endpoint; --all activates every inactive workflow (guarded)
-kilasflow workflow deactivate       deactivate-workflow [guarded]      take a workflow's published endpoint offline; --all deactivates every active workflow (guarded)
-kilasflow workflow delete           delete-workflow [guarded]          delete a workflow, retaining its audit trail (guarded)
-kilasflow run                       run-workflow                       start a workflow run (--wait to watch it finish)
-kilasflow exec list                 list-executions                    list executions, newest first (--workflow, --status, --trigger, --started-after, --started-before, --limit, --cursor)
-kilasflow exec get                  get-execution                      read one execution, with its node-run trace
-kilasflow exec cancel               cancel-execution                   request cancellation of a queued or running execution
-kilasflow exec retry                retry-execution                    start a fresh execution of the same workflow, input and trigger as one that finished (--current-revision runs the workflow's newest revision)
-kilasflow exec delete               delete-execution [guarded]         delete a finished execution with its trace and stored payloads (guarded)
-kilasflow exec trace                stream-execution-events            collect an execution's events into one envelope, stopping at its outcome
-kilasflow exec tail                 stream-execution-events            stream an execution's events as they arrive (one object per line; the documented exception)
-kilasflow debug eval                eval-expression                    evaluate an expression against an execution's stored trace, as a node's parameters saw it (--execution <id>, --node <nodeId>, --run <n>, --item <n>)
-kilasflow node list                 list-node-types                    list the node catalogue the server will run
-kilasflow node describe             list-node-types                    print one node type's definition from the catalogue
-kilasflow node options              load-node-property-options         load a property's selectable values from the service that owns them (--property, --version, --mode, --credential, --param, --parameters)
-kilasflow credential list           list-credentials                   list stored credentials, without any secret value (--limit, --cursor)
-kilasflow credential get            get-credential                     read one credential, without its secret value
-kilasflow credential test           test-credential                    run the credential type's probe and report pass or fail
-kilasflow credential create         create-credential [guarded]        store a credential from a JSON document (--file <path>|-, guarded)
-kilasflow credential update         update-credential [guarded]        replace a stored credential from a JSON document (--file <path>|-, guarded)
-kilasflow credential delete         delete-credential [guarded]        remove a stored credential; one a workflow attaches is refused unless --force (guarded)
-kilasflow datastore list            list-datastores                    list datastores (--limit, --cursor)
-kilasflow datastore get             get-datastore                      read one datastore and its columns
-kilasflow datastore rows            list-datastore-rows                read one page of a datastore's rows (--limit, --cursor)
-kilasflow datastore export          export-datastore-rows              export a datastore's rows as CSV (--out <path> writes a file; the default streams to stdout)
-kilasflow datastore create          create-datastore [guarded]         create a data table; columns are added afterwards (guarded)
-kilasflow datastore rename          rename-datastore [guarded]         rename a data table (<datastoreId> <newName>, guarded)
-kilasflow datastore delete          delete-datastore [guarded]         delete a data table and every row it holds (guarded)
-kilasflow datastore clear           clear-datastore [guarded]          delete every row of a data table, keeping its schema (guarded)
-kilasflow datastore columns add     add-datastore-column [guarded]     append one column to a data table (<datastoreId> <name> --type <type>, guarded)
-kilasflow datastore columns rename  rename-datastore-column [guarded]  rename one column of a data table (<datastoreId> <name> <newName>, guarded)
-kilasflow datastore columns drop    delete-datastore-column [guarded]  drop one column of a data table and the values in it (guarded)
-kilasflow schedule list             list-schedules                     list cron schedules (--limit, --cursor)
-kilasflow tenant list               list-tenants                       list every tenant in this deployment (operator credential)
-kilasflow tenant get                get-tenant                         read one tenant (operator credential)
-kilasflow tenant users              list-tenant-users                  list a tenant's accounts, without any password hash (operator credential)
-kilasflow tenant delete             delete-tenant [guarded]            delete a tenant and everything it owns (operator credential, guarded)
-kilasflow pack validate             local                              check a pack directory or a pack.json the way the server would load it
-kilasflow skills list               local                              list the skills this binary ships, with the situation each one is for
-kilasflow skills show               local                              print one skill's SKILL.md, or one of its reference files (--reference <file>)
-kilasflow skills install            local                              install the bundle into a harness directory (--target, --scope, --force, --dry-run)
-kilasflow skills check              local                              compare an installed bundle with this binary's and exit non-zero on drift
-kilasflow skills export             local                              write the bundle as the harness index (--format json) or a tarball (--format tar)
-kilasflow mcp serve                 local                              serve the Model Context Protocol on stdin and stdout, or over HTTP with --http, one tool per verb
+kilasflow serve                      local                               run the API, worker and scheduler (the default when no verb is given)
+kilasflow version                    local                               print this binary's version and, when a server is reachable, its version
+kilasflow health                     get-health                          report that the process is up (does not check dependencies)
+kilasflow ready                      get-ready                           report whether the instance can serve; exits 6 when it cannot
+kilasflow help                       local                               list the verbs this binary implements
+kilasflow context                    local                               read-only briefing for a first turn: server, identity, workflows, datastores, credentials, node types, skills
+kilasflow api                        local                               call any operation the running server serves, by operation id (--list to enumerate)
+kilasflow auth login                 local                               validate a token against the server and store it at 0600 in the configuration file
+kilasflow auth logout                local                               remove the stored token, keeping the server URL
+kilasflow auth whoami                get-me                              print the identity the configured credential resolves to
+kilasflow workflow list              list-workflows                      list workflows, newest first (--limit, --cursor, --tag, --name, --active)
+kilasflow workflow get               get-workflow                        read one workflow by id
+kilasflow workflow create            create-workflow                     create a workflow from a canonical document (--file <path>|-)
+kilasflow workflow import            import-workflow [guarded]           import n8n workflow JSON as a draft (--file <path>|-, or --dir <directory>) (guarded)
+kilasflow workflow validate          validate-workflow-document          check a draft document the way the API would, saving nothing (--file <path>|-)
+kilasflow workflow duplicate         duplicate-workflow                  copy a workflow (--name <name> to rename the copy)
+kilasflow workflow versions          list-workflow-versions              list a workflow's revisions (--limit, --cursor)
+kilasflow workflow get-version       get-workflow-version                read one revision of a workflow, with its document
+kilasflow workflow publish-events    list-workflow-publish-events        read a workflow's publish audit trail
+kilasflow workflow export            export-workflow                     export a workflow as n8n JSON (--out <file> writes the bare n8n document; --all --out-dir <dir> writes every workflow to one)
+kilasflow workflow diagnostics       workflow-diagnostics                read the import report stored with a revision
+kilasflow workflow activate          activate-workflow [guarded]         activate a workflow's latest revision, publishing its endpoint; --all activates every inactive workflow (guarded)
+kilasflow workflow deactivate        deactivate-workflow [guarded]       take a workflow's published endpoint offline; --all deactivates every active workflow (guarded)
+kilasflow workflow delete            delete-workflow [guarded]           delete a workflow, retaining its audit trail (guarded)
+kilasflow run                        run-workflow                        start a workflow run (--wait to watch it finish)
+kilasflow exec list                  list-executions                     list executions, newest first (--workflow, --status, --trigger, --started-after, --started-before, --limit, --cursor)
+kilasflow exec get                   get-execution                       read one execution, with its node-run trace
+kilasflow exec cancel                cancel-execution                    request cancellation of a queued or running execution
+kilasflow exec retry                 retry-execution                     start a fresh execution of the same workflow, input and trigger as one that finished (--current-revision runs the workflow's newest revision)
+kilasflow exec delete                delete-execution [guarded]          delete a finished execution with its trace and stored payloads (guarded)
+kilasflow exec trace                 stream-execution-events             collect an execution's events into one envelope, stopping at its outcome
+kilasflow exec tail                  stream-execution-events             stream an execution's events as they arrive (one object per line; the documented exception)
+kilasflow debug eval                 eval-expression                     evaluate an expression against an execution's stored trace, as a node's parameters saw it (--execution <id>, --node <nodeId>, --run <n>, --item <n>)
+kilasflow node list                  list-node-types                     list the node catalogue the server will run
+kilasflow node describe              list-node-types                     print one node type's definition from the catalogue
+kilasflow node options               load-node-property-options          load a property's selectable values from the service that owns them (--property, --version, --mode, --credential, --param, --parameters)
+kilasflow credential list            list-credentials                    list stored credentials, without any secret value (--limit, --cursor)
+kilasflow credential get             get-credential                      read one credential, without its secret value
+kilasflow credential test            test-credential                     run the credential type's probe and report pass or fail
+kilasflow credential create          create-credential [guarded]         store a credential from a JSON document (--file <path>|-, guarded)
+kilasflow credential update          update-credential [guarded]         replace a stored credential from a JSON document (--file <path>|-, guarded)
+kilasflow credential delete          delete-credential [guarded]         remove a stored credential; one a workflow attaches is refused unless --force (guarded)
+kilasflow datastore list             list-datastores                     list datastores (--limit, --cursor)
+kilasflow datastore get              get-datastore                       read one datastore and its columns
+kilasflow datastore rows             list-datastore-rows                 read one page of a datastore's rows (--limit, --cursor)
+kilasflow datastore export           export-datastore-rows               export a datastore's rows as CSV (--out <path> writes a file; the default streams to stdout)
+kilasflow datastore create           create-datastore [guarded]          create a data table; columns are added afterwards (guarded)
+kilasflow datastore rename           rename-datastore [guarded]          rename a data table (<datastoreId> <newName>, guarded)
+kilasflow datastore delete           delete-datastore [guarded]          delete a data table and every row it holds (guarded)
+kilasflow datastore clear            clear-datastore [guarded]           delete every row of a data table, keeping its schema (guarded)
+kilasflow datastore columns add      add-datastore-column [guarded]      append one column to a data table (<datastoreId> <name> --type <type>, guarded)
+kilasflow datastore columns rename   rename-datastore-column [guarded]   rename one column of a data table (<datastoreId> <name> <newName>, guarded)
+kilasflow datastore columns drop     delete-datastore-column [guarded]   drop one column of a data table and the values in it (guarded)
+kilasflow schedule list              list-schedules                      list cron schedules (--limit, --cursor)
+kilasflow tenant list                list-tenants                        list every tenant in this deployment (operator credential)
+kilasflow tenant get                 get-tenant                          read one tenant (operator credential)
+kilasflow tenant users               list-tenant-users                   list a tenant's accounts, without any password hash (operator credential)
+kilasflow tenant delete              delete-tenant [guarded]             delete a tenant and everything it owns (operator credential, guarded)
+kilasflow tenant create              create-tenant [guarded]             add a tenant (--name, the id when left out) (operator credential, guarded)
+kilasflow tenant update              update-tenant [guarded]             merge a patch into a tenant's settings (--settings) (operator credential, guarded)
+kilasflow tenant usage               get-tenant-usage                    read what a tenant used over a range of UTC days (--from, --to, --granularity) (operator credential)
+kilasflow tenant create-key          create-tenant-api-key [guarded]     mint a tenant-wide API key for a tenant and print it once (--label) (operator credential, guarded)
+kilasflow tenant users create        create-tenant-user [guarded]        create a dashboard account that can sign in at once, from a document with email, name and password (--file <path>|-) (operator credential, guarded)
+kilasflow tenant users disable       disable-tenant-user [guarded]       stop an account signing in, keeping what it authored (operator credential, guarded)
+kilasflow tenant users enable        enable-tenant-user [guarded]        let a disabled account sign in again with its existing password (operator credential, guarded)
+kilasflow tenant users set-password  set-tenant-user-password [guarded]  replace an account's password, from a document with password (--file <path>|-) (operator credential, guarded)
+kilasflow api-key list               list-api-keys                       list this tenant's API keys, newest first, without any secret (--limit, --cursor)
+kilasflow api-key create             create-api-key [guarded]            mint an API key for this tenant and print it once (--label, --scope, --workflow, --expires-at) (guarded)
+kilasflow api-key revoke             revoke-api-key [guarded]            stop an API key working, at once and for good (guarded)
+kilasflow endpoint list              list-endpoints                      list the API endpoints active workflows answer, and the address they are served at
+kilasflow endpoint openapi           get-endpoints-openapi               read the OpenAPI document of the endpoints this workspace serves
+kilasflow endpoint requests          list-endpoint-requests              list recent requests to the endpoints, newest first (--method, --pattern, --outcome, --before, --limit)
+kilasflow endpoint stats             get-endpoint-stats                  count each endpoint's requests, errors and response times over a window (--window)
+kilasflow endpoint keys list         list-endpoint-keys                  list the keys callers of the endpoints hold, without any secret
+kilasflow endpoint keys create       create-endpoint-key [guarded]       mint a key for callers of the endpoints and print it once (--name, --endpoint, --rate-limit) (guarded)
+kilasflow endpoint keys delete       delete-endpoint-key [guarded]       revoke an endpoint key; its callers are refused from the next request (guarded)
+kilasflow overview                   get-overview                        read this workspace's counts and its last 24 hours of runs, with the newest failures
+kilasflow usage                      get-usage                           read what this tenant used over a range of UTC days: runs, run time, model calls and tokens (--from, --to, --granularity)
+kilasflow notification deliveries    list-notification-deliveries        list outbound notifications and whether they were delivered, newest first (--status, --limit)
+kilasflow embed create-session       create-embed-session [guarded]      mint a short-lived session token for an embedded editor or data table and print it once (--file <path>|-) (guarded)
+kilasflow pack validate              local                               check a pack directory or a pack.json the way the server would load it
+kilasflow skills list                local                               list the skills this binary ships, with the situation each one is for
+kilasflow skills show                local                               print one skill's SKILL.md, or one of its reference files (--reference <file>)
+kilasflow skills install             local                               install the bundle into a harness directory (--target, --scope, --force, --dry-run)
+kilasflow skills check               local                               compare an installed bundle with this binary's and exit non-zero on drift
+kilasflow skills export              local                               write the bundle as the harness index (--format json) or a tarball (--format tar)
+kilasflow mcp serve                  local                               serve the Model Context Protocol on stdin and stdout, or over HTTP with --http, one tool per verb
 ```
 <!-- /generated:command-reference -->
 

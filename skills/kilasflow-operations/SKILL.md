@@ -12,6 +12,14 @@ kilasflow_commands:
   - kilasflow tenant get
   - kilasflow tenant users
   - kilasflow tenant delete
+  - kilasflow tenant update
+  - kilasflow tenant usage
+  - kilasflow api-key list
+  - kilasflow api-key create
+  - kilasflow api-key revoke
+  - kilasflow overview
+  - kilasflow usage
+  - kilasflow notification deliveries
   - kilasflow api
 kilasflow_operations:
   - get-health
@@ -21,14 +29,18 @@ kilasflow_operations:
   - get-tenant
   - list-tenant-users
   - delete-tenant
+  - update-tenant
+  - get-tenant-usage
+  - get-overview
+  - get-usage
+  - list-notification-deliveries
   - create-api-key
   - list-api-keys
   - revoke-api-key
 kilasflow_nodes: []
 kilasflow_expression_roots: []
 kilasflow_not_shipped:
-  - 'No schedule-write, pack-install or tenant-create verbs: schedule create, update and delete, pack install and tenant create have no verbs yet'
-  - 'No tenant api-keys verb: create-api-key, list-api-keys and revoke-api-key are served and reached through the escape hatch'
+  - 'No pack-install verb: installing a pack is a file in the packs directory and a restart, with no server operation behind it'
 ---
 
 ## Non-negotiables
@@ -43,9 +55,10 @@ kilasflow_not_shipped:
 - Start from the validated example: `kilasflow skills show kilasflow-operations --reference EXAMPLE.md` is a scheduled readiness probe, the workflow-shaped version of `kilasflow ready`.
 - Begin with `kilasflow version`, then `kilasflow context`. `kilasflow version` prints the binary's version and, when a server is configured, the version the server reports; an unreachable server is information here, not a failure.
 - The identity is the authority. `kilasflow auth whoami` (`get-me`) prints the tenant, the scopes, the workflow binding and the expiry of the configured credential, and never the credential itself. A key with scopes is an agent token; an empty scope set is the legacy tenant-wide key.
-- The operator surface is three reads and one guarded delete. `kilasflow tenant list` (`list-tenants`), `kilasflow tenant get <tenantId>` (`get-tenant`), `kilasflow tenant users <tenantId>` (`list-tenant-users`) and `kilasflow tenant delete <tenantId> --yes` (`delete-tenant`) all need a key scoped to the operator tenant; anything else is refused with `403` and exit code 3, and the refusal is the server's, not a filtered listing.
+- The operator surface starts with three reads and one guarded delete. `kilasflow tenant list` (`list-tenants`), `kilasflow tenant get <tenantId>` (`get-tenant`), `kilasflow tenant users <tenantId>` (`list-tenant-users`) and `kilasflow tenant delete <tenantId> --yes` (`delete-tenant`) all need a key scoped to the operator tenant; anything else is refused with `403` and exit code 3, and the refusal is the server's, not a filtered listing.
+- Read what an installation is doing before asking its logs: `kilasflow overview` (`get-overview`) is the workspace's counts and its last 24 hours of runs with the newest failures, `kilasflow usage` (`get-usage`) and `kilasflow tenant usage <tenantId>` (`get-tenant-usage`, operator) are the metered runs, model calls and tokens per day, and `kilasflow notification deliveries --status dead` (`list-notification-deliveries`) is the outbound events the server gave up delivering. `kilasflow tenant update <tenantId> --settings '<json>' --yes` (`update-tenant`) changes one tenant's limits as a merge patch: a field left out keeps its value, `null` removes it.
 - One binary, three shapes. `--role both` (the default) runs API, workers and scheduler in one process; `--role api` serves the API and the scheduler with no workers; `--role worker` runs workers alone. SQLite refuses a split role at startup, because one file and one writer is a corruption story rather than a scaling story; a split deployment means PostgreSQL.
-- Keys are minted and revoked through the escape hatch today: `kilasflow api create-api-key --body @key.json` (`create-api-key`), `kilasflow api list-api-keys` (`list-api-keys`) and `kilasflow api revoke-api-key --path id=<keyId>` (`revoke-api-key`). The body carries scopes and an optional workflow binding; the value comes back once and is never readable again. A scoped key may not mint another key — that answers `403` with `scope_denied` — so minting stays a tenant-wide or operator act.
+- Keys have their own verbs: `kilasflow api-key create --label <label> --scope <scope> --yes` (`create-api-key`), `kilasflow api-key list` (`list-api-keys`) and `kilasflow api-key revoke <keyId> --yes` (`revoke-api-key`). `--scope` repeats, `--workflow <workflowId>` binds a scoped key to one workflow, and a key with no scope is tenant-wide; the value comes back once and is never readable again. A scoped key may not mint another key — that answers `403` with `scope_denied` — so minting stays a tenant-wide or operator act.
 - Back up before every upgrade, per driver: SQLite is the data directory plus its `-wal`/`-shm` siblings, copied after a checkpoint or with the process stopped and restored with the container user's ownership; PostgreSQL is a dump taken with the database's own tools against the pinned pgvector major, restored into a server that can provide the same extensions.
 - An upgrade is ordered, not concurrent: back up, confirm a bind mount is writable by the container user, start the new build, watch the first boot apply the SQL migrations and then the per-datastore pass, and check readiness before sending it traffic. See references/UPGRADE_ORDER.md.
 - Switching drivers is not an upgrade path. There is no migration between SQLite and PostgreSQL: the new side comes up empty, so anything worth keeping is exported first.
@@ -71,7 +84,8 @@ what are you doing?
 |        a datastore AHEAD of the build refuses the boot and names both versions
 |
 +-- minting or revoking a key
-|     -> kilasflow api create-api-key / list-api-keys / revoke-api-key
+|     -> kilasflow api-key create --label <label> --scope <scope> --yes
+|        kilasflow api-key list, then kilasflow api-key revoke <keyId> --yes
 |        scopes: workflow:read, workflow:write, workflow:run,
 |                datastore:read, datastore:write
 |
@@ -87,8 +101,7 @@ what are you doing?
 
 ## Not shipped yet
 
-- No schedule-write, pack-install or tenant-create verbs: schedule create, update and delete, pack install and tenant create have no verbs yet. Every one of those operations is served, so reach it with `kilasflow api <operation-id>`, `--path` for a placeholder and `--body @file.json` for a body. Credential, datastore and tenant deletes do have guarded verbs that take `--yes`.
-- No tenant api-keys verb: create-api-key, list-api-keys and revoke-api-key are served and reached through the escape hatch. The design lists a `tenant api-keys` verb and it is deliberately absent, because the only key operation under a tenant path mints a credential for somebody else, and listing the caller's own keys is the flat `list-api-keys` operation.
+- No pack-install verb: installing a pack is a file in the packs directory and a restart, with no server operation behind it. The operator puts the pack's directory under `packs.dir` (`KILASFLOW_PACKS_DIR`) and restarts every process; `kilasflow pack validate <dir>` checks it first, on the machine that holds it.
 
 ## Anti-patterns
 

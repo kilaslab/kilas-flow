@@ -36,7 +36,6 @@ kilasflow_expression_roots: []
 kilasflow_not_shipped:
   - 'No webhook discovery verb: the list-workflow-webhooks operation is served, but no verb lists the webhook URLs of a workflow yet'
   - 'No idempotency flag: the server honours Idempotency-Key on a run and on a row write, but no verb carries the key yet'
-  - 'No schedule-write, pack-install or tenant-create verbs: schedule create, update and delete, pack install and tenant create have no verbs yet'
 ---
 
 ## Non-negotiables
@@ -114,7 +113,6 @@ a workflow did not start
 
 - No webhook discovery verb: the list-workflow-webhooks operation is served, but no verb lists the webhook URLs of a workflow yet. Ask the server through `kilasflow api list-workflow-webhooks --path id=<workflowId>`, which mints the route on first read, so an address can be handed to a sender before the workflow is ever activated.
 - No idempotency flag: the server honours Idempotency-Key on a run and on a row write, but no verb carries the key yet. A retried `kilasflow run` is a second execution. Send the header with `kilasflow api run-workflow --header Idempotency-Key=<key>` if the retry must be safe, and remember a webhook delivery is deduplicated separately, by the sender's delivery id.
-- No schedule-write, pack-install or tenant-create verbs: schedule create, update and delete, pack install and tenant create have no verbs yet. Reach each operation through `kilasflow api`, and expect the schedule rows a workflow's own trigger owns to be created and removed by activation rather than by hand. Credential, datastore and tenant deletes do have guarded verbs that take `--yes`.
 
 ## Anti-patterns
 

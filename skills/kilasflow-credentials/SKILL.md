@@ -9,6 +9,9 @@ kilasflow_commands:
   - kilasflow credential create
   - kilasflow credential update
   - kilasflow credential delete
+  - kilasflow api-key list
+  - kilasflow api-key create
+  - kilasflow api-key revoke
   - kilasflow workflow get
   - kilasflow api
 kilasflow_operations:
@@ -27,9 +30,7 @@ kilasflow_operations:
 kilasflow_nodes:
   - kilasflow.httpRequest
 kilasflow_expression_roots: []
-kilasflow_not_shipped:
-  - 'No schedule-write, pack-install or tenant-create verbs: schedule create, update and delete, pack install and tenant create have no verbs yet'
-  - 'No tenant api-keys verb: create-api-key, list-api-keys and revoke-api-key are served and reached through the escape hatch'
+kilasflow_not_shipped: []
 ---
 
 ## Non-negotiables
@@ -49,7 +50,7 @@ kilasflow_not_shipped:
 - Writes are guarded verbs. `kilasflow credential create --file cred.json --yes` (`create-credential`) stores the body `{name, type, fields}` once, `kilasflow credential update <credentialId> --file cred.json --yes` (`update-credential`) replaces it, where the type is immutable after creation and a field left at the placeholder keeps its stored value, and `kilasflow credential delete <credentialId> --yes` (`delete-credential`) removes it, except that a credential a workflow still attaches is refused with `409` naming every such workflow (`kilasflow credential get <credentialId>` lists them under `usedBy`), and `--force` deletes it anyway, only after the user has seen that list; `--file -` reads the body from stdin. `kilasflow api create-credential --body @cred.json` and its siblings `update-credential --path id=<credentialId>` and `delete-credential --path id=<credentialId>` are the same operations without the verb, and they ask for the same `--yes`. The value is supplied once, by whoever owns it, and read from their own tooling or environment rather than echoed into a transcript; every value in `fields` is a `<placeholder>` in a skill. Read the request schema first with `kilasflow api create-credential --schema`. The type catalogue is served, not listed here: `kilasflow api list-credential-types` prints every type and its fields.
 - Scope where it may be sent. `allowedDomains` holds the hosts a credential may reach; an exact entry matches one host, and a `*.` entry matches subdomains but never the bare parent (docs: concepts/credentials). An empty list means the type's default: `api.openai.com` for `openAiApi`, `openrouter.ai` for `openRouterApi`, Google's hosts for the Google types, and the host of the credential's own `baseUrl` for `telegramApi` and `wahaApi`; only the generic HTTP types are unrestricted when empty. A typed list replaces the default. An agent token may not save or run a workflow that attaches an unscoped credential to a node that calls out, so scope a generic HTTP credential before a narrowed token builds with it. This narrows the instance egress policy, never replaces it.
 - Read the reference before editing a workflow. `kilasflow workflow get <workflowId>` (`get-workflow`) shows `nodes[].credentials`, and the compiler requires a non-empty reference for every credential a node type declares — `config.required` with the path `/nodes/N/credentials/<type>` when it is missing. `kilasflow.httpRequest` is the shape to have in mind: it declares `httpBasicAuth`, `httpHeaderAuth`, `httpBearerAuth`, `httpQueryAuth` and `httpCustomAuth`.
-- The agent keys are the tenant's own way in. `kilasflow api create-api-key --body @key.json` (`create-api-key`) mints a key and returns it in full exactly once; `scopes` narrows it to `workflow:read`, `workflow:write`, `workflow:run`, `datastore:read` and `datastore:write`, `workflowId` binds it to one workflow and `expiresAt` retires it; omit `scopes` for the tenant-wide key. `kilasflow api list-api-keys` (`list-api-keys`) never includes a secret, and `kilasflow api revoke-api-key --path id=<keyId>` (`revoke-api-key`) stops a key immediately and permanently. A key minted with scopes is an agent token, and it cannot mint another key: that refusal is `403` with the code `scope_denied`.
+- The agent keys are the tenant's own way in. `kilasflow api-key create --label <label> --yes` (`create-api-key`) mints a key and returns it in full exactly once (`--quiet` prints the key alone); `--scope`, repeated, narrows it to `workflow:read`, `workflow:write`, `workflow:run`, `datastore:read` and `datastore:write`, `--workflow` binds it to one workflow and `--expires-at` retires it; leave `--scope` out for the tenant-wide key. `kilasflow api-key list` (`list-api-keys`) never includes a secret, and `kilasflow api-key revoke <keyId> --yes` (`revoke-api-key`) stops a key immediately and permanently. Both writes are guarded: mint or revoke one only when the user asked for it. A key minted with scopes is an agent token, and it cannot mint another key: that refusal is `403` with the code `scope_denied`.
 - The operator key is registered at boot, not minted: it is read from the environment variable named by `auth.operator_key_env` (default `KILASFLOW_AUTH_OPERATOR_KEY`), registered in the operator tenant, and it is the credential that may provision customers. It never comes from the configuration file.
 - The CLI's own credential is the one it stores for itself: `kilasflow auth login` reads the token from stdin when the flag's value is a dash, and refuses a token written on the command line at all, because it would land in shell history and the process listing. That is an identity for the CLI, not something a workflow carries.
 - Credentials are optional at boot: an installation with no encryption key still starts and runs workflows, and only credential operations report that storage is unconfigured (docs: concepts/credentials).
@@ -90,14 +91,9 @@ what are you doing?
 |     -> references/CREDENTIAL_TYPES.md
 |
 +-- an agent needs its own way in
-      -> kilasflow api create-api-key --body @key.json with scopes and a workflow
-         binding, then hand the key over once and record its id to revoke it later
+      -> kilasflow api-key create --label <label> --scope <scope> \
+           --workflow <workflowId> --yes, then hand the key over once and record its id to revoke it later
 ```
-
-## Not shipped yet
-
-- No schedule-write, pack-install or tenant-create verbs: schedule create, update and delete, pack install and tenant create have no verbs yet. Every one of them is served, so reach it through kilasflow api with --path and --body, and confirm with the user before a write that cannot be undone, then read the resource back. Credential, datastore and tenant deletes do have guarded verbs that take `--yes`.
-- No tenant api-keys verb: create-api-key, list-api-keys and revoke-api-key are served and reached through the escape hatch. Mint, list and revoke keys through kilasflow api with --body and --path, and note that the token comes back once from the mint and is never returned again, so it has to be stored by whoever asked for it.
 
 ## Anti-patterns
 

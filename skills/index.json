@@ -60,6 +60,9 @@
       "path": "skills/kilasflow-credentials/SKILL.md",
       "commands": [
         "kilasflow api",
+        "kilasflow api-key create",
+        "kilasflow api-key list",
+        "kilasflow api-key revoke",
         "kilasflow credential create",
         "kilasflow credential delete",
         "kilasflow credential get",
@@ -86,10 +89,7 @@
         "kilasflow.httpRequest"
       ],
       "expressionRoots": [],
-      "notShipped": [
-        "No schedule-write, pack-install or tenant-create verbs: schedule create, update and delete, pack install and tenant create have no verbs yet",
-        "No tenant api-keys verb: create-api-key, list-api-keys and revoke-api-key are served and reached through the escape hatch"
-      ],
+      "notShipped": [],
       "references": [
         "references/CREDENTIAL_TYPES.md",
         "references/EXAMPLE.md"
@@ -144,7 +144,6 @@
       ],
       "notShipped": [
         "No idempotency flag: the server honours Idempotency-Key on a run and on a row write, but no verb carries the key yet",
-        "No schedule-write, pack-install or tenant-create verbs: schedule create, update and delete, pack install and tenant create have no verbs yet",
         "No storage substitution for the datastore: one database serves every tenant, and there is no interface a host implements"
       ],
       "references": [
@@ -200,12 +199,24 @@
       "path": "skills/kilasflow-embedding/SKILL.md",
       "commands": [
         "kilasflow api",
+        "kilasflow api-key create",
+        "kilasflow api-key list",
+        "kilasflow api-key revoke",
         "kilasflow auth whoami",
         "kilasflow context",
+        "kilasflow embed create-session",
+        "kilasflow tenant create",
+        "kilasflow tenant create-key",
         "kilasflow tenant delete",
         "kilasflow tenant get",
         "kilasflow tenant list",
-        "kilasflow tenant users"
+        "kilasflow tenant update",
+        "kilasflow tenant usage",
+        "kilasflow tenant users",
+        "kilasflow tenant users create",
+        "kilasflow tenant users disable",
+        "kilasflow tenant users enable",
+        "kilasflow tenant users set-password"
       ],
       "operations": [
         "create-api-key",
@@ -219,20 +230,19 @@
         "enable-tenant-user",
         "get-me",
         "get-tenant",
+        "get-tenant-usage",
         "list-api-keys",
         "list-tenant-users",
         "list-tenants",
         "revoke-api-key",
         "set-tenant-user-password",
-        "stream-execution-events"
+        "stream-execution-events",
+        "update-tenant"
       ],
       "nodes": [],
       "expressionRoots": [],
       "notShipped": [
-        "No Go library: embedding is the embed session handshake, the iframe editor and the tenant-realm reads, never an import",
-        "No embed verb: create-embed-session and create-stream-ticket are served and reached through the escape hatch",
-        "No schedule-write, pack-install or tenant-create verbs: schedule create, update and delete, pack install and tenant create have no verbs yet",
-        "No tenant api-keys verb: create-api-key, list-api-keys and revoke-api-key are served and reached through the escape hatch"
+        "No Go library: embedding is the embed session handshake, the iframe editor and the tenant-realm reads, never an import"
       ],
       "references": [
         "references/EMBED_HANDSHAKE.md",
@@ -463,14 +473,22 @@
       "path": "skills/kilasflow-operations/SKILL.md",
       "commands": [
         "kilasflow api",
+        "kilasflow api-key create",
+        "kilasflow api-key list",
+        "kilasflow api-key revoke",
         "kilasflow auth whoami",
         "kilasflow context",
         "kilasflow health",
+        "kilasflow notification deliveries",
+        "kilasflow overview",
         "kilasflow ready",
         "kilasflow tenant delete",
         "kilasflow tenant get",
         "kilasflow tenant list",
+        "kilasflow tenant update",
+        "kilasflow tenant usage",
         "kilasflow tenant users",
+        "kilasflow usage",
         "kilasflow version"
       ],
       "operations": [
@@ -478,18 +496,22 @@
         "delete-tenant",
         "get-health",
         "get-me",
+        "get-overview",
         "get-ready",
         "get-tenant",
+        "get-tenant-usage",
+        "get-usage",
         "list-api-keys",
+        "list-notification-deliveries",
         "list-tenant-users",
         "list-tenants",
-        "revoke-api-key"
+        "revoke-api-key",
+        "update-tenant"
       ],
       "nodes": [],
       "expressionRoots": [],
       "notShipped": [
-        "No schedule-write, pack-install or tenant-create verbs: schedule create, update and delete, pack install and tenant create have no verbs yet",
-        "No tenant api-keys verb: create-api-key, list-api-keys and revoke-api-key are served and reached through the escape hatch"
+        "No pack-install verb: installing a pack is a file in the packs directory and a restart, with no server operation behind it"
       ],
       "references": [
         "references/EXAMPLE.md",
@@ -536,7 +558,6 @@
       "expressionRoots": [],
       "notShipped": [
         "No idempotency flag: the server honours Idempotency-Key on a run and on a row write, but no verb carries the key yet",
-        "No schedule-write, pack-install or tenant-create verbs: schedule create, update and delete, pack install and tenant create have no verbs yet",
         "No webhook discovery verb: the list-workflow-webhooks operation is served, but no verb lists the webhook URLs of a workflow yet"
       ],
       "references": [

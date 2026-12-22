@@ -49,6 +49,10 @@ func startServer(ctx context.Context, binary, work string) (*server, error) {
 	if err != nil {
 		return nil, err
 	}
+	embedKey, err := randomKey()
+	if err != nil {
+		return nil, err
+	}
 
 	// The server's working directory is empty: a directory of packs beside it
 	// would add nodes the default install does not have, and the catalogue check
@@ -81,6 +85,8 @@ func startServer(ctx context.Context, binary, work string) (*server, error) {
 		"KILASFLOW_SERVER_PORT=" + strconv.Itoa(port),
 		"KILASFLOW_DATABASE_DSN=" + filepath.Join(data, "kilasflow.db"),
 		"KILASFLOW_OUTBOUND_ALLOWED_HOSTS=127.0.0.1",
+		"KILASFLOW_EMBED_SIGNING_KEY=" + embedKey,
+		"KILASFLOW_EMBED_ALLOWED_ORIGINS=https://app.example.com",
 		"KILASFLOW_OUTBOUND_ALLOWED_PRIVATE_ENDPOINTS=" + address,
 	}
 	if err := command.Start(); err != nil {
