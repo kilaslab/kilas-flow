@@ -189,8 +189,13 @@ func (service *Service) queueTriggered(ctx context.Context, tenant repository.Te
 // remembered before it is stored: its notice can be here before the call that
 // stored it has returned.
 func (service *Service) queueTriggeredAs(ctx context.Context, tenant repository.TenantScope, executionID, workflowID, versionID string, trigger execution.Trigger, triggerNodeID string, input json.RawMessage) (execution.Record, error) {
+	return service.queueClaimed(ctx, tenant, repository.QueuedClaim{}, executionID, workflowID, versionID, trigger, triggerNodeID, input)
+}
+
+// queueClaimed is queueTriggeredAs for a delivery whose claim names the run.
+func (service *Service) queueClaimed(ctx context.Context, tenant repository.TenantScope, claim repository.QueuedClaim, executionID, workflowID, versionID string, trigger execution.Trigger, triggerNodeID string, input json.RawMessage) (execution.Record, error) {
 	service.own.add(executionID)
-	record, err := service.executions.QueueTriggeredAs(ctx, tenant, executionID, workflowID, versionID, trigger, triggerNodeID, input)
+	record, err := service.executions.QueueClaimed(ctx, tenant, claim, executionID, workflowID, versionID, trigger, triggerNodeID, input)
 	if err != nil {
 		service.own.forget(executionID)
 		return execution.Record{}, err

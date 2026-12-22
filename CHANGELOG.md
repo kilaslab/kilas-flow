@@ -1023,6 +1023,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 - **The server no longer warns about settings that are Docker Compose's.**
   Setting `KILASFLOW_HOST_PORT` or `KILASFLOW_IMAGE` in `.env`, as the Compose
   files ask, made it log that the key "matches nothing and was ignored".
+- **A workflow can log somebody in with a cookie.** A Respond to Webhook node that
+  sent `Set-Cookie`, or a header such as `X-Token`, answered its caller with the
+  text `[redacted]`. The caller now gets what the workflow wrote, also when another
+  process ran it. Whoever reads the run sees `[redacted]` in those headers, and now
+  also for a token inside a JSON body, which was shown in full before.
 - An execution's canvas names an agent's ports as the editor does, in rows,
   instead of printing three or four names over each other.
 - **An object an expression builds leaves out what is not there.**
@@ -1108,6 +1113,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   answered `401`, as if the sign-in were no good, and the page of a waiting
   form said that the form was gone. All of them are now `503` with
   `Retry-After`. Nothing was accepted and lost before, and nothing is now.
+- **A webhook delivery is no longer lost when the server or its database dies
+  while accepting it.** The delivery's identifier was remembered before its run
+  was stored, so when a crash fell between the two, the sender's retries were
+  answered as duplicates for five minutes and nothing ever ran. A retry now
+  finds that out and runs the delivery, once. The same holds for an event a
+  host publishes with an `eventId`, where a publisher that hung up was enough.
   An API Endpoint does the same, where it used to answer `404`.
 - Skeleton rows in the light theme are dark enough to read as placeholders (1.3:1 on the page, was 1.18:1).
 

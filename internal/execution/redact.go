@@ -28,6 +28,7 @@ var sensitiveKeys = map[string]struct{}{
 	"refreshtoken":       {},
 	"idtoken":            {},
 	"bearertoken":        {},
+	"authtoken":          {},
 	"secret":             {},
 	"clientsecret":       {},
 	"password":           {},
@@ -108,6 +109,37 @@ func redactDecoded(payload json.RawMessage) json.RawMessage {
 		return json.RawMessage(`"` + RedactedValue + `"`)
 	}
 	return redacted
+}
+
+// RedactResponse is Redact for the answer a node gave a caller, whose body is
+// often JSON written as one string: a login that answers with a token would
+// otherwise show it to everyone who can read the run. It belongs where a run is
+// read, never where it is stored, because the caller is answered from the
+// stored copy.
+func RedactResponse(payload json.RawMessage) json.RawMessage {
+	var answer map[string]json.RawMessage
+	var body string
+	if json.Unmarshal(payload, &answer) != nil || json.Unmarshal(answer["body"], &body) != nil {
+		return Redact(payload)
+	}
+	inner := json.RawMessage(strings.TrimSpace(body))
+	if len(inner) == 0 || (inner[0] != '{' && inner[0] != '[') || !json.Valid(inner) {
+		return Redact(payload)
+	}
+	redacted := string(Redact(inner))
+	if redacted == string(inner) {
+		return Redact(payload)
+	}
+	encoded, err := json.Marshal(redacted)
+	if err != nil {
+		return Redact(payload)
+	}
+	answer["body"] = encoded
+	whole, err := json.Marshal(answer)
+	if err != nil {
+		return Redact(payload)
+	}
+	return Redact(whole)
 }
 
 func redactValue(value any) any {
