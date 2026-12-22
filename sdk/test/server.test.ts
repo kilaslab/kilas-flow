@@ -803,6 +803,22 @@ describe('embed sessions', () => {
 		});
 	});
 
+	it('forwards testRuns in the mint body and returns what was granted', async () => {
+		const { calls, fetchImpl } = recordingFetch({
+			status: 201,
+			body: { token: 'kfe1.a.b', embedUrl: '/embed/wf-1', scopes: ['workflow:run'], origin: 'https://host.example', testRuns: true }
+		});
+		const session = await client(fetchImpl, { Authorization: 'Bearer host-key' }).createEmbedSession({
+			workflowId: 'wf-1',
+			scopes: ['workflow:run'],
+			origin: 'https://host.example',
+			testRuns: true
+		});
+
+		expect(JSON.parse(String(calls[0]!.init.body))).toMatchObject({ testRuns: true });
+		expect(session.testRuns).toBe(true);
+	});
+
 	it('forwards a host-declared allow set in the mint body', async () => {
 		const { calls, fetchImpl } = recordingFetch({
 			status: 201,

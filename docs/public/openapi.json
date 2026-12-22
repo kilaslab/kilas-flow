@@ -2470,6 +2470,10 @@
               "null"
             ]
           },
+          "testRuns": {
+            "description": "Make every run this session queues, retries included, a test run: node pack requests carry X-KilasFlow-Execution-Test: true and the editor shows test mode on, with no way to turn it off. Workflow sessions only. Runs that triggers start are not affected.",
+            "type": "boolean"
+          },
           "ttlSeconds": {
             "description": "Session lifetime; capped by the server",
             "format": "int64",
@@ -2526,6 +2530,9 @@
               "array",
               "null"
             ]
+          },
+          "testRuns": {
+            "type": "boolean"
           },
           "token": {
             "type": "string"

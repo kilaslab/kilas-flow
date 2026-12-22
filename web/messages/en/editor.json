@@ -8,6 +8,7 @@
 	"editor_running": "Running…",
 	"editor_test_runs": "Test run",
 	"editor_test_runs_on": "Test runs on: pack requests carry X-KilasFlow-Execution-Test: true, so your APIs can skip real side effects",
+	"editor_test_runs_only": "Every run from this editor is a test run",
 	"editor_test_runs_off": "Test runs off: runs from the editor are real",
 	"editor_sample_input_title": "Run {name} with a sample request",
 	"editor_sample_input_description": "A manual run of a webhook trigger has no request to start from. Enter the request as JSON: it becomes the trigger's output, the way a real delivery would. This browser keeps it for the next run.",

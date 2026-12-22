@@ -866,6 +866,33 @@ compare: ## Measure KilasFlow and n8n side by side (needs Docker; see e2e/compar
 	$(GO) build -o $(BIN_DIR)/kilasflow-compare ./e2e/compare
 	taskset -c 3 $(BIN_DIR)/kilasflow-compare $(COMPARE_ARGS)
 
+# Upgrades, failures and long load (e2e/resilience). The upgrade starts from
+# the last release, whose binary is taken out of its published image.
+RESILIENCE_OLD_IMAGE ?= $(IMAGE):v0.1.0
+RESILIENCE_OLD       ?= $(BIN_DIR)/kilasflow-0.1.0
+RESILIENCE_ARGS      ?=
+$(BIN_DIR)/kilasflow-0.1.0:
+	mkdir -p $(BIN_DIR)
+	container=$$(docker create $(RESILIENCE_OLD_IMAGE)) && docker cp "$$container:/app/kilasflow" $@; \
+		status=$$?; docker rm "$$container" >/dev/null; exit $$status
+
+.PHONY: resilience-build
+resilience-build:
+	CGO_ENABLED=0 $(GO) build -o $(BIN_DIR)/kilasflow-resilience ./cmd/kilasflow
+	$(GO) build -o $(BIN_DIR)/resilience ./e2e/resilience
+
+.PHONY: resilience-upgrade
+resilience-upgrade: resilience-build $(RESILIENCE_OLD) ## Upgrade a filled 0.1.0 installation to this checkout (see e2e/resilience/README.md)
+	$(BIN_DIR)/resilience upgrade -old $(RESILIENCE_OLD) -bin $(BIN_DIR)/kilasflow-resilience $(RESILIENCE_ARGS)
+
+.PHONY: resilience-faults
+resilience-faults: resilience-build ## Kill processes and databases mid-work, fill the disk, move the clock
+	$(BIN_DIR)/resilience faults -bin $(BIN_DIR)/kilasflow-resilience $(RESILIENCE_ARGS)
+
+.PHONY: resilience-soak
+resilience-soak: resilience-build ## Hours of mixed load, watching for leaks
+	$(BIN_DIR)/resilience soak -bin $(BIN_DIR)/kilasflow-resilience $(RESILIENCE_ARGS)
+
 # The epic acceptance capstone (FEAT-5fhj6p): the four proofs of EPIC-m42s3g
 # against a docker IMAGE, the real Telegram Bot API, a real WAHA server and the
 # npm registry. On demand and on a schedule, never on a pull request — it needs
