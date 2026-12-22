@@ -236,21 +236,6 @@ func (store *GORMWorkflowStore) ClaimEventDelivery(ctx context.Context, tenantID
 	return existing.ExecutionID, false, nil
 }
 
-// RecordEventExecution attaches the queued execution to a claim taken before
-// that execution existed, so a concurrent duplicate can be answered with the
-// run it dedupes against rather than an empty id.
-func (store *GORMWorkflowStore) RecordEventExecution(ctx context.Context, tenantID, eventID, workflowID, executionID string) error {
-	if eventID == "" || workflowID == "" || executionID == "" {
-		return nil
-	}
-	if tenantID == "" {
-		return ErrTenantRequired
-	}
-	return store.db.WithContext(ctx).Model(&hostEventDeliveryModel{}).
-		Where("tenant_id = ? AND event_id = ? AND workflow_id = ?", tenantID, eventID, workflowID).
-		Update("execution_id", executionID).Error
-}
-
 // hostEventSubscriptionModel is one active workflow's subscription to one
 // host event type, for one trigger node.
 //

@@ -31,7 +31,15 @@ type signallingRunner struct {
 }
 
 func (runner signallingRunner) QueueWebhook(ctx context.Context, binding repository.WebhookBinding, payload json.RawMessage) (execution.Record, error) {
-	record, err := runner.Service.QueueWebhook(ctx, binding, payload)
+	executionID, err := workflow.NewID("exec")
+	if err != nil {
+		return execution.Record{}, err
+	}
+	return runner.QueueWebhookClaimed(ctx, executionID, repository.QueuedClaim{}, binding, payload)
+}
+
+func (runner signallingRunner) QueueWebhookClaimed(ctx context.Context, executionID string, claim repository.QueuedClaim, binding repository.WebhookBinding, payload json.RawMessage) (execution.Record, error) {
+	record, err := runner.Service.QueueWebhookClaimed(ctx, executionID, claim, binding, payload)
 	if err == nil {
 		runner.queued <- record.ID
 	}

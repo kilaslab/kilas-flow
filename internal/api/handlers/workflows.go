@@ -1477,7 +1477,7 @@ func executionResource(record execution.Record) ExecutionResource {
 			NodeID: nodeRun.NodeID, Attempt: nodeRun.Attempt, RunIndex: nodeRun.RunIndex, Sequence: nodeRun.Sequence,
 			Status: nodeRun.Status, Input: execution.Redact(nodeRun.Input),
 			Output: execution.Redact(nodeRun.Output), Error: execution.Redact(nodeRun.Error),
-			Response: execution.Redact(nodeRun.Response), Console: execution.Redact(nodeRun.Console),
+			Response: execution.RedactResponse(nodeRun.Response), Console: execution.Redact(nodeRun.Console),
 			AILog:     aiCallLog(nodeRun.AILog),
 			StartedAt: nodeRun.StartedAt, FinishedAt: nodeRun.FinishedAt,
 		})

@@ -13,6 +13,7 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/ai"
 	"github.com/kilaslab/kilas-flow/internal/credentials"
+	"github.com/kilaslab/kilas-flow/internal/events"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -151,7 +152,7 @@ type NodeEvent struct {
 // and written with the node's own trace row. That copy is what a boundary in
 // another process answers from, since the cross-process relay carries event
 // identifiers alone — a node's data can exceed PostgreSQL's NOTIFY payload cap.
-const ResponseEventName = "webhook.response"
+const ResponseEventName = string(events.WebhookResponse)
 
 // ConsoleEventName is the nested event under which a Code node hands over what
 // its code printed. Like a response it is captured while the node runs and

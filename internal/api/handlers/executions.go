@@ -727,6 +727,9 @@ func resumeFrom(input *executionEventsInput) uint64 {
 }
 
 func executionEventResource(event events.Event) ExecutionEvent {
+	if event.Type == events.WebhookResponse {
+		event.Data = execution.RedactResponse(event.Data)
+	}
 	return ExecutionEvent{
 		ID: event.ID, Type: string(event.Type), ExecutionID: event.ExecutionID,
 		WorkflowID: event.WorkflowID, NodeID: event.NodeID, Status: string(event.Status),

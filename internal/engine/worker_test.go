@@ -72,6 +72,10 @@ func (*idleExecutionStore) QueueTriggeredAs(context.Context, repository.TenantSc
 	return execution.Record{}, nil
 }
 
+func (*idleExecutionStore) QueueClaimed(context.Context, repository.TenantScope, repository.QueuedClaim, string, string, string, execution.Trigger, string, json.RawMessage) (execution.Record, error) {
+	return execution.Record{}, nil
+}
+
 func (*idleExecutionStore) UpdateRuntime(context.Context, repository.TenantScope, execution.Record) (execution.Record, error) {
 	return execution.Record{}, nil
 }
