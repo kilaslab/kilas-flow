@@ -252,7 +252,7 @@ func (store *GORMExecutionStore) QueueRetry(ctx context.Context, tenant TenantSc
 	run := ManualRun{
 		WorkflowID: original.WorkflowID, VersionID: versionID,
 		TriggerNodeID: original.TriggerNodeID, Input: original.Input,
-		retryOfExecution: original.ID,
+		retryOfExecution: original.ID, executionID: options.ExecutionID,
 	}
 	plan, err := findExecutionPlan(store.db.WithContext(ctx), tenant.ID, original.ID)
 	if err != nil {
@@ -290,6 +290,9 @@ type RetryOptions struct {
 	// CurrentRevision runs the workflow's latest revision instead of the one
 	// the original execution ran.
 	CurrentRevision bool
+	// ExecutionID is the new execution's ID, for a caller that stored files
+	// under it first. Empty mints one.
+	ExecutionID string
 }
 
 // queueManual is the one manual-run body: it holds the workflow row lock, pins
@@ -326,9 +329,11 @@ func (store *GORMExecutionStore) queueManual(ctx context.Context, tenant TenantS
 	if err != nil {
 		return execution.Record{}, fmt.Errorf("execution input: %w", err)
 	}
-	executionID, err := workflow.NewID("exec")
-	if err != nil {
-		return execution.Record{}, err
+	executionID := run.executionID
+	if executionID == "" {
+		if executionID, err = workflow.NewID("exec"); err != nil {
+			return execution.Record{}, err
+		}
 	}
 	startedAt := time.Now().UTC()
 	actor := ActorFrom(ctx)
@@ -481,8 +486,22 @@ func manualStartProblem(ir workflow.IR, triggerNodeID string) error {
 // in the editor would be indefensible. The caller supplies the version its
 // binding or schedule was activated against.
 func (store *GORMExecutionStore) QueueTriggered(ctx context.Context, tenant TenantScope, workflowID, versionID string, trigger execution.Trigger, triggerNodeID string, input json.RawMessage) (execution.Record, error) {
+	executionID, err := workflow.NewID("exec")
+	if err != nil {
+		return execution.Record{}, err
+	}
+	return store.QueueTriggeredAs(ctx, tenant, executionID, workflowID, versionID, trigger, triggerNodeID, input)
+}
+
+// QueueTriggeredAs is QueueTriggered under an execution ID the caller minted,
+// because it stored files under that ID before the execution existed (see
+// package chatfiles).
+func (store *GORMExecutionStore) QueueTriggeredAs(ctx context.Context, tenant TenantScope, executionID, workflowID, versionID string, trigger execution.Trigger, triggerNodeID string, input json.RawMessage) (execution.Record, error) {
 	if err := tenant.validate(); err != nil {
 		return execution.Record{}, err
+	}
+	if executionID == "" {
+		return execution.Record{}, fmt.Errorf("execution ID is required")
 	}
 	if workflowID == "" || versionID == "" {
 		return execution.Record{}, fmt.Errorf("workflow ID and version ID are required")
@@ -493,10 +512,6 @@ func (store *GORMExecutionStore) QueueTriggered(ctx context.Context, tenant Tena
 	inputPayload, err := triggerPayload(input)
 	if err != nil {
 		return execution.Record{}, fmt.Errorf("execution input: %w", err)
-	}
-	executionID, err := workflow.NewID("exec")
-	if err != nil {
-		return execution.Record{}, err
 	}
 
 	model := executionModel{

@@ -25,5 +25,5 @@ A Chat Trigger answered only an editor panel. n8n's chat is a product surface: a
 
 # Notes
 
-- FEAT-x99nzy (open): a message's files are kept in the stored execution input as base64; move them to binary storage.
+- FEAT-x99nzy (done): a message's files are stored in binary storage before the run is queued, and the execution names them by id.
 - Known limits are listed on each ticket: a Respond to Chat wait lasts 24 hours (n8n's `limitWaitTime` is not read), and the embedded editor's chat cannot answer a wait.

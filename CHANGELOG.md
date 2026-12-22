@@ -910,6 +910,17 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   endpoint without authentication no longer names the workflow behind it.
   `kilasflow mcp serve --http` refuses a `--timeout` of zero or less, since one
   call without a deadline would hold every other client's.
+- Files sent with a public chat message are no longer kept as base64 in the
+  execution's stored input. They are written to binary storage before the run
+  is queued, and the execution names them by id, so deleting the execution
+  deletes them and the executions API never serves the contents. A
+  retry gets copies of its own, or is refused with `409` when the files are
+  gone; a file over `binary.max_bytes` is refused with `413` before anything
+  runs; files whose run was never stored are swept after an hour. A split API
+  and worker deployment must share `binary.root` for chats that take files, and
+  its workers should be upgraded first. Executions recorded by an earlier build
+  keep their copy until they are pruned, but it is no longer served. See
+  [Chat Trigger](docs/src/content/docs/concepts/chat-trigger.md).
 
 ## [0.2.0] - 2026-12-16
 

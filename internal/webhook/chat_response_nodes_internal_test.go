@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/chatfiles"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/repository"
@@ -878,7 +879,7 @@ func TestRespondToChatRefusesFilesWhileTheRunWaits(t *testing.T) {
 	request := httptest.NewRequest(http.MethodPost, "/webhook/route-chat", nil)
 	serveChatMessage(handler, recorder, request, request, chatMessage{
 		action: ChatActionSend, sessionID: "s1", chatInput: "here",
-		files: []chatFile{{name: "receipt.png", mimeType: "image/png", data: []byte("png")}},
+		files: []chatfiles.File{{Name: "receipt.png", MimeType: "image/png", Data: []byte("png")}},
 	})
 	if recorder.Code != http.StatusUnsupportedMediaType || !strings.Contains(recorder.Body.String(), "without files") {
 		t.Errorf("a reply with files answered %d %q, want 415 asking for text", recorder.Code, recorder.Body.String())

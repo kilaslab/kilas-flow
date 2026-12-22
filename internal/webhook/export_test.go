@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/chatfiles"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 )
 
@@ -16,19 +17,19 @@ func ReadDeliveryForTest(handler *Handler, r *http.Request, binding repository.W
 
 // ChatMessageForTest reads a chat POST the way a live one is read — the
 // delivery capture, then the chat protocol over the binding's settings — and
-// returns the trigger item it would queue for an anonymous caller, or the
-// status it is refused with. err is the capture's own refusal (the body
+// returns the trigger item it would queue for an anonymous caller and the files
+// it would store beside it, or the status it is refused with. err is the capture's own refusal (the body
 // limit), before the protocol is reached.
-func ChatMessageForTest(handler *Handler, r *http.Request, binding repository.WebhookBinding) (item map[string]any, refused int, err error) {
+func ChatMessageForTest(handler *Handler, r *http.Request, binding repository.WebhookBinding) (item map[string]any, files []chatfiles.File, refused int, err error) {
 	delivery, err := handler.readDelivery(r, binding, nil)
 	if err != nil {
-		return nil, 0, err
+		return nil, nil, 0, err
 	}
 	message, refusal := readChatMessage(delivery, chatSettingsOf(binding))
 	if refusal != nil {
-		return nil, refusal.status, nil
+		return nil, nil, refusal.status, nil
 	}
-	return message.item(ChatCaller{}), 0, nil
+	return message.item(ChatCaller{}), message.files, 0, nil
 }
 
 // MaxBodyDepthForTest is how deeply a value the execution store keeps may

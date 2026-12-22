@@ -11,6 +11,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/kilaslab/kilas-flow/internal/activation"
+	"github.com/kilaslab/kilas-flow/internal/chatfiles"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/idempotency"
 	"github.com/kilaslab/kilas-flow/internal/ratelimit"
@@ -1409,7 +1410,7 @@ func executionRequestResource(record execution.Record) ExecutionRequestResource 
 		Status: record.Status, Trigger: record.Trigger, TriggerNodeID: record.TriggerNodeID,
 		DestinationNodeID: record.DestinationNodeID, DestinationMode: record.DestinationMode,
 		ReusedExecutionID: record.ReusedExecutionID, Draft: record.Draft, Test: record.Test,
-		Input: execution.Redact(record.Input), CreatedAt: record.StartedAt,
+		Input: execution.Redact(chatfiles.Strip(record.Input)), CreatedAt: record.StartedAt,
 	}
 }
 
@@ -1443,7 +1444,7 @@ func executionResource(record execution.Record) ExecutionResource {
 		// Redacting again on the way out keeps the guarantee even for records
 		// written before this boundary existed, or by a future in-memory path
 		// that never touched durable storage.
-		Input: execution.Redact(record.Input), Output: execution.Redact(record.Output),
+		Input: execution.Redact(chatfiles.Strip(record.Input)), Output: execution.Redact(record.Output),
 		Error: execution.Redact(record.Error), StartedAt: record.StartedAt, FinishedAt: record.FinishedAt,
 		CancellationRequestedAt: record.CancellationRequestedAt,
 		ActorKind:               record.ActorKind, ActorLabel: record.ActorLabel,
