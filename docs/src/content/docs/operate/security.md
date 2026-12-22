@@ -171,9 +171,11 @@ record back redacts instead: API responses, the live event feed and the editor's
 inspector pass the payload through the same rule, which normalises header names
 and withholds credential keys as `[redacted]`. The node-run trace keeps
 redacting on the way *in*, so a credential the runtime resolved never lands in a
-node's stored input or output. What follows for an operator is the part worth
-reading twice: **a raw table dump, a database backup or a support export carries
-inbound trigger headers and bodies verbatim.** Treat those files as
+node's stored input or output. What a workflow answers its caller is kept as it
+was sent, because a caller waiting in another process is answered from that row.
+What follows for an operator is the part worth reading twice: **a raw table dump,
+a database backup or a support export carries inbound trigger headers and bodies,
+and the answers sent to callers, verbatim.** Treat those files as
 credential-bearing, and prefer the API over a SQL client when handing run data
 to somebody else. The one header withheld before storage is the shared secret a
 Header-auth trigger verified: it is stored as `[redacted]` under the name its
