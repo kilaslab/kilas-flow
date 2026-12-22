@@ -249,6 +249,8 @@ type Service struct {
 	defaultTimezone        string
 	relayPrefix            string
 	relaySend              func(channel string, payloads []string) error
+	relay                  eventRelay
+	own                    ownRuns
 	publicBaseURL          string
 	subworkflowTriggerType string
 	errorTriggerType       string
@@ -1392,6 +1394,9 @@ func (service *Service) Drain(ctx context.Context) error {
 				service.log.Error("the server stopped before the records of fast endpoints' last runs were written", "runs", lost)
 			}
 		}
+		// How the last runs ended is told to the other processes before the
+		// database closes.
+		service.relay.wait(ctx)
 	}()
 	var windowClosed <-chan time.Time
 	if grace, bounded := drainGrace(ctx, time.Now()); bounded {
@@ -1790,13 +1795,12 @@ func (service *Service) QueueWebhookClaimed(ctx context.Context, executionID str
 	// The binding already names the node that owns this path, so the run starts
 	// from that webhook alone — a workflow with a nightly schedule beside it
 	// must not fire the schedule on a delivery.
-	record, err := service.executions.QueueClaimed(ctx,
+	record, err := service.queueClaimed(ctx,
 		repository.TenantScope{ID: binding.TenantID}, claim, executionID, binding.WorkflowID, binding.WorkflowVersionID,
 		execution.TriggerWebhook, binding.NodeID, payload)
 	if err != nil {
 		return execution.Record{}, err
 	}
-	service.Wake()
 	return record, nil
 }
 
@@ -1826,7 +1830,7 @@ func (service *Service) QueueWebhookFiles(ctx context.Context, binding repositor
 			return json.Marshal(fields)
 		},
 		func(executionID string, input json.RawMessage) (err error) {
-			record, err = service.executions.QueueTriggeredAs(ctx,
+			record, err = service.queueTriggeredAs(ctx,
 				repository.TenantScope{ID: binding.TenantID}, executionID, binding.WorkflowID, binding.WorkflowVersionID,
 				execution.TriggerWebhook, binding.NodeID, input)
 			return err
@@ -1834,7 +1838,6 @@ func (service *Service) QueueWebhookFiles(ctx context.Context, binding repositor
 	if err != nil {
 		return execution.Record{}, err
 	}
-	service.Wake()
 	return record, nil
 }
 
@@ -1865,25 +1868,23 @@ func (service *Service) AdmitWebhook(ctx context.Context, tenantID string) error
 
 // QueueScheduled persists a queued execution for a due schedule.
 func (service *Service) QueueScheduled(ctx context.Context, tenantID, workflowID, versionID, triggerNodeID string, payload json.RawMessage) (execution.Record, error) {
-	record, err := service.executions.QueueTriggered(ctx,
+	record, err := service.queueTriggered(ctx,
 		repository.TenantScope{ID: tenantID}, workflowID, versionID,
 		execution.TriggerSchedule, triggerNodeID, payload)
 	if err != nil {
 		return execution.Record{}, err
 	}
-	service.Wake()
 	return record, nil
 }
 
 // QueuePolled persists a queued execution for one Gmail or Drive poll item.
 func (service *Service) QueuePolled(ctx context.Context, tenantID, workflowID, versionID, triggerNodeID string, payload json.RawMessage) (execution.Record, error) {
-	record, err := service.executions.QueueTriggered(ctx,
+	record, err := service.queueTriggered(ctx,
 		repository.TenantScope{ID: tenantID}, workflowID, versionID,
 		execution.TriggerPoll, triggerNodeID, payload)
 	if err != nil {
 		return execution.Record{}, err
 	}
-	service.Wake()
 	return record, nil
 }
 
@@ -1894,23 +1895,21 @@ func (service *Service) QueuePolled(ctx context.Context, tenantID, workflowID, v
 // into the durable queue reads the same. The caller mints the execution's ID,
 // as for QueueWebhookClaimed.
 func (service *Service) QueueHostEvent(ctx context.Context, tenant repository.TenantScope, claim repository.QueuedClaim, executionID, workflowID, versionID, triggerNodeID string, payload json.RawMessage) (execution.Record, error) {
-	record, err := service.executions.QueueClaimed(ctx, tenant, claim, executionID, workflowID, versionID,
+	record, err := service.queueClaimed(ctx, tenant, claim, executionID, workflowID, versionID,
 		execution.TriggerHostEvent, triggerNodeID, payload)
 	if err != nil {
 		return execution.Record{}, err
 	}
-	service.Wake()
 	return record, nil
 }
 
 // QueueTool persists a queued execution for one call of a published tool.
 func (service *Service) QueueTool(ctx context.Context, tenant repository.TenantScope, workflowID, versionID, triggerNodeID string, payload json.RawMessage) (execution.Record, error) {
-	record, err := service.executions.QueueTriggered(ctx, tenant, workflowID, versionID,
+	record, err := service.queueTriggered(ctx, tenant, workflowID, versionID,
 		execution.TriggerTool, triggerNodeID, payload)
 	if err != nil {
 		return execution.Record{}, err
 	}
-	service.Wake()
 	return record, nil
 }
 

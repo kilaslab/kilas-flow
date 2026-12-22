@@ -190,6 +190,7 @@ func RegisterAll(registry *node.Registry) error {
 		renameKeysNode(),
 		compareDatasetsNode(),
 		cryptoNode(),
+		jwtNode(),
 		xmlConvertNode(),
 		markdownNode(),
 		compressionNode(),

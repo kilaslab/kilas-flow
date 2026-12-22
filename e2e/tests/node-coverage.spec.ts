@@ -65,6 +65,7 @@ const RUN_COVERAGE = [
 	'kilasflow.renameKeys@1',
 	'kilasflow.compareDatasets@1',
 	'kilasflow.crypto@1',
+	'kilasflow.jwt@1',
 	'kilasflow.xml@1',
 	'kilasflow.markdown@1',
 	'kilasflow.compression@1',
@@ -691,6 +692,39 @@ test('the file and format nodes convert data end to end', async ({ server }) => 
 	});
 	expect(itemJson(record, 'md').html).toBe('<h1 id="hi">Hi</h1>');
 	expect(itemJson(record, 'extract')).toEqual({ heading: 'Hi' });
+
+	// A password is hashed and checked, and a token signed and verified with the
+	// same credential.
+	const signer = await createCredential(server.baseURL, 'Coverage signer', 'jwtAuth', {
+		keyType: 'passphrase',
+		algorithm: 'HS256',
+		secret: 'coverage-secret-of-thirty-two-characters'
+	});
+	const loginId = await createWorkflow(
+		server.baseURL,
+		'Coverage Login',
+		[
+			manual(),
+			node('hash', 'Hash', 'kilasflow.crypto', 1, { action: 'hashPassword', password: 'correct horse', dataPropertyName: 'stored' }),
+			node('check', 'Check', 'kilasflow.crypto', 1, {
+				action: 'verifyPassword',
+				password: 'correct horse',
+				passwordHash: { mode: 'expression', value: '{{ $json.stored }}' },
+				dataPropertyName: 'matches'
+			}),
+			node('sign', 'Sign', 'kilasflow.jwt', 1, { operation: 'sign', claims: '{"sub":"42"}', dataPropertyName: 'signed' }, { jwtAuth: signer }),
+			node('verify', 'Verify', 'kilasflow.jwt', 1, { operation: 'verify', token: { mode: 'expression', value: '{{ $json.signed }}' } }, { jwtAuth: signer })
+		],
+		[
+			conn('c1', 'manual', 'main', 'hash', 'main'),
+			conn('c2', 'hash', 'main', 'check', 'main'),
+			conn('c3', 'check', 'main', 'sign', 'main'),
+			conn('c4', 'sign', 'main', 'verify', 'main')
+		]
+	);
+	const login = await runToSuccess(server.baseURL, loginId);
+	expect(itemJson(login, 'check').matches).toBe(true);
+	expect(itemJson(login, 'verify').claims).toMatchObject({ sub: '42' });
 
 	// Convert to File writes a CSV into binary data, Compression zips it and
 	// unpacks it again.

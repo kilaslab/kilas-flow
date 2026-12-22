@@ -1025,7 +1025,7 @@ var mappings = []mapping{
 	// one version of it.
 	{
 		n8nType: "n8n-nodes-base.redis", kilasType: RedisNodeType, kilasVersion: workflow.V(1),
-		exportTypeVersion: 1, toKilas: packToKilas, toN8N: packToN8N,
+		exportTypeVersion: 1, toKilas: packToKilas, toN8N: redisToN8N,
 	},
 	// The chat-ops nodes (FEAT-wzfz3d). The native nodes read n8n's own
 	// parameter names, so the translators carry the parameters across as they

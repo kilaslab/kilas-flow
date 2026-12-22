@@ -256,9 +256,13 @@ func (server *Server) run(name string, arguments []string) string {
 		}
 		return wrongType
 	case "SET":
+		_, exists := server.values[key]
+		if condition := strings.ToUpper(arguments[len(arguments)-1]); len(arguments) > 2 && (condition == "NX" && exists || condition == "XX" && !exists) {
+			return "$-1\r\n"
+		}
 		server.values[key] = arguments[1]
 		delete(server.ttls, key)
-		if len(arguments) == 4 && strings.EqualFold(arguments[2], "EX") {
+		if len(arguments) >= 4 && strings.EqualFold(arguments[2], "EX") {
 			server.ttls[key] = arguments[3]
 		}
 		return "+OK\r\n"

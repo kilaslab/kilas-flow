@@ -138,7 +138,8 @@ func (h harness) usage(t *testing.T) (executions, nodeRuns int64) {
 	t.Helper()
 	var row struct{ Executions, NodeRuns int64 }
 	if err := h.db.Raw(`SELECT COALESCE(SUM(executions), 0) AS executions, COALESCE(SUM(node_runs), 0) AS node_runs
-		FROM usage_days WHERE tenant_id = ?`, h.tenant.ID).Scan(&row).Error; err != nil {
+		FROM (SELECT tenant_id, executions, node_runs FROM usage_days
+		UNION ALL SELECT tenant_id, executions, node_runs FROM usage_day_shares) AS used WHERE tenant_id = ?`, h.tenant.ID).Scan(&row).Error; err != nil {
 		t.Fatal(err)
 	}
 	return row.Executions, row.NodeRuns

@@ -35,6 +35,19 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- **A workflow can log users in without a Code node.** The Crypto node hashes a
+  password (Argon2id) and checks one, against its own hashes or the bcrypt ones
+  other frameworks and Supabase store. The new **JWT** node signs a token with
+  the same JWT Auth credential an API Endpoint verifies its callers with, and
+  verifies or decodes one. See
+  [Sign up and log in](docs/src/content/docs/guides/sign-up-and-log-in.md).
+- **A failed SQL statement says which rule it broke.** On the error output,
+  `{{ $json.error.code }}` is the PostgreSQL SQLSTATE or MySQL error number, with
+  `constraint`, `table` and `column` where PostgreSQL names them, so a workflow
+  can answer "that address is taken" without searching the message.
+- **Redis Set can store only if the key does not exist,** or only if it does,
+  and tells the item which happened. That is a lock, or a guard against doing a
+  thing twice, decided by Redis in one command.
 - **An API Endpoint can run its workflow in memory.** Set the node's *Execution*
   to **Fast** and the server runs the workflow as soon as the request arrives and
   saves the run after answering, instead of queueing it and saving every step.
@@ -726,6 +739,19 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Changed
 
+- **Runs of one tenant no longer wait for each other in PostgreSQL.** Two rows
+  were in everybody's way: the notice that wakes other processes was sent inside
+  the transaction that queues a run, and PostgreSQL commits those one at a time
+  for the whole server; and every run metered itself on one row of the day and
+  held it until it was on disk. Now the notice follows the commit, and a run that
+  finds the day's usage row taken uses a share of it (`usage_day_shares`,
+  migration 57). On a disk that takes 2.6 ms for a write, API requests from 32
+  callers went from 108 to 288 a second. On a disk ten times as fast nothing
+  changes there.
+- **An idle server asks its database a sixth of what it did**: 54 statements a
+  second with 32 workers, where it was 344. Looking for work that is not there is
+  one read instead of a transaction with four, a run's live events are relayed to
+  other processes together, and a run asks for 38 statements instead of 56.
 - **The website is new.** The home page shows the editor running a workflow, the
   install commands, the embedding code beside what a customer sees, the measured
   comparison with n8n and what is not built yet. The site uses the editor's
