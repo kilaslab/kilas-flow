@@ -481,6 +481,45 @@ func TestARunFromBeforeTheUpgradeIsRetriedWithoutBase64(t *testing.T) {
 	})
 }
 
+// Some triggers take the sender's own fields as their item. One that happens to
+// use the chat's key is not a chat message: its run is retried as it arrived.
+func TestARunOfAnotherTriggerIsRetriedAsItArrived(t *testing.T) {
+	eachFileSite(t, func(t *testing.T, site fileSite) {
+		stored := site.activate(t, workflow.Document{
+			SchemaVersion: workflow.CurrentSchemaVersion, Name: "Not a chat",
+			Nodes: []workflow.Node{{ID: "hook", Name: "Hook", Type: nodes.WebhookNodeType, TypeVersion: workflow.V(1),
+				Parameters: map[string]any{"path": "not-a-chat", "httpMethod": "POST"}}},
+			Connections: []workflow.Connection{}, Settings: map[string]any{},
+		})
+		for name, input := range map[string]string{
+			"an id":    `{"$chatFiles":[{"fileName":"a.txt","id":"bin_nowhere"}]}`,
+			"contents": `{"$chatFiles":[{"fileName":"a.txt","data":"aGVsbG8="}]}`,
+		} {
+			original, err := site.executions.QueueTriggered(context.Background(), site.tenant, stored.ID, stored.ActiveVersion.ID,
+				execution.TriggerWebhook, "hook", json.RawMessage(input))
+			if err != nil {
+				t.Fatalf("QueueTriggered() error = %v", err)
+			}
+			site.drain(t)
+			answer := site.api.Post("/executions/"+original.ID+"/retry", map[string]any{})
+			var created struct {
+				ID string `json:"id"`
+			}
+			if answer.Code != http.StatusCreated || json.Unmarshal(answer.Body.Bytes(), &created) != nil {
+				t.Errorf("%s: retry = %d %s, want 201", name, answer.Code, answer.Body)
+				continue
+			}
+			if record, err := site.runtime.Get(context.Background(), site.tenant, created.ID); err != nil || string(record.Input) != input {
+				t.Errorf("%s: the retry's input = %s, %v, want %s", name, record.Input, err, input)
+			}
+			site.drain(t)
+		}
+		if left := site.storedFiles(t); len(left) != 0 {
+			t.Errorf("binary storage holds %v, want nothing", left)
+		}
+	})
+}
+
 // lostCommitStore stores an execution or not, and answers that it could not
 // tell, as a connection lost during the commit does.
 type lostCommitStore struct {

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/ratelimit"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
+	"github.com/kilaslab/kilas-flow/nodes"
 )
 
 // This file holds the two operations that act on one execution's trace: the
@@ -122,17 +124,28 @@ func (handler *Executions) Retry(ctx context.Context, input *retryExecutionInput
 // A stored file belongs to one execution, so the retry gets files of its own:
 // deleting the original, by hand or by retention, then takes nothing from the
 // retry, and deleting the retry leaves the original whole. Only a webhook run
-// names files this way; the Chat Trigger drops them from any other.
+// of the Chat Trigger names files this way: other triggers (Telegram, an MCP
+// tool) take the sender's own fields as their item, and one of those under the
+// same key is that sender's data, retried as it arrived.
 func (handler *Executions) queueRetry(ctx context.Context, tenant repository.TenantScope, original execution.Record, options repository.RetryOptions) (execution.Record, error) {
 	catalog := workflow.CatalogFor(handler.catalog, tenant.ID)
 	if original.Trigger != execution.TriggerWebhook || !chatfiles.Carried(original.Input) {
+		return handler.history.QueueRetry(ctx, tenant, original, options, catalog)
+	}
+	document, err := handler.history.RanDocument(ctx, tenant, original)
+	if err != nil {
+		return execution.Record{}, err
+	}
+	if !slices.ContainsFunc(document.Nodes, func(node workflow.Node) bool {
+		return node.ID == original.TriggerNodeID && node.Type == nodes.ChatTriggerNodeType
+	}) {
 		return handler.history.QueueRetry(ctx, tenant, original, options, catalog)
 	}
 	if handler.binaries == nil {
 		return execution.Record{}, binary.ErrNotConfigured
 	}
 	var created execution.Record
-	err := chatfiles.Queue(ctx, handler.binaries, tenant.ID,
+	err = chatfiles.Queue(ctx, handler.binaries, tenant.ID,
 		func(scope binary.Scope) (json.RawMessage, error) {
 			from := binary.Scope{TenantID: original.TenantID, ExecutionID: original.ID}
 			return chatfiles.Carry(handler.binaries, from, scope, original.Input)
