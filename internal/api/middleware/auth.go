@@ -153,7 +153,11 @@ func Authenticate(opts AuthOptions) func(http.Handler) http.Handler {
 				// here would have a host drop a key that is fine, and a
 				// browser sign its user out, over a database that is
 				// restarting. Every credential gets this answer alike.
-				slog.ErrorContext(r.Context(), "a credential could not be checked", "error", err)
+				// A caller that went away ends the lookup too, which is no
+				// news about the database.
+				if r.Context().Err() == nil {
+					slog.ErrorContext(r.Context(), "a credential could not be checked", "error", err)
+				}
 				w.Header().Set("Retry-After", strconv.Itoa(int(shutdown.RetryAfter/time.Second)))
 				deny(w, http.StatusServiceUnavailable, "The credential could not be checked. Try again.")
 				return
@@ -273,13 +277,14 @@ func NewSessionGate(opts AuthOptions) *SessionGate {
 	return &SessionGate{opts: opts, cookieName: cookieName, accounts: newSessionCache(opts.Users, opts.SessionRevalidationTTL)}
 }
 
-// Principal is the signed-in user a request's session names, revalidated.
-func (gate *SessionGate) Principal(r *http.Request) (auth.Principal, bool) {
+// Principal is the signed-in user a request's session names, revalidated. Its
+// error is a refusal, except repository.ErrUnavailable: then the account could
+// not be looked up at all.
+func (gate *SessionGate) Principal(r *http.Request) (auth.Principal, error) {
 	if gate == nil || !gate.opts.Enabled {
-		return auth.Principal{}, false
+		return auth.Principal{}, auth.ErrUnauthenticated
 	}
-	principal, err := gate.opts.sessionPrincipal(r, gate.cookieName, gate.accounts)
-	return principal, err == nil
+	return gate.opts.sessionPrincipal(r, gate.cookieName, gate.accounts)
 }
 
 // streamOperation reports whether a path is one execution's event stream, and
