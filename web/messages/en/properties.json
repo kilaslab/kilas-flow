@@ -138,6 +138,7 @@
 	"properties_add_property": "Add {label}",
 	"properties_field_name_aria": "{label} field name",
 	"properties_field_value_aria": "{label} field value",
+	"properties_help": "What is this for?",
 	"properties_property_value_aria": "{label} value",
 	"properties_key_expression_mode_aria": "{label} {key}: expression mode",
 	"properties_assignment_fallback": "assignment",

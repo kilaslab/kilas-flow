@@ -1033,6 +1033,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Fixed
 
+- **The editor says what each parameter is for again.** Every node describes its
+  parameters, and since the editor's fields were redrawn none of it was shown. A
+  question mark beside a field's name, there when the pointer or the keyboard is
+  on the field, opens the description under it. An API Endpoint set to *Fast* says
+  what that gives up without being asked.
 - **A double click near the right edge of the canvas opens the node.** Its first
   click brought the side panel in over the node, so the second one landed on the
   panel: it selected the panel's text and the node stayed shut.

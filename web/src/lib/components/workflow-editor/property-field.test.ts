@@ -47,6 +47,24 @@ const RESOURCE: PropertyDefinition = {
 	]
 };
 
+describe('what a parameter is for', () => {
+	const described = { ...RESOURCE, description: 'What the node works on.' };
+
+	it('is one click away beside the label, and not in the way', () => {
+		const markup = html(described, 'mailbox');
+
+		expect(markup).toMatch(/<button[^>]*aria-expanded="false"[^>]*data-field-help="resource"/);
+		expect(markup).not.toContain('What the node works on.');
+	});
+
+	it('is offered only where there is something to say, and once', () => {
+		expect(html(RESOURCE, 'mailbox')).not.toContain('data-field-help');
+		const notice = html({ ...described, kind: 'notice' }, undefined);
+		expect(notice).not.toContain('data-field-help');
+		expect(notice.split('What the node works on.')).toHaveLength(2);
+	});
+});
+
 describe('an options property', () => {
 	it('renders a select carrying every declared option', () => {
 		const markup = html(RESOURCE, 'mailbox');

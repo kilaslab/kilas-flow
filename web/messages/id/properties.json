@@ -138,6 +138,7 @@
 	"properties_add_property": "Tambah {label}",
 	"properties_field_name_aria": "Nama bidang {label}",
 	"properties_field_value_aria": "Nilai bidang {label}",
+	"properties_help": "Ini buat apa?",
 	"properties_property_value_aria": "Nilai {label}",
 	"properties_key_expression_mode_aria": "{label} {key}: mode ekspresi",
 	"properties_assignment_fallback": "penetapan",

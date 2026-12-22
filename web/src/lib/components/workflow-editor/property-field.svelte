@@ -21,6 +21,7 @@
 
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import ChevronUp from '@lucide/svelte/icons/chevron-up';
+	import CircleHelp from '@lucide/svelte/icons/circle-help';
 	import Plus from '@lucide/svelte/icons/plus';
 	import X from '@lucide/svelte/icons/x';
 
@@ -563,6 +564,16 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 
 	let jsonError = $state<string | null>(null);
 
+	// What the parameter is for, in the node's own words. It opens under the
+	// label, where it can be read on a phone and by keyboard. A notice is its
+	// description already.
+	let helpShown = $state(false);
+	const help = $derived(property.kind === 'notice' ? '' : (property.description ?? '').trim());
+	$effect(() => {
+		void help;
+		helpShown = false;
+	});
+
 	function tryParseJson(text: string): { ok: true; value: unknown } | { ok: false } {
 		const trimmed = text.trim();
 		if (trimmed === '') return { ok: true, value: '' };
@@ -966,17 +977,36 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 	{/if}
 {/snippet}
 
-<div class="grid gap-1" role={labelTarget ? undefined : 'group'} aria-labelledby={labelTarget ? undefined : `property-label-${fieldID}`}>
+<!-- The help button only shows itself to a pointer over the field, to the
+     keyboard that reaches it, and where there is no pointer to hover with: a
+     panel of twenty fields is not twenty question marks. -->
+<div class="group/field grid gap-1" role={labelTarget ? undefined : 'group'} aria-labelledby={labelTarget ? undefined : `property-label-${fieldID}`}>
 	<div class="flex items-baseline justify-between gap-2">
-		{#if labelTarget}
-			<label class="text-xs font-medium leading-tight" for={labelTarget}>{property.label}{#if property.required}<span aria-hidden="true" class="text-destructive"> *</span>{/if}</label>
-		{:else}
-			<span id={`property-label-${fieldID}`} class="text-xs font-medium leading-tight">{property.label}{#if property.required}<span aria-hidden="true" class="text-destructive"> *</span>{/if}</span>
-		{/if}
+		<div class="flex min-w-0 items-baseline gap-1">
+			{#if labelTarget}
+				<label class="text-xs font-medium leading-tight" for={labelTarget}>{property.label}{#if property.required}<span aria-hidden="true" class="text-destructive"> *</span>{/if}</label>
+			{:else}
+				<span id={`property-label-${fieldID}`} class="text-xs font-medium leading-tight">{property.label}{#if property.required}<span aria-hidden="true" class="text-destructive"> *</span>{/if}</span>
+			{/if}
+			{#if help}
+				<button
+					type="button"
+					class="-my-1.5 -ml-1 grid size-6 shrink-0 place-items-center self-center rounded-full text-muted-foreground opacity-0 transition-opacity group-hover/field:opacity-100 hover:text-foreground focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring aria-expanded:opacity-100 pointer-coarse:opacity-100"
+					aria-label={m.properties_help()}
+					aria-expanded={helpShown}
+					aria-controls={helpShown ? `property-${fieldID}-help` : undefined}
+					data-field-help={property.key}
+					onclick={() => (helpShown = !helpShown)}
+				><CircleHelp aria-hidden="true" class="size-3.5" /></button>
+			{/if}
+		</div>
 		{#if expressionCapable}
 			{@render modeToggle(expressionMode, m.properties_expression_mode_aria({ label: property.label }), m.properties_mode_fixed(), m.properties_mode_expr(), toggleExpression)}
 		{/if}
 	</div>
+	{#if helpShown && help}
+		<p id={`property-${fieldID}-help`} class="text-2xs leading-4 whitespace-pre-line text-muted-foreground wrap-anywhere">{help}</p>
+	{/if}
 	{#if expressionMode}
 		<textarea id={`property-${fieldID}`} value={template} spellcheck="false" rows={Math.min(12, Math.max(3, template.split('\n').length))} class="rounded-md border border-(--kf-selection) bg-(--kf-selection-row) px-2 py-1 font-mono text-xs" aria-describedby={`property-${fieldID}-hint`} role="combobox" aria-expanded={assistVisible} aria-controls={`property-${fieldID}-suggestions`} aria-autocomplete="list" aria-activedescendant={assistVisible ? assistOptionID(assistActive) : undefined} onkeydown={onAssistKeydown} oninput={(event) => {
 			const next = event.currentTarget.value;
