@@ -785,12 +785,12 @@
 	// right edge and had to mount them again (100 ms). Moving to another node, the
 	// panel already open, swaps its fields at once as before.
 	let inspectorFilled = $state(false);
+	const inspectorOpen = $derived(inspectorShown !== null);
 	$effect(() => {
-		if (!inspectorShown) {
+		if (!inspectorOpen) {
 			inspectorFilled = false;
 			return;
 		}
-		if (untrack(() => inspectorFilled)) return;
 		return afterNextPaint(() => (inspectorFilled = true));
 	});
 	$effect.pre(() => {
