@@ -634,6 +634,13 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   run's status less often while it listens for the answer, and an idle server
   looks for queued work 40 times a second at most instead of 10 times per
   worker.
+- **A run no longer waits for the record of each step.** Where steps are saved
+  as they finish, they are now written beside the run, and those that finish
+  during one write go into the next together, so a loop pays for a few writes
+  rather than one per step. A server that stops in the middle of a run may lose
+  the record of the last few steps, as it already lost the step in progress; what
+  is recovered, and from where, does not change. A trace of more than about 4,000
+  steps no longer fails to be stored.
 
 - **`kilasflow api` and the MCP `api` tool ask for confirmation on more
   operations,** as the verbs that wrap them do: `create-tenant`, `update-tenant`,

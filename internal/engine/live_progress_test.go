@@ -56,9 +56,12 @@ func TestNodeProgressIsDurableAndPublishedBeforeTheRunEnds(t *testing.T) {
 	}
 
 	// The slow node is still holding the run open here.
-	during, err := sandbox.store.Get(sandbox.ctx, tenant, queued.ID)
-	if err != nil {
-		t.Fatalf("Get(in flight) error = %v", err)
+	// Its predecessor's row is written beside the run, not before it goes on.
+	var during execution.Record
+	for deadline := time.Now().Add(2 * time.Second); len(during.NodeRuns) == 0 && time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+		if during, err = sandbox.store.Get(sandbox.ctx, tenant, queued.ID); err != nil {
+			t.Fatalf("Get(in flight) error = %v", err)
+		}
 	}
 	if got, want := during.Status, execution.StatusRunning; got != want {
 		t.Fatalf("execution status while its node runs = %q, want %q", got, want)
