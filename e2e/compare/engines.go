@@ -325,8 +325,9 @@ func (e *Engine) call(ctx context.Context, method, path string, body, into any) 
 // A workflow it calls is loaded first, so that its ID is known.
 func (e *Engine) Install(ctx context.Context, workload Workload, progress bool) error {
 	doc := workload.Document("http://" + e.options.Stub)
+	called := map[string]string{}
 	if workload.Child != nil {
-		child, err := e.activate(ctx, workload.Child(), progress)
+		child, err := e.activate(ctx, workload.Child(), nil, progress)
 		if err != nil {
 			return fmt.Errorf("%s: the called workflow: %w", workload.Key, err)
 		}
@@ -338,8 +339,9 @@ func (e *Engine) Install(ctx context.Context, workload Workload, progress bool) 
 		if err := json.Unmarshal(bytes.ReplaceAll(encoded, []byte(childID), []byte(child)), &doc); err != nil {
 			return err
 		}
+		called[child] = child
 	}
-	id, err := e.activate(ctx, doc, progress)
+	id, err := e.activate(ctx, doc, called, progress)
 	if err != nil {
 		return fmt.Errorf("%s: %w", workload.Key, err)
 	}
@@ -362,8 +364,10 @@ func (e *Engine) Install(ctx context.Context, workload Workload, progress bool) 
 	return nil
 }
 
-// activate loads one exported document, activates it and returns its ID.
-func (e *Engine) activate(ctx context.Context, doc map[string]any, progress bool) (string, error) {
+// activate loads one exported document, activates it and returns its ID. called
+// maps the workflow IDs in the document to those of this engine, for an import
+// that asks.
+func (e *Engine) activate(ctx context.Context, doc map[string]any, called map[string]string, progress bool) (string, error) {
 	doc["settings"].(map[string]any)["saveExecutionProgress"] = progress
 	if e.Kind != "kilasflow" {
 		var created struct {
@@ -378,7 +382,7 @@ func (e *Engine) activate(ctx context.Context, doc map[string]any, progress bool
 		Workflow    struct{ ID string }
 		Unsupported []struct{ Severity, Field, NodeName, Reason string }
 	}
-	if err := e.call(ctx, http.MethodPost, "/api/v1/workflows/import", map[string]any{"format": "n8n", "name": doc["name"], "workflow": doc}, &imported); err != nil {
+	if err := e.call(ctx, http.MethodPost, "/api/v1/workflows/import", map[string]any{"format": "n8n", "name": doc["name"], "workflow": doc, "workflowIds": called}, &imported); err != nil {
 		return "", err
 	}
 	for _, issue := range imported.Unsupported {
