@@ -108,6 +108,8 @@ async function bootOnce(options: E2EServerOptions, port: number): Promise<E2ESer
 			...(options.allowedOrigin ? { KILASFLOW_EMBED_ALLOWED_ORIGINS: options.allowedOrigin } : {}),
 			...(options.codingAgent
 				? {
+						// Asked for before an agent starts. The scripted one calls nobody.
+						KILASFLOW_OUTBOUND_ALLOWED_HOSTS: '127.0.0.1,api.anthropic.com',
 						KILASFLOW_CODINGAGENT_MODE: 'host',
 						KILASFLOW_CODINGAGENT_CLAUDE_PATH: options.codingAgent,
 						KILASFLOW_CODINGAGENT_OPENCODE_PATH: '',
