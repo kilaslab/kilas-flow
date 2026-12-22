@@ -24,6 +24,8 @@ The PostgreSQL soak had one Code node run of a trivial body that ended at its ti
 
 With the window widened by an overlay of runtime/proc.go: 28 hangs in 6,766 round trips with a blocking read, none in 72,901 with a polled one. Drop polled() once the toolchain has the fix.
 
+The server waits for each worker process in a blocking call too (pool.go, cmd.Wait), so the same fault can hold it until its next timer is due. The queue's ticker keeps that to milliseconds.
+
 # Related Files
 
 # Attachments

@@ -32,6 +32,11 @@ func TestAWorkerWaitsForItsServerInThePoller(t *testing.T) {
 	if !ok {
 		t.Fatal("polled() is not a file")
 	}
+	defer in.Close()
+	// Neither file holds the other's descriptor.
+	if err := handed.Close(); err != nil {
+		t.Fatal(err)
+	}
 	if err := in.SetReadDeadline(time.Now().Add(10 * time.Second)); err != nil {
 		t.Fatalf("the worker's stdin cannot be polled: %v", err)
 	}
@@ -41,5 +46,10 @@ func TestAWorkerWaitsForItsServerInThePoller(t *testing.T) {
 	text := make([]byte, 5)
 	if _, err := io.ReadFull(in, text); err != nil || string(text) != "frame" {
 		t.Errorf("read %q, %v", text, err)
+	}
+	// The end of the stream, which is how a server ends its worker.
+	write.Close()
+	if n, err := in.Read(text); n != 0 || err != io.EOF {
+		t.Errorf("read %d bytes, %v, want the end of the stream", n, err)
 	}
 }
