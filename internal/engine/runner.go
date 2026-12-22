@@ -461,6 +461,9 @@ type Request struct {
 	// through item by item (see lineageView). The runner sets it; a request
 	// built anywhere else has none and pairs by origin alone, as before.
 	lineage *lineageView
+	// inputs is what $input reads, made once for each invocation. A request
+	// built anywhere else has none and makes it for every item.
+	inputs *inputView
 	// NodeBranches is, by name, the output of each earlier node that the node
 	// being executed is connected to, which `$('Name').all()`, `.first()` and
 	// `.last()` read when not told another: n8n's default. A node missing
@@ -2565,6 +2568,7 @@ func cloneRequest(request Request) Request {
 		// Shared, not copied: the runner only appends runs between
 		// invocations, and a walk reads runs that are already recorded.
 		lineage: request.lineage,
+		inputs:  &inputView{},
 	}
 	for key, value := range request.Env {
 		cloned.Env[key] = value

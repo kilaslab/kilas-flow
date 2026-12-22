@@ -46,6 +46,9 @@ type nodeRead struct {
 	lengths []int
 	latest  int
 	branch  int
+	// listed is what all made, for an expression that reads the view's list
+	// again. One expression evaluates one view, on one goroutine.
+	listed *[]any
 }
 
 // list is one read of the node's output as all, first and last spell it.
@@ -57,7 +60,7 @@ type nodeRead struct {
 // does not have it. The run may be the node's latest by its number or as
 // n8n's -1; an earlier one is refused rather than answered with the latest —
 // the same words the Code node's read and `$items(name, output, run)` use.
-func (read nodeRead) list(label string, args []any) ([]any, error) {
+func (read nodeRead) list(label string, args []any) ([]map[string]any, error) {
 	output := -1
 	if len(args) > 0 && !isNullish(args[0]) {
 		index, ok := wholeIndex(args[0])
@@ -73,15 +76,15 @@ func (read nodeRead) list(label string, args []any) ([]any, error) {
 	}
 	if output < 0 {
 		if start, count, ok := outputSlice(read.lengths, len(read.items), read.branch); ok {
-			return wrapItems(read.items[start : start+count]), nil
+			return read.items[start : start+count], nil
 		}
-		return wrapItems(read.items), nil
+		return read.items, nil
 	}
 	start, count, ok := outputSlice(read.lengths, len(read.items), output)
 	if !ok {
 		return nil, fmt.Errorf("%s %s", label, noOutputMessage(read.name, strconv.Itoa(output)))
 	}
-	return wrapItems(read.items[start : start+count]), nil
+	return read.items[start : start+count], nil
 }
 
 // nodeReadOf reads the state a node view carries for `.all()`, `.first()` and
@@ -94,6 +97,51 @@ func nodeReadOf(receiver any) (nodeRead, bool) {
 	}
 	read, ok := wrapper[nodeReadKey].(nodeRead)
 	return read, ok
+}
+
+// all is the list `$('Name').all` reads: the output the node being evaluated is
+// connected to. It is made when it is read. Every item of a node resolves its
+// own view of `$('Name')`, and wrapping the whole list for each of them took the
+// square of its length whichever member the expression wanted.
+func (read nodeRead) all() []any {
+	if *read.listed == nil {
+		items := read.items
+		if start, count, ok := outputSlice(read.lengths, len(read.items), read.branch); ok {
+			items = read.items[start : start+count]
+		}
+		*read.listed = wrapItems(items)
+	}
+	return *read.listed
+}
+
+// member is one named member of an object. A node view's list comes before a
+// field of the item that has its name.
+func member(object map[string]any, name string) (any, bool) {
+	if name == nodeItemsKey {
+		if read, ok := nodeReadOf(object); ok {
+			return read.all(), true
+		}
+	}
+	value, found := object[name]
+	return value, found
+}
+
+// members is an object with every member it has, for a reader that walks them
+// all: a node view with its list and without the runtime's bookkeeping, and any
+// other object as it is.
+func members(object map[string]any) map[string]any {
+	read, ok := nodeReadOf(object)
+	if !ok {
+		return object
+	}
+	whole := make(map[string]any, len(object))
+	for key, value := range object {
+		if key != nodeReadKey {
+			whole[key] = value
+		}
+	}
+	whole[nodeItemsKey] = read.all()
+	return whole
 }
 
 // NodeItem is one node's output as an expression sees it.
@@ -630,19 +678,15 @@ func nodeWrapper(name string, item NodeItem, ctx Context, branch int) map[string
 	case ctx.ItemIndex >= 0 && ctx.ItemIndex < len(item.Items):
 		current = item.Items[ctx.ItemIndex]
 	}
-	read := item.Items
-	if start, count, ok := outputSlice(item.OutputLengths, len(item.Items), branch); ok {
-		read = item.Items[start : start+count]
-	}
 	value := itemWrapper(anyMap(current), nil)
 	value["binary"] = item.Binary
-	value[nodeItemsKey] = wrapItems(read)
 	value[nodeReadKey] = nodeRead{
 		name:    name,
 		items:   item.Items,
 		lengths: item.OutputLengths,
 		latest:  item.LatestRun(),
 		branch:  branch,
+		listed:  new([]any),
 	}
 	if item.Paired != nil {
 		value["item"] = itemWrapper(item.Paired, nil)

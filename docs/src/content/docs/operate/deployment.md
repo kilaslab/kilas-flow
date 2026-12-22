@@ -34,6 +34,14 @@ database the server cannot write to. `scripts/smoke-docker.sh` proves exactly
 this shape — non-root image, bind mount, health, OpenAPI document, SPA
 fallback, and the database file appearing on the host.
 
+Give the container a memory limit (`--memory`, or `resources.limits` in
+Kubernetes) and the server keeps itself to 70 per cent of it where it can,
+leaving the rest to JavaScript workers and the system. A run that needs more
+still gets it. Set `GOMEMLIMIT` to choose the number yourself, for instance
+where Code nodes hold a lot of data: what their workers may take is set by
+[`code.javascript_max_concurrent`](/operate/configuration-reference/#codejavascript_max_concurrent)
+and [`code.javascript_heap_ceiling_mb`](/operate/configuration-reference/#codejavascript_heap_ceiling_mb).
+
 What it gives up: SQLite tolerates a single writer, so the pool is pinned to
 one connection and every execution worker serialises on it. One process, one
 file, no replication. Backups are file copies; see

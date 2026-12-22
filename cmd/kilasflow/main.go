@@ -192,6 +192,9 @@ func run(args []string) error {
 
 	log := newLogger(cfg.Log)
 	log.Info("starting kilasflow", "version", version, "role", string(role), "config", *configPath, "config_named", configNamed)
+	if limit := limitMemory(os.DirFS("/sys/fs/cgroup")); limit > 0 {
+		log.Info("the heap is held to the container's memory", "limitMiB", limit>>20)
+	}
 
 	// Binary storage is on by default, so this only fires when an operator
 	// turned it off. It fires because the symptom otherwise appears much later

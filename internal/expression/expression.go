@@ -381,11 +381,8 @@ func plainValue(value any) (any, error) {
 		return values, nil
 	case map[string]any:
 		fields := make(map[string]any, len(typed))
-		for key, entry := range typed {
+		for key, entry := range members(typed) {
 			if _, refused := entry.(lineageError); refused {
-				continue
-			}
-			if _, bookkeeping := entry.(nodeRead); bookkeeping {
 				continue
 			}
 			converted, err := plainValue(entry)

@@ -622,16 +622,33 @@ func nodeReadMethod(name string, pick func([]any) any) func(any, []any) (any, er
 			if err != nil {
 				return nil, err
 			}
-			return pick(list), nil
+			return pick(wrapItems(needed(name, list))), nil
 		}
 		if len(args) > 0 {
 			return nil, fixed(0).check(name, len(args))
+		}
+		if source, ok := receiver.(inputSource); ok {
+			return pick(wrapItems(needed(name, source.items()))), nil
 		}
 		list, ok := listFrom(receiver)
 		if !ok {
 			return nil, fmt.Errorf("%s() needs a list or a node", name)
 		}
 		return pick(list), nil
+	}
+}
+
+// needed is as much of a list as the read of that name looks at. Every item of a
+// node may ask for the first one, and wrapping the whole list for each of them
+// takes the square of its length.
+func needed(name string, items []map[string]any) []map[string]any {
+	switch {
+	case len(items) < 2 || name == "all":
+		return items
+	case name == "first":
+		return items[:1]
+	default:
+		return items[len(items)-1:]
 	}
 }
 
@@ -1239,18 +1256,17 @@ func FunctionNames() []string {
 // listFrom accepts a plain list, a node wrapper or an input port.
 //
 // `$('Name').first()` reads a node while `$json.tags.first()` reads a list, and
-// both are forms an imported workflow uses. A node carries its items under the
-// key nodeItemsKey, so unwrapping it here keeps one function serving both
+// both are forms an imported workflow uses. A node answers with its items to the
+// name nodeItemsKey, so unwrapping it here keeps one function serving both
 // rather than two spellings of the same idea.
 func listFrom(receiver any) ([]any, bool) {
 	switch typed := receiver.(type) {
 	case []any:
 		return typed, true
 	case map[string]any:
-		if list, ok := typed[nodeItemsKey].([]any); ok {
-			return list, true
-		}
-		return nil, false
+		value, _ := member(typed, nodeItemsKey)
+		list, ok := value.([]any)
+		return list, ok
 	case inputSource:
 		return typed.all(), true
 	default:
