@@ -566,6 +566,23 @@ describe('ChatSession', () => {
 				return { session, fake, replies, abandoned };
 			}
 
+			it("hands the reply its question's limit, so the host knows a late one for what it is", async () => {
+				const limits: (string | undefined)[] = [];
+				for (const resumeAt of ['2026-12-22T09:01:00Z', undefined]) {
+					const session = new ChatSession({
+						...host(async () => responders([], { id: 'exec_wait', status: 'waiting', waitingChatMessage: 'Which size?', resumeAt })).value,
+						respondsWithNodes: () => true,
+						reply: async (_executionId, _payload, _onEvent, _after, until) => {
+							limits.push(until);
+							return responders(['Large it is.'], { id: 'exec_wait' });
+						}
+					});
+					await session.send('a shirt');
+					await session.send('Large');
+				}
+				expect(limits).toEqual(['2026-12-22T09:01:00Z', undefined]);
+			});
+
 			it('stops waiting at the limit, and a message too late starts a new run', async () => {
 				const { session, fake, abandoned } = await asked(async () => {
 					throw new ApiError(409, 'This run is not waiting for a chat reply.');

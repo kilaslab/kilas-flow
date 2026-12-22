@@ -84,7 +84,7 @@
 		running?: boolean;
 		onSendChat: (payload: ChatSendPayload, onEvent: (event: ExecutionEvent) => void) => Promise<ExecutionResource>;
 		/** Answers a Respond to Chat node's question in a run the chat started; absent, a waiting run is not answered here. */
-		onReplyChat?: (executionId: string, payload: ChatSendPayload, onEvent: (event: ExecutionEvent) => void, after: number) => Promise<ExecutionResource>;
+		onReplyChat?: (executionId: string, payload: ChatSendPayload, onEvent: (event: ExecutionEvent) => void, after: number, until?: string) => Promise<ExecutionResource>;
 		/** Cancels a run left waiting for the chat's answer: the session is reset, or the editor left (`leaving`). */
 		onAbandonChat?: (executionId: string, leaving?: boolean) => Promise<void>;
 		onFocusIssue?: (issue: CanvasValidationIssue) => void;
@@ -109,9 +109,9 @@
 		nodes: () => chatNodes,
 		busy: () => running,
 		respondsWithNodes: () => chatResponseNodes,
-		reply: (executionId, payload, onEvent, after) => {
+		reply: (executionId, payload, onEvent, after, until) => {
 			if (!onReplyChat) throw new Error(m.editor_chat_reply_unavailable());
-			return onReplyChat(executionId, payload, onEvent, after);
+			return onReplyChat(executionId, payload, onEvent, after, until);
 		},
 		abandon: (executionId, leaving) => onAbandonChat?.(executionId, leaving) ?? Promise.resolve()
 	});

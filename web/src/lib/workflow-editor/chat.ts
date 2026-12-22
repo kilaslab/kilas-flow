@@ -1,5 +1,7 @@
 import type { ExecutionNodeRunResource, ExecutionResource } from '#lib/api/generated/models/index.js';
 
+import { hasStatus } from './save-feedback';
+
 /** The editor-only chat start. Execute must never fire this node with `{}`. */
 export const CHAT_TRIGGER_TYPE = 'kilasflow.chatTrigger';
 
@@ -255,6 +257,17 @@ export function chatResponderReplies(execution: ExecutionResource, nodes: NamedN
 		replies.push({ kind: 'silent' });
 	}
 	return replies;
+}
+
+/**
+ * Whether an answer was refused because it came after the question's own
+ * limit (`until`): the run went on without it, so the same message starts a
+ * new run, as the public chat's does. A run its workflow does not keep is gone
+ * (404) once it has finished. The same refusal of a question with no limit is
+ * a failure like any other.
+ */
+export function chatReplyTooLate(error: unknown, until: string | undefined): boolean {
+	return until !== undefined && (hasStatus(error, 409) || hasStatus(error, 404));
 }
 
 /**

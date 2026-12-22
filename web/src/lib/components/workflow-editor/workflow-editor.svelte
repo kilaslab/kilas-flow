@@ -48,9 +48,11 @@
 		 * Answers the question a Respond to Chat node asked in a run the Chat
 		 * panel started, instead of starting a run: the host posts the reply
 		 * to that execution and follows it on, its stream opened after event
-		 * `after` (the pause). Only the Chat panel sets it.
+		 * `after` (the pause). `until` is the question's own limit, when it has
+		 * one: an answer refused after it is no failure, since the panel sends
+		 * the message again as a new run. Only the Chat panel sets it.
 		 */
-		chatReply?: { executionId: string; sessionId: string; chatInput: string; after: number };
+		chatReply?: { executionId: string; sessionId: string; chatInput: string; after: number; until?: string };
 		/**
 		 * The Chat panel started or answered this run, so a question its
 		 * Respond to Chat node asks is the panel's to answer. Any other run
@@ -2405,8 +2407,8 @@
 	 * run it already started goes on, so nothing is saved first (an edit made
 	 * while it waited is the next run's).
 	 */
-	async function replyChat(executionId: string, payload: ChatSendPayload, onEvent: (event: ExecutionEvent) => void, after: number): Promise<ExecutionResource> {
-		const execution = await trackedRun({ chatReply: { executionId, sessionId: payload.sessionId, chatInput: payload.chatInput, after }, onEvent, chat: true });
+	async function replyChat(executionId: string, payload: ChatSendPayload, onEvent: (event: ExecutionEvent) => void, after: number, until?: string): Promise<ExecutionResource> {
+		const execution = await trackedRun({ chatReply: { executionId, sessionId: payload.sessionId, chatInput: payload.chatInput, after, until }, onEvent, chat: true });
 		if (!execution) {
 			throw new Error(m.editor_chat_send_failed({ error: m.workflows_run_watch_stopped() }));
 		}

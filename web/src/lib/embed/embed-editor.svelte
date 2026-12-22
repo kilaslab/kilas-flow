@@ -15,6 +15,7 @@
 	import WorkflowEditor, { type RunSelection, type WorkflowHistoryHost } from '#lib/components/workflow-editor/workflow-editor.svelte';
 	import EmbedBrandBar from './embed-brand-bar.svelte';
 	import { embedControls, type EmbedSession } from './session.svelte';
+	import { runFailure } from './run-failure';
 	import { parseHostCommand, type CommandReply, type ParsedCommand } from './commands';
 	import { DRAIN_PAGE_LIMIT, drainPages, headerCursor, readPage } from '#lib/dashboard/cursor-page.js';
 	import { activationFailure, activationNotices, dismissNotice, type ActivationNoticeView } from '#lib/workflow-editor/activation.js';
@@ -419,6 +420,8 @@
 		runIssues = [];
 		runMessage = null;
 		const token = ++pollingRun;
+		// A chat reply the server has not taken yet, which it may refuse as too late.
+		let unanswered = selection?.chatReply;
 		try {
 			// Same rule as the dashboard: a named trigger runs that subgraph only.
 			// Chat sends the message payload on the same endpoint.
@@ -436,6 +439,7 @@
 					? await runWorkflowDraft(currentWorkflow.id, request.body)
 					: await runWorkflow(currentWorkflow.id, request.body);
 			if (queued.status !== 202) throw new Error(m.workflows_unexpected_workflow_run());
+			unanswered = undefined;
 			lastExecutionId = queued.data.id;
 			runMessage = m.workflows_run_queued();
 			// The host heard of a resumed run when it began.
@@ -468,9 +472,12 @@
 				throw new Error(runError);
 			}
 		} catch (error) {
-			runError = message(error);
-			runIssues = withNodeNames(validationIssuesFromApiError(error), currentWorkflow.latestVersion.document.nodes);
-			notifyHost('error', { code: 'run-failed', message: runError });
+			const failure = runFailure(error, unanswered);
+			if (failure) {
+				runError = failure.message;
+				runIssues = withNodeNames(validationIssuesFromApiError(error), currentWorkflow.latestVersion.document.nodes);
+				notifyHost('error', failure);
+			}
 			throw error;
 		} finally {
 			if (token === pollingRun) running = false;
