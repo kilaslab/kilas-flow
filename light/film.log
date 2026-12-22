@@ -1,0 +1,5 @@
+
+Running 1 test using 1 worker
+
+[1/1] film/embed.spec.ts:172:1 › two customers of one SaaS, each in its own brand
+  1 passed (55.4s)
