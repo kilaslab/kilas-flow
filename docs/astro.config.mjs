@@ -67,6 +67,7 @@ const sidebar = [
 			{ label: 'Credentials', slug: 'concepts/credentials' },
 			{ label: 'Data tables', slug: 'guides/data-tables' },
 			{ label: 'JavaScript code', slug: 'guides/code-javascript' },
+			{ label: 'Vector search', slug: 'guides/vector-search' },
 			{ label: 'API endpoints', slug: 'concepts/api-endpoints' },
 			{ label: 'Sign up and log in', slug: 'guides/sign-up-and-log-in' },
 			{ label: 'Chat Trigger', slug: 'concepts/chat-trigger' },

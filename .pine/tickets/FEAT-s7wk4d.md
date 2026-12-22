@@ -1,7 +1,7 @@
 ---
 id: FEAT-s7wk4d
 title: 'Website: a new home page and look, and docs a newcomer can follow'
-status: doing
+status: done
 priority: high
 labels:
     - docs
@@ -24,6 +24,6 @@ The site at kilaslab.github.io/kilas-flow looked dated beside the product (the o
 
 # Notes
 
-- 1: foundation and home page. 2: newcomer pages. 3: the rest of the docs.
+- PR 435: foundation and home page. The second PR: the newcomer pages, then the rest of the docs.
 - `docs/src/lib/release.mjs` says whether the framework components are on npm; flip it when they are.
 - The recordings and pictures are of the product on demo data; the chat answer in one picture is scripted, and the page says so.

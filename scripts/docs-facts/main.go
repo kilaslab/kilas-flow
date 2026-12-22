@@ -111,8 +111,6 @@ func facts() ([]fact, error) {
 			body: func() (string, error) { return cli.RenderExitCodeReference(), nil }},
 		{name: "catalogue size", path: "docs/src/content/docs/concepts/node-registry.md",
 			begin: catalogueBegin, end: catalogueEnd, body: size},
-		{name: "catalogue size", path: "docs/src/content/docs/start/what-kilasflow-is.md",
-			begin: catalogueBegin, end: catalogueEnd, body: size},
 		{name: "credential types", path: "docs/src/content/docs/concepts/credentials.md",
 			begin: credentialsBegin, end: credentialsEnd,
 			body: func() (string, error) {

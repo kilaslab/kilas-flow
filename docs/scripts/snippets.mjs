@@ -11,7 +11,8 @@
  * A block says how it is verified with an HTML comment on the line above its
  * opening fence. Starlight renders nothing for it:
  *
- *   <!-- snippet: e2e provision -->       run by a Playwright spec, by that id
+ *   <!-- snippet: e2e provision -->       run by a Playwright spec (or
+ *                                         scripts/smoke-quickstart-docker.mjs), by that id
  *   <!-- snippet: source path/to/file --> copied from that file, compared with it
  *
  * A `js` or `ts` block with no comment is type-checked against the SDK's own

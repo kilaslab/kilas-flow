@@ -1,137 +1,106 @@
 ---
-title: What KilasFlow is
-description: The shape of the product, what it does today, and the things it deliberately does not do yet.
+title: Introduction
+description: KilasFlow is a workflow engine you put inside your own product. This page says what it does, how it is put together, and what it can't do yet.
 ---
 
-KilasFlow is a workflow engine. A workflow is a directed graph of nodes: one of
-them is a trigger, the rest transform data, call HTTP APIs, query databases, run
-a language model, branch, loop, or hand off to another workflow. The engine
-compiles that graph, runs it against a durable queue, and records every node's
-input and output so a run can be inspected afterwards.
+A **workflow** is a set of connected steps, called nodes. The first one is a
+trigger: a schedule, a webhook, a chat message, an event from your app. The rest
+do the work: call an API, read a database, ask a language model, decide, repeat,
+wait. You draw it in an editor, and KilasFlow runs it.
 
-It exists because the alternative for a SaaS product that wants to offer
-automation to its customers is either to build a workflow engine or to embed
-somebody else's, and the obvious candidate to embed is licensed in a way that a
-white-label, multi-tenant product cannot use. KilasFlow is Apache-2.0 and
-reimplements the interchange format rather than the software, which is why it
-can read and write n8n's workflow JSON without containing any n8n code.
+Two groups of people use it:
 
-## What it is made of
+- **Your customers**, in your app. You embed the editor, and each customer
+  builds their own automations in it, under your name and in your colours.
+- **Your own team**, in KilasFlow's dashboard or through its API.
 
-The whole product is one Go binary. The editor is a SvelteKit application
-compiled to static files and embedded into that binary with `go:embed`, so the
-API and the user interface are served by the same process on the same origin.
-There is no separate frontend to deploy, no reverse proxy to configure between
-them, and no CORS to think about in the default deployment.
+If you are new, read these in order:
 
-Persistence defaults to SQLite at `./data/kilasflow.db` using a pure-Go driver,
-so the binary has no cgo dependency and no database to install. PostgreSQL is
-the supported alternative for anything that needs more than one process to read
-the same data. Those two are the whole list — MySQL and MariaDB are supported as
-databases a *workflow* can connect to through the SQL nodes, but not as the
-engine's own store.
+1. [Installation](/start/install/): a few minutes, with Docker.
+2. [Your first workflow](/start/first-workflow/): ten minutes. You build a
+   small API that prices an order.
+3. [Embed quickstart](/guides/embed-quickstart/): the editor inside an app of
+   your own, for two customers.
 
-## What works today
+## How it is put together
 
-The engine, the editor, the node registry, encrypted credential storage, the
-expression evaluator, webhook and cron triggers, sub-workflows, durable waits,
-opt-in authentication, the n8n importer and exporter, and the embedded-editor
-session flow are all implemented and covered by tests.
+KilasFlow is one Go program. The API, the workers that run workflows, and the
+editor are all in the same file, so there is one thing to deploy.
 
-<!-- generated:catalogue-size -->
-A default install serves 157 distinct node types across 166 type-and-version pairs: 153 types (160 pairs) compiled into the binary, counting the `kilasflow.unsupported` import placeholder for nodes KilasFlow does not implement, and 4 types (6 pairs) from the declarative packs it ships with.
-<!-- /generated:catalogue-size -->
+It stores everything in one database: SQLite by default, PostgreSQL when you
+choose it. The queue is a table in that database, so there is no Redis and no
+message broker to run. (Your workflows can also talk to MySQL and MariaDB, but
+KilasFlow does not keep its own data there.)
 
-[`GET /api/v1/node-types`](/reference/api/) is the list of record, and the
-sentence above is generated from the registrations behind it, so it cannot go
-stale unnoticed.
+When a workflow starts, its run goes into the queue and a worker picks it up. By
+default KilasFlow records what went into every step and what came out, and you
+can open any run later to see both. If a run has to wait, for an hour or for
+someone's answer, it is saved and gives its worker back.
 
-Imported n8n JavaScript Code nodes run as written, on a JavaScript engine
-linked into the binary rather than on Node.js, and a new one can be added from
-the palette; see [Code (JavaScript)](/guides/code-javascript/). Python Code nodes are kept, shown and exported back, but do not
-run. The other Code node runs Go, compiled to WebAssembly.
+## What is in it
 
-Execution is asynchronous. `POST /api/v1/workflows/{id}/run` writes a queued
-execution and returns `202` immediately; a pool of workers claims work from the
-database under a lease that the worker renews while it lives, so an execution
-whose worker dies is picked up again rather than lost — up to a reclaim cap,
-after which it settles as failed instead of being re-run for ever. Progress is
-readable as a server-sent event stream.
+More than 150 nodes: HTTP, SQL databases, files, Slack, Telegram, WhatsApp, Google
+Sheets, AI models and more. [All nodes](/reference/node-catalogue/) describes
+each of them. If one you need is missing, you can call any HTTP API, write
+JavaScript, or [add your own nodes](/guides/build-nodes-for-your-api/).
 
-Waiting is durable too. A `Wait` node does not hold its worker: the execution is
-parked in storage with status `waiting`, a checkpoint and a single-use resume
-token, and it continues from that checkpoint when its deadline arrives or when
-something calls its resume URL. A pause of a day costs a row, not a worker.
+KilasFlow also reads and writes n8n's workflow files. It is not a copy of n8n and
+contains none of its code: the part that reads and writes those files was written
+from scratch. [Import from n8n](/guides/n8n-migration/) says what an import keeps.
 
-## What is not there yet
+The licence is Apache-2.0. You may embed KilasFlow, put your own name on it, and
+sell what you build with it.
 
-These are the gaps most likely to matter to somebody evaluating the project, and
-they are listed here rather than left to be discovered.
+## What it can't do yet
 
-**Authentication is implemented and off by default.** With `auth.enabled` false
-— the default — nothing in `/api/v1` requires a credential, and reaching the
-port is equivalent to being an administrator; the server says so in its log at
-every start. Turned on, every operation under `/api/v1` except health,
-readiness, login and logout needs either a signed-in session cookie or a Bearer
-API key: `/api/v1/auth/*` signs a person in, `/api/v1/api-keys` mints machine
-keys for the tenant that issued them, and `/api/v1/stream-tickets` mints the
-single-use ticket a browser needs for an event stream, where it cannot set a
-header. An embed session token is accepted in place of either and grants
-strictly less than both. The served document says the same: `/api/openapi.json`
-declares the two credentials — a Bearer `apiKey` scheme and a cookie `session`
-scheme — and, when `auth.enabled` is on, requires one of them at the document
-root, with health, readiness, login and logout marked off explicitly. The
-default is off for a reason rather than out of laziness: turning identity on for
-an installation with no account and no key would answer every request with `401`
-and lock its operator out, so enabling it with no signing key refuses to start
-instead. Until an operator enables it, KilasFlow must be deployed behind
-something that authenticates and must not be exposed directly to the internet.
+**Sign-in is off until you turn it on.** Until then, everyone who can reach the
+server is its administrator, and the log says so at every start. [Turn it
+on](/start/install/#turning-authentication-on) before you put it on a network.
+There is no single sign-on: people use an email and a password, and programs use
+an API key.
 
-**A tenant is a scope, not an isolation boundary.** Every stored row carries a
-tenant identifier and every repository call takes a tenant scope, and a
-request's tenant is now resolved from whatever authenticated it — an embed
-session first, then the signed-in session or the API key. A row belonging to
-another tenant therefore does not fail a permission check; it does not exist.
-What stays thin is what a tenant *is*: an id, a name, timestamps and a small
-settings document the operator changes live (today, the tenant's own rate
-limits), while which node types it may see stays in the operator's
-configuration. All tenants share the same tables in the same database, so the
-separation is only ever as good as the `WHERE` clause that enforces it. And with authentication
-off, which is the default, every caller is the operator and every request
-resolves to the one tenant named `default`.
+**Your customers share one database.** Each customer is a
+[tenant](/operate/tenants/). Every row names its tenant, and every query asks for
+one tenant's rows, so one customer's request never finds another's. But they are
+the same tables in the same database. If you need a hard wall between two
+customers, run two installs. [What separates
+tenants](/concepts/tenancy-and-embedding/) goes into detail.
 
-**Waiting is durable; crashing is not.** A suspended execution resumes from its
-checkpoint, but a worker that dies mid-run is a different path: the reclaimed
-execution re-runs from the beginning, so a node with a non-idempotent side
-effect can perform it twice. Two ceilings bound a suspension: a single wait is
-refused past seven days, and a wait that resumes on a call and is never called
-fails by name at its own deadline — 24 hours when the node names none — rather
-than staying parked for ever. A wait inside a called sub-workflow is refused
-outright, because a child runs inline in its caller.
+**A run cut off by a crash starts again from its first step.** If the server
+dies in the middle of a run, another worker picks the run up and repeats it. A
+step that had already charged a card can charge it again, so where the service
+accepts an idempotency key (a name for the call, so that it counts once), send
+one. A run that was waiting is safe: it continues from where it stopped.
 
-**Outbound events go to one endpoint per tenant, and only when you set it.** A
-tenant that names no endpoint hears nothing when a run finishes or fails. Once it
-does, KilasFlow posts signed, retried events to it and keeps a delivery log
-([Notifications](/operate/notifications/)); there is no way to subscribe several
-endpoints. [Get notified of results](/guides/get-notified/) compares this with
-polling, the event stream and an error workflow.
+**A run stops after two minutes** unless its workflow sets another limit. Time
+spent waiting does not count.
 
-**Scheduling is single-process.** The cron scheduler claims due rows
-transactionally, so a second instance will not double-fire, but distributed
-scheduling is not designed yet.
+**One wait lasts seven days at most.** A step that waits for a call, and names
+no deadline, gives up after 24 hours. A workflow called by another workflow
+cannot wait at all.
 
-There is no external queue or broker: the queue is a table in the same database
-as everything else. For the deployments this is aimed at, that is a feature — it
-is one fewer thing to run — but it is a ceiling, and worth knowing about before
-you reach it.
+**Results go to one address per tenant.** KilasFlow can post an event to your
+backend when a run ends, signed and retried, but to a single address for each
+tenant, and only once you set it. [Get the results](/guides/get-notified/)
+compares the ways.
 
-## Where the details are
+**Python code does not run.** An imported Python step is kept and shown, so you
+can rewrite it in JavaScript. A Go step needs a Go toolchain beside the server,
+which the Docker image does not include.
 
-The [concepts](/concepts/architecture/) section describes how each piece works —
-the execution model, the node registry, credentials, items and lineage, webhooks,
-tenancy and the embed boundary — and the [HTTP API reference](/reference/api/) is
-generated from the running server's own OpenAPI document rather than written by
-hand. The doc comments on the Go packages under `internal/` remain the closest
-description of the code itself, and the repository's
-[`README.md`](https://github.com/kilaslab/kilas-flow/blob/main/README.md) covers
-building it, running it and laying it out.
+**It is version 0.x.** A release can change how something works. The
+[changelog](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md) names
+every change that you could notice.
+
+## Where to look next
+
+- To see how runs, items and expressions work, start with [Triggers and
+  webhooks](/concepts/webhooks/) and [How a run
+  works](/concepts/execution-model/).
+- To drive KilasFlow from your backend, read [Start a
+  workflow](/guides/trigger-workflows/).
+- To run it for real, read [Deployment](/operate/deployment/) and
+  [Security](/operate/security/).
+- A coding agent can read these pages as [`llms.txt`](/llms.txt), and use
+  KilasFlow through its command line, or over MCP, the protocol agents use to find
+  tools.

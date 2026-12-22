@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -179,6 +181,45 @@ func TestTheSecretVariablesTheProductDocumentsAreNotReportedAsUnknown(t *testing
 	})
 	if strings.TrimSpace(warnings) != "" {
 		t.Errorf("a documented secret variable was warned about:\n%s", warnings)
+	}
+}
+
+// The Compose files hand the whole .env to the server, so every variable they
+// read for themselves reaches it. Read from the files, so that one added there
+// and forgotten here fails.
+func TestTheVariablesOnlyComposeReadsAreNotReportedAsUnknown(t *testing.T) {
+	files, err := filepath.Glob("../../compose*.yaml")
+	if err != nil || len(files) < 4 {
+		t.Fatalf("found %d Compose files, error %v", len(files), err)
+	}
+	known := fieldPaths()
+	// Named by codingagent.runner_token_env, so the server reads it as well.
+	const runnerToken = "KILASFLOW_CODINGAGENT_RUNNER_TOKEN"
+	pattern := regexp.MustCompile(`\$\{(KILASFLOW_[A-Z0-9_]+)`)
+	composeOnly := map[string]bool{}
+	for _, file := range files {
+		content, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, match := range pattern.FindAllStringSubmatch(string(content), -1) {
+			if variable := match[1]; !known[envKeyToPath(variable)] && variable != runnerToken {
+				composeOnly[variable] = true
+				t.Setenv(variable, "a-value")
+			}
+		}
+	}
+	if !maps.Equal(composeOnly, composeVariables) {
+		t.Errorf("the Compose files read %v for themselves, composeVariables has %v", composeOnly, composeVariables)
+	}
+
+	warnings := captureWarnings(t, func() {
+		if _, err := Load(filepath.Join(t.TempDir(), "absent.yaml")); err != nil {
+			t.Fatalf("Load() error = %v", err)
+		}
+	})
+	if strings.TrimSpace(warnings) != "" {
+		t.Errorf("a variable of the Compose files was warned about:\n%s", warnings)
 	}
 }
 

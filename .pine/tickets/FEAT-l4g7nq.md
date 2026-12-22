@@ -22,6 +22,7 @@ Code node as well.
 - [x] A JWT node signs, verifies and decodes with the `jwtAuth` credential. Only the credential's own algorithm is accepted. Errors repeat neither the token nor the secret.
 - [x] Redis Set stores only if the key is missing, or only if it exists, in one command, and says which.
 - [x] An export to n8n says what does not carry over.
+- [x] A failed SQL statement says which rule it broke (`code`, `constraint`, `column`), so a duplicate can be told from an outage.
 - [x] A guide builds sign up, log in and a protected endpoint.
 
 # Decisions

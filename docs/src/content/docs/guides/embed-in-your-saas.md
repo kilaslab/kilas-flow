@@ -1,30 +1,26 @@
 ---
-title: Embed KilasFlow in your SaaS
-description: A walk through the two example host apps, a Next.js one and a SvelteKit one, that put the editor, the run history and the data table grid inside a two-tenant SaaS. Every excerpt is the apps' own code, and CI drives both apps in a browser.
+title: Example apps
+description: Two complete apps, in Next.js and SvelteKit, that put the editor, run history and data tables in front of two customers.
 ---
 
-Orderly is a pretend order-management SaaS that gives its customers
-automations, built on KilasFlow and shown under Orderly's brand. It lives in the
-repository twice, once per stack, with the same pages:
+Orderly is a pretend order-management product. Its customers build their own
+automations inside it, in KilasFlow's editor, under Orderly's brand. The
+repository holds the same app twice:
 
 - `examples/nextjs`: Next.js 16 App Router with `@kilaslab/flow-react`.
 - `examples/sveltekit`: SvelteKit 3 with `@kilaslab/flow-svelte`.
 
-This page reads their code in the order a request meets it. Orderly has two
-customers, Acme Coffee and Birch Books, each a KilasFlow tenant with its own API
-key, and three users: Ana (Acme admin), Vic (Acme viewer) and Bima (Birch
-admin).
+Use them to see a whole integration working, or as a start for your own. The
+rule both follow is that the browser never holds an API key: only the app's
+backend does.
 
-**This page is checked.** Every excerpt below is compared with the example's
-file on each change, so it cannot drift from code that runs. CI's **Embed
-example apps** job builds both apps and drives each one in a browser against a
-real KilasFlow: sessions minted, the editor loaded, a test order's run in the
-run history and its row in the grid, and Acme failing to reach Birch's
-automation.
+Orderly has two customers, Acme Coffee and Birch Books. Each is a KilasFlow
+tenant with its own API key. Three people use the app: Ana (Acme admin), Vic
+(Acme viewer) and Bima (Birch admin).
 
-For the concepts behind each step, keep the
+For the reasons behind each step, see the
 [SaaS integration playbook](/guides/saas-playbook/) and
-[Embedding and multi-tenancy](/guides/embedding/) open beside this page.
+[Embedding and multi-tenancy](/guides/embedding/).
 
 ## Run the apps
 

@@ -744,6 +744,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   comparison with n8n and what is not built yet. The site uses the editor's
   colours, typefaces and mark, follows the reader's light or dark setting, and
   its sidebar opens only the group being read. Every page keeps its address.
+- **The documentation starts where a newcomer does.** Four short pages lead from
+  the install to the editor inside a page of your own, and the last of them now
+  needs only Docker, Node and pnpm. Every other guide opens with what it is for.
 - **PostgreSQL and Redis nodes keep their connections between runs.** Opening
   one was most of what a short query cost: an endpoint that reads one row
   answers in half the time, and a server handles more than twice as many.
@@ -1017,6 +1020,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Fixed
 
+- **The server no longer warns about settings that are Docker Compose's.**
+  Setting `KILASFLOW_HOST_PORT` or `KILASFLOW_IMAGE` in `.env`, as the Compose
+  files ask, made it log that the key "matches nothing and was ignored".
 - An execution's canvas names an agent's ports as the editor does, in rows,
   instead of printing three or four names over each other.
 - **An object an expression builds leaves out what is not there.**
