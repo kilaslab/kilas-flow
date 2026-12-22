@@ -17,7 +17,7 @@ Running 36 tests using 2 workers
 [9/36] showcase/hosted-chat.spec.ts:106:1 › 39 the chat widget open on a host page
 [10/36] showcase/hosted-chat.spec.ts:137:1 › 40 a public Chat Trigger’s settings with its chat address
 [11/36] showcase/shop-backend.spec.ts:166:1 › 50 a backend made of workflows
-[12/36] showcase/shop-backend.spec.ts:224:1 › 55 a request that failed, found, explained and run again
+[12/36] showcase/shop-backend.spec.ts:225:1 › 55 a request that failed, found, explained and run again
 [13/36] showcase/tour.spec.ts:117:1 › 01 workflows list
 [14/36] showcase/tour.spec.ts:125:1 › 02 editor with an AI agent
 [15/36] showcase/tour.spec.ts:132:1 › 03 editor after a run, node detail open
@@ -42,4 +42,4 @@ Running 36 tests using 2 workers
 [34/36] showcase/tour.spec.ts:570:1 › 34 an unsupported step from an import, with Replace node
 [35/36] showcase/tour.spec.ts:582:1 › 35 a workflow’s Executions tab, its runs beside the one picked
 [36/36] showcase/tour.spec.ts:598:1 › 36 the chat and its run in the dock under the canvas
-  36 passed (1.4m)
+  36 passed (1.6m)
