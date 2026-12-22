@@ -38,5 +38,7 @@
 	"schedules_error_list": "Unexpected schedule-list response",
 	"schedules_error_workflows": "Unexpected workflow-list response",
 	"schedules_error_save": "Unexpected schedule-save response",
-	"schedules_confirm_delete": "Delete the schedule {cron} for {name}? It will stop firing."
+	"schedules_delete_title": "Delete {name}?",
+	"schedules_delete_description": "This schedule stops firing. The workflow and its past runs stay. This cannot be undone.",
+	"schedules_deleting": "Deleting…"
 }

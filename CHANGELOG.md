@@ -951,6 +951,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 - The canvas's library credit link renders at the type scale's 11px floor instead of the library's 10px.
 
+- Deleting a schedule, or several ticked workflows, asks in the app's own dialog instead of the browser's confirm box: in the app's language and theme, with a failure shown where it was asked, and with focus on the next row afterwards. When some of the ticked workflows cannot be deleted the rest still go, and the ones that stay remain ticked with the reason; one failure used to stop the rest and leave deleted rows on screen.
+
 - A node whose settings are invalid keeps its "!" mark on the canvas after a run. The badge of the last run used to take its place, which left a red ring as the only sign, hard to tell from a red logo such as Gmail's; the mark now moves to the other corner.
 
 - An imported n8n Extract From File text or JSON read with no destination

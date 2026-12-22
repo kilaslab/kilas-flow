@@ -45,6 +45,7 @@
 		type WorkflowActiveFilter,
 		type WorkflowSort
 	} from '#lib/dashboard/workflow-list.js';
+	import { deleteEach } from '#lib/dashboard/bulk-delete.js';
 	import { DRAIN_PAGE_LIMIT, drainPages, headerCursor, readPage, type CursorPage } from '#lib/dashboard/cursor-page.js';
 	import { describedBy, focusFirstInvalid, FormErrors } from '#lib/dashboard/form-errors.svelte.js';
 	import { RequestGuard } from '#lib/dashboard/request-guard.js';
@@ -138,6 +139,10 @@
 	let deleteError = $state<string | null>(null);
 	let bulkBusy = $state(false);
 	let bulkError = $state<string | null>(null);
+	let bulkDeleteOpen = $state(false);
+	// What the bulk delete dialog names and will delete, fixed when it opens.
+	let bulkTarget = $state<{ ids: string[]; active: number; preview: string }>({ ids: [], active: 0, preview: '' });
+	let bulkDeleteError = $state<string | null>(null);
 
 	// Read from the drained list rather than through a query object: the rows
 	// are also used inside a snippet, where the `!isPending && !isError`
@@ -385,29 +390,47 @@
 		}
 	}
 
-	async function bulkDelete() {
-		if (bulkBusy || selected.size === 0) return;
-		const names = allRows.filter((entry) => selected.has(entry.id)).map((entry) => entry.name);
-		const preview = names.slice(0, 3).join(', ') + (names.length > 3 ? ` ${m.workflows_and_more({ count: names.length - 3 })}` : '');
-		if (!confirm(m.workflows_bulk_delete_confirm({ count: names.length, preview }))) return;
-		bulkBusy = true;
+	function askBulkDelete() {
+		// Read from the list: a ticked workflow that is gone from it, deleted in
+		// another tab, is not counted or named.
+		const chosen = allRows.filter((entry) => selected.has(entry.id));
+		if (bulkBusy || chosen.length === 0) return;
+		const names = chosen.slice(0, 3).map((entry) => entry.name).join(', ');
+		bulkTarget = {
+			ids: chosen.map((entry) => entry.id),
+			active: chosen.filter((entry) => entry.active).length,
+			preview: chosen.length > 3 ? `${names} ${m.workflows_and_more({ count: chosen.length - 3 })}` : names
+		};
 		bulkError = null;
-		try {
-			for (const id of selected) {
-				await deleteWorkflow(id);
-			}
-			const gone = selected;
-			const count = gone.size;
-			const focusNext = rowFocus.leaving(rows.findIndex((row) => gone.has(row.id)) + 1);
-			selected = new Set();
-			await loadWorkflows();
-			focusNext(false);
-			toast.success(count === 1 ? m.workflows_bulk_deleted_one_toast() : m.workflows_bulk_deleted_toast({ count }));
-		} catch (error) {
-			bulkError = message(error);
-		} finally {
+		bulkDeleteError = null;
+		bulkDeleteOpen = true;
+	}
+
+	async function confirmBulkDelete() {
+		if (bulkBusy || bulkTarget.ids.length === 0) return;
+		bulkBusy = true;
+		bulkDeleteError = null;
+		const result = await deleteEach(bulkTarget.ids, deleteWorkflow);
+		if (result.deleted.length === 0) {
+			// Nothing went, so the dialog still describes what would: it keeps
+			// the reason and stays for another try.
+			bulkDeleteError = result.firstFailure;
 			bulkBusy = false;
+			return;
 		}
+		const gone = new Set(result.deleted);
+		const count = gone.size;
+		// The list's first child is its header, so row 0 is its second.
+		const focusNext = rowFocus.leaving(rows.findIndex((row) => gone.has(row.id)) + 1);
+		selected = result.failed === 0 ? new Set() : new Set([...selected].filter((id) => !gone.has(id)));
+		await loadWorkflows();
+		bulkBusy = false;
+		// What could not be deleted stays selected, and so does the button that
+		// opened the dialog: focus goes back to it by itself.
+		if (result.failed === 0) focusNext(bulkDeleteOpen);
+		bulkDeleteOpen = false;
+		if (result.failed === 0) toast.success(count === 1 ? m.workflows_bulk_deleted_one_toast() : m.workflows_bulk_deleted_toast({ count }));
+		else bulkError = m.workflows_bulk_delete_partial({ deleted: count, failed: result.failed, message: result.firstFailure ?? '' });
 	}
 
 	function toggleSelected(id: string, on: boolean) {
@@ -537,7 +560,7 @@
 			<p class="text-xs font-medium">{m.workflows_selected({ count: selected.size })}</p>
 			<Button variant="outline" disabled={bulkBusy} onclick={() => void bulkSetActive(true)}>{m.workflows_activate()}</Button>
 			<Button variant="outline" disabled={bulkBusy} onclick={() => void bulkSetActive(false)}>{m.workflows_deactivate()}</Button>
-			<Button variant="ghost" class="text-destructive" disabled={bulkBusy} onclick={() => void bulkDelete()}>{m.workflows_delete()}</Button>
+			<Button variant="ghost" class="text-destructive" disabled={bulkBusy} onclick={askBulkDelete}>{m.workflows_delete()}</Button>
 			<Button variant="ghost" disabled={bulkBusy} onclick={() => (selected = new Set())}>{m.workflows_clear()}</Button>
 		</div>
 	{/if}
@@ -691,6 +714,25 @@
 			<Dialog.Footer>
 				<Button type="button" variant="outline" onclick={() => (deleteOpen = false)} disabled={rowBusyID !== null}>{m.workflows_cancel()}</Button>
 				<Button type="button" variant="destructive" onclick={() => void confirmDelete()} disabled={rowBusyID !== null}>{rowBusyID ? m.workflows_deleting() : m.workflows_delete()}</Button>
+			</Dialog.Footer>
+		</Dialog.Content>
+	</Dialog.Root>
+
+	<!-- Closing is refused while the deletes are in flight: they would carry on
+	     behind a dialog that no longer shows what they did. -->
+	<Dialog.Root bind:open={bulkDeleteOpen} onOpenChange={(next) => { if (!next && bulkBusy) bulkDeleteOpen = true; }}>
+		<Dialog.Content aria-describedby="bulk-delete-description" onCloseAutoFocus={rowFocus.onCloseAutoFocus}>
+			<Dialog.Header>
+				<Dialog.Title>{m.workflows_bulk_delete_title({ count: bulkTarget.ids.length })}</Dialog.Title>
+				<Dialog.Description id="bulk-delete-description">
+					{m.workflows_bulk_delete_description({ preview: bulkTarget.preview })}
+					{#if bulkTarget.active > 0}{bulkTarget.ids.length === 1 ? m.workflows_delete_active_note() : m.workflows_bulk_delete_active_note({ count: bulkTarget.active })}{/if}
+				</Dialog.Description>
+			</Dialog.Header>
+			{#if bulkDeleteError}<p role="alert" class="text-sm text-destructive">{bulkDeleteError}</p>{/if}
+			<Dialog.Footer>
+				<Button type="button" variant="outline" onclick={() => (bulkDeleteOpen = false)} disabled={bulkBusy}>{m.workflows_cancel()}</Button>
+				<Button type="button" variant="destructive" onclick={() => void confirmBulkDelete()} disabled={bulkBusy}>{bulkBusy ? m.workflows_deleting() : m.workflows_delete()}</Button>
 			</Dialog.Footer>
 		</Dialog.Content>
 	</Dialog.Root>

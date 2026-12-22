@@ -103,20 +103,78 @@ test('a schedule is deleted through its row menu, and focus moves to the next on
 	await apiJson(server.baseURL, 'POST', `/workflows/${workflow.id}/activate`);
 	for (const cron of ['0 1 * * *', '0 2 * * *']) await createSchedule(server.baseURL, { workflowId: workflow.id, cron, active: true });
 	await page.goto(`${server.baseURL}/schedules`);
-	await expect(page.getByRole('button', { name: 'Edit E2E Row Schedule (0 1 * * *)', exact: true })).toBeVisible();
-
-	const deleteWithKeyboard = async (accept: boolean) => {
-		page.once('dialog', (dialog) => void (accept ? dialog.accept() : dialog.dismiss()));
-		await openMenu(page, 'E2E Row Schedule (0 1 * * *)');
-		await page.keyboard.press('Enter');
-	};
-	await deleteWithKeyboard(false);
-	await expect(actions(page, 'E2E Row Schedule (0 1 * * *)')).toBeFocused();
-	await deleteWithKeyboard(true);
-	await expect(actions(page, 'E2E Row Schedule (0 1 * * *)')).toHaveCount(0);
-	await expect(actions(page, 'E2E Row Schedule (0 2 * * *)')).toBeFocused();
+	const name = 'E2E Row Schedule (0 1 * * *)';
+	await expect(page.getByRole('button', { name: `Edit ${name}`, exact: true })).toBeVisible();
+	await destroyWithKeyboard(page, name, 'Delete', `Delete ${name}?`, 'Delete', actions(page, 'E2E Row Schedule (0 2 * * *)'));
+	await expect(actions(page, name)).toHaveCount(0);
 	const left = await apiJson(server.baseURL, 'GET', '/schedules');
 	expect(left.map((schedule: { cron: string }) => schedule.cron)).toEqual(['0 2 * * *']);
+});
+
+test('a schedule that cannot be deleted keeps its row and says why in the dialog', async ({ page, server }) => {
+	const workflow = await createWorkflow(server.baseURL, manualWorkflowDocument('E2E Kept Schedule'));
+	await apiJson(server.baseURL, 'POST', `/workflows/${workflow.id}/activate`);
+	await createSchedule(server.baseURL, { workflowId: workflow.id, cron: '0 3 * * *', active: true });
+	await page.route('**/api/v1/schedules/*', (route) =>
+		route.request().method() === 'DELETE'
+			? route.fulfill({ status: 409, contentType: 'application/problem+json', body: JSON.stringify({ title: 'Conflict', status: 409, detail: 'the schedule is busy' }) })
+			: route.fallback()
+	);
+	await page.goto(`${server.baseURL}/schedules`);
+	const name = 'E2E Kept Schedule (0 3 * * *)';
+	await openMenu(page, name);
+	await page.keyboard.press('Enter');
+	const dialog = page.getByRole('dialog');
+	await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+	await expect(dialog.getByRole('alert')).toHaveText('the schedule is busy');
+	await dialog.getByRole('button', { name: 'Cancel' }).click();
+	await expect(actions(page, name)).toBeFocused();
+	await expect(page.getByRole('alert').filter({ hasText: 'the schedule is busy' })).toBeVisible();
+});
+
+test('ticked workflows are deleted together after the app’s own dialog, and focus moves to the next row', async ({ page, server }) => {
+	const names = ['E2E Bulk A', 'E2E Bulk B', 'E2E Bulk C', 'E2E Bulk D'];
+	const ids: string[] = [];
+	for (const name of names) ids.push((await createWorkflow(server.baseURL, manualWorkflowDocument(name))).id);
+	await apiJson(server.baseURL, 'POST', `/workflows/${ids[1]}/activate`);
+	await page.goto(`${server.baseURL}/app/workflows?q=E2E+Bulk&sort=name`);
+	for (const name of names.slice(0, 3)) await page.getByRole('checkbox', { name: `Select ${name}`, exact: true }).check();
+	const remove = page.getByRole('main').getByRole('button', { name: 'Delete', exact: true });
+	const dialog = page.getByRole('dialog');
+
+	// Cancelling deletes nothing and gives focus back.
+	await remove.focus();
+	await page.keyboard.press('Enter');
+	await expect(dialog.getByRole('heading', { name: 'Delete 3 workflows?' })).toBeVisible();
+	await expect(dialog).toContainText('E2E Bulk A, E2E Bulk B, E2E Bulk C. Executions stay in history. This cannot be undone.');
+	await expect(dialog).toContainText('1 of them is active');
+	await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+	await page.keyboard.press('Enter');
+	await expect(dialog).toBeHidden();
+	await expect(remove).toBeFocused();
+
+	// One of the three is refused: the others go, and it stays ticked with the reason.
+	let refuse = true;
+	await page.route(`**/api/v1/workflows/${ids[2]}`, (route) =>
+		refuse && route.request().method() === 'DELETE'
+			? route.fulfill({ status: 409, contentType: 'application/problem+json', body: JSON.stringify({ title: 'Conflict', status: 409, detail: 'the workflow is busy' }) })
+			: route.fallback()
+	);
+	await page.keyboard.press('Enter');
+	await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+	await expect(dialog).toBeHidden();
+	await expect(page.getByRole('alert').filter({ hasText: '2 deleted. 1 could not be deleted: the workflow is busy' })).toBeVisible();
+	await expect(page.getByRole('checkbox', { name: 'Select E2E Bulk C', exact: true })).toBeChecked();
+	await expect(remove).toBeFocused();
+
+	refuse = false;
+	await page.keyboard.press('Enter');
+	await expect(dialog.getByRole('heading', { name: 'Delete 1 workflow?' })).toBeVisible();
+	await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+	await expect(dialog).toBeHidden();
+	await expect(actions(page, 'E2E Bulk D')).toBeFocused();
+	const left = await apiJson(server.baseURL, 'GET', '/workflows');
+	expect(left.map((workflow: { id: string }) => workflow.id).filter((id: string) => ids.includes(id))).toEqual([ids[3]]);
 });
 
 test('a waiting run is stopped from its row, which then offers the menu of a finished one', async ({ page, server }) => {

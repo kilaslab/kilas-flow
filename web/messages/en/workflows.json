@@ -33,7 +33,7 @@
   "workflows_delete": "Delete",
   "workflows_clear": "Clear",
   "workflows_and_more": "and {count} more",
-  "workflows_bulk_delete_confirm": [
+  "workflows_bulk_delete_title": [
     {
       "declarations": [
         "input count",
@@ -43,11 +43,28 @@
         "countPlural"
       ],
       "match": {
-        "countPlural=one": "Delete 1 workflow ({preview})? This cannot be undone.",
-        "countPlural=other": "Delete {count} workflows ({preview})? This cannot be undone."
+        "countPlural=one": "Delete 1 workflow?",
+        "countPlural=other": "Delete {count} workflows?"
       }
     }
   ],
+  "workflows_bulk_delete_active_note": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "1 of them is active: deleting it stops its triggers.",
+        "countPlural=other": "{count} of them are active: deleting them stops their triggers."
+      }
+    }
+  ],
+  "workflows_bulk_delete_description": "{preview}. Executions stay in history. This cannot be undone.",
+  "workflows_bulk_delete_partial": "{deleted} deleted. {failed} could not be deleted: {message}",
   "workflows_empty_title": "Build your first flow",
   "workflows_empty_body": "A workflow starts as a private draft, then grows into the automation your product needs.",
   "workflows_samples_heading": "Or start from a sample",
