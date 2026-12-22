@@ -22,13 +22,14 @@
   <a href="CHANGELOG.md">Changelog</a>
 </p>
 
-![The KilasFlow editor after a run: an AI agent with a model and a calculator tool on the canvas, the chat it answered in and its logs docked underneath](.github/assets/editor.png)
+![The KilasFlow editor after a run: an AI agent with a model, memory and a stock-check tool on the canvas, with the chat it answered and its logs docked underneath](.github/assets/editor.png)
 
 KilasFlow is a visual workflow engine. You draw a workflow on a canvas: a trigger
 (webhook, API endpoint, schedule, form, chat, Gmail, Slack, Telegram, WhatsApp
 and more), then nodes that call APIs, query databases, branch, loop, wait for a
 person, or run an AI agent with tools and memory. Every run goes through a durable queue,
-and every node's input and output is kept so you can inspect it afterwards.
+and by default every node's input and output is kept so you can inspect it
+afterwards.
 
 ## Why KilasFlow
 
@@ -40,8 +41,8 @@ and every node's input and output is kept so you can inspect it afterwards.
   expressions (`{{ $json.email }}`), items and paired-item lineage, and export
   it back. Of the 500 most-viewed templates on n8n.io,
   [more than 360](internal/interop/n8n/templates/COVERAGE.md) import ready to run
-  once you attach credentials; for the rest, the import report names what is left
-  to fix.
+  once you attach credentials; for most of the rest, the import report names what
+  is left to fix.
 - **Build APIs, not only automations.** An API Endpoint trigger turns a
   workflow into a route such as `GET /v1/orders/:id`, with auth, validation,
   rate limits and an OpenAPI document generated for you.
@@ -62,7 +63,8 @@ and every node's input and output is kept so you can inspect it afterwards.
 
 The latest release is `v0.1.0`. Everything below is on `main` and ships with
 the next one; the [quick start](#quick-start) builds `main`. The
-[changelog](CHANGELOG.md) has the full list.
+[changelog](CHANGELOG.md) has the full list, under `[Unreleased]` and `[0.2.0]`,
+which is written up but not tagged yet.
 
 **Chat**
 - A public Chat Trigger: a hosted chat page, or a `<kilasflow-chat>` widget
@@ -99,7 +101,7 @@ the next one; the [quick start](#quick-start) builds `main`. The
   Qdrant and Supabase vector stores with Cohere reranking; Postgres and Redis chat
   memory; and the MCP Server Trigger.
 - Gmail and Telegram can send a message and wait for the person's answer, and a
-  loop can go back through an If without a Loop node.
+  loop can go back through an If, with no Loop Over Items node (at most 100 passes).
 - The import dialog maps the sub-workflows a file calls, and the import report
   attaches missing credentials in place.
 
@@ -108,8 +110,8 @@ the next one; the [quick start](#quick-start) builds `main`. The
   table, JSON or schema, and fields you drag into parameters.
 - Expressions show their result as you type, and required fields that are empty
   are marked while you edit.
-- A visual pass over the canvas, menus, dialogs and pickers in both themes, held
-  by a visual regression suite in CI.
+- A visual pass over the canvas, menus, dialogs and pickers in both themes, with
+  visual regression tests in CI.
 
 **Operations**
 - Graceful shutdown: running work drains within `server.shutdown_timeout`.
@@ -118,8 +120,8 @@ the next one; the [quick start](#quick-start) builds `main`. The
 
 Coming from 0.1.0? Read
 [Upgrading from 0.1.0](https://kilaslab.github.io/kilas-flow/operate/upgrades/)
-first: some changes need an action, and two break CLI and MCP users
-(`--skills-used` and the MCP tool names).
+first: some changes need an action, including several for CLI and MCP users
+(`--skills-used`, the MCP tool names, signing in over MCP).
 
 <p>
   <img alt="Node view: input, parameters and output side by side, with the matching item highlighted" src=".github/assets/node-view.png" width="49%">
@@ -130,8 +132,8 @@ first: some changes need an action, and two break CLI and MCP users
 
 ### Docker
 
-You need Docker and nothing else. This builds the image from `main`, which takes
-several minutes the first time.
+You need Docker, plus `git`, `openssl` and `curl`. This builds the image from
+`main`, which can take a few minutes the first time.
 
 ```bash
 git clone https://github.com/kilaslab/kilas-flow && cd kilas-flow
@@ -140,8 +142,9 @@ cp .env.example .env
 printf 'KILASFLOW_ENCRYPTION_KEY=%s\n' "$(openssl rand -base64 32)" >> .env
 docker compose -f compose.yaml -f compose.build.yaml up -d --build
 
+# Once the server is up:
 curl -fsS http://localhost:8080/api/v1/ready
-# {"status":"ok","database":"ok",...}
+# {...,"status":"ok","database":"ok",...}
 ```
 
 Open **<http://localhost:8080/app/workflows>** and create a workflow, or import
@@ -153,12 +156,13 @@ is at <http://localhost:8080/docs>.
 - To run the released image instead of building, check out `v0.1.0`, set
   `KILASFLOW_IMAGE=ghcr.io/kilaslab/kilasflow:v0.1.0` in `.env` and run
   `docker compose up -d`. It has none of what is new above, the API builder
-  included. Pin the full version: `v0.1` and `latest` move on to later releases.
+  included, and it refuses a database that `main` has already migrated. Pin the
+  full version: `v0.1` and `latest` move on to later releases.
 
 > [!WARNING]
 > Authentication is **off** by default: anyone who can reach the port owns the
 > installation. Keep it on localhost, or turn it on as the
-> [install guide](https://kilaslab.github.io/kilas-flow/start/install/) shows
+> [install guide](https://kilaslab.github.io/kilas-flow/start/install/#turning-authentication-on) shows
 > before you expose it.
 
 ### From source
@@ -176,10 +180,12 @@ make build-all   # builds the editor and embeds it in bin/kilasflow
 KilasFlow runs with no configuration. To change a setting, copy
 `config.example.yaml` to `config.yaml` or set `KILASFLOW_<SECTION>_<KEY>`
 (for example `KILASFLOW_SERVER_PORT=9090`); environment variables win.
-Credentials are encrypted with AES-256-GCM under `KILASFLOW_ENCRYPTION_KEY`.
-[`.env.example`](.env.example) and the
+Credentials are encrypted with AES-256-GCM under `KILASFLOW_ENCRYPTION_KEY`; until
+you set it, the server runs but cannot store credentials.
+[`config.example.yaml`](config.example.yaml) and the
 [configuration reference](https://kilaslab.github.io/kilas-flow/operate/configuration-reference/)
-cover every key.
+cover every key; [`.env.example`](.env.example) has the ones a Compose install
+usually needs.
 
 ## Build an API
 
@@ -236,9 +242,9 @@ covers each.
 
 Start a workflow with a **Chat Trigger**, switch on **Make chat public** and
 activate it. In the default mode the chat's address is a full-page chat you can
-link to. For a chat on your own page, set **Mode** to **Embedded chat widget**,
-list your site under **Allowed origins (CORS)**, and load the widget from your
-instance:
+link to. For a chat on your own page, set **Mode** to **Embedded chat widget** and
+load the widget from your instance. Any site may use it until you list yours under
+**Options › Allowed origins (CORS)**:
 
 ```html
 <script type="module" src="https://flows.example.com/chat-widget/v1/element.js"></script>
@@ -259,15 +265,16 @@ covers theming, authentication and the JavaScript API.
 ## Embed it in your product
 
 Your backend mints a short-lived embed session with a tenant key, and the page
-mounts the editor with it. The server needs authentication on and
-`KILASFLOW_EMBED_SIGNING_KEY` set; the
+mounts the editor with it. The server needs authentication on,
+`KILASFLOW_EMBED_SIGNING_KEY` set, and your page's origin in
+`KILASFLOW_EMBED_ALLOWED_ORIGINS`; the
 [embed quickstart](https://kilaslab.github.io/kilas-flow/guides/embed-quickstart/)
 walks through a complete host. For a whole two-tenant SaaS in your stack, read
 [the example apps](https://kilaslab.github.io/kilas-flow/guides/embed-in-your-saas/)
 in [`examples/`](examples/): Next.js with `@kilaslab/flow-react` and SvelteKit
 with `@kilaslab/flow-svelte`, tested in CI.
 
-![The editor embedded in the Next.js example app, in the customer's own colours](.github/assets/embedded-editor.png)
+![The editor embedded in an example app, in the customer's own colours](.github/assets/embedded-editor.png)
 
 > [!NOTE]
 > The React, Vue and Svelte packages are not on npm yet, and the SDK there is
@@ -341,7 +348,9 @@ const refresh = () => fetch('/api/kilasflow/session', { method: 'POST' }).then((
 ```
 </details>
 
-**Svelte 5**: `@kilaslab/flow-svelte` has the same components, with callback props (`onWorkflowSaved`) and `bind:this` for `save()`; see [`sdk-svelte/README.md`](sdk-svelte/README.md).
+**Svelte 5**: `@kilaslab/flow-svelte` has the same components, with callback props
+(`onWorkflowSaved`) and `bind:this` for `save()`; see
+[`sdk-svelte/README.md`](sdk-svelte/README.md) for the code.
 
 <details>
 <summary><strong>Any framework</strong>: <code>@kilaslab/flow-sdk</code></summary>
@@ -388,7 +397,8 @@ lists the known gaps.
 ## Documentation
 
 The docs live in [`docs/`](docs) and are published at
-<https://kilaslab.github.io/kilas-flow/>. Serve them locally with `make docs`.
+<https://kilaslab.github.io/kilas-flow/>. Serve them locally with
+`make docs`, after `pnpm install` in `docs/`.
 
 | | |
 | --- | --- |
