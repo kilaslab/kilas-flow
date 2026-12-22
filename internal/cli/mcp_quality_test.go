@@ -103,6 +103,14 @@ func TestMCPAnnotationsFollowWhatAVerbDoes(t *testing.T) {
 		"credential_update": {destructive: true, idempotent: true},
 		// A POST whose repetition changes nothing.
 		"workflow_activate": {destructive: true, idempotent: true},
+		// A merge patch is a PATCH whose repetition changes nothing.
+		"tenant_update": {destructive: true, idempotent: true},
+		// Minting twice makes two keys; resetting a password twice ends the
+		// sessions twice.
+		"api_key_create":            {destructive: true},
+		"tenant_users_set_password": {destructive: true},
+		"tenant_users_disable":      {destructive: true, idempotent: true},
+		"endpoint_list":             {readOnly: true},
 		// A GET that can write a local file over another.
 		"workflow_export": {destructive: true, idempotent: true},
 		// Local mutators.
@@ -532,7 +540,15 @@ func TestMCPInlineDocumentsAreOfferedWhereverFileIs(t *testing.T) {
 			documents[tool.name], _ = property["description"].(string)
 		}
 	}
-	want := []string{"credential_create", "credential_update", "workflow_create", "workflow_import", "workflow_validate"}
+	want := []string{
+		"credential_create", "credential_update", "workflow_create", "workflow_import", "workflow_validate",
+		"embed_create_session", "tenant_users_create", "tenant_users_set_password",
+	}
+	// The documents that carry a secret: these descriptions say so.
+	secret := map[string]bool{
+		"credential_create": true, "credential_update": true,
+		"tenant_users_create": true, "tenant_users_set_password": true,
+	}
 	got := make([]string, 0, len(documents))
 	for name := range documents {
 		got = append(got, name)
@@ -542,8 +558,8 @@ func TestMCPInlineDocumentsAreOfferedWhereverFileIs(t *testing.T) {
 	}
 	for name, description := range documents {
 		warns := strings.Contains(description, "transcript")
-		if strings.HasPrefix(name, "credential_") != warns {
-			t.Errorf("%s document description = %q; only a credential's should warn about the transcript", name, description)
+		if secret[name] != warns {
+			t.Errorf("%s document description = %q; warns about the transcript = %v, want %v", name, description, warns, secret[name])
 		}
 	}
 }

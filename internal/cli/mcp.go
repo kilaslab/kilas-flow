@@ -917,6 +917,10 @@ var mcpArgDescriptions = map[string]string{
 	"column name":                 "The column's name, as datastore_get lists it.",
 	"new column name":             "The column's new name.",
 	"tenant id":                   "The tenant's identifier, as tenant_list returns it.",
+	"new tenant id":               "The identifier the new tenant gets. It appears in URLs and on every row of that tenant, and it cannot be changed.",
+	"user id":                     "The account's identifier, as tenant_users returns it.",
+	"api key id":                  "The key's identifier, as api_key_list returns it, never the key itself.",
+	"endpoint key id":             "The endpoint key's identifier, as endpoint_keys_list returns it, never the key itself.",
 	"pack directory or pack.json": "A pack directory or its pack.json, as a path on the machine this MCP server runs on.",
 	"skill name":                  "A skill's name, as skills_list returns it.",
 }
@@ -962,17 +966,27 @@ func mcpDocumentDescription(usage string, withFile bool) string {
 	if !withFile {
 		description = "The " + kind + " itself, as a JSON object; nothing is written to disk."
 	}
-	if strings.HasPrefix(kind, "credential") && !withFile {
-		description += " Its secret fields become part of the client's transcript."
-	} else if strings.HasPrefix(kind, "credential") {
-		// A credential document carries its secret, and an argument is part
-		// of the client's transcript. Inline is still offered — a client
-		// that cannot reach this disk has no other way — but the choice is
-		// the client's to make knowingly.
-		description += " Its secret fields become part of the client's transcript; file keeps them out of it."
+	if secret, carries := mcpSecretDocuments[strings.TrimSuffix(kind, " document")]; carries {
+		// A document that carries a secret puts it in an argument, and an
+		// argument is part of the client's transcript. Inline is still
+		// offered — a client that cannot reach this disk has no other way —
+		// but the choice is the client's to make knowingly.
+		description += " " + secret + " become part of the client's transcript"
+		if withFile {
+			description += "; file keeps them out of it"
+		}
+		description += "."
 	}
 
 	return description
+}
+
+// mcpSecretDocuments are the kinds of document that carry a secret, with what
+// in them is one. A test holds the list to the verbs that send one.
+var mcpSecretDocuments = map[string]string{
+	"credential": "Its secret fields",
+	"account":    "Its contents, the person's password included,",
+	"password":   "Its contents, the person's new password,",
 }
 
 // sentence ends a summary or a refusal the way a description reads: the tree's
