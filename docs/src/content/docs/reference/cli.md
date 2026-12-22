@@ -22,7 +22,7 @@ Two rules keep it honest:
   entry per node type and version) to
   answer "what does httpRequest take?" is the wrong shape for an agent's context.
   The verbs that are local rather than remote — `version`, `help`, `context`,
-  `api <operation-id>`, `auth login`, `auth logout`, `pack validate`, the five
+  `api <operation-id>`, `auth login`, `auth logout`, the four `pack` verbs, the five
   `skills` verbs and `mcp serve` — either need no server or reach several
   operations, and each says so in its own section below.
 - **`kflow` is not an alias.** The stale `bin/kflow` binary was a build of the
@@ -187,6 +187,9 @@ token outright — see [Guardrails](#guardrails).
 | `kilasflow notification deliveries` | `list-notification-deliveries` | available |
 | `kilasflow embed create-session` | `create-embed-session` | available, *guarded* |
 | `kilasflow pack validate` | — (local; runs the pack loader) | available |
+| `kilasflow pack install` | — (local; the packs directory of the server on this machine) | available, *guarded* (`--yes` only) |
+| `kilasflow pack uninstall` | — (local; the same directory) | available, *guarded* (`--yes` only) |
+| `kilasflow pack list` | — (local; the same directory) | available |
 | `kilasflow skills list` \| `show` \| `install` \| `check` \| `export` | — (local; the bundle embedded in the binary) | available |
 | `kilasflow mcp serve` | — (local; publishes the command tree as MCP tools on stdin/stdout) | available |
 
@@ -204,9 +207,9 @@ verb nor a reason, and the reasons are these:
   obtained here would fail for whoever opened it. A person presses Connect in
   the editor.
 
-`kilasflow pack install` is in the design's tree and not in this binary. It has
-**no server operation behind it at all** — the pack surface is a local loader —
-so there is nothing for a verb to drive, guarded or not.
+Installing a node pack has no operation on purpose: it is a command for the
+operator of the server's machine, [`kilasflow pack
+install`](#kilasflow-pack-install-uninstall-and-list).
 
 ## The escape hatch: `kilasflow api <operation-id>`
 
@@ -1181,9 +1184,76 @@ kilasflow pack validate ./no-such-pack                    # exit 2: nothing was 
   `error.code = "invalid_pack"`, so a pipeline that installs a pack stops. The
   complete list travels under `error.detail.issues`, because the one-line message
   can only name the first.
-- Deliberately absent: `pack install`. The design marks it guarded, but the pack
-  surface is a **local loader with no server operation behind it**, so there is
-  nothing for a verb to drive and nothing for the guard to protect.
+
+## `kilasflow pack install`, `uninstall` and `list`
+
+These three are for the **operator of the machine the server runs on**. A pack is
+third-party code and requests, loaded once and served to every tenant, so
+nothing installs one over HTTP: there is no operation, no upload and no key that
+is enough. The commands call no server. They read and write the packs directory
+that server loads at startup, with the rights of whoever runs them.
+
+```bash
+kilasflow pack install ./my-pack --dir ./server-packs --dry-run   # what it adds and may reach; changes nothing
+kilasflow pack install ./my-pack --dir ./server-packs --yes
+kilasflow pack list --dir ./server-packs
+kilasflow pack install ./my-pack --dir ./server-packs --yes       # exit 5: that name is taken
+kilasflow pack install ./my-pack --dir ./server-packs --replace --yes
+kilasflow pack install ./my-pack --dir ./server-packs             # exit 3: no --yes
+kilasflow pack install https://example.com/pack.tgz --yes         # exit 2: a local directory only
+kilasflow pack uninstall my-pack --dir ./server-packs --yes
+kilasflow pack uninstall my-pack --dir ./server-packs --yes       # exit 4: nothing is installed as my-pack
+```
+
+- **Restart every process afterwards.** Packs are read at startup only. The API
+  and every worker need the same packs directory and a restart each. A workflow
+  that uses a node type no pack serves any more cannot be activated or run once
+  the server restarts.
+- **Which directory.** Without `--dir`, the one the server's own configuration
+  names: `packs.dir` in `config.yaml` in the working directory, or in the file
+  `--server-config` names, with `KILASFLOW_PACKS_DIR` over it. Run the command
+  where the server runs, with the server's environment, because a relative
+  `packs.dir` is relative to the working directory. `--config` is this CLI's own
+  file and has no say. With no directory configured the command exits 2.
+- **The digest is the approval.** What an operator approves is the SHA-256 of
+  `pack.json`, which also pins a module's bytes. A directory that brings a
+  `pack.sha256` is held to it. That proves the files belong together, not who made
+  them, so for a pack from somebody else pass `--sha256` with the digest its author
+  published; both have to match. With neither, the install exits 2 with
+  `error.code = "digest_required"` and prints the digest it computed. Bytes that do
+  not match exit 1 with `digest_mismatch`.
+- **It asks the next startup's question first.** The installed packs plus this one
+  go through the server's own loader, beside every node this build ships and
+  with `packs.visible_to` applied. A node type that is already served, a native
+  operation, a module that imports what its manifest does not declare or a
+  credential type declared two ways exits 1 with `invalid_pack`, and the packs
+  directory is as it was. An uninstall that would stop the server is refused the
+  same way. Only the JavaScript sidecar's packages are not part of the check.
+- **What is copied.** `pack.json`, a fresh `pack.sha256`, the module the manifest
+  names, and `README`, `CHANGELOG`, `LICENSE`, `COPYING` and `NOTICE` files.
+  `data.skipped` lists what stayed behind. A symbolic link, pipe or device in the
+  directory refuses the install, and so does a manifest over 8 MiB, a module over
+  64 MiB or a document over 1 MiB.
+- **It happens at once or not at all.** The pack is staged beside the live ones,
+  read back, and renamed into place. `--replace` keeps the old pack until the new
+  one is in; if the process dies between the two, the next install or uninstall
+  puts the old one back first. The files an install works with start with
+  `.kilasflow-pack-`, and the server ignores them. A second install at the same
+  time exits 5 with `pack_busy`, and a name that is taken exits 5 with
+  `already_installed`, showing both versions and digests.
+- `data.pack` says what the pack may do: `nodeType`, `version`, `kind`
+  (`requests`, `trigger` or `module`), `hosts` (every address the manifest names,
+  or the template that leaves it to a credential), `anyHost` (a module with the
+  `http` capability picks its own addresses, within the server's outbound policy),
+  `credentialTypes`, `addsCredentialTypes`, `visibleTo` and the module's
+  `capabilities`. `--dry-run` prints the same and needs no `--yes`.
+- `pack list` is a read. `loads` says whether a server started on the directory
+  now would load all of it, `problem` what it would stop with, and `ignored` the
+  entries a server passes over, such as a symbolic link.
+- **MCP.** `pack_install` and `pack_uninstall` are not tools, over stdio or HTTP:
+  what makes an install safe is a person who read the manifest and approved its
+  digest, and `confirm: true` is a value a model writes. An agent can prepare the
+  command and an operator runs it. `pack_list` is a tool over stdio only.
 
 ## `kilasflow skills`
 
@@ -1362,7 +1432,8 @@ kilasflow mcp serve   # the server comes from KILASFLOW_URL, the credential from
   `resources`, `prompts`, sampling and elicitation, which the
   adapter answers with `method not found` rather than declaring capabilities it
   does not implement; and the two verbs that are this process's own server modes
-  (`serve` and `mcp serve`), which are not published as tools.
+  (`serve` and `mcp serve`), which are not published as tools. `auth login`,
+  `pack install` and `pack uninstall` are withheld too: a person runs them.
 
 ### Over HTTP: `--http`
 
@@ -1411,7 +1482,8 @@ kilasflow mcp serve --http 8765   # serves http://127.0.0.1:8765/mcp until stopp
   `skills_check`, which have no use without the server's files, are not listed
   — a call naming one is answered with invalid params saying why. `auth_logout`
   is never a tool over HTTP, opt-in or not: the stored token it deletes is the
-  operator's. `context` cannot look in the server's skills directories either,
+  operator's. Neither is `pack_list`, which finds the packs directory through the
+  server's configuration. `context` cannot look in the server's skills directories either,
   so over HTTP it reports no installed bundle.
 - **`--http-allow-paths <dir>` lends one directory.** With it, every path a
   tool call names is opened through `os.Root` on that directory: a relative path
@@ -1481,7 +1553,7 @@ A real one, from this build against a local server:
   under `error.detail.body`, truncated to 4 KiB. `error.detail.execution`
   carries the record of a run that failed under `run --wait`, which is the one
   failure that is about the caller's work rather than about the call.
-  `error.detail.issues` carries every problem `pack validate` found, because
+  `error.detail.issues` carries every problem `pack validate` or `pack install` found, because
   its one-line message can only name the first.
 - `meta.operation` is the operation id, or the verb path for a local verb, so a
   log line can be traced back to the API call it came from.
@@ -1577,6 +1649,7 @@ refused: exit 1, as a full disk or a read-only mount is not a mistake in the
 call) and `error` (a local failure that is not an HTTP result). That is the
 generic vocabulary, not a closed set: a verb that can name a failure only it can
 produce raises its own code — `execution_failed`, `invalid_pack`,
+`digest_required`, `digest_mismatch`, `already_installed`, `pack_busy`,
 `stream_closed`, `timeout`, `skills_drift`, `install_conflict`,
 `bundle_unreadable`, `mcp_catalogue` (`mcp serve` could not build its tool list
 from the command tree) and `mcp_transport` (its stdio transport failed) — and
@@ -1706,9 +1779,9 @@ add|columns rename|columns drop|columns unique|files clear|clear`,
 `datastore rows delete`, `variable create|update|delete`, `schedule
 create|update|delete`, `tenant create|update|delete|create-key`, `tenant users
 create|disable|enable|set-password`, `api-key create|revoke`, `endpoint keys
-create|delete` and `embed create-session`. `pack install` also
-carries the mark in the design but has no server operation behind it — the pack
-surface is a local loader — so there is nothing for a verb to guard yet.
+create|delete`, `embed create-session` and `pack install|uninstall`. The last two
+change files on this machine and call no server, so consent is their only gate:
+no key is asked about, and `--dry-run` needs no `--yes` because it changes nothing.
 
 ### Saying which skills informed a write
 

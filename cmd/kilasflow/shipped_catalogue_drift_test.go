@@ -163,7 +163,18 @@ func parseFunction(t *testing.T, path string, source any, name string) *ast.Func
 
 func TestShippedCatalogueRegistersWhatRunRegisters(t *testing.T) {
 	run := registryCalls(parseFunction(t, "main.go", nil, "run"), "nodeRegistry")
-	shipped := registryCalls(parseFunction(t, "../../internal/shippedcatalogue/shippedcatalogue.go", nil, "Register"), "reg")
+	shipped := registryCalls(parseFunction(t, "../../internal/shippedcatalogue/shippedcatalogue.go", nil, "RegisterWithPacks"), "reg")
+	// LoadDir is LoadPacks over every directory of packs.dir, so the two are
+	// one call: `pack install` names the directories itself, because the pack
+	// it asks about is not in packs.dir yet.
+	for index, name := range shipped {
+		if name == "nodepack.LoadPacks" {
+			shipped[index] = "nodepack.LoadDir"
+		}
+	}
+	if !contains(shipped, "nodepack.LoadDir") {
+		t.Error("shippedcatalogue.RegisterWithPacks does not load the packs it is given, so `pack install` would check nothing")
+	}
 	if len(run) < 5 || len(shipped) < 4 {
 		t.Fatalf("found %d registry calls in run() and %d in Register(); the test is reading the wrong thing\nrun: %v\nshipped: %v",
 			len(run), len(shipped), run, shipped)
@@ -171,12 +182,12 @@ func TestShippedCatalogueRegistersWhatRunRegisters(t *testing.T) {
 
 	missing, extra, stale := compareRegistrations(run, shipped, runCallsThatAddNoShippedNode)
 	for _, name := range missing {
-		t.Errorf("run() hands the node registry to %s, and internal/shippedcatalogue.Register does not make that call.\n"+
+		t.Errorf("run() hands the node registry to %s, and internal/shippedcatalogue.RegisterWithPacks does not make that call.\n"+
 			"Add it to Register so the docs' catalogue size and the skills' node checks see what a default install serves; "+
 			"or, if it adds no node to a default install, name it in runCallsThatAddNoShippedNode with the reason.", name)
 	}
 	for _, name := range extra {
-		t.Errorf("internal/shippedcatalogue.Register calls %s on its registry, and run() never does: "+
+		t.Errorf("internal/shippedcatalogue.RegisterWithPacks calls %s on its registry, and run() never does: "+
 			"the catalogue it builds would hold nodes a default install does not serve", name)
 	}
 	for _, name := range stale {

@@ -848,7 +848,9 @@ stored XSS.
 
 ## Install: where the pack directory is
 
-An operator installs a pack by placing files in a configured directory and
+An operator installs a pack by placing files in a configured directory, by hand
+or with [`kilasflow pack
+install`](/reference/cli/#kilasflow-pack-install-uninstall-and-list), and
 restarting — no rebuild, no fork, no Go toolchain. Each immediate subdirectory
 of the packs directory is one pack:
 

@@ -50,6 +50,20 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   trigger or revision are refused when given but empty, so an unset shell
   variable does not widen what those commands do.
 
+- **`kilasflow pack install`, `uninstall` and `list` manage a server's node packs
+  from its own machine.** An install takes a local directory, holds it to the
+  digest you approve (`--sha256`, or the pack's `pack.sha256`), and runs the
+  server's own loader over the packs that would result before it changes
+  anything, so a pack that would stop the next startup never arrives. It is
+  staged and renamed into place, refuses symbolic links and oversized files,
+  replaces only with `--replace`, and shows what the pack adds and may reach
+  (`--dry-run` shows it and changes nothing). Every process still needs the packs
+  directory and a restart. There is no HTTP endpoint for it, and the two that
+  change something are not MCP tools. See the
+  [Agent CLI](docs/src/content/docs/reference/cli.md#kilasflow-pack-install-uninstall-and-list).
+  The pack loader now ignores directories whose name starts with
+  `.kilasflow-pack-`, which an unfinished install leaves.
+
 - **`datastore columns add` takes every column type,** with `--unique`,
   `--required`, `--default`, `--option`, `--references` and `--accept`.
 

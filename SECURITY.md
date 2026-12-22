@@ -88,6 +88,11 @@ vulnerability in KilasFlow:
 - **An attacker who already holds the encryption key, the config file or the
   database.** Those are the operator's secrets, and possession of them is
   assumed to be game over.
+- **A node pack the operator installed.** Installing a pack decides what the
+  server runs for every tenant, so it is left to whoever can write the packs
+  directory on the server's machine (`kilasflow pack install`). A way to get a
+  pack in without that right — over HTTP, over MCP, or past the approved digest —
+  is in scope, and so is a pack that reaches past what its manifest declares.
 - **Raw volume.** Exhausting the process by sending more requests than it can
   serve is what a reverse proxy and its rate limits are for. A report that a
   single request defeats a documented limit — `webhook.max_body_bytes`,

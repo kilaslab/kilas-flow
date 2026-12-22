@@ -25,7 +25,9 @@ var filesystemCalls = map[string]map[string]bool{
 	"io/ioutil":     nil, // every function
 	"github.com/kilaslab/kilas-flow/internal/nodepack": set("ValidateFile", "ValidateDir", "LoadDir",
 		"WritePackDir", "WriteChecksum"),
-	"github.com/kilaslab/kilas-flow/internal/skills": set("LoadDir"),
+	"github.com/kilaslab/kilas-flow/internal/skills":      set("LoadDir"),
+	"github.com/kilaslab/kilas-flow/internal/packinstall": set("Install", "Uninstall", "List"),
+	"github.com/kilaslab/kilas-flow/internal/config":      set("Load", "LoadExplicit"),
 }
 
 // filesystemAllowed are the places that may call them: the localFiles layer
@@ -37,6 +39,14 @@ var filesystemAllowed = map[string]bool{
 	"config.go readTokenFile":    true,
 	"config.go saveConfig":       true,
 	"mcp_http.go mcpBearerToken": true,
+	// The pack verbs that change or read the server's packs directory. No tool
+	// call reaches them over HTTP, and install and uninstall over stdio
+	// neither; requireOperator refuses one that would
+	// (TestPackVerbsAreTheOperatorsOverMCP).
+	"verbs_pack_install.go packTarget":       true,
+	"verbs_pack_install.go runPackInstall":   true,
+	"verbs_pack_install.go runPackUninstall": true,
+	"verbs_pack_install.go runPackList":      true,
 }
 
 func set(names ...string) map[string]bool {

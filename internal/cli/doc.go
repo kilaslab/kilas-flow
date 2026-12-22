@@ -11,12 +11,17 @@
 // `pack validate` runs the real loader, internal/nodepack, because a pack is
 // only validated against the loader that will run it — a second, lighter
 // interpretation would accept manifests the server then refuses, which is the
-// opposite of what a validation verb is for. That import is the package's only
-// non-test dependency outside itself and internal/skills, and it does reach the
-// engine and the database layer transitively. The cost is accepted deliberately:
+// opposite of what a validation verb is for. It does reach the engine and the
+// database layer transitively. The cost is accepted deliberately:
 // `go test ./internal/cli/...` links the database driver and the embedded
 // migrations even though no CLI code path opens a database, so a break in that
 // layer fails this package's build too.
+//
+// `pack install`, `uninstall` and `list` work on the packs directory of the
+// server on this machine, for the same reason through internal/packinstall: it
+// asks the shipped node catalogue plus the packs whether a server would start,
+// so it links the nodes too. internal/config is the server's own configuration
+// loader, which is what makes "the packs directory" mean the server's.
 //
 // The five `skills` verbs read the bundle out of the binary through
 // internal/skills, for the same reason and at a fraction of the cost: the

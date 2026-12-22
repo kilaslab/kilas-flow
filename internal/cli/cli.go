@@ -183,7 +183,7 @@ func run(verbs []Verb, env Env) (code int, handled bool) {
 	// refusal is about the intent the verb would carry out, so it must not
 	// depend on which server the caller pointed at, and it must not send
 	// anything.
-	if err := requireConfirmation(verb, flags.Yes, env); err != nil {
+	if err := requireConfirmation(verb, flags.Yes || previewing(fs, verb), env); err != nil {
 		return renderResult(env, ctx, err), true
 	}
 
@@ -286,6 +286,10 @@ func buildClient(ctx *Context) (*Client, error) {
 // design leaves untouched — so a non-empty list is exactly "this is an agent
 // token". The read goes through whoamiWith, on the invocation's own credential.
 //
+// A guarded verb marked Local (pack install) changes this machine and calls
+// no server, so no key has a say in it: the right to write the directory is the
+// authority, and the operating system holds it.
+//
 // An invocation with no server URL is left alone: the verb refuses that one
 // itself with a usage error naming every way to configure a URL, and a probe
 // against an empty base URL would report a network failure for what is the
@@ -306,7 +310,7 @@ func buildClient(ctx *Context) (*Client, error) {
 // confirmed "auth is off" lets the operation through, so the original 401
 // stands.
 func requireAuthority(ctx *Context, verb Verb) error {
-	if !verb.Guarded || verb.ConsentOnly || ctx.Client == nil || ctx.Client.BaseURL == "" {
+	if !verb.Guarded || verb.ConsentOnly || verb.Local || ctx.Client == nil || ctx.Client.BaseURL == "" {
 		return nil
 	}
 
