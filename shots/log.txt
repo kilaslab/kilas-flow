@@ -1,1 +1,8 @@
-
+before-home-desk-dark: eval "dark"
+before-home-phone-light: eval "light"
+before-home-desk-light: eval "light"
+before-home-phone-dark: eval "dark"
+before-install-desk-light: eval "light"
+before-install-phone-light: eval "light"
+before-install-phone-dark: eval "dark"
+before-install-desk-dark: eval "dark"
