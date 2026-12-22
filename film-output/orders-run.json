@@ -1,9 +1,9 @@
 {
  "rate": 4,
- "seconds": 4.9305,
- "frames": 597,
+ "seconds": 5.5505,
+ "frames": 547,
  "marks": {
-  "run": 0.55775,
-  "done": 2.73025
+  "run": 0.55525,
+  "done": 3.35025
  }
 }

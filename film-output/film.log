@@ -1,24 +1,39 @@
 
-Running 4 tests using 1 worker
+Running 10 tests using 1 worker
 
-[1/4] film/film.spec.ts:127:2 › macro › node picker
+[1/10] film/embed.spec.ts:132:1 › two customers of one SaaS, each in its own brand
+[2/10] film/film.spec.ts:114:2 › macro › chat typing, close
+film/film.spec.ts:114:2 › macro › chat typing, close
+FILM chat-type: 456 frames over 3.81 film seconds (rate 4)
+
+[3/10] film/film.spec.ts:127:2 › macro › node picker
 film/film.spec.ts:127:2 › macro › node picker
-picker scroll took 10420 ms
+picker scroll took 10422 ms
 
-FILM picker: 636 frames over 5.42 film seconds (rate 4)
+FILM picker: 580 frames over 4.87 film seconds (rate 4)
 
-[2/4] film/film.spec.ts:169:2 › macro › node view, items paired
-film/film.spec.ts:169:2 › macro › node view, items paired
-FILM node-view: 295 frames over 5.31 film seconds (rate 4)
+[4/10] film/film.spec.ts:166:2 › macro › node view, items paired
+film/film.spec.ts:166:2 › macro › node view, items paired
+FILM node-view: 290 frames over 5.31 film seconds (rate 4)
 
-[3/4] film/film.spec.ts:350:1 › chat run, wide
-film/film.spec.ts:350:1 › chat run, wide
-FILM chat-run: 520 frames over 5.44 film seconds (rate 4)
+[5/10] film/film.spec.ts:191:2 › macro › api monitoring
+film/film.spec.ts:191:2 › macro › api monitoring
+FILM api statuses {"200":343,"201":46,"400":3,"401":1}
 
-[4/4] film/film.spec.ts:372:1 › orders run, wide
-film/film.spec.ts:372:1 › orders run, wide
-FILM orders-run: 597 frames over 4.93 film seconds (rate 4)
+[6/10] film/film.spec.ts:251:2 › macro › data table
+[7/10] film/film.spec.ts:270:2 › macro › chat widget on a shop page
+film/film.spec.ts:270:2 › macro › chat widget on a shop page
+FILM widget: 590 frames over 4.88 film seconds (rate 4)
+
+[8/10] film/film.spec.ts:347:1 › chat run, wide
+film/film.spec.ts:347:1 › chat run, wide
+FILM chat-run: 533 frames over 5.57 film seconds (rate 4)
+
+[9/10] film/film.spec.ts:369:1 › orders run, wide
+film/film.spec.ts:369:1 › orders run, wide
+FILM orders-run: 547 frames over 5.55 film seconds (rate 4)
 
 FILM orders 200
 
-  4 passed (2.1m)
+[10/10] film/film.spec.ts:395:1 › api reference
+  10 passed (3.1m)
