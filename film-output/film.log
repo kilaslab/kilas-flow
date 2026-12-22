@@ -1,18 +1,12 @@
 
-Running 2 tests using 1 worker
+Running 1 test using 1 worker
 
-[1/2] film/film.spec.ts:127:2 › macro › node picker
+[1/1] film/film.spec.ts:127:2 › macro › node picker
 film/film.spec.ts:127:2 › macro › node picker
 FILM picker: 4320 px wide (density 3, clip scale 3)
 
-picker scroll took 33823 ms
+picker scroll took 78021 ms
 
-FILM picker: 244 frames over 4.85 film seconds (rate 13)
+FILM picker: 737 frames over 4.85 film seconds (rate 30)
 
-[2/2] film/film.spec.ts:166:2 › macro › node view, items paired
-film/film.spec.ts:166:2 › macro › node view, items paired
-FILM node-view: 4320 px wide (density 3, clip scale 3)
-
-FILM node-view: 162 frames over 5.31 film seconds (rate 34)
-
-  2 passed (4.8m)
+  1 passed (2.9m)
