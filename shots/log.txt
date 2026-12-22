@@ -1,2 +1,1 @@
-full-n8n-desk: FAILED page.screenshot: Protocol error (Page.captureScreenshot): Unable to encode screenshot
-full-n8n-phone: FAILED page.screenshot: Protocol error (Page.captureScreenshot): Screenshot clip dimensions are too large
+
