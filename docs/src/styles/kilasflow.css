@@ -225,9 +225,19 @@ body {
 	padding: 1rem 1.25rem;
 }
 
-/* On a phone the copy button is always there, over the end of a long line. */
+/* On a phone the copy button is always there. With a title it sits beside the
+   title, and without one it hides the end of a long first line. */
 .expressive-code .copy button {
 	background: var(--site-code);
+}
+.expressive-code .frame.has-title .copy {
+	inset-block-start: 0.125rem;
+}
+@media (hover: none) {
+	.expressive-code .copy button {
+		width: 2rem;
+		height: 2rem;
+	}
 }
 
 /* ------------------------------------------------------------- navigation */
