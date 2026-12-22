@@ -45,7 +45,11 @@ func TestFinishedHistoriesAreReleased(t *testing.T) {
 			t.Errorf("held %d streams, want a run somebody watches kept", streams)
 		}
 		reader.Close()
-		time.Sleep(2 * time.Minute)
+		time.Sleep(30 * time.Minute)
+		if streams, _, _ := broker.held(); streams != 1 {
+			t.Errorf("held %d streams, want the run kept while its reader may come back", streams)
+		}
+		time.Sleep(time.Hour)
 		if streams, _, _ := broker.held(); streams != 0 {
 			t.Errorf("held %d streams, want a run gone quiet for hours released", streams)
 		}
@@ -108,4 +112,42 @@ func TestSubscribingToNothingLeavesNothing(t *testing.T) {
 	if streams, _, _ := broker.held(); streams != 0 {
 		t.Errorf("held %d streams, want none", streams)
 	}
+}
+
+// A run released while it was quiet can still go on here. A client that comes
+// back with the last id it saw gets every event since, and is told of the ones
+// it missed; a run it reads from the start is not reported as cut short.
+func TestARunReleasedWhileQuietResumesItsNumbering(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		broker := NewBroker(BrokerOptions{})
+		for range 5 {
+			broker.Publish(Event{TenantID: "t", ExecutionID: "a", Type: NodeCompleted})
+		}
+		time.Sleep(2 * time.Hour)
+		if streams, _, _ := broker.held(); streams != 0 {
+			t.Fatalf("held %d streams, want the quiet run released", streams)
+		}
+		for _, id := range []string{"a", "new"} {
+			for range 8 {
+				broker.Publish(Event{TenantID: "t", ExecutionID: id, Type: NodeCompleted})
+			}
+		}
+		for _, check := range []struct {
+			id        string
+			after     uint64
+			truncated bool
+		}{{"a", 5, false}, {"a", 3, true}, {"a", 0, false}, {"new", 0, false}} {
+			subscription := broker.Subscribe("t", check.id, check.after)
+			subscription.Close()
+			replayed := 0
+			for range subscription.Events() {
+				replayed++
+			}
+			if replayed != 8 || subscription.Truncated() != check.truncated {
+				t.Errorf("%s after %d: replayed %d events, truncated %v, want 8 and %v",
+					check.id, check.after, replayed, subscription.Truncated(), check.truncated)
+			}
+		}
+	})
 }

@@ -588,7 +588,7 @@ func (handler *Executions) StreamEvents(ctx context.Context, input *executionEve
 		if !gated {
 			return
 		}
-		if latest, err := handler.history.Get(ctx, tenant, input.ID); err == nil {
+		if latest, found := handler.streamRecord(ctx, input.ID); found {
 			record = latest
 		}
 		if terminal, ok := syntheticTerminal(record); ok {

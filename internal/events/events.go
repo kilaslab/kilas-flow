@@ -110,6 +110,11 @@ type Broker struct {
 	finishedBytes int
 	// sweeping is set while a timer waits to release what has expired.
 	sweeping bool
+	// base is the highest event ID among the idle streams released. A new
+	// stream counts on from it: one of those executions may go on here after
+	// all, and a client that held its last ID would otherwise skip the events
+	// numbered below it.
+	base uint64
 }
 
 type finishedStream struct {
@@ -124,13 +129,15 @@ type streamKey struct {
 }
 
 type stream struct {
+	// base is where this stream's IDs count from.
+	base    uint64
 	lastID  uint64
 	history []Event
 	// bytes is the event data history holds, and finished whether the broker
 	// counts it in finishedBytes.
 	bytes    int
 	finished bool
-	// touched is when the stream last gained an event.
+	// touched is when the stream last gained an event or lost a reader.
 	touched time.Time
 	// subscribers is keyed by subscription so Close is O(1) and idempotent.
 	subscribers map[*Subscription]struct{}
@@ -193,8 +200,7 @@ func (broker *Broker) Publish(event Event) {
 	broker.mu.Lock()
 	current, found := broker.streams[key]
 	if !found {
-		current = &stream{subscribers: make(map[*Subscription]struct{})}
-		broker.streams[key] = current
+		current = broker.open(key)
 	}
 	current.lastID++
 	event.ID = current.lastID
@@ -233,10 +239,18 @@ func (broker *Broker) Publish(event Event) {
 	}
 }
 
+// open starts the stream for an execution. The caller holds the lock.
+func (broker *Broker) open(key streamKey) *stream {
+	current := &stream{base: broker.base, lastID: broker.base, subscribers: make(map[*Subscription]struct{})}
+	broker.streams[key] = current
+	return current
+}
+
 // release drops the histories of finished executions that are past their
-// retention, or the oldest ones while together they hold too much. The caller holds the lock, and closes the returned
-// subscriptions once it has let go of it: whoever still reads one was sent the
-// terminal event, or missed it and finds the outcome in the durable record.
+// retention, or the oldest ones while together they hold too much. The caller
+// holds the lock, and closes the returned subscriptions once it has let go of
+// it: whoever still reads one was sent the terminal event, or missed it and
+// finds the outcome in the durable record.
 func (broker *Broker) release(now time.Time) []*Subscription {
 	var orphans []*Subscription
 	drop := 0
@@ -295,6 +309,7 @@ func (broker *Broker) sweep() {
 	orphans := broker.release(now)
 	for key, current := range broker.streams {
 		if !current.finished && len(current.subscribers) == 0 && now.Sub(current.touched) >= broker.options.IdleRetention {
+			broker.base = max(broker.base, current.lastID)
 			delete(broker.streams, key)
 		}
 	}
@@ -325,8 +340,7 @@ func (broker *Broker) Subscribe(tenantID, executionID string, afterID uint64) *S
 	defer broker.mu.Unlock()
 	current, found := broker.streams[key]
 	if !found {
-		current = &stream{subscribers: make(map[*Subscription]struct{})}
-		broker.streams[key] = current
+		current = broker.open(key)
 	}
 	// IDs count within one process. A resume point past the last one issued
 	// here was issued by an earlier process — the server restarted while the
@@ -342,8 +356,13 @@ func (broker *Broker) Subscribe(tenantID, executionID string, afterID uint64) *S
 		}
 	}
 	// Retained IDs are consecutive, so a replay whose first event is not the
-	// one right after afterID is missing the events the history released.
-	subscription.truncated = len(replay) > 0 && replay[0].ID > afterID+1
+	// one right after afterID is missing the events the history released. From
+	// the start means from this stream's first event.
+	from := afterID
+	if from == 0 {
+		from = current.base
+	}
+	subscription.truncated = len(replay) > 0 && replay[0].ID > from+1
 
 	subscription.events = make(chan Event, len(replay)+broker.options.SubscriberQueue)
 	for _, event := range replay {
@@ -410,7 +429,10 @@ func (subscription *Subscription) Close() {
 	broker := subscription.broker
 	broker.mu.Lock()
 	if current, found := broker.streams[subscription.key]; found {
-		delete(current.subscribers, subscription)
+		if _, reading := current.subscribers[subscription]; reading {
+			delete(current.subscribers, subscription)
+			current.touched = time.Now()
+		}
 		// Subscribing to an execution with no events yet, or none left, made
 		// the stream; without a reader it holds nothing.
 		if len(current.subscribers) == 0 && len(current.history) == 0 {
