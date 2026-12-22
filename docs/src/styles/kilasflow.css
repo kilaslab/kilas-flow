@@ -220,11 +220,14 @@ body {
 }
 
 /* On a phone a long name in the first column would push the second one off the
-   screen, so names break, and no column gets narrower than a few words. */
+   screen, so names break, and no column of words gets too narrow to read.
+   Columns of figures, which are aligned right, stay as narrow as they can. */
 @media (max-width: 40rem) {
 	.sl-markdown-content :is(th, td):not(:where(.not-content *)) {
-		min-width: 8.25rem;
 		padding-inline-end: 0.875rem;
+	}
+	.sl-markdown-content :is(th, td):not([align='right'], [style*='right'], :where(.not-content *)) {
+		min-width: 8.25rem;
 	}
 	.sl-markdown-content td code:not(:where(.not-content *)) {
 		overflow-wrap: anywhere;
