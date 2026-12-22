@@ -1229,6 +1229,9 @@ kilasflow pack uninstall my-pack --dir ./server-packs --yes       # exit 4: noth
   credential type declared two ways exits 1 with `invalid_pack`, and the packs
   directory is as it was. An uninstall that would stop the server is refused the
   same way. Only the JavaScript sidecar's packages are not part of the check.
+- **Only packs are replaced or deleted.** A directory that holds files and no
+  `pack.json` is refused by `--replace` and `pack uninstall`, so a mistyped
+  `--dir` deletes nothing.
 - **What is copied.** `pack.json`, a fresh `pack.sha256`, the module the manifest
   names, and `README`, `CHANGELOG`, `LICENSE`, `COPYING` and `NOTICE` files.
   `data.skipped` lists what stayed behind. A symbolic link, pipe or device in the

@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/config"
+	"github.com/kilaslab/kilas-flow/internal/nodepack"
 	"github.com/kilaslab/kilas-flow/internal/packinstall"
 )
 
@@ -251,18 +252,19 @@ func packError(err error) error {
 	if !errors.As(err, &refused) {
 		return err
 	}
+	message := plainText(refused.Message)
 	switch refused.Kind {
 	case packinstall.KindUsage:
-		return usageError("%s", refused.Message)
+		return usageError("%s", message)
 	case packinstall.KindDigestRequired:
-		return &ExitError{Code: ExitUsage, ErrCode: "digest_required", Message: refused.Message}
+		return &ExitError{Code: ExitUsage, ErrCode: "digest_required", Message: message}
 	case packinstall.KindDigestMismatch:
-		return &ExitError{Code: ExitFailure, ErrCode: "digest_mismatch", Message: refused.Message}
+		return &ExitError{Code: ExitFailure, ErrCode: "digest_mismatch", Message: message}
 	case packinstall.KindSource:
-		return &ExitError{Code: ExitFailure, ErrCode: "invalid_pack", Message: refused.Message,
+		return &ExitError{Code: ExitFailure, ErrCode: "invalid_pack", Message: message,
 			Next: "install the directory its author shipped, unpacked, with nothing but the pack's own files in it"}
 	case packinstall.KindInvalid:
-		failure := &ExitError{Code: ExitFailure, ErrCode: "invalid_pack", Message: refused.Message}
+		failure := &ExitError{Code: ExitFailure, ErrCode: "invalid_pack", Message: message}
 		if len(refused.Issues) == 0 {
 			// The pack is well formed on its own, so its validator has
 			// nothing to add.
@@ -278,14 +280,41 @@ func packError(err error) error {
 
 		return failure
 	case packinstall.KindInstalled:
-		return &ExitError{Code: ExitConflict, ErrCode: "already_installed", Message: refused.Message}
+		return &ExitError{Code: ExitConflict, ErrCode: "already_installed", Message: message}
 	case packinstall.KindNotInstalled:
-		return &ExitError{Code: ExitNotFound, ErrCode: "not_found", Message: refused.Message}
+		return &ExitError{Code: ExitNotFound, ErrCode: "not_found", Message: message}
 	case packinstall.KindBusy:
-		return &ExitError{Code: ExitConflict, ErrCode: "pack_busy", Message: refused.Message}
+		return &ExitError{Code: ExitConflict, ErrCode: "pack_busy", Message: message}
 	default:
-		return &ExitError{Code: ExitFailure, ErrCode: "error", Message: refused.Message}
+		return &ExitError{Code: ExitFailure, ErrCode: "error", Message: message}
 	}
+}
+
+// plainText is text somebody else wrote, on one line and with nothing a
+// terminal acts on: a pack's name for itself could otherwise move the cursor,
+// recolour or hide a row, or add one of its own ("digest approved by"), in the
+// report an operator approves it by. Characters that reorder or hide text are
+// written out too.
+func plainText(text string) string {
+	var out strings.Builder
+	for _, char := range text {
+		if strconv.IsPrint(char) {
+			out.WriteRune(char)
+		} else {
+			quoted := strconv.QuoteRuneToASCII(char)
+			out.WriteString(quoted[1 : len(quoted)-1])
+		}
+	}
+
+	return out.String()
+}
+
+// printPackRows is printKV for values a pack or a directory supplied.
+func printPackRows(w io.Writer, rows [][2]string) {
+	for index := range rows {
+		rows[index][1] = plainText(rows[index][1])
+	}
+	printKV(w, rows)
 }
 
 // packFacts are the rows that say what a pack is and may reach.
@@ -321,7 +350,7 @@ func packFacts(pack packinstall.Pack) [][2]string {
 
 func printPackNotes(w io.Writer, warnings, next []string) {
 	for _, warning := range warnings {
-		fmt.Fprintf(w, "warning: %s\n", warning)
+		fmt.Fprintf(w, "warning: %s\n", plainText(warning))
 	}
 	for _, step := range next {
 		fmt.Fprintf(w, "next: %s\n", step)
@@ -339,8 +368,13 @@ func humanPackInstall(w io.Writer, data any) {
 	if report.DryRun {
 		verdict = "nothing changed: this is what an install would do"
 	}
+	approval := report.ApprovedBy
+	if approval == nodepack.ChecksumName {
+		approval = "nobody but the pack's own " + nodepack.ChecksumName + ", which proves the files belong together and not who made them " +
+			"(--sha256 holds it to the digest its author published)"
+	}
 	rows := append([][2]string{{"result", verdict}, {"packs directory", report.Dir}}, packFacts(report.Pack)...)
-	rows = append(rows, [2]string{"digest approved by", report.ApprovedBy}, [2]string{"files", strings.Join(report.Files, ", ")})
+	rows = append(rows, [2]string{"digest approved by", approval}, [2]string{"files", strings.Join(report.Files, ", ")})
 	if len(report.Skipped) > 0 {
 		rows = append(rows, [2]string{"not installed", strings.Join(report.Skipped, ", ")})
 	}
@@ -350,7 +384,7 @@ func humanPackInstall(w io.Writer, data any) {
 	if len(report.NoLongerServed) > 0 {
 		rows = append(rows, [2]string{"no longer served", strings.Join(report.NoLongerServed, ", ")})
 	}
-	printKV(w, rows)
+	printPackRows(w, rows)
 	printPackNotes(w, report.Warnings, report.NextSteps)
 }
 
@@ -365,7 +399,7 @@ func humanPackUninstall(w io.Writer, data any) {
 	if report.DryRun {
 		verdict = "nothing changed: this is what an uninstall would do"
 	}
-	printKV(w, [][2]string{
+	printPackRows(w, [][2]string{
 		{"result", verdict},
 		{"packs directory", report.Dir},
 		{"pack", report.Pack.Name},
@@ -381,9 +415,9 @@ func humanPackList(w io.Writer, data any) {
 
 		return
 	}
-	printKV(w, [][2]string{{"packs directory", listing.Dir}, {"server would load it", strconv.FormatBool(listing.Loads)}})
+	printPackRows(w, [][2]string{{"packs directory", listing.Dir}, {"server would load it", strconv.FormatBool(listing.Loads)}})
 	if listing.Problem != "" {
-		fmt.Fprintf(w, "problem: %s\n", listing.Problem)
+		fmt.Fprintf(w, "problem: %s\n", plainText(listing.Problem))
 	}
 	rows := make([][]string, 0, len(listing.Packs))
 	for _, pack := range listing.Packs {
@@ -392,10 +426,10 @@ func humanPackList(w io.Writer, data any) {
 		if state == "" {
 			state, id = pack.Kind, pack.ID()
 		}
-		rows = append(rows, []string{pack.Name, id, state, pack.SHA256})
+		rows = append(rows, []string{plainText(pack.Name), plainText(id), plainText(state), pack.SHA256})
 	}
 	printTable(w, []string{"NAME", "NODE TYPE", "KIND", "SHA256"}, rows)
 	if len(listing.Ignored) > 0 {
-		fmt.Fprintf(w, "ignored by the server: %s\n", strings.Join(listing.Ignored, ", "))
+		fmt.Fprintf(w, "ignored by the server: %s\n", plainText(strings.Join(listing.Ignored, ", ")))
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -274,6 +275,54 @@ func TestPackInstallHumanOutputSaysWhatThePackMayDo(t *testing.T) {
 			t.Errorf("the report does not say %q:\n%s", says, out.String())
 		}
 	}
+}
+
+// The report is what an operator approves a pack by, and the pack wrote half of
+// it: none of that half may reach the terminal as anything but text on its row.
+func TestAPackCannotWriteToTheOperatorsTerminal(t *testing.T) {
+	const hostile = "Acme\x1b[2K\r\ndigest approved by  --sha256\u202e\u009b31m\t"
+	host := newPackHost(t)
+	pack := nodepack.Scaffold(nodepack.ScaffoldOptions{Type: "pack.acme", BaseURL: "https://api.example.com"})
+	pack.DisplayName, pack.CredentialType = hostile, "httpHeaderAuth"
+	manifest, err := nodepack.Encode(pack)
+	if err != nil {
+		t.Fatal(err)
+	}
+	host.write("src/acme/pack.json", string(manifest))
+	host.write("src/acme/pack.sha256", nodepack.Checksum(manifest))
+	host.write("src/acme/extra\x1b[31m\nfiles  pack.json", "")
+	host.write("packs/broken\x1b]0;owned\x07/pack.json", "{}")
+
+	run := func(wantCode int, args ...string) string {
+		t.Helper()
+		var out strings.Builder
+		code, _ := Run(Env{Args: append([]string{"pack"}, args...), Stdout: &out, Stderr: &out, TTY: true, Getenv: homeEnv(t.TempDir(), nil)})
+		if code != wantCode {
+			t.Fatalf("pack %v: exit %d, want %d: %q", args, code, wantCode, out.String())
+		}
+		for _, char := range out.String() {
+			if char != '\n' && !strconv.IsPrint(char) {
+				t.Fatalf("pack %v wrote %q to the terminal:\n%q", args, char, out.String())
+			}
+		}
+		if strings.Contains(out.String(), "\ndigest approved by  --sha256") {
+			t.Errorf("the pack wrote a row of its own:\n%s", out.String())
+		}
+
+		return out.String()
+	}
+	report := run(ExitOK, "install", host.source, "--dir", "empty", "--dry-run")
+	if !strings.Contains(report, `Acme\x1b[2K`) || !strings.Contains(report, "not who made them") {
+		t.Errorf("the report hides the name, or does not say what the pack's own digest proves:\n%s", report)
+	}
+	run(ExitFailure, "install", host.source, "--dir", "packs", "--dry-run")
+	run(ExitOK, "list", "--dir", "packs")
+
+	link := filepath.Join(host.source, "link\x1b[31m")
+	if err := os.Symlink("pack.json", link); err != nil {
+		t.Fatal(err)
+	}
+	run(ExitFailure, "install", host.source, "--dir", "empty", "--dry-run")
 }
 
 // A preview is what the guard lets through, so it has to be declared: a guarded
