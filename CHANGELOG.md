@@ -1010,6 +1010,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 - **The server no longer warns about settings that are Docker Compose's.**
   Setting `KILASFLOW_HOST_PORT` or `KILASFLOW_IMAGE` in `.env`, as the Compose
   files ask, made it log that the key "matches nothing and was ignored".
+- **A workflow can log somebody in with a cookie.** A Respond to Webhook node that
+  sent `Set-Cookie`, or a header such as `X-Token`, answered its caller with the
+  text `[redacted]`. The caller now gets what the workflow wrote, also when another
+  process ran it. Whoever reads the run sees `[redacted]` in those headers, and now
+  also for a token inside a JSON body, which was shown in full before.
 - An execution's canvas names an agent's ports as the editor does, in rows,
   instead of printing three or four names over each other.
 - **An object an expression builds leaves out what is not there.**
