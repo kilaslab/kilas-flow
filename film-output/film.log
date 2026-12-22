@@ -1,12 +1,46 @@
 
-Running 1 test using 1 worker
+Running 6 tests using 1 worker
 
-[1/1] film/film.spec.ts:127:2 › macro › node picker
+[1/6] film/film.spec.ts:114:2 › macro › chat typing, close
+film/film.spec.ts:114:2 › macro › chat typing, close
+FILM chat-type: 4320 px wide (density 3, clip scale 3)
+
+FILM chat-type: 137 frames over 3.80 film seconds (rate 10)
+
+[2/6] film/film.spec.ts:127:2 › macro › node picker
 film/film.spec.ts:127:2 › macro › node picker
 FILM picker: 4320 px wide (density 3, clip scale 3)
 
-picker scroll took 78021 ms
+picker scroll took 78104 ms
 
-FILM picker: 737 frames over 4.85 film seconds (rate 30)
+FILM picker: 486 frames over 4.85 film seconds (rate 30)
 
-  1 passed (2.9m)
+[3/6] film/film.spec.ts:168:2 › macro › node view, items paired
+film/film.spec.ts:168:2 › macro › node view, items paired
+FILM node-view: 4320 px wide (density 3, clip scale 3)
+
+FILM node-view: 146 frames over 5.32 film seconds (rate 34)
+
+[4/6] film/film.spec.ts:272:2 › macro › chat widget on a shop page
+film/film.spec.ts:272:2 › macro › chat widget on a shop page
+FILM widget: 4320 px wide (density 3, clip scale 3)
+
+FILM widget: 227 frames over 4.80 film seconds (rate 10)
+
+[5/6] film/film.spec.ts:349:1 › chat run, wide
+film/film.spec.ts:349:1 › chat run, wide
+FILM chat-run: 2880 px wide (density 2, clip scale 2)
+
+FILM chat-run: 173 frames over 5.46 film seconds (rate 5)
+
+[6/6] film/film.spec.ts:371:1 › orders run, wide
+film/film.spec.ts:371:1 › orders run, wide
+FILM orders-run: 2880 px wide (density 2, clip scale 2)
+
+FILM orders-run: 170 frames over 5.60 film seconds (rate 5)
+
+FILM orders 200
+
+  Slow test file: film/film.spec.ts (8.3m)
+  Consider running tests from slow files in parallel. See: https://playwright.dev/docs/test-parallel
+  6 passed (8.8m)
