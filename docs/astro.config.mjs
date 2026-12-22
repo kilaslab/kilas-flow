@@ -125,6 +125,7 @@ const sidebar = [
 			{ label: 'Backups and upgrades', slug: 'operate/upgrades' },
 			{ label: 'Key rotation', slug: 'operate/key-rotation' },
 			{ label: 'Tenant deletion', slug: 'operate/tenant-deletion' },
+			{ label: 'Capacity compared with n8n', slug: 'operate/capacity' },
 			{ label: 'Runtime benchmark vs n8n', slug: 'operate/benchmark' },
 			{ label: 'Queue limits (load test)', slug: 'operate/limits' },
 		],
