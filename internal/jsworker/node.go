@@ -180,7 +180,11 @@ const sourcesDescriptor = 3
 
 // nodeBootstrap is the script node starts with. It reads the rest from the
 // descriptor, so the worker needs no file of the server's.
-const nodeBootstrap = `'use strict';{const fs = require('fs'), parts = [];
+//
+// WebAssembly goes first, since the heap limit does not count its memory. A VM
+// loses its own with the rest of what goja has not. V8 had a flag for it, which
+// Node.js 24 no longer takes.
+const nodeBootstrap = `'use strict';delete globalThis.WebAssembly;{const fs = require('fs'), parts = [];
 for (;;) { const part = Buffer.allocUnsafe(1 << 20), read = fs.readSync(3, part, 0, part.length, null); if (read === 0) break; parts.push(part.subarray(0, read)); }
 fs.closeSync(3);
 const sources = JSON.parse(Buffer.concat(parts).toString('utf8')), confinement = JSON.parse(process.argv[1]);
@@ -196,7 +200,6 @@ var probedBare bool
 //     processes, worker threads and native addons inside Node itself;
 //   - code from strings is off in Node's own realm, where the usual way out of
 //     a VM, x.constructor.constructor("…")(), leads. A VM allows it for itself;
-//   - WebAssembly, whose memory the heap limit does not count, is not there.
 //
 // The heap limit is V8's half of the memory limit; memoryLimits is the other.
 func (node *NodeRuntime) arguments(heapCeiling uint64, stackKB uint64, confined string) []string {
@@ -205,7 +208,7 @@ func (node *NodeRuntime) arguments(heapCeiling uint64, stackKB uint64, confined 
 		permission = "--no-deprecation"
 	}
 	flags := []string{
-		"node", permission, "--no-addons", "--no-warnings", "--disallow-code-generation-from-strings", "--no-expose-wasm",
+		"node", permission, "--no-addons", "--no-warnings", "--disallow-code-generation-from-strings",
 		"--disable-wasm-trap-handler",
 		fmt.Sprintf("--max-old-space-size=%d", max(heapCeiling>>20, 16)),
 		fmt.Sprintf("--stack-size=%d", stackKB),

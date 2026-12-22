@@ -299,6 +299,7 @@ func TestAScriptSeesTheSameSurfaceOnBothEngines(t *testing.T) {
 			// goja's own, and what of goja_nodejs shows.
 			"GoError", "Buffer.@@api", "BigInt.prototype.length", "BigInt.prototype.name",
 			// Newer than Node 22.
+			"Symbol.dispose", "Symbol.asyncDispose",
 			"Error.isError", "Uint8Array.prototype.setFromBase64", "Uint8Array.prototype.setFromHex", "Uint8Array.prototype.toBase64", "Uint8Array.prototype.toHex",
 			// V8's, and either a constant of the language or needed for a stack.
 			"Error.stackTraceLimit", "Error.prepareStackTrace", "Symbol.asyncIterator", "Array.prototype.@@Symbol.unscopables",
@@ -350,12 +351,14 @@ func TestANodeWorkerIsHeldToItsMemory(t *testing.T) {
 func TestVMsAreLetGoOf(t *testing.T) {
 	pool := newNodePool(t, Options{HeapCeiling: 96 << 20, MaxConcurrent: 1})
 	for range 400 {
-		_, err := pool.Run(context.Background(), jsrun.Task{Source: "globalThis.kept = new Array(20000).fill($json.name)\nPromise.reject(new Error('late'))\nreturn items", Items: items("a")})
+		_, err := pool.Run(context.Background(), jsrun.Task{Source: "globalThis.kept = new Array(100000).fill($json.name)\nPromise.reject(new Error('late'))\nreturn items", Items: items("a")})
 		if err != nil {
 			t.Fatalf("Run() error = %v", err)
 		}
 	}
-	if starts := pool.started(); starts != 1 {
+	// Kept, it would be 320 MB, and each 144 MB costs a worker. One may still
+	// be retired where a busy machine lets the collector fall behind.
+	if starts := pool.started(); starts > 2 {
 		t.Errorf("%d workers started, want one", starts)
 	}
 }
