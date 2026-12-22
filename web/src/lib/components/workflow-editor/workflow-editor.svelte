@@ -785,6 +785,9 @@
 	const INSPECTOR_EXIT = 'animate-out fade-out-0 slide-out-to-right-4 duration-(--kf-dur-exit) ease-(--kf-ease-in) fill-mode-forwards';
 	let inspectorShown = $state.raw<{ node: WorkflowNode; definition: Definition } | null>(null);
 	let inspectorLeaving = $state(false);
+	// When the panel came in, so a double click it slid under can be told from
+	// one meant for it. Read in an event handler only.
+	let inspectorSince = 0;
 	// The panel's column, the canvas's new width and the reveal land in the
 	// frame that opens it; the fields inside are built in the next one, while
 	// the panel is still all but transparent. Together they were one frame of
@@ -807,6 +810,7 @@
 		const replaced = narrow.current || nodeViewOpen;
 		untrack(() => {
 			if (node && definition) {
+				if (!inspectorShown || inspectorLeaving) inspectorSince = performance.now();
 				inspectorShown = { node, definition };
 				inspectorLeaving = false;
 			} else if (inspectorShown) {
@@ -823,6 +827,20 @@
 			inspectorLeaving = false;
 		});
 	});
+
+	// The first click of a double click on a node near the right edge brings
+	// the panel in over that node, so the second one lands on the panel: it
+	// selected the panel's text and the node view stayed shut.
+	const DOUBLE_CLICK_MS = 500;
+	let clickBelongsToNode = false;
+	function pressOnInspector(event: MouseEvent) {
+		clickBelongsToNode = event.detail === 2 && performance.now() - inspectorSince < DOUBLE_CLICK_MS;
+		// It would select the word it landed on.
+		if (clickBelongsToNode) event.preventDefault();
+	}
+	function finishDoubleClickOnNode() {
+		if (clickBelongsToNode && inspectorShown) openNode(inspectorShown.node.id);
+	}
 
 	// A revision was drawn at whatever viewport the draft was left at, so a
 	// one-node revision could sit under the history panel and the preview
@@ -2893,6 +2911,8 @@
 				aria-hidden={inspectorLeaving ? 'true' : undefined}
 				data-motion={inspectorLeaving ? 'exit' : 'enter'}
 				data-testid="node-inspector"
+				onmousedown={pressOnInspector}
+				ondblclick={finishDoubleClickOnNode}
 			>
 				<RailGrip />
 				<div class="flex h-full min-h-0 flex-col bg-card">

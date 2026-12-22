@@ -170,14 +170,16 @@ test('50 a backend made of workflows', async ({ page }) => {
 		await openWorkflow(page, shop, 'POST /auth/login');
 		await shoot(page, '50-backend-login');
 		await canvas(page).locator('.svelte-flow__node').filter({ hasText: 'Sign token' }).first().dblclick();
+		await expect(page.getByTestId('node-view')).toBeVisible();
 		await page.waitForTimeout(800);
 		await shoot(page, '51-backend-sign-token');
 
 		await openWorkflow(page, shop, 'POST /workspaces/:ws/orders');
 		await shoot(page, '52-backend-order');
 		await canvas(page).locator('.svelte-flow__node').filter({ hasText: 'Request' }).first().dblclick();
-		const setting = page.getByText('Execution', { exact: true }).first();
-		await setting.scrollIntoViewIfNeeded().catch(() => undefined);
+		// The setting this scene is about, with what it gives up under it.
+		const setting = page.getByTestId('node-view').getByText('Execution', { exact: true });
+		await setting.evaluate((element) => element.scrollIntoView({ block: 'center' }));
 		await page.waitForTimeout(800);
 		await shoot(page, '53-backend-fast-endpoint');
 
