@@ -254,6 +254,17 @@ credential spells its target. What this is not is a defence against the *host
 application* that shares the database: it stops KilasFlow's own SQL nodes, and a
 shared-database deployment still needs a dedicated schema.
 
+PostgreSQL and Redis connections stay open between node runs
+(`sql.pool_connections`, 10 for each credential). A kept connection goes only to
+a run of the same workspace with the same credential values and allowed domains,
+so a changed or deleted credential is never used again, and it is never in two
+runs at once. A PostgreSQL session is wiped before the next run gets it:
+settings, roles, advisory locks and temporary tables are gone, so a user set for
+row-level security in one run is not there in the next. One that cannot be wiped
+is closed. Every connection ends after five minutes. A password changed on the
+database itself, and not in the credential, is therefore noticed within five
+minutes; `sql.pool_connections: 0` opens a connection for every node run.
+
 **Query ceilings clamp rather than refuse.** A deployment sets `sql.max_rows`
 (default 50,000) and `sql.max_statement_timeout` (default 5 minutes); a node's own
 limits default to 10,000 rows and 30 seconds. A node asking for more than the

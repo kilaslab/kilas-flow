@@ -670,6 +670,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Changed
 
+- **PostgreSQL and Redis nodes keep their connections between runs.** Opening
+  one was most of what a short query cost: an endpoint that reads one row
+  answers in half the time, and a server handles more than twice as many.
+  Connections belong to one workspace and credential, and a PostgreSQL session
+  is wiped between two runs. `sql.pool_connections` (10 for each credential, 0
+  turns it off) and `sql.pool_idle_time` (1 minute) set it.
 - **Runs over many items, and large bodies, cost far less.** Checking what a
   step stored for credentials decoded and encoded every payload, which was over
   half the processor time of a run over 1,000 items. Credentials are now withheld
@@ -936,6 +942,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Fixed
 
+- **PostgreSQL nodes work through a connection pooler in transaction mode,**
+  such as PgBouncer or Supabase's pooler on port 6543. Queries failed there with
+  "prepared statement already exists" or "does not exist".
 - **The server's memory no longer grows with every run.** The live event feed
   kept the output of every step of every execution until the process ended. A
   finished run's events are now kept for a minute, and 64 MiB of them at most,
