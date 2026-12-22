@@ -71,6 +71,14 @@ A parameter accepts `key`, `label`, `description`, `kind`, `required`,
 operation name alone does not identify an operation, because names repeat
 across resources. `options` entries are `value`/`label` pairs. `key` must not
 be `resource` or `operation` — those are reserved for the pack's own cascade.
+A `fixedCollection` takes `groups`, the shape of its rows: each has a `key`, a
+`label` and `fields`, and a field has `key`, `label`, `description`, `kind`
+(`string`, `number`, `boolean`, `options`, `multiOptions`, `dateTime` or `json`),
+`required`, `default`, `options`, `typeOptions` and `visibleWhen` (`[{"key",
+"equals"}]` over the fields of the same row). With
+`"typeOptions": {"multipleValues": true}` the author adds rows, and the value is
+`{"<group>": [{"<field>": …}]}`, which a `sends` template can reshape:
+`{{ $value.questions.map(q => q.text) }}`.
 `loadOptions` fills the picker from the customer's own service at edit time
 (an `http` source: `method`, `endpoint`, `baseUrlParameter`,
 `credentialType`, `itemsPath`, `labelTemplate`, `valueField`, `dependsOn`),

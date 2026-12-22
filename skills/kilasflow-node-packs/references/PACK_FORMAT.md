@@ -75,6 +75,10 @@ resource. Kinds are a closed set — `string`, `number`,
 `json`, `dateTime`, `keyValue`, `conditions`, `assignmentCollection`,
 `resourceLocator`, `resourceMapper`.
 
+A `fixedCollection` declares its rows in `groups` (`key`, `label`, `fields`); a
+field has a scalar kind and may use `visibleWhen` over its own row. Its value is
+`{"<group>": [{…}]}` with `typeOptions.multipleValues`.
+
 ## Trigger packs
 
 A trigger declares `events` (in output index order, which is the contract — a

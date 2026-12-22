@@ -170,11 +170,79 @@ type Parameter struct {
 	// value, or a searched list. A list mode carries the LoadOptions it is
 	// filled by.
 	Modes []property.PropertyMode `json:"modes,omitempty"`
+	// Groups are the named row shapes of a `fixedCollection`: a table the author
+	// fills in, such as a list of questions. With `typeOptions.multipleValues`
+	// the value is `{"<group>": [{"<field>": …}]}`.
+	Groups []ParameterGroup `json:"groups,omitempty"`
 	// Resources and Operations are the values that show this property. Both are
 	// required: an operation name alone does not identify an operation, because
 	// names repeat across resources.
 	Resources  []string `json:"resources,omitempty"`
 	Operations []string `json:"operations,omitempty"`
+}
+
+// ParameterGroup is one row shape of a fixedCollection parameter.
+type ParameterGroup struct {
+	Key    string           `json:"key"`
+	Label  string           `json:"label"`
+	Fields []ParameterField `json:"fields"`
+}
+
+// ParameterField is one column of a ParameterGroup.
+//
+// Its own type rather than Parameter: a cell belongs to its row, so it has no
+// resources and operations of its own, and it loads nothing from the customer's
+// service, because a loader on a cell would escape the credential rule the
+// top-level parameters are held to.
+type ParameterField struct {
+	Key         string                    `json:"key"`
+	Label       string                    `json:"label"`
+	Description string                    `json:"description,omitempty"`
+	Kind        property.Kind             `json:"kind"`
+	Required    bool                      `json:"required,omitempty"`
+	Default     any                       `json:"default,omitempty"`
+	Options     []property.PropertyOption `json:"options,omitempty"`
+	TypeOptions *property.TypeOptions     `json:"typeOptions,omitempty"`
+	// VisibleWhen shows the field by the values of other fields of its row.
+	VisibleWhen []property.VisibilityCondition `json:"visibleWhen,omitempty"`
+}
+
+// groups converts the declared rows, refusing what a cell cannot be.
+func (parameter Parameter) groups() ([]property.PropertyGroup, error) {
+	if len(parameter.Groups) == 0 {
+		return nil, nil
+	}
+	if parameter.Kind != property.KindFixedCollection {
+		return nil, fmt.Errorf("groups belong to a fixedCollection, not to a %s", parameter.Kind)
+	}
+	groups := make([]property.PropertyGroup, 0, len(parameter.Groups))
+	for _, group := range parameter.Groups {
+		if strings.TrimSpace(group.Key) == "" || len(group.Fields) == 0 {
+			return nil, fmt.Errorf("a group needs a key and at least one field")
+		}
+		declared := property.PropertyGroup{Key: group.Key, Label: labelOr(group.Label, group.Key)}
+		for _, field := range group.Fields {
+			switch field.Kind {
+			case property.KindString, property.KindNumber, property.KindBoolean, property.KindOptions,
+				property.KindMultiOptions, property.KindDateTime, property.KindJSON:
+			default:
+				return nil, fmt.Errorf("group %q field %q: a field is a string, number, boolean, options, multiOptions, dateTime or json, not %q",
+					group.Key, field.Key, field.Kind)
+			}
+			for _, condition := range field.VisibleWhen {
+				if !slices.ContainsFunc(group.Fields, func(other ParameterField) bool { return other.Key == condition.Key }) {
+					return nil, fmt.Errorf("group %q field %q is shown by %q, which is not a field of its row", group.Key, field.Key, condition.Key)
+				}
+			}
+			declared.Fields = append(declared.Fields, property.PropertyDefinition{
+				Key: field.Key, Label: field.Label, Description: field.Description, Kind: field.Kind,
+				Required: field.Required, Default: field.Default, Options: field.Options,
+				TypeOptions: field.TypeOptions, VisibleWhen: field.VisibleWhen,
+			})
+		}
+		groups = append(groups, declared)
+	}
+	return groups, nil
 }
 
 // The two properties the format's cascade is built on.
@@ -490,8 +558,13 @@ func (parameter Parameter) definition(allowedCredentials map[string]bool) (prope
 	if err := checkParameterLoader(parameter, allowedCredentials); err != nil {
 		return property.PropertyDefinition{}, err
 	}
+	groups, err := parameter.groups()
+	if err != nil {
+		return property.PropertyDefinition{}, err
+	}
 	declared := property.PropertyDefinition{
-		Key: parameter.Key, Label: parameter.Label, Description: parameter.Description,
+		Groups: groups,
+		Key:    parameter.Key, Label: parameter.Label, Description: parameter.Description,
 		Kind: parameter.Kind, Required: parameter.Required, Default: parameter.Default,
 		Options: parameter.Options, TypeOptions: parameter.TypeOptions,
 		LoadOptions: parameter.LoadOptions, Modes: parameter.Modes,
