@@ -659,6 +659,12 @@ names what changes:
   accept, such as a `public` that is not true or false. The editor shows
   `options` that are one expression as unreadable, with a Clear button: clear
   them and add each option again.
+- A text setting that n8n marked as an expression but that has no `{{` in it,
+  such as an opening message written `=Hi there!`, is not an expression: n8n's
+  editor adds the `=` to any field switched to Expression and shows the text
+  after it, so that text is what arrives. Allowed origins are the exception,
+  since n8n reads them without evaluating them, and so is a text that starts
+  `==`; both stay expressions.
 - n8n Chat Hub's settings and `options.autoSaveHighlightedData` are not
   carried, and files are named `data0`, `data1`, … whatever
   `options.binaryPropertyName` said.

@@ -31,7 +31,9 @@ import (
 // as written, like every other trigger's, and reported as blocking, so the
 // report and the activation check say the same thing. A value the chat does
 // not accept, such as a public that is not true or false, is carried and
-// reported the same way.
+// reported the same way. The exception is a text n8n marked as an expression
+// with no {{ in it, which n8n shows as the text after its `=` and which is
+// carried as that text (chatPlainText).
 
 const (
 	n8nChatTriggerType = "@n8n/n8n-nodes-langchain.chatTrigger"
@@ -131,6 +133,11 @@ func chatTriggerToKilas(node Node) (map[string]any, []Unsupported) {
 	mayBePublic := public || !known
 
 	carry := func(target map[string]any, field string, value any) {
+		key := field[strings.LastIndex(field, ".")+1:]
+		if plain, isPlain := chatPlainText(field, value); isPlain {
+			target[key] = plain
+			return
+		}
 		if text, isText := value.(string); isText && strings.HasPrefix(text, "=") {
 			issues = append(issues, Unsupported{
 				Severity: SeverityBlocking, Field: field,
@@ -140,7 +147,7 @@ func chatTriggerToKilas(node Node) (map[string]any, []Unsupported) {
 		} else if issue, refused := chatValueIssue(field, value); refused {
 			issues = append(issues, issue)
 		}
-		target[field[strings.LastIndex(field, ".")+1:]] = fromN8NValue(value)
+		target[key] = fromN8NValue(value)
 	}
 
 	for _, key := range chatTriggerTopKeys {
@@ -300,6 +307,30 @@ func chatTriggerToKilas(node Node) (map[string]any, []Unsupported) {
 		}
 	}
 	return parameters, issues
+}
+
+// chatPlainText reads a chat text that n8n marked as an expression but that
+// holds no {{: n8n evaluates such a value to the text after its `=`, as
+// written, and it is carried as that fixed text. n8n's editor adds the `=` to
+// any field switched to Expression, which is how an opening message such as
+// "=Hi there!" comes to be in a template. Three cases stay expressions:
+//   - a field that is not one of chatTexts, such as a choice;
+//   - options.allowedOrigins, which n8n's webhook CORS reads as written,
+//     never evaluated, so the `=` made the first origin in the list one no
+//     browser sends, and dropping it here would allow that origin;
+//   - a text whose remainder starts with `=` again, which n8n shows with
+//     that `=` and which this server's export would write back as a new
+//     expression, so the round trip would lose it.
+func chatPlainText(field string, value any) (string, bool) {
+	text, isText := value.(string)
+	if !isText || !chatTexts[field] || field == "options.allowedOrigins" {
+		return "", false
+	}
+	after, isExpression := strings.CutPrefix(text, "=")
+	if !isExpression || strings.Contains(after, "{{") || strings.HasPrefix(after, "=") {
+		return "", false
+	}
+	return after, true
 }
 
 // chatValueIssue reports a fixed value the chat does not accept for field: a
