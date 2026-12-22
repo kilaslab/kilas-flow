@@ -593,7 +593,7 @@ func (v *vm) await(ctx context.Context, returned goja.Value) (goja.Value, error)
 			return nil, err
 		}
 		if v.pending == 0 && len(v.jobs) == 0 {
-			return nil, named(ErrNeverSettles, "the code waits for a promise that nothing can ever settle")
+			return nil, neverSettles()
 		}
 		// Waiting on the server alone is not the user's time: the code is
 		// idle, and the wait is bounded by the execution's context and the
@@ -629,11 +629,7 @@ func (v *vm) countHostCall() bool {
 		v.helperCalls++
 		return true
 	}
-	scope := ""
-	if v.perItem {
-		scope = " for one item"
-	}
-	v.interrupt(named(ErrHostCallLimit, fmt.Sprintf("code made more than %d host calls%s", v.limits.MaxHostCalls, scope)))
+	v.interrupt(tooManyHostCalls(v.limits.MaxHostCalls, v.perItem))
 	return false
 }
 
@@ -668,7 +664,7 @@ func (v *vm) fail(err error) error {
 	}
 	var overflow *goja.StackOverflowError
 	if errors.As(err, &overflow) {
-		return named(ErrCallDepth, fmt.Sprintf("code called functions nested more than %d deep", v.limits.MaxCallDepth))
+		return callsTooDeep(v.limits)
 	}
 	var exception *goja.Exception
 	if errors.As(err, &exception) {

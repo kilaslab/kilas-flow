@@ -1576,9 +1576,38 @@ the artifacts, so eviction is a last resort rather than housekeeping.
 - Required: no
 
 JavaScriptEnabled runs JavaScript Code nodes, including the ones
-imported from n8n, on the engine linked into the binary. Turned off,
+imported from n8n, on the engine javascript_engine names. Turned off,
 the node is greyed out in the editor and every run is refused, naming
-this key. No Node.js process is involved either way.
+this key.
+
+### code.javascript_engine
+
+- Type: `string`
+- Default: `'goja'`
+- Environment: `KILASFLOW_CODE_JAVASCRIPT_ENGINE`
+- Required: no
+
+JavaScriptEngine is what runs JavaScript Code nodes: "goja", the engine
+linked into the binary, which needs nothing else, or "node", the
+Node.js at javascript_node_path, whose V8 is several times faster on
+code that computes a lot. Both give the same answers under the same
+limits. Node.js is no sandbox, so "node" runs only on Linux and only
+where the kernel grants a worker every layer of confinement: PID,
+network and IPC namespaces, a user apart from the server's, and
+landlock. The server starts one worker at boot and refuses to boot
+where the kernel does not, which is the case in a container under
+Docker's default seccomp profile.
+
+### code.javascript_node_path
+
+- Type: `string`
+- Default: `''`
+- Environment: `KILASFLOW_CODE_JAVASCRIPT_NODE_PATH`
+- Required: no
+
+JavaScriptNodePath is the Node.js executable the "node" engine runs,
+version 22.8 or later. KilasFlow ships none. Empty is the node on the
+server's PATH. It is checked at boot, and not read by the goja engine.
 
 ### code.javascript_timeout
 

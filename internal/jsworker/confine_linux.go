@@ -118,12 +118,33 @@ func zoneSources() []string {
 // covers, and why the time zone database could not be allowed, when it
 // could not.
 func restrictFilesystem() (covers string, zones error, err error) {
+	ruleset, covered, err := newRuleset()
+	if err != nil {
+		return "", nil, err
+	}
+	defer unix.Close(ruleset)
+	// A zone database that cannot be allowed stays closed like every other
+	// file: a script's zones then fail to resolve, and nothing else opens.
+	for _, source := range zoneSources() {
+		if zones = grantReading(ruleset, source); zones != nil {
+			break
+		}
+	}
+	if err := restrictAllThreads(ruleset); err != nil {
+		return "", nil, err
+	}
+	return strings.Join(covered, ", "), zones, nil
+}
+
+// newRuleset makes a landlock ruleset that handles everything a worker is to
+// lose, and says what that covers. It grants nothing yet.
+func newRuleset() (ruleset int, covered []string, err error) {
 	abi, _, errno := unix.Syscall(unix.SYS_LANDLOCK_CREATE_RULESET, 0, 0, unix.LANDLOCK_CREATE_RULESET_VERSION)
 	if errno != 0 {
-		return "", nil, fmt.Errorf("not available in this kernel (%v)", errno)
+		return -1, nil, fmt.Errorf("not available in this kernel (%v)", errno)
 	}
 	attr := unix.LandlockRulesetAttr{Handled_access_fs: handledFileAccess(int(abi))}
-	covered := []string{"files"}
+	covered = []string{"files"}
 	if abi >= 4 {
 		attr.Handled_access_net = unix.LANDLOCK_ACCESS_NET_BIND_TCP | unix.LANDLOCK_ACCESS_NET_CONNECT_TCP
 		covered = append(covered, "TCP")
@@ -133,22 +154,11 @@ func restrictFilesystem() (covers string, zones error, err error) {
 		covered = append(covered, "signals")
 	}
 	// A kernel accepts fields it does not know, as long as they are zero.
-	ruleset, _, errno := unix.Syscall(unix.SYS_LANDLOCK_CREATE_RULESET, uintptr(unsafe.Pointer(&attr)), unsafe.Sizeof(attr), 0)
+	fd, _, errno := unix.Syscall(unix.SYS_LANDLOCK_CREATE_RULESET, uintptr(unsafe.Pointer(&attr)), unsafe.Sizeof(attr), 0)
 	if errno != 0 {
-		return "", nil, fmt.Errorf("the ruleset was refused (%v)", errno)
+		return -1, nil, fmt.Errorf("the ruleset was refused (%v)", errno)
 	}
-	defer unix.Close(int(ruleset))
-	// A zone database that cannot be allowed stays closed like every other
-	// file: a script's zones then fail to resolve, and nothing else opens.
-	for _, source := range zoneSources() {
-		if zones = grantReading(int(ruleset), source); zones != nil {
-			break
-		}
-	}
-	if err := restrictAllThreads(int(ruleset)); err != nil {
-		return "", nil, err
-	}
-	return strings.Join(covered, ", "), zones, nil
+	return int(fd), covered, nil
 }
 
 // handledFileAccess is every filesystem right a landlock ABI knows.

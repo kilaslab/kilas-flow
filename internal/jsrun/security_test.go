@@ -268,6 +268,7 @@ func TestAProxyHandedToTheHostIsTreatedAsData(t *testing.T) {
 // goja_nodejs keeps Go values behind Buffer and URL; a script sees them as
 // handles with nothing on them (BUG-h6tj4e), and both still work.
 func TestGoHandlesOfferNothingToCall(t *testing.T) {
+	gojaOnly(t, "there is no goja_nodejs behind Buffer and URL")
 	result := mustRun(t, newRunner(), jsrun.Task{Source: strings.Join([]string{
 		"const handles = Object.getOwnPropertySymbols(Buffer).map(symbol => Buffer[symbol])",
 		"const url = new URL('https://a.example/b?c=1')",

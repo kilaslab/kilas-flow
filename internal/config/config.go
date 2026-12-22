@@ -1153,11 +1153,30 @@ type Code struct {
 	CacheMaxBytes int64 `koanf:"cache_max_bytes"`
 
 	// JavaScriptEnabled runs JavaScript Code nodes, including the ones
-	// imported from n8n, on the engine linked into the binary. Turned off,
+	// imported from n8n, on the engine javascript_engine names. Turned off,
 	// the node is greyed out in the editor and every run is refused, naming
-	// this key. No Node.js process is involved either way.
+	// this key.
 	// Env: KILASFLOW_CODE_JAVASCRIPT_ENABLED. Default: true.
 	JavaScriptEnabled bool `koanf:"javascript_enabled"`
+
+	// JavaScriptEngine is what runs JavaScript Code nodes: "goja", the engine
+	// linked into the binary, which needs nothing else, or "node", the
+	// Node.js at javascript_node_path, whose V8 is several times faster on
+	// code that computes a lot. Both give the same answers under the same
+	// limits. Node.js is no sandbox, so "node" runs only on Linux and only
+	// where the kernel grants a worker every layer of confinement: PID,
+	// network and IPC namespaces, a user apart from the server's, and
+	// landlock. The server starts one worker at boot and refuses to boot
+	// where the kernel does not, which is the case in a container under
+	// Docker's default seccomp profile.
+	// Env: KILASFLOW_CODE_JAVASCRIPT_ENGINE. Default: "goja".
+	JavaScriptEngine string `koanf:"javascript_engine"`
+
+	// JavaScriptNodePath is the Node.js executable the "node" engine runs,
+	// version 22.8 or later. KilasFlow ships none. Empty is the node on the
+	// server's PATH. It is checked at boot, and not read by the goja engine.
+	// Env: KILASFLOW_CODE_JAVASCRIPT_NODE_PATH. Default: "".
+	JavaScriptNodePath string `koanf:"javascript_node_path"`
 
 	// JavaScriptTimeout bounds the user's own program in one JavaScript Code
 	// node run. Setting up the engine, loading a library and handling the
@@ -1226,6 +1245,12 @@ type Code struct {
 	// Env: KILASFLOW_CODE_JAVASCRIPT_WORKER_GID. Default: 0.
 	JavaScriptWorkerGID int `koanf:"javascript_worker_gid"`
 }
+
+// The engines code.javascript_engine names.
+const (
+	JavaScriptEngineGoja = "goja"
+	JavaScriptEngineNode = "node"
+)
 
 // MaxJavaScriptTimeout is the highest code.javascript_timeout accepted. A
 // backtracking regular expression can overrun a script's limit by about this
@@ -1455,6 +1480,8 @@ func Default() Config {
 			// The engine is linked into the binary, so there is nothing to
 			// install; the limits match jsrun.DefaultLimits.
 			JavaScriptEnabled:         true,
+			JavaScriptEngine:          JavaScriptEngineGoja,
+			JavaScriptNodePath:        "",
 			JavaScriptTimeout:         10 * time.Second,
 			JavaScriptMaxInputBytes:   32 << 20,
 			JavaScriptMaxOutputBytes:  16 << 20,
@@ -1929,6 +1956,12 @@ func (c Config) Validate() error {
 	// just produced. Zero is the documented way to say unbounded.
 	if c.Code.CacheMaxBytes < 0 {
 		return fmt.Errorf("code.cache_max_bytes %d must not be negative", c.Code.CacheMaxBytes)
+	}
+
+	switch c.Code.JavaScriptEngine {
+	case JavaScriptEngineGoja, JavaScriptEngineNode:
+	default:
+		return fmt.Errorf("code.javascript_engine %q is unknown; it must be %q or %q", c.Code.JavaScriptEngine, JavaScriptEngineGoja, JavaScriptEngineNode)
 	}
 
 	// A JavaScript limit of zero or less would read as "no limit" to anyone

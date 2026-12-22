@@ -35,6 +35,19 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- **Code nodes can run on your own Node.js, for speed.** `code.javascript_engine:
+  node` runs the JavaScript Code node on the Node.js at
+  `code.javascript_node_path` (22.8 or later, the one on `PATH` when empty)
+  instead of goja, which stays the default and needs nothing installed. Measured
+  through the worker pool, a map, sort and reduce over 200 items takes a third
+  of the time and an arithmetic loop a ninth; a body that only passes items on
+  costs the same. Scripts see the same globals, helpers, refusals and limits.
+  Node.js is no sandbox, so this engine runs only on Linux and only where the
+  kernel grants a worker its own namespaces and landlock, and the server refuses
+  to boot where it does not, a container under Docker's default seccomp profile
+  included. What differs, and what is weaker than goja, is in the Code
+  (JavaScript) and safety boundaries pages.
+
 - **The CLI and MCP reach the rest of the product with their own verbs.** What
   only `kilasflow api` reached before now has a verb and so an MCP tool:
   `workflow run-draft` runs a document without saving it, beside `workflow
