@@ -434,7 +434,7 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 	countedFirst := openEndpoint(binding) && addressAllowed(r, binding)
 	if countedFirst {
 		applyCORS(w, r, binding)
-		if !handler.allowEndpointCaller(w, r, binding, networkCaller(r)) {
+		if !handler.allowEndpointCaller(w, r, binding, handler.strangerLimitStore(binding.TenantID), networkCaller(r)) {
 			return
 		}
 	}
@@ -802,7 +802,8 @@ func (handler *Handler) admit(w http.ResponseWriter, r *http.Request, binding re
 		return false
 	}
 	// The deployment switch is checked before the trigger's own credential so
-	// a refusal names the workflow and the fix. It sits after the allow-list on
+	// a refusal names the fix, and the workflow where the address is not
+	// public. It sits after the allow-list on
 	// purpose: a caller the address check already refused is not the one to
 	// hand a workflow id to.
 	if handler.requireAuth && !handler.authenticates(r, binding) {

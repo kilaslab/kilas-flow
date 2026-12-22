@@ -148,7 +148,7 @@ func (handler *Handler) allowCaller(w http.ResponseWriter, r *http.Request, bind
 	if hasKey {
 		caller = "key:" + verified.key.Prefix
 	}
-	return handler.allowEndpointCaller(w, r, binding, caller)
+	return handler.allowEndpointCaller(w, r, binding, handler.callerLimitStore(binding.TenantID), caller)
 }
 
 // networkCaller names a caller by its network, for a limit that has no key to
@@ -170,9 +170,9 @@ func openEndpoint(binding repository.WebhookBinding) bool {
 	return authentication == "" || authentication == "none"
 }
 
-// allowEndpointCaller spends one call of caller's share of an endpoint that
-// sets a per-caller limit.
-func (handler *Handler) allowEndpointCaller(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, caller string) bool {
+// allowEndpointCaller spends one call of caller's share, held in store, of an
+// endpoint that sets a per-caller limit.
+func (handler *Handler) allowEndpointCaller(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, store ratelimit.Store, caller string) bool {
 	limit := binding.EndpointRateLimit()
 	if limit <= 0 {
 		return true
@@ -181,7 +181,7 @@ func (handler *Handler) allowEndpointCaller(w http.ResponseWriter, r *http.Reque
 	// an IPv6 address fits the bucket name and the name says nothing about
 	// either.
 	sum := sha256.Sum256([]byte(binding.WorkflowID + "\x00" + binding.NodeID + "\x00" + caller))
-	allowed, retryAfter, err := handler.callerLimitStore(binding.TenantID).Spend(r.Context(), binding.TenantID, "ep:"+hex.EncodeToString(sum[:12]),
+	allowed, retryAfter, err := store.Spend(r.Context(), binding.TenantID, "ep:"+hex.EncodeToString(sum[:12]),
 		float64(limit), float64(limit)/time.Minute.Seconds(), time.Now())
 	return handler.answerLimit(w, binding, allowed, retryAfter, err,
 		"This endpoint allows "+strconv.Itoa(limit)+" requests a minute from each caller; retry after the named delay.")
@@ -207,7 +207,7 @@ func (handler *Handler) allowChatCaller(w http.ResponseWriter, r *http.Request, 
 		return true
 	}
 	sum := sha256.Sum256([]byte(binding.WorkflowID + "\x00" + binding.NodeID + "\x00ip:" + callerNetwork(peerAddress(r))))
-	allowed, retryAfter, err := handler.callerLimitStore(binding.TenantID).Spend(r.Context(), binding.TenantID, "chat:"+hex.EncodeToString(sum[:12]),
+	allowed, retryAfter, err := handler.strangerLimitStore(binding.TenantID).Spend(r.Context(), binding.TenantID, "chat:"+hex.EncodeToString(sum[:12]),
 		float64(limit), float64(limit)/time.Minute.Seconds(), time.Now())
 	return handler.answerLimit(w, binding, allowed, retryAfter, err,
 		"This chat allows "+strconv.Itoa(limit)+" messages a minute from each network; retry after the named delay.")
@@ -264,20 +264,27 @@ func (handler *Handler) keyLimitStore(tenantID string) ratelimit.Store {
 	if handler.sharedKeyLimits != nil {
 		return handler.sharedKeyLimits
 	}
-	return handler.callerLimits.store(tenantID, keyBucketsPerTenant, false)
+	return handler.callerLimits.store("key", tenantID, keyBucketsPerTenant, false)
 }
 
-// callerLimitStore is always this process's own, and each tenant's apart. A
-// per-caller bucket exists for every address that calls, an unbounded set the
-// shared table is not meant for; a tenant's store tracks at most
-// callerBucketsPerTenant of them and admits new callers untracked past that.
-// For an endpoint that checks a credential the tenant-wide allowance has
-// already been spent by then, and a chat message or a call to an open endpoint
-// spends it right after, so a flood of addresses at one
-// tenant's endpoint or chat costs that tenant its per-caller limit and
-// nothing else: no other tenant's callers are refused for it.
+// callerLimitStore holds the callers counted after the endpoint checked their
+// credential. It is always this process's own, and each tenant's apart: a
+// bucket exists for every address or key that calls, an unbounded set the
+// shared table is not meant for. A tenant's store tracks at most
+// callerBucketsPerTenant callers and admits new ones untracked past that.
+// Those callers passed a credential check and the tenant-wide allowance first.
 func (handler *Handler) callerLimitStore(tenantID string) ratelimit.Store {
-	return handler.callerLimits.store(tenantID, callerBucketsPerTenant, true)
+	return handler.callerLimits.store("caller", tenantID, callerBucketsPerTenant, true)
+}
+
+// strangerLimitStore holds the callers counted before anything else: whoever
+// posts to a public chat or calls an open endpoint. It is bounded like
+// callerLimitStore and kept apart from it, because anyone can fill it: a flood
+// of addresses costs the tenant the per-caller limit of its public chats and
+// open endpoints, and of nothing that checks a credential. No other tenant's
+// callers are refused for it either.
+func (handler *Handler) strangerLimitStore(tenantID string) ratelimit.Store {
+	return handler.callerLimits.store("stranger", tenantID, callerBucketsPerTenant, true)
 }
 
 const (
@@ -297,10 +304,10 @@ type tenantLimitStores struct {
 	stores map[string]*ratelimit.MemoryStore
 }
 
-func (set *tenantLimitStores) store(tenantID string, maxKeys int, openWhenFull bool) *ratelimit.MemoryStore {
+func (set *tenantLimitStores) store(purpose, tenantID string, maxKeys int, openWhenFull bool) *ratelimit.MemoryStore {
 	set.mu.Lock()
 	defer set.mu.Unlock()
-	name := tenantID + "\x00" + strconv.Itoa(maxKeys) + strconv.FormatBool(openWhenFull)
+	name := purpose + "\x00" + tenantID
 	if set.stores == nil {
 		set.stores = map[string]*ratelimit.MemoryStore{}
 	}

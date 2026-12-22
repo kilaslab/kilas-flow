@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -376,10 +377,11 @@ func (limiter *countingLimiter) Allow(context.Context, string, string) (bool, ti
 func TestACallerPastAnOpenEndpointsLimitSpendsNoneOfTheWorkspacesAllowance(t *testing.T) {
 	for _, test := range []struct {
 		name           string
-		authentication string
+		authentication any
 		charged        int64
 	}{
 		{"open", "none", 1},
+		{"authentication never set", nil, 1},
 		{"endpoint key", nodes.EndpointAuthAPIKey, 3},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -473,4 +475,47 @@ func TestACallerOffTheAllowListIsNotCounted(t *testing.T) {
 			t.Fatalf("call %d = %d, want 403", call+1, answer.Code)
 		}
 	}
+}
+
+// Anyone can call an open endpoint, from as many addresses as they hold. That
+// must not switch off the limit of an endpoint that checks who is calling.
+func TestAFloodOnAnOpenEndpointLeavesAKeyedEndpointsLimitOn(t *testing.T) {
+	h := newHarness(t)
+	keys := h.withEndpointKeys(t)
+	// Every call is past the workspace's allowance, so the flood queues nothing.
+	limiter := &switchLimiter{}
+	h.handler.(*webhook.Handler).WithRateLimiter(limiter)
+	for path, authentication := range map[string]string{"/open": "none", "/keyed": nodes.EndpointAuthAPIKey} {
+		h.activate(t, endpointDocument("Flood "+path[1:], map[string]any{
+			"method": http.MethodGet, "version": "v1", "path": path, "responseMode": nodes.ResponseModeImmediate,
+			"authentication": authentication, "options": map[string]any{"rateLimit": float64(1)},
+		}))
+	}
+	router, base := h.endpointServer(t)
+	call := func(path, address, key string) int {
+		request := httptest.NewRequest(http.MethodGet, base+"/v1"+path, nil)
+		request.RemoteAddr = address
+		request.Header.Set("X-API-Key", key)
+		answer := httptest.NewRecorder()
+		router.ServeHTTP(answer, request)
+		return answer.Code
+	}
+	for index := range 2_100 {
+		call("/open", fmt.Sprintf("10.0.%d.%d:4000", index/250, index%250), "")
+	}
+	limiter.open.Store(true)
+	key := h.mintKey(t, keys, h.tenant, repository.EndpointKeySpec{Name: "caller"})
+	if got := call("/keyed", "203.0.113.1:4000", key); got != http.StatusOK {
+		t.Fatalf("first keyed call = %d, want 200", got)
+	}
+	if got := call("/keyed", "203.0.113.1:4000", key); got != http.StatusTooManyRequests {
+		t.Fatalf("second keyed call = %d, want 429: the flood switched its limit off", got)
+	}
+}
+
+// switchLimiter refuses every spend until it is opened.
+type switchLimiter struct{ open atomic.Bool }
+
+func (limiter *switchLimiter) Allow(context.Context, string, string) (bool, time.Duration, error) {
+	return limiter.open.Load(), time.Second, nil
 }

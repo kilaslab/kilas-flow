@@ -387,7 +387,8 @@ subscriber is usually given, so changing address inside it does not reset the
 count. A caller over the limit gets 429 with `Retry-After`.
 
 - On an endpoint with no authentication it is counted first, so a call it
-  refuses spends nothing of the workspace's own webhook allowance.
+  refuses spends nothing of the workspace's own webhook allowance. An address
+  the IP allow-list turns away is not counted.
 - On any other endpoint it is counted after authentication. A request with no
   credential, or a bad one, is refused with 401 before it is counted, and is
   held back only by the workspace's own webhook allowance.
@@ -395,7 +396,10 @@ count. A caller over the limit gets 429 with `Retry-After`.
   instances behind a load balancer each counts its share. Each process tracks
   up to 2,000 callers per workspace; past that, new callers are let through
   uncounted until idle ones are forgotten, so a flood of addresses can switch
-  off this limit for its own workspace and no other.
+  off this limit for its own workspace and no other. Endpoints without
+  authentication and public chats share one such count, endpoints with
+  authentication another, so a flood on an open endpoint leaves the protected
+  ones limited.
 - A key's own *rateLimitPerMinute* applies on top. With
   `ratelimit.store: database` it is shared by every instance, and revoking the
   key deletes its count.
