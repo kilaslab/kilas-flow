@@ -2,8 +2,12 @@ package handlers
 
 import (
 	"context"
+	"database/sql"
+	"database/sql/driver"
 	"errors"
+	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"reflect"
 	"strings"
@@ -153,6 +157,21 @@ func internalFailure(err error) bool {
 		return true
 	}
 	return false
+}
+
+// connectionLost reports whether err is a database connection that ended in the
+// middle of a statement. The drivers report that with the standard library's
+// own errors, which internalFailure takes for the caller's, so a client whose
+// insert met a restarting database was told that its row was invalid. It is
+// asked only where err cannot come from reading the request.
+func connectionLost(err error) bool {
+	for _, lost := range []error{io.EOF, io.ErrUnexpectedEOF, driver.ErrBadConn, sql.ErrConnDone, sql.ErrTxDone, net.ErrClosed} {
+		if errors.Is(err, lost) {
+			return true
+		}
+	}
+	var network *net.OpError
+	return errors.As(err, &network)
 }
 
 // errorTypePath is the package path of the type behind an error, following

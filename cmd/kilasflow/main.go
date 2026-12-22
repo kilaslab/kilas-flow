@@ -1643,7 +1643,7 @@ func startExecutionPruner(
 				return
 			case <-ticker.C:
 				pruned, err := store.PruneExpired(ctx, repository.ExecutionRetention{MaxAge: cfg.Retention}, discard)
-				if err != nil {
+				if err != nil && ctx.Err() == nil {
 					// Logged rather than fatal, for the same reason the history
 					// sweep is: failing to prune costs disk, while stopping the
 					// server over it costs the customer their automation.
@@ -1694,7 +1694,7 @@ func startUnsavedExecutionSweeper(
 				return
 			case <-ticker.C:
 				discarded, err := store.DiscardUnsaved(ctx, time.Now(), 0, discard)
-				if err != nil {
+				if err != nil && ctx.Err() == nil {
 					// Logged rather than fatal, as the retention sweep is: a run
 					// that outlives its grace period costs disk, not correctness.
 					log.Error("discarding executions that are not kept", "error", err)

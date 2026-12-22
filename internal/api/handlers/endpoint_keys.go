@@ -139,7 +139,7 @@ func (handler *EndpointKeys) problem(ctx context.Context, err error) error {
 		return huma.Error404NotFound("endpoint key not found")
 	case errors.Is(err, repository.ErrEndpointKeyInvalid):
 		return invalidProblem(err, strings.TrimPrefix(err.Error(), repository.ErrEndpointKeyInvalid.Error()+": "))
-	case internalFailure(err):
+	case internalFailure(err) || connectionLost(err):
 		return serverProblem(ctx, "endpoint key operation failed", err)
 	default:
 		return invalidProblem(err, err.Error())

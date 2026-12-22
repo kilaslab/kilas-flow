@@ -422,7 +422,7 @@ func csvWriteRefusal(ctx context.Context, err error, rows []csvDecodedRow) error
 // referenced table's name, which that session is not told.
 func importRefusalMessage(ctx context.Context, err error, rows []csvDecodedRow) (string, bool) {
 	err = confineReferenceError(ctx, err)
-	if !importRefusalTyped(err) && internalFailure(err) {
+	if !importRefusalTyped(err) && (internalFailure(err) || connectionLost(err)) {
 		return "the import could not be written; no rows were imported", true
 	}
 	var rowErr *datastore.BatchRowError

@@ -463,9 +463,14 @@ cursor is opaque; treat it as a token to hand back, not a value to construct.
 Execution retention exists and is **off by default.** `execution.retention`
 deletes a finished execution, with its node runs and its stored binary payloads,
 once it has been finished for longer than the configured age. A pruner sweeps
-every fifteen minutes in bounded batches, selects by `finished_at` rather than
-`started_at`, and never touches a queued, running, cancelling or still-waiting
-row. A workflow can also ask for its own runs not to be kept at all, which is
+every fifteen minutes, selects by `finished_at` rather than `started_at`, and
+never touches a queued, running, cancelling or still-waiting row. On SQLite,
+which has one writer, it deletes in batches sized to hold the database for about
+50 ms and rests three times as long after each, so clearing a backlog takes a
+while and leaves the server answering. The database file does not shrink there:
+the space is used again for new runs, and `VACUUM`, with the server stopped,
+hands it back to the disk. A workflow can also ask for its own runs not to be
+kept at all, which is
 [the next section](#which-runs-are-kept) and does not depend on retention. Zero,
 the default, means keep everything, so an installation nobody configured keeps
 growing; that default is deliberate, because an operator who has never
@@ -732,10 +737,23 @@ An Execute Workflow node runs another workflow of the same tenant, resolved
 inside the calling execution's tenant scope, so an ID from another tenant does
 not exist.
 
-A child runs **inline in the caller's goroutine**, holding the parent's worker
-slot. "Fire and forget" therefore still runs the child to completion; it just
-does not hand the items back. It is not "start it in the background", because a
-detached child would need a worker slot the parent is already holding.
+The node's *Mode* says what the caller does meanwhile:
+
+- **Wait for the sub-workflow to finish** goes on with its items.
+- **Wait, and continue without its output** goes on with the caller's own items.
+- **Start it in the background and continue at once** queues it as a run of its
+  own. The caller goes on with its own items and never learns how the run ended:
+  a failure shows on that run, and starts that workflow's error workflow. The
+  run says which run started it (the link leads nowhere when that run was not
+  kept), takes a worker and one of the tenant's slots when one is free, may
+  wait, and survives a crash or a restart like any other. Once the tenant has
+  [`execution.max_queued_per_tenant`](/operate/configuration-reference/#executionmax_queued_per_tenant)
+  runs waiting, the node fails instead of queueing more. A node that runs again
+  in the same execution, because the server died or because *Retry on Fail* is
+  on, does not queue what it already queued; a retry of the whole execution does.
+
+A child that is waited for runs **inline in the caller's goroutine**, holding the
+parent's worker slot.
 
 Recursion is refused by a call *stack*, checked before a depth counter rather
 than instead of one. The stack refuses the second A in A→B→A immediately and

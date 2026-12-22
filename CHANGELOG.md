@@ -35,6 +35,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- **A workflow can start another in the background.** *Execute Sub-workflow* has a
+  third mode, *Start it in the background and continue at once*: the called
+  workflow is queued as a run of its own, so an endpoint can answer before the
+  mail is sent. The run says which run started it. An n8n call with *Wait For
+  Sub-Workflow Completion* off is imported this way; until now the caller waited.
 - **A workflow can log users in without a Code node.** The Crypto node hashes a
   password (Argon2id) and checks one, against its own hashes or the bcrypt ones
   other frameworks and Supabase store. The new **JWT** node signs a token with
@@ -1033,6 +1038,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Fixed
 
+- **A double click near the right edge of the canvas opens the node.** Its first
+  click brought the side panel in over the node, so the second one landed on the
+  panel: it selected the panel's text and the node stayed shut.
 - **The server no longer warns about settings that are Docker Compose's.**
   Setting `KILASFLOW_HOST_PORT` or `KILASFLOW_IMAGE` in `.env`, as the Compose
   files ask, made it log that the key "matches nothing and was ignored".
@@ -1098,6 +1106,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   The same holds for both HTTP Request Tools, and the template scoreboard
   counts the credentials a node uses, the way the import asks for them.
 
+- **Clearing old runs no longer holds up a busy SQLite server.** With
+  `execution.retention` set, the sweep that runs every fifteen minutes deleted
+  its batches back to back, and SQLite has one connection to share: in a load
+  test, clearing 8,500 runs kept webhook callers waiting for up to 23 seconds.
+  On SQLite a sweep now works in batches of about 50 ms and rests three times
+  as long after each. Two indexes keep those batches short however long the history is.
 - A batch of any Loop Over Items no longer starts afresh the 100-pass count of
   a poll through a Wait that the Loop Over Items is not wrapped around, so a
   poll that feeds batches on every pass still stops at its cap.
@@ -1130,6 +1144,16 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   happened rarely and under load. A fault in Go 1.26 and later
   ([go.dev/issue/81759](https://go.dev/issue/81759)) could stop the worker
   process that ran the code; the worker no longer reads in the way that meets it.
+- **A retry with an `Idempotency-Key` no longer repeats the work of a server
+  that was killed.** The answer a key replays was recorded after the run or the
+  row it is about, so a server killed between the two left work that the
+  retry, once the key's two-minute lease was over, did again. A run, a tool call
+  and a datastore insert now commit together with their answer. A repeated
+  `POST /events` whose first try ended halfway reaches, within five minutes,
+  only the workflows the first one did not, also when it carries no `eventId`.
+- A row, credential, variable or schedule that meets a database going away is
+  answered `500` and can be sent again. It could be answered `422`, as if the
+  request were wrong.
 - **A webhook delivery is no longer lost when the server or its database dies
   while accepting it.** The delivery's identifier was remembered before its run
   was stored, so when a crash fell between the two, the sender's retries were

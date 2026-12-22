@@ -295,7 +295,7 @@ func (handler *Schedules) problem(ctx context.Context, err error) error {
 	// workflow, an expression it cannot read — and belong to the caller. A
 	// failure underneath it is a server fault, logged with its cause and
 	// answered generically.
-	if internalFailure(err) {
+	if internalFailure(err) || connectionLost(err) {
 		return serverProblem(ctx, "schedule operation failed", err)
 	}
 	return invalidProblem(err, err.Error())

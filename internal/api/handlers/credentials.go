@@ -647,7 +647,7 @@ func (handler *Credentials) problem(ctx context.Context, err error) error {
 	// A failure underneath the store — the database, the cipher, a secret
 	// manager — is a server fault. It is logged with its cause and answered
 	// generically, because its message can name a table, a host, or the tenant.
-	if internalFailure(err) {
+	if internalFailure(err) || connectionLost(err) {
 		return serverProblem(ctx, "credential operation failed", err)
 	}
 	// What is left is about the submitted payload — an unknown type, a missing

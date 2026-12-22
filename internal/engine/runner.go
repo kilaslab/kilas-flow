@@ -27,11 +27,16 @@ type WorkflowCall struct {
 	Items []workflow.Item
 	// Wait is whether the caller needs the sub-workflow's output.
 	//
-	// Fire and forget still runs the child to completion — it simply does not
-	// hand the items back. It is not "start it in the background": a child runs
-	// inline in the caller's goroutine, and a detached one would need a worker
-	// slot the parent is already holding.
+	// Without it the child still runs to completion first; its items are simply
+	// not handed back.
 	Wait bool
+	// Detach queues the sub-workflow as a run of its own and returns at once,
+	// with the run's ID and no items. Whether it succeeds is not the caller's
+	// to know: it is retried, recorded and reported as any other run is.
+	Detach bool
+	// Key tells this call from the node's others in the same run. A detached
+	// call made again with the same key and input starts nothing new.
+	Key string
 }
 
 // WorkflowCallResult is what a sub-workflow handed back.

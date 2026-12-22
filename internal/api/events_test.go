@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -26,6 +27,8 @@ type recordingPublisher struct {
 	mu        sync.Mutex
 	published []recordedEvent
 	answer    hostevents.Result
+	// fails, when set, ends every publish halfway.
+	fails error
 	// types is what each tenant's workflows listen for.
 	types map[string][]string
 }
@@ -40,6 +43,7 @@ type recordedEvent struct {
 	eventType string
 	eventID   string
 	payload   string
+	retryID   string
 }
 
 func (stub *recordingPublisher) Publish(_ context.Context, tenant repository.TenantScope, event hostevents.Event) (hostevents.Result, error) {
@@ -50,8 +54,9 @@ func (stub *recordingPublisher) Publish(_ context.Context, tenant repository.Ten
 		eventType: event.Type,
 		eventID:   event.ID,
 		payload:   string(event.Payload),
+		retryID:   event.RetryID,
 	})
-	return stub.answer, nil
+	return stub.answer, stub.fails
 }
 
 func (stub *recordingPublisher) events() []recordedEvent {
@@ -201,6 +206,48 @@ func callWithHeaders(t *testing.T, server *authenticatedAPI, key string, headers
 
 // A publish without a key and without an eventId is not idempotent — every
 // request is a new event, which is the host's choice to make.
+// A publish that ended halfway is finished by its retry, which the fan-out
+// knows by the measure the key is held to: the same key and the same body,
+// however the client spells it this time.
+func TestARetriedPublishIsKnownToTheFanout(t *testing.T) {
+	publisher := &recordingPublisher{fails: errors.New("the connection is gone")}
+	server, keys := newAuthenticatedAPIWith(t, func(deps *api.Deps) {
+		wireHostEvents(t, deps, publisher)
+	}, "acme")
+	publish := func(key, body string) string {
+		t.Helper()
+		request := httptest.NewRequest(http.MethodPost, "/api/v1/events", strings.NewReader(body))
+		request.Header.Set("Content-Type", "application/json")
+		request.Header.Set("Authorization", "Bearer "+keys["acme"])
+		if key != "" {
+			request.Header.Set("Idempotency-Key", key)
+		}
+		recorder := httptest.NewRecorder()
+		server.handler.ServeHTTP(recorder, request)
+		if recorder.Code < http.StatusInternalServerError {
+			t.Fatalf("a publish that ended halfway = %d %s", recorder.Code, recorder.Body)
+		}
+		events := publisher.events()
+		return events[len(events)-1].retryID
+	}
+	first := publish("publish-1", `{"type":"order.paid","payload":{"a":1,"b":2}}`)
+	if first == "" || len(first) > 128 {
+		t.Fatalf("the retry ID is %q", first)
+	}
+	if again := publish("publish-1", `{"payload":{"b":2, "a":1}, "type":"order.paid"}`); again != first {
+		t.Errorf("the same request, spelled anew, is %q, want %q", again, first)
+	}
+	if other := publish("publish-2", `{"type":"order.paid","payload":{"a":1,"b":2}}`); other == first {
+		t.Error("another key's publish passes for a retry of the first")
+	}
+	if other := publish("publish-1", `{"type":"order.paid","payload":{"a":2,"b":2}}`); other == first {
+		t.Error("another event passes for a retry of the first")
+	}
+	if unkeyed := publish("", `{"type":"order.paid"}`); unkeyed != "" {
+		t.Errorf("a publish without a key has the retry ID %q", unkeyed)
+	}
+}
+
 func TestPublishingWithoutAKeyOrEventIdIsNotIdempotent(t *testing.T) {
 	publisher := &recordingPublisher{}
 	server, keys := newAuthenticatedAPIWith(t, func(deps *api.Deps) {

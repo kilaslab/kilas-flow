@@ -22,7 +22,7 @@ type ExecutionRetention struct {
 	// Zero keeps every execution and is the default, so an upgrade never
 	// silently deletes a customer's run history.
 	MaxAge time.Duration
-	// BatchSize bounds one delete transaction. Zero takes
+	// BatchSize is the most one delete transaction removes. Zero takes
 	// DefaultExecutionPruneBatch.
 	BatchSize int
 }
@@ -30,12 +30,9 @@ type ExecutionRetention struct {
 // prunes reports whether this policy would delete anything.
 func (policy ExecutionRetention) prunes() bool { return policy.MaxAge > 0 }
 
-// DefaultExecutionPruneBatch is how many executions one prune transaction
-// removes.
-//
-// Small enough that the transaction holds its row locks briefly and, on SQLite,
-// gives the single writer back promptly; large enough that clearing a backlog
-// of millions does not cost a round trip per row.
+// DefaultExecutionPruneBatch is the most executions one prune transaction
+// removes: enough that clearing a backlog of millions does not cost a round
+// trip per row. Where rows are slow to delete a sweep takes fewer (sweepPace).
 const DefaultExecutionPruneBatch = 200
 
 // activeExecutionStatuses are the statuses a prune must never touch. An
@@ -78,6 +75,7 @@ func (store *GORMExecutionStore) PruneExpired(
 	// long sweep cannot chase a moving cutoff and never terminate.
 	cutoff := time.Now().UTC().Add(-policy.MaxAge)
 
+	pace := newSweepPace(store.db, batch)
 	total := 0
 	for {
 		// Between batches rather than inside one: a shutdown stops the sweep at
@@ -86,7 +84,8 @@ func (store *GORMExecutionStore) PruneExpired(
 			return total, err
 		}
 
-		candidates, err := store.expiredExecutions(ctx, cutoff, batch)
+		wanted := pace.batch
+		candidates, reading, err := store.expiredExecutions(ctx, cutoff, wanted)
 		if err != nil {
 			return total, err
 		}
@@ -102,7 +101,7 @@ func (store *GORMExecutionStore) PruneExpired(
 			}
 		}
 
-		removed, err := store.deleteExecutions(ctx, cutoff, candidates)
+		removed, held, err := store.deleteExecutions(ctx, cutoff, candidates)
 		if err != nil {
 			return total, err
 		}
@@ -111,8 +110,11 @@ func (store *GORMExecutionStore) PruneExpired(
 		// A batch that removed nothing means another process got there first,
 		// and looping would re-read the same rows for ever. The next sweep
 		// picks up whatever it left.
-		if removed == 0 || len(candidates) < batch {
+		if removed == 0 || len(candidates) < wanted {
 			return total, nil
+		}
+		if err := rest(ctx, pace.took(reading+held)); err != nil {
+			return total, err
 		}
 	}
 }
@@ -129,18 +131,20 @@ type expiredExecution struct {
 // It runs outside a transaction on purpose: the read is the long part of a
 // sweep over a large history, and holding it open would keep a write
 // transaction — on SQLite, the whole database — locked for its duration.
-func (store *GORMExecutionStore) expiredExecutions(ctx context.Context, cutoff time.Time, batch int) ([]expiredExecution, error) {
+func (store *GORMExecutionStore) expiredExecutions(ctx context.Context, cutoff time.Time, batch int) ([]expiredExecution, time.Duration, error) {
 	var candidates []expiredExecution
-	err := store.db.WithContext(ctx).Model(&executionModel{}).
-		Select("id", "tenant_id").
-		Where("finished_at IS NOT NULL AND finished_at < ? AND status NOT IN ?", cutoff, activeExecutionStatuses).
-		Order("finished_at ASC, id ASC").
-		Limit(batch).
-		Find(&candidates).Error
+	held, err := timed(store.db.WithContext(ctx), func(tx *gorm.DB) error {
+		return tx.Model(&executionModel{}).
+			Select("id", "tenant_id").
+			Where("finished_at IS NOT NULL AND finished_at < ? AND status NOT IN ?", cutoff, activeExecutionStatuses).
+			Order("finished_at ASC, id ASC").
+			Limit(batch).
+			Find(&candidates).Error
+	})
 	if err != nil {
-		return nil, fmt.Errorf("read the executions to prune: %w", err)
+		return nil, 0, fmt.Errorf("read the executions to prune: %w", err)
 	}
-	return candidates, nil
+	return candidates, held, nil
 }
 
 // deleteExecutions removes one batch with everything its executions own.
@@ -151,7 +155,7 @@ func (store *GORMExecutionStore) expiredExecutions(ctx context.Context, cutoff t
 // be sweeping the same database and a row may already be gone; more to the
 // point, re-stating them is what makes the delete, read on its own, unable to
 // remove a run that is queued, on a worker, or being cancelled.
-func (store *GORMExecutionStore) deleteExecutions(ctx context.Context, cutoff time.Time, candidates []expiredExecution) (int, error) {
+func (store *GORMExecutionStore) deleteExecutions(ctx context.Context, cutoff time.Time, candidates []expiredExecution) (int, time.Duration, error) {
 	ids := make([]string, 0, len(candidates))
 	for _, candidate := range candidates {
 		ids = append(ids, candidate.ID)

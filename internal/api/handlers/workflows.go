@@ -502,10 +502,10 @@ type ExecutionResource struct {
 	StartedAt               time.Time         `json:"startedAt"`
 	FinishedAt              *time.Time        `json:"finishedAt,omitempty"`
 	CancellationRequestedAt *time.Time        `json:"cancellationRequestedAt,omitempty"`
-	ActorKind               string            `json:"actorKind,omitempty" enum:"user,key,embed" doc:"Who queued this run, for a manual run or a retry: user for a signed-in person, key for an API key, embed for an embed session. Absent for trigger-started runs and runs queued before attribution."`
-	ActorLabel              string            `json:"actorLabel,omitempty" doc:"Who queued this run, for a manual run or a retry: the email address, API key name, or embed display name, where one is known. Absent for trigger-started runs and runs queued before attribution."`
+	ActorKind               string            `json:"actorKind,omitempty" enum:"user,key,embed,workflow" doc:"Who queued this run: for a manual run or a retry, user for a signed-in person, key for an API key, embed for an embed session; workflow for a run another workflow started in the background. Absent for other trigger-started runs and runs queued before attribution."`
+	ActorLabel              string            `json:"actorLabel,omitempty" doc:"Who queued this run, for a manual run or a retry: the email address, API key name, or embed display name, where one is known; for a run started in the background, the name of the workflow that started it. Absent for other trigger-started runs and runs queued before attribution."`
 	ActorKeyID              string            `json:"actorKeyId,omitempty" doc:"Who queued this run, for a manual run or a retry: the identifier of the API key. Absent for trigger-started runs and runs queued before attribution."`
-	ActorID                 string            `json:"actorId,omitempty" doc:"Who queued this run, for a manual run or a retry: the host's identifier for an embed session's user, host-asserted and not verified. Absent for trigger-started runs and runs queued before attribution."`
+	ActorID                 string            `json:"actorId,omitempty" doc:"Who queued this run, for a manual run or a retry: the host's identifier for an embed session's user, host-asserted and not verified; for a run started in the background, the execution that started it. Absent for other trigger-started runs and runs queued before attribution."`
 	// ResumeURL is the machine resume link for a waiting execution,
 	// ApprovalURL its human page when it waits on an approval, and ResumeAt
 	// when a timer wait continues on its own. All are present only while the
@@ -1185,6 +1185,15 @@ func (handler *Workflows) queueRun(ctx context.Context, idempotencyKey string, r
 	}
 	// queue is the side effect, and it wakes a worker exactly once: a replay
 	// returns the recorded outcome without running this.
+	respond := func(created execution.Record) idempotency.Response {
+		resource := executionRequestResource(created)
+		// The recorded form drops the input echo. It is the durable identity a
+		// replay needs, and keeping a copy of the caller's payload in a second
+		// table would outlive execution.retention.
+		replay := resource
+		replay.Input = nil
+		return idempotency.Response{Status: http.StatusAccepted, Body: resource, Record: replay}
+	}
 	queue := func(ctx context.Context) (idempotency.Response, error) {
 		tenant := handler.tenant(ctx)
 		// The catalogue is narrowed at the call site rather than into a local
@@ -1200,13 +1209,7 @@ func (handler *Workflows) queueRun(ctx context.Context, idempotencyKey string, r
 		if handler.waker != nil {
 			handler.waker.Wake()
 		}
-		resource := executionRequestResource(created)
-		// The recorded form drops the input echo. It is the durable identity a
-		// replay needs, and keeping a copy of the caller's payload in a second
-		// table would outlive execution.retention.
-		replay := resource
-		replay.Input = nil
-		return idempotency.Response{Status: http.StatusAccepted, Body: resource, Record: replay}, nil
+		return respond(created), nil
 	}
 
 	if idempotencyKey == "" {
@@ -1238,6 +1241,10 @@ func (handler *Workflows) queueRun(ctx context.Context, idempotencyKey string, r
 		Operation: "run-workflow",
 		Target:    run.WorkflowID,
 		Body:      fingerprint,
+		Outcome: func(made any) (idempotency.Response, bool) {
+			created, ok := made.(execution.Record)
+			return respond(created), ok
+		},
 	}, queue)
 	if err != nil {
 		if problem, ok := idempotencyProblem(ctx, err); ok {

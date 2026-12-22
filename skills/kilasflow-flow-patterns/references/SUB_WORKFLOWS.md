@@ -148,15 +148,20 @@ returns. Both are accepted by `kilasflow workflow validate`. Replace
   `kilasflow workflow activate <childWorkflowId> --yes`, then the parent. A test
   run of the parent needs the child active as well.
 - **`mode` chooses what comes back.** `each` is "wait for the sub-workflow to
-  finish" and its items replace this node's output; `fireAndForget` runs it and
-  lets the incoming items pass through unchanged. `itemsPerCall` is
+  finish" and its items replace this node's output; `fireAndForget` waits as well,
+  and fails when the child fails, but lets the incoming items pass through
+  unchanged. `background` queues the child and goes on at once with the incoming
+  items: use it for work an API caller should not wait for. Its failure shows on
+  the child's run only. `itemsPerCall` is
   `allItems` (one run with the whole batch) or `eachItem` (one run per item).
 - **`inputFields` shapes what is sent.** A key/value object of field name to
   value, expressions allowed, evaluated once per item; empty sends the incoming
   items unchanged.
 - **Each call is its own execution.** The child's run is a row of its own with
   `parentExecutionId`, so a failure inside it is read in the child's trace, not
-  in the parent's: `kilasflow exec list --workflow <childWorkflowId>`.
+  in the parent's: `kilasflow exec list --workflow <childWorkflowId>`. A
+  `background` run has no parent; its `actorKind` is `workflow` and its `actorId`
+  the execution that started it.
 
 ## Check it
 

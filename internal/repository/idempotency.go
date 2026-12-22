@@ -104,6 +104,9 @@ type IdempotencyRepository interface {
 	// to the retention deadline. It reports false when the claim is no longer
 	// this token's.
 	Complete(ctx context.Context, tenant TenantScope, key, token string, status int, body []byte, expiresAt time.Time) (bool, error)
+	// CompleteIn is Complete inside the transaction that stores what the
+	// request asked for, so the two commit together.
+	CompleteIn(tx *gorm.DB, tenant TenantScope, key, token string, status int, body []byte, expiresAt time.Time) (bool, error)
 	// Release gives up a claim so the key can be used again. It is not an
 	// error when the claim is already gone.
 	Release(ctx context.Context, tenant TenantScope, key, token string) error
@@ -164,8 +167,8 @@ func (claim IdempotencyClaim) validate() error {
 //
 // No statement here runs inside a transaction. SQLite runs on one connection,
 // so a transaction held open across the caller's side effect would deadlock
-// the moment that side effect touched the database, and the engine's own
-// writes have no transaction seam to join. Every statement is autocommit, and
+// the moment that side effect touched the database. Every statement is
+// autocommit, and
 // the unique index is what decides between two requests that arrive together:
 // the insert of the loser conflicts, and it reads the winner's row.
 //
@@ -252,10 +255,15 @@ func recordFromIdempotencyModel(model idempotencyKeyModel) IdempotencyRecord {
 // that lost its claim to a lease takeover cannot overwrite the new owner's row,
 // and an outcome, once recorded, is never replaced.
 func (store *GORMIdempotencyStore) Complete(ctx context.Context, tenant TenantScope, key, token string, status int, body []byte, expiresAt time.Time) (bool, error) {
+	return store.CompleteIn(store.db.WithContext(ctx), tenant, key, token, status, body, expiresAt)
+}
+
+// CompleteIn is Complete as part of tx.
+func (store *GORMIdempotencyStore) CompleteIn(tx *gorm.DB, tenant TenantScope, key, token string, status int, body []byte, expiresAt time.Time) (bool, error) {
 	if err := tenant.validate(); err != nil {
 		return false, err
 	}
-	result := store.db.WithContext(ctx).Model(&idempotencyKeyModel{}).
+	result := tx.Model(&idempotencyKeyModel{}).
 		Where("tenant_id = ? AND idempotency_key = ? AND claim_token = ? AND state = ?",
 			tenant.ID, key, token, string(IdempotencyInProgress)).
 		Updates(map[string]any{

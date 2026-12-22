@@ -8,6 +8,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/idempotency"
 	"github.com/kilaslab/kilas-flow/internal/ratelimit"
 	"github.com/kilaslab/kilas-flow/internal/repository"
@@ -203,18 +204,25 @@ func (handler *Tools) start(ctx context.Context, tenant repository.TenantScope, 
 	if handler.idempotency == nil {
 		return "", false, idempotencyUnavailable()
 	}
+	respond := func(executionID string) idempotency.Response {
+		return idempotency.Response{Status: http.StatusAccepted, Body: toolCallRecord{ExecutionID: executionID}}
+	}
 	result, err := handler.idempotency.Do(ctx, tenant.ID, input.IdempotencyKey, idempotency.Request{
 		Operation: "call-tool", Target: input.Name,
 		Body: struct {
 			Input   map[string]any `json:"input"`
 			Context map[string]any `json:"context"`
 		}{call.Input, call.Context},
+		Outcome: func(made any) (idempotency.Response, bool) {
+			queued, ok := made.(execution.Record)
+			return respond(queued.ID), ok
+		},
 	}, func(ctx context.Context) (idempotency.Response, error) {
 		executionID, err := handler.caller.Start(ctx, tenant, input.Name, call)
 		if err != nil {
 			return idempotency.Response{}, err
 		}
-		return idempotency.Response{Status: http.StatusAccepted, Body: toolCallRecord{ExecutionID: executionID}}, nil
+		return respond(executionID), nil
 	})
 	if err != nil {
 		if problem, ok := idempotencyProblem(ctx, err); ok {
