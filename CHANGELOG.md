@@ -945,6 +945,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 - **PostgreSQL nodes work through a connection pooler in transaction mode,**
   such as PgBouncer or Supabase's pooler on port 6543. Queries failed there with
   "prepared statement already exists" or "does not exist".
+- **A whole number read from a database is a number to the next node.** An
+  integer column of PostgreSQL, MySQL or SQLite, and a data table's `id`, made
+  `{{ $json.price * 2 }}` empty, `{{ $json.id > 0 }}` false and
+  `{{ $json.qty + 1 }}` text, and failed a strict number condition in IF, Filter
+  and Switch, although the run's data showed the number. Integers past 2^53
+  still keep every digit when they are passed along.
 - **The server's memory no longer grows with every run.** The live event feed
   kept the output of every step of every execution until the process ended. A
   finished run's events are now kept for a minute, and 64 MiB of them at most,
