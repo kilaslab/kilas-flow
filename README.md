@@ -378,6 +378,37 @@ The SDK also mounts the run history (`mountExecutions`) and a data table grid
 [Embedding the editor](https://kilaslab.github.io/kilas-flow/guides/embedding/)
 and [Using the host SDK](https://kilaslab.github.io/kilas-flow/guides/sdk/).
 
+## Drive it from a coding agent
+
+The binary is also a command line client of the API. Each command answers with
+one JSON document, and `kilasflow api <operation-id>` reaches any operation that
+has no command of its own:
+
+```bash
+export KILASFLOW_URL=http://localhost:8080   # and KILASFLOW_TOKEN when authentication is on
+./bin/kilasflow context          # the server, who you are and what is there
+./bin/kilasflow workflow list
+./bin/kilasflow skills install   # agent skills, into .agents/skills
+```
+
+`kilasflow mcp serve` offers the same commands as MCP tools over stdio, or over
+HTTP with `--http`. For a client that reads an `mcpServers` file:
+
+```json
+{
+  "mcpServers": {
+    "kilasflow": {
+      "command": "/path/to/kilasflow",
+      "args": ["mcp", "serve"],
+      "env": { "KILASFLOW_URL": "http://localhost:8080" }
+    }
+  }
+}
+```
+
+The [CLI reference](https://kilaslab.github.io/kilas-flow/reference/cli/) lists
+every command, and which ones need `--yes`.
+
 ## KilasFlow and n8n
 
 KilasFlow is an independent project. It reads and writes n8n's workflow format
