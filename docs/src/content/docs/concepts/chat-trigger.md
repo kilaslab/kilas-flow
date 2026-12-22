@@ -182,7 +182,9 @@ and the message has to be sent again.
 In a split [API and worker deployment](/operate/deployment/#roles) the process
 that takes the message stores its files and a worker reads them, so
 `binary.root` must be storage they share. Without it the run fails and says
-that the file is not in the worker's binary storage.
+that the file is not in the worker's binary storage. Two installations with
+different databases must not share it: see
+[roles and sizing](/operate/deploy-for-saas/#roles-and-sizing).
 
 Executions recorded by a build from before this change keep the base64 copy
 their input was stored with until they are deleted or pruned. The executions

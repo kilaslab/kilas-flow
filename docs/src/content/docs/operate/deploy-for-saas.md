@@ -150,6 +150,12 @@ the same `binary.root`, on a volume they share: files a chat message brings are
 stored by the `api` process and read by the worker that runs it, and files a
 run stores are downloaded through the `api` process.
 
+Never point two installations with different databases at one `binary.root`, a
+staging copy of production included. Each server deletes the files of chat
+messages whose execution its own database does not have once they are an hour
+old, and would take the other's for leftovers. Give each installation its own
+directory.
+
 The connection pool derives from `execution.max_concurrent` unless you set
 `database.max_open_conns` yourself: open connections are
 `max_concurrent + 5` (the headroom is the scheduler, the sweepers, the webhook
