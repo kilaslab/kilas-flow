@@ -1,16 +1,15 @@
 ---
-title: Test runs and the dry-run contract
-description: Tell an editor's trial from real traffic in your own API. Every node pack request carries the execution's id, mode and test flag as headers, and a run can be marked as a test from the editor, the API or the host SDK.
+title: Test runs
+description: Tell a customer trying a workflow from a real run, so a test doesn’t send a real message.
 ---
 
-A host that ships node packs for its own product has one question a pack cannot
-answer by itself: **is this request real?** A person building a workflow in the
-editor presses Execute to see what the WhatsApp node returns. If that run sends
-a real message to a real customer, or changes a live CRM record, the editor is
-not safe to try things in.
+When a person presses Execute in the editor to try a workflow, a node that calls
+your API could send a real message to a real customer. KilasFlow does not stop
+that by itself. It tells your API which kind of run is calling, in a header on
+every request a node pack makes, and your API decides what to do: check the
+request and stop, use a sandbox, or refuse.
 
-KilasFlow does not decide that for your API. It tells your API which kind of
-run is calling it, on every request, and leaves the answer to you. That is the
+A run from the editor is a **real** run unless the person turned test mode on.
 dry-run contract.
 
 ## The headers every pack request carries

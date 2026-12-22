@@ -271,6 +271,9 @@ type Service struct {
 	// lifecycle holds the two contexts Start derives for its workers and the
 	// switch Drain throws on them; see drainLifecycle.
 	lifecycle drainLifecycle
+	// fast is this process's side of fast endpoints; nil where every run is
+	// queued. See EnableFast.
+	fast *fastRuns
 	// executionLogLevel is the normalized ServiceDeps.ExecutionLogLevel.
 	executionLogLevel string
 	// capacity is the worker pool size Start was given, for the metrics
@@ -1381,8 +1384,14 @@ func (service *Service) Drain(ctx context.Context) error {
 	service.lifecycle.stopClaiming()
 	done := make(chan struct{})
 	go func() {
+		defer close(done)
 		service.workers.Wait()
-		close(done)
+		if service.fast != nil {
+			// The runs have ended; what is left is to write them.
+			if lost := service.fast.recorder.close(ctx); lost > 0 {
+				service.log.Error("the server stopped before the records of fast endpoints' last runs were written", "runs", lost)
+			}
+		}
 	}()
 	var windowClosed <-chan time.Time
 	if grace, bounded := drainGrace(ctx, time.Now()); bounded {
@@ -1425,6 +1434,7 @@ type drainLifecycle struct {
 	stopped  bool
 	claim    context.CancelFunc
 	run      context.CancelFunc
+	runCtx   context.Context
 	draining chan struct{}
 }
 
@@ -1438,10 +1448,24 @@ func (lifecycle *drainLifecycle) start(ctx context.Context) (context.Context, co
 	runCtx, cancelRuns := context.WithCancel(ctx)
 	lifecycle.claim = stopClaiming
 	lifecycle.run = cancelRuns
+	lifecycle.runCtx = runCtx
 	if lifecycle.stopped {
 		stopClaiming()
 	}
 	return claimCtx, runCtx
+}
+
+// enter admits one fast run: it is counted in group and runs under the pool's
+// run context, so Drain waits for it and cancels it like a worker's run. ok is
+// false once a drain has begun or before Start.
+func (lifecycle *drainLifecycle) enter(group *sync.WaitGroup) (ctx context.Context, leave func(), ok bool) {
+	lifecycle.mu.Lock()
+	defer lifecycle.mu.Unlock()
+	if lifecycle.stopped || lifecycle.runCtx == nil {
+		return nil, nil, false
+	}
+	group.Add(1)
+	return lifecycle.runCtx, group.Done, true
 }
 
 // stopClaiming ends the claim context and marks the drain begun. Idempotent.
@@ -1622,7 +1646,11 @@ func (service *Service) Wake() {
 func (service *Service) InFlight() int {
 	service.activeMu.Lock()
 	defer service.activeMu.Unlock()
-	return len(service.active)
+	running := len(service.active)
+	if service.fast != nil {
+		running += int(service.fast.running.Load())
+	}
+	return running
 }
 
 // Capacity reports the worker pool size Start was given, zero before Start.

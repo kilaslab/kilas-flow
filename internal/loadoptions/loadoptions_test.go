@@ -566,3 +566,99 @@ func TestAnUnsignedLoaderStillMeetsTheOutboundPolicy(t *testing.T) {
 		t.Fatalf("the loopback server was called %d times, want none", hits)
 	}
 }
+
+// A service whose address is part of its credential, as a host's own product
+// is, loads its options from there: a node has no address field to fill in.
+func TestALoaderReadsItsBaseURLFromTheCredential(t *testing.T) {
+	var asked []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.URL.Path+" "+r.Header.Get("X-Api-Key"))
+		_, _ = w.Write([]byte(`{"data":[{"id":"a_1","name":"Mira"}]}`))
+	}))
+	defer server.Close()
+	host, _ := url.Parse(server.URL)
+	load := func(field string, fields map[string]string, domains []string, id string) (loadoptions.Result, error) {
+		t.Helper()
+		resolver := loadoptions.NewResolver(openPolicy(server.URL), time.Minute)
+		return resolver.Load(context.Background(), property.OptionsLoader{
+			Source: property.LoaderHTTP, Endpoint: "/v1/agents", BaseURLCredentialField: field,
+			CredentialType: "wahaApi", ItemsPath: "data", ValueField: "id", LabelTemplate: "{{ name }}",
+		}, loadoptions.Scope{TenantID: "t1"}, id, &fakeCredentials{
+			id: "cred_1", record: credentials.Record{ID: "cred_1", Type: "wahaApi", AllowedDomains: domains}, fields: fields,
+		})
+	}
+	good := map[string]string{"apiKey": "sk-secret", "baseUrl": server.URL + "/"}
+
+	result, err := load("baseUrl", good, []string{host.Hostname()}, "cred_1")
+	if err != nil || len(result.Options) != 1 || result.Options[0] != (loadoptions.Option{Label: "Mira", Value: "a_1"}) {
+		t.Fatalf("Load() = (%+v, %v), want the service's agent", result, err)
+	}
+	if len(asked) != 1 || asked[0] != "/v1/agents sk-secret" {
+		t.Errorf("asked %q, want one signed request under the credential's address", asked)
+	}
+
+	asked = nil
+	if result, err := load("baseUrl", good, nil, "missing"); err != nil || result.Reason != "this credential could not be read" {
+		t.Errorf("another credential = (%+v, %v), want the reason", result, err)
+	}
+	if result, err := load("baseUrl", good, nil, ""); err != nil || !strings.Contains(result.Reason, "attach a credential") {
+		t.Errorf("no credential = (%+v, %v), want it asked for", result, err)
+	}
+	if _, err := load("baseUrl", good, []string{"api.example.test"}, "cred_1"); err == nil || !strings.Contains(err.Error(), "not allowed") {
+		t.Errorf("an address outside the credential's domains = %v, want the refusal", err)
+	}
+	// A secret never becomes part of an address, and is not named in the error.
+	if _, err := load("apiKey", good, nil, "cred_1"); err == nil || !strings.Contains(err.Error(), "no readable apiKey") || strings.Contains(err.Error(), "sk-secret") {
+		t.Errorf("a secret field = %v, want it refused", err)
+	}
+	if len(asked) != 0 {
+		t.Errorf("a refused load asked the service %q", asked)
+	}
+}
+
+// Two pickers may read one endpoint and take different fields of its answer:
+// the second is never handed the first one's list.
+func TestTwoPickersOnOneEndpointKeepTheirOwnLists(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`[{"id":"c_1","phone":"+62811"}]`))
+	}))
+	defer server.Close()
+	resolver := loadoptions.NewResolver(openPolicy(server.URL), time.Minute)
+	for _, field := range []string{"id", "phone", "id"} {
+		result, err := resolver.Load(context.Background(), property.OptionsLoader{
+			Source: property.LoaderHTTP, Endpoint: server.URL + "/contacts", ValueField: field,
+		}, loadoptions.Scope{TenantID: "t1"}, "", nil)
+		want := map[string]string{"id": "c_1", "phone": "+62811"}[field]
+		if err != nil || len(result.Options) != 1 || result.Options[0].Value != want {
+			t.Errorf("the %s picker = (%+v, %v), want %s", field, result, err, want)
+		}
+	}
+}
+
+// Joined to a base, anything but a path would name another host.
+func TestAnEndpointAfterABaseURLIsAPath(t *testing.T) {
+	for _, endpoint := range []string{"@evil.example/steal", ".evil.example/steal", ":8443/x", "v1/agents"} {
+		for name, loader := range map[string]property.OptionsLoader{
+			"the credential's": {BaseURLCredentialField: "baseUrl", CredentialType: "wahaApi"},
+			"a parameter's":    {BaseURLParameter: "url"},
+		} {
+			loader.Source, loader.Endpoint, loader.ValueField = property.LoaderHTTP, endpoint, "id"
+			if err := property.ValidateLoader(&loader); err == nil {
+				t.Errorf("%q after %s base was accepted", endpoint, name)
+			}
+		}
+	}
+}
+
+func TestALoaderHasOneBaseURL(t *testing.T) {
+	for name, loader := range map[string]property.OptionsLoader{
+		"two of them":            {BaseURLParameter: "url", BaseURLCredentialField: "baseUrl", CredentialType: "wahaApi"},
+		"no credential":          {BaseURLCredentialField: "baseUrl"},
+		"an optional credential": {BaseURLCredentialField: "baseUrl", CredentialType: "wahaApi", CredentialOptional: true},
+	} {
+		loader.Source, loader.Endpoint, loader.ValueField = property.LoaderHTTP, "/v1/agents", "id"
+		if err := property.ValidateLoader(&loader); err == nil {
+			t.Errorf("%s was accepted", name)
+		}
+	}
+}

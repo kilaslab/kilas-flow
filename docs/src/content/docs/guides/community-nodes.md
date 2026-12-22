@@ -1,7 +1,12 @@
 ---
 title: Community nodes
-description: The two paths for third-party nodes — WASM module packs and the opt-in JavaScript sidecar — and the two SDKs, which are not each other. Both paths ship; this page says what each one is for and what each one costs.
+description: Run nodes that other people wrote, as WebAssembly modules or in a JavaScript sidecar.
 ---
+
+A community node is a node that somebody else wrote. KilasFlow can run two kinds:
+a WebAssembly module, and an n8n community package from npm, which runs in
+Node.js beside the server. An operator installs either one. The second kind is
+off until the operator turns it on.
 
 ## Two SDKs, different audiences
 
@@ -11,7 +16,7 @@ other:
 
 | | Guest SDK | Host SDK |
 |---|---|---|
-| Import | `github.com/kilaslab/kilas-flow/pkg/sdk` (Go, the module path in `go.mod`) | `@kilaslab/flow-sdk` (npm, TypeScript — see [Using the host SDK](/guides/sdk/)) |
+| Import | `github.com/kilaslab/kilas-flow/pkg/sdk` (Go, the module path in `go.mod`) | `@kilaslab/flow-sdk` (npm, TypeScript; see [Using the host SDK](/guides/sdk/)) |
 | Audience | Node **authors** shipping a pack | Developers **embedding** KilasFlow in a host app |
 | Runs | Inside a WASM module the server loads from its packs directory, one call per item or batch | Outside the server, against its HTTP API |
 | Ships in | The pack author's `.wasm` module | The host application's `node_modules` |
@@ -54,7 +59,7 @@ every power:
 - **Declared, then enforced at boot.** The loader checks the module against
   the digest the manifest pins, compiles it, and refuses the boot if the
   module imports a host function its `capabilities` and `credentials` do not
-  grant — an installation error, never a workflow error.
+  grant. That is an installation error, never a workflow error.
 - **The host makes the call.** Outbound HTTP goes through the deployment's
   egress (SSRF) policy and the credential's allowed domains; the credential is
   applied by the host, and a secret field never enters the module's memory.
@@ -91,11 +96,11 @@ and can call no capability.
 
 ## Path two: the JavaScript sidecar
 
-`sidecar/` is the host side of this boundary, and the server now wires it.
-Programmatic community nodes — the ones with a real `execute()` a declarative
-pack cannot replicate — run in Node.js processes outside the server binary,
-and an operator turns that on with the `sidecar` configuration section
-(disabled by default; see [the JavaScript
+`sidecar/` in the repository is the host side of this boundary.
+Programmatic community nodes are the ones with a real `execute()` that a
+declarative pack cannot replicate. They run in Node.js processes outside the
+server binary, and an operator turns that on with the `sidecar` configuration
+section (disabled by default; see [the JavaScript
 sidecar](/operate/javascript-sidecar/) for what to install). Host and sidecar
 speak NDJSON over a Unix socket;
 the child's stdout and stderr are diagnostics only and never parsed, so a
@@ -120,10 +125,10 @@ Three rules govern the boundary, and each is implemented in the package:
   intact.
 
 The operator surface exists: a community package is loaded through its
-`package.json` `n8n` manifest, its nodes appear in the catalogue tagged
-`sidecar` (distinct from `builtin` and `pack`), and their outbound HTTP goes
-through the same egress policy a native node's does — the credential's allowed
-domains, the redirect chain and the response cap included. It is off until the
+`package.json` `n8n` manifest, and its nodes appear in the catalogue tagged
+`sidecar` (distinct from `builtin` and `pack`). Their outbound HTTP goes
+through the same egress policy a native node's does, including the credential's
+allowed domains, the redirect chain and the response cap. It is off until the
 `sidecar` section enables it, and it needs a Node binary the operator
 supplies.
 
@@ -157,15 +162,14 @@ Each statement below was checked against this tree:
 The runtime image is a single `CGO_ENABLED=0` Go binary on distroless, and that
 stays the default with either path. A module pack needs nothing added to it:
 the module is WebAssembly its author already compiled, run by the runtime
-linked into the binary, and it is installed the same way a declarative pack
-is — `kilasflow pack install`, or a directory placed under `packs.dir` with its `pack.json` and `pack.sha256`, plus
+linked into the binary. It is installed the same way a declarative pack
+is: with `kilasflow pack install`, or as a directory placed under `packs.dir` with its `pack.json` and `pack.sha256`, plus
 the `.wasm` file beside them. The sidecar path is wired and off by default, so
 it changes nothing until an operator enables it.
 
-Wiring the sidecar would end the single-binary promise for that deployment — a
-second image or stage carrying Node 24 LTS and the operator's chosen packages
-— which is why it is opt-in by design. The host reference for that work is
-`sidecar/` in the repository: protocol, per-tenant pool, limits, and the
+With the sidecar on, a deployment is no longer a single binary: it needs a second
+image or stage carrying Node 24 LTS and the operator's chosen packages. That is
+why it is opt-in. The code is in `sidecar/` in the repository: protocol, per-tenant pool, limits, and the
 `fixture/echo.js` node that proves the path headless.
 
 ## Licence position

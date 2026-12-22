@@ -1200,6 +1200,7 @@ export interface PropertyGroup {
 }
 
 export interface OptionsLoader {
+  baseUrlCredentialField?: string;
   baseUrlParameter?: string;
   credentialOptional?: boolean;
   credentialType?: string;
@@ -1680,6 +1681,13 @@ export interface EvalExpressionResource {
   type: EvalExpressionResourceType;
   /** The evaluated result */
   value: unknown;
+}
+
+export interface EventSubscriptionsResource {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /** The event types with at least one listening workflow, each once, in alphabetical order. */
+  types: string[];
 }
 
 export interface ExecutionCancelledEvent {
@@ -7032,6 +7040,57 @@ export const publishEvent = async (publishEventInputBody: NonReadonly<PublishEve
 
   const data: publishEventResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as publishEventResponse
+}
+
+
+
+export type listEventSubscriptionsResponse200 = {
+  data: EventSubscriptionsResource
+  status: 200
+}
+
+export type listEventSubscriptionsResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type listEventSubscriptionsResponseSuccess = (listEventSubscriptionsResponse200) & {
+  headers: Headers;
+};
+export type listEventSubscriptionsResponseError = (listEventSubscriptionsResponseDefault) & {
+  headers: Headers;
+};
+
+export type listEventSubscriptionsResponse = (listEventSubscriptionsResponseSuccess | listEventSubscriptionsResponseError)
+
+export const getListEventSubscriptionsUrl = () => {
+
+
+
+
+  return `/api/v1/events/subscriptions`
+}
+
+/**
+ * Lists the event types at least one active workflow of the workspace listens for. A host that raises many events, or whose events carry its customers' data, can keep this list for a short while and publish only what is on it. A type that is not listed would match nothing. A trigger filter can still drop an event of a listed type.
+ * @summary List the event types workflows listen for
+ */
+export const listEventSubscriptions = async ( options?: RequestInit): Promise<listEventSubscriptionsResponse> => {
+
+  const res = await fetch(getListEventSubscriptionsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listEventSubscriptionsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listEventSubscriptionsResponse
 }
 
 

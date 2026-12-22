@@ -1,13 +1,16 @@
 ---
 title: Configuration
-description: How KilasFlow reads configuration, and what happens when keys are missing.
+description: How KilasFlow combines its defaults, a file and environment variables.
 sidebar:
   order: 2
 ---
 
-KilasFlow runs with no configuration file at all. Everything has a default;
-the file and the environment exist to change the defaults that matter to an
-installation.
+KilasFlow runs without a configuration file: every setting has a default. To
+change one, put it in `config.yaml` or set an environment variable.
+
+Set one thing before you store any credential: the encryption key,
+`KILASFLOW_ENCRYPTION_KEY`. Without it, KilasFlow runs but can't store
+credentials.
 
 ## Precedence
 
@@ -20,7 +23,7 @@ Three layers, each overriding the one before:
 
 `config.example.yaml` is a copy-edit starting point generated from the same
 structs as the reference. Copy it to `config.yaml` and change values there;
-never edit its structure — regenerating overwrites it.
+never edit its structure, because regenerating overwrites it.
 
 ## Environment variable names
 
@@ -63,11 +66,11 @@ worth knowing precisely, because "still starts" is the behaviour an operator
 misreads in production:
 
 - **No credential encryption key** (`KILASFLOW_ENCRYPTION_KEY` unset). The
-  server starts, runs workflows, and logs a warning — but credential storage
-  is disabled: credential reads and writes report unconfigured. Set the key
-  before storing anything. Replacing it outright later makes every credential
-  already stored undecryptable. Change it with the
-  [key rotation](/operate/key-rotation/) procedure instead: the old key goes in
+  server starts, runs workflows, and logs a warning. But credential storage is
+  disabled: credential reads and writes report unconfigured. Set the key before
+  storing anything. Replacing it outright later makes every credential already
+  stored undecryptable. Change it with the [key
+  rotation](/operate/key-rotation/) procedure instead: the old key goes in
   `KILASFLOW_ENCRYPTION_KEY_SECONDARY` while `kilasflow -reseal-credentials`
   seals every row again under the new one.
 - **No embed signing key** (`KILASFLOW_EMBED_SIGNING_KEY` unset). The server

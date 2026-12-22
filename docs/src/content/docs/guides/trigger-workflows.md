@@ -1,10 +1,10 @@
 ---
-title: Trigger workflows from your app
-description: Start workflows from your backend with host events, a webhook URL, or the run API. Which one to use, what each one authenticates with, and how to make a retry safe.
+title: Start a workflow
+description: Four ways for your backend to start a workflow, and how to retry without starting it twice.
 ---
 
-Your backend has four ways to start a workflow. They differ in who names the
-workflow, which revision runs, and what credential the call carries.
+Your backend can start a workflow in four ways. They differ in who picks the
+workflow, which saved version runs, and which key the call needs.
 
 | You want | Use | Runs | Credential |
 | --- | --- | --- | --- |
@@ -13,15 +13,16 @@ workflow, which revision runs, and what credential the call carries.
 | One workflow, called at an address you were given | [`POST /webhook/{route}`](#call-a-webhook) | the active revision | whatever the trigger node checks, or nothing |
 | One workflow, by id, with input you choose | [`POST /api/v1/workflows/{id}/run`](#run-a-workflow-by-id) | the **latest saved** revision, active or not | the tenant API key, or a scoped key with `workflow:run` |
 
-Start with host events. One publish reaches every workflow that listens, the
-call is idempotent, and the workflow that runs is the one you put live. Use a
-webhook when the sender is not your backend or you want a synchronous answer.
-Use the run API for tests and one-off jobs, because it ignores whether a
-workflow is active.
+Start with host events. You publish once and every workflow that listens starts.
+A retry is safe, and the version that runs is the one you put live. Use a
+webhook when the sender is not your backend, or when you want an answer from the
+workflow in the same call. Keep the run API for tests and one-off jobs, because
+it ignores whether a workflow is active.
 
-Every path writes a queued execution. A tool call waits for the workflow's
-answer, a webhook can, and the others answer before the work is done. To
-learn how a run ended, see [Get notified of results](/guides/get-notified/).
+All of them put the run in a queue. A [tool call](/guides/agent-tools/) waits for
+the workflow's answer, a webhook [can](#what-the-caller-gets-back), and the others
+answer before the work is done. To learn how a run ended, see [Get the
+results](/guides/get-notified/).
 
 ## Publish a host event
 
@@ -92,6 +93,25 @@ The trigger's item is the event document, `{type, payload, occurredAt,
 eventId}`. A workflow branches on `{{ $json.type }}` and reads
 `{{ $json.payload }}`. The workflow must be active. Deactivating it removes it
 from the fan-out.
+
+A product with many events can give its users a trigger of its own instead: a
+node pack with your name, your icon and a picker of your events in your users'
+language ([a trigger for your own product](/guides/node-authoring/#a-trigger-for-your-own-product)).
+
+### Publish only what someone listens for
+
+An event nobody listens for costs a request and moves your customer's data for
+nothing. Ask which types have a listener, keep the answer for a few seconds, and
+publish only those:
+
+```ts
+const types = await client.listEventSubscriptions(); // ['message.received']
+```
+
+`GET /api/v1/events/subscriptions` takes the same key as publishing and answers
+`{"types": [...]}`. The list changes when a workflow is activated, deactivated
+or deleted, so cache it for as long as you accept a newly activated workflow
+missing its first events.
 
 ### Retries
 

@@ -2,6 +2,9 @@ package endpoints_test
 
 import (
 	"context"
+	"fmt"
+	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -258,5 +261,68 @@ func TestRouterWithoutAStoreIsUnavailable(t *testing.T) {
 	}
 	if !strings.Contains(response.Body.String(), "not available") {
 		t.Fatalf("body = %s", response.Body)
+	}
+}
+
+// awayStore is a store whose database stops answering, at the lookup of the
+// handle or at the one of its endpoints.
+type awayStore struct {
+	*fakeStore
+	handle, list error
+}
+
+func (s *awayStore) TenantForEndpointHandle(ctx context.Context, handle string) (string, error) {
+	if s.handle != nil {
+		return "", s.handle
+	}
+	return s.fakeStore.TenantForEndpointHandle(ctx, handle)
+}
+
+func (s *awayStore) Endpoints(ctx context.Context, tenant repository.TenantScope) ([]repository.WebhookBinding, error) {
+	if s.list != nil {
+		return nil, s.list
+	}
+	return s.fakeStore.Endpoints(ctx, tenant)
+}
+
+// A 404 tells a caller, and the caches and monitors in between, that an
+// endpoint is gone. While the database is away nobody knows, whether the
+// endpoint runs fast or not, so the caller is asked to come back.
+func TestTheRouterAsksCallersToTryAgainWhileTheDatabaseIsAway(t *testing.T) {
+	away := fmt.Errorf("%w: connection refused", repository.ErrUnavailable)
+	for name, broken := range map[string]awayStore{"at the handle": {handle: away}, "at the endpoints": {list: away}} {
+		for _, execution := range []string{"durable", "fast"} {
+			store := &awayStore{fakeStore: usersStore()}
+			for index := range store.bindings["tenant-a"] {
+				store.bindings["tenant-a"][index].Parameters = map[string]any{"execution": execution}
+			}
+			pipeline := &recorder{}
+			router := endpoints.NewRouter(store, pipeline, nil).WithLogger(slog.New(slog.NewTextHandler(io.Discard, nil)))
+			serve := func(method, path string) *httptest.ResponseRecorder {
+				response := httptest.NewRecorder()
+				router.ServeHTTP(response, httptest.NewRequest(method, path, nil))
+				return response
+			}
+			store.handle, store.list = broken.handle, broken.list
+			for _, method := range []string{http.MethodGet, http.MethodDelete, http.MethodOptions} {
+				answer := serve(method, "/endpoints/acme000001/v1/users/7")
+				if answer.Code != http.StatusServiceUnavailable || answer.Header().Get("Retry-After") == "" {
+					t.Errorf("%s, %s %s = %d, Retry-After %q, want 503 and a time to try again", name, execution, method, answer.Code, answer.Header().Get("Retry-After"))
+				}
+				if strings.Contains(answer.Body.String(), "connection refused") {
+					t.Errorf("%s: a stranger was told what failed inside: %s", name, answer.Body)
+				}
+			}
+			if pipeline.calls != 0 {
+				t.Errorf("%s: a request nobody could place ran a workflow", name)
+			}
+			store.handle, store.list = nil, nil
+			if answer := serve(http.MethodGet, "/endpoints/acme000001/v1/users/7"); answer.Code != http.StatusOK {
+				t.Errorf("%s: with the database back the endpoint answers %d", name, answer.Code)
+			}
+			if answer := serve(http.MethodGet, "/endpoints/nobody/v1/users/7"); answer.Code != http.StatusNotFound {
+				t.Errorf("a handle nobody has answers %d, want 404", answer.Code)
+			}
+		}
 	}
 }

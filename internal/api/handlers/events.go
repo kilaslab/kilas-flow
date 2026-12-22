@@ -2,8 +2,6 @@ package handlers
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -17,12 +15,13 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/repository"
 )
 
-// HostEventPublisher is the fan-out behind POST /events: internal/hostevents'
+// HostEventPublisher is the fan-out behind the events API: internal/hostevents'
 // service. Taken as an interface so the handler can be built and tested
 // without the repository and engine the real one holds, the same seam the
 // webhook surface's Runner is.
 type HostEventPublisher interface {
 	Publish(ctx context.Context, tenant repository.TenantScope, event hostevents.Event) (hostevents.Result, error)
+	Types(ctx context.Context, tenant repository.TenantScope) ([]string, error)
 }
 
 // Events serves the host → workflow path.
@@ -77,6 +76,41 @@ func (handler *Events) Register(api huma.API) {
 			"the idempotency key, and deduplicates per workflow either way. " + idempotencyKeyDoc,
 		Tags: []string{"Events"},
 	}, handler.Publish)
+	huma.Register(api, huma.Operation{
+		OperationID: "list-event-subscriptions",
+		Method:      http.MethodGet,
+		Path:        "/events/subscriptions",
+		Summary:     "List the event types workflows listen for",
+		Description: "Lists the event types at least one active workflow of the workspace listens for. A host that raises " +
+			"many events, or whose events carry its customers' data, can keep this list for a short while and publish only what " +
+			"is on it. A type that is not listed would match nothing. A trigger filter can still drop an event of a listed type.",
+		Tags: []string{"Events"},
+	}, handler.Subscriptions)
+}
+
+// EventSubscriptionsResource is what the tenant's active workflows listen for.
+type EventSubscriptionsResource struct {
+	Types []string `json:"types" nullable:"false" doc:"The event types with at least one listening workflow, each once, in alphabetical order."`
+}
+
+type eventSubscriptionsOutput struct {
+	Body EventSubscriptionsResource
+}
+
+// Subscriptions answers with the types a publish would reach somebody with.
+func (handler *Events) Subscriptions(ctx context.Context, _ *struct{}) (*eventSubscriptionsOutput, error) {
+	if handler.publisher == nil {
+		return nil, unavailableProblem(ctx, "the host event surface is not available on this instance",
+			errors.New("no host event publisher was wired at composition"))
+	}
+	types, err := handler.publisher.Types(ctx, handler.tenants.Resolve(ctx))
+	if err != nil {
+		return nil, serverProblem(ctx, "the event subscriptions could not be read", err)
+	}
+	if types == nil {
+		types = []string{}
+	}
+	return &eventSubscriptionsOutput{Body: EventSubscriptionsResource{Types: types}}, nil
 }
 
 // publishEventInput is one published event. eventId is optional: without it
@@ -163,12 +197,31 @@ func (handler *Events) Publish(ctx context.Context, input *publishEventInput) (*
 		key = body.EventID
 	}
 
-	if event.ID == "" && key != "" {
-		// A publish starts one run per workflow, each in a transaction of its
-		// own. If it ends halfway, the retry must reach the rest alone.
-		sum := sha256.New()
-		_ = json.NewEncoder(sum).Encode([]any{key, body.Type, string(body.Payload), body.OccurredAt})
-		event.RetryID = "key:" + hex.EncodeToString(sum.Sum(nil))
+	request := idempotency.Request{
+		Operation: "publish-event",
+		Target:    body.Type,
+		Body: struct {
+			EventID    string          `json:"eventId"`
+			Type       string          `json:"type"`
+			Payload    json.RawMessage `json:"payload"`
+			OccurredAt *time.Time      `json:"occurredAt"`
+		}{EventID: body.EventID, Type: body.Type, Payload: body.Payload, OccurredAt: body.OccurredAt},
+	}
+	tenantID := handler.tenants.Resolve(ctx).ID
+	if key != "" {
+		if handler.idempotency == nil {
+			return nil, idempotencyUnavailable()
+		}
+		if event.ID == "" {
+			// A publish starts one run per workflow, each in a transaction of
+			// its own. If it ends halfway, the retry must reach the rest alone:
+			// the same request by the measure the key itself is held to.
+			fingerprint, err := handler.idempotency.Hash(tenantID, key, request)
+			if err != nil {
+				return nil, serverProblem(ctx, "the event could not be fingerprinted", err)
+			}
+			event.RetryID = "key:" + fingerprint
+		}
 	}
 
 	publish := func(ctx context.Context) (idempotency.Response, error) {
@@ -189,19 +242,7 @@ func (handler *Events) Publish(ctx context.Context, input *publishEventInput) (*
 		}
 		return &publishEventOutput{Status: response.Status, Body: response.Body.(PublishEventResult)}, nil
 	}
-	if handler.idempotency == nil {
-		return nil, idempotencyUnavailable()
-	}
-	result, err := handler.idempotency.Do(ctx, handler.tenants.Resolve(ctx).ID, key, idempotency.Request{
-		Operation: "publish-event",
-		Target:    body.Type,
-		Body: struct {
-			EventID    string          `json:"eventId"`
-			Type       string          `json:"type"`
-			Payload    json.RawMessage `json:"payload"`
-			OccurredAt *time.Time      `json:"occurredAt"`
-		}{EventID: body.EventID, Type: body.Type, Payload: body.Payload, OccurredAt: body.OccurredAt},
-	}, publish)
+	result, err := handler.idempotency.Do(ctx, tenantID, key, request, publish)
 	if err != nil {
 		if problem, ok := idempotencyProblem(ctx, err); ok {
 			return nil, problem

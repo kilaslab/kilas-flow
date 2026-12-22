@@ -1,26 +1,25 @@
 ---
-title: Build a WASM module pack
-description: Write a node in Go against pkg/sdk, give it the http capability and a credential, declare it in pack.json, seal and install it, and test its logic with a fake host.
+title: Nodes as a WebAssembly module
+description: Write a node in Go when a JSON pack can’t express what it has to do.
 ---
 
-A **module pack** is a node whose logic is your own compiled code: a `wasip1`
-WebAssembly module plus the `pack.json` manifest that says what it may do. Use
-one when a [declarative pack](/guides/node-authoring/) cannot express the call
-— computation between requests, a bespoke signature, a response to reshape
-before it becomes items. The server loads it from the packs directory, audits
-it against its manifest at boot, and runs it in a sandbox where the only way
-out is the host functions the manifest grants.
+A **module pack** is a node whose logic you write yourself and compile to
+WebAssembly. Use one when a [JSON pack](/guides/node-authoring/) can't express
+the call: you need to compute something between requests, sign them in your own
+way, or reshape a response before it becomes items.
 
-This page builds the repository's own example, `pkg/sdk/example/fetch`, from
-source to a running node: a module that fetches a URL once per input item,
-**through the host**, authenticated with a credential the node attached. Every
-code block below is copied from that example, and `make docs-snippets-check`
-fails if one drifts from the file. The exact rules for each manifest field are
-in the [module packs reference](/reference/node-packs/#module-packs).
+The module runs in a sandbox. It can reach the outside only through functions
+the server gives it, and only those its `pack.json` asks for. The server checks
+the module against that file when it starts.
 
-What you need: the Go toolchain this repository pins in `go.mod`. `wasip1` is a
-standard Go target, so there is nothing else to install — no TinyGo, no WASI
-SDK. The module is built once, by you; the server never compiles a pack.
+Here you build one from source to a running node: the repository's example
+`pkg/sdk/example/fetch`, which fetches a URL once per input item, signed with a
+credential attached to the node. All you need is the Go toolchain that the
+repository pins in `go.mod`, with no TinyGo and no WASI SDK. You build the module
+once; the server never compiles a pack.
+
+The rules for each manifest field are in the [module packs
+reference](/reference/node-packs/#module-packs).
 
 ## 1. Write the module with `MainCall`
 
@@ -105,7 +104,7 @@ What each part relies on:
   `response.Truncated` says the body hit the deployment's cap.
 - **`HTTPRequest.Credential`** names a credential *type*. The host resolves the
   credential of that type attached to the node and signs the request with it
-  — here an `httpHeaderAuth` header. The secret never enters the module's
+  (here, with an `httpHeaderAuth` header). The secret never enters the module's
   memory.
 - **`sdk.CredentialField`** reads a *non-secret* field of an attached
   credential (here an optional `baseUrl`). Asking for a secret field is
@@ -182,8 +181,8 @@ else.
   attached.
 - **`module.mode`** `item` calls the module once per input item, with the
   parameters resolved for that item; `batch` calls it once with every item.
-- **`module.limits`** bounds one run — wall clock, memory pages, output bytes,
-  host calls — at or below the deployment's ceilings. A field left out takes
+- **`module.limits`** bounds one run (wall clock, memory pages, output bytes,
+  host calls) at or below the deployment's ceilings. A field left out takes
   the shipped default.
 - **`module.sha256`** pins the module's bytes. The committed template holds a
   placeholder of 64 zeros because the `.wasm` is built, not committed; the
@@ -315,9 +314,9 @@ functions, egress policy and limits.
 
 ## Where to go next
 
-- [Node pack format: module packs](/reference/node-packs/#module-packs) — every
+- [Node pack format: module packs](/reference/node-packs/#module-packs): every
   `module` field and what the loader does with it.
-- [Choose a path](/guides/build-nodes-for-your-api/) — when a declarative pack
+- [Choose a path](/guides/build-nodes-for-your-api/): when a declarative pack
   is enough and when a module is worth it.
-- [Test runs](/guides/test-runs/) — the header every `http` host call carries,
+- [Test runs](/guides/test-runs/): the header every `http` host call carries,
   so your API can tell a test run from a real one.

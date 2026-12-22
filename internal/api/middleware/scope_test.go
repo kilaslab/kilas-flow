@@ -149,6 +149,7 @@ func TestAScopedKeyReachesWhatItsScopesName(t *testing.T) {
 		{"reads one credential type", http.MethodGet, "/api/v1/credential-types/slack", reader, 0, ""},
 		{"lists executions", http.MethodGet, "/api/v1/executions", reader, 0, ""},
 		{"reads an execution", http.MethodGet, "/api/v1/executions/ex_1", reader, 0, ""},
+		{"cannot list what every workflow listens for", http.MethodGet, "/api/v1/events/subscriptions", reader, http.StatusForbidden, ""},
 		{"streams an execution", http.MethodGet, "/api/v1/executions/ex_1/events", reader, 0, ""},
 		// Evaluating an expression re-reads what the trace already returned to
 		// this caller, so it is a read. Retrying it is work, and is asserted

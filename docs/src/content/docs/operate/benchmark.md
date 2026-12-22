@@ -1,6 +1,6 @@
 ---
-title: Runtime benchmark vs n8n
-description: How the KilasFlow-vs-n8n runtime comparison is produced, what the latest numbers are, and why they are not SLAs.
+title: Engine benchmark
+description: How the engine alone compares with n8n, how it was measured, and what the numbers don’t say.
 ---
 
 Users migrating from n8n ask one question first: is it faster, slower, or
