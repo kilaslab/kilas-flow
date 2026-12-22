@@ -128,9 +128,8 @@ func (handler *Executions) Retry(ctx context.Context, input *retryExecutionInput
 // tool) take the sender's own fields as their item, and one of those under the
 // same key is that sender's data, retried as it arrived.
 func (handler *Executions) queueRetry(ctx context.Context, tenant repository.TenantScope, original execution.Record, options repository.RetryOptions) (execution.Record, error) {
-	catalog := workflow.CatalogFor(handler.catalog, tenant.ID)
 	if original.Trigger != execution.TriggerWebhook || !chatfiles.Carried(original.Input) {
-		return handler.history.QueueRetry(ctx, tenant, original, options, catalog)
+		return handler.history.QueueRetry(ctx, tenant, original, options, workflow.CatalogFor(handler.catalog, tenant.ID))
 	}
 	document, err := handler.history.RanDocument(ctx, tenant, original)
 	if err != nil {
@@ -139,7 +138,7 @@ func (handler *Executions) queueRetry(ctx context.Context, tenant repository.Ten
 	if !slices.ContainsFunc(document.Nodes, func(node workflow.Node) bool {
 		return node.ID == original.TriggerNodeID && node.Type == nodes.ChatTriggerNodeType
 	}) {
-		return handler.history.QueueRetry(ctx, tenant, original, options, catalog)
+		return handler.history.QueueRetry(ctx, tenant, original, options, workflow.CatalogFor(handler.catalog, tenant.ID))
 	}
 	if handler.binaries == nil {
 		return execution.Record{}, binary.ErrNotConfigured
@@ -153,7 +152,7 @@ func (handler *Executions) queueRetry(ctx context.Context, tenant repository.Ten
 		func(executionID string, input json.RawMessage) (err error) {
 			retried := original
 			retried.Input, options.ExecutionID = input, executionID
-			created, err = handler.history.QueueRetry(ctx, tenant, retried, options, catalog)
+			created, err = handler.history.QueueRetry(ctx, tenant, retried, options, workflow.CatalogFor(handler.catalog, tenant.ID))
 			return err
 		})
 	return created, err
