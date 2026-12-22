@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 
@@ -401,13 +402,14 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 		// The failure takes the failing item's place, so the output still
 		// lines up one-to-one with the input and a downstream node can tell
 		// which item did not go through.
-		return workflow.Item{JSON: map[string]any{
-			engine.ErrorItemKey: map[string]any{
-				"message": sqlnode.Sanitize(cause).Error(),
-				"node":    ir.Name,
-				"item":    float64(index + 1),
-			},
-		}}
+		said := map[string]any{}
+		cause = sqlnode.Sanitize(cause)
+		var answer *sqlnode.Answered
+		if errors.As(cause, &answer) {
+			maps.Copy(said, answer.ItemErrorFields())
+		}
+		said["message"], said["node"], said["item"] = cause.Error(), ir.Name, float64(index+1)
+		return workflow.Item{JSON: map[string]any{engine.ErrorItemKey: said}}
 	}
 	switch mode {
 	case BatchingTransaction:

@@ -552,14 +552,14 @@ The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/te
 
 ## jwtAuth
 
-Holds the key that verifies incoming JSON Web Tokens.
+Holds the key that verifies incoming JSON Web Tokens, and signs them in the JWT node.
 
 | Field | Required | Secret | Default | Description |
 | --- | --- | --- | --- | --- |
 | `keyType` | yes | no | `passphrase` |  |
-| `secret` | no | yes | — | The shared secret an HMAC-signed token was signed with. |
+| `secret` | no | yes | — | The shared secret tokens are signed and verified with. Use at least 32 random characters. |
 | `publicKey` | no | no | — | PEM-encoded public key (RSA or ECDSA) the token signature is checked against. |
-| `privateKey` | no | yes | — | Kept so a payload written by n8n's JWT credential is stored unchanged; inbound verification reads the public key. |
+| `privateKey` | no | yes | — | PEM-encoded private key the JWT node signs with. Verifying needs only the public key. |
 | `algorithm` | yes | no | `HS256` |  |
 
 An empty allowed-domains list means **any host** for this type: scope it before giving it to a caller who can choose where a request goes.

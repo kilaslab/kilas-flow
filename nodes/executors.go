@@ -163,6 +163,7 @@ func RegisterExecutors(registry *engine.Registry, httpPolicy safehttp.Policy, da
 		RenameKeysExecutorID:             engine.ExecutorFunc(executeRenameKeys),
 		CompareDatasetsExecutorID:        engine.ExecutorFunc(executeCompareDatasets),
 		CryptoExecutorID:                 engine.ExecutorFunc(executeCrypto),
+		JWTExecutorID:                    engine.ExecutorFunc(executeJWT),
 		XMLExecutorID:                    engine.ExecutorFunc(executeXML),
 		MarkdownExecutorID:               engine.ExecutorFunc(executeMarkdown),
 		CompressionExecutorID:            engine.ExecutorFunc(executeCompression),

@@ -1,0 +1,236 @@
+{
+	"schemaVersion": 1,
+	"name": "POST /auth/login",
+	"nodes": [
+		{
+			"id": "n1",
+			"name": "Request",
+			"type": "kilasflow.apiEndpoint",
+			"typeVersion": 1,
+			"position": {
+				"x": 0,
+				"y": 0
+			},
+			"parameters": {
+				"method": "POST",
+				"version": "v1",
+				"path": "/auth/login",
+				"summary": "Log in, get a token",
+				"responseMode": "responseNode",
+				"authentication": "none",
+				"options": {
+					"bodySchema": "{\"type\": \"object\", \"required\": [\"email\", \"password\"], \"additionalProperties\": false, \"properties\": {\"email\": {\"type\": \"string\", \"maxLength\": 200}, \"password\": {\"type\": \"string\", \"maxLength\": 200}}}",
+					"rateLimit": 20
+				}
+			}
+		},
+		{
+			"id": "n2",
+			"name": "Find user",
+			"type": "kilasflow.postgres",
+			"typeVersion": 2,
+			"position": {
+				"x": 300,
+				"y": 0
+			},
+			"parameters": {
+				"operation": "executeQuery",
+				"query": "SELECT u.id::int AS id, u.password_hash FROM (SELECT lower($1) AS email) AS asked LEFT JOIN users u USING (email)",
+				"queryParameters": {
+					"mode": "expression",
+					"value": "{{ JSON.stringify([$json.body.email]) }}"
+				}
+			},
+			"credentials": {
+				"postgres": "postgres"
+			}
+		},
+		{
+			"id": "n3",
+			"name": "Check password",
+			"type": "kilasflow.crypto",
+			"typeVersion": 1,
+			"position": {
+				"x": 600,
+				"y": 0
+			},
+			"parameters": {
+				"action": "verifyPassword",
+				"password": {
+					"mode": "expression",
+					"value": "{{ $('Request').first().json.body.password }}"
+				},
+				"passwordHash": {
+					"mode": "expression",
+					"value": "{{ $json.password_hash ?? '' }}"
+				},
+				"dataPropertyName": "ok"
+			}
+		},
+		{
+			"id": "n4",
+			"name": "Valid?",
+			"type": "kilasflow.if",
+			"typeVersion": 1,
+			"position": {
+				"x": 900,
+				"y": 0
+			},
+			"parameters": {
+				"conditions": {
+					"combinator": "and",
+					"options": {},
+					"conditions": [
+						{
+							"leftValue": {
+								"mode": "expression",
+								"value": "{{ $json.ok }}"
+							},
+							"rightValue": true,
+							"operator": {
+								"type": "boolean",
+								"operation": "true",
+								"singleValue": true
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"id": "n5",
+			"name": "Sign token",
+			"type": "kilasflow.jwt",
+			"typeVersion": 1,
+			"position": {
+				"x": 1200,
+				"y": 0
+			},
+			"parameters": {
+				"operation": "sign",
+				"claims": {
+					"mode": "expression",
+					"value": "{{ { sub: String($json.id) } }}"
+				},
+				"expiresIn": 3600
+			},
+			"credentials": {
+				"jwtAuth": "jwtAuth"
+			}
+		},
+		{
+			"id": "n6",
+			"name": "Token",
+			"type": "kilasflow.respondToWebhook",
+			"typeVersion": 1,
+			"position": {
+				"x": 1500,
+				"y": 0
+			},
+			"parameters": {
+				"respondWith": "json",
+				"responseCode": 200,
+				"responseBodyJSON": {
+					"mode": "expression",
+					"value": "{{ JSON.stringify({ token: $json.token, expiresIn: 3600 }) }}"
+				}
+			}
+		},
+		{
+			"id": "n7",
+			"name": "Refused",
+			"type": "kilasflow.respondToWebhook",
+			"typeVersion": 1,
+			"position": {
+				"x": 1200,
+				"y": 170
+			},
+			"parameters": {
+				"respondWith": "json",
+				"responseCode": 401,
+				"responseBodyJSON": {
+					"mode": "expression",
+					"value": "{{ JSON.stringify({ error: \"Wrong email or password.\" }) }}"
+				}
+			}
+		}
+	],
+	"connections": [
+		{
+			"id": "c1",
+			"kind": "main",
+			"source": {
+				"nodeId": "n1",
+				"port": "main"
+			},
+			"target": {
+				"nodeId": "n2",
+				"port": "main"
+			}
+		},
+		{
+			"id": "c2",
+			"kind": "main",
+			"source": {
+				"nodeId": "n2",
+				"port": "main"
+			},
+			"target": {
+				"nodeId": "n3",
+				"port": "main"
+			}
+		},
+		{
+			"id": "c3",
+			"kind": "main",
+			"source": {
+				"nodeId": "n3",
+				"port": "main"
+			},
+			"target": {
+				"nodeId": "n4",
+				"port": "main"
+			}
+		},
+		{
+			"id": "c4",
+			"kind": "main",
+			"source": {
+				"nodeId": "n4",
+				"port": "true"
+			},
+			"target": {
+				"nodeId": "n5",
+				"port": "main"
+			}
+		},
+		{
+			"id": "c5",
+			"kind": "main",
+			"source": {
+				"nodeId": "n5",
+				"port": "main"
+			},
+			"target": {
+				"nodeId": "n6",
+				"port": "main"
+			}
+		},
+		{
+			"id": "c6",
+			"kind": "main",
+			"source": {
+				"nodeId": "n4",
+				"port": "false"
+			},
+			"target": {
+				"nodeId": "n7",
+				"port": "main"
+			}
+		}
+	],
+	"settings": {
+		"saveDataSuccessExecution": "none",
+		"saveDataErrorExecution": "none"
+	}
+}

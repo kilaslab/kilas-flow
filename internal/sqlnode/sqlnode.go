@@ -951,7 +951,7 @@ func (connection *Connection) Query(ctx context.Context, statement string, param
 	connection.sends(statement)
 	rows, err := connection.db.QueryContext(queryCtx, statement, parameters...)
 	if err != nil {
-		return Result{}, fmt.Errorf("query failed: %w", err)
+		return Result{}, fmt.Errorf("query failed: %w", answered(err))
 	}
 	defer rows.Close()
 
@@ -996,7 +996,7 @@ func scanRows(rows *sql.Rows, maxRows int) (Result, error) {
 			pointers[index] = &values[index]
 		}
 		if err := rows.Scan(pointers...); err != nil {
-			return Result{}, fmt.Errorf("scan row: %w", err)
+			return Result{}, fmt.Errorf("scan row: %w", answered(err))
 		}
 		row := make(map[string]any, len(columns))
 		for index, column := range columns {
@@ -1005,7 +1005,7 @@ func scanRows(rows *sql.Rows, maxRows int) (Result, error) {
 		result.Rows = append(result.Rows, row)
 	}
 	if err := rows.Err(); err != nil {
-		return Result{}, fmt.Errorf("read rows: %w", err)
+		return Result{}, fmt.Errorf("read rows: %w", answered(err))
 	}
 	return result, nil
 }
@@ -1055,7 +1055,7 @@ func (connection *Connection) Execute(ctx context.Context, statement string, par
 	connection.sends(statement)
 	outcome, err := connection.db.ExecContext(executeCtx, statement, parameters...)
 	if err != nil {
-		return Result{}, fmt.Errorf("statement failed: %w", err)
+		return Result{}, fmt.Errorf("statement failed: %w", answered(err))
 	}
 	affected, err := outcome.RowsAffected()
 	if err != nil {
@@ -1114,7 +1114,7 @@ func (connection *Connection) ExecuteBatch(ctx context.Context, statements []Sta
 
 	tx, err := connection.db.BeginTx(ctx, nil)
 	if err != nil {
-		return nil, fmt.Errorf("begin transaction: %w", err)
+		return nil, fmt.Errorf("begin transaction: %w", answered(err))
 	}
 
 	var (
@@ -1136,7 +1136,7 @@ func (connection *Connection) ExecuteBatch(ctx context.Context, statements []Sta
 			stmt, err := tx.PrepareContext(ctx, statement.SQL)
 			if err != nil {
 				_ = tx.Rollback()
-				return nil, fmt.Errorf("prepare statement for item %d and the batch was rolled back: %w", index+1, err)
+				return nil, fmt.Errorf("prepare statement for item %d and the batch was rolled back: %w", index+1, answered(err))
 			}
 			prepared, preparedSQL = stmt, statement.SQL
 		}
@@ -1151,7 +1151,7 @@ func (connection *Connection) ExecuteBatch(ctx context.Context, statements []Sta
 			_ = tx.Rollback()
 			// The item number is the point of the message: "statement failed"
 			// over five hundred items says nothing about which row was wrong.
-			return nil, fmt.Errorf("item %d failed and the batch was rolled back: %w", index+1, err)
+			return nil, fmt.Errorf("item %d failed and the batch was rolled back: %w", index+1, answered(err))
 		}
 		affected, _ := outcome.RowsAffected()
 		results = append(results, Result{
@@ -1161,7 +1161,7 @@ func (connection *Connection) ExecuteBatch(ctx context.Context, statements []Sta
 
 	closePrepared()
 	if err := tx.Commit(); err != nil {
-		return nil, fmt.Errorf("commit batch: %w", err)
+		return nil, fmt.Errorf("commit batch: %w", answered(err))
 	}
 	return results, nil
 }
@@ -1196,7 +1196,7 @@ func (connection *Connection) Transaction(ctx context.Context, statements []Stat
 
 	tx, err := connection.db.BeginTx(txCtx, nil)
 	if err != nil {
-		return nil, fmt.Errorf("begin transaction: %w", err)
+		return nil, fmt.Errorf("begin transaction: %w", answered(err))
 	}
 
 	results := make([]Result, 0, len(statements))
@@ -1212,7 +1212,7 @@ func (connection *Connection) Transaction(ctx context.Context, statements []Stat
 			result, err := returningStatement(txCtx, tx, statement, limits.MaxRows)
 			if err != nil {
 				_ = tx.Rollback()
-				return nil, fmt.Errorf("statement %d failed and the transaction was rolled back: %w", index+1, err)
+				return nil, fmt.Errorf("statement %d failed and the transaction was rolled back: %w", index+1, answered(err))
 			}
 			results = append(results, result)
 			continue
@@ -1220,7 +1220,7 @@ func (connection *Connection) Transaction(ctx context.Context, statements []Stat
 		outcome, err := tx.ExecContext(txCtx, statement.SQL, statement.Parameters...)
 		if err != nil {
 			_ = tx.Rollback()
-			return nil, fmt.Errorf("statement failed and the transaction was rolled back: %w", err)
+			return nil, fmt.Errorf("statement failed and the transaction was rolled back: %w", answered(err))
 		}
 		affected, _ := outcome.RowsAffected()
 		results = append(results, Result{
@@ -1228,7 +1228,7 @@ func (connection *Connection) Transaction(ctx context.Context, statements []Stat
 		})
 	}
 	if err := tx.Commit(); err != nil {
-		return nil, fmt.Errorf("commit transaction: %w", err)
+		return nil, fmt.Errorf("commit transaction: %w", answered(err))
 	}
 	return results, nil
 }
@@ -1311,6 +1311,9 @@ func normalize(value any) any {
 // rather than in the node package because the credential test endpoint reports
 // the same driver errors to a browser: a second copy would guarantee the next
 // tuning landed in one of them only.
+//
+// What the server said about a failed statement stays with it (see Answered);
+// the driver's own error does not.
 func Sanitize(err error) error {
 	if err == nil {
 		return nil
@@ -1327,7 +1330,7 @@ func Sanitize(err error) error {
 			message = "[redacted]" + message[at:]
 		}
 	}
-	return fmt.Errorf("%s", message)
+	return sanitized(err, message)
 }
 
 // redactURLCredentials replaces the userinfo of every URL of one scheme.
