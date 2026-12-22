@@ -1,9 +1,6 @@
 ---
 title: Embed quickstart
 description: Fifteen minutes. The workflow editor inside a web page of your own, for two customers, with a workflow saved and run and its events arriving in your page.
-next:
-  link: /guides/saas-playbook/
-  label: Integration playbook
 ---
 
 You are going to run two servers. One is KilasFlow. The other is a small web app,
