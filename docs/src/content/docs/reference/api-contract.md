@@ -212,11 +212,12 @@ the next attempt is due, newest first. The endpoint and events a tenant
 receives are set in the `notifications` section of its settings; see
 [Notifications](/operate/notifications/).
 
-### Host events (1)
+### Host events (2)
 
 | Method | Path | Operation id |
 | --- | --- | --- |
 | POST | `/events` | `publish-event` |
+| GET | `/events/subscriptions` | `list-event-subscriptions` |
 
 The recommended host → workflow path: one published event queues an execution
 for every active workflow whose event trigger lists the event's type, running
