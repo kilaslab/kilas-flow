@@ -42,6 +42,8 @@ const nodeProbeRunner = `(function (sources, confinement, require) {
   attempt('list', () => { fs.readdirSync(target.dir); });
   attempt('create', () => { fs.writeFileSync(target.dir + '/planted', 'x'); });
   attempt('remove', () => { fs.unlinkSync(target.file); });
+  attempt('mode', () => { fs.chmodSync(target.file, 0o600); });
+  attempt('times', () => { fs.utimesSync(target.file, 1, 1); });
   attempt('passwd', () => { fs.readFileSync('/etc/passwd'); });
   attempt('serverEnviron', () => { fs.readFileSync('/proc/' + target.server + '/environ'); });
   attempt('ownEnviron', () => { fs.readFileSync('/proc/self/environ'); });
@@ -157,6 +159,13 @@ func TestTheNodeProcessKeepsInCodeThatLeftItsVM(t *testing.T) {
 					continue
 				}
 				if !strings.HasPrefix(outcome, "refused: ") {
+					t.Errorf("%s: %q, want it refused", name, outcome)
+				}
+			}
+			// Landlock has no right for a file's mode or times, so these two
+			// rest on Node's permission model.
+			for _, name := range []string{"mode", "times"} {
+				if outcome, _ := got[name].(string); mode == "node-probe" && !strings.HasPrefix(outcome, "refused: ") {
 					t.Errorf("%s: %q, want it refused", name, outcome)
 				}
 			}

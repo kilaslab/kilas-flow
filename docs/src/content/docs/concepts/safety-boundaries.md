@@ -505,7 +505,9 @@ A test runs code outside the VM, where an escape would put it, and has it try to
 read, list, create and remove files, read another process's environment, signal
 the server, start a shell, load an addon and open TCP, UDP and Unix sockets.
 Each is refused with Node's permission model on, and by the kernel alone with it
-off.
+off. Changing the mode or the times of a file is the exception: the kernel layer
+has no rule for those, so only the permission model, which is always on, refuses
+them.
 
 What is weaker than with goja, so that the choice is an informed one:
 
