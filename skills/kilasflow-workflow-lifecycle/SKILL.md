@@ -6,6 +6,9 @@ kilasflow_commands:
   - kilasflow workflow list
   - kilasflow workflow get
   - kilasflow workflow create
+  - kilasflow workflow update
+  - kilasflow workflow restore
+  - kilasflow workflow publish
   - kilasflow workflow validate
   - kilasflow workflow duplicate
   - kilasflow workflow activate
@@ -32,15 +35,14 @@ kilasflow_operations:
   - list-workflow-versions
   - get-workflow-version
   - restore-workflow-version
+  - publish-workflow-version
   - list-workflow-publish-events
   - activate-workflow
   - deactivate-workflow
   - run-workflow
 kilasflow_nodes: []
 kilasflow_expression_roots: []
-kilasflow_not_shipped:
-  - 'No update or restore verb: `update-workflow` and `restore-workflow-version` are served and reached with kilasflow api'
-  - 'No idempotency flag: the server honours Idempotency-Key on a run and on a row write, but no verb carries the key yet'
+kilasflow_not_shipped: []
 ---
 
 ## Non-negotiables
@@ -58,13 +60,15 @@ kilasflow_not_shipped:
 - Spell a connection kind the way the document does: `main`, or `ai_` prefixed and lowerCamel after the prefix — `ai_languageModel`, never `ai_language_model`.
 - Start from the validated example: `kilasflow skills show kilasflow-workflow-lifecycle --reference EXAMPLE.md` is a webhook, a Set node and a Respond node that `workflow validate` accepts.
 - Check a draft with `kilasflow workflow validate --file <path>|-` (`validate-workflow-document`): it answers `valid` and a list of `diagnostics`, each with a `severity`, the `field` path, the `nodeId` where one applies and a `reason`, and writes nothing. Create with `kilasflow workflow create --file <path>|-` (`create-workflow`). The body must not choose the workflow id: the server assigns it on create, and update takes it from the path.
+- Save an edit with `kilasflow workflow update <workflowId> --file wf.json` (`update-workflow`). The file is what `kilasflow workflow get <workflowId> --json` printed, with your change made under `latestVersion.document`: the CLI unwraps it and holds the save to the revision you read, so a workflow somebody saved in the meantime answers `409` instead of losing their edit. It appends a revision and leaves what an active workflow runs alone.
+- Go back with `kilasflow workflow restore <workflowId> <versionId>` (`restore-workflow-version`), which appends a new revision carrying the old document. To change what production runs instead, `kilasflow workflow publish <workflowId> <versionId> --yes` (`publish-workflow-version`) pins that revision; it is guarded, and `--reason` is kept in the audit trail.
 - Copy a workflow with `kilasflow workflow duplicate <workflowId> --name <name>` (`duplicate-workflow`), and run a pinned revision rather than the active one with `kilasflow run <workflowId> --revision <versionId>`.
 - Anything without a verb is one call away. `kilasflow api <operation-id>` (`api`) reaches every operation the running server serves, with `--path name=value` for placeholders, `--body @file.json` for a body, `--list` to enumerate the surface and `--schema` to print an operation's request schema without calling it.
 - Read the history with `kilasflow workflow versions <workflowId>` (`list-workflow-versions`) and one revision with `kilasflow workflow get-version <workflowId> <versionId>` (`get-workflow-version`). A revision is immutable and carries the document that ran.
 - Publish audit and diagnostics are reads: `kilasflow workflow publish-events <workflowId>` (`list-workflow-publish-events`) records published, unpublished and restored acts, and `kilasflow workflow diagnostics <workflowId>` (`workflow-diagnostics`) returns the import report stored with a revision.
 - Export with `kilasflow workflow export <workflowId> --format n8n` (`export-workflow`), which reports what could not be carried; import with `kilasflow workflow import --file wf.json --yes` (`import-workflow`, guarded: an import creates a workflow the instance then serves).
 - To watch what a workflow did after running it: `kilasflow run <workflowId> --wait` (`run-workflow`, `--input` for manual input), then `kilasflow exec list --workflow <workflowId>` (`list-executions`) to find the run and `kilasflow exec get <executionId>` (`get-execution`) for its trace.
-- A retry is safe only when it carries a key. The server honours `Idempotency-Key` on `run-workflow` and on a datastore row write: a repeat with the same key and the same request is answered with the first request's outcome, marked `Idempotent-Replayed: true`, and repeats no side effect. No verb carries the key yet, so a retry-safe run is `kilasflow api run-workflow --path id=<workflowId> --header Idempotency-Key=<key> --body @input.json`; the same key with a different request is refused `409`. Without a key, a retry is a second execution.
+- A retry is safe only when it carries a key. The server honours `Idempotency-Key` on `run-workflow` and on a datastore row write: a repeat with the same key and the same request is answered with the first request's outcome, marked `Idempotent-Replayed: true`, and repeats no side effect. A retry-safe run is `kilasflow run <workflowId> --idempotency-key <key>`; the same key with a different request is refused `409`. Without a key, a retry is a second execution.
 
 ## Decision tree
 
@@ -76,9 +80,9 @@ what are you doing?
 |        then kilasflow workflow get <workflowId> and check the graph came back
 |
 +-- editing
-|     -> kilasflow workflow get <workflowId> first
-|        then kilasflow api update-workflow --path id=<workflowId> \
-|               --header If-Match=<versionId> --body @wf.json
+|     -> kilasflow workflow get <workflowId> --json > wf.json, change latestVersion.document in it
+|        then kilasflow workflow update <workflowId> --file wf.json
+|        the revision you read goes along with the file (or pass --base-version <versionId>):
 |        a base version that is no longer the latest is refused 409: re-read, re-apply, save again
 |
 +-- publishing / activating
@@ -96,11 +100,6 @@ what are you doing?
 +-- saves but will not activate or run
       -> a compile fault: the codes in references/VALIDATION_CHECKLIST.md say which
 ```
-
-## Not shipped yet
-
-- No update or restore verb: `update-workflow` and `restore-workflow-version` are served and reached with kilasflow api. Call them with `<operation-id>`, `--path` and `--body @file.json`; importing is `kilasflow workflow import --file wf.json --yes`, and the other lifecycle calls have verbs.
-- No idempotency flag: the server honours Idempotency-Key on a run and on a row write, but no verb carries the key yet. A retry-safe run goes through `kilasflow api run-workflow --path id=<workflowId> --header Idempotency-Key=<key> --body @input.json`. The same key with a different request is refused `409`; a replayed answer is marked `Idempotent-Replayed: true`.
 
 ## Anti-patterns
 

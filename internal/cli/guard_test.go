@@ -319,6 +319,26 @@ func guardedInvocations(t *testing.T) map[string]guardedInvocation {
 			operation: "delete-datastore-column", args: []string{"ds_1", "note"},
 			method: http.MethodDelete, path: apiPrefix + "/datastores/ds_1/columns/note",
 		},
+		"workflow publish": {
+			operation: "publish-workflow-version", args: []string{"wf_1", "wfv_1"},
+			method: http.MethodPost, path: apiPrefix + "/workflows/wf_1/versions/wfv_1/publish",
+		},
+		"datastore rows delete": {
+			operation: "delete-datastore-rows", args: []string{"ds_1", "--where", "id=1"},
+			method: http.MethodDelete, path: apiPrefix + "/datastores/ds_1/rows",
+		},
+		"schedule create": {
+			operation: "create-schedule", args: []string{"wf_1", "--cron", "0 9 * * *"},
+			method: http.MethodPost, path: apiPrefix + "/schedules",
+		},
+		"schedule update": {
+			operation: "update-schedule", args: []string{"sch_1", "--cron", "0 9 * * *", "--active", "true"},
+			method: http.MethodPut, path: apiPrefix + "/schedules/sch_1",
+		},
+		"schedule delete": {
+			operation: "delete-schedule", args: []string{"sch_1"},
+			method: http.MethodDelete, path: apiPrefix + "/schedules/sch_1",
+		},
 		"tenant delete": {
 			operation: "delete-tenant", args: []string{"acme"},
 			method: http.MethodDelete, path: apiPrefix + "/tenants/acme",
@@ -463,6 +483,11 @@ func TestGuardedVerbRefusesAScopedTokenEvenWithYes(t *testing.T) {
 	guarded := guardedRegistryVerbs(t, want)
 
 	for _, path := range sortedGuardedPaths(want) {
+		if guarded[path].ConsentOnly {
+			// The server lets a scoped token do it, so only consent is asked;
+			// TestConsentOnlyVerbsAreTheOnesAScopedTokenMayDo names them.
+			continue
+		}
 		invocation := want[path]
 
 		t.Run(path, func(t *testing.T) {
@@ -691,4 +716,19 @@ func sortedGuardedPaths(want map[string]guardedInvocation) []string {
 	sort.Strings(paths)
 
 	return paths
+}
+
+// TestConsentOnlyVerbsAreTheOnesAScopedTokenMayDo pins the exception to the
+// authority gate. Adding a verb here is a decision about what an agent token may
+// do, so the list is spelled out rather than read from the registry.
+func TestConsentOnlyVerbsAreTheOnesAScopedTokenMayDo(t *testing.T) {
+	want := map[string]bool{"datastore rows delete": true}
+	for _, verb := range registry() {
+		if verb.ConsentOnly != want[verb.Path] {
+			t.Errorf("verb %q ConsentOnly = %v, want %v", verb.Path, verb.ConsentOnly, want[verb.Path])
+		}
+		if verb.ConsentOnly && !verb.Guarded {
+			t.Errorf("verb %q asks for consent only, but is not guarded, so it asks for nothing", verb.Path)
+		}
+	}
 }

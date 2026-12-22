@@ -56,7 +56,12 @@ type needs struct {
 	// delete of it is refused unless forced.
 	inUseCredential bool
 	datastore       bool
-	tenant          bool
+	// row and importJob belong to a seeded datastore, and schedule to a
+	// seeded workflow.
+	row       bool
+	importJob bool
+	schedule  bool
+	tenant    bool
 }
 
 // provided are the variables every example already has: the environment the
@@ -88,6 +93,12 @@ func needsOf(texts []string) (needed needs, unknown []string) {
 				needed.inUseCredential = true
 			case "DATASTORE_ID":
 				needed.datastore = true
+			case "ROW_ID":
+				needed.datastore, needed.row = true, true
+			case "IMPORT_ID":
+				needed.datastore, needed.importJob = true, true
+			case "SCHEDULE_ID":
+				needed.workflow, needed.schedule = true, true
 			default:
 				if !provided[name] {
 					unknown = append(unknown, name)
@@ -130,7 +141,7 @@ func (r *runner) seed(needed needs) (map[string]string, error) {
 		}
 		vars["WORKFLOW_ID"] = id
 		// Two revisions, so a listing of versions has a second page at --limit 1.
-		if _, err := r.cli("api", "update-workflow", "--path", "id="+id, "--body", "@workflow.json"); err != nil {
+		if _, err := r.cli("workflow", "update", id, "--file", "workflow.json"); err != nil {
 			return nil, err
 		}
 	}
@@ -197,6 +208,33 @@ func (r *runner) seed(needed needs) (map[string]string, error) {
 			return nil, err
 		}
 		vars["DATASTORE_ID"] = id
+		// The columns the page's row examples write.
+		for _, column := range []struct{ name, kind string }{{"sku", "string"}, {"qty", "number"}, {"status", "string"}} {
+			if _, err := r.cli("datastore", "columns", "add", id, column.name, "--type", column.kind, "--yes"); err != nil {
+				return nil, err
+			}
+		}
+	}
+	if needed.row {
+		id, err := r.cli("datastore", "rows", "insert", vars["DATASTORE_ID"], "--values", `{"sku":"SEED","qty":1}`, "--quiet")
+		if err != nil {
+			return nil, err
+		}
+		vars["ROW_ID"] = id
+	}
+	if needed.importJob {
+		id, err := r.cli("datastore", "rows", "import", vars["DATASTORE_ID"], "--file", "orders.csv", "--async", "--quiet")
+		if err != nil {
+			return nil, err
+		}
+		vars["IMPORT_ID"] = id
+	}
+	if needed.schedule {
+		id, err := r.cli("schedule", "create", vars["WORKFLOW_ID"], "--cron", "0 9 * * *", "--active", "false", "--yes", "--quiet")
+		if err != nil {
+			return nil, err
+		}
+		vars["SCHEDULE_ID"] = id
 	}
 	if needed.tenant {
 		// A block that deleted the tenant leaves nothing behind, and one that did

@@ -30,8 +30,8 @@ type Verb struct {
 	// because the server would not turn it away either. Every other guarded
 	// verb needs a tenant-wide key (requireAuthority).
 	ConsentOnly bool
-	// DocumentArray marks a verb whose --file document may be a JSON array as
-	// well as an object, so the MCP adapter accepts either inline.
+	// DocumentArray marks a verb whose --file document is a JSON array of
+	// objects rather than one object, so the MCP adapter takes an array inline.
 	DocumentArray bool
 	// Args names the verb's positional arguments, in the order it takes them,
 	// using the verb's own name for each ("workflow id", the way its usage
@@ -132,12 +132,14 @@ func registry() []Verb {
 	verbs = append(verbs, apiVerbs()...)
 	verbs = append(verbs, authVerbs()...)
 	verbs = append(verbs, workflowVerbs()...)
+	verbs = append(verbs, workflowEditVerbs()...)
 	verbs = append(verbs, runVerbs()...)
 	verbs = append(verbs, execVerbs()...)
 	verbs = append(verbs, debugVerbs()...)
 	verbs = append(verbs, nodeVerbs()...)
 	verbs = append(verbs, credentialVerbs()...)
 	verbs = append(verbs, datastoreVerbs()...)
+	verbs = append(verbs, datastoreRowVerbs()...)
 	verbs = append(verbs, scheduleVerbs()...)
 	verbs = append(verbs, tenantVerbs()...)
 	verbs = append(verbs, packVerbs()...)

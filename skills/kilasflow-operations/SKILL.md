@@ -27,7 +27,7 @@ kilasflow_operations:
 kilasflow_nodes: []
 kilasflow_expression_roots: []
 kilasflow_not_shipped:
-  - 'No schedule-write, pack-install or tenant-create verbs: schedule create, update and delete, pack install and tenant create have no verbs yet'
+  - 'No pack-install or tenant-create verbs: pack install and tenant create have no verbs yet'
   - 'No tenant api-keys verb: create-api-key, list-api-keys and revoke-api-key are served and reached through the escape hatch'
 ---
 
@@ -87,7 +87,7 @@ what are you doing?
 
 ## Not shipped yet
 
-- No schedule-write, pack-install or tenant-create verbs: schedule create, update and delete, pack install and tenant create have no verbs yet. Every one of those operations is served, so reach it with `kilasflow api <operation-id>`, `--path` for a placeholder and `--body @file.json` for a body. Credential, datastore and tenant deletes do have guarded verbs that take `--yes`.
+- No pack-install or tenant-create verbs: pack install and tenant create have no verbs yet. Tenant create is served, so reach it with `kilasflow api <operation-id>`, `--path` for a placeholder and `--body @file.json` for a body. Credential, schedule, datastore and tenant deletes do have guarded verbs that take `--yes`.
 - No tenant api-keys verb: create-api-key, list-api-keys and revoke-api-key are served and reached through the escape hatch. The design lists a `tenant api-keys` verb and it is deliberately absent, because the only key operation under a tenant path mints a credential for somebody else, and listing the caller's own keys is the flat `list-api-keys` operation.
 
 ## Anti-patterns

@@ -87,7 +87,7 @@
       ],
       "expressionRoots": [],
       "notShipped": [
-        "No schedule-write, pack-install or tenant-create verbs: schedule create, update and delete, pack install and tenant create have no verbs yet",
+        "No pack-install or tenant-create verbs: pack install and tenant create have no verbs yet",
         "No tenant api-keys verb: create-api-key, list-api-keys and revoke-api-key are served and reached through the escape hatch"
       ],
       "references": [
@@ -112,17 +112,28 @@
         "kilasflow datastore get",
         "kilasflow datastore list",
         "kilasflow datastore rename",
-        "kilasflow datastore rows"
+        "kilasflow datastore rows",
+        "kilasflow datastore rows count",
+        "kilasflow datastore rows delete",
+        "kilasflow datastore rows get",
+        "kilasflow datastore rows import",
+        "kilasflow datastore rows import-status",
+        "kilasflow datastore rows increment",
+        "kilasflow datastore rows insert",
+        "kilasflow datastore rows update",
+        "kilasflow datastore rows upsert"
       ],
       "operations": [
         "add-datastore-column",
         "clear-datastore",
+        "count-datastore-rows",
         "create-datastore",
         "delete-datastore",
         "delete-datastore-column",
         "delete-datastore-rows",
         "export-datastore-rows",
         "get-datastore",
+        "get-datastore-import",
         "get-datastore-row",
         "import-datastore-rows",
         "increment-datastore-rows",
@@ -143,8 +154,7 @@
         "$json"
       ],
       "notShipped": [
-        "No idempotency flag: the server honours Idempotency-Key on a run and on a row write, but no verb carries the key yet",
-        "No schedule-write, pack-install or tenant-create verbs: schedule create, update and delete, pack install and tenant create have no verbs yet",
+        "No pack-install or tenant-create verbs: pack install and tenant create have no verbs yet",
         "No storage substitution for the datastore: one database serves every tenant, and there is no interface a host implements"
       ],
       "references": [
@@ -231,7 +241,7 @@
       "notShipped": [
         "No Go library: embedding is the embed session handshake, the iframe editor and the tenant-realm reads, never an import",
         "No embed verb: create-embed-session and create-stream-ticket are served and reached through the escape hatch",
-        "No schedule-write, pack-install or tenant-create verbs: schedule create, update and delete, pack install and tenant create have no verbs yet",
+        "No pack-install or tenant-create verbs: pack install and tenant create have no verbs yet",
         "No tenant api-keys verb: create-api-key, list-api-keys and revoke-api-key are served and reached through the escape hatch"
       ],
       "references": [
@@ -245,11 +255,11 @@
       "description": "Use when a run failed, when a failure must be caught, retried, alerted on or answered to an HTTP caller, or when a graph stops on purpose. Triggers on \"error\", \"failed\", \"retry\", \"timeout\", \"error workflow\", \"respond\".",
       "path": "skills/kilasflow-error-handling/SKILL.md",
       "commands": [
-        "kilasflow api",
         "kilasflow exec get",
         "kilasflow exec trace",
         "kilasflow run",
-        "kilasflow workflow get"
+        "kilasflow workflow get",
+        "kilasflow workflow update"
       ],
       "operations": [
         "activate-workflow",
@@ -363,7 +373,6 @@
       "description": "Use when migrating n8n workflows into KilasFlow, exporting a workflow back to n8n JSON, or reading the unsupported and Lossy[] report a translation produced. Triggers on \"n8n\", \"migration\", \"import\", \"export\", \"lossy\", \"diagnostics\".",
       "path": "skills/kilasflow-import-export/SKILL.md",
       "commands": [
-        "kilasflow api",
         "kilasflow workflow diagnostics",
         "kilasflow workflow export",
         "kilasflow workflow get",
@@ -386,9 +395,7 @@
       "expressionRoots": [
         "$json"
       ],
-      "notShipped": [
-        "No workflow update or restore verb: those operations are served and reached through the escape hatch"
-      ],
+      "notShipped": [],
       "references": [
         "references/EXAMPLE.md",
         "references/MAPPING_LIMITS.md"
@@ -488,7 +495,7 @@
       "nodes": [],
       "expressionRoots": [],
       "notShipped": [
-        "No schedule-write, pack-install or tenant-create verbs: schedule create, update and delete, pack install and tenant create have no verbs yet",
+        "No pack-install or tenant-create verbs: pack install and tenant create have no verbs yet",
         "No tenant api-keys verb: create-api-key, list-api-keys and revoke-api-key are served and reached through the escape hatch"
       ],
       "references": [
@@ -505,22 +512,31 @@
         "kilasflow exec get",
         "kilasflow exec list",
         "kilasflow run",
+        "kilasflow schedule create",
+        "kilasflow schedule delete",
         "kilasflow schedule list",
+        "kilasflow schedule preview",
+        "kilasflow schedule update",
         "kilasflow workflow activate",
         "kilasflow workflow deactivate",
         "kilasflow workflow get",
-        "kilasflow workflow publish-events"
+        "kilasflow workflow publish-events",
+        "kilasflow workflow webhooks"
       ],
       "operations": [
         "activate-workflow",
+        "create-schedule",
         "deactivate-workflow",
+        "delete-schedule",
         "get-execution",
         "get-workflow",
         "list-executions",
         "list-schedules",
         "list-workflow-publish-events",
         "list-workflow-webhooks",
-        "run-workflow"
+        "preview-schedule",
+        "run-workflow",
+        "update-schedule"
       ],
       "nodes": [
         "kilasflow.chatTrigger",
@@ -535,9 +551,7 @@
       ],
       "expressionRoots": [],
       "notShipped": [
-        "No idempotency flag: the server honours Idempotency-Key on a run and on a row write, but no verb carries the key yet",
-        "No schedule-write, pack-install or tenant-create verbs: schedule create, update and delete, pack install and tenant create have no verbs yet",
-        "No webhook discovery verb: the list-workflow-webhooks operation is served, but no verb lists the webhook URLs of a workflow yet"
+        "No pack-install or tenant-create verbs: pack install and tenant create have no verbs yet"
       ],
       "references": [
         "references/EXAMPLE.md",
@@ -564,7 +578,10 @@
         "kilasflow workflow get",
         "kilasflow workflow get-version",
         "kilasflow workflow list",
+        "kilasflow workflow publish",
         "kilasflow workflow publish-events",
+        "kilasflow workflow restore",
+        "kilasflow workflow update",
         "kilasflow workflow validate",
         "kilasflow workflow versions"
       ],
@@ -579,6 +596,7 @@
         "list-workflow-publish-events",
         "list-workflow-versions",
         "list-workflows",
+        "publish-workflow-version",
         "restore-workflow-version",
         "run-workflow",
         "update-workflow",
@@ -586,10 +604,7 @@
       ],
       "nodes": [],
       "expressionRoots": [],
-      "notShipped": [
-        "No idempotency flag: the server honours Idempotency-Key on a run and on a row write, but no verb carries the key yet",
-        "No update or restore verb: `update-workflow` and `restore-workflow-version` are served and reached with kilasflow api"
-      ],
+      "notShipped": [],
       "references": [
         "references/EXAMPLE.md",
         "references/NAMING_AND_DESCRIPTIONS.md",

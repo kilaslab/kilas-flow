@@ -179,6 +179,10 @@ func pathCases() []pathCase {
 		{"credential_create", "file", readsFile, with(map[string]any{"confirm": true}, "file"), ""},
 		{"credential_update", "file", readsFile, with(map[string]any{"credential_id": "cr_1", "confirm": true}, "file"), ""},
 		{"datastore_export", "out", writesFile, with(map[string]any{"datastore_id": "ds_1"}, "out"), ""},
+		{"datastore_rows_import", "file", readsFile, with(map[string]any{"datastore_id": "ds_1"}, "file"), ""},
+		{"datastore_rows_insert", "values", readsFile, with(map[string]any{"datastore_id": "ds_1"}, "values"), "@"},
+		{"datastore_rows_update", "values", readsFile, with(map[string]any{"datastore_id": "ds_1", "where": []any{"id=1"}}, "values"), "@"},
+		{"datastore_rows_upsert", "values", readsFile, with(map[string]any{"datastore_id": "ds_1", "where": []any{"id=1"}}, "values"), "@"},
 		{"node_options", "parameters", readsFile, with(map[string]any{"node_type": "kilasflow.httpRequest", "property": "model"}, "parameters"), "@"},
 		{"pack_validate", "pack_directory_or_pack_json", readsPack, with(nil, "pack_directory_or_pack_json"), ""},
 		{"run", "input", readsFile, with(map[string]any{"workflow_id": "wf_1"}, "input"), "@"},
@@ -191,6 +195,7 @@ func pathCases() []pathCase {
 		{"workflow_export", "out_dir", writesDir, with(map[string]any{"all": true}, "out_dir"), ""},
 		{"workflow_import", "dir", readsDir, with(map[string]any{"confirm": true}, "dir"), ""},
 		{"workflow_import", "file", readsFile, with(map[string]any{"confirm": true}, "file"), ""},
+		{"workflow_update", "file", readsFile, with(map[string]any{"workflow_id": "wf_1"}, "file"), ""},
 		{"workflow_validate", "file", readsFile, with(nil, "file"), ""},
 	}
 }

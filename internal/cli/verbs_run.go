@@ -59,6 +59,7 @@ type runFlags struct {
 	revision  string
 	wait      bool
 	poll      time.Duration
+	key       string
 }
 
 // registerRunFlags attaches the run parameters.
@@ -74,6 +75,7 @@ func registerRunFlags(fs *flag.FlagSet) any {
 	fs.StringVar(&flags.revision, "revision", "", "run a pinned revision of the workflow instead of the active one")
 	fs.BoolVar(&flags.wait, "wait", false, "watch the run until it reaches a terminal state")
 	fs.DurationVar(&flags.poll, "poll", runPollDefault, "how often to read a waited-for execution back")
+	registerIdempotencyFlag(fs, &flags.key)
 
 	return flags
 }
@@ -96,7 +98,7 @@ func runWorkflow(ctx *Context, args []string) error {
 	}
 
 	resp, err := ctx.Client.Do(ctx.Ctx, http.MethodPost,
-		apiPath("/workflows/"+url.PathEscape(id)+"/run"), nil, nil, body)
+		apiPath("/workflows/"+url.PathEscape(id)+"/run"), nil, idempotencyHeader(flags.key), body)
 	if err != nil {
 		return err
 	}

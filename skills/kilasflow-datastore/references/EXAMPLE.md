@@ -126,5 +126,5 @@ kilasflow run <workflowId> --wait --input '{"email":"ada@example.com","name":"Ad
 kilasflow datastore rows <datastoreId>
 ```
 
-`rows` shows the row the run wrote. Rows themselves are written and filtered
-through `kilasflow api` operations or the node; there is no row-write verb.
+`rows` shows the row the run wrote. Rows are also written and filtered
+from the command line, with the `kilasflow datastore rows` verbs.

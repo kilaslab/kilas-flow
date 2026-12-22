@@ -28,10 +28,8 @@ import (
 // operation is that columns are added afterwards — through `datastore columns
 // add`, which is where a column's type is named.
 //
-// Deliberately absent: every row write (insert, update, upsert, delete,
-// increment, and the CSV import). They are row data rather than the tenant's
-// schema, so they are phase 2's unguarded writes and have no verb yet;
-// `kilasflow api insert-datastore-row` and friends reach them today.
+// The verbs over the rows themselves are datastoreRowVerbs: they are the
+// tenant's data rather than its schema, so most of them are not guarded.
 func datastoreVerbs() []Verb {
 	return []Verb{
 		{
@@ -56,9 +54,10 @@ func datastoreVerbs() []Verb {
 			Path:      "datastore rows",
 			Example:   `kilasflow datastore rows "$DATASTORE_ID" --limit 50`,
 			Operation: "list-datastore-rows",
-			Summary:   "read one page of a datastore's rows (`--limit`, `--cursor`)",
+			Summary:   "read one page of a datastore's rows (`--limit`, `--cursor`, `--where`, `--filter`, `--sort`, `--select`)",
 			Args:      []Arg{arg("datastore id")},
-			Flags:     registerPageFlags,
+			Flags:     registerRowListFlags,
+			Choices:   rowMatchChoices,
 			Run:       runDatastoreRows,
 			Human:     humanDatastoreRows,
 		},
@@ -199,7 +198,16 @@ func runDatastoreRows(ctx *Context, args []string) error {
 		return err
 	}
 
-	list, err := ctx.listPage("/datastores/"+url.PathEscape(id)+"/rows", pageQuery(ctx))
+	flags, err := verbFlags[rowListFlags](ctx)
+	if err != nil {
+		return err
+	}
+	query, err := flags.request()
+	if err != nil {
+		return err
+	}
+
+	list, err := ctx.listPage(rowsPath(id), query)
 	if err != nil {
 		return err
 	}

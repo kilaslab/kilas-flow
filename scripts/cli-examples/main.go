@@ -80,7 +80,7 @@ const (
 	serverURLPlaceholder = "{{SERVER_URL}}"
 )
 
-//go:embed testdata/*.json
+//go:embed testdata/*.json testdata/*.csv
 var fixtures embed.FS
 
 type options struct {

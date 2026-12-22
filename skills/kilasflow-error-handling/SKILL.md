@@ -7,7 +7,7 @@ kilasflow_commands:
   - kilasflow exec get
   - kilasflow exec trace
   - kilasflow workflow get
-  - kilasflow api
+  - kilasflow workflow update
 kilasflow_operations:
   - run-workflow
   - get-execution
@@ -28,8 +28,8 @@ kilasflow_not_shipped:
 ## Non-negotiables
 
 1. Read the failure before changing anything. `kilasflow exec get <executionId>` (`get-execution`) is the record and its node runs; `kilasflow exec trace <executionId>` (`stream-execution-events`) is the event feed, ending at the terminal event. A caller's 500, or a status of `failed`, is not a diagnosis.
-2. Never change a document to fix a run without reading it first. `kilasflow workflow get <workflowId>` (`get-workflow`) is what carries the node `settings` and the workflow `settings` an error workflow lives in; write it back with `kilasflow api update-workflow --path id=<workflowId> --body @wf.json` (`update-workflow`).
-3. An error workflow does not need to be active, as in n8n: the failure path starts the target's latest revision as a child execution whether or not it is active, so a saved edit to it takes effect at once and it never needs `kilasflow api activate-workflow --path id=<workflowId>` (`activate-workflow`) for this. Check the failed record's `error` before assuming it ran: it carries `errorWorkflowId`, then `errorExecutionId` for the run it started or `errorWorkflowError` for why none started. The Error Trigger's item has `execution.id`, `execution.url`, `execution.lastNodeExecuted` (the node's name), `execution.error.message` and `execution.error.stack`.
+2. Never change a document to fix a run without reading it first. `kilasflow workflow get <workflowId>` (`get-workflow`) is what carries the node `settings` and the workflow `settings` an error workflow lives in; write the whole of it back with `kilasflow workflow update <workflowId> --file wf.json` (`update-workflow`), which refuses the save when somebody saved after you read.
+3. An error workflow does not need to be active, as in n8n: the failure path starts the target's latest revision as a child execution whether or not it is active, so a saved edit to it takes effect at once and it never needs `kilasflow workflow activate <workflowId>` (`activate-workflow`) for this. Check the failed record's `error` before assuming it ran: it carries `errorWorkflowId`, then `errorExecutionId` for the run it started or `errorWorkflowError` for why none started. The Error Trigger's item has `execution.id`, `execution.url`, `execution.lastNodeExecuted` (the node's name), `execution.error.message` and `execution.error.stack`.
 4. Never re-run a failed run to "retry the node" until you know the run is safe to repeat. There is no single-node retry (see Not shipped yet): a second run performs every side effect a second time.
 
 ## Strong defaults

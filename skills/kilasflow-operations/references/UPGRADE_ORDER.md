@@ -149,8 +149,8 @@ name), so the address changes from `/webhook/<label>` to `/webhook/<route>`.
 Bindings that already have a route are not touched.
 
 Read the new address with the `list-workflow-webhooks` operation
-(`GET /workflows/{id}/webhooks`, reached as `kilasflow api
-list-workflow-webhooks --path id=<workflowId>`), and activate again any workflow
+(`GET /workflows/{id}/webhooks`,
+`kilasflow workflow webhooks <workflowId>`), and activate again any workflow
 whose trigger registers its own address with the sender (Telegram, WAHA) so the
 sender learns it.
 

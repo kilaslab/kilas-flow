@@ -8,7 +8,6 @@ kilasflow_commands:
   - kilasflow workflow diagnostics
   - kilasflow workflow versions
   - kilasflow workflow get
-  - kilasflow api
 kilasflow_operations:
   - export-workflow
   - import-workflow
@@ -22,8 +21,7 @@ kilasflow_nodes:
   - kilasflow.code
 kilasflow_expression_roots:
   - $json
-kilasflow_not_shipped:
-  - 'No workflow update or restore verb: those operations are served and reached through the escape hatch'
+kilasflow_not_shipped: []
 ---
 
 ## Non-negotiables
@@ -79,10 +77,6 @@ what are you doing?
 +-- the export reports a lossy node
       -> references/MAPPING_LIMITS.md: severity, cause and what survives
 ```
-
-## Not shipped yet
-
-- No workflow update or restore verb: those operations are served and reached through the escape hatch — `update-workflow` and `restore-workflow-version` are both served, so call them with `kilasflow api <operation-id>` and `--path`/`--body`; a new revision is what an edit produces, and restoring an older one appends rather than rewinds.
 
 ## Anti-patterns
 

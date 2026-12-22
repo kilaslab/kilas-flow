@@ -70,6 +70,24 @@ var verbOperationMethods = map[string]string{
 	"rename-datastore-column":      http.MethodPut,
 	"delete-datastore-column":      http.MethodDelete,
 	"list-schedules":               http.MethodGet,
+	"preview-schedule":             http.MethodGet,
+	"list-schedule-timezones":      http.MethodGet,
+	"create-schedule":              http.MethodPost,
+	"update-schedule":              http.MethodPut,
+	"delete-schedule":              http.MethodDelete,
+	"update-workflow":              http.MethodPut,
+	"restore-workflow-version":     http.MethodPost,
+	"publish-workflow-version":     http.MethodPost,
+	"list-workflow-webhooks":       http.MethodGet,
+	"get-datastore-row":            http.MethodGet,
+	"count-datastore-rows":         http.MethodGet,
+	"insert-datastore-row":         http.MethodPost,
+	"update-datastore-rows":        http.MethodPut,
+	"upsert-datastore-row":         http.MethodPost,
+	"increment-datastore-rows":     http.MethodPost,
+	"delete-datastore-rows":        http.MethodDelete,
+	"import-datastore-rows":        http.MethodPost,
+	"get-datastore-import":         http.MethodGet,
 	"list-tenants":                 http.MethodGet,
 	"get-tenant":                   http.MethodGet,
 	"list-tenant-users":            http.MethodGet,
@@ -89,13 +107,15 @@ var readingPosts = map[string]bool{
 
 // idempotentPosts are writes served as POST whose second call, with the same
 // arguments, changes nothing the first did not: activating an active workflow,
-// deactivating an inactive one, cancelling a cancelled execution and clearing
-// an empty table all answer the same state.
+// deactivating an inactive one, publishing the published revision, cancelling a
+// cancelled execution and clearing an empty table all answer the same state.
 var idempotentPosts = map[string]bool{
 	"activate-workflow":   true,
 	"deactivate-workflow": true,
 	"cancel-execution":    true,
 	"clear-datastore":     true,
+
+	"publish-workflow-version": true,
 }
 
 // overwritingWrites are writes that need no --yes and still replace something

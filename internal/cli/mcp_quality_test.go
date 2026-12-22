@@ -105,6 +105,13 @@ func TestMCPAnnotationsFollowWhatAVerbDoes(t *testing.T) {
 		"workflow_activate": {destructive: true, idempotent: true},
 		// A GET that can write a local file over another.
 		"workflow_export": {destructive: true, idempotent: true},
+		// An edit appends a revision, and the old one stays.
+		"workflow_update": {idempotent: true},
+		// Writes that replace a value nothing keeps, though they need no consent.
+		"datastore_rows_update": {destructive: true, idempotent: true},
+		"datastore_rows_upsert": {destructive: true},
+		"datastore_rows_insert": {},
+		"schedule_update":       {destructive: true, idempotent: true},
 		// Local mutators.
 		"auth_logout":    {destructive: true, idempotent: true},
 		"skills_install": {destructive: true, idempotent: true},
@@ -532,7 +539,8 @@ func TestMCPInlineDocumentsAreOfferedWhereverFileIs(t *testing.T) {
 			documents[tool.name], _ = property["description"].(string)
 		}
 	}
-	want := []string{"credential_create", "credential_update", "workflow_create", "workflow_import", "workflow_validate"}
+	want := []string{"credential_create", "credential_update", "datastore_rows_import", "workflow_create", "workflow_import",
+		"workflow_update", "workflow_validate"}
 	got := make([]string, 0, len(documents))
 	for name := range documents {
 		got = append(got, name)

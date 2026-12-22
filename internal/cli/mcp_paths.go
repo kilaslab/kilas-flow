@@ -90,11 +90,15 @@ var mcpPathArguments = map[string]map[string]mcpPathArgument{
 		"body_file": {mcpPathValue, "pass the request body inline as body (JSON)"},
 		"out":       {mcpPathValue, "leave out out, or pass \"-\", and the response body comes back in the result"},
 	},
-	"credential create": {"file": {mcpPathValue, "pass the credential document inline as document"}},
-	"credential update": {"file": {mcpPathValue, "pass the credential document inline as document"}},
-	"datastore export":  {"out": {mcpPathValue, "leave out out, or pass \"-\", and the CSV comes back in the result"}},
-	"node options":      {"parameters": {mcpPathAtFile, "pass the parameters inline as a JSON object"}},
-	"pack validate":     {"pack_directory_or_pack_json": {mcpPathValue, ""}},
+	"credential create":     {"file": {mcpPathValue, "pass the credential document inline as document"}},
+	"credential update":     {"file": {mcpPathValue, "pass the credential document inline as document"}},
+	"datastore export":      {"out": {mcpPathValue, "leave out out, or pass \"-\", and the CSV comes back in the result"}},
+	"datastore rows import": {"file": {mcpPathValue, "pass the rows inline as document"}},
+	"datastore rows insert": {"values": {mcpPathAtFile, "pass the values inline as a JSON object"}},
+	"datastore rows update": {"values": {mcpPathAtFile, "pass the values inline as a JSON object"}},
+	"datastore rows upsert": {"values": {mcpPathAtFile, "pass the values inline as a JSON object"}},
+	"node options":          {"parameters": {mcpPathAtFile, "pass the parameters inline as a JSON object"}},
+	"pack validate":         {"pack_directory_or_pack_json": {mcpPathValue, ""}},
 	"run": {
 		"input":      {mcpPathAtFile, "pass the input inline as input (JSON)"},
 		"input_file": {mcpPathValue, "pass the input inline as input (JSON)"},
@@ -112,6 +116,7 @@ var mcpPathArguments = map[string]map[string]mcpPathArgument{
 		"file": {mcpPathValue, "pass the n8n workflow inline as document"},
 		"dir":  {mcpPathValue, "import one workflow per call, inline as document"},
 	},
+	"workflow update":   {"file": {mcpPathValue, "pass the workflow document inline as document"}},
 	"workflow validate": {"file": {mcpPathValue, "pass the workflow document inline as document"}},
 }
 

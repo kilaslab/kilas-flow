@@ -912,6 +912,9 @@ var mcpArgDescriptions = map[string]string{
 	"node type":                   "A node type name, such as kilasflow.httpRequest, as node_list returns it.",
 	"credential id":               "The credential's identifier, as credential_list returns it.",
 	"datastore id":                "The data table's identifier, as datastore_list returns it.",
+	"row id":                      "The row's id, a whole number written as text, as datastore_rows returns it.",
+	"import job id":               "The import job's identifier, as datastore_rows_import returns it when async is true.",
+	"schedule id":                 "The schedule's identifier, as schedule_list returns it.",
 	"datastore name":              "The name of the data table to create.",
 	"new name":                    "The data table's new name.",
 	"column name":                 "The column's name, as datastore_get lists it.",
@@ -930,14 +933,15 @@ func mcpArgDescription(name string) string {
 	return "The " + name + "."
 }
 
-// mcpDocumentSchema is the inline document's property: an object, or for a verb
-// that says so an object or an array.
+// mcpDocumentSchema is the inline document's property: an object, or an array
+// of objects for a verb whose document is one.
 func mcpDocumentSchema(verb Verb, usage string, withFile bool) map[string]any {
 	description := mcpDocumentDescription(usage, withFile)
 	if verb.DocumentArray {
 		return map[string]any{
-			"type":        []string{"array", "object"},
-			"description": strings.Replace(description, "as a JSON object", "as a JSON array", 1),
+			"type":        "array",
+			"items":       map[string]any{"type": "object"},
+			"description": strings.Replace(description, "as a JSON object", "as a JSON array of objects", 1),
 		}
 	}
 
@@ -1056,11 +1060,10 @@ func (t *mcpTool) argv(arguments map[string]any, forward []string) (mcpCall, err
 			}
 			_, isObject := value.(map[string]any)
 			_, isArray := value.([]any)
-			if !isObject && (!isArray || !t.verb.DocumentArray) {
-				if t.verb.DocumentArray {
-					return mcpCall{}, mcp.BadParamsf("%s must be a JSON array or object", mcpDocumentProperty)
-				}
-
+			switch {
+			case t.verb.DocumentArray && !isArray:
+				return mcpCall{}, mcp.BadParamsf("%s must be a JSON array of objects", mcpDocumentProperty)
+			case !t.verb.DocumentArray && !isObject:
 				return mcpCall{}, mcp.BadParamsf("%s must be a JSON object", mcpDocumentProperty)
 			}
 
