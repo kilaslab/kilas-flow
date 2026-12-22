@@ -6,6 +6,7 @@ import starlightLinksValidator from 'starlight-links-validator';
 import starlightLlmsTxt from 'starlight-llms-txt';
 import { satteri } from '@astrojs/markdown-satteri';
 import { baseLinks } from './plugins/base-links.mjs';
+import { dark as codeDark, light as codeLight } from './src/styles/code-themes.mjs';
 
 // This site is deliberately a sibling of `web/`, never a part of it. `web/` is
 // the SvelteKit SPA whose output is copied into `internal/web/dist` and embedded
@@ -227,27 +228,57 @@ export default defineConfig({
 				baseUrl: 'https://github.com/kilaslab/kilas-flow/edit/main/docs',
 			},
 
-			// Starlight always stamps `data-theme` on `<html>`, and with the stock
-			// components the value follows the operating system. The product does
-			// not: `web/src/app.css` puts the dark palette on bare `:root` and makes
-			// light an opt-in. A reader whose OS is set to light would therefore get
-			// a light documentation site next to a dark product and reasonably
-			// conclude they were looking at two different things. These two
-			// overrides move the default to dark and leave light as a deliberate
-			// choice. See `src/components/ThemeProvider.astro` for the mechanism.
+			// The site's own header, title, footer and theme button. Each file says
+			// what it replaces and why.
 			components: {
+				Head: './src/components/Head.astro',
 				ThemeProvider: './src/components/ThemeProvider.astro',
 				ThemeSelect: './src/components/ThemeSelect.astro',
+				SiteTitle: './src/components/SiteTitle.astro',
+				Header: './src/components/Header.astro',
+				Hero: './src/components/Hero.astro',
+				PageTitle: './src/components/PageTitle.astro',
+				Footer: './src/components/Footer.astro',
 			},
 
-			customCss: ['./src/styles/kilasflow.css'],
+			// The typefaces are the editor's, served from this site: Atkinson
+			// Hyperlegible Next and Mono, SIL Open Font License 1.1 (the licence
+			// texts are in public/licenses/).
+			customCss: [
+				'@fontsource-variable/atkinson-hyperlegible-next',
+				'@fontsource-variable/atkinson-hyperlegible-mono',
+				'./src/styles/kilasflow.css',
+			],
 
-			// Code blocks pick up the same jade-on-graphite palette as the rest of
-			// the page through CSS variables set in kilasflow.css, so only the
-			// geometry is set here.
+			// Plain code blocks: one quiet surface, a file name where it helps, and
+			// no drawing of a terminal window around a command.
 			expressiveCode: {
-				themes: ['github-dark-default', 'github-light'],
-				styleOverrides: { borderRadius: '0.5rem' },
+				themes: [codeDark, codeLight],
+				defaultProps: {
+					overridesByLang: { 'sh,bash,shell,zsh,console,text,ini': { frame: 'code' } },
+				},
+				styleOverrides: {
+					borderRadius: '0.625rem',
+					borderColor: 'var(--site-line)',
+					codeFontSize: '0.875rem',
+					codeLineHeight: '1.7',
+					codePaddingBlock: '1rem',
+					codePaddingInline: '1.25rem',
+					uiFontSize: '0.8125rem',
+					focusBorder: 'var(--site-focus)',
+					frames: {
+						shadowColor: 'transparent',
+						editorBackground: 'var(--site-code)',
+						editorTabBarBackground: 'var(--site-code)',
+						editorTabBarBorderBottomColor: 'var(--site-line)',
+						editorTabBarBorderColor: 'var(--site-line)',
+						editorActiveTabBackground: 'transparent',
+						editorActiveTabForeground: 'var(--site-muted)',
+						editorActiveTabBorderColor: 'transparent',
+						editorActiveTabIndicatorTopColor: 'transparent',
+						editorActiveTabIndicatorBottomColor: 'transparent',
+					},
+				},
 			},
 
 			sidebar,

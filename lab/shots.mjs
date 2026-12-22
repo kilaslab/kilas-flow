@@ -55,6 +55,7 @@ const run = async (s) => {
 		}
 		const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 		if (over > 0) log.push(`${s.name}: sideways overflow ${over}px`);
+		if (s.full) { await page.evaluate(async () => { for (let y = 0; y < document.body.scrollHeight; y += 700) { scrollTo(0, y); await new Promise((r) => setTimeout(r, 120)); } scrollTo(0, 0); await new Promise((r) => setTimeout(r, 300)); }); }
 		await page.screenshot({ path: join(out, `${s.name}.jpg`), type: 'jpeg', quality: 88, fullPage: s.full ?? false });
 	} catch (e) { log.push(`${s.name}: FAILED ${e.message.split('\n')[0]}`); }
 	await context.close();

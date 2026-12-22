@@ -1,0 +1,216 @@
+---
+// The editor running a workflow, on the turmeric field. The page shows a
+// picture of the finished run. If the reader's system allows motion, the
+// recording plays once over it when it comes into view, and the button plays
+// it again or pauses it. Without JavaScript the picture is all there is.
+import Shot from './Shot.astro';
+import { to } from '../../lib/links.mjs';
+import idleLight from '../../assets/home/orders-idle-light.webp';
+import idleDark from '../../assets/home/orders-idle-dark.webp';
+import idleLightPhone from '../../assets/home/orders-idle-light-phone.webp';
+import idleDarkPhone from '../../assets/home/orders-idle-dark-phone.webp';
+import doneLight from '../../assets/home/orders-done-light.webp';
+import doneDark from '../../assets/home/orders-done-dark.webp';
+import doneLightPhone from '../../assets/home/orders-done-light-phone.webp';
+import doneDarkPhone from '../../assets/home/orders-done-dark-phone.webp';
+
+const alt =
+	'The KilasFlow editor after a run. Eight steps: every morning at 7, fetch new orders, add tax, then a branch. Three big orders book a courier, three small ones go to the post office. Both paths join and tell the team.';
+---
+
+<script is:inline>
+	// Before the pictures below are parsed, so only the right one is fetched.
+	if (matchMedia('(prefers-reduced-motion: no-preference)').matches) document.documentElement.dataset.run = 'ready';
+</script>
+
+<site-run data-media={to('/media/orders-run-')}>
+	<div class="bar">
+		<p>Every morning at 7 it fetches the new orders, adds tax, and sends each one the right way.</p>
+		<button type="button" hidden>
+			<svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true">
+				<path class="play" d="M4 2.6v10.8a.6.6 0 0 0 .92.5l8.4-5.4a.6.6 0 0 0 0-1L4.92 2.1A.6.6 0 0 0 4 2.6Z"></path>
+				<path class="pause" d="M4 2.5h2.6v11H4zM9.4 2.5H12v11H9.4z"></path>
+			</svg>
+			<span>Play the run</span>
+		</button>
+	</div>
+	<div class="screen">
+		<div class="done"><Shot light={doneLight} dark={doneDark} lightPhone={doneLightPhone} darkPhone={doneDarkPhone} {alt} sizes="(min-width: 80rem) 75rem, 96vw" priority /></div>
+		<div class="idle"><Shot light={idleLight} dark={idleDark} lightPhone={idleLightPhone} darkPhone={idleDarkPhone} alt="" sizes="(min-width: 80rem) 75rem, 96vw" priority /></div>
+		<video muted playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
+	</div>
+</site-run>
+
+<style>
+	site-run {
+		display: block;
+	}
+	.bar {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1.5rem;
+		min-height: 2.5rem;
+		padding-bottom: 1.25rem;
+		color: var(--site-on-turmeric);
+	}
+	p {
+		margin: 0;
+		font-size: 1.0625rem;
+		line-height: 1.45;
+		text-wrap: pretty;
+	}
+	button {
+		display: inline-flex;
+		flex: none;
+		align-items: center;
+		gap: 0.5rem;
+		height: 2.5rem;
+		padding: 0 0.875rem;
+		border: 1px solid oklch(0.24 0.03 95 / 45%);
+		border-radius: 0.5rem;
+		background: none;
+		color: inherit;
+		font: inherit;
+		font-size: 0.9375rem;
+		font-weight: 600;
+		cursor: pointer;
+	}
+	button[hidden] {
+		display: none;
+	}
+	button:hover {
+		border-color: currentColor;
+		background: oklch(0.24 0.03 95 / 8%);
+	}
+	button:focus-visible {
+		outline-color: var(--site-on-turmeric);
+	}
+	.pause,
+	[data-state='playing'] .play {
+		display: none;
+	}
+	[data-state='playing'] .pause {
+		display: block;
+	}
+	.screen {
+		position: relative;
+		overflow: hidden;
+		aspect-ratio: 2400 / 1500;
+		border-radius: 0.75rem 0.75rem 0 0;
+		box-shadow:
+			0 0 0 1px oklch(0.2 0.02 95 / 30%),
+			0 1.5rem 3.5rem -1.5rem oklch(0.35 0.09 90 / 65%);
+	}
+	.idle,
+	video {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+	}
+	.idle,
+	:global([data-run='ready']) .done {
+		display: none;
+	}
+	:global([data-run='ready']) .idle {
+		display: block;
+	}
+	video {
+		object-fit: cover;
+		visibility: hidden;
+	}
+	[data-shown] video {
+		visibility: visible;
+	}
+	@media (max-width: 44.99rem) {
+		.screen {
+			aspect-ratio: 960 / 860;
+		}
+		.bar {
+			align-items: flex-start;
+		}
+		button {
+			width: 2.75rem;
+			height: 2.75rem;
+			justify-content: center;
+			padding: 0;
+		}
+		button span {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
+		}
+	}
+</style>
+
+<script>
+	class SiteRun extends HTMLElement {
+		connectedCallback() {
+			const root = document.documentElement;
+			const video = this.querySelector('video')!;
+			const button = this.querySelector('button')!;
+			const label = button.querySelector('span')!;
+			const phone = matchMedia('(max-width: 44.99rem)');
+			let loaded = '';
+
+			const say = (state: 'playing' | 'paused' | 'ended') => {
+				this.dataset.state = state;
+				label.textContent = state === 'playing' ? 'Pause' : state === 'paused' ? 'Play' : 'Play again';
+			};
+			const file = () => `${this.dataset.media}${root.dataset.theme === 'dark' ? 'dark' : 'light'}${phone.matches ? '-phone' : ''}.mp4`;
+			const play = async () => {
+				if (loaded !== file()) {
+					loaded = file();
+					video.src = loaded;
+				}
+				try {
+					await video.play();
+				} catch {
+					// The browser wants a tap first (low power mode, for one): show the
+					// finished run, and leave the button to start it.
+					delete root.dataset.run;
+					button.hidden = false;
+				}
+			};
+			// Another theme or width means another recording: back to the picture.
+			const reset = () => {
+				if (!loaded || loaded === file()) return;
+				video.pause();
+				loaded = '';
+				delete this.dataset.shown;
+				delete root.dataset.run;
+				say('ended');
+			};
+
+			video.addEventListener('playing', () => {
+				this.dataset.shown = '';
+				button.hidden = false;
+				say('playing');
+			});
+			video.addEventListener('pause', () => !video.ended && say('paused'));
+			video.addEventListener('ended', () => say('ended'));
+			button.addEventListener('click', () => (video.paused ? play() : video.pause()));
+			phone.addEventListener('change', reset);
+			new MutationObserver(reset).observe(root, { attributeFilter: ['data-theme'] });
+
+			if (root.dataset.run !== 'ready') {
+				button.hidden = false;
+				return;
+			}
+			const seen = new IntersectionObserver(
+				(entries) => {
+					if (!entries.some((entry) => entry.isIntersecting)) return;
+					seen.disconnect();
+					play();
+				},
+				{ threshold: 0.35 },
+			);
+			seen.observe(this);
+		}
+	}
+	customElements.define('site-run', SiteRun);
+</script>

@@ -1,0 +1,139 @@
+---
+// The code a host writes beside what its customer then sees. The switch
+// changes the customer, so the reader sees which lines change the editor.
+import { Code } from '@astrojs/starlight/components';
+import Shot from './Shot.astro';
+import acme from '../../assets/home/embed-acme.webp';
+import acmePhone from '../../assets/home/embed-acme-phone.webp';
+import birch from '../../assets/home/embed-birch.webp';
+import birchPhone from '../../assets/home/embed-birch-phone.webp';
+
+const customers = [
+	{
+		id: 'acme',
+		label: 'Acme Coffee',
+		picture: acme,
+		phone: acmePhone,
+		alt: 'Acme Coffee’s page in a shop app. The workflow editor sits inside it in orange, light and in English, titled Acme Automations, after a finished run.',
+		branding: ["name: 'Acme Automations',", "accent: '#b45309',", "theme: 'light',", 'radius: 8,'],
+		locale: 'en',
+	},
+	{
+		id: 'birch',
+		label: 'Birch Books',
+		picture: birch,
+		phone: birchPhone,
+		alt: 'Birch Books’ page in the same app. The same editor in green, dark and in Indonesian, titled Otomasi Birch, after a finished run.',
+		branding: ["name: 'Otomasi Birch',", "accent: '#047857',", "theme: 'dark',", 'radius: 12,'],
+		locale: 'id',
+	},
+];
+
+const server = ({ branding }) => `const session = await kilasflow.createEmbedSession({
+  workflowId,
+  scopes: ['workflow:read', 'workflow:write', 'workflow:run'],
+  origin: 'https://app.example.com',
+  branding: {
+${branding.map((line) => `    ${line}`).join('\n')}
+  },
+});`;
+
+const browser = ({ locale }) => `mountWorkflowEditor({
+  container: document.getElementById('editor'),
+  baseUrl: 'https://flows.example.com',
+  session,
+  locale: '${locale}',
+});`;
+---
+
+<site-embed>
+	<div class="switch" role="group" aria-label="Customer">
+		{customers.map(({ id, label }, index) => (
+			<button type="button" data-customer={id} aria-pressed={index === 0 ? 'true' : 'false'}>{label}</button>
+		))}
+	</div>
+	{customers.map((customer, index) => (
+		<div class="pair" data-panel={customer.id} hidden={index !== 0}>
+			<div class="code">
+				<Code code={server(customer)} lang="js" title="On your server" />
+				<Code code={browser(customer)} lang="js" title="In your page" />
+			</div>
+			<div class="picture">
+				<Shot light={customer.picture} dark={customer.picture} lightPhone={customer.phone} alt={customer.alt} sizes="(min-width: 80rem) 42rem, (min-width: 60rem) 55vw, 96vw" widths={[720, 1080, 1440, 2000]} />
+			</div>
+		</div>
+	))}
+</site-embed>
+
+<style>
+	site-embed {
+		display: block;
+	}
+	.switch {
+		display: flex;
+		gap: 1.5rem;
+		margin-bottom: 1rem;
+		border-bottom: 1px solid var(--site-line);
+	}
+	button {
+		margin-bottom: -1px;
+		padding: 0.625rem 0;
+		border: 0;
+		border-bottom: 2px solid transparent;
+		background: none;
+		color: var(--site-muted);
+		font: inherit;
+		font-size: 1rem;
+		cursor: pointer;
+	}
+	button:hover {
+		color: var(--site-ink);
+	}
+	button[aria-pressed='true'] {
+		border-color: var(--site-turmeric);
+		color: var(--site-ink);
+		font-weight: 600;
+	}
+	.pair {
+		display: grid;
+		grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+		gap: 2rem;
+		align-items: start;
+	}
+	.pair[hidden] {
+		display: none;
+	}
+	.code {
+		display: grid;
+		gap: 1rem;
+	}
+	.picture {
+		overflow: hidden;
+		border: 1px solid var(--site-line);
+		border-radius: 0.625rem;
+	}
+	@media (max-width: 63.99rem) {
+		.pair {
+			grid-template-columns: minmax(0, 1fr);
+			gap: 1.25rem;
+		}
+		.picture {
+			order: -1;
+		}
+	}
+</style>
+
+<script>
+	class SiteEmbed extends HTMLElement {
+		connectedCallback() {
+			const buttons = this.querySelectorAll<HTMLButtonElement>('[data-customer]');
+			const panels = this.querySelectorAll<HTMLElement>('[data-panel]');
+			for (const button of buttons)
+				button.addEventListener('click', () => {
+					for (const other of buttons) other.setAttribute('aria-pressed', String(other === button));
+					for (const panel of panels) panel.hidden = panel.dataset.panel !== button.dataset.customer;
+				});
+		}
+	}
+	customElements.define('site-embed', SiteEmbed);
+</script>
