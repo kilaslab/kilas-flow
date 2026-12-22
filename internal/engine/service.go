@@ -2284,16 +2284,16 @@ func (service *Service) queueWorkflow(ctx context.Context, parent ExecutionConte
 	if err != nil {
 		return WorkflowCallResult{}, err
 	}
-	service.own.add(executionID)
-	record, _, err := service.executions.StartChild(ctx, repository.TenantScope{ID: parent.TenantID}, repository.ChildExecution{
-		ExecutionID: executionID, WorkflowID: target, ParentExecutionID: parent.ID, ParentWorkflowID: parent.WorkflowID,
-		Input: input, SelectTrigger: service.subworkflowTrigger, Test: parent.Test, Queued: true,
+	record, err := service.queueOwn(executionID, func() (execution.Record, error) {
+		record, _, err := service.executions.StartChild(ctx, repository.TenantScope{ID: parent.TenantID}, repository.ChildExecution{
+			ExecutionID: executionID, WorkflowID: target, ParentExecutionID: parent.ID, ParentWorkflowID: parent.WorkflowID,
+			Input: input, SelectTrigger: service.subworkflowTrigger, Test: parent.Test, Queued: true,
+		})
+		return record, err
 	})
 	if err != nil {
-		service.own.forget(executionID)
 		return WorkflowCallResult{}, err
 	}
-	service.Wake()
 	return WorkflowCallResult{ExecutionID: record.ID}, nil
 }
 
