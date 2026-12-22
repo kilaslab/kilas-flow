@@ -47,7 +47,7 @@ func (handler *Handler) serveFast(w http.ResponseWriter, r, released *http.Reque
 		return
 	}
 	var run *engine.FastRun
-	if _, accepted := handler.acceptRun(w, r, binding, true, func(ctx context.Context) (execution.Record, error) {
+	if _, accepted := handler.acceptRun(w, r, binding, nil, true, func(ctx context.Context) (execution.Record, error) {
 		started, err := runner.StartFast(ctx, binding, payload)
 		if err != nil {
 			return execution.Record{}, err

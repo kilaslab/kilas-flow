@@ -500,6 +500,13 @@ func (store *GORMExecutionStore) QueueTriggered(ctx context.Context, tenant Tena
 // because it stored files under that ID before the execution existed (see
 // package chatfiles).
 func (store *GORMExecutionStore) QueueTriggeredAs(ctx context.Context, tenant TenantScope, executionID, workflowID, versionID string, trigger execution.Trigger, triggerNodeID string, input json.RawMessage) (execution.Record, error) {
+	return store.QueueClaimed(ctx, tenant, QueuedClaim{}, executionID, workflowID, versionID, trigger, triggerNodeID, input)
+}
+
+// QueueClaimed is QueueTriggeredAs for a delivery that holds a claim naming
+// executionID as pending. Both are written or neither is: a claim that no
+// longer names it is answered with ErrClaimLost.
+func (store *GORMExecutionStore) QueueClaimed(ctx context.Context, tenant TenantScope, claim QueuedClaim, executionID, workflowID, versionID string, trigger execution.Trigger, triggerNodeID string, input json.RawMessage) (execution.Record, error) {
 	if err := tenant.validate(); err != nil {
 		return execution.Record{}, err
 	}
@@ -533,6 +540,9 @@ func (store *GORMExecutionStore) QueueTriggeredAs(ctx context.Context, tenant Te
 			return fmt.Errorf("%w: workflow version is no longer active", ErrNotFound)
 		}
 		if err := tx.Create(&model).Error; err != nil {
+			return err
+		}
+		if err := claim.settle(tx, tenant.ID, workflowID, executionID); err != nil {
 			return err
 		}
 		return notifyExecutionQueued(tx, tenant.ID, executionID)
@@ -1686,7 +1696,11 @@ func nodeRunModel(tenant TenantScope, nodeRun execution.NodeRun) (executionNodeR
 	// to the caller".
 	var response []byte
 	if len(nodeRun.Response) > 0 {
-		response, err = payload(nodeRun.Response)
+		// As it is: this is what the caller is sent, and a caller waiting in
+		// another process is answered from this row. Redacted here, a cookie or
+		// a token the workflow hands out arrived as "[redacted]". The surfaces
+		// that show a run redact it (execution.RedactResponse).
+		response, err = triggerPayload(nodeRun.Response)
 		if err != nil {
 			return executionNodeRunModel{}, fmt.Errorf("node run response: %w", err)
 		}
