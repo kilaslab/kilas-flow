@@ -49,7 +49,6 @@ const designHarness = process.env.KILASFLOW_DESIGN_HARNESS === '1';
 const changelog = parseLatestRelease(readFileSync(new URL('../CHANGELOG.md', import.meta.url), 'utf8'));
 
 export default defineConfig({
-	build: { minify: false },
 	define: {
 		__KF_DESIGN_HARNESS__: JSON.stringify(designHarness),
 		__KF_CHANGELOG__: JSON.stringify(changelog)

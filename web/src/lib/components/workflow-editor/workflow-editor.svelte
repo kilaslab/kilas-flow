@@ -789,7 +789,6 @@
 			return;
 		}
 		if (untrack(() => inspectorFilled)) return;
-		if (localStorage.getItem('kf-diag') === 'old') { inspectorFilled = true; return; }
 		return afterNextPaint(() => (inspectorFilled = true));
 	});
 	$effect.pre(() => {
@@ -839,7 +838,6 @@
 	/** Pans just enough of the view for the node to sit inside the visible canvas. */
 	async function revealNode(id: string) {
 		await tick();
-		if (localStorage.getItem('kf-diag') === 'revealnext') await new Promise<void>((resolve) => afterNextPaint(resolve));
 		const node = (displayed.nodes ?? []).find((candidate) => candidate.id === id);
 		if (!flow || !canvasRegion || !node || selectedNodeID !== id) return;
 		const measured = flow.getInternalNode(id)?.measured;

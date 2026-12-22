@@ -81,13 +81,12 @@
 	let present = $state(false);
 	let leaving = $state(false);
 	let drawnRows = $state(0);
-	let entered = $state(false);
 	$effect.pre(() => {
 		const isOpen = open;
 		untrack(() => {
 			if (isOpen) {
 				if (!present || leaving) query = '';
-				if (!present) drawnRows = localStorage.getItem('kf-diag') === 'old' ? 9999 : rowsToFill(globalThis.innerHeight);
+				if (!present) drawnRows = rowsToFill(globalThis.innerHeight);
 				present = true;
 				leaving = false;
 			} else if (present) {
@@ -103,9 +102,6 @@
 	const shownGroups = $derived(firstPickerRows(rows.groups, Math.max(drawnRows, activeIndex + 1)));
 	$effect(() => {
 		if (!present || leaving || drawnRows >= rows.flat.length) return;
-		const flag = localStorage.getItem('kf-diag');
-		if (flag === 'never') return;
-		if (flag === 'late' && !entered) { if (dialogElement) return afterExit(dialogElement, () => (entered = true)); return; }
 		return afterNextPaint(() => (drawnRows += PICKER_ROWS_PER_FRAME));
 	});
 
