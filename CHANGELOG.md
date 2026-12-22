@@ -681,6 +681,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Changed
 
+- **PostgreSQL and Redis nodes keep their connections between runs.** Opening
+  one was most of what a short query cost: an endpoint that reads one row
+  answers in half the time, and a server handles more than twice as many.
+  Connections belong to one workspace and credential, and a PostgreSQL session
+  is wiped between two runs. `sql.pool_connections` (10 for each credential, 0
+  turns it off) and `sql.pool_idle_time` (1 minute) set it.
 - **Runs over many items, and large bodies, cost far less.** Checking what a
   step stored for credentials decoded and encoded every payload, which was over
   half the processor time of a run over 1,000 items. Credentials are now withheld
@@ -954,6 +960,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   answered `401`, as if the sign-in were no good, and the page of a waiting
   form said that the form was gone. All of them are now `503` with
   `Retry-After`. Nothing was accepted and lost before, and nothing is now.
+- **PostgreSQL nodes work through a connection pooler in transaction mode,**
+  such as PgBouncer or Supabase's pooler on port 6543. Queries failed there with
+  "prepared statement already exists" or "does not exist".
 - **A whole number read from a database is a number to the next node.** An
   integer column of PostgreSQL, MySQL or SQLite, and a data table's `id`, made
   `{{ $json.price * 2 }}` empty, `{{ $json.id > 0 }}` false and
