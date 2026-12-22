@@ -89,6 +89,11 @@ func (handler *Executions) ChatReply(ctx context.Context, input *chatReplyInput)
 	if err := embeddedChatProblem(ctx, record); err != nil {
 		return nil, err
 	}
+	// A session held to test runs does not carry on a real one that its user
+	// started under an earlier token.
+	if testRunsOnly(ctx) && !record.Test {
+		return nil, huma.Error409Conflict("This run is not a test run, and this session only starts test runs.")
+	}
 	if chatSessionOf(record.Input) != input.Body.SessionID {
 		return nil, huma.Error409Conflict("This run belongs to another chat session.")
 	}

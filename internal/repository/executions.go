@@ -282,9 +282,7 @@ func (store *GORMExecutionStore) QueueRetry(ctx context.Context, tenant TenantSc
 	}
 	// A retry of a test run is a test run too, whichever revision it runs:
 	// it repeats the trial, it does not promote it to real traffic.
-	if plan != nil && plan.Test {
-		run.Test = true
-	}
+	run.Test = options.Test || plan != nil && plan.Test
 	return store.queueManual(ctx, tenant, trigger, catalog, run)
 }
 
@@ -296,6 +294,8 @@ type RetryOptions struct {
 	// ExecutionID is the new execution's ID, for a caller that stored files
 	// under it first. Empty mints one.
 	ExecutionID string
+	// Test makes the retry a test run, whatever the original was.
+	Test bool
 }
 
 // queueManual is the one manual-run body: it holds the workflow row lock, pins

@@ -35,6 +35,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- **A host can make every run of its embedded editor a test run.** Mint the embed
+  session with `testRuns: true`: Execute, Execute step, Chat and retries then all
+  reach your API with `X-KilasFlow-Execution-Test: true`, and the person in the
+  editor cannot turn it off. Until now test mode was a button they had to press, so
+  trying out a workflow could message a real customer. See the
+  [guide](docs/src/content/docs/guides/test-runs.md#marking-a-run-as-a-test).
 - **Your product's AI agent can run a workflow as a tool.** A workflow that
   starts with the new **Tool Trigger** has a name, a sentence that says when to
   use it, and typed inputs. `GET /api/v1/tools` lists every tool a tenant's

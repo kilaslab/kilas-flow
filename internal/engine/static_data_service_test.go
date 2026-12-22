@@ -209,6 +209,25 @@ func TestStaticDataIsSavedAfterEveryProductionRunButNotAManualOne(t *testing.T) 
 	}
 }
 
+// A real run retried as a trial keeps its trigger, and still leaves the data
+// the next real run reads as it was.
+func TestATestRunOfAProductionTriggerKeepsNoStaticData(t *testing.T) {
+	setup := counting(t)
+	original := setup.work(t, setup.queue(t, execution.TriggerSchedule, `{}`))
+	before := setup.stored(t)
+	queued, err := setup.executions.QueueRetry(context.Background(), setup.tenant, original, repository.RetryOptions{Test: true}, setup.catalog)
+	if err != nil {
+		t.Fatalf("QueueRetry() error = %v", err)
+	}
+	retry := setup.work(t, queued)
+	if retry.Status != execution.StatusSucceeded || retry.Trigger != execution.TriggerSchedule || !retry.Test {
+		t.Fatalf("the retry = %s, trigger %s, test %v", retry.Status, retry.Trigger, retry.Test)
+	}
+	if got := setup.stored(t); got != before {
+		t.Fatalf("stored after the trial = %s, want %s", got, before)
+	}
+}
+
 // A run cancelled while it runs keeps nothing, even what a node changed
 // before the cancellation.
 func TestACancelledRunKeepsNoStaticData(t *testing.T) {

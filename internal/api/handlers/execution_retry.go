@@ -81,7 +81,10 @@ func (handler *Executions) Retry(ctx context.Context, input *retryExecutionInput
 			return nil, rateLimitedProblem(retryAfter)
 		}
 	}
-	options := repository.RetryOptions{CurrentRevision: input.Body != nil && input.Body.UseCurrentRevision}
+	options := repository.RetryOptions{
+		CurrentRevision: input.Body != nil && input.Body.UseCurrentRevision,
+		Test:            testRunsOnly(ctx),
+	}
 	record, err := handler.controller.Get(ctx, tenant, input.ID)
 	if errors.Is(err, repository.ErrNotFound) {
 		return nil, huma.Error404NotFound("execution not found")
