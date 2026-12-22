@@ -291,8 +291,9 @@ func (service *Service) settleDueWaits() {
 }
 
 // SweepWaits settles every unconsumed wait past its deadline: timer waits
-// (interval, until) re-queue and continue past the suspending node, approval
-// and webhook waits fail by name so no execution stays suspended forever. A
+// (interval, until), and a chat wait with a limit of its own, re-queue and
+// continue past the suspending node; approval, webhook and other chat waits
+// fail by name so no execution stays suspended forever. A
 // wait another call already consumed reports settled, not failed: the sweeper
 // moves on rather than failing an execution twice.
 func (service *Service) SweepWaits(ctx context.Context) (int, error) {
@@ -305,12 +306,12 @@ func (service *Service) SweepWaits(ctx context.Context) (int, error) {
 	requeued := false
 	for _, wait := range waits {
 		resolution := ExpiredResolution{FailCode: repository.WaitExpiredCode}
-		if wait.Mode == WaitModeInterval || wait.Mode == WaitModeUntil {
+		if wait.Mode == WaitModeInterval || wait.Mode == WaitModeUntil || chatContinuesAtLimit(wait) {
 			output, err := timerResumeOutput(wait.Checkpoint)
 			if err != nil {
 				// A checkpoint that cannot be read cannot be continued: fail
 				// the wait rather than re-queueing a run that would crash.
-				service.log.Error("expired timer wait has an unreadable checkpoint; failing it",
+				service.log.Error("expired wait has an unreadable checkpoint; failing it",
 					"execution", wait.ExecutionID, "node", wait.NodeID, "error", err)
 			} else {
 				resolution = ExpiredResolution{Requeue: true, ResumeOutput: output}
@@ -924,16 +925,49 @@ func ChatPauseOf(wait repository.Wait) (ChatPause, bool) {
 // read surface polls it while the run waits, and has no use for the rest of
 // the checkpoint (the completed outputs), which ChatPauseOf decodes in full.
 func ChatQuestionOf(wait repository.Wait) (string, bool) {
+	header, ok := chatWaitHeaderOf(wait)
+	return header.ChatMessage, ok
+}
+
+// chatWaitHeader is what a chat wait's checkpoint says about the wait itself.
+type chatWaitHeader struct {
+	ChatMessage     string `json:"chatMessage"`
+	ContinueAtLimit bool   `json:"continueAtLimit"`
+}
+
+func chatWaitHeaderOf(wait repository.Wait) (chatWaitHeader, bool) {
 	if wait.Mode != WaitModeChat || len(wait.Checkpoint) == 0 {
-		return "", false
+		return chatWaitHeader{}, false
 	}
-	var checkpoint struct {
-		ChatMessage string `json:"chatMessage"`
+	var header chatWaitHeader
+	if err := json.Unmarshal(wait.Checkpoint, &header); err != nil {
+		return chatWaitHeader{}, false
 	}
-	if err := json.Unmarshal(wait.Checkpoint, &checkpoint); err != nil {
-		return "", false
+	return header, true
+}
+
+// chatContinuesAtLimit reports whether a wait is a chat wait whose deadline
+// is a limit its author set, which continues the run when it passes.
+func chatContinuesAtLimit(wait repository.Wait) bool {
+	header, ok := chatWaitHeaderOf(wait)
+	return ok && header.ContinueAtLimit
+}
+
+// ChatWaitTimedOut reports whether the last question an execution asked the
+// chat went unanswered until its limit, after which the run goes on by
+// itself: no message of the visitor's is being answered by it, so the chat's
+// next message need not wait for it. An answer is refused from the deadline
+// on and the sweep settles only from it on, so when the wait was consumed
+// says which of the two consumed it.
+func (service *Service) ChatWaitTimedOut(ctx context.Context, tenant repository.TenantScope, executionID string) (bool, error) {
+	wait, err := service.executions.FindLastWaitOfMode(ctx, tenant, executionID, WaitModeChat)
+	if err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			return false, nil
+		}
+		return false, fmt.Errorf("look up the last chat wait: %w", err)
 	}
-	return checkpoint.ChatMessage, true
+	return wait.ConsumedAt != nil && !wait.ConsumedAt.Before(wait.ExpiresAt), nil
 }
 
 // refuseSuspendInChild turns a wait inside a called sub-workflow into a clear
@@ -978,9 +1012,9 @@ type ResumeLinks struct {
 	// timer or webhook wait has no decision to record, and its page offered
 	// Approve and Reject buttons that meant nothing.
 	ApprovalURL string
-	// ResumeAt is when a timer wait (interval, until) continues on its own.
-	// Nil for the other modes, whose deadline fails the run rather than
-	// resuming it.
+	// ResumeAt is when a timer wait (interval, until), or a chat wait with a
+	// limit of its own, continues on its own. Nil for the others, whose
+	// deadline fails the run rather than resuming it.
 	ResumeAt *time.Time
 	// ChatMessage is the question a chat wait (a Respond to Chat node) asked,
 	// which only the chat's next message answers; ChatWait says whether the
@@ -1004,9 +1038,15 @@ func (service *Service) WaitingLinks(ctx context.Context, tenant repository.Tena
 	}
 	if wait.Mode == WaitModeChat {
 		// Only the chat's next message resumes it: there is no link to give,
-		// only the question, read here so a poll looks the wait up once.
-		message, readable := ChatQuestionOf(wait)
-		return ResumeLinks{ChatMessage: message, ChatWait: readable && wait.ConsumedAt == nil}, true
+		// only the question, read here so a poll looks the wait up once, and
+		// when the run goes on without an answer, if it does.
+		header, readable := chatWaitHeaderOf(wait)
+		links := ResumeLinks{ChatMessage: header.ChatMessage, ChatWait: readable && wait.ConsumedAt == nil}
+		if header.ContinueAtLimit {
+			resumeAt := wait.ExpiresAt.UTC()
+			links.ResumeAt = &resumeAt
+		}
+		return links, true
 	}
 	links := ResumeLinks{ResumeURL: service.ResumeURL(wait.ResumeToken)}
 	if _, servesPage := FormPageOf(wait); servesPage {

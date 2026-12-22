@@ -78,13 +78,13 @@ What each real proof shows that a stub cannot:
   `internal/interop/n8n/corpus/MANIFEST.json` pins; either way its sha256 must
   equal the manifest's.
 
-The published artefacts exist for `v0.1.0` (the image at
-`ghcr.io/kilaslab/kilasflow:latest` and `@kilaslab/flow-sdk@0.1.0` on npm), and
-the published job proves the artefacts check, proof 3, proof 4 and corpus
-fidelity against them. Proofs 1 and 2 need the credentials below; until they
-are set, the report says which variables are missing rather than passing
-quietly. A release tag moves the published job onto the newer image and
-package with no change here.
+The published job tests the newest release: the image at
+`ghcr.io/kilaslab/kilasflow:latest` and `@kilaslab/flow-sdk@latest` on npm. It
+proves the artefacts check, proof 3, proof 4 and corpus fidelity against them,
+and did so first for `v0.1.0` with SDK `0.1.0`. Proofs 1 and 2 need the
+credentials below; until they are set, the report says which variables are
+missing rather than passing quietly. A release tag moves the published job onto
+the newer image and package with no change here.
 
 ## Running it
 
@@ -258,9 +258,9 @@ on a pull request, in two jobs:
 - **published** pulls the published image and installs the published package,
   and runs the real sides for whichever of the secrets above are set on the
   repository (installing cloudflared from Cloudflare's signed apt repository
-  only when one is). Until the release exists, its verdict is `failed` with
-  cause `artefact-missing`, naming the tag that publishes the image; an outage
-  of a third party is reported, not failed.
+  only when one is). If the image or the package it is told to test does not
+  exist, its verdict is `failed` with cause `artefact-missing`, naming the tag
+  that publishes it; an outage of a third party is reported, not failed.
 
 Both upload the report (`report.md`, `report.json` and every record) as a run
 artifact. A dispatch can pick one job, the image, the package spec and the

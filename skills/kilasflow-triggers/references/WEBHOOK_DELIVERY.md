@@ -142,7 +142,7 @@ activation validator refuses the workflow otherwise.
   unable refuses the request rather than publishing an unprotected endpoint.
 - `webhook.require_auth` (`KILASFLOW_WEBHOOK_REQUIRE_AUTH`) is the deployment's
   own posture. With it on, a delivery to a trigger whose mode is `none` is
-  **403** whose body names the workflow and the fix. A trigger that verifies its own
+  **403** whose body names the workflow (an API endpoint's does not) and the fix. A trigger that verifies its own
   senders counts as authenticated; an IP allow-list does **not**. A form's page
   faces the same gate as its submission, and a CORS preflight is not gated
   because it cannot carry a credential.

@@ -3657,6 +3657,7 @@ Parameters:
 | `message` | string | yes | — | What the chat shows. Read from the first item. |
 | `options` | collection | no | — |  |
 | `options.memoryConnection` | boolean | no | `false` | Adds a memory input. The message is stored there as the AI's turn, so an agent using the same memory knows it was said. |
+| `options.limitWaitTime` | fixedCollection | no | — | How long to wait for the reply, 7 days at most. When the limit passes the workflow goes on with this node's items, and the person's next message starts a new run. Without a limit, a wait nobody answers fails the run after 24 hours. |
 
 ## kilasflow.respondToWebhook
 

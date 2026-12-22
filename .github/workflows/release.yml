@@ -28,8 +28,7 @@ name: Release
 # Dockerfile stamps it into main.version — which is also what the `-version` flag
 # prints and what the OpenAPI document reports as info.version.
 #
-# The SDK and wrapper release procedure, including the one-time owner setup and
-# the steps that flip the "not published yet" claims afterwards, is
+# The SDK and wrapper release procedure, including the one-time owner setup, is
 # sdk/RELEASING.md.
 #
 # The image tag vocabulary, and which one to pin, is documented at the top of

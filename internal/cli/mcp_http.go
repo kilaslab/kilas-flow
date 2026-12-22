@@ -160,6 +160,12 @@ func runMCPServeHTTP(ctx *Context, handler *mcpHandler, flags *mcpServeFlags) er
 		return err
 	}
 
+	// The server answers one tool call at a time, so one with no deadline, such
+	// as following a run that never ends, would hold every other client's.
+	if ctx.Flags.Timeout <= 0 {
+		return usageError("--http needs a --timeout above zero: calls are answered one at a time, and one without a deadline would hold the rest")
+	}
+
 	paths, rooted, err := mcpPathPolicy(flags, ctx.Flags.wasProvided, mcpOperatorFiles(ctx, flags))
 	if err != nil {
 		return err

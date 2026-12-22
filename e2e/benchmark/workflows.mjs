@@ -292,9 +292,7 @@ export const BENCHMARKS = [
 		source: 'shared-n8n-json',
 		supplementary: false,
 		divergentByDesign: false,
-		divergence:
-			'KilasFlow answers a Respond with allIncomingItems by re-encoding the whole array once per incoming item ' +
-			'(nodes/webhook.go), which is quadratic on this row; n8n answers once. Real engine behaviour, reported as a follow-up, not fixed here.',
+		divergence: null,
 		expect: { items: 100, body: loopExpectation(), stubCalls: 0 },
 		webhookPath: webhookPath('paginated-loop'),
 		n8n: () => SHARED_JSON['paginated-loop'],

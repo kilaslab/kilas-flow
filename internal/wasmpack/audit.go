@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/runcode"
 	sdk "github.com/kilaslab/kilas-flow/pkg/sdk"
 )
@@ -38,11 +39,16 @@ type Report struct {
 // installation error an operator sees, rather than a node run that fails at
 // three in the morning.
 func Audit(ctx context.Context, cache *runcode.ModuleCache, module []byte, caps Capabilities, limits Limits) (Report, error) {
+	return audit(ctx, cache, module, caps, limits, credentials.Default())
+}
+
+// audit is Audit against the credential types in types.
+func audit(ctx context.Context, cache *runcode.ModuleCache, module []byte, caps Capabilities, limits Limits, types *credentials.Registry) (Report, error) {
 	limits = limits.withDefaults()
 	if err := limits.Validate(); err != nil {
 		return Report{}, fmt.Errorf("pack limits: %w", err)
 	}
-	if err := caps.validate(); err != nil {
+	if err := caps.validate(types); err != nil {
 		return Report{}, err
 	}
 
@@ -94,12 +100,12 @@ func Audit(ctx context.Context, cache *runcode.ModuleCache, module []byte, caps 
 // request. That is what keeps a database credential — and with it the
 // internal-database guard — out of a pack's reach by construction: the type is
 // refused at installation, so no run ever gets the chance to name it.
-func (caps Capabilities) validate() error {
+func (caps Capabilities) validate(types *credentials.Registry) error {
 	for _, credentialType := range caps.Credentials {
 		if strings.TrimSpace(credentialType) == "" {
 			return fmt.Errorf("the pack declares an empty credential type")
 		}
-		if !httpCapableCredential(credentialType) {
+		if !httpCapable(types, credentialType) {
 			return fmt.Errorf("the pack declares the %s credential, which cannot authenticate an HTTP request", credentialType)
 		}
 	}

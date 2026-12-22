@@ -59,7 +59,7 @@ kilasflow_not_shipped: []
 - Start from the validated example: `kilasflow skills show kilasflow-triggers --reference EXAMPLE.md` is a Schedule trigger feeding an HTTP Request node, with the interval rows and the timezone setting spelled out.
 - Kinds that start a run all write the same queued execution row through the same durable queue (docs: concepts/execution-model):
   - `kilasflow.manual` — the editor or a manual run; the root a bare `kilasflow run` starts from.
-  - `kilasflow.chatTrigger` — a message from the editor Chat panel (`action`, `sessionId`, `chatInput`). Execute never fires it with an empty item; on a chat-only graph it opens the panel instead. Hosted chat pages are not shipped.
+  - `kilasflow.chatTrigger` — a message from the editor Chat panel (`action`, `sessionId`, `chatInput`). Execute never fires it with an empty item; on a chat-only graph it opens the panel instead. Made public (`public: true`) and active, it also answers visitors at the workflow's own `/webhook/<route>/chat`, as a hosted page or for a chat widget.
   - `kilasflow.webhook` — an inbound HTTP request on one of the methods the node declares (`httpMethod`, or `multipleMethods` with `httpMethods`).
   - `kilasflow.formTrigger` — a hosted page at the workflow's own URL that is a GET, plus the POST its submission is.
   - `kilasflow.schedule` — cron, from the node's Trigger Rules intervals or the legacy `cron` parameter.

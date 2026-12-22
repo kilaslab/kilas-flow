@@ -278,6 +278,9 @@ func TestPhaseOneCommandTree(t *testing.T) {
 		"tenant users":                 "list-tenant-users",
 		"tenant delete":                "delete-tenant",
 		"pack validate":                "",
+		"pack install":                 "",
+		"pack uninstall":               "",
+		"pack list":                    "",
 		"skills list":                  "",
 		"skills show":                  "",
 		"skills install":               "",
@@ -338,6 +341,7 @@ func TestPhaseOneCommandTree(t *testing.T) {
 	local := map[string]bool{
 		"serve": true, "version": true, "help": true, "context": true,
 		"api": true, "auth login": true, "auth logout": true, "pack validate": true,
+		"pack install": true, "pack uninstall": true, "pack list": true,
 		"skills list": true, "skills show": true, "skills install": true,
 		"skills check": true, "skills export": true,
 		// The MCP adapter is the process's own mode, like serve: it drives the

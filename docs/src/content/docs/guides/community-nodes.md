@@ -65,7 +65,26 @@ every power:
 The tutorial is [Build a WASM module pack](/guides/wasm-module-pack/) (the
 repository's `pkg/sdk/example/fetch`, an HTTP call through a credential, with
 its tests); every manifest field is in
-[the pack format reference](/reference/node-packs/#module-packs). A pack
+[the pack format reference](/reference/node-packs/#module-packs).
+
+An operator installs a pack from a terminal on the server's machine, looks first,
+and restarts every process:
+
+```sh
+kilasflow pack install ./enrich --sha256 "$PUBLISHED_DIGEST" --dry-run
+kilasflow pack install ./enrich --sha256 "$PUBLISHED_DIGEST" --yes
+```
+
+The first command lists what the pack adds and may reach: its node type, the
+hosts its manifest names, the credential types it uses and the module's
+capabilities. A module with the `http` capability picks its own addresses, so
+only the deployment's outbound policy and the credential's domains limit those.
+Take the digest from the author's own page rather than from the download: a
+`pack.sha256` that came with the files proves only that they belong together.
+The command, its checks and `pack uninstall` are in
+[the CLI reference](/reference/cli/#kilasflow-pack-install-uninstall-and-list).
+
+A pack
 written against the older batch contract (`sdk.Main`, items in and items out,
 like `pkg/sdk/example/echo`) still installs and runs, but it sees no parameters
 and can call no capability.
@@ -117,7 +136,8 @@ Each statement below was checked against this tree:
   `GOOS=wasip1 GOARCH=wasm CGO_ENABLED=0 go build`, pin its digest in
   `module.sha256`, and seal the manifest with `nodepackgen pack`.
   `nodepackgen validate` checks the manifest and its checksum; the module's
-  digest and imports are checked by the server when it loads the pack.
+  digest and imports are checked by `kilasflow pack install`, and by the server
+  when it loads the pack.
 - **The module's properties are the manifest's.** A module pack declares its
   parameters like any pack, but it cannot register load-options, dynamic
   property kinds or a custom editor surface the way a built-in node can: the
@@ -138,7 +158,7 @@ The runtime image is a single `CGO_ENABLED=0` Go binary on distroless, and that
 stays the default with either path. A module pack needs nothing added to it:
 the module is WebAssembly its author already compiled, run by the runtime
 linked into the binary, and it is installed the same way a declarative pack
-is — a directory under `packs.dir` with its `pack.json` and `pack.sha256`, plus
+is — `kilasflow pack install`, or a directory placed under `packs.dir` with its `pack.json` and `pack.sha256`, plus
 the `.wasm` file beside them. The sidecar path is wired and off by default, so
 it changes nothing until an operator enables it.
 

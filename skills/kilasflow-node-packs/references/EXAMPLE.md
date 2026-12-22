@@ -72,4 +72,5 @@ kilasflow workflow validate --file tell.json
 
 `pack validate` is local and checks a pack directory the way the server would
 load it. The two embedded packs are always present; a pack of your own appears
-after it is placed under the packs directory and the process restarts.
+after `kilasflow pack install` puts it in the packs directory and the process
+restarts.

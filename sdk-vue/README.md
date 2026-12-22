@@ -8,6 +8,15 @@ data table grid in a host application. They wrap `mountWorkflowEditor`,
 npm install @kilaslab/flow-vue @kilaslab/flow-sdk vue
 ```
 
+`npm view @kilaslab/flow-vue versions` lists the released versions. For a change
+that no release carries, build the SDK and this package in a checkout of the
+[repository](https://github.com/kilaslab/kilas-flow) (`pnpm install && pnpm build`
+in `sdk/`, then in `sdk-vue/`) and install both from there, in your app:
+
+```sh
+npm install --install-links ../kilas-flow/sdk ../kilas-flow/sdk-vue
+```
+
 `@kilaslab/flow-sdk` and `vue` are peer dependencies, so the host keeps one
 copy of each. The SDK range in `peerDependencies` is the one this package was
 built and tested against.

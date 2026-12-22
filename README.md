@@ -61,10 +61,11 @@ afterwards.
 
 ## What's new since 0.1.0
 
-The latest release is `v0.1.0`. Everything below is on `main` and ships with
-the next one; the [quick start](#quick-start) builds `main`. The
-[changelog](CHANGELOG.md) has the full list, under `[Unreleased]` and `[0.2.0]`,
-which is written up but not tagged yet.
+Everything below came after `v0.1.0`, the first release, and is on `main`, which
+the [quick start](#quick-start) builds. The [changelog](CHANGELOG.md) has the
+full list by version, and the
+[tags page](https://github.com/kilaslab/kilas-flow/tags) shows which versions you
+can pull.
 
 **Chat**
 - A public Chat Trigger: a hosted chat page, or a `<kilasflow-chat>` widget
@@ -159,11 +160,12 @@ is at <http://localhost:8080/docs>.
 
 - For PostgreSQL instead of SQLite, add `-f compose.postgres.yaml`. Decide before
   the first run; data does not move between the two.
-- To run the released image instead of building, check out `v0.1.0`, set
-  `KILASFLOW_IMAGE=ghcr.io/kilaslab/kilasflow:v0.1.0` in `.env` and run
-  `docker compose up -d`. It has none of what is new above, the API builder
-  included, and it refuses a database that `main` has already migrated. Pin the
-  full version: `v0.1` and `latest` move on to later releases.
+- To run a released image instead of building, check out its
+  [tag](https://github.com/kilaslab/kilas-flow/tags), set
+  `KILASFLOW_IMAGE=ghcr.io/kilaslab/kilasflow:vX.Y.Z` in `.env` and run
+  `docker compose up -d`. Pin the full version: `vX.Y` and `latest` move on to
+  later releases. `v0.1.0` has none of what is new above, the API builder
+  included, and a release refuses a database that a newer build has migrated.
 
 > [!WARNING]
 > Authentication is **off** by default: anyone who can reach the port owns the
@@ -283,8 +285,9 @@ with `@kilaslab/flow-svelte`, tested in CI.
 ![The editor embedded in an example app, in the customer's own colours](.github/assets/embedded-editor.png)
 
 > [!NOTE]
-> The React, Vue and Svelte packages are not on npm yet, and the SDK there is
-> 0.1.0, which mounts the editor only. Until the next release, run the example
+> The components need `@kilaslab/flow-sdk` 0.2.0 or later: 0.1.0 mounts the
+> editor only. `npm view @kilaslab/flow-react version` shows whether a version is
+> on npm. If it answers `E404`, or you want what is on `main`, run the example
 > apps, or build the packages in a KilasFlow checkout (`pnpm install && pnpm build`
 > in `sdk/`, then in `sdk-react/`, `sdk-vue/` or `sdk-svelte/`) and install them
 > into your app from there:

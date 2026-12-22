@@ -1886,7 +1886,7 @@ export interface ExecutionResource {
   output?: unknown;
   /** The execution that called this one, for a sub-workflow run */
   parentExecutionId?: string;
-  /** When a run waiting on a timer resumes on its own */
+  /** When a waiting run resumes on its own: a timer wait, or a chat question whose wait has a limit */
   resumeAt?: string;
   resumeUrl?: string;
   /** The execution this one retries. The identifier is kept after that execution is deleted, so it may name a run that no longer exists. */

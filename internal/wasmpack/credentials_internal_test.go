@@ -3,6 +3,8 @@ package wasmpack
 import (
 	"strings"
 	"testing"
+
+	"github.com/kilaslab/kilas-flow/internal/credentials"
 )
 
 // A pack can name a credential the host signs its requests with, and nothing
@@ -20,7 +22,7 @@ func TestAPackCanDeclareOnlyACredentialThatSignsItsRequests(t *testing.T) {
 		{"googleApi", true},
 		{"aws", true},
 	} {
-		err := Capabilities{Credentials: []string{test.credential}}.validate()
+		err := Capabilities{Credentials: []string{test.credential}}.validate(credentials.Default())
 		if test.refused && (err == nil || !strings.Contains(err.Error(), "cannot authenticate an HTTP request")) {
 			t.Errorf("%s: validate() = %v, want it refused", test.credential, err)
 		}

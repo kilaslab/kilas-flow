@@ -510,7 +510,7 @@ type ExecutionResource struct {
 	// execution waits; any other status omits them.
 	ResumeURL   string     `json:"resumeUrl,omitempty"`
 	ApprovalURL string     `json:"approvalUrl,omitempty" doc:"The approval page, for a run waiting on an approval only"`
-	ResumeAt    *time.Time `json:"resumeAt,omitempty" doc:"When a run waiting on a timer resumes on its own"`
+	ResumeAt    *time.Time `json:"resumeAt,omitempty" doc:"When a waiting run resumes on its own: a timer wait, or a chat question whose wait has a limit"`
 	// WaitingChatMessage is the question a Respond to Chat node asked, while
 	// the run waits for the chat's reply (POST /executions/{id}/chat-reply
 	// answers it from the editor). A pointer, so an empty question is still

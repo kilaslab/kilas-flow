@@ -3515,7 +3515,7 @@
             "type": "string"
           },
           "resumeAt": {
-            "description": "When a run waiting on a timer resumes on its own",
+            "description": "When a waiting run resumes on its own: a timer wait, or a chat question whose wait has a limit",
             "format": "date-time",
             "type": "string"
           },
