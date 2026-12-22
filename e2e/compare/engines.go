@@ -322,38 +322,31 @@ func (e *Engine) call(ctx context.Context, method, path string, body, into any) 
 }
 
 // Install loads one workload, with progress saving on or off, and activates it.
+// A workflow it calls is loaded first, so that its ID is known.
 func (e *Engine) Install(ctx context.Context, workload Workload, progress bool) error {
 	doc := workload.Document("http://" + e.options.Stub)
-	doc["settings"].(map[string]any)["saveExecutionProgress"] = progress
+	if workload.Child != nil {
+		child, err := e.activate(ctx, workload.Child(), progress)
+		if err != nil {
+			return fmt.Errorf("%s: the called workflow: %w", workload.Key, err)
+		}
+		encoded, err := json.Marshal(doc)
+		if err != nil {
+			return err
+		}
+		doc = nil
+		if err := json.Unmarshal(bytes.ReplaceAll(encoded, []byte(childID), []byte(child)), &doc); err != nil {
+			return err
+		}
+	}
+	id, err := e.activate(ctx, doc, progress)
+	if err != nil {
+		return fmt.Errorf("%s: %w", workload.Key, err)
+	}
+	e.ids[workload.Key] = id
 	if e.Kind != "kilasflow" {
-		var created struct {
-			Data struct{ ID, VersionID string } `json:"data"`
-		}
-		if err := e.call(ctx, http.MethodPost, "/rest/workflows", doc, &created); err != nil {
-			return err
-		}
-		if err := e.call(ctx, http.MethodPost, "/rest/workflows/"+created.Data.ID+"/activate", map[string]any{"versionId": created.Data.VersionID}, nil); err != nil {
-			return err
-		}
-		e.ids[workload.Key] = created.Data.ID
 		e.urls[workload.Key] = e.base + "/webhook/" + workload.Key
 		return nil
-	}
-	var imported struct {
-		Workflow    struct{ ID string }
-		Unsupported []struct{ Severity, Field, NodeName, Reason string }
-	}
-	if err := e.call(ctx, http.MethodPost, "/api/v1/workflows/import", map[string]any{"format": "n8n", "name": doc["name"], "workflow": doc}, &imported); err != nil {
-		return err
-	}
-	for _, issue := range imported.Unsupported {
-		if issue.Severity == "blocking" {
-			return fmt.Errorf("%s: the import blocks on %s %s: %s", workload.Key, issue.NodeName, issue.Field, issue.Reason)
-		}
-	}
-	id := imported.Workflow.ID
-	if err := e.call(ctx, http.MethodPost, "/api/v1/workflows/"+id+"/activate", nil, nil); err != nil {
-		return err
 	}
 	var hooks []struct{ URL string }
 	if err := e.call(ctx, http.MethodGet, "/api/v1/workflows/"+id+"/webhooks", nil, &hooks); err != nil {
@@ -362,12 +355,38 @@ func (e *Engine) Install(ctx context.Context, workload Workload, progress bool) 
 	if len(hooks) != 1 {
 		return errors.New(workload.Key + ": the workflow has no single webhook address")
 	}
-	e.ids[workload.Key] = id
 	e.urls[workload.Key] = hooks[0].URL
 	if strings.HasPrefix(hooks[0].URL, "/") {
 		e.urls[workload.Key] = e.base + hooks[0].URL
 	}
 	return nil
+}
+
+// activate loads one exported document, activates it and returns its ID.
+func (e *Engine) activate(ctx context.Context, doc map[string]any, progress bool) (string, error) {
+	doc["settings"].(map[string]any)["saveExecutionProgress"] = progress
+	if e.Kind != "kilasflow" {
+		var created struct {
+			Data struct{ ID, VersionID string } `json:"data"`
+		}
+		if err := e.call(ctx, http.MethodPost, "/rest/workflows", doc, &created); err != nil {
+			return "", err
+		}
+		return created.Data.ID, e.call(ctx, http.MethodPost, "/rest/workflows/"+created.Data.ID+"/activate", map[string]any{"versionId": created.Data.VersionID}, nil)
+	}
+	var imported struct {
+		Workflow    struct{ ID string }
+		Unsupported []struct{ Severity, Field, NodeName, Reason string }
+	}
+	if err := e.call(ctx, http.MethodPost, "/api/v1/workflows/import", map[string]any{"format": "n8n", "name": doc["name"], "workflow": doc}, &imported); err != nil {
+		return "", err
+	}
+	for _, issue := range imported.Unsupported {
+		if issue.Severity == "blocking" {
+			return "", fmt.Errorf("the import blocks on %s %s: %s", issue.NodeName, issue.Field, issue.Reason)
+		}
+	}
+	return imported.Workflow.ID, e.call(ctx, http.MethodPost, "/api/v1/workflows/"+imported.Workflow.ID+"/activate", nil, nil)
 }
 
 // Saved counts the workload's runs the engine itself recorded as succeeded and

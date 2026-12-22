@@ -246,6 +246,7 @@ func main() {
 	engines := flag.String("engines", "kilasflow,n8n", "engines to run, of kilasflow, n8n and n8n-queue")
 	database := flag.String("database", "postgres", "postgres or sqlite")
 	only := flag.String("only", "", "comma-separated workload keys (default: all)")
+	large := flag.Bool("large", false, "measure the large workloads instead of the usual ones; best with -callers 1,4")
 	callersText := flag.String("callers", "1,32", "concurrent callers, one measurement each")
 	rounds := flag.Int("rounds", 4, "rounds, best an even number; every round starts each engine fresh, in alternating order")
 	duration := flag.Duration("duration", 10*time.Second, "length of one measurement")
@@ -264,7 +265,7 @@ func main() {
 	defer cancel()
 	if err := run(ctx, options, runPlan{
 		suite: *suite, engines: strings.Split(*engines, ","), database: *database, only: *only, callers: callers,
-		rounds: *rounds, duration: *duration, warm: *warm, idle: *idle, progress: *progress, output: *output,
+		rounds: *rounds, duration: *duration, warm: *warm, idle: *idle, progress: *progress, large: *large, output: *output,
 	}); err != nil {
 		log.Fatal(err)
 	}
@@ -276,7 +277,7 @@ type runPlan struct {
 	callers                       []int
 	rounds                        int
 	duration, warm, idle          time.Duration
-	progress                      bool
+	progress, large               bool
 }
 
 func run(ctx context.Context, options Options, plan runPlan) error {
@@ -318,6 +319,9 @@ func run(ctx context.Context, options Options, plan runPlan) error {
 		return err
 	}
 	workloads := Workloads()
+	if plan.large {
+		workloads = LargeWorkloads()
+	}
 	if plan.only != "" {
 		keys := strings.Split(plan.only, ",")
 		workloads = slices.DeleteFunc(workloads, func(w Workload) bool { return !slices.Contains(keys, w.Key) })
