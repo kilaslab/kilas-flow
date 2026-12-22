@@ -109,9 +109,9 @@ func chatSessionKey(caller ChatCaller, sessionID string) string {
 }
 
 // chatSessionWindow is how long a chat remembers a session's last run after
-// its last message: as long as a Respond to Chat node waits (the engine's
-// default wait, which the node does not change), and an hour more for the
-// run to get there. Every message renews it, so the claim's expiry less this
+// its last message: as long as a Respond to Chat node with no limit waits (the
+// engine's default wait), and an hour more for the run to get there. A longer
+// limit (options.limitWaitTime) is remembered through extendChatSession. Every message renews it, so the claim's expiry less this
 // window is when the session's last message arrived.
 const chatSessionWindow = engine.DefaultApprovalTTL + time.Hour
 
@@ -387,7 +387,15 @@ func (handler *Handler) resumeChatSession(ctx context.Context, w http.ResponseWr
 	case err == nil:
 		return record, wait.RunCount, chatResumed
 	case errors.Is(err, repository.ErrWaitConsumed), errors.Is(err, engine.ErrWaitConsumed):
-		// Another message of this session resumed the run first.
+		// Another message of this session resumed the run first, or the
+		// wait's limit passed between the look above and the resume. Only
+		// the first is being answered; after the limit the message starts a
+		// new run, as it does a moment later (see refuseWhileAnswering).
+		if reader, ok := handler.runner.(ChatTimeoutReader); ok {
+			if timedOut, err := reader.ChatWaitTimedOut(ctx, tenant, executionID); err == nil && timedOut {
+				return execution.Record{}, 0, chatNotWaiting
+			}
+		}
 		handler.count(binding.TenantID, metrics.WebhookRefused)
 		problem(w, http.StatusConflict, chatBusyDetail)
 		return execution.Record{}, 0, chatRefused

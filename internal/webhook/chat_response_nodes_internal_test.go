@@ -171,6 +171,9 @@ type sessionRunner struct {
 	// queueHook, when set, runs as QueueWebhook is called (a slow queue, a
 	// caller hanging up mid-queue).
 	queueHook func()
+	// resumeHook, when set, runs as ResumeItems is called: what happens
+	// between a message finding the wait open and taking it.
+	resumeHook func()
 }
 
 func (runner *sessionRunner) AdmitWebhook(context.Context, string) error {
@@ -269,6 +272,12 @@ func (runner *sessionRunner) counts() (queued, resumed int) {
 }
 
 func (runner *sessionRunner) ResumeItems(_ context.Context, tenant, token string, output workflow.NodeOutput, _ bool) (repository.Wait, execution.Record, error) {
+	runner.mu.Lock()
+	hook := runner.resumeHook
+	runner.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
 	runner.mu.Lock()
 	defer runner.mu.Unlock()
 	for id, wait := range runner.waits {
@@ -1089,6 +1098,32 @@ func TestRespondToChatStartsAnewOnceTheQuestionsLimitPassed(t *testing.T) {
 		if queued, resumed := runner.counts(); queued != 2 || resumed != 0 {
 			t.Errorf("%s: queued %d and resumed %d, want a new run and nothing resumed", name, queued, resumed)
 		}
+	}
+}
+
+// A message that finds the question open and loses it to the limit before it
+// can answer is not told to wait for an answer nobody gives: it starts a new
+// run, as a message a moment later does.
+func TestRespondToChatStartsAnewWhenTheLimitTakesTheWaitFirst(t *testing.T) {
+	t.Parallel()
+	handler, runner := newSessionChat(func(runner *sessionRunner, record *execution.Record, _ bool) {
+		if record.ID == "run-a" {
+			runner.pause(record, "ask", "Which size?", map[string]any{}, time.Now().Add(time.Hour))
+			return
+		}
+		record.Status = execution.StatusSucceeded
+		record.NodeRuns = []execution.NodeRun{sentRun("hello", 2, "Hello again")}
+	})
+	sendChat(t, handler, "s1", "a shirt")
+	runner.mu.Lock()
+	runner.resumeHook = func() { runner.passLimit("run-a") }
+	runner.mu.Unlock()
+
+	if late := sendChat(t, handler, "s1", "Large"); late.Code != http.StatusOK || !strings.Contains(late.Body.String(), "Hello again") {
+		t.Errorf("a message the limit beat answered %d %q, want a new run's answer", late.Code, late.Body.String())
+	}
+	if queued, resumed := runner.counts(); queued != 2 || resumed != 0 {
+		t.Errorf("queued %d and resumed %d, want a new run and nothing resumed", queued, resumed)
 	}
 }
 
