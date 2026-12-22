@@ -12,9 +12,8 @@ measured load, memory limits or start-up.
 ## Run it
 
 It needs Docker and four cores. Nothing leaves the machine once the images are
-pulled: n8n runs with its telemetry, version check,
-templates and community packages off, and its
-owner account is a throwaway on a local instance.
+pulled: n8n runs with its telemetry, version check, templates and community
+packages off, and its owner account is a throwaway on a local instance.
 
 ```sh
 docker pull n8nio/n8n:stable && docker pull postgres:17-alpine && docker pull redis:8-alpine
@@ -25,6 +24,11 @@ $C -suite startup -rounds 5 -out startup.jsonl
 $C -only webhook -callers 8,32,128,256,512 -out ramp.jsonl
 $C -engines kilasflow,n8n-queue -out queue.jsonl
 $C -database sqlite -out sqlite.jsonl
+$C -large -callers 1,4 -out large.jsonl
+
+# KilasFlow with its Code nodes on Node.js (code.javascript_engine: node)
+docker build -t kilasflow:local-node -f e2e/compare/node.Dockerfile e2e/compare
+$C -engines kilasflow-node,n8n -only code,transform,cpu -out node.jsonl
 
 python3 e2e/compare/summarise.py load.jsonl        # Markdown tables
 ```
@@ -47,6 +51,7 @@ python3 e2e/compare/summarise.py load.jsonl        # Markdown tables
 - **Every answer is checked** against the expected body, and after each
   measurement the engine's own database must hold as many succeeded runs as
   requests were answered (`saved` and `sent` in the result; PostgreSQL only).
+  The runs of a called workflow are not counted, only its answer.
 - **Fresh state.** Every round starts each engine on an empty database, and the
   order swaps between rounds. Each workload is warmed up first.
 - **Fresh statistics.** After each warm-up both databases are analyzed, as
@@ -84,6 +89,20 @@ python3 e2e/compare/summarise.py load.jsonl        # Markdown tables
 - The callers are a closed loop: each waits for its answer before it asks
   again, so latency under load is that of a full queue and not of a fixed
   arrival rate. `e2e/loadtest` drives KilasFlow with fixed arrivals.
+
+- `kilasflow-node` is a configuration to choose, not the default, and its
+  figures are not to be shown as if it were: it needs Node.js beside the server
+  and a container without Docker's default seccomp profile, which refuses the
+  namespaces its workers are confined in.
+
+## The large workloads
+
+`-large` measures what the usual eight leave out, because runs with a lot of
+data are where people report trouble: 10,000 items through five nodes, thirty
+expressions for each of 1,000 items, a loop of 1,000 passes, a sub-workflow for
+each of 100 items, 5,000 rows to CSV and back, and ten Code nodes in a row. Try
+them with less memory too (`-memory 1024`): an engine that runs out of it is
+reported as failed, not left out, and started afresh for the next workload.
 
 ## Results
 

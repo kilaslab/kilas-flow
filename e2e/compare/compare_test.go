@@ -60,7 +60,7 @@ func TestDriveCountsOnlyCorrectAnswers(t *testing.T) {
 func TestWorkloadsAreWired(t *testing.T) {
 	t.Parallel()
 	seen := map[string]bool{}
-	for _, workload := range Workloads() {
+	for _, workload := range append(Workloads(), LargeWorkloads()...) {
 		if seen[workload.Key] {
 			t.Errorf("%s is listed twice", workload.Key)
 		}

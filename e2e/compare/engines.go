@@ -31,18 +31,21 @@ const (
 	lockPort     = 18089
 )
 
+// kilasNode is KilasFlow with its Code nodes on Node.js.
+const kilasNode = "kilasflow-node"
+
 // Options is the machine layout and the images, the same for every engine.
 type Options struct {
-	KilasImage, N8nImage, PostgresImage, RedisImage string
-	AppCPUs, BackendCPUs                            string
-	MemoryMiB                                       int
-	KilasWorkers, Pool                              int
-	Stub                                            string // host:port
+	KilasImage, KilasNodeImage, N8nImage, PostgresImage, RedisImage string
+	AppCPUs, BackendCPUs                                            string
+	MemoryMiB                                                       int
+	KilasWorkers, Pool                                              int
+	Stub                                                            string // host:port
 }
 
 // Engine is one running engine with its own fresh database.
 type Engine struct {
-	Kind       string // kilasflow, n8n or n8n-queue
+	Kind       string // kilasflow, kilasNode, n8n or n8n-queue
 	Database   string // postgres or sqlite
 	options    Options
 	containers []string
@@ -113,7 +116,7 @@ func StartEngine(ctx context.Context, kind, database string, options Options) (*
 		}
 	}
 	var err error
-	if kind == "kilasflow" {
+	if engine.isKilas() {
 		err = engine.startKilas(ctx)
 	} else {
 		err = engine.startN8n(ctx)
@@ -121,11 +124,18 @@ func StartEngine(ctx context.Context, kind, database string, options Options) (*
 	return engine, err
 }
 
+// isKilas is whether the engine is KilasFlow, whatever runs its JavaScript.
+func (e *Engine) isKilas() bool { return e.Kind == "kilasflow" || e.Kind == kilasNode }
+
 func (e *Engine) run(ctx context.Context, name, image string, memoryMiB int, secrets map[string]string, public []string, command ...string) error {
 	full := prefix + name
 	_, _ = docker(ctx, nil, "rm", "-f", "-v", full)
 	arguments := []string{"run", "-d", "--name", full, "--network", "host", "--cpuset-cpus", e.options.AppCPUs,
 		"--memory", strconv.Itoa(memoryMiB) + "m", "--memory-swap", strconv.Itoa(memoryMiB) + "m"}
+	if e.Kind == kilasNode {
+		// Docker's own profile refuses the namespaces the workers are confined in.
+		arguments = append(arguments, "--security-opt", "seccomp=unconfined", "--security-opt", "apparmor=unconfined")
+	}
 	var environment []string
 	for key, value := range secrets {
 		// Name only: the value stays out of the argument list.
@@ -161,8 +171,13 @@ func (e *Engine) startKilas(ctx context.Context) error {
 		public = append(public, "KILASFLOW_DATABASE_DRIVER=postgres", "KILASFLOW_DATABASE_MAX_OPEN_CONNS="+strconv.Itoa(e.options.Pool),
 			fmt.Sprintf("KILASFLOW_DATABASE_DSN=postgres://bench@127.0.0.1:%d/%s?sslmode=disable", postgresPort, e.dbName))
 	}
+	image := e.options.KilasImage
+	if e.Kind == kilasNode {
+		image = e.options.KilasNodeImage
+		public = append(public, "KILASFLOW_CODE_JAVASCRIPT_ENGINE=node")
+	}
 	begin := time.Now()
-	err := e.run(ctx, "kilasflow", e.options.KilasImage, e.options.MemoryMiB, map[string]string{
+	err := e.run(ctx, "kilasflow", image, e.options.MemoryMiB, map[string]string{
 		"KILASFLOW_AUTH_SIGNING_KEY":  base64.StdEncoding.EncodeToString(secret(32)),
 		"KILASFLOW_ENCRYPTION_KEY":    base64.StdEncoding.EncodeToString(secret(32)),
 		"KILASFLOW_AUTH_OPERATOR_KEY": operator,
@@ -256,7 +271,7 @@ func (e *Engine) startN8n(ctx context.Context) error {
 }
 
 func (e *Engine) readyURL() string {
-	if e.Kind == "kilasflow" {
+	if e.isKilas() {
 		return e.base + "/api/v1/ready"
 	}
 	return e.base + "/healthz/readiness"
@@ -322,38 +337,33 @@ func (e *Engine) call(ctx context.Context, method, path string, body, into any) 
 }
 
 // Install loads one workload, with progress saving on or off, and activates it.
+// A workflow it calls is loaded first, so that its ID is known.
 func (e *Engine) Install(ctx context.Context, workload Workload, progress bool) error {
 	doc := workload.Document("http://" + e.options.Stub)
-	doc["settings"].(map[string]any)["saveExecutionProgress"] = progress
-	if e.Kind != "kilasflow" {
-		var created struct {
-			Data struct{ ID, VersionID string } `json:"data"`
+	called := map[string]string{}
+	if workload.Child != nil {
+		child, err := e.activate(ctx, workload.Child(), nil, progress)
+		if err != nil {
+			return fmt.Errorf("%s: the called workflow: %w", workload.Key, err)
 		}
-		if err := e.call(ctx, http.MethodPost, "/rest/workflows", doc, &created); err != nil {
+		encoded, err := json.Marshal(doc)
+		if err != nil {
 			return err
 		}
-		if err := e.call(ctx, http.MethodPost, "/rest/workflows/"+created.Data.ID+"/activate", map[string]any{"versionId": created.Data.VersionID}, nil); err != nil {
+		doc = nil
+		if err := json.Unmarshal(bytes.ReplaceAll(encoded, []byte(childID), []byte(child)), &doc); err != nil {
 			return err
 		}
-		e.ids[workload.Key] = created.Data.ID
+		called[child] = child
+	}
+	id, err := e.activate(ctx, doc, called, progress)
+	if err != nil {
+		return fmt.Errorf("%s: %w", workload.Key, err)
+	}
+	e.ids[workload.Key] = id
+	if !e.isKilas() {
 		e.urls[workload.Key] = e.base + "/webhook/" + workload.Key
 		return nil
-	}
-	var imported struct {
-		Workflow    struct{ ID string }
-		Unsupported []struct{ Severity, Field, NodeName, Reason string }
-	}
-	if err := e.call(ctx, http.MethodPost, "/api/v1/workflows/import", map[string]any{"format": "n8n", "name": doc["name"], "workflow": doc}, &imported); err != nil {
-		return err
-	}
-	for _, issue := range imported.Unsupported {
-		if issue.Severity == "blocking" {
-			return fmt.Errorf("%s: the import blocks on %s %s: %s", workload.Key, issue.NodeName, issue.Field, issue.Reason)
-		}
-	}
-	id := imported.Workflow.ID
-	if err := e.call(ctx, http.MethodPost, "/api/v1/workflows/"+id+"/activate", nil, nil); err != nil {
-		return err
 	}
 	var hooks []struct{ URL string }
 	if err := e.call(ctx, http.MethodGet, "/api/v1/workflows/"+id+"/webhooks", nil, &hooks); err != nil {
@@ -362,7 +372,6 @@ func (e *Engine) Install(ctx context.Context, workload Workload, progress bool) 
 	if len(hooks) != 1 {
 		return errors.New(workload.Key + ": the workflow has no single webhook address")
 	}
-	e.ids[workload.Key] = id
 	e.urls[workload.Key] = hooks[0].URL
 	if strings.HasPrefix(hooks[0].URL, "/") {
 		e.urls[workload.Key] = e.base + hooks[0].URL
@@ -370,11 +379,40 @@ func (e *Engine) Install(ctx context.Context, workload Workload, progress bool) 
 	return nil
 }
 
+// activate loads one exported document, activates it and returns its ID. called
+// maps the workflow IDs in the document to those of this engine, for an import
+// that asks.
+func (e *Engine) activate(ctx context.Context, doc map[string]any, called map[string]string, progress bool) (string, error) {
+	doc["settings"].(map[string]any)["saveExecutionProgress"] = progress
+	if !e.isKilas() {
+		var created struct {
+			Data struct{ ID, VersionID string } `json:"data"`
+		}
+		if err := e.call(ctx, http.MethodPost, "/rest/workflows", doc, &created); err != nil {
+			return "", err
+		}
+		return created.Data.ID, e.call(ctx, http.MethodPost, "/rest/workflows/"+created.Data.ID+"/activate", map[string]any{"versionId": created.Data.VersionID}, nil)
+	}
+	var imported struct {
+		Workflow    struct{ ID string }
+		Unsupported []struct{ Severity, Field, NodeName, Reason string }
+	}
+	if err := e.call(ctx, http.MethodPost, "/api/v1/workflows/import", map[string]any{"format": "n8n", "name": doc["name"], "workflow": doc, "workflowIds": called}, &imported); err != nil {
+		return "", err
+	}
+	for _, issue := range imported.Unsupported {
+		if issue.Severity == "blocking" {
+			return "", fmt.Errorf("the import blocks on %s %s: %s", issue.NodeName, issue.Field, issue.Reason)
+		}
+	}
+	return imported.Workflow.ID, e.call(ctx, http.MethodPost, "/api/v1/workflows/"+imported.Workflow.ID+"/activate", nil, nil)
+}
+
 // Saved counts the workload's runs the engine itself recorded as succeeded and
 // everything else it recorded for it. Only on PostgreSQL.
 func (e *Engine) Saved(ctx context.Context, key string) (succeeded, other int, err error) {
 	statement := `SELECT count(*) FILTER (WHERE status = 'success'), count(*) FILTER (WHERE status <> 'success') FROM execution_entity WHERE "workflowId" = '` + e.ids[key] + `'`
-	if e.Kind == "kilasflow" {
+	if e.isKilas() {
 		statement = `SELECT count(*) FILTER (WHERE status = 'succeeded'), count(*) FILTER (WHERE status <> 'succeeded') FROM executions WHERE workflow_id = '` + e.ids[key] + `'`
 	}
 	row, err := query(ctx, e.dbName, statement)

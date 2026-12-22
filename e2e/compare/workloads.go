@@ -17,9 +17,14 @@ type Workload struct {
 	// Why records what the workload is meant to expose.
 	Why      string
 	Document func(stub string) map[string]any
-	Payload  any
-	Expect   any
+	// Child is a workflow the document calls, by the ID childID stands for.
+	Child   func() map[string]any
+	Payload any
+	Expect  any
 }
+
+// childID stands in a document for the ID Child is given when it is loaded.
+const childID = "CHILD-WORKFLOW-ID"
 
 type parameters = map[string]any
 
@@ -305,6 +310,131 @@ func Workloads() []Workload {
 		Payload: map[string]any{"rows": big}, Expect: map[string]any{"rows": big},
 	})
 	return list
+}
+
+func splitRows() map[string]any {
+	return exportNode("split", "Split", "n8n-nodes-base.splitOut", 1, 200, parameters{"fieldToSplitOut": "body.rows", "options": parameters{}})
+}
+
+func total(id string, x int, field, aggregation string) map[string]any {
+	return exportNode(id, "Summarize", "n8n-nodes-base.summarize", 1.1, x, parameters{
+		"fieldsToSummarize": parameters{"values": []any{parameters{"aggregation": aggregation, "field": field}}}, "options": parameters{},
+	})
+}
+
+// LargeWorkloads are runs of a size people complain about in n8n: many items,
+// many fields, long loops, a called workflow per item, a file of rows. One
+// takes from tenths of a second to several seconds, so they are measured apart
+// from the others, with few callers.
+func LargeWorkloads() []Workload {
+	rows := func(count int) ([]any, int) {
+		list, sum := make([]any, count), 0
+		for index := range list {
+			list[index] = map[string]any{"id": index, "name": fmt.Sprintf("customer %d", index), "qty": 1 + index%5}
+			sum += 1 + index%5
+		}
+		return list, sum
+	}
+	tenThousand, tenThousandSum := rows(10000)
+	thousand, thousandSum := rows(1000)
+	hundred, hundredSum := rows(100)
+	fiveThousand, fiveThousandSum := rows(5000)
+
+	return []Workload{
+		{
+			Key: "items", Title: "10,000 items through five nodes",
+			Why: "a list of ten thousand rows, one computed field, a filter and a total",
+			Document: func(string) map[string]any {
+				return document("items", []any{
+					webhook("items"), splitRows(),
+					set("set", "Set", 400, true, assignment{"double", "number", "={{ $json.qty * 2 }}"}),
+					exportNode("filter", "Filter", "n8n-nodes-base.filter", 2.2, 600, parameters{"conditions": condition("number", "gt", "={{ $json.double }}", 0), "options": parameters{}}),
+					set("again", "Again", 700, true, assignment{"label", "string", "={{ $json.name }}"}),
+					total("sum", 800, "double", "sum"), respond("firstIncomingItem"),
+				}, chain("Webhook", "Split", "Set", "Filter", "Again", "Summarize", "Respond"))
+			},
+			Payload: map[string]any{"rows": tenThousand}, Expect: map[string]any{"sum_double": 2 * tenThousandSum},
+		},
+		{
+			Key: "fields", Title: "1,000 items, 30 computed fields each",
+			Why: "30,000 expressions in one node",
+			Document: func(string) map[string]any {
+				assignments := make([]assignment, 30)
+				for index := range assignments {
+					assignments[index] = assignment{fmt.Sprintf("f%d", index), "number", fmt.Sprintf("={{ $json.qty + %d }}", index)}
+				}
+				return document("fields", []any{
+					webhook("fields"), splitRows(), set("set", "Set", 400, false, assignments...), total("sum", 800, "f29", "sum"), respond("firstIncomingItem"),
+				}, chain("Webhook", "Split", "Set", "Summarize", "Respond"))
+			},
+			Payload: map[string]any{"rows": thousand}, Expect: map[string]any{"sum_f29": thousandSum + 29*1000},
+		},
+		{
+			Key: "longloop", Title: "Loop 1,000 items one at a time",
+			Why: "a thousand trips round a loop, so over 2,000 node runs in one execution",
+			Document: func(string) map[string]any {
+				connections := chain("Webhook", "Split", "Loop")
+				connections["Loop"] = outputs("Summarize", "Body")
+				connections["Body"] = outputs("Loop")
+				connections["Summarize"] = outputs("Respond")
+				return document("longloop", []any{
+					webhook("longloop"), splitRows(),
+					exportNode("loop", "Loop", "n8n-nodes-base.splitInBatches", 3, 400, parameters{"batchSize": 1, "options": parameters{}}),
+					set("body", "Body", 600, true, assignment{"double", "number", "={{ $json.qty * 2 }}"}),
+					total("sum", 800, "double", "sum"), respond("firstIncomingItem"),
+				}, connections)
+			},
+			Payload: map[string]any{"rows": thousand}, Expect: map[string]any{"sum_double": 2 * thousandSum},
+		},
+		{
+			Key: "called", Title: "Call another workflow for each of 100 items",
+			Why: "a sub-workflow per item, each an execution of its own",
+			Document: func(string) map[string]any {
+				return document("called", []any{
+					webhook("called"), splitRows(),
+					exportNode("call", "Call", "n8n-nodes-base.executeWorkflow", 1.1, 400, parameters{
+						"source": "database", "workflowId": parameters{"__rl": true, "mode": "id", "value": childID}, "mode": "each", "options": parameters{},
+					}),
+					total("sum", 800, "double", "sum"), respond("firstIncomingItem"),
+				}, chain("Webhook", "Split", "Call", "Summarize", "Respond"))
+			},
+			Child: func() map[string]any {
+				return document("called child", []any{
+					exportNode("start", "Start", "n8n-nodes-base.executeWorkflowTrigger", 1.1, 0, parameters{"inputSource": "passthrough"}),
+					set("set", "Set", 200, true, assignment{"double", "number", "={{ $json.qty * 2 }}"}),
+				}, chain("Start", "Set"))
+			},
+			Payload: map[string]any{"rows": hundred}, Expect: map[string]any{"sum_double": 2 * hundredSum},
+		},
+		{
+			Key: "csv", Title: "5,000 rows to CSV and back",
+			Why: "a file written from items and read into items again",
+			Document: func(string) map[string]any {
+				return document("csv", []any{
+					webhook("csv"), splitRows(),
+					exportNode("write", "Write", "n8n-nodes-base.convertToFile", 1.1, 400, parameters{"operation": "csv", "binaryPropertyName": "data", "options": parameters{}}),
+					exportNode("read", "Read", "n8n-nodes-base.extractFromFile", 1, 600, parameters{"operation": "csv", "binaryPropertyName": "data", "options": parameters{}}),
+					set("set", "Set", 700, false, assignment{"qty", "number", "={{ Number($json.qty) }}"}),
+					total("sum", 800, "qty", "sum"), respond("firstIncomingItem"),
+				}, chain("Webhook", "Split", "Write", "Read", "Set", "Summarize", "Respond"))
+			},
+			Payload: map[string]any{"rows": fiveThousand}, Expect: map[string]any{"sum_qty": fiveThousandSum},
+		},
+		{
+			Key: "scripts", Title: "Ten Code nodes in a row, 200 items",
+			Why: "what each further Code node adds",
+			Document: func(string) map[string]any {
+				nodes, names := []any{webhook("scripts"), splitRows()}, []string{"Webhook", "Split"}
+				for index := range 10 {
+					name := fmt.Sprintf("Code %d", index)
+					nodes = append(nodes, code(fmt.Sprintf("code%d", index), name, 400+index*100, "return $input.all().map((item) => ({ json: { ...item.json, qty: item.json.qty + 1 } }));"))
+					names = append(names, name)
+				}
+				return document("scripts", append(nodes, total("sum", 1500, "qty", "sum"), respond("firstIncomingItem")), chain(append(names, "Summarize", "Respond")...))
+			},
+			Payload: map[string]any{"rows": thousand[:200]}, Expect: map[string]any{"sum_qty": 600 + 10*200},
+		},
+	}
 }
 
 // canonical re-encodes a JSON text so two answers that differ only in key

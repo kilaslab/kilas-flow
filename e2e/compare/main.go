@@ -32,6 +32,7 @@ type Record struct {
 	Workload string `json:"workload,omitempty"`
 	Progress bool   `json:"progress"`
 	Workers  int    `json:"kilasWorkers,omitempty"`
+	Memory   int    `json:"memoryLimitMiB"`
 	*LoadResult
 	// Sent counts the correct answers of the workload in this engine's life,
 	// and Saved the runs its own database holds as succeeded. They agree
@@ -60,9 +61,12 @@ type session struct {
 	warm     time.Duration
 	progress bool
 	database string
+	failed   bool // a measurement failed on the engine that runs now
 }
 
 func (s *session) write(record Record) {
+	record.Memory = s.options.MemoryMiB
+	s.failed = s.failed || record.Failure != ""
 	if err := s.out.Encode(record); err != nil {
 		log.Fatal(err)
 	}
@@ -113,7 +117,7 @@ func (s *session) measure(suite string, engine *Engine, round int, workload Work
 		return
 	}
 	url := engine.urls[workload.Key]
-	warm := Drive(s.ctx, url, payload, check, 8, s.warm)
+	warm := Drive(s.ctx, url, payload, check, min(8, slices.Max(callers)), s.warm)
 	sent, failed := warm.Completed, warm.failures()
 	if warm.Completed == 0 {
 		s.fail(suite, engine.Kind, round, workload.Key, fmt.Errorf("no correct answer while warming up: %v", warm.Errors))
@@ -155,7 +159,7 @@ func (s *session) measure(suite string, engine *Engine, round int, workload Work
 			Suite: suite, Engine: engine.Kind, Database: s.database, Round: round, Workload: workload.Key, Progress: s.progress,
 			LoadResult: &result, Sent: sent, Saved: saved, SavedOther: other, PeakMiB: stopPeak(), StolenSeconds: stolen() - stolenBefore,
 		}
-		if engine.Kind == "kilasflow" {
+		if engine.isKilas() {
 			record.Workers = s.options.KilasWorkers
 		}
 		if result.Completed > 0 {
@@ -234,6 +238,7 @@ func parseCallers(text string) ([]int, error) {
 func main() {
 	var options Options
 	flag.StringVar(&options.KilasImage, "kilasflow-image", "kilasflow:local", "KilasFlow image, built from the commit under test")
+	flag.StringVar(&options.KilasNodeImage, "kilasflow-node-image", "kilasflow:local-node", "KilasFlow image with Node.js in it, for kilasflow-node")
 	flag.StringVar(&options.N8nImage, "n8n-image", "n8nio/n8n:stable", "n8n image; pin a digest for a published run")
 	flag.StringVar(&options.PostgresImage, "postgres-image", "postgres:17-alpine", "PostgreSQL image")
 	flag.StringVar(&options.RedisImage, "redis-image", "redis:8-alpine", "Redis image, for n8n's queue mode")
@@ -243,9 +248,10 @@ func main() {
 	flag.IntVar(&options.KilasWorkers, "kilasflow-workers", 32, "KilasFlow's execution.max_concurrent (its default is 10; n8n has no limit)")
 	flag.IntVar(&options.Pool, "pool", 40, "PostgreSQL connections each engine may hold (n8n's default is 2, KilasFlow's follows its workers)")
 	suite := flag.String("suite", "load", "load, startup")
-	engines := flag.String("engines", "kilasflow,n8n", "engines to run, of kilasflow, n8n and n8n-queue")
+	engines := flag.String("engines", "kilasflow,n8n", "engines to run, of kilasflow, kilasflow-node, n8n and n8n-queue")
 	database := flag.String("database", "postgres", "postgres or sqlite")
 	only := flag.String("only", "", "comma-separated workload keys (default: all)")
+	large := flag.Bool("large", false, "measure the large workloads instead of the usual ones; best with -callers 1,4")
 	callersText := flag.String("callers", "1,32", "concurrent callers, one measurement each")
 	rounds := flag.Int("rounds", 4, "rounds, best an even number; every round starts each engine fresh, in alternating order")
 	duration := flag.Duration("duration", 10*time.Second, "length of one measurement")
@@ -264,7 +270,7 @@ func main() {
 	defer cancel()
 	if err := run(ctx, options, runPlan{
 		suite: *suite, engines: strings.Split(*engines, ","), database: *database, only: *only, callers: callers,
-		rounds: *rounds, duration: *duration, warm: *warm, idle: *idle, progress: *progress, output: *output,
+		rounds: *rounds, duration: *duration, warm: *warm, idle: *idle, progress: *progress, large: *large, output: *output,
 	}); err != nil {
 		log.Fatal(err)
 	}
@@ -276,7 +282,7 @@ type runPlan struct {
 	callers                       []int
 	rounds                        int
 	duration, warm, idle          time.Duration
-	progress                      bool
+	progress, large               bool
 }
 
 func run(ctx context.Context, options Options, plan runPlan) error {
@@ -306,7 +312,7 @@ func run(ctx context.Context, options Options, plan runPlan) error {
 		"harnessCommit": commandOutput("git", "rev-parse", "HEAD"), "kernel": commandOutput("uname", "-srm"),
 		"cpu":   commandOutput("sh", "-c", "grep -m1 'model name' /proc/cpuinfo | cut -d: -f2; nproc --all"),
 		"load":  commandOutput("cut", "-d ", "-f1-3", "/proc/loadavg"),
-		"kilas": imageFacts(options.KilasImage), "n8n": imageFacts(options.N8nImage), "postgres": imageFacts(options.PostgresImage), "redis": imageFacts(options.RedisImage),
+		"kilas": imageFacts(options.KilasImage), "kilasNode": imageFacts(options.KilasNodeImage), "n8n": imageFacts(options.N8nImage), "postgres": imageFacts(options.PostgresImage), "redis": imageFacts(options.RedisImage),
 		"appCpus": options.AppCPUs, "backendCpus": options.BackendCPUs, "memoryMiB": options.MemoryMiB, "pool": options.Pool, "kilasWorkers": options.KilasWorkers,
 		"uncommitted": uncommitted,
 	}); err != nil {
@@ -318,6 +324,9 @@ func run(ctx context.Context, options Options, plan runPlan) error {
 		return err
 	}
 	workloads := Workloads()
+	if plan.large {
+		workloads = LargeWorkloads()
+	}
 	if plan.only != "" {
 		keys := strings.Split(plan.only, ",")
 		workloads = slices.DeleteFunc(workloads, func(w Workload) bool { return !slices.Contains(keys, w.Key) })
@@ -338,14 +347,24 @@ func run(ctx context.Context, options Options, plan runPlan) error {
 }
 
 func (s *session) round(plan runPlan, kind string, round int, workloads []Workload) {
+	s.failed = false
 	engine, err := StartEngine(s.ctx, kind, s.database, s.options)
-	defer engine.Stop()
+	defer func() { engine.Stop() }()
 	if err != nil {
 		s.fail(plan.suite, kind, round, "", err)
 		return
 	}
 	if plan.suite != "startup" {
 		for _, workload := range workloads {
+			// One that ran out of memory takes nothing down but itself.
+			if s.failed && s.ctx.Err() == nil {
+				s.failed = false
+				engine.Stop()
+				if engine, err = StartEngine(s.ctx, kind, s.database, s.options); err != nil {
+					s.fail(plan.suite, kind, round, workload.Key, err)
+					continue
+				}
+			}
 			s.measure(plan.suite, engine, round, workload, plan.callers)
 		}
 		return
